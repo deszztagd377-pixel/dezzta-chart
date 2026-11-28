@@ -54,6 +54,8 @@ jobs:
         run: sdkmanager --version
       - name: Install locked web dependencies
         run: npm ci
+      - name: Run frontend unit tests before packaging
+        run: npm test
       - name: Build the web application
         run: npm run build
       - name: Install pinned Capacitor 7 Android tooling without changing project manifests
