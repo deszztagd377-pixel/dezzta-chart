@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import multiprocessing
 import os
+import threading
 import time
 import uuid
 
@@ -12,6 +13,43 @@ from app.ohlcv_redis_lease import (
     RedisOhlcvConsumerLeaseLost,
     RedisOhlcvConsumerLeaseUnavailable,
 )
+
+
+class FakeRedisLeaseClient:
+    """Small deterministic Redis substitute for lease lifecycle edge cases."""
+
+    def __init__(self, *, block_renewal: bool = False) -> None:
+        self.values: dict[str, str] = {}
+        self.renewal_started = threading.Event()
+        self.allow_renewal = threading.Event()
+        if not block_renewal:
+            self.allow_renewal.set()
+
+    def set(self, key: str, value: str, *, nx: bool = False, px: int | None = None):
+        if nx and key in self.values:
+            return None
+        self.values[key] = value
+        return True
+
+    def eval(self, script: str, numkeys: int, key: str, token: str, *args):
+        assert numkeys == 1
+        if "PEXPIRE" in script:
+            self.renewal_started.set()
+            if not self.allow_renewal.wait(timeout=5):
+                raise TimeoutError("fake Redis renewal was not released")
+            current = self.values.get(key)
+            if current == token:
+                return 1
+            return -1 if current is None else 0
+        if "DEL" in script:
+            if self.values.get(key) == token:
+                del self.values[key]
+                return 1
+            return 0
+        current = self.values.get(key)
+        if current == token:
+            return 1
+        return -1 if current is None else 0
 
 
 def real_redis():
@@ -37,6 +75,52 @@ def _child_try_acquire(redis_url, group_name, queue):
         queue.put("blocked")
     finally:
         client.close()
+
+
+def test_reused_lease_object_restarts_heartbeat_after_release():
+    redis = FakeRedisLeaseClient()
+    lease = RedisOhlcvConsumerLease(
+        redis, group_name="reuse-heartbeat", ttl_ms=3000, renewal_interval_ms=250,
+    )
+
+    lease.acquire()
+    assert lease.release() is True
+    assert lease.key not in redis.values
+
+    lease.acquire()
+    lease.start_heartbeat()
+    assert lease._heartbeat_thread is not None
+    assert lease._heartbeat_thread.is_alive()
+
+    assert lease.release() is True
+    assert lease.key not in redis.values
+
+
+def test_release_fails_closed_when_heartbeat_is_stuck_and_does_not_resurrect_lease():
+    redis = FakeRedisLeaseClient(block_renewal=True)
+    lease = RedisOhlcvConsumerLease(
+        redis, group_name="blocked-heartbeat", ttl_ms=3000, renewal_interval_ms=250,
+    )
+    lease.acquire()
+    lease.start_heartbeat()
+    assert redis.renewal_started.wait(timeout=2)
+
+    # The heartbeat cannot finish within release's bounded join timeout.
+    assert lease.release() is False
+    assert lease.lost is True
+    assert redis.values.get(lease.key) == lease._token
+
+    redis.allow_renewal.set()
+    thread = lease._heartbeat_thread
+    assert thread is not None
+    thread.join(timeout=2)
+    assert not thread.is_alive()
+    # The delayed renewal may finish, but it must not create or delete ownership
+    # after release returned without proving heartbeat termination.
+    assert redis.values.get(lease.key) == lease._token
+
+    assert lease.release() is True
+    assert lease.key not in redis.values
 
 
 def test_two_processes_cannot_own_the_same_replica_group():
