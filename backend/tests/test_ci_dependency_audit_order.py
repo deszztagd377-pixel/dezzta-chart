@@ -69,3 +69,26 @@ def test_dependabot_tracks_container_base_image_updates():
 
     for ecosystem in ("npm", "pip", "docker", "github-actions"):
         assert f'package-ecosystem: "{ecosystem}"' in config
+
+
+def test_critical_workflows_keep_only_the_latest_pending_run():
+    workflow_dir = (
+        Path(__file__).resolve().parents[2]
+        / ".github"
+        / "workflows"
+    )
+    critical_workflows = (
+        "ci.yml",
+        "android-apk.yml",
+        "codeql.yml",
+        "oci-arm64-readiness.yml",
+        "secret-history-audit.yml",
+    )
+
+    for workflow_name in critical_workflows:
+        workflow = (workflow_dir / workflow_name).read_text(encoding="utf-8")
+        assert "queue: max" not in workflow, workflow_name
+        assert re.search(
+            r"(?m)^  cancel-in-progress: false$",
+            workflow,
+        ), workflow_name
