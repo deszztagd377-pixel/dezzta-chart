@@ -4,8 +4,9 @@ import {
   createChart,
   CandlestickSeries,
   LineSeries,
+  HistogramSeries,
 } from 'lightweight-charts';
-import type { CandlestickData, IChartApi, LineData } from 'lightweight-charts';
+import type { CandlestickData, HistogramData, IChartApi, LineData } from 'lightweight-charts';
 import type { Timeframe } from '../types';
 import type { FuturesContractDto } from '../types/instrumentCatalogApi';
 import { demoCandles, getDemoCandleValidationErrors } from '../data/demoCandles';
@@ -154,11 +155,37 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
         color: 'rgba(184, 146, 255, 0.48)', lineWidth: 1, priceLineVisible: false,
         lastValueVisible: false, crosshairMarkerVisible: false,
       });
+      // Oscillators live in independent panes so their scales never distort price.
+      const rsiSeries = activeChart.addSeries(LineSeries, {
+        color: '#c084fc', lineWidth: 2, priceLineVisible: false,
+        lastValueVisible: true, crosshairMarkerVisible: false,
+        priceScaleId: 'right',
+      }, 1);
+      rsiSeries.createPriceLine({ price: 70, color: 'rgba(239, 83, 80, 0.75)', lineWidth: 1, axisLabelVisible: false, title: '70' });
+      rsiSeries.createPriceLine({ price: 30, color: 'rgba(38, 166, 154, 0.75)', lineWidth: 1, axisLabelVisible: false, title: '30' });
+      const macdHistogramSeries = activeChart.addSeries(HistogramSeries, {
+        priceLineVisible: false, lastValueVisible: false, base: 0,
+      }, 2);
+      const macdSeries = activeChart.addSeries(LineSeries, {
+        color: '#60a5fa', lineWidth: 2, priceLineVisible: false,
+        lastValueVisible: true, crosshairMarkerVisible: false,
+      }, 2);
+      macdSeries.createPriceLine({ price: 0, color: 'rgba(148, 163, 184, 0.65)', lineWidth: 1, axisLabelVisible: false, title: '0' });
+      const macdSignalSeries = activeChart.addSeries(LineSeries, {
+        color: '#f59e0b', lineWidth: 1, priceLineVisible: false,
+        lastValueVisible: false, crosshairMarkerVisible: false,
+      }, 2);
       const toLineData = (values: readonly (number | null)[], candles: CandlestickData[]): LineData[] =>
         values.flatMap((value, index) => (
           value === null || !Number.isFinite(value) || !candles[index]
             ? []
             : [{ time: candles[index].time, value }]
+        ));
+      const toHistogramData = (values: readonly (number | null)[], sourceCandles: CandlestickData[]): HistogramData[] =>
+        values.flatMap((value, index) => (
+          value === null || !Number.isFinite(value) || !sourceCandles[index]
+            ? []
+            : [{ time: sourceCandles[index].time, value, color: value >= 0 ? '#26a69a' : '#ef5350' }]
         ));
       setIndicatorDataRef.current = (indicators, candles) => {
         smaSeries.setData(indicators ? toLineData(indicators.sma20, candles) : []);
@@ -169,7 +196,19 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
           ? toLineData(indicators.bollinger20.map((point) => point.upper), candles) : []);
         bollingerLowerSeries.setData(indicators
           ? toLineData(indicators.bollinger20.map((point) => point.lower), candles) : []);
+        rsiSeries.setData(indicators ? toLineData(indicators.rsi14, candles) : []);
+        macdSeries.setData(indicators
+          ? toLineData(indicators.macd.map((point) => point.macd), candles) : []);
+        macdSignalSeries.setData(indicators
+          ? toLineData(indicators.macd.map((point) => point.signal), candles) : []);
+        macdHistogramSeries.setData(indicators
+          ? toHistogramData(indicators.macd.map((point) => point.histogram), candles) : []);
       };
+      // Keep the price pane dominant while reserving compact, resizable space
+      // for the RSI and MACD studies on desktop and mobile viewports.
+      const panes = activeChart.panes();
+      if (panes[1]) panes[1].setHeight(92);
+      if (panes[2]) panes[2].setHeight(104);
       lastRenderedRevisionRef.current = null;
       lastRenderedTimestampRef.current = null;
       candleSeries.setData(demoCandles);
