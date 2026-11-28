@@ -1,0 +1,59 @@
+# Batch 101 — Production WebSocket ACK integration and CI acceptance
+
+**Date:** 28 November 2026  
+**Application source/test SHA:** `dd3e504e1f91a3cc77d04a07396c46005dc1115f`  
+**Branch:** `work/batch95-websocket-ack-protocol`  
+**PR:** [#13](https://github.com/deszztagd377-pixel/dezzta-chart/pull/13)
+
+## Result
+
+The production FastAPI WebSocket route now contains an opt-in durable consumer ACK v1 path. The implementation is feature-gated and CI-tested, but the flag remains false by default. No claim is made that public WSS is live or production owner-host acceptance is complete.
+
+## Implementation
+
+- Configuration: `WEBSOCKET_CONSUMER_ACK_ENABLED=false` by default. Startup fails closed if the flag is enabled without the shared Redis guard client.
+- Client identity: a random, non-secret installation ID is persisted in browser local storage. If storage or secure random generation is unavailable, ACK negotiation is omitted and ordinary streaming remains available.
+- Lease: a token-checked Redis lease is scoped by verified account subject, consumer ID and canonical series digest. The lease uses `SET NX PX`, and token-checked Lua scripts renew and release ownership.
+- Fencing: after winning the Redis lease, the route allocates a monotonic fence in the durable SQLite receipt database, binds it to the lease, then rechecks lease ownership. Receipt commit verifies the submitted fence is the latest allocated fence, preventing an older owner from committing after a newer fence has been issued.
+- Event validation: replay/live events are registered only after successful socket send. The connection ledger validates contiguous sequence, exact stream identity, durable cursor, event ID and SHA-256 digest.
+- Durable ACK: the server resolves the ACK to an event actually sent on that socket, verifies Redis lease ownership, commits the receipt transactionally, advances the in-memory ledger, then sends `market_data.acknowledged`.
+- Failure behavior: duplicate ACKs are idempotent. Invalid/stale ACK, lease loss and storage errors fail closed. Lease release is attempted in `finally`; Redis TTL is the fallback.
+
+## Added/updated tests
+
+- FastAPI WebSocket replay → ACK → durable SQLite receipt → duplicate ACK.
+- Durable fencing token monotonicity, scope and persistence after reopening SQLite.
+- A stale owner cannot commit after a newer fence is allocated.
+- Redis lease contention, renewal, ownership loss, token-safe release and identity-hashed key.
+- Contract test verifies the feature flag defaults off, the lease is acquired before fence allocation, and durable receipt commit occurs before ACK confirmation.
+
+## Exact-head CI — all terminal
+
+| Workflow | Run | State |
+|---|---:|---|
+| Automated Tests | [46155833869](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833869) | SUCCESS — 41/41 steps |
+| CodeQL | [46155833879](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833879) | SUCCESS |
+| OCI ARM64 | [46155833863](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833863) | SUCCESS |
+| Secret History Audit | [46155833580](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833580) | SUCCESS |
+
+Automated test totals: 35 frontend test files passed; backend 1,509 passed, 1 skipped, 6 warnings. The skipped test is the real Redis TLS CA/hostname/ACL integration test because the isolated Redis TLS fixture was not configured. Unit-level TLS validation tests passed. Do not represent the skipped integration as a real Redis server acceptance.
+
+## Explicitly not accepted yet
+
+- Public WSS deployment and TLS/reverse-proxy acceptance.
+- Real Firebase ticket verification, revocation and entitlement E2E.
+- Real Redis TLS/ACL integration with an ephemeral CI fixture.
+- Multi-process/multi-host durable receipt topology. The current receipt store is file-backed SQLite; independent per-host files are not a shared durable store.
+- Browser and Android WebView E2E for reconnect/replay, restart, lease takeover, invalid digest, slow consumer and duplicate delivery.
+- Android APK rebuilt from the latest client source. The previous debug APK is from an older SHA and is not current.
+- Receipt/fence retention, per-account consumer quota and concurrent ACK throughput benchmark.
+
+## Repository and stage status
+
+- PR #13 remains OPEN and non-mergeable: 187 ahead, 16 behind. No merge or force-push performed.
+- Vercel preview contexts remain quota-limited by the free-tier build-rate cap; no paid upgrade performed.
+- Stage 1 remains 30/40 provisional; Gate 10 remains 0/10 formal. Stage 2 remains unauthorized.
+- No Footprint, Volume Profile or Heatmap feature development was performed.
+- No paid service, deployment, billing change or new Cloudflare resource was used.
+
+**Next engineering gate:** configure the real Redis TLS integration fixture in CI, prove the durable SQLite topology, then run owner-controlled public WSS/Firebase/browser/Android acceptance. Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false` until those gates are satisfied.

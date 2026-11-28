@@ -1,3 +1,60 @@
+# AUTHORITATIVE CURRENT CHECKPOINT — 28 November 2026 / Batch 101 Production WebSocket ACK
+
+**Application source/test HEAD:** `dd3e504e1f91a3cc77d04a07396c46005dc1115f`.  
+**Documentation commit:** Batch 101 documentation-only follow-up; no application source changes.  
+**Branch:** `work/batch95-websocket-ack-protocol`. **PR #13:** OPEN, unmerged.  
+**Stage:** Stage 1 only — **30/40 (75%) provisional**; Gate 10 **0/10 formally closed**. Stage 2 is not authorized.  
+**Deadline:** 24 December 2026 — **26 calendar days remained** on this checkpoint date.
+
+## Production WebSocket ACK — server integration implemented, production activation gated
+
+The FastAPI `/ws/market-data` route now has a feature-gated ACK v1 integration:
+
+- `WEBSOCKET_CONSUMER_ACK_ENABLED` defaults to `false`; the server advertises `consumerAckProtocolVersion: 1` only when explicitly enabled, a shared Redis client exists, and the authenticated first frame includes a validated stable consumer ID.
+- The web client creates and stores a non-secret installation ID in local storage. If persistent storage or secure random generation is unavailable, it omits the ID and does not negotiate durable ACK.
+- The server binds the consumer to the verified account subject and exact canonical series digest.
+- The socket must win an exclusive Redis `SET NX PX` lease before it allocates a durable monotonic SQLite fencing token. The server rechecks lease ownership after fence allocation and before each receipt commit.
+- The route records replay/live events in the bounded per-socket ledger only after successful `send_json`. ACK sequence and SHA-256 digest are validated against events actually sent on that socket.
+- A durable receipt is committed in SQLite and checked against the latest allocated fencing token before the server sends `market_data.acknowledged`. Duplicate event ACKs are idempotent. Stale fences, lease loss, malformed ACKs and receipt-store errors fail closed.
+- Redis lease release is token-checked; TTL expiry is the fallback if release cannot be confirmed.
+
+The code is integrated and CI-tested. It is **not yet a public production WSS acceptance**. Keep the feature flag off until the owner verifies the real Redis TLS/ACL connection, durable SQLite storage topology, authenticated Firebase ticket path, and public endpoint.
+
+## Exact source-head CI — 4/4 terminal SUCCESS
+
+All four workflows below ran against the same application source/test SHA `dd3e504e1f91a3cc77d04a07396c46005dc1115f`. Every workflow and every job is terminal.
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Automated Tests | [46155833869](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833869) | SUCCESS — 41/41 workflow steps; frontend 35 test files passed; backend **1,509 passed, 1 skipped, 6 warnings** |
+| CodeQL Python + JavaScript/TypeScript | [46155833879](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833879) | SUCCESS |
+| OCI ARM64 image readiness | [46155833863](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833863) | SUCCESS |
+| Full Git history secret audit | [46155833580](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833580) | SUCCESS |
+
+The single skipped test is `tests/test_shared_guard_tls_integration.py::test_real_redis_tls_ca_hostname_acl_and_shared_guard_operations`; the isolated Redis TLS fixture was not configured. Unit-level Redis TLS CA/hostname validation tests passed, but this is **not** evidence of a real Redis TLS integration. Six Python deprecation/runtime warnings remain visible and were not suppressed.
+
+## Production acceptance gaps — still open
+
+1. **Real Redis TLS/ACL integration:** the real Redis TLS integration test remains skipped because its isolated fixture is not configured. Configure a zero-cost ephemeral CI fixture and run the test before enabling ACK.
+2. **SQLite topology:** receipts and fencing counters use the configured file-backed SQLite database. Every backend process that may own the same consumer/series must see the same durable database file. Independent per-host SQLite files are not a cluster-wide receipt store. Verify a single shared durable-volume/single-writer topology or move receipts to a cluster-wide durable store before multi-host activation.
+3. **Public WSS and identity:** no public endpoint has been deployed or accepted in this batch. Real Firebase signed-token/revocation, entitlement checks, reverse-proxy TLS/WSS and production reconnect/replay acceptance remain open.
+4. **Browser/Android E2E:** route-level replay, receipt commit and duplicate ACK are covered by CI, but real browser and Android WebView E2E for reconnect, process restart, lease takeover, invalid digest, slow consumer and duplicate delivery remain open.
+5. **APK:** no Android APK workflow ran on this exact source SHA. The previous debug APK artifact belongs to an older source revision and must not be presented as the current build. Rebuild and verify the APK after the client identity change.
+6. **Capacity/retention:** benchmark receipt write throughput under concurrent ACK load and define bounded receipt/fence retention and per-account consumer quotas before production scale.
+7. **Vercel:** two commit status contexts still show `failure` with the `build-rate-limit` URL. These are free-tier preview quota checks, not failures in the four GitHub Actions workflows. No paid upgrade is permitted.
+8. **PR divergence:** PR #13 remains non-mergeable. Current compare is **187 commits ahead / 16 behind**, and GitHub reports `mergeable: false`. Do not merge or force-push; reconcile the base divergence separately.
+
+## Stage and scope control
+
+Stage 1 remains **30/40 provisional**, Gate 10 remains **0/10 formally closed**. Stage 2 is still blocked until Stage 1 reaches 40/40 and the owner explicitly approves. Footprint, Volume Profile and Heatmap feature development remains out of scope; only indicator foundation/integration is permitted during Stage 1.
+
+**Cost:** zero-cost controls preserved. No paid service, billing change, production deployment or new Cloudflare resource was used.  
+**Automation:** no unattended 10-minute loop or background CI wait is claimed. All run IDs above were checked to terminal state during this session.
+
+**Detailed report:** [Batch 101 — Production WebSocket ACK integration and CI acceptance](docs/WORK_CYCLE_2026-11-28_BATCH101_PRODUCTION_WEBSOCKET_ACK.md).
+
+---
+
 # AUTHORITATIVE CURRENT CHECKPOINT — 28 November 2026 / Batch 100 CI Audit
 
 **Application source/test HEAD:** `1353c592b434b7c9128fbb65bd2ad3cb164adbf0` (commit: `Revert unverified trading-indicator pane changes`).  
