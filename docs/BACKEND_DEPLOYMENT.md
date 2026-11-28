@@ -59,6 +59,10 @@ The initial topology is intentionally single-node:
 - Redis is used for the production shared security guard and single-use
   WebSocket ticket storage. Bind it only to loopback/private interfaces, use a
   dedicated ACL user, and require TLS with certificate and hostname validation.
+  The Redis ACL must also grant only the ACK lease key pattern
+  `~dezzta:{ohlcv-ack-*}:lease` with the commands `SET`, `GET`, `EVAL`,
+  `PEXPIRE`, and `DEL`. This is a separate, exact key namespace used by the
+  opt-in durable WebSocket consumer ACK path; do not grant broad key access.
 - The normal source-mode WebSocket hub remains process-local. Do not enable
   publisher/replica mode or add gateway replicas for this first deployment.
 - The reverse proxy terminates public HTTPS/WSS and forwards only to the

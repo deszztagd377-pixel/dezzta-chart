@@ -7,6 +7,7 @@ import pytest
 import redis
 
 from app.shared_guard import RedisSharedGuard
+from app.ohlcv_redis_ack_lease import RedisOhlcvAckConsumerLease
 
 
 @pytest.fixture
@@ -27,6 +28,23 @@ def test_real_redis_tls_ca_hostname_acl_and_shared_guard_operations(tls_test_mat
         guard = RedisSharedGuard(url, redis_tls_ca_certs=ca_path)
         try:
             await guard.start()
+
+            # The production ACK lease shares the authenticated Redis client
+            # but uses a separate, narrowly scoped key namespace. Exercise the
+            # real ACL against SET NX PX, EVAL, PEXPIRE and DEL over TLS.
+            ack_lease = RedisOhlcvAckConsumerLease(
+                guard._redis,
+                account_subject="redis-tls-ci-account",
+                consumer_id="redis-tls-ci-installation",
+                series_key="a" * 64,
+                ttl_ms=3_000,
+            )
+            await ack_lease.acquire()
+            ack_lease.set_fencing_token(1)
+            await ack_lease.assert_owned()
+            assert await ack_lease.renew() is True
+            assert await ack_lease.release() is True
+
             allowed, retry_after = await guard.allow_http("redis-tls-ci-client")
             assert (allowed, retry_after) == (True, 0)
 

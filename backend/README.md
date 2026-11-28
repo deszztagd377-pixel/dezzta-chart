@@ -124,6 +124,11 @@ public WSS, real Firebase identity/entitlement, and browser/Android E2E
 acceptance remain separate release gates. CI route tests use isolated test
 Redis and SQLite; they do not prove a public production endpoint.
 
+The shared Redis ACL must permit the exact ACK lease key pattern
+`~dezzta:{ohlcv-ack-*}:lease` for `SET`, `GET`, `EVAL`, `PEXPIRE`, and
+`DEL`; keep all other key namespaces denied. CI verifies this against a real
+TLS-only Redis server with an ephemeral least-privilege ACL user.
+
 The backend consumes the ticket and derives the account subject from the
 stored verified identity; the client cannot choose the account subject. Direct
 Firebase-token authentication in the WebSocket frame is retained only as a
