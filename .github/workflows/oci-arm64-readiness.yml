@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: oci-arm64-readiness-${{ github.ref }}
-  queue: max
+  # Let active checks finish and keep only the newest pending run per ref.
   cancel-in-progress: false
 
 jobs:
