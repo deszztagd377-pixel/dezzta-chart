@@ -26,7 +26,7 @@ permissions:
   contents: write
 concurrency:
   group: android-apk-${{ github.ref }}
-  queue: max
+  # Keep active APK builds running; replace stale pending builds with the newest commit.
   cancel-in-progress: false
 jobs:
   build-debug-apk:
