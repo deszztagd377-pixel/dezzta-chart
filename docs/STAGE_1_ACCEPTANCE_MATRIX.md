@@ -1,3 +1,20 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 103 (28 November 2026)
+
+This checkpoint supersedes older status snapshots below. Detailed evidence: [Batch 103 report](docs/WORK_CYCLE_2026-11-28_BATCH103_PARALLEL_FOUNDATION_AND_APK.md).
+
+- **App branch / source-test HEAD:** `e7e9c9c93c7a9c61d580a326c2f5127535a7b21f`; PR #13 OPEN, unmerged, not mergeable.
+- **Exact-head CI:** 5/5 terminal SUCCESS — Automated Tests [46160839641](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46160839641), CodeQL [46160839602](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46160839602), OCI ARM64 [46160839616](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46160839616), Secret Audit [46160839604](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46160839604), Android debug APK [46160839595](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46160839595).
+- **Tests:** frontend 35 files / 341 passed; backend 1,509 passed / 1 skipped / 6 warnings. The dedicated real Redis TLS/ACL fixture ran separately and passed 1/1, including ACK lease operations; the general pytest invocation skips that fixture because its environment variables are not passed to that step.
+- **WebSocket:** FastAPI ACK v1 integration exists but remains opt-in and OFF by default. Redis ACK key ACL is narrowly scoped and real TLS/ACL CI passed. Production WSS, Firebase identity, owner-host Redis and durable DB topology, browser/Android E2E and capacity/retention remain open.
+- **Stage boundary:** Stage 1 remains 30/40 provisional (75%); Gate 10 remains 0/10 formally closed. Stage 2 is blocked until Stage 1 reaches 40/40 and owner approval is explicit.
+- **Indicators:** chart-visible SMA/EMA/Bollinger overlays were reverted to the integration-base version. Calculation/hook foundations remain only. No Footprint, Volume Profile or Heatmap feature work during Stage 1.
+- **APK:** debug artifact [15269955401](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46160839595/artifacts/15269955401) built from this exact SHA; package `com.dezzta.chart`, v1/v2 signatures and SHA-256 verified. It is not final release-signed or device-accepted; expires 5 Dec 2026.
+- **PR safety:** compare 196 ahead / 16 behind; `mergeable=false`. No blind merge or force push. App `main` untouched.
+- **Deadline:** 24 December 2026 — 26 calendar days remained on 28 November. All six stages by that date are a high-risk target; 75% is Stage 1 only, not overall project completion.
+- **ZERO COST:** no paid services, billing changes, production deployment or new Cloudflare resource. Recurring 10-minute automation is cancelled; no autonomous background coding is running.
+
+---
+
 # AUTHORITATIVE CURRENT CHECKPOINT — 28 November 2026 / Batch 97
 
 **Validated source/test HEAD:** `e29040d4f3e9e5da5c9dd1400e102f5139b9ba41` on `work/batch95-websocket-ack-protocol`.  
