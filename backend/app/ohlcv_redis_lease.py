@@ -103,6 +103,9 @@ class RedisOhlcvConsumerLease:
                 )
             self._acquired = True
             self._lost.clear()
+            # A lease object may be deliberately reused after release. Clear
+            # the prior lifecycle's stop signal before any new heartbeat starts.
+            self._stop.clear()
 
     def assert_owned(self) -> None:
         if not self._acquired or self._lost.is_set():
@@ -129,28 +132,34 @@ class RedisOhlcvConsumerLease:
             raise RedisOhlcvConsumerLeaseLost("Redis replica consumer ownership was lost.")
 
     def renew(self) -> bool:
-        if not self._acquired or self._lost.is_set():
-            return False
-        try:
-            renewed = int(self.redis.eval(
-                _RENEW_SCRIPT, 1, self.key, self._token, self.ttl_ms,
-            ) or 0)
-            if renewed == -1:
-                # Safe recovery after key loss: only acquire if nobody else did.
-                if self.redis.set(self.key, self._token, nx=True, px=self.ttl_ms):
-                    return True
+        # Serialize renewal with release. In particular, never let a late
+        # heartbeat recreate a lease after shutdown has started.
+        with self._lock:
+            if not self._acquired or self._lost.is_set() or self._stop.is_set():
+                return False
+            try:
                 renewed = int(self.redis.eval(
-                    _CHECK_SCRIPT, 1, self.key, self._token,
+                    _RENEW_SCRIPT, 1, self.key, self._token, self.ttl_ms,
                 ) or 0)
-                if renewed == 1:
-                    return True
-        except Exception:
-            # Keep retrying while the worker is fail-closed at each event boundary.
-            return False
-        if renewed != 1:
-            self._lost.set()
-            return False
-        return True
+                if renewed == -1:
+                    # Safe recovery after key loss is permitted only while this
+                    # lifecycle is active. Shutdown must not resurrect the key.
+                    if self._stop.is_set() or self._lost.is_set():
+                        return False
+                    if self.redis.set(self.key, self._token, nx=True, px=self.ttl_ms):
+                        return not self._stop.is_set() and not self._lost.is_set()
+                    renewed = int(self.redis.eval(
+                        _CHECK_SCRIPT, 1, self.key, self._token,
+                    ) or 0)
+                    if renewed == 1:
+                        return not self._stop.is_set() and not self._lost.is_set()
+            except Exception:
+                # Keep retrying while the worker is fail-closed at each event boundary.
+                return False
+            if renewed != 1:
+                self._lost.set()
+                return False
+            return not self._stop.is_set() and not self._lost.is_set()
 
     def start_heartbeat(self) -> None:
         self.assert_owned()
@@ -180,15 +189,20 @@ class RedisOhlcvConsumerLease:
         return not thread.is_alive()
 
     def release(self) -> bool:
-        self.stop_heartbeat()
-        if not self._acquired:
-            return True
-        try:
-            released = self.redis.eval(
-                _RELEASE_SCRIPT, 1, self.key, self._token,
-            )
-        except Exception:
+        # If a heartbeat is still blocked in Redis, do not delete the lease
+        # underneath it. Leave the key to expire naturally and fail closed.
+        if not self.stop_heartbeat():
             self._lost.set()
             return False
-        self._acquired = False
-        return int(released or 0) == 1
+        with self._lock:
+            if not self._acquired:
+                return True
+            try:
+                released = self.redis.eval(
+                    _RELEASE_SCRIPT, 1, self.key, self._token,
+                )
+            except Exception:
+                self._lost.set()
+                return False
+            self._acquired = False
+            return int(released or 0) == 1
