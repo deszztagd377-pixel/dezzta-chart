@@ -114,16 +114,6 @@ class SQLiteOhlcvConsumerReceiptStore:
                 """CREATE INDEX IF NOT EXISTS idx_ohlcv_consumer_receipts_updated
                 ON ohlcv_consumer_receipts(updated_at_ns)"""
             )
-            db.execute(
-                """CREATE TABLE IF NOT EXISTS ohlcv_consumer_fence_counters (
-                    account_subject TEXT NOT NULL,
-                    consumer_id TEXT NOT NULL,
-                    series_key TEXT NOT NULL,
-                    fencing_token INTEGER NOT NULL CHECK(fencing_token > 0),
-                    updated_at_ns INTEGER NOT NULL CHECK(updated_at_ns >= 0),
-                    PRIMARY KEY(account_subject, consumer_id, series_key)
-                )"""
-            )
             db.execute("COMMIT")
         except Exception:
             if db.in_transaction:
@@ -162,64 +152,6 @@ class SQLiteOhlcvConsumerReceiptStore:
         except (TypeError, ValueError) as exc:
             raise OhlcvConsumerReceiptError("series identity is not canonicalizable.") from exc
         return hashlib.sha256(canonical).hexdigest()
-
-    def allocate_fencing_token(
-        self, *, account_subject: str, consumer_id: str, series_key: str,
-    ) -> int:
-        """Allocate a durable monotonic owner fence before acquiring the Redis lease.
-
-        Gaps are harmless: a contender may allocate a token and then lose the
-        Redis SET-NX race. Reusing a token is not safe, including after Redis
-        restarts, so the counter lives beside the durable SQLite receipts.
-        """
-        account_subject = self._validate_text(
-            account_subject, "account_subject", MAX_ACCOUNT_SUBJECT_LENGTH,
-        )
-        consumer_id = self._validate_text(
-            consumer_id, "consumer_id", MAX_CONSUMER_ID_LENGTH,
-        )
-        series_key = self._validate_text(series_key, "series_key", 64)
-        if not _SHA256_RE.fullmatch(series_key):
-            raise OhlcvConsumerReceiptError("series_key must be a lowercase SHA-256 digest.")
-        updated_at_ns = self._clock_ns()
-        if type(updated_at_ns) is not int or not 0 <= updated_at_ns <= MAX_SQLITE_INTEGER:
-            raise OhlcvConsumerReceiptError("clock_ns returned an invalid timestamp.")
-
-        db = self._connect()
-        try:
-            db.execute("BEGIN IMMEDIATE")
-            row = db.execute(
-                """SELECT fencing_token FROM ohlcv_consumer_fence_counters
-                WHERE account_subject=? AND consumer_id=? AND series_key=?""",
-                (account_subject, consumer_id, series_key),
-            ).fetchone()
-            if row is None:
-                token = 1
-                db.execute(
-                    """INSERT INTO ohlcv_consumer_fence_counters(
-                        account_subject,consumer_id,series_key,fencing_token,updated_at_ns
-                    ) VALUES (?,?,?,?,?)""",
-                    (account_subject, consumer_id, series_key, token, updated_at_ns),
-                )
-            else:
-                previous = int(row["fencing_token"])
-                if previous >= MAX_SQLITE_INTEGER:
-                    raise OhlcvConsumerReceiptError("consumer fencing token space is exhausted.")
-                token = previous + 1
-                db.execute(
-                    """UPDATE ohlcv_consumer_fence_counters
-                    SET fencing_token=?,updated_at_ns=?
-                    WHERE account_subject=? AND consumer_id=? AND series_key=?""",
-                    (token, updated_at_ns, account_subject, consumer_id, series_key),
-                )
-            db.execute("COMMIT")
-            return token
-        except Exception:
-            if db.in_transaction:
-                db.execute("ROLLBACK")
-            raise
-        finally:
-            db.close()
 
     def commit_receipt(
         self,

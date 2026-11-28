@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from app.ohlcv_redis_ack_lease import (
@@ -42,50 +44,54 @@ def make_lease(redis, *, consumer="device-1", fence=1):
     )
 
 
-@pytest.mark.asyncio
-async def test_ack_consumer_lease_is_exclusive_and_released():
-    redis = FakeRedis()
-    first = make_lease(redis)
-    second = make_lease(redis)
+def test_ack_consumer_lease_is_exclusive_and_released():
+    async def scenario():
+        redis = FakeRedis()
+        first = make_lease(redis)
+        second = make_lease(redis)
 
-    await first.acquire()
-    with pytest.raises(OhlcvAckConsumerLeaseUnavailable):
-        await second.acquire()
+        await first.acquire()
+        with pytest.raises(OhlcvAckConsumerLeaseUnavailable):
+            await second.acquire()
 
-    assert await first.renew() is True
-    await first.assert_owned()
-    assert await first.release() is True
-    await second.acquire()
-    await second.assert_owned()
-
-
-@pytest.mark.asyncio
-async def test_ack_consumer_lease_fails_closed_after_owner_replacement():
-    redis = FakeRedis()
-    first = make_lease(redis)
-    await first.acquire()
-    redis.values[first.key] = "successor-token"
-
-    with pytest.raises(OhlcvAckConsumerLeaseLost):
+        assert await first.renew() is True
         await first.assert_owned()
-    assert await first.renew() is False
+        assert await first.release() is True
+        await second.acquire()
+        await second.assert_owned()
+
+    asyncio.run(scenario())
 
 
-@pytest.mark.asyncio
-async def test_ack_consumer_lease_key_does_not_expose_identity():
-    redis = FakeRedis()
-    lease = make_lease(redis)
+def test_ack_consumer_lease_fails_closed_after_owner_replacement():
+    async def scenario():
+        redis = FakeRedis()
+        first = make_lease(redis)
+        await first.acquire()
+        redis.values[first.key] = "successor-token"
+
+        with pytest.raises(OhlcvAckConsumerLeaseLost):
+            await first.assert_owned()
+        assert await first.renew() is False
+
+    asyncio.run(scenario())
+
+
+def test_ack_consumer_lease_key_does_not_expose_identity():
+    lease = make_lease(FakeRedis())
     assert "firebase-user" not in lease.key
     assert "device-1" not in lease.key
     assert len(lease.key) < 128
 
 
-@pytest.mark.asyncio
-async def test_ack_consumer_lease_rejects_unavailable_redis():
-    class BrokenRedis:
-        async def set(self, *args, **kwargs):
-            raise ConnectionError("redis unavailable")
+def test_ack_consumer_lease_rejects_unavailable_redis():
+    async def scenario():
+        class BrokenRedis:
+            async def set(self, *args, **kwargs):
+                raise ConnectionError("redis unavailable")
 
-    lease = make_lease(BrokenRedis())
-    with pytest.raises(OhlcvAckConsumerLeaseUnavailable):
-        await lease.acquire()
+        lease = make_lease(BrokenRedis())
+        with pytest.raises(OhlcvAckConsumerLeaseUnavailable):
+            await lease.acquire()
+
+    asyncio.run(scenario())
