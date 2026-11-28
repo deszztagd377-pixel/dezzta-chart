@@ -22,6 +22,7 @@ vi.mock('lightweight-charts', () => ({
   createChart: mocks.createChart,
   CandlestickSeries: {},
   LineSeries: {},
+  HistogramSeries: {},
 }));
 
 vi.mock('../services/ohlcvSeriesSupervisorRegistry', () => ({
@@ -71,6 +72,7 @@ let chartApi: {
 let chartSeries: Array<{
   setData: ReturnType<typeof vi.fn>;
   update: ReturnType<typeof vi.fn>;
+  createPriceLine: ReturnType<typeof vi.fn>;
 }>;
 
 function setBrowserLifecycle(online: boolean, visibility: DocumentVisibilityState) {
@@ -126,7 +128,7 @@ beforeEach(() => {
   chartSeries = [];
   chartApi = {
     addSeries: vi.fn(() => {
-      const series = { setData: vi.fn(), update: vi.fn() };
+      const series = { setData: vi.fn(), update: vi.fn(), createPriceLine: vi.fn() };
       chartSeries.push(series);
       return series;
     }),
@@ -161,14 +163,18 @@ afterEach(() => {
 });
 
 describe('CandlestickChart WebSocket browser lifecycle integration', () => {
-  it('creates the SMA, EMA and Bollinger overlay series with the candlestick chart', () => {
+  it('creates price overlays plus independent RSI and MACD panes', () => {
     renderChart();
-    expect(chartApi.addSeries).toHaveBeenCalledTimes(6);
+    expect(chartApi.addSeries).toHaveBeenCalledTimes(10);
+    const paneIndexes = chartApi.addSeries.mock.calls.map((call) => call[2] ?? 0);
+    expect(paneIndexes).toEqual([0, 0, 0, 0, 0, 0, 1, 2, 2, 2]);
+    expect(chartSeries[6].createPriceLine).toHaveBeenCalledTimes(2);
+    expect(chartSeries[8].createPriceLine).toHaveBeenCalledTimes(1);
   });
 
   it('renders finite indicator values from the selected backend snapshot', () => {
     renderChart();
-    const bars = Array.from({ length: 25 }, (_, index) => ({
+    const bars = Array.from({ length: 40 }, (_, index) => ({
       timestamp: 1_800_000_000 + index * 60,
       open: 100 + index,
       high: 102 + index,
@@ -183,20 +189,31 @@ describe('CandlestickChart WebSocket browser lifecycle integration', () => {
       bars,
     }));
 
-    expect(chartSeries).toHaveLength(6);
-    const overlayData = chartSeries.slice(1).map((series) => {
+    expect(chartSeries).toHaveLength(10);
+    const overlayData = chartSeries.slice(1, 6).map((series) => {
       const calls = series.setData.mock.calls;
       return calls[calls.length - 1]?.[0] as Array<{ time: number; value: number }>;
     });
     expect(overlayData).toHaveLength(5);
     for (const points of overlayData) {
-      expect(points).toHaveLength(6);
+      expect(points).toHaveLength(21);
       expect(points.every((point) => Number.isFinite(point.value))).toBe(true);
     }
     expect(overlayData[0][0].time).toBe(bars[19].timestamp);
-    expect(overlayData[0][5].value).toBeCloseTo(114.5, 10);
-    expect(overlayData[1][5].value).toBeCloseTo(114.5, 10);
-    expect(overlayData[2][5].value).toBeCloseTo(114.5, 10);
+    expect(overlayData[0][20].value).toBeCloseTo(129.5, 10);
+    expect(overlayData[1][20].value).toBeCloseTo(129.5, 10);
+    expect(overlayData[2][20].value).toBeCloseTo(129.5, 10);
+    const rsiData = chartSeries[6].setData.mock.calls.at(-1)?.[0] as Array<{ time: number; value: number }>;
+    const macdHistogram = chartSeries[7].setData.mock.calls.at(-1)?.[0] as Array<{ time: number; value: number; color: string }>;
+    const macdLine = chartSeries[8].setData.mock.calls.at(-1)?.[0] as Array<{ time: number; value: number }>;
+    const macdSignal = chartSeries[9].setData.mock.calls.at(-1)?.[0] as Array<{ time: number; value: number }>;
+    expect(rsiData).toHaveLength(26);
+    expect(rsiData.every((point) => Number.isFinite(point.value) && point.value >= 0 && point.value <= 100)).toBe(true);
+    expect(rsiData.at(-1)?.value).toBe(100);
+    expect(macdHistogram).toHaveLength(7);
+    expect(macdHistogram.every((point) => Number.isFinite(point.value) && (point.color === '#26a69a' || point.color === '#ef5350'))).toBe(true);
+    expect(macdLine).toHaveLength(15);
+    expect(macdSignal).toHaveLength(7);
   });
 
   it('uses a loaded CME calendar release only for daily-or-higher chart series', () => {
