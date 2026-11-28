@@ -57,7 +57,7 @@ def test_dependabot_tracks_container_base_image_updates():
     config = config_path.read_text(encoding="utf-8")
 
     docker_match = re.search(
-        r'(?ms)^  - package-ecosystem: "docker"\n(?P<body>.*?)(?=^  - package-ecosystem:|\\Z)',
+        r'(?ms)^  - package-ecosystem: "docker"\n(?P<body>.*?)(?=^  - package-ecosystem:|\Z)',
         config,
     )
     assert docker_match is not None
