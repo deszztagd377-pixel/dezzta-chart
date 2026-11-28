@@ -49,17 +49,14 @@ def test_ack_consumer_lease_is_exclusive_and_released():
         redis = FakeRedis()
         first = make_lease(redis)
         second = make_lease(redis)
-
         await first.acquire()
         with pytest.raises(OhlcvAckConsumerLeaseUnavailable):
             await second.acquire()
-
         assert await first.renew() is True
         await first.assert_owned()
         assert await first.release() is True
         await second.acquire()
         await second.assert_owned()
-
     asyncio.run(scenario())
 
 
@@ -69,11 +66,9 @@ def test_ack_consumer_lease_fails_closed_after_owner_replacement():
         first = make_lease(redis)
         await first.acquire()
         redis.values[first.key] = "successor-token"
-
         with pytest.raises(OhlcvAckConsumerLeaseLost):
             await first.assert_owned()
         assert await first.renew() is False
-
     asyncio.run(scenario())
 
 
@@ -89,9 +84,7 @@ def test_ack_consumer_lease_rejects_unavailable_redis():
         class BrokenRedis:
             async def set(self, *args, **kwargs):
                 raise ConnectionError("redis unavailable")
-
         lease = make_lease(BrokenRedis())
         with pytest.raises(OhlcvAckConsumerLeaseUnavailable):
             await lease.acquire()
-
     asyncio.run(scenario())

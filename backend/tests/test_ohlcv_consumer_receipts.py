@@ -359,3 +359,22 @@ def test_concurrent_receipts_never_move_cursor_backwards(tmp_path):
         series_key=SERIES,
     )
     assert receipt["committed_cursor"] == "42"
+
+
+def test_fencing_tokens_are_durable_monotonic_and_scoped(tmp_path):
+    store = make_store(tmp_path)
+    first = store.allocate_fencing_token(
+        account_subject=SUBJECT, consumer_id=CONSUMER, series_key=SERIES,
+    )
+    second = store.allocate_fencing_token(
+        account_subject=SUBJECT, consumer_id=CONSUMER, series_key=SERIES,
+    )
+    other_consumer = store.allocate_fencing_token(
+        account_subject=SUBJECT, consumer_id="another-device", series_key=SERIES,
+    )
+    reopened = make_store(tmp_path)
+    third = reopened.allocate_fencing_token(
+        account_subject=SUBJECT, consumer_id=CONSUMER, series_key=SERIES,
+    )
+    assert (first, second, third) == (1, 2, 3)
+    assert other_consumer == 1
