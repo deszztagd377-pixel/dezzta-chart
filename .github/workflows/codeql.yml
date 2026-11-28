@@ -14,7 +14,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  queue: max
+  # Let active checks finish and keep only the newest pending run per ref.
   cancel-in-progress: false
 
 permissions:
