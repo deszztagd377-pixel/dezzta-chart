@@ -1,3 +1,60 @@
+# AUTHORITATIVE CURRENT CHECKPOINT — 28 November 2026 / Batch 100 CI Audit
+
+**Application source/test HEAD:** `1353c592b434b7c9128fbb65bd2ad3cb164adbf0` (commit: `Revert unverified trading-indicator pane changes`).  
+**Documentation commit:** this Batch 100 update is documentation-only; it does not change application source.  
+**Branch:** `work/batch95-websocket-ack-protocol`. **PR #13:** OPEN, unmerged; base `phase-2/market-data-foundation`.  
+**Stage:** Stage 1 only. **30/40 = 75% provisional; Gate 10 = 0/10 formally closed.** Stage 2 is not authorized.  
+**Deadline:** 24 December 2026 — 26 calendar days remained on this checkpoint date.
+
+## Exact source-head CI — 5/5 workflows terminal SUCCESS
+
+All five workflows below ran against the same application source/test SHA `1353c592b434b7c9128fbb65bd2ad3cb164adbf0`; every workflow and every job is terminal. No run is left in progress.
+
+| Workstream | Run | Result / evidence |
+|---|---:|---|
+| Automated Tests | [46148557705](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46148557705) | SUCCESS. Frontend unit suite: 35 test files passed. Backend: **1,501 passed, 1 skipped, 6 warnings**. Synthetic Worker/workerd and Durable Object runtime tests, Redis TLS CA/hostname check, frontend build, dependency audit, SQLite backup/restore tests, container build/smoke and image scan all completed successfully. |
+| CodeQL | [46148557737](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46148557737) | SUCCESS for Python and JavaScript/TypeScript analyzers. |
+| OCI ARM64 readiness | [46148557805](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46148557805) | SUCCESS. Native ARM64 backend image build and smoke test, unprivileged runtime and persistent data volume checks passed. |
+| Full Git history secret audit | [46148557704](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46148557704) | SUCCESS. Complete reachable Git history scan passed. |
+| Android debug APK | [46148557746](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46148557746) | SUCCESS. Frontend tests/build, Capacitor wrapper, Gradle assembly, package identity, v1/v2 signature verification and SHA-256 check passed. |
+
+The one skipped backend test was `tests/test_shared_guard_tls_integration.py` because that individual test's isolated Redis TLS fixture was not configured. The separate dedicated Redis TLS CA/hostname enforcement workflow step passed. Six Python warnings were emitted; they did not fail the workflow and are retained as warnings, not hidden.
+
+## Android artifact — built, not final release
+
+- Artifact: `dezzta-chart-android-debug-apk`, [workflow run 46148557746](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46148557746).
+- GitHub artifact ID: `15264713091`; archive size: **3,889,221 bytes**; expiry: **5 December 2026 13:16:26 UTC**.
+- Package: `com.dezzta.chart`, versionCode `1`, versionName `1.0`.
+- APK SHA-256: `7058a8418418236862fb20af8322f4bd8ffd34dd53f2d05bd6d9a1aadce04d8e`; checksum verification passed.
+- APK signature verification: v1 and v2 true. This is a **debug, frontend-only APK**, not the final integrated app, not a release-signed production APK, and not yet device-accepted. The optional preview-release publication step was skipped by design.
+
+## Six parallel engineering tracks evidenced by the exact-head runs
+
+1. Frontend protocol, unit tests, secret scanning and production bundle build.
+2. Backend API and persistence tests, SQLite backup/restore and container smoke tests.
+3. Synthetic Cloudflare Worker, pinned workerd and Durable Object lifecycle tests.
+4. Security and supply-chain analysis: CodeQL plus complete Git-history secret audit.
+5. Native ARM64 container build, unprivileged runtime and persistent-volume smoke checks.
+6. Android packaging: Capacitor, Gradle, APK identity, signature and checksum.
+
+These are distinct CI workstreams, not claims that every production acceptance item is complete. No Footprint, Volume Profile or Heatmap feature development is authorized during Stage 1. The latest source commit explicitly reverts unverified trading-indicator pane changes.
+
+## Remaining Stage 1 / production boundaries
+
+- Stage 1 remains **30/40 provisional**. Criteria **8, 20, 25, 30, 31, 34, 35, 36, 38 and 39** still require owner-controlled evidence and formal acceptance. CI success does not close them.
+- Gate 10 remains **0/10 formally closed**. Stage 2 remains unauthorized until Stage 1 is 40/40 and the owner explicitly approves.
+- Production WebSocket ACK remains disabled. The per-socket ACK ledger and SQLite consumer receipt store are primitives, not yet wired into the FastAPI WebSocket route. The server does not advertise ACK protocol v1. Production still needs authenticated stable consumer identity, owner/fence-bound durable receipt commit, restart/replay reconciliation, bounded slow-consumer handling, public WSS/TLS and real browser/Android E2E.
+- Synthetic Cloudflare runtime tests are not public production WSS or provider-ingress acceptance.
+- The two Vercel commit status contexts still report `failure` with the `build-rate-limit` URL. They are separate Vercel free-tier quota checks, not failed GitHub Actions workflows. No paid upgrade is permitted or claimed.
+- PR #13 is **180 commits ahead and 16 behind** its base according to the current compare result; GitHub reports `mergeable: false`. Do not merge or force-push. Reconcile divergence safely first.
+- Application `main` remains untouched. No production deployment, paid service, billing change or new Cloudflare resource was performed.
+
+## Verification discipline
+
+Green means the named exact-SHA workflow reached terminal SUCCESS. It does not mean Stage 1 acceptance, production ACK, public deployment or final APK is complete. No background 10-minute coding loop is running or claimed. This report records the live GitHub evidence observed during the active session.
+
+---
+
 # AUTHORITATIVE CURRENT PROJECT CHECKPOINT — 28 November 2026 / Batch 97
 
 **Current validated source/test HEAD:** `e29040d4f3e9e5da5c9dd1400e102f5139b9ba41`.  
