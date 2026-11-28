@@ -1,7 +1,8 @@
 # Batch 101 — Production WebSocket ACK integration and CI acceptance
 
 **Date:** 28 November 2026  
-**Application source/test SHA:** `dd3e504e1f91a3cc77d04a07396c46005dc1115f`  
+**Application integration SHA:** `dd3e504e1f91a3cc77d04a07396c46005dc1115f`  
+**Latest verified tree / CI HEAD:** `d9bdd7a919a5c76e91aa2de85d91b11dc1a21eee`  
 **Branch:** `work/batch95-websocket-ack-protocol`  
 **PR:** [#13](https://github.com/deszztagd377-pixel/dezzta-chart/pull/13)
 
@@ -31,12 +32,12 @@ The production FastAPI WebSocket route now contains an opt-in durable consumer A
 
 | Workflow | Run | State |
 |---|---:|---|
-| Automated Tests | [46155833869](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833869) | SUCCESS — 41/41 steps |
-| CodeQL | [46155833879](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833879) | SUCCESS |
-| OCI ARM64 | [46155833863](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833863) | SUCCESS |
-| Secret History Audit | [46155833580](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833580) | SUCCESS |
+| Automated Tests | [46157683134](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46157683134) | SUCCESS — 41/41 steps |
+| CodeQL | [46157683166](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46157683166) | SUCCESS |
+| OCI ARM64 | [46157683128](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46157683128) | SUCCESS |
+| Secret History Audit | [46157683132](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46157683132) | SUCCESS |
 
-Automated test totals: 35 frontend test files passed; backend 1,509 passed, 1 skipped, 6 warnings. The broad backend-suite invocation reports one skipped duplicate because it does not inherit the dedicated fixture environment. The preceding isolated Redis TLS fixture passed 1/1 against a real ephemeral Redis 7 container: trusted CA and ACL operations succeeded; wrong hostname, wrong CA, and plaintext downgrade were rejected; TLS-only listener, ACL, and AOF data survived a container restart. This is strong CI integration evidence, not proof of the user's production Redis deployment.
+Automated test totals: 35 frontend test files passed; backend 1,509 passed, 1 skipped, 6 warnings. The broad backend-suite invocation reports one skipped duplicate because it does not inherit the dedicated fixture environment. The preceding isolated Redis TLS fixture passed 1/1 against a real ephemeral Redis 7 container: trusted CA and ACL operations succeeded; wrong hostname, wrong CA, and plaintext downgrade were rejected; TLS-only listener, ACL, and AOF data survived a container restart. This is strong CI integration evidence, not proof of the target production Redis deployment.
 
 ## Explicitly not accepted yet
 
@@ -50,7 +51,7 @@ Automated test totals: 35 frontend test files passed; backend 1,509 passed, 1 sk
 
 ## Repository and stage status
 
-- PR #13 remains OPEN and non-mergeable: 187 ahead, 16 behind. No merge or force-push performed.
+- PR #13 remains OPEN; the branch diverges from its base (191 ahead, 16 behind) and GitHub reports it non-mergeable. No merge, rebase or force-push performed.
 - Vercel preview contexts remain quota-limited by the free-tier build-rate cap; no paid upgrade performed.
 - Stage 1 remains 30/40 provisional; Gate 10 remains 0/10 formal. Stage 2 remains unauthorized.
 - No Footprint, Volume Profile or Heatmap feature development was performed.
