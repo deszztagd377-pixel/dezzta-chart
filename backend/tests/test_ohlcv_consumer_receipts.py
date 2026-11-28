@@ -31,7 +31,21 @@ def make_store(tmp_path, *, clock=lambda: 1_700_000_000_000_000_000):
 
 def commit(store, *, cursor=41, event_id=EVENT_1, digest=DIGEST_1,
            stream=STREAM, sequence=1, subject=SUBJECT, consumer=CONSUMER,
-           series=SERIES, fencing_token=1):
+           series=SERIES, fencing_token=None):
+    if fencing_token is None:
+        fencing_token = store.allocate_fencing_token(
+            account_subject=subject, consumer_id=consumer, series_key=series,
+        )
+    elif type(fencing_token) is int and 1 <= fencing_token < (1 << 63):
+        cache = getattr(store, "_test_fencing_tokens", {})
+        identity = (subject, consumer, series)
+        allocated = cache.get(identity, 0)
+        while allocated < fencing_token:
+            allocated = store.allocate_fencing_token(
+                account_subject=subject, consumer_id=consumer, series_key=series,
+            )
+        cache[identity] = max(cache.get(identity, 0), allocated)
+        store._test_fencing_tokens = cache
     return store.commit_receipt(
         account_subject=subject,
         consumer_id=consumer,
@@ -378,3 +392,31 @@ def test_fencing_tokens_are_durable_monotonic_and_scoped(tmp_path):
     )
     assert (first, second, third) == (1, 2, 3)
     assert other_consumer == 1
+
+
+def test_stale_owner_cannot_commit_after_new_lease_allocates_a_higher_fence(tmp_path):
+    store = make_store(tmp_path)
+    old_owner = store.allocate_fencing_token(
+        account_subject=SUBJECT, consumer_id=CONSUMER, series_key=SERIES,
+    )
+    new_owner = store.allocate_fencing_token(
+        account_subject=SUBJECT, consumer_id=CONSUMER, series_key=SERIES,
+    )
+    assert (old_owner, new_owner) == (1, 2)
+
+    receipt_args = {
+        "account_subject": SUBJECT,
+        "consumer_id": CONSUMER,
+        "series_key": SERIES,
+        "cursor": 41,
+        "event_id": EVENT_1,
+        "event_digest": DIGEST_1,
+        "stream_id": STREAM,
+        "sequence": 1,
+    }
+    with pytest.raises(OhlcvConsumerReceiptStale, match="latest allocated owner fence"):
+        store.commit_receipt(**receipt_args, fencing_token=old_owner)
+
+    accepted = store.commit_receipt(**receipt_args, fencing_token=new_owner)
+    assert accepted["accepted"] is True
+    assert accepted["fencing_token"] == new_owner

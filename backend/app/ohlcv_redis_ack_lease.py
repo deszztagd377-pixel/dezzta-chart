@@ -52,13 +52,13 @@ class RedisOhlcvAckConsumerLease:
         account_subject: str,
         consumer_id: str,
         series_key: str,
-        fencing_token: int,
+        fencing_token: int | None = None,
         ttl_ms: int = 45_000,
     ) -> None:
         if redis_client is None:
             raise ValueError("redis_client is required.")
-        if type(fencing_token) is not int or fencing_token < 1:
-            raise ValueError("fencing_token must be a positive integer.")
+        if fencing_token is not None and (type(fencing_token) is not int or fencing_token < 1):
+            raise ValueError("fencing_token must be a positive integer when supplied.")
         if type(ttl_ms) is not int or not 3_000 <= ttl_ms <= 120_000:
             raise ValueError("ttl_ms must be between 3000 and 120000.")
         identity = "\0".join((account_subject, consumer_id, series_key))
@@ -88,6 +88,14 @@ class RedisOhlcvAckConsumerLease:
                 "This installation already owns an ACK session for the exact series."
             )
         self._acquired = True
+
+    def set_fencing_token(self, fencing_token: int) -> None:
+        """Bind the durable SQLite fence only after this socket wins the Redis lease."""
+        if not self._acquired:
+            raise OhlcvAckConsumerLeaseLost("Cannot assign a fence before acquiring the ACK lease.")
+        if type(fencing_token) is not int or fencing_token < 1:
+            raise ValueError("fencing_token must be a positive integer.")
+        self.fencing_token = fencing_token
 
     async def assert_owned(self) -> None:
         if not self._acquired:

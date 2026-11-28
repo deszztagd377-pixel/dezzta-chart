@@ -28,20 +28,30 @@ def test_documented_ticket_endpoint_and_production_legacy_auth_gate_exist_in_sou
     ) in main_source
 
 
-def test_production_websocket_ack_remains_disabled_until_durable_fencing_is_integrated():
-    """Prevent advertising ACK before the route owns a durable consumer lifecycle."""
+def test_production_websocket_ack_is_feature_gated_and_durable():
+    """The route may advertise ACK only with stable identity, Redis lease and SQLite receipts."""
     main_source = (BACKEND_ROOT / "app" / "main.py").read_text(encoding="utf-8")
+    config_source = (BACKEND_ROOT / "app" / "config.py").read_text(encoding="utf-8")
     route_marker = '@application.websocket("/ws/market-data")'
     assert route_marker in main_source
     route_source = main_source.split(route_marker, 1)[1].split(
         "\n    return application", 1
     )[0]
 
-    # The ACK ledger and SQLite receipt store are tested primitives, not a
-    # production protocol. Enabling the wire contract requires stable consumer
-    # identity, a fencing lease, durable receipt commit, replay/reconnect
-    # semantics, and route-level end-to-end coverage in the same change.
-    assert "market_data.ack" not in route_source
-    assert "consumerAckProtocolVersion" not in route_source
-    assert "OhlcvAckEventLedger" not in route_source
-    assert "SQLiteOhlcvConsumerReceiptStore" not in route_source
+    assert "websocket_consumer_ack_enabled: bool = False" in config_source
+    assert 'WEBSOCKET_CONSUMER_ACK_ENABLED", "false"' in config_source
+    assert "candidate_consumer_id" in route_source
+    assert "consumerAckProtocolVersion" in route_source
+    assert "OhlcvAckEventLedger" in route_source
+    assert "ack_lease.acquire()" in route_source
+    assert "allocate_fencing_token" in route_source
+    assert "ack_lease.set_fencing_token(fencing_token)" in route_source
+    assert "ack_ledger.record_sent_event" in route_source
+    assert "ack_ledger.resolve_ack(control)" in route_source
+    assert "ack_receipt_store.commit_receipt" in route_source
+    assert route_source.index("ack_receipt_store.commit_receipt") < route_source.index(
+        '"type": "market_data.acknowledged"'
+    )
+    assert route_source.index("await ack_lease.acquire()") < route_source.index(
+        "allocate_fencing_token"
+    )

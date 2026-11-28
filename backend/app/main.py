@@ -1579,21 +1579,24 @@ def create_app(
                             "canonicalInstrumentId": canonical_id,
                         }
                         ack_series_key = ack_receipt_store.series_key_for(ack_series_identity)
+                        ack_lease = RedisOhlcvAckConsumerLease(
+                            ack_redis_client,
+                            account_subject=principal.subject,
+                            consumer_id=ack_consumer_id,
+                            series_key=ack_series_key,
+                            ttl_ms=config.websocket_lease_seconds * 1000,
+                        )
+                        # Win the exclusive Redis lease before allocating the
+                        # durable fence; a losing contender must not invalidate
+                        # the active owner's receipt commits.
+                        await ack_lease.acquire()
                         fencing_token = await asyncio.to_thread(
                             ack_receipt_store.allocate_fencing_token,
                             account_subject=principal.subject,
                             consumer_id=ack_consumer_id,
                             series_key=ack_series_key,
                         )
-                        ack_lease = RedisOhlcvAckConsumerLease(
-                            ack_redis_client,
-                            account_subject=principal.subject,
-                            consumer_id=ack_consumer_id,
-                            series_key=ack_series_key,
-                            fencing_token=fencing_token,
-                            ttl_ms=config.websocket_lease_seconds * 1000,
-                        )
-                        await ack_lease.acquire()
+                        ack_lease.set_fencing_token(fencing_token)
                     except Exception:
                         await websocket.close(code=1013, reason="ACK consumer protection unavailable")
                         return

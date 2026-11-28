@@ -97,6 +97,33 @@ Then connect to the WebSocket endpoint and send the ticket as the first frame:
 {"type":"auth","ticket":"ONE_TIME_WEBSOCKET_TICKET"}
 ```
 
+Production durable consumer ACK is an opt-in capability. It is disabled by
+default and is advertised only when `WEBSOCKET_CONSUMER_ACK_ENABLED=true`,
+the shared Redis guard is available, and the authenticated client supplies a
+stable installation identifier. The web client stores that non-secret
+identifier in browser local storage; if persistent storage is unavailable, it
+does not negotiate ACK and ordinary OHLCV streaming remains available.
+
+When enabled, each account/installation/exact-series tuple obtains an
+exclusive Redis lease. Only after winning that lease does the backend allocate
+a monotonic fencing token in the configured SQLite database. The route records
+each successfully sent event in a bounded connection ledger, verifies the
+sequence and SHA-256 digest on ACK, checks lease ownership, commits the durable
+receipt, and only then sends `market_data.acknowledged`. Duplicate ACKs for
+the same durable event are idempotent. Lease loss, stale fences, malformed
+ACKs, or receipt-storage errors fail closed.
+
+**Storage topology requirement:** the SQLite file configured by
+`INSTRUMENT_REGISTRY_DB_PATH` must be durable and shared by every backend
+process that can own the same account/installation/series receipt. A local
+SQLite file copied independently to multiple hosts is not a cluster-wide
+receipt database. Keep ACK disabled for multi-host deployments until the
+owner has verified a single-writer/shared-volume topology or moved receipts
+to a cluster-wide durable store. Redis TLS/ACL, persistent-volume restore,
+public WSS, real Firebase identity/entitlement, and browser/Android E2E
+acceptance remain separate release gates. CI route tests use isolated test
+Redis and SQLite; they do not prove a public production endpoint.
+
 The backend consumes the ticket and derives the account subject from the
 stored verified identity; the client cannot choose the account subject. Direct
 Firebase-token authentication in the WebSocket frame is retained only as a

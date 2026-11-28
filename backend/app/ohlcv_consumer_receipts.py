@@ -260,6 +260,15 @@ class SQLiteOhlcvConsumerReceiptStore:
         db = self._connect()
         try:
             db.execute("BEGIN IMMEDIATE")
+            current_fence = db.execute(
+                """SELECT fencing_token FROM ohlcv_consumer_fence_counters
+                WHERE account_subject=? AND consumer_id=? AND series_key=?""",
+                (account_subject, consumer_id, series_key),
+            ).fetchone()
+            if current_fence is None or int(current_fence["fencing_token"]) != fencing_token:
+                raise OhlcvConsumerReceiptStale(
+                    "ACK fencing token is not the latest allocated owner fence."
+                )
             row = db.execute(
                 """SELECT committed_cursor,event_id,event_digest,stream_id,sequence,receipt_version,fencing_token
                 FROM ohlcv_consumer_receipts
