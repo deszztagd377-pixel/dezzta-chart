@@ -20,6 +20,16 @@ updates:
       - "dependencies"
     target-branch: "phase-2/market-data-foundation"
 
+  - package-ecosystem: "docker"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+    target-branch: "phase-2/market-data-foundation"
+
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
