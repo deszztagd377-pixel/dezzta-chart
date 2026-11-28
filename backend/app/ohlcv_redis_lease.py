@@ -169,6 +169,10 @@ class RedisOhlcvConsumerLease:
     def start_heartbeat(self) -> None:
         self.assert_owned()
         with self._lock:
+            # release() may begin between the initial ownership check and this
+            # critical section. Revalidate lifecycle state before starting a thread.
+            if not self._acquired or self._lost.is_set() or self._stop.is_set():
+                raise RedisOhlcvConsumerLeaseLost("Redis replica consumer ownership was lost.")
             if self._heartbeat_thread is not None and self._heartbeat_thread.is_alive():
                 return
             self._stop.clear()
