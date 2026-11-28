@@ -45,7 +45,7 @@ Automated test totals: 35 frontend test files passed; backend 1,509 passed, 1 sk
 - Real Redis TLS/ACL integration with an ephemeral CI fixture.
 - Multi-process/multi-host durable receipt topology. The current receipt store is file-backed SQLite; independent per-host files are not a shared durable store.
 - Browser and Android WebView E2E for reconnect/replay, restart, lease takeover, invalid digest, slow consumer and duplicate delivery.
-- Android APK rebuilt from the latest client source. The previous debug APK is from an older SHA and is not current.
+- Android debug APK build [46154686017](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46154686017) passed on frontend source SHA `23b25c78780e485b918e3a81bc898362b34c94ab`; the later commits through tested SHA `dd3e504e` changed backend files only, so the packaged frontend/client source is unchanged. The 3.89 MB debug APK artifact expires 5 December 2026. This is not the final integrated production APK; the Android WebView E2E gate remains open.
 - Receipt/fence retention, per-account consumer quota and concurrent ACK throughput benchmark.
 
 ## Repository and stage status

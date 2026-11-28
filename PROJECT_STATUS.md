@@ -2426,3 +2426,30 @@ This audit used read-only account/resource queries and source inspection. No Clo
 ## Current exact-head CI — documentation-only head
 
 After the checkpoint above, three documentation-only commits updated the owner dashboard, roadmap, and acceptance matrix. Latest PR HEAD is `7a5255a9935ccdf728f91bfc71ad98aaf67bc08d`. Four workflows on this exact HEAD are terminal SUCCESS: Automated Tests [46012847491] (41/41 steps), CodeQL [46012847240], OCI ARM64 [46012847230], and Full Git History Secret Audit [46012847260]. The latest source/test implementation remains `96cb3d505b7f70d70147f6773d879632d71e9a58`; documentation-only changes do not change its application behavior.
+
+
+---
+
+## Authoritative checkpoint — Batch 101 exact-source verification (28 November 2026)
+
+**Deadline arithmetic:** 24 December 2026 is 26 calendar days after 28 November 2026. This is a hard delivery constraint, not evidence that all six stages can be completed at the current throughput.
+
+**Stage control:** Stage 1 remains the only authorized implementation stage. The latest recorded acceptance baseline is **30/40 criteria = 75% provisional**; the separate Gate 10 formal closure count remains **0/10**. Batch 101 adds production-route ACK code and CI evidence, but does not itself close external acceptance criteria or authorize Stage 2. No indicator feature development was performed.
+
+**Exact implementation and verification:**
+- Source/test commit: \`dd3e504e1f91a3cc77d04a07396c46005dc1115f\`.
+- PR/documentation head before this status update: \`515727bf3760fff50fc18c1c3f14fca7dfd0bd7c\`, whose parent is the tested source commit. This head adds documentation only.
+- Automated Tests [46155833869](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833869): SUCCESS, 41/41 workflow steps; backend **1,509 passed, 1 skipped, 6 warnings**; 35 frontend test files passed. The skipped test is the real Redis TLS CA/hostname/ACL integration fixture, which was not configured.
+- CodeQL [46155833879](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833879): SUCCESS, Python and JavaScript/TypeScript jobs.
+- OCI ARM64 [46155833863](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833863): SUCCESS, build and smoke test.
+- Full Git History Secret Audit [46155833580](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833580): SUCCESS.
+
+**Five independent engineering tracks advanced:** (1) FastAPI WebSocket ACK v1 route and event validation; (2) Redis exclusive lease and token-safe ownership; (3) SQLite durable receipt and latest-fence enforcement; (4) browser installation identity and capability negotiation; (5) CI/security/container and Android packaging verification. Documentation and acceptance-ledger synchronization is a sixth track. These tracks are supporting Stage 1 only; they do not represent completion of the remaining stages.
+
+**Android artifact evidence:** Android debug APK workflow [46154686017](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46154686017) on source SHA \`23b25c78780e485b918e3a81bc898362b34c94ab\` completed SUCCESS. The build, frontend tests, package identity, signature verification and SHA-256 checksum all passed; preview-release publication was intentionally skipped. Artifact \`dezzta-chart-android-debug-apk\` is 3,889,386 bytes and expires **5 December 2026**. Later source commits through \`dd3e504e\` changed backend files only; no frontend/client files changed, so the artifact contains the same frontend/client source as the latest tested commit. It remains a **debug APK**, not the final integrated production APK.
+
+**Remaining production acceptance:** real Redis TLS/ACL integration; proof that all backend workers share one durable receipt database (independent host-local SQLite files are not cluster-wide durability); public WSS and TLS/reverse-proxy validation; real Firebase ticket/entitlement/revocation E2E; browser and Android WebView reconnect/replay/process-restart/lease-takeover E2E; quota, retention and throughput tests; final signed/release APK. Keep \`WEBSOCKET_CONSUMER_ACK_ENABLED=false\` until deployment topology and owner-controlled production checks are accepted.
+
+**PR safety:** PR #13 remains OPEN and unmerged. The branch is 188 commits ahead and 16 behind \`phase-2/market-data-foundation\`; GitHub currently reports it non-mergeable. No rebase, merge, force-push or change to application \`main\` was performed. Do not merge until conflicts/dependency overlap are reviewed and the owner authorizes it.
+
+**Cost and scope:** zero paid services or upgrades; no new Cloudflare resources; no indicator feature development. CI success is repository evidence only, not public-production acceptance. No autonomous background execution or recurring 10-minute coding is claimed.
