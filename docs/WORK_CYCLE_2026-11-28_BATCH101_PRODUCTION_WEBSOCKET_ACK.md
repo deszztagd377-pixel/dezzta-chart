@@ -36,13 +36,13 @@ The production FastAPI WebSocket route now contains an opt-in durable consumer A
 | OCI ARM64 | [46155833863](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833863) | SUCCESS |
 | Secret History Audit | [46155833580](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833580) | SUCCESS |
 
-Automated test totals: 35 frontend test files passed; backend 1,509 passed, 1 skipped, 6 warnings. The skipped test is the real Redis TLS CA/hostname/ACL integration test because the isolated Redis TLS fixture was not configured. Unit-level TLS validation tests passed. Do not represent the skipped integration as a real Redis server acceptance.
+Automated test totals: 35 frontend test files passed; backend 1,509 passed, 1 skipped, 6 warnings. The broad backend-suite invocation reports one skipped duplicate because it does not inherit the dedicated fixture environment. The preceding isolated Redis TLS fixture passed 1/1 against a real ephemeral Redis 7 container: trusted CA and ACL operations succeeded; wrong hostname, wrong CA, and plaintext downgrade were rejected; TLS-only listener, ACL, and AOF data survived a container restart. This is strong CI integration evidence, not proof of the user's production Redis deployment.
 
 ## Explicitly not accepted yet
 
 - Public WSS deployment and TLS/reverse-proxy acceptance.
 - Real Firebase ticket verification, revocation and entitlement E2E.
-- Real Redis TLS/ACL integration with an ephemeral CI fixture.
+- Production Redis deployment TLS/ACL, network policy, credential rotation and restore acceptance.
 - Multi-process/multi-host durable receipt topology. The current receipt store is file-backed SQLite; independent per-host files are not a shared durable store.
 - Browser and Android WebView E2E for reconnect/replay, restart, lease takeover, invalid digest, slow consumer and duplicate delivery.
 - Android debug APK build [46154686017](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46154686017) passed on frontend source SHA `23b25c78780e485b918e3a81bc898362b34c94ab`; the later commits through tested SHA `dd3e504e` changed backend files only, so the packaged frontend/client source is unchanged. The 3.89 MB debug APK artifact expires 5 December 2026. This is not the final integrated production APK; the Android WebView E2E gate remains open.
@@ -56,4 +56,4 @@ Automated test totals: 35 frontend test files passed; backend 1,509 passed, 1 sk
 - No Footprint, Volume Profile or Heatmap feature development was performed.
 - No paid service, deployment, billing change or new Cloudflare resource was used.
 
-**Next engineering gate:** configure the real Redis TLS integration fixture in CI, prove the durable SQLite topology, then run owner-controlled public WSS/Firebase/browser/Android acceptance. Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false` until those gates are satisfied.
+**Next engineering gate:** verify the target production Redis deployment's TLS/ACL and credential lifecycle, prove the durable SQLite topology, then run owner-controlled public WSS/Firebase/browser/Android acceptance. Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false` until those gates are satisfied.

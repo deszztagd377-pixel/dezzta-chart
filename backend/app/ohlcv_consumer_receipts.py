@@ -166,11 +166,13 @@ class SQLiteOhlcvConsumerReceiptStore:
     def allocate_fencing_token(
         self, *, account_subject: str, consumer_id: str, series_key: str,
     ) -> int:
-        """Allocate a durable monotonic owner fence before acquiring the Redis lease.
+        """Allocate a durable monotonic owner fence for the current lease holder.
 
-        Gaps are harmless: a contender may allocate a token and then lose the
-        Redis SET-NX race. Reusing a token is not safe, including after Redis
-        restarts, so the counter lives beside the durable SQLite receipts.
+        Callers MUST acquire the exclusive Redis lease before allocating this
+        token, then bind it to the lease and recheck ownership. This ordering
+        prevents a losing contender from invalidating the active owner's fence.
+        Reusing a token is unsafe, including after Redis restarts, so the
+        monotonic counter lives beside the durable SQLite receipts.
         """
         account_subject = self._validate_text(
             account_subject, "account_subject", MAX_ACCOUNT_SUBJECT_LENGTH,

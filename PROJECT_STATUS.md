@@ -2439,7 +2439,7 @@ After the checkpoint above, three documentation-only commits updated the owner d
 **Exact implementation and verification:**
 - Source/test commit: \`dd3e504e1f91a3cc77d04a07396c46005dc1115f\`.
 - PR/documentation head before this status update: \`515727bf3760fff50fc18c1c3f14fca7dfd0bd7c\`, whose parent is the tested source commit. This head adds documentation only.
-- Automated Tests [46155833869](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833869): SUCCESS, 41/41 workflow steps; backend **1,509 passed, 1 skipped, 6 warnings**; 35 frontend test files passed. The skipped test is the real Redis TLS CA/hostname/ACL integration fixture, which was not configured.
+- Automated Tests [46155833869](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833869): SUCCESS, 41/41 workflow steps; backend **1,509 passed, 1 skipped, 6 warnings**; 35 frontend test files passed. The broad backend-suite invocation reports one skipped duplicate because its environment lacks the fixture variables; the dedicated isolated TLS fixture immediately before it passed 1/1, including CA validation, hostname rejection, untrusted-CA rejection, plaintext downgrade rejection, ACL operations, and TLS-only Redis AOF/ACL persistence across container restart.
 - CodeQL [46155833879](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833879): SUCCESS, Python and JavaScript/TypeScript jobs.
 - OCI ARM64 [46155833863](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833863): SUCCESS, build and smoke test.
 - Full Git History Secret Audit [46155833580](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46155833580): SUCCESS.
