@@ -108,28 +108,33 @@ class RedisOhlcvConsumerLease:
             self._stop.clear()
 
     def assert_owned(self) -> None:
-        if not self._acquired or self._lost.is_set():
-            raise RedisOhlcvConsumerLeaseLost("Redis replica consumer ownership was lost.")
-        try:
-            valid = int(self.redis.eval(_CHECK_SCRIPT, 1, self.key, self._token) or 0)
-            if valid == -1:
-                # Redis may have restarted and lost ephemeral lease state. Reacquire
-                # only if the key is still absent; SET NX prevents stealing a successor.
-                acquired = self.redis.set(
-                    self.key, self._token, nx=True, px=self.ttl_ms,
-                )
-                if acquired:
-                    return
+        with self._lock:
+            if not self._acquired or self._lost.is_set() or self._stop.is_set():
+                raise RedisOhlcvConsumerLeaseLost("Redis replica consumer ownership was lost.")
+            try:
                 valid = int(self.redis.eval(_CHECK_SCRIPT, 1, self.key, self._token) or 0)
-        except Exception as exc:
-            # Temporary transport failure is uncertainty, not proof of takeover.
-            # The worker retries without applying or ACKing while verification is down.
-            raise RedisOhlcvConsumerLeaseUnavailable(
-                "Redis replica consumer ownership is temporarily unverifiable."
-            ) from exc
-        if valid != 1:
-            self._lost.set()
-            raise RedisOhlcvConsumerLeaseLost("Redis replica consumer ownership was lost.")
+                if valid == -1:
+                    # Redis may have restarted and lost ephemeral lease state. Reacquire
+                    # only if the key is still absent; SET NX prevents stealing a successor.
+                    if self._stop.is_set() or self._lost.is_set():
+                        raise RedisOhlcvConsumerLeaseLost("Redis replica consumer ownership was lost.")
+                    acquired = self.redis.set(
+                        self.key, self._token, nx=True, px=self.ttl_ms,
+                    )
+                    if acquired:
+                        return
+                    valid = int(self.redis.eval(_CHECK_SCRIPT, 1, self.key, self._token) or 0)
+            except RedisOhlcvConsumerLeaseLost:
+                raise
+            except Exception as exc:
+                # Temporary transport failure is uncertainty, not proof of takeover.
+                # The worker retries without applying or ACKing while verification is down.
+                raise RedisOhlcvConsumerLeaseUnavailable(
+                    "Redis replica consumer ownership is temporarily unverifiable."
+                ) from exc
+            if valid != 1:
+                self._lost.set()
+                raise RedisOhlcvConsumerLeaseLost("Redis replica consumer ownership was lost.")
 
     def renew(self) -> bool:
         # Serialize renewal with release. In particular, never let a late
