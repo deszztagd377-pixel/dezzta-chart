@@ -1597,6 +1597,9 @@ def create_app(
                             series_key=ack_series_key,
                         )
                         ack_lease.set_fencing_token(fencing_token)
+                        # Confirm the lease survived the SQLite fence allocation;
+                        # if it expired while the DB was busy, fail closed.
+                        await ack_lease.assert_owned()
                     except Exception:
                         await websocket.close(code=1013, reason="ACK consumer protection unavailable")
                         return

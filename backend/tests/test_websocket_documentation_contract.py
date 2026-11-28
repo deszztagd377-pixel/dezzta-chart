@@ -46,6 +46,7 @@ def test_production_websocket_ack_is_feature_gated_and_durable():
     assert "ack_lease.acquire()" in route_source
     assert "allocate_fencing_token" in route_source
     assert "ack_lease.set_fencing_token(fencing_token)" in route_source
+    assert "ack_lease.set_fencing_token(fencing_token)\n                        # Confirm the lease survived the SQLite fence allocation;" in route_source
     assert "ack_ledger.record_sent_event" in route_source
     assert "ack_ledger.resolve_ack(control)" in route_source
     assert "ack_receipt_store.commit_receipt" in route_source

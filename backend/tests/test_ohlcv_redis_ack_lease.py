@@ -88,3 +88,17 @@ def test_ack_consumer_lease_rejects_unavailable_redis():
         with pytest.raises(OhlcvAckConsumerLeaseUnavailable):
             await lease.acquire()
     asyncio.run(scenario())
+
+
+def test_durable_fence_can_only_be_bound_after_lease_acquisition():
+    async def scenario():
+        lease = make_lease(FakeRedis(), fence=None)
+        with pytest.raises(OhlcvAckConsumerLeaseLost):
+            lease.set_fencing_token(1)
+        await lease.acquire()
+        lease.set_fencing_token(1)
+        assert lease.fencing_token == 1
+        await lease.assert_owned()
+        await lease.release()
+
+    asyncio.run(scenario())
