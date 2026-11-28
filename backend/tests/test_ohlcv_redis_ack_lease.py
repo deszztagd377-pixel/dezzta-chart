@@ -1,0 +1,91 @@
+from __future__ import annotations
+
+import pytest
+
+from app.ohlcv_redis_ack_lease import (
+    OhlcvAckConsumerLeaseLost,
+    OhlcvAckConsumerLeaseUnavailable,
+    RedisOhlcvAckConsumerLease,
+)
+
+
+class FakeRedis:
+    def __init__(self):
+        self.values = {}
+
+    async def set(self, key, value, *, nx=False, px=None):
+        if nx and key in self.values:
+            return None
+        self.values[key] = value
+        return True
+
+    async def eval(self, script, numkeys, key, *args):
+        current = self.values.get(key)
+        if "PEXPIRE" in script:
+            return 1 if current == args[0] else 0
+        if "redis.call('DEL'" in script:
+            if current == args[0]:
+                del self.values[key]
+                return 1
+            return 0
+        return 1 if current == args[0] else 0
+
+
+def make_lease(redis, *, consumer="device-1", fence=1):
+    return RedisOhlcvAckConsumerLease(
+        redis,
+        account_subject="firebase-user",
+        consumer_id=consumer,
+        series_key="a" * 64,
+        fencing_token=fence,
+        ttl_ms=3_000,
+    )
+
+
+@pytest.mark.asyncio
+async def test_ack_consumer_lease_is_exclusive_and_released():
+    redis = FakeRedis()
+    first = make_lease(redis)
+    second = make_lease(redis)
+
+    await first.acquire()
+    with pytest.raises(OhlcvAckConsumerLeaseUnavailable):
+        await second.acquire()
+
+    assert await first.renew() is True
+    await first.assert_owned()
+    assert await first.release() is True
+    await second.acquire()
+    await second.assert_owned()
+
+
+@pytest.mark.asyncio
+async def test_ack_consumer_lease_fails_closed_after_owner_replacement():
+    redis = FakeRedis()
+    first = make_lease(redis)
+    await first.acquire()
+    redis.values[first.key] = "successor-token"
+
+    with pytest.raises(OhlcvAckConsumerLeaseLost):
+        await first.assert_owned()
+    assert await first.renew() is False
+
+
+@pytest.mark.asyncio
+async def test_ack_consumer_lease_key_does_not_expose_identity():
+    redis = FakeRedis()
+    lease = make_lease(redis)
+    assert "firebase-user" not in lease.key
+    assert "device-1" not in lease.key
+    assert len(lease.key) < 128
+
+
+@pytest.mark.asyncio
+async def test_ack_consumer_lease_rejects_unavailable_redis():
+    class BrokenRedis:
+        async def set(self, *args, **kwargs):
+            raise ConnectionError("redis unavailable")
+
+    lease = make_lease(BrokenRedis())
+    with pytest.raises(OhlcvAckConsumerLeaseUnavailable):
+        await lease.acquire()
