@@ -61,6 +61,9 @@ from app.provider_demand import (
 )
 from app.databento_definition_sync import DatabentoDefinitionSynchronizer
 from app.ohlcv_stream import (OhlcvStreamHub, OhlcvStreamResnapshotRequired, attest_ohlcv_stream_event)
+from app.ohlcv_ack_session import OhlcvAckEventLedger, OhlcvAckProtocolError
+from app.ohlcv_consumer_receipts import OhlcvConsumerReceiptError, SQLiteOhlcvConsumerReceiptStore
+from app.ohlcv_redis_ack_lease import OhlcvAckConsumerLeaseError, RedisOhlcvAckConsumerLease
 from app.ohlcv_store import SQLiteOhlcvReplicaStore, SQLiteOhlcvStore
 from app.ohlcv_event_loop import EventLoopCallbackDispatcher
 from app.ohlcv_redis_worker import RedisOhlcvGatewayWorker
@@ -199,6 +202,14 @@ def create_app(
             redis_tls_ca_certs=config.redis_tls_ca_certs,
         )
     websocket_ticket_store = shared_guard if shared_guard is not None else InMemoryWebSocketTicketStore()
+    ack_redis_client = getattr(shared_guard, "_redis", None)
+    if config.websocket_consumer_ack_enabled and ack_redis_client is None:
+        raise ValueError("WebSocket consumer ACK requires the shared Redis security client.")
+    ack_receipt_store = (
+        SQLiteOhlcvConsumerReceiptStore(config.instrument_registry_db_path)
+        if config.websocket_consumer_ack_enabled
+        else None
+    )
     max_ohlcv_response_bars = min(
         max(1, config.ohlcv_max_response_bars),
         MAX_OHLCV_RESPONSE_BARS,
@@ -769,6 +780,7 @@ def create_app(
     application.state.offline_provider_adapter = offline_provider_adapter
     application.state.provider_demand_coordinator = provider_demand_coordinator
     application.state.ohlcv_store = ohlcv_store
+    application.state.ohlcv_consumer_receipt_store = ack_receipt_store
     application.state.ohlcv_replica_store = None
     application.state.ohlcv_replica_redis_client = None
     application.state.ohlcv_replica_stream_key = None
@@ -797,6 +809,7 @@ def create_app(
     application.state.instrument_entitlements = instrument_entitlements
     application.state.identity_verifier = identity_verifier
     application.state.shared_guard = shared_guard
+    application.state.ohlcv_ack_redis_client = ack_redis_client
     application.state.websocket_ticket_store = websocket_ticket_store
     application.state.shared_guard_enabled = shared_guard is not None
     application.state.request_metrics = request_metrics
@@ -1326,6 +1339,7 @@ def create_app(
                 return
 
         principal = None
+        ack_consumer_id = None
         try:
             await websocket.accept()
 
@@ -1345,6 +1359,14 @@ def create_app(
             if not isinstance(auth_message, dict) or auth_message.get("type") != "auth":
                 await websocket.close(code=4401, reason="Authentication failed")
                 return
+            candidate_consumer_id = auth_message.get("consumerId")
+            if (
+                isinstance(candidate_consumer_id, str)
+                and 16 <= len(candidate_consumer_id) <= 128
+                and candidate_consumer_id.isascii()
+                and all(char.isalnum() or char in "._:-" for char in candidate_consumer_id)
+            ):
+                ack_consumer_id = candidate_consumer_id
             supplied_ticket = auth_message.get("ticket")
             if isinstance(supplied_ticket, str) and supplied_ticket:
                 try:
@@ -1386,24 +1408,34 @@ def create_app(
                     await websocket.close(code=1013, reason="Account WebSocket capacity reached")
                     return
 
-            await websocket.send_json(
-                {
-                    "type": "market_data.status",
-                    "version": 1,
-                    "dataset": config.databento_dataset,
-                    "schema": "ohlcv",
-                    "instruments": list(config.allowed_roots),
-                    "quality": {
-                        "state": current_websocket_feed_state(),
-                        "lastEventTsNs": None if ingestion.last_event_ns is None else str(ingestion.last_event_ns),
-                        "lastReceiveTsNs": None if ingestion.last_receive_ns is None else str(ingestion.last_receive_ns),
-                        "detail": "Authenticated OHLCV subscription is available; no order-book stream is provided.",
-                    },
-                }
+            ack_protocol_enabled = (
+                config.websocket_consumer_ack_enabled
+                and ack_receipt_store is not None
+                and ack_redis_client is not None
+                and ack_consumer_id is not None
             )
+            status_message = {
+                "type": "market_data.status",
+                "version": 1,
+                "dataset": config.databento_dataset,
+                "schema": "ohlcv",
+                "instruments": list(config.allowed_roots),
+                "quality": {
+                    "state": current_websocket_feed_state(),
+                    "lastEventTsNs": None if ingestion.last_event_ns is None else str(ingestion.last_event_ns),
+                    "lastReceiveTsNs": None if ingestion.last_receive_ns is None else str(ingestion.last_receive_ns),
+                    "detail": "Authenticated OHLCV subscription is available; no order-book stream is provided.",
+                },
+            }
+            if ack_protocol_enabled:
+                status_message["consumerAckProtocolVersion"] = 1
+            await websocket.send_json(status_message)
 
             subscription = None
             demand_lease = None
+            ack_lease = None
+            ack_ledger = None
+            ack_series_key = None
             try:
                 try:
                     request = await asyncio.wait_for(websocket.receive_json(), timeout=10.0)
@@ -1531,6 +1563,41 @@ def create_app(
                     await websocket.close(code=4403, reason="Instrument access denied")
                     return
 
+                if ack_protocol_enabled:
+                    try:
+                        ack_series_identity = {
+                            "provider": provider_id,
+                            "dataset": dataset,
+                            "publisherId": publisher_id,
+                            "instrumentId": instrument_id,
+                            "seriesType": series_type,
+                            "rawSymbol": raw_symbol,
+                            "timeframe": timeframe,
+                            "bucketPolicy": bucket_policy,
+                            "calendarId": calendar_id,
+                            "calendarVersion": calendar_version,
+                            "canonicalInstrumentId": canonical_id,
+                        }
+                        ack_series_key = ack_receipt_store.series_key_for(ack_series_identity)
+                        fencing_token = await asyncio.to_thread(
+                            ack_receipt_store.allocate_fencing_token,
+                            account_subject=principal.subject,
+                            consumer_id=ack_consumer_id,
+                            series_key=ack_series_key,
+                        )
+                        ack_lease = RedisOhlcvAckConsumerLease(
+                            ack_redis_client,
+                            account_subject=principal.subject,
+                            consumer_id=ack_consumer_id,
+                            series_key=ack_series_key,
+                            fencing_token=fencing_token,
+                            ttl_ms=config.websocket_lease_seconds * 1000,
+                        )
+                        await ack_lease.acquire()
+                    except Exception:
+                        await websocket.close(code=1013, reason="ACK consumer protection unavailable")
+                        return
+
                 # The synthetic fixture exercises route-level demand ownership
                 # without creating or enabling any external provider connection.
                 if provider_id == "offline-fixture":
@@ -1592,6 +1659,8 @@ def create_app(
                         provider=provider_id,
                         series_type=series_type,
                     )
+                if ack_protocol_enabled:
+                    ack_ledger = OhlcvAckEventLedger(subscription.stream_id)
                 replay_events: list[dict[str, object]] = []
                 replay_fallback_reason: str | None = None
                 replay_end_cursor = snapshot_cursor
@@ -1708,6 +1777,12 @@ def create_app(
                         replay_payload["replayed"] = True
                         replay_payload = attest_ohlcv_stream_event(replay_payload, generation_id=subscription.stream_id)
                         await websocket.send_json(replay_payload)
+                        if ack_protocol_enabled:
+                            try:
+                                ack_ledger.record_sent_event(replay_payload)
+                            except OhlcvAckProtocolError:
+                                await websocket.close(code=1011, reason="ACK event contract unavailable")
+                                return
                     try:
                         stream_hub.merge_replay_boundary(
                             subscription, replay_events, replay_end_cursor,
@@ -1786,6 +1861,10 @@ def create_app(
                 loop = asyncio.get_running_loop()
                 next_entitlement_check = loop.time() + WEBSOCKET_AUTHORIZATION_RECHECK_SECONDS
                 next_lease_refresh = loop.time() + max(1.0, config.websocket_lease_seconds / 3)
+                next_ack_lease_refresh = (
+                    loop.time() + max(1.0, config.websocket_lease_seconds / 3)
+                    if ack_lease is not None else float("inf")
+                )
                 try:
                     while True:
                         if subscription.overflowed:
@@ -1794,7 +1873,7 @@ def create_app(
                         queue_task = asyncio.create_task(subscription.queue.get())
                         done, _ = await asyncio.wait(
                             {receive_task, queue_task},
-                            timeout=max(0.0, min(next_entitlement_check, next_lease_refresh) - loop.time()),
+                            timeout=max(0.0, min(next_entitlement_check, next_lease_refresh, next_ack_lease_refresh) - loop.time()),
                             return_when=asyncio.FIRST_COMPLETED,
                         )
                         # Revalidate on a monotonic deadline independent of market
@@ -1810,6 +1889,11 @@ def create_app(
                                 await websocket.close(code=1013, reason="WebSocket capacity lease expired")
                                 return
                             next_lease_refresh = loop.time() + max(1.0, config.websocket_lease_seconds / 3)
+                        if ack_lease is not None and loop.time() >= next_ack_lease_refresh:
+                            if not await ack_lease.renew():
+                                await websocket.close(code=1013, reason="ACK consumer lease expired")
+                                return
+                            next_ack_lease_refresh = loop.time() + max(1.0, config.websocket_lease_seconds / 3)
                         if loop.time() >= next_entitlement_check:
                             if ticket_auth:
                                 await websocket.close(code=1013, reason="WebSocket authentication renewal timed out")
@@ -1860,32 +1944,98 @@ def create_app(
                                     control = json.loads(client_message)
                                 except (TypeError, ValueError):
                                     control = None
-                                if not ticket_auth or not isinstance(control, dict) or control.get("type") != "auth.renew" or not isinstance(control.get("ticket"), str):
+                                if isinstance(control, dict) and control.get("type") == "market_data.ack":
+                                    if (
+                                        not ack_protocol_enabled
+                                        or ack_ledger is None
+                                        or ack_lease is None
+                                        or ack_series_key is None
+                                        or ack_consumer_id is None
+                                    ):
+                                        await websocket.close(code=1008, reason="Consumer ACK is not enabled for this session")
+                                        return
+                                    try:
+                                        acknowledged_event, duplicate = ack_ledger.resolve_ack(control)
+                                        await ack_lease.assert_owned()
+                                        receipt = await asyncio.to_thread(
+                                            ack_receipt_store.commit_receipt,
+                                            account_subject=principal.subject,
+                                            consumer_id=ack_consumer_id,
+                                            series_key=ack_series_key,
+                                            cursor=acknowledged_event.cursor,
+                                            event_id=acknowledged_event.event_id,
+                                            event_digest=acknowledged_event.event_digest,
+                                            stream_id=acknowledged_event.stream_id,
+                                            sequence=acknowledged_event.sequence,
+                                            fencing_token=ack_lease.fencing_token,
+                                        )
+                                        if not duplicate:
+                                            ack_ledger.commit_ack(acknowledged_event)
+                                        await websocket.send_json({
+                                            "type": "market_data.acknowledged",
+                                            "version": 1,
+                                            "accepted": True,
+                                            "duplicate": bool(receipt["duplicate"]),
+                                            "sequence": acknowledged_event.sequence,
+                                            "committedCursor": receipt["committed_cursor"],
+                                            "receiptVersion": receipt["receipt_version"],
+                                        })
+                                    except OhlcvAckProtocolError:
+                                        await websocket.send_json({
+                                            "type": "market_data.ack_rejected",
+                                            "version": 1,
+                                            "reason": "invalid_or_stale_ack",
+                                        })
+                                        await websocket.close(code=1008, reason="Invalid durable ACK")
+                                        return
+                                    except OhlcvConsumerReceiptError:
+                                        await websocket.send_json({
+                                            "type": "market_data.ack_rejected",
+                                            "version": 1,
+                                            "reason": "receipt_conflict_or_stale",
+                                        })
+                                        await websocket.close(code=1008, reason="Durable ACK receipt rejected")
+                                        return
+                                    except OhlcvAckConsumerLeaseError:
+                                        await websocket.close(code=1013, reason="ACK consumer lease unavailable")
+                                        return
+                                    except Exception:
+                                        await websocket.close(code=1013, reason="Durable ACK storage unavailable")
+                                        return
+                                elif not ticket_auth or not isinstance(control, dict) or control.get("type") != "auth.renew" or not isinstance(control.get("ticket"), str):
                                     await websocket.close(code=1008, reason="Unsupported client message")
                                     return
-                                try:
-                                    renewed_subject = await application.state.websocket_ticket_store.consume_websocket_ticket(control["ticket"], purpose=WEBSOCKET_TICKET_PURPOSE)
-                                except Exception:
-                                    await websocket.close(code=1013, reason="WebSocket ticket protection unavailable")
-                                    return
-                                if renewed_subject != principal.subject:
-                                    await websocket.close(code=4401, reason="Authentication renewal rejected")
-                                    return
-                                try:
-                                    still_authorized = await asyncio.to_thread(has_series_access)
-                                except Exception:
-                                    still_authorized = False
-                                if not still_authorized:
-                                    await websocket.close(code=4403, reason="Instrument access revoked")
-                                    return
-                                next_entitlement_check = loop.time() + WEBSOCKET_AUTHORIZATION_RECHECK_SECONDS
-                                await websocket.send_json({"type": "market_data.auth.renewed", "version": 1})
+                                else:
+                                    try:
+                                        renewed_subject = await application.state.websocket_ticket_store.consume_websocket_ticket(control["ticket"], purpose=WEBSOCKET_TICKET_PURPOSE)
+                                    except Exception:
+                                        await websocket.close(code=1013, reason="WebSocket ticket protection unavailable")
+                                        return
+                                    if renewed_subject != principal.subject:
+                                        await websocket.close(code=4401, reason="Authentication renewal rejected")
+                                        return
+                                    try:
+                                        still_authorized = await asyncio.to_thread(has_series_access)
+                                    except Exception:
+                                        still_authorized = False
+                                    if not still_authorized:
+                                        await websocket.close(code=4403, reason="Instrument access revoked")
+                                        return
+                                    next_entitlement_check = loop.time() + WEBSOCKET_AUTHORIZATION_RECHECK_SECONDS
+                                    await websocket.send_json({"type": "market_data.auth.renewed", "version": 1})
                             receive_task = asyncio.create_task(websocket.receive_text())
                         if queue_task in done:
                             if subscription.overflowed:
                                 await websocket.close(code=1013, reason="OHLCV client queue overflow; reconnect and resnapshot")
                                 return
-                            await websocket.send_json(queue_task.result())
+                            queued_event = queue_task.result()
+                            await websocket.send_json(queued_event)
+                            if ack_protocol_enabled:
+                                try:
+                                    ack_ledger.record_sent_event(queued_event)
+                                except OhlcvAckProtocolError:
+                                    await websocket.close(code=1011, reason="ACK event contract unavailable")
+                                    return
                             queue_task = None
                         else:
                             queue_task.cancel()
@@ -1911,6 +2061,13 @@ def create_app(
             finally:
                 if subscription is not None:
                     stream_hub.unsubscribe(subscription.stream_id)
+                if ack_lease is not None:
+                    try:
+                        await ack_lease.release()
+                    except Exception:
+                        logging.getLogger("dezzta.websocket_ack").warning(
+                            "ACK consumer lease release was not confirmed; Redis TTL expiry is the fallback."
+                        )
                 if demand_lease is not None:
                     try:
                         await provider_demand_coordinator.release_with_retry(

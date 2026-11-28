@@ -196,8 +196,13 @@ class Settings:
     websocket_connection_limit_global: int = 500
     websocket_connection_limit_per_account: int = 5
     websocket_lease_seconds: int = 45
+    websocket_consumer_ack_enabled: bool = False
 
     def __post_init__(self) -> None:
+        if not isinstance(self.websocket_consumer_ack_enabled, bool):
+            raise ValueError("websocket_consumer_ack_enabled must be a boolean.")
+        if self.websocket_consumer_ack_enabled and not 3 <= self.websocket_lease_seconds <= 120:
+            raise ValueError("WebSocket ACK requires a lease duration between 3 and 120 seconds.")
         if not isinstance(self.operator_incident_token, str):
             raise ValueError("operator_incident_token must be a string.")
         if self.operator_incident_token and (
@@ -399,4 +404,5 @@ class Settings:
             websocket_connection_limit_global=_parse_int(os.getenv("WEBSOCKET_CONNECTION_LIMIT_GLOBAL", "500"), 500),
             websocket_connection_limit_per_account=_parse_int(os.getenv("WEBSOCKET_CONNECTION_LIMIT_PER_ACCOUNT", "5"), 5),
             websocket_lease_seconds=_parse_int(os.getenv("WEBSOCKET_LEASE_SECONDS", "45"), 45),
+            websocket_consumer_ack_enabled=_parse_bool(os.getenv("WEBSOCKET_CONSUMER_ACK_ENABLED", "false")),
         )

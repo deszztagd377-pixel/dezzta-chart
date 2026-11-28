@@ -124,6 +124,51 @@ def test_application_durable_adapters_share_configured_database_path(tmp_path) -
     )
     assert database_path.is_file()
 
+class FakeAckRedis:
+    def __init__(self):
+        self.values = {}
+
+    async def set(self, key, value, *, nx=False, px=None):
+        if nx and key in self.values:
+            return None
+        self.values[key] = value
+        return True
+
+    async def eval(self, script, numkeys, key, *args):
+        current = self.values.get(key)
+        if "PEXPIRE" in script:
+            return 1 if current == args[0] else 0
+        if "redis.call('DEL'" in script:
+            if current == args[0]:
+                del self.values[key]
+                return 1
+            return 0
+        return 1 if current == args[0] else 0
+
+
+class AckEnabledSharedGuard:
+    def __init__(self):
+        self._redis = FakeAckRedis()
+
+    async def start(self):
+        return None
+
+    async def close(self):
+        return None
+
+    async def allow_http(self, client_identity):
+        return True, 0
+
+    async def acquire_websocket(self, connection_id, account_subject=None):
+        return True
+
+    async def renew_websocket(self, connection_id, account_subject):
+        return True
+
+    async def release_websocket(self, connection_id, account_subject=None):
+        return None
+
+
 class UnavailableSharedGuard:
     async def start(self):
         return None
@@ -439,6 +484,98 @@ def test_market_data_ack_is_not_advertised_or_accepted_before_durable_route_inte
         with pytest.raises(WebSocketDisconnect) as closed:
             websocket.receive_json()
         assert closed.value.code == 1008
+
+
+def test_production_websocket_ack_commits_durable_receipt_before_confirmation(tmp_path) -> None:
+    database_path = tmp_path / "ack-receipts.sqlite3"
+    settings = make_settings(
+        websocket_consumer_ack_enabled=True,
+        instrument_registry_db_path=str(database_path),
+    )
+    guard = AckEnabledSharedGuard()
+    application = _app_with_bars(settings=settings, shared_guard=guard)
+    consumer_id = "web-install-0123456789abcdef"
+    client = TestClient(application)
+
+    with client.websocket_connect("/ws/market-data") as websocket:
+        websocket.send_json({
+            "type": "auth",
+            "token": "valid-firebase-token",
+            "consumerId": consumer_id,
+        })
+        status = websocket.receive_json()
+        assert status["type"] == "market_data.status"
+        assert status["consumerAckProtocolVersion"] == 1
+
+        websocket.send_json({
+            "type": "market_data.subscribe",
+            "version": 1,
+            "cursor": "0",
+            "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+            "series": {
+                "dataset": "GLBX.MDP3",
+                "publisherId": 1,
+                "instrumentId": 101,
+                "rawSymbol": "ESZ6",
+                "timeframe": "1s",
+            },
+        })
+        started = websocket.receive_json()
+        assert started["type"] == "market_data.ohlcv.replay_started"
+        events = [websocket.receive_json() for _ in range(started["count"])]
+        complete = websocket.receive_json()
+        assert complete["type"] == "market_data.ohlcv.replay_complete"
+        assert len(events) == 4
+        event = events[-1]
+        assert event["generationId"] == event["streamId"]
+        assert len(event["digest"]) == 64
+
+        ack_message = {
+            "type": "market_data.ack",
+            "version": 1,
+            "sequence": event["sequence"],
+            "eventDigest": event["digest"],
+        }
+        websocket.send_json(ack_message)
+        accepted = websocket.receive_json()
+        assert accepted == {
+            "type": "market_data.acknowledged",
+            "version": 1,
+            "accepted": True,
+            "duplicate": False,
+            "sequence": event["sequence"],
+            "committedCursor": event["cursor"],
+            "receiptVersion": 1,
+        }
+
+        websocket.send_json(ack_message)
+        duplicate = websocket.receive_json()
+        assert duplicate["type"] == "market_data.acknowledged"
+        assert duplicate["accepted"] is True
+        assert duplicate["duplicate"] is True
+
+    series_key = application.state.ohlcv_consumer_receipt_store.series_key_for({
+        "provider": "databento",
+        "dataset": "GLBX.MDP3",
+        "publisherId": 1,
+        "instrumentId": 101,
+        "seriesType": "contract",
+        "rawSymbol": "ESZ6",
+        "timeframe": "1s",
+        "bucketPolicy": "UTC_FIXED_V1",
+        "calendarId": "",
+        "calendarVersion": "",
+        "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+    })
+    receipt = application.state.ohlcv_consumer_receipt_store.get_receipt(
+        account_subject="firebase-user-123",
+        consumer_id=consumer_id,
+        series_key=series_key,
+    )
+    assert receipt is not None
+    assert receipt["committed_cursor"] == event["cursor"]
+    assert receipt["event_id"] == event["eventId"]
+    assert receipt["event_digest"] == event["digest"]
 
 
 def test_ohlcv_endpoint_requires_bearer_authentication() -> None:

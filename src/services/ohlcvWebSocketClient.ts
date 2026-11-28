@@ -10,6 +10,26 @@ import type { ChartData } from '../types';
 import { getBucketPolicyForTimeframe } from '../utils/ohlcvBucketPolicy';
 
 const MAX_SQLITE_CURSOR_DECIMAL = '9223372036854775807';
+const ACK_CONSUMER_STORAGE_KEY = 'dezzta.chart.ohlcv.consumer-id.v1';
+
+function getStableAckConsumerId(): string | undefined {
+  try {
+    const storage = globalThis.localStorage;
+    if (!storage || !globalThis.crypto ||
+        typeof globalThis.crypto.getRandomValues !== 'function') return undefined;
+    const existing = storage.getItem(ACK_CONSUMER_STORAGE_KEY);
+    if (existing && /^web-[0-9a-f]{48}$/.test(existing)) return existing;
+    const bytes = new Uint8Array(24);
+    globalThis.crypto.getRandomValues(bytes);
+    const generated = `web-${Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('')}`;
+    storage.setItem(ACK_CONSUMER_STORAGE_KEY, generated);
+    return generated;
+  } catch {
+    // Without persistent installation identity, keep ordinary streaming enabled
+    // but do not negotiate durable consumer ACK capability.
+    return undefined;
+  }
+}
 
 function isPositiveSqliteCursor(value: unknown): value is string {
   if (typeof value !== 'string' || !/^[1-9][0-9]{0,18}$/.test(value)) return false;
@@ -132,6 +152,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
   }
 
   const factory = options.webSocketFactory ?? ((url: string) => new WebSocket(url));
+  const consumerId = getStableAckConsumerId();
   const socket = factory(buildWebSocketUrl(options.baseUrl, options.identity.seriesKey));
   let state: OhlcvStreamConnection['state'] = 'connecting';
   let guard: OhlcvStreamSequenceGuard | null = null;
@@ -341,7 +362,11 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
   socket.addEventListener('open', () => {
     if (state !== 'connecting') return;
     try {
-      socket.send(JSON.stringify({ type: 'auth', ticket: options.ticket }));
+      socket.send(JSON.stringify({
+        type: 'auth',
+        ticket: options.ticket,
+        ...(consumerId ? { consumerId } : {}),
+      }));
     } catch {
       fail(new Error('OHLCV WebSocket authentication send failed.'));
     }
