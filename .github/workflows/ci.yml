@@ -12,10 +12,10 @@ on:
       - 'phase-2/market-data-foundation'
   workflow_dispatch:
 
-# Preserve verification evidence: serialize each ref without canceling active runs.
+# Keep only the newest pending CI run per ref; let an active run finish.
+# This prevents stale commits from blocking verification of the current HEAD.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  queue: max
   cancel-in-progress: false
 
 permissions:
