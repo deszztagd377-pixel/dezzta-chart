@@ -218,7 +218,10 @@ class RedisSharedGuard:
         for _ in range(3):
             ticket = secrets.token_urlsafe(32)
             key = f"dezzta:{{guard-ws}}:ticket:{self._digest(ticket)}"
-            value = json.dumps({"subject": account_subject, "purpose": WEBSOCKET_TICKET_PURPOSE, "origin": origin, "seriesIdentity": normalized_identity}, separators=(",", ":"), sort_keys=True)
+            ticket_payload = {"subject": account_subject, "purpose": WEBSOCKET_TICKET_PURPOSE, "origin": origin}
+            if normalized_identity is not None:
+                ticket_payload["seriesIdentity"] = normalized_identity
+            value = json.dumps(ticket_payload, separators=(",", ":"), sort_keys=True)
             if await self._redis.set(key, value, ex=WEBSOCKET_TICKET_TTL_SECONDS, nx=True):
                 return ticket
         raise RuntimeError("A unique WebSocket ticket could not be created.")
