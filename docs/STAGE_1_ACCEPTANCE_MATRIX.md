@@ -1,3 +1,47 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 113 (29 November 2026)
+
+This checkpoint supersedes Batch 112. Detailed evidence: [Batch 113 Cloudflare Tunnel integration](WORK_CYCLE_2026-11-29_BATCH113_CLOUDFLARE_TUNNEL_INTEGRATION.md).
+
+## Executive state
+
+- **Deadline:** 24 December 2026; 25 calendar days remain by date difference.
+- **Stage 1:** 30/40 provisional (75%), unchanged.
+- **Gate 10:** 0/10 formally validated. Do not validate until WebSocket production acceptance is complete and the owner explicitly authorizes Gate 10.
+- **Stage 2:** not authorized. Indicator feature implementation remains out of scope.
+- **Latest source/config/test HEAD:** `83d4fab35e86fd2e6bb652a65bd986d92ceb0550`; latest docs-only HEAD: `6d71fdb004d975b2f21a481fd4b294911ba6061a`.
+- **Latest source/config CI:** 3/4 terminal SUCCESS at `83d4fab...`: [CodeQL 46220985370](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46220985370), [OCI ARM64 46220985380](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46220985380), [Secret Audit 46220985385](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46220985385). [Automated Tests 46220985391](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46220985391) remains PENDING with no job object returned at checkpoint time; its new Compose validation step is not yet verified.
+- **Cloudflare ingress:** committed `cloudflare/tunnel/compose.yaml` and runbook. Backend + cloudflared sidecar, token-file Docker secret, no published backend port, persistent SQLite volume, and health-gated startup. `cloudflared` pinned to `2026.11.2`.
+- **Cloudflare account inventory:** one existing runner relay Worker; zero DNS zones and zero named Tunnels. No public API hostname or backend host is available in the connected account. No Cloudflare resource or deployment was created. Integration is repository-prepared, not live.
+- **Frontend endpoint:** configure root `VITE_MARKET_DATA_API_BASE_URL=https://api.<owned-domain>`; the existing browser client derives WSS and connects to `/ws/market-data`.
+- **Production ACK:** keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false`. Provider API key and live/historical provider flags are forced off in the Compose stack.
+- **Android:** existing workflow remains frontend-only debug packaging. No exact-head APK, device WebView E2E or final release signing evidence.
+- **Vercel:** free deployment ceiling remains reached; no deployment was triggered.
+- **PR #13:** OPEN, unmerged, `mergeable=false`; compare remains `diverged` and base is 16 commits ahead. No merge, rebase or force-push.
+- **ZERO COST:** no paid service, billing change, production deployment, Cloudflare resource creation or APK publication. Cancelled 10-minute automation remains disabled.
+
+## Batch 113 workstreams
+
+1. **Cloudflare Tunnel runtime:** production Compose stack and remote Tunnel route instructions committed.
+2. **Backend runtime:** FastAPI service health-gated; SQLite registry uses a named persistent volume; backend has no host-published port.
+3. **Secret hygiene:** Tunnel token is a local Docker secret file, ignored by Git; CI uses a synthetic placeholder only.
+4. **Dependency lifecycle:** Dependabot checks the Cloudflared image weekly and opens an update PR; production daemon auto-update is disabled until reviewed.
+5. **CI:** Compose model validation added to Automated Tests; its latest run is still pending.
+6. **Frontend wiring and operations:** runbook documents `VITE_MARKET_DATA_API_BASE_URL`, exact CORS origin, health probe, WSS path, rollback and acceptance.
+
+## Remaining owner-controlled WebSocket acceptance
+
+1. Existing owner domain/zone in Cloudflare and an owner-controlled Linux/Docker host.
+2. Active named Tunnel and published hostname routed to `http://backend:8000`.
+3. Public `/health` and authenticated `wss://<hostname>/ws/market-data` E2E.
+4. Firebase signature/issuer/audience/expiry/revocation and instrument entitlement E2E.
+5. Redis TLS/ACL and SQLite backup/restore on the real host.
+6. Browser and Android WebView reconnect, restart, network handover, replay, lease takeover and slow-consumer E2E.
+7. Production-host throughput, p95/p99 latency, retention and quota headroom.
+
+Compose syntax validation alone does not establish live Tunnel, public WSS, Firebase, Redis persistence, or device acceptance.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 112 (29 November 2026)
 
 This checkpoint supersedes Batch 111. Source/test evidence remains anchored to `2a9c2dba186f17842969b97198cb501954261426`; the Batch112 workstream review is documented in [WORK_CYCLE_2026-11-29_BATCH112_PARALLEL_WEBSOCKET_REVIEW.md](WORK_CYCLE_2026-11-29_BATCH112_PARALLEL_WEBSOCKET_REVIEW.md).
