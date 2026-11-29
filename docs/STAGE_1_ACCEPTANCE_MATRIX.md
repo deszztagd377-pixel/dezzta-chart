@@ -1,3 +1,96 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 111 (29 November 2026)
+
+This checkpoint supersedes Batch 110 as the current status. It records source/test HEAD `2a9c2dba186f17842969b97198cb501954261426` on `work/batch95-websocket-ack-protocol`. This checkpoint's documentation commits do not change application source.
+
+## Executive state
+
+- **Deadline:** 24 December 2026; 25 calendar days remain by date difference.
+- **Stage:** Stage 1 only; **30/40 provisional (75%)**, unchanged.
+- **Gate 10:** **0/10 formally validated**. Do not validate until WebSocket acceptance is complete and the owner authorizes it.
+- **Stage 2:** not authorized. Indicator implementation remains out of scope for Stage 1.
+- **WebSocket:** repository-level protocol and synthetic tests are green; production acceptance is not complete.
+- **PR #13:** OPEN, unmerged. At source/test HEAD `2a9c2dba`, live-base comparison is **225 ahead / 16 behind**; base SHA `106082a92b1876125ccdf24065b751c000f1de8a`, merge base `4979bd4a69dfd37b4571a125790150931c4154ee`. GitHub reports `mergeable=false` / `mergeable_state=dirty`. Fifteen paths overlap; `backend/app/main.py` and `src/services/ohlcvWebSocketClient.ts` have divergent source changes. Do not merge, rebase, or force-push before a deliberate reconciliation of the 16 incoming base commits.
+- **Cost:** ZERO COST maintained. No paid plan, Vercel deployment, production deployment, Cloudflare resource creation, secret rotation, or APK publication was performed.
+
+## Exact-head CI — 4/4 terminal SUCCESS
+
+All runs below identify the same source/test HEAD `2a9c2dba186f17842969b97198cb501954261426`:
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Automated Tests | [46219367258](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46219367258) | 🟩 SUCCESS — 42/42 job steps |
+| CodeQL Security Analysis | [46219367260](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46219367260) | 🟩 SUCCESS — Python 8/8, JavaScript/TypeScript 8/8 |
+| OCI ARM64 Image Readiness | [46219367280](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46219367280) | 🟩 SUCCESS — 7/7 job steps |
+| Full Git History Secret Audit | [46219367302](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46219367302) | 🟩 SUCCESS — 6/6 job steps |
+
+Automated Tests also completed backend tests, the Redis TLS/ACL fixture, frontend build and secret scans, synthetic Durable Object/workerd tests, outbox and metrics benchmarks, backend container build, persistent-volume smoke test, image scan and vulnerability report upload.
+
+## Batch 111 — ACK performance evidence
+
+Added `backend/scripts/benchmark_ohlcv_ack.py` and wired it into the isolated Redis TLS/ACL CI fixture in `.github/workflows/ci.yml`. The benchmark exercises the production ordering: acquire exclusive Redis lease, allocate durable SQLite fence, assert lease ownership, commit receipt, then token-checked lease renewal. It uses synthetic identifiers only.
+
+Artifact: `synthetic-websocket-ack-benchmark`, artifact ID `15293222901`, from Automated Tests run 46219367258.
+
+| Metric | Result |
+|---|---:|
+| ACK receipts | 1,000 |
+| Concurrent consumers | 4 |
+| Throughput | 680.36 ACK/s |
+| p50 | 1.51 ms |
+| p95 | 19.48 ms |
+| p99 | 79.74 ms |
+| Maximum | 230.11 ms |
+| Receipts verified | 4/4 |
+| Fence rows verified | 4/4 |
+| Redis lease renewals confirmed | 1,000 |
+| SQLite integrity | `ok` |
+
+This is a synthetic CI measurement of SQLite receipt commit plus Redis TLS lease checks/renewals. It is **not** a public WebSocket benchmark, provider-ingestion measurement, Android measurement, or owner-host production SLO. p99 and maximum latency require production-host measurement before acceptance.
+
+## Six engineering tracks reconciled
+
+1. **Backend ACK/fencing:** receipt commit is followed by token-checked Redis lease renewal before in-memory ACK advancement and ACK confirmation. The lease-takeover regression is included in the exact-head passing suite.
+2. **Browser transport/cursor:** stable consumer identity, bounded ACK batching, sequence/digest checks, and snapshot cursor persistence only after chart callback acceptance remain in source. Browser/device lifecycle E2E remains outstanding.
+3. **Cloudflare Worker/DO proof:** synthetic SQLite-backed `SeriesCoordinatorDO`, WebSocket Hibernation, serialized attachments, replay state, consumer lease fencing and ACK receipts are covered by workerd/Miniflare tests. The proof is not wired to Firebase, provider ingestion, FastAPI production routes, or chart UI.
+4. **Cloudflare account inventory:** the connected account has one deployed Worker, `dezzta-chart-runner-relay`, with four deployment records; zero Durable Object namespaces, zero named Cloudflare Tunnels, and zero DNS zones. Relay schedules are empty. The relay is a runner preflight dispatcher, not the app's market-data API or public WSS backend. Secret values were not read.
+5. **Android:** `.github/workflows/android-apk.yml` is manual-dispatch only. It builds an installable debug APK containing the frontend wrapper; it does not bundle Python backend or Redis, and the publisher explicitly labels it frontend-only/demo content. No exact-head APK artifact exists for `2a9c2dba`; no device WebView E2E or final release signing evidence exists.
+6. **CI/security/governance:** all four exact-head workflows are terminal SUCCESS. Five application workflows and five runner workflows were inspected; none defines a `schedule:` trigger. Cloudflare relay schedules are empty. The cancelled 10-minute recurring automation remains disabled.
+
+## Cloudflare ZERO COST decision
+
+Official Durable Objects Free ceilings: 100,000 requests/day, 13,000 GB-s/day, 5 million SQL row reads/day, 100,000 SQL row writes/day and 5 GB total SQLite storage. Over-quota operations are rejected. Inbound WebSocket Hibernation is necessary for idle sockets; outbound WebSockets do not hibernate and can keep a DO resident.
+
+**Current synthetic DO proof write-amplification model:** ACK every 10 seconds and text heartbeat every 20 seconds. Each new ACK updates one receipt row and one lease row; each heartbeat updates one lease row. Continuous use therefore yields `8,640 × 2 + 4,320 = 21,600` SQL row writes/day per consumer-series. Against 100,000 writes/day, the simplified theoretical ceiling is **4.6 continuous consumer-series**, before other writes. At a 30-second ACK interval, the same simplified model is 10,080 writes/day, about 9.9 consumer-series. These are source-derived upper-bound calculations, not measured Cloudflare capacity.
+
+**Preferred route to validate:** use Cloudflare Tunnel as public HTTPS/WSS ingress to the existing FastAPI + Redis + SQLite data/receipt plane on an owner-controlled always-on host. Cloudflare documents Tunnel as available on all plans, outbound-only from the origin, and WebSocket-compatible. This avoids moving provider ingestion and durable ACK receipts into the synthetic-only DO. It requires an existing owner host and a domain in Cloudflare; the connected account currently has neither a zone nor a Tunnel, so no public route exists and nothing was provisioned. Sources:
+- https://developers.cloudflare.com/tunnel/
+- https://developers.cloudflare.com/network/websockets/
+- https://developers.cloudflare.com/cloudflare-one/faq/cloudflare-tunnels-faq/
+- https://developers.cloudflare.com/durable-objects/platform/pricing/
+- https://developers.cloudflare.com/durable-objects/best-practices/websockets/
+
+## WebSocket production acceptance remaining
+
+1. Real owner Firebase project E2E: signed-ticket issuer/audience, signature, revocation, expiry and instrument entitlements.
+2. Owner-host Cloudflare Tunnel, public HTTPS/WSS hostname, Origin policy and deployed handshake evidence.
+3. Owner-host Redis TLS/ACL and persistent SQLite receipt/fence topology with backup/restore evidence; separate SQLite files are not shared cluster durability.
+4. Browser and Android WebView E2E: reconnect, process restart, network handover, replay, duplicate delivery, lease takeover and slow-consumer behavior.
+5. Production-host ACK throughput, p95/p99, SQLite contention, quota headroom, retention and consumer quota measurements.
+6. Provider/data provenance and instrument entitlement evidence.
+
+Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false` until owner-controlled production evidence is complete. Do not declare WebSocket 100% from CI alone.
+
+## Status taxonomy
+
+- 🟩 **Verified:** exact-head CI and synthetic automated evidence passed.
+- 🟨 **Implemented / locally verified:** source path exists; production evidence remains.
+- 🟧 **Owner/environment acceptance pending:** requires owner Firebase, host, domain, device, provider or runtime access.
+- ⚪ **Not scored:** no accepted evidence for a completion claim.
+
+Stage 1 remains 30/40 provisional, Gate 10 remains 0/10, and Stage 2 remains unauthorized. No indicator implementation or production deployment occurred.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 110 (29 November 2026)
 
 This checkpoint supersedes earlier "current" status statements below. It is tied to application source/test HEAD `a2d3d3e4eb0873d6f49d1c5ddd4cd61f2627709d` on `work/batch95-websocket-ack-protocol`. Documentation changes after this checkpoint must record their own new HEAD and exact-head CI.
