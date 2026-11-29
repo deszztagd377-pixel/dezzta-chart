@@ -1,6 +1,5 @@
 name: DEZZTA CHART - Android APK Build (zero-cost CI)
 # Manual dispatch builds a traceable APK; preview publication is opt-in and versioned.
-# Push builds retain a short-lived CI artifact and never publish a release automatically.
 on:
   workflow_dispatch:
     inputs:
@@ -9,19 +8,6 @@ on:
         type: boolean
         required: true
         default: false
-  push:
-    branches:
-      - 'phase-2/market-data-foundation'
-      - 'work/batch95-websocket-ack-protocol'
-    paths:
-      - 'src/**'
-      - 'public/**'
-      - 'index.html'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'vite.config.ts'
-      - 'scripts/publish-android-preview-release.mjs'
-      - '.github/workflows/android-apk.yml'
 permissions:
   contents: write
 concurrency:

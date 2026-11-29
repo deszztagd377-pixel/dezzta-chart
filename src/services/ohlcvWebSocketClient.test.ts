@@ -221,6 +221,77 @@ describe('connectOhlcvStream', () => {
     connection.close();
   });
 
+  it('advances the replay cursor only after the durable ACK is confirmed', () => {
+    const socket = new FakeSocket();
+    const onCursor = vi.fn();
+    const onError = vi.fn();
+    const connection = connectOhlcvStream({
+      baseUrl: 'https://market.example.test',
+      identity,
+      canonicalInstrumentId: '11111111-1111-4111-8111-111111111111',
+      ticket: 'ws-ticket-abcdefghijklmnopqrstuvwxyz1234567890',
+      getRenewalTicket: async () => 'renewed-ticket-abcdefghijklmnopqrstuvwxyz1234567890',
+      resumeCursor: '7',
+      onCursor,
+      webSocketFactory: () => socket as unknown as WebSocket,
+      onSnapshot: vi.fn(),
+      onUpdate: vi.fn(),
+      onError,
+    });
+
+    socket.readyState = 1;
+    socket.emit('open', new Event('open'));
+    socket.message({ type: 'market_data.status', version: 1, consumerAckProtocolVersion: 1 });
+    socket.message({
+      type: 'market_data.ohlcv.replay_started',
+      version: 1,
+      streamId: 'stream-a',
+      fromCursor: '7',
+      throughCursor: '8',
+      fromSequence: 7,
+      throughSequence: 8,
+      count: 1,
+    });
+    socket.message(ackUpdate);
+
+    // Applying the event to chart state is not proof of a durable receipt.
+    expect(onCursor).not.toHaveBeenCalledWith('8');
+
+    socket.message({
+      type: 'market_data.ohlcv.replay_complete',
+      version: 1,
+      cursor: '8',
+      throughSequence: 8,
+      count: 1,
+    });
+    expect(connection.state).toBe('subscribed');
+    expect(onCursor).not.toHaveBeenCalledWith('8');
+
+    const ack = socket.sent.map((value) => JSON.parse(value))
+      .find((value) => value.type === 'market_data.ack');
+    expect(ack).toEqual({
+      type: 'market_data.ack',
+      version: 1,
+      sequence: 8,
+      eventDigest: ackUpdate.digest,
+    });
+
+    socket.message({
+      type: 'market_data.acknowledged',
+      version: 1,
+      accepted: true,
+      duplicate: false,
+      sequence: 8,
+      committedCursor: '8',
+      receiptVersion: 1,
+    });
+
+    expect(onCursor).toHaveBeenCalledTimes(1);
+    expect(onCursor).toHaveBeenCalledWith('8');
+    expect(onError).not.toHaveBeenCalled();
+    connection.close();
+  });
+
   it('rejects ACK confirmations with a mismatched sequence or an invalid SQLite cursor', () => {
     vi.useFakeTimers();
     for (const response of [

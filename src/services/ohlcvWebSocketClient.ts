@@ -169,10 +169,11 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
   let renewalAckTimer: ReturnType<typeof setTimeout> | null = null;
   let renewalPending = false;
   let consumerAckEnabled = false;
-  let pendingConsumerAck: { sequence: number; eventDigest: string } | null = null;
+  let pendingConsumerAck: { sequence: number; eventDigest: string; cursor: string } | null = null;
   let consumerAckTimer: ReturnType<typeof setTimeout> | null = null;
   let consumerAckResponseTimer: ReturnType<typeof setTimeout> | null = null;
   let consumerAckInFlightSequence: number | null = null;
+  let consumerAckInFlightCursor: string | null = null;
   let lastConsumerAckSequence = 0;
   let timer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
     fail(new Error('OHLCV WebSocket handshake timed out.'));
@@ -220,6 +221,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
     consumerAckResponseTimer = null;
     pendingConsumerAck = null;
     consumerAckInFlightSequence = null;
+    consumerAckInFlightCursor = null;
   };
   const startHeartbeat = () => {
     if (heartbeatTimer !== null || state !== 'subscribed') return;
@@ -282,6 +284,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
     const next = pendingConsumerAck;
     pendingConsumerAck = null;
     consumerAckInFlightSequence = next.sequence;
+    consumerAckInFlightCursor = next.cursor;
     try {
       socket.send(JSON.stringify({
         type: 'market_data.ack',
@@ -300,12 +303,12 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
   };
   const queueConsumerAck = (event: OhlcvStreamUpdateMessage) => {
     if (!consumerAckEnabled) return;
-    if (!event.generationId || !event.digest) {
-      throw new Error('ACK-capable OHLCV server omitted generationId or event digest.');
+    if (!event.generationId || !event.digest || !isPositiveSqliteCursor(event.cursor)) {
+      throw new Error('ACK-capable OHLCV server omitted generationId, event digest, or durable cursor.');
     }
     if (event.sequence <= lastConsumerAckSequence) return;
     if (!pendingConsumerAck || event.sequence > pendingConsumerAck.sequence) {
-      pendingConsumerAck = { sequence: event.sequence, eventDigest: event.digest };
+      pendingConsumerAck = { sequence: event.sequence, eventDigest: event.digest, cursor: event.cursor };
     }
     // During replay, wait until replay_complete confirms the whole range was sent.
     if (replayExpectedCount !== null || consumerAckInFlightSequence !== null || consumerAckTimer !== null) return;
@@ -499,7 +502,10 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
         ) {
           throw new Error('OHLCV replay completion does not match the replayed event sequence.');
         }
-        options.onCursor?.(value.cursor);
+        // In ACK mode, replay is not a durable client checkpoint until the
+        // server confirms the cumulative receipt. Persisting this watermark
+        // early could skip events if the socket closes before receipt commit.
+        if (!consumerAckEnabled || !pendingConsumerAck) options.onCursor?.(value.cursor);
         replayExpectedCount = null;
         replayEndCursor = null;
         replayEndSequence = null;
@@ -587,7 +593,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
         const candle = toChartCandles(singleSnapshot, options.identity)[0];
         if (!candle) throw new Error('OHLCV update did not contain the subscribed series.');
         options.onUpdate(event, candle);
-        if (event.cursor !== undefined) options.onCursor?.(event.cursor);
+        if (event.cursor !== undefined && !consumerAckEnabled) options.onCursor?.(event.cursor);
         queueConsumerAck(event);
         if (replayExpectedCount !== null) {
           replayReceivedCount += 1;
@@ -600,6 +606,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
         if (!consumerAckEnabled || consumerAckInFlightSequence === null || value.version !== 1 ||
             value.accepted !== true || value.sequence !== consumerAckInFlightSequence ||
             !isPositiveSqliteCursor(value.committedCursor) ||
+            value.committedCursor !== consumerAckInFlightCursor ||
             !Number.isSafeInteger(value.receiptVersion) || (value.receiptVersion as number) < 1 ||
             typeof value.duplicate !== 'boolean') {
           throw new Error('Unexpected or invalid durable consumer ACK acknowledgement.');
@@ -608,6 +615,9 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
         consumerAckResponseTimer = null;
         lastConsumerAckSequence = consumerAckInFlightSequence;
         consumerAckInFlightSequence = null;
+        consumerAckInFlightCursor = null;
+        // Advance the reconnect checkpoint only after the durable receipt ACK.
+        options.onCursor?.(value.committedCursor);
         if (pendingConsumerAck && pendingConsumerAck.sequence > lastConsumerAckSequence && consumerAckTimer === null) {
           consumerAckTimer = setTimeout(() => {
             consumerAckTimer = null;

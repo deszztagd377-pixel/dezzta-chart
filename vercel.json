@@ -3,7 +3,8 @@
   "git": {
     "deploymentEnabled": {
       "main": true,
-      "phase-2/market-data-foundation": false
+      "phase-2/market-data-foundation": false,
+      "work/batch95-websocket-ack-protocol": false
     }
   },
   "fluid": true
