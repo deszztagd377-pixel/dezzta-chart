@@ -88,7 +88,7 @@ jobs:
           set -euo pipefail
           mkdir -p cloudflare/tunnel/secrets
           cp backend/.env.example backend/.env
-          printf '%s\\n' 'ci-placeholder-not-a-real-cloudflare-token' > cloudflare/tunnel/secrets/tunnel-token
+          printf '%s\n' 'ci-placeholder-not-a-real-cloudflare-token' > cloudflare/tunnel/secrets/tunnel-token
           chmod 600 cloudflare/tunnel/secrets/tunnel-token
           trap 'rm -f backend/.env cloudflare/tunnel/secrets/tunnel-token; rmdir cloudflare/tunnel/secrets 2>/dev/null || true' EXIT
           docker compose -f cloudflare/tunnel/compose.yaml config --quiet
