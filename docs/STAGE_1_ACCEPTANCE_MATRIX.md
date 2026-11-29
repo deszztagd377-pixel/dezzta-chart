@@ -1,20 +1,19 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 120 (29 November 2026)
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 121 (29 November 2026)
 
-Detailed evidence: [Batch 120 WebSocket contract and checkpoint reconciliation](WORK_CYCLE_2026-11-29_BATCH120_WEBSOCKET_CONTRACT_AND_CHECKPOINT_RECONCILIATION.md).
+Detailed evidence: [Batch 121 ACK lease renewal and CI acceptance](WORK_CYCLE_2026-11-29_BATCH121_ACK_LEASE_RENEWAL_AND_CI_ACCEPTANCE.md).
 
 - **Deadline:** 24 December 2026 — 25 calendar days remain by date difference.
-- **Stage 1:** 30/40 provisional (75%); unchanged.
-- **Gate 10:** 0/10 formally validated; remains closed pending 100% WebSocket acceptance and explicit owner authorization.
-- **Stage 2:** not authorized; indicator feature implementation remains out of scope.
-- **Latest PR head:** `439bb12bfe33bf831fa69b8c4cd851a05d039567` (docs-only follow-up).
-- **Latest source/config/test CI SHA:** `875e1bf25bd0a4647afd78b41272dcbf827c3108`; 4/4 workflows terminal SUCCESS: Automated Tests 46226005967, CodeQL 46226005960, OCI ARM64 46226005982, Secret Audit 46226005963. Later documentation-only commits are not represented as source/test changes.
-- **Branch topology:** PR #13 OPEN, unmerged, `mergeable=false`; 261 ahead / 16 behind; no merge, rebase, force-push, or retarget.
-- **WebSocket:** repository ACK/lease/receipt and browser cursor/replay protections are implemented and CI-tested. Public WSS, Firebase, owner-host Redis TLS/ACL and durable SQLite, browser/Android lifecycle, load/retention/quota, and accepted-head APK/device acceptance remain open.
-- **Cloudflare:** Tunnel Compose/runbook exists; no live named Tunnel, DNS zone, or public WSS endpoint is claimed.
-- **Android:** no final APK artifact or device acceptance is claimed.
-- **Controls:** `WEBSOCKET_CONSUMER_ACK_ENABLED=false`; Gate 10 closed; Stage 2 unauthorized; ZERO COST; no Vercel deployment or Cloudflare resource creation; no recurring automation.
-- **Batch 120 parallel review:** backend WebSocket contract, browser ACK/cursor contract, two security workflow policies, status/acceptance docs, and CI/branch evidence were audited. No source-code changes or Stage 1 acceptance credit were claimed.
-
+- **Stage 1:** 30/40 provisional (75%); unchanged. The Batch 121 regression test adds no formal acceptance credit by itself.
+- **Validated source/test SHA:** `cbfba5fd4c100cbcb6f408795499869d8b91ef29`.
+- **Exact-head CI:** 4/4 terminal SUCCESS: Automated Tests 46229024979, Secret Audit 46229024982, CodeQL 46229024992, OCI ARM64 46229024999.
+- **WebSocket repository evidence:** route-level periodic ACK lease renewal regression passed; backend/frontend tests, Redis TLS fixture, synthetic Cloudflare Worker/DO runtime, Tunnel Compose validation, outbox/metrics benchmarks, backend container smoke test, image scan, and dependency audits passed.
+- **WebSocket production acceptance:** not 100%. Public WSS/Tunnel, real Firebase signed-ticket and entitlement E2E, owner-host Redis TLS/ACL, SQLite backup/restore, browser/WebView lifecycle, and production load/retention/quota evidence remain open. Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false`.
+- **Gate 10:** 0/10 formally validated; remains closed until WebSocket acceptance is fully evidenced and the owner explicitly authorizes validation.
+- **Stage 2:** not authorized. Indicator feature implementation remains out of scope; foundations only.
+- **Cloudflare:** connected account inventory has zero DNS zones and zero named Tunnels. Repository Compose/runbook validation is green, but no live Tunnel or public WSS endpoint is claimed. No resource was created.
+- **Stage 6 boundary:** APK packaging, refinement, release signing, and final device acceptance belong to Stage 6, not Stage 1 WebSocket acceptance.
+- **PR #13:** OPEN, unmerged, `mergeable=false`; 265 ahead / 16 behind; no merge, rebase, force-push, or retarget.
+- **Controls:** ZERO COST; no paid service, Vercel deployment, production deployment, or Cloudflare resource creation. Keep the ACK feature flag off pending owner acceptance.
 
 
 ---
