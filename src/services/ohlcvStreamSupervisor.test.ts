@@ -103,7 +103,16 @@ describe('OHLCV stream supervisor', () => {
     await vi.waitFor(() => expect(socket.listeners.has('open')).toBe(true));
     socket.readyState = 1;
     socket.emit('open', new Event('open'));
-    expect(JSON.parse(socket.sent[0])).toEqual({ type: 'auth', ticket: 'ws-ticket-abcdefghijklmnopqrstuvwxyz1234567890' });
+    expect(JSON.parse(socket.sent[0])).toEqual({
+      type: 'auth',
+      ticket: 'ws-ticket-abcdefghijklmnopqrstuvwxyz1234567890',
+      canonicalInstrumentId: '11111111-1111-4111-8111-111111111111',
+      series: {
+        provider: 'databento', dataset: 'GLBX.MDP3', publisherId: 1,
+        instrumentId: identity.instrumentId, seriesType: 'contract', rawSymbol: 'ESZ6',
+        timeframe: '1s', bucketPolicy: 'UTC_FIXED_V1', calendarId: '', calendarVersion: '',
+      },
+    });
     socket.message({ type: 'market_data.status', version: 1 });
     expect(JSON.parse(socket.sent[1])).toMatchObject({
       type: 'market_data.subscribe',
@@ -651,10 +660,10 @@ describe('OHLCV stream supervisor', () => {
     expect(getIdToken).toHaveBeenCalledTimes(2);
     expect(requestWebSocketTicket).toHaveBeenCalledTimes(2);
     expect(requestWebSocketTicket).toHaveBeenNthCalledWith(
-      1, 'https://market.example.test', 'fresh-token',
+      1, 'https://market.example.test', 'fresh-token', identity, '11111111-1111-4111-8111-111111111111',
     );
     expect(requestWebSocketTicket).toHaveBeenNthCalledWith(
-      2, 'https://market.example.test', 'fresh-token',
+      2, 'https://market.example.test', 'fresh-token', identity, '11111111-1111-4111-8111-111111111111',
     );
     expect(supervisor.status).toBe('connecting');
     supervisor.stop();
