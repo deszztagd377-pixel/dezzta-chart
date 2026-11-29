@@ -1,3 +1,24 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 123 (29 November 2026)
+
+Detailed evidence: [Batch 123 SQLite atomic publication race coverage and exact-head CI](docs/WORK_CYCLE_2026-11-29_BATCH123_SQLITE_ATOMIC_PUBLISH_RACE_CI.md).
+
+- **Deadline:** 24 December 2026; 25 calendar days remain by date difference.
+- **Stage 1:** 30/40 provisional (75%); unchanged. The new regression test strengthens SQLite backup/restore atomicity but does not independently add a formal acceptance point.
+- **Source/test HEAD:** `fb2e091ae00becb483d35cebf067546f0d2b9504`.
+- **Exact-head CI:** 4/4 terminal SUCCESS: [Automated Tests 46234718305](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46234718305), [CodeQL 46234718298](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46234718298), [OCI ARM64 46234718304](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46234718304), [Full Git History Secret Audit 46234718302](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46234718302).
+- **Backend tests:** 1,514 passed, 1 skipped, 6 warnings. The dedicated Redis TLS CA/hostname fixture, backend dependency audit, container build/smoke, image scan, and all CI cleanup steps completed successfully.
+- **New source/test change:** `backend/tests/test_sqlite_backup_atomic_publish.py` covers concurrent destination creation for both backup and restore; the competing destination is preserved and temporary artifacts are removed.
+- **Production WebSocket acceptance:** not yet 100%. Owner-side public WSS, Firebase signed-ticket/entitlement E2E, owner-host Redis TLS/ACL, owner-host backup/restore, browser/WebView lifecycle, and production load/retention/quota evidence remain outstanding. Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false`.
+- **Cloudflare:** Worker/DO synthetic tests and Tunnel Compose validation pass. Last read-only account inventory showed zero DNS zones and zero named Tunnels; no live Tunnel or public WSS endpoint is claimed. No resource was created.
+- **Gate 10:** 0/10 formally validated; closed until WebSocket acceptance is fully evidenced and explicitly authorized.
+- **Stage 2:** not authorized. Indicator feature implementation remains out of scope; foundations only.
+- **Dependabot:** weekly update checks cover npm, pip, backend Docker, Cloudflare Tunnel Docker, and GitHub Actions. Updates are reviewable pull requests targeting `phase-2/market-data-foundation`.
+- **Stage 6 boundary:** APK packaging, refinement, release signing, and final device acceptance are Stage 6 work only.
+- **PR #13:** OPEN, unmerged, `mergeable=false`; no merge, rebase, force-push, or retarget.
+- **ZERO COST:** no paid service, Vercel deployment, production deployment, or Cloudflare resource creation.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 121 (29 November 2026)
 
 This checkpoint supersedes Batch 120. Detailed evidence: [Batch 121 ACK lease renewal and CI acceptance](docs/WORK_CYCLE_2026-11-29_BATCH121_ACK_LEASE_RENEWAL_AND_CI_ACCEPTANCE.md).
