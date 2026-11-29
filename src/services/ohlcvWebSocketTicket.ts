@@ -1,6 +1,7 @@
 /** Exchange Firebase credentials over HTTPS; never put the ID token in a WSS frame or URL. */
 
-import { getBucketPolicyForTimeframe, type MarketSeriesIdentity } from './marketDataStore';
+import type { MarketSeriesIdentity } from './marketDataStore';
+import { getBucketPolicyForTimeframe } from '../utils/ohlcvBucketPolicy';
 
 export const WEBSOCKET_TICKET_REQUEST_TIMEOUT_MS = 10_000;
 
