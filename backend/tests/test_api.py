@@ -2520,6 +2520,19 @@ def test_websocket_ticket_is_bound_to_exact_allowed_origin_for_auth_and_renewal(
     ) as websocket:
         websocket.send_json({"type": "auth", "ticket": renewal_ticket})
         assert websocket.receive_json()["type"] == "market_data.status"
+        websocket.send_json({
+            "type": "market_data.subscribe",
+            "version": 1,
+            "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+            "series": {
+                "dataset": "GLBX.MDP3",
+                "publisherId": 1,
+                "instrumentId": 101,
+                "rawSymbol": "ESZ6",
+                "timeframe": "1s",
+            },
+        })
+        assert websocket.receive_json()["type"] == "market_data.ohlcv.snapshot"
         new_ticket = client.post("/v1/auth/websocket-ticket", headers=headers).json()["ticket"]
         websocket.send_json({"type": "auth.renew", "ticket": new_ticket})
         assert websocket.receive_json() == {
