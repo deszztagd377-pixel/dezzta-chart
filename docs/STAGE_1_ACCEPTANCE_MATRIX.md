@@ -1,16 +1,20 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 126 (29 November 2026)
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 127 (29 November 2026)
 
-This acceptance matrix retains the formally scored Stage 1 result; the latest Batch 126 security improvement does not change the score.
+Detailed evidence: [Batch 127 exact-head CI, parallel workstreams and performance review](WORK_CYCLE_2026-11-29_BATCH127_EXACT_HEAD_CI_AND_PARALLEL_PERFORMANCE_REVIEW.md).
 
-- **Stage 1:** 30/40 provisional (75%). No point is added solely for Origin-binding tests or documentation reconciliation.
-- **Latest application source/test HEAD:** `58c079b6177fb22efffebde4dc2d99547a60b577`; exact-head CI 4/4 SUCCESS (Automated Tests 43/43 steps; CodeQL; OCI ARM64; full Git-history secret audit).
-- **Batch 126:** WebSocket single-use tickets bind exact Origin in memory and Redis stores; HTTP issuance rejects unlisted Origins; initial authentication and renewal enforce same-Origin use.
-- **Remaining Stage 1 source/security gap:** ticket is not yet bound to the canonical OHLCV series identity. Subscription authorization still follows ticket authentication.
-- **Owner-side acceptance remains open:** Cloudflare named Tunnel/DNS and public WSS; real Firebase signed-ticket/entitlement E2E; owner-host Redis TLS/ACL/persistence; SQLite backup/restore and encrypted off-host backup; persistent-volume recovery; browser/Android WebView lifecycle; production load, retention, quota, metrics, alert and incident recovery.
-- **Cloudflare inventory:** latest recorded read-only check found zero DNS zones and zero named Tunnels. Tunnel Compose/runbook and synthetic Worker/DO tests are repository evidence only; no live public WSS endpoint is claimed.
-- **Gate 10:** 0/10, closed. It may be validated only after Stage 1 reaches 40/40 and the owner explicitly authorizes it.
-- **Stage 2:** not authorized; indicator feature development remains out of scope during Stage 1.
-- **Controls:** `WEBSOCKET_CONSUMER_ACK_ENABLED=false`; ZERO COST; no production or Vercel deployment; no Cloudflare resource creation.
+- **Reviewed application source/test HEAD:** `9acb8c7a5ff211336c945b5f6a17fbe293b95cc8`.
+- **Exact-head CI:** 4/4 terminal SUCCESS — Automated Tests [46242956797](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46242956797) (43/43 steps), OCI ARM64 [46242956829](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46242956829), CodeQL [46242956804](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46242956804), Full Git History Secret Audit [46242956788](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46242956788).
+- **Exact-head synthetic ACK:** 1,000 ACKs / 4 consumers; 741.087 ACK/s; p50/p95/p99 2.931/11.072/56.278 ms; 1,000/1,000 Redis TLS lease renewals; 4/4 receipts and fences verified; SQLite integrity ok.
+- **Exact-head synthetic outbox:** 1,000 bars persisted/replayed; persist p50/p95/p99 2.901/4.274/6.343 ms; concurrent replay page p50/p95/p99 0.511/1.655/1.928 ms.
+- **Exact-head metrics collector:** 899 logical series verified; SQLite integrity ok. 16-thread simultaneous case: 172 retries, flush p95 600.414 ms, writer-lock p95 580.872 ms. 16-thread startup-staggered case: 36 retries, flush p95 280.931 ms. This is a telemetry contention tuning item, not a production SLA.
+- **WebSocket security gap:** tickets bind exact Origin but are not yet bound to canonical OHLCV series identity at issuance. Keep explicit before-public-exposure acceptance. `WEBSOCKET_CONSUMER_ACK_ENABLED=false`.
+- **Cloudflare:** synthetic Worker/DO tests and Tunnel Compose validation passed in CI; they do not establish public WSS. No production zone/Tunnel/public WSS is claimed or created.
+- **PR #13:** OPEN/unmerged; branch `work/batch95-websocket-ack-protocol`; comparison against `phase-2/market-data-foundation` diverged 290 ahead / 16 behind, mergeability false/dirty. No merge/rebase/force-push/retarget.
+- **Stage 1:** 30/40 provisional (75%). No score added for CI reruns or synthetic benchmark runs.
+- **Gate 10:** 0/10 formally validated; closed pending Stage 1 40/40 and explicit owner authorization.
+- **Remaining owner evidence:** criteria 8,20,25,30,31,34,35,36,38,39: real secrets/permissions, Firebase revocation/entitlement, owner-host Redis/SQLite, backups/restore, persistent-volume recovery, public HTTPS/WSS, browser/Android lifecycle, production metrics/retention/quota/alerts/incident response.
+- **Stage 2:** not authorized; indicator feature development remains out of scope.
+- **Controls:** ZERO COST; no paid service, Vercel deployment, production deployment or Cloudflare resource creation. Recurring 10-minute automation remains cancelled.
 - **Deadline:** 24 December 2026; 25 calendar days remain by date difference from 29 November.
 
 ---
