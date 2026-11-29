@@ -1,3 +1,25 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 126 (29 November 2026)
+
+This section supersedes older checkpoints below. The detailed Batch 126 implementation and exact-head CI evidence are recorded in PR #13.
+
+- **Deadline:** 24 December 2026; 25 calendar days remain by date difference from 29 November.
+- **Stage 1:** 30/40 provisional (75%); unchanged. Origin binding is a security improvement, not a new formal acceptance point.
+- **Source/test HEAD:** `58c079b6177fb22efffebde4dc2d99547a60b577`.
+- **Exact-head CI:** 4/4 terminal SUCCESS on that exact SHA: [Automated Tests 46241332701](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46241332701), [CodeQL 46241332698](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46241332698), [OCI ARM64 Image Readiness 46241332714](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46241332714), [Full Git History Secret Audit 46241332744](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46241332744).
+- **Backend tests:** 1,517 passed, 1 skipped, 6 warnings; Automated Tests workflow completed 43/43 steps.
+- **Batch 126 source changes:** in-memory and Redis-backed single-use tickets bind the exact Origin; ticket issuance rejects unlisted Origins; initial WebSocket authentication and `auth.renew` enforce the same Origin. API and Redis guard regressions cover allowed Origin, cross-Origin replay rejection, unlisted Origin, and same-Origin renewal.
+- **Important remaining source gap:** ticket authentication is not yet cryptographically bound to the canonical OHLCV series identity. Subscription authorization still occurs after ticket authentication. This remains a Stage 1 source/security task.
+- **Cloudflare:** Tunnel Compose and synthetic Worker/DO proof exist; latest recorded read-only account inventory found 0 DNS zones and 0 named Tunnels. No public WSS endpoint is available or claimed; no Cloudflare resource has been created.
+- **Owner-side acceptance still outstanding:** public WSS through Cloudflare Tunnel/DNS; real Firebase signed-ticket and entitlement E2E; owner-host Redis TLS/ACL/persistence; owner-host SQLite backup/restore and encrypted off-host backup; real browser/Android WebView lifecycle; owner-environment load, retention, quota, metrics, alert and incident-recovery evidence.
+- **Runtime controls:** keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false`; provider flags remain disabled unless owner configuration is supplied. Synthetic CI is not production acceptance.
+- **Gate 10:** 0/10 formally validated; closed until Stage 1 reaches 40/40 and the owner explicitly authorizes validation.
+- **Stage 2–6:** not started/authorized. Indicator feature development remains out of scope during Stage 1. APK refinement/build/signing/device acceptance remain Stage 6.
+- **PR #13:** OPEN, unmerged, `mergeable=false`; head `58c079b6177fb22efffebde4dc2d99547a60b577` before this documentation reconciliation. No merge, rebase, force-push, or retarget.
+- **ZERO COST:** no paid services, domain purchase, production deployment, Vercel deployment, or Cloudflare resource creation.
+- **Update policy:** Dependabot weekly checks create reviewable update PRs; updates are not silently applied to production.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 124 (29 November 2026)
 
 Detailed evidence: [Batch 124 exact-head CI, Cloudflare inventory, and WebSocket wiring review](docs/WORK_CYCLE_2026-11-29_BATCH124_EXACT_HEAD_CI_CLOUDFLARE_AND_WIRING_AUDIT.md).
