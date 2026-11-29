@@ -1,4 +1,23 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 106 (29 November 2026)
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 107 (29 November 2026)
+
+This checkpoint supersedes older status snapshots below. Evidence is tied to the exact source/test commit and exact GitHub Actions runs listed here.
+
+- **PR #13 current HEAD:** `8b9ed0ffc464aafd41c61f09d248d2faefab3452`; OPEN, unmerged, `mergeable=false`. Base branch: `phase-2/market-data-foundation`; base SHA: `4979bd4a69dfd37b4571a125790150931c4154ee`. Compare API reports **207 ahead / 16 behind** and `status=diverged`; this confirms branch divergence, not the exact file-level cause of GitHub's dirty mergeability. Do not merge, force-push, or rebase blindly.
+- **Batch 107 source/test change:** commit `8b9ed0ffc464aafd41c61f09d248d2faefab3452` (`fix(websocket): checkpoint snapshot only after chart acceptance`). In `src/services/ohlcvWebSocketClient.ts`, snapshot cursor persistence now occurs only after `onSnapshot` returns successfully. If chart snapshot application throws, the reconnect cursor is not advanced. Regression test added in `src/services/ohlcvWebSocketClient.test.ts`: `does not advance the snapshot cursor when applying the snapshot throws`. Read-back verified source blob `a9993608be735d393139aff2a19913ed21c0726a` and test blob `18e745bd8e6db974111f9eadd2187757080e7d82`.
+- **Exact-head CI:** **4/4 workflows terminal SUCCESS** on `8b9ed0ffc464aafd41c61f09d248d2faefab3452`:
+  - Automated Tests [46213416557](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46213416557) — SUCCESS; 41/41 job steps; frontend 35 test files passed; backend 1,509 passed, 1 skipped, 6 warnings. The separate Redis TLS fixture and backend/container/smoke/scan steps completed successfully.
+  - CodeQL [46213416576](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46213416576) — SUCCESS.
+  - OCI ARM64 Image Readiness [46213416571](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46213416571) — SUCCESS.
+  - Full Git History Secret Audit [46213416600](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46213416600) — SUCCESS.
+- **No active workflow observed** in the repository-wide Actions list at the audit read-back. The exact-head four workflows above are all terminal; no run was left in progress.
+- **Stage boundary unchanged:** Stage 1 remains **30/40 provisional (75%)**; Gate 10 remains **0/10 formally closed**. No Stage 1 criterion is awarded for this client-side regression or CI pass. Remaining owner-evidence criteria: **8, 20, 25, 30, 31, 34, 35, 36, 38, 39**. Stage 2 is not authorized until 40/40 and explicit owner approval.
+- **Production WebSocket boundary:** durable ACK remains opt-in and OFF by default. Snapshot application-before-cursor ordering is now regression-tested, but this does not prove Firebase signed-ticket/entitlement E2E, shared multi-host receipt durability, owner-host Redis TLS/ACL and recovery, public HTTPS/WSS, browser/Android WebView reconnect/restart/lease-takeover, or load/contention/retention acceptance.
+- **Parallel audit streams in this cycle:** (1) frontend snapshot/cursor correctness and regression test; (2) backend durable receipt/ACK/Redis lease production boundary review; (3) exact-head CI/security/container/ARM64 verification; (4) PR/base divergence and merge-safety review; (5) Stage 1 owner-evidence, Android release and zero-cost deployment constraints. These are distinct work types; only the first changed source in Batch 107. No indicator feature work was started.
+- **Vercel / APK / cost controls:** no Vercel deployment, no APK build, no paid service, billing change, new Cloudflare resource, PR merge, force-push, or application `main` modification. Android release APK remains outstanding; the prior debug APK is from an older source SHA and is not a release artifact. Recurring 10-minute automation remains cancelled; no background execution is claimed.
+- **Deadline:** 24 December 2026 — **25 days by date difference** from 29 November (26 calendar dates inclusive). All six stages plus final APK remain a high-risk target; Stage 1 itself is not yet accepted.
+
+---
+
 
 This checkpoint supersedes older status snapshots below. Exact source/test evidence is tied to the commit and workflow runs listed here; older checkpoints remain historical.
 
