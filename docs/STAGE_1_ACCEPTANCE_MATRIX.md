@@ -1,3 +1,43 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 112 (29 November 2026)
+
+This checkpoint supersedes Batch 111. Source/test evidence remains anchored to `2a9c2dba186f17842969b97198cb501954261426`; the Batch112 workstream review is documented in [WORK_CYCLE_2026-11-29_BATCH112_PARALLEL_WEBSOCKET_REVIEW.md](WORK_CYCLE_2026-11-29_BATCH112_PARALLEL_WEBSOCKET_REVIEW.md).
+
+## Executive state
+
+- **Deadline:** 24 December 2026; 25 calendar days remain by date difference.
+- **Stage:** Stage 1 only; **30/40 provisional (75%)**, unchanged.
+- **Gate 10:** **0/10 formally validated**. Do not validate until WebSocket production acceptance is complete and the owner explicitly authorizes Gate 10.
+- **Stage 2:** not authorized. Indicator feature implementation remains out of scope for Stage 1.
+- **Exact source/test CI:** 4/4 terminal SUCCESS on `2a9c2dba186f17842969b97198cb501954261426`: [Automated Tests 46219367258](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46219367258), [CodeQL 46219367260](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46219367260), [OCI ARM64 46219367280](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46219367280), [Full Git History Secret Audit 46219367302](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46219367302). Job/step read-back confirms terminal success. The later Batch112 commits are documentation-only and marked `[skip ci]`; they do not change the tested application source.
+- **WebSocket:** backend ACK/fencing, durable SQLite receipts, Redis lease ownership, browser ACK batching and synthetic Cloudflare DO proof are implemented and covered by repository CI. Production acceptance remains open for Firebase E2E, public WSS, owner-host Redis/SQLite backup/restore, browser/Android lifecycle E2E, and production load/retention/quota evidence. Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false`.
+- **Cloudflare:** connected-account inventory has one runner relay Worker, zero Durable Object namespaces, zero named Tunnels and zero DNS zones. Tunnel-to-existing-owner-host is the preferred zero-cost ingress candidate, but no public WSS endpoint currently exists.
+- **Android:** manual debug APK workflow is frontend-only. No exact-head APK, Android WebView device E2E or final release-signing evidence is available.
+- **Vercel:** the integration's free daily deployment limit was reached (>100 deployments in 24 hours, as recorded in PR comments). Official Hobby limit is 100 deployments per 86,400 seconds. No further deployment was triggered.
+- **PR #13:** OPEN, unmerged, `mergeable=false`; compare status remains `diverged` and the base is 16 commits ahead of the source branch. No merge, rebase or force-push.
+- **ZERO COST:** no paid service, billing change, production deployment, Cloudflare resource creation or APK publication. The cancelled 10-minute recurring automation remains disabled.
+
+## Batch112 parallel workstream review
+
+1. **Backend ACK/fencing:** route-level takeover-during-receipt-commit regression and receipt-store monotonicity/idempotency tests are present. CI evidence is green; owner-host acceptance remains open.
+2. **Browser transport/cursor:** stable consumer identity, bounded ACK batching, digest/sequence validation and cursor persistence after durable server confirmation are present. Browser/Android lifecycle E2E remains open.
+3. **Cloudflare Worker/DO:** synthetic runtime tests cover replay, receipts, leases, hibernation and eviction. No real Firebase/provider/FastAPI/chart wiring or public DO namespace is present.
+4. **Cloudflare architecture/cost:** current proof's simplified DO model is 21,600 SQL row writes/day per continuously active consumer-series (10-second ACK plus 20-second heartbeat). Against 100,000 Free writes/day, theoretical ceiling is 4.63 before other writes. Prefer Tunnel to an existing owner host for the durable FastAPI/Redis/SQLite plane; actual host/domain/Tunnel prerequisites are absent from the connected account.
+5. **Android:** current workflow builds a frontend-only debug wrapper, not a complete live-data application. Final release signing, configured live endpoint and device E2E remain open.
+6. **CI/repository governance:** four exact source/test workflows are terminal SUCCESS. PR #13 remains divergent and unmergeable; avoid deployment churn because Vercel's daily free deployment ceiling has been reached.
+
+## WebSocket production acceptance remaining
+
+1. Owner Firebase signed-ticket E2E: issuer/audience, signature, expiry, revocation and instrument entitlements.
+2. Owner-controlled host, Cloudflare Tunnel, public HTTPS/WSS hostname, Origin policy and deployed handshake tests.
+3. Redis TLS/ACL and certificate rotation; durable SQLite receipt/fence topology with encrypted backup and restore.
+4. Browser and Android WebView reconnect, process restart, network handover, replay, duplicate delivery, lease takeover and slow-consumer E2E.
+5. Production-host ACK throughput, p95/p99, SQLite contention, retention, quota headroom and per-consumer limits.
+6. Lawful provider provenance and entitlement evidence.
+
+Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false`. CI and synthetic fixtures do not close owner/environment acceptance gates.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 111 (29 November 2026)
 
 This checkpoint supersedes Batch 110 as the current status. It records source/test HEAD `2a9c2dba186f17842969b97198cb501954261426` on `work/batch95-websocket-ack-protocol`. This checkpoint's documentation commits do not change application source.
