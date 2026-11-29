@@ -964,7 +964,10 @@ def create_app(
                     **raw_series,
                     "canonicalInstrumentId": canonical_id,
                 })
-            ticket = await issuer(principal.subject, origin=origin, series_identity=series_identity)
+            if series_identity is None:
+                ticket = await issuer(principal.subject, origin=origin)
+            else:
+                ticket = await issuer(principal.subject, origin=origin, series_identity=series_identity)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="Canonical OHLCV series identity is invalid.") from exc
         except Exception as exc:
@@ -1406,10 +1409,15 @@ def create_app(
                             **raw_ticket_series,
                             "canonicalInstrumentId": auth_message.get("canonicalInstrumentId"),
                         })
-                    subject = await application.state.websocket_ticket_store.consume_websocket_ticket(
-                        supplied_ticket, purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin,
-                        expected_series_identity=ticket_series_identity,
-                    )
+                    if ticket_series_identity is None:
+                        subject = await application.state.websocket_ticket_store.consume_websocket_ticket(
+                            supplied_ticket, purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin,
+                        )
+                    else:
+                        subject = await application.state.websocket_ticket_store.consume_websocket_ticket(
+                            supplied_ticket, purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin,
+                            expected_series_identity=ticket_series_identity,
+                        )
                 except Exception:
                     await websocket.close(code=1013, reason="WebSocket ticket protection unavailable")
                     return
@@ -2099,10 +2107,15 @@ def create_app(
                                             if renewal_identity != ticket_series_identity:
                                                 await websocket.close(code=4403, reason="Renewal identity does not match the active series")
                                                 return
-                                        renewed_subject = await application.state.websocket_ticket_store.consume_websocket_ticket(
-                                            control["ticket"], purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin,
-                                            expected_series_identity=renewal_identity,
-                                        )
+                                        if renewal_identity is None:
+                                            renewed_subject = await application.state.websocket_ticket_store.consume_websocket_ticket(
+                                                control["ticket"], purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin,
+                                            )
+                                        else:
+                                            renewed_subject = await application.state.websocket_ticket_store.consume_websocket_ticket(
+                                                control["ticket"], purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin,
+                                                expected_series_identity=renewal_identity,
+                                            )
                                     except Exception:
                                         await websocket.close(code=1013, reason="WebSocket ticket protection unavailable")
                                         return
