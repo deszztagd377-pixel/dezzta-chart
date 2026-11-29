@@ -83,6 +83,17 @@ jobs:
           node --test cloudflare/proof/worker.node-test.mjs
           node -e 'JSON.parse(require("node:fs").readFileSync("cloudflare/wrangler.jsonc", "utf8")); console.log("Wrangler JSONC configuration syntax: PASS")'
 
+      - name: Validate production Cloudflare Tunnel ingress Compose
+        run: |
+          set -euo pipefail
+          mkdir -p cloudflare/tunnel/secrets
+          cp backend/.env.example backend/.env
+          printf '%s\\n' 'ci-placeholder-not-a-real-cloudflare-token' > cloudflare/tunnel/secrets/tunnel-token
+          chmod 600 cloudflare/tunnel/secrets/tunnel-token
+          trap 'rm -f backend/.env cloudflare/tunnel/secrets/tunnel-token; rmdir cloudflare/tunnel/secrets 2>/dev/null || true' EXIT
+          docker compose -f cloudflare/tunnel/compose.yaml config --quiet
+          echo "Cloudflare Tunnel Compose model: PASS"
+
       - name: Test temporary dependency audit reporter fail-closed behavior
         run: node --test scripts/report-npm-audit.node-test.mjs
 
