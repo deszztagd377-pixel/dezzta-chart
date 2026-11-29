@@ -1,3 +1,20 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 112 (29 November 2026)
+
+This checkpoint supersedes the older Batch 103 header below. Detailed evidence: [Batch 112 parallel WebSocket review](docs/WORK_CYCLE_2026-11-29_BATCH112_PARALLEL_WEBSOCKET_REVIEW.md) and [Stage 1 acceptance matrix](docs/STAGE_1_ACCEPTANCE_MATRIX.md).
+
+- **Application source/test HEAD reviewed:** `2a9c2dba186f17842969b97198cb501954261426`; latest PR documentation HEAD at review start: `075c0be1230b2dda86e706c3dd0d71c8da1e5c07`.
+- **PR #13:** OPEN, unmerged, `mergeable=false`; current branch comparison at documentation HEAD: 226 ahead / 16 behind, status `diverged`. No merge, rebase or force-push.
+- **Exact source/test CI:** 4/4 terminal SUCCESS on `2a9c2dba...`: [Automated Tests 46219367258](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46219367258), [CodeQL 46219367260](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46219367260), [OCI ARM64 46219367280](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46219367280), [Secret Audit 46219367302](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46219367302). Job and step results were read back as terminal success.
+- **WebSocket:** backend ACK/fencing, durable SQLite receipts, Redis lease ownership, browser ACK batching and synthetic Cloudflare DO proof are present and covered by CI. Production acceptance is still open for Firebase E2E, Cloudflare Tunnel/public WSS, owner-host durable storage/restore, browser/Android device E2E, and production capacity/retention evidence. Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false`.
+- **Cloudflare:** connected-account inventory has one runner relay Worker, zero DO namespaces, zero named Tunnels and zero DNS zones. Tunnel-to-owner-host is the preferred zero-cost ingress candidate, but no public WSS endpoint currently exists.
+- **Android:** manual debug APK workflow is frontend-only; no exact-head APK, device WebView E2E or final release signing evidence. No final APK is claimed.
+- **Vercel:** free deployment limit was reached (>100/24h, confirmed in PR integration comments). No further deployment is authorized or triggered for testing.
+- **Stage boundary:** Stage 1 remains 30/40 provisional (75%); Gate 10 remains 0/10 formally unvalidated; Stage 2 is not authorized. Indicator feature implementation remains prohibited during Stage 1.
+- **Deadline:** 24 December 2026 — 25 calendar days remain by date difference from 29 November.
+- **ZERO COST:** no paid service, billing change, production deployment, Cloudflare resource creation or APK publication. The cancelled 10-minute automation remains disabled.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 103 (28 November 2026)
 
 This checkpoint supersedes older status snapshots below. Detailed evidence: [Batch 103 report](docs/WORK_CYCLE_2026-11-28_BATCH103_PARALLEL_FOUNDATION_AND_APK.md).
