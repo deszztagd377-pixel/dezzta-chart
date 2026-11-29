@@ -2,7 +2,7 @@
 
 This checkpoint supersedes older status snapshots below. Exact source/test evidence is tied to the commit and workflow runs listed here; older checkpoints remain historical.
 
-- **App branch / exact source-test HEAD:** `ab92aabc354e6341fbd907203dec4dac025241e9`; PR #13 OPEN, unmerged, GitHub still reports `mergeable=false`. Base SHA: `4979bd4a69dfd37b4571a125790150931c4154ee`. Compare API: **203 ahead / 0 behind**; this is not merge approval.
+- **PR #13 current documentation HEAD:** `b5a80f5f17a73d5bc4db72b2a9b3b1092901136b` (acceptance-matrix documentation only). **Last exact source/test HEAD:** `ab92aabc354e6341fbd907203dec4dac025241e9`. PR #13 remains OPEN and unmerged; GitHub reports `mergeable=false` / `mergeable_state=dirty`. Base SHA: `4979bd4a69dfd37b4571a125790150931c4154ee`. Compare API at current PR HEAD: **204 ahead / 0 behind**; this does not establish merge safety or explain the dirty mergeability state.
 - **WebSocket durable cursor correction:** commits `04841da8a4770a17a4b70b3a80d5f2a035a8d7b7`, `26f2978cddbd4c918a6b3b97dd5b66f0fbbce577`, and `ab92aabc354e6341fbd907203dec4dac025241e9`. Replay/live event application no longer advances the reconnect cursor before durable ACK; ACK confirmation advances it. Supervisor regression covers disconnect before replay completion and proves reconnect uses the prior durable cursor.
 - **Exact-head CI:** **4/4 required workflows terminal SUCCESS** on `ab92aabc354e6341fbd907203dec4dac025241e9`:
   - Automated Tests [46210320599](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46210320599) — SUCCESS; frontend **35 files / 343 tests passed**; backend **1,509 passed, 1 skipped, 6 warnings**; dedicated Redis TLS/ACL integration **1 passed**; Redis AOF/TLS/ACL restart persistence check passed; frontend production build, backend container build/smoke and image scan completed.
@@ -18,7 +18,6 @@ This checkpoint supersedes older status snapshots below. Exact source/test evide
 - **Deadline:** 24 December 2026 — **25 days by date difference** from 29 November (26 calendar dates if both endpoints are counted). All six stages and a release APK remain a high-risk schedule target; Stage 1's 75% is not overall completion.
 - **ZERO COST / safety:** no Vercel deployment, paid service, billing change, new Cloudflare resource, merge, force-push, or application `main` modification. Recurring 10-minute automation remains cancelled; no autonomous background execution is claimed.
 
----
 ---
 
 # AUTHORITATIVE CURRENT CHECKPOINT — 28 November 2026 / Batch 97
