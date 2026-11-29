@@ -364,7 +364,7 @@ def test_websocket_ticket_is_digest_keyed_single_use_and_subject_bound():
 def test_websocket_ticket_storage_uses_digest_key_exact_ttl_and_create_only_write():
     redis = FakeRedis()
     guard = make_guard(redis)
-    ticket = asyncio.run(guard.issue_websocket_ticket("verified-account"))
+    ticket = asyncio.run(guard.issue_websocket_ticket("verified-account", origin="https://chart.example.test"))
 
     assert len(redis.ticket_set_calls) == 1
     key, raw_value, ttl, create_only = redis.ticket_set_calls[0]
@@ -372,8 +372,29 @@ def test_websocket_ticket_storage_uses_digest_key_exact_ttl_and_create_only_writ
     assert ticket not in key
     assert ttl == 90
     assert create_only is True
-    assert raw_value == '{"purpose":"market-data","subject":"verified-account"}'
+    assert raw_value == '{"origin":"https://chart.example.test","purpose":"market-data","subject":"verified-account"}'
 
+
+
+def test_websocket_ticket_is_consumed_when_origin_does_not_match():
+    redis = FakeRedis()
+    guard = make_guard(redis)
+    ticket = asyncio.run(
+        guard.issue_websocket_ticket(
+            "verified-account", origin="https://chart.example.test"
+        )
+    )
+
+    assert asyncio.run(
+        guard.consume_websocket_ticket(
+            ticket, origin="https://other.example.test"
+        )
+    ) is None
+    assert asyncio.run(
+        guard.consume_websocket_ticket(
+            ticket, origin="https://chart.example.test"
+        )
+    ) is None
 
 def test_websocket_ticket_rejects_corrupt_stored_payload_and_consumes_it():
     redis = FakeRedis()
