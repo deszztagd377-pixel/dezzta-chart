@@ -13,7 +13,7 @@ This checkpoint supersedes Batch 120. Detailed evidence: [Batch 121 ACK lease re
 - **Gate 10:** 0/10 formally validated; remains closed until WebSocket acceptance is fully evidenced and the owner explicitly authorizes validation.
 - **Stage 2:** not authorized. Indicator feature implementation remains out of scope; foundations only.
 - **Stage 6 boundary:** APK packaging, refinement, release signing, and final device acceptance are Stage 6 work. They are not Stage 1 WebSocket gates.
-- **PR #13:** OPEN, unmerged, `mergeable=false`; 265 ahead / 16 behind; merge base `4979bd4a69dfd37b4571a125790150931c4154ee`. No merge, rebase, force-push, or retarget.
+- **PR #13:** OPEN, unmerged, `mergeable=false`; diverged from the base branch; PR remains non-mergeable and unmerged; merge base `4979bd4a69dfd37b4571a125790150931c4154ee`. No merge, rebase, force-push, or retarget.
 - **ZERO COST:** no paid services, no Vercel deployment, no production deployment, and no Cloudflare resource creation.
 - **Automation:** the cancelled 10-minute recurring automation remains disabled; no background work is claimed.
 
