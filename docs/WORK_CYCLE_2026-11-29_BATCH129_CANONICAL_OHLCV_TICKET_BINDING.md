@@ -1,3 +1,31 @@
+## Superseding checkpoint — 29 November 2026, PR #15 head `7985e4d7ac0013073e2f56839c220365d8309431`
+
+This entry supersedes earlier head/CI and Cloudflare inventory summaries below.
+
+### Exact-head CI: 4/4 terminal SUCCESS
+- [Automated Tests #46273966579](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46273966579) — SUCCESS.
+- [CodeQL #46273966549](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46273966549) — SUCCESS.
+- [OCI ARM64 #46273966498](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46273966498) — SUCCESS.
+- [Full Git History Secret Audit #46273966540](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46273966540) — SUCCESS.
+- Backend suite: 1,522 passed, 1 skipped, 6 warnings in 65.39s. The skipped general-suite invocation is the Redis TLS integration test because the isolated TLS fixture variables are scoped to a separate step. That separate step ran `python -m pytest -q tests/test_shared_guard_tls_integration.py` and reported **1 passed in 0.08s** using ephemeral Redis TLS+ACL, trusted and wrong CA material. It then verified TLS-only Redis AOF/ACL persistence over a container restart. This is CI fixture evidence, not owner-host acceptance.
+- Container smoke checks also verified backend health, persistent Redis ACL/AOF across restart, fail-closed outage behavior, reconnection, non-root runtime, mounted-volume ownership, SQLite integrity/restart persistence, and HTTP rate limiting.
+
+### Cloudflare read-only audit — clarify relay versus application WSS
+- Account inventory: 0 DNS zones; 0 named Cloudflare Tunnels; one deployed Worker script named `dezzta-chart-runner-relay`.
+- Worker is on Workers.dev subdomain `deszztagd377`; script subdomain enabled, previews disabled; version 4 deployed at 100%; compatibility date `2026-11-26`.
+- Worker behavior is runner-only: `GET /health` returns standby; `POST /trigger` checks configured secret material and dispatches runner repository `.github/workflows/preflight.yml` using its GitHub token binding. It is **not** the market-data WebSocket service, does not proxy FastAPI, and does not provide public WSS for the chart.
+- Cloudflare Worker schedule inventory is empty. The script has no scheduled handler. All five runner-repository workflows were inspected; none declares a GitHub Actions `schedule:` trigger. This confirms the cancelled 10-minute interval is absent from the inspected Worker and runner workflow configuration. Do not reactivate it.
+- Relay observability: enabled, 100% head sampling, invocation logs enabled but persistence disabled, traces disabled, query-string redaction disabled. Never place credentials in URL query strings; keep credentials in headers/bindings and avoid logging sensitive request material.
+- No Cloudflare resources were created or modified. The only existing Worker is the runner relay, not an application deployment.
+
+### Governance and remaining acceptance
+- PR #15 remains OPEN/unmerged; base remains PR #13 head `ab91f08d3a2c35bf6bafa909ad0a4aaa2c9ac388`. No merge/rebase/force-push/retarget.
+- Canonical OHLCV ticket binding is implemented and CI-validated.
+- Owner-side production acceptance still requires public WSS through an owner-configured Cloudflare DNS/Tunnel/origin, real Firebase signed-token + entitlement E2E, owner-host Redis TLS/ACL/secret lifecycle, SQLite backup/restore on target persistent storage, browser/Android WebView lifecycle, and owner-environment load/retention/quota/alert/incident evidence.
+- Stage 1 remains 30/40 provisional (75%); Gate 10 remains 0/10 and closed; Stage 2 unauthorized. `WEBSOCKET_CONSUMER_ACK_ENABLED=false`. Indicator feature development remains out of scope. ZERO COST. No production deployment claimed. Target 24 December 2026.
+
+---
+
 ## Current exact-head validation — 29 November 2026 (supersedes earlier Batch 129 SHA entries)
 
 - Reviewed PR #15 head: `aa6b06aa08ab3317d6193316c486b13aebc1467d`; PR remains OPEN/unmerged and mergeable. Base remains PR #13 head `ab91f08d3a2c35bf6bafa909ad0a4aaa2c9ac388`.
