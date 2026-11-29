@@ -1,22 +1,13 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 129 (29 November 2026)
+## Current exact-head validation — 29 November 2026 (supersedes earlier Batch 129 SHA entries)
 
-Detailed implementation and exact-head evidence: [Batch 129 canonical OHLCV ticket binding](WORK_CYCLE_2026-11-29_BATCH129_CANONICAL_OHLCV_TICKET_BINDING.md).
+- Reviewed PR #15 head: `aa6b06aa08ab3317d6193316c486b13aebc1467d`; PR remains OPEN/unmerged and mergeable. Base remains PR #13 head `ab91f08d3a2c35bf6bafa909ad0a4aaa2c9ac388`.
+- Exact-head CI: **4/4 terminal SUCCESS** — Automated Tests [#46272771656](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46272771656), CodeQL [#46272771639](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46272771639), OCI ARM64 [#46272771714](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46272771714), Full Git History Secret Audit [#46272771721](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46272771721).
+- Automated backend suite: **1,522 passed, 1 skipped, 6 warnings in 54.68s**. The one skip is `tests/test_shared_guard_tls_integration.py::test_real_redis_tls_ca_hostname_acl_and_shared_guard_operations` in the general backend-suite invocation because that invocation does not receive the dedicated TLS fixture variables. The workflow separately starts an ephemeral Redis TLS+ACL fixture, runs that exact integration test with `REDIS_TLS_TEST_URL`, CA and wrong-CA paths, then verifies TLS-only Redis AOF persistence across container restart. Do not misstate this as the test never running; do not treat the ephemeral CI fixture as owner-host production acceptance.
+- Canonical ticket binding implementation remains as described below and is CI-validated on this exact head.
+- Owner-side production acceptance remains open: public WSS through the owner's Cloudflare DNS/Tunnel, real Firebase signed-ticket/entitlement E2E, owner-host Redis TLS/ACL/secret lifecycle, SQLite backup/restore on target persistent storage, browser/Android WebView lifecycle, and owner-environment load/retention/quota/alert/incident evidence.
+- Synthetic Cloudflare Worker/DO and Tunnel Compose checks are CI evidence only. No Cloudflare zone, named Tunnel, DNS record, public WSS hostname or production deployment is claimed or created.
+- Stage 1 remains 30/40 provisional (75%); Gate 10 remains 0/10 and closed; Stage 2 remains unauthorized. `WEBSOCKET_CONSUMER_ACK_ENABLED=false`. Indicator feature development remains out of scope. ZERO COST. No merge/rebase/force-push/retarget; PR #13 and #15 remain open/unmerged. The 10-minute interval automation remains cancelled.
 
-- **Reviewed application source/test HEAD:** `4eb6b240f315e98b95e3c4b8a77295b3da892122`.
-- **Exact-head CI:** 4/4 terminal SUCCESS — Automated Tests [46271431008](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46271431008), CodeQL [46271430992](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46271430992), OCI ARM64 [46271430989](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46271430989), Full Git History Secret Audit [46271430996](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46271430996).
-- **Backend test suite:** 1,522 passed, 1 skipped, 6 warnings in 68.63 seconds. The skip is the dedicated Redis integration test requiring `REDIS_TEST_URL`; the workflow separately passed its isolated Redis TLS CA/hostname fixture.
-- **Canonical ticket binding implemented:** strict identity normalization; Redis and in-memory ticket identity binding; provider mapping, active-instrument, calendar, and account-entitlement authorization before ticket issuance; frontend ticket request, initial auth, subscription, and renewal carry the same identity; backend rejects cross-series auth and renewal.
-- **Security regression coverage:** Redis/in-memory series mismatch; unentitled ticket issuance; cross-series initial auth; cross-series renewal; frontend ticket request and protocol frame checks.
-- **WebSocket remaining boundary:** canonical ticket binding is implemented and CI-validated. Owner-side production acceptance remains open: public Cloudflare WSS, real Firebase signed-ticket/entitlement E2E, owner-host Redis TLS/ACL and SQLite backup/restore, browser/Android lifecycle, and load/retention/quota/alert/incident evidence.
-- **Cloudflare:** synthetic Worker/DO and Tunnel Compose checks passed in CI; no production zone, named Tunnel, DNS, or public WSS endpoint is claimed or created.
-- **PR #13:** OPEN/unmerged. PR #15 is a separate stacked PR on `work/batch129-canonical-series-ticket-binding`, based on PR #13 head `ab91f08d3a2c35bf6bafa909ad0a4aaa2c9ac388`. No merge/rebase/force-push/retarget.
-- **Stage 1:** 30/40 provisional (75%); unchanged. Canonical source work and CI do not substitute for owner-side acceptance points.
-- **Gate 10:** 0/10 formally validated; closed pending Stage 1 40/40 and explicit owner authorization.
-- **Stage 2:** not authorized; indicator feature development remains out of scope.
-- **Controls:** ZERO COST; no paid service, Vercel deployment, production deployment, or Cloudflare resource creation. `WEBSOCKET_CONSUMER_ACK_ENABLED=false`. 10-minute interval automation remains cancelled.
-- **Deadline:** 24 December 2026; 25 calendar days remained on 29 November.
-
----
 
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 125 (29 November 2026)
 
