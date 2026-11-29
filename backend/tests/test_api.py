@@ -578,6 +578,98 @@ def test_production_websocket_ack_commits_durable_receipt_before_confirmation(tm
     assert receipt["event_digest"] == event["digest"]
 
 
+def test_production_websocket_ack_does_not_confirm_after_lease_changes_during_receipt_commit(
+    tmp_path, monkeypatch,
+) -> None:
+    from app.ohlcv_consumer_receipts import SQLiteOhlcvConsumerReceiptStore
+
+    database_path = tmp_path / "ack-lease-takeover.sqlite3"
+    settings = make_settings(
+        websocket_consumer_ack_enabled=True,
+        instrument_registry_db_path=str(database_path),
+    )
+    guard = AckEnabledSharedGuard()
+    application = _app_with_bars(settings=settings, shared_guard=guard)
+    consumer_id = "web-install-lease-race-012345"
+    original_commit = SQLiteOhlcvConsumerReceiptStore.commit_receipt
+
+    def commit_then_replace_lease(store, **kwargs):
+        receipt = original_commit(store, **kwargs)
+        lease_keys = [key for key in guard._redis.values if key.endswith(":lease")]
+        assert len(lease_keys) == 1
+        # Simulate a successor acquiring the Redis lease while SQLite is
+        # committing the previous owner's durable receipt.
+        guard._redis.values[lease_keys[0]] = "successor-owner-token"
+        return receipt
+
+    monkeypatch.setattr(
+        SQLiteOhlcvConsumerReceiptStore,
+        "commit_receipt",
+        commit_then_replace_lease,
+    )
+
+    with TestClient(application) as client:
+        with client.websocket_connect("/ws/market-data") as websocket:
+            websocket.send_json({
+                "type": "auth",
+                "token": "valid-firebase-token",
+                "consumerId": consumer_id,
+            })
+            status = websocket.receive_json()
+            assert status["type"] == "market_data.status"
+            assert status["consumerAckProtocolVersion"] == 1
+            websocket.send_json({
+                "type": "market_data.subscribe",
+                "version": 1,
+                "cursor": "0",
+                "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+                "series": {
+                    "dataset": "GLBX.MDP3",
+                    "publisherId": 1,
+                    "instrumentId": 101,
+                    "rawSymbol": "ESZ6",
+                    "timeframe": "1s",
+                },
+            })
+            started = websocket.receive_json()
+            assert started["type"] == "market_data.ohlcv.replay_started"
+            events = [websocket.receive_json() for _ in range(started["count"])]
+            assert websocket.receive_json()["type"] == "market_data.ohlcv.replay_complete"
+            event = events[-1]
+            websocket.send_json({
+                "type": "market_data.ack",
+                "version": 1,
+                "sequence": event["sequence"],
+                "eventDigest": event["digest"],
+            })
+            with pytest.raises(WebSocketDisconnect) as disconnected:
+                websocket.receive_json()
+            assert disconnected.value.code == 1013
+
+    series_key = application.state.ohlcv_consumer_receipt_store.series_key_for({
+        "provider": "databento",
+        "dataset": "GLBX.MDP3",
+        "publisherId": 1,
+        "instrumentId": 101,
+        "seriesType": "contract",
+        "rawSymbol": "ESZ6",
+        "timeframe": "1s",
+        "bucketPolicy": "UTC_FIXED_V1",
+        "calendarId": "",
+        "calendarVersion": "",
+        "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+    })
+    receipt = application.state.ohlcv_consumer_receipt_store.get_receipt(
+        account_subject="firebase-user-123",
+        consumer_id=consumer_id,
+        series_key=series_key,
+    )
+    # The durable commit may have completed, but the old socket must not
+    # receive confirmation after the Redis lease has moved to a successor.
+    assert receipt is not None
+    assert receipt["committed_cursor"] == event["cursor"]
+
+
 def test_ohlcv_endpoint_requires_bearer_authentication() -> None:
     client = TestClient(create_app(make_settings()))
     response = client.get(
