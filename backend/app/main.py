@@ -1460,6 +1460,9 @@ def create_app(
                             supplied_ticket, purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin,
                             expected_series_identity=ticket_series_identity,
                         )
+                except ValueError:
+                    await websocket.close(code=4400, reason="Canonical OHLCV ticket identity is invalid")
+                    return
                 except Exception:
                     await websocket.close(code=1013, reason="WebSocket ticket protection unavailable")
                     return
@@ -2158,6 +2161,9 @@ def create_app(
                                                 control["ticket"], purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin,
                                                 expected_series_identity=renewal_identity,
                                             )
+                                    except ValueError:
+                                        await websocket.close(code=4400, reason="Canonical OHLCV renewal identity is invalid")
+                                        return
                                     except Exception:
                                         await websocket.close(code=1013, reason="WebSocket ticket protection unavailable")
                                         return
