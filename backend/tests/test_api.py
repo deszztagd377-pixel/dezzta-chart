@@ -2455,13 +2455,13 @@ def test_websocket_ticket_renewal_fails_closed_when_ticket_store_becomes_unavail
     class SwitchableTicketStore:
         unavailable = False
 
-        async def consume_websocket_ticket(self, ticket, *, purpose):
+        async def consume_websocket_ticket(self, ticket, *, purpose, origin=None):
             if self.unavailable:
                 raise ConnectionError("redis credential=must-not-leak")
-            return await delegate.consume_websocket_ticket(ticket, purpose=purpose)
+            return await delegate.consume_websocket_ticket(ticket, purpose=purpose, origin=origin)
 
-        async def issue_websocket_ticket(self, subject):
-            return await delegate.issue_websocket_ticket(subject)
+        async def issue_websocket_ticket(self, subject, *, origin=None):
+            return await delegate.issue_websocket_ticket(subject, origin=origin)
 
     store = SwitchableTicketStore()
     application.state.websocket_ticket_store = store
@@ -2488,6 +2488,61 @@ def test_websocket_ticket_renewal_fails_closed_when_ticket_store_becomes_unavail
             websocket.receive_json()
 
     assert disconnected.value.code == 1013
+
+
+
+def test_websocket_ticket_is_bound_to_exact_allowed_origin_for_auth_and_renewal():
+    settings = replace(
+        make_settings(),
+        cors_allowed_origins=("http://localhost:5173", "https://chart.example.test"),
+    )
+    application = _app_with_bars(settings=settings)
+    client = TestClient(application)
+    owner_origin = "http://localhost:5173"
+    other_allowed_origin = "https://chart.example.test"
+    headers = {
+        "Authorization": "Bearer valid-firebase-token",
+        "Origin": owner_origin,
+    }
+    initial_ticket = client.post("/v1/auth/websocket-ticket", headers=headers).json()["ticket"]
+
+    with pytest.raises(WebSocketDisconnect) as disconnected:
+        with client.websocket_connect(
+            "/ws/market-data", headers={"origin": other_allowed_origin}
+        ) as websocket:
+            websocket.send_json({"type": "auth", "ticket": initial_ticket})
+            websocket.receive_json()
+    assert disconnected.value.code == 4401
+
+    renewal_ticket = client.post("/v1/auth/websocket-ticket", headers=headers).json()["ticket"]
+    with client.websocket_connect(
+        "/ws/market-data", headers={"origin": owner_origin}
+    ) as websocket:
+        websocket.send_json({"type": "auth", "ticket": renewal_ticket})
+        assert websocket.receive_json()["type"] == "market_data.status"
+        new_ticket = client.post("/v1/auth/websocket-ticket", headers=headers).json()["ticket"]
+        websocket.send_json({"type": "auth.renew", "ticket": new_ticket})
+        assert websocket.receive_json() == {
+            "type": "market_data.auth.renewed", "version": 1
+        }
+
+
+def test_websocket_ticket_endpoint_rejects_unlisted_origin():
+    application = create_app(
+        replace(
+            make_settings(),
+            cors_allowed_origins=("http://localhost:5173",),
+        )
+    )
+    _install_test_identity(application)
+    response = TestClient(application).post(
+        "/v1/auth/websocket-ticket",
+        headers={
+            "Authorization": "Bearer valid-firebase-token",
+            "Origin": "https://attacker.example",
+        },
+    )
+    assert response.status_code == 403
 
 
 def test_websocket_ticket_endpoint_rejects_invalid_bearer_token():
@@ -2525,7 +2580,7 @@ def test_websocket_ticket_endpoint_redacts_ticket_store_failure_details():
     _install_test_identity(application)
 
     class BrokenTicketStore:
-        async def issue_websocket_ticket(self, account_subject):
+        async def issue_websocket_ticket(self, account_subject, *, origin=None):
             assert account_subject == "firebase-user-123"
             raise RuntimeError("redis password=private-secret")
 
