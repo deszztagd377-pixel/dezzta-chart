@@ -6,7 +6,7 @@ Detailed evidence: [Batch 113 Cloudflare Tunnel integration](WORK_CYCLE_2026-11-
 - **Stage 1:** 30/40 provisional (75%); unchanged.
 - **Gate 10:** 0/10 formally validated; keep closed until WebSocket production acceptance is complete and owner explicitly authorizes validation.
 - **Stage 2:** not authorized; indicator feature implementation remains out of scope.
-- **Source/config/test HEAD:** `83d4fab35e86fd2e6bb652a65bd986d92ceb0550`; latest docs-only HEAD after Batch113 documentation: pending read-back.
+- **Source/config/test HEAD:** `83d4fab35e86fd2e6bb652a65bd986d92ceb0550`. Batch113 documentation-only commits follow this source/config HEAD and do not modify tested application code.
 - **Latest source/config CI:** CodeQL, OCI ARM64, and full Git history secret audit are terminal SUCCESS: [46220985370](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46220985370), [46220985380](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46220985380), [46220985385](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46220985385). Automated Tests [46220985391](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46220985391) remains pending at this checkpoint.
 - **Cloudflare:** added production Tunnel Compose stack and runbook. Account inventory still has one runner relay Worker, zero DNS zones, zero named Tunnels. No public WSS hostname or owner host exists in the connected environment. No Cloudflare resource was created.
 - **Ingress:** backend is only exposed on the Compose network; cloudflared uses a local Docker secret token file; SQLite data volume persists. Cloudflared image pinned to 2026.11.2; Dependabot weekly image updates.
