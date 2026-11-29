@@ -1562,7 +1562,7 @@ def create_app(
                             "seriesType": series_type,
                             "rawSymbol": raw_symbol,
                             "timeframe": timeframe,
-                            "bucketPolicy": bucket_policy or "UTC_FIXED_V1",
+                            "bucketPolicy": bucket_policy or bucket_policy_for_timeframe(timeframe),
                             "calendarId": calendar_id,
                             "calendarVersion": calendar_version,
                             "canonicalInstrumentId": canonical_id,
