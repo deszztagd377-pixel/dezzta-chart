@@ -1,18 +1,24 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 103 (28 November 2026)
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 106 (29 November 2026)
 
-This checkpoint supersedes older status snapshots below. Detailed evidence: [Batch 103 report](docs/WORK_CYCLE_2026-11-28_BATCH103_PARALLEL_FOUNDATION_AND_APK.md).
+This checkpoint supersedes older status snapshots below. Exact source/test evidence is tied to the commit and workflow runs listed here; older checkpoints remain historical.
 
-- **App branch / source-test HEAD:** `e7e9c9c93c7a9c61d580a326c2f5127535a7b21f`; PR #13 OPEN, unmerged, not mergeable.
-- **Exact-head CI:** 5/5 terminal SUCCESS — Automated Tests [46160839641](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46160839641), CodeQL [46160839602](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46160839602), OCI ARM64 [46160839616](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46160839616), Secret Audit [46160839604](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46160839604), Android debug APK [46160839595](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46160839595).
-- **Tests:** frontend 35 files / 341 passed; backend 1,509 passed / 1 skipped / 6 warnings. The dedicated real Redis TLS/ACL fixture ran separately and passed 1/1, including ACK lease operations; the general pytest invocation skips that fixture because its environment variables are not passed to that step.
-- **WebSocket:** FastAPI ACK v1 integration exists but remains opt-in and OFF by default. Redis ACK key ACL is narrowly scoped and real TLS/ACL CI passed. Production WSS, Firebase identity, owner-host Redis and durable DB topology, browser/Android E2E and capacity/retention remain open.
-- **Stage boundary:** Stage 1 remains 30/40 provisional (75%); Gate 10 remains 0/10 formally closed. Stage 2 is blocked until Stage 1 reaches 40/40 and owner approval is explicit.
-- **Indicators:** chart-visible SMA/EMA/Bollinger overlays were reverted to the integration-base version. Calculation/hook foundations remain only. No Footprint, Volume Profile or Heatmap feature work during Stage 1.
-- **APK:** debug artifact [15269955401](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46160839595/artifacts/15269955401) built from this exact SHA; package `com.dezzta.chart`, v1/v2 signatures and SHA-256 verified. It is not final release-signed or device-accepted; expires 5 Dec 2026.
-- **PR safety:** at PR head `88bf81934072b7d529f0763f599c1b77232acec7`, compare API against the reported base SHA returned 199 ahead / 0 behind (29 November 2026); GitHub PR metadata still reports `mergeable=false`, so merge remains blocked pending conflict diagnosis. No blind merge or force push. App `main` untouched.
-- **Deadline:** 24 December 2026 — 26 calendar days remained on 28 November. All six stages by that date are a high-risk target; 75% is Stage 1 only, not overall project completion.
-- **ZERO COST:** no paid services, billing changes, production deployment or new Cloudflare resource. Recurring 10-minute automation is cancelled; no autonomous background coding is running.
+- **App branch / exact source-test HEAD:** `ab92aabc354e6341fbd907203dec4dac025241e9`; PR #13 OPEN, unmerged, GitHub still reports `mergeable=false`. Base SHA: `4979bd4a69dfd37b4571a125790150931c4154ee`. Compare API: **203 ahead / 0 behind**; this is not merge approval.
+- **WebSocket durable cursor correction:** commits `04841da8a4770a17a4b70b3a80d5f2a035a8d7b7`, `26f2978cddbd4c918a6b3b97dd5b66f0fbbce577`, and `ab92aabc354e6341fbd907203dec4dac025241e9`. Replay/live event application no longer advances the reconnect cursor before durable ACK; ACK confirmation advances it. Supervisor regression covers disconnect before replay completion and proves reconnect uses the prior durable cursor.
+- **Exact-head CI:** **4/4 required workflows terminal SUCCESS** on `ab92aabc354e6341fbd907203dec4dac025241e9`:
+  - Automated Tests [46210320599](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46210320599) — SUCCESS; frontend **35 files / 343 tests passed**; backend **1,509 passed, 1 skipped, 6 warnings**; dedicated Redis TLS/ACL integration **1 passed**; Redis AOF/TLS/ACL restart persistence check passed; frontend production build, backend container build/smoke and image scan completed.
+  - CodeQL [46210320612](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46210320612) — SUCCESS, JavaScript/TypeScript and Python analyses.
+  - Full Git History Secret Audit [46210320602](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46210320602) — SUCCESS.
+  - OCI ARM64 Image Readiness [46210320589](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46210320589) — SUCCESS, native ARM64 build and smoke test.
+- **CI caveat:** the general backend pytest invocation skips one Redis TLS integration test because the fixture is not configured for that step; the dedicated TLS fixture step in the same successful workflow runs it separately and passes 1/1. Six Python warnings remain (including upstream websockets deprecation warnings); no warning was re-labelled as a test failure.
+- **Stage boundary:** Stage 1 remains **30/40 provisional (75%)**; Gate 10 remains **0/10 formally closed**. Remaining owner-evidence criteria: **8, 20, 25, 30, 31, 34, 35, 36, 38, 39**. No Stage 1 tick is added solely because CI passed. Stage 2 remains unauthorized until 40/40 and explicit owner approval.
+- **WebSocket production boundary:** ACK v1 remains feature-flagged OFF by default. Exact-head synthetic/CI coverage is not production acceptance. Still open: real Firebase signed-ticket and entitlement E2E, owner-host Redis TLS/ACL and recovery, supported shared durable receipt topology, public HTTPS/WSS route, browser/Android WebView reconnect/restart/lease-takeover E2E, throughput/contention/retention tests.
+- **Vercel:** no new deployment was triggered. Latest listed deployment records for both Vercel projects are from older docs-only commit `23ada994ee6f4eb59ca979c569c60d4e56e3cae2` and are CANCELED by ignored-build-step logic. Current source commits have no corresponding deployment record in the inspected branch list. Do not interpret old Vercel SUCCESS status contexts as a current deployment.
+- **Android:** Android workflow is manual-dispatch only; no APK workflow run exists for this exact head. Existing debug artifact was built from older source SHA `e7e9c9c93c7a9c61d580a326c2f5127535a7b21f`, expires 5 December 2026, and is not a final release-signed/device-accepted APK.
+- **Indicators:** no chart-visible indicator feature development. Existing calculation/hook foundations only; indicator stage boundaries remain intact.
+- **Deadline:** 24 December 2026 — **25 days by date difference** from 29 November (26 calendar dates if both endpoints are counted). All six stages and a release APK remain a high-risk schedule target; Stage 1's 75% is not overall completion.
+- **ZERO COST / safety:** no Vercel deployment, paid service, billing change, new Cloudflare resource, merge, force-push, or application `main` modification. Recurring 10-minute automation remains cancelled; no autonomous background execution is claimed.
 
+---
 ---
 
 # AUTHORITATIVE CURRENT CHECKPOINT — 28 November 2026 / Batch 97
