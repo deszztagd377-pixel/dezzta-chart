@@ -950,6 +950,7 @@ def create_app(
         issuer = getattr(application.state.websocket_ticket_store, "issue_websocket_ticket", None)
         if not callable(issuer):
             raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.")
+        series_identity = None
         try:
             if payload is None:
                 if config.app_env.strip().lower() == "production":
@@ -972,6 +973,44 @@ def create_app(
             raise HTTPException(status_code=422, detail="Canonical OHLCV series identity is invalid.") from exc
         except Exception as exc:
             raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.") from exc
+        if series_identity is not None:
+            def ticket_series_is_authorized() -> bool:
+                mapping = application.state.instrument_registry.resolve_provider_mapping(
+                    provider=str(series_identity["provider"]),
+                    dataset=str(series_identity["dataset"]),
+                    publisher_id=int(series_identity["publisherId"]),
+                    instrument_id=int(series_identity["instrumentId"]),
+                    timestamp_ns=time.time_ns(),
+                )
+                canonical_id = str(series_identity["canonicalInstrumentId"])
+                if (
+                    mapping is None
+                    or mapping.raw_symbol != str(series_identity["rawSymbol"]).strip().upper()
+                    or mapping.canonical_id != canonical_id
+                ):
+                    return False
+                instrument = application.state.instrument_registry.get_instrument(canonical_id)
+                if instrument is None or not instrument.is_active:
+                    return False
+                if not _calendar_identity_matches(
+                    instrument,
+                    timeframe=str(series_identity["timeframe"]),
+                    bucket_policy=str(series_identity["bucketPolicy"]),
+                    calendar_id=str(series_identity["calendarId"]),
+                    calendar_version=str(series_identity["calendarVersion"]),
+                    calendar_registry=application.state.session_calendar_registry,
+                ):
+                    return False
+                return application.state.instrument_entitlements.has_access(
+                    subject=principal.subject,
+                    canonical_instrument_id=canonical_id,
+                )
+            try:
+                ticket_authorized = await asyncio.to_thread(ticket_series_is_authorized)
+            except Exception:
+                ticket_authorized = False
+            if not ticket_authorized:
+                raise HTTPException(status_code=403, detail="Instrument access denied.")
         return {"ticket": ticket, "expiresIn": WEBSOCKET_TICKET_TTL_SECONDS, "purpose": WEBSOCKET_TICKET_PURPOSE}
 
     if alert_device_store is not None:
