@@ -323,9 +323,10 @@ describe('OHLCV stream supervisor', () => {
       series: identity,
       bar: { ...bar, sequence: 8, close: '6001.000' },
       generationId: 'stream-a',
-      digest: '28d8b04abd0a25acd1c4dcd177d64d14ef959675a456dc277c30e6376afa535f',
+      digest: 'fb47ebf8b5a8503c007772f11cff072839a4b6e42078c03a02493933786f887b',
       replayed: true,
     });
+    expect(getMarketDataSnapshot().bars[0].close).toBe(6001);
 
     // The chart has applied the event, but its durable ACK has not been sent:
     // replay_complete is the point that releases the batched ACK.
