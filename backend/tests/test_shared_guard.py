@@ -612,3 +612,38 @@ def test_in_memory_websocket_ticket_with_wrong_purpose_is_consumed():
         store.consume_websocket_ticket(ticket, purpose="different-purpose")
     ) is None
     assert asyncio.run(store.consume_websocket_ticket(ticket)) is None
+
+
+def test_redis_websocket_ticket_is_bound_to_exact_canonical_series():
+    redis = FakeRedis()
+    guard = make_guard(redis)
+    series_a = {
+        "provider": "databento", "dataset": "GLBX.MDP3",
+        "publisherId": 1, "instrumentId": 101, "seriesType": "contract",
+        "rawSymbol": "ESZ6", "timeframe": "1s", "bucketPolicy": "UTC_FIXED_V1",
+        "calendarId": "", "calendarVersion": "",
+        "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+    }
+    series_b = {**series_a, "instrumentId": 202, "rawSymbol": "NQZ6",
+                "canonicalInstrumentId": "1b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11"}
+    ticket = asyncio.run(guard.issue_websocket_ticket("verified-account", series_identity=series_a))
+    assert asyncio.run(guard.consume_websocket_ticket(ticket, expected_series_identity=series_b)) is None
+    assert asyncio.run(guard.consume_websocket_ticket(ticket, expected_series_identity=series_a)) is None
+
+
+def test_in_memory_websocket_ticket_is_bound_to_exact_canonical_series():
+    from app.websocket_tickets import InMemoryWebSocketTicketStore
+
+    store = InMemoryWebSocketTicketStore()
+    series_a = {
+        "provider": "databento", "dataset": "GLBX.MDP3",
+        "publisherId": 1, "instrumentId": 101, "seriesType": "contract",
+        "rawSymbol": "ESZ6", "timeframe": "1s", "bucketPolicy": "UTC_FIXED_V1",
+        "calendarId": "", "calendarVersion": "",
+        "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+    }
+    series_b = {**series_a, "instrumentId": 202, "rawSymbol": "NQZ6",
+                "canonicalInstrumentId": "1b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11"}
+    ticket = asyncio.run(store.issue_websocket_ticket("verified-account", series_identity=series_a))
+    assert asyncio.run(store.consume_websocket_ticket(ticket, expected_series_identity=series_b)) is None
+    assert asyncio.run(store.consume_websocket_ticket(ticket, expected_series_identity=series_a)) is None
