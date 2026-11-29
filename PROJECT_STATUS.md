@@ -1,3 +1,25 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 124 (29 November 2026)
+
+Detailed evidence: [Batch 124 exact-head CI, Cloudflare inventory, and WebSocket wiring review](docs/WORK_CYCLE_2026-11-29_BATCH124_EXACT_HEAD_CI_CLOUDFLARE_AND_WIRING_AUDIT.md).
+
+- **Deadline:** 24 December 2026; 25 calendar days remain by date difference.
+- **Stage 1:** 30/40 provisional (75%), unchanged.
+- **Latest tested source/config/test/doc HEAD:** `79403aa5f8c418dbdca819381e172f3398681658`.
+- **Exact-head CI:** 4/4 terminal SUCCESS: [Automated Tests 46235197703](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46235197703), [CodeQL 46235197662](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46235197662), [OCI ARM64 46235197668](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46235197668), [Full Git History Secret Audit 46235197628](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46235197628).
+- **Backend tests:** 1,514 passed, 1 skipped, 6 warnings. The dedicated Redis TLS CA/hostname fixture passed; one separate isolated integration test was skipped because its fixture was not configured.
+- **Container/security:** backend dependency audit found no known vulnerabilities; image scan showed 0 vulnerabilities for Alpine 3.24.4 and all listed Python package targets. Container build, shared-Redis/persistent-volume smoke, scan, report export and cleanup completed.
+- **Cloudflare live inventory:** fresh read-only API check found 0 DNS zones and 0 named Tunnels. No resource was created; no public WSS endpoint or active Tunnel is claimed.
+- **WebSocket architecture:** dedicated relay remains opt-in pending owner-controlled snapshot verification/installation receipts and ACL credentials. Ticket is single-use and short-lived, but ticket itself is not Origin/canonical-series bound; retain explicit threat-model review.
+- **Production WebSocket acceptance:** not 100%. Public WSS/Tunnel/DNS, Firebase signed-ticket/entitlement E2E, owner-host Redis TLS/ACL, owner-host backup/restore, browser/WebView lifecycle, and production load/retention/quota remain outstanding. Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false`.
+- **Gate 10:** 0/10; closed pending full WebSocket acceptance and explicit owner authorization.
+- **Stage 2:** not authorized; no indicator feature development.
+- **PR #13:** OPEN, unmerged, `mergeable=false`; diverged 277 ahead / 16 behind. No merge, rebase, force-push, or retarget.
+- **Dependabot:** weekly reviewable update PRs for npm, pip, backend Docker, Cloudflare Tunnel Docker, and GitHub Actions.
+- **Stage 6:** APK packaging, refinement, signing and device acceptance remain Stage 6 work only.
+- **ZERO COST:** no paid service, domain, Cloudflare resource, Vercel deployment or production deployment created.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 123 (29 November 2026)
 
 Detailed evidence: [Batch 123 SQLite atomic publication race coverage and exact-head CI](docs/WORK_CYCLE_2026-11-29_BATCH123_SQLITE_ATOMIC_PUBLISH_RACE_CI.md).
