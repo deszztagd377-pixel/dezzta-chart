@@ -83,12 +83,6 @@ async def run_benchmark(*, acks_per_consumer: int, consumers: int) -> dict[str, 
 
             for index in range(consumers):
                 consumer_id = f"ack-benchmark-device-{index + 1}"
-                fence = store.allocate_fencing_token(
-                    account_subject=account_subject,
-                    consumer_id=consumer_id,
-                    series_key=series_key,
-                )
-                fences[consumer_id] = fence
                 lease = RedisOhlcvAckConsumerLease(
                     guard._redis,
                     account_subject=account_subject,
@@ -97,8 +91,16 @@ async def run_benchmark(*, acks_per_consumer: int, consumers: int) -> dict[str, 
                     ttl_ms=120_000,
                 )
                 await lease.acquire()
-                lease.set_fencing_token(fence)
                 leases.append(lease)
+                # Preserve the production lock order: win Redis exclusivity
+                # before allocating and binding the durable SQLite fence.
+                fence = store.allocate_fencing_token(
+                    account_subject=account_subject,
+                    consumer_id=consumer_id,
+                    series_key=series_key,
+                )
+                fences[consumer_id] = fence
+                lease.set_fencing_token(fence)
                 acquired.append(lease)
 
             async def run_consumer(index: int, lease: RedisOhlcvAckConsumerLease) -> list[float]:
@@ -109,6 +111,7 @@ async def run_benchmark(*, acks_per_consumer: int, consumers: int) -> dict[str, 
                     event_id = f"ack-benchmark-event-{index + 1}-{sequence}"
                     event_digest = hashlib.sha256(event_id.encode("ascii")).hexdigest()
                     started = time.perf_counter_ns()
+                    await lease.assert_owned()
                     receipt = await asyncio.to_thread(
                         store.commit_receipt,
                         account_subject=account_subject,
