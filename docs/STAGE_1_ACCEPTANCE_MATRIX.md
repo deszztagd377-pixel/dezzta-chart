@@ -9,7 +9,7 @@ This checkpoint supersedes older status snapshots below. Detailed evidence: [Bat
 - **Stage boundary:** Stage 1 remains 30/40 provisional (75%); Gate 10 remains 0/10 formally closed. Stage 2 is blocked until Stage 1 reaches 40/40 and owner approval is explicit.
 - **Indicators:** chart-visible SMA/EMA/Bollinger overlays were reverted to the integration-base version. Calculation/hook foundations remain only. No Footprint, Volume Profile or Heatmap feature work during Stage 1.
 - **APK:** debug artifact [15269955401](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46160839595/artifacts/15269955401) built from this exact SHA; package `com.dezzta.chart`, v1/v2 signatures and SHA-256 verified. It is not final release-signed or device-accepted; expires 5 Dec 2026.
-- **PR safety:** compare 196 ahead / 16 behind; `mergeable=false`. No blind merge or force push. App `main` untouched.
+- **PR safety:** compare 197 ahead / 16 behind (GitHub PR metadata checked 29 November 2026); `mergeable=false`. No blind merge or force push. App `main` untouched.
 - **Deadline:** 24 December 2026 — 26 calendar days remained on 28 November. All six stages by that date are a high-risk target; 75% is Stage 1 only, not overall project completion.
 - **ZERO COST:** no paid services, billing changes, production deployment or new Cloudflare resource. Recurring 10-minute automation is cancelled; no autonomous background coding is running.
 
