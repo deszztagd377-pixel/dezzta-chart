@@ -88,12 +88,12 @@ jobs:
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           out_dir=android/app/build/outputs/apk/debug
           {
-            printf 'source_sha=%s\\n' "$SOURCE_SHA"
-            printf 'source_ref=%s\\n' "$SOURCE_REF"
-            printf 'workflow_run_id=%s\\n' "$WORKFLOW_RUN_ID"
-            printf 'package_id=com.dezzta.chart\\n'
-            printf 'artifact_type=debug\\n'
-            printf 'apk_sha256=%s\\n' "$(sha256sum "$apk" | awk '{print $1}')"
+            printf 'source_sha=%s\n' "$SOURCE_SHA"
+            printf 'source_ref=%s\n' "$SOURCE_REF"
+            printf 'workflow_run_id=%s\n' "$WORKFLOW_RUN_ID"
+            printf 'package_id=com.dezzta.chart\n'
+            printf 'artifact_type=debug\n'
+            printf 'apk_sha256=%s\n' "$(sha256sum "$apk" | awk '{print $1}')"
           } > "$out_dir/build-provenance.txt"
           test -s "$out_dir/build-provenance.txt"
       - name: Upload short-lived CI APK artifact
@@ -103,6 +103,7 @@ jobs:
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/debug/app-debug.apk.sha256
+            android/app/build/outputs/apk/debug/build-provenance.txt
           if-no-files-found: error
           retention-days: 7
       - name: Publish immutable, versioned GitHub preview release
