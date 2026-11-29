@@ -1,3 +1,21 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 114 (29 November 2026)
+
+Detailed evidence: [Batch 114 parallel Stage 1 audit](WORK_CYCLE_2026-11-29_BATCH114_PARALLEL_STAGE1_AUDIT.md).
+
+- **Deadline:** 24 December 2026 — 25 calendar days remain by date difference.
+- **Stage 1:** 30/40 provisional (75%); unchanged.
+- **Gate 10:** 0/10 formally validated; remains closed pending 100% WebSocket acceptance and explicit owner authorization.
+- **Stage 2:** not authorized; indicator feature implementation remains out of scope.
+- **Latest verified source/config/test HEAD:** `83d4fab35e86fd2e6bb652a65bd986d92ceb0550`; no source/test changes in Batch 114.
+- **CI:** 4/4 terminal SUCCESS on that exact source/config/test HEAD; Automated Tests 42/42 steps, CodeQL both language jobs, OCI ARM64, and full Git history secret audit.
+- **Parallel audit:** browser cursor/ACK ordering, backend receipt/fencing ordering, Android packaging workflow, Cloudflare Tunnel ingress, CI evidence, and PR integration topology reviewed. No source progress credit awarded.
+- **Android:** manual debug APK workflow only; no exact-head artifact/device WebView E2E/final release signing accepted.
+- **Cloudflare:** repository Tunnel stack validated in CI; connected account still has zero DNS zones and zero named Tunnels; owner host not evidenced.
+- **PR #13:** OPEN, unmerged; compare remains diverged (248 ahead / 16 behind). No merge, rebase, force-push, or retarget.
+- **Controls:** `WEBSOCKET_CONSUMER_ACK_ENABLED=false`; Stage 2 unauthorized; ZERO COST; no Vercel deployment or Cloudflare resource creation; cancelled 10-minute automation remains disabled.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 113 (29 November 2026)
 
 This checkpoint supersedes Batch 112. Detailed evidence: [Batch 113 Cloudflare Tunnel integration](WORK_CYCLE_2026-11-29_BATCH113_CLOUDFLARE_TUNNEL_INTEGRATION.md).
