@@ -1,21 +1,22 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 126 (29 November 2026)
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 129 (29 November 2026)
 
-This section supersedes older checkpoints below. The detailed Batch 126 implementation and exact-head CI evidence are recorded in PR #13.
+This section supersedes older checkpoints below. Detailed implementation evidence: [Batch 129 canonical OHLCV ticket binding](docs/WORK_CYCLE_2026-11-29_BATCH129_CANONICAL_OHLCV_TICKET_BINDING.md).
 
-- **Deadline:** 24 December 2026; 25 calendar days remain by date difference from 29 November.
-- **Stage 1:** 30/40 provisional (75%); unchanged. Origin binding is a security improvement, not a new formal acceptance point.
-- **Source/test HEAD:** `58c079b6177fb22efffebde4dc2d99547a60b577`.
-- **Exact-head CI:** 4/4 terminal SUCCESS on that exact SHA: [Automated Tests 46241332701](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46241332701), [CodeQL 46241332698](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46241332698), [OCI ARM64 Image Readiness 46241332714](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46241332714), [Full Git History Secret Audit 46241332744](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46241332744).
-- **Backend tests:** 1,517 passed, 1 skipped, 6 warnings; Automated Tests workflow completed 43/43 steps.
-- **Batch 126 source changes:** in-memory and Redis-backed single-use tickets bind the exact Origin; ticket issuance rejects unlisted Origins; initial WebSocket authentication and `auth.renew` enforce the same Origin. API and Redis guard regressions cover allowed Origin, cross-Origin replay rejection, unlisted Origin, and same-Origin renewal.
-- **Important remaining source gap:** ticket authentication is not yet cryptographically bound to the canonical OHLCV series identity. Subscription authorization still occurs after ticket authentication. This remains a Stage 1 source/security task.
-- **Cloudflare:** Tunnel Compose and synthetic Worker/DO proof exist; latest recorded read-only account inventory found 0 DNS zones and 0 named Tunnels. No public WSS endpoint is available or claimed; no Cloudflare resource has been created.
-- **Owner-side acceptance still outstanding:** public WSS through Cloudflare Tunnel/DNS; real Firebase signed-ticket and entitlement E2E; owner-host Redis TLS/ACL/persistence; owner-host SQLite backup/restore and encrypted off-host backup; real browser/Android WebView lifecycle; owner-environment load, retention, quota, metrics, alert and incident-recovery evidence.
-- **Runtime controls:** keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false`; provider flags remain disabled unless owner configuration is supplied. Synthetic CI is not production acceptance.
+- **Deadline:** 24 December 2026; 25 calendar days remained on 29 November.
+- **Stage 1:** 30/40 provisional (75%); unchanged. Canonical ticket implementation and CI do not award owner-side production acceptance points.
+- **Source/test HEAD on Batch 129 branch:** `4eb6b240f315e98b95e3c4b8a77295b3da892122`.
+- **Exact-head CI:** 4/4 terminal SUCCESS — Automated Tests [46271431008](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46271431008), CodeQL [46271430992](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46271430992), OCI ARM64 [46271430989](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46271430989), Full Git History Secret Audit [46271430996](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46271430996).
+- **Backend tests:** 1,522 passed, 1 skipped, 6 warnings in 68.63 seconds. The skip is the dedicated Redis integration test requiring `REDIS_TEST_URL`; the CI workflow separately passed the isolated Redis TLS CA/hostname fixture.
+- **Batch 129 source changes:** strict canonical OHLCV ticket identity validation; Redis and in-memory ticket binding; provider mapping, active-instrument, calendar, and account-entitlement checks before ticket issuance; frontend ticket request and initial auth/subscription/renewal identity propagation; backend cross-series rejection.
+- **Security regression tests:** Redis/in-memory series isolation; unentitled ticket issuance; cross-series initial auth; cross-series renewal; browser ticket request and auth/renewal frame checks.
+- **Cloudflare:** synthetic Worker/DO and Tunnel Compose checks passed in CI; no production zone, named Tunnel, DNS, or public WSS endpoint is claimed or created. Public WSS remains owner-side acceptance.
+- **Owner-side acceptance still outstanding:** real Firebase signed-ticket/entitlement E2E; public Cloudflare WSS; owner-host Redis TLS/ACL/persistence; SQLite backup/restore and encrypted off-host backup; persistent-volume recovery; browser/Android WebView lifecycle; production load, retention, quota, metrics, alerts and incident recovery. Outstanding Stage 1 criteria remain 8,20,25,30,31,34,35,36,38,39.
 - **Gate 10:** 0/10 formally validated; closed until Stage 1 reaches 40/40 and the owner explicitly authorizes validation.
-- **Stage 2–6:** not started/authorized. Indicator feature development remains out of scope during Stage 1. APK refinement/build/signing/device acceptance remain Stage 6.
-- **PR #13:** OPEN, unmerged, `mergeable=false`; head `58c079b6177fb22efffebde4dc2d99547a60b577` before this documentation reconciliation. No merge, rebase, force-push, or retarget.
-- **ZERO COST:** no paid services, domain purchase, production deployment, Vercel deployment, or Cloudflare resource creation.
+- **Stage 2–6:** not started/authorized. Indicator feature development remains out of scope during Stage 1. APK packaging, refinement, signing and device acceptance remain Stage 6.
+- **PR #13:** OPEN/unmerged; head remains `ab91f08d3a2c35bf6bafa909ad0a4aaa2c9ac388`. **PR #15:** separate stacked PR on `work/batch129-canonical-series-ticket-binding`, based on PR #13 head. No merge, rebase, force-push, or retarget.
+- **Runtime controls:** `WEBSOCKET_CONSUMER_ACK_ENABLED=false`; provider flags remain disabled unless owner configuration is supplied. CI proof is not production acceptance.
+- **ZERO COST:** no paid services, domain purchase, Vercel deployment, production deployment, or Cloudflare resource creation.
+- **Automation:** the user explicitly cancelled the 10-minute interval automation. Do not reactivate or imply background development.
 - **Update policy:** Dependabot weekly checks create reviewable update PRs; updates are not silently applied to production.
 
 ---
