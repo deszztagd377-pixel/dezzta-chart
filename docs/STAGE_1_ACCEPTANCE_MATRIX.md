@@ -1,3 +1,20 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 126 (29 November 2026)
+
+This acceptance matrix retains the formally scored Stage 1 result; the latest Batch 126 security improvement does not change the score.
+
+- **Stage 1:** 30/40 provisional (75%). No point is added solely for Origin-binding tests or documentation reconciliation.
+- **Latest application source/test HEAD:** `58c079b6177fb22efffebde4dc2d99547a60b577`; exact-head CI 4/4 SUCCESS (Automated Tests 43/43 steps; CodeQL; OCI ARM64; full Git-history secret audit).
+- **Batch 126:** WebSocket single-use tickets bind exact Origin in memory and Redis stores; HTTP issuance rejects unlisted Origins; initial authentication and renewal enforce same-Origin use.
+- **Remaining Stage 1 source/security gap:** ticket is not yet bound to the canonical OHLCV series identity. Subscription authorization still follows ticket authentication.
+- **Owner-side acceptance remains open:** Cloudflare named Tunnel/DNS and public WSS; real Firebase signed-ticket/entitlement E2E; owner-host Redis TLS/ACL/persistence; SQLite backup/restore and encrypted off-host backup; persistent-volume recovery; browser/Android WebView lifecycle; production load, retention, quota, metrics, alert and incident recovery.
+- **Cloudflare inventory:** latest recorded read-only check found zero DNS zones and zero named Tunnels. Tunnel Compose/runbook and synthetic Worker/DO tests are repository evidence only; no live public WSS endpoint is claimed.
+- **Gate 10:** 0/10, closed. It may be validated only after Stage 1 reaches 40/40 and the owner explicitly authorizes it.
+- **Stage 2:** not authorized; indicator feature development remains out of scope during Stage 1.
+- **Controls:** `WEBSOCKET_CONSUMER_ACK_ENABLED=false`; ZERO COST; no production or Vercel deployment; no Cloudflare resource creation.
+- **Deadline:** 24 December 2026; 25 calendar days remain by date difference from 29 November.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 125 (29 November 2026)
 
 Detailed dossier: [Batch 125 Stage 1 operational load and acceptance dossier](WORK_CYCLE_2026-11-29_BATCH125_STAGE1_OPERATIONAL_LOAD_AND_ACCEPTANCE_DOSSIER.md).
