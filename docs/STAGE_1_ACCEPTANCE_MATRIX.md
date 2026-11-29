@@ -12,7 +12,7 @@ Detailed evidence: [Batch 121 ACK lease renewal and CI acceptance](WORK_CYCLE_20
 - **Stage 2:** not authorized. Indicator feature implementation remains out of scope; foundations only.
 - **Cloudflare:** connected account inventory has zero DNS zones and zero named Tunnels. Repository Compose/runbook validation is green, but no live Tunnel or public WSS endpoint is claimed. No resource was created.
 - **Stage 6 boundary:** APK packaging, refinement, release signing, and final device acceptance belong to Stage 6, not Stage 1 WebSocket acceptance.
-- **PR #13:** OPEN, unmerged, `mergeable=false`; 265 ahead / 16 behind; no merge, rebase, force-push, or retarget.
+- **PR #13:** OPEN, unmerged, `mergeable=false`; diverged from the base branch; PR remains non-mergeable and unmerged; no merge, rebase, force-push, or retarget.
 - **Controls:** ZERO COST; no paid service, Vercel deployment, production deployment, or Cloudflare resource creation. Keep the ACK feature flag off pending owner acceptance.
 
 
