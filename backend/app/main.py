@@ -1975,6 +1975,18 @@ def create_app(
                                             sequence=acknowledged_event.sequence,
                                             fencing_token=ack_lease.fencing_token,
                                         )
+                                        # The lease may expire or be replaced while
+                                        # SQLite is committing. Renew it after the
+                                        # durable write and before acknowledging the
+                                        # client; otherwise a stale socket could
+                                        # confirm work after losing ownership.
+                                        if not await ack_lease.renew():
+                                            raise OhlcvAckConsumerLeaseLost(
+                                                "ACK consumer lease was lost during receipt commit."
+                                            )
+                                        next_ack_lease_refresh = (
+                                            loop.time() + max(1.0, config.websocket_lease_seconds / 3)
+                                        )
                                         if not duplicate:
                                             ack_ledger.commit_ack(acknowledged_event)
                                         await websocket.send_json({
