@@ -1,3 +1,24 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 123 (29 November 2026)
+
+Detailed evidence: [Batch 123 SQLite atomic publication race coverage and exact-head CI](WORK_CYCLE_2026-11-29_BATCH123_SQLITE_ATOMIC_PUBLISH_RACE_CI.md).
+
+- **Deadline:** 24 December 2026 — 25 calendar days remain by date difference.
+- **Stage 1:** 30/40 provisional (75%); unchanged. The added race regression test strengthens existing SQLite backup/restore coverage but does not independently add a formal acceptance point.
+- **Exact-head source/test SHA:** `fb2e091ae00becb483d35cebf067546f0d2b9504`.
+- **Exact-head CI:** 4/4 terminal SUCCESS: Automated Tests 46234718305 (43/43 steps), CodeQL 46234718298 (Python + JavaScript/TypeScript), OCI ARM64 46234718304, Full Git History Secret Audit 46234718302.
+- **Backend tests:** 1,514 passed, 1 skipped, 6 warnings. The existing Redis TLS integration test skip is separate from the dedicated Redis TLS CA/hostname fixture step, which passed.
+- **New regression coverage:** `backend/tests/test_sqlite_backup_atomic_publish.py` verifies concurrent destination creation cannot overwrite a competing file during both backup and restore publication; temporary artifacts are cleaned and source/backup data remains readable.
+- **WebSocket production acceptance:** not 100%. Owner-side public WSS, real Firebase signed-ticket/entitlement E2E, dedicated Redis TLS/ACL, owner-host SQLite backup/restore, browser/WebView lifecycle, and production load/retention/quota evidence remain open. Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false`.
+- **Cloudflare live inventory:** last read-only account check returned 0 DNS zones and 0 named Tunnels. No resources were created; no public WSS endpoint is claimed.
+- **Gate 10:** 0/10 formally validated; remains closed until WebSocket acceptance is fully evidenced and the owner explicitly authorizes validation.
+- **Stage 2:** not authorized. Indicator feature implementation remains out of scope; foundations only.
+- **PR #13:** OPEN, unmerged, `mergeable=false`. No merge, rebase, force-push, or retarget.
+- **ZERO COST:** no paid service, Vercel deployment, production deployment, or Cloudflare resource creation.
+- **Auto-update:** Dependabot weekly checks cover npm, pip, backend Docker, Cloudflare Tunnel Docker, and GitHub Actions; proposed changes are delivered as reviewable PRs against the foundation branch.
+- **Stage 6 boundary:** APK packaging, refinement, release signing, and final device acceptance remain Stage 6 work only, not Stage 1 gates.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 122 (29 November 2026)
 
 Detailed evidence: [Batch 122 exact-head CI closure and Cloudflare inventory](WORK_CYCLE_2026-11-29_BATCH122_EXACT_HEAD_CI_AND_CLOUDFLARE_INVENTORY.md).
