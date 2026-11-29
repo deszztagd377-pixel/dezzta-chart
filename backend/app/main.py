@@ -63,7 +63,11 @@ from app.databento_definition_sync import DatabentoDefinitionSynchronizer
 from app.ohlcv_stream import (OhlcvStreamHub, OhlcvStreamResnapshotRequired, attest_ohlcv_stream_event)
 from app.ohlcv_ack_session import OhlcvAckEventLedger, OhlcvAckProtocolError
 from app.ohlcv_consumer_receipts import OhlcvConsumerReceiptError, SQLiteOhlcvConsumerReceiptStore
-from app.ohlcv_redis_ack_lease import OhlcvAckConsumerLeaseError, RedisOhlcvAckConsumerLease
+from app.ohlcv_redis_ack_lease import (
+    OhlcvAckConsumerLeaseError,
+    OhlcvAckConsumerLeaseLost,
+    RedisOhlcvAckConsumerLease,
+)
 from app.ohlcv_store import SQLiteOhlcvReplicaStore, SQLiteOhlcvStore
 from app.ohlcv_event_loop import EventLoopCallbackDispatcher
 from app.ohlcv_redis_worker import RedisOhlcvGatewayWorker
