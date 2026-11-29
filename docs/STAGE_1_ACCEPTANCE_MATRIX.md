@@ -1,3 +1,71 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 110 (29 November 2026)
+
+This checkpoint supersedes earlier "current" status statements below. It is tied to application source/test HEAD `a2d3d3e4eb0873d6f49d1c5ddd4cd61f2627709d` on `work/batch95-websocket-ack-protocol`. Documentation changes after this checkpoint must record their own new HEAD and exact-head CI.
+
+## Executive state
+
+- **Deadline:** 24 December 2026; 25 calendar days by date difference from 29 November 2026.
+- **Stage:** Stage 1 only. Stage 1 remains **30/40 provisional (75%)**; no score is added by this batch.
+- **Gate 10:** **0/10 formally validated**. Do not validate until the WebSocket acceptance package is complete and the owner authorizes validation.
+- **Stage 2:** not authorized. No indicator feature implementation is allowed in this Stage 1 cycle.
+- **PR #13:** OPEN, unmerged. GitHub PR API currently reports `mergeable=false` / `mergeable_state=dirty`; compare API reports 219 commits ahead and 0 behind. These signals are inconsistent, so mergeability is unresolved. Do not merge, rebase, or force-push until a fresh conflict-level review explains the state.
+- **Cost:** ZERO COST preserved. No new Cloudflare resource, paid plan, Vercel deployment, production route change, secret rotation, billing change, or APK release publication was performed.
+
+## Exact-head CI — 4/4 terminal SUCCESS
+
+All four runs target the same source/test SHA `a2d3d3e4eb0873d6f49d1c5ddd4cd61f2627709d`:
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Automated Tests | [46215566669](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46215566669) | 🟩 SUCCESS — 38/38 job steps |
+| CodeQL Security Analysis | [46215566600](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46215566600) | 🟩 SUCCESS — Python and JavaScript/TypeScript |
+| OCI ARM64 Image Readiness | [46215566660](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46215566660) | 🟩 SUCCESS |
+| Full Git History Secret Audit | [46215566675](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46215566675) | 🟩 SUCCESS |
+
+The Automated Tests job was read back after completion; every listed step is terminal SUCCESS, including the isolated Cloudflare Worker proof, pinned workerd runtime, Durable Object hibernation/alarms/per-series tests, frontend unit tests/build, Redis TLS fixture, backend tests, container build/smoke and image scan. This is repository CI evidence, not production-host acceptance.
+
+## Six parallel engineering workstreams reconciled
+
+1. **Backend WebSocket ACK/fencing:** the post-SQLite-commit token-checked Redis lease renewal is present before in-memory ACK advancement and ACK confirmation. The lease-takeover-during-receipt-commit regression is included in the exact-head passing test suite.
+2. **Browser transport/cursor:** stable installation identity, bounded ACK batching, event sequence/digest validation and snapshot cursor persistence only after chart callback acceptance are present. Browser/device lifecycle acceptance remains external.
+3. **Cloudflare Worker/DO proof:** the repository contains a synthetic-only Worker with SQLite-backed `SeriesCoordinatorDO`, Hibernation WebSocket API, serialized socket attachments, durable sequence/replay state, required-consumer leases, fencing and ACK receipts. It is exercised by Node, Miniflare/workerd and Durable Object runtime tests. It is not wired to Firebase, a provider, the production FastAPI app or the chart UI.
+4. **Cloudflare account inventory:** read-only inventory of the currently connected Cloudflare account found one deployed Worker script, `dezzta-chart-runner-relay`, and **zero Durable Object namespaces**. The relay has four deployment records, no configured schedules, workers.dev enabled and preview URLs disabled. Its source serves a standby health response and an authenticated `/trigger` endpoint that dispatches the runner's manual preflight workflow; it is not the DEZZTA CHART market-data API or public WSS backend. Secret values were not read. This inventory applies only to the connected account.
+5. **Android packaging/release:** the APK workflow is manual-dispatch only. No exact-head APK workflow run/artifact exists for `a2d3d3e`. The earlier debug APK from `e7e9c9c` is an older, short-lived debug artifact, not the current integrated release APK and not device-accepted. Final release signing and Android WebView E2E remain open.
+6. **CI/security/repository governance:** exact-head automated tests, CodeQL, ARM64 readiness and full-history secret audit are all green. PR mergeability remains unresolved despite the compare API showing no base-behind commits; no merge operation was attempted.
+
+## Cloudflare architecture and ZERO COST decision
+
+Cloudflare's current official Durable Objects documentation supports SQLite-backed DOs on Workers Free. The documented Free ceilings are 100,000 DO requests/day, 13,000 GB-s/day, 5 million SQL row reads/day, 100,000 SQL row writes/day and 5 GB total SQLite storage. These are hard ceilings: over-quota operations are rejected, not silently upgraded. WebSocket Hibernation is required for idle inbound client sockets to avoid duration usage; hibernated sockets remain connected while in-memory state is discarded and must be restored from serialized attachments/storage. Outbound WebSockets do not hibernate and can keep a DO resident. See:
+- https://developers.cloudflare.com/durable-objects/platform/pricing/
+- https://developers.cloudflare.com/durable-objects/platform/limits/
+- https://developers.cloudflare.com/durable-objects/best-practices/websockets/
+- https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/
+- https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/
+
+The existing FastAPI backend is not directly deployable as a Cloudflare Worker container under ZERO COST; Cloudflare Containers are excluded from this design. The Cloudflare-native route therefore requires a deliberate Worker/DO port of identity, entitlements, ticket issuance/revocation, provider/data ingestion, snapshot/replay, receipt/fence lifecycle and operator controls. The provider's outbound WebSocket cannot be placed in a hibernating DO and assumed to sleep. No such production port or provider route is accepted yet.
+
+## WebSocket acceptance remaining before 100%
+
+1. Real owner Firebase project E2E for signed-ticket issuer/audience, signature, revocation, expiry, and instrument entitlements.
+2. Cloudflare-native production Worker/DO runtime wiring, authenticated public hostname/WSS, Origin policy and deployed handshake tests; the current connected account has no DO namespace.
+3. Durable owner-approved ACK receipt/fence design with tested export/restore and retention; do not equate independent SQLite files with shared cluster durability.
+4. Browser and Android WebView E2E for reconnect, process restart, network handover, replay, duplicate delivery, lease takeover and slow-consumer behavior.
+5. Measured ACK throughput, p95/p99 latency, per-series fan-out, SQLite contention, request/duration/row quota headroom, retention and per-account consumer quotas.
+6. Provider/data provenance, instrument entitlement and legal source configuration remain separate from the synthetic-only proof.
+
+Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false` until the owner-controlled production evidence is complete. Do not declare WebSocket 100% from CI alone.
+
+## Status taxonomy for this checkpoint
+
+- 🟩 **Verified:** exact-head CI and repository-level automated checks passed.
+- 🟨 **Implemented / locally verified:** source and synthetic integration exist; production owner evidence is still outstanding.
+- 🟧 **Owner/environment acceptance pending:** requires owner-controlled Firebase, Cloudflare hostname/namespace, device, provider or runtime access.
+- ⚪ **Not scored:** no approved evidence/denominator for a completion claim.
+
+No red status is used to disguise an open item; open items remain explicitly yellow/orange/unstated as appropriate. Stage 1 and Gate 10 scores remain unchanged.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 107 (29 November 2026)
 
 This checkpoint supersedes older status snapshots below. Evidence is tied to the exact source/test commit and exact GitHub Actions runs listed here.
