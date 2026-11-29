@@ -1,18 +1,21 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 114 (29 November 2026)
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 120 (29 November 2026)
 
-Detailed evidence: [Batch 114 parallel Stage 1 audit](WORK_CYCLE_2026-11-29_BATCH114_PARALLEL_STAGE1_AUDIT.md).
+Detailed evidence: [Batch 120 WebSocket contract and checkpoint reconciliation](WORK_CYCLE_2026-11-29_BATCH120_WEBSOCKET_CONTRACT_AND_CHECKPOINT_RECONCILIATION.md).
 
 - **Deadline:** 24 December 2026 — 25 calendar days remain by date difference.
 - **Stage 1:** 30/40 provisional (75%); unchanged.
 - **Gate 10:** 0/10 formally validated; remains closed pending 100% WebSocket acceptance and explicit owner authorization.
 - **Stage 2:** not authorized; indicator feature implementation remains out of scope.
-- **Latest verified source/config/test HEAD:** `83d4fab35e86fd2e6bb652a65bd986d92ceb0550`; no source/test changes in Batch 114.
-- **CI:** 4/4 terminal SUCCESS on that exact source/config/test HEAD; Automated Tests 43/43 steps, CodeQL both language jobs, OCI ARM64, and full Git history secret audit.
-- **Parallel audit:** browser cursor/ACK ordering, backend receipt/fencing ordering, Android packaging workflow, Cloudflare Tunnel ingress, CI evidence, and PR integration topology reviewed. No source progress credit awarded.
-- **Android:** manual debug APK workflow only; no exact-head artifact/device WebView E2E/final release signing accepted.
-- **Cloudflare:** repository Tunnel stack validated in CI; connected account still has zero DNS zones and zero named Tunnels; owner host not evidenced.
-- **PR #13:** OPEN, unmerged; compare remains diverged (250 ahead / 16 behind). No merge, rebase, force-push, or retarget.
-- **Controls:** `WEBSOCKET_CONSUMER_ACK_ENABLED=false`; Stage 2 unauthorized; ZERO COST; no Vercel deployment or Cloudflare resource creation; cancelled 10-minute automation remains disabled.
+- **Latest PR head:** `439bb12bfe33bf831fa69b8c4cd851a05d039567` (docs-only follow-up).
+- **Latest source/config/test CI SHA:** `875e1bf25bd0a4647afd78b41272dcbf827c3108`; 4/4 workflows terminal SUCCESS: Automated Tests 46226005967, CodeQL 46226005960, OCI ARM64 46226005982, Secret Audit 46226005963. Later documentation-only commits are not represented as source/test changes.
+- **Branch topology:** PR #13 OPEN, unmerged, `mergeable=false`; 261 ahead / 16 behind; no merge, rebase, force-push, or retarget.
+- **WebSocket:** repository ACK/lease/receipt and browser cursor/replay protections are implemented and CI-tested. Public WSS, Firebase, owner-host Redis TLS/ACL and durable SQLite, browser/Android lifecycle, load/retention/quota, and accepted-head APK/device acceptance remain open.
+- **Cloudflare:** Tunnel Compose/runbook exists; no live named Tunnel, DNS zone, or public WSS endpoint is claimed.
+- **Android:** no final APK artifact or device acceptance is claimed.
+- **Controls:** `WEBSOCKET_CONSUMER_ACK_ENABLED=false`; Gate 10 closed; Stage 2 unauthorized; ZERO COST; no Vercel deployment or Cloudflare resource creation; no recurring automation.
+- **Batch 120 parallel review:** backend WebSocket contract, browser ACK/cursor contract, two security workflow policies, status/acceptance docs, and CI/branch evidence were audited. No source-code changes or Stage 1 acceptance credit were claimed.
+
+
 
 ---
 
