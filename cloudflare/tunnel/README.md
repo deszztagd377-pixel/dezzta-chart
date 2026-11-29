@@ -104,6 +104,18 @@ Expected response body:
 
 A successful health response proves HTTP ingress only. WebSocket acceptance must be tested from the real app using its normal Firebase-authenticated, short-lived WebSocket ticket and an entitled chart series. Do not test with a fabricated ticket or by disabling authorization.
 
+## Frontend endpoint configuration
+
+The frontend already reads `VITE_MARKET_DATA_API_BASE_URL` from the repository-root `.env` file. Set it to the public HTTPS API origin, for example:
+
+```dotenv
+VITE_MARKET_DATA_API_BASE_URL=https://api.<your-owned-domain>
+```
+
+Set backend `CORS_ALLOWED_ORIGINS` to the exact HTTPS origin serving the frontend. The WebSocket client derives `wss://` from this HTTPS base URL and connects to `/ws/market-data`; do not hardcode a separate WebSocket hostname in source code.
+
+Vite embeds this value at build time. Rebuild the frontend after changing it. The Android wrapper must package that same configured frontend build. This repository does not currently have a verified public API hostname, so keep the example placeholder until the owner-controlled Cloudflare zone and Tunnel route are active.
+
 ## Stage 1 safety defaults
 
 The Compose file deliberately forces:
