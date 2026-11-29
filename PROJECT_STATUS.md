@@ -1,20 +1,21 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 120 (29 November 2026)
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 121 (29 November 2026)
 
-This is the latest verified repository checkpoint. Older batch records below remain historical and are not rewritten.
+This checkpoint supersedes Batch 120. Detailed evidence: [Batch 121 ACK lease renewal and CI acceptance](docs/WORK_CYCLE_2026-11-29_BATCH121_ACK_LEASE_RENEWAL_AND_CI_ACCEPTANCE.md).
 
-- **PR #13:** OPEN, unmerged, `mergeable=false`; branch `work/batch95-websocket-ack-protocol`.
-- **Latest PR head:** `439bb12bfe33bf831fa69b8c4cd851a05d039567` (documentation-only follow-ups after the latest source/config CI).
-- **Latest source/config/test CI SHA:** `875e1bf25bd0a4647afd78b41272dcbf827c3108`; four workflows reached terminal SUCCESS: Automated Tests [46226005967](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46226005967), CodeQL [46226005960](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46226005960), OCI ARM64 [46226005982](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46226005982), Secret Audit [46226005963](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46226005963). These runs are not represented as testing later docs-only commits or production infrastructure.
-- **Branch topology:** 261 ahead / 16 behind; merge-base `4979bd4a69dfd37b4571a125790150931c4154ee`; no merge/rebase/force-push/retarget.
-- **WebSocket:** repository ACK/lease/receipt/client protections are implemented and CI-tested; live public WSS, Firebase, owner-host Redis/SQLite, browser/Android lifecycle, capacity/retention, and accepted-head APK/device evidence remain outstanding. Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false`.
-- **Stage 1:** 30/40 provisional (75%); no credit added by Batch 120. **Gate 10:** 0/10, not validated. **Stage 2:** not authorized.
-- **Scope:** indicator feature implementation remains prohibited in Stage 1; foundations only.
-- **Cloudflare:** Tunnel Compose/runbook exists; no live Tunnel, DNS zone, or public WSS endpoint is claimed.
-- **Android:** no final APK or installed-device acceptance is claimed.
-- **ZERO COST:** no paid service, Vercel deployment, Cloudflare resource creation, or production deployment. No recurring 10-minute automation.
-- **Deadline:** 24 December 2026; 25 calendar days remain by date difference from 29 November. Full six-stage delivery and APK remain the target; current evidence does not establish completion.
-- **Semantic audit:** Batch 120 preserves the PR backend/client ACK behavior and the security workflows' `cancel-in-progress: false`; see [Batch 120 audit](docs/WORK_CYCLE_2026-11-29_BATCH120_WEBSOCKET_CONTRACT_AND_CHECKPOINT_RECONCILIATION.md).
-
+- **Deadline:** 24 December 2026; 25 calendar days remain by date difference.
+- **Stage 1:** 30/40 provisional (75%); unchanged. Batch 121 adds a regression test, not a new formal acceptance point.
+- **WebSocket source/test SHA:** `cbfba5fd4c100cbcb6f408795499869d8b91ef29`.
+- **Exact-head CI:** 4/4 terminal SUCCESS on that SHA: [Automated Tests 46229024979](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46229024979), [Secret Audit 46229024982](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46229024982), [CodeQL 46229024992](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46229024992), [OCI ARM64 46229024999](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46229024999).
+- **Batch 121 code change:** route-level test confirms the WebSocket closes with retryable code 1013 when periodic Redis ACK-lease renewal is no longer confirmed. The backend test step passed on the exact source/test SHA.
+- **Repository WebSocket contracts:** Redis exclusive lease and token-checked renewal/release; monotonic SQLite fencing and durable receipts; ACK confirmation only after receipt commit and lease renewal; replay/outbox continuity and resnapshot policy; browser ACK batching and durable cursor advancement after ACK confirmation.
+- **Production WebSocket acceptance:** not yet 100%. Owner-side public WSS, Firebase signed-ticket/entitlement E2E, Redis TLS/ACL, SQLite backup/restore, browser/WebView lifecycle, and production load/retention/quota evidence remain outstanding. Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false`.
+- **Cloudflare inventory:** read-only account check found zero DNS zones and zero named Tunnels. Tunnel Compose/runbook exists and CI validation passed; no live Tunnel or public WSS endpoint is claimed. No Cloudflare resource was created.
+- **Gate 10:** 0/10 formally validated; remains closed until WebSocket acceptance is fully evidenced and the owner explicitly authorizes validation.
+- **Stage 2:** not authorized. Indicator feature implementation remains out of scope; foundations only.
+- **Stage 6 boundary:** APK packaging, refinement, release signing, and final device acceptance are Stage 6 work. They are not Stage 1 WebSocket gates.
+- **PR #13:** OPEN, unmerged, `mergeable=false`; 265 ahead / 16 behind; merge base `4979bd4a69dfd37b4571a125790150931c4154ee`. No merge, rebase, force-push, or retarget.
+- **ZERO COST:** no paid services, no Vercel deployment, no production deployment, and no Cloudflare resource creation.
+- **Automation:** the cancelled 10-minute recurring automation remains disabled; no background work is claimed.
 
 
 ---
