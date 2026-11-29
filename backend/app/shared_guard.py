@@ -210,18 +210,19 @@ class RedisSharedGuard:
         digest = self._digest(account_subject)
         return f"dezzta:{{guard-ws}}:account:{digest}"
 
-    async def issue_websocket_ticket(self, account_subject: str, *, origin: str | None = None) -> str:
+    async def issue_websocket_ticket(self, account_subject: str, *, origin: str | None = None, series_identity: dict[str, object] | None = None) -> str:
         if not isinstance(account_subject, str) or not account_subject.strip() or len(account_subject) > 128:
             raise ValueError("A verified account subject is required.")
+        normalized_identity = normalize_ohlcv_ticket_identity(series_identity) if series_identity is not None else None
         for _ in range(3):
             ticket = secrets.token_urlsafe(32)
             key = f"dezzta:{{guard-ws}}:ticket:{self._digest(ticket)}"
-            value = json.dumps({"subject": account_subject, "purpose": WEBSOCKET_TICKET_PURPOSE, "origin": origin}, separators=(",", ":"), sort_keys=True)
+            value = json.dumps({"subject": account_subject, "purpose": WEBSOCKET_TICKET_PURPOSE, "origin": origin, "seriesIdentity": normalized_identity}, separators=(",", ":"), sort_keys=True)
             if await self._redis.set(key, value, ex=WEBSOCKET_TICKET_TTL_SECONDS, nx=True):
                 return ticket
         raise RuntimeError("A unique WebSocket ticket could not be created.")
 
-    async def consume_websocket_ticket(self, ticket: str, *, purpose: str = WEBSOCKET_TICKET_PURPOSE, origin: str | None = None) -> str | None:
+    async def consume_websocket_ticket(self, ticket: str, *, purpose: str = WEBSOCKET_TICKET_PURPOSE, origin: str | None = None, expected_series_identity: dict[str, object] | None = None) -> str | None:
         if not isinstance(ticket, str) or not 40 <= len(ticket) <= 128 or not ticket.isascii():
             return None
         key = f"dezzta:{{guard-ws}}:ticket:{self._digest(ticket)}"
@@ -234,7 +235,12 @@ class RedisSharedGuard:
             return None
         subject = payload.get("subject") if isinstance(payload, dict) else None
         stored_purpose = payload.get("purpose") if isinstance(payload, dict) else None
-        if not isinstance(subject, str) or not subject.strip() or len(subject) > 128 or stored_purpose != purpose or payload.get("origin") != origin:
+        expected_identity = normalize_ohlcv_ticket_identity(expected_series_identity) if expected_series_identity is not None else None
+        if (
+            not isinstance(subject, str) or not subject.strip() or len(subject) > 128
+            or stored_purpose != purpose or payload.get("origin") != origin
+            or payload.get("seriesIdentity") != expected_identity
+        ):
             return None
         return subject
 
