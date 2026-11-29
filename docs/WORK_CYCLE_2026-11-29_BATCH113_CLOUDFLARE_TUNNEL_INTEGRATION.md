@@ -46,18 +46,18 @@ Production settings still require an owner-provided TLS Redis URL with a non-emp
 
 Added a Docker Dependabot entry for `/cloudflare/tunnel`, weekly on Monday, targeting `phase-2/market-data-foundation`. Updates arrive as PRs and are subject to CI review. The running daemon uses `--no-autoupdate`, preventing an unreviewed in-process replacement during an active session.
 
-### E. CI validation — 🟨 3/4 latest source/config workflows terminal
+### E. CI validation — 🟩 4/4 latest source/config workflows terminal SUCCESS
 
 Latest source/config/test HEAD: `83d4fab35e86fd2e6bb652a65bd986d92ceb0550`.
 
-| Workflow | Run | Result at report time |
+| Workflow | Run | Terminal result |
 |---|---:|---|
-| Automated Tests, including new Compose validation | [46220985391](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46220985391) | PENDING — queued, no job object returned yet |
-| CodeQL Python + JS/TS | [46220985370](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46220985370) | SUCCESS |
+| Automated Tests, including new Compose validation | [46220985391](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46220985391) | SUCCESS — all 42 workflow steps completed successfully |
+| CodeQL Python + JS/TS | [46220985370](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46220985370) | SUCCESS — both analysis jobs |
 | OCI ARM64 Image Readiness | [46220985380](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46220985380) | SUCCESS |
 | Full Git History Secret Audit | [46220985385](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46220985385) | SUCCESS |
 
-The new Automated Tests step creates temporary non-secret fixture files, runs `docker compose -f cloudflare/tunnel/compose.yaml config --quiet`, and removes the files with a shell trap. It does not deploy or start containers. The pending run remains under active monitoring; no success is claimed for it yet.
+The new Automated Tests step created temporary non-secret fixture files, ran `docker compose -f cloudflare/tunnel/compose.yaml config --quiet`, and removed the files with a shell trap. The Compose validation, frontend tests/build, synthetic Worker and Durable Object tests, Redis TLS fixture, backend tests, SQLite benchmarks, backend image build/smoke test, image scan, vulnerability report export/upload, and final cleanup all completed successfully. No deployment was performed. All four workflows are terminal; no active workflow remains for this source/config/test HEAD.
 
 ### F. Frontend routing and deployment governance — 🟩 wiring documented / 🟨 hostname pending
 
