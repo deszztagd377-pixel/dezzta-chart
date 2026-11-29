@@ -1,7 +1,17 @@
+## Current exact-head validation — 29 November 2026 (supersedes earlier Batch 129 SHA entries)
+
+- Reviewed PR #15 head: `aa6b06aa08ab3317d6193316c486b13aebc1467d`; PR remains OPEN/unmerged and mergeable. Base remains PR #13 head `ab91f08d3a2c35bf6bafa909ad0a4aaa2c9ac388`.
+- Exact-head CI: **4/4 terminal SUCCESS** — Automated Tests [#46272771656](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46272771656), CodeQL [#46272771639](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46272771639), OCI ARM64 [#46272771714](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46272771714), Full Git History Secret Audit [#46272771721](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46272771721).
+- Automated backend suite: **1,522 passed, 1 skipped, 6 warnings in 54.68s**. The one skip is `tests/test_shared_guard_tls_integration.py::test_real_redis_tls_ca_hostname_acl_and_shared_guard_operations` in the general backend-suite invocation because that invocation does not receive the dedicated TLS fixture variables. The workflow separately starts an ephemeral Redis TLS+ACL fixture, runs that exact integration test with `REDIS_TLS_TEST_URL`, CA and wrong-CA paths, then verifies TLS-only Redis AOF persistence across container restart. Do not misstate this as the test never running; do not treat the ephemeral CI fixture as owner-host production acceptance.
+- Canonical ticket binding implementation remains as described below and is CI-validated on this exact head.
+- Owner-side production acceptance remains open: public WSS through the owner's Cloudflare DNS/Tunnel, real Firebase signed-ticket/entitlement E2E, owner-host Redis TLS/ACL/secret lifecycle, SQLite backup/restore on target persistent storage, browser/Android WebView lifecycle, and owner-environment load/retention/quota/alert/incident evidence.
+- Synthetic Cloudflare Worker/DO and Tunnel Compose checks are CI evidence only. No Cloudflare zone, named Tunnel, DNS record, public WSS hostname or production deployment is claimed or created.
+- Stage 1 remains 30/40 provisional (75%); Gate 10 remains 0/10 and closed; Stage 2 remains unauthorized. `WEBSOCKET_CONSUMER_ACK_ENABLED=false`. Indicator feature development remains out of scope. ZERO COST. No merge/rebase/force-push/retarget; PR #13 and #15 remain open/unmerged. The 10-minute interval automation remains cancelled.
+
 # Batch 129 — Canonical OHLCV WebSocket Ticket Binding
 
 Date: 29 November 2026  
-Application source/test SHA: `4eb6b240f315e98b95e3c4b8a77295b3da892122`  
+Application source/test SHA (latest reviewed): `aa6b06aa08ab3317d6193316c486b13aebc1467d`  
 Branch: `work/batch129-canonical-series-ticket-binding`  
 Stacked PR: [#15](https://github.com/deszztagd377-pixel/dezzta-chart/pull/15)  
 Base: PR #13 head `work/batch95-websocket-ack-protocol` at `ab91f08d3a2c35bf6bafa909ad0a4aaa2c9ac388`
@@ -58,7 +68,7 @@ Added/updated coverage for:
 
 ## 4. Exact-head CI evidence
 
-All four required workflows reached terminal SUCCESS on the exact source/test SHA `4eb6b240f315e98b95e3c4b8a77295b3da892122`:
+All four required workflows reached terminal SUCCESS on the earlier source/test SHA `4eb6b240f315e98b95e3c4b8a77295b3da892122`. The latest exact-head validation is recorded in the addendum at the top of this dossier:
 
 | Workflow | Run | Result |
 |---|---:|---|
