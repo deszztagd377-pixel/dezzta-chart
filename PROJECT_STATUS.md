@@ -1,16 +1,21 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 107 (29 November 2026)
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 120 (29 November 2026)
 
-This checkpoint supersedes older status snapshots below. Source and CI claims are bound to the exact source/test SHA and workflow jobs listed here.
+This is the latest verified repository checkpoint. Older batch records below remain historical and are not rewritten.
 
-- **Application branch:** `work/batch95-websocket-ack-protocol`; PR #13 remains OPEN and unmerged. Exact source/test HEAD: `8b9ed0ffc464aafd41c61f09d248d2faefab3452`. The acceptance matrix records a later documentation-only `[skip ci]` follow-up; its exact branch-tip SHA is not asserted here.
-- **WebSocket client correction:** snapshot cursor persistence now occurs only after the chart's `onSnapshot` callback returns successfully. Regression test: `does not advance the snapshot cursor when applying the snapshot throws`. Source blob `a9993608be735d393139aff2a19913ed21c0726a`; test blob `18e745bd8e6db974111f9eadd2187757080e7d82`.
-- **Exact-head CI:** 4/4 workflows terminal SUCCESS on the source/test SHA above. Automated Tests [46213416557](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46213416557), CodeQL [46213416576](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46213416576), OCI ARM64 [46213416571](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46213416571), and Full Git History Secret Audit [46213416600](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46213416600). GitHub job read-back confirmed every listed job and step terminal SUCCESS. Automated Tests: frontend 35 test files passed; backend 1,509 passed, 1 skipped, 6 warnings; dedicated Redis TLS fixture, backend/container smoke and image scan steps completed.
-- **Stage boundary:** Stage 1 remains **30/40 provisional (75%)**; Gate 10 remains **0/10 formally closed**. Remaining owner-evidence criteria: **8, 20, 25, 30, 31, 34, 35, 36, 38, 39**. No score increase from this client fix or CI. Stage 2 remains blocked until 40/40 and explicit owner approval.
-- **Production WebSocket:** ACK remains opt-in and OFF by default. CI does not prove real Firebase signed-ticket/entitlement E2E, owner-host Redis TLS/ACL and recovery, shared multi-host receipt durability, public HTTPS/WSS, browser/Android reconnect and lease-takeover E2E, or capacity/retention acceptance.
-- **Repository integration:** compare of the exact source/test SHA against base `4979bd4a69dfd37b4571a125790150931c4154ee` returned **207 ahead / 0 behind**. This compare does not independently establish the current documentation-only branch tip or PR mergeability. Do not merge, rebase, or force-push without fresh PR metadata and a reviewed integration plan.
-- **APK / release:** no APK was built for this source/test SHA in Batch 107. The older debug APK is not a release artifact and does not satisfy device acceptance. Release signing and device E2E remain open.
-- **Cost and automation:** no Vercel deployment, paid service, billing change, new Cloudflare resource, merge, force-push, or application `main` modification. Recurring 10-minute automation remains cancelled; no autonomous background coding or unattended CI wait is claimed.
-- **Deadline:** 24 December 2026 — **25 days by date difference** from 29 November (26 calendar dates inclusive). All six stages plus final APK remain a high-risk target; Stage 1 is not yet accepted.
+- **PR #13:** OPEN, unmerged, `mergeable=false`; branch `work/batch95-websocket-ack-protocol`.
+- **Latest PR head:** `439bb12bfe33bf831fa69b8c4cd851a05d039567` (documentation-only follow-ups after the latest source/config CI).
+- **Latest source/config/test CI SHA:** `875e1bf25bd0a4647afd78b41272dcbf827c3108`; four workflows reached terminal SUCCESS: Automated Tests [46226005967](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46226005967), CodeQL [46226005960](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46226005960), OCI ARM64 [46226005982](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46226005982), Secret Audit [46226005963](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46226005963). These runs are not represented as testing later docs-only commits or production infrastructure.
+- **Branch topology:** 261 ahead / 16 behind; merge-base `4979bd4a69dfd37b4571a125790150931c4154ee`; no merge/rebase/force-push/retarget.
+- **WebSocket:** repository ACK/lease/receipt/client protections are implemented and CI-tested; live public WSS, Firebase, owner-host Redis/SQLite, browser/Android lifecycle, capacity/retention, and accepted-head APK/device evidence remain outstanding. Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false`.
+- **Stage 1:** 30/40 provisional (75%); no credit added by Batch 120. **Gate 10:** 0/10, not validated. **Stage 2:** not authorized.
+- **Scope:** indicator feature implementation remains prohibited in Stage 1; foundations only.
+- **Cloudflare:** Tunnel Compose/runbook exists; no live Tunnel, DNS zone, or public WSS endpoint is claimed.
+- **Android:** no final APK or installed-device acceptance is claimed.
+- **ZERO COST:** no paid service, Vercel deployment, Cloudflare resource creation, or production deployment. No recurring 10-minute automation.
+- **Deadline:** 24 December 2026; 25 calendar days remain by date difference from 29 November. Full six-stage delivery and APK remain the target; current evidence does not establish completion.
+- **Semantic audit:** Batch 120 preserves the PR backend/client ACK behavior and the security workflows' `cancel-in-progress: false`; see [Batch 120 audit](docs/WORK_CYCLE_2026-11-29_BATCH120_WEBSOCKET_CONTRACT_AND_CHECKPOINT_RECONCILIATION.md).
+
+
 
 ---
 
