@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  requestOhlcvWebSocketTicket,
+  requestOhlcvWebSocketTicket as requestOhlcvWebSocketTicketWithIdentity,
   WEBSOCKET_TICKET_REQUEST_TIMEOUT_MS,
 } from './ohlcvWebSocketTicket';
 
 const validTicket = 'renewed-ticket-abcdefghijklmnopqrstuvwxyz1234567890';
+const identity = { provider: 'databento', seriesType: 'contract' as const, dataset: 'GLBX.MDP3', publisherId: 1, instrumentId: 123, rawSymbol: 'ESZ6', timeframe: '1s' as const };
+const canonicalInstrumentId = '11111111-1111-4111-8111-111111111111';
+function requestOhlcvWebSocketTicket(baseUrl: string, idToken: string) {
+  return requestOhlcvWebSocketTicketWithIdentity(baseUrl, idToken, identity, canonicalInstrumentId);
+}
 const validPayload = { ticket: validTicket, purpose: 'market-data', expiresIn: 90 };
 
 beforeEach(() => {
