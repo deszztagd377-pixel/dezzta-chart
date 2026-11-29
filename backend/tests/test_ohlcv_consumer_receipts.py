@@ -350,22 +350,37 @@ def test_concurrent_receipts_never_move_cursor_backwards(tmp_path):
     store_a = make_store(tmp_path)
     store_b = make_store(tmp_path)
 
-    def write(cursor):
-        return commit(
-            store_a if cursor == 41 else store_b,
+    # Allocate owner fences in a deterministic order before racing the writes.
+    # The later lease owner (cursor 42) must win even if its SQLite transaction
+    # reaches BEGIN IMMEDIATE first or last; the stale owner cannot overwrite it.
+    fence_41 = store_a.allocate_fencing_token(
+        account_subject=SUBJECT, consumer_id=CONSUMER, series_key=SERIES,
+    )
+    fence_42 = store_b.allocate_fencing_token(
+        account_subject=SUBJECT, consumer_id=CONSUMER, series_key=SERIES,
+    )
+    assert (fence_41, fence_42) == (1, 2)
+
+    def write(store, cursor, fencing_token):
+        return store.commit_receipt(
+            account_subject=SUBJECT,
+            consumer_id=CONSUMER,
+            series_key=SERIES,
             cursor=cursor,
             event_id=f"event-{cursor}",
-            digest=hashlib.sha256(f"event-{cursor}".encode()).hexdigest(),
+            event_digest=hashlib.sha256(f"event-{cursor}".encode()).hexdigest(),
+            stream_id=STREAM,
             sequence=cursor - 40,
+            fencing_token=fencing_token,
         )
 
     with ThreadPoolExecutor(max_workers=2) as executor:
-        futures = [executor.submit(write, 41), executor.submit(write, 42)]
-        for future in futures:
-            try:
-                future.result()
-            except OhlcvConsumerReceiptStale:
-                pass
+        stale_future = executor.submit(write, store_a, 41, fence_41)
+        current_future = executor.submit(write, store_b, 42, fence_42)
+        with pytest.raises(OhlcvConsumerReceiptStale):
+            stale_future.result()
+        accepted = current_future.result()
+        assert accepted["committed_cursor"] == "42"
 
     receipt = store_a.get_receipt(
         account_subject=SUBJECT,
@@ -373,6 +388,7 @@ def test_concurrent_receipts_never_move_cursor_backwards(tmp_path):
         series_key=SERIES,
     )
     assert receipt["committed_cursor"] == "42"
+    assert receipt["fencing_token"] == 2
 
 
 def test_fencing_tokens_are_durable_monotonic_and_scoped(tmp_path):
