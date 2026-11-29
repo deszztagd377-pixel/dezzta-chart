@@ -17,7 +17,7 @@ from uuid import uuid4
 from collections import deque
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Path as ApiPath, Query, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, HTTPException, Path as ApiPath, Query, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -939,13 +939,17 @@ def create_app(
 
     @application.post("/v1/auth/websocket-ticket", tags=["authentication"])
     async def issue_websocket_ticket(
+        request: Request,
         principal: VerifiedPrincipal = Depends(require_verified_principal),
     ) -> dict[str, object]:
+        origin = request.headers.get("origin")
+        if origin is not None and origin not in config.cors_allowed_origins:
+            raise HTTPException(status_code=403, detail="Origin not allowed.")
         issuer = getattr(application.state.websocket_ticket_store, "issue_websocket_ticket", None)
         if not callable(issuer):
             raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.")
         try:
-            ticket = await issuer(principal.subject)
+            ticket = await issuer(principal.subject, origin=origin)
         except Exception as exc:
             raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.") from exc
         return {"ticket": ticket, "expiresIn": WEBSOCKET_TICKET_TTL_SECONDS, "purpose": WEBSOCKET_TICKET_PURPOSE}
@@ -1374,7 +1378,7 @@ def create_app(
             supplied_ticket = auth_message.get("ticket")
             if isinstance(supplied_ticket, str) and supplied_ticket:
                 try:
-                    subject = await application.state.websocket_ticket_store.consume_websocket_ticket(supplied_ticket, purpose=WEBSOCKET_TICKET_PURPOSE)
+                    subject = await application.state.websocket_ticket_store.consume_websocket_ticket(supplied_ticket, purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin)
                 except Exception:
                     await websocket.close(code=1013, reason="WebSocket ticket protection unavailable")
                     return
@@ -2029,7 +2033,7 @@ def create_app(
                                     return
                                 else:
                                     try:
-                                        renewed_subject = await application.state.websocket_ticket_store.consume_websocket_ticket(control["ticket"], purpose=WEBSOCKET_TICKET_PURPOSE)
+                                        renewed_subject = await application.state.websocket_ticket_store.consume_websocket_ticket(control["ticket"], purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin)
                                     except Exception:
                                         await websocket.close(code=1013, reason="WebSocket ticket protection unavailable")
                                         return
