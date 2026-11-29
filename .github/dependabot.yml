@@ -30,6 +30,16 @@ updates:
       - "dependencies"
     target-branch: "phase-2/market-data-foundation"
 
+  - package-ecosystem: "docker"
+    directory: "/cloudflare/tunnel"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+    target-branch: "phase-2/market-data-foundation"
+
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
