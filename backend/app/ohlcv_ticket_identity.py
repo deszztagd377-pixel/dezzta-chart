@@ -25,9 +25,9 @@ def normalize_ohlcv_ticket_identity(value: Any) -> dict[str, object]:
     calendar_id = value["calendarId"]
     calendar_version = value["calendarVersion"]
     canonical_id = value["canonicalInstrumentId"]
-    if not isinstance(provider, str) or not provider or provider != provider.lower() or len(provider) > 64:
+    if not isinstance(provider, str) or not provider or provider != provider.lower() or len(provider) > 32:
         raise ValueError("Invalid canonical OHLCV provider.")
-    if not isinstance(dataset, str) or not dataset or len(dataset) > 128:
+    if not isinstance(dataset, str) or not dataset or len(dataset) > 64:
         raise ValueError("Invalid canonical OHLCV dataset.")
     if not isinstance(publisher_id, int) or isinstance(publisher_id, bool) or publisher_id <= 0:
         raise ValueError("Invalid canonical OHLCV publisher.")
@@ -37,7 +37,7 @@ def normalize_ohlcv_ticket_identity(value: Any) -> dict[str, object]:
         raise ValueError("Unsupported canonical OHLCV series type.")
     if not isinstance(raw_symbol, str) or not raw_symbol or len(raw_symbol) > 128:
         raise ValueError("Invalid canonical OHLCV raw symbol.")
-    if not isinstance(timeframe, str) or not timeframe or len(timeframe) > 32:
+    if not isinstance(timeframe, str) or not timeframe or len(timeframe) > 16:
         raise ValueError("Invalid canonical OHLCV timeframe.")
     if bucket_policy not in ("UTC_LEGACY", "UTC_FIXED_V1", "CME_SESSION_V1"):
         raise ValueError("Unsupported canonical OHLCV bucket policy.")
@@ -45,7 +45,7 @@ def normalize_ohlcv_ticket_identity(value: Any) -> dict[str, object]:
         raise ValueError("Invalid canonical OHLCV calendar identifier.")
     if not isinstance(calendar_version, str) or len(calendar_version) > 64:
         raise ValueError("Invalid canonical OHLCV calendar version.")
-    if not isinstance(canonical_id, str) or len(canonical_id) != 32 or not canonical_id.strip():
+    if not isinstance(canonical_id, str) or len(canonical_id) != 36 or not canonical_id.strip():
         raise ValueError("Invalid canonical instrument identifier.")
     return {
         "provider": provider, "dataset": dataset, "publisherId": publisher_id,
