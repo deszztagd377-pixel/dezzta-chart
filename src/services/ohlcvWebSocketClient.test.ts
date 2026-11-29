@@ -166,6 +166,33 @@ describe('connectOhlcvStream', () => {
     expect(onUpdate.mock.calls[0][1].close).toBe(6001);
   });
 
+  it('does not advance the snapshot cursor when applying the snapshot throws', () => {
+    const socket = new FakeSocket();
+    const onCursor = vi.fn();
+    const onError = vi.fn();
+    const connection = connectOhlcvStream({
+      baseUrl: 'https://market.example.test',
+      identity,
+      canonicalInstrumentId: '11111111-1111-4111-8111-111111111111',
+      ticket: 'ws-ticket-abcdefghijklmnopqrstuvwxyz1234567890',
+      getRenewalTicket: async () => 'renewed-ticket-abcdefghijklmnopqrstuvwxyz1234567890',
+      webSocketFactory: () => socket as unknown as WebSocket,
+      onSnapshot: () => { throw new Error('snapshot application failed'); },
+      onUpdate: vi.fn(),
+      onCursor,
+      onError,
+    });
+
+    socket.readyState = 1;
+    socket.emit('open', new Event('open'));
+    socket.message({ type: 'market_data.status', version: 1 });
+    socket.message({ ...snapshot, cursor: '7' });
+
+    expect(onCursor).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledOnce();
+    expect(connection.state).toBe('closed');
+  });
+
   it('coalesces durable ACKs and confirms the highest contiguous applied event', () => {
     vi.useFakeTimers();
     const { socket, onError, connection } = setup();

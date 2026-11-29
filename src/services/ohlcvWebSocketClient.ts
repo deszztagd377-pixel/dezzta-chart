@@ -526,7 +526,6 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
         }
         expectedResnapshotCursor = null;
         const candles = toChartCandles(parsed.snapshot, options.identity);
-        if (parsed.cursor !== undefined) options.onCursor?.(parsed.cursor);
         guard = new OhlcvStreamSequenceGuard(
           parsed.streamId,
           {
@@ -548,7 +547,10 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
         // Once the atomic snapshot is accepted, a healthy long-lived stream
         // must not be closed by the expired handshake timer.
         clearTimer();
+        // The snapshot must be accepted by the chart consumer before its
+        // durable watermark becomes the reconnect checkpoint.
         options.onSnapshot(parsed.snapshot, candles);
+        if (parsed.cursor !== undefined) options.onCursor?.(parsed.cursor);
         setState('subscribed');
         startHeartbeat();
         scheduleTicketRenewal();
