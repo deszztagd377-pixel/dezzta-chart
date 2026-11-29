@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from app.websocket_tickets import WEBSOCKET_TICKET_PURPOSE, WEBSOCKET_TICKET_TTL_SECONDS
+from app.ohlcv_ticket_identity import normalize_ohlcv_ticket_identity
 from typing import Any
 
 HTTP_LIMIT_SCRIPT = """
