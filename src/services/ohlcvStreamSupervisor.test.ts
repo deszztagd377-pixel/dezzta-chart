@@ -265,6 +265,84 @@ describe('OHLCV stream supervisor', () => {
     supervisor.stop();
   });
 
+  it('does not advance the reconnect cursor from an applied event before durable ACK', async () => {
+    vi.useFakeTimers();
+    const sockets: FakeSocket[] = [];
+    const supervisor = startOhlcvStreamSupervisor({
+      baseUrl: 'https://market.example.test',
+      identity,
+      canonicalInstrumentId: '11111111-1111-4111-8111-111111111111',
+      getIdToken: async () => 'fresh-token',
+      webSocketFactory: () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        return socket as unknown as WebSocket;
+      },
+      minReconnectDelayMs: 100,
+      maxReconnectDelayMs: 400,
+      random: () => 0,
+    });
+
+    await vi.waitFor(() => expect(sockets).toHaveLength(1));
+    sockets[0].readyState = 1;
+    sockets[0].emit('open', new Event('open'));
+    sockets[0].message({ type: 'market_data.status', version: 1, consumerAckProtocolVersion: 1 });
+    sockets[0].message({ ...snapshot, cursor: '7' });
+    sockets[0].serverClose(1006, 'network interrupted');
+
+    await vi.advanceTimersByTimeAsync(50);
+    await vi.waitFor(() => expect(sockets).toHaveLength(2));
+    sockets[1].readyState = 1;
+    sockets[1].emit('open', new Event('open'));
+    sockets[1].message({ type: 'market_data.status', version: 1, consumerAckProtocolVersion: 1 });
+    expect(JSON.parse(sockets[1].sent[1])).toMatchObject({
+      type: 'market_data.subscribe',
+      cursor: '7',
+    });
+
+    sockets[1].message({
+      type: 'market_data.ohlcv.replay_started',
+      version: 1,
+      streamId: 'stream-a',
+      fromCursor: '7',
+      throughCursor: '8',
+      fromSequence: 7,
+      throughSequence: 8,
+      count: 1,
+    });
+    sockets[1].message({
+      type: 'market_data.ohlcv.update',
+      version: 1,
+      streamId: 'stream-a',
+      eventId: 'event-8',
+      sequence: 8,
+      cursor: '8',
+      emittedAtNs: '1793577601000000000',
+      operation: 'upsert',
+      isFinal: true,
+      series: identity,
+      bar: { ...bar, sequence: 8, close: '6001.000' },
+      generationId: 'stream-a',
+      digest: '28d8b04abd0a25acd1c4dcd177d64d14ef959675a456dc277c30e6376afa535f',
+      replayed: true,
+    });
+
+    // The chart has applied the event, but its durable ACK has not been sent:
+    // replay_complete is the point that releases the batched ACK.
+    sockets[1].serverClose(1006, 'connection lost before replay completion');
+    await vi.advanceTimersByTimeAsync(50);
+    await vi.waitFor(() => expect(sockets).toHaveLength(3));
+    sockets[2].readyState = 1;
+    sockets[2].emit('open', new Event('open'));
+    sockets[2].message({ type: 'market_data.status', version: 1, consumerAckProtocolVersion: 1 });
+
+    expect(JSON.parse(sockets[2].sent[1])).toMatchObject({
+      type: 'market_data.subscribe',
+      cursor: '7',
+    });
+    supervisor.stop();
+  });
+
   it('drops a stale resume cursor after server-directed resnapshot and adopts only the new snapshot cursor', async () => {
     vi.useFakeTimers();
     const sockets: FakeSocket[] = [];

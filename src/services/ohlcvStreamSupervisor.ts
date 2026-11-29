@@ -251,7 +251,6 @@ export function startOhlcvStreamSupervisor(
         },
         onUpdate: (_event, candle) => {
           if (stopped) return;
-          if (_event.cursor !== undefined) resumeCursor = _event.cursor;
           const current = seriesScoped
             ? marketDataSeriesStore.peekSnapshot(options.identity)
             : getMarketDataSnapshot();
