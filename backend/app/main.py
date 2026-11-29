@@ -940,6 +940,7 @@ def create_app(
     @application.post("/v1/auth/websocket-ticket", tags=["authentication"])
     async def issue_websocket_ticket(
         request: Request,
+        payload: dict[str, object],
         principal: VerifiedPrincipal = Depends(require_verified_principal),
     ) -> dict[str, object]:
         origin = request.headers.get("origin")
@@ -949,7 +950,17 @@ def create_app(
         if not callable(issuer):
             raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.")
         try:
-            ticket = await issuer(principal.subject, origin=origin)
+            raw_series = payload.get("series")
+            canonical_id = payload.get("canonicalInstrumentId")
+            if not isinstance(raw_series, dict):
+                raise ValueError("Canonical OHLCV series identity is required.")
+            series_identity = normalize_ohlcv_ticket_identity({
+                **raw_series,
+                "canonicalInstrumentId": canonical_id,
+            })
+            ticket = await issuer(principal.subject, origin=origin, series_identity=series_identity)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="Canonical OHLCV series identity is invalid.") from exc
         except Exception as exc:
             raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.") from exc
         return {"ticket": ticket, "expiresIn": WEBSOCKET_TICKET_TTL_SECONDS, "purpose": WEBSOCKET_TICKET_PURPOSE}
