@@ -5,7 +5,7 @@
 **Application branch:** `work/batch95-websocket-ack-protocol`  
 **PR:** [#13](https://github.com/deszztagd377-pixel/dezzta-chart/pull/13) — OPEN, unmerged  
 **Source/config/test HEAD:** `83d4fab35e86fd2e6bb652a65bd986d92ceb0550`  
-**Latest documentation-only HEAD:** `c5dac9dd81b37ee9298615f7bf19ec79e50539a0`  
+**Documentation:** Batch113 report, matrix, and roadmap are committed after the source/config/test HEAD; they do not modify application source.  
 **Deadline:** 24 December 2026 — 25 calendar days remain by date difference.  
 **Cost policy:** ZERO COST. No production deployment, paid resource, billing change, Cloudflare resource creation, or secret value retrieval.
 
