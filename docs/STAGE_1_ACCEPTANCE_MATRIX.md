@@ -1,3 +1,22 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 122 (29 November 2026)
+
+Detailed evidence: [Batch 122 exact-head CI closure and Cloudflare inventory](WORK_CYCLE_2026-11-29_BATCH122_EXACT_HEAD_CI_AND_CLOUDFLARE_INVENTORY.md).
+
+- **Deadline:** 24 December 2026 — 25 calendar days remain by date difference.
+- **Stage 1:** 30/40 provisional (75%); unchanged. Repository CI completion does not add production-acceptance credit.
+- **Exact-head source/test SHA:** `4e485658df0412397b84e90af3caf9f4c55bad62`.
+- **Exact-head CI:** 4/4 terminal SUCCESS: Automated Tests 46230276167 (43/43 steps), Secret History Audit 46230276179, CodeQL 46230276101 (Python + JavaScript/TypeScript), OCI ARM64 46230276254.
+- **Parallel repository evidence:** backend/frontend tests and build, synthetic Cloudflare Worker/DO tests, Tunnel Compose validation, Redis TLS CA/hostname fixture, synthetic ACK/outbox/metrics benchmarks, backend container build/smoke/image scan, dependency audits, full Git-history secret scan and CodeQL passed.
+- **Cloudflare live inventory:** fresh read-only account API returned 0 DNS zones and 0 named Tunnels. No resources were created. Tunnel Compose/runbook is repository-ready only; no public WSS endpoint exists in the verified account inventory.
+- **WebSocket production acceptance:** not 100%. Owner-side public WSS, real Firebase signed-ticket/entitlement E2E, dedicated Redis TLS/ACL, SQLite backup/restore, browser/WebView lifecycle, and production load/retention/quota evidence remain open. Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false`.
+- **Gate 10:** 0/10 formally validated; remains closed until WebSocket acceptance is fully evidenced and the owner explicitly authorizes it.
+- **Stage 2:** not authorized. Indicator feature implementation remains out of scope; foundations only.
+- **PR #13:** OPEN, unmerged, mergeable=false; 271 commits ahead / 16 behind base at the last comparison. No merge, rebase, force-push, or retarget.
+- **ZERO COST:** no paid service, Vercel deployment, production deployment, or Cloudflare resource creation.
+- **Stage 6 boundary:** APK packaging, refinement, release signing, and final device acceptance remain Stage 6 work only, not Stage 1 gates.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 121 (29 November 2026)
 
 Detailed evidence: [Batch 121 ACK lease renewal and CI acceptance](WORK_CYCLE_2026-11-29_BATCH121_ACK_LEASE_RENEWAL_AND_CI_ACCEPTANCE.md).
