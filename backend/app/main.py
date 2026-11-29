@@ -965,10 +965,6 @@ def create_app(
                     **raw_series,
                     "canonicalInstrumentId": canonical_id,
                 })
-            if series_identity is None:
-                ticket = await issuer(principal.subject, origin=origin)
-            else:
-                ticket = await issuer(principal.subject, origin=origin, series_identity=series_identity)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="Canonical OHLCV series identity is invalid.") from exc
         except Exception as exc:
@@ -1011,6 +1007,13 @@ def create_app(
                 ticket_authorized = False
             if not ticket_authorized:
                 raise HTTPException(status_code=403, detail="Instrument access denied.")
+        try:
+            if series_identity is None:
+                ticket = await issuer(principal.subject, origin=origin)
+            else:
+                ticket = await issuer(principal.subject, origin=origin, series_identity=series_identity)
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.") from exc
         return {"ticket": ticket, "expiresIn": WEBSOCKET_TICKET_TTL_SECONDS, "purpose": WEBSOCKET_TICKET_PURPOSE}
 
     if alert_device_store is not None:
