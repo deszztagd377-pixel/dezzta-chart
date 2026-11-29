@@ -52,3 +52,6 @@ backend/data/
 *.sqlite3
 *.sqlite-wal
 *.sqlite-shm
+
+# Cloudflare Tunnel runtime credentials (never commit)
+cloudflare/tunnel/secrets/
