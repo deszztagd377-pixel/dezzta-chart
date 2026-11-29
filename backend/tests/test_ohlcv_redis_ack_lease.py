@@ -102,3 +102,16 @@ def test_durable_fence_can_only_be_bound_after_lease_acquisition():
         await lease.release()
 
     asyncio.run(scenario())
+
+def test_stale_lease_release_never_deletes_successor_owner():
+    async def scenario():
+        redis = FakeRedis()
+        first = make_lease(redis)
+        await first.acquire()
+        successor_token = "successor-owner-token"
+        redis.values[first.key] = successor_token
+
+        assert await first.release() is False
+        assert redis.values[first.key] == successor_token
+
+    asyncio.run(scenario())
