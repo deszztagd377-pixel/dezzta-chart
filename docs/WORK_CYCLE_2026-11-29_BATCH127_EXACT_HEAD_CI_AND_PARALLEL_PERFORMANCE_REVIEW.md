@@ -79,7 +79,7 @@ The benchmark verified the full 899 logical-series envelope and SQLite integrity
 | 4 threads | 147.501 ms | 79.324 ms | 5 |
 | 16 threads | 600.414 ms | 580.872 ms | 172 |
 | 4 OS processes | 88.826 ms | 53.507 ms | 3 |
-| 16 startup-staggered threads | 280.931 ms | see artifact | 36 |
+| 16 startup-staggered threads | 280.931 ms | 264.578 ms | 36 |
 
 The 16-thread simultaneous-start case is a measurable SQLite writer-lock contention hotspot. It is not a data-integrity issue in this benchmark: all 512 flushes succeeded and integrity check returned `ok`. However, the latency/retry profile is not a production acceptance pass.
 
