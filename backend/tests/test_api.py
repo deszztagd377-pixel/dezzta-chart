@@ -3780,3 +3780,54 @@ def test_offline_websocket_pending_release_is_recovered_by_lifespan_worker() -> 
         assert adapter.active == set()
         assert adapter.stop_calls == [demand_key]
 
+def test_production_websocket_ack_closes_when_consumer_lease_renewal_is_lost(monkeypatch) -> None:
+    from app.ohlcv_redis_ack_lease import RedisOhlcvAckConsumerLease
+
+    async def lose_consumer_lease(self):
+        return False
+
+    monkeypatch.setattr(RedisOhlcvAckConsumerLease, "renew", lose_consumer_lease)
+    settings = make_settings(
+        websocket_consumer_ack_enabled=True,
+        websocket_lease_seconds=3,
+    )
+    application = _app_with_bars(
+        settings=settings,
+        shared_guard=AckEnabledSharedGuard(),
+    )
+
+    with TestClient(application) as client:
+        with pytest.raises(WebSocketDisconnect) as disconnected:
+            with client.websocket_connect("/ws/market-data") as websocket:
+                websocket.send_json({
+                    "type": "auth",
+                    "token": "valid-firebase-token",
+                    "consumerId": "web-install-ack-renewal-012345",
+                })
+                status = websocket.receive_json()
+                assert status["type"] == "market_data.status"
+                assert status["consumerAckProtocolVersion"] == 1
+                websocket.send_json({
+                    "type": "market_data.subscribe",
+                    "version": 1,
+                    "cursor": "0",
+                    "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+                    "series": {
+                        "dataset": "GLBX.MDP3",
+                        "publisherId": 1,
+                        "instrumentId": 101,
+                        "rawSymbol": "ESZ6",
+                        "timeframe": "1s",
+                    },
+                })
+                started = websocket.receive_json()
+                assert started["type"] == "market_data.ohlcv.replay_started"
+                for _ in range(started["count"]):
+                    websocket.receive_json()
+                complete = websocket.receive_json()
+                assert complete["type"] == "market_data.ohlcv.replay_complete"
+                # The periodic Redis consumer-lease renewal is independent of
+                # market traffic and must close the socket when ownership is lost.
+                websocket.receive_json()
+
+    assert disconnected.value.code == 1013
