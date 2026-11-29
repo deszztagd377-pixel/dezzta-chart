@@ -25,7 +25,7 @@ This checkpoint supersedes Batch 112. Detailed evidence: [Batch 113 Cloudflare T
 2. **Backend runtime:** FastAPI service health-gated; SQLite registry uses a named persistent volume; backend has no host-published port.
 3. **Secret hygiene:** Tunnel token is a local Docker secret file, ignored by Git; CI uses a synthetic placeholder only.
 4. **Dependency lifecycle:** Dependabot checks the Cloudflared image weekly and opens an update PR; production daemon auto-update is disabled until reviewed.
-5. **CI:** Compose model validation added to Automated Tests; its latest run is still pending.
+5. **CI:** Compose model validation added to Automated Tests; latest source/config run 46220985391 completed SUCCESS, with all 42 steps terminal.
 6. **Frontend wiring and operations:** runbook documents `VITE_MARKET_DATA_API_BASE_URL`, exact CORS origin, health probe, WSS path, rollback and acceptance.
 
 ## Remaining owner-controlled WebSocket acceptance
