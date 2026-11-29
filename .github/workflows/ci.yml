@@ -191,10 +191,10 @@ jobs:
             exit 1
           fi
 
-          REDIS_TLS_TEST_URL="rediss://dezzta_tls:${redis_password}@localhost:6380/0" \
-          REDIS_TLS_TEST_CA="$tls_dir/ca.crt" \
-          REDIS_TLS_TEST_WRONG_CA="$tls_dir/wrong-ca.crt" \
-            python -m pytest -q tests/test_shared_guard_tls_integration.py
+          export REDIS_TLS_TEST_URL="rediss://dezzta_tls:${redis_password}@localhost:6380/0"
+          export REDIS_TLS_TEST_CA="$tls_dir/ca.crt"
+          export REDIS_TLS_TEST_WRONG_CA="$tls_dir/wrong-ca.crt"
+          python -m pytest -q tests/test_shared_guard_tls_integration.py
 
           # Prove durable Redis AOF survives a real container restart while TLS-only
           # transport and the persisted ACL remain active. appendfsync=always means
@@ -227,6 +227,20 @@ jobs:
             exit 1
           fi
           echo "PASS: Redis AOF data, TLS-only listener, and ACL survived container restart."
+
+          # Measure the actual durable ACK receipt + token-checked Redis lease path
+          # over the same TLS/ACL fixture; all generated identifiers are synthetic.
+          python scripts/benchmark_ohlcv_ack.py --acks-per-consumer 250 --consumers 4 > ack-benchmark.json
+          python -c 'import json; from pathlib import Path; report=json.loads(Path("ack-benchmark.json").read_text()); assert report["data_source"] == "synthetic_only_not_market_data"; assert report["total_acks"] == 1000; assert report["lease_renewals_confirmed"] == 1000; assert report["receipts_verified"] == 4; assert report["receipt_rows"] == 4; assert report["fence_rows"] == 4; assert report["sqlite_integrity"] == "ok"; assert report["redis_transport"] == "rediss"; assert report["tls_ca_validation"] == "required"; assert report["ack_commit_and_lease_renewal_latency"]["samples"] == 1000; print(json.dumps(report, indent=2, sort_keys=True))'
+
+      - name: Upload synthetic WebSocket ACK benchmark report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: synthetic-websocket-ack-benchmark
+          path: backend/ack-benchmark.json
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Run backend tests
         working-directory: backend
