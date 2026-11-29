@@ -1,3 +1,17 @@
+## Superseding Batch 130 reconciliation — 29 November 2026, PR #15 starting HEAD `31f59f3022219e6a96502dc5a5a1dcc683bea0d2`
+
+Six parallel evidence lanes were reviewed and recorded in [Batch 130 dossier](WORK_CYCLE_2026-11-29_BATCH130_PARALLEL_A_F_AUDIT.md): CI/release integrity, WebSocket protocol/security, Cloudflare ingress, backup/recovery, Android/Firebase, and operations/updates.
+
+Exact-head CI on `31f59f3022219e6a96502dc5a5a1dcc683bea0d2`: 4/4 terminal SUCCESS — [Automated Tests #46274955241](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46274955241), [CodeQL #46274955069](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46274955069), [OCI ARM64 #46274955124](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46274955124), [Secret Audit #46274955026](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46274955026). Backend suite: 1,522 passed, 1 skipped, 6 warnings in 80.91s. The isolated Redis TLS fixture is scoped to its own successful workflow step; CI fixture success is not owner-host acceptance.
+
+Stage 1 remains **30/40 provisional (75%)**. Outstanding owner-controlled criteria remain **8, 20, 25, 30, 31, 34, 35, 36, 38 and 39**. Gate 10 remains 0/10 and closed; Stage 2 remains unauthorized. The six-lane dossier explicitly separates repository evidence from owner production evidence. No score is awarded for docs or CI reruns.
+
+Cloudflare account inventory remains 0 DNS zones and 0 named Tunnels; the existing Worker is a runner preflight relay, not application WSS. Tunnel Compose is a prepared deployment blueprint only. No resource was created. Android workflow remains manual frontend debug APK packaging; no final release APK/device acceptance. Dependabot remains weekly PR-based update review, not automatic production deployment.
+
+Controls unchanged: ZERO COST, no Vercel deployment, no merge/rebase/force-push/retarget, ACK disabled, no indicator development, no 10-minute automation.
+
+---
+
 ## Superseding checkpoint — 29 November 2026, PR #15 head `7985e4d7ac0013073e2f56839c220365d8309431`
 
 This entry supersedes earlier head/CI and Cloudflare inventory summaries below.
