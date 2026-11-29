@@ -1,3 +1,22 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 125 (29 November 2026)
+
+Detailed dossier: [Batch 125 Stage 1 operational load and acceptance dossier](WORK_CYCLE_2026-11-29_BATCH125_STAGE1_OPERATIONAL_LOAD_AND_ACCEPTANCE_DOSSIER.md).
+
+- **Reviewed application/source-test HEAD:** `ea670b29154ef430609b9680fe35e370b46fdebc`; four required workflows on that exact SHA are terminal SUCCESS (Automated Tests 43/43 steps, CodeQL, Full Git History Secret Audit, OCI ARM64).
+- **Verified synthetic ACK benchmark:** 1,000 ACKs / 4 consumers; 841.223 ACK/s; p50 2.433 ms, p95 15.496 ms, p99 37.181 ms; 1,000/1,000 Redis TLS lease renewals and 4/4 durable receipts verified.
+- **Verified synthetic outbox benchmark:** 1,000 bars persisted/replayed; persist p50 2.447 ms, p95 7.936 ms, p99 19.507 ms; concurrent replay p50 0.373 ms, p95 1.568 ms, p99 18.488 ms.
+- **Metrics contention finding:** 16-thread synthetic collector case recorded 151 retries and flush p95/p99 574.917/1,190.019 ms. This is an explicit profiling/tuning item, not a production capacity pass.
+- **Stage 1:** 30/40 provisional (75%); unchanged. Batch 125 is an evidence dossier and does not award acceptance points.
+- **Owner-side acceptance remains open:** Firebase E2E, owner-host Redis TLS/ACL/persistence, SQLite restore and encrypted off-host backup, persistent-volume recreation, public HTTPS/WSS, real browser/Android lifecycle, production metrics/retention/quota, alert and incident recovery.
+- **Cloudflare inventory:** 0 DNS zones and 0 named Tunnels in the connected account; no public WSS endpoint claimed and no resource created.
+- **Gate 10:** 0/10 formally validated; remains closed until Stage 1 reaches 40/40 and owner explicitly authorizes validation.
+- **Stage 2:** not authorized; indicator feature implementation remains out of scope.
+- **PR #13:** OPEN, unmerged; current comparison diverged (280 ahead / 16 behind). No merge, rebase, force-push or retarget.
+- **ZERO COST:** no paid service, domain purchase, Cloudflare resource, Vercel deployment or production deployment. ACK remains disabled by default.
+- **Deadline:** 24 December 2026 — 25 calendar days remain from 29 November.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 124 (29 November 2026)
 
 Detailed evidence: [Batch 124 exact-head CI, Cloudflare inventory, and WebSocket wiring review](WORK_CYCLE_2026-11-29_BATCH124_EXACT_HEAD_CI_CLOUDFLARE_AND_WIRING_AUDIT.md).
