@@ -211,6 +211,10 @@ async def health() -> JSONResponse:
 
 
 def is_same_origin(origin: str | None, host: str | None) -> bool:
+    # Browser handshakes always carry Origin; native clients may omit it.
+    # Missing Origin is permitted here because the POC is behind deployment SSO.
+    if origin is None:
+        return True
     if not origin or not host:
         return False
     try:

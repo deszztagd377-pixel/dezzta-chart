@@ -45,12 +45,19 @@ class FastApiWebSocketPocTests(unittest.TestCase):
                 socket.receive_json()
             self.assertEqual(closed.exception.code, 1008)
 
-    def test_missing_origin_websocket_is_closed_before_protocol_ready(self) -> None:
+    def test_empty_origin_websocket_is_closed_before_protocol_ready(self) -> None:
         client = TestClient(poc.app, headers={"origin": ""})
         with client.websocket_connect("/ws") as socket:
             with self.assertRaises(WebSocketDisconnect) as closed:
                 socket.receive_json()
             self.assertEqual(closed.exception.code, 1008)
+
+    def test_absent_origin_supports_non_browser_client(self) -> None:
+        client = TestClient(poc.app)
+        with client.websocket_connect("/ws") as socket:
+            ready = socket.receive_json()
+            self.assertEqual(ready["type"], "ready")
+            self.assertEqual(ready["mode"], "synthetic-only")
 
     def test_valid_ping_returns_correlated_pong(self) -> None:
         with self.client.websocket_connect("/ws") as socket:
