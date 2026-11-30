@@ -210,7 +210,6 @@ async def health() -> JSONResponse:
     )
 
 
-@app.websocket("/ws")
 def is_same_origin(origin: str | None, host: str | None) -> bool:
     if not origin or not host:
         return False
@@ -229,6 +228,7 @@ def is_same_origin(origin: str | None, host: str | None) -> bool:
     )
 
 
+@app.websocket("/ws")
 async def websocket_probe(websocket: WebSocket) -> None:
     await websocket.accept()
     if not is_same_origin(
