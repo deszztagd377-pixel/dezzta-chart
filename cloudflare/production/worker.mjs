@@ -97,12 +97,25 @@ function safeUpstreamResponse(response) {
   if (response.status >= 300 && response.status < 400) {
     return json({ error: "upstream_redirect_not_permitted" }, 502);
   }
-  const headers = new Headers(response.headers);
-  headers.delete("set-cookie");
-  headers.delete("server");
-  headers.delete("x-powered-by");
+  // Allowlist only protocol headers needed by the browser client. Do not
+  // relay arbitrary origin diagnostics, tracing metadata, or infrastructure headers.
+  const headers = new Headers();
+  for (const name of [
+    "content-type",
+    "retry-after",
+    "www-authenticate",
+    "access-control-allow-origin",
+    "access-control-allow-methods",
+    "access-control-allow-headers",
+    "access-control-max-age",
+    "vary",
+  ]) {
+    const value = response.headers.get(name);
+    if (value !== null) headers.set(name, value);
+  }
   headers.set("Cache-Control", "no-store, max-age=0");
   headers.set("Pragma", "no-cache");
+  headers.set("X-Content-Type-Options", "nosniff");
   const body = [204, 205, 304].includes(response.status) ? null : response.body;
   return new Response(body, {
     status: response.status,

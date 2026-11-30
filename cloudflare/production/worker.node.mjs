@@ -47,7 +47,15 @@ test('ticket request forwards Firebase and Origin headers, strips cookies, and d
     forwarded = upstream;
     return new Response(JSON.stringify({ ticket: 'short-lived' }), {
       status: 200,
-      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public,max-age=60', 'Set-Cookie': 'x=y' },
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'public,max-age=60',
+        'Set-Cookie': 'x=y',
+        'Server': 'private-origin',
+        'X-Debug-Trace': 'internal-trace',
+        'Access-Control-Allow-Origin': 'https://app.example.test',
+        'Vary': 'Origin',
+      },
     });
   });
   assert.equal(forwarded.url, 'https://backend.example.test/v1/auth/websocket-ticket?trace=1');
@@ -56,6 +64,11 @@ test('ticket request forwards Firebase and Origin headers, strips cookies, and d
   assert.equal(forwarded.headers.get('Cookie'), null);
   assert.match(response.headers.get('Cache-Control'), /no-store/);
   assert.equal(response.headers.get('Set-Cookie'), null);
+  assert.equal(response.headers.get('Server'), null);
+  assert.equal(response.headers.get('X-Debug-Trace'), null);
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'https://app.example.test');
+  assert.equal(response.headers.get('Vary'), 'Origin');
+  assert.match(response.headers.get('Cache-Control'), /no-store/);
   assert.deepEqual(await response.json(), { ticket: 'short-lived' });
 });
 

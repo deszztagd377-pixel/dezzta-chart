@@ -36,7 +36,7 @@ The Worker returns `503 production_ingress_disabled` unless the explicit flag is
 - The ticket request must be JSON and is limited to 16 KiB.
 - The Firebase `Authorization` and browser `Origin` headers are preserved.
 - Cookies are stripped; cookie authentication is not part of this contract.
-- HTTP ticket responses are marked `no-store`; redirects are rejected.
+- HTTP ticket responses are marked `no-store`; redirects are rejected. Upstream HTTP response headers are allowlisted to protocol/CORS fields, content type and retry/auth metadata; arbitrary origin diagnostics and infrastructure headers are not relayed.
 - WebSocket upgrade responses are passed through only when the origin returns status `101` with a WebSocket object.
 - No secrets are embedded in the frontend, URL query, or Worker source.
 - The Worker does not treat `Origin` as authentication. Firebase verification and the single-use ticket remain mandatory at FastAPI.
@@ -72,6 +72,6 @@ The Node tests cover dormant mode, route/method allowlisting, HTTPS origin valid
 
 ## 7. Acceptance boundary
 
-The 8-test Node suite proves the Worker handler's behavior against mocked upstream responses. It does not prove Cloudflare's deployed edge behavior, a reachable FastAPI origin, Firebase owner-project revocation, a licensed live feed, or Android device lifecycle behavior. Those are separate Stage 6 acceptance items and must remain unclaimed until their evidence exists.
+The 10-test Node suite proves the Worker handler's behavior against mocked upstream responses, including sanitized WebSocket rejection responses and an allowlisted HTTP response-header boundary. It does not prove Cloudflare's deployed edge behavior, a reachable FastAPI origin, Firebase owner-project revocation, a licensed live feed, or Android device lifecycle behavior. Those are separate Stage 6 acceptance items and must remain unclaimed until their evidence exists.
 
 The Scanner Pair request is recorded as a deferred product requirement. No scanner implementation or indicator development is part of this WSS package. Scanner work begins only after the WebSocket acceptance checklist is complete and the relevant feature stage is authorized.
