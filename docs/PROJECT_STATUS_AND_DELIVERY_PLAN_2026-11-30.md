@@ -151,3 +151,75 @@ Current synthetic model: ACK every 10 seconds and text heartbeat every 20 second
 - [Cloudflare Durable Objects limits](https://developers.cloudflare.com/durable-objects/platform/limits/)
 
 **Status discipline:** green means terminal evidence on the stated commit; OPEN means owner-side acceptance evidence is still absent. No status is promoted by optimism, preview deployment, source inspection alone or an unexecuted plan.
+
+## 10. Production-readiness re-audit — 30 November 2026
+
+This addendum records a second, read-only inspection of the repository and the connected Cloudflare account. It does not promote any owner-side acceptance criterion.
+
+### 10.1 Cloudflare account inventory (read-only)
+
+- Account identity was resolved through the connected Cloudflare account.
+- Account Workers inventory returned one Worker script: `dezzta-chart-runner-relay`.
+- Account active zone inventory returned zero zones.
+- Account non-deleted Cloudflare Tunnel inventory returned zero tunnels.
+- The existing `dezzta-chart-runner-relay` is the GitHub Actions runner relay; it is not the application FastAPI origin and is not the public market-data WebSocket endpoint.
+- No DNS, Tunnel, Worker, secret, route, or deployment mutation was performed.
+
+**Consequence:** a production hostname and public ingress cannot be marked accepted from the current account inventory. A staging-only `workers.dev` route is not a substitute for an owner-controlled production hostname and does not itself host the Python FastAPI/Redis services. The next architecture step must use an owner-controlled DNS zone or a separately documented, explicitly accepted alternative; do not create or purchase one under the zero-cost constraint without authorization.
+
+### 10.2 Backend fail-closed configuration re-check
+
+The checked-in `backend/app/config.py` production validation enforces:
+- `APP_ENV=production` requires `REDIS_URL`.
+- Production Redis URL must use `rediss://` and a non-empty ACL username and password.
+- `APP_ENV=production` requires `FIREBASE_PROJECT_ID`.
+- Databento credentials and provider access flags are rejected in production under the repository's ZERO MONEY policy.
+- The app constructs the shared Redis guard when a Redis URL is configured; the in-memory ticket store is only the non-Redis fallback. The production Redis requirement prevents that fallback when settings are validated normally.
+
+This is source/configuration evidence, not a live Redis TLS/ACL or Firebase project E2E test. Custom application construction and owner deployment wiring still require a production startup test.
+
+### 10.3 Origin and native-client contract
+
+The FastAPI ticket endpoint rejects a supplied Origin unless it exactly matches configured CORS origins. The WebSocket endpoint likewise rejects a supplied non-allowlisted Origin. A missing Origin is currently permitted so native clients can connect; therefore Origin is a browser-origin boundary, not an authentication factor. Authentication remains the one-time ticket and Firebase-verified principal. Acceptance must test:
+- Browser: exact allowlisted HTTPS Origin accepted; unlisted Origin rejected.
+- Android native/WebView: actual Origin behavior recorded and explicitly allowlisted where applicable.
+- Missing Origin: accepted only with a valid, unexpired, single-use ticket; replay and cross-series binding remain rejected.
+- Ticket storage: all production replicas share Redis-backed atomic consume semantics.
+
+No policy was weakened or changed by this audit.
+
+### 10.4 Android APK pipeline — precise scope
+
+The checked-in `.github/workflows/android-apk.yml` is a manual GitHub Actions workflow. It:
+- Uses Node 22 and Java 21.
+- Installs Android SDK platform/build-tools 35.
+- Installs pinned Capacitor 7.4.3 tooling without changing package manifests.
+- Generates a temporary Capacitor Android wrapper and runs `assembleDebug`.
+- Verifies package ID `com.dezzta.chart`, APK signature, SHA-256, and source provenance.
+- Uploads the APK plus checksum/provenance as a 7-day CI artifact.
+- Publishes an immutable GitHub preview release only when the manual boolean input is enabled.
+
+The release publisher explicitly labels the APK frontend-only and states that it does not bundle or supervise FastAPI/Redis. The publisher and preflight script tests passed in the previous CI run, but that run did not execute the full APK assembly workflow. No APK artifact or device installation is claimed by this addendum.
+
+### 10.5 Five independent production work packages
+
+| Work package | Scope | Exit evidence |
+|---|---|---|
+| Protocol/runtime | Worker/DO event identity, replay bounds, ACK receipts, lease fencing, hibernation and quota behavior | CI plus production browser reconnect/replay/ACK soak evidence |
+| Backend identity/security | Firebase token revocation, entitlement checks, one-time ticket, origin policy, shared Redis consume | Owner Firebase project E2E and multi-instance Redis ticket tests |
+| Cloudflare/hosting | Owner DNS, WSS ingress, Worker-to-FastAPI routing, TLS and rollback | Public HTTPS/WSS handshake and end-to-end path to the actual backend |
+| Android/release | Capacitor APK build, signing, lifecycle, reconnect and network handover | APK artifact, checksum, installation and physical-device lifecycle report |
+| Operations/data rights | Backup/restore, metrics, alerts, incident drill, provider terms and quota | Restore/incident evidence, quota headroom report and documented zero-cost data rights |
+
+These packages can be audited and test-prepared in parallel. Production acceptance remains dependency-gated; synthetic results cannot substitute for owner-host evidence.
+
+### 10.6 Immediate zero-cost technical decisions
+
+1. Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false` until production receipt, reconnect, compaction and lease recovery are accepted.
+2. Do not deploy repeatedly to Vercel for test feedback. Prefer repository CI and local/synthetic tests.
+3. Do not enable Cloudflare paid overages or paid Workers/DO capacity. The documented daily free limits are hard operational ceilings, not unlimited free capacity.
+4. Do not claim live market data until a provider grants the intended usage rights at zero incremental cost and the integration is tested. The current production config intentionally disables Databento.
+5. Do not treat the debug APK pipeline as a final production mobile release. Production backend integration, signing custody, device E2E and release acceptance are separate gates.
+
+**Audit conclusion:** the repository has meaningful green synthetic CI evidence. The Cloudflare account inventory and missing owner-side service evidence keep production WebSocket and Stage 1 acceptance open. Gate 10 remains closed at 0/10. No indicator development is included.
+
