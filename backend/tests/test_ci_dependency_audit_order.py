@@ -71,24 +71,27 @@ def test_dependabot_tracks_container_base_image_updates():
         assert f'package-ecosystem: "{ecosystem}"' in config
 
 
-def test_critical_workflows_keep_only_the_latest_pending_run():
+def test_critical_workflows_use_explicit_concurrency_policy():
     workflow_dir = (
         Path(__file__).resolve().parents[2]
         / ".github"
         / "workflows"
     )
-    critical_workflows = (
-        "ci.yml",
-        "android-apk.yml",
-        "codeql.yml",
-        "oci-arm64-readiness.yml",
-        "secret-history-audit.yml",
-    )
+    expected_policy = {
+        # CI must replace a stale active run so the latest commit is tested promptly.
+        "ci.yml": True,
+        # These workflows preserve active work and rely on GitHub's single pending slot.
+        "android-apk.yml": False,
+        "codeql.yml": False,
+        "oci-arm64-readiness.yml": False,
+        "secret-history-audit.yml": False,
+    }
 
-    for workflow_name in critical_workflows:
+    for workflow_name, cancel_in_progress in expected_policy.items():
         workflow = (workflow_dir / workflow_name).read_text(encoding="utf-8")
         assert "queue: max" not in workflow, workflow_name
+        expected_value = str(cancel_in_progress).lower()
         assert re.search(
-            r"(?m)^  cancel-in-progress: false$",
+            rf"(?m)^  cancel-in-progress: {expected_value}$",
             workflow,
         ), workflow_name
