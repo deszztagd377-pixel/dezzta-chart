@@ -87,3 +87,20 @@ The dedicated Cloudflare Worker `dezzta-chart-wss-lifetime-probe` was deployed s
 **Acceptance:** the Cloudflare `workers.dev` synthetic WebSocket lifetime probe is **PASS** for a single connection at the tested time. No repeat of this 270-second synthetic test is required for this acceptance item.
 
 **Scope boundary:** this result proves the deployed synthetic probe's connection lifetime and heartbeat path only. It does not prove the separate production pass-through Worker, FastAPI origin reachability, Firebase authorization/revocation, Redis persistence/recovery, licensed live data, Android background/foreground recovery, or production WSS readiness. Keep production ingress dormant and all higher-stage gates closed until their own evidence is available.
+
+## 9. Exact-head CI verification — 2026-11-30
+
+GitHub Actions run **46420520607** executed against commit **027f283bafb79a5f02bee9151039ae331b390de8** on branch `work/production-wss-edge-proxy`. The `Test and Build` check completed successfully at 2026-11-30 12:42:23 UTC.
+
+Verified job evidence includes:
+
+- Production WSS pass-through handler: **16/16 Node tests passed** (`npm run test:production-wss`). These tests use mocked upstream responses and verify the edge contract; they are not a live origin test.
+- Synthetic Cloudflare proof Worker Node contract: **38/38 passed**.
+- Local workerd WebSocket/Durable Object runtime test: **1/1 passed**.
+- Frontend unit tests: **35 test files passed**.
+- Backend suite: **1,522 passed, 1 skipped, 6 warnings**.
+- Container smoke checks covered Redis ACL denial boundaries, AOF persistence through a test restart, backend health, fail-closed outage response, reconnection, non-root identity, volume ownership, SQLite integrity/persistence, and HTTP rate-limit rejection.
+
+**CI acceptance:** PASS for the exact commit above. The six warnings and one skipped backend test remain visible and are not relabelled as passed.
+
+**Boundary:** CI success does not establish a reachable owner-controlled FastAPI origin, live Firebase project revocation/entitlement, owner-host Redis TLS/ACL, a live licensed feed, production Cloudflare Worker deployment, or Android background/reconnect E2E. The Cloudflare production pass-through Worker remains intentionally absent from the deployed account and dormant in repository configuration. No Vercel deployment was triggered by this verification.
