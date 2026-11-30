@@ -223,3 +223,61 @@ These packages can be audited and test-prepared in parallel. Production acceptan
 
 **Audit conclusion:** the repository has meaningful green synthetic CI evidence. The Cloudflare account inventory and missing owner-side service evidence keep production WebSocket and Stage 1 acceptance open. Gate 10 remains closed at 0/10. No indicator development is included.
 
+
+
+## 11. No-domain zero-cost hosting re-audit — 30 November 2026
+
+Decision record: [ADR — Zero-cost, no-domain WebSocket hosting feasibility](ADR_2026-11-30_ZERO_COST_NO_DOMAIN_WEBSOCKET_HOSTING.md).
+
+### 11.1 New verified feasibility findings
+
+- Cloudflare provides a `workers.dev` subdomain without a custom domain. It is public and intended for personal/hobby workloads, not business-critical service.
+- Cloudflare Python Workers reached GA in September 2026; official docs now document FastAPI through `workers.asgi`. This is a viable no-domain runtime candidate, but the official FastAPI page does not explicitly certify a FastAPI WebSocket route. A dedicated WSS handshake/message/disconnect/reconnect runtime proof is required.
+- Cloudflare Workers support WebSocket endpoints and Durable Objects. Free quotas remain hard limits; no paid overages are allowed.
+- Vercel WebSocket support reached GA on 20 October 2026. Python FastAPI/ASGI WebSockets are supported on Fluid compute; Hobby connection lifetime is bounded by the 300-second Function maximum and requires reconnect/replay. This is a fallback candidate, not a reason to deploy or consume quota now.
+- Firebase Spark supports most Authentication options without payment information. Phone authentication and some Firebase products have separate paid-tier conditions; keep the selected auth method within Spark's no-cost features.
+- Render Free is excluded as a production choice because its local filesystem is ephemeral, persistent disks are unavailable on Free, services can spin down/restart, and Render explicitly says not to use Free instances for production.
+- Upstash Free Redis is bounded at 256 MB, 10 GB monthly bandwidth and 500,000 commands/month; it is a prototype/hobby allowance, not a production SLA. Do not add a card or enable Pay-as-You-Go/auto-upgrade.
+
+### 11.2 Account and source evidence reconciled
+
+- Cloudflare inventory remains one runner-relay Worker, zero active DNS zones and zero named Tunnels. The runner relay is not the chart WebSocket.
+- `cloudflare/wrangler.jsonc` still has `workers_dev=false`, and the existing Worker is synthetic-only. No Worker or Durable Object namespace was deployed or changed.
+- The named-Tunnel Compose/runbook remains a valid alternative only for an owner with an existing domain/zone and a Linux/Docker host. It is not the current no-domain path. The runbook now carries an explicit stop note and points to the ADR.
+- Vercel's two projects still have SSO Protection enabled; the backend project protects all deployments. The read-only environment listing returned zero visible and zero hidden production variables. Latest deployments for current docs SHA `e70fafdd2acb461075cf5e7aeed1e260beec7933` were CANCELED (ignored build step); no new deployment was initiated.
+- PR #18 remains open/unmerged. The new ADR is documentation-only and awards no Stage 1 points.
+
+### 11.3 Five parallel work packages
+
+| Lane | Focus | Next technical exit evidence |
+|---|---|---|
+| A | Cloudflare FastAPI/ASGI WebSocket | Dedicated local workerd test: HTTP health, WSS 101, message round-trip, disconnect and reconnect |
+| B | Backend portability | Full import/dependency matrix for Pyodide/Workers compatibility; remove local-file and unsupported-runtime assumptions only through tested adapters |
+| C | Firebase identity and entitlement | Real project E2E for signature, issuer, audience, expiry, revocation, disabled account and instrument entitlement |
+| D | Durable state and quota | D1/DO schema and transaction design, restart/replay/restore tests, measured SQL/requests/GB-s headroom |
+| E | Android and operations | Existing reconnect/replay client audit, Android WebView lifecycle test plan, APK provenance, monitoring and incident evidence |
+
+### 11.4 Evidence-backed status
+
+| Workstream | Status | Meaning |
+|---|---|---|
+| No-domain architecture research | 🟩 | Official Cloudflare, Vercel, Firebase, Render and Upstash docs reviewed; ADR committed |
+| Existing Cloudflare synthetic DO proof | 🟩 | Exact prior CI scope passed; still synthetic only |
+| Cloudflare FastAPI WebSocket runtime proof | 🟨 | New candidate identified; dedicated WSS proof not yet executed |
+| Backend dependency portability | 🟨 | Source inventory started; complete Worker compatibility proof pending |
+| Firebase owner-project E2E | 🟨 | No owner project/credential E2E evidence |
+| Owner durable storage/backup/restore | 🟨 | No target-host evidence |
+| Public WSS and Android E2E | 🟨 | No production endpoint or physical-device acceptance |
+| Stage 1 | 🟨 | 30/40 provisional; ten criteria remain open |
+| Gate 10 | 🟨 | 0/10; closed |
+| Stage 2–6 | Not authorized | No stage boundary crossed |
+
+### 11.5 Controls
+
+- No domain purchase, paid service, paid overage, billing change, DNS/Tunnel/Worker mutation, Vercel deployment or APK publication was performed.
+- Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false`.
+- Keep Databento credentials and live/historical provider flags disabled.
+- Do not promote synthetic data to live market data.
+- No indicator development.
+- No 10-minute recurring automation.
+- Target remains 24 December 2026; 24 calendar days remain at this review. The six-stage target is high-risk until the no-domain Worker WSS proof and all ten Stage 1 owner-evidence criteria are closed.
