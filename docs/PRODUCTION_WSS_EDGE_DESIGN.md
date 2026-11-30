@@ -75,3 +75,15 @@ The Node tests cover dormant mode, route/method allowlisting, HTTPS origin valid
 The 16-test Node suite proves the Worker handler's behavior against mocked upstream responses. In addition to dormant-mode, route/method allowlisting, HTTPS-origin validation, ticket header forwarding, cookie stripping, body-size/content-type enforcement, redirect rejection, response-header allowlisting, and successful 101 pass-through, it covers ticket-route CORS preflight, malformed/oversized declared Content-Length, the exact 16 KiB boundary, invalid WebSocket method/Upgrade combinations, a 101 response without a WebSocket object, and sanitized upstream WebSocket transport exceptions. It does not prove Cloudflare's deployed edge behavior, a reachable FastAPI origin, Firebase owner-project revocation, a licensed live feed, or Android device lifecycle behavior. Those are separate owner-environment acceptance items and must remain unclaimed until their evidence exists.
 
 The Scanner Pair request is recorded as a deferred product requirement. No scanner implementation or indicator development is part of this WSS package. Scanner work begins only after the WebSocket acceptance checklist is complete and the relevant feature stage is authorized.
+## 8. Cloudflare synthetic lifetime probe — accepted evidence
+
+The dedicated Cloudflare Worker `dezzta-chart-wss-lifetime-probe` was deployed separately from the dormant production pass-through Worker. The owner-provided Android browser result records:
+
+- One WebSocket remained open for **270,167 ms** (target: at least 270,000 ms).
+- **28** heartbeat pong responses were received; the last ping sequence was 28.
+- The probe closed the same connection normally after reaching the target.
+- The browser reported `PASS: same socket >=270000ms; normal close`.
+
+**Acceptance:** the Cloudflare `workers.dev` synthetic WebSocket lifetime probe is **PASS** for a single connection at the tested time. No repeat of this 270-second synthetic test is required for this acceptance item.
+
+**Scope boundary:** this result proves the deployed synthetic probe's connection lifetime and heartbeat path only. It does not prove the separate production pass-through Worker, FastAPI origin reachability, Firebase authorization/revocation, Redis persistence/recovery, licensed live data, Android background/foreground recovery, or production WSS readiness. Keep production ingress dormant and all higher-stage gates closed until their own evidence is available.
