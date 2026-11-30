@@ -232,7 +232,7 @@ Decision record: [ADR — Zero-cost, no-domain WebSocket hosting feasibility](AD
 ### 11.1 New verified feasibility findings
 
 - Cloudflare provides a `workers.dev` subdomain without a custom domain. It is public and intended for personal/hobby workloads, not business-critical service.
-- Cloudflare Python Workers reached GA in September 2026; official docs now document FastAPI through `workers.asgi`. This is a viable no-domain runtime candidate, but the official FastAPI page does not explicitly certify a FastAPI WebSocket route. A dedicated WSS handshake/message/disconnect/reconnect runtime proof is required.
+- Cloudflare Python Workers support FastAPI through ASGI for HTTP, but the official FastAPI guide demonstrates HTTP routes only. A source-level review of the upstream `workers-py` ASGI adapter found a separate WebSocket path with handshake/close-event handling gaps; do not assume the existing FastAPI `/ws/market-data` route is portable. The exact runtime version must be pinned and proven before this route can be selected.
 - Cloudflare Workers support WebSocket endpoints and Durable Objects. Free quotas remain hard limits; no paid overages are allowed.
 - Vercel WebSocket support reached GA on 20 October 2026. Python FastAPI/ASGI WebSockets are supported on Fluid compute; Hobby connection lifetime is bounded by the 300-second Function maximum and requires reconnect/replay. This is a fallback candidate, not a reason to deploy or consume quota now.
 - Firebase Spark supports most Authentication options without payment information. Phone authentication and some Firebase products have separate paid-tier conditions; keep the selected auth method within Spark's no-cost features.
@@ -251,7 +251,7 @@ Decision record: [ADR — Zero-cost, no-domain WebSocket hosting feasibility](AD
 
 | Lane | Focus | Next technical exit evidence |
 |---|---|---|
-| A | Cloudflare FastAPI/ASGI WebSocket | Dedicated local workerd test: HTTP health, WSS 101, message round-trip, disconnect and reconnect |
+| A | Cloudflare native Worker + Durable Object WSS; evaluate Python ASGI separately | Exact pinned-runtime tests for handshake/auth rejection, text/binary, close codes, disconnect, reconnect, hibernation and replay |
 | B | Backend portability | Full import/dependency matrix for Pyodide/Workers compatibility; remove local-file and unsupported-runtime assumptions only through tested adapters |
 | C | Firebase identity and entitlement | Real project E2E for signature, issuer, audience, expiry, revocation, disabled account and instrument entitlement |
 | D | Durable state and quota | D1/DO schema and transaction design, restart/replay/restore tests, measured SQL/requests/GB-s headroom |
@@ -263,7 +263,7 @@ Decision record: [ADR — Zero-cost, no-domain WebSocket hosting feasibility](AD
 |---|---|---|
 | No-domain architecture research | 🟩 | Official Cloudflare, Vercel, Firebase, Render and Upstash docs reviewed; ADR committed |
 | Existing Cloudflare synthetic DO proof | 🟩 | Exact prior CI scope passed; still synthetic only |
-| Cloudflare FastAPI WebSocket runtime proof | 🟨 | New candidate identified; dedicated WSS proof not yet executed |
+| Cloudflare Python ASGI WebSocket compatibility | 🟨 | Upstream source review found lifecycle gaps; exact-version WSS proof not run, so direct FastAPI route migration is not selected |
 | Backend dependency portability | 🟨 | Source inventory started; complete Worker compatibility proof pending |
 | Firebase owner-project E2E | 🟨 | No owner project/credential E2E evidence |
 | Owner durable storage/backup/restore | 🟨 | No target-host evidence |
@@ -281,3 +281,35 @@ Decision record: [ADR — Zero-cost, no-domain WebSocket hosting feasibility](AD
 - No indicator development.
 - No 10-minute recurring automation.
 - Target remains 24 December 2026; 24 calendar days remain at this review. The six-stage target is high-risk until the no-domain Worker WSS proof and all ten Stage 1 owner-evidence criteria are closed.
+
+### 11.6 Upstream ASGI source audit — material compatibility finding
+
+- Official FastAPI-on-Workers documentation confirms the ASGI HTTP path, but its example only shows HTTP endpoints.
+- The upstream `cloudflare/workers-py` ASGI source has a separate WebSocket handler. In the inspected implementation it calls `server.accept()` before the ASGI application completes its handshake; maps incoming events as text; and handles `websocket.send` while logging other ASGI send events as not implemented. This does not establish correct Starlette/FastAPI `websocket.accept` and `websocket.close` semantics.
+- The project does not pin a `workers-py` runtime version. The source inspection is a warning against assuming compatibility, not a version-specific runtime acceptance result.
+- Decision: do not port the current FastAPI `/ws/market-data` route by simply wrapping it in the documented ASGI entrypoint. Prefer a native JavaScript Worker + SQLite-backed Durable Object for WSS lifecycle, hibernation, replay and receipts, subject to an exact-SHA proof. Identity, entitlement and provider adapters still need a separate portability design.
+- The existing FastAPI route's ticket authentication, canonical series binding, entitlement re-check, Redis connection lease, replay and optional ACK logic are repository code; they are not yet proven on Cloudflare Python Workers.
+
+### 11.7 Quota model correction and operating envelope
+
+Cloudflare's Durable Objects Free pricing counts incoming WebSocket messages at a 20:1 request-billing ratio, while SQL row reads and writes are separately metered. Current official limits are 100,000 DO requests/day, 13,000 GB-s/day, 5 million SQLite row reads/day, 100,000 SQLite row writes/day and 5 GB SQLite storage. Free quota exhaustion stops the relevant operation until reset.
+
+For the existing synthetic model (ACK every 10 seconds, two SQL writes per ACK, one lease write per 20-second heartbeat):
+
+- 8,640 ACKs/day × 2 rows = 17,280 SQL writes/day.
+- 4,320 heartbeats/day × 1 row = 4,320 SQL writes/day.
+- Total modelled = 21,600 SQL writes/day per continuously active consumer-series, before event inserts, ticket writes, alarms, cleanup, compaction and unrelated traffic.
+- The arithmetic ceiling is floor(100,000 / 21,600) = 4 continuously active consumer-series. This is not a safe capacity commitment. Reserve headroom and measure actual writes per event before admitting users.
+- Incoming WebSocket message request accounting is reduced by the 20:1 billing ratio; this does not reduce SQL row-write usage.
+
+Source: https://developers.cloudflare.com/durable-objects/platform/pricing/
+
+### 11.8 Continuation work performed — five distinct lanes
+
+| Lane | Verified repository/source inspection | Current evidence boundary |
+|---|---|---|
+| 1. WebSocket protocol | FastAPI route, ticket issuance/consumption, replay, lease renewal and ACK gating | Code-level design exists; production runtime and end-to-end device proof remain open |
+| 2. Frontend/mobile lifecycle | Browser visibility, pagehide/pageshow, online/offline pause and supervisor acquisition in `CandlestickChart.tsx` | Lifecycle hooks exist; physical Android process recreation/network handover not verified |
+| 3. Firebase identity/entitlement | Firebase Admin verifier uses `check_revoked=True`; entitlement store denies access without a canonical grant | Source-level controls exist; owner Firebase project E2E not verified |
+| 4. Cloudflare/storage/quota | Wrangler synthetic proof, account inventory, upstream ASGI source and DO quota model | No application Worker/DO production deployment; no owner backup/restore proof |
+| 5. Android/CI/release | Manual Capacitor APK workflow, exact package/signature/checksum/provenance steps | Workflow exists; no APK build on current head and no physical-device acceptance |
