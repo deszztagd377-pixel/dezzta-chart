@@ -90,11 +90,12 @@ test('WebSocket 101 handshake passes through unchanged to the client', async () 
   const socket = { marker: 'origin-owned-socket' };
   const originResponse = { status: 101, webSocket: socket, headers: new Headers() };
   const response = await handleProductionIngress(request('/ws/market-data?seriesKey=canonical', {
-    method: 'GET', headers: { Upgrade: 'websocket', Origin: 'https://app.example.test' },
+    method: 'GET', headers: { Upgrade: 'websocket', Origin: 'https://app.example.test', Cookie: 'session=must-not-forward' },
   }), env, async (upstream) => { forwarded = upstream; return originResponse; });
   assert.equal(forwarded.url, 'https://backend.example.test/ws/market-data?seriesKey=canonical');
   assert.equal(forwarded.headers.get('Upgrade'), 'websocket');
   assert.equal(forwarded.headers.get('Origin'), 'https://app.example.test');
+  assert.equal(forwarded.headers.get('Cookie'), null);
   assert.equal(response, originResponse);
 });
 

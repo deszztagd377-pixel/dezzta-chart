@@ -136,6 +136,8 @@ export async function handleProductionIngress(request, env, fetchImpl = fetch) {
       // forwarded to an origin. A successful 101 response is returned as-is;
       // the Worker cannot inspect or alter frames on this pass-through path.
       const upstreamRequest = new Request(target, request);
+      // The ticket endpoint does not use cookie auth; keep the same boundary on WSS.
+      upstreamRequest.headers.delete("cookie");
       const response = await fetchImpl(upstreamRequest);
       if (response.status === 101 && response.webSocket) return response;
       if (response.status >= 400 && response.status <= 599) return response;
