@@ -3,13 +3,13 @@
 **Target:** 24 December 2026  
 **Remaining:** 24 calendar days  
 **Branch:** work/batch134-websocket-evidence-reconciliation  
-**HEAD:** a665f53eb9bba89c99675756873dbce7847d50e9  
+**Source/test baseline HEAD:** `33322105b8fe889535666108f21c6e5c8183d7aa` (documentation checkpoint)  
 **PR:** [#18](https://github.com/deszztagd377-pixel/dezzta-chart/pull/18) — OPEN, unmerged  
-**Latest documentation CI:** [run 46444085917](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46444085917)
+**Latest documentation CI:** [run 46445845263](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46445845263)
 
 ## 1. Verified latest result
 
-GitHub Actions reports terminal completed/success on the exact documentation HEAD in the latest run. The CI job completed **44/44 steps successfully**.
+GitHub Actions reports terminal completed/success for source/test baseline `33322105b8fe889535666108f21c6e5c8183d7aa`. The run completed **44/44 steps successfully**; the run is [46445845263](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46445845263).
 
 | Engineering area | Verified result | Boundary |
 |---|---|---|
@@ -25,7 +25,7 @@ GitHub Actions reports terminal completed/success on the exact documentation HEA
 
 Artifacts: container-vulnerability-reports, synthetic-outbox-benchmark, synthetic-metrics-collector-benchmark, synthetic-websocket-ack-benchmark.
 
-Backend test summary: **1,522 passed, 1 skipped, 6 warnings in 64.41 seconds**. The skipped test requires REDIS_TEST_URL. The separate isolated Redis TLS fixture did execute and pass.
+Backend test summary: **1,522 passed, 1 skipped, 6 warnings in 54.19 seconds**. The skipped pytest case reports that its isolated Redis TLS fixture was not configured for that case. Separately, the workflow step `Start isolated Redis TLS fixture and test CA/hostname enforcement` completed successfully.
 
 ## 2. POC change and protocol evidence
 
