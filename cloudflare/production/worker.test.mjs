@@ -87,6 +87,26 @@ test("ticket payload is bounded before origin fetch", async () => {
   assert.equal(response.status, 413);
 });
 
+test("ticket payload is bounded while streaming when Content-Length is absent", async () => {
+  const oversizedBody = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(12 * 1024));
+      controller.enqueue(new Uint8Array(12 * 1024));
+      controller.close();
+    },
+  });
+  const request = new Request("https://edge.example.test/v1/auth/websocket-ticket", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: oversizedBody,
+    duplex: "half",
+  });
+  const response = await handleProductionIngress(request, enabled, async () => {
+    throw new Error("fetch must not be called for oversized streamed request");
+  });
+  assert.equal(response.status, 413);
+});
+
 test("ticket route rejects non-JSON payloads", async () => {
   const response = await handleProductionIngress(req("/v1/auth/websocket-ticket", {
     method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}",
@@ -135,5 +155,4 @@ test("backend transport exceptions return bounded 502 responses", async () => {
     method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
   }), enabled, async () => { throw new Error("private origin detail"); });
   assert.equal(response.status, 502);
-  assert.deepEqual(await response.json(), { error: "upstream_http_unavailable" });
-});
+  assert.deepEqual(await response.json(), { error#¢'W7G&VÕö‡GG÷Væf–Æ&ÆR"Ò“°§Ò“°

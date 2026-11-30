@@ -65,6 +65,34 @@ function copySafeHttpHeaders(source) {
   return headers;
 }
 
+async function readBoundedBody(request, maximumBytes) {
+  if (!request.body) return new ArrayBuffer(0);
+  const reader = request.body.getReader();
+  const chunks = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maximumBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return merged.buffer;
+}
+
 function safeUpstreamResponse(response) {
   if (response.status >= 300 && response.status < 400) {
     return json({ error: "upstream_redirect_not_permitted" }, 502);
@@ -131,11 +159,11 @@ export async function handleProductionIngress(request, env, fetchImpl = fetch) {
   let body;
   if (request.method === "POST") {
     try {
-      body = await request.arrayBuffer();
+      body = await readBoundedBody(request, MAX_TICKET_BODY_BYTES);
     } catch {
       return json({ error: "ticket_request_unreadable" }, 400);
     }
-    if (body.byteLength > MAX_TICKET_BODY_BYTES)  {
+    if (body === null) {
       return json({ error: "ticket_request_too_large" }, 413);
     }
   }
