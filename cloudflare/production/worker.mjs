@@ -140,7 +140,12 @@ export async function handleProductionIngress(request, env, fetchImpl = fetch) {
       upstreamRequest.headers.delete("cookie");
       const response = await fetchImpl(upstreamRequest);
       if (response.status === 101 && response.webSocket) return response;
-      if (response.status >= 400 && response.status <= 599) return response;
+      if (response.status >= 400 && response.status <= 599) {
+        // Preserve client-actionable 4xx status codes, but never relay origin
+        // bodies or headers that may expose internal diagnostics or cookies.
+        const status = response.status < 500 ? response.status : 502;
+        return json({ error: "upstream_websocket_rejected" }, status);
+      }
       return json({ error: "upstream_websocket_upgrade_not_confirmed" }, 502);
     } catch {
       return json({ error: "upstream_websocket_unavailable" }, 502);
