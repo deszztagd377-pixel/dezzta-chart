@@ -30,7 +30,7 @@ class FastApiWebSocketPocTests(unittest.TestCase):
         self.assertIs(response.json()["production_data_connected"], False)
         self.assertEqual(response.headers["cache-control"], "no-store")
 
-    def test_home_exposes_bounded_330_second_probe_and_security_headers(self) -> None:
+    def test_home_exposes_bounded_270_second_probe_and_security_headers(self) -> None:
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
         self.assertIn("PROBE_LIMIT_MS = 270000", response.text)
