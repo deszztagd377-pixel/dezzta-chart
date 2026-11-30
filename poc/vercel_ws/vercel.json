@@ -7,5 +7,10 @@
       "phase-2/market-data-foundation": false,
       "work/batch95-websocket-ack-protocol": false
     }
+  },
+  "functions": {
+    "index.py": {
+      "maxDuration": 300
+    }
   }
 }
