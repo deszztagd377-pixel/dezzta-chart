@@ -12,7 +12,7 @@ import index as poc
 
 class FastApiWebSocketPocTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.client = TestClient(poc.app)
+        self.client = TestClient(poc.app, headers={"origin": "http://testserver"})
 
     def test_vercel_hobby_duration_budget_is_respected(self) -> None:
         config = json.loads((Path(__file__).parent / "vercel.json").read_text())
@@ -37,6 +37,20 @@ class FastApiWebSocketPocTests(unittest.TestCase):
         self.assertIn("fetch(\"/health\"", response.text)
         self.assertEqual(response.headers["x-content-type-options"], "nosniff")
         self.assertIn("frame-ancestors 'none'", response.headers["content-security-policy"])
+
+    def test_cross_origin_websocket_is_closed_before_protocol_ready(self) -> None:
+        client = TestClient(poc.app, headers={"origin": "https://attacker.example"})
+        with client.websocket_connect("/ws") as socket:
+            with self.assertRaises(WebSocketDisconnect) as closed:
+                socket.receive_json()
+            self.assertEqual(closed.exception.code, 1008)
+
+    def test_missing_origin_websocket_is_closed_before_protocol_ready(self) -> None:
+        client = TestClient(poc.app, headers={"origin": ""})
+        with client.websocket_connect("/ws") as socket:
+            with self.assertRaises(WebSocketDisconnect) as closed:
+                socket.receive_json()
+            self.assertEqual(closed.exception.code, 1008)
 
     def test_valid_ping_returns_correlated_pong(self) -> None:
         with self.client.websocket_connect("/ws") as socket:
@@ -115,8 +129,8 @@ class FastApiWebSocketPocTests(unittest.TestCase):
 
 
     def test_independent_connections_have_isolated_sequence_and_session_identity(self) -> None:
-        client_a = TestClient(poc.app)
-        client_b = TestClient(poc.app)
+        client_a = TestClient(poc.app, headers={"origin": "http://testserver"})
+        client_b = TestClient(poc.app, headers={"origin": "http://testserver"})
         with client_a.websocket_connect("/ws") as first, client_b.websocket_connect("/ws") as second:
             ready_a = first.receive_json()
             ready_b = second.receive_json()

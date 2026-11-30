@@ -4,6 +4,7 @@ import asyncio
 import json
 import time
 import uuid
+from urllib.parse import urlsplit
 from collections import deque
 from typing import Any
 
@@ -210,8 +211,32 @@ async def health() -> JSONResponse:
 
 
 @app.websocket("/ws")
+def is_same_origin(origin: str | None, host: str | None) -> bool:
+    if not origin or not host:
+        return False
+    try:
+        parsed = urlsplit(origin)
+    except ValueError:
+        return False
+    return (
+        parsed.scheme in {"http", "https"}
+        and parsed.netloc.lower() == host.lower()
+        and parsed.username is None
+        and parsed.password is None
+        and parsed.path == ""
+        and parsed.query == ""
+        and parsed.fragment == ""
+    )
+
+
 async def websocket_probe(websocket: WebSocket) -> None:
     await websocket.accept()
+    if not is_same_origin(
+        websocket.headers.get("origin"),
+        websocket.headers.get("host"),
+    ):
+        await websocket.close(code=1008, reason="same-origin browser connection required")
+        return
     session_id = uuid.uuid4().hex
     sequence = 0
     recent_messages: deque[float] = deque()
