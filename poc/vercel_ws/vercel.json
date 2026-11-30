@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "fluid": true,
+  "functions": {
+    "index.py": {
+      "maxDuration": 300
+    }
+  },
   "git": {
     "deploymentEnabled": {
       "main": true,

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,6 +13,14 @@ from poc.vercel_ws import index as poc
 @pytest.fixture()
 def client() -> TestClient:
     return TestClient(poc.app)
+
+
+def test_vercel_function_has_explicit_300_second_fluid_limit() -> None:
+    config_path = Path(__file__).with_name("vercel.json")
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    assert config["fluid"] is True
+    assert config["functions"]["index.py"]["maxDuration"] == 300
+    assert config["git"]["deploymentEnabled"]["work/production-wss-edge-proxy"] is False
 
 
 def test_root_serves_protected_test_page_and_security_headers(client: TestClient) -> None:
