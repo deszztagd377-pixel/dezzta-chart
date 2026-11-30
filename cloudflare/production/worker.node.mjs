@@ -151,3 +151,96 @@ test('redirects are rejected and origin transport details are not exposed', asyn
   assert.equal(unavailable.status, 502);
   assert.deepEqual(await unavailable.json(), { error: 'upstream_http_unavailable' });
 });
+
+test('ticket OPTIONS preflight forwards only the intended route and preserves CORS request headers', async () => {
+  let forwarded;
+  const response = await handleProductionIngress(request('/v1/auth/websocket-ticket?preflight=1', {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://app.example.test',
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'authorization,content-type',
+      Cookie: 'must-not-forward=yes',
+    },
+  }), env, async (upstream) => {
+    forwarded = upstream;
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Origin': 'https://app.example.test',
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'authorization,content-type',
+      },
+    });
+  });
+  assert.equal(forwarded.method, 'OPTIONS');
+  assert.equal(forwarded.url, 'https://backend.example.test/v1/auth/websocket-ticket?preflight=1');
+  assert.equal(forwarded.headers.get('Origin'), 'https://app.example.test');
+  assert.equal(forwarded.headers.get('Access-Control-Request-Method'), 'POST');
+  assert.equal(forwarded.headers.get('Cookie'), null);
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get('Access-Control-Allow-Methods'), 'POST, OPTIONS');
+});
+
+test('ticket endpoint rejects malformed and oversized Content-Length before contacting origin', async () => {
+  for (const Content-Length of ['not-a-number', '17000']) {
+    const response = await handleProductionIngress(ticketRequest({
+      headers: { 'Content-Type': 'application/json', 'Content-Length' },
+    }), env, async () => { throw new Error('origin must not be called'); });
+    assert.equal(response.status, 413);
+    assert.deepEqual(await response.json(), { error: 'ticket_request_too_large' });
+  }
+});
+
+test('exact ticket body limit is forwarded while one byte above is rejected', async () => {
+  let forwardedBytes = 0;
+  const atLimit = await handleProductionIngress(request('/v1/auth/websocket-ticket', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: 'x'.repeat(16 * 1024),
+  }), env, async (upstream) => {
+    forwardedBytes = (await upstream.arrayBuffer()).byteLength;
+    return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+  });
+  assert.equal(atLimit.status, 200);
+  assert.equal(forwardedBytes, 16 * 1024);
+
+  const aboveLimit = await handleProductionIngress(request('/v1/auth/websocket-ticket', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: 'x'.repeat((16 * 1024) + 1),
+  }), env, async () => { throw new Error('origin must not be called'); });
+  assert.equal(aboveLimit.status, 413);
+});
+
+test('WebSocket route requires GET plus an Upgrade header before contacting origin', async () => {
+  const invalidRequests = [
+    request('/ws/market-data', { method: 'POST', headers: { Upgrade: 'websocket' } }),
+    request('/ws/market-data', { method: 'GET' }),
+    request('/ws/market-data', { method: 'GET', headers: { Upgrade: 'h2c' } }),
+  ];
+  for (const req of invalidRequests) {
+    const response = await handleProductionIngress(req, env, async () => {
+      throw new Error('origin must not be called');
+    });
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { error: 'route_not_found' });
+  }
+});
+
+test('WebSocket upgrade is not reported as successful without an origin WebSocket object', async () => {
+  const response = await handleProductionIngress(request('/ws/market-data', {
+    method: 'GET', headers: { Upgrade: 'websocket' },
+  }), env, async () => ({ status: 101, webSocket: null }));
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error: 'upstream_websocket_upgrade_not_confirmed' });
+});
+
+test('WebSocket upstream transport exceptions are sanitized', async () => {
+  const response = await handleProductionIngress(request('/ws/market-data', {
+    method: 'GET', headers: { Upgrade: 'websocket' },
+  }), env, async () => { throw new Error('private transport detail'); });
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error: 'upstream_websocket_unavailable' });
+});
+
