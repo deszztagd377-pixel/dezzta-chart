@@ -8,6 +8,7 @@ on:
       - 'work/batch95-websocket-ack-protocol'
       - 'work/batch129-canonical-series-ticket-binding'
       - 'work/batch134-websocket-evidence-reconciliation'
+      - 'work/production-wss-edge-proxy'
   pull_request:
     branches:
       - main
@@ -73,6 +74,9 @@ jobs:
 
       - name: Install frontend dependencies
         run: npm ci
+
+      - name: Test dormant production WSS edge proxy
+        run: npm run test:production-wss
 
       - name: Audit frontend dependencies
         id: frontend_dependency_audit
