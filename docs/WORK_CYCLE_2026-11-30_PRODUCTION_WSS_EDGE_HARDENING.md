@@ -152,3 +152,37 @@ The documentation commit created from this dossier was also checked independentl
 | Vercel POC browser tests | Synthetic protocol contract and bounded probe behavior in test harness | 270-second deployed runtime; prior Android observation ended at about 62 seconds with close 1006 |
 
 The test suite results above are stronger than a workflow badge alone, but none creates the missing public production endpoint. Cloudflare ingress remains disabled by design; no Cloudflare resource or Vercel deployment was created.
+
+
+## Exact-head verification update — 30 November 2026, run #46412345830
+
+The latest branch head at this check is `a4b3bc8189f21c4587e6d71b7c8c40a7e531b5fa`. GitHub Actions run [#46412345830](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46412345830) completed with terminal **SUCCESS** on that exact SHA; the single Test and Build job and all workflow/post-job steps completed successfully.
+
+### Test-purpose evidence from the run log
+
+- Production WSS Worker handler: **16 tests passed, 0 failed**. These exercise the JavaScript handler with controlled/mock upstream responses; they do not establish public Cloudflare ingress or a reachable production origin.
+- FastAPI isolated WebSocket POC: **10 tests passed** in 0.24 seconds. Coverage includes the protected test page/security headers, synthetic-only health contract, ping/pong and session identity, invalid JSON/binary/oversized frames, rate limiting, idle timeout, and explicit 300-second Fluid configuration. This is a contract suite, not proof that the currently deployed Vercel revision sustained 270 seconds.
+- Dedicated Redis TLS fixture: **1 test passed** in 0.07 seconds; the workflow then confirmed AOF data, TLS-only listener and ACL survived a container restart.
+- General backend suite: **1,522 passed, 1 skipped, 6 warnings** in 59.59 seconds. The skipped test is the Redis TLS integration test in the general invocation because that invocation lacks the dedicated fixture variables; the dedicated fixture step ran that test separately and passed.
+- Backend container smoke test passed health, Redis ACL/AOF authentication and restart persistence, API fail-closed behavior during Redis outage, backend reconnection, non-root UID/GID, persistent-volume ownership, SQLite integrity/restart persistence, and HTTP rate-limit rejection.
+- Frontend dependency audit: **0 vulnerabilities reported**. Backend `pip-audit`: **No known vulnerabilities found** for `backend/requirements-dev.txt`.
+- Trivy scanned the built backend image, including Alpine 3.24.4 and Python package metadata; the report table showed **0 vulnerabilities** for the displayed targets at scan time. This is a point-in-time HIGH/CRITICAL scan, not a guarantee of future safety.
+- Synthetic outbox, ACK and metrics benchmarks completed and uploaded as CI artifacts. Their generated datasets are explicitly labelled synthetic; they are not market-data-provider performance or production SLO evidence.
+
+### Live account and deployment boundary rechecked
+
+- Cloudflare account read-only inventory: **1 Worker**, `dezzta-chart-runner-relay`; **0 named Tunnels**; **0 DNS zones**. The existing Worker is the GitHub runner relay, not the application WSS ingress.
+- Production WSS Worker configuration remains dormant: `workers_dev=false`, `preview_urls=false`, `PRODUCTION_INGRESS_ENABLED=false`, no `BACKEND_ORIGIN`, and no public route. No Cloudflare resource was created or changed.
+- The Vercel POC deployment record remains **READY** at `dpl_GWwx2RfiJzi2d3K4Non7zNEKQMXy`, but it serves commit `9066dccd4e23df53b5f59a9315fde30449d03290`, not the current branch head. It is an isolated synthetic-only proof. Prior Android observation ended at approximately 62.3 seconds with close code 1006; the 270-second probe is **not accepted**. No Vercel deployment was initiated during this work cycle.
+
+### Acceptance remains unchanged
+
+- Stage 1: **30/40 provisional**. CI and documentation do not award owner-side acceptance points.
+- Outstanding owner-controlled criteria: **8, 20, 25, 30, 31, 34, 35, 36, 38 and 39**.
+- Gate 10: **0/10, closed**. Stages 2–6 remain unauthorized.
+- Production WebSocket: **not accepted**; no public endpoint or real provider connection is proven.
+- Final APK: **not built or signed**.
+- No indicator development or predictive pair/liquidity scanner work was performed.
+- No paid resource, deployment, domain, DNS zone or Tunnel was provisioned.
+
+This update records evidence only; it does not change runtime behavior or acceptance scoring.
