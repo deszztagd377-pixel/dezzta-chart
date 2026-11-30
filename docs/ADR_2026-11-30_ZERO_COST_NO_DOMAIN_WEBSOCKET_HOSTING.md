@@ -11,7 +11,7 @@ Do not purchase a domain. The existing named Cloudflare Tunnel deployment recipe
 
 The best no-domain Cloudflare route to investigate is a Worker published on the account's existing `workers.dev` subdomain. Cloudflare explicitly provides this hostname without onboarding a custom domain. It is public, but Cloudflare positions it for personal/hobby workloads rather than business-critical service. The current application proof Worker is synthetic-only, has `workers_dev=false`, and is not production market-data ingress. Do not deploy it as production.
 
-A major new feasibility finding: Cloudflare Python Workers are GA and Cloudflare documents FastAPI support through its ASGI adapter. This could allow the backend API to run on Workers without a separate Linux host. However, the official FastAPI integration page does not explicitly certify FastAPI WebSocket-route compatibility, and the existing backend depends on environment-specific services (Firebase Admin, Redis, local SQLite and provider libraries). A minimal FastAPI-ASGI WebSocket runtime proof and a dependency-portability audit are mandatory before selecting this architecture.
+A possible no-host route exists, but its maturity and lifecycle constraints are material: Cloudflare Python Workers remain in open beta in the current examples/docs. Cloudflare documents FastAPI support through its ASGI adapter. The upstream `workers-py` source and tests demonstrate basic FastAPI WebSocket echo, text/binary frames, disconnect delivery and close codes. However, the adapter's WebSocket entrypoint bypasses the ASGI lifespan startup/shutdown path used by ordinary HTTP requests. This matters because the existing backend starts shared Redis guards and background workers in FastAPI lifespan. A dedicated runtime proof and dependency-portability audit are mandatory before selecting this architecture.
 
 ## 2. Current verified account/repository facts
 
@@ -32,11 +32,11 @@ Advantages:
 - A `workers.dev` subdomain is supplied by Cloudflare; no domain purchase or DNS zone is required.
 - Cloudflare Workers support WebSocket server endpoints.
 - Durable Objects provide a coordination point and persistent SQLite-backed state for sessions/replay.
-- Cloudflare Python Workers are GA; Cloudflare documents FastAPI via `workers.asgi`.
+- Cloudflare Python Workers are in open beta; FastAPI is supported through `workers.asgi`, and upstream tests demonstrate basic WebSocket operation.
 - Keeps Cloudflare as the selected platform and removes the requirement for a customer-managed always-on Linux host if the required application components can be ported to Workers bindings.
 
 Hard gates:
-- The official FastAPI-on-Workers page demonstrates HTTP routes, not a FastAPI WebSocket route. Verify the actual ASGI WebSocket handshake, receive/send, disconnect, reconnect and lifecycle in a dedicated local workerd/CI proof before porting application logic.
+- The official FastAPI guide demonstrates HTTP routes and does not document WebSocket routes. The upstream `workers-py` ASGI adapter and tests do demonstrate basic WebSocket messaging, but its `entrypoint()` routes upgrades through `process_websocket()` without calling `start_application()`. Prove lifecycle initialization, ticket rejection semantics, frame handling, reconnect and cleanup in a dedicated pinned local workerd/CI proof before porting application logic.
 - Audit every backend dependency for Pyodide/Python Workers compatibility. Do not assume `firebase_admin`, Redis TCP clients, local filesystem SQLite, Databento SDK or arbitrary native extensions work unchanged.
 - Replace local persistent-file assumptions with Cloudflare-native storage bindings. A plausible split is D1 for relational registry/entitlement data and Durable Objects SQLite for per-series coordination, replay and receipts; this needs schema, transaction and quota review.
 - Firebase token signature/issuer/audience/expiry validation can be investigated using supported HTTPS/JWKS flows. Revocation/disabled-user semantics must be proven against Firebase's supported API; do not silently weaken the current `check_revoked=True` requirement.
@@ -121,7 +121,11 @@ The Cloudflare Python Workers path may remove the domain and owner-host prerequi
 - Cloudflare WebSocket API: https://developers.cloudflare.com/workers/runtime-apis/websockets/
 - Cloudflare Durable Objects pricing: https://developers.cloudflare.com/durable-objects/platform/pricing/
 - Cloudflare Workers limits: https://developers.cloudflare.com/workers/platform/limits/
-- Cloudflare Python Workers GA: https://blog.cloudflare.com/python-workers-ga/
+- Cloudflare Python Workers / FastAPI guide: https://developers.cloudflare.com/workers/languages/python/packages/fastapi/
+- Cloudflare Python Workers examples (currently described as open beta): https://github.com/cloudflare/python-workers-examples
+- Upstream ASGI adapter source: https://github.com/cloudflare/workers-py/blob/main/packages/runtime-sdk/src/workers/asgi.py
+- Upstream FastAPI WebSocket test: https://github.com/cloudflare/workers-py/blob/main/packages/runtime-sdk/tests/web-frameworks-test/fastapi-tests/src/test_websocket.py
+- Upstream ASGI disconnect/frame tests: https://github.com/cloudflare/workers-py/tree/main/packages/runtime-sdk/tests/workerd-test/asgi-ws-disconnect
 - Cloudflare FastAPI on Python Workers: https://developers.cloudflare.com/workers/languages/python/packages/fastapi/
 - Cloudflare Quick Tunnels: https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/
 - Vercel WebSocket GA: https://vercel.com/changelog/websocket-support-is-now-generally-available
@@ -147,7 +151,7 @@ This section records a source-level compatibility finding discovered after the i
 ### 10.1 What the official sources establish
 
 - Cloudflare's FastAPI guide documents the Python Workers ASGI integration: https://developers.cloudflare.com/workers/languages/python/packages/fastapi/. The upstream runtime also has a WebSocket adapter and tests a basic FastAPI echo route plus lower-level frame/disconnect/close behavior. That is evidence of basic WebSocket support, not proof that this application's authorization handshake, lifespan dependencies, replay/ACK semantics or Durable Object hibernation requirements are satisfied.
-- The current upstream `cloudflare/workers-py` ASGI implementation contains a separate `process_websocket()` / `websocket()` path: https://github.com/cloudflare/workers-py/blob/main/packages/runtime-sdk/src/asgi.py
+- The current upstream `cloudflare/workers-py` ASGI implementation contains a separate `process_websocket()` / `websocket()` path: https://github.com/cloudflare/workers-py/blob/main/packages/runtime-sdk/src/workers/asgi.py (reviewed source SHA `079e1e3337eaf9e2950f00fa06854476938f412e`).
 - The inspected upstream `workers/asgi.py` creates a `WebSocketPair` and calls `server.accept()` before invoking the ASGI application. Its ASGI `websocket.accept` is consequently a no-op; `websocket.close` closes the accepted socket. It supports text and binary receive frames, outbound text/binary frames, disconnect delivery and application close codes. Upstream tests cover a FastAPI text echo plus lower-level text/binary/empty-frame/disconnect/close/crash cases. The adapter does not provide pre-upgrade HTTP denial or ASGI subprotocol negotiation. Those are not used by the current DEZZTA v1 handshake (the FastAPI route itself accepts first, then validates its one-time ticket), so they are compatibility boundaries rather than immediate blockers. The material app-specific gap is that the generated WebSocket `entrypoint` path calls `websocket()` directly and bypasses `start_application()`; the current `backend/app/main.py` lifespan starts the shared Redis guard and optional publisher/replica/operations workers. The adapter also uses ordinary `server.accept()`, not Durable Object `acceptWebSocket()` hibernation.
 - The inspected ASGI WebSocket path uses a regular accepted WebSocket pair; it does not itself demonstrate Durable Object Hibernation API integration. Cloudflare recommends Durable Objects and the Hibernation API for reliable long-lived coordinated WebSocket sessions: https://developers.cloudflare.com/workers/best-practices/
 
