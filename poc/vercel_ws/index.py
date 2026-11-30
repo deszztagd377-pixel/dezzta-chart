@@ -47,10 +47,10 @@ small{color:#91a4bd}
 <div class="status" id="status" role="status" aria-live="polite">Disconnected</div>
 <button id="connect">Connect</button>
 <button id="ping" disabled>Send synthetic ping</button>
-<button id="probe" disabled>Run bounded 330-second lifetime probe</button>
+<button id="probe" disabled>Run bounded 270-second lifetime probe</button>
 <button id="disconnect" disabled>Disconnect</button>
 <pre id="log" aria-live="polite">Waiting for a test connection.</pre>
-<small>Connection is intentionally short-lived. Reconnect manually after a close to verify a fresh session. Keep this page visible during the 330-second probe; hiding the page invalidates the observation.</small>
+<small>Connection is intentionally short-lived. Reconnect manually after a close to verify a fresh session. Keep this page visible during the 270-second probe; hiding the page invalidates the observation.</small>
 </main>
 <script>
 (() => {
@@ -61,7 +61,7 @@ small{color:#91a4bd}
   const disconnectButton = document.getElementById("disconnect");
   const probeButton = document.getElementById("probe");
   const HEARTBEAT_INTERVAL_MS = 10000;
-  const PROBE_LIMIT_MS = 330000;
+  const PROBE_LIMIT_MS = 270000;
   let socket = null;
   let pingNumber = 0;
   let probeInterval = null;
@@ -82,7 +82,7 @@ small{color:#91a4bd}
       probeStartedAt = null;
     }
     probeButton.disabled = !socket || socket.readyState !== WebSocket.OPEN;
-    probeButton.textContent = "Run bounded 330-second lifetime probe";
+    probeButton.textContent = "Run bounded 270-second lifetime probe";
     return elapsed;
   };
   const setState = (value, connected, connecting = false) => {
