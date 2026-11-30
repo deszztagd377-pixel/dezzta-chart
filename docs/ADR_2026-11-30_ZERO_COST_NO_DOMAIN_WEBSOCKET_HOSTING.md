@@ -139,3 +139,81 @@ The Cloudflare Python Workers path may remove the domain and owner-host prerequi
 - External documentation research as linked above.
 - No DNS, Tunnel, Worker, Durable Object namespace, secret, Vercel protection setting, billing setting, production deployment or APK publication was changed.
 - No production WebSocket or Stage 1 acceptance point is claimed.
+
+## 10. Upstream Python ASGI WebSocket adapter source audit — 30 November 2026
+
+This section records a source-level compatibility finding discovered after the initial hosting decision. It changes the implementation risk assessment; it does not award production acceptance.
+
+### 10.1 What the official sources establish
+
+- Cloudflare's FastAPI guide confirms FastAPI can run through the Python Workers ASGI server, but its published example demonstrates HTTP routes. It does not document a FastAPI WebSocket route or claim full WebSocket ASGI conformance: https://developers.cloudflare.com/workers/languages/python/packages/fastapi/
+- The current upstream `cloudflare/workers-py` ASGI implementation contains a separate `process_websocket()` / `websocket()` path: https://github.com/cloudflare/workers-py/blob/main/packages/runtime-sdk/src/asgi.py
+- That implementation creates a `WebSocketPair`, calls `server.accept()` before the ASGI application has completed its handshake, maps incoming browser messages to `websocket.receive` with `text`, and its `ws_send()` handler only implements `websocket.send`. Other ASGI send event types are logged as not implemented. The inspected source therefore does not establish correct handling of the ASGI `websocket.accept` / `websocket.close` lifecycle expected by Starlette/FastAPI.
+- The inspected ASGI WebSocket path uses a regular accepted WebSocket pair; it does not itself demonstrate Durable Object Hibernation API integration. Cloudflare recommends Durable Objects and the Hibernation API for reliable long-lived coordinated WebSocket sessions: https://developers.cloudflare.com/workers/best-practices/
+
+### 10.2 Engineering consequence
+
+**Do not port the existing FastAPI `/ws/market-data` route to Python Workers by simply wrapping the current app in the documented FastAPI entrypoint.** The route relies on accept/reject sequencing, ticket authentication, close codes, text control frames, disconnect cleanup, periodic authorization checks, Redis connection leases, replay and ACK state. The upstream adapter source is not sufficient evidence that those semantics are preserved.
+
+The current project also does not pin a `workers-py` runtime version. The upstream `main` source inspection is a compatibility warning, not proof about every published package version. The exact version must be pinned before any runtime proof is considered reproducible.
+
+### 10.3 Required proof before choosing a Python ASGI WSS path
+
+A dedicated isolated proof must test, on the exact pinned runtime and local workerd version:
+
+1. HTTP and WebSocket route dispatch to the same FastAPI app.
+2. Handshake accept/reject ordering and selected subprotocol behavior.
+3. Invalid, expired, replayed and wrong-series ticket rejection with the expected close code.
+4. Text frames, binary frames, ping/pong and malformed control messages.
+5. Client close, server close, disconnect delivery, task cancellation and resource cleanup.
+6. Multiple simultaneous clients, reconnect, process/runtime update and abrupt disconnect.
+7. Compatibility with the Durable Objects Hibernation API or a documented alternative with a measured free-tier duration budget.
+8. Firebase revocation checks, canonical entitlement checks, persistent ticket/receipt state and quota behavior.
+
+A proof that only returns HTTP 200 or completes a single echo exchange is not enough for production acceptance.
+
+### 10.4 Preferred architecture decision after this finding
+
+Keep Cloudflare as the platform, but split the responsibilities rather than assuming the existing Python process can be transplanted unchanged:
+
+- **Native JavaScript Worker + SQLite-backed Durable Object:** candidate for public `workers.dev` WSS ingress, connection lifecycle, hibernation, canonical event persistence, replay and durable consumer receipts.
+- **Identity and entitlement:** must be implemented or adapted with supported Firebase token verification/revocation semantics and durable entitlement storage. Do not weaken the current `check_revoked=True` requirement.
+- **FastAPI:** retain as a source of business logic only where its dependencies are compatible; otherwise port only the necessary HTTP/control-plane logic after a dependency audit. Do not assume Firebase Admin, Redis TCP, file-backed SQLite or native Python wheels run unchanged in Pyodide.
+- **Redis:** do not make external Redis a hidden prerequisite for the Worker design. If a free Redis tier is evaluated, prove TLS/network compatibility, command budget, persistence and no-card/no-auto-upgrade terms first.
+- **Provider:** live data remains disabled until a provider's zero-cost rights, expiry, attribution, rate limits and runtime compatibility are documented. Synthetic data must remain labelled synthetic.
+
+This is an architecture direction for a proof, not authorization to deploy or a claim that the port is complete.
+
+### 10.5 Zero-cost capacity correction
+
+The current Cloudflare Durable Objects Free pricing page specifies 100,000 requests/day, 13,000 GB-s/day, 5 million SQLite row reads/day, 100,000 SQLite row writes/day and 5 GB total SQLite storage. Incoming WebSocket messages use a 20:1 request-billing ratio; SQL row writes are still counted separately. Free quota exhaustion stops the relevant operations until the daily reset. Source: https://developers.cloudflare.com/durable-objects/platform/pricing/
+
+For the current synthetic cadence model, assuming one ACK every 10 seconds, two SQL writes per ACK (receipt + lease), one heartbeat every 20 seconds and one SQL lease write per heartbeat:
+
+- ACKs/day = 86,400 / 10 = 8,640.
+- ACK SQL writes/day = 8,640 × 2 = 17,280.
+- Heartbeat SQL writes/day = 86,400 / 20 = 4,320.
+- Modelled SQL writes/day = 21,600 per continuously active consumer-series, before event inserts, ticket state, alarms, cleanup, compaction and other traffic.
+- The simple SQL-write ceiling is floor(100,000 / 21,600) = 4 continuously active consumer-series. This is a theoretical quota ceiling, not a safe capacity target. A production budget must reserve headroom and be based on measured rows written per operation.
+- Hibernation reduces idle duration charges, but it does not eliminate SQL writes or message request accounting.
+
+Therefore no multi-user capacity or “TradingView-like” stability claim is made from the Free quota alone. Use bounded admission, backpressure, explicit quota telemetry and fail-closed behavior; never configure paid overages.
+
+### 10.6 Five workstreams audited in this continuation
+
+| Workstream | Source evidence reviewed | Current conclusion |
+|---|---|---|
+| WebSocket protocol and client lifecycle | FastAPI route, ticket flow, snapshot/replay/ACK loop, page visibility/offline lifecycle | Repository design exists; production runtime and device E2E remain open |
+| Backend identity and entitlement | Firebase Admin verifier, `check_revoked=True`, canonical instrument entitlement store | Source implementation exists; owner Firebase project E2E and portable Worker identity adapter remain open |
+| Cloudflare ingress/runtime | Account inventory, Wrangler synthetic proof, workers.dev docs, upstream Python ASGI implementation | No public app WSS deployment; Python ASGI adapter requires dedicated compatibility proof |
+| Storage, Redis and quotas | Production settings, Redis TLS/ACL configuration, DO pricing and quota arithmetic | CI fixtures are not owner-host evidence; DO free write budget is a key constraint |
+| Android/release and operations | Capacitor APK workflow, client lifecycle hooks, CI status and artifact policy | Build workflow exists; current-head APK and physical-device acceptance are not verified |
+
+### 10.7 Actions and boundaries
+
+- Read-only source inspection and official documentation research only.
+- No production Worker, DO namespace, DNS, Tunnel, secret, billing, Vercel protection or deployment was changed.
+- No Android APK build was dispatched; the available GitHub connector does not expose a workflow-dispatch action.
+- No new CI run is claimed for the current PR head.
+- Stage 1 remains 30/40 provisional; criteria 8, 20, 25, 30, 31, 34, 35, 36, 38 and 39 remain open. Gate 10 remains 0/10 and closed.
+- Stages 2–6 remain gated; no indicator implementation is authorized.
