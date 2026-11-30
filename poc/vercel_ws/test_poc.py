@@ -114,5 +114,48 @@ class FastApiWebSocketPocTests(unittest.TestCase):
             poc.IDLE_TIMEOUT_SECONDS = original_timeout
 
 
+    def test_independent_connections_have_isolated_sequence_and_session_identity(self) -> None:
+        client_a = TestClient(poc.app)
+        client_b = TestClient(poc.app)
+        with client_a.websocket_connect("/ws") as first, client_b.websocket_connect("/ws") as second:
+            ready_a = first.receive_json()
+            ready_b = second.receive_json()
+            self.assertNotEqual(ready_a["session_id"], ready_b["session_id"])
+
+            for socket, ready, message_id in (
+                (first, ready_a, "client-a"),
+                (second, ready_b, "client-b"),
+            ):
+                socket.send_json({"type": "ping", "id": message_id})
+                pong = socket.receive_json()
+                self.assertEqual(pong["sequence"], 1)
+                self.assertEqual(pong["id"], message_id)
+                self.assertEqual(pong["session_id"], ready["session_id"])
+
+    def test_message_id_accepts_64_characters_and_rejects_65(self) -> None:
+        with self.client.websocket_connect("/ws") as socket:
+            socket.receive_json()
+            socket.send_json({"type": "ping", "id": "a" * 64})
+            self.assertEqual(socket.receive_json()["id"], "a" * 64)
+
+        with self.client.websocket_connect("/ws") as socket:
+            socket.receive_json()
+            socket.send_json({"type": "ping", "id": "a" * 65})
+            self.assertEqual(socket.receive_json()["code"], "invalid_message")
+            with self.assertRaises(WebSocketDisconnect) as closed:
+                socket.receive_json()
+            self.assertEqual(closed.exception.code, 1003)
+
+    def test_non_object_json_payload_is_rejected(self) -> None:
+        for payload in ("null", "[]", '"ping"', "42"):
+            with self.subTest(payload=payload):
+                with self.client.websocket_connect("/ws") as socket:
+                    socket.receive_json()
+                    socket.send_text(payload)
+                    self.assertEqual(socket.receive_json()["code"], "invalid_message")
+                    with self.assertRaises(WebSocketDisconnect) as closed:
+                        socket.receive_json()
+                    self.assertEqual(closed.exception.code, 1003)
+
 if __name__ == "__main__":
     unittest.main()
