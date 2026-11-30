@@ -11,7 +11,7 @@
       "main": true,
       "phase-2/market-data-foundation": false,
       "work/batch95-websocket-ack-protocol": false,
-      "work/production-wss-edge-proxy": false
+      "work/production-wss-edge-proxy": true
     }
   }
 }
