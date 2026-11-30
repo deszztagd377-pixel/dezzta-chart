@@ -314,3 +314,20 @@ No production gate is closed by this source reconciliation. Keep `WEBSOCKET_CONS
 ### 14.5 Stage control
 
 Stage 1 remains **30/40 provisional** at the recorded checkpoint; Gate 10 remains closed at 0/10; Stage 2–6 remain unauthorized until the project's prescribed sequence is met. This addendum changes no acceptance score. APK packaging, signing, physical-device QA and distribution belong to Stage 6 and are not counted as WebSocket Stage 1 evidence.
+
+### 14.6 Zero-cost quota model — mandatory design constraint
+
+Cloudflare's official Durable Objects pricing page (updated 13 November 2026) lists Workers Free allowances of 100,000 Durable Object requests/day, 13,000 GB-s/day, 5 million SQL rows read/day, 100,000 SQL rows written/day and 5 GB total SQLite storage. On Free, exceeding a daily limit causes further operations of that type to stop until the daily reset; this is not a guarantee of unlimited free production capacity. See https://developers.cloudflare.com/durable-objects/platform/pricing/ and https://developers.cloudflare.com/durable-objects/platform/limits/.
+
+The repository's current synthetic DO protocol model uses a 10-second ACK interval and 20-second text heartbeat. If each ACK writes one receipt row and one lease row, and each heartbeat renews one lease row:
+
+- ACKs/day: 86,400 / 10 = 8,640.
+- ACK-related row writes/day: 8,640 × 2 = 17,280.
+- Heartbeats/day: 86,400 / 20 = 4,320.
+- Heartbeat lease writes/day: 4,320.
+- Total: **21,600 SQL row writes/day per continuously active consumer-series**.
+- Simplified ceiling: 100,000 / 21,600 = **4.62 continuously active consumer-series**, before event inserts, ticket/schema operations, alarms, compaction deletes, other account workloads and any additional consumers.
+
+This is an arithmetic upper-bound model derived from the current client/DO intervals and Cloudflare's published Free allowance, not a measured production capacity result. It demonstrates that the current per-consumer ACK/heartbeat persistence pattern cannot be assumed to scale while remaining within Free quotas. Do not claim that a particular number of users is guaranteed free.
+
+**Engineering decision:** keep the synthetic DO as protocol proof until the write-amplification profile is measured and optimized. Evaluate ACK batching, lease heartbeat cadence, and separating transient socket liveness from durable receipt writes. Preserve durable ACK semantics; do not simply remove receipts or weaken recovery guarantees to reduce quota use. Production transport/storage selection must be based on a measured workload and an explicit zero-incremental-cost owner topology. Do not enable paid overages, paid plan, or production DO traffic to test this hypothesis.
