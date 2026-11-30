@@ -125,3 +125,30 @@ As of 30 November 2026, the 24 December target is 24 calendar days away. Complet
 - `17a94165183d248a1d01de310632e269101e7f20`: initial test expansion draft; CI caught a test-source syntax typo.
 - `9aca993f9d46188423f6047a48e6c90ae058fef1`: corrected test source; exact-head CI run #46410253553 completed 45/45 successfully.
 - This document is documentation-only and does not change application runtime behavior.
+
+
+## Post-documentation exact-head verification — 30 November 2026
+
+The documentation commit created from this dossier was also checked independently:
+
+- Documentation commit: `00cd2dfb18f02569f7a939902af3212a769b7f5d`.
+- GitHub Actions run [#46411006489](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46411006489): terminal **SUCCESS**, **45/45 workflow steps successful**, exact `head_sha` match to the documentation commit.
+- Production WSS handler test output: **16 tests, 16 passed, 0 failed**.
+- Backend test suite: **1,522 passed, 1 skipped, 6 warnings**. The skipped test in the general backend suite is the Redis TLS integration case because that broad test invocation does not receive the dedicated fixture variables. The workflow separately ran that same TLS/hostname/ACL integration file against its ephemeral Redis TLS fixture and reported **1 passed in 0.07s**. The workflow then confirmed Redis AOF data, TLS-only listener and ACL survived a container restart.
+- Backend dependency audit: `pip-audit` reported **No known vulnerabilities found** for `backend/requirements-dev.txt`.
+- Trivy image scan: the inspected backend Alpine 3.24.4 base and listed Python package targets reported **0 HIGH/CRITICAL vulnerabilities** in the scan table. This is a point-in-time scan, not a guarantee about future dependency updates.
+- Backend container smoke test: health, persistent Redis ACL/AOF, fail-closed Redis outage, reconnection, non-root runtime, mounted-volume ownership, SQLite integrity/restart persistence and HTTP rate-limit checks completed successfully.
+
+### Test-purpose interpretation
+
+| Test / workflow step | What it proves | What it does not prove |
+|---|---|---|
+| Production WSS Node suite (16/16) | Worker handler decisions with mocked upstream requests/responses | Real Cloudflare edge routing or a reachable production origin |
+| Redis TLS integration fixture (1 passed) | CA/hostname validation, ACL and shared-guard behavior against temporary CI Redis | Owner-host Redis configuration, credentials or recovery |
+| Redis restart check | AOF data and ACL survive a CI container restart | Off-host backup, disaster recovery or owner-host persistence |
+| Backend suite (1,522 passed) | Backend contracts and unit/integration behavior in CI | Firebase owner-project sign-in/revocation or real market-data feed |
+| Container smoke test | Container startup, loopback health, persistent volume and Redis outage/recovery behavior in CI | A continuously running owner-controlled host |
+| Dependency/image audits | Findings against dependency and image databases at scan time | Absence of all vulnerabilities or runtime threats |
+| Vercel POC browser tests | Synthetic protocol contract and bounded probe behavior in test harness | 270-second deployed runtime; prior Android observation ended at about 62 seconds with close 1006 |
+
+The test suite results above are stronger than a workflow badge alone, but none creates the missing public production endpoint. Cloudflare ingress remains disabled by design; no Cloudflare resource or Vercel deployment was created.
