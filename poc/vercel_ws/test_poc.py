@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import unittest
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -11,6 +13,14 @@ import index as poc
 class FastApiWebSocketPocTests(unittest.TestCase):
     def setUp(self) -> None:
         self.client = TestClient(poc.app)
+
+    def test_vercel_hobby_duration_budget_is_respected(self) -> None:
+        config = json.loads((Path(__file__).parent / "vercel.json").read_text())
+        max_duration = config["functions"]["index.py"]["maxDuration"]
+        probe_duration = 270
+        self.assertTrue(config["fluid"])
+        self.assertEqual(max_duration, 300)
+        self.assertLess(probe_duration, max_duration)
 
     def test_health_is_explicitly_synthetic_only(self) -> None:
         response = self.client.get("/health")
@@ -23,7 +33,7 @@ class FastApiWebSocketPocTests(unittest.TestCase):
     def test_home_exposes_bounded_330_second_probe_and_security_headers(self) -> None:
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("PROBE_LIMIT_MS = 330000", response.text)
+        self.assertIn("PROBE_LIMIT_MS = 270000", response.text)
         self.assertIn("fetch(\"/health\"", response.text)
         self.assertEqual(response.headers["x-content-type-options"], "nosniff")
         self.assertIn("frame-ancestors 'none'", response.headers["content-security-policy"])
