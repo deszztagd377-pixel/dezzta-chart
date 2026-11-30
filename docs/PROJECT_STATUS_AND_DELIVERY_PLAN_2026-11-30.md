@@ -263,7 +263,7 @@ Decision record: [ADR — Zero-cost, no-domain WebSocket hosting feasibility](AD
 |---|---|---|
 | No-domain architecture research | 🟩 | Official Cloudflare, Vercel, Firebase, Render and Upstash docs reviewed; ADR committed |
 | Existing Cloudflare synthetic DO proof | 🟩 | Exact prior CI scope passed; still synthetic only |
-| Cloudflare Python ASGI WebSocket compatibility | 🟨 | Upstream source review found lifecycle gaps; exact-version WSS proof not run, so direct FastAPI route migration is not selected |
+| Cloudflare Python ASGI WebSocket compatibility | 🟨 | Basic FastAPI echo and text/binary/close/disconnect tests exist upstream; DEZZTA app lifespan starts Redis guard and workers that generic WS entrypoint bypasses; exact-version integration not run |
 | Backend dependency portability | 🟨 | Source inventory started; complete Worker compatibility proof pending |
 | Firebase owner-project E2E | 🟨 | No owner project/credential E2E evidence |
 | Owner durable storage/backup/restore | 🟨 | No target-host evidence |
@@ -285,9 +285,9 @@ Decision record: [ADR — Zero-cost, no-domain WebSocket hosting feasibility](AD
 ### 11.6 Upstream ASGI source audit — material compatibility finding
 
 - Official FastAPI-on-Workers documentation describes the ASGI integration; upstream `cloudflare/workers-py` also implements a WebSocket adapter and tests basic FastAPI echo plus text/binary frame, disconnect, close-code and application-crash handling.
-- Application-specific gaps remain in the inspected adapter: it accepts the underlying `WebSocketPair` before the ASGI app's decision, so an authorization rejection cannot be expressed as a pre-upgrade HTTP denial; ASGI subprotocol negotiation is not handled; and the generated WebSocket entrypoint bypasses the adapter's HTTP lifespan startup/shutdown sequence. The adapter uses ordinary `server.accept()`, not Durable Object `acceptWebSocket()` hibernation.
+- Application-specific boundaries remain: pre-upgrade HTTP denial and ASGI subprotocol negotiation are not implemented, but the current DEZZTA v1 client does not use subprotocols and the current FastAPI route itself accepts before validating its one-time ticket. The material blocker is that the generated WebSocket entrypoint bypasses the app lifespan. DEZZTA's `backend/app/main.py` starts the shared Redis guard and optional publisher/replica/operations workers inside lifespan. The adapter also uses ordinary `server.accept()`, not Durable Object `acceptWebSocket()` hibernation.
 - The project does not pin a `workers-py` runtime version. The source inspection is a warning against assuming compatibility, not a version-specific runtime acceptance result.
-- Decision: do not port the current FastAPI `/ws/market-data` route unchanged through the generic ASGI entrypoint. Its required pre-upgrade ticket/entitlement denial and lifespan-managed dependencies need an adapter or a route redesign, and it still lacks DO hibernation. Prefer a native JavaScript Worker + SQLite-backed Durable Object for public WSS lifecycle, hibernation, replay and receipts, subject to an exact-SHA proof. Identity, entitlement and provider adapters still need a separate portability design.
+- Decision: do not port the current FastAPI `/ws/market-data` route unchanged through the generic ASGI entrypoint until lifespan-managed Redis/runtime services have an explicit supported initialization path. Prefer a native JavaScript Worker + SQLite-backed Durable Object for public WSS lifecycle, hibernation, replay and receipts, subject to an exact-SHA proof. Identity, entitlement and provider adapters still need a separate portability design.
 - The existing FastAPI route's ticket authentication, canonical series binding, entitlement re-check, Redis connection lease, replay and optional ACK logic are repository code; they are not yet proven on Cloudflare Python Workers.
 
 ### 11.7 Quota model correction and operating envelope
