@@ -146,9 +146,9 @@ This section records a source-level compatibility finding discovered after the i
 
 ### 10.1 What the official sources establish
 
-- Cloudflare's FastAPI guide confirms FastAPI can run through the Python Workers ASGI server, but its published example demonstrates HTTP routes. It does not document a FastAPI WebSocket route or claim full WebSocket ASGI conformance: https://developers.cloudflare.com/workers/languages/python/packages/fastapi/
+- Cloudflare's FastAPI guide documents the Python Workers ASGI integration: https://developers.cloudflare.com/workers/languages/python/packages/fastapi/. The upstream runtime also has a WebSocket adapter and tests a basic FastAPI echo route plus lower-level frame/disconnect/close behavior. That is evidence of basic WebSocket support, not proof that this application's authorization handshake, lifespan dependencies, replay/ACK semantics or Durable Object hibernation requirements are satisfied.
 - The current upstream `cloudflare/workers-py` ASGI implementation contains a separate `process_websocket()` / `websocket()` path: https://github.com/cloudflare/workers-py/blob/main/packages/runtime-sdk/src/asgi.py
-- That implementation creates a `WebSocketPair`, calls `server.accept()` before the ASGI application has completed its handshake, maps incoming browser messages to `websocket.receive` with `text`, and its `ws_send()` handler only implements `websocket.send`. Other ASGI send event types are logged as not implemented. The inspected source therefore does not establish correct handling of the ASGI `websocket.accept` / `websocket.close` lifecycle expected by Starlette/FastAPI.
+- The inspected upstream `workers/asgi.py` implementation creates a `WebSocketPair` and calls `server.accept()` before the ASGI application decides whether to accept. Its `websocket.accept` event is therefore a no-op; `websocket.close` is implemented by closing the already-accepted socket. It supports text and binary receive frames, outbound text/binary frames, disconnect delivery and application close codes. Upstream tests cover a FastAPI text echo plus lower-level text/binary/empty-frame/disconnect/close/crash cases. However, the inspected adapter does not provide a pre-accept HTTP denial path (`websocket.close` before accept cannot reject the HTTP upgrade), does not negotiate ASGI subprotocols, and its WebSocket `entrypoint` path calls `websocket()` directly without the `start_application()` lifespan sequence used by HTTP. It uses ordinary `server.accept()`, not Durable Object `acceptWebSocket()` hibernation.
 - The inspected ASGI WebSocket path uses a regular accepted WebSocket pair; it does not itself demonstrate Durable Object Hibernation API integration. Cloudflare recommends Durable Objects and the Hibernation API for reliable long-lived coordinated WebSocket sessions: https://developers.cloudflare.com/workers/best-practices/
 
 ### 10.2 Engineering consequence
@@ -161,14 +161,15 @@ The current project also does not pin a `workers-py` runtime version. The upstre
 
 A dedicated isolated proof must test, on the exact pinned runtime and local workerd version:
 
-1. HTTP and WebSocket route dispatch to the same FastAPI app.
-2. Handshake accept/reject ordering and selected subprotocol behavior.
-3. Invalid, expired, replayed and wrong-series ticket rejection with the expected close code.
-4. Text frames, binary frames, ping/pong and malformed control messages.
-5. Client close, server close, disconnect delivery, task cancellation and resource cleanup.
-6. Multiple simultaneous clients, reconnect, process/runtime update and abrupt disconnect.
-7. Compatibility with the Durable Objects Hibernation API or a documented alternative with a measured free-tier duration budget.
-8. Firebase revocation checks, canonical entitlement checks, persistent ticket/receipt state and quota behavior.
+1. HTTP and WebSocket route dispatch to the same FastAPI app, including startup/shutdown lifespan behavior.
+2. Pre-accept authorization denial, expired/replayed/wrong-series ticket behavior, and exact client-visible close semantics.
+3. ASGI subprotocol negotiation requirements (or a documented protocol design that does not require subprotocols).
+4. Text and binary frames, empty frames, ping/pong, malformed control messages, client/server close, disconnect delivery, cancellation and cleanup.
+5. Concurrent clients, reconnect, process/runtime update, abrupt disconnect and long-duration soak.
+6. Durable Object hibernation compatibility or a measured, bounded non-hibernating runtime cost model.
+7. Firebase revocation checks, canonical entitlement checks, persistent ticket/receipt state and quota behavior.
+
+Upstream's basic echo and frame tests are useful adapter evidence, but they do not satisfy these application-specific acceptance conditions.
 
 A proof that only returns HTTP 200 or completes a single echo exchange is not enough for production acceptance.
 
