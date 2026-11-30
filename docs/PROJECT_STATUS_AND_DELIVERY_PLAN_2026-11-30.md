@@ -284,10 +284,10 @@ Decision record: [ADR — Zero-cost, no-domain WebSocket hosting feasibility](AD
 
 ### 11.6 Upstream ASGI source audit — material compatibility finding
 
-- Official FastAPI-on-Workers documentation confirms the ASGI HTTP path, but its example only shows HTTP endpoints.
-- The upstream `cloudflare/workers-py` ASGI source has a separate WebSocket handler. In the inspected implementation it calls `server.accept()` before the ASGI application completes its handshake; maps incoming events as text; and handles `websocket.send` while logging other ASGI send events as not implemented. This does not establish correct Starlette/FastAPI `websocket.accept` and `websocket.close` semantics.
+- Official FastAPI-on-Workers documentation describes the ASGI integration; upstream `cloudflare/workers-py` also implements a WebSocket adapter and tests basic FastAPI echo plus text/binary frame, disconnect, close-code and application-crash handling.
+- Application-specific gaps remain in the inspected adapter: it accepts the underlying `WebSocketPair` before the ASGI app's decision, so an authorization rejection cannot be expressed as a pre-upgrade HTTP denial; ASGI subprotocol negotiation is not handled; and the generated WebSocket entrypoint bypasses the adapter's HTTP lifespan startup/shutdown sequence. The adapter uses ordinary `server.accept()`, not Durable Object `acceptWebSocket()` hibernation.
 - The project does not pin a `workers-py` runtime version. The source inspection is a warning against assuming compatibility, not a version-specific runtime acceptance result.
-- Decision: do not port the current FastAPI `/ws/market-data` route by simply wrapping it in the documented ASGI entrypoint. Prefer a native JavaScript Worker + SQLite-backed Durable Object for WSS lifecycle, hibernation, replay and receipts, subject to an exact-SHA proof. Identity, entitlement and provider adapters still need a separate portability design.
+- Decision: do not port the current FastAPI `/ws/market-data` route unchanged through the generic ASGI entrypoint. Its required pre-upgrade ticket/entitlement denial and lifespan-managed dependencies need an adapter or a route redesign, and it still lacks DO hibernation. Prefer a native JavaScript Worker + SQLite-backed Durable Object for public WSS lifecycle, hibernation, replay and receipts, subject to an exact-SHA proof. Identity, entitlement and provider adapters still need a separate portability design.
 - The existing FastAPI route's ticket authentication, canonical series binding, entitlement re-check, Redis connection lease, replay and optional ACK logic are repository code; they are not yet proven on Cloudflare Python Workers.
 
 ### 11.7 Quota model correction and operating envelope
