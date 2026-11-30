@@ -183,9 +183,9 @@ test('ticket OPTIONS preflight forwards only the intended route and preserves CO
 });
 
 test('ticket endpoint rejects malformed and oversized Content-Length before contacting origin', async () => {
-  for (const Content-Length of ['not-a-number', '17000']) {
+  for (const contentLength of ['not-a-number', '17000']) {
     const response = await handleProductionIngress(ticketRequest({
-      headers: { 'Content-Type': 'application/json', 'Content-Length' },
+      headers: { 'Content-Type': 'application/json', 'Content-Length': contentLength },
     }), env, async () => { throw new Error('origin must not be called'); });
     assert.equal(response.status, 413);
     assert.deepEqual(await response.json(), { error: 'ticket_request_too_large' });
