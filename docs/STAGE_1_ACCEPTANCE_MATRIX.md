@@ -1,23 +1,55 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 127 (29 November 2026)
+## Superseding Batch 130 reconciliation — 29 November 2026, PR #15 starting HEAD `31f59f3022219e6a96502dc5a5a1dcc683bea0d2`
 
-Detailed evidence: [Batch 127 exact-head CI, parallel workstreams and performance review](WORK_CYCLE_2026-11-29_BATCH127_EXACT_HEAD_CI_AND_PARALLEL_PERFORMANCE_REVIEW.md).
+Six parallel evidence lanes were reviewed and recorded in [Batch 130 dossier](WORK_CYCLE_2026-11-29_BATCH130_PARALLEL_A_F_AUDIT.md): CI/release integrity, WebSocket protocol/security, Cloudflare ingress, backup/recovery, Android/Firebase, and operations/updates.
 
-- **Reviewed application source/test HEAD:** `9acb8c7a5ff211336c945b5f6a17fbe293b95cc8`.
-- **Exact-head CI:** 4/4 terminal SUCCESS — Automated Tests [46242956797](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46242956797) (43/43 steps), OCI ARM64 [46242956829](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46242956829), CodeQL [46242956804](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46242956804), Full Git History Secret Audit [46242956788](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46242956788).
-- **Exact-head synthetic ACK:** 1,000 ACKs / 4 consumers; 741.087 ACK/s; p50/p95/p99 2.931/11.072/56.278 ms; 1,000/1,000 Redis TLS lease renewals; 4/4 receipts and fences verified; SQLite integrity ok.
-- **Exact-head synthetic outbox:** 1,000 bars persisted/replayed; persist p50/p95/p99 2.901/4.274/6.343 ms; concurrent replay page p50/p95/p99 0.511/1.655/1.928 ms.
-- **Exact-head metrics collector:** 899 logical series verified; SQLite integrity ok. 16-thread simultaneous case: 172 retries, flush p95 600.414 ms, writer-lock p95 580.872 ms. 16-thread startup-staggered case: 36 retries, flush p95 280.931 ms, writer-lock p95 264.578 ms. This is a telemetry contention tuning item, not a production SLA.
-- **WebSocket security gap:** tickets bind exact Origin but are not yet bound to canonical OHLCV series identity at issuance. Keep explicit before-public-exposure acceptance. `WEBSOCKET_CONSUMER_ACK_ENABLED=false`.
-- **Cloudflare:** synthetic Worker/DO tests and Tunnel Compose validation passed in CI; they do not establish public WSS. No production zone/Tunnel/public WSS is claimed or created.
-- **PR #13:** OPEN/unmerged; branch `work/batch95-websocket-ack-protocol`; comparison against `phase-2/market-data-foundation` diverged 290 ahead / 16 behind, mergeability false/dirty. No merge/rebase/force-push/retarget.
-- **Stage 1:** 30/40 provisional (75%). No score added for CI reruns or synthetic benchmark runs.
-- **Gate 10:** 0/10 formally validated; closed pending Stage 1 40/40 and explicit owner authorization.
-- **Remaining owner evidence:** criteria 8,20,25,30,31,34,35,36,38,39: real secrets/permissions, Firebase revocation/entitlement, owner-host Redis/SQLite, backups/restore, persistent-volume recovery, public HTTPS/WSS, browser/Android lifecycle, production metrics/retention/quota/alerts/incident response.
-- **Stage 2:** not authorized; indicator feature development remains out of scope.
-- **Controls:** ZERO COST; no paid service, Vercel deployment, production deployment or Cloudflare resource creation. Recurring 10-minute automation remains cancelled.
-- **Deadline:** 24 December 2026; 25 calendar days remain by date difference from 29 November.
+Exact-head CI on `31f59f3022219e6a96502dc5a5a1dcc683bea0d2`: 4/4 terminal SUCCESS — [Automated Tests #46274955241](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46274955241), [CodeQL #46274955069](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46274955069), [OCI ARM64 #46274955124](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46274955124), [Secret Audit #46274955026](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46274955026). Backend suite: 1,522 passed, 1 skipped, 6 warnings in 80.91s. The isolated Redis TLS fixture is scoped to its own successful workflow step; CI fixture success is not owner-host acceptance.
+
+Stage 1 remains **30/40 provisional (75%)**. Outstanding owner-controlled criteria remain **8, 20, 25, 30, 31, 34, 35, 36, 38 and 39**. Gate 10 remains 0/10 and closed; Stage 2 remains unauthorized. The six-lane dossier explicitly separates repository evidence from owner production evidence. No score is awarded for docs or CI reruns.
+
+Cloudflare account inventory remains 0 DNS zones and 0 named Tunnels; the existing Worker is a runner preflight relay, not application WSS. Tunnel Compose is a prepared deployment blueprint only. No resource was created. Android workflow remains manual frontend debug APK packaging; no final release APK/device acceptance. Dependabot remains weekly PR-based update review, not automatic production deployment.
+
+Controls unchanged: ZERO COST, no Vercel deployment, no merge/rebase/force-push/retarget, ACK disabled, no indicator development, no 10-minute automation.
 
 ---
+
+## Superseding checkpoint — 29 November 2026, PR #15 head `7985e4d7ac0013073e2f56839c220365d8309431`
+
+This entry supersedes earlier head/CI and Cloudflare inventory summaries below.
+
+### Exact-head CI: 4/4 terminal SUCCESS
+- [Automated Tests #46273966579](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46273966579) — SUCCESS.
+- [CodeQL #46273966549](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46273966549) — SUCCESS.
+- [OCI ARM64 #46273966498](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46273966498) — SUCCESS.
+- [Full Git History Secret Audit #46273966540](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46273966540) — SUCCESS.
+- Backend suite: 1,522 passed, 1 skipped, 6 warnings in 65.39s. The skipped general-suite invocation is the Redis TLS integration test because the isolated TLS fixture variables are scoped to a separate step. That separate step ran `python -m pytest -q tests/test_shared_guard_tls_integration.py` and reported **1 passed in 0.08s** using ephemeral Redis TLS+ACL, trusted and wrong CA material. It then verified TLS-only Redis AOF/ACL persistence over a container restart. This is CI fixture evidence, not owner-host acceptance.
+- Container smoke checks also verified backend health, persistent Redis ACL/AOF across restart, fail-closed outage behavior, reconnection, non-root runtime, mounted-volume ownership, SQLite integrity/restart persistence, and HTTP rate limiting.
+
+### Cloudflare read-only audit — clarify relay versus application WSS
+- Account inventory: 0 DNS zones; 0 named Cloudflare Tunnels; one deployed Worker script named `dezzta-chart-runner-relay`.
+- Worker is on Workers.dev subdomain `deszztagd377`; script subdomain enabled, previews disabled; version 4 deployed at 100%; compatibility date `2026-11-26`.
+- Worker behavior is runner-only: `GET /health` returns standby; `POST /trigger` checks configured secret material and dispatches runner repository `.github/workflows/preflight.yml` using its GitHub token binding. It is **not** the market-data WebSocket service, does not proxy FastAPI, and does not provide public WSS for the chart.
+- Cloudflare Worker schedule inventory is empty. The script has no scheduled handler. All five runner-repository workflows were inspected; none declares a GitHub Actions `schedule:` trigger. This confirms the cancelled 10-minute interval is absent from the inspected Worker and runner workflow configuration. Do not reactivate it.
+- Relay observability: enabled, 100% head sampling, invocation logs enabled but persistence disabled, traces disabled, query-string redaction disabled. Never place credentials in URL query strings; keep credentials in headers/bindings and avoid logging sensitive request material.
+- No Cloudflare resources were created or modified. The only existing Worker is the runner relay, not an application deployment.
+
+### Governance and remaining acceptance
+- PR #15 remains OPEN/unmerged; base remains PR #13 head `ab91f08d3a2c35bf6bafa909ad0a4aaa2c9ac388`. No merge/rebase/force-push/retarget.
+- Canonical OHLCV ticket binding is implemented and CI-validated.
+- Owner-side production acceptance still requires public WSS through an owner-configured Cloudflare DNS/Tunnel/origin, real Firebase signed-token + entitlement E2E, owner-host Redis TLS/ACL/secret lifecycle, SQLite backup/restore on target persistent storage, browser/Android WebView lifecycle, and owner-environment load/retention/quota/alert/incident evidence.
+- Stage 1 remains 30/40 provisional (75%); Gate 10 remains 0/10 and closed; Stage 2 unauthorized. `WEBSOCKET_CONSUMER_ACK_ENABLED=false`. Indicator feature development remains out of scope. ZERO COST. No production deployment claimed. Target 24 December 2026.
+
+---
+
+## Current exact-head validation — 29 November 2026 (supersedes earlier Batch 129 SHA entries)
+
+- Reviewed PR #15 head: `aa6b06aa08ab3317d6193316c486b13aebc1467d`; PR remains OPEN/unmerged and mergeable. Base remains PR #13 head `ab91f08d3a2c35bf6bafa909ad0a4aaa2c9ac388`.
+- Exact-head CI: **4/4 terminal SUCCESS** — Automated Tests [#46272771656](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46272771656), CodeQL [#46272771639](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46272771639), OCI ARM64 [#46272771714](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46272771714), Full Git History Secret Audit [#46272771721](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46272771721).
+- Automated backend suite: **1,522 passed, 1 skipped, 6 warnings in 54.68s**. The one skip is `tests/test_shared_guard_tls_integration.py::test_real_redis_tls_ca_hostname_acl_and_shared_guard_operations` in the general backend-suite invocation because that invocation does not receive the dedicated TLS fixture variables. The workflow separately starts an ephemeral Redis TLS+ACL fixture, runs that exact integration test with `REDIS_TLS_TEST_URL`, CA and wrong-CA paths, then verifies TLS-only Redis AOF persistence across container restart. Do not misstate this as the test never running; do not treat the ephemeral CI fixture as owner-host production acceptance.
+- Canonical ticket binding implementation remains as described below and is CI-validated on this exact head.
+- Owner-side production acceptance remains open: public WSS through the owner's Cloudflare DNS/Tunnel, real Firebase signed-ticket/entitlement E2E, owner-host Redis TLS/ACL/secret lifecycle, SQLite backup/restore on target persistent storage, browser/Android WebView lifecycle, and owner-environment load/retention/quota/alert/incident evidence.
+- Synthetic Cloudflare Worker/DO and Tunnel Compose checks are CI evidence only. No Cloudflare zone, named Tunnel, DNS record, public WSS hostname or production deployment is claimed or created.
+- Stage 1 remains 30/40 provisional (75%); Gate 10 remains 0/10 and closed; Stage 2 remains unauthorized. `WEBSOCKET_CONSUMER_ACK_ENABLED=false`. Indicator feature development remains out of scope. ZERO COST. No merge/rebase/force-push/retarget; PR #13 and #15 remain open/unmerged. The 10-minute interval automation remains cancelled.
+
 
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 125 (29 November 2026)
 

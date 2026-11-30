@@ -1,3 +1,19 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 130 (29 November 2026)
+
+Detailed six-lane evidence: [Batch 130 parallel A–F dossier](WORK_CYCLE_2026-11-29_BATCH130_PARALLEL_A_F_AUDIT.md), [Stage 1 acceptance matrix](STAGE_1_ACCEPTANCE_MATRIX.md).
+
+- **PR #15 starting HEAD:** `31f59f3022219e6a96502dc5a5a1dcc683bea0d2`; exact-head CI 4/4 terminal SUCCESS: [Automated Tests 46274955241](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46274955241), [CodeQL 46274955069](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46274955069), [OCI ARM64 46274955124](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46274955124), [Secret Audit 46274955026](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46274955026).
+- **Six parallel lanes audited:** CI/release, WebSocket identity/security, Cloudflare ingress, backup/recovery, Android/Firebase, and operations/updates.
+- **Stage 1:** 30/40 provisional (75%); remaining owner evidence criteria 8, 20, 25, 30, 31, 34, 35, 36, 38, 39. Gate 10 0/10 closed; Stage 2 unauthorized.
+- **Cloudflare:** connected account has 0 DNS zones and 0 named Tunnels. Existing Worker is a runner relay only. Tunnel Compose/runbook is prepared but no owner host, public hostname or live WSS route is claimed.
+- **Backup/recovery:** SQLite consistent backup, encryption and restore-drill tooling exist; actual owner-host backup, off-host retention and key-recovery evidence remain outstanding.
+- **Android/Firebase:** APK workflow is manual and produces a frontend-only debug APK; no final signed APK or device acceptance. Real Firebase project E2E remains outstanding.
+- **Operations/updates:** same-host bounded metrics aggregation exists; owner dashboard, independent notification, acknowledgement and incident drill remain outstanding. Dependabot weekly review PRs are configured; no blind production update.
+- **Controls:** ZERO COST; no Vercel deployment, Cloudflare resource creation, merge/rebase/force-push/retarget, indicator feature work, or 10-minute automation. `WEBSOCKET_CONSUMER_ACK_ENABLED=false`.
+- **Deadline:** 24 December 2026; 25 calendar days remain from 29 November. All six stages and final APK remain a high-risk target pending owner prerequisites and sequential gates.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 113 (29 November 2026)
 
 Detailed evidence: [Batch 113 Cloudflare Tunnel integration](WORK_CYCLE_2026-11-29_BATCH113_CLOUDFLARE_TUNNEL_INTEGRATION.md), [Stage 1 acceptance matrix](STAGE_1_ACCEPTANCE_MATRIX.md).

@@ -80,6 +80,7 @@ from app.ohlcv_replica_bridge import (
 )
 from app.symbology import InstrumentResolver
 from app.shared_guard import RedisSharedGuard
+from app.ohlcv_ticket_identity import normalize_ohlcv_ticket_identity
 from app.websocket_tickets import InMemoryWebSocketTicketStore, WEBSOCKET_TICKET_PURPOSE, WEBSOCKET_TICKET_TTL_SECONDS
 from app.session_calendar_runtime import (
     build_provider_session_bar_validator,
@@ -940,6 +941,7 @@ def create_app(
     @application.post("/v1/auth/websocket-ticket", tags=["authentication"])
     async def issue_websocket_ticket(
         request: Request,
+        payload: dict[str, object] | None = None,
         principal: VerifiedPrincipal = Depends(require_verified_principal),
     ) -> dict[str, object]:
         origin = request.headers.get("origin")
@@ -948,8 +950,68 @@ def create_app(
         issuer = getattr(application.state.websocket_ticket_store, "issue_websocket_ticket", None)
         if not callable(issuer):
             raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.")
+        series_identity = None
         try:
-            ticket = await issuer(principal.subject, origin=origin)
+            if payload is None:
+                if config.app_env.strip().lower() == "production":
+                    raise ValueError("Canonical OHLCV series identity is required.")
+                series_identity = None
+            else:
+                raw_series = payload.get("series")
+                canonical_id = payload.get("canonicalInstrumentId")
+                if not isinstance(raw_series, dict):
+                    raise ValueError("Canonical OHLCV series identity is required.")
+                series_identity = normalize_ohlcv_ticket_identity({
+                    **raw_series,
+                    "canonicalInstrumentId": canonical_id,
+                })
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="Canonical OHLCV series identity is invalid.") from exc
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.") from exc
+        if series_identity is not None:
+            def ticket_series_is_authorized() -> bool:
+                mapping = application.state.instrument_registry.resolve_provider_mapping(
+                    provider=str(series_identity["provider"]),
+                    dataset=str(series_identity["dataset"]),
+                    publisher_id=int(series_identity["publisherId"]),
+                    instrument_id=int(series_identity["instrumentId"]),
+                    timestamp_ns=time.time_ns(),
+                )
+                canonical_id = str(series_identity["canonicalInstrumentId"])
+                if (
+                    mapping is None
+                    or mapping.raw_symbol != str(series_identity["rawSymbol"]).strip().upper()
+                    or mapping.canonical_id != canonical_id
+                ):
+                    return False
+                instrument = application.state.instrument_registry.get_instrument(canonical_id)
+                if instrument is None or not instrument.is_active:
+                    return False
+                if not _calendar_identity_matches(
+                    instrument,
+                    timeframe=str(series_identity["timeframe"]),
+                    bucket_policy=str(series_identity["bucketPolicy"]),
+                    calendar_id=str(series_identity["calendarId"]),
+                    calendar_version=str(series_identity["calendarVersion"]),
+                    calendar_registry=application.state.session_calendar_registry,
+                ):
+                    return False
+                return application.state.instrument_entitlements.has_access(
+                    subject=principal.subject,
+                    canonical_instrument_id=canonical_id,
+                )
+            try:
+                ticket_authorized = await asyncio.to_thread(ticket_series_is_authorized)
+            except Exception:
+                ticket_authorized = False
+            if not ticket_authorized:
+                raise HTTPException(status_code=403, detail="Instrument access denied.")
+        try:
+            if series_identity is None:
+                ticket = await issuer(principal.subject, origin=origin)
+            else:
+                ticket = await issuer(principal.subject, origin=origin, series_identity=series_identity)
         except Exception as exc:
             raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.") from exc
         return {"ticket": ticket, "expiresIn": WEBSOCKET_TICKET_TTL_SECONDS, "purpose": WEBSOCKET_TICKET_PURPOSE}
@@ -1364,6 +1426,7 @@ def create_app(
 
             supplied_token = None
             ticket_auth = False
+            ticket_series_identity = None
             if not isinstance(auth_message, dict) or auth_message.get("type") != "auth":
                 await websocket.close(code=4401, reason="Authentication failed")
                 return
@@ -1378,7 +1441,28 @@ def create_app(
             supplied_ticket = auth_message.get("ticket")
             if isinstance(supplied_ticket, str) and supplied_ticket:
                 try:
-                    subject = await application.state.websocket_ticket_store.consume_websocket_ticket(supplied_ticket, purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin)
+                    raw_ticket_series = auth_message.get("series")
+                    if raw_ticket_series is None and config.app_env.strip().lower() != "production":
+                        ticket_series_identity = None
+                    else:
+                        if not isinstance(raw_ticket_series, dict):
+                            raise ValueError("Canonical OHLCV series identity is required.")
+                        ticket_series_identity = normalize_ohlcv_ticket_identity({
+                            **raw_ticket_series,
+                            "canonicalInstrumentId": auth_message.get("canonicalInstrumentId"),
+                        })
+                    if ticket_series_identity is None:
+                        subject = await application.state.websocket_ticket_store.consume_websocket_ticket(
+                            supplied_ticket, purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin,
+                        )
+                    else:
+                        subject = await application.state.websocket_ticket_store.consume_websocket_ticket(
+                            supplied_ticket, purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin,
+                            expected_series_identity=ticket_series_identity,
+                        )
+                except ValueError:
+                    await websocket.close(code=4400, reason="Canonical OHLCV ticket identity is invalid")
+                    return
                 except Exception:
                     await websocket.close(code=1013, reason="WebSocket ticket protection unavailable")
                     return
@@ -1513,6 +1597,28 @@ def create_app(
                 ):
                     await websocket.close(code=4400, reason="Invalid or unsupported OHLCV series identity")
                     return
+                if ticket_auth and ticket_series_identity is not None:
+                    try:
+                        requested_ticket_identity = normalize_ohlcv_ticket_identity({
+                            "provider": provider_id,
+                            "dataset": dataset,
+                            "publisherId": publisher_id,
+                            "instrumentId": instrument_id,
+                            "seriesType": series_type,
+                            "rawSymbol": raw_symbol,
+                            "timeframe": timeframe,
+                            "bucketPolicy": bucket_policy or bucket_policy_for_timeframe(timeframe),
+                            "calendarId": calendar_id,
+                            "calendarVersion": calendar_version,
+                            "canonicalInstrumentId": canonical_id,
+                        })
+                    except ValueError:
+                        await websocket.close(code=4400, reason="Invalid ticket-bound OHLCV identity")
+                        return
+                    if requested_ticket_identity != ticket_series_identity:
+                        await websocket.close(code=4403, reason="WebSocket ticket is bound to another OHLCV series")
+                        return
+
                 # Use the canonical resolver spelling for both the snapshot
                 # query and the live fan-out identity. Authorization already
                 # compares normalized symbols; leaving the request spelling here
@@ -2033,7 +2139,31 @@ def create_app(
                                     return
                                 else:
                                     try:
-                                        renewed_subject = await application.state.websocket_ticket_store.consume_websocket_ticket(control["ticket"], purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin)
+                                        renewal_series = control.get("series")
+                                        if ticket_series_identity is None and config.app_env.strip().lower() != "production" and renewal_series is None:
+                                            renewal_identity = None
+                                        else:
+                                            if not isinstance(renewal_series, dict):
+                                                raise ValueError("Canonical OHLCV renewal identity is required.")
+                                            renewal_identity = normalize_ohlcv_ticket_identity({
+                                                **renewal_series,
+                                                "canonicalInstrumentId": control.get("canonicalInstrumentId"),
+                                            })
+                                            if renewal_identity != ticket_series_identity:
+                                                await websocket.close(code=4403, reason="Renewal identity does not match the active series")
+                                                return
+                                        if renewal_identity is None:
+                                            renewed_subject = await application.state.websocket_ticket_store.consume_websocket_ticket(
+                                                control["ticket"], purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin,
+                                            )
+                                        else:
+                                            renewed_subject = await application.state.websocket_ticket_store.consume_websocket_ticket(
+                                                control["ticket"], purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin,
+                                                expected_series_identity=renewal_identity,
+                                            )
+                                    except ValueError:
+                                        await websocket.close(code=4400, reason="Canonical OHLCV renewal identity is invalid")
+                                        return
                                     except Exception:
                                         await websocket.close(code=1013, reason="WebSocket ticket protection unavailable")
                                         return

@@ -331,7 +331,23 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
           if (state !== 'subscribed' || socket.readyState !== 1) return;
           if (typeof renewedTicket !== 'string' || renewedTicket.length < 40 || renewedTicket.length > 128) throw new Error('WebSocket ticket renewal returned an invalid ticket.');
           renewalPending = true;
-          socket.send(JSON.stringify({ type: 'auth.renew', ticket: renewedTicket }));
+          socket.send(JSON.stringify({
+            type: 'auth.renew',
+            ticket: renewedTicket,
+            canonicalInstrumentId: options.canonicalInstrumentId,
+            series: {
+              provider: options.identity.provider ?? 'databento',
+              dataset: options.identity.dataset,
+              publisherId: options.identity.publisherId,
+              instrumentId: options.identity.instrumentId,
+              seriesType: options.identity.seriesType ?? 'contract',
+              rawSymbol: options.identity.rawSymbol,
+              timeframe: options.identity.timeframe,
+              bucketPolicy: options.identity.bucketPolicy ?? getBucketPolicyForTimeframe(options.identity.timeframe),
+              calendarId: options.identity.calendarId ?? '',
+              calendarVersion: options.identity.calendarVersion ?? '',
+            },
+          }));
           renewalAckTimer = setTimeout(() => { renewalAckTimer = null; fail(new Error('WebSocket ticket renewal acknowledgement timed out.')); }, 10_000);
         } catch (error) {
           // Closing the connection while renewal is pending is an intentional
@@ -365,6 +381,19 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
       socket.send(JSON.stringify({
         type: 'auth',
         ticket: options.ticket,
+        canonicalInstrumentId: options.canonicalInstrumentId,
+        series: {
+          provider: options.identity.provider ?? 'databento',
+          dataset: options.identity.dataset,
+          publisherId: options.identity.publisherId,
+          instrumentId: options.identity.instrumentId,
+          seriesType: options.identity.seriesType ?? 'contract',
+          rawSymbol: options.identity.rawSymbol,
+          timeframe: options.identity.timeframe,
+          bucketPolicy: options.identity.bucketPolicy ?? getBucketPolicyForTimeframe(options.identity.timeframe),
+          calendarId: options.identity.calendarId ?? '',
+          calendarVersion: options.identity.calendarVersion ?? '',
+        },
         ...(consumerId ? { consumerId } : {}),
       }));
     } catch {

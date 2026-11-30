@@ -1,9 +1,13 @@
 /** Exchange Firebase credentials over HTTPS; never put the ID token in a WSS frame or URL. */
 
+import type { MarketSeriesIdentity } from './marketDataStore';
+import { getBucketPolicyForTimeframe } from '../utils/ohlcvBucketPolicy';
+
 export const WEBSOCKET_TICKET_REQUEST_TIMEOUT_MS = 10_000;
 
-export async function requestOhlcvWebSocketTicket(baseUrl: string, idToken: string): Promise<string> {
+export async function requestOhlcvWebSocketTicket(baseUrl: string, idToken: string, identity: MarketSeriesIdentity, canonicalInstrumentId: string): Promise<string> {
   if (typeof idToken !== 'string' || !idToken.trim()) throw new Error('A Firebase identity token is required.');
+  if (!identity || typeof canonicalInstrumentId !== 'string' || canonicalInstrumentId.length !== 36) throw new Error('A canonical OHLCV series identity is required.');
   let endpoint: URL;
   try { endpoint = new URL(baseUrl); } catch { throw new Error('Market-data backend URL is invalid.'); }
   if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password) {
@@ -23,7 +27,19 @@ export async function requestOhlcvWebSocketTicket(baseUrl: string, idToken: stri
     try {
       response = await fetch(endpoint.toString(), {
         method: 'POST',
-        headers: { Authorization: `Bearer ${idToken}` },
+        headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ canonicalInstrumentId, series: {
+          provider: identity.provider ?? 'databento',
+          dataset: identity.dataset,
+          publisherId: identity.publisherId,
+          instrumentId: identity.instrumentId,
+          seriesType: identity.seriesType ?? 'contract',
+          rawSymbol: identity.rawSymbol,
+          timeframe: identity.timeframe,
+          bucketPolicy: identity.bucketPolicy ?? getBucketPolicyForTimeframe(identity.timeframe),
+          calendarId: identity.calendarId ?? '',
+          calendarVersion: identity.calendarVersion ?? '',
+        } }),
         cache: 'no-store',
         credentials: 'omit',
         redirect: 'error',

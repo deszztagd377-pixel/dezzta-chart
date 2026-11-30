@@ -3899,3 +3899,92 @@ def test_production_websocket_ack_closes_when_consumer_lease_renewal_is_lost(mon
                 websocket.receive_json()
 
     assert disconnected.value.code == 1013
+
+
+def _canonical_ticket_series_a():
+    return {
+        "provider": "databento", "dataset": "GLBX.MDP3",
+        "publisherId": 1, "instrumentId": 101, "seriesType": "contract",
+        "rawSymbol": "ESZ6", "timeframe": "1s", "bucketPolicy": "UTC_FIXED_V1",
+        "calendarId": "", "calendarVersion": "",
+    }
+
+
+def test_production_ticket_issuance_rejects_unentitled_canonical_series():
+    application = _app_with_bars()
+    canonical_id = "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11"
+    application.state.instrument_entitlements.revoke(
+        subject="firebase-user-123", canonical_instrument_id=canonical_id,
+    )
+    client = TestClient(application)
+    response = client.post(
+        "/v1/auth/websocket-ticket",
+        headers={"Authorization": "Bearer valid-firebase-token"},
+        json={
+            "canonicalInstrumentId": canonical_id,
+            "series": _canonical_ticket_series_a(),
+        },
+    )
+    assert response.status_code == 403
+
+
+def test_bound_ticket_rejects_cross_series_initial_authentication():
+    application = _app_with_bars()
+    client = TestClient(application)
+    canonical_a = "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11"
+    canonical_b = "1b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11"
+    series_a = _canonical_ticket_series_a()
+    series_b = {**series_a, "instrumentId": 202, "rawSymbol": "NQZ6"}
+    ticket = client.post(
+        "/v1/auth/websocket-ticket",
+        headers={"Authorization": "Bearer valid-firebase-token"},
+        json={"canonicalInstrumentId": canonical_a, "series": series_a},
+    ).json()["ticket"]
+
+    with pytest.raises(WebSocketDisconnect) as disconnected:
+        with client.websocket_connect("/ws/market-data") as websocket:
+            websocket.send_json({
+                "type": "auth", "ticket": ticket,
+                "canonicalInstrumentId": canonical_b, "series": series_b,
+            })
+            websocket.receive_json()
+    assert disconnected.value.code == 4401
+
+
+def test_bound_ticket_rejects_cross_series_renewal():
+    application = _app_with_bars()
+    client = TestClient(application)
+    canonical_a = "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11"
+    canonical_b = "1b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11"
+    series_a = _canonical_ticket_series_a()
+    series_b = {**series_a, "instrumentId": 202, "rawSymbol": "NQZ6"}
+    headers = {"Authorization": "Bearer valid-firebase-token"}
+    initial_ticket = client.post(
+        "/v1/auth/websocket-ticket", headers=headers,
+        json={"canonicalInstrumentId": canonical_a, "series": series_a},
+    ).json()["ticket"]
+    renewal_ticket = asyncio.run(
+        application.state.websocket_ticket_store.issue_websocket_ticket(
+            "firebase-user-123",
+            series_identity={**series_b, "canonicalInstrumentId": canonical_b},
+        )
+    )
+
+    with pytest.raises(WebSocketDisconnect) as disconnected:
+        with client.websocket_connect("/ws/market-data") as websocket:
+            websocket.send_json({
+                "type": "auth", "ticket": initial_ticket,
+                "canonicalInstrumentId": canonical_a, "series": series_a,
+            })
+            assert websocket.receive_json()["type"] == "market_data.status"
+            websocket.send_json({
+                "type": "market_data.subscribe", "version": 1,
+                "canonicalInstrumentId": canonical_a, "series": series_a,
+            })
+            assert websocket.receive_json()["type"] == "market_data.ohlcv.snapshot"
+            websocket.send_json({
+                "type": "auth.renew", "ticket": renewal_ticket,
+                "canonicalInstrumentId": canonical_b, "series": series_b,
+            })
+            websocket.receive_json()
+    assert disconnected.value.code == 4403
