@@ -99,6 +99,34 @@ test('WebSocket 101 handshake passes through unchanged to the client', async () 
   assert.equal(response, originResponse);
 });
 
+test('WebSocket upstream client rejections preserve status but sanitize origin details', async () => {
+  const response = await handleProductionIngress(request('/ws/market-data', {
+    method: 'GET',
+    headers: { Upgrade: 'websocket', Origin: 'https://app.example.test' },
+  }), env, async () => new Response('private authentication diagnostics', {
+    status: 401,
+    headers: { 'Set-Cookie': 'internal=session', Server: 'private-origin' },
+  }));
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: 'upstream_websocket_rejected' });
+  assert.equal(response.headers.get('Set-Cookie'), null);
+  assert.equal(response.headers.get('Server'), null);
+});
+
+test('WebSocket upstream server errors map to a sanitized 502 response', async () => {
+  const response = await handleProductionIngress(request('/ws/market-data', {
+    method: 'GET',
+    headers: { Upgrade: 'websocket', Origin: 'https://app.example.test' },
+  }), env, async () => new Response('private stack trace', {
+    status: 503,
+    headers: { 'Set-Cookie': 'internal=session', Server: 'private-origin' },
+  }));
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error: 'upstream_websocket_rejected' });
+  assert.equal(response.headers.get('Set-Cookie'), null);
+  assert.equal(response.headers.get('Server'), null);
+});
+
 test('redirects are rejected and origin transport details are not exposed', async () => {
   const redirect = await handleProductionIngress(ticketRequest(), env, async (upstream) => {
     assert.equal(upstream.redirect, 'manual');
