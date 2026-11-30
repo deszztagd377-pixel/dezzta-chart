@@ -1,4 +1,23 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 129 (29 November 2026)
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 136 (30 November 2026)
+
+This checkpoint supersedes the older Batch 129 heading below. Full evidence: docs/STAGE_STATUS_2026-11-30_BATCH136.md.
+
+- **Deadline:** 24 December 2026; **24 calendar days remain** as of 30 November 2026.
+- **Active branch:** work/batch134-websocket-evidence-reconciliation; HEAD a665f53eb9bba89c99675756873dbce7847d50e9.
+- **PR #18:** OPEN, unmerged; base branch work/batch133-b-e-acceptance-separation. No merge, retarget, rebase, force-push, or change to main.
+- **Latest exact-HEAD CI:** [run 46441856651](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46441856651) — terminal SUCCESS, 44/44 steps. The isolated FastAPI WebSocket POC suite passed 16 tests; backend suite passed 1,522, with 1 skipped and 6 warnings. The dedicated Redis TLS fixture, synthetic Cloudflare workerd/DO proof, frontend tests/build/secret scans, Android release-tooling checks, supply-chain scan and container smoke steps also passed.
+- **Evidence boundary:** CI success proves the exact repository workflow, not public 270-second POC runtime, Cloudflare public WSS, Firebase owner-project E2E, owner-host Redis, Android physical lifecycle, or production ACK/restore acceptance. POC and production WebSocket are **not 100%**.
+- **Stage 1:** **30/40 provisional (75%)**; open owner-evidence criteria: **8, 20, 25, 30, 31, 34, 35, 36, 38, 39**. No CI-only points are awarded.
+- **Gate 10:** **0/10**, closed. Validate only after Stage 1 is 40/40 and the owner explicitly authorizes it.
+- **Stage 2–6:** not started/authorized. No indicator development; no scanner development. Final APK remains Stage 6 only.
+- **Cloudflare read-only inventory (30 Nov):** account connection authenticated; 2 existing Worker records, 0 DNS zones, 0 named Tunnels, 0 Durable Object namespaces. No resources were created or changed.
+- **Cloudflare hosting decision:** workers.dev avoids purchasing a domain, but Cloudflare classifies it as a Free/hobby website, not business-critical production. FastAPI is documented as supported on Python Workers via ASGI; the official FastAPI page does not explicitly document the app's WebSocket route/lifespan requirements. A pinned runtime proof and backend dependency/lifecycle audit are mandatory before selection.
+- **Zero cost:** no Vercel deployment, no paid upgrade, no domain purchase, no Cloudflare resource mutation, no production activation.
+- **Automation:** the 10-minute interval remains cancelled. No claim of autonomous background development or polling after a response.
+- **Release controls:** WEBSOCKET_CONSUMER_ACK_ENABLED=false; provider ingestion remains disabled until explicit production acceptance.
+
+---
+# HISTORICAL CHECKPOINT — Batch 129 (29 November 2026)
 
 This section supersedes older checkpoints below. Detailed implementation evidence: [Batch 129 canonical OHLCV ticket binding](docs/WORK_CYCLE_2026-11-29_BATCH129_CANONICAL_OHLCV_TICKET_BINDING.md).
 
