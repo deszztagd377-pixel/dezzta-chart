@@ -266,7 +266,9 @@ jobs:
         working-directory: backend
         env:
           REDIS_TEST_URL: redis://localhost:6379/0
-        run: python -m pytest -vv -ra --durations=20 --timeout=120 --timeout-method=signal -o faulthandler_timeout=120
+        # The real Redis TLS integration test already ran above with its isolated TLS/ACL fixture.
+        # Exclude its fixture-less duplicate collection here so the suite reports no artificial skip.
+        run: python -m pytest -vv -ra --ignore=tests/test_shared_guard_tls_integration.py --durations=20 --timeout=120 --timeout-method=signal -o faulthandler_timeout=120
 
       - name: Run bounded synthetic SQLite outbox benchmark
         working-directory: backend
