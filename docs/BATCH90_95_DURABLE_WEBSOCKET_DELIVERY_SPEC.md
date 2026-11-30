@@ -253,3 +253,64 @@ See [BATCH89_93_SOURCE_AUDIT_2026-11-25.md](BATCH89_93_SOURCE_AUDIT_2026-11-25.m
 The latest inspected Worker confirms the event sequence transaction currently writes only `sequence:<series>`; the synthetic event payload is constructed after cursor acceptance. Therefore Batch 92 remains a real durability blocker: payload+digest+high-water are not atomically persisted, and a committed cursor has no durable replay payload in the inspected source. Current authenticated WebSocket messages support ping/pong only; ACK, durable receipts and RESUME are absent, so Batch 93 remains blocked. Existing eviction tests restore socket attachments and ping/pong, not durable event replay or receipt recovery.
 
 Static declaration inventory: 31 Node proof tests + 11 Durable Object Vitest tests + 1 Miniflare test = 43 proof test declarations, **not executed**. Package lock root declarations match package.json; this does not constitute npm install or test evidence. No runtime implementation was changed in this audit cycle.
+
+## 14. Superseding source reconciliation — 30 November 2026
+
+This section supersedes the **source-state assertions** in Sections 2, 12 and 13 above. Those sections are retained as historical audit records dated 25 November; they must not be read as the current source state.
+
+### 14.1 Current synthetic Worker implementation observed
+
+Read-only inspection at branch `work/batch134-websocket-evidence-reconciliation` found that the current Worker source now contains implementation for several previously design-only Batch 90–93 capabilities:
+
+- Versioned SQLite schema migrations through schema version 5, including `series_state`, `series_events`, `consumer_receipts`, immutable canonical `series_identity`, and required-consumer lease fields.
+- Canonical event persistence in a synchronous SQLite transaction: validates series identity, generation, sequence, digest and payload bound; stores event payload/digest and advances high-water in the same transaction; identical stored events are idempotent; conflicting sequence/digest and gaps are rejected.
+- Bounded durable replay: maximum 100 events/page, 65,536-byte response ceiling, contiguous-sequence checks, generation checks, retention-floor checks and explicit resnapshot reasons.
+- Consumer lease acquisition, renewal and release with owner-token and fencing-token checks.
+- Durable consumer receipt/ACK logic and compaction rules that require active required-consumer receipts to reach the proposed retention floor.
+- Durable Object hibernation handling, socket attachment validation, alarm-based unauthenticated-socket cleanup and lease-expiry cleanup.
+
+Observed source files:
+- `cloudflare/proof/worker.mjs`
+- `cloudflare/proof/worker.durable-object.runtime.mjs`
+
+The Durable Object runtime test file contains explicit tests for schema migration, consumer lease fencing, ACK receipt persistence across reconnect, replay and retention behavior. This is source/test inventory, not a claim that the latest runtime-parity commit has passed execution.
+
+### 14.2 Backend and client implementation observed
+
+Read-only inspection also confirms that the FastAPI backend has:
+- Redis-backed one-time WebSocket tickets with 90-second TTL and exact-Origin/series binding;
+- Firebase identity verification and entitlement revalidation in the authenticated WebSocket lifecycle;
+- durable outbox replay, snapshot/live-queue handoff, ACK receipt persistence and Redis lease fencing;
+- token renewal and periodic identity/entitlement rechecks.
+
+Relevant source files include `backend/app/main.py`, `backend/app/shared_guard.py`, `backend/app/websocket_tickets.py`, and `backend/app/ohlcv_ticket_identity.py`.
+
+These are repository implementation facts only. They do not establish owner-project Firebase E2E, owner-host Redis acceptance, public Cloudflare WSS, Android lifecycle, or production provider acceptance.
+
+### 14.3 Current validation boundary
+
+- PR #13 contains the synthetic Worker/DO, backend ACK, receipt, replay and client work. Historical exact-SHA CI evidence is recorded in that PR's history.
+- PR #15 adds canonical OHLCV ticket binding and remains open/unmerged.
+- PR #16 changes the Miniflare package pin to `5.20261123.1-beta` and aligns its compatibility date to `2026-11-23`. Its exact commit is `8c53956ce8813bb29c079f5da0de39575282a415`.
+- At this audit, the GitHub workflow-run lookup for that exact PR #16 SHA returned no pull-request workflow runs. Its combined status contains only Vercel preview statuses; those are not the required CI suite. Therefore the Miniflare 5 runtime-parity change remains **NOT VALIDATED** until Automated Tests, CodeQL, OCI ARM64 and Secret Audit are run and reach terminal success on the exact SHA.
+- The local container cannot reach GitHub to execute the repository test suite independently. Do not describe a static source inspection as a runtime test.
+
+### 14.4 Current production acceptance remains separate
+
+The synthetic Worker is not connected to production FastAPI, Firebase, a live market-data provider, or the application UI. The connected Cloudflare account inventory previously showed no DNS zone and no named Tunnel; the deployed runner-relay Worker is not the market-data ingress.
+
+Consequently, these owner-environment conditions remain open:
+1. Public HTTPS/WSS ingress, origin TLS and routing through an owner-controlled Cloudflare Tunnel.
+2. Real Firebase signed-token, revocation and entitlement E2E.
+3. Owner-host Redis TLS/ACL, persistence, restart and outage recovery.
+4. Controlled production ACK activation after target-host receipt/lease/reconnect acceptance.
+5. Browser and physical Android WebView lifecycle, process recreation and network handover.
+6. Independent encrypted backup, restore, integrity and recovery-point/time evidence.
+7. Load/soak, quotas, bounded resource use, alert delivery and incident/rollback drill.
+8. A lawful provider that satisfies the zero-cost, usage-rights and technical compatibility gate.
+
+No production gate is closed by this source reconciliation. Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false`; do not deploy, create Cloudflare resources, or introduce paid services as part of this audit.
+
+### 14.5 Stage control
+
+Stage 1 remains **30/40 provisional** at the recorded checkpoint; Gate 10 remains closed at 0/10; Stage 2–6 remain unauthorized until the project's prescribed sequence is met. This addendum changes no acceptance score. APK packaging, signing, physical-device QA and distribution belong to Stage 6 and are not counted as WebSocket Stage 1 evidence.
