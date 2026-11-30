@@ -316,7 +316,7 @@ Source: https://developers.cloudflare.com/durable-objects/platform/pricing/
 
 ### 11.9 Final head verification — 30 November 2026
 
-- PR #18 current head at this check: `5bf701bd3f28f90601be577618956032969c354d`; PR remains open and unmerged, based on PR #17 branch.
+- PR #18 pre-addendum head used for the deployment/status inspection: `5bf701bd3f28f90601be577618956032969c354d`. This final verification note was then committed as `4b7ce0070972d722c1099ef780b335ec26d0ba3a`; the PR remains open and unmerged, based on PR #17 branch.
 - GitHub Actions workflow runs associated with this exact head: none returned by the connector. No Actions success is claimed for the documentation commits.
 - Vercel status checks on the exact head: both reported `success`, but the underlying deployment records for `dezzta-chart` and `dezzta-chart-ws-poc` are `CANCELED` with `ignored build step`. Treat these as ignored preview deployments, not as successful builds or production deployment evidence.
 - No new application build, APK artifact, public WSS endpoint, Firebase owner-project E2E, Redis host, or physical Android acceptance was produced in this continuation.
