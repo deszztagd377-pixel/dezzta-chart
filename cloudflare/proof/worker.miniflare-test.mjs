@@ -69,20 +69,25 @@ test("synthetic Worker executes real workerd WebSocket, Durable Object storage a
   timeout: 60_000,
 }, async () => {
   const miniflare = new Miniflare({
-    modules: true,
-    scriptPath: fileURLToPath(new URL("./worker.mjs", import.meta.url)),
-    durableObjects: {
-      SERIES_COORDINATOR: {
-        className: "SeriesCoordinatorDO",
-        useSQLite: true,
+    workers: [
+      {
+        name: "synthetic-proof",
+        modules: true,
+        scriptPath: fileURLToPath(new URL("./worker.mjs", import.meta.url)),
+        durableObjects: {
+          SERIES_COORDINATOR: {
+            className: "SeriesCoordinatorDO",
+            useSQLite: true,
+          },
+        },
+        bindings: {
+          PROOF_MODE: "synthetic-only",
+          SYNTHETIC_PROOF_TOKEN: TOKEN,
+          PROOF_ALLOWED_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000",
+        },
+        compatibilityDate: "2026-11-23",
       },
-    },
-    bindings: {
-      PROOF_MODE: "synthetic-only",
-      SYNTHETIC_PROOF_TOKEN: TOKEN,
-      PROOF_ALLOWED_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000",
-    },
-    compatibilityDate: "2026-11-23",
+    ],
   });
 
   let clientSocket;
