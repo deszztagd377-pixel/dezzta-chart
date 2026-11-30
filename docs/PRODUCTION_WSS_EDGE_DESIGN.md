@@ -90,17 +90,30 @@ The dedicated Cloudflare Worker `dezzta-chart-wss-lifetime-probe` was deployed s
 
 ## 9. Exact-head CI verification — 2026-11-30
 
-GitHub Actions run **46420520607** executed against commit **027f283bafb79a5f02bee9151039ae331b390de8** on branch `work/production-wss-edge-proxy`. The `Test and Build` check completed successfully at 2026-11-30 12:42:23 UTC.
+GitHub Actions run **46420520607** executed against commit **027f283bafb79a5f02bee9151039ae331b390de8** on branch `work/production-wss-edge-proxy`. The `Test and Build` job completed successfully.
 
-Verified job evidence includes:
+Verified job evidence:
 
-- Production WSS pass-through handler: **16/16 Node tests passed** (`npm run test:production-wss`). These tests use mocked upstream responses and verify the edge contract; they are not a live origin test.
+- Production WSS pass-through handler: **16/16 Node tests passed** (`npm run test:production-wss`); upstream responses are mocked.
 - Synthetic Cloudflare proof Worker Node contract: **38/38 passed**.
-- Local workerd WebSocket/Durable Object runtime test: **1/1 passed**.
+- Local workerd WebSocket/Durable Object runtime: **1/1 passed**.
 - Frontend unit tests: **35 test files passed**.
-- Backend suite: **1,522 passed, 1 skipped, 6 warnings**.
-- Container smoke checks covered Redis ACL denial boundaries, AOF persistence through a test restart, backend health, fail-closed outage response, reconnection, non-root identity, volume ownership, SQLite integrity/persistence, and HTTP rate-limit rejection.
+- Backend suite: **1,522 passed, 1 skipped, 6 pytest warnings**.
+- A separate isolated Redis TLS integration step ran the real TLS/ACL/CA/hostname integration test and reported **1 passed in 0.07s**. The later broad backend suite reports the same test as skipped because the temporary TLS fixture is deliberately scoped to and removed at the end of the earlier step. Therefore, the one skip in the aggregate suite is a duplicate invocation without its fixture, not evidence that the dedicated TLS integration check was never run. Keep both facts visible; do not count the skipped duplicate as a pass.
+- The isolated Redis TLS step also verified TLS-only listener + ACL and AOF value survival after a real Redis container restart. Container smoke checks covered ACL boundaries, backend health, fail-closed outage response, reconnection, non-root identity, volume ownership, SQLite integrity/persistence and HTTP rate-limit rejection.
 
-**CI acceptance:** PASS for the exact commit above. The six warnings and one skipped backend test remain visible and are not relabelled as passed.
+### Warning and skip triage
 
-**Boundary:** CI success does not establish a reachable owner-controlled FastAPI origin, live Firebase project revocation/entitlement, owner-host Redis TLS/ACL, a live licensed feed, production Cloudflare Worker deployment, or Android background/reconnect E2E. The Cloudflare production pass-through Worker remains intentionally absent from the deployed account and dormant in repository configuration. No Vercel deployment was triggered by this verification.
+**The one skipped test:** `tests/test_shared_guard_tls_integration.py` is skipped in the broad backend suite because `REDIS_TLS_TEST_URL`, `REDIS_TLS_TEST_CA`, and `REDIS_TLS_TEST_WRONG_CA` are not present in that later step. The exact test was run earlier in the dedicated fixture step and passed. This is a CI reporting/duplication quirk; the workflow could be cleaned up so the aggregate suite does not show a misleading skipped duplicate.
+
+**The six pytest warnings:** they are emitted by the real-TLS WebSocket API test and concern deprecated interfaces in the installed `websockets` / Uvicorn stack: the legacy websockets package, Uvicorn's `websockets` protocol implementation (which has a future default change), and the legacy server handler signature. They do not make this run fail, but they are maintenance work: migrate to the supported `websockets` sans-I/O path / current handler API and rerun the WebSocket tests before declaring dependency modernization complete.
+
+**Other CI log warnings, separate from pytest's six-warning count:**
+- npm reports deprecated `whatwg-encoding@3.1.1` in the frontend dependency tree.
+- React tests emit the `ReactDOMTestUtils.act` deprecation twice; migrate imports to `act` from `react`.
+- pip warns that the container image build installs packages as root; this is a build-image hygiene warning, not an application runtime result.
+- The ephemeral Redis service logs warn that host `vm.overcommit_memory` is disabled and that Redis started without an explicit config file. The fixture's ACL/TLS/AOF checks still pass, but the CI host setting and explicit fixture config should be addressed for cleaner operational evidence.
+
+**CI acceptance:** PASS for the exact commit above, with the warnings and skipped duplicate disclosed. The warning items are not silently reclassified as successes.
+
+**Boundary:** CI does not establish a reachable owner-controlled FastAPI origin, live Firebase project revocation/entitlement, owner-host Redis TLS/ACL, a live licensed feed, deployed production Cloudflare pass-through, or Android background/reconnect E2E. The Cloudflare production pass-through Worker remains intentionally dormant. No Vercel deployment was triggered by this verification.
