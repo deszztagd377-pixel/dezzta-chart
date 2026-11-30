@@ -23,7 +23,7 @@ Cloudflare documents that a Worker can forward an upgraded request to an origin 
 
 `cloudflare/production/wrangler.jsonc` has:
 
-- `workmers_dev: false`;
+- `workers_dev: false`;
 - `preview_urls: false`;
 - `PRODUCTION_INGRESS_ENABLED: "false"`;
 - no routes, no Durable Object bindings, no migration, no secret, and no provider credentials.
@@ -48,7 +48,7 @@ Do not enable or deploy this Worker before all prior acceptance gates are met. A
 1. Provision a supported HTTPS FastAPI origin with persistent storage and Redis TLS/ACL; record the actual owner-controlled service URL.
 2. Verify Firebase sign-in, token revocation, entitlement, ticket issue/consume, and multi-instance ticket atomicity against the owner's Firebase project.
 3. Set `BACKEND_ORIGIN` to the exact HTTPS origin and set `PRODUCTION_INGRESS_ENABLED=true` only in the Cloudflare Worker environment; do not commit values or credentials.
-4. Decide the public hostname. A `workers.dev hostname is available without an owned domain but Cloudflare describes it as intended for personal/hobby projects, not business-critical production. A custom domain requires an active Cloudflare zone and a domain the owner controls. Do not claim business-critical production readiness while this constraint is unresolved.
+4. Decide the public hostname. A `workers.dev` hostname is available without an owned domain, but Cloudflare describes it as intended for personal/hobby projects, not business-critical production. A custom domain requires an active Cloudflare zone and a domain the owner controls. Do not claim business-critical production readiness while this constraint is unresolved.
 5. Deploy the Worker only after configuration review. Keep preview URLs disabled.
 6. Test browser WSS and Android WSS on the physical device: handshake, origin policy, auth rejection, ticket expiry/replay, reconnect, app background/foreground, process recreation, network handover, sequence continuity, and server restart recovery.
 7. Confirm the actual provider is connected, legally usable at zero incremental cost, and correctly marked live by the backend. Synthetic proof data must never appear as live feed.
@@ -69,3 +69,9 @@ npm run test:production-wss
 ```
 
 The Node tests cover dormant mode, route/method allowlisting, HTTPS origin validation, ticket header forwarding, cookie stripping, body size and content type, WebSocket 101 pass-through, redirect rejection, and bounded upstream error responses. These tests are not a substitute for Cloudflare workerd runtime validation or owner-environment E2E.
+
+## 7. Acceptance boundary
+
+The 8-test Node suite proves the Worker handler's behavior against mocked upstream responses. It does not prove Cloudflare's deployed edge behavior, a reachable FastAPI origin, Firebase owner-project revocation, a licensed live feed, or Android device lifecycle behavior. Those are separate Stage 6 acceptance items and must remain unclaimed until their evidence exists.
+
+The Scanner Pair request is recorded as a deferred product requirement. No scanner implementation or indicator development is part of this WSS package. Scanner work begins only after the WebSocket acceptance checklist is complete and the relevant feature stage is authorized.
