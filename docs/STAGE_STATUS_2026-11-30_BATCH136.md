@@ -5,15 +5,15 @@
 **Branch:** work/batch134-websocket-evidence-reconciliation  
 **HEAD:** a665f53eb9bba89c99675756873dbce7847d50e9  
 **PR:** [#18](https://github.com/deszztagd377-pixel/dezzta-chart/pull/18) — OPEN, unmerged  
-**CI:** [run 46441856651](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46441856651)
+**Latest documentation CI:** [run 46444085917](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46444085917)
 
 ## 1. Verified latest result
 
-GitHub Actions reports terminal completed/success on the exact HEAD above. The CI job completed **44/44 steps successfully**.
+GitHub Actions reports terminal completed/success on the exact documentation HEAD in the latest run. The CI job completed **44/44 steps successfully**.
 
 | Engineering area | Verified result | Boundary |
 |---|---|---|
-| FastAPI WebSocket POC | 16/16 unittest cases passed | In-process TestClient; not public 270-second runtime |
+| FastAPI WebSocket POC | 16/16 unittest cases passed | In-process TestClient; separate from deployed Cloudflare edge lifetime probe |
 | Backend integration | 1,522 passed, 1 skipped, 6 warnings | Dedicated Redis integration skip remains; separate Redis TLS CA/hostname fixture passed |
 | Cloudflare Worker | Synthetic Worker test passed | Local synthetic runtime, not public ingress |
 | Cloudflare Durable Objects | Hibernation, alarms and per-series isolation step passed | Local workerd/Miniflare proof, not deployed namespace |
@@ -36,7 +36,9 @@ Latest source commits in this continuation:
 
 Current POC behavior covered by tests: same-origin browser Origin accepted; cross-origin and empty Origin rejected before protocol-ready data; native clients may omit Origin; synthetic-only health response; bounded 270-second probe configuration under a 300-second function ceiling; ping/pong correlation, session identity, sequence, rate limits, message shape/size and close behavior.
 
-**POC acceptance remains open.** The public deployment is protected by SSO and no protected HTTP/WSS request was observed in the latest inspected runtime-log window. No new Vercel deployment was made. A public 270-second session tied to this exact commit has not been observed.
+**Owner-submitted Cloudflare lifetime evidence — PASS:** on 30 November 2026 the user supplied the Cloudflare synthetic-only WebSocket probe result for one continuous connection: **270,167 ms (04:30/04:30)** against a 270,000 ms target (+167 ms), **28 pong** heartbeat responses, final ping sequence 28, and **normal close**. The accompanying log records open at 19:32:10 and target reached/normal close at 19:36:40. This satisfies the single-connection 270-second lifetime criterion for that Cloudflare synthetic edge probe; the user is not required to repeat it.
+
+**Scope boundary:** this result is not the production application path. The earlier Android/Vercel POC session was separately observed for 62,344 ms and ended with close code 1006; it did not meet the 270-second duration criterion. The Cloudflare 270-second probe must not be misrepresented as proof of Cloudflare-to-FastAPI production routing, Firebase auth/entitlement, Redis durability, replay/ACK, reconnect/resume, or Android application lifecycle. Those production integration criteria remain open. No new Vercel deployment was made.
 
 ## 3. Five parallel engineering tracks evidenced by this CI cycle
 
@@ -67,17 +69,17 @@ Official references:
 | Stage / gate | Current status | Evidence / exit condition |
 |---|---|---|
 | Stage 1 | 🟢🟡 **30/40 provisional (75%)** | Ten owner-side criteria remain open: 8, 20, 25, 30, 31, 34, 35, 36, 38, 39 |
-| WebSocket POC | 🟢🟡 **16 tests passed; public runtime pending** | Requires public 270-second session, measured heartbeat/ping/pong, close and reconnect tied to exact deployed SHA |
+| WebSocket POC | 🟢🟢 **270-second Cloudflare synthetic lifetime probe passed; 16/16 tests passed** | Single-connection lifetime criterion is met. Application-path auth, backend routing, durable replay/ACK and Android lifecycle remain unverified |
 | WebSocket production | 🟢🟡 **Not accepted** | Requires Cloudflare public WSS, real auth/entitlement, durable storage/replay, quota/operations and Android E2E |
 | Gate 10 | **0/10 — closed** | Only after Stage 1 40/40 and explicit owner authorization |
 | Stage 2–5 | **Not started / not authorized** | No indicator implementation until its stage |
 | Stage 6 / final APK | **Reserved for Stage 6** | Signed artifact, checksum, install and physical-device acceptance |
 
-No acceptance points are awarded from source presence, synthetic fixtures, successful CI, deployment readiness labels or documentation alone.
+The owner-submitted 270-second probe is accepted for its explicitly bounded synthetic edge-lifetime criterion. It does not award production integration or Stage 1 owner-environment acceptance points. No other acceptance points are awarded from source presence, CI, deployment readiness labels or documentation alone.
 
 ## 6. Deadline and critical path
 
-24 calendar days remain. The target is complete Stages 1–6, not Stage 1 alone.
+24 calendar days remain. The target is complete Stages 1–6, not Stage 1 alone. The Cloudflare synthetic 270-second lifetime checkpoint is now closed; remaining WebSocket production integration work stays on the critical path.
 
 Critical path: (1) prove viable zero-cost Cloudflare WSS ingress without a paid domain or owner PC; (2) prove identity/entitlement and backend dependency portability; (3) prove persistent replay/ACK/restore and quota headroom; (4) complete physical Android lifecycle acceptance; (5) close all ten Stage 1 owner-evidence criteria; (6) obtain explicit authorization and validate Gate 10; (7) execute Stages 2–5 in prescribed order; (8) Stage 6 build/sign/install/verify final APK.
 
