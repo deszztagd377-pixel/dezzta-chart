@@ -274,7 +274,7 @@ Decision record: [ADR — Zero-cost, no-domain WebSocket hosting feasibility](AD
 
 ### 11.5 Controls
 
-- No domain purchase, paid service, paid overage, billing change, DNS/Tunnel/Worker mutation, Vercel deployment or APK publication was performed.
+- No domain purchase, paid service, paid overage, billing change, DNS/Tunnel/Worker mutation, manual/production Vercel deployment or APK publication was performed. Vercel's Git integration created preview deployment records for documentation commits, but the records were `CANCELED` with `ignored build step`; their status-check summaries later reported `success`, which is not evidence of a completed application build.
 - Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false`.
 - Keep Databento credentials and live/historical provider flags disabled.
 - Do not promote synthetic data to live market data.
@@ -313,3 +313,11 @@ Source: https://developers.cloudflare.com/durable-objects/platform/pricing/
 | 3. Firebase identity/entitlement | Firebase Admin verifier uses `check_revoked=True`; entitlement store denies access without a canonical grant | Source-level controls exist; owner Firebase project E2E not verified |
 | 4. Cloudflare/storage/quota | Wrangler synthetic proof, account inventory, upstream ASGI source and DO quota model | No application Worker/DO production deployment; no owner backup/restore proof |
 | 5. Android/CI/release | Manual Capacitor APK workflow, exact package/signature/checksum/provenance steps | Workflow exists; no APK build on current head and no physical-device acceptance |
+
+### 11.9 Final head verification — 30 November 2026
+
+- PR #18 current head at this check: `5bf701bd3f28f90601be577618956032969c354d`; PR remains open and unmerged, based on PR #17 branch.
+- GitHub Actions workflow runs associated with this exact head: none returned by the connector. No Actions success is claimed for the documentation commits.
+- Vercel status checks on the exact head: both reported `success`, but the underlying deployment records for `dezzta-chart` and `dezzta-chart-ws-poc` are `CANCELED` with `ignored build step`. Treat these as ignored preview deployments, not as successful builds or production deployment evidence.
+- No new application build, APK artifact, public WSS endpoint, Firebase owner-project E2E, Redis host, or physical Android acceptance was produced in this continuation.
+- Documentation source correction is read back from GitHub: upstream Python ASGI has basic WebSocket frame tests, but the generic WebSocket entrypoint bypasses the backend app lifespan; the backend lifespan starts the shared Redis guard and optional publisher/replica/operations workers.
