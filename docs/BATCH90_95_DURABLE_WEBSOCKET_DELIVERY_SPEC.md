@@ -331,3 +331,91 @@ The repository's current synthetic DO protocol model uses a 10-second ACK interv
 This is an arithmetic upper-bound model derived from the current client/DO intervals and Cloudflare's published Free allowance, not a measured production capacity result. It demonstrates that the current per-consumer ACK/heartbeat persistence pattern cannot be assumed to scale while remaining within Free quotas. Do not claim that a particular number of users is guaranteed free.
 
 **Engineering decision:** keep the synthetic DO as protocol proof until the write-amplification profile is measured and optimized. Evaluate ACK batching, lease heartbeat cadence, and separating transient socket liveness from durable receipt writes. Preserve durable ACK semantics; do not simply remove receipts or weaken recovery guarantees to reduce quota use. Production transport/storage selection must be based on a measured workload and an explicit zero-incremental-cost owner topology. Do not enable paid overages, paid plan, or production DO traffic to test this hypothesis.
+
+
+## 15. Terminal CI evidence and consolidated engineering status — 30 November 2026
+
+This section records the terminal GitHub Actions evidence available after the Miniflare v5 harness migration. It supersedes the earlier "NOT VALIDATED" statement in Section 14.3 **for the exact CI scope and SHA stated below only**. It does not supersede the owner-environment acceptance requirements in Section 14.4.
+
+### 15.1 Exact successful run
+
+- Repository: `deszztagd377-pixel/dezzta-chart`.
+- Pull request: [PR #18](https://github.com/deszztagd377-pixel/dezzta-chart/pull/18), open and unmerged.
+- Branch: `work/batch134-websocket-evidence-reconciliation`.
+- Exact tested commit: `7a040ff90eb43f0f9bb6f4512d963bcb50eb5cac`.
+- Workflow: `DEZZTA CHART - Automated Tests`.
+- Run: [#46351807715](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46351807715).
+- Event: push; run status: completed; conclusion: **success**.
+- Job: `Test and Build`; all 43 listed steps completed successfully, with no skipped or failed step.
+
+The run is attached to the exact PR #18 head SHA. Vercel's preview comment is a separate integration status and is not counted as a test.
+
+### 15.2 Workstreams covered by that run
+
+The following distinct work types were exercised in one CI run:
+
+1. **WebSocket / Cloudflare runtime proof** — isolated synthetic Worker proof, pinned local workerd execution, Durable Object hibernation, alarms and per-series isolation.
+2. **Frontend quality** — frontend unit tests, secret scan before bundling, bundle secret scan, and production frontend build.
+3. **Backend and identity/storage guardrails** — backend test suite, isolated Redis TLS fixture enforcing CA and hostname checks, backend dependency audit, backend container build, and container smoke test using shared Redis guard plus persistent volume.
+4. **Durability/performance evidence** — bounded synthetic SQLite outbox benchmark, same-host SQLite metrics collector benchmark, and synthetic WebSocket ACK benchmark report.
+5. **Supply-chain and release engineering** — pinned Gitleaks verification and reachable Git-ref/history scan, frontend/backend dependency audits, container image scan and vulnerability report export, read-only Android host preflight, and immutable Android preview-release publisher tests.
+
+The run's success establishes that these repository checks passed on the tested commit. It does **not** mean that benchmark throughput has been accepted as production capacity, that a real Firebase/Redis owner host has been tested, or that an APK has been built and verified on the user's physical Android device.
+
+### 15.3 Miniflare v5 compatibility correction
+
+The initial test attempt exposed that the old flat Miniflare constructor options were not accepted by the pinned v5 runtime. A subsequent adapter-only attempt exposed that the Worker module graph was incomplete. The accepted harness now imports Cloudflare's `convertV4MiniflareOptions` adapter and explicitly declares both `worker.mjs` and `market-data-contract.mjs` as ES modules, with the repository root and SQLite Durable Object binding configured. The successful run above executes the synthetic Worker through local workerd and the Durable Object runtime tests.
+
+This correction is test-harness compatibility work. It is not a production Cloudflare deployment and does not convert synthetic proof into live provider acceptance.
+
+### 15.4 Preview quota disclosure
+
+The repository's Vercel Git integration automatically generated a READY preview for the `dezzta-chart` project and marked the `dezzta-chart-ws-poc` preview as canceled/ignored. No manual deployment or production deployment was initiated. Because Git-triggered previews may consume project build quota, avoid additional pushes solely to obtain a preview. Prefer GitHub Actions for verification; configure preview behavior only through an explicitly reviewed, quota-safe repository setting change.
+
+### 15.5 WebSocket acceptance boundary after CI
+
+**Repository CI: PASS on the exact SHA above. Production WebSocket acceptance: OPEN.**
+
+Still not established by this CI run:
+- a public owner-controlled HTTPS/WSS hostname and live Cloudflare ingress;
+- Cloudflare Worker/DO integration with the real FastAPI backend and real market-data provider;
+- Firebase signed-token, revocation and entitlement end-to-end tests against the owner's Firebase project;
+- owner-host Redis TLS/ACL, persistence, restart and recovery;
+- browser and physical Android WebView background/foreground, process recreation, reconnect and network handover;
+- measured multi-client load/soak, account-wide quota headroom and production alert delivery;
+- independent encrypted backup, restore, integrity verification, RPO/RTO and incident/rollback drill.
+
+Keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false` until the production receipt, reconnect, lease and recovery protocol has been accepted on the actual target topology. Do not route live traffic to the synthetic proof Worker.
+
+### 15.6 Stage 1 / Gate 10 status — unchanged
+
+The last accepted project checkpoint remains **Stage 1: 30/40 provisional**. The successful CI run adds repository test evidence; it does not award owner-host acceptance points. The ten outstanding Stage 1 criteria remain:
+
+| Criterion | Required evidence | Current acceptance |
+|---:|---|---|
+| 8 | Owner-approved secret injection and host permission boundary | OPEN |
+| 20 | Firebase sign-in, revocation, entitlement and device E2E | OPEN |
+| 25 | Owner-host Redis TLS, ACL, persistence and recovery | OPEN |
+| 30 | Database restore with integrity verification | OPEN |
+| 31 | Encrypted off-host backup and key custody | OPEN |
+| 34 | Persistent-volume and restart recovery on target host | OPEN |
+| 35 | Backend HTTPS hosting on owner-controlled origin | OPEN |
+| 36 | Public WSS plus browser and Android E2E | OPEN |
+| 38 | Monitoring, retention, backup and alert delivery | OPEN |
+| 39 | Incident, escalation and recovery drill | OPEN |
+
+Gate 10 remains **0/10 and closed**. Stage 2–6 remain gated by the project's Stage 1 and Gate 10 acceptance sequence. No indicator implementation is authorized by this work.
+
+### 15.7 Deadline arithmetic and delivery constraint
+
+As of 30 November 2026, 24 December 2026 is 24 calendar days away. The deadline includes all six stages and a verified Android APK, not merely Stage 1. The remaining work is therefore on a compressed schedule and requires parallel workstreams where dependencies permit. Owner-controlled infrastructure, Firebase credentials, DNS, provider rights and physical-device acceptance are external prerequisites; repository CI cannot manufacture those approvals or credentials.
+
+The user operates from one Android phone. Repository changes and Actions monitoring can be performed through the GitHub mobile web interface; final APK installation and device lifecycle testing must be performed on that Android device. No PC-only local-build assumption is allowed.
+
+### 15.8 Zero-cost operating rule
+
+- Use GitHub Actions and existing free allowances only while account usage and repository policy permit.
+- Do not assume Cloudflare Free is unlimited; enforce the quota model in Section 14.6 and monitor aggregate account usage.
+- Do not use Vercel previews as a substitute for tests or create repeated preview builds merely to check a commit.
+- Do not add paid runners, paid hosting, paid data feeds, paid overages or paid observability.
+- A zero-cost target is a constraint to validate against actual quotas and legal provider terms, not a guarantee that any requested traffic volume is free.
