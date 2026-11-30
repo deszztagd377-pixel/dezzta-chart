@@ -19,7 +19,7 @@ on:
 # This prevents stale commits from blocking verification of the current HEAD.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: read
