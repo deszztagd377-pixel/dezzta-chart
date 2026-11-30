@@ -82,7 +82,7 @@ test("synthetic Worker executes real workerd WebSocket, Durable Object storage a
       SYNTHETIC_PROOF_TOKEN: TOKEN,
       PROOF_ALLOWED_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000",
     },
-    compatibilityDate: "2026-07-30",
+    compatibilityDate: "2026-11-23",
   });
 
   let clientSocket;
