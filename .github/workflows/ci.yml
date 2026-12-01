@@ -83,6 +83,7 @@ jobs:
         run: |
           node --check cloudflare/production-ingress/worker.mjs
           node --test cloudflare/production-ingress/worker.node-test.mjs
+          node --test cloudflare/production-ingress/wrangler.node-test.mjs
 
       - name: Test isolated synthetic Cloudflare Worker proof
         run: |
