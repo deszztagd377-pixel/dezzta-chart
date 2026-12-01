@@ -96,9 +96,7 @@ test("production ingress preserves ticket authorization and payload while stripp
 test("production ingress fails closed when upstream is unavailable", {
   timeout: 30_000,
 }, async () => {
-  const miniflare = await createRuntime(async () => {
-    throw new Error("simulated origin unavailable");
-  });
+  const miniflare = await createRuntime(async () => Response.error());
   try {
     const response = await miniflare.dispatchFetch(`${EDGE}/health`);
     assert.equal(response.status, 502);
