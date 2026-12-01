@@ -665,3 +665,27 @@ def test_in_memory_websocket_ticket_rejects_malformed_series_digest():
         asyncio.run(
             store.issue_websocket_ticket("verified-account", series_digest="not-a-digest")
         )
+
+
+
+def test_redis_websocket_ticket_accepts_the_matching_series_digest():
+    redis = FakeRedis()
+    guard = make_guard(redis)
+    digest = "e" * 64
+    ticket = asyncio.run(guard.issue_websocket_ticket("verified-account", series_digest=digest))
+
+    assert asyncio.run(
+        guard.consume_websocket_ticket(ticket, series_digest=digest)
+    ) == "verified-account"
+
+
+def test_in_memory_websocket_ticket_accepts_the_matching_series_digest():
+    from app.websocket_tickets import InMemoryWebSocketTicketStore
+
+    store = InMemoryWebSocketTicketStore()
+    digest = "f" * 64
+    ticket = asyncio.run(store.issue_websocket_ticket("verified-account", series_digest=digest))
+
+    assert asyncio.run(
+        store.consume_websocket_ticket(ticket, series_digest=digest)
+    ) == "verified-account"
