@@ -1,3 +1,24 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 132 (2 December 2026)
+
+Detailed evidence: [Batch 132 Cloudflare capacity and branch audit](docs/WORK_CYCLE_2026-12-02_BATCH132_CLOUDFLARE_CAPACITY_AND_BRANCH_AUDIT.md).
+
+- **Deadline:** 24 December 2026; 22 calendar days remain from 2 December.
+- **Working branch:** `work/batch95-websocket-ack-protocol`; PR #13 OPEN, unmerged, GitHub reports `mergeable=false`.
+- **Branch integration:** comparison against `phase-2/market-data-foundation` is **diverged, 325 ahead / 16 behind**. PR changes 79 files; 17 of the 18 files changed by the 16 incoming base commits overlap PR-changed paths, including FastAPI WebSocket, Cloudflare Worker/DO runtime, frontend protocol/client, tests, and CI. No merge/rebase/force-push/retarget.
+- **Backend WebSocket:** verified Firebase ticket exchange, canonical-series digest binding, same-Origin ticket consumption/renewal, entitlement rechecks, replay and ACK receipt paths are present in source/test coverage.
+- **Frontend transport:** source defaults are 20-second heartbeat and 10-second ACK batch. Digest verification, replay cursor deferral until durable ACK, reconnect supervision and cleanup are covered by repository tests.
+- **Cloudflare inventory:** account workers.dev subdomain `deszztagd377`; two Workers exist and both have workers.dev enabled. `dezzta-chart-wss-lifetime-probe` has a deployed 100%-traffic version. Custom Worker domains: 0; DNS zones: 0; named Tunnels: 0; Durable Object namespaces: 0.
+- **WSS distinction:** a deployed stateless synthetic WSS probe exists on workers.dev; it is not the DEZZTA chart backend, has no Firebase auth, no real provider, and no durable replay/ACK. Its 270-second test has not been accepted; the page's pong counter does not validate exact sequence or enforce per-heartbeat deadlines.
+- **Cloudflare Free-tier capacity:** the current synthetic Durable Object persistence path models **207,360 SQLite row writes/day** for one 1-second event stream plus one consumer at current 10-second ACK/20-second heartbeat defaults, before other writes. The documented Free allowance is 100,000 rows/day. Do not deploy the current DO proof as the production durable ACK store without redesign and a new quota budget.
+- **Production chart WSS:** not established. The deployed probe does not count as production acceptance.
+- **Stage 1:** **30/40 provisional (75%)**, unchanged. This batch adds no acceptance points.
+- **Gate 10:** **0/10; closed** pending Stage 1 40/40 and explicit owner authorization.
+- **Stage 2:** not authorized. Indicator development and Scanner Pair remain out of scope.
+- **Stage 6:** provider activation, APK packaging/refinement/signing and final device acceptance remain Stage 6 work.
+- **ZERO COST:** no paid service, domain purchase, Vercel deployment, production deployment, DNS/Tunnel/DO resource creation. The cancelled 10-minute automation remains disabled.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 131 (2 December 2026)
 
 Detailed evidence: [Batch 131 current-state reconciliation](docs/WORK_CYCLE_2026-12-02_BATCH131_CURRENT_STATE_RECONCILIATION.md).
