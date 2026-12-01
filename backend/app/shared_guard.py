@@ -210,18 +210,26 @@ class RedisSharedGuard:
         digest = self._digest(account_subject)
         return f"dezzta:{{guard-ws}}:account:{digest}"
 
-    async def issue_websocket_ticket(self, account_subject: str, *, origin: str | None = None) -> str:
+    async def issue_websocket_ticket(self, account_subject: str, *, origin: str | None = None, series_digest: str | None = None) -> str:
         if not isinstance(account_subject, str) or not account_subject.strip() or len(account_subject) > 128:
             raise ValueError("A verified account subject is required.")
+        if series_digest is not None and (
+            not isinstance(series_digest, str) or len(series_digest) != 64
+            or any(character not in "0123456789abcdef" for character in series_digest)
+        ):
+            raise ValueError("A canonical OHLCV series digest must be a lowercase SHA-256 hex string.")
         for _ in range(3):
             ticket = secrets.token_urlsafe(32)
             key = f"dezzta:{{guard-ws}}:ticket:{self._digest(ticket)}"
-            value = json.dumps({"subject": account_subject, "purpose": WEBSOCKET_TICKET_PURPOSE, "origin": origin}, separators=(",", ":"), sort_keys=True)
+            payload = {"subject": account_subject, "purpose": WEBSOCKET_TICKET_PURPOSE, "origin": origin}
+            if series_digest is not None:
+                payload["seriesDigest"] = series_digest
+            value = json.dumps(payload, separators=(",", ":"), sort_keys=True)
             if await self._redis.set(key, value, ex=WEBSOCKET_TICKET_TTL_SECONDS, nx=True):
                 return ticket
         raise RuntimeError("A unique WebSocket ticket could not be created.")
 
-    async def consume_websocket_ticket(self, ticket: str, *, purpose: str = WEBSOCKET_TICKET_PURPOSE, origin: str | None = None) -> str | None:
+    async def consume_websocket_ticket(self, ticket: str, *, purpose: str = WEBSOCKET_TICKET_PURPOSE, origin: str | None = None, series_digest: str | None = None) -> str | None:
         if not isinstance(ticket, str) or not 40 <= len(ticket) <= 128 or not ticket.isascii():
             return None
         key = f"dezzta:{{guard-ws}}:ticket:{self._digest(ticket)}"
@@ -234,7 +242,11 @@ class RedisSharedGuard:
             return None
         subject = payload.get("subject") if isinstance(payload, dict) else None
         stored_purpose = payload.get("purpose") if isinstance(payload, dict) else None
-        if not isinstance(subject, str) or not subject.strip() or len(subject) > 128 or stored_purpose != purpose or payload.get("origin") != origin:
+        if (
+            not isinstance(subject, str) or not subject.strip() or len(subject) > 128
+            or stored_purpose != purpose or payload.get("origin") != origin
+            or payload.get("seriesDigest") != series_digest
+        ):
             return None
         return subject
 
