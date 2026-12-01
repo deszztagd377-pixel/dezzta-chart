@@ -151,6 +151,19 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
     throw new Error('OHLCV consumer ACK batch interval is outside safe bounds.');
   }
 
+  const seriesPayload = {
+    ...(options.identity.seriesKey !== undefined ? { seriesKey: options.identity.seriesKey } : {}),
+    provider: options.identity.provider ?? 'databento',
+    seriesType: options.identity.seriesType ?? 'contract',
+    dataset: options.identity.dataset,
+    publisherId: options.identity.publisherId,
+    instrumentId: options.identity.instrumentId,
+    rawSymbol: options.identity.rawSymbol,
+    timeframe: options.identity.timeframe,
+    bucketPolicy: options.identity.bucketPolicy ?? getBucketPolicyForTimeframe(options.identity.timeframe),
+    calendarId: options.identity.calendarId ?? '',
+    calendarVersion: options.identity.calendarVersion ?? '',
+  };
   const factory = options.webSocketFactory ?? ((url: string) => new WebSocket(url));
   const consumerId = getStableAckConsumerId();
   const socket = factory(buildWebSocketUrl(options.baseUrl, options.identity.seriesKey));
@@ -365,6 +378,8 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
       socket.send(JSON.stringify({
         type: 'auth',
         ticket: options.ticket,
+        canonicalInstrumentId: options.canonicalInstrumentId,
+        series: seriesPayload,
         ...(consumerId ? { consumerId } : {}),
       }));
     } catch {
@@ -401,19 +416,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
           version: 1,
           canonicalInstrumentId: options.canonicalInstrumentId,
           ...(options.resumeCursor !== undefined ? { cursor: options.resumeCursor } : {}),
-          series: {
-            ...(options.identity.seriesKey !== undefined ? { seriesKey: options.identity.seriesKey } : {}),
-            provider: options.identity.provider ?? 'databento',
-            seriesType: options.identity.seriesType ?? 'contract',
-            dataset: options.identity.dataset,
-            publisherId: options.identity.publisherId,
-            instrumentId: options.identity.instrumentId,
-            rawSymbol: options.identity.rawSymbol,
-            timeframe: options.identity.timeframe,
-            bucketPolicy: options.identity.bucketPolicy ?? getBucketPolicyForTimeframe(options.identity.timeframe),
-            calendarId: options.identity.calendarId ?? '',
-            calendarVersion: options.identity.calendarVersion ?? '',
-          },
+          series: seriesPayload,
         }));
         return;
       }
