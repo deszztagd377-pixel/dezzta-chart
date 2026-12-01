@@ -55,20 +55,16 @@ test("production ingress preserves ticket authorization and payload while stripp
       .intercept({
         method: "POST",
         path: "/v1/auth/websocket-ticket?client=android",
-        headers: (headers) => {
-          assert.equal(headers.authorization, "Bearer firebase-test-token");
-          assert.equal(headers["content-type"], "application/json");
-          for (const name of [
+        headers: (headers) =>
+          headers.authorization === "Bearer firebase-test-token" &&
+          headers["content-type"] === "application/json" &&
+          [
             "x-forwarded-for",
             "forwarded",
             "x-forwarded-host",
             "x-forwarded-proto",
             "x-real-ip",
-          ]) {
-            assert.equal(headers[name], undefined, `upstream must not receive spoofed ${name}`);
-          }
-          return true;
-        },
+          ].every((name) => headers[name] === undefined),
         body: JSON.stringify({ series: "canonical-series-test" }),
       })
       .reply(200, JSON.stringify({ ticket: "opaque-single-use-ticket" }), {
