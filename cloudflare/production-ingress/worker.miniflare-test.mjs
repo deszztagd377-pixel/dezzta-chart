@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createFetchMock, convertV4MiniflareOptions, Miniflare } from "miniflare";
+import miniflarePackage from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+
+const { createFetchMock } = miniflarePackage;
 import { fileURLToPath } from "node:url";
 
 const ORIGIN = "https://api-origin.example.net";
