@@ -1076,6 +1076,59 @@ def create_app(
         """Liveness endpoint; deliberately reveals no secrets or feed state."""
         return {"status": "ok", "service": "dezzta-chart-backend"}
 
+    @application.get("/ready", tags=["operations"], include_in_schema=False)
+    async def readiness() -> JSONResponse:
+        """Report market-data runtime readiness separately from process liveness.
+
+        A healthy HTTP process is not necessarily a ready market-data node.
+        This endpoint intentionally returns 503 until the configured source
+        publisher and provider, or gateway replica consumer, are operational.
+        It never exposes connection strings, credentials, account IDs or
+        provider payloads.
+        """
+        if replica_runtime_factory is not None:
+            runtime_role = "gateway"
+            worker_state = (
+                replica_worker.state.get("state")
+                if replica_worker is not None
+                else "not_started"
+            )
+            ready = worker_state == "running"
+            reason = None if ready else "replica_worker_not_running"
+            runtime_state = worker_state
+        elif publisher_runtime_factory is not None:
+            runtime_role = "source"
+            runtime_state = publisher_status["state"]
+            provider_connected = provider.status().get("connected") is True
+            ready = runtime_state == "running" and provider_connected
+            reason = (
+                None if ready
+                else "publisher_not_running" if runtime_state != "running"
+                else "provider_disconnected"
+            )
+        else:
+            runtime_role = "local"
+            runtime_state = "not_configured"
+            ready = False
+            reason = "production_market_data_runtime_not_configured"
+
+        return JSONResponse(
+            status_code=200 if ready else 503,
+            content={
+                "status": "ready" if ready else "not_ready",
+                "service": "dezzta-chart-backend",
+                "runtime_role": runtime_role,
+                "runtime_state": runtime_state,
+                "market_data_ready": ready,
+                "reason": reason,
+            },
+            headers={
+                "Cache-Control": "private, no-store, max-age=0",
+                "Pragma": "no-cache",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
     if config.observability_metrics_token:
         @application.get("/internal/metrics", tags=["operations"], include_in_schema=False)
         async def internal_metrics(
