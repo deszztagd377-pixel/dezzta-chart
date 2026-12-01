@@ -1,0 +1,2 @@
+[tool.vercel]
+entrypoint = "poc.vercel_ws.index:app"
