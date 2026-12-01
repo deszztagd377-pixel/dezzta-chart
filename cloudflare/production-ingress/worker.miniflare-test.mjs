@@ -8,18 +8,20 @@ const EDGE = "https://dezzta-chart-edge.workers.dev";
 const BRANCH_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const WORKER_PATH = fileURLToPath(new URL("./worker.mjs", import.meta.url));
 
-async function createRuntime(outboundService = async (request) => {
-  throw new Error(`Unexpected outbound request: ${request.method} ${request.url}`);
-}) {
-  const miniflare = new Miniflare(
-    convertV4MiniflareOptions({
-      modules: [{ type: "ESModule", path: WORKER_PATH }],
-      rootPath: BRANCH_ROOT,
-      bindings: { PRODUCTION_ORIGIN_URL: ORIGIN },
-      compatibilityDate: "2026-11-23",
-      outboundService,
-    }),
-  );
+async function createRuntime({
+  outboundService = async (request) => {
+    throw new Error(`Unexpected outbound request: ${request.method} ${request.url}`);
+  },
+  origin = ORIGIN,
+} = {}) {
+  const options = {
+    modules: [{ type: "ESModule", path: WORKER_PATH }],
+    rootPath: BRANCH_ROOT,
+    bindings: { PRODUCTION_ORIGIN_URL: origin },
+    compatibilityDate: "2026-11-23",
+  };
+  if (outboundService !== null) options.outboundService = outboundService;
+  const miniflare = new Miniflare(convertV4MiniflareOptions(options));
   await miniflare.ready;
   return miniflare;
 }
@@ -27,14 +29,14 @@ async function createRuntime(outboundService = async (request) => {
 test("production ingress forwards HTTP health through the real workerd runtime", {
   timeout: 30_000,
 }, async () => {
-  const miniflare = await createRuntime(async (request) => {
+  const miniflare = await createRuntime({ outboundService: async (request) => {
     assert.equal(request.method, "GET");
     assert.equal(request.url, `${ORIGIN}/health`);
     return new Response(JSON.stringify({ status: "ok", service: "fastapi-origin" }), {
       status: 200,
       headers: { "content-type": "application/json" },
     });
-  });
+  }});
   try {
     const response = await miniflare.dispatchFetch(`${EDGE}/health`);
     assert.equal(response.status, 200);
@@ -50,7 +52,7 @@ test("production ingress forwards HTTP health through the real workerd runtime",
 test("production ingress preserves ticket authorization and payload while stripping spoofed proxy headers", {
   timeout: 30_000,
 }, async () => {
-  const miniflare = await createRuntime(async (request) => {
+  const miniflare = await createRuntime({ outboundService: async (request) => {
     assert.equal(request.method, "POST");
     assert.equal(request.url, `${ORIGIN}/v1/auth/websocket-ticket?client=android`);
     assert.equal(request.headers.get("authorization"), "Bearer firebase-test-token");
@@ -69,7 +71,7 @@ test("production ingress preserves ticket authorization and payload while stripp
       status: 200,
       headers: { "content-type": "application/json" },
     });
-  });
+  }});
   try {
     const response = await miniflare.dispatchFetch(
       `${EDGE}/v1/auth/websocket-ticket?client=android`,
@@ -96,7 +98,10 @@ test("production ingress preserves ticket authorization and payload while stripp
 test("production ingress fails closed when upstream is unavailable", {
   timeout: 30_000,
 }, async () => {
-  const miniflare = await createRuntime(async () => Response.error());
+  const miniflare = await createRuntime({
+    origin: "https://dezzta-origin-unavailable.invalid",
+    outboundService: null,
+  });
   try {
     const response = await miniflare.dispatchFetch(`${EDGE}/health`);
     assert.equal(response.status, 502);
