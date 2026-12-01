@@ -660,10 +660,12 @@ describe('OHLCV stream supervisor', () => {
     expect(getIdToken).toHaveBeenCalledTimes(2);
     expect(requestWebSocketTicket).toHaveBeenCalledTimes(2);
     expect(requestWebSocketTicket).toHaveBeenNthCalledWith(
-      1, 'https://market.example.test', 'fresh-token',
+      1, 'https://market.example.test', 'fresh-token', identity,
+      '11111111-1111-4111-8111-111111111111',
     );
     expect(requestWebSocketTicket).toHaveBeenNthCalledWith(
-      2, 'https://market.example.test', 'fresh-token',
+      2, 'https://market.example.test', 'fresh-token', identity,
+      '11111111-1111-4111-8111-111111111111',
     );
     expect(supervisor.status).toBe('connecting');
     supervisor.stop();
