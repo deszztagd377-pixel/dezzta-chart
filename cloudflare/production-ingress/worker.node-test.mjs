@@ -45,16 +45,32 @@ test("query string, authorization and body are preserved; spoofed proxy headers 
     assert.deepEqual(await captured.json(), { series: "canonical-series-placeholder" });
   } finally { globalThis.fetch = originalFetch; }
 });
+test("credential-bearing query parameters are rejected before upstream forwarding", () => {
+  for (const query of [
+    "ticket=opaque", "TOKEN=opaque", "access_token=opaque", "id_token=opaque",
+    "authorization=Bearer%20opaque", "api_key=opaque", "apikey=opaque", "firebase_token=opaque",
+  ]) {
+    const result = validateIngressRequest(request(`/ws/market-data?${query}`, {
+      headers: { Upgrade: "websocket" },
+    }), ENV);
+    assert.equal(result.ok, false, query);
+    assert.equal(result.response.status, 400, query);
+  }
+  assert.equal(validateIngressRequest(request("/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m", {
+    headers: { Upgrade: "websocket" },
+  }), ENV).ok, true);
+});
+
 test("WebSocket upstream handshake response is passed through without replacing it", async () => {
   const originalFetch = globalThis.fetch;
   const handshake = { status: 101, webSocket: { readyState: 1 }, marker: "origin-handshake" }; let captured;
   globalThis.fetch = async (upstream, options) => { captured = { upstream, options }; return handshake; };
   try {
-    const response = await worker.fetch(request("/ws/market-data?ticket=opaque", {
+    const response = await worker.fetch(request("/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m", {
       headers: { Upgrade: "websocket", Authorization: "Bearer ticket-placeholder" },
     }), ENV);
     assert.equal(response, handshake);
-    assert.equal(captured.upstream.url, "https://api-origin.example.net/ws/market-data?ticket=opaque");
+    assert.equal(captured.upstream.url, "https://api-origin.example.net/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m");
     assert.equal(captured.upstream.headers.get("Upgrade"), "websocket");
     assert.equal(captured.options.redirect, "manual");
   } finally { globalThis.fetch = originalFetch; }
