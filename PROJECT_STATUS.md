@@ -4,8 +4,8 @@ Detailed evidence: [Batch 131 current-state reconciliation](docs/WORK_CYCLE_2026
 
 - **Deadline:** 24 December 2026; 22 calendar days remain from 2 December.
 - **Working branch:** `work/batch95-websocket-ack-protocol`; PR #13 remains OPEN, unmerged, and GitHub reports `mergeable=false`. No merge, rebase, force-push, or retarget.
-- **Branch comparison:** `phase-2/market-data-foundation` → working branch is **diverged, 317 ahead / 16 behind**; merge base `4979bd4a69dfd37b4571a125790150931c4154ee`, base tip `106082a92b1876125ccdf24065b751c000f1de8a`. This supersedes Batch 130's stale "no behind commits" wording.
-- **Current PR head:** `3facc4a43f76f29e2570abcc564494f93fc80570`. Current status-check lookup returned no checks and PR-triggered workflow lookup returned no runs; no current-head CI success is claimed.
+- **Branch comparison:** `phase-2/market-data-foundation` → working branch is **diverged and 16 commits behind**; Batch 131 added documentation-only commits, so ahead count is not treated as an integration-readiness signal; merge base `4979bd4a69dfd37b4571a125790150931c4154ee`, base tip `106082a92b1876125ccdf24065b751c000f1de8a`. This supersedes Batch 130's stale "no behind commits" wording.
+- **Application-code baseline inspected:** `3facc4a43f76f29e2570abcc564494f93fc80570`. Current status-check lookup returned no checks and PR-triggered workflow lookup returned no runs for that baseline; subsequent Batch 131 commits changed documentation only. No current application-code CI success is claimed.
 - **Stage 1:** **30/40 provisional (75%)**; unchanged. No acceptance points are awarded by this reconciliation.
 - **WebSocket source:** canonical-series ticket binding, Origin binding, entitlement checks, renewal, replay/resnapshot, heartbeat, sequence/digest validation, reconnect supervision, and durable-ACK negotiation are present in repository source/test coverage. These are not production-host or Android-device acceptance.
 - **Cloudflare:** fresh read-only account inventory on 2 December returned **0 DNS zones and 0 named Tunnels**. Tunnel Compose/runbook exists, but there is no live public WSS hostname or production ingress.
