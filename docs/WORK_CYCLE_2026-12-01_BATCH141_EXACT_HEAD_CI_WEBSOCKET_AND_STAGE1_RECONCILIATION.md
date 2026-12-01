@@ -13,7 +13,7 @@ Cost/deployment: ZERO COST. No Vercel deployment, Cloudflare resource creation, 
 
 ## 1. Executive result
 
-**Exact HEAD CI: SUCCESS.** GitHub reports workflow run `46603801484` completed with conclusion `success` on the exact branch HEAD listed above. Its sole `Test and Build` job completed successfully; all 43 workflow steps are terminal and successful.
+**Exact HEAD CI: SUCCESS.** GitHub reports workflow run `46603801484` completed with conclusion `success` on the exact branch HEAD listed above. Its sole `Test and Build` job completed successfully; all 45 workflow steps are terminal and successful.
 
 The backend test log reports **1,530 passed, 1 skipped, 6 warnings in 69.18 seconds**. The skipped case is `tests/test_shared_guard_tls_integration.py:23` in the broad backend suite because the isolated Redis TLS fixture is not configured in that suite invocation. The workflow separately starts the isolated Redis TLS fixture and runs CA/hostname enforcement; that step completed successfully. The six warnings include upstream WebSocket/Uvicorn deprecation notices and are not silently counted as zero.
 
