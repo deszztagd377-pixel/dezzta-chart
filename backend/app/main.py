@@ -8,12 +8,13 @@ clients can subscribe to the in-memory OHLCV pipeline when validated bars exist.
 
 import asyncio
 import hmac
+import hashlib
 import inspect
 import json
 import logging
 import os
 import time
-from uuid import uuid4
+from uuid import UUID, uuid4
 from collections import deque
 from contextlib import asynccontextmanager
 
@@ -108,6 +109,112 @@ class AlertDeviceRegistrationRequest(BaseModel):
 
     installation_id: StrictStr = Field(min_length=1, max_length=128)
     fcm_token: StrictStr = Field(min_length=1, max_length=4096)
+
+
+class WebSocketTicketRequest(BaseModel):
+    """A ticket is scoped to one exact canonical OHLCV series."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    canonicalInstrumentId: StrictStr = Field(min_length=36, max_length=36)
+    series: dict[str, object]
+
+
+
+def _canonical_websocket_series_claim(
+    identity: object,
+    canonical_instrument_id: object,
+) -> tuple[dict[str, object], str]:
+    """Normalize one exact series and return its collision-resistant digest."""
+    if not isinstance(identity, dict):
+        raise ValueError("An exact OHLCV series identity is required.")
+    try:
+        canonical_id = str(UUID(canonical_instrument_id))
+    except (ValueError, TypeError, AttributeError):
+        raise ValueError("A canonical instrument UUID is required.") from None
+
+    provider = identity.get("provider", "databento")
+    series_type = identity.get("seriesType", "contract")
+    dataset = identity.get("dataset")
+    raw_symbol = identity.get("rawSymbol")
+    timeframe = identity.get("timeframe")
+    bucket_policy = identity.get("bucketPolicy")
+    calendar_id = identity.get("calendarId", "")
+    calendar_version = identity.get("calendarVersion", "")
+    publisher_id = identity.get("publisherId")
+    instrument_id = identity.get("instrumentId")
+
+    if (
+        not isinstance(provider, str) or not provider.strip() or len(provider) > MAX_WEBSOCKET_PROVIDER_LENGTH
+        or not provider.isascii() or not all(char.isalnum() or char in "._-" for char in provider)
+        or provider != provider.lower()
+        or not isinstance(dataset, str) or not dataset.strip() or len(dataset) > MAX_WEBSOCKET_DATASET_LENGTH
+        or not dataset.isascii() or not all(char.isalnum() or char in "._-" for char in dataset)
+        or not isinstance(series_type, str) or series_type != "contract"
+        or not isinstance(raw_symbol, str) or not raw_symbol.strip() or len(raw_symbol) > MAX_WEBSOCKET_RAW_SYMBOL_LENGTH
+        or not isinstance(timeframe, str) or not timeframe or len(timeframe) > MAX_WEBSOCKET_TIMEFRAME_LENGTH
+        or (bucket_policy is not None and (
+            not isinstance(bucket_policy, str) or bucket_policy not in SUPPORTED_BUCKET_POLICIES
+        ))
+        or not isinstance(publisher_id, int) or isinstance(publisher_id, bool) or publisher_id <= 0
+        or not isinstance(instrument_id, int) or isinstance(instrument_id, bool) or instrument_id <= 0
+        or (not isinstance(calendar_id, str)) or (not isinstance(calendar_version, str))
+    ):
+        raise ValueError("Invalid or unsupported OHLCV series identity.")
+
+    bucket_start_ns(0, timeframe)
+    normalized = {
+        "provider": provider.strip(),
+        "seriesType": series_type,
+        "dataset": dataset.strip().upper(),
+        "publisherId": publisher_id,
+        "instrumentId": instrument_id,
+        "rawSymbol": raw_symbol.strip().upper(),
+        "timeframe": timeframe,
+        "bucketPolicy": bucket_policy or bucket_policy_for_timeframe(timeframe),
+        "calendarId": calendar_id,
+        "calendarVersion": calendar_version,
+        "canonicalInstrumentId": canonical_id,
+    }
+    digest_fields = [
+        normalized["canonicalInstrumentId"], normalized["provider"], normalized["seriesType"],
+        normalized["dataset"], normalized["publisherId"], normalized["instrumentId"],
+        normalized["rawSymbol"], normalized["timeframe"], normalized["bucketPolicy"],
+        normalized["calendarId"], normalized["calendarVersion"],
+    ]
+    digest = hashlib.sha256(
+        json.dumps(digest_fields, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+    ).hexdigest()
+    return normalized, digest
+
+
+def _websocket_series_has_access(application: FastAPI, subject: str, identity: dict[str, object]) -> bool:
+    """Resolve and authorize the exact series before issuing a bound ticket."""
+    mapping = application.state.instrument_registry.resolve_provider_mapping(
+        provider=str(identity["provider"]),
+        dataset=str(identity["dataset"]),
+        publisher_id=int(identity["publisherId"]),
+        instrument_id=int(identity["instrumentId"]),
+        timestamp_ns=time.time_ns(),
+    )
+    if mapping is None or mapping.raw_symbol != identity["rawSymbol"] or mapping.canonical_id != identity["canonicalInstrumentId"]:
+        return False
+    instrument = application.state.instrument_registry.get_instrument(str(identity["canonicalInstrumentId"]))
+    if instrument is None or not instrument.is_active:
+        return False
+    if identity["bucketPolicy"] in SUPPORTED_BUCKET_POLICIES and not _calendar_identity_matches(
+        instrument,
+        timeframe=str(identity["timeframe"]),
+        bucket_policy=str(identity["bucketPolicy"]),
+        calendar_id=str(identity["calendarId"]),
+        calendar_version=str(identity["calendarVersion"]),
+        calendar_registry=application.state.session_calendar_registry,
+    ):
+        return False
+    return application.state.instrument_entitlements.has_access(
+        subject=subject,
+        canonical_instrument_id=str(identity["canonicalInstrumentId"]),
+    )
 
 
 def _is_after_replay_boundary(cursor: object, boundary: int) -> bool:
@@ -940,19 +1047,46 @@ def create_app(
     @application.post("/v1/auth/websocket-ticket", tags=["authentication"])
     async def issue_websocket_ticket(
         request: Request,
+        payload: WebSocketTicketRequest | None = None,
         principal: VerifiedPrincipal = Depends(require_verified_principal),
     ) -> dict[str, object]:
         origin = request.headers.get("origin")
         if origin is not None and origin not in config.cors_allowed_origins:
             raise HTTPException(status_code=403, detail="Origin not allowed.")
+        series_digest = None
+        if payload is None:
+            if config.app_env.strip().lower() == "production":
+                raise HTTPException(status_code=422, detail="A canonical OHLCV series is required for production tickets.")
+        else:
+            try:
+                normalized, series_digest = _canonical_websocket_series_claim(
+                    payload.series, payload.canonicalInstrumentId
+                )
+                authorized = await asyncio.to_thread(
+                    _websocket_series_has_access, application, principal.subject, normalized
+                )
+            except (ValueError, InvalidOhlcvBar):
+                raise HTTPException(status_code=422, detail="Invalid canonical OHLCV series.") from None
+            except Exception as exc:
+                raise HTTPException(status_code=503, detail="Instrument authorization is temporarily unavailable.") from exc
+            if not authorized:
+                raise HTTPException(status_code=403, detail="Instrument access denied.")
         issuer = getattr(application.state.websocket_ticket_store, "issue_websocket_ticket", None)
         if not callable(issuer):
             raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.")
         try:
-            ticket = await issuer(principal.subject, origin=origin)
+            if series_digest is None:
+                ticket = await issuer(principal.subject, origin=origin)
+            else:
+                ticket = await issuer(principal.subject, origin=origin, series_digest=series_digest)
         except Exception as exc:
             raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.") from exc
-        return {"ticket": ticket, "expiresIn": WEBSOCKET_TICKET_TTL_SECONDS, "purpose": WEBSOCKET_TICKET_PURPOSE}
+        return {
+            "ticket": ticket,
+            "expiresIn": WEBSOCKET_TICKET_TTL_SECONDS,
+            "purpose": WEBSOCKET_TICKET_PURPOSE,
+            "seriesBound": series_digest is not None,
+        }
 
     if alert_device_store is not None:
         @application.post(
@@ -1376,9 +1510,25 @@ def create_app(
             ):
                 ack_consumer_id = candidate_consumer_id
             supplied_ticket = auth_message.get("ticket")
+            ticket_series_digest = None
+            ticket_series_identity = None
             if isinstance(supplied_ticket, str) and supplied_ticket:
+                if "series" in auth_message or "canonicalInstrumentId" in auth_message:
+                    try:
+                        ticket_series_identity, ticket_series_digest = _canonical_websocket_series_claim(
+                            auth_message.get("series"), auth_message.get("canonicalInstrumentId")
+                        )
+                    except (ValueError, InvalidOhlcvBar):
+                        await websocket.close(code=4400, reason="Invalid ticket series identity")
+                        return
+                elif config.app_env.strip().lower() == "production":
+                    await websocket.close(code=4400, reason="A series-bound authentication ticket is required")
+                    return
                 try:
-                    subject = await application.state.websocket_ticket_store.consume_websocket_ticket(supplied_ticket, purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin)
+                    if ticket_series_digest is None:
+                        subject = await application.state.websocket_ticket_store.consume_websocket_ticket(supplied_ticket, purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin)
+                    else:
+                        subject = await application.state.websocket_ticket_store.consume_websocket_ticket(supplied_ticket, purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin, series_digest=ticket_series_digest)
                 except Exception:
                     await websocket.close(code=1013, reason="WebSocket ticket protection unavailable")
                     return
@@ -1386,6 +1536,16 @@ def create_app(
                     await websocket.close(code=4401, reason="Authentication ticket is invalid or expired")
                     return
                 principal = VerifiedPrincipal(subject=subject, issuer="", audience="", auth_time=0)
+                if ticket_series_identity is not None:
+                    try:
+                        series_authorized = await asyncio.to_thread(
+                            _websocket_series_has_access, application, principal.subject, ticket_series_identity
+                        )
+                    except Exception:
+                        series_authorized = False
+                    if not series_authorized:
+                        await websocket.close(code=4403, reason="Instrument access denied")
+                        return
                 ticket_auth = True
             else:
                 supplied_token = auth_message.get("token")
@@ -1523,6 +1683,17 @@ def create_app(
                 series_type = series_type.strip().lower()
                 raw_symbol = raw_symbol.strip().upper()
                 canonical_id = canonical_id.strip()
+                if ticket_auth and ticket_series_digest is not None:
+                    try:
+                        _subscription_identity, subscription_digest = _canonical_websocket_series_claim(
+                            identity, canonical_id
+                        )
+                    except (ValueError, InvalidOhlcvBar):
+                        await websocket.close(code=4400, reason="Invalid subscription series identity")
+                        return
+                    if subscription_digest != ticket_series_digest:
+                        await websocket.close(code=4403, reason="WebSocket ticket is bound to a different series")
+                        return
 
                 try:
                     bucket_start_ns(0, timeframe)
@@ -2033,7 +2204,16 @@ def create_app(
                                     return
                                 else:
                                     try:
-                                        renewed_subject = await application.state.websocket_ticket_store.consume_websocket_ticket(control["ticket"], purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin)
+                                        renewed_subject = (
+                                            await application.state.websocket_ticket_store.consume_websocket_ticket(
+                                                control["ticket"], purpose=WEBSOCKET_TICKET_PURPOSE,
+                                                origin=origin, series_digest=ticket_series_digest
+                                            )
+                                            if ticket_series_digest is not None
+                                            else await application.state.websocket_ticket_store.consume_websocket_ticket(
+                                                control["ticket"], purpose=WEBSOCKET_TICKET_PURPOSE, origin=origin
+                                            )
+                                        )
                                     except Exception:
                                         await websocket.close(code=1013, reason="WebSocket ticket protection unavailable")
                                         return
