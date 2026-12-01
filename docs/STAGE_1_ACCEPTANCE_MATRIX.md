@@ -1,3 +1,24 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 132 (2 December 2026)
+
+Detailed evidence: [Batch 132 Cloudflare capacity and branch audit](WORK_CYCLE_2026-12-02_BATCH132_CLOUDFLARE_CAPACITY_AND_BRANCH_AUDIT.md).
+
+- **Stage 1:** 30/40 provisional (75%); unchanged. No acceptance points are added by this audit.
+- **WebSocket protocol/security:** Firebase ticket exchange, canonical series digest binding, same-Origin ticket consumption/renewal, entitlement rechecks, replay, sequence/digest validation and ACK receipt flow are present in source/test coverage.
+- **Client cadence:** 20-second heartbeat and 10-second ACK batching defaults.
+- **Cloudflare:** deployed workers.dev synthetic WSS probe exists; no chart-data Worker, Firebase auth integration, real provider feed, durable DO namespace, DNS zone, custom Worker domain or named Tunnel is established.
+- **Probe acceptance:** 270-second same-socket proof not completed. Existing page counts pong frames without exact sequence/duplicate validation and lacks a per-heartbeat deadline; do not treat a future 25-pong count alone as production acceptance.
+- **DO free-tier capacity:** current synthetic DO event persistence writes two rows per new event; ACK and JSON heartbeat paths add receipt/lease/alarm writes. At one event/second, one consumer and current client cadence, modeled use is 207,360 row writes/day, above the 100,000/day Free allowance. Production use requires a quota-safe redesign and revalidation.
+- **Branch/PR:** `work/batch95-websocket-ack-protocol`, PR #13 OPEN and unmerged, `mergeable=false`; branch diverged 325 ahead / 16 behind. 17 paths overlap with the 16 incoming base commits. No merge/rebase/force-push/retarget.
+- **Current-head CI:** no current-head CI success is claimed by Batch 132; this batch changes documentation only.
+- **Production WebSocket acceptance:** not 100%; public chart-data WSS, real provider, owner Firebase/Redis/SQLite operations, Android/WebView lifecycle, and production load/retention/quota proof remain open.
+- **Gate 10:** 0/10; closed until Stage 1 reaches 40/40 and owner explicitly authorizes validation.
+- **Stage 2:** not authorized; indicator and Scanner Pair implementation remain out of scope.
+- **Stage 6:** provider activation, APK packaging/refinement/signing, and final device acceptance remain Stage 6.
+- **ZERO COST:** no paid service, domain, Vercel deployment, production deployment, or Cloudflare resource creation.
+- **Deadline:** 24 December 2026; 22 calendar days remain from 2 December.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 131 (2 December 2026)
 
 Detailed evidence: [Batch 131 current-state reconciliation](WORK_CYCLE_2026-12-02_BATCH131_CURRENT_STATE_RECONCILIATION.md).
