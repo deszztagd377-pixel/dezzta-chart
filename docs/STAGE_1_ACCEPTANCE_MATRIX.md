@@ -7,15 +7,17 @@ Detailed evidence: [Batch 127 exact-head CI, parallel workstreams and performanc
 - **Exact-head synthetic ACK:** 1,000 ACKs / 4 consumers; 741.087 ACK/s; p50/p95/p99 2.931/11.072/56.278 ms; 1,000/1,000 Redis TLS lease renewals; 4/4 receipts and fences verified; SQLite integrity ok.
 - **Exact-head synthetic outbox:** 1,000 bars persisted/replayed; persist p50/p95/p99 2.901/4.274/6.343 ms; concurrent replay page p50/p95/p99 0.511/1.655/1.928 ms.
 - **Exact-head metrics collector:** 899 logical series verified; SQLite integrity ok. 16-thread simultaneous case: 172 retries, flush p95 600.414 ms, writer-lock p95 580.872 ms. 16-thread startup-staggered case: 36 retries, flush p95 280.931 ms, writer-lock p95 264.578 ms. This is a telemetry contention tuning item, not a production SLA.
-- **WebSocket security gap:** tickets bind exact Origin but are not yet bound to canonical OHLCV series identity at issuance. Keep explicit before-public-exposure acceptance. `WEBSOCKET_CONSUMER_ACK_ENABLED=false`.
-- **Cloudflare:** synthetic Worker/DO tests and Tunnel Compose validation passed in CI; they do not establish public WSS. No production zone/Tunnel/public WSS is claimed or created.
+- **WebSocket series binding — source and regression evidence verified on this branch (1 Dec 2026):** `/v1/auth/websocket-ticket` canonicalizes the requested series and canonical instrument, checks instrument access, and issues a ticket carrying the SHA-256 series digest. WebSocket authentication consumes the ticket against the same Origin and digest; subscription recomputes the digest and rejects a different series. Renewal consumes a fresh ticket against the original digest and rechecks access. `backend/tests/test_api.py::test_websocket_ticket_is_bound_to_exact_second_timeframe_series` explicitly proves that a `1s` ticket cannot subscribe to `5s` (close 4403). This supersedes the stale Batch 127 statement below that said issuance was not series-bound. Source/test evidence is not equivalent to public production acceptance.
+- **Second timeframes:** frontend OHLCV types explicitly include `1s`, `5s`, `15s`, `30s`, and `45s`; the ticket-binding regression directly exercises `1s` versus `5s`. Do not generalize that one test into proof that every timeframe has live provider data.
+- **Origin and transport:** the ticket endpoint rejects an Origin outside `cors_allowed_origins`; the ticket is bound to the exact Origin and the test suite covers cross-origin authentication/renewal. These tests do not establish a public Cloudflare WSS route or Android/WebView lifecycle acceptance.
+- **Cloudflare / production boundary:** synthetic Worker/DO tests and Tunnel Compose validation do not establish public WSS. No production zone/Tunnel/public WSS is claimed or created. `WEBSOCKET_CONSUMER_ACK_ENABLED=false` remains the default.
 - **PR #13:** OPEN/unmerged; branch `work/batch95-websocket-ack-protocol`; comparison against `phase-2/market-data-foundation` diverged 290 ahead / 16 behind, mergeability false/dirty. No merge/rebase/force-push/retarget.
 - **Stage 1:** 30/40 provisional (75%). No score added for CI reruns or synthetic benchmark runs.
 - **Gate 10:** 0/10 formally validated; closed pending Stage 1 40/40 and explicit owner authorization.
 - **Remaining owner evidence:** criteria 8,20,25,30,31,34,35,36,38,39: real secrets/permissions, Firebase revocation/entitlement, owner-host Redis/SQLite, backups/restore, persistent-volume recovery, public HTTPS/WSS, browser/Android lifecycle, production metrics/retention/quota/alerts/incident response.
 - **Stage 2:** not authorized; indicator feature development remains out of scope.
 - **Controls:** ZERO COST; no paid service, Vercel deployment, production deployment or Cloudflare resource creation. Recurring 10-minute automation remains cancelled.
-- **Deadline:** 24 December 2026; 25 calendar days remain by date difference from 29 November.
+- **Deadline:** 24 December 2026; 23 calendar days remain by date difference from 1 December.
 
 ---
 
