@@ -1,22 +1,24 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 126 (29 November 2026)
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 130 (1 December 2026)
 
-This section supersedes older checkpoints below. The detailed Batch 126 implementation and exact-head CI evidence are recorded in PR #13.
+Detailed evidence: [Batch 130 WebSocket production-readiness cross-audit](docs/WORK_CYCLE_2026-12-01_BATCH130_WEBSOCKET_PRODUCTION_CROSS_AUDIT.md).
 
-- **Deadline:** 24 December 2026; 25 calendar days remain by date difference from 29 November.
-- **Stage 1:** 30/40 provisional (75%); unchanged. Origin binding is a security improvement, not a new formal acceptance point.
-- **Source/test HEAD:** `58c079b6177fb22efffebde4dc2d99547a60b577`.
-- **Exact-head CI:** 4/4 terminal SUCCESS on that exact SHA: [Automated Tests 46241332701](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46241332701), [CodeQL 46241332698](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46241332698), [OCI ARM64 Image Readiness 46241332714](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46241332714), [Full Git History Secret Audit 46241332744](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46241332744).
-- **Backend tests:** 1,517 passed, 1 skipped, 6 warnings; Automated Tests workflow completed 43/43 steps.
-- **Batch 126 source changes:** in-memory and Redis-backed single-use tickets bind the exact Origin; ticket issuance rejects unlisted Origins; initial WebSocket authentication and `auth.renew` enforce the same Origin. API and Redis guard regressions cover allowed Origin, cross-Origin replay rejection, unlisted Origin, and same-Origin renewal.
-- **Important remaining source gap:** ticket authentication is not yet cryptographically bound to the canonical OHLCV series identity. Subscription authorization still occurs after ticket authentication. This remains a Stage 1 source/security task.
-- **Cloudflare:** Tunnel Compose and synthetic Worker/DO proof exist; latest recorded read-only account inventory found 0 DNS zones and 0 named Tunnels. No public WSS endpoint is available or claimed; no Cloudflare resource has been created.
-- **Owner-side acceptance still outstanding:** public WSS through Cloudflare Tunnel/DNS; real Firebase signed-ticket and entitlement E2E; owner-host Redis TLS/ACL/persistence; owner-host SQLite backup/restore and encrypted off-host backup; real browser/Android WebView lifecycle; owner-environment load, retention, quota, metrics, alert and incident-recovery evidence.
-- **Runtime controls:** keep `WEBSOCKET_CONSUMER_ACK_ENABLED=false`; provider flags remain disabled unless owner configuration is supplied. Synthetic CI is not production acceptance.
-- **Gate 10:** 0/10 formally validated; closed until Stage 1 reaches 40/40 and the owner explicitly authorizes validation.
-- **Stage 2–6:** not started/authorized. Indicator feature development remains out of scope during Stage 1. APK refinement/build/signing/device acceptance remain Stage 6.
-- **PR #13:** OPEN, unmerged, `mergeable=false`; head `58c079b6177fb22efffebde4dc2d99547a60b577` before this documentation reconciliation. No merge, rebase, force-push, or retarget.
-- **ZERO COST:** no paid services, domain purchase, production deployment, Vercel deployment, or Cloudflare resource creation.
-- **Update policy:** Dependabot weekly checks create reviewable update PRs; updates are not silently applied to production.
+- **Deadline:** 24 December 2026; 23 calendar days remain from 1 December.
+- **Working branch:** `work/batch95-websocket-ack-protocol`; PR #13 remains OPEN and unmerged. No merge, rebase, force-push, or retarget.
+- **Branch comparison:** 20 commits ahead / 0 behind `9acb8c7a5ff211336c945b5f6a17fbe293b95cc8` at the time of this audit. This is not a merge authorization.
+- **Stage 1:** 30/40 provisional (75%); unchanged. Source audit findings do not independently add formal acceptance points.
+- **WebSocket source security:** canonical OHLCV series digest is bound at ticket issuance, consumed against the same Origin and digest, rechecked at subscription, and preserved across renewal. The `1s` ticket versus `5s` subscription regression rejects the mismatch (4403). This supersedes the older Batch 126–128 text below that recorded series binding as pending.
+- **Origin security:** endpoint allowlisting, exact-Origin ticket binding, cross-Origin replay rejection, and same-Origin renewal are present in source/test coverage.
+- **Second timeframes:** frontend and backend both include `1s`, `5s`, `15s`, `30s`, and `45s`. This is source-level support, not proof of live provider data for every interval.
+- **Client lifecycle:** heartbeat, ticket renewal, sequence/digest validation, replay/resnapshot, reconnect backoff, close classification, and cleanup are present in the client/supervisor. Real Android/WebView lifecycle and network-handover acceptance remain unverified.
+- **Cloudflare ingress:** Compose/runbook topology is repository-ready. The last read-only account inventory found 0 DNS zones and 0 named Tunnels; no public WSS hostname or live Tunnel exists in verified account evidence. Synthetic Worker/DO proof is not production ingress.
+- **Production provider boundary:** `backend/app/config.py` explicitly rejects Databento credentials/live/historical flags in `APP_ENV=production` under the ZERO MONEY policy; Tunnel Compose also forces the provider off. Therefore no real production market-data feed is currently accepted. A zero-cost, legally usable provider/source and supported instrument/timeframe matrix must be selected and integrated in the authorized market-data stage. No synthetic candles are permitted as a substitute.
+- **Production WebSocket acceptance:** not 100%. Public WSS, real provider feed, owner-controlled Firebase/Redis TLS-ACL/SQLite backup-restore, and device lifecycle/load/retention/quota evidence remain outstanding.
+- **Gate 10:** 0/10 formally validated; closed pending Stage 1 40/40 and explicit owner authorization.
+- **Stage 2:** not authorized. Indicator and Scanner Pair development remain out of scope.
+- **Stage 6:** provider activation, APK packaging/refinement/signing, and final device acceptance remain Stage 6 work.
+- **CI discipline:** previously recorded exact-head workflow successes remain scoped to their recorded SHAs and individual job purposes. Batch 130 is a source/config/documentation audit; no new application-code CI pass is claimed.
+- **ZERO COST:** no paid provider, domain purchase, Vercel deployment, production deployment, or Cloudflare resource creation. The cancelled 10-minute automation remains disabled.
+- **Documentation:** Batch 130 cross-audit added; the Stage 1 acceptance matrix remains 30/40 provisional.
 
 ---
 
