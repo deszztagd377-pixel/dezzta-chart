@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import miniflarePackage from "miniflare";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
-
-const { createFetchMock } = miniflarePackage;
 import { fileURLToPath } from "node:url";
 
 const ORIGIN = "https://api-origin.example.net";
@@ -11,9 +8,9 @@ const EDGE = "https://dezzta-chart-edge.workers.dev";
 const BRANCH_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const WORKER_PATH = fileURLToPath(new URL("./worker.mjs", import.meta.url));
 
-async function createRuntime() {
-  const fetchMock = createFetchMock();
-  fetchMock.disableNetConnect();
+async function createRuntime(outboundService = async (request) => {
+  throw new Error(`Unexpected outbound request: ${request.method} ${request.url}`);
+}) {
   const miniflare = new Miniflare({
     ...convertV4MiniflareOptions({
       modules: [{ type: "ESModule", path: WORKER_PATH }],
@@ -21,23 +18,24 @@ async function createRuntime() {
       bindings: { PRODUCTION_ORIGIN_URL: ORIGIN },
       compatibilityDate: "2026-11-23",
     }),
-    fetchMock,
+    outboundService,
   });
   await miniflare.ready;
-  return { miniflare, fetchMock };
+  return miniflare;
 }
 
 test("production ingress forwards HTTP health through the real workerd runtime", {
   timeout: 30_000,
 }, async () => {
-  const { miniflare, fetchMock } = await createRuntime();
+  const miniflare = await createRuntime(async (request) => {
+    assert.equal(request.method, "GET");
+    assert.equal(request.url, `${ORIGIN}/health`);
+    return new Response(JSON.stringify({ status: "ok", service: "fastapi-origin" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  });
   try {
-    fetchMock.get(ORIGIN)
-      .intercept({ method: "GET", path: "/health" })
-      .reply(200, JSON.stringify({ status: "ok", service: "fastapi-origin" }), {
-        "content-type": "application/json",
-      });
-
     const response = await miniflare.dispatchFetch(`${EDGE}/health`);
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {
@@ -52,28 +50,27 @@ test("production ingress forwards HTTP health through the real workerd runtime",
 test("production ingress preserves ticket authorization and payload while stripping spoofed proxy headers", {
   timeout: 30_000,
 }, async () => {
-  const { miniflare, fetchMock } = await createRuntime();
+  const miniflare = await createRuntime(async (request) => {
+    assert.equal(request.method, "POST");
+    assert.equal(request.url, `${ORIGIN}/v1/auth/websocket-ticket?client=android`);
+    assert.equal(request.headers.get("authorization"), "Bearer firebase-test-token");
+    assert.equal(request.headers.get("content-type"), "application/json");
+    for (const name of [
+      "x-forwarded-for",
+      "forwarded",
+      "x-forwarded-host",
+      "x-forwarded-proto",
+      "x-real-ip",
+    ]) {
+      assert.equal(request.headers.has(name), false, `upstream must not receive spoofed ${name}`);
+    }
+    assert.deepEqual(await request.json(), { series: "canonical-series-test" });
+    return new Response(JSON.stringify({ ticket: "opaque-single-use-ticket" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  });
   try {
-    fetchMock.get(ORIGIN)
-      .intercept({
-        method: "POST",
-        path: "/v1/auth/websocket-ticket?client=android",
-        headers: (headers) =>
-          headers.authorization === "Bearer firebase-test-token" &&
-          headers["content-type"] === "application/json" &&
-          [
-            "x-forwarded-for",
-            "forwarded",
-            "x-forwarded-host",
-            "x-forwarded-proto",
-            "x-real-ip",
-          ].every((name) => headers[name] === undefined),
-        body: JSON.stringify({ series: "canonical-series-test" }),
-      })
-      .reply(200, JSON.stringify({ ticket: "opaque-single-use-ticket" }), {
-        "content-type": "application/json",
-      });
-
     const response = await miniflare.dispatchFetch(
       `${EDGE}/v1/auth/websocket-ticket?client=android`,
       {
@@ -99,7 +96,9 @@ test("production ingress preserves ticket authorization and payload while stripp
 test("production ingress fails closed when upstream is unavailable", {
   timeout: 30_000,
 }, async () => {
-  const { miniflare } = await createRuntime();
+  const miniflare = await createRuntime(async () => {
+    throw new Error("simulated origin unavailable");
+  });
   try {
     const response = await miniflare.dispatchFetch(`${EDGE}/health`);
     assert.equal(response.status, 502);
@@ -112,7 +111,7 @@ test("production ingress fails closed when upstream is unavailable", {
 test("production ingress route and WebSocket-upgrade policy execute inside workerd", {
   timeout: 30_000,
 }, async () => {
-  const { miniflare } = await createRuntime();
+  const miniflare = await createRuntime();
   try {
     const hiddenRoute = await miniflare.dispatchFetch(`${EDGE}/admin`);
     assert.equal(hiddenRoute.status, 404);
