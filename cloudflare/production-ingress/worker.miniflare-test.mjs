@@ -7,6 +7,7 @@ const ORIGIN = "https://api-origin.example.net";
 const EDGE = "https://dezzta-chart-edge.workers.dev";
 const BRANCH_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const WORKER_PATH = fileURLToPath(new URL("./worker.mjs", import.meta.url));
+const ORIGIN_WORKER_PATH = fileURLToPath(new URL("./worker.websocket-origin-fixture.mjs", import.meta.url));
 
 async function createRuntime({
   outboundService = async (request) => {
@@ -132,5 +133,77 @@ test("production ingress route and WebSocket-upgrade policy execute inside worke
     });
   } finally {
     await miniflare.dispose();
+  }
+});
+
+
+test("production ingress proxies a real workerd WebSocket handshake and bidirectional frames", {
+  timeout: 30_000,
+}, async () => {
+  const originRuntime = new Miniflare(convertV4MiniflareOptions({
+    modules: [{ type: "ESModule", path: ORIGIN_WORKER_PATH }],
+    rootPath: BRANCH_ROOT,
+    compatibilityDate: "2026-11-23",
+  }));
+  await originRuntime.ready;
+
+  const proxyRuntime = await createRuntime({
+    outboundService: async (request) => {
+      assert.equal(request.method, "GET");
+      assert.equal(request.url, `${ORIGIN}/ws/market-data?seriesKey=synthetic%3ADEMO%3AWSS%3A1m`);
+      assert.equal(request.headers.get("upgrade")?.toLowerCase(), "websocket");
+      assert.equal(request.headers.get("authorization"), "Bearer proxy-transport-test");
+      return originRuntime.dispatchFetch(request.url, {
+        method: request.method,
+        headers: request.headers,
+      });
+    },
+  });
+
+  let client;
+  try {
+    const response = await proxyRuntime.dispatchFetch(
+      `${EDGE}/ws/market-data?seriesKey=synthetic%3ADEMO%3AWSS%3A1m`,
+      {
+        method: "GET",
+        headers: {
+          Upgrade: "websocket",
+          Authorization: "Bearer proxy-transport-test",
+        },
+      },
+    );
+    assert.equal(response.status, 101);
+    assert.ok(response.webSocket);
+
+    client = response.webSocket;
+    client.accept();
+
+    const reply = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Timed out waiting for proxied WebSocket echo.")), 5_000);
+      client.addEventListener("message", (event) => {
+        clearTimeout(timer);
+        resolve(String(event.data));
+      }, { once: true });
+      client.addEventListener("error", () => {
+        clearTimeout(timer);
+        reject(new Error("Proxied WebSocket emitted an error."));
+      }, { once: true });
+      client.addEventListener("close", (event) => {
+        clearTimeout(timer);
+        reject(new Error(`Proxied WebSocket closed before echo (code ${event.code}).`));
+      }, { once: true });
+    });
+
+    client.send("dezzta-production-ingress-probe");
+    assert.deepEqual(JSON.parse(await reply), {
+      type: "echo",
+      data: "dezzta-production-ingress-probe",
+    });
+  } finally {
+    if (client && (client.readyState === 1 || client.readyState === 2)) {
+      try { client.close(1000, "workerd proxy test complete"); } catch { /* already closing */ }
+    }
+    await proxyRuntime.dispose();
+    await originRuntime.dispose();
   }
 });
