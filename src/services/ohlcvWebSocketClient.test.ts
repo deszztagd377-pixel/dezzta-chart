@@ -1005,6 +1005,24 @@ describe('connectOhlcvStream', () => {
     expect(factory).not.toHaveBeenCalled();
   });
 
+  it('rejects non-canonical or out-of-range SQLite resume cursors before opening a socket', () => {
+    for (const resumeCursor of ['00', '01', '9223372036854775808', '999999999999999999999999999999']) {
+      const factory = vi.fn(() => new FakeSocket() as unknown as WebSocket);
+      expect(() => connectOhlcvStream({
+        baseUrl: 'https://market.example.test',
+        identity,
+        canonicalInstrumentId: '11111111-1111-4111-8111-111111111111',
+        ticket: 'ws-ticket-abcdefghijklmnopqrstuvwxyz1234567890',
+        getRenewalTicket: async () => 'renewed-ticket-abcdefghijklmnopqrstuvwxyz1234567890',
+        resumeCursor,
+        webSocketFactory: factory,
+        onSnapshot: vi.fn(),
+        onUpdate: vi.fn(),
+      })).toThrow(/resume cursor/i);
+      expect(factory).not.toHaveBeenCalled();
+    }
+  });
+
   it('closes cleanly when the caller changes contract or timeframe', () => {
     const { socket, connection } = setup();
     socket.readyState = 1;
