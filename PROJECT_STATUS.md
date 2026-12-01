@@ -4,7 +4,7 @@ Detailed evidence: [Batch 130 WebSocket production-readiness cross-audit](docs/W
 
 - **Deadline:** 24 December 2026; 23 calendar days remain from 1 December.
 - **Working branch:** `work/batch95-websocket-ack-protocol`; PR #13 remains OPEN and unmerged. No merge, rebase, force-push, or retarget.
-- **Branch comparison:** 23 commits ahead / 0 behind `9acb8c7a5ff211336c945b5f6a17fbe293b95cc8` at the time of this audit. This is not a merge authorization.
+- **Branch comparison:** strict descendant of base `9acb8c7a5ff211336c945b5f6a17fbe293b95cc8` (no behind commits in the audited comparison). This is not a merge authorization.
 - **Stage 1:** 30/40 provisional (75%); unchanged. Source audit findings do not independently add formal acceptance points.
 - **WebSocket source security:** canonical OHLCV series digest is bound at ticket issuance, consumed against the same Origin and digest, rechecked at subscription, and preserved across renewal. The `1s` ticket versus `5s` subscription regression rejects the mismatch (4403). This supersedes the older Batch 126–128 text below that recorded series binding as pending.
 - **Origin security:** endpoint allowlisting, exact-Origin ticket binding, cross-Origin replay rejection, and same-Origin renewal are present in source/test coverage.
