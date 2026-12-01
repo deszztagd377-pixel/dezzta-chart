@@ -169,6 +169,12 @@ test("production ingress proxies a real workerd WebSocket handshake and bidirect
         headers: {
           Upgrade: "websocket",
           Authorization: "Bearer proxy-transport-test",
+          Origin: "https://chart-client.example.net",
+          "X-Forwarded-For": "198.51.100.77",
+          Forwarded: "for=198.51.100.77",
+          "X-Forwarded-Host": "attacker.example.net",
+          "X-Forwarded-Proto": "http",
+          "X-Real-IP": "198.51.100.77",
         },
       },
     );

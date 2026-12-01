@@ -8,6 +8,20 @@ export default {
     if (request.headers.get("Authorization") !== "Bearer proxy-transport-test") {
       return new Response("Missing proxy authorization", { status: 401 });
     }
+    if (request.headers.get("Origin") !== "https://chart-client.example.net") {
+      return new Response("Browser Origin was not preserved", { status: 403 });
+    }
+    for (const name of [
+      "forwarded",
+      "x-forwarded-for",
+      "x-forwarded-host",
+      "x-forwarded-proto",
+      "x-real-ip",
+    ]) {
+      if (request.headers.has(name)) {
+        return new Response(`Spoofed proxy header was forwarded: ${name}`, { status: 400 });
+      }
+    }
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("Expected Upgrade: websocket", { status: 426 });
     }
