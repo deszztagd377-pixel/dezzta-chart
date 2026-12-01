@@ -3,6 +3,19 @@ const ROUTES = new Map([
   ["/v1/auth/websocket-ticket", new Set(["POST"])],
   ["/ws/market-data", new Set(["GET"])],
 ]);
+const UPSTREAM_HEADER_ALLOWLIST = new Set([
+  "accept",
+  "authorization",
+  "connection",
+  "content-type",
+  "origin",
+  "sec-websocket-extensions",
+  "sec-websocket-key",
+  "sec-websocket-protocol",
+  "sec-websocket-version",
+  "upgrade",
+  "user-agent",
+]);
 function json(payload, status) {
   return new Response(JSON.stringify(payload), { status, headers: {
     "content-type": "application/json; charset=utf-8",
@@ -49,8 +62,10 @@ const worker = {
     if (!validation.ok) return validation.response;
     try {
       const upstreamRequest = new Request(validation.target.toString(), request);
-      for (const header of ["host", "forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip"]) {
-        upstreamRequest.headers.delete(header);
+      for (const name of [...upstreamRequest.headers.keys()]) {
+        if (!UPSTREAM_HEADER_ALLOWLIST.has(name.toLowerCase())) {
+          upstreamRequest.headers.delete(name);
+        }
       }
       return await fetch(upstreamRequest, { redirect: "manual" });
     } catch {
