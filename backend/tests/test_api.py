@@ -2385,6 +2385,53 @@ def test_websocket_ticket_endpoint_issues_single_use_ticket_for_verified_subject
     assert disconnected.value.code == 4401
 
 
+def test_websocket_ticket_is_bound_to_exact_second_timeframe_series():
+    application = _app_with_bars()
+    client = TestClient(application)
+    headers = {"Authorization": "Bearer valid-firebase-token"}
+    canonical_id = "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11"
+    series = {
+        "provider": "databento",
+        "seriesType": "contract",
+        "dataset": "GLBX.MDP3",
+        "publisherId": 1,
+        "instrumentId": 101,
+        "rawSymbol": "ESZ6",
+        "timeframe": "1s",
+        "bucketPolicy": "UTC_FIXED_V1",
+        "calendarId": "",
+        "calendarVersion": "",
+    }
+    issued = client.post(
+        "/v1/auth/websocket-ticket",
+        headers=headers,
+        json={"canonicalInstrumentId": canonical_id, "series": series},
+    )
+    assert issued.status_code == 200
+    payload = issued.json()
+    assert payload["seriesBound"] is True
+
+    with client.websocket_connect("/ws/market-data") as websocket:
+        websocket.send_json({
+            "type": "auth",
+            "ticket": payload["ticket"],
+            "canonicalInstrumentId": canonical_id,
+            "series": series,
+        })
+        assert websocket.receive_json()["type"] == "market_data.status"
+        # 5s is a supported second timeframe, but a 1s ticket cannot subscribe to it.
+        websocket.send_json({
+            "type": "market_data.subscribe",
+            "version": 1,
+            "canonicalInstrumentId": canonical_id,
+            "series": {**series, "timeframe": "5s"},
+        })
+        with pytest.raises(WebSocketDisconnect) as disconnected:
+            websocket.receive_json()
+
+    assert disconnected.value.code == 4403
+
+
 def test_websocket_ticket_renewal_is_subject_bound_and_acknowledged():
     application = _app_with_bars()
     client = TestClient(application)
