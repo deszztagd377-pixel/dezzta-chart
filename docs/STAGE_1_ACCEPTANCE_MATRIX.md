@@ -13,7 +13,7 @@ Detailed evidence: [Batch 130 WebSocket production-readiness cross-audit](WORK_C
 - **Gate 10:** 0/10 formally validated; closed pending Stage 1 40/40 and explicit owner authorization.
 - **Stage 2:** not authorized; indicator and Scanner Pair development remain out of scope.
 - **Stage 6:** provider activation, APK packaging/refinement/signing, and final device acceptance remain Stage 6 work.
-- **PR #13:** OPEN and unmerged. Working branch `work/batch95-websocket-ack-protocol`; 23 commits ahead / 0 behind the recorded base `9acb8c7a5ff211336c945b5f6a17fbe293b95cc8` at this audit. No merge/rebase/force-push/retarget.
+- **PR #13:** OPEN and unmerged. Working branch `work/batch95-websocket-ack-protocol`; strict descendant of the recorded base `9acb8c7a5ff211336c945b5f6a17fbe293b95cc8` (no behind commits in the audited comparison). No merge/rebase/force-push/retarget.
 - **CI:** exact-head successes are reported only for the SHAs and individual job purposes documented in their own records. No new application-code CI pass is claimed by Batch 130.
 - **ZERO COST:** no paid provider, domain, Vercel deployment, production deployment, or Cloudflare resource creation. The 10-minute automation remains cancelled.
 - **Deadline:** 24 December 2026; 23 calendar days remain from 1 December.
