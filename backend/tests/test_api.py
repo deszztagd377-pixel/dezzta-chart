@@ -286,6 +286,28 @@ def test_health_endpoint() -> None:
     assert response.headers["expires"] == "0"
 
 
+def test_readiness_does_not_confuse_process_liveness_with_market_data_runtime() -> None:
+    client = TestClient(create_app(make_settings()))
+
+    health = client.get("/health")
+    readiness = client.get("/ready")
+
+    assert health.status_code == 200
+    assert readiness.status_code == 503
+    assert readiness.json() == {
+        "status": "not_ready",
+        "service": "dezzta-chart-backend",
+        "runtime_role": "local",
+        "runtime_state": "not_configured",
+        "market_data_ready": False,
+        "reason": "production_market_data_runtime_not_configured",
+    }
+    assert readiness.headers["cache-control"] == "private, no-store, max-age=0"
+    assert readiness.headers["x-content-type-options"] == "nosniff"
+    assert "redis" not in readiness.text.lower()
+    assert "password" not in readiness.text.lower()
+
+
 def test_unauthenticated_api_errors_are_not_cacheable() -> None:
     client = TestClient(create_app(make_settings()))
     response = client.get("/v1/auth/session")
