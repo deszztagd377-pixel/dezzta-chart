@@ -1,23 +1,22 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 127 (29 November 2026)
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 130 (1 December 2026)
 
-Detailed evidence: [Batch 127 exact-head CI, parallel workstreams and performance review](WORK_CYCLE_2026-11-29_BATCH127_EXACT_HEAD_CI_AND_PARALLEL_PERFORMANCE_REVIEW.md).
+Detailed evidence: [Batch 130 WebSocket production-readiness cross-audit](WORK_CYCLE_2026-12-01_BATCH130_WEBSOCKET_PRODUCTION_CROSS_AUDIT.md).
 
-- **Reviewed application source/test HEAD:** `9acb8c7a5ff211336c945b5f6a17fbe293b95cc8`.
-- **Exact-head CI:** 4/4 terminal SUCCESS — Automated Tests [46242956797](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46242956797) (43/43 steps), OCI ARM64 [46242956829](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46242956829), CodeQL [46242956804](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46242956804), Full Git History Secret Audit [46242956788](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46242956788).
-- **Exact-head synthetic ACK:** 1,000 ACKs / 4 consumers; 741.087 ACK/s; p50/p95/p99 2.931/11.072/56.278 ms; 1,000/1,000 Redis TLS lease renewals; 4/4 receipts and fences verified; SQLite integrity ok.
-- **Exact-head synthetic outbox:** 1,000 bars persisted/replayed; persist p50/p95/p99 2.901/4.274/6.343 ms; concurrent replay page p50/p95/p99 0.511/1.655/1.928 ms.
-- **Exact-head metrics collector:** 899 logical series verified; SQLite integrity ok. 16-thread simultaneous case: 172 retries, flush p95 600.414 ms, writer-lock p95 580.872 ms. 16-thread startup-staggered case: 36 retries, flush p95 280.931 ms, writer-lock p95 264.578 ms. This is a telemetry contention tuning item, not a production SLA.
-- **WebSocket series binding — source and regression evidence verified on this branch (1 Dec 2026):** `/v1/auth/websocket-ticket` canonicalizes the requested series and canonical instrument, checks instrument access, and issues a ticket carrying the SHA-256 series digest. WebSocket authentication consumes the ticket against the same Origin and digest; subscription recomputes the digest and rejects a different series. Renewal consumes a fresh ticket against the original digest and rechecks access. `backend/tests/test_api.py::test_websocket_ticket_is_bound_to_exact_second_timeframe_series` explicitly proves that a `1s` ticket cannot subscribe to `5s` (close 4403). This current 1 Dec source/test audit supersedes the historical Batch 126–128 notes later in this file that recorded series binding as pending; those entries describe earlier checkpoint state, not the current branch source. Source/test evidence is not equivalent to public production acceptance.
-- **Second timeframes:** frontend OHLCV types and backend `FIXED_INTERVAL_SECONDS` both include `1s`, `5s`, `15s`, `30s`, and `45s`. The ticket-binding regression directly exercises `1s` versus `5s`. This verifies timeframe support and series isolation in source; it does not prove every interval currently receives live provider data.
-- **Origin and transport:** the ticket endpoint rejects an Origin outside `cors_allowed_origins`; the ticket is bound to the exact Origin and the test suite covers cross-origin authentication/renewal. These tests do not establish a public Cloudflare WSS route or Android/WebView lifecycle acceptance.
-- **Cloudflare / production boundary:** synthetic Worker/DO tests and Tunnel Compose validation do not establish public WSS. No production zone/Tunnel/public WSS is claimed or created. `WEBSOCKET_CONSUMER_ACK_ENABLED=false` remains the default.
-- **PR #13:** OPEN/unmerged; branch `work/batch95-websocket-ack-protocol`; comparison against `phase-2/market-data-foundation` diverged 290 ahead / 16 behind, mergeability false/dirty. No merge/rebase/force-push/retarget.
-- **Stage 1:** 30/40 provisional (75%). No score added for CI reruns or synthetic benchmark runs.
+- **Stage 1:** 30/40 provisional (75%); unchanged. No points are added solely from source inspection or documentation reconciliation.
+- **WebSocket ticket binding:** canonical series digest and canonical instrument are included at ticket issuance; authentication, subscription, and renewal validate the same series identity. Regression coverage proves a `1s` ticket cannot subscribe to `5s` (4403).
+- **Origin security:** allowlisted Origin enforcement, exact-Origin single-use ticket binding, cross-Origin replay rejection, and same-Origin renewal are implemented and covered by repository tests.
+- **Second timeframes:** frontend and backend support `1s`, `5s`, `15s`, `30s`, and `45s`. Source support does not prove live upstream coverage for all intervals.
+- **Client lifecycle:** heartbeat, ticket renewal, sequence/digest validation, replay/resnapshot, reconnect backoff, close classification, and cleanup are present in source. Android/WebView process lifecycle, background/foreground, and network handover remain unaccepted on a real device.
+- **Cloudflare:** Tunnel Compose/runbook defines outbound-only `cloudflared` ingress to FastAPI, but the last connected-account inventory found 0 DNS zones and 0 named Tunnels. No public WSS hostname or live Tunnel is established. Existing Worker/DO proof is synthetic-only.
+- **Real market-data provider:** production settings explicitly reject Databento credentials and provider flags under the ZERO MONEY policy; Compose also disables that provider. A production real-feed path is therefore not accepted. A zero-cost, legally usable provider/source and instrument/timeframe coverage must be selected in the authorized market-data stage. Synthetic data must not be represented as market data.
+- **Production acceptance:** not 100%. Public WSS, real provider feed, owner-controlled Firebase/Redis TLS-ACL/SQLite backup-restore, device lifecycle, and production load/retention/quota evidence remain outstanding.
 - **Gate 10:** 0/10 formally validated; closed pending Stage 1 40/40 and explicit owner authorization.
-- **Remaining owner evidence:** criteria 8,20,25,30,31,34,35,36,38,39: real secrets/permissions, Firebase revocation/entitlement, owner-host Redis/SQLite, backups/restore, persistent-volume recovery, public HTTPS/WSS, browser/Android lifecycle, production metrics/retention/quota/alerts/incident response.
-- **Stage 2:** not authorized; indicator feature development remains out of scope.
-- **Controls:** ZERO COST; no paid service, Vercel deployment, production deployment or Cloudflare resource creation. Recurring 10-minute automation remains cancelled.
-- **Deadline:** 24 December 2026; 23 calendar days remain by date difference from 1 December.
+- **Stage 2:** not authorized; indicator and Scanner Pair development remain out of scope.
+- **Stage 6:** provider activation, APK packaging/refinement/signing, and final device acceptance remain Stage 6 work.
+- **PR #13:** OPEN and unmerged. Working branch `work/batch95-websocket-ack-protocol`; 20 commits ahead / 0 behind the recorded base `9acb8c7a5ff211336c945b5f6a17fbe293b95cc8` at this audit. No merge/rebase/force-push/retarget.
+- **CI:** exact-head successes are reported only for the SHAs and individual job purposes documented in their own records. No new application-code CI pass is claimed by Batch 130.
+- **ZERO COST:** no paid provider, domain, Vercel deployment, production deployment, or Cloudflare resource creation. The 10-minute automation remains cancelled.
+- **Deadline:** 24 December 2026; 23 calendar days remain from 1 December.
 
 ---
 
