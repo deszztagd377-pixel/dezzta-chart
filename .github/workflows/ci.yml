@@ -82,7 +82,7 @@ jobs:
       - name: Test Cloudflare production WebSocket ingress proxy contract
         run: |
           node --check cloudflare/production-ingress/worker.mjs
-          node --test cloudflare/production-ingress/worker.test.mjs
+          node --test cloudflare/production-ingress/worker.node-test.mjs
 
       - name: Test isolated synthetic Cloudflare Worker proof
         run: |
