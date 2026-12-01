@@ -135,6 +135,15 @@ test("production ingress route and WebSocket-upgrade policy execute inside worke
     assert.deepEqual(await missingUpgrade.json(), {
       error: "websocket_upgrade_required",
     });
+
+    const credentialInQuery = await miniflare.dispatchFetch(
+      `${EDGE}/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m&ticket=must-not-appear-in-url`,
+      { headers: { Upgrade: "websocket" } },
+    );
+    assert.equal(credentialInQuery.status, 400);
+    assert.deepEqual(await credentialInQuery.json(), {
+      error: "credentials_in_query_not_allowed",
+    });
   } finally {
     await miniflare.dispose();
   }
