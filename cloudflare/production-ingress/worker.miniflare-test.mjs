@@ -11,15 +11,15 @@ const WORKER_PATH = fileURLToPath(new URL("./worker.mjs", import.meta.url));
 async function createRuntime(outboundService = async (request) => {
   throw new Error(`Unexpected outbound request: ${request.method} ${request.url}`);
 }) {
-  const miniflare = new Miniflare({
-    ...convertV4MiniflareOptions({
+  const miniflare = new Miniflare(
+    convertV4MiniflareOptions({
       modules: [{ type: "ESModule", path: WORKER_PATH }],
       rootPath: BRANCH_ROOT,
       bindings: { PRODUCTION_ORIGIN_URL: ORIGIN },
       compatibilityDate: "2026-11-23",
+      outboundService,
     }),
-    outboundService,
-  });
+  );
   await miniflare.ready;
   return miniflare;
 }
