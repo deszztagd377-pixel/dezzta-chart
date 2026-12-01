@@ -170,6 +170,30 @@ The ten remaining Stage 1 owner-evidence criteria are **8, 20, 25, 30, 31, 34, 3
 
 The POC's current automated scope is accepted as a successful **synthetic/local proof**. It must not be described as a production market-data WebSocket or a completed production acceptance.
 
+## 5A. Official closure — synthetic Cloudflare WSS lifetime POC
+
+**Decision: CLOSED / ACCEPTED for the defined synthetic lifetime-probe scope.**
+
+Owner-submitted test evidence (30 November 2026):
+- Same WebSocket connection remained open for **270,167 ms** (270.167 seconds).
+- **28 pong** responses were received; ping sequence reached 28.
+- The connection ended with a normal close.
+- The configured heartbeat interval was 10 seconds.
+- The probe was explicitly **synthetic-only**.
+
+The owner test exceeds the 270,000 ms acceptance threshold by 167 ms. This exact lifetime test is accepted as passed; it must not be reopened or requested again absent a specific evidence-integrity concern.
+
+Supporting repository evidence on the tested source head:
+- Isolated synthetic Cloudflare Worker proof test passed.
+- Pinned local workerd runtime test passed.
+- Durable Object hibernation, alarms and per-series isolation tests passed (27/27).
+- FastAPI isolated WebSocket POC workflow step passed.
+- Production-ingress Worker proxy contract test passed.
+
+**Closure boundary:** this closes the synthetic Cloudflare WSS lifetime POC and its local/synthetic transport proof scope. It does not certify public production ingress, real Firebase identity/revocation, owner-host Redis, production ACK/replay recovery, physical Android lifecycle, or a live market-data feed. Those are application production-integration acceptance items, not reasons to repeat or keep open the 270-second lifetime POC.
+
+**No score inflation:** this closure does not change Stage 1's 30/40 provisional accounting or Gate 10's 0/10 status. No deployment, Cloudflare resource creation, paid service, or PR merge is implied.
+
 ## 6. Five independent remaining production acceptance lanes
 
 These lanes can be prepared in parallel, but their external acceptance evidence cannot be fabricated or replaced by a green CI badge.
