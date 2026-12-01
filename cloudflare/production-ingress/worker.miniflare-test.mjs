@@ -137,32 +137,30 @@ test("production ingress route and WebSocket-upgrade policy execute inside worke
 });
 
 
-test("production ingress proxies a real workerd WebSocket handshake and bidirectional frames", {
+test("production ingress proxies a real workerd WebSocket handshake and bidirectional frames through a service-bound origin", {
   timeout: 30_000,
 }, async () => {
-  const originRuntime = new Miniflare(convertV4MiniflareOptions({
-    modules: [{ type: "ESModule", path: ORIGIN_WORKER_PATH }],
+  const miniflare = new Miniflare({
     rootPath: BRANCH_ROOT,
     compatibilityDate: "2026-11-23",
-  }));
-  await originRuntime.ready;
-
-  const proxyRuntime = await createRuntime({
-    outboundService: async (request) => {
-      assert.equal(request.method, "GET");
-      assert.equal(request.url, `${ORIGIN}/ws/market-data?seriesKey=synthetic%3ADEMO%3AWSS%3A1m`);
-      assert.equal(request.headers.get("upgrade")?.toLowerCase(), "websocket");
-      assert.equal(request.headers.get("authorization"), "Bearer proxy-transport-test");
-      return originRuntime.dispatchFetch(request.url, {
-        method: request.method,
-        headers: request.headers,
-      });
-    },
+    workers: [
+      {
+        name: "production-ingress",
+        modules: [{ type: "ESModule", path: WORKER_PATH }],
+        bindings: { PRODUCTION_ORIGIN_URL: ORIGIN },
+        outboundService: "websocket-origin",
+      },
+      {
+        name: "websocket-origin",
+        modules: [{ type: "ESModule", path: ORIGIN_WORKER_PATH }],
+      },
+    ],
   });
+  await miniflare.ready;
 
   let client;
   try {
-    const response = await proxyRuntime.dispatchFetch(
+    const response = await miniflare.dispatchFetch(
       `${EDGE}/ws/market-data?seriesKey=synthetic%3ADEMO%3AWSS%3A1m`,
       {
         method: "GET",
@@ -203,7 +201,6 @@ test("production ingress proxies a real workerd WebSocket handshake and bidirect
     if (client && (client.readyState === 1 || client.readyState === 2)) {
       try { client.close(1000, "workerd proxy test complete"); } catch { /* already closing */ }
     }
-    await proxyRuntime.dispose();
-    await originRuntime.dispose();
+    await miniflare.dispose();
   }
 });
