@@ -79,6 +79,11 @@ jobs:
         continue-on-error: true
         run: npm audit --audit-level=high
 
+      - name: Test Cloudflare production WebSocket ingress proxy contract
+        run: |
+          node --check cloudflare/production-ingress/worker.mjs
+          node --test cloudflare/production-ingress/worker.test.mjs
+
       - name: Test isolated synthetic Cloudflare Worker proof
         run: |
           node --check cloudflare/proof/worker.mjs
