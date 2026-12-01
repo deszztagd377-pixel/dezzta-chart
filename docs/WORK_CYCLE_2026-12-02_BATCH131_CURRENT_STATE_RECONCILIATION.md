@@ -39,6 +39,15 @@ Read-only engineering reconciliation of the active WebSocket branch, PR #13, cur
 - Gate 10 remains **0/10 and closed**. Stage 2 is not authorized. Indicator and Scanner Pair feature development remain out of scope.
 - APK packaging, signing, provider activation, and final device acceptance remain Stage 6 work.
 
+## Historical CI job-level inspection
+The following previously recorded GitHub Actions runs were re-opened and their individual jobs/steps inspected during Batch 131:
+- Automated Tests run [46677134702](https://github.com/deszztagd-pixel/dezzta-chart/actions/runs/46677134702): Test and Build job completed with conclusion SUCCESS; frontend install/audit, synthetic Cloudflare Worker and Durable Object checks, Tunnel Compose validation, frontend tests/build, Redis TLS CA/hostname fixture, backend tests, synthetic SQLite/metrics benchmarks, dependency audit, container build/smoke/image scan, and cleanup steps all completed successfully.
+- CodeQL [46677134707](https://github.com/deszztagd-pixel/dezzta-chart/actions/runs/46677134707): JavaScript/TypeScript and Python analysis jobs both completed SUCCESS.
+- OCI ARM64 [46677134711](https://github.com/deszztagd-pixel/dezzta-chart/actions/runs/46677134711): native ARM64 image build and backend smoke test with unprivileged runtime/persistent volume completed SUCCESS.
+- Full Git History Secret Audit [46677134656](https://github.com/deszztagd-pixel/dezzta-chart/actions/runs/46677134656): complete reachable-history scan completed SUCCESS.
+
+These results establish the terminal outcomes and purposes of those runs. The current PR-head status endpoint still returned no checks, and this inspection did not independently establish that each historical run is attached to the current PR head. They are not production ingress, real-feed, Android-device, or Gate 10 acceptance.
+
 ## Schedule
 As of 2 December 2026, **22 calendar days** remain until 24 December 2026. The 24 December whole-project APK target is not currently evidenced as achievable: the Stage 1 acceptance gap, owner-controlled public ingress/credentials/persistence, real feed selection, device acceptance, and all later stages remain. This report does not convert those dependencies into green completion claims.
 
