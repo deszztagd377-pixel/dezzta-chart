@@ -21,9 +21,9 @@ Read-only engineering reconciliation of the active WebSocket branch, PR #13, cur
 ### 3. GitHub branch, PR, and current CI evidence — GOVERNANCE RECONCILED
 - Active branch: `work/batch95-websocket-ack-protocol`.
 - PR #13 is OPEN, unmerged, and GitHub reports `mergeable=false`.
-- Fresh compare against `phase-2/market-data-foundation`: **317 commits ahead / 16 behind**, status `diverged`; merge base `4979bd4a69dfd37b4571a125790150931c4154ee`; base tip `106082a92b1876125ccdf24065b751c000f1de8a`.
+- Fresh compare against `phase-2/market-data-foundation` at audit start: **317 commits ahead / 16 behind**, status `diverged`; Batch 131 then added documentation-only commits, so the ahead count has increased. The branch remains 16 commits behind; merge base `4979bd4a69dfd37b4571a125790150931c4154ee`; base tip `106082a92b1876125ccdf24065b751c000f1de8a`.
 - This corrects the Batch 130 wording that described the branch as having no behind commits. Do not merge, rebase, force-push, or retarget without explicit owner authorization.
-- Current PR head: `3facc4a43f76f29e2570abcc564494f93fc80570`. The connected GitHub status endpoint returned no status checks for this SHA, and the PR-triggered workflow-run lookup returned no runs. Therefore no current-head CI success is claimed. Previously documented CI results remain scoped to their exact earlier SHAs.
+- Application-code baseline inspected: `3facc4a43f76f29e2570abcc564494f93fc80570`. The connected GitHub status endpoint returned no status checks for this SHA, and the PR-triggered workflow-run lookup returned no runs. Batch 131 added documentation-only commits after that baseline; no current application-code CI success is claimed. Previously documented CI results remain scoped to their exact earlier SHAs.
 
 ### 4. Cloudflare ingress and zero-cost boundary — ACCOUNT INVENTORY VERIFIED; LIVE ROUTE ABSENT
 - A fresh read-only Cloudflare API inventory on 2 December returned **0 DNS zones and 0 named Tunnels**.
