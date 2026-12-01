@@ -22,6 +22,15 @@ class FastApiWebSocketPocTests(unittest.TestCase):
         self.assertEqual(max_duration, 300)
         self.assertLess(probe_duration, max_duration)
 
+    def test_vercel_preview_deployments_are_disabled_for_the_active_engineering_branch(self) -> None:
+        config = json.loads((Path(__file__).parent / "vercel.json").read_text())
+        deployment_enabled = config["git"]["deploymentEnabled"]
+        self.assertIs(deployment_enabled["main"], True)
+        self.assertIs(
+            deployment_enabled["work/batch134-websocket-evidence-reconciliation"],
+            False,
+        )
+
     def test_health_is_explicitly_synthetic_only(self) -> None:
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
@@ -134,7 +143,6 @@ class FastApiWebSocketPocTests(unittest.TestCase):
         finally:
             poc.IDLE_TIMEOUT_SECONDS = original_timeout
 
-
     def test_independent_connections_have_isolated_sequence_and_session_identity(self) -> None:
         client_a = TestClient(poc.app, headers={"origin": "http://testserver"})
         client_b = TestClient(poc.app, headers={"origin": "http://testserver"})
@@ -177,6 +185,7 @@ class FastApiWebSocketPocTests(unittest.TestCase):
                     with self.assertRaises(WebSocketDisconnect) as closed:
                         socket.receive_json()
                     self.assertEqual(closed.exception.code, 1003)
+
 
 if __name__ == "__main__":
     unittest.main()
