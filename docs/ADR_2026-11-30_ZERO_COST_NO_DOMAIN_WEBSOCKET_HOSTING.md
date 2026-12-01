@@ -218,3 +218,70 @@ Therefore no multi-user capacity or “TradingView-like” stability claim is ma
 - No new CI run is claimed for the current PR head.
 - Stage 1 remains 30/40 provisional; criteria 8, 20, 25, 30, 31, 34, 35, 36, 38 and 39 remain open. Gate 10 remains 0/10 and closed.
 - Stages 2–6 remain gated; no indicator implementation is authorized.
+
+
+---
+
+## 8. Evidence refresh — 1 December 2026
+
+This addendum supersedes only the account-inventory and hosting-feasibility observations above where newer evidence is available. It does not change the original decision not to deploy an unaccepted production endpoint.
+
+### 8.1 Read-only Cloudflare account inventory
+
+The connected Cloudflare API was queried read-only on 1 December 2026. Results:
+
+| Resource | Current result |
+|---|---:|
+| Account Workers subdomain | `deszztagd377.workers.dev` |
+| Worker scripts | 2 |
+| Existing scripts | `dezzta-chart-runner-relay`, `dezzta-chart-wss-lifetime-probe` |
+| Durable Object namespaces | 0 |
+| Named Tunnels | 0 |
+| DNS zones | 0 |
+| Existing worker.dev routes | Enabled for both existing scripts |
+| Existing worker preview routes | Disabled for both existing scripts |
+
+Neither existing Worker is the DEZZTA application WebSocket ingress. The runner relay is a CI dispatch relay; the lifetime probe is synthetic-only. No resource was created, changed, or deployed during this inventory.
+
+The account does have a usable workers.dev subdomain. This corrects any interpretation that the account lacks a public Cloudflare hostname. It does **not** establish a production-grade hostname: Cloudflare explicitly recommends a Worker route or custom domain for production and describes workers.dev as intended for personal/hobby workloads, not business-critical services.
+
+### 8.2 Python Workers / FastAPI correction
+
+Current Cloudflare documentation confirms:
+- FastAPI is supported on Python Workers through Cloudflare's ASGI adapter.
+- Python Workers execute through Pyodide and expose Cloudflare bindings.
+- The FastAPI guide demonstrates HTTP routes and does not document a FastAPI WebSocket route, receive/send lifecycle, or disconnect semantics.
+
+Therefore, FastAPI package availability is not proof that the existing FastAPI WebSocket endpoint can be ported unchanged. A dedicated runtime acceptance test must establish an actual ASGI WebSocket scope, handshake, receive, send, disconnect, reconnect and bounded lifetime before this option can be selected.
+
+### 8.3 Architecture decision refined
+
+The preferred engineering target remains a Cloudflare-native ingress with a Durable Object coordination layer, because the app needs authenticated long-lived sessions, per-series coordination, durable replay and ACK receipts. A public Worker URL is a hosting prerequisite, not proof of application behavior.
+
+The next implementation must be a separate, non-production candidate with:
+1. Explicit production route contract: `/health`, `/v1/auth/websocket-ticket`, `/ws/market-data`.
+2. A real Cloudflare WebSocket handshake and bidirectional frames in pinned local workerd.
+3. A Durable Object SQLite schema and transactional event/receipt tests.
+4. Firebase identity and revocation semantics preserved; no fixed synthetic subject and no auth bypass.
+5. Entitlement checks bound to canonical instrument/series identity.
+6. Reconnect, replay, ACK, sequence continuity, retention and restart/eviction recovery.
+7. Free-tier request, row read/write, storage and duration budget tests.
+
+The candidate must not be published as production on workers.dev merely to obtain a public URL. Cloudflare's documented workers.dev positioning makes it unsuitable as the final business-critical service endpoint. Do not create a custom domain, named Tunnel, Durable Object namespace, Worker deployment, or paid resource without a separately reviewed zero-cost acceptance case.
+
+### 8.4 Exact remaining proof boundary
+
+| Claim | Acceptance evidence required |
+|---|---|
+| Cloudflare WSS transport | Real public WSS handshake and bidirectional frames on the selected endpoint |
+| Authentication | Real Firebase-issued token, signature/issuer/audience/expiry and revocation behavior |
+| Authorization | Real owner entitlement and canonical series binding |
+| Durability | Durable event and consumer receipt survive DO eviction/restart and replay correctly |
+| Client | Actual Android client connects, reconnects and resumes with fresh token/ticket |
+| Operations | Free-tier budget, quotas, monitoring and recovery procedures are demonstrated |
+
+Local Miniflare/workerd tests remain valuable but do not satisfy the public endpoint, real Firebase owner identity, or Android-device acceptance rows.
+
+### 8.5 Updated schedule assessment
+
+The 24 December 2026 target is 23 calendar days away as of this evidence refresh. Completing all six stages by that date is not currently a schedule-backed commitment: the production hosting topology, Firebase owner-identity acceptance, durable production state, ten outstanding Stage 1 criteria, Gate 10, and Stages 2–6 remain sequential dependencies. The schedule must be re-estimated from measured work after the Cloudflare candidate has a complete local runtime proof. Do not shorten acceptance criteria to fit the date.
