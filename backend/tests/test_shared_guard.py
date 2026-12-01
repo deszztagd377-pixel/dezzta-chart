@@ -612,3 +612,56 @@ def test_in_memory_websocket_ticket_with_wrong_purpose_is_consumed():
         store.consume_websocket_ticket(ticket, purpose="different-purpose")
     ) is None
     assert asyncio.run(store.consume_websocket_ticket(ticket)) is None
+
+
+
+def test_redis_websocket_ticket_is_bound_to_exact_series_digest():
+    redis = FakeRedis()
+    guard = make_guard(redis)
+    digest = "a" * 64
+    ticket = asyncio.run(
+        guard.issue_websocket_ticket("verified-account", series_digest=digest)
+    )
+
+    assert asyncio.run(
+        guard.consume_websocket_ticket(ticket, series_digest="b" * 64)
+    ) is None
+    # A mismatch consumes the single-use ticket; it cannot be replayed.
+    assert asyncio.run(
+        guard.consume_websocket_ticket(ticket, series_digest=digest)
+    ) is None
+
+
+def test_redis_websocket_ticket_rejects_malformed_series_digest():
+    guard = make_guard(FakeRedis())
+    with pytest.raises(ValueError, match="SHA-256"):
+        asyncio.run(
+            guard.issue_websocket_ticket("verified-account", series_digest="not-a-digest")
+        )
+
+
+def test_in_memory_websocket_ticket_is_bound_to_exact_series_digest():
+    from app.websocket_tickets import InMemoryWebSocketTicketStore
+
+    store = InMemoryWebSocketTicketStore()
+    digest = "c" * 64
+    ticket = asyncio.run(
+        store.issue_websocket_ticket("verified-account", series_digest=digest)
+    )
+
+    assert asyncio.run(
+        store.consume_websocket_ticket(ticket, series_digest="d" * 64)
+    ) is None
+    assert asyncio.run(
+        store.consume_websocket_ticket(ticket, series_digest=digest)
+    ) is None
+
+
+def test_in_memory_websocket_ticket_rejects_malformed_series_digest():
+    from app.websocket_tickets import InMemoryWebSocketTicketStore
+
+    store = InMemoryWebSocketTicketStore()
+    with pytest.raises(ValueError, match="SHA-256"):
+        asyncio.run(
+            store.issue_websocket_ticket("verified-account", series_digest="not-a-digest")
+        )
