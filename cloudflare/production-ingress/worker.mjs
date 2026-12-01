@@ -3,6 +3,16 @@ const ROUTES = new Map([
   ["/v1/auth/websocket-ticket", new Set(["POST"])],
   ["/ws/market-data", new Set(["GET"])],
 ]);
+const CREDENTIAL_QUERY_KEYS = new Set([
+  "access_token",
+  "api_key",
+  "apikey",
+  "authorization",
+  "firebase_token",
+  "id_token",
+  "ticket",
+  "token",
+]);
 const UPSTREAM_HEADER_ALLOWLIST = new Set([
   "accept",
   "authorization",
@@ -48,6 +58,11 @@ export function validateIngressRequest(request, env) {
   const methods = ROUTES.get(incoming.pathname);
   if (!methods) return { ok: false, response: json({ error: "route_not_exposed" }, 404) };
   if (!methods.has(request.method)) return { ok: false, response: json({ error: "method_not_allowed" }, 405) };
+  for (const key of incoming.searchParams.keys()) {
+    if (CREDENTIAL_QUERY_KEYS.has(key.toLowerCase())) {
+      return { ok: false, response: json({ error: "credentials_in_query_not_allowed" }, 400) };
+    }
+  }
   if (incoming.pathname === "/ws/market-data" && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return { ok: false, response: json({ error: "websocket_upgrade_required" }, 426) };
   }
