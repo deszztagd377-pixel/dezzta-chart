@@ -138,7 +138,16 @@ describe('connectOhlcvStream', () => {
     expect(connection.state).toBe('connecting');
     socket.readyState = 1;
     socket.emit('open', new Event('open'));
-    expect(JSON.parse(socket.sent[0])).toEqual({ type: 'auth', ticket: 'ws-ticket-abcdefghijklmnopqrstuvwxyz1234567890' });
+    expect(JSON.parse(socket.sent[0])).toEqual({
+      type: 'auth',
+      ticket: 'ws-ticket-abcdefghijklmnopqrstuvwxyz1234567890',
+      canonicalInstrumentId: '11111111-1111-4111-8111-111111111111',
+      series: {
+        provider: 'databento', seriesType: 'contract', dataset: 'GLBX.MDP3',
+        publisherId: 1, instrumentId: 123, rawSymbol: 'ESZ6', timeframe: '1s',
+        bucketPolicy: 'UTC_FIXED_V1', calendarId: '', calendarVersion: '',
+      },
+    });
 
     socket.message({
       type: 'market_data.status',
