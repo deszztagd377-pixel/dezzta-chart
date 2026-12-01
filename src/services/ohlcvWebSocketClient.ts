@@ -31,9 +31,13 @@ function getStableAckConsumerId(): string | undefined {
   }
 }
 
-function isPositiveSqliteCursor(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^[1-9][0-9]{0,18}$/.test(value)) return false;
+function isSqliteCursor(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(value)) return false;
   return value.length < MAX_SQLITE_CURSOR_DECIMAL.length || value <= MAX_SQLITE_CURSOR_DECIMAL;
+}
+
+function isPositiveSqliteCursor(value: unknown): value is string {
+  return isSqliteCursor(value) && value !== '0';
 }
 
 export interface OhlcvStreamOptions {
@@ -108,7 +112,7 @@ function snapshotFromSocket(payload: unknown): {
     typeof value.streamId !== 'string' || !value.streamId ||
     !Number.isSafeInteger(value.watermark) ||
     (value.watermark as number) < 0 ||
-    (value.cursor !== undefined && (typeof value.cursor !== 'string' || !/^\d+$/.test(value.cursor)))
+    (value.cursor !== undefined && !isSqliteCursor(value.cursor))
   ) {
     throw new Error('OHLCV WebSocket snapshot is missing a valid stream watermark.');
   }
@@ -128,7 +132,7 @@ function snapshotFromSocket(payload: unknown): {
  */
 export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConnection {
   if (!options.ticket.trim()) throw new Error('A short-lived WebSocket ticket is required.');
-  if (options.resumeCursor !== undefined && !/^\d+$/.test(options.resumeCursor)) {
+  if (options.resumeCursor !== undefined && !isSqliteCursor(options.resumeCursor)) {
     throw new Error('OHLCV resume cursor must be an unsigned decimal string.');
   }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(options.canonicalInstrumentId)) {
