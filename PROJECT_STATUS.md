@@ -1,3 +1,23 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 131 (2 December 2026)
+
+Detailed evidence: [Batch 131 current-state reconciliation](docs/WORK_CYCLE_2026-12-02_BATCH131_CURRENT_STATE_RECONCILIATION.md).
+
+- **Deadline:** 24 December 2026; 22 calendar days remain from 2 December.
+- **Working branch:** `work/batch95-websocket-ack-protocol`; PR #13 remains OPEN, unmerged, and GitHub reports `mergeable=false`. No merge, rebase, force-push, or retarget.
+- **Branch comparison:** `phase-2/market-data-foundation` → working branch is **diverged, 317 ahead / 16 behind**; merge base `4979bd4a69dfd37b4571a125790150931c4154ee`, base tip `106082a92b1876125ccdf24065b751c000f1de8a`. This supersedes Batch 130's stale "no behind commits" wording.
+- **Current PR head:** `3facc4a43f76f29e2570abcc564494f93fc80570`. Current status-check lookup returned no checks and PR-triggered workflow lookup returned no runs; no current-head CI success is claimed.
+- **Stage 1:** **30/40 provisional (75%)**; unchanged. No acceptance points are awarded by this reconciliation.
+- **WebSocket source:** canonical-series ticket binding, Origin binding, entitlement checks, renewal, replay/resnapshot, heartbeat, sequence/digest validation, reconnect supervision, and durable-ACK negotiation are present in repository source/test coverage. These are not production-host or Android-device acceptance.
+- **Cloudflare:** fresh read-only account inventory on 2 December returned **0 DNS zones and 0 named Tunnels**. Tunnel Compose/runbook exists, but there is no live public WSS hostname or production ingress.
+- **Provider:** production config and Tunnel Compose keep Databento disabled under ZERO COST. No real production market-data provider/feed is accepted; synthetic candles are not a substitute.
+- **Production WebSocket acceptance:** not 100%; public WSS, real provider feed, owner Firebase/Redis TLS-ACL/SQLite backup-restore, and Android/WebView lifecycle/load/retention/quota evidence remain outstanding.
+- **Gate 10:** **0/10; closed** pending Stage 1 40/40 and explicit owner authorization.
+- **Stage 2:** not authorized. Indicator and Scanner Pair implementation remain out of scope.
+- **Stage 6:** provider activation, APK packaging/refinement/signing, and final device acceptance remain Stage 6 work.
+- **ZERO COST:** no paid provider, domain purchase, Vercel deployment, production deployment, or Cloudflare resource creation. The cancelled 10-minute automation remains disabled.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 130 (1 December 2026)
 
 Detailed evidence: [Batch 130 WebSocket production-readiness cross-audit](docs/WORK_CYCLE_2026-12-01_BATCH130_WEBSOCKET_PRODUCTION_CROSS_AUDIT.md).
