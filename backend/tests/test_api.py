@@ -2791,6 +2791,24 @@ def test_replica_runtime_hydrates_before_worker_and_serves_replica_snapshot(tmp_
         assert application.state.ohlcv_replica_hydration["applied_cursor"] == 1
         assert application.state.provider.state == "disconnected"
         assert consumer.group_ready is True
+
+        # Readiness must follow the actual gateway consumer, not the unrelated
+        # provider object (which is intentionally disconnected in replica mode).
+        worker = application.state.ohlcv_replica_worker
+        deadline = time.monotonic() + 1.0
+        while worker.state.get("state") != "running" and time.monotonic() < deadline:
+            time.sleep(0.01)
+        readiness = client.get("/ready")
+        assert readiness.status_code == 200
+        assert readiness.json() == {
+            "status": "ready",
+            "service": "dezzta-chart-backend",
+            "runtime_role": "gateway",
+            "runtime_state": "running",
+            "market_data_ready": True,
+            "reason": None,
+        }
+
         with client.websocket_connect("/ws/market-data") as websocket:
             websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
             status = websocket.receive_json()
