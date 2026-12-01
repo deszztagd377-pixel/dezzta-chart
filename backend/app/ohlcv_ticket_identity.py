@@ -1,7 +1,10 @@
 """Canonical OHLCV identity contract shared by WebSocket ticket issuance and use."""
 from __future__ import annotations
 
+import re
 from typing import Any
+
+_CANONICAL_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.IGNORECASE)
 
 _SERIES_FIELDS = (
     "provider", "dataset", "publisherId", "instrumentId", "seriesType",
@@ -45,12 +48,12 @@ def normalize_ohlcv_ticket_identity(value: Any) -> dict[str, object]:
         raise ValueError("Invalid canonical OHLCV calendar identifier.")
     if not isinstance(calendar_version, str) or len(calendar_version) > 64:
         raise ValueError("Invalid canonical OHLCV calendar version.")
-    if not isinstance(canonical_id, str) or len(canonical_id) != 36 or not canonical_id.strip():
+    if not isinstance(canonical_id, str) or not _CANONICAL_UUID_RE.fullmatch(canonical_id):
         raise ValueError("Invalid canonical instrument identifier.")
     return {
         "provider": provider, "dataset": dataset, "publisherId": publisher_id,
         "instrumentId": instrument_id, "seriesType": series_type,
         "rawSymbol": raw_symbol, "timeframe": timeframe,
         "bucketPolicy": bucket_policy, "calendarId": calendar_id,
-        "calendarVersion": calendar_version, "canonicalInstrumentId": canonical_id,
+        "calendarVersion": calendar_version, "canonicalInstrumentId": canonical_id.lower(),
     }
