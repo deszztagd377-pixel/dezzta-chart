@@ -1,3 +1,21 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 137 (1 December 2026)
+
+This checkpoint supersedes Batch 136 for current branch/CI timing. Full evidence: [docs/STAGE_STATUS_2026-12-01_BATCH137.md](docs/STAGE_STATUS_2026-12-01_BATCH137.md).
+
+- **Deadline:** 24 December 2026; **23 calendar days remain** as of 1 December 2026.
+- **Branch:** `work/batch134-websocket-evidence-reconciliation`; current source/documentation HEAD before this checkpoint: `da660f9c2102c75a5facc17729d315fca8b5860b`.
+- **Exact-HEAD CI:** [run 46447115307](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46447115307) — terminal SUCCESS, **44/44 steps** on exact HEAD `da660f9`. Backend: **1,522 passed, 1 skipped, 6 warnings in 73.28s**; isolated FastAPI WebSocket POC: **16/16 tests**.
+- **Owner-submitted Cloudflare synthetic lifetime probe:** **270,167 ms / 270,000 ms target; 28 pong; normal close**. This closes only the single-connection synthetic edge lifetime criterion. No repeat required.
+- **POC boundary:** 270-second synthetic lifetime and 16/16 isolated POC tests pass. This does not prove production FastAPI routing, Firebase entitlement, owner Redis durability, replay/ACK, reconnect/resume, or Android lifecycle.
+- **Stage 1:** **30/40 provisional (75%)**; open owner-controlled criteria **8, 20, 25, 30, 31, 34, 35, 36, 38, 39**. No score added by CI or documentation.
+- **WebSocket production:** not accepted. Cloudflare inventory has 0 DNS zones, 0 named Tunnels and 0 Durable Object namespaces; existing Worker is runner relay, not application WSS. Public production ingress and owner-side evidence remain unavailable.
+- **Gate 10:** 0/10, closed. Validate only after Stage 1 40/40 and explicit owner authorization. Stage 2–6 remain in their authorized sequence; no indicator/scanner implementation now.
+- **PR #18:** OPEN, unmerged. No merge, retarget, rebase, force-push or change to `main`.
+- **ZERO COST:** no Vercel deployment, paid upgrade, domain purchase, Cloudflare resource mutation or production activation. `WEBSOCKET_CONSUMER_ACK_ENABLED=false`; provider ingestion disabled.
+- **Automation:** cancelled 10-minute interval remains cancelled; no background-work claim.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 136 (30 November 2026)
 
 This checkpoint supersedes the older Batch 129 heading below. Full evidence: docs/STAGE_STATUS_2026-11-30_BATCH136.md.
