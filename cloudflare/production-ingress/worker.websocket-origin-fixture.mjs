@@ -17,6 +17,8 @@ export default {
       "x-forwarded-host",
       "x-forwarded-proto",
       "x-real-ip",
+      "cookie",
+      "x-dezzta-internal",
     ]) {
       if (request.headers.has(name)) {
         return new Response(`Spoofed proxy header was forwarded: ${name}`, { status: 400 });
