@@ -1,3 +1,23 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 131 (2 December 2026)
+
+Detailed evidence: [Batch 131 current-state reconciliation](WORK_CYCLE_2026-12-02_BATCH131_CURRENT_STATE_RECONCILIATION.md).
+
+- **Stage 1:** 30/40 provisional (75%); unchanged. This reconciliation adds no acceptance points.
+- **WebSocket source security:** canonical OHLCV series digest and canonical instrument are bound to tickets; same-Origin and series checks occur at ticket consumption, subscription, and renewal. Tests cover cross-Origin replay, entitlement revocation, and 1s-ticket/5s-subscription mismatch.
+- **Frontend lifecycle:** heartbeat, ticket renewal, sequence/digest validation, replay/resnapshot, reconnect backoff, close classification, and cleanup are present in source; Android WebView lifecycle and network-handover acceptance remain outstanding.
+- **Cloudflare live inventory:** fresh read-only inventory on 2 December returned 0 DNS zones and 0 named Tunnels. Repository Compose/runbook is ready for an owner-controlled host, but no live public WSS ingress exists.
+- **Current branch/PR:** `work/batch95-websocket-ack-protocol`, PR #13 OPEN and unmerged, `mergeable=false`; compare is diverged 317 ahead / 16 behind. No merge/rebase/force-push/retarget.
+- **Current-head CI:** no status checks or PR-triggered workflow runs were returned for current head `3facc4a43f76f29e2570abcc564494f93fc80570`; no current-head CI success is claimed.
+- **Real market-data provider:** Databento remains disabled under ZERO COST; no production real-feed path is accepted. No synthetic candles are permitted as market-data substitute.
+- **Production acceptance:** not 100%; public WSS, real provider, owner Firebase/Redis TLS-ACL/SQLite backup-restore, Android/WebView lifecycle, and production load/retention/quota evidence remain outstanding.
+- **Gate 10:** 0/10; closed until Stage 1 reaches 40/40 and the owner explicitly authorizes validation.
+- **Stage 2:** not authorized; indicator and Scanner Pair feature implementation remain out of scope.
+- **Stage 6:** provider activation, APK packaging/refinement/signing, and final device acceptance remain Stage 6.
+- **ZERO COST:** no paid service, domain, Vercel deployment, production deployment, or Cloudflare resource created.
+- **Deadline:** 24 December 2026; 22 calendar days remain from 2 December.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 130 (1 December 2026)
 
 Detailed evidence: [Batch 130 WebSocket production-readiness cross-audit](WORK_CYCLE_2026-12-01_BATCH130_WEBSOCKET_PRODUCTION_CROSS_AUDIT.md).
