@@ -179,6 +179,8 @@ test("production ingress proxies a real workerd WebSocket handshake and bidirect
           "X-Forwarded-Host": "attacker.example.net",
           "X-Forwarded-Proto": "http",
           "X-Real-IP": "198.51.100.77",
+          Cookie: "session=must-not-cross-websocket-ingress",
+          "X-Dezzta-Internal": "spoofed-websocket-control",
         },
       },
     );
