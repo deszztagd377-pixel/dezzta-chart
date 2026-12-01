@@ -15,7 +15,7 @@ Target date: 24 December 2026 (23 calendar days from 1 December).
 
 - Workflow run `46605700866`: completed, conclusion `success`.
 - Job `Test and Build`, ID `142497804209`: completed, conclusion `success`.
-- All 43/43 workflow steps reached terminal success.
+- All 45/45 workflow steps reached terminal success.
 - Backend suite: **1,530 passed, 1 skipped, 6 warnings, 81.82 seconds**.
 - The single skip is `tests/test_shared_guard_tls_integration.py:23` in the broad backend invocation because that invocation does not configure the isolated Redis TLS fixture. The dedicated Redis TLS fixture step ran separately and completed successfully, including CA and hostname enforcement.
 - The six warnings are retained as warnings; they include upstream websockets/Uvicorn deprecation notices. They are not represented as zero warnings.
