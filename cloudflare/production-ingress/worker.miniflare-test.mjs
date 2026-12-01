@@ -82,7 +82,7 @@ test("production ingress preserves ticket authorization and payload while stripp
           Authorization: "Bearer firebase-test-token",
           "Content-Type": "application/json",
           "X-Forwarded-For": "198.51.100.99",
-          Forwarded: "for=198.51.100.99",
+          Forwarded: "for=198.51.100.99",\n          Cookie: "session=must-not-cross-ingress",\n          "X-Dezzta-Internal": "spoofed",
         },
         body: JSON.stringify({ series: "canonical-series-test" }),
       },
