@@ -140,22 +140,24 @@ test("production ingress route and WebSocket-upgrade policy execute inside worke
 test("production ingress proxies a real workerd WebSocket handshake and bidirectional frames through a service-bound origin", {
   timeout: 30_000,
 }, async () => {
-  const miniflare = new Miniflare({
-    rootPath: BRANCH_ROOT,
-    compatibilityDate: "2026-11-23",
+  const miniflare = new Miniflare(convertV4MiniflareOptions({
     workers: [
       {
         name: "production-ingress",
         modules: [{ type: "ESModule", path: WORKER_PATH }],
+        rootPath: BRANCH_ROOT,
+        compatibilityDate: "2026-11-23",
         bindings: { PRODUCTION_ORIGIN_URL: ORIGIN },
         outboundService: "websocket-origin",
       },
       {
         name: "websocket-origin",
         modules: [{ type: "ESModule", path: ORIGIN_WORKER_PATH }],
+        rootPath: BRANCH_ROOT,
+        compatibilityDate: "2026-11-23",
       },
     ],
-  });
+  }));
   await miniflare.ready;
 
   let client;
