@@ -46,14 +46,14 @@ The prior workflow's overall SUCCESS did not enforce a clean container scan. Its
 
 PR: https://github.com/deszztagd377-pixel/dezzta-chart/pull/19  
 State: OPEN, DRAFT, UNMERGED.  
-Head: `85237690c359e351e571103bc57b891e437ec1b5` (latest branch commit at checkpoint).  
+Branch checkpoint commit after source changes and documentation: `6e4bd3a7190c26f653a282141322ffdc5cd9b0a1`.  
 Base: `work/batch134-websocket-evidence-reconciliation`.
 
 Changed files:
 - `backend/Dockerfile`: upgrades BusyBox, busybox-binsh and ssl_client packages in addition to existing package upgrades.
 - `.github/workflows/ci.yml`: downloads a fresh Trivy DB into an isolated runner cache, scans the expected image, and requires a parseable JSON report with no HIGH/CRITICAL OS/library findings.
 
-The CI workflow currently has no observed run for this follow-on branch. No CI success is claimed. PR #19 must remain unmerged until an exact-head workflow is run and the fresh Trivy artifact is inspected. If the updated package repositories do not supply the fixed revision or the scan reports other HIGH/CRITICAL findings, remediate and repeat; do not suppress the finding.
+Exact-head workflow tracking: run [#46900455478](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46900455478) is IN_PROGRESS on source commit `85237690c359e351e571103bc57b891e437ec1b5`; run [#46900579272](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46900579272) is PENDING on documentation-inclusive HEAD `6e4bd3a7190c26f653a282141322ffdc5cd9b0a1`. Neither has a terminal conclusion at this checkpoint. No CI success is claimed. PR #19 must remain unmerged until an exact-head workflow is terminal and the fresh Trivy artifact is inspected. If the updated package repositories do not supply the fixed revision or the scan reports other HIGH/CRITICAL findings, remediate and repeat; do not suppress the finding.
 
 ## 4. Cloudflare read-only audit
 
@@ -137,7 +137,7 @@ Stage control:
 | Parent PR #18 exact-head CI | GREEN | Run #46896984699 terminal SUCCESS |
 | Container vulnerability finding | AMBER | Exact artifact shows one HIGH CVE across three packages |
 | Remediation source changes | GREEN — SOURCE ONLY | PR #19 contains two-file remediation |
-| PR #19 exact-head CI | AMBER / PENDING | No run observed for follow-on branch |
+| PR #19 exact-head CI | AMBER / IN PROGRESS + PENDING | Runs #46900455478 and #46900579272 are not terminal |
 | Cloudflare Workers inventory | GREEN — READ ONLY | Scripts, default usage model, workers.dev subdomain read |
 | Cloudflare billing certification | AMBER / BLOCKED | Billing endpoints HTTP 403 |
 | Vercel team plan | GREEN — HOBBY | Direct team context |
