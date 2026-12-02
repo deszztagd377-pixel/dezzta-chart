@@ -450,6 +450,36 @@ def _seed_stream_entitlement(application, *, grant=True):
     return canonical_id
 
 
+def test_websocket_rejects_unallowlisted_origin_before_authentication() -> None:
+    application = create_app(make_settings())
+    _install_test_identity(application)
+    client = TestClient(application)
+
+    with pytest.raises(WebSocketDisconnect) as disconnected:
+        with client.websocket_connect(
+            "/ws/market-data",
+            headers={"origin": "https://untrusted.example"},
+        ):
+            pass
+
+    assert disconnected.value.code == 4403
+
+
+def test_websocket_accepts_exact_allowlisted_origin() -> None:
+    application = create_app(make_settings())
+    _install_test_identity(application)
+    client = TestClient(application)
+
+    with client.websocket_connect(
+        "/ws/market-data",
+        headers={"origin": "http://localhost:5173"},
+    ) as websocket:
+        websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
+        message = websocket.receive_json()
+
+    assert message["type"] == "market_data.status"
+
+
 def test_websocket_requires_authentication() -> None:
     application = create_app(make_settings())
     _install_test_identity(application)
