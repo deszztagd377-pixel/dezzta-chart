@@ -1005,6 +1005,36 @@ describe('connectOhlcvStream', () => {
     expect(factory).not.toHaveBeenCalled();
   });
 
+  it('accepts RFC 9562 UUIDv7 identities and rejects unsupported UUID versions', () => {
+    const factory = vi.fn(() => new FakeSocket() as unknown as WebSocket);
+    const connection = connectOhlcvStream({
+      baseUrl: 'https://market.example.test',
+      identity,
+      canonicalInstrumentId: '018f1f2a-7b3c-7abc-8def-0123456789ab',
+      ticket: 'ws-ticket-abcdefghijklmnopqrstuvwxyz1234567890',
+      getRenewalTicket: async () => 'renewed-ticket-abcdefghijklmnopqrstuvwxyz1234567890',
+      webSocketFactory: factory,
+      onSnapshot: vi.fn(),
+      onUpdate: vi.fn(),
+    });
+
+    expect(factory).toHaveBeenCalledOnce();
+    connection.close();
+
+    const unsupportedFactory = vi.fn(() => new FakeSocket() as unknown as WebSocket);
+    expect(() => connectOhlcvStream({
+      baseUrl: 'https://market.example.test',
+      identity,
+      canonicalInstrumentId: '018f1f2a-7b3c-9abc-8def-0123456789ab',
+      ticket: 'ws-ticket-abcdefghijklmnopqrstuvwxyz1234567890',
+      getRenewalTicket: async () => 'renewed-ticket-abcdefghijklmnopqrstuvwxyz1234567890',
+      webSocketFactory: unsupportedFactory,
+      onSnapshot: vi.fn(),
+      onUpdate: vi.fn(),
+    })).toThrow(/canonical instrument UUID/i);
+    expect(unsupportedFactory).not.toHaveBeenCalled();
+  });
+
   it('rejects non-canonical or out-of-range SQLite resume cursors before opening a socket', () => {
     for (const resumeCursor of ['00', '01', '9223372036854775808', '999999999999999999999999999999']) {
       const factory = vi.fn(() => new FakeSocket() as unknown as WebSocket);
