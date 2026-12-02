@@ -19,7 +19,7 @@ async function createRuntime({
     modules: [{ type: "ESModule", path: WORKER_PATH }],
     rootPath: BRANCH_ROOT,
     bindings: { PRODUCTION_ORIGIN_URL: origin },
-    compatibilityDate: "2026-12-01",
+    compatibilityDate: "2026-11-23",
   };
   if (outboundService !== null) options.outboundService = outboundService;
   const miniflare = new Miniflare(convertV4MiniflareOptions(options));
@@ -159,7 +159,7 @@ test("production ingress proxies a real workerd WebSocket handshake and bidirect
         name: "production-ingress",
         modules: [{ type: "ESModule", path: WORKER_PATH }],
         rootPath: BRANCH_ROOT,
-        compatibilityDate: "2026-12-01",
+        compatibilityDate: "2026-11-23",
         bindings: { PRODUCTION_ORIGIN_URL: ORIGIN },
         outboundService: "websocket-origin",
       },
@@ -167,7 +167,7 @@ test("production ingress proxies a real workerd WebSocket handshake and bidirect
         name: "websocket-origin",
         modules: [{ type: "ESModule", path: ORIGIN_WORKER_PATH }],
         rootPath: BRANCH_ROOT,
-        compatibilityDate: "2026-12-01",
+        compatibilityDate: "2026-11-23",
       },
     ],
   }));
@@ -241,7 +241,7 @@ test("production ingress proxies a real workerd WebSocket handshake and bidirect
     // Miniflare service-bound transport reports wasClean=false for this
     // upstream-initiated close even though the close code/reason are preserved.
     // Do not promote this harness result to public-device close-handshake proof.
-    assert.equal(typeof close.wasClean, "boolean");
+    assert.equal(close.wasClean, false);
   } finally {
     if (client && (client.readyState === 1 || client.readyState === 2)) {
       try { client.close(1000, "workerd proxy test complete"); } catch { /* already closing */ }
