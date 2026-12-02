@@ -161,3 +161,41 @@ No CI result can substitute for evidence that requires the owner's actual accoun
 - No status upgrade without evidence.
 
 **Deadline assessment:** 22 calendar days remain as of 2 December 2026. Completing all six stages and a release-ready APK by 24 December is a high-risk target; it is not responsibly guaranteed while production origin, provider eligibility, account billing, owner-host controls, and physical-device acceptance remain open.
+
+## 6. Terminal CI evidence — Batch 152 audit commit
+
+<badge>🟢 TERMINAL SUCCESS — EXACT TESTED COMMIT</badge>
+
+- Tested commit: `2ecfe8c832af84aebaa5a79648bd918455ccdbea`.
+- Workflow: **DEZZTA CHART - Automated Tests**.
+- Run: [#46820187931](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46820187931).
+- Terminal state: **SUCCESS**; one job completed; **45/45 workflow steps** completed successfully; no job remains running.
+- The commit changed only the Batch 152 status document. No application runtime source changed in this run.
+
+### Test objectives checked in the run
+
+| Test objective | Terminal result |
+|---|---:|
+| Production ingress contract | 8/8 |
+| Wrangler ingress manifest | 3/3 |
+| Synthetic Worker Node tests | 38/38 |
+| Tunnel Compose validation | 11/11 |
+| Pinned local workerd/Miniflare runtime | 6/6 |
+| Durable Object runtime | 27/27 |
+| Frontend unit tests | 35 files; 347 tests passed |
+| Backend suite | 1,535 passed; 1 skipped; 6 warnings |
+| Dedicated Redis TLS CA/hostname/ACL fixture | 1 passed |
+| Frontend dependency audit | workflow step SUCCESS |
+| Temporary Cloudflare test dependency audit | total 0; critical 0; high 0; moderate 0; low 0 |
+| Backend container smoke | workflow step SUCCESS |
+| Container HIGH/CRITICAL scan | workflow step SUCCESS; report artifact uploaded |
+
+The one backend-suite skip is the Redis TLS integration test in the general pytest invocation because its environment variables are scoped to the dedicated fixture step. The dedicated fixture separately executed that test and reported **1 passed in 0.11s**. Do not count it as absent, and do not treat the ephemeral CI fixture as owner-host acceptance.
+
+The backend container smoke step checked health, Redis ACL authentication and AOF data across restart, backend fail-closed behavior during Redis unavailability, reconnection, non-root runtime identity, mounted-volume ownership, SQLite integrity and restart persistence, and HTTP rate limiting.
+
+### Interpretation boundary
+
+This run proves the checked-in contracts and test harness on the exact tested commit. It does **not** establish a public provider WebSocket, deployed Cloudflare ingress, effective zero-cost billing, live Firebase acceptance, owner-host backup/restore, or physical Android acceptance. Stage 1 remains 30/40 provisional and WebSocket production acceptance remains open.
+
+A later documentation-only commit may move the branch HEAD beyond this tested SHA. That does not change the exact tested SHA or make this run evidence for an untested runtime commit.
