@@ -136,6 +136,21 @@ test("production ingress route and WebSocket-upgrade policy execute inside worke
       error: "websocket_upgrade_required",
     });
 
+    const unknownQuery = await miniflare.dispatchFetch(`${EDGE}/health?debug=true`);
+    assert.equal(unknownQuery.status, 400);
+    assert.deepEqual(await unknownQuery.json(), {
+      error: "query_parameter_not_allowed",
+    });
+
+    const duplicateSeriesKey = await miniflare.dispatchFetch(
+      `${EDGE}/ws/market-data?seriesKey=first&seriesKey=second`,
+      { headers: { Upgrade: "websocket" } },
+    );
+    assert.equal(duplicateSeriesKey.status, 400);
+    assert.deepEqual(await duplicateSeriesKey.json(), {
+      error: "duplicate_query_parameter_not_allowed",
+    });
+
     for (const key of [
       "ticket", "accessToken", "access-token", "idToken", "firebaseIdToken",
       "firebaseToken", "websocketTicket", "bearerToken", "jwt", "client_secret",
