@@ -31,6 +31,10 @@ export default {
     const [client, server] = Object.values(new WebSocketPair());
     server.accept();
     server.addEventListener("message", (event) => {
+      if (String(event.data) === "__close_origin__") {
+        server.close(1012, "origin restart");
+        return;
+      }
       server.send(JSON.stringify({
         type: "echo",
         data: String(event.data),
