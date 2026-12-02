@@ -4,14 +4,20 @@ const ROUTES = new Map([
   ["/ws/market-data", new Set(["GET"])],
 ]);
 const CREDENTIAL_QUERY_KEYS = new Set([
-  "access_token",
-  "api_key",
+  "accesstoken",
   "apikey",
   "authorization",
-  "firebase_token",
-  "id_token",
+  "bearertoken",
+  "clientsecret",
+  "credential",
+  "credentials",
+  "firebaseidtoken",
+  "firebasetoken",
+  "idtoken",
+  "jwt",
   "ticket",
   "token",
+  "websocketticket",
 ]);
 const UPSTREAM_HEADER_ALLOWLIST = new Set([
   "accept",
@@ -59,7 +65,8 @@ export function validateIngressRequest(request, env) {
   if (!methods) return { ok: false, response: json({ error: "route_not_exposed" }, 404) };
   if (!methods.has(request.method)) return { ok: false, response: json({ error: "method_not_allowed" }, 405) };
   for (const key of incoming.searchParams.keys()) {
-    if (CREDENTIAL_QUERY_KEYS.has(key.toLowerCase())) {
+    const normalizedKey = key.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (CREDENTIAL_QUERY_KEYS.has(normalizedKey)) {
       return { ok: false, response: json({ error: "credentials_in_query_not_allowed" }, 400) };
     }
   }

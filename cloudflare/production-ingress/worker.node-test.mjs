@@ -47,8 +47,12 @@ test("query string, authorization and body are preserved; spoofed proxy headers 
 });
 test("credential-bearing query parameters are rejected before upstream forwarding", () => {
   for (const query of [
-    "ticket=opaque", "TOKEN=opaque", "access_token=opaque", "id_token=opaque",
-    "authorization=Bearer%20opaque", "api_key=opaque", "apikey=opaque", "firebase_token=opaque",
+    "ticket=opaque", "TOKEN=opaque", "access_token=opaque", "accessToken=opaque",
+    "access-token=opaque", "id_token=opaque", "idToken=opaque",
+    "authorization=Bearer%20opaque", "bearerToken=opaque", "api_key=opaque",
+    "apiKey=opaque", "apikey=opaque", "firebase_token=opaque",
+    "firebaseToken=opaque", "firebaseIdToken=opaque", "websocketTicket=opaque",
+    "jwt=opaque", "client_secret=opaque", "credential=opaque",
   ]) {
     const result = validateIngressRequest(request(`/ws/market-data?${query}`, {
       headers: { Upgrade: "websocket" },

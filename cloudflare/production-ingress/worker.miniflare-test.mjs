@@ -136,14 +136,19 @@ test("production ingress route and WebSocket-upgrade policy execute inside worke
       error: "websocket_upgrade_required",
     });
 
-    const credentialInQuery = await miniflare.dispatchFetch(
-      `${EDGE}/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m&ticket=must-not-appear-in-url`,
-      { headers: { Upgrade: "websocket" } },
-    );
-    assert.equal(credentialInQuery.status, 400);
-    assert.deepEqual(await credentialInQuery.json(), {
-      error: "credentials_in_query_not_allowed",
-    });
+    for (const key of [
+      "ticket", "accessToken", "access-token", "idToken", "firebaseIdToken",
+      "firebaseToken", "websocketTicket", "bearerToken", "jwt", "client_secret",
+    ]) {
+      const credentialInQuery = await miniflare.dispatchFetch(
+        `${EDGE}/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m&${key}=must-not-appear-in-url`,
+        { headers: { Upgrade: "websocket" } },
+      );
+      assert.equal(credentialInQuery.status, 400, key);
+      assert.deepEqual(await credentialInQuery.json(), {
+        error: "credentials_in_query_not_allowed",
+      });
+    }
   } finally {
     await miniflare.dispose();
   }
