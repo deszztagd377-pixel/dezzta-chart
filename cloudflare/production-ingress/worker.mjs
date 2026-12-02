@@ -37,6 +37,8 @@ const UPSTREAM_HEADER_ALLOWLIST = new Set([
   "upgrade",
   "user-agent",
 ]);
+const MAX_REQUEST_URL_LENGTH = 2048;
+const MAX_QUERY_VALUE_LENGTH = 256;
 function json(payload, status) {
   return new Response(JSON.stringify(payload), { status, headers: {
     "content-type": "application/json; charset=utf-8",
@@ -50,6 +52,7 @@ function configuredOrigin(value) {
   try { origin = new URL(value); } catch { return null; }
   if (origin.protocol !== "https:" || !origin.hostname || origin.username || origin.password ||
       origin.search || origin.hash || (origin.pathname !== "/" && origin.pathname !== "") ||
+      (origin.port !== "" && origin.port !== "443") || origin.hostname.endsWith(".") ||
       origin.hostname === "localhost" || origin.hostname.endsWith(".localhost") ||
       origin.hostname.endsWith(".local") || origin.hostname.endsWith(".workers.dev") ||
       origin.hostname.startsWith("127.") || origin.hostname === "0.0.0.0" ||
@@ -60,6 +63,9 @@ function configuredOrigin(value) {
   return origin;
 }
 export function validateIngressRequest(request, env) {
+  if (typeof request?.url !== "string" || request.url.length > MAX_REQUEST_URL_LENGTH) {
+    return { ok: false, response: json({ error: "request_url_too_long" }, 414) };
+  }
   const origin = configuredOrigin(env?.PRODUCTION_ORIGIN_URL);
   if (!origin) return { ok: false, response: json({ error: "production_origin_unavailable" }, 503) };
   let incoming;
@@ -81,6 +87,10 @@ export function validateIngressRequest(request, env) {
     }
     if (incoming.searchParams.getAll(key).length !== 1) {
       return { ok: false, response: json({ error: "duplicate_query_parameter_not_allowed" }, 400) };
+    }
+    const value = incoming.searchParams.get(key);
+    if (value.length === 0 || value.length > MAX_QUERY_VALUE_LENGTH || /[\u0000-\u001f\u007f]/.test(value)) {
+      return { ok: false, response: json({ error: "query_parameter_value_invalid" }, 400) };
     }
   }
   if (incoming.pathname === "/ws/market-data" && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
