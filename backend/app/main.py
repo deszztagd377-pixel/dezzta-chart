@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import Settings
+from app.config import Settings, websocket_timeframe_allowed
 from app.ohlcv_redis_config import validate_ohlcv_runtime_binding
 from app.observability import RequestMetrics, WebSocketMetrics, WebSocketMetricsMiddleware
 from app.metrics_collector import SQLiteMetricsCollector
@@ -965,6 +965,15 @@ def create_app(
                     **raw_series,
                     "canonicalInstrumentId": canonical_id,
                 })
+                if not websocket_timeframe_allowed(
+                    str(series_identity["timeframe"]),
+                    second_timeframes_enabled=config.websocket_live_second_timeframes_enabled,
+                    allowed_second_timeframes=config.websocket_live_second_timeframes,
+                ):
+                    raise HTTPException(
+                        status_code=403,
+                        detail="Second-based live WebSocket timeframes are disabled.",
+                    )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="Canonical OHLCV series identity is invalid.") from exc
         except Exception as exc:
@@ -1650,6 +1659,17 @@ def create_app(
                 ):
                     await websocket.close(code=4400, reason="Invalid or unsupported OHLCV series identity")
                     return
+                if not websocket_timeframe_allowed(
+                    timeframe if isinstance(timeframe, str) else "",
+                    second_timeframes_enabled=config.websocket_live_second_timeframes_enabled,
+                    allowed_second_timeframes=config.websocket_live_second_timeframes,
+                ):
+                    await websocket.close(
+                        code=4403,
+                        reason="Second-based live WebSocket timeframes are disabled",
+                    )
+                    return
+
                 if ticket_auth and ticket_series_identity is not None:
                     try:
                         requested_ticket_identity = normalize_ohlcv_ticket_identity({
