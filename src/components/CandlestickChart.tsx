@@ -19,6 +19,8 @@ import { getMeasurableChartSize } from '../utils/chartViewport';
 import { getBucketIdentityForTimeframe } from '../utils/ohlcvBucketPolicy';
 
 interface CandlestickChartProps {
+  /** Whether the chart tab is active; inactive tabs must release live streams. */
+  isActive: boolean;
   timeframe: Timeframe;
   showGrid: boolean;
   selectedContract: FuturesContractDto | null;
@@ -28,6 +30,7 @@ interface CandlestickChartProps {
 type MarketDataStatus = 'demo' | 'loading' | 'ready' | 'degraded' | 'unavailable' | 'error';
 
 const CandlestickChart: React.FC<CandlestickChartProps> = ({
+  isActive,
   timeframe,
   showGrid,
   selectedContract,
@@ -315,10 +318,12 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
       return;
     }
 
-    if (!streamLifecycle.shouldConnect) {
-      const detail = streamLifecycle.reason === 'offline'
-        ? 'Device is offline. Authenticated market-data streaming is paused until connectivity returns.'
-        : 'Chart is in the background. Streaming is paused until the app becomes visible again.';
+    if (!isActive || !streamLifecycle.shouldConnect) {
+      const detail = !isActive
+        ? 'Chart tab is inactive. Authenticated market-data streaming is paused to conserve connection and server quota.'
+        : streamLifecycle.reason === 'offline'
+          ? 'Device is offline. Authenticated market-data streaming is paused until connectivity returns.'
+          : 'Chart is in the background. Streaming is paused until the app becomes visible again.';
       if (hasRetainedBackendBars()) {
         setMarketDataStatus('degraded');
         setMarketDataDetail(`${detail} Last verified candles are retained; reconnect will request a fresh snapshot and backfill.`);
@@ -405,6 +410,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
     return () => releaseLease?.();
   }, [
     isChartReady,
+    isActive,
     marketDataApiBaseUrl,
     selectedContract,
     timeframe,
