@@ -169,3 +169,33 @@ No Durable Object namespace, Worker, domain, DNS zone, Tunnel, or deployment may
 ### Updated architectural conclusion
 
 Cloudflare remains an explicit preferred platform direction, but a Cloudflare Tunnel is not the right zero-origin primitive for this project because Tunnel requires an existing server/network origin. A Worker + SQLite-backed Durable Object is the Cloudflare-native candidate worth proving locally. Android direct-to-provider WSS remains the fallback if Cloudflare account billing or DO quota economics cannot be verified. Neither option is accepted as production-ready today.
+
+## 13. Correction: outbound WebSocket lifecycle in Durable Objects — verified 2026-12-02
+
+A second pass against the current Cloudflare Durable Objects WebSocket documentation changes the recommendation in Section 12.
+
+Cloudflare documents that **outbound WebSockets do not hibernate**. Hibernation applies when the Durable Object acts as a WebSocket server for downstream clients. An active outbound connection can prevent eviction, but only for a maximum of **15 minutes per connection**. After that window, normal eviction rules resume even if the outbound connection itself remains open. The Durable Object can therefore be evicted while the provider socket is still open; code must not assume that an always-open provider socket guarantees a permanently resident coordinator.
+
+Official evidence:
+- Durable Objects WebSocket best practices: https://developers.cloudflare.com/durable-objects/best-practices/websockets/ — explicitly states that outbound WebSockets do not hibernate and that an outbound connection prevents eviction for up to 15 minutes.
+- Cloudflare changelog, 19 June 2026: https://developers.cloudflare.com/changelog/post/2026-06-19-outbound-connections-keep-dos-alive/ — confirms the 15-minute maximum after which standard eviction rules resume.
+
+### Engineering consequence
+
+The Section 12 topology, `Worker → provider-scoped Durable Object → persistent provider WSS`, is **not accepted as a 24/7 zero-cost production design**. The prior GB-second estimate was only a theoretical duration calculation and did not account for the non-hibernatable outbound socket lifecycle. It must not be used as proof of continuous availability or zero cost.
+
+Do not attempt to defeat this lifecycle with a permanent alarm, timer, or periodic keepalive. Such a mechanism would keep the object active, consume duration, add operational complexity, and still would not establish an unlimited free service.
+
+### Revised candidate order
+
+1. **Stateless Cloudflare Worker WebSocket proxy:** one downstream app connection maps to one outbound provider WebSocket within the same Worker request lifecycle; no Durable Object is assumed. This is only a candidate. It requires a pinned local workerd/Miniflare proof of outbound connection, bidirectional frame forwarding, close propagation, reconnect behavior, runtime updates, and CPU/quota measurements before any production consideration.
+2. **Android direct-to-provider WSS:** fallback if the Worker proxy cannot meet the lifecycle or free-quota requirements. Only public, documented, lawful data access may be considered. Private provider credentials must never be embedded in the APK.
+3. **Durable Object:** retain only for bounded coordination and downstream client hibernation where no permanently open outbound provider socket is required. Do not use it as the assumed owner of a continuous provider connection.
+
+### Gate and deployment controls
+
+- No Cloudflare resource, namespace, Worker route, DNS record, Tunnel, billing setting, or deployment is changed by this correction.
+- No production WebSocket acceptance is awarded. A local mock proves runtime mechanics only; a real provider connection and physical Android acceptance are separate requirements.
+- Account billing remains NOT VERIFIED while the observed `usage_model=standard` and dashboard Free label remain unreconciled.
+- The exact Worker outbound-WebSocket behavior must be tested in the repository's pinned local runtime. Documentation support alone is not a runtime test.
+- Stage 1 remains subject to its 40/40 acceptance matrix. Gate 10 and Stages 2–6 remain locked pending their defined approvals.
