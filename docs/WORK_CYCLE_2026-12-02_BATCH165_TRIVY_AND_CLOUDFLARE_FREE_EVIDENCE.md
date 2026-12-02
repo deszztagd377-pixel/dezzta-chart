@@ -108,3 +108,26 @@ No Stage 1 points are awarded by this batch.
 ## 7. Governance
 
 PR #19 remains OPEN, DRAFT and UNMERGED. PR #18 remains OPEN and UNMERGED. No main-branch change, production deployment, Cloudflare resource creation, paid-plan activation, trial, top-up, domain, Tunnel or secret mutation was performed. Do not merge PR #19 automatically; keep it draft until the owner reviews the evidence and explicitly authorizes the next governance step.
+
+
+## 8. Follow-up — direct API usage-model reconciliation
+
+Read-only Cloudflare API verification performed after the owner supplied the Workers Free subscription view:
+- Listed Worker scripts: `dezzta-chart-runner-relay` and `dezzta-chart-wss-lifetime-probe`.
+- Direct GET of each Worker's `/usage-model` endpoint returned `standard`.
+- Direct GET of each Worker's `/settings` endpoint also returned `usage_model=standard`.
+- No Cloudflare API write was issued.
+
+The Cloudflare OpenAPI schema was inspected for the usage-model operation:
+- Allowed enum values: `standard`, `bundled`, `unbound`.
+- There is no `free` enum value.
+- The PUT operation description explicitly says replacing a Worker usage model requires a Workers Paid subscription.
+- Therefore, attempting to set `free` is not a valid API operation, and replacing `standard` with `bundled` or `unbound` is not a supported way to select the Workers Free plan. Those values are legacy usage models, not the Free subscription.
+- No update was attempted because it cannot establish Free billing and the documented PUT precondition is incompatible with the account's dashboard showing Workers Free Active.
+
+This resolves the proposed change request: **do not change the API usage_model value**. Retain the verified dashboard subscription evidence and keep the API/dashboard mismatch recorded as unresolved until Cloudflare confirms why a Free-active account's two Worker usage-model reads return `standard`. The account-wide billing certification remains open; no paid plan, payment method, trial or spend-limit change was made.
+
+Official references:
+- Workers pricing and usage-model semantics: https://developers.cloudflare.com/workers/platform/pricing/
+- Workers API schema: https://developers.cloudflare.com/api/typescript/resources/workers/
+- Workers limits: https://developers.cloudflare.com/workers/platform/limits/
