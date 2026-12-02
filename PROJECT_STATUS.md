@@ -1,3 +1,23 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 162 (2 December 2026)
+
+Latest evidence: [Batch 162 — Server-side second-timeframe quota guard and zero-cost audit](docs/STAGE_STATUS_2026-12-02_BATCH162_SECOND_TIMEFRAME_SERVER_GUARD.md).
+
+- **Deadline:** 24 December 2026; 22 calendar days remain by date difference.
+- **Active branch:** `work/batch134-websocket-evidence-reconciliation`.
+- **Latest exact source HEAD:** `308851ef04d186818e6ecc9f6f51e0d737f8958c`.
+- **Exact-head CI:** [Automated Tests #46894188502](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46894188502) — terminal SUCCESS, **45/45 steps**.
+- **Frontend:** 35 test files / 355 tests passed.
+- **Backend:** 1,548 passed, 1 skipped, 6 warnings.
+- **Batch 162:** backend ticket issuance and WebSocket subscription now enforce the explicit second-timeframe allowlist; server default is OFF, and the allowlist is empty by default. Test fixtures explicitly opt in only for integration coverage. This does not enable the live provider or public WSS.
+- **Cloudflare billing:** account default usage model and both deployed Workers report `standard`. Billing profile/history/usage/subscription/spend-policy/billable-usage reads return 403 because Billing Read is not granted. This conflicts with the previously recorded Free plan selector screenshot. Account-wide ZERO COST remains UNVERIFIED; no settings changed.
+- **Stage 1:** 30/40 provisional (75%). Owner evidence criteria 8, 20, 25, 30, 31, 34, 35, 36, 38, 39 remain open.
+- **Gate 10:** 0/10 formally validated and locked. Stages 2–6 remain gated pending Stage 1 40/40 and explicit owner permission.
+- **Production WebSocket:** not 100%. Public WSS, owner Firebase E2E, owner Redis durability/replay/ACK, real provider feed, Android lifecycle, latency/soak and recovery evidence remain outstanding.
+- **ZERO COST controls:** no deployment, no paid service, no Cloudflare resource creation or plan change, no Vercel deployment, no billing mutation, no 10-minute automation.
+- **Scope:** no indicator development, no Scanner Pair implementation, no Gate 10 validation, no Stage 2 work, and no final APK release. Final APK remains Stage 6 only.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 161 (2 December 2026)
 
 Latest evidence: [Batch 161 — WebSocket Origin, UUIDv7 and exact-head production-boundary reconciliation](docs/STAGE_STATUS_2026-12-02_BATCH161_WEBSOCKET_ORIGIN_UUIDV7_EXACT_HEAD.md).
