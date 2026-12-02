@@ -63,6 +63,10 @@ def make_settings(token: str = "test-secret", **overrides) -> Settings:
         "market_data_ws_token": token,
         "cors_allowed_origins": ("http://localhost:5173",),
         "instrument_registry_db_path": _test_database_path(),
+        # API integration fixtures explicitly model a server whose operator
+        # enabled the second-timeframe allowlist; production defaults stay OFF.
+        "websocket_live_second_timeframes_enabled": True,
+        "websocket_live_second_timeframes": ("1s", "5s", "15s", "30s", "45s"),
         **_test_calendar_configuration(),
     }
     values.update(overrides)
@@ -1382,6 +1386,8 @@ def test_authenticated_websocket_receives_validated_live_ohlcv_update() -> None:
         databento_api_key="db-FAKEFAKEFAKEFAKEFAKEFAKE1234",
         databento_live_enabled=True,
         databento_live_symbols=("ESZ6",),
+        websocket_live_second_timeframes_enabled=True,
+        websocket_live_second_timeframes=("1s", "5s", "15s", "30s", "45s"),
         **_test_calendar_configuration(),
     )
     application = create_app(settings, live_source_factory=FakeLive)
