@@ -1,4 +1,14 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Cloudflare Free Screenshot Reconciliation (2 December 2026)
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 159 (2 December 2026)
+
+Latest audit: [Batch 159 — WebSocket Origin, Cloudflare ingress and production-boundary audit](docs/STAGE_STATUS_2026-12-02_BATCH159_ORIGIN_AND_INGRESS_AUDIT.md).
+
+- Workers plan selector: Free — $0 visually confirmed by owner screenshot.
+- Account-wide Cloudflare billing: not yet verified; earlier API `usage_model: standard` remains unresolved.
+- Latest observed CI: run [46849630475](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46849630475), SUCCESS on source commit `72b9721494480bdbf01944ba00a4dba053ec096f`; current PR head `4fc9c9dbeacb76d403fcc5180a1a46a8f708be19` is a documentation-only descendant with no exact-head run/status returned.
+- Stage 1: 30/40 (75%) provisional, unchanged.
+- Gate 10: 0/10 formally closed and locked.
+- PR #18 remains open; no merge. App `main` untouched.
+- No deployment, paid service, billing change, resource creation, provider activation, indicator implementation, Scanner Pair or final APK release.
 
 ## Cloudflare Workers plan screenshot evidence — 2 December 2026
 
