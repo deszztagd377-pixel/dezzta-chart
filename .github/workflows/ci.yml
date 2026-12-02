@@ -520,7 +520,9 @@ jobs:
         continue-on-error: true
         run: |
           if command -v trivy >/dev/null 2>&1 && docker image inspect dezzta-chart-backend:ci >/dev/null 2>&1; then
-            trivy image --format json --output trivy-current.json --severity HIGH,CRITICAL --pkg-types os,library dezzta-chart-backend:ci
+            fresh_trivy_cache="$RUNNER_TEMP/trivy-fresh-db"
+            trivy image --cache-dir "$fresh_trivy_cache" --download-db-only
+            trivy image --cache-dir "$fresh_trivy_cache" --skip-db-update --format json --output trivy-current.json --severity HIGH,CRITICAL --pkg-types os,library --exit-code 1 dezzta-chart-backend:ci
           else
             echo "Current image or Trivy binary unavailable; JSON report not produced."
           fi
@@ -533,6 +535,49 @@ jobs:
           path: trivy-current.json
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Enforce fresh container vulnerability report
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          report_path = Path("trivy-current.json")
+          if not report_path.is_file() or report_path.stat().st_size == 0:
+              print("::error::Fresh Trivy report is missing; refusing to mark container security green.")
+              sys.exit(1)
+          try:
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+          except (OSError, json.JSONDecodeError) as exc:
+              print(f"::error::Fresh Trivy report is invalid: {type(exc).__name__}")
+              sys.exit(1)
+          if report.get("ArtifactName") != "dezzta-chart-backend:ci":
+              print("::error::Fresh Trivy report does not match the expected backend image.")
+              sys.exit(1)
+          results = report.get("Results")
+          if not isinstance(results, list):
+              print("::error::Fresh Trivy report has no valid Results array.")
+              sys.exit(1)
+          findings = []
+          for result in results:
+              for vulnerability in result.get("Vulnerabilities") or []:
+                  if vulnerability.get("Severity") in {"HIGH", "CRITICAL"}:
+                      findings.append((
+                          vulnerability.get("VulnerabilityID", "unknown"),
+                          vulnerability.get("PkgName", "unknown"),
+                          vulnerability.get("InstalledVersion", "unknown"),
+                          vulnerability.get("FixedVersion", "unknown"),
+                          vulnerability.get("Severity", "unknown"),
+                      ))
+          if findings:
+              for cve, package, installed, fixed, severity in findings:
+                  print(f"::error::{severity} container finding: {cve} package={package} installed={installed} fixed={fixed}")
+              sys.exit(1)
+          print("Fresh Trivy report contains no HIGH/CRITICAL OS or library vulnerabilities.")
+          PY
+
 
       # Keep the audit as a required security gate, but enforce it only after
       # independent tests/build/scans have had a chance to produce diagnostics.
