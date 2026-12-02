@@ -1,3 +1,20 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 156 (2 December 2026)
+
+Full evidence: [docs/STAGE_STATUS_2026-12-02_BATCH156_CHART_TAB_STREAM_PAUSE.md](docs/STAGE_STATUS_2026-12-02_BATCH156_CHART_TAB_STREAM_PAUSE.md).
+
+- **Deadline:** 24 December 2026; 22 calendar days remain by date difference.
+- **Active branch:** `work/batch134-websocket-evidence-reconciliation`; latest documentation commit `db00b146dbc4a361dec4590e85cfa0a747cf67da`. Batch 156 code commits: `570646de27c71ed66ab56a43f6b66a313d1c7d87`, `662cda081731c1823cb8cf35b920608de456651f`, `2d182dfc186a07428732fafcf643ad5884314bf0`.
+- **PR #18:** OPEN, unmerged. Base remains `work/batch133-b-e-acceptance-separation`. No merge, rebase, retarget, force-push or change to `main`.
+- **Batch 156 source change:** App now passes chart-tab activity to `CandlestickChart`; the WebSocket lease is released when the user leaves the Chart tab and reacquired when returning. Two lifecycle tests were added for pause/resume and initially inactive state.
+- **Exact-HEAD CI:** Not yet verified for Batch 156. The available commit-run/status query returned no associated workflow run/status at the time of this checkpoint. Do not reuse Batch 155 CI as proof for Batch 156.
+- **Batch 155 baseline:** [Automated Tests #46844007302](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46844007302) terminal SUCCESS, 45/45 steps on exact HEAD `0304bb9fc13e27a256f474ac3fbfe29312737637`; this predates Batch 156.
+- **WebSocket:** Chart-tab lifecycle now has source-level pause/resume wiring; public WSS, owner HTTPS origin, Firebase live auth, owner Redis durability, provider runtime and Android WebView E2E remain unverified.
+- **Stage 1:** **30/40 provisional (75%)**; owner-environment criteria 8, 20, 25, 30, 31, 34, 35, 36, 38, 39 remain OPEN. Batch 156 adds no acceptance points before CI and runtime evidence.
+- **Gate 10:** 0/10, locked. Stage 2–6 remain locked pending Stage 1 40/40 and explicit owner permission.
+- **Controls:** no change to `main`; PR #18 unmerged; no Vercel deployment; no Cloudflare write/deployment/plan change; 10-minute automation remains cancelled; no paid provider/hosting; provider live remains disabled; `WEBSOCKET_CONSUMER_ACK_ENABLED=false`; final APK remains Stage 6 only.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 155 (2 December 2026)
 
 Full evidence: [docs/STAGE_STATUS_2026-12-02_BATCH155_ZERO_COST_INGRESS_GUARD.md](docs/STAGE_STATUS_2026-12-02_BATCH155_ZERO_COST_INGRESS_GUARD.md).
