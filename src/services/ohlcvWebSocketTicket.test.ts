@@ -47,6 +47,27 @@ describe('requestOhlcvWebSocketTicket', () => {
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 
+  it('rejects malformed canonical instrument UUIDs before making a network request', async () => {
+    const invalidIds = [
+      '',
+      'x'.repeat(36),
+      '11111111-1111-0111-8111-111111111111',
+      '11111111-1111-4111-0111-111111111111',
+      '11111111-1111-4111-8111-11111111111',
+      '11111111111141118111111111111111',
+    ];
+
+    for (const invalidId of invalidIds) {
+      await expect(requestOhlcvWebSocketTicketWithIdentity(
+        'https://market.example.test',
+        'firebase-id-token',
+        identity,
+        invalidId,
+      )).rejects.toThrow(/canonical OHLCV series identity/i);
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('preserves the authentication-expired signal for the reconnect supervisor', async () => {
     vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 401 }));
     const error = await requestOhlcvWebSocketTicket(
