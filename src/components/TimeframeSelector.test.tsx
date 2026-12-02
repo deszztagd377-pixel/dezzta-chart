@@ -18,14 +18,14 @@ describe('TimeframeSelector', () => {
     expect((markup.match(/aria-pressed="true"/g) ?? [])).toHaveLength(1);
     expect(markup).toContain('>1D</button>');
     expect(markup).toContain('SAMPLE DATA: DAILY ONLY');
-    expect(markup).toContain('Other intervals are unavailable');
+    expect(markup).toContain('Other intervals require a verified matching data source.');
   });
 
   it('keeps second intervals unavailable when opted in without a verified live source', () => {
     const markup = renderToStaticMarkup(
       <TimeframeSelector selected="1d" onSelect={vi.fn()} allowSecondTimeframes />,
     );
-    const oneSecondButton = (markup.match(/<button[^>]*>1s<\\/button>/) ?? [])[0];
+    const oneSecondButton = (markup.match(/<button[^>]*>1s<\/button>/) ?? [])[0];
 
     expect(oneSecondButton).toBeDefined();
     expect(oneSecondButton).toContain('disabled');
