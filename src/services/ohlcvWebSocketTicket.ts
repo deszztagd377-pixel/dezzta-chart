@@ -4,7 +4,7 @@ import type { MarketSeriesIdentity } from './marketDataStore';
 import { getBucketPolicyForTimeframe } from '../utils/ohlcvBucketPolicy';
 
 export const WEBSOCKET_TICKET_REQUEST_TIMEOUT_MS = 10_000;
-const CANONICAL_INSTRUMENT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const CANONICAL_INSTRUMENT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function requestOhlcvWebSocketTicket(baseUrl: string, idToken: string, identity: MarketSeriesIdentity, canonicalInstrumentId: string): Promise<string> {
   if (typeof idToken !== 'string' || !idToken.trim()) throw new Error('A Firebase identity token is required.');
