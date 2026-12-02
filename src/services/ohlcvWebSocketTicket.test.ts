@@ -84,7 +84,7 @@ describe('requestOhlcvWebSocketTicket', () => {
     expect(JSON.parse(String(init?.body)).canonicalInstrumentId).toBe(uuidV7);
   });
 
-  it('preserves the authentication-expired signal for the reconnect supervisor', async () =>
+  it('preserves the authentication-expired signal for the reconnect supervisor', async () => {
     vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 401 }));
     const error = await requestOhlcvWebSocketTicket(
       'https://market.example.test',
