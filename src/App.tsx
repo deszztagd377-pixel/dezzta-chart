@@ -46,6 +46,7 @@ const App: React.FC = () => {
           aria-hidden={!isChartActive}
         >
           <CandlestickChart
+            isActive={isChartActive}
             timeframe={timeframe}
             showGrid={showGrid}
             selectedContract={selectedContract}
