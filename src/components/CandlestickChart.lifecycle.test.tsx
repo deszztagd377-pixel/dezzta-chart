@@ -86,11 +86,13 @@ function setBrowserLifecycle(online: boolean, visibility: DocumentVisibilityStat
 function renderChart(
   contract: FuturesContractDto = selectedContract,
   timeframe: Timeframe = '1m',
+  isActive = true,
 ) {
   if (!root) throw new Error('React root is not initialized.');
   act(() => {
     root?.render(
       <CandlestickChart
+        isActive={isActive}
         timeframe={timeframe}
         showGrid
         selectedContract={contract}
@@ -258,6 +260,29 @@ describe('CandlestickChart WebSocket browser lifecycle integration', () => {
     act(() => window.dispatchEvent(new Event('online')));
     expect(mocks.acquireSupervisor).toHaveBeenCalledTimes(2);
     expect(marketDataSeriesStore.getSnapshot(marketDataIdentity).bars).toEqual(verifiedBars);
+  });
+
+  it('releases the live stream when the chart tab becomes inactive and reacquires it when active', () => {
+    renderChart();
+    expect(mocks.acquireSupervisor).toHaveBeenCalledTimes(1);
+    expect(stopHandles[0]).not.toHaveBeenCalled();
+
+    renderChart(selectedContract, '1m', false);
+    expect(stopHandles[0]).toHaveBeenCalledOnce();
+    expect(mocks.acquireSupervisor).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Chart tab is inactive');
+
+    renderChart(selectedContract, '1m', true);
+    expect(mocks.acquireSupervisor).toHaveBeenCalledTimes(2);
+    expect(stopHandles[1]).not.toHaveBeenCalled();
+  });
+
+  it('does not create a supervisor when initially inactive', () => {
+    renderChart(selectedContract, '1m', false);
+    expect(mocks.acquireSupervisor).not.toHaveBeenCalled();
+
+    renderChart(selectedContract, '1m', true);
+    expect(mocks.acquireSupervisor).toHaveBeenCalledTimes(1);
   });
 
   it('does not create a supervisor when initially offline', () => {
