@@ -1,3 +1,22 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 155 (2 December 2026)
+
+Full evidence: [docs/STAGE_STATUS_2026-12-02_BATCH155_ZERO_COST_INGRESS_GUARD.md](docs/STAGE_STATUS_2026-12-02_BATCH155_ZERO_COST_INGRESS_GUARD.md).
+
+- **Deadline:** 24 December 2026; **22 calendar days remain** by date difference.
+- **Active branch:** `work/batch134-websocket-evidence-reconciliation`; exact tested HEAD `0304bb9fc13e27a256f474ac3fbfe29312737637`.
+- **PR #18:** OPEN, unmerged. Base remains `work/batch133-b-e-acceptance-separation`. No merge, rebase, retarget, force-push or change to `main`.
+- **Exact-HEAD CI:** [Automated Tests #46844007302](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46844007302) — terminal SUCCESS, **45/45 job steps** on exact HEAD `0304bb9fc13e27a256f474ac3fbfe29312737637`.
+- **Test results:** ingress 8/8; manifest 3/3; synthetic Worker proof 38/38; workerd 6/6; Durable Objects 27/27; frontend 347 passed across 35 files; backend 1,535 passed, 1 skipped, 6 warnings in 76.50s. Redis TLS/AOF/ACL and backend container smoke completed.
+- **Batch 155 change:** production ingress Wrangler manifest now sets `observability.enabled=false`; node test asserts disabled observability. This is source-only. No deployed Worker was modified and no deployment occurred.
+- **WebSocket:** Cloudflare Worker proxy source and workerd handshake/bidirectional-frame/close/reconnect fixture tests pass. These use a synthetic service-bound origin. Public WSS, owner HTTPS origin, Firebase live auth, owner Redis durability, and Android WebView E2E remain unverified.
+- **Backend wiring:** Redis publisher/gateway runtime factories require owner-supplied snapshot verifier/installer callbacks. The app does not auto-wire them. ProviderDemandCoordinator remains offline-fixture only. `WEBSOCKET_CONSUMER_ACK_ENABLED=false`; provider live access remains disabled.
+- **Cloudflare inventory (read-only, 2 Dec):** 2 Workers; both report `usage_model=standard`; account default is `standard`; 0 named Tunnels; 0 DNS zones; no production-ingress Worker. Runner relay has invocation logs enabled with `persist=false`; traces disabled. Billing profile/history endpoints return HTTP 403 because `billing:read` is not granted. Official pricing associates Standard usage with Workers Paid (minimum USD 5/month); actual invoice/subscription cannot be confirmed here. Do not claim ZERO COST is verified.
+- **Stage 1:** **30/40 provisional (75%)**; owner-environment criteria 8, 20, 25, 30, 31, 34, 35, 36, 38, 39 remain OPEN. CI/documentation adds no acceptance points.
+- **Gate 10:** 0/10, locked. Stage 2–6 remain locked pending Stage 1 40/40 and explicit owner permission.
+- **Controls:** no change to `main`; PR #18 unmerged; no Vercel deployment; no Cloudflare write/deployment/plan change; 10-minute automation remains cancelled; no paid provider/hosting; final APK remains Stage 6 only.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 154 (2 December 2026)
 
 Full evidence: [docs/STAGE_STATUS_2026-12-02_BATCH154_WEBSOCKET_AND_ZERO_COST_AUDIT.md](docs/STAGE_STATUS_2026-12-02_BATCH154_WEBSOCKET_AND_ZERO_COST_AUDIT.md).
