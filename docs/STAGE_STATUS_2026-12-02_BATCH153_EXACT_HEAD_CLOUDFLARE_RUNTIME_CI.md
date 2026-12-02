@@ -47,8 +47,9 @@ The six runtime tests cover:
 
 - `cloudflare/proof/worker.durable-object.runtime.mjs`: **27/27 passed**.
 - The CI job exercised the repository's configured Vitest/Cloudflare runtime, including the existing hibernation, alarm and per-series isolation contracts.
+- These tests cover the Durable Object's tested downstream/runtime behavior. They do not validate a permanently connected upstream provider WebSocket.
 
-This remains test-runtime evidence. It does not mean a Durable Object namespace has been deployed in the user's Cloudflare account.
+This remains test-runtime evidence. It does not mean a Durable Object namespace has been deployed in the user's Cloudflare account. Per the Batch 152 lifecycle review, Durable Object outbound WebSockets do not hibernate; a permanently connected provider socket must not be placed inside a Durable Object as an assumed 24/7 zero-cost design.
 
 ### 3.3 Frontend and Android checks
 
@@ -140,7 +141,7 @@ The deadline is a target, not a verified delivery commitment. Stage 1 still has 
 ## 8. Next ordered engineering actions
 
 1. Preserve the exact-head CI evidence and keep PR #18 unmerged.
-2. Complete the isolated Cloudflare Worker + Durable Object proof using a mock upstream; test outbound WebSocket compatibility, hibernation, alarm/reconnect behavior, message quota and storage bounds.
+2. Complete a stateless Cloudflare Worker outbound-WSS proof using a mock upstream: handshake, bidirectional frames, close propagation, reconnect, runtime updates, CPU and quota bounds. Keep Durable Objects for bounded coordination and hibernatable downstream sockets only; do not host a permanent provider socket inside a DO.
 3. Resolve Cloudflare Free-versus-`standard` usage-model/billing ambiguity before any account deployment. No paid upgrade or trial is permitted.
 4. Reconcile the full durable event, replay, ACK receipt and restart-recovery contract against the existing Stage 1 acceptance matrix.
 5. Only after the complete production WebSocket acceptance evidence exists, re-evaluate Gate 10. Stage 2 remains locked until Stage 1 is 40/40 and explicit authorization is given.
