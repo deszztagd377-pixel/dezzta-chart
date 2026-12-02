@@ -1,3 +1,22 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 154 (2 December 2026)
+
+Full evidence: [docs/STAGE_STATUS_2026-12-02_BATCH154_WEBSOCKET_AND_ZERO_COST_AUDIT.md](docs/STAGE_STATUS_2026-12-02_BATCH154_WEBSOCKET_AND_ZERO_COST_AUDIT.md).
+
+- **Deadline:** 24 December 2026; **22 calendar days remain** by date difference.
+- **Active branch:** `work/batch134-websocket-evidence-reconciliation`; tested code HEAD `a74e1fde69be4b14bec9ac607c64e79e67549992`.
+- **PR #18:** OPEN, unmerged. No merge, rebase, retarget, force-push or change to `main`.
+- **Exact-HEAD CI:** [Automated Tests #46827945781](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46827945781) — terminal SUCCESS, **45/45 job steps** on exact tested HEAD `a74e1fde`.
+- **Test results:** ingress 8/8; manifest 3/3; workerd 6/6; Durable Objects 27/27; frontend 347 passed; backend 1,535 passed, 1 skipped, 6 warnings; Redis TLS/AOF/ACL container fixture passed.
+- **WebSocket source/protocol:** local ingress proxy handshake, bidirectional frames, close propagation and reconnect tests pass. These are local workerd/fixture results, not public production WSS or Android E2E.
+- **Cloudflare read-only inventory (2 Dec):** 2 Workers (`dezzta-chart-runner-relay`, `dezzta-chart-wss-lifetime-probe)); both report `usage_model=standard`; 0 Durable Object namespaces, 0 named Tunnels, 0 DNS zones. Billing profile/history/subscription reads return HTTP 403 because `billing:read` is not granted. Standard is associated with Workers Paid in Cloudflare's pricing documentation; actual invoice cannot be confirmed here. Do not claim ZERO COST is verified.
+- **Stage 1:** **30/40 provisional (75%)**; owner-environment criteria 8, 20, 25, 30, 31, 34, 35, 36, 38, 39 remain OPEN.
+- **Gate 10:** 0/10, locked. Stage 2–6 remain gated; no indicator or Scanner Pair development.
+- **Production WebSocket:** not accepted; public HTTPS origin/WSS, live Firebase, owner Redis durability, lawful zero-cost live data source, and physical Android lifecycle proof remain outstanding.
+- **Controls:** no change to `main`; PR #18 unmerged; no Vercel deployment; no Cloudflare write/deployment/plan change; 10-minute automation remains cancelled; `WEBSOCKET_CONSUMER_ACK_ENABLED=false`; provider ingestion disabled.
+- **APK:** final release remains Stage 6 only.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 137 (1 December 2026)
 
 This checkpoint supersedes Batch 136 for current branch/CI timing. Full evidence: [docs/STAGE_STATUS_2026-12-01_BATCH137.md](docs/STAGE_STATUS_2026-12-01_BATCH137.md).
