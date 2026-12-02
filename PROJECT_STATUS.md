@@ -1,3 +1,27 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 161 (2 December 2026)
+
+Latest evidence: [Batch 161 — WebSocket Origin, UUIDv7 and exact-head production-boundary reconciliation](docs/STAGE_STATUS_2026-12-02_BATCH161_WEBSOCKET_ORIGIN_UUIDV7_EXACT_HEAD.md).
+
+- **Deadline:** 24 December 2026; 22 calendar days remain by date difference.
+- **Active branch:** `work/batch134-websocket-evidence-reconciliation`.
+- **PR #18:** OPEN and unmerged; base remains `work/batch133-b-e-acceptance-separation`. No merge, rebase, retarget, force-push or change to `main`.
+- **Latest exact code HEAD:** `ff7f518b1cb7bd7be917f796c1808ae21b7d322b`.
+- **Exact-head CI:** [Automated Tests #46886372676](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46886372676) — terminal SUCCESS, **45/45 steps**.
+- **Frontend:** 35 test files / 355 tests passed; frontend build and credential scans passed.
+- **Backend:** 1,539 passed, 1 skipped, 6 warnings in 54.65s. The skipped aggregate Redis TLS case passed in the dedicated isolated Redis TLS CA/hostname/ACL fixture step (1 passed).
+- **Cloudflare/local runtime:** ingress contract, pinned workerd Worker and Durable Object fixtures passed; 27 Durable Object runtime tests passed. These are local/synthetic fixtures, not public production WSS.
+- **Container/security:** backend container build and persistent Redis/volume smoke passed; backend dependency audit reported no known vulnerabilities; Trivy configured HIGH/CRITICAL scan reported 0 findings for scanned Alpine 3.24.4 and Python package targets. This is not a blanket all-severity security guarantee.
+- **WebSocket source changes:** backend Origin allowlist acceptance/rejection tests added; browser client UUID validation aligned with RFC 9562 versions 1–8 and UUIDv7 regression coverage added.
+- **Stage 1:** 30/40 provisional (75%), unchanged. Open owner-evidence criteria: 8, 20, 25, 30, 31, 34, 35, 36, 38 and 39.
+- **Gate 10:** 0/10 formally validated and locked. Stages 2–6 remain gated pending Stage 1 40/40 and explicit owner authorization.
+- **WebSocket production:** not 100%. Public WSS, owner Firebase E2E, owner Redis durability/replay/ACK, real source/runtime acceptance, Android lifecycle, end-to-end latency/soak and recovery evidence remain outstanding.
+- **Cloudflare billing:** Workers Free screenshot evidence is limited to plan selector at capture time; API `usage_model: standard` mismatch and account-wide billing/add-on/invoice status remain unresolved. No plan or billing setting changed.
+- **ZERO COST controls:** no deployment, paid service, DNS/Tunnel/DO resource creation, Vercel use, billing change, or 10-minute automation.
+- **Second timeframe:** default OFF, verified live-second allowlist empty; UI permission guard only, not provider quota enforcement.
+- **Scope:** no indicator implementation, no Scanner Pair, no Gate 10 validation, no Stage 2 work, no final APK release.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 160 (2 December 2026)
 
 Latest evidence: [Batch 160 — WebSocket security hardening and exact-head acceptance evidence](docs/STAGE_STATUS_2026-12-02_BATCH160_WEBSOCKET_SECURITY_AND_ACCEPTANCE.md).
