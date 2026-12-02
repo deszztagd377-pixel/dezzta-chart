@@ -60,6 +60,10 @@ const marketDataIdentity = {
 let container: HTMLDivElement;
 let root: Root | null;
 let stopHandles: ReturnType<typeof vi.fn>[];
+let candleSeriesApi: {
+  setData: ReturnType<typeof vi.fn>;
+  update: ReturnType<typeof vi.fn>;
+};
 let chartApi: {
   addSeries: ReturnType<typeof vi.fn>;
   timeScale: ReturnType<typeof vi.fn>;
@@ -118,11 +122,12 @@ beforeEach(() => {
   document.body.appendChild(container);
   root = createRoot(container);
 
+  candleSeriesApi = {
+    setData: vi.fn(),
+    update: vi.fn(),
+  };
   chartApi = {
-    addSeries: vi.fn(() => ({
-      setData: vi.fn(),
-      update: vi.fn(),
-    })),
+    addSeries: vi.fn(() => candleSeriesApi),
     timeScale: vi.fn(() => ({
       fitContent: vi.fn(),
       applyOptions: vi.fn(),
@@ -133,9 +138,12 @@ beforeEach(() => {
   };
   mocks.createChart.mockReturnValue(chartApi);
   mocks.acquireSupervisor.mockImplementation((options: { identity: MarketSeriesIdentity }) => {
-    const release = vi.fn(() => marketDataSeriesStore.reset(options.identity, 'unavailable', 'Stream paused by browser lifecycle.'));
+    const release = vi.fn();
     stopHandles.push(release);
-    marketDataSeriesStore.reset(options.identity, 'loading', 'Connecting in lifecycle test.');
+    const snapshot = marketDataSeriesStore.peekSnapshot(options.identity);
+    if (snapshot.source !== 'backend' || snapshot.bars.length === 0) {
+      marketDataSeriesStore.reset(options.identity, 'loading', 'Connecting in lifecycle test.');
+    }
     return { release, key: 'lifecycle-test', ownerId: 'panel-test', generation: stopHandles.length };
   });
 });
@@ -146,6 +154,7 @@ afterEach(() => {
     root = null;
   }
   container.remove();
+  marketDataSeriesStore.reset(marketDataIdentity, 'unavailable', 'test cleanup');
   setBrowserLifecycle(true, 'visible');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -216,6 +225,37 @@ describe('CandlestickChart WebSocket browser lifecycle integration', () => {
       root = null;
     });
     expect(stopHandles[2]).toHaveBeenCalledOnce();
+  });
+
+  it('retains the last verified backend candles while the browser lifecycle pauses the stream', () => {
+    const verifiedBars = [
+      { timestamp: 1_800_000_000, open: 100, high: 102, low: 99, close: 101, volume: 10 },
+      { timestamp: 1_800_000_060, open: 101, high: 103, low: 100, close: 102, volume: 12 },
+    ];
+    renderChart();
+    marketDataSeriesStore.publishSnapshot({
+      identity: marketDataIdentity,
+      status: 'ready',
+      bars: verifiedBars,
+      detail: 'Two validated backend bars.',
+    });
+    const setDataCallsBeforePause = candleSeriesApi.setData.mock.calls.length;
+    expect(marketDataSeriesStore.getSnapshot(marketDataIdentity).bars).toEqual(verifiedBars);
+
+    setBrowserLifecycle(false, 'visible');
+    act(() => window.dispatchEvent(new Event('offline')));
+
+    expect(stopHandles[0]).toHaveBeenCalledOnce();
+    expect(marketDataSeriesStore.getSnapshot(marketDataIdentity).status).toBe('ready');
+    expect(marketDataSeriesStore.getSnapshot(marketDataIdentity).bars).toEqual(verifiedBars);
+    expect(candleSeriesApi.setData).toHaveBeenCalledTimes(setDataCallsBeforePause);
+    expect(container.textContent).toContain('DEGRADED');
+    expect(container.textContent).toContain('Last verified candles are retained');
+
+    setBrowserLifecycle(true, 'visible');
+    act(() => window.dispatchEvent(new Event('online')));
+    expect(mocks.acquireSupervisor).toHaveBeenCalledTimes(2);
+    expect(marketDataSeriesStore.getSnapshot(marketDataIdentity).bars).toEqual(verifiedBars);
   });
 
   it('does not create a supervisor when initially offline', () => {

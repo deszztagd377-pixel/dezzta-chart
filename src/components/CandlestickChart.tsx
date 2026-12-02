@@ -214,21 +214,32 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
     const snapshot = marketDataSnapshot;
     if (!isSameMarketSeriesIdentity(snapshot.identity, marketDataIdentity)) return;
 
+    const hasRetainedBackendBars = snapshot.source === 'backend' && snapshot.bars.length > 0;
     if (snapshot.status === 'loading') {
-      setSeriesDataRef.current?.(demoCandles);
-      lastRenderedRevisionRef.current = null;
-      lastRenderedTimestampRef.current = null;
-      setMarketDataStatus('loading');
-      setMarketDataDetail(snapshot.detail ?? 'Waiting for a fresh validated snapshot.');
+      if (hasRetainedBackendBars) {
+        setMarketDataStatus('degraded');
+        setMarketDataDetail('Revalidating the stream. Last verified candles remain visible until the new snapshot arrives.');
+      } else {
+        setSeriesDataRef.current?.(demoCandles);
+        lastRenderedRevisionRef.current = null;
+        lastRenderedTimestampRef.current = null;
+        setMarketDataStatus('loading');
+        setMarketDataDetail(snapshot.detail ?? 'Waiting for a fresh validated snapshot.');
+      }
       return;
     }
 
     if (snapshot.status === 'unavailable' || snapshot.status === 'error') {
-      setSeriesDataRef.current?.(demoCandles);
-      lastRenderedRevisionRef.current = null;
-      lastRenderedTimestampRef.current = null;
-      setMarketDataStatus(snapshot.status);
-      setMarketDataDetail(snapshot.detail ?? 'No verified backend bars are available.');
+      if (hasRetainedBackendBars) {
+        setMarketDataStatus('degraded');
+        setMarketDataDetail(snapshot.detail ?? 'The stream is unavailable. Last verified candles remain visible.');
+      } else {
+        setSeriesDataRef.current?.(demoCandles);
+        lastRenderedRevisionRef.current = null;
+        lastRenderedTimestampRef.current = null;
+        setMarketDataStatus(snapshot.status);
+        setMarketDataDetail(snapshot.detail ?? 'No verified backend bars are available.');
+      }
       return;
     }
 
@@ -281,6 +292,10 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
     ) => {
       marketDataSeriesStore.reset(identity, status, detail);
     };
+    const hasRetainedBackendBars = () => {
+      const snapshot = marketDataSeriesStore.peekSnapshot(identity);
+      return snapshot.source === 'backend' && snapshot.bars.length > 0;
+    };
 
     // A canonical ID must come from the validated instrument catalog. Never
     // derive it from raw_symbol or provider instrument identifiers.
@@ -304,21 +319,31 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
       const detail = streamLifecycle.reason === 'offline'
         ? 'Device is offline. Authenticated market-data streaming is paused until connectivity returns.'
         : 'Chart is in the background. Streaming is paused until the app becomes visible again.';
-      setSeriesDataRef.current(demoCandles);
-      lastRenderedRevisionRef.current = null;
-      lastRenderedTimestampRef.current = null;
-      setMarketDataStatus('unavailable');
-      setMarketDataDetail(detail);
-      resetSelectedSeries('unavailable', detail);
+      if (hasRetainedBackendBars()) {
+        setMarketDataStatus('degraded');
+        setMarketDataDetail(`${detail} Last verified candles are retained; reconnect will request a fresh snapshot and backfill.`);
+      } else {
+        setSeriesDataRef.current(demoCandles);
+        lastRenderedRevisionRef.current = null;
+        lastRenderedTimestampRef.current = null;
+        setMarketDataStatus('unavailable');
+        setMarketDataDetail(detail);
+        resetSelectedSeries('unavailable', detail);
+      }
       return;
     }
 
-    // Clear prior series immediately. The supervisor owns the only live
-    // transport and obtains an atomic snapshot + watermark before updates.
-    setSeriesDataRef.current(demoCandles);
-    setMarketDataStatus('loading');
-    setMarketDataDetail(`Authenticating WebSocket stream for ${identity.rawSymbol} · ${timeframe}.`);
-    resetSelectedSeries('loading', 'Waiting for an authenticated WebSocket snapshot.');
+    // Keep the last verified series visible while authentication and the
+    // atomic snapshot/watermark handoff are re-established after a pause.
+    const retainedBars = hasRetainedBackendBars();
+    if (!retainedBars) {
+      setSeriesDataRef.current(demoCandles);
+      resetSelectedSeries('loading', 'Waiting for an authenticated WebSocket snapshot.');
+    }
+    setMarketDataStatus(retainedBars ? 'degraded' : 'loading');
+    setMarketDataDetail(retainedBars
+      ? `Revalidating WebSocket stream for ${identity.rawSymbol} · ${timeframe}; last verified candles remain visible.`
+      : `Authenticating WebSocket stream for ${identity.rawSymbol} · ${timeframe}.`);
 
     let releaseLease: (() => void) | null = null;
     try {
@@ -326,16 +351,23 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
       baseUrl: marketDataApiBaseUrl,
       identity,
       canonicalInstrumentId: selectedContract.canonical_instrument_id,
+      preserveLastSnapshotOnStop: true,
       getIdToken,
       onStatus: (status) => {
         if (status === 'connecting' || status === 'reconnecting') {
-          setMarketDataStatus('loading');
-          setMarketDataDetail(status === 'reconnecting'
-            ? 'Stream interrupted; requesting a fresh token and snapshot.'
-            : 'Connecting to authenticated market-data WebSocket.');
+          const retained = hasRetainedBackendBars();
+          setMarketDataStatus(retained ? 'degraded' : 'loading');
+          setMarketDataDetail(retained
+            ? 'Stream reconnecting; last verified candles remain visible while a fresh snapshot is requested.'
+            : status === 'reconnecting'
+              ? 'Stream interrupted; requesting a fresh token and snapshot.'
+              : 'Connecting to authenticated market-data WebSocket.');
         } else if (status === 'authenticated') {
-          setMarketDataStatus('loading');
-          setMarketDataDetail('Firebase identity verified; subscribing to the canonical instrument.');
+          const retained = hasRetainedBackendBars();
+          setMarketDataStatus(retained ? 'degraded' : 'loading');
+          setMarketDataDetail(retained
+            ? 'Firebase identity verified; last verified candles remain visible until the fresh snapshot arrives.'
+            : 'Firebase identity verified; subscribing to the canonical instrument.');
         } else if (status === 'subscribed') {
           // The validated snapshot replaces demo candles with a different time
           // range; fit once at snapshot arrival, not on every streaming tick.
@@ -346,13 +378,19 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
             : snapshot.status === 'degraded' ? 'degraded' : 'ready');
           setMarketDataDetail(snapshot.detail ?? `Authenticated WebSocket · ${identity.rawSymbol} · ${timeframe}`);
         } else if (status === 'stopped') {
-          setMarketDataStatus('unavailable');
-          setMarketDataDetail('Authenticated market-data stream stopped.');
+          const retained = hasRetainedBackendBars();
+          setMarketDataStatus(retained ? 'degraded' : 'unavailable');
+          setMarketDataDetail(retained
+            ? 'Authenticated market-data stream stopped. Last verified candles remain visible.'
+            : 'Authenticated market-data stream stopped.');
         }
       },
       onError: (error) => {
-        setMarketDataStatus('error');
-        setMarketDataDetail(error.message);
+        const retained = hasRetainedBackendBars();
+        setMarketDataStatus(retained ? 'degraded' : 'error');
+        setMarketDataDetail(retained
+          ? `${error.message} Last verified candles remain visible while the stream is unavailable.`
+          : error.message);
       },
       }, panelOwnerId);
       releaseLease = () => lease.release();
