@@ -1,3 +1,23 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 160 (2 December 2026)
+
+Latest evidence: [Batch 160 — WebSocket security hardening and exact-head acceptance evidence](docs/STAGE_STATUS_2026-12-02_BATCH160_WEBSOCKET_SECURITY_AND_ACCEPTANCE.md).
+
+- **Deadline:** 24 December 2026; 22 calendar days remain by date difference.
+- **Active branch:** `work/batch134-websocket-evidence-reconciliation`.
+- **PR #18:** OPEN and unmerged; base `work/batch133-b-e-acceptance-separation`. No merge, rebase, retarget, force-push or change to `main`.
+- **Latest code HEAD tested:** `334f3f8dfe6a2404e5f025c84af5d4b3fa2cf0cb`.
+- **Exact-head CI:** [Automated Tests #46878013286](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46878013286) — SUCCESS, 45/45 job steps. Frontend: 35 files / 354 tests passed. Backend: 1,537 passed, 1 skipped, 6 warnings. The dedicated Redis TLS fixture passed separately.
+- **Changes:** RFC 9562 UUIDv7 support in frontend/backend ticket validation; normalized credential-query key rejection in Cloudflare ingress. See Batch 160 report for exact files, test scope and implementation boundaries.
+- **Stage 1:** 30/40 provisional (75%), unchanged. Owner-environment criteria 8, 20, 25, 30, 31, 34, 35, 36, 38 and 39 remain open.
+- **Gate 10:** 0/10 formally closed and locked. Stages 2–6 remain gated until Stage 1 40/40 and explicit owner approval.
+- **WebSocket production:** not 100%. Public WSS, owner Firebase E2E, owner Redis durability, live provider, Android WebView acceptance, quota/soak and recovery evidence remain outstanding.
+- **Cloudflare cost:** Workers Free plan selector screenshot was recorded in Batch 159, but API `usage_model: standard` remains inconsistent. Account-wide $0 is not independently verified. No billing setting was changed.
+- **ZERO COST controls:** no deployment, no plan upgrade, no paid provider/hosting/domain/monitoring, no billing activation, no resource creation, no 10-minute automation.
+- **Second timeframes:** persisted permission default OFF; live-second-timeframe allowlist empty. It is currently a fail-closed UI permission guard, not a provider-side quota switch.
+- **Scope controls:** no indicator development, no Scanner Pair implementation, and no final APK release. Final APK remains Stage 6 only.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 159 (2 December 2026)
 
 Latest audit: [Batch 159 — WebSocket Origin, Cloudflare ingress and production-boundary audit](docs/STAGE_STATUS_2026-12-02_BATCH159_ORIGIN_AND_INGRESS_AUDIT.md).
