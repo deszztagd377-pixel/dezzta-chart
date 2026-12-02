@@ -20,13 +20,8 @@ test("production ingress can use workers.dev without purchasing a domain", () =>
   assert.equal(config.routes, undefined);
 });
 
-test("production ingress has bounded observability and no checked-in secrets", () => {
-  assert.equal(config.observability.enabled, true);
-  assert.equal(config.observability.logs.enabled, true);
-  assert.equal(config.observability.logs.invocation_logs, true);
-  assert.equal(config.observability.logs.head_sampling_rate, 0.2);
-  assert.equal(config.observability.traces.enabled, true);
-  assert.equal(config.observability.traces.head_sampling_rate, 0.01);
+test("production ingress disables billable observability until separately approved", () => {
+  assert.deepEqual(config.observability, { enabled: false });
   assert.equal(config.vars, undefined);
   assert.equal(config.secrets, undefined);
   assert.equal(config.durable_objects, undefined);
