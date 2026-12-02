@@ -174,6 +174,7 @@ test("production ingress proxies a real workerd WebSocket handshake and bidirect
   await miniflare.ready;
 
   let client;
+  let reconnectClient;
   try {
     const response = await miniflare.dispatchFetch(
       `${EDGE}/ws/market-data?seriesKey=synthetic%3ADEMO%3AWSS%3A1m`,
@@ -242,7 +243,50 @@ test("production ingress proxies a real workerd WebSocket handshake and bidirect
     // upstream-initiated close even though the close code/reason are preserved.
     // Do not promote this harness result to public-device close-handshake proof.
     assert.equal(close.wasClean, false);
+
+    // A stateless ingress must accept a fresh downstream/upstream pair after
+    // the origin closes the previous connection. Reconnection policy/backoff
+    // remains the frontend client's responsibility and is tested separately.
+    const reconnectResponse = await miniflare.dispatchFetch(
+      `${EDGE}/ws/market-data?seriesKey=synthetic%3ADEMO%3AWSS%3A1m`,
+      {
+        method: "GET",
+        headers: {
+          Upgrade: "websocket",
+          Authorization: "Bearer proxy-transport-test",
+          Origin: "https://chart-client.example.net",
+        },
+      },
+    );
+    assert.equal(reconnectResponse.status, 101);
+    assert.ok(reconnectResponse.webSocket);
+    reconnectClient = reconnectResponse.webSocket;
+    reconnectClient.accept();
+
+    const reconnectReply = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Timed out waiting for the post-restart WebSocket echo.")), 5_000);
+      reconnectClient.addEventListener("message", (event) => {
+        clearTimeout(timer);
+        resolve(String(event.data));
+      }, { once: true });
+      reconnectClient.addEventListener("error", () => {
+        clearTimeout(timer);
+        reject(new Error("Reconnected WebSocket emitted an error."));
+      }, { once: true });
+      reconnectClient.addEventListener("close", (event) => {
+        clearTimeout(timer);
+        reject(new Error(`Reconnected WebSocket closed before echo (code ${event.code}).`));
+      }, { once: true });
+    });
+    reconnectClient.send("post-origin-restart-reconnect");
+    assert.deepEqual(JSON.parse(await reconnectReply), {
+      type: "echo",
+      data: "post-origin-restart-reconnect",
+    });
   } finally {
+    if (reconnectClient && (reconnectClient.readyState === 1 || reconnectClient.readyState === 2)) {
+      try { reconnectClient.close(1000, "reconnect test complete"); } catch { /* already closing */ }
+    }
     if (client && (client.readyState === 1 || client.readyState === 2)) {
       try { client.close(1000, "workerd proxy test complete"); } catch { /* already closing */ }
     }
