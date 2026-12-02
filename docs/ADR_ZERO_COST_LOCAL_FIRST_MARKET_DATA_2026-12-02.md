@@ -120,3 +120,52 @@ This ADR is a proposal only. It does not change runtime code, the existing Stage
 - Binance Spot WebSocket streams: https://github.com/binance/binance-spot-api-docs/blob/master/web-socket-streams.md
 - Kraken WebSocket API: https://docs.kraken.com/api/docs/websocket-v2/
 - Android Keystore: https://developer.android.com/privacy-and-security/keystore
+
+
+## 12. Cloudflare-native WSS alternative — researched 2026-12-02
+
+The initial local-first proposal omitted an important Cloudflare option. Cloudflare Workers can accept browser/mobile WebSocket connections, and the Workers WebSocket API documentation also describes a Worker opening an outbound WebSocket to a remote server. A SQLite-backed Durable Object can coordinate client sockets, persist bounded state, and fan out provider events. This creates a possible Cloudflare-native design without a FastAPI origin or Cloudflare Tunnel.
+
+### Candidate topology
+
+`Android app → Cloudflare Worker (HTTPS/WSS) → one provider Durable Object (SQLite)`
+
+- Worker validates a short-lived app credential and routes the WebSocket upgrade to a Durable Object.
+- A provider-scoped Durable Object owns one upstream public provider WebSocket, a shared subscription set, and downstream client sockets.
+- Pair subscriptions are reference-counted; one upstream stream is shared across local clients.
+- The Durable Object stores only bounded replay/cursor metadata and verified event state required by the acceptance contract.
+- The client still persists chart history locally in SQLite.
+- Cloudflare Tunnel and a user-owned always-on origin are not needed in this topology.
+- This is a candidate to investigate, not a deployed or accepted replacement for the existing FastAPI/Redis design.
+
+### Free-plan quota model (not an unlimited service)
+
+Cloudflare's current documentation lists Workers Free at 100,000 requests/day and 10 ms CPU per invocation. SQLite-backed Durable Objects are available on Workers Free and list 100,000 requests/day, 13,000 GB-seconds/day, 5 million row reads/day, 100,000 row writes/day, and 5 GB stored data. Durable Object incoming WebSocket messages count at a 20:1 ratio for request billing; outgoing WebSocket messages and protocol ping frames are not charged as requests. WebSocket connection establishment is a request. Exceeding a free-tier Durable Object limit causes further operations of that type to fail until the daily reset.
+
+The quota arithmetic is material:
+- A single continuously active 128 MiB Durable Object would consume approximately 10,800 GB-seconds/day (0.125 GiB × 86,400 seconds), leaving about 2,200 GB-seconds/day before the published 13,000 GB-seconds/day free allocation. This is a theoretical upper-bound estimate, not a measured runtime result.
+- If the provider sends one inbound one-second candle message per subscribed instrument per second, one instrument produces 86,400 inbound messages/day, or approximately 4,320 request-equivalents at the 20:1 rule. Twenty such instruments produce approximately 86,400 request-equivalents/day before client upgrades, control messages, alarms, or other account usage. This leaves little headroom. Thirty instruments would be approximately 129,600 request-equivalents/day and exceed the 100,000/day allocation before overhead.
+- Real trade streams can be much more frequent than one candle message per second. They must not be assumed to fit this budget.
+- Multiple always-active provider Durable Objects multiply duration consumption. A design that keeps several provider sockets permanently connected may exceed the free allocation even if request counts are low.
+
+Therefore any Cloudflare-native implementation must enforce hard global quotas, per-provider subscription caps, per-user connection caps, bounded writes, backpressure, stale-state disclosure, and a fail-closed quota mode. No automatic paid overage or plan upgrade is permitted.
+
+### Account-level billing gate
+
+Cloudflare documentation says Workers Standard usage model is available to Workers Paid plans, while the Free plan has separate limits. The currently inspected account/Worker inventory reported `usage_model=standard`, while the dashboard previously displayed “Workers Free — Active”. These signals conflict and billing endpoints were not readable through the connected account integration. The account's effective billing state is therefore NOT VERIFIED.
+
+No Durable Object namespace, Worker, domain, DNS zone, Tunnel, or deployment may be created until the account's actual Workers plan and usage model are reconciled with authoritative billing evidence and a zero-charge configuration is confirmed. Do not change the usage model, enable billing, or add a payment method as a workaround.
+
+### Technical acceptance tests required before selection
+
+1. Confirm the actual account plan and that deploying SQLite-backed Durable Objects cannot trigger paid Workers Standard usage.
+2. Build an isolated local Miniflare/workerd proof with a mock provider WebSocket; do not connect a production account.
+3. Verify outbound upstream WebSocket lifecycle, 24-hour provider reconnect, DO eviction/restart, client hibernation behavior, and recovery when the upstream socket closes.
+4. Measure GB-seconds, incoming message request-equivalents, SQLite rows read/written, CPU time, memory, and connection counts under a bounded instrument matrix.
+5. Prove one upstream subscription per instrument across multiple downstream clients, lease release, backpressure, duplicate/gap detection, bounded replay, and stale-data behavior.
+6. Set conservative limits well below every free quota and prove that the app remains local/offline when the quota guard closes new subscriptions.
+7. Only after all of the above, compare the Cloudflare-native candidate against Android direct-to-provider WSS. Choose the simpler architecture that meets the user's required data coverage and verified free-tier budget.
+
+### Updated architectural conclusion
+
+Cloudflare remains an explicit preferred platform direction, but a Cloudflare Tunnel is not the right zero-origin primitive for this project because Tunnel requires an existing server/network origin. A Worker + SQLite-backed Durable Object is the Cloudflare-native candidate worth proving locally. Android direct-to-provider WSS remains the fallback if Cloudflare account billing or DO quota economics cannot be verified. Neither option is accepted as production-ready today.
