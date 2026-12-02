@@ -11,6 +11,12 @@ test("only explicitly exposed API routes and methods are accepted", () => {
   assert.equal(validateIngressRequest(request("/ws/market-data", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/admin"), ENV).response.status, 404);
   assert.equal(validateIngressRequest(request("/health", { method: "POST" }), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/health?debug=true"), ENV).response.status, 400);
+  assert.equal(validateIngressRequest(request("/v1/auth/websocket-ticket?client=android", { method: "POST" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/auth/websocket-ticket?next=https%3A%2F%2Fevil.example", { method: "POST" }), ENV).response.status, 400);
+  assert.equal(validateIngressRequest(request("/ws/market-data?seriesKey=series-a&seriesKey=series-b", {
+    headers: { Upgrade: "websocket" },
+  }), ENV).response.status, 400);
 });
 test("WebSocket route requires an actual upgrade and rejects upgrades on HTTP routes", () => {
   assert.equal(validateIngressRequest(request("/ws/market-data"), ENV).response.status, 426);
