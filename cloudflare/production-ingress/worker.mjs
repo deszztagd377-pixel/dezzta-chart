@@ -3,6 +3,11 @@ const ROUTES = new Map([
   ["/v1/auth/websocket-ticket", new Set(["POST"])],
   ["/ws/market-data", new Set(["GET"])],
 ]);
+const ROUTE_QUERY_KEYS = new Map([
+  ["/health", new Set()],
+  ["/v1/auth/websocket-ticket", new Set(["client"])],
+  ["/ws/market-data", new Set(["seriesKey"])],
+]);
 const CREDENTIAL_QUERY_KEYS = new Set([
   "accesstoken",
   "apikey",
@@ -64,10 +69,18 @@ export function validateIngressRequest(request, env) {
   const methods = ROUTES.get(incoming.pathname);
   if (!methods) return { ok: false, response: json({ error: "route_not_exposed" }, 404) };
   if (!methods.has(request.method)) return { ok: false, response: json({ error: "method_not_allowed" }, 405) };
+
+  const allowedQueryKeys = ROUTE_QUERY_KEYS.get(incoming.pathname);
   for (const key of incoming.searchParams.keys()) {
     const normalizedKey = key.toLowerCase().replace(/[^a-z0-9]/g, "");
     if (CREDENTIAL_QUERY_KEYS.has(normalizedKey)) {
       return { ok: false, response: json({ error: "credentials_in_query_not_allowed" }, 400) };
+    }
+    if (!allowedQueryKeys.has(key)) {
+      return { ok: false, response: json({ error: "query_parameter_not_allowed" }, 400) };
+    }
+    if (incoming.searchParams.getAll(key).length !== 1) {
+      return { ok: false, response: json({ error: "duplicate_query_parameter_not_allowed" }, 400) };
     }
   }
   if (incoming.pathname === "/ws/market-data" && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
