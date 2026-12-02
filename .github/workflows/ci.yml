@@ -62,7 +62,51 @@ jobs:
         env:
           GITLEAKS_CONFIG: .gitleaks.toml
         run: |
-          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="--all" .
+          set +e
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="--all" . \
+            --report-format json --report-path "$RUNNER_TEMP/gitleaks-report.json"
+          scan_status=$?
+          set -e
+
+          if [ "$scan_status" -ne 0 ]; then
+            python - "$RUNNER_TEMP/gitleaks-report.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          if not path.is_file():
+              print("Secret-scan diagnostic report unavailable.")
+              raise SystemExit(0)
+
+          try:
+              findings = json.loads(path.read_text(encoding="utf-8"))
+          except (OSError, json.JSONDecodeError):
+              print("Secret-scan diagnostic report could not be parsed.")
+              raise SystemExit(0)
+
+          if not isinstance(findings, list):
+              print("Secret-scan diagnostic report has an unexpected shape.")
+              raise SystemExit(0)
+
+          print(f"Secret-scan finding count: {len(findings)}")
+          for index, finding in enumerate(findings, start=1):
+              if not isinstance(finding, dict):
+                  continue
+              # Deliberately exclude Match, Secret, Raw, Message and all credential material.
+              safe = {
+                  "rule_id": finding.get("RuleID"),
+                  "commit": finding.get("Commit"),
+                  "file": finding.get("File"),
+                  "start_line": finding.get("StartLine"),
+                  "end_line": finding.get("EndLine"),
+                  "fingerprint": finding.get("Fingerprint"),
+              }
+              print(f"Finding {index} metadata: " + json.dumps(safe, sort_keys=True))
+          PY
+          fi
+
+          exit "$scan_status"
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
