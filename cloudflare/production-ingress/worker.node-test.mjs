@@ -26,7 +26,8 @@ test("production origin must be HTTPS, DNS-based, public-looking and pathless", 
   for (const value of [undefined, "http://api-origin.example.net", "https://user:pass@api-origin.example.net",
     "https://api-origin.example.net/path", "https://localhost", "https://backend.local", "https://10.0.0.4",
     "https://192.168.1.2", "https://172.16.0.5", "https://dezzta-chart-edge.workers.dev", "https://127.0.0.1",
-    "https://api", "https://api-origin.example.net?x=1"]) {
+    "https://api", "https://api-origin.example.net?x=1", "https://api-origin.example.net:8443",
+    "https://api-origin.example.net."]) {
     assert.equal(validateIngressRequest(request("/health"), { PRODUCTION_ORIGIN_URL: value }).response.status, 503, String(value));
   }
 });
@@ -70,7 +71,6 @@ test("credential-bearing query parameters are rejected before upstream forwardin
     headers: { Upgrade: "websocket" },
   }), ENV).ok, true);
 });
-
 test("WebSocket upstream handshake response is passed through without replacing it", async () => {
   const originalFetch = globalThis.fetch;
   const handshake = { status: 101, webSocket: { readyState: 1 }, marker: "origin-handshake" }; let captured;
@@ -93,4 +93,15 @@ test("unavailable origin returns a bounded 502 without exposing internal details
     assert.equal(response.status, 502);
     assert.deepEqual(await response.json(), { error: "origin_unavailable" });
   } finally { globalThis.fetch = originalFetch; }
+});
+test("request URLs and allowed query values are bounded", () => {
+  const oversizedUrl = new Request(`https://dezzta-chart-edge.workers.dev/health?${"x".repeat(2050)}`);
+  assert.equal(validateIngressRequest(oversizedUrl, ENV).response.status, 414);
+  assert.equal(validateIngressRequest(request(`/ws/market-data?seriesKey=${"a".repeat(257)}`, {
+    headers: { Upgrade: "websocket" },
+  }), ENV).response.status, 400);
+  assert.equal(validateIngressRequest(request("/ws/market-data?seriesKey=%00bad", {
+    headers: { Upgrade: "websocket" },
+  }), ENV).response.status, 400);
+  assert.equal(validateIngressRequest(request("/v1/auth/websocket-ticket?client=android", { method: "POST" }), ENV).ok, true);
 });
