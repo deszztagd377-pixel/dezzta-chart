@@ -134,7 +134,14 @@ describe('OHLCV stream supervisor', () => {
   });
 
   it('preserves the last verified keyed snapshot across an intentional series-scoped stop', async () => {
-    const verifiedBars = [{ ...bar }];
+    const verifiedBars = [{
+      timestamp: 1_800_000_000,
+      open: 100,
+      high: 102,
+      low: 99,
+      close: 101,
+      volume: 10,
+    }];
     marketDataSeriesStore.publishSnapshot({
       identity,
       status: 'ready',

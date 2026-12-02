@@ -233,11 +233,13 @@ describe('CandlestickChart WebSocket browser lifecycle integration', () => {
       { timestamp: 1_800_000_060, open: 101, high: 103, low: 100, close: 102, volume: 12 },
     ];
     renderChart();
-    marketDataSeriesStore.publishSnapshot({
-      identity: marketDataIdentity,
-      status: 'ready',
-      bars: verifiedBars,
-      detail: 'Two validated backend bars.',
+    act(() => {
+      marketDataSeriesStore.publishSnapshot({
+        identity: marketDataIdentity,
+        status: 'ready',
+        bars: verifiedBars,
+        detail: 'Two validated backend bars.',
+      });
     });
     const setDataCallsBeforePause = candleSeriesApi.setData.mock.calls.length;
     expect(marketDataSeriesStore.getSnapshot(marketDataIdentity).bars).toEqual(verifiedBars);
