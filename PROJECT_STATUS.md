@@ -1,3 +1,24 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 163 (2 December 2026)
+
+Latest evidence: docs/STAGE_STATUS_2026-12-02_BATCH163_FIVE_LANE_RECONCILIATION.md.
+
+- Deadline: 24 December 2026; 22 calendar days remain.
+- Active branch: work/batch134-websocket-evidence-reconciliation.
+- Source/config HEAD: 308851ef04d186818e6ecc9f6f51e0d737f8958c.
+- Prior documentation HEAD: 0d349f59e7b1595f934976f0fa332bed46f7bf5f.
+- Source CI #46894188502: SUCCESS, 45/45; frontend 35 files / 355 tests; backend 1,548 passed, 1 skipped, 6 warnings.
+- Documentation CI #46895517011: SUCCESS, 45/45.
+- Second-timeframe backend guard: OFF by default; allowlist empty; ticket and WebSocket paths reject unapproved seconds. Settings already has a local ON/OFF preference, but no interval is enabled because verifiedLiveSecondTimeframes remains empty and backend config is separate.
+- Cloudflare billing: account default and both deployed Workers report standard usage model. Official Cloudflare pricing docs associate Standard with Workers Paid users (Enterprise contract exception) and a minimum USD 5/month Workers Paid account charge. Billing Read returns 403. Strong paid-tier warning; not a definitive invoice. ZERO COST NOT VERIFIED. Treat account as potentially paid; no deploy or settings mutation.
+- Cloudflare production: deployed scripts are runner relay and synthetic WSS lifetime probe, not DEZZTA market-data ingress. No public production WSS or real provider feed accepted.
+- Stage 1: 30/40 provisional (75%); criteria 8, 20, 25, 30, 31, 34, 35, 36, 38, 39 remain open.
+- Gate 10: 0/10, locked. Stages 2–6 locked pending Stage 1 40/40 and explicit owner authorization.
+- PR #18 OPEN/unmerged; main unchanged.
+- No deployment, new paid service, Cloudflare resource creation or plan change, Vercel deployment, billing mutation or 10-minute automation.
+- No indicator development, Scanner Pair, Gate 10 validation, Stage 2 work or final APK release. Final APK remains Stage 6 only.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 162 (2 December 2026)
 
 Latest evidence: [Batch 162 — Server-side second-timeframe quota guard and zero-cost audit](docs/STAGE_STATUS_2026-12-02_BATCH162_SECOND_TIMEFRAME_SERVER_GUARD.md).
