@@ -135,7 +135,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
   if (options.resumeCursor !== undefined && !isSqliteCursor(options.resumeCursor)) {
     throw new Error('OHLCV resume cursor must be an unsigned decimal string.');
   }
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(options.canonicalInstrumentId)) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(options.canonicalInstrumentId)) {
     throw new Error('A validated canonical instrument UUID is required.');
   }
   const timeoutMs = options.timeoutMs ?? 10_000;
