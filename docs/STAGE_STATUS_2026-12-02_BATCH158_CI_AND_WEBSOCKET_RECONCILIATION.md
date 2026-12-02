@@ -131,3 +131,25 @@ Next execution sequence:
 6. Validate Gate 10 only after Stage 1 40/40 and explicit owner approval; then enter Stages 2–6 in sequence.
 
 **Conclusion:** Batch 158 closes the repository CI verification gap for the current PR head. It does not close production WebSocket readiness, Stage 1, Gate 10 or any later stage. The 24 December target is 22 calendar days away and remains schedule-critical; no completion guarantee is made without the missing owner-environment evidence.
+
+
+---
+
+## Cloudflare Workers plan screenshot evidence — 2 December 2026
+
+The project owner supplied a Cloudflare Dashboard screenshot captured at approximately 18:36 local time on 2 December 2026. The visible Workers plans page marks **Free — $0** as **Current plan** and shows Paid separately at **$5/month + usage** with an Upgrade button. This is direct visual evidence that the Workers plan selector displayed Free as the current plan at capture time.
+
+**Reconciliation boundary:** an earlier account/Worker API audit returned `usage_model: standard`. Cloudflare's current Workers pricing documentation states that the Standard usage model is available to Workers Paid users, while some legacy usage models may remain configured. The screenshot and API field therefore remain inconsistent and must be reconciled at the account and individual Worker settings level. Do not change the plan or usage model. Do not claim the entire Cloudflare account has no billable subscriptions or invoices based only on this screenshot.
+
+Cloudflare also documents usage-based charges for certain products, separate subscriptions/add-ons, and invoices as the most reliable billing record. The screenshot does not show the Billing/Subscriptions or invoice pages. Accordingly:
+- **Workers plan selection:** 🟢 visually confirmed Free ($0) at screenshot time.
+- **Account-wide $0 / no paid add-ons / no outstanding invoice:** 🟢🟡 not yet verified.
+- **API usage-model mismatch:** 🟢🟡 requires read-only reconciliation; no settings changed.
+- **Project cost policy:** unchanged — no upgrades, no paid add-ons, no deployments, and no resource creation authorized.
+
+Official Cloudflare references reviewed on 2 December 2026:
+- Workers pricing and usage models: https://developers.cloudflare.com/workers/platform/pricing/
+- Usage-based billing and invoice guidance: https://developers.cloudflare.com/billing/understand/usage-based-billing/
+- Billing lifecycle and invoice composition: https://developers.cloudflare.com/billing/understand/how-billing-works/
+- Workers Free limits and spending-limit caveats: https://developers.cloudflare.com/workers/platform/limits/
+

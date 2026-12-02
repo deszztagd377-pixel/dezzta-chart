@@ -1,4 +1,25 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 158 (2 December 2026)
+# CURRENT AUTHORITATIVE CHECKPOINT — Cloudflare Free Screenshot Reconciliation (2 December 2026)
+
+## Cloudflare Workers plan screenshot evidence — 2 December 2026
+
+The project owner supplied a Cloudflare Dashboard screenshot captured at approximately 18:36 local time on 2 December 2026. The visible Workers plans page marks **Free — $0** as **Current plan** and shows Paid separately at **$5/month + usage** with an Upgrade button. This is direct visual evidence that the Workers plan selector displayed Free as the current plan at capture time.
+
+**Reconciliation boundary:** an earlier account/Worker API audit returned `usage_model: standard`. Cloudflare's current Workers pricing documentation states that the Standard usage model is available to Workers Paid users, while some legacy usage models may remain configured. The screenshot and API field therefore remain inconsistent and must be reconciled at the account and individual Worker settings level. Do not change the plan or usage model. Do not claim the entire Cloudflare account has no billable subscriptions or invoices based only on this screenshot.
+
+Cloudflare also documents usage-based charges for certain products, separate subscriptions/add-ons, and invoices as the most reliable billing record. The screenshot does not show the Billing/Subscriptions or invoice pages. Accordingly:
+- **Workers plan selection:** 🟢 visually confirmed Free ($0) at screenshot time.
+- **Account-wide $0 / no paid add-ons / no outstanding invoice:** 🟢🟡 not yet verified.
+- **API usage-model mismatch:** 🟢🟡 requires read-only reconciliation; no settings changed.
+- **Project cost policy:** unchanged — no upgrades, no paid add-ons, no deployments, and no resource creation authorized.
+
+Official Cloudflare references reviewed on 2 December 2026:
+- Workers pricing and usage models: https://developers.cloudflare.com/workers/platform/pricing/
+- Usage-based billing and invoice guidance: https://developers.cloudflare.com/billing/understand/usage-based-billing/
+- Billing lifecycle and invoice composition: https://developers.cloudflare.com/billing/understand/how-billing-works/
+- Workers Free limits and spending-limit caveats: https://developers.cloudflare.com/workers/platform/limits/
+
+
+Full Batch 158 CI and WebSocket evidence: [docs/STAGE_STATUS_2026-12-02_BATCH158_CI_AND_WEBSOCKET_RECONCILIATION.md](docs/STAGE_STATUS_2026-12-02_BATCH158_CI_AND_WEBSOCKET_RECONCILIATION.md).
 
 Full evidence: [docs/STAGE_STATUS_2026-12-02_BATCH158_CI_AND_WEBSOCKET_RECONCILIATION.md](docs/STAGE_STATUS_2026-12-02_BATCH158_CI_AND_WEBSOCKET_RECONCILIATION.md).
 
