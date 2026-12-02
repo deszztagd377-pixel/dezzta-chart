@@ -965,19 +965,19 @@ def create_app(
                     **raw_series,
                     "canonicalInstrumentId": canonical_id,
                 })
-                if not websocket_timeframe_allowed(
-                    str(series_identity["timeframe"]),
-                    second_timeframes_enabled=config.websocket_live_second_timeframes_enabled,
-                    allowed_second_timeframes=config.websocket_live_second_timeframes,
-                ):
-                    raise HTTPException(
-                        status_code=403,
-                        detail="Second-based live WebSocket timeframes are disabled.",
-                    )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="Canonical OHLCV series identity is invalid.") from exc
         except Exception as exc:
             raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.") from exc
+        if series_identity is not None and not websocket_timeframe_allowed(
+            str(series_identity["timeframe"]),
+            second_timeframes_enabled=config.websocket_live_second_timeframes_enabled,
+            allowed_second_timeframes=config.websocket_live_second_timeframes,
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Second-based live WebSocket timeframes are disabled.",
+            )
         if series_identity is not None:
             def ticket_series_is_authorized() -> bool:
                 mapping = application.state.instrument_registry.resolve_provider_mapping(
