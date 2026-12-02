@@ -1,3 +1,22 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 157 (2 December 2026)
+
+Full report: [docs/STAGE_STATUS_2026-12-02_BATCH157_SECOND_TIMEFRAME_OPT_IN.md](docs/STAGE_STATUS_2026-12-02_BATCH157_SECOND_TIMEFRAME_OPT_IN.md).
+
+- **Deadline:** 24 December 2026; 22 calendar days remain.
+- **Branch:** `work/batch134-websocket-evidence-reconciliation`; latest implementation commit `7ddcac3a5a248c569e4e38d272649e0d2d4beb99`; Batch 157 documentation commit `95e640ac85a3647f35d417828800f22a63efb644`.
+- **PR #18:** OPEN and unmerged. No merge, rebase, retarget, force-push or change to main.
+- **Batch 157 implementation:** persisted second-timeframe permission added to App/Settings; default OFF; turning it OFF resets any selected second timeframe to `1d`; TimeframeSelector requires both opt-in and membership in a verified live-timeframe allowlist.
+- **Fail-closed status:** verified live second-timeframe allowlist is intentionally empty. Turning the setting ON does not enable a live interval or create a WebSocket subscription. Daily sample remains the only selectable sample interval.
+- **Tests added/updated:** opt-in persistence/default-off tests and TimeframeSelector test ensuring opt-in cannot enable an unverified second interval. Static read-back verified; no local run claimed.
+- **Exact-HEAD CI:** not yet verifiable. The available GitHub commit-run connector filters to PR-triggered runs while this workflow also triggers on push; combined status for `7ddcac3` was empty. Local clone/test was blocked by unavailable DNS/network to github.com. Do not claim CI SUCCESS for Batch 157.
+- **Cloudflare billing:** account and Worker usage model previously returned `standard`, while owner reports Workers Free selected in dashboard. This mismatch remains unresolved pending owner screenshot and billing read evidence. No plan or usage-model setting changed.
+- **Cloudflare official limits:** Free Workers request limit is 100,000/day; Workers Paid minimum is USD 5/month plus applicable overages. A spending limit is not an exact invoice cap and does not cover separate products such as Durable Objects/R2. See Batch 157 report for official links.
+- **Stage 1:** 30/40 provisional (75%); no score increase until exact-head CI and required environment evidence are accepted. Owner criteria 8, 20, 25, 30, 31, 34, 35, 36, 38, 39 remain open.
+- **Gate 10:** 0/10, locked. Stage 2–6 remain gated until Stage 1 40/40 and explicit owner permission.
+- **Production WSS:** public HTTPS/WSS origin, live Firebase revocation/entitlement, owner Redis durability, live provider, Android lifecycle and public-origin E2E remain unverified.
+- **ZERO COST controls:** no Cloudflare plan change, no Worker deployment, no new Cloudflare resource, no Vercel deployment, no paid provider/hosting/domain/monitoring, no 10-minute automation, no main change, no PR merge. `WEBSOCKET_CONSUMER_ACK_ENABLED=false`; no indicators or Scanner Pair; final APK remains Stage 6.
+
+---
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 156 (2 December 2026)
 
 Full evidence: [docs/STAGE_STATUS_2026-12-02_BATCH156_CHART_TAB_STREAM_PAUSE.md](docs/STAGE_STATUS_2026-12-02_BATCH156_CHART_TAB_STREAM_PAUSE.md).
