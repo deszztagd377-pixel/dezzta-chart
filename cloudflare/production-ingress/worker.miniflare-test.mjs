@@ -220,6 +220,25 @@ test("production ingress proxies a real workerd WebSocket handshake and bidirect
       type: "echo",
       data: "dezzta-production-ingress-probe",
     });
+
+    // Verify that an upstream close frame and its diagnostic code/reason reach
+    // the downstream client through the Worker proxy without being rewritten.
+    const upstreamClose = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Timed out waiting for upstream close propagation.")), 5_000);
+      client.addEventListener("close", (event) => {
+        clearTimeout(timer);
+        resolve({ code: event.code, reason: event.reason, wasClean: event.wasClean });
+      }, { once: true });
+      client.addEventListener("error", () => {
+        clearTimeout(timer);
+        reject(new Error("Proxied WebSocket emitted an error before upstream close propagation."));
+      }, { once: true });
+    });
+    client.send("__close_origin__");
+    const close = await upstreamClose;
+    assert.equal(close.code, 1012);
+    assert.equal(close.reason, "origin restart");
+    assert.equal(close.wasClean, true);
   } finally {
     if (client && (client.readyState === 1 || client.readyState === 2)) {
       try { client.close(1000, "workerd proxy test complete"); } catch { /* already closing */ }
