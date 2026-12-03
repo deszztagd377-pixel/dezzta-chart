@@ -132,11 +132,11 @@ jobs:
           const config = JSON.parse(fs.readFileSync("cloudflare/production-ingress/wrangler.jsonc", "utf8"));
           const forbiddenBindings = ["durable_objects", "kv_namespaces", "r2_buckets", "d1_databases", "queues", "hyperdrive"];
           const enabled = forbiddenBindings.filter((key) => Object.hasOwn(config, key));
-          if (config.workers_dev !== false || config.preview_urls !== false ||
+          if (config.workers_dev !== true || config.preview_urls !== false ||
               config.observability?.enabled !== false || enabled.length !== 0) {
-            throw new Error("Production ingress must disable workers.dev, previews and observability, with no separately billable storage/queue bindings.");
+            throw new Error("Production ingress must use the free workers.dev endpoint, disable preview URLs and observability, and declare no separately billable storage/queue bindings.");
           }
-          console.log("Cloudflare ingress policy: workers.dev OFF; preview URLs OFF; observability OFF; no DO/KV/R2/D1/Queues/Hyperdrive bindings.");
+          console.log("Cloudflare ingress policy: free workers.dev ON; preview URLs OFF; observability OFF; no DO/KV/R2/D1/Queues/Hyperdrive bindings.");
           NODE
 
       - name: Pin npm to stable Arborist version
