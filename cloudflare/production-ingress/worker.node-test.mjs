@@ -123,3 +123,40 @@ test("browser Origin is preserved for backend exact-origin validation", async ()
     globalThis.fetch = originalFetch;
   }
 });
+
+test("browser Origin and authenticated WebSocket handshake headers reach the configured origin unchanged", async () => {
+  const originalFetch = globalThis.fetch;
+  const handshake = { status: 101, webSocket: { readyState: 1 }, marker: "origin-handshake" };
+  let captured;
+  globalThis.fetch = async (upstream, options) => {
+    captured = { upstream, options };
+    return handshake;
+  };
+  try {
+    const response = await worker.fetch(request("/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m", {
+      headers: {
+        Upgrade: "websocket",
+        Origin: "https://chart.example.com",
+        Authorization: "Bearer opaque-ticket-placeholder",
+        "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+        "Sec-WebSocket-Version": "13",
+        "Sec-WebSocket-Protocol": "market-data-v1",
+        "X-Forwarded-For": "198.51.100.99",
+        Forwarded: "for=198.51.100.99",
+      },
+    }), ENV);
+    assert.equal(response, handshake);
+    assert.equal(captured.upstream.url, "https://api-origin.example.net/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m");
+    assert.equal(captured.upstream.headers.get("Origin"), "https://chart.example.com");
+    assert.equal(captured.upstream.headers.get("Authorization"), "Bearer opaque-ticket-placeholder");
+    assert.equal(captured.upstream.headers.get("Upgrade"), "websocket");
+    assert.equal(captured.upstream.headers.get("Sec-WebSocket-Key"), "dGhlIHNhbXBsZSBub25jZQ==");
+    assert.equal(captured.upstream.headers.get("Sec-WebSocket-Version"), "13");
+    assert.equal(captured.upstream.headers.get("Sec-WebSocket-Protocol"), "market-data-v1");
+    assert.equal(captured.upstream.headers.has("X-Forwarded-For"), false);
+    assert.equal(captured.upstream.headers.has("Forwarded"), false);
+    assert.equal(captured.options.redirect, "manual");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
