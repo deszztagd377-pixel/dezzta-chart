@@ -96,3 +96,25 @@ This document is an audit record, not production acceptance. No Stage 1 points a
 7. Close WebSocket criteria only after each criterion has its own direct evidence; then evaluate Gate 10. No automatic Stage 2 transition.
 
 **Disposition: AMBER.** Repository safeguards are present, but true end-to-end ZERO COST and production WebSocket readiness are not yet established. No billing settings, secrets, providers, deployments, or payment methods were changed.
+
+
+## Correction — Vercel branch deployment guard (3 December 2026)
+
+A second-pass review against Vercel's official `git.deploymentEnabled` documentation found that the previous sentence saying the working branch was disabled was inaccurate: unspecified branches default to `true`. The feature branch `work/batch144-fresh-trivy-container-gate` had no explicit exclusion at that time.
+
+Read-only Vercel account inspection found:
+- Team plan: Hobby.
+- Two projects are linked to this GitHub repository: `dezzta-chart` and `dezzta-chart-ws-poc`.
+- Preview deployment query for the exact working branch returned zero deployments in both projects.
+- No Vercel deployment was created during this audit.
+
+Corrective change committed as `fe5105da58be317be763165076ef597ac5d58eb0`:
+- `vercel.json` now contains `"work/*": false`.
+- `main: true` remains explicit.
+- JSON syntax was independently parsed successfully.
+- The exact feature branch now matches the exclusion pattern, so automatic Git deployments for `work/*` branches are disabled by repository configuration.
+
+The Vercel documentation states that unspecified branches default to enabled and supports minimatch patterns for branch rules:
+- https://vercel.com/docs/project-configuration/git-configuration
+
+This is a preventive configuration guard, not proof of account-wide billing state. Vercel deployment inventory returned zero records for this branch before and after the corrective commit. The current head's CI run is tracked separately and must complete before this guard is marked CI-accepted.
