@@ -62,11 +62,13 @@ export function compareScannerPairs(
     return null;
   }
 
+  const normalizedBaseInstrumentId = baseInstrumentId.toLowerCase();
   const counts = new Map<string, number>();
   for (const bar of bars) {
-    if (bar && typeof bar.canonicalInstrumentId === 'string' && bar.canonicalInstrumentId.trim()) {
-      const id = bar.canonicalInstrumentId;
-      counts.set(id, (counts.get(id) ?? 0) + 1);
+    const id = bar?.canonicalInstrumentId;
+    if (typeof id === 'string' && CANONICAL_UUID.test(id)) {
+      const normalizedId = id.toLowerCase();
+      counts.set(normalizedId, (counts.get(normalizedId) ?? 0) + 1);
     }
   }
 
@@ -74,15 +76,16 @@ export function compareScannerPairs(
   const reportedDuplicateIds = new Set<string>();
   const byId = new Map<string, ScannerPairBar>();
   for (const bar of bars) {
-    const id = bar?.canonicalInstrumentId;
-    if (typeof id !== 'string' || !id.trim()) {
+    const rawId = bar?.canonicalInstrumentId;
+    if (typeof rawId !== 'string' || !rawId.trim()) {
       excluded.push({ canonicalInstrumentId: '', reason: 'invalid_identity' });
       continue;
     }
-    if (!CANONICAL_UUID.test(id)) {
-      excluded.push({ canonicalInstrumentId: id, reason: 'invalid_identity' });
+    if (!CANONICAL_UUID.test(rawId)) {
+      excluded.push({ canonicalInstrumentId: rawId, reason: 'invalid_identity' });
       continue;
     }
+    const id = rawId.toLowerCase();
     if ((counts.get(id) ?? 0) > 1) {
       if (!reportedDuplicateIds.has(id)) {
         excluded.push({ canonicalInstrumentId: id, reason: 'duplicate_identity' });
@@ -90,10 +93,10 @@ export function compareScannerPairs(
       }
       continue;
     }
-    byId.set(id, bar);
+    byId.set(id, { ...bar, canonicalInstrumentId: id });
   }
 
-  const base = byId.get(baseInstrumentId);
+  const base = byId.get(normalizedBaseInstrumentId);
   if (!base) return null;
 
   const valid = new Map<string, { bar: ScannerPairBar; returnPct: number }>();
@@ -157,7 +160,7 @@ export function compareScannerPairs(
   );
 
   return {
-    baseInstrumentId,
+    baseInstrumentId: normalizedBaseInstrumentId,
     baseReturnPct: validBase.returnPct,
     rows,
     excluded,

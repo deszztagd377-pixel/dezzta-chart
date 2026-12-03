@@ -65,6 +65,22 @@ describe('compareScannerPairs', () => {
     expect(result?.excluded).toEqual([{ canonicalInstrumentId: NQ, reason: 'duplicate_identity' }]);
   });
 
+
+  it('normalizes UUID case before duplicate detection and base lookup', () => {
+    const upperBase = BASE.toUpperCase();
+    const upperNq = NQ.toUpperCase();
+    const result = compareScannerPairs([
+      bar(upperBase, 'ES', 100, 101),
+      bar(NQ, 'NQ', 100, 102),
+      bar(upperNq, 'NQ-duplicate', 100, 103),
+    ], upperBase, NOW, options);
+    expect(result?.baseInstrumentId).toBe(BASE);
+    expect(result?.rows).toHaveLength(0);
+    expect(result?.excluded).toEqual([
+      { canonicalInstrumentId: NQ, reason: 'duplicate_identity' },
+    ]);
+  });
+
   it('sorts by absolute relative-performance difference with stable identity tie-break', () => {
     const result = compareScannerPairs([
       bar(BASE, 'ES', 100, 100), bar(NQ, 'NQ', 100, 102), bar(GC, 'GC', 100, 102),
