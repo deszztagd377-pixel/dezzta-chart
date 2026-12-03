@@ -37,8 +37,7 @@ This is CI evidence only; it is not production runtime evidence.
 Official documentation reviewed:
 - Cloudflare Workers Free currently lists 100,000 requests/day and 10 ms CPU per invocation. These are hard resource limits, not a promise of unlimited production capacity: https://developers.cloudflare.com/workers/platform/limits/
 - Redis Cloud lists an always-free 30 MB shared database; its plan documentation also lists 30 concurrent connections and 100 operations/second for the free tier: https://redis.io/pricing/ and https://redis.io/docs/latest/operate/rc/subscriptions/view-essentials-subscription/essentials-plan-details/
-- Binance Spot official public market-data WebSocket docs describe public stream endpoints, a 24-hour connection lifetime, server ping/pong requirements, a maximum of 1,024 streams per connection, 5 incoming control messages/second, and 300 connection attempts per 5 minutes per IP: https://github.com/binance/binance-spot-api-docs/blob/master/web-socket-streams.md
-These facts suggest a possible no-subscription *market-data source* for supported Spot symbols, but do not prove legal/operational suitability for every asset class, guarantee availability, or supply a complete Redis/Cloudflare production backend. No provider integration was enabled or deployed in this batch.
+Any candidate provider must have its official protocol, data rights, lifecycle, and zero-cost terms independently reviewed before integration. No provider integration was enabled or deployed in this batch.
 
 ## Production WebSocket acceptance criteria
 All must be evidenced before declaring 100%:
