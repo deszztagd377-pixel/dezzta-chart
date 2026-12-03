@@ -230,4 +230,30 @@ describe('per-series shared OHLCV supervisor registry', () => {
     current.release();
     expect(registry.getSeriesCount()).toBe(0);
   });
+
+  it('enforces the default five-active-series limit without disturbing existing leases', () => {
+    const registry = new OhlcvSeriesSupervisorRegistry();
+    const identities = Array.from({ length: 5 }, (_, index) => ({
+      ...es,
+      instrumentId: 100 + index,
+      rawSymbol: `ES-CONTRACT-${index}`,
+    }));
+    const leases = identities.map((identity, index) => registry.acquire({
+      ...makeOptions(identity, new FakeSocket()),
+      canonicalInstrumentId: `11111111-1111-4111-8111-${String(index).padStart(12, '0')}`,
+    }, `panel-${index}`));
+
+    expect(registry.getCapacity()).toBe(5);
+    expect(registry.getSeriesCount()).toBe(5);
+    expect(() => registry.acquire({
+      ...makeOptions({ ...es, instrumentId: 999, rawSymbol: 'ES-OVER-CAPACITY' }, new FakeSocket()),
+      canonicalInstrumentId: '99999999-9999-4999-8999-999999999999',
+    }, 'panel-over-capacity')).toThrow(/capacity \(5\) is exhausted/);
+    expect(registry.getSeriesCount()).toBe(5);
+    identities.forEach((identity) => expect(registry.getOwnerCount(identity)).toBe(1));
+
+    leases.forEach((lease) => lease.release());
+    expect(registry.getSeriesCount()).toBe(0);
+  });
+
 });
