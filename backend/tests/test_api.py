@@ -4143,6 +4143,15 @@ def test_production_connection_scoped_ticket_auth_and_renewal_still_require_seri
         async def allow_http(self, client_identity: str):
             return True, 0
 
+        async def acquire_websocket(self, connection_id: str, account_subject: str | None = None):
+            return True
+
+        async def renew_websocket(self, connection_id: str, account_subject: str):
+            return True
+
+        async def release_websocket(self, connection_id: str, account_subject: str | None = None):
+            return None
+
     application = _app_with_bars(
         settings=settings,
         shared_guard=ProductionConnectionTicketGuard(),
