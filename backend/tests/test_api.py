@@ -2608,7 +2608,14 @@ def test_production_ticket_requires_origin_and_accepts_capacitor_https_localhost
         websocket_live_second_timeframes_enabled=False,
         websocket_live_second_timeframes=(),
     )
-    application = _app_with_bars(settings=settings)
+    class ProductionOriginTestGuard(InMemoryWebSocketTicketStore):
+        async def allow_http(self, client_identity: str):
+            return True, 0
+
+    application = _app_with_bars(
+        settings=settings,
+        shared_guard=ProductionOriginTestGuard(),
+    )
     client = TestClient(application)
     payload = {
         "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
