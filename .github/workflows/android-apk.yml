@@ -52,7 +52,11 @@ jobs:
           {
             "appId": "com.dezzta.chart",
             "appName": "DEZZTA CHART",
-            "webDir": "dist"
+            "webDir": "dist",
+            "server": {
+              "hostname": "localhost",
+              "androidScheme": "https"
+            }
           }
           EOF
           npx cap add android
