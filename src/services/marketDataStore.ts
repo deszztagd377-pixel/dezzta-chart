@@ -74,15 +74,41 @@ const EMPTY_SNAPSHOT: MarketDataSnapshot = Object.freeze({
 });
 
 let currentSnapshot = EMPTY_SNAPSHOT;
+const snapshotsBySeries = new Map<string, MarketDataSnapshot>();
 const listeners = new Set<() => void>();
+const seriesListeners = new Map<string, Set<() => void>>();
 
-export function getMarketDataSnapshot(): MarketDataSnapshot {
-  return currentSnapshot;
+export function getMarketDataSnapshot(identity?: MarketSeriesIdentity): MarketDataSnapshot {
+  if (!identity) return currentSnapshot;
+  validateMarketSeriesIdentity(identity);
+  return snapshotsBySeries.get(getMarketSeriesIdentityKey(identity)) ?? EMPTY_SNAPSHOT;
 }
 
-export function subscribeMarketData(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+/** Return immutable snapshots for all currently retained exact series. */
+export function getMarketDataSnapshots(): readonly MarketDataSnapshot[] {
+  return Object.freeze([...snapshotsBySeries.values()]);
+}
+
+export function subscribeMarketData(
+  listener: () => void,
+  identity?: MarketSeriesIdentity,
+): () => void {
+  if (!identity) {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }
+  validateMarketSeriesIdentity(identity);
+  const key = getMarketSeriesIdentityKey(identity);
+  let scoped = seriesListeners.get(key);
+  if (!scoped) {
+    scoped = new Set<() => void>();
+    seriesListeners.set(key, scoped);
+  }
+  scoped.add(listener);
+  return () => {
+    scoped?.delete(listener);
+    if (scoped?.size === 0) seriesListeners.delete(key);
+  };
 }
 
 export function validateMarketSeriesIdentity(identity: MarketSeriesIdentity): void {
@@ -156,8 +182,11 @@ export function validateMarketDataBars(bars: readonly ChartData[]): void {
   });
 }
 
-function emit(): void {
+function emit(identityKey?: string): void {
   listeners.forEach((listener) => listener());
+  if (identityKey) {
+    seriesListeners.get(identityKey)?.forEach((listener) => listener());
+  }
 }
 
 /**
@@ -193,16 +222,28 @@ export function publishMarketDataSnapshot(input: {
     bars.map((bar) => Object.freeze({ ...bar })),
   );
 
-  currentSnapshot = Object.freeze({
+  const identityKey = identity ? getMarketSeriesIdentityKey(identity) : undefined;
+  const previousSeriesSnapshot = identityKey ? snapshotsBySeries.get(identityKey) : undefined;
+  const seriesSnapshot: MarketDataSnapshot = Object.freeze({
     identity,
     status: input.status,
     source: isBackendStatus ? 'backend' : input.status === 'demo' ? 'demo' : 'none',
     bars: immutableBars,
     detail: input.detail ?? null,
-    revision: currentSnapshot.revision + 1,
+    revision: (previousSeriesSnapshot?.revision ?? 0) + 1,
     lastChange: Object.freeze({ type: 'snapshot' }),
   });
-  emit();
+
+  if (identityKey) snapshotsBySeries.set(identityKey, seriesSnapshot);
+  else snapshotsBySeries.clear();
+
+  // Preserve the legacy selected-series API while retaining independent
+  // snapshots for background subscriptions.
+  currentSnapshot = Object.freeze({
+    ...seriesSnapshot,
+    revision: currentSnapshot.revision + 1,
+  });
+  emit(identityKey);
 }
 
 
@@ -222,13 +263,16 @@ export function publishMarketDataUpdate(input: {
   bar: ChartData;
 }): void {
   validateMarketSeriesIdentity(input.identity);
-  const current = currentSnapshot;
+  const identityKey = getMarketSeriesIdentityKey(input.identity);
+  const current = snapshotsBySeries.get(identityKey) ??
+    (isSameMarketSeriesIdentity(currentSnapshot.identity, input.identity) ? currentSnapshot : null);
   if (
+    !current ||
     current.source !== 'backend' ||
     (current.status !== 'ready' && current.status !== 'degraded') ||
     current.identity === null
   ) {
-    throw new Error('Incremental market updates require an active backend snapshot.');
+    throw new Error('Incremental market updates require an active backend snapshot for this exact series.');
   }
   if (!isSameMarketSeriesIdentity(current.identity, input.identity)) {
     throw new Error('Incremental market update does not match the active series identity.');
@@ -264,13 +308,21 @@ export function publishMarketDataUpdate(input: {
   validateMarketDataBars(nextBars);
   // Existing bars are already frozen; only the changed bar needs a new object.
   const immutableBars = Object.freeze(nextBars);
-  currentSnapshot = Object.freeze({
+  const nextSeriesSnapshot: MarketDataSnapshot = Object.freeze({
     ...current,
     bars: immutableBars,
     revision: current.revision + 1,
     lastChange: Object.freeze({ type: 'update', bar: immutableBar }),
   });
-  emit();
+  snapshotsBySeries.set(identityKey, nextSeriesSnapshot);
+
+  if (isSameMarketSeriesIdentity(currentSnapshot.identity, input.identity)) {
+    currentSnapshot = Object.freeze({
+      ...nextSeriesSnapshot,
+      revision: currentSnapshot.revision + 1,
+    });
+  }
+  emit(identityKey);
 }
 
 /** Clear series data immediately when the selected contract/timeframe changes. */

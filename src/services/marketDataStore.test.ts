@@ -76,6 +76,42 @@ describe('shared market data store', () => {
     expect(notifications).toBe(1);
   });
 
+  it('keeps multiple series snapshots and incremental updates isolated by canonical identity', () => {
+    const secondIdentity = { ...identity, rawSymbol: 'ESZ6', instrumentId: 124 };
+    const secondBars = [
+      { timestamp: 1_800_000_000, open: 200, high: 202, low: 199, close: 201, volume: 20 },
+      { timestamp: 1_800_000_060, open: 201, high: 203, low: 200, close: 202, volume: 22 },
+    ];
+
+    publishMarketDataSnapshot({ identity, status: 'ready', bars });
+    publishMarketDataSnapshot({ identity: secondIdentity, status: 'ready', bars: secondBars });
+
+    let firstNotifications = 0;
+    let secondNotifications = 0;
+    const stopFirst = subscribeMarketData(() => { firstNotifications += 1; }, identity);
+    const stopSecond = subscribeMarketData(() => { secondNotifications += 1; }, secondIdentity);
+
+    publishMarketDataUpdate({
+      identity,
+      bar: { ...bars[1], close: 102.5, high: 103, volume: 15 },
+    });
+
+    expect(getMarketDataSnapshot(identity).bars[1].close).toBe(102.5);
+    expect(getMarketDataSnapshot(secondIdentity).bars).toEqual(secondBars);
+    expect(getMarketDataSnapshot().identity?.rawSymbol).toBe('ESZ6');
+    expect(getMarketDataSnapshots()).toHaveLength(2);
+    expect(firstNotifications).toBe(1);
+    expect(secondNotifications).toBe(0);
+
+    resetMarketDataSnapshot(secondIdentity, 'loading', 'switching only second series');
+    expect(getMarketDataSnapshot(identity).bars).toHaveLength(2);
+    expect(getMarketDataSnapshot(secondIdentity).bars).toHaveLength(0);
+    expect(getMarketDataSnapshots()).toHaveLength(2);
+
+    stopFirst();
+    stopSecond();
+  });
+
   it('clears old bars synchronously on contract/timeframe changes', () => {
     publishMarketDataSnapshot({ identity, status: 'ready', bars });
     resetMarketDataSnapshot({ ...identity, rawSymbol: 'ESZ6' }, 'loading', 'switching');
