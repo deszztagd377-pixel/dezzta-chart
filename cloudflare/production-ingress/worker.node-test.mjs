@@ -138,7 +138,7 @@ test("browser Origin and authenticated WebSocket handshake headers reach the con
         Upgrade: "websocket",
         Origin: "https://chart.example.com",
         Authorization: "Bearer opaque-ticket-placeholder",
-        "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+        "Sec-WebSocket-Key": "AAAAAAAAAAAAAAAAAAAAAA==",
         "Sec-WebSocket-Version": "13",
         "Sec-WebSocket-Protocol": "market-data-v1",
         "X-Forwarded-For": "198.51.100.99",
@@ -150,7 +150,7 @@ test("browser Origin and authenticated WebSocket handshake headers reach the con
     assert.equal(captured.upstream.headers.get("Origin"), "https://chart.example.com");
     assert.equal(captured.upstream.headers.get("Authorization"), "Bearer opaque-ticket-placeholder");
     assert.equal(captured.upstream.headers.get("Upgrade"), "websocket");
-    assert.equal(captured.upstream.headers.get("Sec-WebSocket-Key"), "dGhlIHNhbXBsZSBub25jZQ==");
+    assert.equal(captured.upstream.headers.get("Sec-WebSocket-Key"), "AAAAAAAAAAAAAAAAAAAAAA==");
     assert.equal(captured.upstream.headers.get("Sec-WebSocket-Version"), "13");
     assert.equal(captured.upstream.headers.get("Sec-WebSocket-Protocol"), "market-data-v1");
     assert.equal(captured.upstream.headers.has("X-Forwarded-For"), false);
