@@ -2615,7 +2615,7 @@ def test_production_ticket_requires_origin_and_accepts_capacitor_https_localhost
     client = TestClient(application)
     payload = {
         "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
-        "series": _canonical_ticket_series_a(),
+        "series": {**_canonical_ticket_series_a(), "timeframe": "1m"},
     }
     auth_headers = {"Authorization": "Bearer valid-firebase-token"}
 
