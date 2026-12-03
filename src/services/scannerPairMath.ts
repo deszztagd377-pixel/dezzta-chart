@@ -128,12 +128,12 @@ export function compareScannerPairs(
     valid.set(id, { bar, returnPct });
   }
 
-  const validBase = valid.get(baseInstrumentId);
+  const validBase = valid.get(normalizedBaseInstrumentId);
   if (!validBase) return null;
 
   const rows: ScannerPairRow[] = [];
   for (const [id, item] of valid) {
-    if (id === baseInstrumentId) continue;
+    if (id === normalizedBaseInstrumentId) continue;
     if (Math.abs(item.bar.latestTimestampMs - validBase.bar.latestTimestampMs) >
         options.maxLatestTimeSkewMs) {
       excluded.push({ canonicalInstrumentId: id, reason: 'time_skew' });
