@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { compareScannerPairs, type ScannerPairBar } from './scannerPairMath';
+
+const BASE = '123e4567-e89b-12d3-a456-426614174000';
+const NQ = '123e4567-e89b-12d3-a456-426614174001';
+const GC = '123e4567-e89b-12d3-a456-426614174002';
+const NOW = 1_800_000_000_000;
+
+function bar(id: string, symbol: string, previous: number, latest: number, ts = NOW - 1_000): ScannerPairBar {
+  return {
+    canonicalInstrumentId: id, symbol, previousClose: previous, latestClose: latest,
+    previousTimestampMs: ts - 60_000, latestTimestampMs: ts,
+  };
+}
+const options = { maxBarAgeMs: 120_000, maxLatestTimeSkewMs: 2_000 };
+
+describe('compareScannerPairs', () => {
+  it('computes close-to-close return and delta in percentage points', () => {
+    const result = compareScannerPairs([
+      bar(BASE, 'ES', 100, 101), bar(NQ, 'NQ', 200, 204),
+    ], BASE, NOW, options);
+    expect(result?.baseReturnPct).toBeCloseTo(1);
+    expect(result?.rows[0].returnPct).toBeCloseTo(2);
+    expect(result?.rows[0].deltaVsBasePctPoints).toBeCloseTo(1);
+  });
+
+  it('returns null when the base series is absent or invalid', () => {
+    expect(compareScannerPairs([bar(NQ, 'NQ', 200, 201)], BASE, NOW, options)).toBeNull();
+    expect(compareScannerPairs([bar(BASE, 'ES', 0, 101)], BASE, NOW, options)).toBeNull();
+  });
+
+  it('excludes zero, negative, and non-finite prices instead of emitting zero returns', () => {
+    const result = compareScannerPairs([
+      bar(BASE, 'ES', 100, 101), bar(NQ, 'NQ', 0, 200), bar(GC, 'GC', 200, Number.NaN),
+    ], BASE, NOW, options);
+    expect(result?.rows).toHaveLength(0);
+    expect(result?.excluded.map(x => x.reason)).toEqual(['invalid_price', 'invalid_price']);
+  });
+
+  it('excludes stale, future, reversed, and time-skewed bars', () => {
+    const stale = bar(NQ, 'NQ', 100, 101, NOW - 500_000);
+    const skewed = bar(GC, 'GC', 100, 101, NOW - 10_000);
+    const future = { ...bar('123e4567-e89b-12d3-a456-426614174003', 'RTY', 100, 101), latestTimestampMs: NOW + 1 };
+    const reversed = { ...bar('123e4567-e89b-12d3-a456-426614174004', 'YM', 100, 101), previousTimestampMs: NOW };
+    const result = compareScannerPairs([bar(BASE, 'ES', 100, 101), stale, skewed, future, reversed], BASE, NOW, options);
+    expect(result?.rows).toHaveLength(0);
+    expect(result?.excluded.map(x => x.reason)).toEqual(['stale_bar', 'invalid_timestamp', 'invalid_timestamp', 'time_skew']);
+  });
+
+  it('rejects malformed identity and invalid option bounds', () => {
+    const result = compareScannerPairs([
+      bar(BASE, 'ES', 100, 101), bar('not-a-uuid', 'BAD', 100, 110),
+    ], BASE, NOW, options);
+    expect(result?.excluded[0].reason).toBe('invalid_identity');
+    expect(compareScannerPairs([], BASE, NOW, { ...options, maxBarAgeMs: -1 })).toBeNull();
+  });
+
+  it('sorts by absolute relative-performance difference, deterministically', () => {
+    const result = compareScannerPairs([
+      bar(BASE, 'ES', 100, 100), bar(NQ, 'NQ', 100, 102), bar(GC, 'GC', 100, 97),
+    ], BASE, NOW, options);
+    expect(result?.rows.map(x => x.symbol)).toEqual(['GC', 'NQ']);
+  });
+});
