@@ -85,6 +85,24 @@ test("WebSocket upstream handshake response is passed through without replacing 
     assert.equal(captured.options.redirect, "manual");
   } finally { globalThis.fetch = originalFetch; }
 });
+test("upstream redirects are rejected without exposing the origin Location", async () => {
+  const originalFetch = globalThis.fetch;
+  for (const status of [301, 302, 303, 307, 308]) {
+    globalThis.fetch = async () => new Response(null, {
+      status,
+      headers: { Location: "https://api-origin.example.net/login" },
+    });
+    try {
+      const response = await worker.fetch(request("/health"), ENV);
+      assert.equal(response.status, 502, String(status));
+      assert.deepEqual(await response.json(), { error: "origin_redirect_not_allowed" });
+      assert.equal(response.headers.has("Location"), false);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  }
+});
+
 test("unavailable origin returns a bounded 502 without exposing internal details", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error("sensitive internal origin detail"); };

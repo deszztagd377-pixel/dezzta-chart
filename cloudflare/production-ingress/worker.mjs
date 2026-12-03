@@ -112,7 +112,13 @@ const worker = {
           upstreamRequest.headers.delete(name);
         }
       }
-      return await fetch(upstreamRequest, { redirect: "manual" });
+      const upstreamResponse = await fetch(upstreamRequest, { redirect: "manual" });
+      // API and WebSocket endpoints must never redirect clients around the ingress.
+      // Reject redirects so the configured origin hostname is not exposed to clients.
+      if (upstreamResponse.status >= 300 && upstreamResponse.status < 400 && upstreamResponse.status !== 304) {
+        return json({ error: "origin_redirect_not_allowed" }, 502);
+      }
+      return upstreamResponse;
     } catch {
       return json({ error: "origin_unavailable" }, 502);
     }
