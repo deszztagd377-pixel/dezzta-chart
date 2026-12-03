@@ -945,6 +945,8 @@ def create_app(
         principal: VerifiedPrincipal = Depends(require_verified_principal),
     ) -> dict[str, object]:
         origin = request.headers.get("origin")
+        if config.app_env.strip().lower() == "production" and not origin:
+            raise HTTPException(status_code=403, detail="Origin required.")
         if origin is not None and origin not in config.cors_allowed_origins:
             raise HTTPException(status_code=403, detail="Origin not allowed.")
         issuer = getattr(application.state.websocket_ticket_store, "issue_websocket_ticket", None)
@@ -1455,6 +1457,9 @@ def create_app(
     @application.websocket("/ws/market-data")
     async def market_data_socket(websocket: WebSocket) -> None:
         origin = websocket.headers.get("origin")
+        if config.app_env.strip().lower() == "production" and not origin:
+            await websocket.close(code=4403, reason="Origin required")
+            return
         if origin and origin not in config.cors_allowed_origins:
             await websocket.close(code=4403, reason="Origin not allowed")
             return
