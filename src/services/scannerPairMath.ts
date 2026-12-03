@@ -19,11 +19,20 @@ export interface ScannerPairRow {
   latestTimestampMs: number;
 }
 
+export type ScannerPairExclusionReason =
+  | 'invalid_identity'
+  | 'duplicate_identity'
+  | 'invalid_symbol'
+  | 'invalid_price'
+  | 'invalid_timestamp'
+  | 'stale_bar'
+  | 'time_skew';
+
 export interface ScannerPairResult {
   baseInstrumentId: string;
   baseReturnPct: number;
   rows: ScannerPairRow[];
-  excluded: Array<{ canonicalInstrumentId: string; reason: 'invalid_identity' | 'invalid_price' | 'invalid_timestamp' | 'stale_bar' | 'time_skew' }>;
+  excluded: Array<{ canonicalInstrumentId: string; reason: ScannerPairExclusionReason }>;
 }
 
 export interface ScannerPairOptions {
@@ -31,10 +40,12 @@ export interface ScannerPairOptions {
   maxLatestTimeSkewMs: number;
 }
 
+const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 /**
  * Compare each series' latest close-to-close return against a selected base.
- * A return is (latest / previous - 1) * 100; delta is expressed in percentage points.
- * Invalid or non-comparable series are excluded, never silently replaced with zero.
+ * Return = (latest / previous - 1) * 100; delta is in percentage points.
+ * Invalid, duplicate, stale or non-comparable series are excluded explicitly.
  */
 export function compareScannerPairs(
   bars: readonly ScannerPairBar[],
@@ -42,27 +53,49 @@ export function compareScannerPairs(
   nowMs: number,
   options: ScannerPairOptions,
 ): ScannerPairResult | null {
-  if (!Number.isFinite(nowMs) ||
+  if (!Array.isArray(bars) ||
+      !Number.isFinite(nowMs) || nowMs <= 0 ||
+      !options ||
       !Number.isFinite(options.maxBarAgeMs) || options.maxBarAgeMs < 0 ||
       !Number.isFinite(options.maxLatestTimeSkewMs) || options.maxLatestTimeSkewMs < 0 ||
-      typeof baseInstrumentId !== 'string' || !baseInstrumentId.trim()) return null;
+      typeof baseInstrumentId !== 'string' || !CANONICAL_UUID.test(baseInstrumentId)) {
+    return null;
+  }
 
-  const byId = new Map<string, ScannerPairBar>();
+  const counts = new Map<string, number>();
   for (const bar of bars) {
-    if (bar && typeof bar.canonicalInstrumentId === 'string' &&
-        bar.canonicalInstrumentId.trim() && !byId.has(bar.canonicalInstrumentId)) {
-      byId.set(bar.canonicalInstrumentId, bar);
+    if (bar && typeof bar.canonicalInstrumentId === 'string' && bar.canonicalInstrumentId.trim()) {
+      const id = bar.canonicalInstrumentId;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
     }
   }
+
+  const excluded: ScannerPairResult['excluded'] = [];
+  const byId = new Map<string, ScannerPairBar>();
+  for (const bar of bars) {
+    const id = bar?.canonicalInstrumentId;
+    if (typeof id !== 'string' || !id.trim()) {
+      excluded.push({ canonicalInstrumentId: '', reason: 'invalid_identity' });
+      continue;
+    }
+    if (!CANONICAL_UUID.test(id)) {
+      excluded.push({ canonicalInstrumentId: id, reason: 'invalid_identity' });
+      continue;
+    }
+    if ((counts.get(id) ?? 0) > 1) {
+      if (!byId.has(id)) excluded.push({ canonicalInstrumentId: id, reason: 'duplicate_identity' });
+      continue;
+    }
+    byId.set(id, bar);
+  }
+
   const base = byId.get(baseInstrumentId);
   if (!base) return null;
 
-  const excluded: ScannerPairResult['excluded'] = [];
   const valid = new Map<string, { bar: ScannerPairBar; returnPct: number }>();
-
   for (const [id, bar] of byId) {
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
-      excluded.push({ canonicalInstrumentId: id, reason: 'invalid_identity' });
+    if (typeof bar.symbol !== 'string' || !bar.symbol.trim() || bar.symbol.trim().length > 64) {
+      excluded.push({ canonicalInstrumentId: id, reason: 'invalid_symbol' });
       continue;
     }
     if (!Number.isFinite(bar.previousClose) || !Number.isFinite(bar.latestClose) ||
@@ -101,7 +134,7 @@ export function compareScannerPairs(
     }
     rows.push({
       canonicalInstrumentId: id,
-      symbol: item.bar.symbol,
+      symbol: item.bar.symbol.trim(),
       returnPct: item.returnPct,
       deltaVsBasePctPoints: item.returnPct - validBase.returnPct,
       latestTimestampMs: item.bar.latestTimestampMs,
@@ -110,7 +143,13 @@ export function compareScannerPairs(
 
   rows.sort((a, b) =>
     Math.abs(b.deltaVsBasePctPoints) - Math.abs(a.deltaVsBasePctPoints) ||
-    a.symbol.localeCompare(b.symbol)
+    a.symbol.localeCompare(b.symbol) ||
+    a.canonicalInstrumentId.localeCompare(b.canonicalInstrumentId)
+  );
+
+  excluded.sort((a, b) =>
+    a.canonicalInstrumentId.localeCompare(b.canonicalInstrumentId) ||
+    a.reason.localeCompare(b.reason)
   );
 
   return {

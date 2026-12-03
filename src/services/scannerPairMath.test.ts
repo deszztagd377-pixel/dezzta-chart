@@ -24,8 +24,9 @@ describe('compareScannerPairs', () => {
     expect(result?.rows[0].deltaVsBasePctPoints).toBeCloseTo(1);
   });
 
-  it('returns null when the base series is absent or invalid', () => {
+  it('returns null when the base series is absent, duplicated or invalid', () => {
     expect(compareScannerPairs([bar(NQ, 'NQ', 200, 201)], BASE, NOW, options)).toBeNull();
+    expect(compareScannerPairs([bar(BASE, 'ES', 100, 101), bar(BASE, 'ES', 101, 102)], BASE, NOW, options)).toBeNull();
     expect(compareScannerPairs([bar(BASE, 'ES', 0, 101)], BASE, NOW, options)).toBeNull();
   });
 
@@ -44,21 +45,30 @@ describe('compareScannerPairs', () => {
     const reversed = { ...bar('123e4567-e89b-12d3-a456-426614174004', 'YM', 100, 101), previousTimestampMs: NOW };
     const result = compareScannerPairs([bar(BASE, 'ES', 100, 101), stale, skewed, future, reversed], BASE, NOW, options);
     expect(result?.rows).toHaveLength(0);
-    expect(result?.excluded.map(x => x.reason)).toEqual(['stale_bar', 'invalid_timestamp', 'invalid_timestamp', 'time_skew']);
+    expect(result?.excluded.map(x => x.reason)).toEqual(['stale_bar', 'time_skew', 'invalid_timestamp', 'invalid_timestamp']);
   });
 
-  it('rejects malformed identity and invalid option bounds', () => {
+  it('rejects malformed identity, invalid symbols and invalid option bounds', () => {
     const result = compareScannerPairs([
       bar(BASE, 'ES', 100, 101), bar('not-a-uuid', 'BAD', 100, 110),
+      bar(NQ, '   ', 100, 110),
     ], BASE, NOW, options);
-    expect(result?.excluded[0].reason).toBe('invalid_identity');
+    expect(result?.excluded.map(x => x.reason)).toEqual(['invalid_identity', 'invalid_symbol']);
     expect(compareScannerPairs([], BASE, NOW, { ...options, maxBarAgeMs: -1 })).toBeNull();
   });
 
-  it('sorts by absolute relative-performance difference, deterministically', () => {
+  it('excludes every row sharing a duplicate canonical identity', () => {
     const result = compareScannerPairs([
-      bar(BASE, 'ES', 100, 100), bar(NQ, 'NQ', 100, 102), bar(GC, 'GC', 100, 97),
+      bar(BASE, 'ES', 100, 101), bar(NQ, 'NQ-A', 100, 102), bar(NQ, 'NQ-B', 100, 103),
     ], BASE, NOW, options);
-    expect(result?.rows.map(x => x.symbol)).toEqual(['GC', 'NQ']);
+    expect(result?.rows).toHaveLength(0);
+    expect(result?.excluded).toEqual([{ canonicalInstrumentId: NQ, reason: 'duplicate_identity' }]);
+  });
+
+  it('sorts by absolute relative-performance difference with stable identity tie-break', () => {
+    const result = compareScannerPairs([
+      bar(BASE, 'ES', 100, 100), bar(NQ, 'NQ', 100, 102), bar(GC, 'GC', 100, 102),
+    ], BASE, NOW, options);
+    expect(result?.rows.map(x => x.canonicalInstrumentId)).toEqual([GC, NQ]);
   });
 });
