@@ -39,6 +39,7 @@ const UPSTREAM_HEADER_ALLOWLIST = new Set([
 ]);
 const MAX_REQUEST_URL_LENGTH = 2048;
 const MAX_QUERY_VALUE_LENGTH = 256;
+const MAX_TICKET_REQUEST_BODY_BYTES = 16 * 1024;
 function json(payload, status) {
   return new Response(JSON.stringify(payload), { status, headers: {
     "content-type": "application/json; charset=utf-8",
@@ -94,6 +95,22 @@ export function validateIngressRequest(request, env) {
     }
   }
   if (incoming.pathname === "/ws/market-data" && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+  if (incoming.pathname === "/v1/auth/websocket-ticket") {
+    const mediaType = (request.headers.get("content-type") || "").split(";", 1)[0].trim().toLowerCase();
+    if (mediaType !== "application/json") {
+      return { ok: false, response: json({ error: "json_content_type_required" }, 415) };
+    }
+    const contentLength = request.headers.get("content-length");
+    if (contentLength !== null) {
+      if (!/^\\d+$/.test(contentLength)) {
+        return { ok: false, response: json({ error: "invalid_content_length" }, 400) };
+      }
+      if (Number(contentLength) > MAX_TICKET_REQUEST_BODY_BYTES) {
+        return { ok: false, response: json({ error: "ticket_request_body_too_large" }, 413) };
+      }
+    }
+  }
+
     return { ok: false, response: json({ error: "websocket_upgrade_required" }, 426) };
   }
   if (incoming.pathname !== "/ws/market-data" && request.headers.has("Upgrade")) {
@@ -101,15 +118,66 @@ export function validateIngressRequest(request, env) {
   }
   return { ok: true, target: new URL(incoming.pathname + incoming.search, origin) };
 }
+
+async function readBoundedBody(request, maximumBytes) {
+  if (!request.body) return { ok: true, body: null };
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maximumBytes) {
+        await reader.cancel();
+        return { ok: false, tooLarge: true };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false, tooLarge: false };
+  } finally {
+    reader.releaseLock();
+  }
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, body };
+}
 const worker = {
   async fetch(request, env) {
     const validation = validateIngressRequest(request, env);
     if (!validation.ok) return validation.response;
     try {
-      const upstreamRequest = new Request(validation.target.toString(), request);
-      for (const name of [...upstreamRequest.headers.keys()]) {
-        if (!UPSTREAM_HEADER_ALLOWLIST.has(name.toLowerCase())) {
-          upstreamRequest.headers.delete(name);
+      let upstreamRequest;
+      if (request.method === "POST" && new URL(request.url).pathname === "/v1/auth/websocket-ticket") {
+        const bounded = await readBoundedBody(request, MAX_TICKET_REQUEST_BODY_BYTES);
+        if (!bounded.ok) {
+          return bounded.tooLarge
+            ? json({ error: "ticket_request_body_too_large" }, 413)
+            : json({ error: "ticket_request_body_unreadable" }, 400);
+        }
+        const headers = new Headers(request.headers);
+        for (const name of [...headers.keys()]) {
+          if (!UPSTREAM_HEADER_ALLOWLIST.has(name.toLowerCase())) headers.delete(name);
+        }
+        // Never trust a caller-supplied Content-Length after streaming validation.
+        headers.delete("content-length");
+        upstreamRequest = new Request(validation.target.toString(), {
+          method: "POST",
+          headers,
+          body: bounded.body,
+        });
+      } else {
+        upstreamRequest = new Request(validation.target.toString(), request);
+        for (const name of [...upstreamRequest.headers.keys()]) {
+          if (!UPSTREAM_HEADER_ALLOWLIST.has(name.toLowerCase())) {
+            upstreamRequest.headers.delete(name);
+          }
         }
       }
       const upstreamResponse = await fetch(upstreamRequest, { redirect: "manual" });

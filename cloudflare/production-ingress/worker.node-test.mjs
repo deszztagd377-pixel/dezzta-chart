@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import worker, { validateIngressRequest } from "./worker.mjs";
 const ENV = { PRODUCTION_ORIGIN_URL: "https://api-origin.example.net" };
 function request(path, { method = "GET", headers = {}, body } = {}) {
-  return new Request(`https://dezzta-chart-edge.workers.dev${path}`, { method, headers, body });
+  const normalizedHeaders = new Headers(headers);
+  if (method === "POST" && path.startsWith("/v1/auth/websocket-ticket") && !normalizedHeaders.has("content-type")) {
+    normalizedHeaders.set("Content-Type", "application/json");
+  }
+  const init = { method, headers: normalizedHeaders, body };
+  if (body instanceof ReadableStream) init.duplex = "half";
+  return new Request(`https://dezzta-chart-edge.workers.dev${path}`, init);
 }
 test("only explicitly exposed API routes and methods are accepted", () => {
   assert.equal(validateIngressRequest(request("/health"), ENV).ok, true);
@@ -177,4 +183,79 @@ test("browser Origin and authenticated WebSocket handshake headers reach the con
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+ 
+test("ticket issuance requires application/json and validates Content-Length", () => {
+  const missingType = new Request("https://dezzta-chart-edge.workers.dev/v1/auth/websocket-ticket", { method: "POST" });
+  assert.equal(validateIngressRequest(missingType, ENV).response.status, 415);
+  const invalidLength = request("/v1/auth/websocket-ticket", {
+    method: "POST", headers: { "Content-Length": "not-a-number" },
+  });
+  assert.equal(validateIngressRequest(invalidLength, ENV).response.status, 400);
+  const oversizedLength = request("/v1/auth/websocket-ticket", {
+    method: "POST", headers: { "Content-Length": String(16 * 1024 + 1) },
+  });
+  assert.equal(validateIngressRequest(oversizedLength, ENV).response.status, 413);
+  const boundaryLength = request("/v1/auth/websocket-ticket", {
+    method: "POST", headers: { "Content-Length": String(16 * 1024) },
+  });
+  assert.equal(validateIngressRequest(boundaryLength, ENV).ok, true);
+});
+
+test("ticket issuance rejects oversized streaming bodies without Content-Length", async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalled = false;
+  globalThis.fetch = async () => { upstreamCalled = true; return new Response("unexpected", { status: 200 }); };
+  const oversized = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(16 * 1024));
+      controller.enqueue(new Uint8Array(1));
+      controller.close();
+    },
+  });
+  try {
+    const response = await worker.fetch(request("/v1/auth/websocket-ticket", {
+      method: "POST", body: oversized,
+    }), ENV);
+    assert.equal(response.status, 413);
+    assert.deepEqual(await response.json(), { error: "ticket_request_body_too_large" });
+    assert.equal(upstreamCalled, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("ticket issuance enforces actual streamed size despite understated Content-Length", async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalled = false;
+  globalThis.fetch = async () => { upstreamCalled = true; return new Response("unexpected", { status: 200 }); };
+  const oversized = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(16 * 1024));
+      controller.enqueue(new Uint8Array(1));
+      controller.close();
+    },
+  });
+  try {
+    const response = await worker.fetch(request("/v1/auth/websocket-ticket", {
+      method: "POST", headers: { "Content-Length": "1" }, body: oversized,
+    }), ENV);
+    assert.equal(response.status, 413);
+    assert.equal(upstreamCalled, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("ticket issuance accepts the exact 16 KiB boundary and removes Content-Length before forwarding", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (upstream) => { captured = upstream; return new Response('{"accepted":true}', { status: 200 }); };
+  const body = new Uint8Array(16 * 1024);
+  try {
+    const response = await worker.fetch(request("/v1/auth/websocket-ticket", {
+      method: "POST", headers: { "Content-Length": String(body.byteLength) }, body,
+    }), ENV);
+    assert.equal(response.status, 200);
+    assert.equal(captured.headers.get("Content-Type"), "application/json");
+    assert.equal(captured.headers.has("Content-Length"), false);
+    assert.equal((await captured.arrayBuffer()).byteLength, 16 * 1024);
+  } finally { globalThis.fetch = originalFetch; }
 });
