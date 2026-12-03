@@ -71,6 +71,7 @@ export function compareScannerPairs(
   }
 
   const excluded: ScannerPairResult['excluded'] = [];
+  const reportedDuplicateIds = new Set<string>();
   const byId = new Map<string, ScannerPairBar>();
   for (const bar of bars) {
     const id = bar?.canonicalInstrumentId;
@@ -83,7 +84,10 @@ export function compareScannerPairs(
       continue;
     }
     if ((counts.get(id) ?? 0) > 1) {
-      if (!byId.has(id)) excluded.push({ canonicalInstrumentId: id, reason: 'duplicate_identity' });
+      if (!reportedDuplicateIds.has(id)) {
+        excluded.push({ canonicalInstrumentId: id, reason: 'duplicate_identity' });
+        reportedDuplicateIds.add(id);
+      }
       continue;
     }
     byId.set(id, bar);
