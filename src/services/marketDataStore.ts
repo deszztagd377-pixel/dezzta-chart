@@ -264,8 +264,12 @@ export function publishMarketDataUpdate(input: {
 }): void {
   validateMarketSeriesIdentity(input.identity);
   const identityKey = getMarketSeriesIdentityKey(input.identity);
-  const current = snapshotsBySeries.get(identityKey) ??
-    (isSameMarketSeriesIdentity(currentSnapshot.identity, input.identity) ? currentSnapshot : null);
+  const keyedSnapshot = snapshotsBySeries.get(identityKey);
+  const currentMatches = isSameMarketSeriesIdentity(currentSnapshot.identity, input.identity);
+  const current = keyedSnapshot ?? (currentMatches ? currentSnapshot : null);
+  if (!current && currentSnapshot.identity !== null && !currentMatches) {
+    throw new Error('Incremental market update does not match the active series identity.');
+  }
   if (
     !current ||
     current.source !== 'backend' ||

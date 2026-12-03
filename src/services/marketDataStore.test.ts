@@ -5,6 +5,7 @@ import {
   MAX_MARKET_DATA_BARS_PER_SERIES,
   isSameMarketSeriesIdentity,
   getMarketDataSnapshot,
+  getMarketDataSnapshots,
   publishMarketDataSnapshot,
   publishMarketDataUpdate,
   resetMarketDataSnapshot,
