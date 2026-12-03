@@ -62,6 +62,6 @@ def test_metrics_collector_benchmark_measures_full_cardinality_at_one_four_and_s
     assert process_case["logical_series_expected"] == 899
     assert process_case["aggregated_request_count_verified"] == 32
     assert process_case["sqlite_integrity"] == "ok"
-    assert process_case["flush_latency"]["samples"] == 8
-    assert process_case["writer_lock_wait"]["samples"] == 8
-    assert process_case["transaction_body_and_commit"]["samples"] == 8
+    assert process_case["flush_latency"]["samples"] == 32
+    assert process_case["writer_lock_wait"]["samples"] == 32
+    assert process_case["transaction_body_and_commit"]["samples"] == 32
