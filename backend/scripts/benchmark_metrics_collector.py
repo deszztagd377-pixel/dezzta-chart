@@ -449,7 +449,7 @@ def run_benchmark(*, flushes_per_worker: int, cadence_scale: float = 0.01) -> di
         run_case(workers=workers, flushes_per_worker=flushes_per_worker)
         for workers in (1, 4, 16)
     ]
-    process_case = run_process_case(workers=4, flushes_per_worker=flushes_per_worker)
+    process_case = run_process_case(workers=16, flushes_per_worker=flushes_per_worker)
     staggered_case = run_startup_staggered_case(
         workers=16, flushes_per_worker=flushes_per_worker, cadence_scale=cadence_scale,
     )
@@ -471,7 +471,7 @@ def run_benchmark(*, flushes_per_worker: int, cadence_scale: float = 0.01) -> di
         "startup_staggered_case": staggered_case,
         "notes": [
             "Full declared 899-series envelope: 762 request + 127 latency + 10 WebSocket series.",
-            "Thread cases use concurrent Python threads; process_case uses four independent OS processes.",
+            "Thread cases use concurrent Python threads; process_case uses sixteen independent OS processes, matching MAX_LIVE_WORKERS.",
             "startup_staggered_case mirrors production UUID-prefix modulo-15 startup offsets and 15-second cadence; wall-clock sleeps are scaled for CI while SQLite timestamps preserve production cadence.",
             "Each process creates its own collector and SQLite connections against the same local database.",
             "Measures synthetic end-to-end flush latency, writer-lock wait, transaction body plus commit, retries, and local file/WAL/SHM sizes.",
