@@ -12,6 +12,7 @@ Target: 24 December 2026 (21 calendar days remaining on this audit date).
 This is a five-lane read-only engineering and account audit plus an exact source review. No runtime source, Cloudflare resource, DNS, Tunnel, Worker setting, usage model, billing plan, payment method, secret, Vercel deployment, provider connection, PR merge, Gate 10 decision, Stage transition, indicator, Scanner Pair, or APK release was changed.
 
 - Repository CI run #3075 / run ID `47048605983`: the inspected `Test and Build` job is terminal SUCCESS; all 42 substantive steps and post-job cleanup steps completed. This proves only the checks executed by that workflow.
+- Documentation commit `c1552978c9529f0f0d941cced5496e67663819c6` was also tested by CI run #3076 / run ID `47054635184`; its `Test and Build` job is terminal SUCCESS, all 42 substantive steps and cleanup completed. This validates the documentation commit and the CI-tested code paths, not live production WSS.
 - Cloudflare Worker account inventory: two scripts present; production ingress Worker absent.
 - Both existing Worker usage-model GET endpoints return `standard`.
 - Cloudflare billing reads remain unavailable to this connection (HTTP 403 / Billing Read authorization missing).
@@ -33,12 +34,14 @@ Read-only API evidence:
 3. `GET .../workers/scripts/dezzta-chart-wss-lifetime-probe/usage-model` returned the same values.
 4. Both `/settings` endpoints also report `usage_model: standard`.
 5. The Cloudflare API schema says the usage-model enum is `standard`, `bundled`, or `unbound`; there is no `free` enum value. The PUT operation to change an individual Worker usage model explicitly requires a Workers Paid subscription.
-6. The existing dashboard screenshots previously supplied by the owner showed `Workers Free — Active`, no payment method on file, no invoices, Billable Usage “No data”, and Spend Limits “No activity yet”. These are capture-time dashboard observations, not an eternal guarantee.
+6. `GET /accounts/{account_id}/workers/account-settings` returned `default_usage_model: standard` and `green_compute: false`.
+7. The existing dashboard screenshots previously supplied by the owner showed `Workers Free — Active`, no payment method on file, no invoices, Billable Usage “No data”, and Spend Limits “No activity yet”. These are capture-time dashboard observations, not an eternal guarantee.
 
 Interpretation:
 - The screenshot and API metadata conflict and must be reconciled.
-- `standard` is a material billing discrepancy because Cloudflare's pricing documentation associates Standard usage with Workers Paid.
-- The API metadata alone does not prove an invoice has been issued. The Billing Read endpoints needed to reconcile subscription and usage return HTTP 403.
+- The account-wide default and both existing Worker records all report `standard`. Cloudflare's pricing documentation says the Standard usage model is available to Workers Paid users; Free usage is separately defined as 100,000 requests/day and 10 ms CPU per invocation.
+- The `default_usage_model` setting is a default-configuration field, not a subscription invoice or proof that a Paid subscription is active. The combination is a high-priority discrepancy, not proof of an issued invoice.
+- The Billing Read endpoints needed to reconcile active subscription and billable usage return HTTP 403.
 - No usage-model or plan write was attempted. Do not change it as a speculative fix.
 
 Official references:
@@ -108,7 +111,9 @@ Reviewed backend application entry point and prior project acceptance records.
 - Firebase identity verification, short-lived single-use ticket flow, exact-Origin checks, canonical-series binding, authorization rechecks, replay and ACK/lease code have repository test coverage.
 - The backend's in-memory ticket store is not a production substitute for shared Redis.
 - Redis TLS/ACL/AOF tests use disposable CI fixtures; no owner-controlled external Redis production endpoint has been accepted.
-- The live provider path is not active. The checked-in Databento integration is gated by the zero-money configuration and no lawful, permanent zero-cost replacement feed has been accepted for the required instrument coverage and display/redistribution rights.
+- The live provider path is not active. `backend/app/databento_sources.py` explicitly labels its SDK wrappers `UNVERIFIED` and states they have never been executed against the real SDK with credentials/network; exact signatures and behavior remain unverified.
+- `backend/app/config.py` exposes Databento live/historical flags as false by default and rejects any Databento key or provider-enable flag when `APP_ENV=production` under the ZERO MONEY policy. `provider_configured` only tests whether a Databento API key exists; it is not evidence of a connected provider.
+- No lawful, permanent zero-cost replacement feed has been accepted for the required instrument coverage and display/redistribution rights.
 - The `dezzta-chart-wss-lifetime-probe` is a synthetic echo/lifetime probe, not a real market-data feed.
 - No public HTTPS origin, named Cloudflare Tunnel, owner Firebase E2E, external Redis replay/reconnect, or physical Android lifecycle acceptance is available in the current evidence.
 
