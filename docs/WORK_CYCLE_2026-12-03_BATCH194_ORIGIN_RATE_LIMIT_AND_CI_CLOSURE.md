@@ -108,3 +108,47 @@ Second-based timeframes remain disabled by default and require both the explicit
 6. Only after zero-cost, runtime and live provider prerequisites are evidenced, consider production deployment and public WSS acceptance.
 
 This batch corrects the stale Origin statement in Batch 193 and records exact CI status. It does not declare production WebSocket 100%, certify permanent zero-cost, change the Stage 1 score, open Gate 10 or authorize deployment/merge.
+
+
+## 8. Addendum — exact-head CI #3091 closure (3 December 2026)
+
+This addendum supersedes the interim CI state recorded above.
+
+### Exact source history
+- Commit 3c195b1 changed the production Origin test to use an explicitly supported 1m timeframe.
+- Run #3088 (ID 47090115127) exposed a test-fixture contract issue: the test injected InMemoryWebSocketTicketStore as the shared guard, but the production HTTP middleware also calls allow_http(). The injected test double did not implement that method; the route returned 503 before its expected missing-Origin 403 assertion.
+- Commit ff74a24 briefly removed the injected guard but was superseded by the final fixture correction.
+- Commit adb0f548f5d9b1d191ffad954611d7dcc803470b adds a local ProductionOriginTestGuard test double that inherits the in-memory ticket store and implements allow_http() as an allow-only fixture. No production policy or runtime code was weakened.
+
+### Exact-head CI result
+- Run #3091, ID 47090998361: terminal completed / success.
+- Tested exact HEAD: adb0f548f5d9b1d191ffad954611d7dcc803470b.
+- Job Test and Build, ID 144200629400: completed / success.
+- All 42 substantive workflow steps and cleanup completed successfully.
+- Backend pytest: 1,554 passed, 1 skipped, 6 warnings in 61.54 seconds. The one skipped test is the Redis TLS integration test in the broad backend-suite invocation because that invocation does not set its dedicated fixture variables; the separate Redis TLS fixture workflow step completed successfully.
+- Fresh Trivy report gate: passed. The workflow printed that the report contained no HIGH/CRITICAL OS or library vulnerabilities for the expected CI backend image. This is limited to the configured image/severity/type scope, not a universal security certification.
+- Frontend tests/build, secret scans, Cloudflare ingress tests, local workerd tests, Durable Object synthetic tests, Android preview publisher/preflight tests, FastAPI WebSocket POC, backend dependency audit, container build/smoke, synthetic benchmarks and zero-deployment policy checks all completed successfully.
+- Run URL: https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47090998361
+- Container report artifact ID 15711260990, SHA-256 15be2811e50724a11cd2a4b46bcc89ea895b84d94cab463536ad1750e6e36696.
+- Synthetic ACK benchmark artifact ID 15709989767.
+- Synthetic outbox benchmark artifact ID 15712215648.
+- Synthetic metrics collector benchmark artifact ID 15710819331.
+
+### Current disposition after #3091
+- Latest PR head at this addendum: adb0f548f5d9b1d191ffad954611d7dcc803470b.
+- PR #19 remains OPEN / DRAFT / UNMERGED.
+- Mandatory production Origin rejection is GREEN at source/test level; physical Android runtime Origin is still unverified.
+- Proxy-aware HTTP rate-limit identity remains OPEN; do not trust caller-controlled forwarding headers.
+- Cloudflare Python Workers officially support FastAPI through an ASGI adapter, but the FastAPI integration page does not document a WebSocket route example. A dedicated ASGI WebSocket handshake/receive/send/disconnect proof and backend dependency-portability audit remain required before architecture selection.
+- Workers Free currently documents 100,000 requests/day and 10 ms CPU per invocation. A WebSocket connection consumes the initial upgrade request; messages on an established Worker WebSocket do not each count as HTTP requests. Runtime updates and shutdowns can still disconnect clients; reconnect and snapshot recovery remain required.
+- Durable Objects Free are not unlimited: the current pricing page lists 100,000 requests/day, 13,000 GB-s/day, and SQLite storage quotas. Active non-hibernating WebSocket sessions can consume duration; hibernation reduces duration consumption but does not remove request/storage quotas. Do not certify permanent free production from the Free label alone.
+- No production Worker deployment, Tunnel activation, Cloudflare resource write, billing change, Vercel deployment, provider activation or public WSS handshake occurred.
+
+Official Cloudflare references reviewed:
+- FastAPI on Python Workers: https://developers.cloudflare.com/workers/languages/python/packages/fastapi/
+- Workers Free/Paid limits: https://developers.cloudflare.com/workers/platform/limits/
+- Durable Objects pricing and free quotas: https://developers.cloudflare.com/durable-objects/platform/pricing/
+- WebSocket request accounting and WAF inspection boundary: https://developers.cloudflare.com/network/websockets/
+- Workers WebSocket runtime behavior: https://developers.cloudflare.com/workers/runtime-apis/websockets/
+
+Stage governance is unchanged: Stage 1 remains 30/40 provisional; Gate 10 0/10 locked; Stages 2–6 remain locked pending Stage 1 40/40 and explicit owner authorization. This CI result does not certify production WSS 100%, permanent account-wide ZERO COST, live market data, or final APK readiness.
