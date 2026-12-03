@@ -954,9 +954,14 @@ def create_app(
             raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.")
         series_identity = None
         try:
-            if payload is None:
-                if config.app_env.strip().lower() == "production":
-                    raise ValueError("Canonical OHLCV series identity is required.")
+            if payload is None or (
+                payload.get("scope") == "connection"
+                and "series" not in payload
+                and "canonicalInstrumentId" not in payload
+            ):
+                # Connection-scoped tickets authenticate the socket only.
+                # Every subscribe operation still performs exact series mapping,
+                # entitlement and calendar authorization before data is exposed.
                 series_identity = None
             else:
                 raw_series = payload.get("series")
@@ -1509,7 +1514,9 @@ def create_app(
             if isinstance(supplied_ticket, str) and supplied_ticket:
                 try:
                     raw_ticket_series = auth_message.get("series")
-                    if raw_ticket_series is None and config.app_env.strip().lower() != "production":
+                    if raw_ticket_series is None:
+                        # A connection-scoped ticket is origin-bound and one-use.
+                        # Series access is independently checked for every subscribe.
                         ticket_series_identity = None
                     else:
                         if not isinstance(raw_ticket_series, dict):
@@ -2218,7 +2225,7 @@ def create_app(
                                 else:
                                     try:
                                         renewal_series = control.get("series")
-                                        if ticket_series_identity is None and config.app_env.strip().lower() != "production" and renewal_series is None:
+                                        if renewal_series is None:
                                             renewal_identity = None
                                         else:
                                             if not isinstance(renewal_series, dict):

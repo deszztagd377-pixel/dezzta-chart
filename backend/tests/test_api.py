@@ -4127,3 +4127,50 @@ def test_bound_ticket_rejects_cross_series_renewal():
             })
             websocket.receive_json()
     assert disconnected.value.code == 4403
+
+
+def test_production_connection_scoped_ticket_auth_and_renewal_still_require_series_subscription():
+    settings = make_settings(
+        app_env="production",
+        firebase_project_id="dezzta-test-project",
+        redis_url="rediss://guard-user:guard-password@redis.example.test:6380/0",
+        cors_allowed_origins=("https://localhost",),
+        websocket_live_second_timeframes_enabled=False,
+        websocket_live_second_timeframes=(),
+    )
+
+    class ProductionConnectionTicketGuard(InMemoryWebSocketTicketStore):
+        async def allow_http(self, client_identity: str):
+            return True, 0
+
+    application = _app_with_bars(
+        settings=settings,
+        shared_guard=ProductionConnectionTicketGuard(),
+    )
+    client = TestClient(application)
+    headers = {
+        "Authorization": "Bearer valid-firebase-token",
+        "Origin": "https://localhost",
+    }
+
+    initial = client.post("/v1/auth/websocket-ticket", headers=headers)
+    renewal = client.post("/v1/auth/websocket-ticket", headers=headers)
+    assert initial.status_code == 200
+    assert renewal.status_code == 200
+
+    with client.websocket_connect("/ws/market-data", headers={"origin": "https://localhost"}) as websocket:
+        websocket.send_json({"type": "auth", "ticket": initial.json()["ticket"]})
+        assert websocket.receive_json()["type"] == "market_data.status"
+
+        websocket.send_json({"type": "auth.renew", "ticket": renewal.json()["ticket"]})
+        assert websocket.receive_json() == {
+            "type": "market_data.auth.renewed",
+            "version": 1,
+        }
+
+        # Authentication alone never grants market-series access or starts a stream.
+        websocket.send_json({"type": "market_data.subscribe", "version": 1})
+        with pytest.raises(WebSocketDisconnect) as disconnected:
+            websocket.receive_json()
+
+    assert disconnected.value.code == 4400
