@@ -40,6 +40,7 @@ from app.ohlcv_store import SQLiteOhlcvReplicaStore, SQLiteOhlcvStore
 from app.instrument_identity import CanonicalInstrument
 from app.instrument_registry import ProviderInstrumentMapping
 from app.provider_demand import ProviderDemandKey
+from app.websocket_tickets import InMemoryWebSocketTicketStore
 
 
 def _test_database_path() -> str:
@@ -2596,6 +2597,64 @@ def test_websocket_ticket_is_bound_to_exact_allowed_origin_for_auth_and_renewal(
         assert websocket.receive_json() == {
             "type": "market_data.auth.renewed", "version": 1
         }
+
+
+def test_production_ticket_requires_origin_and_accepts_capacitor_https_localhost():
+    settings = make_settings(
+        app_env="production",
+        firebase_project_id="dezzta-test-project",
+        redis_url="rediss://guard-user:guard-password@redis.example.test:6380/0",
+        cors_allowed_origins=("https://localhost",),
+        websocket_live_second_timeframes_enabled=False,
+        websocket_live_second_timeframes=(),
+    )
+    application = _app_with_bars(
+        settings=settings,
+        shared_guard=InMemoryWebSocketTicketStore(),
+    )
+    client = TestClient(application)
+    payload = {
+        "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+        "series": _canonical_ticket_series_a(),
+    }
+    auth_headers = {"Authorization": "Bearer valid-firebase-token"}
+
+    missing_origin = client.post(
+        "/v1/auth/websocket-ticket",
+        headers=auth_headers,
+        json=payload,
+    )
+    assert missing_origin.status_code == 403
+    assert missing_origin.json()["detail"] == "Origin required."
+
+    accepted_origin = client.post(
+        "/v1/auth/websocket-ticket",
+        headers={**auth_headers, "Origin": "https://localhost"},
+        json=payload,
+    )
+    assert accepted_origin.status_code == 200
+    assert accepted_origin.headers["access-control-allow-origin"] == "https://localhost"
+    assert accepted_origin.json()["purpose"] == "market-data"
+
+
+def test_production_websocket_rejects_missing_origin_before_authentication():
+    settings = make_settings(
+        app_env="production",
+        firebase_project_id="dezzta-test-project",
+        redis_url="rediss://guard-user:guard-password@redis.example.test:6380/0",
+        cors_allowed_origins=("https://localhost",),
+        websocket_live_second_timeframes_enabled=False,
+        websocket_live_second_timeframes=(),
+    )
+    application = create_app(settings)
+    client = TestClient(application)
+
+    with pytest.raises(WebSocketDisconnect) as disconnected:
+        with client.websocket_connect("/ws/market-data"):
+            pass
+
+    assert disconnected.value.code == 4403
+    assert disconnected.value.reason == "Origin required"
 
 
 def test_websocket_ticket_endpoint_rejects_unlisted_origin():
