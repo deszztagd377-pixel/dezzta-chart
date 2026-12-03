@@ -216,37 +216,59 @@ def run_case(*, workers: int, flushes_per_worker: int) -> dict:
 
 
 
-def _process_worker(database_path: str, worker_index: int, flushes_per_worker: int, start_event, result_queue) -> None:
+def _process_worker(
+    database_path: str, worker_index: int, flushes_per_worker: int,
+    start_event, result_queue, *, staggered: bool, cadence_scale: float,
+) -> None:
     """Run a real OS-process writer; each process owns its SQLite connections."""
     try:
+        worker_id = _staggered_worker_id(worker_index) if staggered else f"{worker_index + 1:032x}"
+        phase_delay = _production_phase_delay(worker_id) if staggered else 0
         collector = SQLiteMetricsCollector(database_path)
-        worker_id = f"{worker_index + 1:032x}"
         if not start_event.wait(timeout=20):
             raise TimeoutError("process benchmark start barrier timed out")
+        if staggered:
+            time.sleep(phase_delay * cadence_scale)
         samples, lock_wait_samples, transaction_samples, retries = [], [], [], 0
         for sequence in range(1, flushes_per_worker + 1):
             request, websocket = _snapshot(sequence)
-            stamp = _BASE_TIME + sequence * 15 + worker_index / 1000
+            stamp = _BASE_TIME + (phase_delay if staggered else 0) + (sequence - 1) * 15 + worker_index / 1000
             started = time.perf_counter_ns()
             flush_result = collector.flush(worker_id, request, websocket, now=stamp)
             samples.append((time.perf_counter_ns() - started) / 1_000_000)
             lock_wait_samples.append(flush_result["lock_wait_ms"])
             transaction_samples.append(flush_result["transaction_ms"])
             retries += flush_result.get("lock_retries", 0)
-        result_queue.put({"worker_index": worker_index, "flushes": len(samples), "retries": retries, "latencies_ms": samples, "lock_wait_ms": lock_wait_samples, "transaction_ms": transaction_samples})
+            if staggered and sequence < flushes_per_worker:
+                time.sleep(15 * cadence_scale)
+        result_queue.put({
+            "worker_index": worker_index, "phase_delay_seconds": phase_delay,
+            "flushes": len(samples), "retries": retries,
+            "latencies_ms": samples, "lock_wait_ms": lock_wait_samples,
+            "transaction_ms": transaction_samples,
+        })
     except BaseException as exc:
         result_queue.put({"worker_index": worker_index, "error": f"{type(exc).__name__}: {exc}"})
         raise
 
 
-def run_process_case(*, workers: int, flushes_per_worker: int) -> dict:
-    """Exercise SQLite locking between distinct OS processes, not threads."""
+def run_process_case(
+    *, workers: int, flushes_per_worker: int,
+    staggered: bool = False, cadence_scale: float = 0.01,
+) -> dict:
+    """Exercise SQLite locking between OS processes, optionally with production phase staggering."""
+    if not 0 < cadence_scale <= 1:
+        raise ValueError("cadence_scale must be greater than zero and at most one")
     context = multiprocessing.get_context("spawn")
     with tempfile.TemporaryDirectory(prefix="dezzta-metrics-processes-") as directory:
         database_path = Path(directory) / "metrics.sqlite3"
         start_event, result_queue = context.Event(), context.Queue()
         processes = [
-            context.Process(target=_process_worker, args=(str(database_path), index, flushes_per_worker, start_event, result_queue))
+            context.Process(
+                target=_process_worker,
+                args=(str(database_path), index, flushes_per_worker, start_event, result_queue),
+                kwargs={"staggered": staggered, "cadence_scale": cadence_scale},
+            )
             for index in range(workers)
         ]
         for process in processes:
@@ -267,7 +289,8 @@ def run_process_case(*, workers: int, flushes_per_worker: int) -> dict:
         if errors:
             raise RuntimeError(f"process benchmark worker failed: {errors}")
         worker_results.sort(key=lambda item: item["worker_index"])
-        snapshot_time = _BASE_TIME + flushes_per_worker * 15 + 20
+        max_phase_delay = max((item["phase_delay_seconds"] for item in worker_results), default=0)
+        snapshot_time = _BASE_TIME + (max_phase_delay if staggered else 0) + max(0, flushes_per_worker - 1) * 15 + 20
         result = SQLiteMetricsCollector(str(database_path)).snapshot(now=snapshot_time)
         expected_total = workers * flushes_per_worker
         first_route_key = "http.requests|GET|/benchmark/series/000|2xx"
@@ -285,7 +308,7 @@ def run_process_case(*, workers: int, flushes_per_worker: int) -> dict:
         lock_waits = [value for worker in worker_results for value in worker["lock_wait_ms"]]
         transactions = [value for worker in worker_results for value in worker["transaction_ms"]]
         return {
-            "worker_type": "separate_os_processes",
+            "worker_type": "production_startup_phase_staggered_os_processes" if staggered else "separate_os_processes",
             "workers": workers,
             "flushes_per_worker": flushes_per_worker,
             "successful_flushes": expected_total,
@@ -295,6 +318,10 @@ def run_process_case(*, workers: int, flushes_per_worker: int) -> dict:
             "aggregated_request_count_verified": actual_total,
             "sqlite_integrity": "ok",
             "retry_count": sum(worker["retries"] for worker in worker_results),
+            "startup_phase_delays_seconds": [item["phase_delay_seconds"] for item in worker_results] if staggered else [],
+            "cadence_scale": cadence_scale if staggered else None,
+            "production_startup_phase_range_seconds": [0, 14] if staggered else None,
+            "production_flush_interval_seconds": 15 if staggered else None,
             "flush_latency": _summary(latencies),
             "writer_lock_wait": _summary(lock_waits),
             "transaction_body_and_commit": _summary(transactions),
@@ -450,6 +477,10 @@ def run_benchmark(*, flushes_per_worker: int, cadence_scale: float = 0.01) -> di
         for workers in (1, 4, 16)
     ]
     process_case = run_process_case(workers=16, flushes_per_worker=flushes_per_worker)
+    process_staggered_case = run_process_case(
+        workers=16, flushes_per_worker=flushes_per_worker,
+        staggered=True, cadence_scale=cadence_scale,
+    )
     staggered_case = run_startup_staggered_case(
         workers=16, flushes_per_worker=flushes_per_worker, cadence_scale=cadence_scale,
     )
@@ -468,6 +499,7 @@ def run_benchmark(*, flushes_per_worker: int, cadence_scale: float = 0.01) -> di
         "platform": platform.platform(),
         "cases": cases,
         "process_case": process_case,
+        "process_staggered_case": process_staggered_case,
         "startup_staggered_case": staggered_case,
         "notes": [
             "Full declared 899-series envelope: 762 request + 127 latency + 10 WebSocket series.",
