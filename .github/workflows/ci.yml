@@ -125,6 +125,20 @@ jobs:
           console.log("Vercel deployment policy: main enabled; work/* disabled.");
           NODE
 
+      - name: Enforce Cloudflare production ingress zero-cost exposure policy
+        run: |
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const config = JSON.parse(fs.readFileSync("cloudflare/production-ingress/wrangler.jsonc", "utf8"));
+          const forbiddenBindings = ["durable_objects", "kv_namespaces", "r2_buckets", "d1_databases", "queues", "hyperdrive"];
+          const enabled = forbiddenBindings.filter((key) => Object.hasOwn(config, key));
+          if (config.workers_dev !== false || config.preview_urls !== false ||
+              config.observability?.enabled !== false || enabled.length !== 0) {
+            throw new Error("Production ingress must disable workers.dev, previews and observability, with no separately billable storage/queue bindings.");
+          }
+          console.log("Cloudflare ingress policy: workers.dev OFF; preview URLs OFF; observability OFF; no DO/KV/R2/D1/Queues/Hyperdrive bindings.");
+          NODE
+
       - name: Pin npm to stable Arborist version
         run: npm install --global npm@10.8.2
 
