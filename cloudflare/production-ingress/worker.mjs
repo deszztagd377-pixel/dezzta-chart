@@ -102,7 +102,7 @@ export function validateIngressRequest(request, env) {
     }
     const contentLength = request.headers.get("content-length");
     if (contentLength !== null) {
-      if (!/^\\d+$/.test(contentLength)) {
+      if (!/^\d+$/.test(contentLength)) {
         return { ok: false, response: json({ error: "invalid_content_length" }, 400) };
       }
       if (Number(contentLength) > MAX_TICKET_REQUEST_BODY_BYTES) {
