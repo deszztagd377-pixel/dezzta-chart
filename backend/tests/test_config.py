@@ -449,3 +449,34 @@ def test_second_based_websocket_timeframe_environment_defaults_off(monkeypatch):
     settings = Settings.from_environment()
     assert settings.websocket_live_second_timeframes_enabled is False
     assert settings.websocket_live_second_timeframes == ()
+
+
+@pytest.mark.parametrize(
+    "provider_overrides",
+    [
+        {"databento_api_key": "db-test-credential-placeholder"},
+        {"databento_live_enabled": True},
+        {"databento_historical_enabled": True},
+    ],
+)
+def test_production_zero_money_policy_rejects_paid_provider_credentials_and_flags(
+    provider_overrides,
+):
+    with pytest.raises(ValueError, match="ZERO MONEY policy"):
+        make_settings(
+            app_env="production",
+            firebase_project_id="dezzta-production-test",
+            redis_url="rediss://guard-user:guard-password@redis.example.invalid:6380/0",
+            **provider_overrides,
+        )
+
+
+def test_production_zero_money_policy_keeps_provider_disconnected_without_credentials():
+    settings = make_settings(
+        app_env="production",
+        firebase_project_id="dezzta-production-test",
+        redis_url="rediss://guard-user:guard-password@redis.example.invalid:6380/0",
+    )
+    assert settings.provider_configured is False
+    assert settings.databento_live_enabled is False
+    assert settings.databento_historical_enabled is False
