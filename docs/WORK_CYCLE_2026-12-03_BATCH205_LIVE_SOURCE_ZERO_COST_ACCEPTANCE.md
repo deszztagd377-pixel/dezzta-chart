@@ -60,4 +60,4 @@ All must be evidenced before declaring 100%:
 Stage 1 remains open. Gate 10 remains locked until the Stage 1 checklist reaches its required evidence threshold. No later stage or final APK is declared complete.
 
 ## Next engineering action
-Use a documented public market-data endpoint only after a dedicated adapter contract and resource budget are reviewed. Keep it disabled by default. First build deterministic protocol tests and a local replay harness; then seek real WSS handshake evidence without deploying or provisioning paid resources.
+Use only a provider-neutral adapter contract after its terms, data rights, age-appropriate scope, protocol, and resource budget are reviewed. Keep it disabled by default. First build deterministic protocol tests and a local replay harness; then seek real WSS handshake evidence without deploying or provisioning paid resources.
