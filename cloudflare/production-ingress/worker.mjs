@@ -94,7 +94,6 @@ export function validateIngressRequest(request, env) {
       return { ok: false, response: json({ error: "query_parameter_value_invalid" }, 400) };
     }
   }
-  if (incoming.pathname === "/ws/market-data" && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
   if (incoming.pathname === "/v1/auth/websocket-ticket") {
     const mediaType = (request.headers.get("content-type") || "").split(";", 1)[0].trim().toLowerCase();
     if (mediaType !== "application/json") {
@@ -111,6 +110,7 @@ export function validateIngressRequest(request, env) {
     }
   }
 
+  if (incoming.pathname === "/ws/market-data" && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return { ok: false, response: json({ error: "websocket_upgrade_required" }, 426) };
   }
   if (incoming.pathname !== "/ws/market-data" && request.headers.has("Upgrade")) {
