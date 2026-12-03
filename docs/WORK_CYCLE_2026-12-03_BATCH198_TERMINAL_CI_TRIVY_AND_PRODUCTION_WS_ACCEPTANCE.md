@@ -53,7 +53,7 @@ Status: GREEN — source and CI-backed tests.
 - Multiple owners of the same series share one supervisor/transport.
 - Different series remain isolated.
 - Owner release is reference-counted; final owner release stops the series supervisor.
-- Default active-series capacity is 32.
+- The supervisor registry default active-series capacity is 5 (verified in `src/services/ohlcvSeriesSupervisorRegistry.ts`); the separate keyed snapshot store has a capacity of 32 entries. These are different limits and must not be conflated.
 - Focused frontend tests and complete frontend build passed in run #3106.
 
 Remaining production acceptance: Android WebView lifecycle and live public endpoint acceptance.
@@ -154,3 +154,36 @@ Current CI fixtures include synthetic Worker and synthetic benchmarks. They are 
 Run #3106 is terminal SUCCESS with 46/46 successful steps on code SHA `f162932...`. The downloaded Trivy report for that exact CI-built backend image contains zero reported OS and Python package vulnerabilities in the scanned report scope. Source-level WebSocket ownership, isolation and cleanup paths are present and CI-tested.
 
 Production WebSocket readiness is not yet accepted because the public origin, deployed Cloudflare edge-to-origin handshake, real licensed feed and owner-environment runtime acceptance are not evidenced. Account-wide lifetime zero-cost status is also not certified. Stage 1 remains 30/40 provisional; Gate 10 remains locked at 0/10.
+
+
+## Correction addendum — exact limits and second-timeframe control (3 December 2026)
+
+This addendum supersedes any ambiguous interpretation of the capacity and toggle statements above.
+
+### Distinct capacity limits
+
+- `OhlcvSeriesSupervisorRegistry`: default maximum of **5 concurrently active series** (`DEFAULT_MAX_ACTIVE_OHLCV_SERIES = 5`).
+- `MarketDataSeriesStore`: default maximum of **32 retained keyed snapshot entries**.
+- These limits govern different resources. The 32-entry cache does not mean 32 active WebSocket streams. The supervisor registry's five-series cap is the active transport limit at this layer.
+
+### Second-based timeframe toggle — current actual behavior
+
+Source inspection of `src/App.tsx`, `src/components/SettingsPanel.tsx`, `src/components/TimeframeSelector.tsx`, and `src/utils/preferences.ts` establishes:
+- The settings checkbox is persisted in localStorage and defaults OFF.
+- Disabling it resets a selected second-based chart interval to `1d`.
+- The preference is passed to `TimeframeSelector`.
+- The selector's `verifiedLiveSecondTimeframes` set is currently empty. Therefore no second interval can be selected, even after the user opts in.
+- The backend independently defaults `WEBSOCKET_LIVE_SECOND_TIMEFRAMES_ENABLED=false` and has a server-side allowlist for `1s, 5s, 15s, 30s, 45s`.
+
+Important limitation: the current checkbox is an opt-in preference gate, not yet a proven live-provider demand switch. Since there is no verified live second-resolution source, it cannot currently reduce actual second-timeframe provider traffic. It does prevent the UI from offering those unavailable intervals and preserves an explicit default-off policy.
+
+### Required completion before claiming second-timeframe quota control
+
+1. Define a single client/server capability contract that reports whether the selected instrument and timeframe have an eligible source.
+2. Make OFF close/release the relevant per-series WebSocket lease and provider demand, not merely hide or disable UI choices.
+3. Make ON request only allowlisted intervals after server-side entitlement and provider capability checks.
+4. Verify no second-timeframe subscriptions remain after OFF, including navigation, app backgrounding, sign-out, reconnect and process restart.
+5. Test that unsupported or unverified intervals remain unavailable regardless of a locally stored ON preference.
+6. Measure actual provider subscription count and message/egress rate before and after toggling. No estimate is to be represented as measured savings.
+
+Until those conditions pass, label the checkbox as an opt-in preference and do not claim it is an effective provider quota switch.
