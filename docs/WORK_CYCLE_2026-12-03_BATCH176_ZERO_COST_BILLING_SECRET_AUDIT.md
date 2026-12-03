@@ -118,3 +118,50 @@ The Vercel documentation states that unspecified branches default to enabled and
 - https://vercel.com/docs/project-configuration/git-configuration
 
 This is a preventive configuration guard, not proof of account-wide billing state. Vercel deployment inventory returned zero records for this branch before and after the corrective commit. The current head's CI run is tracked separately and must complete before this guard is marked CI-accepted.
+
+
+## Reconciliation — exact-head CI and production ingress configuration (3 December 2026)
+
+This section supersedes the earlier "Exact-head CI and PR state" paragraph above where it says the head scan is pending or no run exists. That text described the earlier audit instant and was not refreshed after the subsequent push-triggered run.
+
+### Exact-head CI result
+
+- PR head verified from GitHub: `7ab15d588bb9f1153cf22f793bf7a48b2c6fcb80`.
+- Push-triggered workflow run: [#47008315068](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47008315068).
+- GitHub terminal state: `completed`, conclusion: `success`.
+- Job `Test and Build`: terminal `success`.
+- Individually inspected steps include pinned Gitleaks download and all-reachable-refs scan, Vercel work-branch deployment guard, Cloudflare production ingress proxy contract, isolated Worker runtime proof, Tunnel Compose validation, backend tests, TLS/CA/hostname/ACL Redis integration, durable AOF restart check, container build/smoke test, fresh Trivy report enforcement, and frontend dependency audit enforcement. All returned `completed/success`.
+- The run was fetched for the exact SHA with event `push`; a pull_request-event lookup returned no run. This is why event type matters when checking this branch's workflow evidence.
+
+**CI disposition: GREEN for the repository checks actually executed at this exact commit.** This is not a production WSS acceptance and does not prove account billing or provider licensing.
+
+### Corrections to the earlier five-lane table
+
+- Lane 1: exact-head Gitleaks and dependency-audit gates completed successfully in run #47008315068. The manifest inventory remains a scoped dependency check, not a full proof that no billing-related source exists anywhere.
+- Lane 2: exact-head Gitleaks scan completed successfully. No secret value was accessed or exposed during this follow-up.
+- Lane 5: the Origin-preservation contract test and ingress proxy tests completed successfully at the exact PR head. They prove the tested Node/Worker contract, not public-domain WSS behavior.
+
+### Newly verified production-ingress blocker
+
+The production ingress Worker reads `env.PRODUCTION_ORIGIN_URL` and returns HTTP 503 (`production_origin_unavailable`) when the value is absent or invalid. The checked-in `cloudflare/production-ingress/wrangler.jsonc` contains no `vars`, route, custom domain, or secret binding. Therefore the repository currently has a fail-closed Worker implementation and tests, but it does not contain the concrete origin configuration required for a working deployed ingress.
+
+No origin URL was invented or inserted. No Worker was deployed. The production ingress endpoint is not live-accepted.
+
+### Production WebSocket and ZERO COST disposition
+
+- 🟢 Exact-head repository CI and its listed contract tests: accepted for that commit.
+- 🟢 Second-based subscription guard: remains OFF by default with an empty allowlist; this is the safe quota posture, not a live-second-feed acceptance.
+- 🟠 Public production WSS: not accepted; there is no deployed/verified public endpoint, configured production origin, or real upstream market-data source.
+- 🟠 Owner Firebase identity/ticket/revocation and owner TLS Redis replay/reconnect E2E: not evidenced against the owner's production environment.
+- 🟠 Android physical-device lifecycle: not tested; the owner has stated the project is operated from one Android phone and will inspect the APK later in the release process.
+- 🟠 Account-wide permanent ZERO COST: not proven. Cloudflare dashboard screenshot is still pending from the owner due to upload limit; prior Billing API reads returned 403 and usage-model metadata reported `standard`. Firebase and Redis provider entitlements also remain unverified.
+
+These are evidence gates, not permission to deploy or activate a paid service. No Stage 1 points are added by this reconciliation. Stage 1 remains 30/40 provisional; Gate 10 remains 0/10 locked; Stages 2–6 remain locked; APK remains Stage 6 only.
+
+### Deadline arithmetic
+
+As of 3 December 2026, 21 calendar days remain until 24 December 2026. The target covers Stages 1–6 and the Stage 6 APK, but no completion date is guaranteed. Stage gates will not be bypassed to make the date appear achievable.
+
+### Actions and non-actions
+
+This reconciliation changed documentation only. It did not deploy Cloudflare/Vercel, mutate billing, change usage model, create resources, activate a provider, access secret values, merge PR #19, unlock Gate 10, or create an APK.
