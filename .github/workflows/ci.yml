@@ -113,6 +113,18 @@ jobs:
         with:
           node-version: 22
 
+      - name: Enforce zero-deployment policy for work branches
+        run: |
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const config = JSON.parse(fs.readFileSync("vercel.json", "utf8"));
+          const rules = config?.git?.deploymentEnabled;
+          if (!rules || typeof rules !== "object" || rules["main"] !== true || rules["work/*"] !== false) {
+            throw new Error("Vercel deployment policy must keep main enabled and work/* disabled.");
+          }
+          console.log("Vercel deployment policy: main enabled; work/* disabled.");
+          NODE
+
       - name: Pin npm to stable Arborist version
         run: npm install --global npm@10.8.2
 
