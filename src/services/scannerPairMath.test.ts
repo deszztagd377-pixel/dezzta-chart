@@ -53,7 +53,7 @@ describe('compareScannerPairs', () => {
       bar(BASE, 'ES', 100, 101), bar('not-a-uuid', 'BAD', 100, 110),
       bar(NQ, '   ', 100, 110),
     ], BASE, NOW, options);
-    expect(result?.excluded.map(x => x.reason)).toEqual(['invalid_identity', 'invalid_symbol']);
+    expect(result?.excluded.map(x => x.reason)).toEqual(['invalid_symbol', 'invalid_identity']);
     expect(compareScannerPairs([], BASE, NOW, { ...options, maxBarAgeMs: -1 })).toBeNull();
   });
 
