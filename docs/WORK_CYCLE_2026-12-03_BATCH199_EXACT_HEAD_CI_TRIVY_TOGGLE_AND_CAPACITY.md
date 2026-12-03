@@ -4,17 +4,17 @@ Date: 3 December 2026 (Asia/Jakarta)
 Repository: `deszztagd377-pixel/dezzta-chart`  
 PR: #19 — open, draft, unmerged  
 PR branch: `work/batch144-fresh-trivy-container-gate`  
-PR current HEAD after documentation-only correction: `755280b18986f336c301dc3d2cf6c114bb29d5c6`  
-CI-tested code SHA: `4e2aa4cd7e30b6ec59f606f1c2ed28fc5c874cb1`  
-Workflow run: #3107 / `47109735108`  
+PR current HEAD: `1b1a73cdbab13d0bfb90e19fe92da555f65e6a1c`  
+CI-tested code SHA: `1b1a73cdbab13d0bfb90e19fe92da555f65e6a1c`  
+Workflow run: #3113 / `47111230953`  
 Run URL: https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47109735108  
 Deadline: 24 December 2026 — 21 calendar days remain.
 
 ## 1. Exact CI result
 
-Run #3107 is terminal SUCCESS:
+Run #3113 is terminal SUCCESS:
 - 48/48 job steps completed successfully.
-- Tested SHA: `4e2aa4cd7e30b6ec59f606f1c2ed28fc5c874cb1`.
+- Tested SHA exactly equals current PR HEAD: `1b1a73cdbab13d0bfb90e19fe92da555f65e6a1c`.
 - PR HEAD was later advanced to `755280b...` by one documentation-only correction commit. GitHub compare shows one commit ahead, zero behind; the only delta modifies Batch198 documentation, not source code.
 - Thus all source code currently in PR HEAD is covered by CI #3107; the documentation-only correction itself was not rerun because it changes no executable source.
 
@@ -42,13 +42,13 @@ These are the exact configured test objectives. Synthetic benchmarks remain synt
 
 ## 2. Direct Trivy artifact inspection
 
-Artifact downloaded from run #3107:
+Artifact downloaded from exact-head run #3113:
 - Name: `container-vulnerability-reports`
-- Artifact ID: `15722405576`
+- Artifact ID: `15721524654`
 - File: `trivy-current.json`
-- Created: `2026-12-03T12:57:28.015419497Z`
+- Created: `2026-12-03T13:06:37.487867689Z`
 - Image: `dezzta-chart-backend:ci`
-- Image digest: `sha256:c0b6181b66193d2e564da0c954464868310ecbb27b7293ea84b8a0affcd58d02`
+- Image digest: `sha256:582bf857f84f57d724031199a752b7e191d1e9b0de6331af636eace7b8408e98`
 - OS: Alpine 3.24.4
 - Python: 3.12.16
 - Image size: 589,576,704 bytes.
@@ -128,7 +128,9 @@ No live paid provider was activated. No Vercel deployment, Cloudflare deployment
 
 ## 7. Stage and acceptance status
 
-- CI #3107: GREEN, 48/48 steps, tested code SHA `4e2aa4c...`.
+- CI #3113: GREEN, 48/48 steps, exact PR HEAD `1b1a73c...`.
+- CI #3111: GREEN, 48/48 steps, source implementation SHA `755280b...`.
+- CI #3107: GREEN, 48/48 steps, earlier SHA `4e2aa4c...`.
 - Trivy artifact review: GREEN within stated OS/Python package scan scope.
 - Frontend multi-series source/test lane: GREEN.
 - Backend WebSocket isolation/cleanup source/test lane: GREEN.
@@ -159,6 +161,21 @@ No live paid provider was activated. No Vercel deployment, Cloudflare deployment
 
 ## Conclusion
 
-CI #3107 is terminal SUCCESS at 48/48 on code SHA `4e2aa4c...`; the current PR HEAD differs only by a documentation correction. The downloaded Trivy report has zero reported OS and Python package vulnerabilities for the exact CI-built image and scan timestamp.
+CI #3113 is terminal SUCCESS at 48/48 on exact current PR HEAD `1b1a73c...`. CI #3111 also passed 48/48 on source implementation SHA `755280b...`; the cancelled run on `ab08492...` is not counted. The downloaded Trivy report from exact-head run #3113 has zero reported OS and Python package vulnerabilities for the exact CI-built image and scan timestamp.
 
 A precise correction was made to the prior status: the active supervisor limit is 5, while the snapshot store capacity is 32. The second-timeframe checkbox is currently a local opt-in preference, not a proven live quota switch. Scanner Pair remains descriptive return comparison only. Production WSS, live provider, account-wide billing certification and Android runtime acceptance remain unproven, so Stage 1 remains 30/40 provisional and Gate 10 remains locked.
+
+
+## Exact-head CI #3113 update
+
+- Run ID: `47111230953`
+- Run number: `3113`
+- Tested SHA: `1b1a73cdbab13d0bfb90e19fe92da555f65e6a1c`
+- Conclusion: SUCCESS
+- Job steps: 48/48 completed, 0 non-success steps.
+- Trivy artifact ID: `15721524654`
+- Trivy report timestamp: `2026-12-03T13:06:37.487867689Z`
+- Backend image digest: `sha256:582bf857f84f57d724031199a752b7e191d1e9b0de6331af636eace7b8408e98`
+- Direct report parse: Alpine OS package findings 0; Python package findings 0.
+
+Run #3113 is the authoritative CI evidence for the exact PR HEAD at this checkpoint. Workflow: https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47111230953.
