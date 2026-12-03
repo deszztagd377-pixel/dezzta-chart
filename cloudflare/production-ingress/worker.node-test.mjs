@@ -105,3 +105,21 @@ test("request URLs and allowed query values are bounded", () => {
   }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/v1/auth/websocket-ticket?client=android", { method: "POST" }), ENV).ok, true);
 });
+
+test("browser Origin is preserved for backend exact-origin validation", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (upstream) => {
+    captured = upstream;
+    return new Response('{"accepted":true}', { status: 200 });
+  };
+  try {
+    const response = await worker.fetch(request("/health", {
+      headers: { Origin: "https://chart.example.com" },
+    }), ENV);
+    assert.equal(response.status, 200);
+    assert.equal(captured.headers.get("Origin"), "https://chart.example.com");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
