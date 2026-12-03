@@ -4129,7 +4129,7 @@ def test_bound_ticket_rejects_cross_series_renewal():
     assert disconnected.value.code == 4403
 
 
-def test_production_connection_scoped_ticket_auth_and_renewal_still_require_series_subscription():
+def test_production_connection_scoped_ticket_cannot_renew_before_series_subscription():
     settings = make_settings(
         app_env="production",
         firebase_project_id="dezzta-test-project",
@@ -4171,14 +4171,9 @@ def test_production_connection_scoped_ticket_auth_and_renewal_still_require_seri
         websocket.send_json({"type": "auth", "ticket": initial.json()["ticket"]})
         assert websocket.receive_json()["type"] == "market_data.status"
 
+        # A connection ticket authenticates the socket, but the current
+        # single-series protocol requires a valid subscription before renewal.
         websocket.send_json({"type": "auth.renew", "ticket": renewal.json()["ticket"]})
-        assert websocket.receive_json() == {
-            "type": "market_data.auth.renewed",
-            "version": 1,
-        }
-
-        # Authentication alone never grants market-series access or starts a stream.
-        websocket.send_json({"type": "market_data.subscribe", "version": 1})
         with pytest.raises(WebSocketDisconnect) as disconnected:
             websocket.receive_json()
 
