@@ -24,6 +24,8 @@ interface SeriesEntry {
   owners: Map<string, { generation: number; callbacks: OwnerCallbacks }>;
 }
 
+export const DEFAULT_MAX_ACTIVE_OHLCV_SERIES = 5;
+
 export interface OhlcvSeriesSupervisorLease {
   readonly key: string;
   readonly ownerId: string;
@@ -39,7 +41,7 @@ export interface OhlcvSeriesSupervisorLease {
 export class OhlcvSeriesSupervisorRegistry {
   private readonly entries = new Map<string, SeriesEntry>();
 
-  constructor(private readonly maxActiveSeries = 32) {
+  constructor(private readonly maxActiveSeries = DEFAULT_MAX_ACTIVE_OHLCV_SERIES) {
     if (!Number.isSafeInteger(maxActiveSeries) || maxActiveSeries < 1) {
       throw new Error('OHLCV active-series capacity must be a positive safe integer.');
     }

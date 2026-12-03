@@ -192,6 +192,11 @@ describe('per-series shared OHLCV supervisor registry', () => {
     expect(registry.getSeriesCount()).toBe(0);
   });
 
+  it('defaults active series to the backend per-account WebSocket connection limit', () => {
+    const registry = new OhlcvSeriesSupervisorRegistry();
+    expect(registry.getCapacity()).toBe(5);
+  });
+
   it('bounds concurrent canonical series and leaves existing owners intact at capacity', () => {
     const registry = new OhlcvSeriesSupervisorRegistry(1);
     const first = registry.acquire(makeOptions(es, new FakeSocket()), 'panel-es');
