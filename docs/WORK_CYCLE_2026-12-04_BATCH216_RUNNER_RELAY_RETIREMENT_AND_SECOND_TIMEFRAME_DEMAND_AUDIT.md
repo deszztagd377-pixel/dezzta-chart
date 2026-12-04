@@ -27,6 +27,7 @@ Read-only Cloudflare API inspection of `dezzta-chart-runner-relay` established:
 - `GET /health` returns a standby status.
 - `POST /trigger` is the only dispatch route. It requires the configured secret and sends a GitHub Actions workflow-dispatch request to the separate `dezzta-chart-runner` repository, workflow `preflight.yml`, on `main`.
 - It has secret bindings named `CRON_SECRET` and `GITHUB_TOKEN`; secret values were not read or exposed.
+- The separate `dezzta-chart-runner` repository contains five workflows; none declares a `schedule` trigger. Its recent Preflight run history shows `workflow_dispatch` events at 10-minute spacing on 2026-11-26, with the newest listed run at 14:10 UTC; the recent run list contains no `schedule` event and no later run. This matches the cancelled interval being historical rather than an active recurring workflow.
 - Settings report `usage_model=standard`, observability enabled, and no tail consumers.
 
 Interpretation: the cancelled 10-minute interval is not represented by an active Cloudflare Cron Trigger. The Worker remains as a manually callable legacy relay, but it is not part of DEZZTA CHART's market-data WebSocket path. No invocation was sent. No delete or configuration change was made.
