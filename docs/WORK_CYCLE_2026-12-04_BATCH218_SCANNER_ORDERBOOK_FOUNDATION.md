@@ -24,7 +24,7 @@ The required sequence is preserved:
 
 ### New bounded order-book foundation
 - `src/services/scannerPairOrderBook.ts`: added pure order-book snapshot contract and descriptive metrics.
-- `src/services/scannerPairOrderBook.test.ts`: added 8 tests covering:
+- `src/services/scannerPairOrderBook.test.ts`: added 9 tests covering:
   - valid spread, spread basis points, notional bid/ask depth, depth imbalance, top-level concentration;
   - malformed canonical identity, source/venue metadata and sequence;
   - stale and future snapshots;
