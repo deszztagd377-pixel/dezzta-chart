@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { analyzeOrderBookSnapshot, type OrderBookSnapshot } from './scannerPairOrderBook';
+
+const ID = '123e4567-e89b-12d3-a456-426614174000';
+const NOW = 1_800_000_000_000;
+const options = { nowMs: NOW, maxSnapshotAgeMs: 5_000, maxFutureSkewMs: 250, maxLevelsPerSide: 20 };
+
+function snapshot(overrides: Partial<OrderBookSnapshot> = {}): OrderBookSnapshot {
+  return {
+    canonicalInstrumentId: ID,
+    symbol: 'ES',
+    sourceId: 'feed-a',
+    venue: 'CME',
+    sequence: 10,
+    timestampMs: NOW - 100,
+    bids: [{ price: 99, size: 2 }, { price: 98, size: 3 }],
+    asks: [{ price: 101, size: 1 }, { price: 102, size: 4 }],
+    ...overrides,
+  };
+}
+
+describe('analyzeOrderBookSnapshot', () => {
+  it('computes spread, notional depth, imbalance and top-level concentration', () => {
+    const result = analyzeOrderBookSnapshot(snapshot(), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.spread).toBe(2);
+    expect(result.spreadBps).toBeCloseTo((2 / 100) * 10_000);
+    expect(result.bidDepth).toBe(99 * 2 + 98 * 3);
+    expect(result.askDepth).toBe(101 + 102 * 4);
+    expect(result.depthImbalance).toBeCloseTo((result.bidDepth - result.askDepth) / result.totalDepth);
+    expect(result.bidTopLevelConcentration).toBeCloseTo((99 * 2) / result.bidDepth);
+  });
+
+  it('rejects malformed identity, source metadata and sequence', () => {
+    expect(analyzeOrderBookSnapshot(snapshot({ canonicalInstrumentId: 'bad' }), options)).toEqual({ ok: false, reason: 'invalid_identity' });
+    expect(analyzeOrderBookSnapshot(snapshot({ sourceId: ' ' }), options)).toEqual({ ok: false, reason: 'invalid_source' });
+    expect(analyzeOrderBookSnapshot(snapshot({ sequence: Number.MAX_SAFE_INTEGER + 1 }), options)).toEqual({ ok: false, reason: 'invalid_sequence' });
+  });
+
+  it('rejects stale and excessively future snapshots', () => {
+    expect(analyzeOrderBookSnapshot(snapshot({ timestampMs: NOW - 5_001 }), options)).toEqual({ ok: false, reason: 'stale_snapshot' });
+    expect(analyzeOrderBookSnapshot(snapshot({ timestampMs: NOW + 251 }), options)).toEqual({ ok: false, reason: 'future_snapshot' });
+  });
+
+  it('rejects unsorted, duplicate, zero, negative and non-finite levels', () => {
+    expect(analyzeOrderBookSnapshot(snapshot({ bids: [{ price: 98, size: 1 }, { price: 99, size: 1 }] }), options)).toEqual({ ok: false, reason: 'invalid_levels' });
+    expect(analyzeOrderBookSnapshot(snapshot({ asks: [{ price: 101, size: 1 }, { price: 101, size: 2 }] }), options)).toEqual({ ok: false, reason: 'invalid_levels' });
+    expect(analyzeOrderBookSnapshot(snapshot({ bids: [{ price: 99, size: 0 }] }), options)).toEqual({ ok: false, reason: 'invalid_levels' });
+    expect(analyzeOrderBookSnapshot(snapshot({ asks: [{ price: Number.NaN, size: 1 }] }), options)).toEqual({ ok: false, reason: 'invalid_levels' });
+  });
+
+  it('rejects crossed books and books with no visible levels', () => {
+    expect(analyzeOrderBookSnapshot(snapshot({ bids: [{ price: 102, size: 1 }], asks: [{ price: 101, size: 1 }] }), options)).toEqual({ ok: false, reason: 'crossed_book' });
+    expect(analyzeOrderBookSnapshot(snapshot({ bids: [], asks: [] }), options)).toEqual({ ok: false, reason: 'empty_book' });
+  });
+
+  it('supports a one-sided book without inventing a spread', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({ asks: [] }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.spread).toBeNull();
+    expect(result.spreadBps).toBeNull();
+    expect(result.depthImbalance).toBe(1);
+    expect(result.askDepth).toBe(0);
+    expect(result.askTopLevelConcentration).toBe(0);
+  });
+
+  it('enforces configured level caps and guards numeric overflow', () => {
+    expect(analyzeOrderBookSnapshot(snapshot({ bids: Array.from({ length: 21 }, (_, i) => ({ price: 100 - i, size: 1 })) }), options)).toEqual({ ok: false, reason: 'invalid_levels' });
+    expect(analyzeOrderBookSnapshot(snapshot({ bids: [{ price: Number.MAX_VALUE, size: 2 }] }), options)).toEqual({ ok: false, reason: 'numeric_overflow' });
+  });
+
+  it('normalizes identity and trims display metadata', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({ canonicalInstrumentId: ID.toUpperCase(), symbol: ' ES ', sourceId: ' feed-a ' }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.canonicalInstrumentId).toBe(ID);
+    expect(result.symbol).toBe('ES');
+    expect(result.sourceId).toBe('feed-a');
+  });
+});
