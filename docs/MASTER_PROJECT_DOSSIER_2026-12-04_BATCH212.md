@@ -279,3 +279,86 @@ Parallelism means distinct bounded workstreams with non-overlapping file ownersh
 This dossier is a consolidated engineering record, not a claim of production completion. The strongest verified result is repository CI on SHA `9735c733...`; the current PR head `892fe54...` has a cancelled run and must not be called exact-head green. The Cloudflare ingress code and synthetic protocol tests are real repository assets, but production WSS, owner Firebase/Redis, public origin, account-wide zero-cost proof, physical Android acceptance, Stage 1 40/40, Gate 10, Stages 2–6 and final APK remain unaccepted or locked.
 
 No paid service, deployment, billing change, account resource creation, Vercel deployment or secret mutation was performed in this documentation cycle.
+
+
+---
+
+## Batch 213 — exact current-head verification and Cloudflare runtime feasibility (4 December 2026)
+
+This addendum supersedes stale current-head and CI statements in the earlier sections. Historical Batch 212 observations remain historical evidence.
+
+### Exact PR head and CI
+
+- PR #19 remains OPEN / DRAFT / UNMERGED.
+- Exact current PR head: caba02b2c531bd77bfde9b0b78a5036f961077fa.
+- Exact-head workflow run: https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47267670494
+- The job log independently confirms that checkout and git log -1 both resolved to caba02b2c531bd77bfde9b0b78a5036f961077fa.
+- Job Test and Build, ID 144822201586: terminal SUCCESS; all 42 substantive steps completed successfully, followed by successful post-job cleanup.
+- This supersedes the older statement that the latest current-head run was cancelled. Run #3139 remains historical; run #3140 is the newer exact-head completed run.
+
+### Purpose-level WebSocket evidence
+
+Run #3140 includes an important test that was not described precisely enough in earlier summaries:
+
+- The production-ingress local workerd integration suite completed 6/6 tests.
+- One test explicitly exercised a real workerd WebSocket handshake and bidirectional frames through a service-bound origin.
+- This is stronger than a stubbed fetch response: it verifies an actual WebSocket exchange in the local workerd runtime.
+- The separate Durable Object runtime suite completed 27/27 tests.
+- The FastAPI backend suite completed 1,555 passed, 1 skipped, 6 warnings. The skipped TLS test is the aggregate suite's TLS fixture check; a separate CI step ran the dedicated Redis TLS CA/hostname test and reported 1 passed. The same step verified AOF data, TLS-only listener and ACL after a Redis container restart.
+- Frontend completed 36 test files / 368 tests.
+- Android host preflight completed 1/1 and immutable preview publisher tests 4/4.
+- These results establish local-runtime and CI behavior. They do not establish an externally reachable production origin, an account deployment, live market data, owner Firebase/Redis, or physical handset acceptance.
+
+### Source-level runtime wiring audit
+
+Read-back of backend/app/main.py, backend/app/ohlcv_redis_config.py, backend/app/ohlcv_redis_publisher.py, backend/app/ohlcv_redis_consumer.py, and backend/app/ohlcv_redis_worker.py confirms:
+
+- Publisher and replica factories are injectable and validated at application construction.
+- OHLCV_REDIS_ENABLED defaults OFF. If enabled, the explicit source/gateway role and matching injected runtime factory are mandatory; otherwise startup fails closed.
+- Source publisher startup verifies that publisher, checkpoint, Redis client and stream key all refer to the same source/outbox, checks checkpoint identity and pings Redis before starting the publisher loop.
+- Gateway startup requires a pre-installed replica snapshot, dedicated Redis client, matching consumer/store/stream, acquires a generation-scoped ownership lease and creates the consumer group before accepting traffic.
+- The application currently does not construct these owner-specific factories by itself. Setting environment variables alone is insufficient. No production publisher/replica runtime is currently evidenced as connected.
+- This is intentional fail-closed behavior. Do not remove it or fabricate a default factory without the owner snapshot, separate ACL credentials, persistent storage and verified host runtime.
+
+### Cloudflare-native no-domain investigation
+
+Official Cloudflare documentation confirms:
+- Python Workers support FastAPI through the Workers ASGI adapter: https://developers.cloudflare.com/workers/languages/python/packages/fastapi/
+- Python Workers support ASGI frameworks generally: https://developers.cloudflare.com/workers/languages/python/
+- Cloudflare Workers can accept WebSocket connections, and Durable Objects are the recommended coordination point for long-lived stateful WebSocket sessions: https://developers.cloudflare.com/workers/runtime-apis/websockets/ and https://developers.cloudflare.com/durable-objects/best-practices/websockets/
+
+Important limitation: current FastAPI-on-Workers documentation demonstrates HTTP routes, but does not explicitly demonstrate or certify a FastAPI WebSocket route through the Python ASGI adapter. Therefore this is a candidate architecture, not an accepted production solution. A minimal local Python-Worker ASGI WebSocket proof (handshake, receive/send, close, reconnect) and a dependency-portability audit must pass before selecting it. No deployment or account binding is authorized by this research.
+
+### Zero-cost and security controls
+
+- Current ingress manifest is configured with workers_dev true, preview_urls false, observability disabled and no declared KV/R2/D1/Queue/DO/Hyperdrive bindings. The CI zero-deployment and ingress-exposure policy steps passed on exact HEAD.
+- The CI workerd WebSocket test uses a local service-bound origin; it does not create a Cloudflare production resource or incur a production deployment.
+- Cloudflare Free plan limits include 100,000 Workers requests/day and 10 ms CPU per invocation: https://developers.cloudflare.com/workers/platform/limits/
+- WebSocket sessions can be interrupted by runtime updates or disconnects, so reconnect/resume and snapshot recovery remain mandatory: https://developers.cloudflare.com/workers/runtime-apis/websockets/
+- Account-wide zero-cost status remains UNVERIFIED because the previously captured dashboard says Workers Free while account/Worker metadata reports standard, and Billing Read returned 403. No account mutation, deployment, plan change, provider activation, payment-method change, DNS/Tunnel change, or Vercel deployment was performed.
+
+### Updated status — no score inflation
+
+| Area | Updated status | Evidence boundary |
+|---|---|---|
+| Exact-head CI | GREEN | Run #3140 on exact SHA caba02b... |
+| Production-ingress local workerd WebSocket | GREEN | 6/6; includes real bidirectional WebSocket frames through service-bound origin |
+| Cloudflare DO runtime fixtures | GREEN | 27/27 local tests |
+| Frontend and backend suites | GREEN | 368 frontend tests; 1,555 backend passed, 1 skipped, 6 warnings |
+| Redis TLS fixture and AOF restart | GREEN | Dedicated ephemeral CI Redis only |
+| Backend publisher/replica runtime wiring | OPEN | Owner-injected factories and owner snapshot are not connected |
+| Public production origin and deployed WSS | OPEN | No external public-origin handshake or production deployment accepted |
+| Live provider feed | OPEN | No compatible, licensed, permanent-zero-cost feed accepted |
+| Account-wide $0 certification | OPEN | Dashboard/API usage-model discrepancy unresolved |
+| Firebase owner-project E2E | OPEN | No owner-project token/revocation/entitlement E2E |
+| Physical Android lifecycle | OPEN | No handset acceptance run |
+| Stage 1 | 30/40 provisional | No score increase; ten criteria remain open |
+| Gate 10 | 0/10, LOCKED | Do not validate before Stage 1 40/40 |
+| Stages 2–6 | LOCKED | Preserve stage order and owner authorization |
+| Final APK | Stage 6 only | Not produced or released |
+
+### Work performed in this audit cycle
+
+Five independent lanes were inspected: (1) exact-head CI and purpose-level test logs, (2) Cloudflare ingress and workerd WebSocket behavior, (3) backend publisher/replica lifecycle and Redis wiring, (4) Cloudflare Python ASGI and free-tier feasibility, and (5) zero-cost controls, Android pipeline and Scanner Pair scope. No application source code was changed in this audit cycle because the remaining production prerequisites are owner-environment dependencies, not safe defaults that can be invented.
+
+Next owner-independent engineering target: implement and test the isolated Cloudflare Python ASGI WebSocket proof without deployment, while keeping production origin/provider activation disabled. In parallel, continue Stage 1 source-level acceptance evidence; do not claim 40/40, Gate 10, Stage 2 or final APK until their gates are met.
