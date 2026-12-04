@@ -71,6 +71,21 @@ describe('analyzeOrderBookSnapshot', () => {
     expect(analyzeOrderBookSnapshot(snapshot({ bids: [{ price: Number.MAX_VALUE, size: 2 }] }), options)).toEqual({ ok: false, reason: 'numeric_overflow' });
   });
 
+  it('keeps spread basis points finite for very large prices and rejects depth underflow', () => {
+    const largePrice = analyzeOrderBookSnapshot(snapshot({
+      bids: [{ price: 1.6e308, size: 1e-308 }],
+      asks: [{ price: 1.7e308, size: 1e-308 }],
+    }), options);
+    expect(largePrice.ok).toBe(true);
+    if (largePrice.ok) expect(Number.isFinite(largePrice.spreadBps)).toBe(true);
+
+    const underflow = analyzeOrderBookSnapshot(snapshot({
+      bids: [{ price: Number.MIN_VALUE, size: Number.MIN_VALUE }],
+      asks: [],
+    }), options);
+    expect(underflow).toEqual({ ok: false, reason: 'numeric_overflow' });
+  });
+
   it('normalizes identity and trims display metadata', () => {
     const result = analyzeOrderBookSnapshot(snapshot({ canonicalInstrumentId: ID.toUpperCase(), symbol: ' ES ', sourceId: ' feed-a ' }), options);
     expect(result.ok).toBe(true);
