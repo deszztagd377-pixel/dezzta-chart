@@ -26,10 +26,10 @@ describe('analyzeOrderBookSnapshot', () => {
     if (!result.ok) return;
     expect(result.spread).toBe(2);
     expect(result.spreadBps).toBeCloseTo((2 / 100) * 10_000);
-    expect(result.bidDepth).toBe(99 * 2 + 98 * 3);
-    expect(result.askDepth).toBe(101 + 102 * 4);
+    expect(result.bidDepth).toBe(5);
+    expect(result.askDepth).toBe(5);
     expect(result.depthImbalance).toBeCloseTo((result.bidDepth - result.askDepth) / result.totalDepth);
-    expect(result.bidTopLevelConcentration).toBeCloseTo((99 * 2) / result.bidDepth);
+    expect(result.bidTopLevelConcentration).toBeCloseTo(2 / result.bidDepth);
   });
 
   it('rejects malformed identity, source metadata and sequence', () => {
@@ -66,12 +66,12 @@ describe('analyzeOrderBookSnapshot', () => {
     expect(result.askTopLevelConcentration).toBe(0);
   });
 
-  it('enforces configured level caps and guards numeric overflow', () => {
+  it('enforces configured level caps and guards aggregate quantity overflow', () => {
     expect(analyzeOrderBookSnapshot(snapshot({ bids: Array.from({ length: 21 }, (_, i) => ({ price: 100 - i, size: 1 })) }), options)).toEqual({ ok: false, reason: 'invalid_levels' });
-    expect(analyzeOrderBookSnapshot(snapshot({ bids: [{ price: Number.MAX_VALUE, size: 2 }] }), options)).toEqual({ ok: false, reason: 'numeric_overflow' });
+    expect(analyzeOrderBookSnapshot(snapshot({ bids: [{ price: 99, size: Number.MAX_VALUE }, { price: 98, size: Number.MAX_VALUE }] }), options)).toEqual({ ok: false, reason: 'numeric_overflow' });
   });
 
-  it('keeps spread basis points finite for very large prices and rejects depth underflow', () => {
+  it('keeps spread basis points finite for very large prices and rejects aggregate depth overflow', () => {
     const largePrice = analyzeOrderBookSnapshot(snapshot({
       bids: [{ price: 1.6e308, size: 1e-308 }],
       asks: [{ price: 1.7e308, size: 1e-308 }],
