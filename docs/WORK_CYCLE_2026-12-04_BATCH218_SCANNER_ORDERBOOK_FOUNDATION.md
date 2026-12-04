@@ -34,7 +34,7 @@ The required sequence is preserved:
   - maximum depth-level cap and arithmetic overflow;
   - UUID normalization and metadata trimming.
 
-The contract requires canonical instrument identity, symbol, source ID, venue, monotonic-source sequence value, timestamp, and ordered bid/ask levels. Metrics are computed from supplied visible levels only. Depth is price-times-size notional; concentration is the top-level notional share of its side's supplied depth.
+The contract requires canonical instrument identity, symbol, source ID, venue, monotonic-source sequence value, timestamp, and ordered bid/ask levels. Metrics are computed from supplied visible levels only. Depth is the sum of displayed size (contract quantity), not currency notional; concentration is the top-level size share of its side's supplied depth. Contract multipliers are not applied, so raw depth is not directly comparable across instruments with different contract specifications.
 
 No external package, API, hosting service, Worker binding, database, paid plan, deployment, or billing setting was added or changed.
 
