@@ -98,7 +98,7 @@ function sumDepth(levels: readonly OrderBookLevel[]): number {
 
 /**
  * Validates source/venue/sequence/time identity and computes bounded visible-book
- * metrics. Depth is price*size notional across the supplied levels.
+ * metrics. Depth is the sum of displayed size across the supplied levels. It is not currency notional.
  */
 export function analyzeOrderBookSnapshot(
   snapshot: OrderBookSnapshot,
