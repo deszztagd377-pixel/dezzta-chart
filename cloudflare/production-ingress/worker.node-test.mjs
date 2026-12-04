@@ -284,23 +284,3 @@ test("origin validation rejects browser-URL-normalized numeric private and loopb
 });
 
 
-test("origin validation rejects browser-URL-normalized numeric private and loopback addresses", () => {
-  // WHATWG URL canonicalizes alternate IPv4 spellings before hostname validation.
-  // Keep these regression cases so numeric origins cannot bypass private-address checks.
-  for (const value of [
-    "https://2130706433",
-    "https://0x7f000001",
-    "https://0177.0.0.1",
-    "https://0x0a000001",
-    "https://0xc0a80101",
-    "https://[::1]",
-    "https://[fc00::1]",
-    "https://[fe80::1]",
-  ]) {
-    assert.equal(
-      validateIngressRequest(request("/health"), { PRODUCTION_ORIGIN_URL: value }).response.status,
-      503,
-      value,
-    );
-  }
-});
