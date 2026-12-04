@@ -1,0 +1,168 @@
+/**
+ * Validated, descriptive order-book snapshot analytics for Scanner Pair.
+ * This module never predicts price direction or emits trading instructions.
+ */
+
+export interface OrderBookLevel {
+  price: number;
+  size: number;
+}
+
+export interface OrderBookSnapshot {
+  canonicalInstrumentId: string;
+  symbol: string;
+  sourceId: string;
+  venue: string;
+  sequence: number;
+  timestampMs: number;
+  bids: readonly OrderBookLevel[];
+  asks: readonly OrderBookLevel[];
+}
+
+export interface OrderBookValidationOptions {
+  nowMs: number;
+  maxSnapshotAgeMs: number;
+  maxFutureSkewMs: number;
+  maxLevelsPerSide: number;
+}
+
+export type OrderBookExclusionReason =
+  | 'invalid_identity'
+  | 'invalid_symbol'
+  | 'invalid_source'
+  | 'invalid_sequence'
+  | 'invalid_timestamp'
+  | 'stale_snapshot'
+  | 'future_snapshot'
+  | 'invalid_levels'
+  | 'unsorted_or_duplicate_levels'
+  | 'crossed_book'
+  | 'empty_book'
+  | 'numeric_overflow';
+
+export type OrderBookAnalysis =
+  | { ok: false; reason: OrderBookExclusionReason }
+  | {
+      ok: true;
+      canonicalInstrumentId: string;
+      symbol: string;
+      sourceId: string;
+      venue: string;
+      sequence: number;
+      timestampMs: number;
+      bidDepth: number;
+      askDepth: number;
+      totalDepth: number;
+      spread: number | null;
+      spreadBps: number | null;
+      depthImbalance: number;
+      bidTopLevelConcentration: number;
+      askTopLevelConcentration: number;
+      bidLevelsUsed: number;
+      askLevelsUsed: number;
+    };
+
+const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MAX_SAFE_LEVELS = 1_000;
+
+function invalid(reason: OrderBookExclusionReason): OrderBookAnalysis {
+  return { ok: false, reason };
+}
+
+function validText(value: unknown, maximum: number): value is string {
+  return typeof value === 'string' && value.trim().length > 0 &&
+    value.trim().length <= maximum && !/[\u0000-\u001f\u007f]/.test(value);
+}
+
+function validateSide(
+  levels: readonly OrderBookLevel[],
+  side: 'bid' | 'ask',
+  maximum: number,
+): boolean {
+  if (!Array.isArray(levels) || levels.length > maximum) return false;
+  let previousPrice = side === 'bid' ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
+  for (const level of levels) {
+    if (!level || !Number.isFinite(level.price) || level.price <= 0 ||
+        !Number.isFinite(level.size) || level.size <= 0) return false;
+    if (side === 'bid' ? level.price >= previousPrice : level.price <= previousPrice) return false;
+    previousPrice = level.price;
+  }
+  return true;
+}
+
+function sumDepth(levels: readonly OrderBookLevel[]): number {
+  let total = 0;
+  for (const level of levels) total += level.price * level.size;
+  return total;
+}
+
+/**
+ * Validates source/venue/sequence/time identity and computes bounded visible-book
+ * metrics. Depth is price*size notional across the supplied levels.
+ */
+export function analyzeOrderBookSnapshot(
+  snapshot: OrderBookSnapshot,
+  options: OrderBookValidationOptions,
+): OrderBookAnalysis {
+  if (!snapshot || typeof snapshot !== 'object' ||
+      typeof snapshot.canonicalInstrumentId !== 'string' ||
+      !CANONICAL_UUID.test(snapshot.canonicalInstrumentId)) return invalid('invalid_identity');
+  if (!validText(snapshot.symbol, 64)) return invalid('invalid_symbol');
+  if (!validText(snapshot.sourceId, 64) || !validText(snapshot.venue, 64)) return invalid('invalid_source');
+  if (!Number.isSafeInteger(snapshot.sequence) || snapshot.sequence < 0) return invalid('invalid_sequence');
+  if (!Number.isFinite(snapshot.timestampMs) || snapshot.timestampMs <= 0) return invalid('invalid_timestamp');
+  if (!options || !Number.isFinite(options.nowMs) || options.nowMs <= 0 ||
+      !Number.isFinite(options.maxSnapshotAgeMs) || options.maxSnapshotAgeMs < 0 ||
+      !Number.isFinite(options.maxFutureSkewMs) || options.maxFutureSkewMs < 0 ||
+      !Number.isSafeInteger(options.maxLevelsPerSide) || options.maxLevelsPerSide < 1 ||
+      options.maxLevelsPerSide > MAX_SAFE_LEVELS) return invalid('invalid_timestamp');
+  if (snapshot.timestampMs - options.nowMs > options.maxFutureSkewMs) return invalid('future_snapshot');
+  if (options.nowMs - snapshot.timestampMs > options.maxSnapshotAgeMs) return invalid('stale_snapshot');
+  if (!validateSide(snapshot.bids, 'bid', options.maxLevelsPerSide) ||
+      !validateSide(snapshot.asks, 'ask', options.maxLevelsPerSide)) return invalid('invalid_levels');
+  if (snapshot.bids.length === 0 && snapshot.asks.length === 0) return invalid('empty_book');
+
+  const bestBid = snapshot.bids[0]?.price;
+  const bestAsk = snapshot.asks[0]?.price;
+  if (bestBid !== undefined && bestAsk !== undefined && bestBid >= bestAsk) {
+    return invalid('crossed_book');
+  }
+
+  const bidDepth = sumDepth(snapshot.bids);
+  const askDepth = sumDepth(snapshot.asks);
+  const totalDepth = bidDepth + askDepth;
+  if (![bidDepth, askDepth, totalDepth].every(Number.isFinite)) return invalid('numeric_overflow');
+
+  const spread = bestBid === undefined || bestAsk === undefined ? null : bestAsk - bestBid;
+  const mid = bestBid === undefined || bestAsk === undefined ? null : (bestBid + bestAsk) / 2;
+  const spreadBps = spread === null || mid === null || !Number.isFinite(mid) || mid <= 0
+    ? null : (spread / mid) * 10_000;
+  const depthImbalance = totalDepth === 0 ? 0 : (bidDepth - askDepth) / totalDepth;
+  const bidTopLevelNotional = snapshot.bids[0] ? snapshot.bids[0].price * snapshot.bids[0].size : 0;
+  const askTopLevelNotional = snapshot.asks[0] ? snapshot.asks[0].price * snapshot.asks[0].size : 0;
+  const bidTopLevelConcentration = bidDepth === 0 ? 0 : bidTopLevelNotional / bidDepth;
+  const askTopLevelConcentration = askDepth === 0 ? 0 : askTopLevelNotional / askDepth;
+
+  if (![spreadBps, depthImbalance, bidTopLevelConcentration, askTopLevelConcentration]
+      .every(value => value === null || Number.isFinite(value))) return invalid('numeric_overflow');
+
+  return {
+    ok: true,
+    canonicalInstrumentId: snapshot.canonicalInstrumentId.toLowerCase(),
+    symbol: snapshot.symbol.trim(),
+    sourceId: snapshot.sourceId.trim(),
+    venue: snapshot.venue.trim(),
+    sequence: snapshot.sequence,
+    timestampMs: snapshot.timestampMs,
+    bidDepth,
+    askDepth,
+    totalDepth,
+    spread,
+    spreadBps,
+    depthImbalance,
+    bidTopLevelConcentration,
+    askTopLevelConcentration,
+    bidLevelsUsed: snapshot.bids.length,
+    askLevelsUsed: snapshot.asks.length,
+  };
+}
