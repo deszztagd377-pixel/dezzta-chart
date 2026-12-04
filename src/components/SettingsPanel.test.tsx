@@ -41,6 +41,22 @@ describe('SettingsPanel', () => {
     expect(checkbox).not.toContain('checked');
   });
 
+  it('clarifies that the second-timeframe preference is local and not an upstream kill switch', () => {
+    const markup = renderToStaticMarkup(
+      <SettingsPanel
+        showGrid
+        onShowGridChange={vi.fn()}
+        secondTimeframesEnabled={false}
+        onSecondTimeframesEnabledChange={vi.fn()}
+        onReset={vi.fn()}
+      />,
+    );
+
+    expect(markup).toContain('Local opt-out only.');
+    expect(markup).toContain('upstream usage is governed by backend configuration.');
+    expect(markup).toContain('Allow second-based intervals');
+  });
+
   it('keeps the sample-data disclosure and reset action visible', () => {
     const markup = renderToStaticMarkup(
       <SettingsPanel showGrid onShowGridChange={vi.fn()} onReset={vi.fn()} />,
