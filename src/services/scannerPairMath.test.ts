@@ -88,3 +88,24 @@ describe('compareScannerPairs', () => {
     expect(result?.rows.map(x => x.canonicalInstrumentId)).toEqual([GC, NQ]);
   });
 });
+
+
+  it('excludes arithmetic overflow rather than emitting non-finite relative returns', () => {
+    const result = compareScannerPairs([
+      bar(BASE, 'ES', 100, 101),
+      bar(NQ, 'NQ', Number.MIN_VALUE, Number.MAX_VALUE),
+    ], BASE, NOW, options);
+    expect(result?.rows).toHaveLength(0);
+    expect(result?.excluded).toEqual([
+      { canonicalInstrumentId: NQ, reason: 'invalid_price' },
+    ]);
+  });
+
+  it('preserves valid negative relative returns as descriptive observations', () => {
+    const result = compareScannerPairs([
+      bar(BASE, 'ES', 100, 100),
+      bar(NQ, 'NQ', 100, 97),
+    ], BASE, NOW, options);
+    expect(result?.rows[0].returnPct).toBeCloseTo(-3);
+    expect(result?.rows[0].deltaVsBasePctPoints).toBeCloseTo(-3);
+  });
