@@ -64,7 +64,7 @@ No runtime code was changed in this batch because the remaining blockers are ext
 
 ## Exact-head CI purpose-level result
 
-Workflow run #47288404761 was read back from GitHub and its only job, `Test and Build` (ID `144890606285`), completed SUCCESS. All 47 listed job steps, including setup and cleanup, reported success. Relevant purpose-specific evidence:
+Workflow run #47288404761 was read back from GitHub and its only job, `Test and Build` (ID `144890606285`), completed SUCCESS. All 46 listed job steps, including setup and cleanup, reported success. Relevant purpose-specific evidence:
 
 | Check purpose | Result | What it establishes |
 |---|---:|---|
