@@ -87,8 +87,6 @@ describe('compareScannerPairs', () => {
     ], BASE, NOW, options);
     expect(result?.rows.map(x => x.canonicalInstrumentId)).toEqual([GC, NQ]);
   });
-});
-
 
   it('excludes arithmetic overflow rather than emitting non-finite relative returns', () => {
     const result = compareScannerPairs([
@@ -109,3 +107,4 @@ describe('compareScannerPairs', () => {
     expect(result?.rows[0].returnPct).toBeCloseTo(-3);
     expect(result?.rows[0].deltaVsBasePctPoints).toBeCloseTo(-3);
   });
+});
