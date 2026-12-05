@@ -134,7 +134,8 @@ export function analyzeOrderBookSnapshot(
   if (![bidDepth, askDepth, totalDepth].every(Number.isFinite) || totalDepth <= 0) return invalid('numeric_overflow');
 
   const spread = bestBid === undefined || bestAsk === undefined ? null : bestAsk - bestBid;
-  // Halving before addition avoids overflow when both valid prices are near MAX_VALUE.\n  const mid = bestBid === undefined || bestAsk === undefined ? null : bestBid / 2 + bestAsk / 2;
+  // Halving before addition avoids overflow when both valid prices are near MAX_VALUE.
+  const mid = bestBid === undefined || bestAsk === undefined ? null : bestBid / 2 + bestAsk / 2;
   const spreadBps = spread === null || mid === null || !Number.isFinite(mid) || mid <= 0
     ? null : (spread / mid) * 10_000;
   const depthImbalance = totalDepth === 0 ? 0 : (bidDepth - askDepth) / totalDepth;
