@@ -1354,9 +1354,19 @@ def create_app(
                 detail="A valid Firebase identity token is required.",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        token = authorization[7:]
+        token = authorization[7:].strip()
+        if not token or " " in token:
+            raise HTTPException(
+                status_code=401,
+                detail="A valid Firebase identity token is required.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
         try:
-            principal = application.state.identity_verifier.verify(token)
+            # Firebase Admin verification can perform network I/O, including
+            # revocation checks. Keep it off the ASGI event-loop thread.
+            principal = await asyncio.to_thread(
+                application.state.identity_verifier.verify, token
+            )
         except IdentityVerificationError as exc:
             raise HTTPException(
                 status_code=401,
