@@ -230,10 +230,10 @@ class RedisSharedGuard:
             "1" if enabled else "0",
             int(time.time() * 1000),
         )
-        state = await self.get_websocket_server_state()
-        if state["revision"] != int(revision) or state["enabled"] is not enabled:
-            raise RuntimeError("Shared WebSocket server control changed concurrently; reread state.")
-        return state
+        # Another owner action may legitimately supersede this write before
+        # the read. Return the authoritative latest state rather than treating
+        # that valid last-writer-wins outcome as a storage error.
+        return await self.get_websocket_server_state()
 
     @staticmethod
     def _digest(value: str) -> str:
