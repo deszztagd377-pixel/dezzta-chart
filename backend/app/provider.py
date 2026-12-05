@@ -110,6 +110,7 @@ class ProviderManager:
         self._connection = "disconnected"
         self._detail: str | None = None
         self._tasks: list[asyncio.Task[Any]] = []
+        self._live_tasks: list[asyncio.Task[Any]] = []
         self._source: LiveSource | None = None
         self._first_record: asyncio.Event | None = None
         self._closed: asyncio.Event | None = None
@@ -130,13 +131,31 @@ class ProviderManager:
     # ----------------------------------------------------------------- state
     @property
     def live_allowed(self) -> bool:
-        return bool(self._s.provider_configured and self._s.databento_live_enabled
-                    and self._live_factory and self._s.databento_live_symbols)
+        # Real provider auto-configuration is disabled by ZERO MONEY policy.
+        # Explicit fake-source injection is retained only for isolated tests;
+        # production can never bypass the provider_configured hard-off.
+        test_injection = (
+            self._s.app_env.strip().lower() == "test"
+            and self._live_factory is not None
+        )
+        return bool(
+            (self._s.provider_configured or test_injection)
+            and self._s.databento_live_enabled
+            and self._live_factory
+            and self._s.databento_live_symbols
+        )
 
     @property
     def historical_allowed(self) -> bool:
-        return bool(self._s.provider_configured and self._s.databento_historical_enabled
-                    and self._hist_factory)
+        test_injection = (
+            self._s.app_env.strip().lower() == "test"
+            and self._hist_factory is not None
+        )
+        return bool(
+            (self._s.provider_configured or test_injection)
+            and self._s.databento_historical_enabled
+            and self._hist_factory
+        )
 
     @property
     def state(self) -> str:
@@ -154,6 +173,7 @@ class ProviderManager:
             "configured": self._s.provider_configured,
             "live_enabled": self._s.databento_live_enabled,
             "historical_enabled": self._s.databento_historical_enabled,
+            "live_demand_active": bool(self._live_tasks),
             "detail": self._detail,
             "reconnect_attempts": self.attempts,
             "last_error": self.last_error,
@@ -163,6 +183,7 @@ class ProviderManager:
 
     # ------------------------------------------------------------- lifecycle
     async def start(self) -> None:
+        """Start the local ingestion pipeline; never open a live socket eagerly."""
         if self._tasks:
             return
         self._loop = asyncio.get_running_loop()
@@ -171,42 +192,77 @@ class ProviderManager:
             self._definition_sync.restore_resolver()
         self._tasks.append(asyncio.create_task(self._ingest.run(), name="ohlcv-consumer"))
         if not self._s.provider_configured:
-            self._detail = "not_configured: DATABENTO_API_KEY is not set"
+            self._detail = "not_configured: external provider disabled by ZERO MONEY policy"
         elif not self.live_allowed:
             self._detail = "live_disabled_or_no_symbols"
         else:
-            # Live OHLCV records contain instrument IDs, not raw symbols. Load
-            # point-in-time definitions first when the resolver is empty.
+            self._detail = "awaiting_live_demand"
+
+    async def start_live(self) -> bool:
+        """Start the shared live upstream only after the first authorized lease."""
+        if self._live_tasks:
+            return True
+        if not self._tasks:
+            raise RuntimeError("Provider pipeline must be started before live demand.")
+        if not self.live_allowed:
+            self._detail = (
+                "not_configured: external provider disabled by ZERO MONEY policy"
+                if not self._s.provider_configured
+                else "live_disabled_or_no_symbols"
+            )
+            return False
+
+        # Live OHLCV records contain instrument IDs, not raw symbols. Load
+        # point-in-time definitions only when a subscriber actually requests live data.
+        if len(self._ingest.resolver) == 0:
+            if not self.historical_allowed or not self._s.databento_definition_symbols:
+                self._detail = "instrument_definitions_required"
+                return False
+            now_ns = self._clock()
+            start_ns = max(0, now_ns - self._s.historical_max_span_hours * 3600 * _NS)
+            try:
+                await self.refresh_definitions(start_ns, now_ns)
+            except Exception as exc:
+                self.last_error = safe_error(exc, self._s.databento_api_key)
+                self._detail = "instrument_definitions_failed"
+                return False
             if len(self._ingest.resolver) == 0:
-                if not self.historical_allowed or not self._s.databento_definition_symbols:
-                    self._detail = "instrument_definitions_required"
-                    return
-                now_ns = self._clock()
-                start_ns = max(0, now_ns - self._s.historical_max_span_hours * 3600 * _NS)
-                try:
-                    await self.refresh_definitions(start_ns, now_ns)
-                except Exception as exc:
-                    self.last_error = safe_error(exc, self._s.databento_api_key)
-                    self._detail = "instrument_definitions_failed"
-                    return
-                if len(self._ingest.resolver) == 0:
-                    self._detail = "instrument_definitions_unavailable"
-                    return
-            if self.historical_allowed:
-                self._tasks.append(asyncio.create_task(
-                    self._run_startup_reconciliation(),
-                    name="ohlcv-startup-reconciliation",
-                ))
-            self._tasks.append(asyncio.create_task(self._supervise(), name="ohlcv-live"))
+                self._detail = "instrument_definitions_unavailable"
+                return False
+
+        if self.historical_allowed:
+            self._live_tasks.append(asyncio.create_task(
+                self._run_startup_reconciliation(),
+                name="ohlcv-startup-reconciliation",
+            ))
+        self._detail = "awaiting_first_record"
+        self._live_tasks.append(asyncio.create_task(self._supervise(), name="ohlcv-live"))
+        return True
+
+    async def stop_live(self) -> None:
+        """Stop only the live upstream; keep the local ingestion consumer running."""
+        tasks, self._live_tasks = self._live_tasks, []
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        await self._stop_source()
+        self._ingest.end_live_session()
+        self._connection = "disconnected"
+        if not self._s.provider_configured:
+            self._detail = "not_configured: external provider disabled by ZERO MONEY policy"
+        elif not self.live_allowed:
+            self._detail = "live_disabled_or_no_symbols"
+        else:
+            self._detail = "live_demand_released"
 
     async def stop(self) -> None:
+        """Idempotently stop live demand first, then the local ingestion pipeline."""
+        await self.stop_live()
         tasks, self._tasks = self._tasks, []
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        await self._stop_source()
-        self._ingest.end_live_session()
-        self._connection = "disconnected"
         self._detail = "stopped"
 
     async def _stop_source(self) -> None:
@@ -258,13 +314,28 @@ class ProviderManager:
                     pass
 
             connected_at: float | None = None
+            waiters: list[asyncio.Task[bool]] = []
             try:
-                self._source = self._live_factory()  # type: ignore[misc]
-                await asyncio.to_thread(self._source.start, on_record, on_close)
+                source = self._live_factory()  # type: ignore[misc]
+                self._source = source
+                # Cancelling asyncio.to_thread() only cancels the awaiter; the
+                # worker thread keeps running. Shield the start operation and
+                # join it before _stop_source() can call stop(), otherwise a
+                # disconnect during a slow handshake can race start() vs stop().
+                start_task = asyncio.create_task(
+                    asyncio.to_thread(source.start, on_record, on_close),
+                    name="ohlcv-live-source-start",
+                )
+                try:
+                    await asyncio.shield(start_task)
+                except asyncio.CancelledError:
+                    # LiveSource.start() is contractually non-blocking after
+                    # connecting. Wait for its thread to settle before allowing
+                    # the finally path to stop the same source instance.
+                    await asyncio.gather(start_task, return_exceptions=True)
+                    raise
                 waiters = [asyncio.create_task(first.wait()), asyncio.create_task(closed.wait())]
                 await asyncio.wait(waiters, return_when=asyncio.FIRST_COMPLETED)
-                for waiter in waiters:
-                    waiter.cancel()
                 if first.is_set():
                     self._connection = "live"
                     self._detail = None
@@ -284,6 +355,14 @@ class ProviderManager:
                 self.last_error = safe_error(exc, self._s.databento_api_key)
                 self._detail = "connection_error"
             finally:
+                # A cancelled supervisor must not leave Event.wait() tasks
+                # attached to the old session. Releasing the provider lease can
+                # cancel this task while it is awaiting FIRST_COMPLETED.
+                for waiter in waiters:
+                    if not waiter.done():
+                        waiter.cancel()
+                if waiters:
+                    await asyncio.gather(*waiters, return_exceptions=True)
                 self._ingest.remove_live_bar_applied_callback(on_live_bar_applied)
             failures += 1
             self._ingest.end_live_session()

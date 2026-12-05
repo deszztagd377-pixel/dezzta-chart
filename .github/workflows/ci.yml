@@ -8,6 +8,7 @@ on:
       - 'work/batch95-websocket-ack-protocol'
       - 'work/batch129-canonical-series-ticket-binding'
       - 'work/batch134-websocket-evidence-reconciliation'
+      - 'work/batch144-fresh-trivy-container-gate'
   pull_request:
     branches:
       - main
@@ -61,12 +62,82 @@ jobs:
         env:
           GITLEAKS_CONFIG: .gitleaks.toml
         run: |
-          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="--all" .
+          set +e
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="--all" . \
+            --report-format json --report-path "$RUNNER_TEMP/gitleaks-report.json"
+          scan_status=$?
+          set -e
+
+          if [ "$scan_status" -ne 0 ]; then
+            python - "$RUNNER_TEMP/gitleaks-report.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          if not path.is_file():
+              print("Secret-scan diagnostic report unavailable.")
+              raise SystemExit(0)
+
+          try:
+              findings = json.loads(path.read_text(encoding="utf-8"))
+          except (OSError, json.JSONDecodeError):
+              print("Secret-scan diagnostic report could not be parsed.")
+              raise SystemExit(0)
+
+          if not isinstance(findings, list):
+              print("Secret-scan diagnostic report has an unexpected shape.")
+              raise SystemExit(0)
+
+          print(f"Secret-scan finding count: {len(findings)}")
+          for index, finding in enumerate(findings, start=1):
+              if not isinstance(finding, dict):
+                  continue
+              # Deliberately exclude Match, Secret, Raw, Message and all credential material.
+              safe = {
+                  "rule_id": finding.get("RuleID"),
+                  "commit": finding.get("Commit"),
+                  "file": finding.get("File"),
+                  "start_line": finding.get("StartLine"),
+                  "end_line": finding.get("EndLine"),
+                  "fingerprint": finding.get("Fingerprint"),
+              }
+              print(f"Finding {index} metadata: " + json.dumps(safe, sort_keys=True))
+          PY
+          fi
+
+          exit "$scan_status"
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
+
+      - name: Enforce zero-deployment policy for work branches
+        run: |
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const config = JSON.parse(fs.readFileSync("vercel.json", "utf8"));
+          const rules = config?.git?.deploymentEnabled;
+          if (!rules || typeof rules !== "object" || rules["main"] !== true || rules["work/*"] !== false) {
+            throw new Error("Vercel deployment policy must keep main enabled and work/* disabled.");
+          }
+          console.log("Vercel deployment policy: main enabled; work/* disabled.");
+          NODE
+
+      - name: Enforce Cloudflare production ingress zero-cost exposure policy
+        run: |
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const config = JSON.parse(fs.readFileSync("cloudflare/production-ingress/wrangler.jsonc", "utf8"));
+          const forbiddenBindings = ["durable_objects", "kv_namespaces", "r2_buckets", "d1_databases", "queues", "hyperdrive"];
+          const enabled = forbiddenBindings.filter((key) => Object.hasOwn(config, key));
+          if (config.workers_dev !== true || config.preview_urls !== false ||
+              config.observability?.enabled !== false || enabled.length !== 0) {
+            throw new Error("Production ingress must use the free workers.dev endpoint, disable preview URLs and observability, and declare no separately billable storage/queue bindings.");
+          }
+          console.log("Cloudflare ingress policy: free workers.dev ON; preview URLs OFF; observability OFF; no DO/KV/R2/D1/Queues/Hyperdrive bindings.");
+          NODE
 
       - name: Pin npm to stable Arborist version
         run: npm install --global npm@10.8.2
@@ -520,7 +591,9 @@ jobs:
         continue-on-error: true
         run: |
           if command -v trivy >/dev/null 2>&1 && docker image inspect dezzta-chart-backend:ci >/dev/null 2>&1; then
-            trivy image --format json --output trivy-current.json --severity HIGH,CRITICAL --pkg-types os,library dezzta-chart-backend:ci
+            fresh_trivy_cache="$RUNNER_TEMP/trivy-fresh-db"
+            trivy image --cache-dir "$fresh_trivy_cache" --download-db-only
+            trivy image --cache-dir "$fresh_trivy_cache" --skip-db-update --format json --output trivy-current.json --severity HIGH,CRITICAL --pkg-types os,library --exit-code 1 dezzta-chart-backend:ci
           else
             echo "Current image or Trivy binary unavailable; JSON report not produced."
           fi
@@ -533,6 +606,49 @@ jobs:
           path: trivy-current.json
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Enforce fresh container vulnerability report
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          report_path = Path("trivy-current.json")
+          if not report_path.is_file() or report_path.stat().st_size == 0:
+              print("::error::Fresh Trivy report is missing; refusing to mark container security green.")
+              sys.exit(1)
+          try:
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+          except (OSError, json.JSONDecodeError) as exc:
+              print(f"::error::Fresh Trivy report is invalid: {type(exc).__name__}")
+              sys.exit(1)
+          if report.get("ArtifactName") != "dezzta-chart-backend:ci":
+              print("::error::Fresh Trivy report does not match the expected backend image.")
+              sys.exit(1)
+          results = report.get("Results")
+          if not isinstance(results, list):
+              print("::error::Fresh Trivy report has no valid Results array.")
+              sys.exit(1)
+          findings = []
+          for result in results:
+              for vulnerability in result.get("Vulnerabilities") or []:
+                  if vulnerability.get("Severity") in {"HIGH", "CRITICAL"}:
+                      findings.append((
+                          vulnerability.get("VulnerabilityID", "unknown"),
+                          vulnerability.get("PkgName", "unknown"),
+                          vulnerability.get("InstalledVersion", "unknown"),
+                          vulnerability.get("FixedVersion", "unknown"),
+                          vulnerability.get("Severity", "unknown"),
+                      ))
+          if findings:
+              for cve, package, installed, fixed, severity in findings:
+                  print(f"::error::{severity} container finding: {cve} package={package} installed={installed} fixed={fixed}")
+              sys.exit(1)
+          print("Fresh Trivy report contains no HIGH/CRITICAL OS or library vulnerabilities.")
+          PY
+
 
       # Keep the audit as a required security gate, but enforce it only after
       # independent tests/build/scans have had a chance to produce diagnostics.

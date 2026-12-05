@@ -38,6 +38,22 @@ def test_metrics_collector_benchmark_measures_full_cardinality_at_one_four_and_s
         assert case["peak_file_sizes_bytes"]["total"] > 0
         assert case["post_checkpoint_file_sizes_bytes"]["database"] > 0
 
+    process_staggered = report["process_staggered_case"]
+    assert process_staggered["worker_type"] == "production_startup_phase_staggered_os_processes"
+    assert process_staggered["workers"] == 16
+    assert process_staggered["successful_flushes"] == 32
+    assert process_staggered["worker_count_verified"] == 16
+    assert process_staggered["logical_series_verified"] == 899
+    assert process_staggered["logical_series_expected"] == 899
+    assert process_staggered["aggregated_request_count_verified"] == 32
+    assert process_staggered["sqlite_integrity"] == "ok"
+    assert process_staggered["flush_latency"]["samples"] == 32
+    assert process_staggered["writer_lock_wait"]["samples"] == 32
+    assert process_staggered["transaction_body_and_commit"]["samples"] == 32
+    assert len(process_staggered["startup_phase_delays_seconds"]) == 16
+    assert all(0 <= delay <= 14 for delay in process_staggered["startup_phase_delays_seconds"])
+    assert process_staggered["production_flush_interval_seconds"] == 15
+
     staggered = report["startup_staggered_case"]
     assert staggered["worker_type"] == "production_startup_phase_staggered_threads"
     assert staggered["workers"] == 16
@@ -55,13 +71,13 @@ def test_metrics_collector_benchmark_measures_full_cardinality_at_one_four_and_s
 
     process_case = report["process_case"]
     assert process_case["worker_type"] == "separate_os_processes"
-    assert process_case["workers"] == 4
-    assert process_case["successful_flushes"] == 8
-    assert process_case["worker_count_verified"] == 4
+    assert process_case["workers"] == 16
+    assert process_case["successful_flushes"] == 32
+    assert process_case["worker_count_verified"] == 16
     assert process_case["logical_series_verified"] == 899
     assert process_case["logical_series_expected"] == 899
-    assert process_case["aggregated_request_count_verified"] == 8
+    assert process_case["aggregated_request_count_verified"] == 32
     assert process_case["sqlite_integrity"] == "ok"
-    assert process_case["flush_latency"]["samples"] == 8
-    assert process_case["writer_lock_wait"]["samples"] == 8
-    assert process_case["transaction_body_and_commit"]["samples"] == 8
+    assert process_case["flush_latency"]["samples"] == 32
+    assert process_case["writer_lock_wait"]["samples"] == 32
+    assert process_case["transaction_body_and_commit"]["samples"] == 32

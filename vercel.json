@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "main": true,
+      "work/*": false,
       "phase-2/market-data-foundation": false,
       "work/batch95-websocket-ack-protocol": false,
       "work/batch134-websocket-evidence-reconciliation": false

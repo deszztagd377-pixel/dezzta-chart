@@ -1,9 +1,10 @@
 """HTTP and WebSocket entry point for DEZZTA CHART.
 
-Provider OHLCV ingestion is optional and disabled unless explicitly configured
-(DATABENTO_API_KEY plus feature flags). Without them the backend starts
-normally and reports the provider as disconnected. Authenticated WebSocket
-clients can subscribe to the in-memory OHLCV pipeline when validated bars exist.
+External market-data provider construction is disabled by the ZERO MONEY
+policy. Legacy Databento settings cannot automatically construct a real source;
+tests may inject deterministic fake sources explicitly. Without an approved
+provider, the backend remains disconnected and never labels fixtures as live.
+Authenticated WebSocket clients can subscribe only when validated bars exist.
 """
 
 import asyncio
@@ -27,7 +28,6 @@ from app.ohlcv_redis_config import validate_ohlcv_runtime_binding
 from app.observability import RequestMetrics, WebSocketMetrics, WebSocketMetricsMiddleware
 from app.metrics_collector import SQLiteMetricsCollector
 from app.coverage_store import SQLiteCoverageTracker
-from app.databento_sources import DatabentoHistoricalSource, DatabentoLiveSource
 from app.ingest import OhlcvIngestionService
 from app.instruments import InstrumentCatalog
 from app.instrument_registry import SQLiteInstrumentRegistry
@@ -56,6 +56,7 @@ from app.ohlcv import (
 from app.provider import ProviderManager
 from app.provider_demand import (
     InMemoryOfflineProviderAdapter,
+    ProviderManagerDemandAdapter,
     ProviderDemandCoordinator,
     ProviderDemandKey,
 )
@@ -293,14 +294,9 @@ def create_app(
         bar_validator=session_bar_validator,
         session_calendars=session_calendar_registry,
     )
-    if live_source_factory is None and config.provider_configured:
-        live_source_factory = lambda: DatabentoLiveSource(  # noqa: E731
-            config.databento_api_key, config.databento_dataset, config.databento_live_symbols
-        )
-    if historical_source_factory is None and config.provider_configured:
-        historical_source_factory = lambda: DatabentoHistoricalSource(  # noqa: E731
-            config.databento_api_key, config.databento_dataset
-        )
+    # Automatic external-provider factories are intentionally unavailable
+    # under the permanent ZERO MONEY policy. Deterministic fake sources may be
+    # injected by tests; no environment credential can activate a real feed.
     definition_sync = DatabentoDefinitionSynchronizer(
         config.instrument_registry_db_path,
         instrument_registry,
@@ -314,6 +310,24 @@ def create_app(
         live_factory=live_source_factory,
         historical_factory=historical_source_factory,
         definition_sync=definition_sync,
+    )
+    # Databento is one shared ohlcv-1s upstream over the configured symbol
+    # universe. All authorized chart subscriptions share this single lease;
+    # no live connection opens until the first subscriber arrives.
+    live_provider_demand_key = ProviderDemandKey(
+        source="databento",
+        venue=config.databento_dataset.split(".", 1)[0].upper(),
+        dataset=config.databento_dataset,
+        instrument="configured-live-symbol-universe",
+        symbology="raw_symbol",
+        channel="ohlcv-1s",
+    )
+    live_provider_demand_adapter = ProviderManagerDemandAdapter(
+        provider,
+        live_provider_demand_key,
+    )
+    live_provider_demand_coordinator = ProviderDemandCoordinator(
+        live_provider_demand_adapter
     )
 
     # Replica mode is strictly opt-in through an owner-injected runtime factory.
@@ -640,26 +654,30 @@ def create_app(
                     alert_delivery_loop(),
                     name="dezzta-alert-delivery",
                 )
-            async def offline_demand_recovery_loop() -> None:
+            async def provider_demand_recovery_loop() -> None:
                 logger = logging.getLogger("dezzta.provider_demand")
                 while not worker_stop.is_set():
                     try:
-                        recovered = await provider_demand_coordinator.retry_pending_releases()
+                        recovered_offline = await provider_demand_coordinator.retry_pending_releases()
+                        recovered_live = await live_provider_demand_coordinator.retry_pending_releases()
+                        recovered = recovered_offline + recovered_live
                         if recovered:
                             logger.info(
-                                "Recovered %s offline provider-demand lease(s).",
+                                "Recovered %s provider-demand lease(s) (offline=%s, live=%s).",
                                 recovered,
+                                recovered_offline,
+                                recovered_live,
                             )
                     except Exception:
-                        logger.exception("Offline provider-demand recovery tick failed.")
+                        logger.exception("Provider-demand recovery tick failed.")
                     try:
                         await asyncio.wait_for(worker_stop.wait(), timeout=1.0)
                     except asyncio.TimeoutError:
                         pass
 
             demand_recovery_task = asyncio.create_task(
-                offline_demand_recovery_loop(),
-                name="dezzta-offline-demand-recovery",
+                provider_demand_recovery_loop(),
+                name="dezzta-provider-demand-recovery",
             )
             await asyncio.sleep(0)
             yield
@@ -752,6 +770,26 @@ def create_app(
                         await close_client()
                     else:
                         await asyncio.to_thread(close_client)
+            # Release active subscribers before stopping the provider manager.
+            # If a lease cannot be released, provider.stop() below is the final
+            # shutdown fence; the coordinator retains the unresolved lease for diagnostics.
+            for coordinator_name, coordinator in (
+                ("live", live_provider_demand_coordinator),
+                ("offline", provider_demand_coordinator),
+            ):
+                try:
+                    await coordinator.release_all(attempts=3, initial_delay=0.05)
+                    if coordinator.active_lease_count:
+                        logging.getLogger("dezzta.provider_demand").error(
+                            "%s provider-demand leases remain at shutdown: %s",
+                            coordinator_name,
+                            coordinator.active_lease_count,
+                        )
+                except Exception:
+                    logging.getLogger("dezzta.provider_demand").exception(
+                        "%s provider-demand shutdown release failed",
+                        coordinator_name,
+                    )
             if provider_started:
                 await provider.stop()
             if shared_guard is not None:
@@ -784,6 +822,8 @@ def create_app(
     application.state.ohlcv_stream_hub = stream_hub
     application.state.offline_provider_adapter = offline_provider_adapter
     application.state.provider_demand_coordinator = provider_demand_coordinator
+    application.state.live_provider_demand_coordinator = live_provider_demand_coordinator
+    application.state.live_provider_demand_key = live_provider_demand_key
     application.state.ohlcv_store = ohlcv_store
     application.state.ohlcv_consumer_receipt_store = ack_receipt_store
     application.state.ohlcv_replica_store = None
@@ -945,6 +985,8 @@ def create_app(
         principal: VerifiedPrincipal = Depends(require_verified_principal),
     ) -> dict[str, object]:
         origin = request.headers.get("origin")
+        if config.app_env.strip().lower() == "production" and not origin:
+            raise HTTPException(status_code=403, detail="Origin required.")
         if origin is not None and origin not in config.cors_allowed_origins:
             raise HTTPException(status_code=403, detail="Origin not allowed.")
         issuer = getattr(application.state.websocket_ticket_store, "issue_websocket_ticket", None)
@@ -952,9 +994,14 @@ def create_app(
             raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.")
         series_identity = None
         try:
-            if payload is None:
-                if config.app_env.strip().lower() == "production":
-                    raise ValueError("Canonical OHLCV series identity is required.")
+            if payload is None or (
+                payload.get("scope") == "connection"
+                and "series" not in payload
+                and "canonicalInstrumentId" not in payload
+            ):
+                # Connection-scoped tickets authenticate the socket only.
+                # Every subscribe operation still performs exact series mapping,
+                # entitlement and calendar authorization before data is exposed.
                 series_identity = None
             else:
                 raw_series = payload.get("series")
@@ -1455,6 +1502,9 @@ def create_app(
     @application.websocket("/ws/market-data")
     async def market_data_socket(websocket: WebSocket) -> None:
         origin = websocket.headers.get("origin")
+        if config.app_env.strip().lower() == "production" and not origin:
+            await websocket.close(code=4403, reason="Origin required")
+            return
         if origin and origin not in config.cors_allowed_origins:
             await websocket.close(code=4403, reason="Origin not allowed")
             return
@@ -1504,7 +1554,9 @@ def create_app(
             if isinstance(supplied_ticket, str) and supplied_ticket:
                 try:
                     raw_ticket_series = auth_message.get("series")
-                    if raw_ticket_series is None and config.app_env.strip().lower() != "production":
+                    if raw_ticket_series is None:
+                        # A connection-scoped ticket is origin-bound and one-use.
+                        # Series access is independently checked for every subscribe.
                         ticket_series_identity = None
                     else:
                         if not isinstance(raw_ticket_series, dict):
@@ -1587,6 +1639,7 @@ def create_app(
 
             subscription = None
             demand_lease = None
+            demand_coordinator = None
             ack_lease = None
             ack_ledger = None
             ack_series_key = None
@@ -1791,11 +1844,11 @@ def create_app(
                         await websocket.close(code=1013, reason="ACK consumer protection unavailable")
                         return
 
-                # The synthetic fixture exercises route-level demand ownership
-                # without creating or enabling any external provider connection.
+                # Offline fixtures never create a network connection.
                 if provider_id == "offline-fixture":
+                    demand_coordinator = provider_demand_coordinator
                     try:
-                        demand_lease = await provider_demand_coordinator.acquire(
+                        demand_lease = await demand_coordinator.acquire(
                             connection_id,
                             ProviderDemandKey(
                                 source="offline-fixture",
@@ -1808,6 +1861,33 @@ def create_app(
                         )
                     except Exception:
                         await websocket.close(code=1013, reason="Offline demand coordinator unavailable")
+                        return
+                elif provider_id == "databento" and replica_worker is None and provider.live_allowed:
+                    if dataset != config.databento_dataset.strip().upper():
+                        await websocket.close(
+                            code=4403,
+                            reason="Dataset is not enabled for the live provider",
+                        )
+                        return
+                    configured_symbols = {
+                        item.strip().upper()
+                        for item in config.databento_live_symbols
+                        if isinstance(item, str) and item.strip()
+                    }
+                    if raw_symbol not in configured_symbols:
+                        await websocket.close(
+                            code=4403,
+                            reason="Series is not in the configured live symbol allowlist",
+                        )
+                        return
+                    demand_coordinator = live_provider_demand_coordinator
+                    try:
+                        demand_lease = await demand_coordinator.acquire(
+                            connection_id,
+                            live_provider_demand_key,
+                        )
+                    except Exception:
+                        await websocket.close(code=1013, reason="Live provider demand unavailable")
                         return
 
                 # No await occurs between durable high-water capture, snapshot
@@ -2213,7 +2293,7 @@ def create_app(
                                 else:
                                     try:
                                         renewal_series = control.get("series")
-                                        if ticket_series_identity is None and config.app_env.strip().lower() != "production" and renewal_series is None:
+                                        if renewal_series is None:
                                             renewal_identity = None
                                         else:
                                             if not isinstance(renewal_series, dict):
@@ -2297,16 +2377,16 @@ def create_app(
                         logging.getLogger("dezzta.websocket_ack").warning(
                             "ACK consumer lease release was not confirmed; Redis TTL expiry is the fallback."
                         )
-                if demand_lease is not None:
+                if demand_lease is not None and demand_coordinator is not None:
                     try:
-                        await provider_demand_coordinator.release_with_retry(
+                        await demand_coordinator.release_with_retry(
                             demand_lease,
                             attempts=3,
                             initial_delay=0.05,
                         )
                     except Exception:
                         logging.getLogger("dezzta.provider_demand").exception(
-                            "offline provider-demand lease cleanup failed"
+                            "provider-demand lease cleanup failed"
                         )
 
         finally:

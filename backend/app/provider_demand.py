@@ -1,7 +1,9 @@
-"""Provider-neutral demand reference counting for deterministic offline use.
+"""Provider-neutral demand leases for shared upstream lifecycle management.
 
-This module is deliberately not wired into ProviderManager or any live source.
-It supplies a small, testable ownership primitive for future Stage 2 integration.
+The coordinator is transport-agnostic. The application wires it to the live
+provider manager for authorized market-data subscriptions and uses the
+in-memory adapter separately for offline fixtures. No network I/O is performed
+by this module itself.
 """
 from __future__ import annotations
 
@@ -32,6 +34,39 @@ class ProviderDemandKey:
                 raise ValueError(f"{name} must be a non-empty canonical string")
             if len(value) > 128:
                 raise ValueError(f"{name} exceeds 128 characters")
+
+
+class DemandDrivenLiveProvider(Protocol):
+    """Narrow lifecycle surface exposed by the real provider manager."""
+
+    async def start_live(self) -> bool: ...
+
+    async def stop_live(self) -> None: ...
+
+
+class ProviderManagerDemandAdapter:
+    """Bind one logical configured-symbol upstream to the provider manager."""
+
+    def __init__(self, provider: DemandDrivenLiveProvider, upstream_key: ProviderDemandKey) -> None:
+        if provider is None or not callable(getattr(provider, "start_live", None)) or not callable(
+            getattr(provider, "stop_live", None)
+        ):
+            raise TypeError("provider must provide async start_live() and stop_live()")
+        if not isinstance(upstream_key, ProviderDemandKey):
+            raise TypeError("upstream_key must be a ProviderDemandKey")
+        self._provider = provider
+        self._upstream_key = upstream_key
+
+    async def start(self, key: ProviderDemandKey) -> None:
+        if key != self._upstream_key:
+            raise ValueError("provider adapter received an unknown upstream key")
+        if await self._provider.start_live() is not True:
+            raise RuntimeError("live provider is not eligible to start")
+
+    async def stop(self, key: ProviderDemandKey) -> None:
+        if key != self._upstream_key:
+            raise ValueError("provider adapter received an unknown upstream key")
+        await self._provider.stop_live()
 
 
 class ProviderDemandAdapter(Protocol):
@@ -195,6 +230,34 @@ class ProviderDemandCoordinator:
                 continue
         return recovered
 
+    async def release_all(
+        self,
+        *,
+        attempts: int = 3,
+        initial_delay: float = 0.05,
+    ) -> int:
+        """Release every outstanding lease during orderly application shutdown.
+
+        Failed final releases remain registered and queued for the normal
+        recovery loop; callers must not assume they were stopped.
+        """
+        async with self._lock:
+            lease_ids = tuple(sorted(self._leases_by_id))
+        released = 0
+        for lease_id in lease_ids:
+            try:
+                if await self.release_with_retry(
+                    lease_id,
+                    attempts=attempts,
+                    initial_delay=initial_delay,
+                ):
+                    released += 1
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                continue
+        return released
+
     @property
     def pending_release_count(self) -> int:
         return len(self._pending_release_ids)
@@ -242,6 +305,7 @@ __all__ = (
     "DemandLease",
     "InMemoryOfflineProviderAdapter",
     "ProviderDemandAdapter",
+    "ProviderManagerDemandAdapter",
     "ProviderDemandCoordinator",
     "ProviderDemandKey",
 )

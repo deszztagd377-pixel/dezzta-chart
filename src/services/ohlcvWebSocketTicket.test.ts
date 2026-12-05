@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   requestOhlcvWebSocketTicket as requestOhlcvWebSocketTicketWithIdentity,
+  requestOhlcvConnectionTicket,
   WEBSOCKET_TICKET_REQUEST_TIMEOUT_MS,
 } from './ohlcvWebSocketTicket';
 
@@ -45,6 +46,22 @@ describe('requestOhlcvWebSocketTicket', () => {
       redirect: 'error',
     });
     expect(init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('requests an origin-bound connection ticket without embedding a series identity', async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify(validPayload), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }));
+
+    await expect(requestOhlcvConnectionTicket(
+      'https://market.example.test/api',
+      'firebase-id-token',
+    )).resolves.toBe(validTicket);
+
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    expect(url).toBe('https://market.example.test/v1/auth/websocket-ticket');
+    expect(JSON.parse(String(init?.body))).toEqual({ scope: 'connection' });
   });
 
   it('rejects malformed canonical instrument UUIDs before making a network request', async () => {

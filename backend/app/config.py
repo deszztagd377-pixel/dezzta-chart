@@ -357,7 +357,13 @@ class Settings:
 
     @property
     def provider_configured(self) -> bool:
-        return bool(self.databento_api_key)
+        """Automatic external-provider construction is disabled by ZERO MONEY policy.
+
+        Databento-specific settings remain only for legacy schema compatibility
+        and deterministic injected-source tests. A credential must never cause
+        the application to construct a real provider implicitly.
+        """
+        return False
 
     @classmethod
     def from_environment(cls) -> "Settings":

@@ -40,6 +40,7 @@ from app.ohlcv_store import SQLiteOhlcvReplicaStore, SQLiteOhlcvStore
 from app.instrument_identity import CanonicalInstrument
 from app.instrument_registry import ProviderInstrumentMapping
 from app.provider_demand import ProviderDemandKey
+from app.websocket_tickets import InMemoryWebSocketTicketStore
 
 
 def _test_database_path() -> str:
@@ -1122,16 +1123,20 @@ def test_ohlcv_endpoint_rejects_oversized_or_out_of_range_query_values(query: st
     assert response.status_code == 422
 
 
-def test_lifespan_connects_a_fake_live_source_and_shuts_down_cleanly() -> None:
+def test_lifespan_keeps_live_source_idle_until_a_websocket_demand_lease() -> None:
     class FakeLive:
-        stopped = False
+        instances = []
+
+        def __init__(self):
+            FakeLive.instances.append(self)
+            self.stopped = False
 
         def start(self, on_record, on_close):
             import threading
             threading.Thread(target=lambda: on_record(_record(0)), daemon=True).start()
 
         def stop(self):
-            FakeLive.stopped = True
+            self.stopped = True
 
     settings = Settings(
         app_env="test", market_data_ws_token="t", cors_allowed_origins=(),
@@ -1141,18 +1146,12 @@ def test_lifespan_connects_a_fake_live_source_and_shuts_down_cleanly() -> None:
         **_test_calendar_configuration(),
     )
     application = create_app(settings, live_source_factory=FakeLive)
-    _install_test_identity(application)
-    _seed_stream_entitlement(application)
-    application.state.resolver.add(SymbolMapping(
-        provider="databento", dataset="GLBX.MDP3", publisher_id=1, instrument_id=101,
-        raw_symbol="ESZ6", valid_from_ns=0))
     with TestClient(application) as client:
-        for _ in range(200):
-            if client.get("/v1/market-data/status").json()["ohlcv"]["state"] == "live":
-                break
-            time.sleep(0.02)
-        assert client.get("/v1/market-data/status").json()["ohlcv"]["state"] == "live"
-    assert FakeLive.stopped is True
+        status = client.get("/v1/market-data/status").json()["ohlcv"]
+        assert status["state"] == "disconnected"
+        assert status["live_demand_active"] is False
+        assert FakeLive.instances == []
+    assert FakeLive.instances == []
 
 def test_websocket_authenticates_then_sends_exact_ohlcv_snapshot_with_watermark() -> None:
     application = _app_with_bars()
@@ -1431,7 +1430,144 @@ def test_authenticated_websocket_receives_validated_live_ohlcv_update() -> None:
             assert update["bar"]["rawSymbol"] == "ESZ6"
             assert update["bar"]["timeframe"] == "1s"
 
+            # Close the client side explicitly and wait for the server's lease
+            # release before the TestClient context itself tears down.
+            websocket.close(code=1000)
+            for _ in range(100):
+                if FakeLive.stopped:
+                    break
+                time.sleep(0.01)
+            assert FakeLive.stopped is True
+
     assert FakeLive.stopped is True
+
+def test_websocket_serves_two_authenticated_timeframes_over_real_tcp_and_shares_one_upstream() -> None:
+    import threading
+    import uvicorn
+    import websockets
+
+    class SharedFakeLive:
+        instances = []
+
+        def __init__(self):
+            self.start_calls = 0
+            self.stop_calls = 0
+            SharedFakeLive.instances.append(self)
+
+        def start(self, on_record, on_close):
+            self.start_calls += 1
+
+        def stop(self):
+            self.stop_calls += 1
+
+    SharedFakeLive.instances.clear()
+    settings = Settings(
+        app_env="test",
+        market_data_ws_token="test-secret",
+        cors_allowed_origins=("http://localhost:5173",),
+        databento_api_key="db-FAKEFAKEFAKEFAKEFAKEFAKE1234",
+        databento_live_enabled=True,
+        databento_live_symbols=("ESZ6",),
+        websocket_live_second_timeframes_enabled=True,
+        websocket_live_second_timeframes=("1s", "5s", "15s", "30s", "45s"),
+        instrument_registry_db_path=_test_database_path(),
+        **_test_calendar_configuration(),
+    )
+    application = create_app(settings, live_source_factory=SharedFakeLive)
+    _install_test_identity(application)
+    _seed_stream_entitlement(application)
+    application.state.resolver.add(SymbolMapping(
+        provider="databento", dataset="GLBX.MDP3", publisher_id=1,
+        instrument_id=101, raw_symbol="ESZ6", valid_from_ns=0,
+    ))
+
+    server = uvicorn.Server(uvicorn.Config(
+        application,
+        host="127.0.0.1",
+        port=0,
+        log_level="critical",
+        lifespan="on",
+    ))
+    thread = threading.Thread(target=server.run, name="test-uvicorn-websocket", daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 5.0
+        while not server.started and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert server.started is True
+        assert server.servers
+        sockets = server.servers[0].sockets
+        assert sockets
+        port = sockets[0].getsockname()[1]
+
+        async def subscribe(websocket, timeframe):
+            await websocket.send(json.dumps({
+                "type": "auth",
+                "token": "valid-firebase-token",
+            }))
+            status = json.loads(await asyncio.wait_for(websocket.recv(), timeout=5.0))
+            assert status["type"] == "market_data.status"
+
+            await websocket.send(json.dumps({
+                "type": "market_data.subscribe",
+                "version": 1,
+                "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+                "series": {
+                    "dataset": "GLBX.MDP3",
+                    "publisherId": 1,
+                    "instrumentId": 101,
+                    "rawSymbol": "ESZ6",
+                    "timeframe": timeframe,
+                },
+            }))
+            snapshot = json.loads(await asyncio.wait_for(websocket.recv(), timeout=5.0))
+            assert snapshot["type"] == "market_data.ohlcv.snapshot"
+
+        async def exchange():
+            uri = f"ws://127.0.0.1:{port}/ws/market-data"
+            async with websockets.connect(uri, origin="http://localhost:5173") as first:
+                await subscribe(first, "1s")
+                async with websockets.connect(uri, origin="http://localhost:5173") as second:
+                    await subscribe(second, "5s")
+
+                    for _ in range(100):
+                        if (
+                            application.state.live_provider_demand_coordinator.active_lease_count == 2
+                            and SharedFakeLive.instances
+                            and SharedFakeLive.instances[0].start_calls == 1
+                        ):
+                            break
+                        await asyncio.sleep(0.01)
+                    assert application.state.live_provider_demand_coordinator.active_lease_count == 2
+                    assert len(SharedFakeLive.instances) == 1
+                    source = SharedFakeLive.instances[0]
+                    assert source.start_calls == 1
+
+                    await first.close(code=1000)
+                    for _ in range(100):
+                        if application.state.live_provider_demand_coordinator.active_lease_count == 1:
+                            break
+                        await asyncio.sleep(0.01)
+                    assert application.state.live_provider_demand_coordinator.active_lease_count == 1
+                    assert source.stop_calls == 0
+
+                for _ in range(100):
+                    if (
+                        application.state.live_provider_demand_coordinator.active_lease_count == 0
+                        and source.stop_calls == 1
+                    ):
+                        break
+                    await asyncio.sleep(0.01)
+                assert application.state.live_provider_demand_coordinator.active_lease_count == 0
+                assert source.start_calls == 1
+                assert source.stop_calls == 1
+
+        asyncio.run(exchange())
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5.0)
+        assert not thread.is_alive()
+
 
 def test_auth_session_requires_bearer_token():
     client = TestClient(create_app(make_settings()))
@@ -2596,6 +2732,68 @@ def test_websocket_ticket_is_bound_to_exact_allowed_origin_for_auth_and_renewal(
         assert websocket.receive_json() == {
             "type": "market_data.auth.renewed", "version": 1
         }
+
+
+def test_production_ticket_requires_origin_and_accepts_capacitor_https_localhost():
+    settings = make_settings(
+        app_env="production",
+        firebase_project_id="dezzta-test-project",
+        redis_url="rediss://guard-user:guard-password@redis.example.test:6380/0",
+        cors_allowed_origins=("https://localhost",),
+        websocket_live_second_timeframes_enabled=False,
+        websocket_live_second_timeframes=(),
+    )
+    class ProductionOriginTestGuard(InMemoryWebSocketTicketStore):
+        async def allow_http(self, client_identity: str):
+            return True, 0
+
+    application = _app_with_bars(
+        settings=settings,
+        shared_guard=ProductionOriginTestGuard(),
+    )
+    client = TestClient(application)
+    payload = {
+        "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+        "series": {**_canonical_ticket_series_a(), "timeframe": "1m"},
+    }
+    auth_headers = {"Authorization": "Bearer valid-firebase-token"}
+
+    missing_origin = client.post(
+        "/v1/auth/websocket-ticket",
+        headers=auth_headers,
+        json=payload,
+    )
+    assert missing_origin.status_code == 403
+    assert missing_origin.json()["detail"] == "Origin required."
+
+    accepted_origin = client.post(
+        "/v1/auth/websocket-ticket",
+        headers={**auth_headers, "Origin": "https://localhost"},
+        json=payload,
+    )
+    assert accepted_origin.status_code == 200
+    assert accepted_origin.headers["access-control-allow-origin"] == "https://localhost"
+    assert accepted_origin.json()["purpose"] == "market-data"
+
+
+def test_production_websocket_rejects_missing_origin_before_authentication():
+    settings = make_settings(
+        app_env="production",
+        firebase_project_id="dezzta-test-project",
+        redis_url="rediss://guard-user:guard-password@redis.example.test:6380/0",
+        cors_allowed_origins=("https://localhost",),
+        websocket_live_second_timeframes_enabled=False,
+        websocket_live_second_timeframes=(),
+    )
+    application = create_app(settings)
+    client = TestClient(application)
+
+    with pytest.raises(WebSocketDisconnect) as disconnected:
+        with client.websocket_connect("/ws/market-data"):
+            pass
+
+    assert disconnected.value.code == 4403
+    assert disconnected.value.reason == "Origin required"
 
 
 def test_websocket_ticket_endpoint_rejects_unlisted_origin():
@@ -4064,3 +4262,167 @@ def test_bound_ticket_rejects_cross_series_renewal():
             })
             websocket.receive_json()
     assert disconnected.value.code == 4403
+
+
+def test_production_connection_scoped_ticket_cannot_renew_before_series_subscription():
+    settings = make_settings(
+        app_env="production",
+        firebase_project_id="dezzta-test-project",
+        redis_url="rediss://guard-user:guard-password@redis.example.test:6380/0",
+        cors_allowed_origins=("https://localhost",),
+        websocket_live_second_timeframes_enabled=False,
+        websocket_live_second_timeframes=(),
+    )
+
+    class ProductionConnectionTicketGuard(InMemoryWebSocketTicketStore):
+        async def allow_http(self, client_identity: str):
+            return True, 0
+
+        async def acquire_websocket(self, connection_id: str, account_subject: str | None = None):
+            return True
+
+        async def renew_websocket(self, connection_id: str, account_subject: str):
+            return True
+
+        async def release_websocket(self, connection_id: str, account_subject: str | None = None):
+            return None
+
+    application = _app_with_bars(
+        settings=settings,
+        shared_guard=ProductionConnectionTicketGuard(),
+    )
+    client = TestClient(application)
+    headers = {
+        "Authorization": "Bearer valid-firebase-token",
+        "Origin": "https://localhost",
+    }
+
+    initial = client.post("/v1/auth/websocket-ticket", headers=headers)
+    renewal = client.post("/v1/auth/websocket-ticket", headers=headers)
+    assert initial.status_code == 200
+    assert renewal.status_code == 200
+
+    with client.websocket_connect("/ws/market-data", headers={"origin": "https://localhost"}) as websocket:
+        websocket.send_json({"type": "auth", "ticket": initial.json()["ticket"]})
+        assert websocket.receive_json()["type"] == "market_data.status"
+
+        # A connection ticket authenticates the socket, but the current
+        # single-series protocol requires a valid subscription before renewal.
+        websocket.send_json({"type": "auth.renew", "ticket": renewal.json()["ticket"]})
+        with pytest.raises(WebSocketDisconnect) as disconnected:
+            websocket.receive_json()
+
+    assert disconnected.value.code == 4400
+
+
+def test_two_live_websocket_timeframes_share_one_upstream_until_last_disconnect() -> None:
+    class FakeLive:
+        instances = []
+
+        def __init__(self):
+            self.start_count = 0
+            self.stop_count = 0
+            self.on_record = None
+            FakeLive.instances.append(self)
+
+        def start(self, on_record, on_close):
+            import threading
+            self.start_count += 1
+            self.on_record = on_record
+            threading.Thread(target=lambda: on_record(_record(0)), daemon=True).start()
+
+        def stop(self):
+            self.stop_count += 1
+
+    settings = Settings(
+        app_env="test",
+        market_data_ws_token="test-secret",
+        cors_allowed_origins=(),
+        databento_api_key="db-FAKEFAKEFAKEFAKEFAKEFAKE1234",
+        databento_live_enabled=True,
+        databento_live_symbols=("ESZ6",),
+        websocket_live_second_timeframes_enabled=True,
+        websocket_live_second_timeframes=("1s", "5s", "15s", "30s", "45s"),
+        **_test_calendar_configuration(),
+    )
+    application = create_app(settings, live_source_factory=FakeLive)
+    _install_test_identity(application)
+    _seed_stream_entitlement(application)
+    application.state.resolver.add(SymbolMapping(
+        provider="databento",
+        dataset="GLBX.MDP3",
+        publisher_id=1,
+        instrument_id=101,
+        raw_symbol="ESZ6",
+        valid_from_ns=0,
+    ))
+
+    def subscribe(websocket, timeframe):
+        websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
+        assert websocket.receive_json()["type"] == "market_data.status"
+        websocket.send_json({
+            "type": "market_data.subscribe",
+            "version": 1,
+            "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+            "series": {
+                "dataset": "GLBX.MDP3",
+                "publisherId": 1,
+                "instrumentId": 101,
+                "rawSymbol": "ESZ6",
+                "timeframe": timeframe,
+            },
+        })
+        return websocket.receive_json()
+
+    with TestClient(application) as client:
+        with client.websocket_connect("/ws/market-data") as one_second:
+            first_snapshot = subscribe(one_second, "1s")
+            assert first_snapshot["type"] == "market_data.ohlcv.snapshot"
+            import time
+            for _ in range(100):
+                if FakeLive.instances and FakeLive.instances[0].start_count == 1:
+                    break
+                time.sleep(0.01)
+            assert len(FakeLive.instances) == 1
+            upstream = FakeLive.instances[0]
+            assert upstream.start_count == 1
+
+            def wait_until(predicate, timeout=2.0):
+                deadline = time.monotonic() + timeout
+                while time.monotonic() < deadline:
+                    if predicate():
+                        return True
+                    time.sleep(0.01)
+                return predicate()
+
+            with client.websocket_connect("/ws/market-data") as five_seconds:
+                second_snapshot = subscribe(five_seconds, "5s")
+                assert second_snapshot["type"] == "market_data.ohlcv.snapshot"
+                assert len(FakeLive.instances) == 1
+                assert upstream.start_count == 1
+                assert upstream.stop_count == 0
+
+                # Close explicitly and wait for the ASGI disconnect handler to
+                # release this consumer before the TestClient context exits.
+                five_seconds.close()
+                assert wait_until(
+                    lambda: application.state.live_provider_demand_coordinator.active_lease_count == 1
+                )
+
+            # Releasing one timeframe must not stop the shared 1-second source.
+            assert upstream.stop_count == 0
+            assert application.state.live_provider_demand_coordinator.active_lease_count == 1
+
+            # The final consumer is also closed explicitly. Wait for the
+            # provider stop to finish before TestClient tears down the session.
+            one_second.close()
+            assert wait_until(
+                lambda: (
+                    upstream.stop_count == 1
+                    and application.state.live_provider_demand_coordinator.active_lease_count == 0
+                )
+            )
+
+        # Both consumer releases completed before the TestClient context exited.
+        assert upstream.stop_count == 1
+        assert application.state.live_provider_demand_coordinator.active_lease_count == 0
