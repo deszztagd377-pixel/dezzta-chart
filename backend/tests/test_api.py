@@ -4259,6 +4259,14 @@ def test_two_live_websocket_timeframes_share_one_upstream_until_last_disconnect(
             upstream = FakeLive.instances[0]
             assert upstream.start_count == 1
 
+            def wait_until(predicate, timeout=2.0):
+                deadline = time.monotonic() + timeout
+                while time.monotonic() < deadline:
+                    if predicate():
+                        return True
+                    time.sleep(0.01)
+                return predicate()
+
             with client.websocket_connect("/ws/market-data") as five_seconds:
                 second_snapshot = subscribe(five_seconds, "5s")
                 assert second_snapshot["type"] == "market_data.ohlcv.snapshot"
@@ -4266,10 +4274,27 @@ def test_two_live_websocket_timeframes_share_one_upstream_until_last_disconnect(
                 assert upstream.start_count == 1
                 assert upstream.stop_count == 0
 
+                # Close explicitly and wait for the ASGI disconnect handler to
+                # release this consumer before the TestClient context exits.
+                five_seconds.close()
+                assert wait_until(
+                    lambda: application.state.live_provider_demand_coordinator.active_lease_count == 1
+                )
+
             # Releasing one timeframe must not stop the shared 1-second source.
             assert upstream.stop_count == 0
             assert application.state.live_provider_demand_coordinator.active_lease_count == 1
 
-        # The last dependent timeframe releases the shared source exactly once.
+            # The final consumer is also closed explicitly. Wait for the
+            # provider stop to finish before TestClient tears down the session.
+            one_second.close()
+            assert wait_until(
+                lambda: (
+                    upstream.stop_count == 1
+                    and application.state.live_provider_demand_coordinator.active_lease_count == 0
+                )
+            )
+
+        # Both consumer releases completed before the TestClient context exited.
         assert upstream.stop_count == 1
         assert application.state.live_provider_demand_coordinator.active_lease_count == 0
