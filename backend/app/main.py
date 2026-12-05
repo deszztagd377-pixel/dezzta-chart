@@ -321,7 +321,7 @@ def create_app(
     # no live connection opens until the first subscriber arrives.
     live_provider_demand_key = ProviderDemandKey(
         source="databento",
-        venue="GLBX",
+        venue=config.databento_dataset.split(".", 1)[0].upper(),
         dataset=config.databento_dataset,
         instrument="configured-live-symbol-universe",
         symbology="raw_symbol",
@@ -659,7 +659,7 @@ def create_app(
                     alert_delivery_loop(),
                     name="dezzta-alert-delivery",
                 )
-            async def offline_demand_recovery_loop() -> None:
+            async def provider_demand_recovery_loop() -> None:
                 logger = logging.getLogger("dezzta.provider_demand")
                 while not worker_stop.is_set():
                     try:
@@ -674,7 +674,7 @@ def create_app(
                                 recovered_live,
                             )
                     except Exception:
-                        logger.exception("Offline provider-demand recovery tick failed.")
+                        logger.exception("Provider-demand recovery tick failed.")
                     try:
                         await asyncio.wait_for(worker_stop.wait(), timeout=1.0)
                     except asyncio.TimeoutError:
@@ -682,7 +682,7 @@ def create_app(
 
             demand_recovery_task = asyncio.create_task(
                 offline_demand_recovery_loop(),
-                name="dezzta-offline-demand-recovery",
+                name="dezzta-provider-demand-recovery",
             )
             await asyncio.sleep(0)
             yield
@@ -1868,6 +1868,12 @@ def create_app(
                         await websocket.close(code=1013, reason="Offline demand coordinator unavailable")
                         return
                 elif provider_id == "databento" and replica_worker is None and provider.live_allowed:
+                    if dataset != config.databento_dataset.strip().upper():
+                        await websocket.close(
+                            code=4403,
+                            reason="Dataset is not enabled for the live provider",
+                        )
+                        return
                     configured_symbols = {
                         item.strip().upper()
                         for item in config.databento_live_symbols
