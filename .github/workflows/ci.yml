@@ -93,10 +93,9 @@ jobs:
       - name: Pin npm to stable Arborist version
         run: npm install --global npm@10.8.2
 
-      - name: Refresh and verify lockfile security override
+      - name: Verify patched websocket-driver lock entry
         run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          node -e 'const p=require("./package-lock.json").packages["node_modules/websocket-driver"]; if (!p || p.version !== "0.8.3" || !p.integrity || !p.resolved) process.exit(1); console.log(JSON.stringify({version:p.version,resolved:p.resolved,integrity:p.integrity,license:p.license,dependencies:p.dependencies},null,2))'
+          node -e 'const p=require("./package-lock.json").packages["node_modules/websocket-driver"]; if (!p || p.version !== "0.8.3" || p.resolved !== "https://registry.npmjs.org/websocket-driver/-/websocket-driver-0.8.3.tgz" || p.integrity !== "sha512-p8+UX0d2H+gKfbaHOhr201sNQ/+vmkCULSGqRJp5pOxzOG8KKGnbuzqDuhoPqnKNC/vgM1c0COdMKSTjasDNpA==") process.exit(1); console.log("websocket-driver 0.8.3 lock entry verified")'
 
       - name: Install frontend dependencies
         run: npm ci

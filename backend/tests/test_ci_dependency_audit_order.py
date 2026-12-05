@@ -16,7 +16,7 @@ def test_frontend_dependency_audit_runs_diagnostics_before_final_enforcement():
         workflow,
     )
     enforcement_match = re.search(
-        r"(?ms)^      - name: Enforce frontend dependency audit result\n(?P<body>.*?)(?=^      - name:|\Z)",
+        r"(?ms)^      - name: Enforce secret and dependency audit results\n(?P<body>.*?)(?=^      - name:|\Z)",
         workflow,
     )
 
@@ -31,12 +31,12 @@ def test_frontend_dependency_audit_runs_diagnostics_before_final_enforcement():
     assert "steps.frontend_dependency_audit.outcome" in enforcement
     assert "exit 1" in enforcement
     assert "npm audit" in workflow
-    assert workflow.index("Enforce frontend dependency audit result") > workflow.index(
+    assert workflow.index("Enforce secret and dependency audit results") > workflow.index(
         "Upload container vulnerability reports"
     )
 
     audit_position = workflow.index("Audit frontend dependencies")
-    enforcement_position = workflow.index("Enforce frontend dependency audit result")
+    enforcement_position = workflow.index("Enforce secret and dependency audit results")
     independent_diagnostics = (
         "Run frontend unit tests",
         "Build frontend",
