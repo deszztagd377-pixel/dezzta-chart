@@ -387,7 +387,9 @@ def create_app(
         try:
             if shared_guard is not None:
                 await shared_guard.start()
-            await websocket_server_control_store.ensure_websocket_server_state()
+            await websocket_server_control_store.ensure_websocket_server_state(
+                default_enabled=config.app_env.strip().lower() != "production"
+            )
 
             async def websocket_server_control_loop() -> None:
                 while not worker_stop.is_set():
