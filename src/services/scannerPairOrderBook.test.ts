@@ -38,6 +38,17 @@ describe('analyzeOrderBookSnapshot', () => {
     expect(analyzeOrderBookSnapshot(snapshot({ sequence: Number.MAX_SAFE_INTEGER + 1 }), options)).toEqual({ ok: false, reason: 'invalid_sequence' });
   });
 
+  it('classifies invalid analysis options separately from bad snapshot timestamps', () => {
+    expect(analyzeOrderBookSnapshot(snapshot(), { ...options, maxLevelsPerSide: 0 })).toEqual({
+      ok: false,
+      reason: 'invalid_options',
+    });
+    expect(analyzeOrderBookSnapshot(snapshot({ timestampMs: Number.NaN }), options)).toEqual({
+      ok: false,
+      reason: 'invalid_timestamp',
+    });
+  });
+
   it('rejects stale and excessively future snapshots', () => {
     expect(analyzeOrderBookSnapshot(snapshot({ timestampMs: NOW - 5_001 }), options)).toEqual({ ok: false, reason: 'stale_snapshot' });
     expect(analyzeOrderBookSnapshot(snapshot({ timestampMs: NOW + 251 }), options)).toEqual({ ok: false, reason: 'future_snapshot' });
