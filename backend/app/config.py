@@ -309,6 +309,8 @@ class Settings:
             raise ValueError("alert_delivery_max_attempts must not exceed 32.")
         if self.app_env.strip().lower() == "production" and not self.redis_url:
             raise ValueError("REDIS_URL is required in production; shared security guards cannot be disabled.")
+        if self.app_env.strip().lower() == "production" and not self.operator_incident_token:
+            raise ValueError("OPERATOR_INCIDENT_TOKEN is required in production to control the WebSocket gateway safely.")
         if self.app_env.strip().lower() == "production" and not self.firebase_project_id.strip():
             raise ValueError(
                 "FIREBASE_PROJECT_ID is required in production; authenticated routes cannot verify identities without it."
