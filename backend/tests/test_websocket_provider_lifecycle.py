@@ -90,3 +90,50 @@ def test_server_master_off_at_startup_never_briefly_starts_provider(monkeypatch)
         ).json()["enabled"] is False
         assert provider.start_calls == 0
         assert provider.stop_calls == 0
+
+
+
+def test_server_master_retries_provider_stop_until_shutdown_is_confirmed(monkeypatch):
+    class StopOnceProvider(FakeProvider):
+        def __init__(self):
+            super().__init__()
+            self.stop_failures_remaining = 1
+
+        async def stop(self):
+            self.stop_calls += 1
+            if self.stop_failures_remaining:
+                self.stop_failures_remaining -= 1
+                self.state = "degraded"
+                raise RuntimeError("synthetic upstream stop acknowledgement unavailable")
+            self.state = "disconnected"
+
+        def status(self):
+            detail = "source_stop_unconfirmed" if self.state == "degraded" else None
+            return {
+                "state": self.state,
+                "connected": self.state == "live",
+                "detail": detail,
+            }
+
+    provider = StopOnceProvider()
+    monkeypatch.setattr(main_module, "ProviderManager", lambda *args, **kwargs: provider)
+    monkeypatch.setattr(main_module, "WEBSOCKET_SERVER_CONTROL_POLL_SECONDS", 0.01)
+    application = main_module.create_app(_settings())
+    headers = {
+        "Authorization": "Bearer operator-token-for-provider-lifecycle-tests"
+    }
+
+    with TestClient(application) as client:
+        assert _wait_until(lambda: provider.start_calls == 1)
+        disabled = client.post(
+            "/internal/websocket/server", headers=headers, json={"enabled": False}
+        )
+        assert disabled.status_code == 200
+        assert disabled.json()["enabled"] is False
+
+        # The first stop is deliberately unconfirmed. The control loop must
+        # retain provider_started=True and retry rather than report shutdown.
+        assert _wait_until(lambda: provider.stop_calls >= 2)
+        assert provider.stop_calls == 2
+        assert provider.state == "disconnected"
+        assert provider.start_calls == 1
