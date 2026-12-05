@@ -52,7 +52,7 @@ paths = ['''docs/WORK_CYCLE_2026-11-20_BATCH62J47_CROSS_ACCOUNT_WEBSOCKET_RENEWA
 description = "Exact historical Firebase acceptance prose false positive"
 condition = "AND"
 regexTarget = "line"
-regexes = ['''^3[.] Firebase token verification, expiry/revocation and entitlement denial against the real owner project[.]
+regexes = ["^3[.] Firebase token verification, expiry/revocation and entitlement denial against the real owner project[.]$"]
 paths = ['''docs/WORK_CYCLE_2026-12-03_BATCH171_EXACT_HEAD_CI_AND_BILLING_RECHECK[.]md$''']
 
 # The RFC 6455 example Sec-WebSocket-Key is a public protocol test nonce, not a secret.
