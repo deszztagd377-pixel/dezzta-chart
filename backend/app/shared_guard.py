@@ -297,8 +297,12 @@ class RedisSharedGuard:
             payload = json.loads(raw)
         except (TypeError, ValueError):
             return None
-        subject = payload.get("subject") if isinstance(payload, dict) else None
-        stored_purpose = payload.get("purpose") if isinstance(payload, dict) else None
+        # A valid JSON document is not necessarily a ticket object. Treat
+        # arrays, scalars and null as invalid credentials, not store outages.
+        if not isinstance(payload, dict):
+            return None
+        subject = payload.get("subject")
+        stored_purpose = payload.get("purpose")
         expected_identity = normalize_ohlcv_ticket_identity(expected_series_identity) if expected_series_identity is not None else None
         if (
             not isinstance(subject, str) or not subject.strip() or len(subject) > 128
