@@ -76,7 +76,7 @@ Cloudflare documents that a proxied WebSocket connection is counted as one initi
 
 Simple quota arithmetic: 100,000 initial upgrades/day averages about 1.157 upgrades/second over 24 hours. If a client reconnects every 60 seconds, one continuously connected client creates up to 1,440 upgrades/day; 69 such clients would create 99,360 upgrades/day before ticket, health, or other requests. This is a conservative illustrative ceiling, not a safe target. Real headroom must be reserved for reconnect storms, ticket issuance, health checks, and unrelated Worker traffic. Never design to consume 100% of the daily cap.
 
-### Fresh Cloudflare account API read (2026-12-04)
+### Fresh Cloudflare account API read (2026-12-05)
 - Read-only Worker usage-model GETs succeeded for `dezzta-chart-runner-relay` and `dezzta-chart-wss-lifetime-probe`; both returned `usage_model: standard`.
 - Cloudflare's current pricing documentation says Standard usage model is available to Workers Paid users, while Workers Free is separately described as 100,000 requests/day with 10 ms CPU per invocation. This creates a material discrepancy with the previously observed dashboard evidence showing Workers Free.
 - Read-only account billing spend-policy and subscription GETs returned HTTP 403 because this connection lacks an accepted billing scope. No billing setting was modified.
@@ -117,14 +117,14 @@ After Scanner acceptance, return immediately to the WebSocket critical path:
 - Confirm a real owner-controlled WSS origin and end-to-end bidirectional handshake.
 - Confirm a real market-data source with explicit licensing and zero-cost terms.
 - Test auth, reconnect/backoff, cancellation, last-subscriber shutdown, stale data, sequence gaps, rate limits, origin restrictions, and runtime restarts.
-- Reconcile Cloudflare usage-model discrepancy and account billing evidence before any deployment or account mutation.
+- Reconcile deprecated Worker usage-model metadata with current account billing evidence before any deployment or account mutation.
 - Keep live source OFF by default until every production and cost gate passes.
 
 ## 8. Change and deployment record
 
 - Application source changed: yes, two new pure TypeScript files only.
 - Existing source file modified: `scannerPairOrderBook.ts` was corrected to use displayed-size depth and a valid midpoint declaration.
-- Tests added: yes, 8 focused order-book tests.
+- Tests added: yes, 10 focused order-book tests.
 - Local test execution: not performed in this environment.
 - Exact-head GitHub Actions: pending at documentation time.
 - Cloudflare deployment/settings write: none.
