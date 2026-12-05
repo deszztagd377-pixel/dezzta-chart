@@ -4064,3 +4064,82 @@ def test_bound_ticket_rejects_cross_series_renewal():
             })
             websocket.receive_json()
     assert disconnected.value.code == 4403
+
+
+
+def test_websocket_server_master_switch_is_operator_only_and_revisioned():
+    operator_token = "websocket-server-operator-test-token-32"
+    application = create_app(make_settings(operator_incident_token=operator_token))
+
+    with TestClient(application) as client:
+        assert client.get("/internal/websocket/server").status_code == 401
+        assert client.get(
+            "/internal/websocket/server",
+            headers={"Authorization": "Bearer wrong-operator-token"},
+        ).status_code == 401
+
+        headers = {"Authorization": f"Bearer {operator_token}"}
+        initial = client.get("/internal/websocket/server", headers=headers)
+        assert initial.status_code == 200
+        assert initial.json()["enabled"] is True
+        assert initial.json()["revision"] == 0
+        assert initial.json()["scope"] == "process_local"
+        assert initial.headers["cache-control"] == "private, no-store, max-age=0"
+
+        disabled = client.post(
+            "/internal/websocket/server", headers=headers, json={"enabled": False}
+        )
+        assert disabled.status_code == 200
+        assert disabled.json()["enabled"] is False
+        assert disabled.json()["revision"] == 1
+
+        observed = client.get("/internal/websocket/server", headers=headers)
+        assert observed.status_code == 200
+        assert observed.json()["enabled"] is False
+        assert observed.json()["revision"] == 1
+
+        enabled = client.post(
+            "/internal/websocket/server", headers=headers, json={"enabled": True}
+        )
+        assert enabled.status_code == 200
+        assert enabled.json()["enabled"] is True
+        assert enabled.json()["revision"] == 2
+
+        assert client.post(
+            "/internal/websocket/server", headers=headers, json={"enabled": 1}
+        ).status_code == 422
+        assert client.post(
+            "/internal/websocket/server",
+            headers=headers,
+            json={"enabled": False, "unexpected": True},
+        ).status_code == 422
+        assert operator_token not in enabled.text
+
+
+def test_websocket_ticket_issuance_is_blocked_when_server_master_switch_is_off():
+    application = _app_with_bars()
+    asyncio.run(
+        application.state.websocket_server_control_store.set_websocket_server_enabled(False)
+    )
+
+    with TestClient(application) as client:
+        response = client.post(
+            "/v1/auth/websocket-ticket",
+            headers={"Authorization": "Bearer valid-firebase-token"},
+        )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "WebSocket server is currently disabled."
+
+
+def test_websocket_handshake_is_rejected_when_server_master_switch_is_off():
+    application = _app_with_bars()
+    asyncio.run(
+        application.state.websocket_server_control_store.set_websocket_server_enabled(False)
+    )
+
+    with TestClient(application) as client:
+        with pytest.raises(WebSocketDisconnect) as disconnected:
+            with client.websocket_connect("/ws/market-data"):
+                pass
+
+    assert disconnected.value.code == 1012
