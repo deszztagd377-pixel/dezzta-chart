@@ -201,6 +201,7 @@ def test_production_requires_tls_and_complete_redis_acl_credentials(
         make_settings(
             app_env="production",
             firebase_project_id="dezzta-production",
+            operator_incident_token="operator-control-token-for-production-tests-32",
             redis_url=redis_url,
         )
 
@@ -209,6 +210,7 @@ def test_production_accepts_tls_redis_url_with_acl_credentials():
     settings = make_settings(
         app_env="production",
         firebase_project_id="dezzta-production",
+        operator_incident_token="operator-control-token-for-production-tests-32",
         redis_url="rediss://guard-user:guard-password@redis.example.invalid:6380/0",
     )
     assert settings.redis_url.startswith("rediss://")
@@ -449,3 +451,12 @@ def test_second_based_websocket_timeframe_environment_defaults_off(monkeypatch):
     settings = Settings.from_environment()
     assert settings.websocket_live_second_timeframes_enabled is False
     assert settings.websocket_live_second_timeframes == ()
+
+
+def test_production_requires_owner_operator_token_for_websocket_control():
+    with pytest.raises(ValueError, match="OPERATOR_INCIDENT_TOKEN is required"):
+        make_settings(
+            app_env="production",
+            firebase_project_id="dezzta-production",
+            redis_url="rediss://guard-user:guard-password@redis.example.invalid:6380/0",
+        )

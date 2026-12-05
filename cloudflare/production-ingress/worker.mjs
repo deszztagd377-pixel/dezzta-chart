@@ -1,11 +1,13 @@
 const ROUTES = new Map([
   ["/health", new Set(["GET"])],
   ["/v1/auth/websocket-ticket", new Set(["POST"])],
+  ["/v1/owner/websocket/server", new Set(["GET", "POST"])],
   ["/ws/market-data", new Set(["GET"])],
 ]);
 const ROUTE_QUERY_KEYS = new Map([
   ["/health", new Set()],
   ["/v1/auth/websocket-ticket", new Set(["client"])],
+  ["/v1/owner/websocket/server", new Set()],
   ["/ws/market-data", new Set(["seriesKey"])],
 ]);
 const CREDENTIAL_QUERY_KEYS = new Set([

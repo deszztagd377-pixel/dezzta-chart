@@ -8,6 +8,7 @@ import pytest
 from app.config import Settings
 from app.instruments import InstrumentCatalog
 from app.provider import ProviderManager, redact, safe_error
+from app.databento_sources import DatabentoLiveSource
 from helpers import NS, T0, make_service, rec
 
 SECRET = "db-SECRETSECRETSECRETSECRET123456"
@@ -26,6 +27,8 @@ class FakeLive:
     def __init__(self, *, fail_start=None, records=(), close_after=None):
         self.fail_start, self.records, self.close_after = fail_start, records, close_after
         self.started = self.stopped = False
+        self.stop_error = None
+        self.stop_calls = 0
         FakeLive.instances.append(self)
 
     def start(self, on_record, on_close):
@@ -42,6 +45,9 @@ class FakeLive:
         threading.Thread(target=emit, daemon=True).start()
 
     def stop(self):
+        self.stop_calls += 1
+        if self.stop_error is not None:
+            raise self.stop_error
         self.stopped = True
 
 
@@ -212,6 +218,118 @@ def test_cancellation_during_connect_stops_cleanly():
         await m.stop()  # idempotent
         return m.state
     assert asyncio.run(go()) == "disconnected"
+
+def test_cancellation_waits_for_blocking_sdk_start_before_stopping_source():
+    class BlockingStart(FakeLive):
+        def __init__(self):
+            super().__init__(records=[])
+            self.start_entered = threading.Event()
+            self.release_start = threading.Event()
+
+        def start(self, on_record, on_close):
+            self.start_entered.set()
+            self.release_start.wait(timeout=3)
+            self.started = True
+            self.on_close = on_close
+
+    async def go():
+        source = BlockingStart()
+        m, *_ = manager(lambda: source)
+        await m.start()
+        assert await asyncio.to_thread(source.start_entered.wait, 1.0)
+        stopping = asyncio.create_task(m.stop())
+        await asyncio.sleep(0.03)
+        # stop() must not race the still-running synchronous SDK start().
+        assert source.stop_calls == 0
+        source.release_start.set()
+        await asyncio.wait_for(stopping, timeout=2.0)
+        assert source.stop_calls == 1
+        assert source.stopped is True
+        assert m.state == "disconnected"
+
+    asyncio.run(go())
+
+def test_cancellation_during_connect_cleans_up_event_waiter_tasks():
+    async def go():
+        m, *_ = manager(lambda: FakeLive(records=[]))
+        await m.start()
+        assert await wait_for(lambda: m._first_record is not None and m._closed is not None)
+        await asyncio.sleep(0)
+        waiters = {
+            task for task in asyncio.all_tasks()
+            if task is not asyncio.current_task()
+            and task.get_coro().__qualname__ == "Event.wait"
+            and not task.done()
+        }
+        assert len(waiters) >= 2
+        await m.stop()
+        await asyncio.sleep(0)
+        return all(task.done() for task in waiters)
+
+    assert asyncio.run(go()) is True
+
+
+def test_provider_stop_failure_remains_degraded_and_can_be_retried():
+    FakeLive.instances.clear()
+
+    async def go():
+        m, *_ = manager(lambda: FakeLive(records=[rec(0)]))
+        await m.start()
+        assert await wait_for(lambda: m.state == "live")
+        source = FakeLive.instances[0]
+        source.stop_error = RuntimeError("synthetic stop failure")
+
+        with pytest.raises(RuntimeError, match="stop was not confirmed"):
+            await m.stop()
+        assert m.state == "degraded"
+        assert m.status()["detail"] == "source_stop_unconfirmed"
+        assert m._source is source
+
+        with pytest.raises(RuntimeError, match="shutdown is not confirmed"):
+            await m.start()
+
+        source.stop_error = None
+        await m.stop()
+        assert m.state == "disconnected"
+        assert m._source is None
+        assert source.stopped is True
+        assert source.stop_calls == 2
+
+    asyncio.run(go())
+
+
+def test_databento_source_retains_client_when_sdk_stop_is_not_confirmed():
+    class FakeClient:
+        def __init__(self):
+            self.stop_calls = 0
+            self.raise_on_stop = True
+            self.closed_confirmed = False
+
+        def stop(self):
+            self.stop_calls += 1
+            if self.raise_on_stop:
+                raise RuntimeError("synthetic SDK stop exception")
+
+        def block_for_close(self, timeout=None):
+            self.closed_confirmed = True
+
+    source = DatabentoLiveSource("not-a-real-key", "GLBX.MDP3", ())
+    client = FakeClient()
+    source._client = client
+    # Model a live SDK session. A fresh source starts in the already-closed
+    # state, so an injected handle alone is not a valid active-session fixture.
+    source._closed.clear()
+
+    with pytest.raises(RuntimeError, match="synthetic SDK stop exception"):
+        source.stop()
+    assert source._client is client
+    assert source._closed.is_set() is False
+
+    client.raise_on_stop = False
+    source.stop()
+    assert source._client is None
+    assert client.stop_calls == 2
+    assert client.closed_confirmed is True
 
 
 def test_overflow_makes_a_live_connection_degraded():
