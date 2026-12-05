@@ -20,7 +20,7 @@ function snapshot(overrides: Partial<OrderBookSnapshot> = {}): OrderBookSnapshot
 }
 
 describe('analyzeOrderBookSnapshot', () => {
-  it('computes spread, notional depth, imbalance and top-level concentration', () => {
+  it('computes spread, displayed-size depth, imbalance and top-level concentration', () => {
     const result = analyzeOrderBookSnapshot(snapshot(), options);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -71,7 +71,7 @@ describe('analyzeOrderBookSnapshot', () => {
     expect(analyzeOrderBookSnapshot(snapshot({ bids: [{ price: 99, size: Number.MAX_VALUE }, { price: 98, size: Number.MAX_VALUE }] }), options)).toEqual({ ok: false, reason: 'numeric_overflow' });
   });
 
-  it('keeps spread basis points finite for very large prices and rejects aggregate depth overflow', () => {
+  it('keeps spread basis points finite for very large prices and rejects aggregate quantity overflow', () => {
     const largePrice = analyzeOrderBookSnapshot(snapshot({
       bids: [{ price: 1.6e308, size: 1e-308 }],
       asks: [{ price: 1.7e308, size: 1e-308 }],
@@ -79,11 +79,11 @@ describe('analyzeOrderBookSnapshot', () => {
     expect(largePrice.ok).toBe(true);
     if (largePrice.ok) expect(Number.isFinite(largePrice.spreadBps)).toBe(true);
 
-    const underflow = analyzeOrderBookSnapshot(snapshot({
-      bids: [{ price: Number.MIN_VALUE, size: Number.MIN_VALUE }],
+    const overflow = analyzeOrderBookSnapshot(snapshot({
+      bids: [{ price: 99, size: Number.MAX_VALUE }, { price: 98, size: Number.MAX_VALUE }],
       asks: [],
     }), options);
-    expect(underflow).toEqual({ ok: false, reason: 'numeric_overflow' });
+    expect(overflow).toEqual({ ok: false, reason: 'numeric_overflow' });
   });
 
   it('normalizes identity and trims display metadata', () => {
