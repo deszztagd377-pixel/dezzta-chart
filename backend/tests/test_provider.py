@@ -300,6 +300,49 @@ def test_redaction_helpers():
     assert safe_error(ValueError(SECRET), SECRET) == "ValueError: [REDACTED]"
 
 
+def test_cancellation_waits_for_blocking_source_start_before_stopping_it():
+    class BlockingStartLive:
+        def __init__(self):
+            self.start_entered = threading.Event()
+            self.allow_start_return = threading.Event()
+            self.start_completed = False
+            self.stop_called = False
+            self.stop_raced_start = False
+
+        def start(self, on_record, on_close):
+            self.start_entered.set()
+            if not self.allow_start_return.wait(timeout=2):
+                raise TimeoutError("test did not release blocked source start")
+            self.start_completed = True
+
+        def stop(self):
+            self.stop_raced_start = not self.start_completed
+            self.stop_called = True
+
+    async def go():
+        source = BlockingStartLive()
+        m, *_ = manager(lambda: source)
+        await m.start()
+        assert await m.start_live() is True
+        assert await asyncio.to_thread(source.start_entered.wait, 1.0)
+
+        stop_task = asyncio.create_task(m.stop_live())
+        await asyncio.sleep(0.02)
+        # The lifecycle shutdown must wait for the start thread to settle.
+        assert not stop_task.done()
+
+        source.allow_start_return.set()
+        await asyncio.wait_for(stop_task, timeout=1.0)
+        assert source.start_completed is True
+        assert source.stop_called is True
+        assert source.stop_raced_start is False
+        assert m.state == "disconnected"
+        assert m._tasks  # stopping live demand preserves the ingestion consumer
+        await m.stop()
+
+    asyncio.run(go())
+
+
 def test_cancellation_during_connect_stops_cleanly():
     async def go():
         m, *_ = manager(lambda: FakeLive(records=[]))
