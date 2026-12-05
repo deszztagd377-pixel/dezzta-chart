@@ -53,7 +53,9 @@ class ProviderCandidate:
     @property
     def activation_blockers(self) -> tuple[str, ...]:
         blockers: list[str] = []
-        if self.cost_class is not CostClass.RECURRING_FREE:
+        if self.cost_class is CostClass.PAID:
+            blockers.append("paid_source_prohibited")
+        elif self.cost_class is not CostClass.RECURRING_FREE:
             blockers.append("recurring_zero_cost_not_proven")
         if self.rights_status is not RightsStatus.APPROVED:
             blockers.append("display_and_redistribution_rights_not_approved")
@@ -68,7 +70,7 @@ class ProviderCandidate:
         return tuple(blockers)
 
 
-# Facts below summarize official public documentation reviewed on 2026-11-16.
+# Facts below summarize official public documentation reviewed on 2026-12-05.
 # "Candidate" does not mean production approval. Limits and terms can change.
 _CANDIDATES = (
     ProviderCandidate(
@@ -135,7 +137,7 @@ _CANDIDATES = (
         authentication="no_api_key_for_market_data_only_endpoints",
         documented_limit="Public REST/WebSocket endpoints; request-weight and IP limits apply and may change",
         official_docs_url="https://github.com/binance/binance-spot-api-docs",
-        caveat="Exchange-specific feed, not a consolidated crypto market; review terms before redistribution.",
+        caveat="Crypto spot only, not a substitute for the current CME futures instrument set; display/redistribution rights remain unapproved.",
     ),
     ProviderCandidate(
         provider_id="kraken_public_market_data",
@@ -147,7 +149,43 @@ _CANDIDATES = (
         authentication="no_account_for_public_market_data_endpoints",
         documented_limit="Public endpoints; REST limits are IP/pair dependent",
         official_docs_url="https://support.kraken.com/articles/360000919986-public-endpoint-examples-you-can-try-them-directly-in-a-web-browser-",
-        caveat="Exchange-specific feed, not a consolidated crypto market; review terms before redistribution.",
+        caveat="Crypto spot only, not a substitute for the current CME futures instrument set; some non-personal commercial API uses require prior permission; display/redistribution rights remain unapproved.",
+    ),
+    ProviderCandidate(
+        provider_id="cme_group_realtime",
+        asset_classes=("cme_futures",),
+        data_families=("trades", "quotes", "order_book", "ohlcv", "instrument_reference"),
+        freshness=FreshnessClass.REAL_TIME,
+        cost_class=CostClass.PAID,
+        rights_status=RightsStatus.RESTRICTED,
+        authentication="licensed_data_feed_and_information_license_agreement",
+        documented_limit=(
+            "CME Group Fee List effective 2026-06-01: real-time distribution "
+            "$29,280/year per licensee group; real-time display $134.50/device/month; "
+            "data feed $610/month; non-professional depth $12.10/device/month; "
+            "fees are assessed per exchange and other terms apply"
+        ),
+        official_docs_url="https://www.cmegroup.com/market-data/files/june-2026-market-data-fee-list.pdf",
+        caveat="Real-time CME futures data is paid; prohibited from the DEZZTA CHART zero-cost production baseline.",
+    ),
+    ProviderCandidate(
+        provider_id="cme_delayed_quotes_website",
+        asset_classes=("cme_futures",),
+        data_families=("delayed_quotes", "daily_statistics"),
+        freshness=FreshnessClass.DELAYED_OR_CACHED,
+        cost_class=CostClass.RECURRING_FREE,
+        rights_status=RightsStatus.UNKNOWN,
+        authentication="public_website_or_complimentary_site_registration",
+        documented_limit=(
+            "CME website quotes delayed by at least 10 minutes; auto-refresh stops "
+            "after 10 minutes of user inactivity"
+        ),
+        official_docs_url="https://www.cmegroup.com/market-data/browse-data/delayed-quotes.html",
+        caveat=(
+            "Website reference data, not a machine-readable WSS feed. CME says website "
+            "market data must not validate or complement its real-time feed; no scraping "
+            "or redistribution permission is established."
+        ),
     ),
     ProviderCandidate(
         provider_id="fred",
