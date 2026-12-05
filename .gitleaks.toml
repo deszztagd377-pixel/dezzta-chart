@@ -72,7 +72,7 @@ paths = ['''cloudflare/production-ingress/worker[.]node-test[.]mjs$''']
 description = "Exact historical commit reference false positive in Batch184 documentation"
 condition = "AND"
 regexTarget = "line"
-regexes = ["^\\s*Previous head: `a354996fe881`$"]
+regexes = ['''^\s*Previous head: `a354996fe881`$''']
 commits = ['''c2733cbf55e7b5af4c1cc16c5134fc7372e08d7b''']
 paths = ['''docs/WEBSOCKET_PROVIDER_LIFECYCLE_BATCH184[.]md$''']
 
