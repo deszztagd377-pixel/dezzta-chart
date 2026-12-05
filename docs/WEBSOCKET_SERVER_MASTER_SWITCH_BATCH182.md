@@ -64,7 +64,7 @@ No Cloudflare resource, paid plan, deployment, Vercel deployment or billing sett
 
 - The owner token is server-side only; no APK secret.
 - Strict boolean payload; unknown JSON fields rejected.
-- Redis Lua increments revision and updates state atomically.
+- Redis Lua increments revision and updates state atomically. The production Redis ACL must allow `HSETNX`, `HMGET`, `HINCRBY`, and `HSET` in addition to the existing shared-guard commands.
 - Startup uses create-if-absent semantics so restarts do not reset OFF to ON.
 - Concurrent operator writes are last-writer-wins; returned status is re-read from authoritative shared state.
 - Redis read/write failure fails closed for ticket issuance, handshakes and existing local sockets.
