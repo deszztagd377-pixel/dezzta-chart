@@ -293,6 +293,58 @@ def test_shared_control_read_outage_fails_closed_and_stops_provider(monkeypatch)
         assert provider.stop_calls == 1
 
 
+def test_server_master_off_during_provider_start_is_applied_after_start_settles(monkeypatch):
+    class BlockingStartProvider(FakeProvider):
+        def __init__(self):
+            super().__init__()
+            self.start_entered = threading.Event()
+            self.allow_start_to_finish = threading.Event()
+
+        async def start(self):
+            self.start_calls += 1
+            self.start_entered.set()
+            await asyncio.to_thread(self.allow_start_to_finish.wait)
+            self.state = "live"
+
+    provider = BlockingStartProvider()
+    monkeypatch.setattr(main_module, "ProviderManager", lambda *args, **kwargs: provider)
+    monkeypatch.setattr(main_module, "WEBSOCKET_SERVER_CONTROL_POLL_SECONDS", 30.0)
+    application = main_module.create_app(_settings())
+    asyncio.run(
+        application.state.websocket_server_control_store.set_websocket_server_enabled(False)
+    )
+    headers = {
+        "Authorization": "Bearer operator-token-for-provider-lifecycle-tests"
+    }
+
+    with TestClient(application) as client:
+        enabled = client.post(
+            "/internal/websocket/server", headers=headers, json={"enabled": True}
+        )
+        assert enabled.status_code == 200
+        assert provider.start_entered.wait(1.0)
+
+        # OFF is authoritative even when the previous ON transition is still
+        # waiting for the provider's asynchronous startup to settle.
+        disabled = client.post(
+            "/internal/websocket/server", headers=headers, json={"enabled": False}
+        )
+        assert disabled.status_code == 200
+        assert disabled.json()["enabled"] is False
+        assert provider.stop_calls == 0
+
+        provider.allow_start_to_finish.set()
+        assert _wait_until(
+            lambda: provider.start_calls == 1
+            and provider.stop_calls == 1
+            and provider.state == "disconnected",
+            timeout=2.0,
+        )
+        assert provider.start_calls == 1
+        assert provider.stop_calls == 1
+        assert provider.state == "disconnected"
+
+
 def test_owner_switch_wakes_local_provider_lifecycle_without_poll_delay(monkeypatch):
     provider = FakeProvider()
     monkeypatch.setattr(main_module, "ProviderManager", lambda *args, **kwargs: provider)
