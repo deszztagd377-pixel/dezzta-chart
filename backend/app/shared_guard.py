@@ -91,6 +91,15 @@ end
 return 1
 """
 
+WEBSOCKET_SERVER_SET_SCRIPT = """
+-- dezzta:websocket-server-control:set:v1
+local revision = redis.call('HINCRBY', KEYS[1], 'revision', 1)
+redis.call('HSET', KEYS[1],
+  'enabled', ARGV[1],
+  'updated_at_ms', ARGV[2])
+return revision
+"""
+
 WEBSOCKET_TICKET_CONSUME_SCRIPT = """
 -- dezzta:websocket-ticket-consume:v1
 local ticket = redis.call('GET', KEYS[1])
@@ -103,6 +112,7 @@ return ticket
 class RedisSharedGuard:
     """Atomic HTTP fixed-window limits and leased WebSocket connection caps."""
 
+    WEBSOCKET_SERVER_CONTROL_KEY = "dezzta:{guard-ws}:server-control"
     GLOBAL_WEBSOCKET_KEY = "dezzta:{guard-ws}:global"
     NO_ACCOUNT_KEY = "dezzta:{guard-ws}:no-account"
 
@@ -180,6 +190,50 @@ class RedisSharedGuard:
             result = close()
             if hasattr(result, "__await__"):
                 await result
+
+    async def ensure_websocket_server_state(self) -> None:
+        """Initialize the shared gateway switch to ON without overwriting an owner change."""
+        await self._redis.hsetnx(self.WEBSOCKET_SERVER_CONTROL_KEY, "enabled", "1")
+        await self._redis.hsetnx(self.WEBSOCKET_SERVER_CONTROL_KEY, "revision", "0")
+        await self._redis.hsetnx(
+            self.WEBSOCKET_SERVER_CONTROL_KEY, "updated_at_ms", str(int(time.time() * 1000))
+        )
+
+    async def get_websocket_server_state(self) -> dict[str, object]:
+        values = await self._redis.hmget(
+            self.WEBSOCKET_SERVER_CONTROL_KEY, "enabled", "revision", "updated_at_ms"
+        )
+        enabled, revision, updated_at_ms = values
+        if enabled not in ("0", "1") or revision is None or updated_at_ms is None:
+            raise RuntimeError("Shared WebSocket server control state is unavailable or malformed.")
+        try:
+            parsed_revision = int(revision)
+            parsed_updated_at_ms = int(updated_at_ms)
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError("Shared WebSocket server control revision is malformed.") from exc
+        if parsed_revision < 0 or parsed_updated_at_ms < 0:
+            raise RuntimeError("Shared WebSocket server control metadata is invalid.")
+        return {
+            "enabled": enabled == "1",
+            "revision": parsed_revision,
+            "updatedAtMs": parsed_updated_at_ms,
+            "scope": "shared",
+        }
+
+    async def set_websocket_server_enabled(self, enabled: bool) -> dict[str, object]:
+        if not isinstance(enabled, bool):
+            raise ValueError("WebSocket server enabled state must be a boolean.")
+        revision = await self._redis.eval(
+            WEBSOCKET_SERVER_SET_SCRIPT,
+            1,
+            self.WEBSOCKET_SERVER_CONTROL_KEY,
+            "1" if enabled else "0",
+            int(time.time() * 1000),
+        )
+        state = await self.get_websocket_server_state()
+        if state["revision"] != int(revision) or state["enabled"] is not enabled:
+            raise RuntimeError("Shared WebSocket server control changed concurrently; reread state.")
+        return state
 
     @staticmethod
     def _digest(value: str) -> str:
