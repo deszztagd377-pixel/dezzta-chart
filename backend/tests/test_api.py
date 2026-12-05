@@ -1123,16 +1123,20 @@ def test_ohlcv_endpoint_rejects_oversized_or_out_of_range_query_values(query: st
     assert response.status_code == 422
 
 
-def test_lifespan_connects_a_fake_live_source_and_shuts_down_cleanly() -> None:
+def test_lifespan_keeps_live_source_idle_until_a_websocket_demand_lease() -> None:
     class FakeLive:
-        stopped = False
+        instances = []
+
+        def __init__(self):
+            FakeLive.instances.append(self)
+            self.stopped = False
 
         def start(self, on_record, on_close):
             import threading
             threading.Thread(target=lambda: on_record(_record(0)), daemon=True).start()
 
         def stop(self):
-            FakeLive.stopped = True
+            self.stopped = True
 
     settings = Settings(
         app_env="test", market_data_ws_token="t", cors_allowed_origins=(),
@@ -1142,18 +1146,12 @@ def test_lifespan_connects_a_fake_live_source_and_shuts_down_cleanly() -> None:
         **_test_calendar_configuration(),
     )
     application = create_app(settings, live_source_factory=FakeLive)
-    _install_test_identity(application)
-    _seed_stream_entitlement(application)
-    application.state.resolver.add(SymbolMapping(
-        provider="databento", dataset="GLBX.MDP3", publisher_id=1, instrument_id=101,
-        raw_symbol="ESZ6", valid_from_ns=0))
     with TestClient(application) as client:
-        for _ in range(200):
-            if client.get("/v1/market-data/status").json()["ohlcv"]["state"] == "live":
-                break
-            time.sleep(0.02)
-        assert client.get("/v1/market-data/status").json()["ohlcv"]["state"] == "live"
-    assert FakeLive.stopped is True
+        status = client.get("/v1/market-data/status").json()["ohlcv"]
+        assert status["state"] == "disconnected"
+        assert status["live_demand_active"] is False
+        assert FakeLive.instances == []
+    assert FakeLive.instances == []
 
 def test_websocket_authenticates_then_sends_exact_ohlcv_snapshot_with_watermark() -> None:
     application = _app_with_bars()

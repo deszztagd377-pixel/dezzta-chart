@@ -4,6 +4,7 @@ import pytest
 
 from app.provider_demand import (
     InMemoryOfflineProviderAdapter,
+    ProviderManagerDemandAdapter,
     DemandLease,
     ProviderDemandCoordinator,
     ProviderDemandKey,
@@ -472,3 +473,62 @@ def test_concurrent_final_releases_stop_shared_upstream_once():
 
     run(scenario())
 
+
+
+def test_release_all_stops_shared_upstream_once_and_clears_every_lease():
+    async def scenario():
+        adapter = InMemoryOfflineProviderAdapter()
+        coordinator = ProviderDemandCoordinator(adapter)
+        first = await coordinator.acquire("panel-a", key())
+        second = await coordinator.acquire("panel-b", key())
+        assert coordinator.active_lease_count == 2
+        assert await coordinator.release_all(attempts=1, initial_delay=0) == 2
+        assert coordinator.active_lease_count == 0
+        assert coordinator.pending_release_count == 0
+        assert adapter.active == set()
+        assert adapter.stop_calls == [key()]
+
+    run(scenario())
+
+
+def test_provider_manager_adapter_starts_and_stops_only_its_configured_upstream():
+    class FakeProvider:
+        def __init__(self):
+            self.started = 0
+            self.stopped = 0
+            self.allowed = True
+
+        async def start_live(self):
+            self.started += 1
+            return self.allowed
+
+        async def stop_live(self):
+            self.stopped += 1
+
+    async def scenario():
+        provider = FakeProvider()
+        upstream_key = ProviderDemandKey(
+            source="databento", venue="GLBX", dataset="GLBX.MDP3",
+            instrument="configured-live-symbol-universe", symbology="raw_symbol",
+            channel="ohlcv-1s",
+        )
+        adapter = ProviderManagerDemandAdapter(provider, upstream_key)
+        coordinator = ProviderDemandCoordinator(adapter)
+        first = await coordinator.acquire("panel-a", upstream_key)
+        second = await coordinator.acquire("panel-b", upstream_key)
+        assert provider.started == 1
+        assert await coordinator.release(first) is True
+        assert provider.stopped == 0
+        assert await coordinator.release(second) is True
+        assert provider.stopped == 1
+
+        provider.allowed = False
+        with pytest.raises(RuntimeError, match="not eligible"):
+            await coordinator.acquire("panel-c", upstream_key)
+        assert coordinator.active_lease_count == 0
+
+        wrong_key = key("wrong")
+        with pytest.raises(ValueError, match="unknown upstream key"):
+            await adapter.start(wrong_key)
+
+    run(scenario())

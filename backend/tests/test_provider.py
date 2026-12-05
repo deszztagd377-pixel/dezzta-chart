@@ -84,6 +84,7 @@ def test_live_is_reported_only_after_a_real_record_arrives():
     async def go():
         m, service, pipeline = manager(lambda: FakeLive(records=[rec(0), rec(1)]))
         await m.start()
+        assert await m.start_live() is True
         assert await wait_for(lambda: m.state == "live")
         assert await wait_for(lambda: len(pipeline.list_bars(timeframe="1s")) == 2)
         status = m.status()
@@ -100,6 +101,7 @@ def test_system_message_does_not_mark_live_before_a_valid_bar_is_applied():
         system = SimpleNamespace(msg="heartbeat", code=0)
         m, service, pipeline = manager(lambda: FakeLive(records=[system, rec(0)]))
         await m.start()
+        assert await m.start_live() is True
         assert await wait_for(lambda: m.state == "live")
         assert await wait_for(lambda: len(pipeline.list_bars(timeframe="1s")) == 1)
         status = m.status()
@@ -115,6 +117,7 @@ def test_error_message_alone_does_not_mark_live():
         error = SimpleNamespace(err="invalid subscription", code=5, is_last=True)
         m, service, _ = manager(lambda: FakeLive(records=[error]))
         await m.start()
+        assert await m.start_live() is True
         await asyncio.sleep(0.1)
         state = m.state
         counters = dict(service.counters)
@@ -129,6 +132,7 @@ def test_unknown_instrument_record_does_not_mark_live():
     async def go():
         m, service, _ = manager(lambda: FakeLive(records=[rec(0, instrument_id=999)]))
         await m.start()
+        assert await m.start_live() is True
         await asyncio.sleep(0.1)
         state = m.state
         counters = dict(service.counters)
@@ -146,6 +150,7 @@ def test_provider_callback_failures_are_counted_not_silently_swallowed():
             raise RuntimeError("synthetic callback failure")
         service.offer = broken_offer
         await m.start()
+        assert await m.start_live() is True
         assert await wait_for(lambda: service.status()["provider_callback_errors"] == 1)
         state = m.state
         await m.stop()
@@ -159,6 +164,7 @@ def test_silent_connection_is_never_reported_live():
     async def go():
         m, *_ = manager(lambda: FakeLive(records=[]))
         await m.start()
+        assert await m.start_live() is True
         await asyncio.sleep(0.1)
         state = m.state
         await m.stop()
@@ -172,6 +178,7 @@ def test_unexpected_disconnect_recovers_with_backoff_not_a_tight_loop():
     async def go():
         m, *_ = manager(lambda: FakeLive(records=[rec(0)], close_after=True), sleeps=sleeps)
         await m.start()
+        assert await m.start_live() is True
         assert await wait_for(lambda: m.status()["detail"] == "gave_up_after_repeated_failures")
         status = m.status()
         await m.stop()
@@ -187,6 +194,7 @@ def test_repeated_failures_give_up_and_errors_are_redacted():
         err = RuntimeError(f"auth failed for key {SECRET}")
         m, *_ = manager(lambda: FakeLive(fail_start=err), sleeps=sleeps)
         await m.start()
+        assert await m.start_live() is True
         assert await wait_for(lambda: m.status()["detail"] == "gave_up_after_repeated_failures")
         status = m.status()
         await m.stop()
@@ -196,6 +204,61 @@ def test_repeated_failures_give_up_and_errors_are_redacted():
     assert SECRET not in repr(status) and "[REDACTED]" in status["last_error"]
     assert sleeps == [1, 2]  # bounded exponential backoff between the 3 attempts
 
+
+
+def test_pipeline_start_is_idle_until_first_live_demand():
+    FakeLive.instances.clear()
+
+    async def go():
+        m, _, _ = manager(lambda: FakeLive(records=[rec(0)]))
+        await m.start()
+        await asyncio.sleep(0.05)
+        assert FakeLive.instances == []
+        assert m.state == "disconnected"
+        assert m.status()["live_demand_active"] is False
+
+        assert await m.start_live() is True
+        assert await wait_for(lambda: m.state == "live")
+        await m.stop()
+        return m.status()
+
+    asyncio.run(go())
+
+
+def test_stop_live_keeps_pipeline_running_and_allows_a_new_demand_cycle():
+    FakeLive.instances.clear()
+
+    async def go():
+        m, _, _ = manager(lambda: FakeLive(records=[rec(0)]))
+        await m.start()
+        assert await m.start_live() is True
+        assert await wait_for(lambda: m.state == "live")
+        await m.stop_live()
+        assert m.state == "disconnected"
+        assert m._tasks  # local ingestion consumer remains active
+        assert not m._live_tasks
+
+        assert await m.start_live() is True
+        assert await wait_for(lambda: m.state == "live")
+        await m.stop()
+        return len(FakeLive.instances)
+
+    assert asyncio.run(go()) == 2
+
+
+def test_start_live_returns_false_when_live_flag_is_disabled():
+    async def go():
+        service, *_ = make_service()
+        m = ProviderManager(settings(databento_api_key=SECRET), service, InstrumentCatalog(),
+                            live_factory=lambda: FakeLive(records=[rec(0)]))
+        await m.start()
+        result = await m.start_live()
+        await m.stop()
+        return result, m.state
+
+    result, state = asyncio.run(go())
+    assert result is False
+    assert state == "disconnected"
 
 def test_redaction_helpers():
     assert SECRET not in redact(f"x {SECRET} y", SECRET)
@@ -207,6 +270,7 @@ def test_cancellation_during_connect_stops_cleanly():
     async def go():
         m, *_ = manager(lambda: FakeLive(records=[]))
         await m.start()
+        assert await m.start_live() is True
         await asyncio.sleep(0.02)
         await m.stop()
         await m.stop()  # idempotent
@@ -218,6 +282,7 @@ def test_overflow_makes_a_live_connection_degraded():
     async def go():
         m, service, _ = manager(lambda: FakeLive(records=[rec(0)]))
         await m.start()
+        assert await m.start_live() is True
         assert await wait_for(lambda: m.state == "live")
         service.degraded_reasons.add("ingest_overflow")
         state = m.state

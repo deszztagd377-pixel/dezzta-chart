@@ -110,6 +110,7 @@ class ProviderManager:
         self._connection = "disconnected"
         self._detail: str | None = None
         self._tasks: list[asyncio.Task[Any]] = []
+        self._live_tasks: list[asyncio.Task[Any]] = []
         self._source: LiveSource | None = None
         self._first_record: asyncio.Event | None = None
         self._closed: asyncio.Event | None = None
@@ -154,6 +155,7 @@ class ProviderManager:
             "configured": self._s.provider_configured,
             "live_enabled": self._s.databento_live_enabled,
             "historical_enabled": self._s.databento_historical_enabled,
+            "live_demand_active": bool(self._live_tasks),
             "detail": self._detail,
             "reconnect_attempts": self.attempts,
             "last_error": self.last_error,
@@ -163,6 +165,7 @@ class ProviderManager:
 
     # ------------------------------------------------------------- lifecycle
     async def start(self) -> None:
+        """Start the local ingestion pipeline; never open a live socket eagerly."""
         if self._tasks:
             return
         self._loop = asyncio.get_running_loop()
@@ -175,38 +178,73 @@ class ProviderManager:
         elif not self.live_allowed:
             self._detail = "live_disabled_or_no_symbols"
         else:
-            # Live OHLCV records contain instrument IDs, not raw symbols. Load
-            # point-in-time definitions first when the resolver is empty.
+            self._detail = "awaiting_live_demand"
+
+    async def start_live(self) -> bool:
+        """Start the shared live upstream only after the first authorized lease."""
+        if self._live_tasks:
+            return True
+        if not self._tasks:
+            raise RuntimeError("Provider pipeline must be started before live demand.")
+        if not self.live_allowed:
+            self._detail = (
+                "not_configured: DATABENTO_API_KEY is not set"
+                if not self._s.provider_configured
+                else "live_disabled_or_no_symbols"
+            )
+            return False
+
+        # Live OHLCV records contain instrument IDs, not raw symbols. Load
+        # point-in-time definitions only when a subscriber actually requests live data.
+        if len(self._ingest.resolver) == 0:
+            if not self.historical_allowed or not self._s.databento_definition_symbols:
+                self._detail = "instrument_definitions_required"
+                return False
+            now_ns = self._clock()
+            start_ns = max(0, now_ns - self._s.historical_max_span_hours * 3600 * _NS)
+            try:
+                await self.refresh_definitions(start_ns, now_ns)
+            except Exception as exc:
+                self.last_error = safe_error(exc, self._s.databento_api_key)
+                self._detail = "instrument_definitions_failed"
+                return False
             if len(self._ingest.resolver) == 0:
-                if not self.historical_allowed or not self._s.databento_definition_symbols:
-                    self._detail = "instrument_definitions_required"
-                    return
-                now_ns = self._clock()
-                start_ns = max(0, now_ns - self._s.historical_max_span_hours * 3600 * _NS)
-                try:
-                    await self.refresh_definitions(start_ns, now_ns)
-                except Exception as exc:
-                    self.last_error = safe_error(exc, self._s.databento_api_key)
-                    self._detail = "instrument_definitions_failed"
-                    return
-                if len(self._ingest.resolver) == 0:
-                    self._detail = "instrument_definitions_unavailable"
-                    return
-            if self.historical_allowed:
-                self._tasks.append(asyncio.create_task(
-                    self._run_startup_reconciliation(),
-                    name="ohlcv-startup-reconciliation",
-                ))
-            self._tasks.append(asyncio.create_task(self._supervise(), name="ohlcv-live"))
+                self._detail = "instrument_definitions_unavailable"
+                return False
+
+        if self.historical_allowed:
+            self._live_tasks.append(asyncio.create_task(
+                self._run_startup_reconciliation(),
+                name="ohlcv-startup-reconciliation",
+            ))
+        self._detail = "awaiting_first_record"
+        self._live_tasks.append(asyncio.create_task(self._supervise(), name="ohlcv-live"))
+        return True
+
+    async def stop_live(self) -> None:
+        """Stop only the live upstream; keep the local ingestion consumer running."""
+        tasks, self._live_tasks = self._live_tasks, []
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        await self._stop_source()
+        self._ingest.end_live_session()
+        self._connection = "disconnected"
+        if not self._s.provider_configured:
+            self._detail = "not_configured: DATABENTO_API_KEY is not set"
+        elif not self.live_allowed:
+            self._detail = "live_disabled_or_no_symbols"
+        else:
+            self._detail = "live_demand_released"
 
     async def stop(self) -> None:
+        """Idempotently stop live demand first, then the local ingestion pipeline."""
+        await self.stop_live()
         tasks, self._tasks = self._tasks, []
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        await self._stop_source()
-        self._ingest.end_live_session()
-        self._connection = "disconnected"
         self._detail = "stopped"
 
     async def _stop_source(self) -> None:
