@@ -53,18 +53,6 @@ description = "Exact historical Firebase acceptance prose false positive"
 condition = "AND"
 regexTarget = "line"
 regexes = ["^3[.] Firebase token verification, expiry/revocation and entitlement denial against the real owner project[.]$"]
-paths = ['''docs/WORK_CYCLE_2026-12-03_BATCH171_EXACT_HEAD_CI_AND_BILLING_RECHECK[.]md$''']
-
-# The RFC 6455 example Sec-WebSocket-Key is a public protocol test nonce, not a secret.
-# Match only the exact historical commit, path and literal sample value.
-[[allowlists]]
-description = "Exact RFC 6455 sample WebSocket key in historical contract test"
-condition = "AND"
-regexTarget = "line"
-regexes = ['''^\s*"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",$''']
-commits = ['''147010f164d00407174489e3d4989ebd36ad98cb''']
-paths = ['''cloudflare/production-ingress/worker[.]node-test[.]mjs$''']
-'']
 commits = ['''350b61b4c422e7b85cf16794036151526d359b46''']
 paths = ['''docs/WORK_CYCLE_2026-12-03_BATCH171_EXACT_HEAD_CI_AND_BILLING_RECHECK[.]md$''']
 
