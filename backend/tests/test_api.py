@@ -1430,6 +1430,15 @@ def test_authenticated_websocket_receives_validated_live_ohlcv_update() -> None:
             assert update["bar"]["rawSymbol"] == "ESZ6"
             assert update["bar"]["timeframe"] == "1s"
 
+            # Close the client side explicitly and wait for the server's lease
+            # release before the TestClient context itself tears down.
+            websocket.close(code=1000)
+            for _ in range(100):
+                if FakeLive.stopped:
+                    break
+                time.sleep(0.01)
+            assert FakeLive.stopped is True
+
     assert FakeLive.stopped is True
 
 def test_auth_session_requires_bearer_token():
