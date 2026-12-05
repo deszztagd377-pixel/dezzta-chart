@@ -301,8 +301,6 @@ class ProviderManager:
                 await asyncio.to_thread(self._source.start, on_record, on_close)
                 waiters = [asyncio.create_task(first.wait()), asyncio.create_task(closed.wait())]
                 await asyncio.wait(waiters, return_when=asyncio.FIRST_COMPLETED)
-                for waiter in waiters:
-                    waiter.cancel()
                 if first.is_set():
                     self._connection = "live"
                     self._detail = None
@@ -322,6 +320,14 @@ class ProviderManager:
                 self.last_error = safe_error(exc, self._s.databento_api_key)
                 self._detail = "connection_error"
             finally:
+                # A cancelled supervisor must not leave Event.wait() tasks
+                # attached to the old session. Releasing the provider lease can
+                # cancel this task while it is awaiting FIRST_COMPLETED.
+                for waiter in waiters:
+                    if not waiter.done():
+                        waiter.cancel()
+                if waiters:
+                    await asyncio.gather(*waiters, return_exceptions=True)
                 self._ingest.remove_live_bar_applied_callback(on_live_bar_applied)
             failures += 1
             self._ingest.end_live_session()
