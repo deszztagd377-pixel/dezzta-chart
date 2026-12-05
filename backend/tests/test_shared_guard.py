@@ -430,6 +430,18 @@ def test_websocket_ticket_rejects_corrupt_stored_payload_and_consumes_it():
     assert key not in redis.ticket_values
 
 
+@pytest.mark.parametrize("raw_payload", ["[]", "null", "42", "\"scalar\""])
+def test_websocket_ticket_rejects_valid_json_non_object_payloads(raw_payload):
+    redis = FakeRedis()
+    guard = make_guard(redis)
+    ticket = "T" * 43
+    key = f"dezzta:{{guard-ws}}:ticket:{guard._digest(ticket)}"
+    redis.ticket_values[key] = raw_payload
+
+    assert asyncio.run(guard.consume_websocket_ticket(ticket)) is None
+    assert key not in redis.ticket_values
+
+
 def test_websocket_ticket_rejects_malformed_and_wrong_purpose():
     redis = FakeRedis()
     guard = make_guard(redis)
