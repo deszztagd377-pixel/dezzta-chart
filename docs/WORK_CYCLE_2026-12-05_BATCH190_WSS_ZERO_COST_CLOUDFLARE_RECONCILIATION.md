@@ -185,3 +185,26 @@ No deployment, resource creation, billing change, Workers Paid activation, paid 
 - Durable Objects WebSocket/hibernation behavior: https://developers.cloudflare.com/durable-objects/best-practices/websockets/
 - FastAPI on Python Workers: https://developers.cloudflare.com/workers/languages/python/packages/fastapi/
 - Python Workers framework support announcement: https://developers.cloudflare.com/changelog/post/2026-09-02-python-workers-web-framework-support/
+
+## 11. Market-data licensing check for the current instrument scope
+
+The current backend instrument catalog is futures-oriented: the default supported products are ES, NQ and GC outright futures. The crypto spot candidates already present in the provider catalog are not drop-in replacements for these CME futures contracts. The later Scanner Pair scope must remain separate from this Stage 1 provider decision.
+
+Official CME evidence reviewed on 5 December 2026:
+
+- CME's 2026 fee list, effective 1 June 2026, lists real-time distribution at $29,280/year per licensee group, real-time display at $134.50/device/month, a real-time data feed at $610/month, and non-professional depth-of-market at $12.10/device/month. Fees are assessed per exchange and other conditions apply. This is not a zero-cost real-time feed.
+- CME's website delayed quotes are at least 10 minutes delayed; auto-refresh stops after 10 minutes of user inactivity. CME says its website market data is reference-only and must not be used to validate or complement the real-time MDP feed. This is not a public WSS source and must not be scraped or presented as live data.
+- CME does provide a real-time futures/options WebSocket API, but access is through its data licensing portal and the fee schedule remains applicable.
+
+The code catalog now records two explicit guardrails:
+- `cme_group_realtime`: PAID + RESTRICTED, with a dedicated `paid_source_prohibited` activation blocker.
+- `cme_delayed_quotes_website`: recurring-free website reference only, delayed/cached, rights UNKNOWN, therefore ineligible for the zero-cost live WSS baseline.
+
+**Result:** no lawful, recurring-zero-cost, real-time CME futures feed has been verified for the current ES/NQ/GC instrument set. The current WSS transport source can be tested independently, but production market-data acceptance cannot be declared complete while its only live source is Databento or another paid/licensing-dependent feed. Do not silently substitute crypto spot data, delayed website quotes, scraped pages, or synthetic records.
+
+Official sources:
+- [CME Group 2026 Market Data Fee List](https://www.cmegroup.com/market-data/files/june-2026-market-data-fee-list.pdf)
+- [CME Group Delayed Quotes](https://www.cmegroup.com/market-data/browse-data/delayed-quotes.html)
+- [CME Group About Market Data](https://www.cmegroup.com/trading/about-quotes.html)
+- [CME Group Market Data APIs](https://www.cmegroup.com/market-data/market-data-api.html)
+- [CME Group Real-Time and Historical Data](https://www.cmegroup.com/market-data/real-time-and-historical-data.html)
