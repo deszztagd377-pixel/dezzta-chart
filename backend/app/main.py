@@ -408,7 +408,10 @@ def create_app(
                                 # The connection handler performs its own final cleanup.
                                 pass
                     try:
-                        await asyncio.wait_for(worker_stop.wait(), timeout=1.0)
+                        # One read per backend process, not per connected client.
+                        # The owner endpoint closes local sockets immediately;
+                        # other instances reconcile within this bounded interval.
+                        await asyncio.wait_for(worker_stop.wait(), timeout=10.0)
                     except asyncio.TimeoutError:
                         pass
 
@@ -1299,6 +1302,12 @@ def create_app(
                 state = await application.state.websocket_server_control_store.set_websocket_server_enabled(
                     payload.enabled
                 )
+                if state.get("enabled") is False:
+                    for connection in tuple(application.state.websocket_connections):
+                        try:
+                            await connection.close(code=1012, reason="WebSocket server disabled")
+                        except Exception:
+                            pass
             except Exception as exc:
                 raise HTTPException(status_code=503, detail="WebSocket server control is unavailable.") from exc
             return JSONResponse(
