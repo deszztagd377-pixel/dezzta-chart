@@ -377,6 +377,7 @@ def create_app(
         demand_recovery_task = None
         incident_task = None
         metrics_task = None
+        websocket_control_task = None
         publisher_task = None
         publisher_instance = None
         publisher_redis_client = None
@@ -387,6 +388,34 @@ def create_app(
             if shared_guard is not None:
                 await shared_guard.start()
             await websocket_server_control_store.ensure_websocket_server_state()
+
+            async def websocket_server_control_loop() -> None:
+                while not worker_stop.is_set():
+                    try:
+                        state = await websocket_server_control_store.get_websocket_server_state()
+                        gateway_enabled = state.get("enabled") is True
+                    except Exception:
+                        # Shared control-store loss is fail-closed for existing sockets.
+                        gateway_enabled = False
+                    if not gateway_enabled:
+                        for connection in tuple(application.state.websocket_connections):
+                            try:
+                                await connection.close(
+                                    code=1012,
+                                    reason="WebSocket server disabled or control unavailable",
+                                )
+                            except Exception:
+                                # The connection handler performs its own final cleanup.
+                                pass
+                    try:
+                        await asyncio.wait_for(worker_stop.wait(), timeout=1.0)
+                    except asyncio.TimeoutError:
+                        pass
+
+            websocket_control_task = asyncio.create_task(
+                websocket_server_control_loop(),
+                name="dezzta-websocket-server-control",
+            )
             if publisher_runtime_factory is not None:
                 runtime = publisher_runtime_factory(ohlcv_store)
                 if inspect.isawaitable(runtime):
@@ -691,6 +720,13 @@ def create_app(
             yield
         finally:
             worker_stop.set()
+            if websocket_control_task is not None:
+                try:
+                    await asyncio.wait_for(websocket_control_task, timeout=2.0)
+                except asyncio.TimeoutError:
+                    logging.getLogger("dezzta.websocket_control").warning(
+                        "WebSocket server-control loop exceeded shutdown deadline."
+                    )
             if demand_recovery_task is not None:
                 try:
                     await asyncio.wait_for(demand_recovery_task, timeout=2.0)
@@ -843,6 +879,7 @@ def create_app(
     application.state.ohlcv_ack_redis_client = ack_redis_client
     application.state.websocket_ticket_store = websocket_ticket_store
     application.state.websocket_server_control_store = websocket_server_control_store
+    application.state.websocket_connections = set()
     application.state.shared_guard_enabled = shared_guard is not None
     application.state.request_metrics = request_metrics
     application.state.websocket_metrics = websocket_metrics
@@ -1557,6 +1594,7 @@ def create_app(
         ack_consumer_id = None
         try:
             await websocket.accept()
+            application.state.websocket_connections.add(websocket)
 
             try:
                 auth_message = await asyncio.wait_for(
@@ -2145,7 +2183,6 @@ def create_app(
                 ping_timestamps: deque[float] = deque()
                 loop = asyncio.get_running_loop()
                 next_entitlement_check = loop.time() + WEBSOCKET_AUTHORIZATION_RECHECK_SECONDS
-                next_server_control_check = loop.time() + 1.0
                 next_lease_refresh = loop.time() + max(1.0, config.websocket_lease_seconds / 3)
                 next_ack_lease_refresh = (
                     loop.time() + max(1.0, config.websocket_lease_seconds / 3)
@@ -2159,22 +2196,12 @@ def create_app(
                         queue_task = asyncio.create_task(subscription.queue.get())
                         done, _ = await asyncio.wait(
                             {receive_task, queue_task},
-                            timeout=max(0.0, min(next_entitlement_check, next_server_control_check, next_lease_refresh, next_ack_lease_refresh) - loop.time()),
+                            timeout=max(0.0, min(next_entitlement_check, next_lease_refresh, next_ack_lease_refresh) - loop.time()),
                             return_when=asyncio.FIRST_COMPLETED,
                         )
                         # Revalidate on a monotonic deadline independent of market
                         # update frequency. A busy stream must not postpone access
                         # revocation checks indefinitely.
-                        if loop.time() >= next_server_control_check:
-                            try:
-                                gateway_state = await application.state.websocket_server_control_store.get_websocket_server_state()
-                            except Exception:
-                                await websocket.close(code=1013, reason="WebSocket server control unavailable")
-                                return
-                            if gateway_state.get("enabled") is not True:
-                                await websocket.close(code=1012, reason="WebSocket server disabled")
-                                return
-                            next_server_control_check = loop.time() + 1.0
                         if shared_guard is not None and loop.time() >= next_lease_refresh:
                             try:
                                 lease_valid = await shared_guard.renew_websocket(connection_id, principal.subject)
@@ -2413,6 +2440,7 @@ def create_app(
                         )
 
         finally:
+            application.state.websocket_connections.discard(websocket)
             if shared_guard is not None:
                 try:
                     await shared_guard.release_websocket(
