@@ -220,5 +220,7 @@ def test_remote_master_off_drains_client_sockets_before_slow_provider_stop(monke
         finally:
             provider.allow_stop_to_finish.set()
 
-        assert _wait_until(lambda: provider.stop_calls == 1)
+        assert _wait_until(
+            lambda: provider.stop_calls == 1 and provider.state == "disconnected"
+        )
         assert provider.state == "disconnected"
