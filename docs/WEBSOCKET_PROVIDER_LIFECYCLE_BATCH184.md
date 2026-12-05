@@ -3,6 +3,7 @@
 Date: 5 December 2026  
 Branch: `work/batch182-websocket-server-master-switch`  
 Previous head: `a354996fe88147a35ef3a42654614b20c7b2aa28`
+Owner-control API follow-up: `a2665971d15d20ff37b540c56152f3505e6cd85b`
 
 ## Change
 
@@ -43,3 +44,18 @@ No Cloudflare resources, Workers Paid, paid services, Vercel deployments, billin
 ## Acceptance boundary
 
 This is source-level lifecycle integration with deterministic fake-provider tests. It does not prove a live production provider feed, public WSS origin, Firebase production authentication, cross-process deployment behavior, Redis quota headroom, or a permanent zero-cost CME futures feed. It does not close the remaining production-readiness gates by itself.
+
+
+## Firebase owner-control API follow-up
+
+The backend now exposes a separate owner-authenticated control surface:
+
+- `GET /v1/owner/websocket/server`
+- `POST /v1/owner/websocket/server` with strict `{"enabled": true|false}`
+- The deployment must set the exact Firebase UID in server-only `WEBSOCKET_SERVER_OWNER_UID`. If absent, the endpoints fail closed with HTTP 503.
+- Requests carry the signed Firebase ID token as a Bearer token. Firebase Admin verifies signature, issuer, audience, expiry and revocation; the backend compares the verified UID with the configured owner UID.
+- Invalid/missing identity is HTTP 401; a verified non-owner is HTTP 403. No client-supplied UID is trusted.
+- The Firebase UID and `OPERATOR_INCIDENT_TOKEN` must never be embedded in the APK. The APK can send its normal Firebase ID token after sign-in.
+- The API has not yet been connected to an APK control screen. No owner UID is configured or assumed by this code change.
+
+Tests cover owner read/write, missing owner configuration, non-owner rejection, identity-provider unavailability, invalid token handling, strict boolean payloads, and unauthenticated access. These are API-level tests, not a live Firebase production identity proof.
