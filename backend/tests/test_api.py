@@ -1494,30 +1494,32 @@ def test_two_authenticated_timeframes_share_one_live_upstream_until_last_disconn
         snapshot = websocket.receive_json()
         assert snapshot["type"] == "market_data.ohlcv.snapshot"
 
-    client = TestClient(application)
-    with client.websocket_connect("/ws/market-data") as first:
-        subscribe(first, "1s")
-        with client.websocket_connect("/ws/market-data") as second:
-            subscribe(second, "5s")
-            assert len(SharedFakeLive.instances) == 1
-            source = SharedFakeLive.instances[0]
-            assert source.start_calls == 1
-            assert application.state.live_provider_demand_coordinator.active_lease_count == 2
+    # Enter TestClient as a context manager so FastAPI lifespan starts the
+    # provider pipeline before the first WebSocket acquires a live-demand lease.
+    with TestClient(application) as client:
+        with client.websocket_connect("/ws/market-data") as first:
+            subscribe(first, "1s")
+            with client.websocket_connect("/ws/market-data") as second:
+                subscribe(second, "5s")
+                assert len(SharedFakeLive.instances) == 1
+                source = SharedFakeLive.instances[0]
+                assert source.start_calls == 1
+                assert application.state.live_provider_demand_coordinator.active_lease_count == 2
 
-            first.close(code=1000)
+                first.close(code=1000)
+                for _ in range(100):
+                    if application.state.live_provider_demand_coordinator.active_lease_count == 1:
+                        break
+                    time.sleep(0.01)
+                assert application.state.live_provider_demand_coordinator.active_lease_count == 1
+                assert source.stop_calls == 0
+
             for _ in range(100):
-                if application.state.live_provider_demand_coordinator.active_lease_count == 1:
+                if application.state.live_provider_demand_coordinator.active_lease_count == 0:
                     break
                 time.sleep(0.01)
-            assert application.state.live_provider_demand_coordinator.active_lease_count == 1
-            assert source.stop_calls == 0
-
-        for _ in range(100):
-            if application.state.live_provider_demand_coordinator.active_lease_count == 0:
-                break
-            time.sleep(0.01)
-        assert application.state.live_provider_demand_coordinator.active_lease_count == 0
-        assert source.stop_calls == 1
+            assert application.state.live_provider_demand_coordinator.active_lease_count == 0
+            assert source.stop_calls == 1
 
     assert source.start_calls == 1
     assert source.stop_calls == 1
