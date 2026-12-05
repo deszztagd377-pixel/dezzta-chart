@@ -2,8 +2,8 @@
 
 Date: 5 December 2026  
 Branch: `work/batch182-websocket-server-master-switch`  
-Previous head: `a354996fe88147a35ef3a42654614b20c7b2aa28`
-Owner-control API follow-up: `a2665971d15d20ff37b540c56152f3505e6cd85b`
+Previous head: `a354996fe881`
+Owner-control API follow-up: `a2665971d15d`
 
 ## Change
 
