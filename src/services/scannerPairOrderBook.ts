@@ -92,13 +92,13 @@ function validateSide(
 
 function sumDepth(levels: readonly OrderBookLevel[]): number {
   let total = 0;
-  for (const level of levels) total += level.price * level.size;
+  for (const level of levels) total += level.size;
   return total;
 }
 
 /**
  * Validates source/venue/sequence/time identity and computes bounded visible-book
- * metrics. Depth is the sum of displayed size across the supplied levels. It is not currency notional.
+ * metrics. Depth is the sum of displayed size across supplied levels; it is not currency notional.
  */
 export function analyzeOrderBookSnapshot(
   snapshot: OrderBookSnapshot,
@@ -138,10 +138,8 @@ export function analyzeOrderBookSnapshot(
   const spreadBps = spread === null || mid === null || !Number.isFinite(mid) || mid <= 0
     ? null : (spread / mid) * 10_000;
   const depthImbalance = totalDepth === 0 ? 0 : (bidDepth - askDepth) / totalDepth;
-  const bidTopLevelNotional = snapshot.bids[0] ? snapshot.bids[0].price * snapshot.bids[0].size : 0;
-  const askTopLevelNotional = snapshot.asks[0] ? snapshot.asks[0].price * snapshot.asks[0].size : 0;
-  const bidTopLevelConcentration = bidDepth === 0 ? 0 : bidTopLevelNotional / bidDepth;
-  const askTopLevelConcentration = askDepth === 0 ? 0 : askTopLevelNotional / askDepth;
+  const bidTopLevelConcentration = bidDepth === 0 ? 0 : (snapshot.bids[0]?.size ?? 0) / bidDepth;
+  const askTopLevelConcentration = askDepth === 0 ? 0 : (snapshot.asks[0]?.size ?? 0) / askDepth;
 
   if (![spreadBps, depthImbalance, bidTopLevelConcentration, askTopLevelConcentration]
       .every(value => value === null || Number.isFinite(value))) return invalid('numeric_overflow');
