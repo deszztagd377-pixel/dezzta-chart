@@ -77,6 +77,7 @@ def test_production_cors_accepts_exact_https_origins(monkeypatch) -> None:
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("REDIS_URL", "rediss://dezzta_guard:redis-test-secret@redis.example:6380/0")
     monkeypatch.setenv("FIREBASE_PROJECT_ID", "dezzta-chart-prod")
+    monkeypatch.setenv("OPERATOR_INCIDENT_TOKEN", "operator-control-token-for-production-tests-32")
     monkeypatch.setenv(
         "CORS_ALLOWED_ORIGINS",
         "https://dezzta-chart.vercel.app,https://api.example",
@@ -133,6 +134,7 @@ def test_production_accepts_tls_redis_url_without_exposing_it_in_repr() -> None:
         cors_allowed_origins=("https://chart.example",),
         redis_url=redis_url,
         firebase_project_id="dezzta-chart-prod",
+        operator_incident_token="operator-control-token-for-production-tests-32",
     )
     assert redis_url not in repr(settings)
 
@@ -144,6 +146,7 @@ def test_redis_tls_ca_bundle_path_is_loaded_and_must_be_absolute(monkeypatch) ->
     monkeypatch.setenv("REDIS_URL", "rediss://guard-user:secret@redis.example:6380/0")
     monkeypatch.setenv("REDIS_TLS_CA_CERTS", "/run/certs/redis-private-ca.pem")
     monkeypatch.setenv("FIREBASE_PROJECT_ID", "dezzta-chart-prod")
+    monkeypatch.setenv("OPERATOR_INCIDENT_TOKEN", "operator-control-token-for-production-tests-32")
     settings = Settings.from_environment()
     assert settings.redis_tls_ca_certs == "/run/certs/redis-private-ca.pem"
 
@@ -219,6 +222,7 @@ def test_production_environment_keeps_databento_disabled_by_default(
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("REDIS_URL", "rediss://dezzta_guard:redis-test-secret@redis.example:6380/0")
     monkeypatch.setenv("FIREBASE_PROJECT_ID", "dezzta-chart-prod")
+    monkeypatch.setenv("OPERATOR_INCIDENT_TOKEN", "operator-control-token-for-production-tests-32")
     monkeypatch.setenv("CORS_ALLOWED_ORIGINS", "https://chart.example")
     monkeypatch.delenv("DATABENTO_API_KEY", raising=False)
     monkeypatch.delenv("DATABENTO_LIVE_ENABLED", raising=False)
