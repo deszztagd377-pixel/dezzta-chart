@@ -33,6 +33,11 @@ This is a bounded Redis read cost, not zero usage. OFF stops the configured sour
 
 No Cloudflare resources, Workers Paid, paid services, Vercel deployments, billing settings, provider credentials, or APK release artifacts were changed.
 
+## Additional lifecycle hardening
+
+- The provider reconnect supervisor now cancels and awaits both first-record/session-close event waiters in its finally block. This covers cancellation during the FIRST_COMPLETED wait and prevents orphan event tasks from accumulating across repeated Server Master ON/OFF cycles.
+- A regression test captures the supervisor's event waiters, cancels the provider during connection establishment, and asserts every waiter is completed.
+
 ## Tests added
 
 - Server ON at startup starts the provider exactly once.
