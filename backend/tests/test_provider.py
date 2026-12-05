@@ -229,7 +229,17 @@ def test_stop_live_keeps_pipeline_running_and_allows_a_new_demand_cycle():
     FakeLive.instances.clear()
 
     async def go():
-        m, _, _ = manager(lambda: FakeLive(records=[rec(0)]))
+        cycle = 0
+
+        def source_factory():
+            nonlocal cycle
+            offset = cycle
+            cycle += 1
+            # Each reconnect cycle must deliver a new valid bar. Replaying the
+            # prior timestamp is correctly deduplicated by the ingestion layer.
+            return FakeLive(records=[rec(offset)])
+
+        m, _, _ = manager(source_factory)
         await m.start()
         assert await m.start_live() is True
         assert await wait_for(lambda: m.state == "live")
