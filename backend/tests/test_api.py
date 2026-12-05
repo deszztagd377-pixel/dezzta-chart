@@ -1441,6 +1441,88 @@ def test_authenticated_websocket_receives_validated_live_ohlcv_update() -> None:
 
     assert FakeLive.stopped is True
 
+def test_two_authenticated_timeframes_share_one_live_upstream_until_last_disconnect() -> None:
+    class SharedFakeLive:
+        instances = []
+
+        def __init__(self):
+            self.start_calls = 0
+            self.stop_calls = 0
+            SharedFakeLive.instances.append(self)
+
+        def start(self, on_record, on_close):
+            self.start_calls += 1
+
+        def stop(self):
+            self.stop_calls += 1
+
+    SharedFakeLive.instances.clear()
+    settings = Settings(
+        app_env="test",
+        market_data_ws_token="test-secret",
+        cors_allowed_origins=(),
+        databento_api_key="db-FAKEFAKEFAKEFAKEFAKEFAKE1234",
+        databento_live_enabled=True,
+        databento_live_symbols=("ESZ6",),
+        websocket_live_second_timeframes_enabled=True,
+        websocket_live_second_timeframes=("1s", "5s", "15s", "30s", "45s"),
+        **_test_calendar_configuration(),
+    )
+    application = create_app(settings, live_source_factory=SharedFakeLive)
+    _install_test_identity(application)
+    _seed_stream_entitlement(application)
+    application.state.resolver.add(SymbolMapping(
+        provider="databento", dataset="GLBX.MDP3", publisher_id=1,
+        instrument_id=101, raw_symbol="ESZ6", valid_from_ns=0,
+    ))
+
+    def subscribe(websocket, timeframe):
+        websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
+        assert websocket.receive_json()["type"] == "market_data.status"
+        websocket.send_json({
+            "type": "market_data.subscribe",
+            "version": 1,
+            "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+            "series": {
+                "dataset": "GLBX.MDP3",
+                "publisherId": 1,
+                "instrumentId": 101,
+                "rawSymbol": "ESZ6",
+                "timeframe": timeframe,
+            },
+        })
+        snapshot = websocket.receive_json()
+        assert snapshot["type"] == "market_data.ohlcv.snapshot"
+
+    client = TestClient(application)
+    with client.websocket_connect("/ws/market-data") as first:
+        subscribe(first, "1s")
+        with client.websocket_connect("/ws/market-data") as second:
+            subscribe(second, "5s")
+            assert len(SharedFakeLive.instances) == 1
+            source = SharedFakeLive.instances[0]
+            assert source.start_calls == 1
+            assert application.state.live_provider_demand_coordinator.active_lease_count == 2
+
+            first.close(code=1000)
+            for _ in range(100):
+                if application.state.live_provider_demand_coordinator.active_lease_count == 1:
+                    break
+                time.sleep(0.01)
+            assert application.state.live_provider_demand_coordinator.active_lease_count == 1
+            assert source.stop_calls == 0
+
+        for _ in range(100):
+            if application.state.live_provider_demand_coordinator.active_lease_count == 0:
+                break
+            time.sleep(0.01)
+        assert application.state.live_provider_demand_coordinator.active_lease_count == 0
+        assert source.stop_calls == 1
+
+    assert source.start_calls == 1
+    assert source.stop_calls == 1
+
+
 def test_auth_session_requires_bearer_token():
     client = TestClient(create_app(make_settings()))
     response = client.get("/v1/auth/session")
