@@ -18,7 +18,7 @@ from collections import deque
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Path as ApiPath, Query, Request, WebSocket, WebSocketDisconnect
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -82,6 +82,7 @@ from app.symbology import InstrumentResolver
 from app.shared_guard import RedisSharedGuard
 from app.ohlcv_ticket_identity import normalize_ohlcv_ticket_identity
 from app.websocket_tickets import InMemoryWebSocketTicketStore, WEBSOCKET_TICKET_PURPOSE, WEBSOCKET_TICKET_TTL_SECONDS
+from app.websocket_server_control import InMemoryWebSocketServerControl
 from app.session_calendar_runtime import (
     build_provider_session_bar_validator,
     load_session_calendar_runtime,
@@ -109,6 +110,14 @@ class AlertDeviceRegistrationRequest(BaseModel):
 
     installation_id: StrictStr = Field(min_length=1, max_length=128)
     fcm_token: StrictStr = Field(min_length=1, max_length=4096)
+
+
+class WebSocketServerControlRequest(BaseModel):
+    """Owner/operator-only global WebSocket gateway control payload."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: StrictBool
 
 
 def _is_after_replay_boundary(cursor: object, boundary: int) -> bool:
@@ -207,6 +216,22 @@ def create_app(
             redis_tls_ca_certs=config.redis_tls_ca_certs,
         )
     websocket_ticket_store = shared_guard if shared_guard is not None else InMemoryWebSocketTicketStore()
+    shared_websocket_control_ready = all(
+        callable(getattr(shared_guard, method, None))
+        for method in (
+            "ensure_websocket_server_state",
+            "get_websocket_server_state",
+            "set_websocket_server_enabled",
+        )
+    ) if shared_guard is not None else False
+    if config.app_env.strip().lower() == "production" and not shared_websocket_control_ready:
+        raise ValueError(
+            "Production requires the Redis-backed shared WebSocket server control store."
+        )
+    websocket_server_control_store = (
+        shared_guard if shared_websocket_control_ready
+        else InMemoryWebSocketServerControl()
+    )
     ack_redis_client = getattr(shared_guard, "_redis", None)
     if config.websocket_consumer_ack_enabled and ack_redis_client is None:
         raise ValueError("WebSocket consumer ACK requires the shared Redis security client.")
@@ -361,6 +386,7 @@ def create_app(
         try:
             if shared_guard is not None:
                 await shared_guard.start()
+            await websocket_server_control_store.ensure_websocket_server_state()
             if publisher_runtime_factory is not None:
                 runtime = publisher_runtime_factory(ohlcv_store)
                 if inspect.isawaitable(runtime):
@@ -816,6 +842,7 @@ def create_app(
     application.state.shared_guard = shared_guard
     application.state.ohlcv_ack_redis_client = ack_redis_client
     application.state.websocket_ticket_store = websocket_ticket_store
+    application.state.websocket_server_control_store = websocket_server_control_store
     application.state.shared_guard_enabled = shared_guard is not None
     application.state.request_metrics = request_metrics
     application.state.websocket_metrics = websocket_metrics
@@ -947,6 +974,12 @@ def create_app(
         origin = request.headers.get("origin")
         if origin is not None and origin not in config.cors_allowed_origins:
             raise HTTPException(status_code=403, detail="Origin not allowed.")
+        try:
+            gateway_state = await application.state.websocket_server_control_store.get_websocket_server_state()
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="WebSocket server control is unavailable.") from exc
+        if gateway_state.get("enabled") is not True:
+            raise HTTPException(status_code=503, detail="WebSocket server is currently disabled.")
         issuer = getattr(application.state.websocket_ticket_store, "issue_websocket_ticket", None)
         if not callable(issuer):
             raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.")
@@ -1203,6 +1236,39 @@ def create_app(
             if not isinstance(authorization, str) or not hmac.compare_digest(authorization, expected):
                 raise HTTPException(status_code=401, detail="Operator incident authentication is required.",
                                     headers={"WWW-Authenticate": "Bearer"})
+
+        @application.get("/internal/websocket/server", tags=["operations"], include_in_schema=False)
+        async def get_websocket_server_control(
+            authorization: str | None = Header(default=None),
+        ) -> JSONResponse:
+            require_operator_incident_token(authorization)
+            try:
+                state = await application.state.websocket_server_control_store.get_websocket_server_state()
+            except Exception as exc:
+                raise HTTPException(status_code=503, detail="WebSocket server control is unavailable.") from exc
+            return JSONResponse(
+                content={"schema_version": 1, **state},
+                headers={"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache",
+                         "X-Content-Type-Options": "nosniff"},
+            )
+
+        @application.post("/internal/websocket/server", tags=["operations"], include_in_schema=False)
+        async def set_websocket_server_control(
+            payload: WebSocketServerControlRequest,
+            authorization: str | None = Header(default=None),
+        ) -> JSONResponse:
+            require_operator_incident_token(authorization)
+            try:
+                state = await application.state.websocket_server_control_store.set_websocket_server_enabled(
+                    payload.enabled
+                )
+            except Exception as exc:
+                raise HTTPException(status_code=503, detail="WebSocket server control is unavailable.") from exc
+            return JSONResponse(
+                content={"schema_version": 1, **state},
+                headers={"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache",
+                         "X-Content-Type-Options": "nosniff"},
+            )
 
         @application.get("/internal/incidents", tags=["operations"], include_in_schema=False)
         async def list_operator_incidents(
@@ -1462,6 +1528,15 @@ def create_app(
 
     @application.websocket("/ws/market-data")
     async def market_data_socket(websocket: WebSocket) -> None:
+        try:
+            gateway_state = await application.state.websocket_server_control_store.get_websocket_server_state()
+        except Exception:
+            await websocket.close(code=1013, reason="WebSocket server control unavailable")
+            return
+        if gateway_state.get("enabled") is not True:
+            await websocket.close(code=1012, reason="WebSocket server disabled")
+            return
+
         origin = websocket.headers.get("origin")
         if origin and origin not in config.cors_allowed_origins:
             await websocket.close(code=4403, reason="Origin not allowed")
@@ -1576,6 +1651,15 @@ def create_app(
                 and ack_redis_client is not None
                 and ack_consumer_id is not None
             )
+            try:
+                gateway_state = await application.state.websocket_server_control_store.get_websocket_server_state()
+            except Exception:
+                await websocket.close(code=1013, reason="WebSocket server control unavailable")
+                return
+            if gateway_state.get("enabled") is not True:
+                await websocket.close(code=1012, reason="WebSocket server disabled")
+                return
+
             status_message = {
                 "type": "market_data.status",
                 "version": 1,
@@ -2061,6 +2145,7 @@ def create_app(
                 ping_timestamps: deque[float] = deque()
                 loop = asyncio.get_running_loop()
                 next_entitlement_check = loop.time() + WEBSOCKET_AUTHORIZATION_RECHECK_SECONDS
+                next_server_control_check = loop.time() + 1.0
                 next_lease_refresh = loop.time() + max(1.0, config.websocket_lease_seconds / 3)
                 next_ack_lease_refresh = (
                     loop.time() + max(1.0, config.websocket_lease_seconds / 3)
@@ -2074,12 +2159,22 @@ def create_app(
                         queue_task = asyncio.create_task(subscription.queue.get())
                         done, _ = await asyncio.wait(
                             {receive_task, queue_task},
-                            timeout=max(0.0, min(next_entitlement_check, next_lease_refresh, next_ack_lease_refresh) - loop.time()),
+                            timeout=max(0.0, min(next_entitlement_check, next_server_control_check, next_lease_refresh, next_ack_lease_refresh) - loop.time()),
                             return_when=asyncio.FIRST_COMPLETED,
                         )
                         # Revalidate on a monotonic deadline independent of market
                         # update frequency. A busy stream must not postpone access
                         # revocation checks indefinitely.
+                        if loop.time() >= next_server_control_check:
+                            try:
+                                gateway_state = await application.state.websocket_server_control_store.get_websocket_server_state()
+                            except Exception:
+                                await websocket.close(code=1013, reason="WebSocket server control unavailable")
+                                return
+                            if gateway_state.get("enabled") is not True:
+                                await websocket.close(code=1012, reason="WebSocket server disabled")
+                                return
+                            next_server_control_check = loop.time() + 1.0
                         if shared_guard is not None and loop.time() >= next_lease_refresh:
                             try:
                                 lease_valid = await shared_guard.renew_websocket(connection_id, principal.subject)
