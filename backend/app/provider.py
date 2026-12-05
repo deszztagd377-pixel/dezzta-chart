@@ -316,8 +316,24 @@ class ProviderManager:
             connected_at: float | None = None
             waiters: list[asyncio.Task[bool]] = []
             try:
-                self._source = self._live_factory()  # type: ignore[misc]
-                await asyncio.to_thread(self._source.start, on_record, on_close)
+                source = self._live_factory()  # type: ignore[misc]
+                self._source = source
+                # Cancelling asyncio.to_thread() only cancels the awaiter; the
+                # worker thread keeps running. Shield the start operation and
+                # join it before _stop_source() can call stop(), otherwise a
+                # disconnect during a slow handshake can race start() vs stop().
+                start_task = asyncio.create_task(
+                    asyncio.to_thread(source.start, on_record, on_close),
+                    name="ohlcv-live-source-start",
+                )
+                try:
+                    await asyncio.shield(start_task)
+                except asyncio.CancelledError:
+                    # LiveSource.start() is contractually non-blocking after
+                    # connecting. Wait for its thread to settle before allowing
+                    # the finally path to stop the same source instance.
+                    await asyncio.gather(start_task, return_exceptions=True)
+                    raise
                 waiters = [asyncio.create_task(first.wait()), asyncio.create_task(closed.wait())]
                 await asyncio.wait(waiters, return_when=asyncio.FIRST_COMPLETED)
                 if first.is_set():
