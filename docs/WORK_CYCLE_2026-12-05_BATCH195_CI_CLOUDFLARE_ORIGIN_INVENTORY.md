@@ -67,7 +67,7 @@ Account inventory:
 Security observation:
 - `dezzta-chart-runner-relay` currently reports `observability.redact_query_string = false`.
 - This may expose query-string metadata in logs. The Worker currently has an allowlisted query parameter for a series identifier; the ingress code rejects credential-like query keys, but that does not make query-string logging desirable.
-- No live Worker configuration was modified. A blind script-settings update could overwrite unrelated Worker settings. Remediation must first read the complete current script settings and deployment configuration, then make a minimal reviewed change and verify the resulting configuration.
+- At the time of the initial inventory, no live Worker configuration had been modified. The later narrowly scoped change and read-back verification are recorded in Section 9.
 
 Important interpretation:
 - `usage_model: standard` is not proof of Workers Paid, nor proof of Workers Free. The API enum includes `standard`, `bundled`, and `unbound`; plan and account billing state are separate questions.
@@ -135,11 +135,11 @@ A second read-only inspection of both existing Worker script settings and subdom
 - `dezzta-chart-runner-relay`: `observability.enabled=true`, `head_sampling_rate=1`, `redact_query_string=false`; subdomain enabled; preview URLs disabled.
 - `dezzta-chart-wss-lifetime-probe`: observability settings absent/null; subdomain enabled; preview URLs disabled.
 - Recent deployment metadata exists for both scripts, but deployment metadata does not establish a configured production route or a live WSS service.
-- No configuration mutation was performed.
+- The initial read-only inventory did not mutate configuration. The later hardening action is recorded in Section 9.
 
 Risk interpretation:
 - Subdomain enabled means the scripts have a workers.dev subdomain setting enabled; it does not prove that the scripts expose the required production WSS routes or have a working origin.
-- Query-string redaction remains a concrete hardening item for the runner relay. Since the current script settings are not the entire deployment configuration, changing them through a partial settings API without preserving all other configuration would be unsafe. The next change must be narrow and read-back verified.
+- The runner-relay query-string redaction gap identified in the initial inventory is now remediated and read-back verified in Section 9.
 
 
 ## 9. Query-string observability hardening — read-back verified
