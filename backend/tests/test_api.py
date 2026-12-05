@@ -4143,3 +4143,117 @@ def test_websocket_handshake_is_rejected_when_server_master_switch_is_off():
                 pass
 
     assert disconnected.value.code == 1012
+
+
+def test_firebase_owner_can_read_and_change_websocket_server_control_without_operator_secret():
+    owner_uid = "dezzta-owner-firebase-uid"
+    application = create_app(make_settings(websocket_server_owner_uid=owner_uid))
+
+    class FakeIdentityVerifier:
+        def verify(self, token):
+            assert token == "valid-owner-id-token"
+            return VerifiedPrincipal(
+                subject=owner_uid,
+                issuer="https://securetoken.google.com/test-project",
+                audience="test-project",
+                auth_time=1_798_000_000,
+            )
+
+    application.state.identity_verifier = FakeIdentityVerifier()
+    headers = {"Authorization": "Bearer valid-owner-id-token"}
+
+    with TestClient(application) as client:
+        initial = client.get("/v1/owner/websocket/server", headers=headers)
+        assert initial.status_code == 200
+        assert initial.json()["enabled"] is True
+
+        disabled = client.post(
+            "/v1/owner/websocket/server", headers=headers, json={"enabled": False}
+        )
+        assert disabled.status_code == 200
+        assert disabled.json()["enabled"] is False
+        assert disabled.json()["revision"] == 1
+
+        assert client.get("/v1/owner/websocket/server").status_code == 401
+        assert client.post(
+            "/v1/owner/websocket/server",
+            headers=headers,
+            json={"enabled": 0},
+        ).status_code == 422
+
+
+def test_firebase_owner_websocket_control_fails_closed_when_owner_uid_is_not_configured():
+    application = create_app(make_settings())
+
+    with TestClient(application) as client:
+        response = client.get(
+            "/v1/owner/websocket/server",
+            headers={"Authorization": "Bearer any-token"},
+        )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "WebSocket server owner control is not configured."
+
+
+def test_firebase_owner_websocket_control_rejects_non_owner_identity():
+    application = create_app(make_settings(websocket_server_owner_uid="configured-owner"))
+
+    class NonOwnerIdentityVerifier:
+        def verify(self, token):
+            return VerifiedPrincipal(
+                subject="different-user",
+                issuer="https://securetoken.google.com/test-project",
+                audience="test-project",
+                auth_time=1_798_000_000,
+            )
+
+    application.state.identity_verifier = NonOwnerIdentityVerifier()
+
+    with TestClient(application) as client:
+        response = client.post(
+            "/v1/owner/websocket/server",
+            headers={"Authorization": "Bearer valid-token"},
+            json={"enabled": False},
+        )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "WebSocket server owner access is denied."
+
+
+def test_firebase_owner_websocket_control_normalizes_identity_provider_errors():
+    application = create_app(make_settings(websocket_server_owner_uid="configured-owner"))
+
+    class UnavailableIdentityVerifier:
+        def verify(self, token):
+            raise IdentityProviderUnavailable("private SDK configuration")
+
+    application.state.identity_verifier = UnavailableIdentityVerifier()
+
+    with TestClient(application) as client:
+        response = client.get(
+            "/v1/owner/websocket/server",
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Firebase identity verification is unavailable."
+
+
+def test_firebase_owner_websocket_control_rejects_invalid_identity_token():
+    application = create_app(make_settings(websocket_server_owner_uid="configured-owner"))
+
+    class InvalidIdentityVerifier:
+        def verify(self, token):
+            raise IdentityVerificationError("private token detail")
+
+    application.state.identity_verifier = InvalidIdentityVerifier()
+
+    with TestClient(application) as client:
+        response = client.get(
+            "/v1/owner/websocket/server",
+            headers={"Authorization": "Bearer invalid-token"},
+        )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Firebase identity verification failed."
+    assert "private" not in response.text
