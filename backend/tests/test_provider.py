@@ -219,6 +219,36 @@ def test_cancellation_during_connect_stops_cleanly():
         return m.state
     assert asyncio.run(go()) == "disconnected"
 
+def test_cancellation_waits_for_blocking_sdk_start_before_stopping_source():
+    class BlockingStart(FakeLive):
+        def __init__(self):
+            super().__init__(records=[])
+            self.start_entered = threading.Event()
+            self.release_start = threading.Event()
+
+        def start(self, on_record, on_close):
+            self.start_entered.set()
+            self.release_start.wait(timeout=3)
+            self.started = True
+            self.on_close = on_close
+
+    async def go():
+        source = BlockingStart()
+        m, *_ = manager(lambda: source)
+        await m.start()
+        assert await asyncio.to_thread(source.start_entered.wait, 1.0)
+        stopping = asyncio.create_task(m.stop())
+        await asyncio.sleep(0.03)
+        # stop() must not race the still-running synchronous SDK start().
+        assert source.stop_calls == 0
+        source.release_start.set()
+        await asyncio.wait_for(stopping, timeout=2.0)
+        assert source.stop_calls == 1
+        assert source.stopped is True
+        assert m.state == "disconnected"
+
+    asyncio.run(go())
+
 def test_cancellation_during_connect_cleans_up_event_waiter_tasks():
     async def go():
         m, *_ = manager(lambda: FakeLive(records=[]))
