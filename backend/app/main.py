@@ -1108,12 +1108,20 @@ def create_app(
         elif publisher_runtime_factory is not None:
             runtime_role = "source"
             runtime_state = publisher_status["state"]
-            provider_connected = provider.status().get("connected") is True
-            ready = runtime_state == "running" and provider_connected
+            provider_status = provider.status()
+            provider_connected = provider_status.get("connected") is True
+            provider_state = provider_status.get("state")
+            provider_live = provider_state == "live"
+            ready = (
+                runtime_state == "running"
+                and provider_connected
+                and provider_live
+            )
             reason = (
                 None if ready
                 else "publisher_not_running" if runtime_state != "running"
-                else "provider_disconnected"
+                else "provider_disconnected" if not provider_connected
+                else "provider_not_live"
             )
         else:
             runtime_role = "local"
