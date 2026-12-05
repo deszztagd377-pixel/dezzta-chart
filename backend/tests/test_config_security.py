@@ -351,7 +351,7 @@ def test_alert_device_store_opt_in_requires_a_boolean(enabled):
 
 @pytest.mark.parametrize(
     "owner_uid",
-    ["uid with spaces", "uid\\nwith-newline", "u" * 129],
+    ["uid with spaces", "uid\nwith-newline", "u" * 129],
 )
 def test_websocket_server_owner_uid_rejects_malformed_values(owner_uid):
     with pytest.raises(ValueError, match="WEBSOCKET_SERVER_OWNER_UID"):
