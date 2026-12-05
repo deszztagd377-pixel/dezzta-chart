@@ -1,0 +1,92 @@
+import time
+
+from fastapi.testclient import TestClient
+
+import app.main as main_module
+from app.config import Settings
+
+
+class FakeProvider:
+    def __init__(self):
+        self.start_calls = 0
+        self.stop_calls = 0
+        self.state = "disconnected"
+
+    async def start(self):
+        self.start_calls += 1
+        self.state = "live"
+
+    async def stop(self):
+        self.stop_calls += 1
+        self.state = "disconnected"
+
+    def status(self):
+        return {"state": self.state, "connected": self.state == "live"}
+
+
+def _settings() -> Settings:
+    return Settings(
+        app_env="test",
+        market_data_ws_token="test-market-data-token",
+        cors_allowed_origins=("http://localhost:5173",),
+        operator_incident_token="operator-token-for-provider-lifecycle-tests",
+    )
+
+
+def _wait_until(predicate, timeout: float = 1.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.005)
+    return bool(predicate())
+
+
+def test_server_master_switch_controls_upstream_provider_start_stop(monkeypatch):
+    provider = FakeProvider()
+    monkeypatch.setattr(main_module, "ProviderManager", lambda *args, **kwargs: provider)
+    monkeypatch.setattr(main_module, "WEBSOCKET_SERVER_CONTROL_POLL_SECONDS", 0.01)
+    application = main_module.create_app(_settings())
+    headers = {
+        "Authorization": "Bearer operator-token-for-provider-lifecycle-tests"
+    }
+
+    with TestClient(application) as client:
+        assert _wait_until(lambda: provider.start_calls == 1)
+        assert provider.stop_calls == 0
+
+        disabled = client.post(
+            "/internal/websocket/server", headers=headers, json={"enabled": False}
+        )
+        assert disabled.status_code == 200
+        assert disabled.json()["enabled"] is False
+        assert _wait_until(lambda: provider.stop_calls == 1)
+        assert provider.state == "disconnected"
+
+        enabled = client.post(
+            "/internal/websocket/server", headers=headers, json={"enabled": True}
+        )
+        assert enabled.status_code == 200
+        assert enabled.json()["enabled"] is True
+        assert _wait_until(lambda: provider.start_calls == 2)
+        assert provider.state == "live"
+
+
+def test_server_master_off_at_startup_never_briefly_starts_provider(monkeypatch):
+    provider = FakeProvider()
+    monkeypatch.setattr(main_module, "ProviderManager", lambda *args, **kwargs: provider)
+    monkeypatch.setattr(main_module, "WEBSOCKET_SERVER_CONTROL_POLL_SECONDS", 0.01)
+    application = main_module.create_app(_settings())
+    # Set OFF before lifespan startup; startup must not create a transient feed.
+    import asyncio
+    asyncio.run(
+        application.state.websocket_server_control_store.set_websocket_server_enabled(False)
+    )
+
+    with TestClient(application) as client:
+        assert client.get(
+            "/internal/websocket/server",
+            headers={"Authorization": "Bearer operator-token-for-provider-lifecycle-tests"},
+        ).json()["enabled"] is False
+        assert provider.start_calls == 0
+        assert provider.stop_calls == 0
