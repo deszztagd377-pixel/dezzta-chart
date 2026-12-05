@@ -65,9 +65,14 @@ class DatabentoLiveSource:
         threading.Thread(target=watch, name="databento-live-watch", daemon=True).start()
 
     def stop(self) -> None:
-        client, self._client = self._client, None
+        # Retain the client handle until the SDK stop call returns. If stop
+        # raises, ProviderManager can retry instead of losing the only handle
+        # to a potentially still-open upstream connection.
+        client = self._client
         if client is not None:
             client.stop()
+            if self._client is client:
+                self._client = None
 
 
 class DatabentoHistoricalSource:
