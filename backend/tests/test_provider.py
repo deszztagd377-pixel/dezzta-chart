@@ -303,24 +303,33 @@ def test_databento_source_retains_client_when_sdk_stop_is_not_confirmed():
         def __init__(self):
             self.stop_calls = 0
             self.raise_on_stop = True
+            self.closed_confirmed = False
 
         def stop(self):
             self.stop_calls += 1
             if self.raise_on_stop:
                 raise RuntimeError("synthetic SDK stop exception")
 
+        def block_for_close(self, timeout=None):
+            self.closed_confirmed = True
+
     source = DatabentoLiveSource("not-a-real-key", "GLBX.MDP3", ())
     client = FakeClient()
     source._client = client
+    # Model a live SDK session. A fresh source starts in the already-closed
+    # state, so an injected handle alone is not a valid active-session fixture.
+    source._closed.clear()
 
     with pytest.raises(RuntimeError, match="synthetic SDK stop exception"):
         source.stop()
     assert source._client is client
+    assert source._closed.is_set() is False
 
     client.raise_on_stop = False
     source.stop()
     assert source._client is None
     assert client.stop_calls == 2
+    assert client.closed_confirmed is True
 
 
 def test_overflow_makes_a_live_connection_degraded():
