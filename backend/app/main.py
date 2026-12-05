@@ -384,6 +384,7 @@ def create_app(
         publisher_redis_client = None
         provider_started = False
         provider_lifecycle_lock = asyncio.Lock()
+        provider_lifecycle_ready = asyncio.Event()
         replica_redis_client = None
 
         async def reconcile_provider_lifecycle(enabled: bool) -> None:
@@ -413,6 +414,12 @@ def create_app(
 
             async def websocket_server_control_loop() -> None:
                 while not worker_stop.is_set():
+                    if not provider_lifecycle_ready.is_set():
+                        try:
+                            await asyncio.wait_for(provider_lifecycle_ready.wait(), timeout=0.1)
+                        except asyncio.TimeoutError:
+                            pass
+                        continue
                     try:
                         state = await websocket_server_control_store.get_websocket_server_state()
                         gateway_enabled = state.get("enabled") is True
@@ -610,6 +617,10 @@ def create_app(
                 application.state.ohlcv_replica_stream_key = stream_key
                 application.state.ohlcv_replica_worker = replica_worker
                 application.state.ohlcv_replica_hydration = hydration
+
+            # Do not let the watchdog start/stop upstream work until source or
+            # replica bootstrap has completed its own validation.
+            provider_lifecycle_ready.set()
 
             async def incident_escalation_loop() -> None:
                 while not worker_stop.is_set():
