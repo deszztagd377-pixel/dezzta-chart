@@ -62,7 +62,9 @@ def test_server_master_switch_controls_upstream_provider_start_stop(monkeypatch)
         )
         assert disabled.status_code == 200
         assert disabled.json()["enabled"] is False
-        assert _wait_until(lambda: provider.stop_calls == 1)
+        assert _wait_until(
+            lambda: provider.stop_calls == 1 and provider.state == "disconnected"
+        )
         assert provider.state == "disconnected"
 
         enabled = client.post(
