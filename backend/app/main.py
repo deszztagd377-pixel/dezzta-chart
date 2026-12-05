@@ -1,9 +1,10 @@
 """HTTP and WebSocket entry point for DEZZTA CHART.
 
-Provider OHLCV ingestion is optional and disabled unless explicitly configured
-(DATABENTO_API_KEY plus feature flags). Without them the backend starts
-normally and reports the provider as disconnected. Authenticated WebSocket
-clients can subscribe to the in-memory OHLCV pipeline when validated bars exist.
+External market-data provider construction is disabled by the ZERO MONEY
+policy. Legacy Databento settings cannot automatically construct a real source;
+tests may inject deterministic fake sources explicitly. Without an approved
+provider, the backend remains disconnected and never labels fixtures as live.
+Authenticated WebSocket clients can subscribe only when validated bars exist.
 """
 
 import asyncio
@@ -294,14 +295,9 @@ def create_app(
         bar_validator=session_bar_validator,
         session_calendars=session_calendar_registry,
     )
-    if live_source_factory is None and config.provider_configured:
-        live_source_factory = lambda: DatabentoLiveSource(  # noqa: E731
-            config.databento_api_key, config.databento_dataset, config.databento_live_symbols
-        )
-    if historical_source_factory is None and config.provider_configured:
-        historical_source_factory = lambda: DatabentoHistoricalSource(  # noqa: E731
-            config.databento_api_key, config.databento_dataset
-        )
+    # Automatic external-provider factories are intentionally unavailable
+    # under the permanent ZERO MONEY policy. Deterministic fake sources may be
+    # injected by tests; no environment credential can activate a real feed.
     definition_sync = DatabentoDefinitionSynchronizer(
         config.instrument_registry_db_path,
         instrument_registry,
