@@ -63,10 +63,23 @@ export async function fetchOriginWithTimeout(upstreamRequest, options = {}) {
   }, timeoutMs);
 
   try {
-    return await fetch(upstreamRequest, {
+    const response = await fetch(upstreamRequest, {
       redirect: "manual",
       signal: controller.signal,
     });
+    // A fetch implementation may settle at the same event-loop boundary as
+    // the deadline. Never return a late handshake just because it resolved.
+    if (timedOut) {
+      const timeoutError = new Error("Origin fetch deadline exceeded.");
+      timeoutError.name = "OriginFetchTimeoutError";
+      throw timeoutError;
+    }
+    if (clientSignal?.aborted) {
+      const disconnectError = new Error("Client disconnected during origin fetch.");
+      disconnectError.name = "AbortError";
+      throw disconnectError;
+    }
+    return response;
   } catch (error) {
     if (timedOut) {
       const timeoutError = new Error("Origin fetch deadline exceeded.");
