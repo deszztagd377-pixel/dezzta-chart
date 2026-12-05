@@ -223,7 +223,7 @@ class RedisSharedGuard:
     async def set_websocket_server_enabled(self, enabled: bool) -> dict[str, object]:
         if not isinstance(enabled, bool):
             raise ValueError("WebSocket server enabled state must be a boolean.")
-        revision = await self._redis.eval(
+        await self._redis.eval(
             WEBSOCKET_SERVER_SET_SCRIPT,
             1,
             self.WEBSOCKET_SERVER_CONTROL_KEY,
