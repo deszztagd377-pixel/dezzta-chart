@@ -65,3 +65,13 @@ regexTarget = "line"
 regexes = ['''^\s*"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",$''']
 commits = ['''147010f164d00407174489e3d4989ebd36ad98cb''']
 paths = ['''cloudflare/production-ingress/worker[.]node-test[.]mjs$''']
+
+# One historical documentation commit hash was classified as a generic API key.
+# Restrict the exception to the exact line, commit and documentation file; no rule is disabled.
+[[allowlists]]
+description = "Exact historical commit reference false positive in Batch184 documentation"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^Previous head: `a354996fe88147a35ef3a42654614b20c7b2aa28`$''']
+commits = ['''c2733cbf55e7b5af4c1cc16c5134fc7372e08d7b''']
+paths = ['''docs/WEBSOCKET_PROVIDER_LIFECYCLE_BATCH184[.]md$''']
