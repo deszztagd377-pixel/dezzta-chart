@@ -876,7 +876,13 @@ def create_app(
                     else:
                         await asyncio.to_thread(close_client)
             if provider_started:
-                await provider.stop()
+                try:
+                    await provider.stop()
+                except Exception as exc:
+                    logging.getLogger("dezzta.websocket_control").error(
+                        "Provider shutdown remains unconfirmed during process teardown (%s).",
+                        type(exc).__name__,
+                    )
             if shared_guard is not None:
                 await shared_guard.close()
 
