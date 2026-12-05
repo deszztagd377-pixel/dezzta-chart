@@ -3,6 +3,7 @@ import {
   readBooleanPreference,
   writeBooleanPreference,
   SHOW_GRID_STORAGE_KEY,
+  SECOND_TIMEFRAMES_ENABLED_STORAGE_KEY,
 } from './preferences';
 
 function createMemoryStorage() {
@@ -18,6 +19,17 @@ describe('chart boolean preferences', () => {
   it('uses the fallback when no saved preference exists', () => {
     const storage = createMemoryStorage();
     expect(readBooleanPreference(() => storage, SHOW_GRID_STORAGE_KEY, true)).toBe(true);
+  });
+
+  it('defaults second-based interval permission to off', () => {
+    const storage = createMemoryStorage();
+    expect(readBooleanPreference(() => storage, SECOND_TIMEFRAMES_ENABLED_STORAGE_KEY, false)).toBe(false);
+  });
+
+  it('persists an explicit second-based interval opt-in', () => {
+    const storage = createMemoryStorage();
+    writeBooleanPreference(() => storage, SECOND_TIMEFRAMES_ENABLED_STORAGE_KEY, true);
+    expect(readBooleanPreference(() => storage, SECOND_TIMEFRAMES_ENABLED_STORAGE_KEY, false)).toBe(true);
   });
 
   it('reads a saved true preference', () => {

@@ -63,6 +63,10 @@ def make_settings(token: str = "test-secret", **overrides) -> Settings:
         "market_data_ws_token": token,
         "cors_allowed_origins": ("http://localhost:5173",),
         "instrument_registry_db_path": _test_database_path(),
+        # API integration fixtures explicitly model a server whose operator
+        # enabled the second-timeframe allowlist; production defaults stay OFF.
+        "websocket_live_second_timeframes_enabled": True,
+        "websocket_live_second_timeframes": ("1s", "5s", "15s", "30s", "45s"),
         **_test_calendar_configuration(),
     }
     values.update(overrides)
@@ -286,6 +290,28 @@ def test_health_endpoint() -> None:
     assert response.headers["expires"] == "0"
 
 
+def test_readiness_does_not_confuse_process_liveness_with_market_data_runtime() -> None:
+    client = TestClient(create_app(make_settings()))
+
+    health = client.get("/health")
+    readiness = client.get("/ready")
+
+    assert health.status_code == 200
+    assert readiness.status_code == 503
+    assert readiness.json() == {
+        "status": "not_ready",
+        "service": "dezzta-chart-backend",
+        "runtime_role": "local",
+        "runtime_state": "not_configured",
+        "market_data_ready": False,
+        "reason": "production_market_data_runtime_not_configured",
+    }
+    assert readiness.headers["cache-control"] == "private, no-store, max-age=0"
+    assert readiness.headers["x-content-type-options"] == "nosniff"
+    assert "redis" not in readiness.text.lower()
+    assert "password" not in readiness.text.lower()
+
+
 def test_unauthenticated_api_errors_are_not_cacheable() -> None:
     client = TestClient(create_app(make_settings()))
     response = client.get("/v1/auth/session")
@@ -426,6 +452,36 @@ def _seed_stream_entitlement(application, *, grant=True):
             subject="firebase-user-123", canonical_instrument_id=canonical_id,
         )
     return canonical_id
+
+
+def test_websocket_rejects_unallowlisted_origin_before_authentication() -> None:
+    application = create_app(make_settings())
+    _install_test_identity(application)
+    client = TestClient(application)
+
+    with pytest.raises(WebSocketDisconnect) as disconnected:
+        with client.websocket_connect(
+            "/ws/market-data",
+            headers={"origin": "https://untrusted.example"},
+        ):
+            pass
+
+    assert disconnected.value.code == 4403
+
+
+def test_websocket_accepts_exact_allowlisted_origin() -> None:
+    application = create_app(make_settings())
+    _install_test_identity(application)
+    client = TestClient(application)
+
+    with client.websocket_connect(
+        "/ws/market-data",
+        headers={"origin": "http://localhost:5173"},
+    ) as websocket:
+        websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
+        message = websocket.receive_json()
+
+    assert message["type"] == "market_data.status"
 
 
 def test_websocket_requires_authentication() -> None:
@@ -1330,6 +1386,8 @@ def test_authenticated_websocket_receives_validated_live_ohlcv_update() -> None:
         databento_api_key="db-FAKEFAKEFAKEFAKEFAKEFAKE1234",
         databento_live_enabled=True,
         databento_live_symbols=("ESZ6",),
+        websocket_live_second_timeframes_enabled=True,
+        websocket_live_second_timeframes=("1s", "5s", "15s", "30s", "45s"),
         **_test_calendar_configuration(),
     )
     application = create_app(settings, live_source_factory=FakeLive)
@@ -2769,6 +2827,24 @@ def test_replica_runtime_hydrates_before_worker_and_serves_replica_snapshot(tmp_
         assert application.state.ohlcv_replica_hydration["applied_cursor"] == 1
         assert application.state.provider.state == "disconnected"
         assert consumer.group_ready is True
+
+        # Readiness must follow the actual gateway consumer, not the unrelated
+        # provider object (which is intentionally disconnected in replica mode).
+        worker = application.state.ohlcv_replica_worker
+        deadline = time.monotonic() + 1.0
+        while worker.state.get("state") != "running" and time.monotonic() < deadline:
+            time.sleep(0.01)
+        readiness = client.get("/ready")
+        assert readiness.status_code == 200
+        assert readiness.json() == {
+            "status": "ready",
+            "service": "dezzta-chart-backend",
+            "runtime_role": "gateway",
+            "runtime_state": "running",
+            "market_data_ready": True,
+            "reason": None,
+        }
+
         with client.websocket_connect("/ws/market-data") as websocket:
             websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
             status = websocket.receive_json()

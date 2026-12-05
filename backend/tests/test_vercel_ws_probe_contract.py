@@ -27,9 +27,10 @@ def test_synthetic_websocket_lifetime_probe_is_bounded_and_beats_idle_timeout():
 
     # Heartbeats must remain comfortably below the application idle timeout.
     assert heartbeat_ms <= idle_ms / 2
-    # The bounded client observation must extend beyond Hobby's documented
-    # 300-second Fluid Compute maximum, but stop shortly afterward.
-    assert 300_000 < probe_limit_ms <= 360_000
+    # Keep the synthetic observation below the configured 300-second function
+    # ceiling, with a useful margin, and above the server's 25-second idle timeout.
+    assert idle_ms < probe_limit_ms <= 300_000
+    assert 240_000 <= probe_limit_ms <= 270_000
     assert 'type:"lifetime_probe_started"' in source
     assert 'type:"websocket_close"' in source
     assert "performance.now()" in source

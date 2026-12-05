@@ -14,6 +14,25 @@ import stat
 from urllib.parse import urlsplit
 
 _TRUE = frozenset(("1", "true", "yes", "on"))
+SUPPORTED_WEBSOCKET_SECOND_TIMEFRAMES = frozenset(("1s", "5s", "15s", "30s", "45s"))
+
+
+def websocket_timeframe_allowed(
+    timeframe: str,
+    *,
+    second_timeframes_enabled: bool,
+    allowed_second_timeframes: tuple[str, ...],
+) -> bool:
+    """Fail closed for every second-based live timeframe unless explicitly allowlisted."""
+    if not isinstance(timeframe, str):
+        return False
+    if not timeframe.endswith("s"):
+        return True
+    return (
+        second_timeframes_enabled
+        and timeframe in SUPPORTED_WEBSOCKET_SECOND_TIMEFRAMES
+        and timeframe in allowed_second_timeframes
+    )
 
 
 def _parse_csv(value: str) -> tuple[str, ...]:
@@ -197,8 +216,28 @@ class Settings:
     websocket_connection_limit_per_account: int = 5
     websocket_lease_seconds: int = 45
     websocket_consumer_ack_enabled: bool = False
+    websocket_live_second_timeframes_enabled: bool = False
+    websocket_live_second_timeframes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        if not isinstance(self.websocket_live_second_timeframes_enabled, bool):
+            raise ValueError("websocket_live_second_timeframes_enabled must be a boolean.")
+        if not isinstance(self.websocket_live_second_timeframes, tuple) or any(
+            not isinstance(value, str) for value in self.websocket_live_second_timeframes
+        ):
+            raise ValueError("websocket_live_second_timeframes must be a tuple of strings.")
+        if len(set(self.websocket_live_second_timeframes)) != len(self.websocket_live_second_timeframes):
+            raise ValueError("websocket_live_second_timeframes must not contain duplicates.")
+        if any(
+            value not in SUPPORTED_WEBSOCKET_SECOND_TIMEFRAMES
+            for value in self.websocket_live_second_timeframes
+        ):
+            raise ValueError("websocket_live_second_timeframes contains an unsupported interval.")
+        if self.websocket_live_second_timeframes_enabled != bool(self.websocket_live_second_timeframes):
+            raise ValueError(
+                "Second-based WebSocket timeframes require both the explicit enable switch "
+                "and a non-empty allowlist; keep both disabled/empty by default."
+            )
         if not isinstance(self.websocket_consumer_ack_enabled, bool):
             raise ValueError("websocket_consumer_ack_enabled must be a boolean.")
         if self.websocket_consumer_ack_enabled and not 3 <= self.websocket_lease_seconds <= 120:
@@ -405,4 +444,10 @@ class Settings:
             websocket_connection_limit_per_account=_parse_int(os.getenv("WEBSOCKET_CONNECTION_LIMIT_PER_ACCOUNT", "5"), 5),
             websocket_lease_seconds=_parse_int(os.getenv("WEBSOCKET_LEASE_SECONDS", "45"), 45),
             websocket_consumer_ack_enabled=_parse_bool(os.getenv("WEBSOCKET_CONSUMER_ACK_ENABLED", "false")),
+            websocket_live_second_timeframes_enabled=_parse_bool(
+                os.getenv("WEBSOCKET_LIVE_SECOND_TIMEFRAMES_ENABLED", "false")
+            ),
+            websocket_live_second_timeframes=_parse_csv(
+                os.getenv("WEBSOCKET_LIVE_SECOND_TIMEFRAMES", "")
+            ),
         )
