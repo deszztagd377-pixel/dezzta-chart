@@ -206,6 +206,24 @@ test("production ingress bounds POST control request bodies before origin forwar
     assert.equal(overLimit.status, 413);
     assert.deepEqual(await overLimit.json(), { error: "request_body_too_large" });
     assert.deepEqual(forwardedLengths, [16 * 1024], "oversized body must not reach origin");
+    const chunkedOverLimit = await miniflare.dispatchFetch(
+      `${EDGE}/v1/auth/websocket-ticket?client=android`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream" },
+        body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode("x".repeat((16 * 1024) + 1)));
+            controller.close();
+          },
+        }),
+        duplex: "half",
+      },
+    );
+    assert.equal(chunkedOverLimit.status, 413, "chunked body without Content-Length must be bounded");
+    assert.deepEqual(await chunkedOverLimit.json(), { error: "request_body_too_large" });
+    assert.deepEqual(forwardedLengths, [16 * 1024], "neither oversized body may reach origin");
+
   } finally {
     await miniflare.dispose();
   }
