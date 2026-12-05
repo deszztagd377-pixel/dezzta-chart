@@ -4240,7 +4240,7 @@ def test_two_live_websocket_timeframes_share_one_upstream_until_last_disconnect(
     with TestClient(application) as client:
         with client.websocket_connect("/ws/market-data") as one_second:
             first_snapshot = subscribe(one_second, "1s")
-            assert first_snapshot["type"] == "market_data.snapshot"
+            assert first_snapshot["type"] == "market_data.ohlcv.snapshot"
             import time
             for _ in range(100):
                 if FakeLive.instances and FakeLive.instances[0].start_count == 1:
@@ -4252,7 +4252,7 @@ def test_two_live_websocket_timeframes_share_one_upstream_until_last_disconnect(
 
             with client.websocket_connect("/ws/market-data") as five_seconds:
                 second_snapshot = subscribe(five_seconds, "5s")
-                assert second_snapshot["type"] == "market_data.snapshot"
+                assert second_snapshot["type"] == "market_data.ohlcv.snapshot"
                 assert len(FakeLive.instances) == 1
                 assert upstream.start_count == 1
                 assert upstream.stop_count == 0
