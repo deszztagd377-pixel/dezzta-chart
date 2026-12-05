@@ -12,6 +12,7 @@ from app.shared_guard import (
     WEBSOCKET_RENEW_SCRIPT,
     WEBSOCKET_RELEASE_SCRIPT,
     WEBSOCKET_TICKET_CONSUME_SCRIPT,
+    WEBSOCKET_SERVER_SET_SCRIPT,
     RedisSharedGuard,
 )
 
@@ -53,6 +54,22 @@ class FakeRedis:
         self.closed = False
         self.ticket_values = {}
         self.ticket_set_calls = []
+        self.hash_values = {}
+
+    async def hsetnx(self, key, field, value):
+        if self.error:
+            raise self.error
+        bucket = self.hash_values.setdefault(key, {})
+        if field in bucket:
+            return 0
+        bucket[field] = value
+        return 1
+
+    async def hmget(self, key, *fields):
+        if self.error:
+            raise self.error
+        bucket = self.hash_values.get(key, {})
+        return [bucket.get(field) for field in fields]
 
     async def ping(self):
         if self.error:
@@ -82,6 +99,12 @@ class FakeRedis:
             return 1
         if script == WEBSOCKET_TICKET_CONSUME_SCRIPT:
             return self.ticket_values.pop(values[0], None)
+        if script == WEBSOCKET_SERVER_SET_SCRIPT:
+            key, enabled, updated_at_ms = values
+            bucket = self.hash_values.setdefault(key, {})
+            revision = int(bucket.get("revision", "0")) + 1
+            bucket.update({"revision": str(revision), "enabled": enabled, "updated_at_ms": str(updated_at_ms)})
+            return revision
         raise AssertionError("Unexpected Redis script")
 
     async def aclose(self):
@@ -647,3 +670,120 @@ def test_in_memory_websocket_ticket_is_bound_to_exact_canonical_series():
     ticket = asyncio.run(store.issue_websocket_ticket("verified-account", series_identity=series_a))
     assert asyncio.run(store.consume_websocket_ticket(ticket, expected_series_identity=series_b)) is None
     assert asyncio.run(store.consume_websocket_ticket(ticket, expected_series_identity=series_a)) is None
+
+
+def test_websocket_server_control_defaults_on_without_overwriting_existing_state():
+    redis = FakeRedis()
+    guard = make_guard(redis)
+
+    async def exercise():
+        await guard.ensure_websocket_server_state()
+        first = await guard.get_websocket_server_state()
+        assert first["enabled"] is True
+        assert first["revision"] == 0
+        await guard.set_websocket_server_enabled(False)
+        await guard.ensure_websocket_server_state()
+        return await guard.get_websocket_server_state()
+
+    state = asyncio.run(exercise())
+    assert state["enabled"] is False
+    assert state["revision"] == 1
+    assert state["scope"] == "shared"
+
+
+def test_websocket_server_control_is_shared_and_revisioned_across_guard_clients():
+    redis = FakeRedis()
+    first = make_guard(redis)
+    second = make_guard(redis)
+
+    async def exercise():
+        await first.ensure_websocket_server_state()
+        off = await first.set_websocket_server_enabled(False)
+        observed = await second.get_websocket_server_state()
+        on = await second.set_websocket_server_enabled(True)
+        final = await first.get_websocket_server_state()
+        return off, observed, on, final
+
+    off, observed, on, final = asyncio.run(exercise())
+    assert off["enabled"] is False and off["revision"] == 1
+    assert observed["enabled"] is False and observed["revision"] == 1
+    assert on["enabled"] is True and on["revision"] == 2
+    assert final["enabled"] is True and final["revision"] == 2
+    assert any(call[0] == WEBSOCKET_SERVER_SET_SCRIPT for call in redis.calls)
+
+
+def test_websocket_server_control_fails_closed_on_redis_unavailability():
+    redis = FakeRedis()
+    guard = make_guard(redis)
+    redis.error = ConnectionError("offline")
+
+    async def exercise():
+        with pytest.raises(ConnectionError):
+            await guard.get_websocket_server_state()
+        with pytest.raises(ConnectionError):
+            await guard.set_websocket_server_enabled(False)
+
+    asyncio.run(exercise())
+
+
+def test_websocket_server_control_rejects_malformed_shared_state():
+    redis = FakeRedis()
+    guard = make_guard(redis)
+    redis.hash_values[guard.WEBSOCKET_SERVER_CONTROL_KEY] = {
+        "enabled": "maybe", "revision": "1", "updated_at_ms": "1000"
+    }
+    with pytest.raises(RuntimeError, match="unavailable or malformed"):
+        asyncio.run(guard.get_websocket_server_state())
+
+
+def test_websocket_server_control_rejects_non_boolean_values():
+    guard = make_guard(FakeRedis())
+    with pytest.raises(ValueError, match="must be a boolean"):
+        asyncio.run(guard.set_websocket_server_enabled(1))
+
+
+def test_in_memory_websocket_server_control_is_atomic_and_revisioned():
+    from app.websocket_server_control import InMemoryWebSocketServerControl
+
+    store = InMemoryWebSocketServerControl()
+    async def exercise():
+        await store.ensure_websocket_server_state()
+        first = await store.get_websocket_server_state()
+        off = await store.set_websocket_server_enabled(False)
+        on = await store.set_websocket_server_enabled(True)
+        return first, off, on
+
+    first, off, on = asyncio.run(exercise())
+    assert first["enabled"] is True and first["revision"] == 0
+    assert off["enabled"] is False and off["revision"] == 1
+    assert on["enabled"] is True and on["revision"] == 2
+    assert on["scope"] == "process_local"
+
+
+@pytest.mark.skipif(not os.getenv("REDIS_TEST_URL"), reason="CI Redis integration service is not configured")
+def test_redis_websocket_server_control_is_shared_across_clients():
+    from redis.asyncio import Redis
+
+    async def exercise():
+        redis_a = Redis.from_url(os.environ["REDIS_TEST_URL"], decode_responses=True)
+        redis_b = Redis.from_url(os.environ["REDIS_TEST_URL"], decode_responses=True)
+        guard_a = RedisSharedGuard(os.environ["REDIS_TEST_URL"], redis_client=redis_a)
+        guard_b = RedisSharedGuard(os.environ["REDIS_TEST_URL"], redis_client=redis_b)
+        try:
+            await guard_a.start()
+            await guard_b.start()
+            await guard_a.ensure_websocket_server_state()
+            await guard_a.set_websocket_server_enabled(False)
+            observed = await guard_b.get_websocket_server_state()
+            assert observed["enabled"] is False
+            await guard_b.set_websocket_server_enabled(True)
+            restored = await guard_a.get_websocket_server_state()
+            assert restored["enabled"] is True
+            assert restored["revision"] >= observed["revision"] + 1
+        finally:
+            # Restore the globally shared test key to the safe default.
+            await guard_a.set_websocket_server_enabled(True)
+            await guard_a.close()
+            await guard_b.close()
+
+    asyncio.run(exercise())
