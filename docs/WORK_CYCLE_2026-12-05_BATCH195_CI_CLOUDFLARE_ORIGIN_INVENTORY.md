@@ -140,3 +140,21 @@ A second read-only inspection of both existing Worker script settings and subdom
 Risk interpretation:
 - Subdomain enabled means the scripts have a workers.dev subdomain setting enabled; it does not prove that the scripts expose the required production WSS routes or have a working origin.
 - Query-string redaction remains a concrete hardening item for the runner relay. Since the current script settings are not the entire deployment configuration, changing them through a partial settings API without preserving all other configuration would be unsafe. The next change must be narrow and read-back verified.
+
+
+## 9. Query-string observability hardening — read-back verified
+
+A narrowly scoped Cloudflare Worker script-settings update was applied to the existing `dezzta-chart-runner-relay` Worker. This changed configuration only; it did not upload code, create a Worker, change a route, or deploy a new Worker version.
+
+- Before: `observability.redact_query_string=false`.
+- After: `observability.redact_query_string=true`.
+- Read-back verification: successful GET of the Worker settings returned `redact_query_string=true`.
+- Preserved and read-back verified: observability enabled; head sampling rate 1; logs enabled with sampling rate 1, persistence false, invocation logs true; traces disabled with persistence true and sampling rate 1; logpush false; empty tags and tail-consumer lists; compatibility date unchanged; existing secret bindings remained present (names/types only were inspected).
+- No secret values were read or returned.
+- No billing endpoint was called. No paid plan was enabled. No deployment or Vercel action was performed.
+
+Purpose: prevent request query strings from being included in Worker observability logs/traces. This reduces accidental metadata exposure; it does not replace the ingress query allowlist, credential rejection, or application-level secret redaction.
+
+Official API reference: https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/settings/methods/edit/ — PATCH Worker Script Settings; `redact_query_string` controls removal of query strings from request URLs in logs and traces.
+
+Status: GREEN for the configuration change and read-back verification. Public WSS/origin/provider acceptance remains unproven and unchanged.
