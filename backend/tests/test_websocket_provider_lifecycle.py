@@ -224,3 +224,70 @@ def test_remote_master_off_drains_client_sockets_before_slow_provider_stop(monke
             lambda: provider.stop_calls == 1 and provider.state == "disconnected"
         )
         assert provider.state == "disconnected"
+
+
+def test_lifespan_shutdown_stops_provider_when_server_master_remains_on(monkeypatch):
+    provider = FakeProvider()
+    monkeypatch.setattr(main_module, "ProviderManager", lambda *args, **kwargs: provider)
+    monkeypatch.setattr(main_module, "WEBSOCKET_SERVER_CONTROL_POLL_SECONDS", 0.01)
+    application = main_module.create_app(_settings())
+
+    with TestClient(application):
+        assert _wait_until(lambda: provider.start_calls == 1)
+        assert provider.state == "live"
+
+    # Process teardown is a distinct lifecycle edge from an explicit OFF write.
+    assert provider.stop_calls == 1
+    assert provider.state == "disconnected"
+
+
+def test_shared_control_read_outage_fails_closed_and_stops_provider(monkeypatch):
+    class OutageControl:
+        def __init__(self):
+            self.enabled = True
+            self.unavailable = False
+            self.lock = threading.Lock()
+
+        async def ensure_websocket_server_state(self, *, default_enabled: bool):
+            return None
+
+        async def get_websocket_server_state(self):
+            with self.lock:
+                if self.unavailable:
+                    raise OSError("synthetic control-store outage")
+                return {"enabled": self.enabled, "revision": 1}
+
+        async def set_websocket_server_enabled(self, enabled: bool):
+            with self.lock:
+                self.enabled = enabled
+                return {"enabled": enabled, "revision": 2}
+
+    class TrackedConnection:
+        def __init__(self):
+            self.closed = threading.Event()
+
+        async def close(self, *, code: int, reason: str):
+            assert code == 1012
+            self.closed.set()
+
+    provider = FakeProvider()
+    control = OutageControl()
+    monkeypatch.setattr(main_module, "ProviderManager", lambda *args, **kwargs: provider)
+    monkeypatch.setattr(main_module, "InMemoryWebSocketServerControl", lambda: control)
+    monkeypatch.setattr(main_module, "WEBSOCKET_SERVER_CONTROL_POLL_SECONDS", 0.01)
+    application = main_module.create_app(_settings())
+
+    with TestClient(application):
+        assert _wait_until(lambda: provider.start_calls == 1)
+        connection = TrackedConnection()
+        application.state.websocket_connections.add(connection)
+        with control.lock:
+            control.unavailable = True
+
+        assert connection.closed.wait(1.0)
+        assert _wait_until(
+            lambda: provider.stop_calls == 1 and provider.state == "disconnected"
+        )
+        # Repeated failed reads must not cause duplicate stop transitions.
+        time.sleep(0.05)
+        assert provider.stop_calls == 1
