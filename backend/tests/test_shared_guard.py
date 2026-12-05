@@ -691,6 +691,17 @@ def test_websocket_server_control_defaults_off_without_overwriting_existing_stat
     assert state["scope"] == "shared"
 
 
+def test_websocket_server_control_can_default_on_for_non_production_redis():
+    redis = FakeRedis()
+    guard = make_guard(redis)
+    async def exercise():
+        await guard.ensure_websocket_server_state(default_enabled=True)
+        return await guard.get_websocket_server_state()
+    state = asyncio.run(exercise())
+    assert state["enabled"] is True
+    assert state["revision"] == 0
+
+
 def test_websocket_server_control_is_shared_and_revisioned_across_guard_clients():
     redis = FakeRedis()
     first = make_guard(redis)
