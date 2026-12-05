@@ -131,13 +131,31 @@ class ProviderManager:
     # ----------------------------------------------------------------- state
     @property
     def live_allowed(self) -> bool:
-        return bool(self._s.provider_configured and self._s.databento_live_enabled
-                    and self._live_factory and self._s.databento_live_symbols)
+        # Real provider auto-configuration is disabled by ZERO MONEY policy.
+        # Explicit fake-source injection is retained only for isolated tests;
+        # production can never bypass the provider_configured hard-off.
+        test_injection = (
+            self._s.app_env.strip().lower() == "test"
+            and self._live_factory is not None
+        )
+        return bool(
+            (self._s.provider_configured or test_injection)
+            and self._s.databento_live_enabled
+            and self._live_factory
+            and self._s.databento_live_symbols
+        )
 
     @property
     def historical_allowed(self) -> bool:
-        return bool(self._s.provider_configured and self._s.databento_historical_enabled
-                    and self._hist_factory)
+        test_injection = (
+            self._s.app_env.strip().lower() == "test"
+            and self._hist_factory is not None
+        )
+        return bool(
+            (self._s.provider_configured or test_injection)
+            and self._s.databento_historical_enabled
+            and self._hist_factory
+        )
 
     @property
     def state(self) -> str:
