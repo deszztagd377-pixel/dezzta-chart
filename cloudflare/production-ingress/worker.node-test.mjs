@@ -113,6 +113,21 @@ test("origin fetch is aborted at its hard deadline and reports a typed timeout",
   }
 });
 
+test("origin response settling after the deadline is rejected instead of returned", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => await new Promise((resolve) => {
+    setTimeout(() => resolve(new Response("late origin response", { status: 200 })), 15);
+  });
+  try {
+    await assert.rejects(
+      fetchOriginWithTimeout(request("/health"), { timeoutMs: 5 }),
+      (error) => error?.name === "OriginFetchTimeoutError",
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("origin fetch cancels the pending handshake when the client disconnects", async () => {
   const originalFetch = globalThis.fetch;
   const client = new AbortController();
