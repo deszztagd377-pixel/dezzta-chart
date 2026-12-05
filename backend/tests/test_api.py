@@ -4241,6 +4241,11 @@ def test_two_live_websocket_timeframes_share_one_upstream_until_last_disconnect(
         with client.websocket_connect("/ws/market-data") as one_second:
             first_snapshot = subscribe(one_second, "1s")
             assert first_snapshot["type"] == "market_data.snapshot"
+            import time
+            for _ in range(100):
+                if FakeLive.instances and FakeLive.instances[0].start_count == 1:
+                    break
+                time.sleep(0.01)
             assert len(FakeLive.instances) == 1
             upstream = FakeLive.instances[0]
             assert upstream.start_count == 1
