@@ -1523,6 +1523,66 @@ def test_two_authenticated_timeframes_share_one_live_upstream_until_last_disconn
     assert source.stop_calls == 1
 
 
+def test_websocket_serves_authenticated_snapshot_over_real_tcp_transport() -> None:
+    import threading
+    import uvicorn
+    import websockets
+
+    application = _app_with_bars()
+    server = uvicorn.Server(uvicorn.Config(
+        application,
+        host="127.0.0.1",
+        port=0,
+        log_level="critical",
+        lifespan="on",
+    ))
+    thread = threading.Thread(target=server.run, name="test-uvicorn-websocket", daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 5.0
+        while not server.started and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert server.started is True
+        assert server.servers
+        sockets = server.servers[0].sockets
+        assert sockets
+        port = sockets[0].getsockname()[1]
+
+        async def exchange():
+            uri = f"ws://127.0.0.1:{port}/ws/market-data"
+            async with websockets.connect(uri, origin="http://localhost:5173") as websocket:
+                await websocket.send(json.dumps({
+                    "type": "auth",
+                    "token": "valid-firebase-token",
+                }))
+                status = json.loads(await websocket.recv())
+                assert status["type"] == "market_data.status"
+
+                await websocket.send(json.dumps({
+                    "type": "market_data.subscribe",
+                    "version": 1,
+                    "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+                    "series": {
+                        "dataset": "GLBX.MDP3",
+                        "publisherId": 1,
+                        "instrumentId": 101,
+                        "rawSymbol": "ESZ6",
+                        "timeframe": "1s",
+                    },
+                }))
+                snapshot = json.loads(await websocket.recv())
+                assert snapshot["type"] == "market_data.ohlcv.snapshot"
+                assert snapshot["state"] == "ready"
+                assert snapshot["count"] == 4
+                assert snapshot["bars"][-1]["rawSymbol"] == "ESZ6"
+
+        asyncio.run(exchange())
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5.0)
+        assert not thread.is_alive()
+
+
 def test_auth_session_requires_bearer_token():
     client = TestClient(create_app(make_settings()))
     response = client.get("/v1/auth/session")
