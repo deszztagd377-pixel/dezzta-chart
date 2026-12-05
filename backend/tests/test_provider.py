@@ -219,6 +219,25 @@ def test_cancellation_during_connect_stops_cleanly():
         return m.state
     assert asyncio.run(go()) == "disconnected"
 
+def test_cancellation_during_connect_cleans_up_event_waiter_tasks():
+    async def go():
+        m, *_ = manager(lambda: FakeLive(records=[]))
+        await m.start()
+        assert await wait_for(lambda: m._first_record is not None and m._closed is not None)
+        await asyncio.sleep(0)
+        waiters = {
+            task for task in asyncio.all_tasks()
+            if task is not asyncio.current_task()
+            and task.get_coro().__qualname__ == "Event.wait"
+            and not task.done()
+        }
+        assert len(waiters) >= 2
+        await m.stop()
+        await asyncio.sleep(0)
+        return all(task.done() for task in waiters)
+
+    assert asyncio.run(go()) is True
+
 
 def test_provider_stop_failure_remains_degraded_and_can_be_retried():
     FakeLive.instances.clear()
