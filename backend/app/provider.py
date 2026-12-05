@@ -296,6 +296,7 @@ class ProviderManager:
                     pass
 
             connected_at: float | None = None
+            waiters: list[asyncio.Task[bool]] = []
             try:
                 self._source = self._live_factory()  # type: ignore[misc]
                 await asyncio.to_thread(self._source.start, on_record, on_close)
