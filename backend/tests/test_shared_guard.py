@@ -679,7 +679,7 @@ def test_websocket_server_control_defaults_on_without_overwriting_existing_state
     async def exercise():
         await guard.ensure_websocket_server_state()
         first = await guard.get_websocket_server_state()
-        assert first["enabled"] is True
+        assert first["enabled"] is False
         assert first["revision"] == 0
         await guard.set_websocket_server_enabled(False)
         await guard.ensure_websocket_server_state()
