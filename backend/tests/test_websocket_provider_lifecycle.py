@@ -1,3 +1,5 @@
+import asyncio
+import threading
 import time
 
 from fastapi.testclient import TestClient
@@ -137,3 +139,84 @@ def test_server_master_retries_provider_stop_until_shutdown_is_confirmed(monkeyp
         assert provider.stop_calls == 2
         assert provider.state == "disconnected"
         assert provider.start_calls == 1
+
+
+def test_remote_master_off_drains_client_sockets_before_slow_provider_stop(monkeypatch):
+    class ThreadSafeControl:
+        def __init__(self):
+            self.enabled = True
+            self.revision = 0
+            self.lock = threading.Lock()
+
+        async def ensure_websocket_server_state(self, *, default_enabled: bool):
+            with self.lock:
+                if self.enabled is None:
+                    self.enabled = default_enabled
+
+        async def get_websocket_server_state(self):
+            with self.lock:
+                return {
+                    "enabled": self.enabled,
+                    "revision": self.revision,
+                    "updated_at_ms": int(time.time() * 1000),
+                }
+
+        async def set_websocket_server_enabled(self, enabled: bool):
+            if not isinstance(enabled, bool):
+                raise ValueError("enabled must be a boolean")
+            with self.lock:
+                self.enabled = enabled
+                self.revision += 1
+                return {
+                    "enabled": self.enabled,
+                    "revision": self.revision,
+                    "updated_at_ms": int(time.time() * 1000),
+                }
+
+    class SlowStopProvider(FakeProvider):
+        def __init__(self):
+            super().__init__()
+            self.stop_started = threading.Event()
+            self.allow_stop_to_finish = threading.Event()
+
+        async def stop(self):
+            self.stop_calls += 1
+            self.stop_started.set()
+            await asyncio.to_thread(self.allow_stop_to_finish.wait)
+            self.state = "disconnected"
+
+    class TrackedConnection:
+        def __init__(self):
+            self.closed = threading.Event()
+
+        async def close(self, *, code: int, reason: str):
+            assert code == 1012
+            assert "disabled" in reason or "unavailable" in reason
+            self.closed.set()
+
+    provider = SlowStopProvider()
+    monkeypatch.setattr(main_module, "ProviderManager", lambda *args, **kwargs: provider)
+    monkeypatch.setattr(main_module, "InMemoryWebSocketServerControl", ThreadSafeControl)
+    monkeypatch.setattr(main_module, "WEBSOCKET_SERVER_CONTROL_POLL_SECONDS", 0.01)
+    application = main_module.create_app(_settings())
+
+    with TestClient(application):
+        assert _wait_until(lambda: provider.start_calls == 1)
+        connection = TrackedConnection()
+        application.state.websocket_connections.add(connection)
+
+        # Simulate an OFF write from a different backend instance. Unlike the
+        # local operator endpoint, this relies on the polling watchdog.
+        asyncio.run(
+            application.state.websocket_server_control_store.set_websocket_server_enabled(False)
+        )
+        try:
+            assert provider.stop_started.wait(1.0)
+            assert connection.closed.wait(1.0), (
+                "remote OFF must drain local sockets before waiting for provider stop"
+            )
+        finally:
+            provider.allow_stop_to_finish.set()
+
+        assert _wait_until(lambda: provider.stop_calls == 1)
+        assert provider.state == "disconnected"
