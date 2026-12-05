@@ -191,9 +191,13 @@ class RedisSharedGuard:
             if hasattr(result, "__await__"):
                 await result
 
-    async def ensure_websocket_server_state(self) -> None:
-        """Initialize the shared gateway switch to OFF without overwriting an owner change."""
-        await self._redis.hsetnx(self.WEBSOCKET_SERVER_CONTROL_KEY, "enabled", "0")
+    async def ensure_websocket_server_state(self, *, default_enabled: bool = False) -> None:
+        """Initialize shared gateway state without overwriting an owner change."""
+        if not isinstance(default_enabled, bool):
+            raise ValueError("WebSocket server default state must be a boolean.")
+        await self._redis.hsetnx(
+            self.WEBSOCKET_SERVER_CONTROL_KEY, "enabled", "1" if default_enabled else "0"
+        )
         await self._redis.hsetnx(self.WEBSOCKET_SERVER_CONTROL_KEY, "revision", "0")
         await self._redis.hsetnx(
             self.WEBSOCKET_SERVER_CONTROL_KEY, "updated_at_ms", str(int(time.time() * 1000))
