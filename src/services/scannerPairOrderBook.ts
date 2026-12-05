@@ -32,10 +32,10 @@ export type OrderBookExclusionReason =
   | 'invalid_source'
   | 'invalid_sequence'
   | 'invalid_timestamp'
+  | 'invalid_options'
   | 'stale_snapshot'
   | 'future_snapshot'
   | 'invalid_levels'
-  | 'unsorted_or_duplicate_levels'
   | 'crossed_book'
   | 'empty_book'
   | 'numeric_overflow';
@@ -115,7 +115,7 @@ export function analyzeOrderBookSnapshot(
       !Number.isFinite(options.maxSnapshotAgeMs) || options.maxSnapshotAgeMs < 0 ||
       !Number.isFinite(options.maxFutureSkewMs) || options.maxFutureSkewMs < 0 ||
       !Number.isSafeInteger(options.maxLevelsPerSide) || options.maxLevelsPerSide < 1 ||
-      options.maxLevelsPerSide > MAX_SAFE_LEVELS) return invalid('invalid_timestamp');
+      options.maxLevelsPerSide > MAX_SAFE_LEVELS) return invalid('invalid_options');
   if (snapshot.timestampMs - options.nowMs > options.maxFutureSkewMs) return invalid('future_snapshot');
   if (options.nowMs - snapshot.timestampMs > options.maxSnapshotAgeMs) return invalid('stale_snapshot');
   if (!validateSide(snapshot.bids, 'bid', options.maxLevelsPerSide) ||
