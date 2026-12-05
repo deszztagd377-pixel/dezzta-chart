@@ -681,7 +681,7 @@ def create_app(
                         pass
 
             demand_recovery_task = asyncio.create_task(
-                offline_demand_recovery_loop(),
+                provider_demand_recovery_loop(),
                 name="dezzta-provider-demand-recovery",
             )
             await asyncio.sleep(0)
