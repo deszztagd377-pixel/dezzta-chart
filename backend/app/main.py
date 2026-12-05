@@ -101,6 +101,7 @@ MAX_OHLCV_RESPONSE_BARS = 5_000
 MAX_WEBSOCKET_REPLAY_EVENTS = 10_000
 MAX_SQLITE_CURSOR = (1 << 63) - 1
 MAX_NANOSECOND_TIMESTAMP = (1 << 63) - 1
+WEBSOCKET_SERVER_CONTROL_POLL_SECONDS = 10.0
 
 
 class AlertDeviceRegistrationRequest(BaseModel):
@@ -382,7 +383,26 @@ def create_app(
         publisher_instance = None
         publisher_redis_client = None
         provider_started = False
+        provider_lifecycle_lock = asyncio.Lock()
         replica_redis_client = None
+
+        async def reconcile_provider_lifecycle(enabled: bool) -> None:
+            """Apply the shared server switch to the source provider lifecycle.
+
+            The source role owns the upstream feed. A gateway replica must not
+            start a second provider session; it consumes the source's durable
+            stream under its separate replica lifecycle.
+            """
+            nonlocal provider_started
+            if replica_runtime_factory is not None:
+                return
+            async with provider_lifecycle_lock:
+                if enabled and not provider_started:
+                    await provider.start()
+                    provider_started = True
+                elif not enabled and provider_started:
+                    await provider.stop()
+                    provider_started = False
         ownership_lease = None
         try:
             if shared_guard is not None:
@@ -399,6 +419,13 @@ def create_app(
                     except Exception:
                         # Shared control-store loss is fail-closed for existing sockets.
                         gateway_enabled = False
+                    try:
+                        await reconcile_provider_lifecycle(gateway_enabled)
+                    except Exception as exc:
+                        logging.getLogger("dezzta.websocket_control").error(
+                            "Provider lifecycle reconciliation did not complete (%s).",
+                            type(exc).__name__,
+                        )
                     if not gateway_enabled:
                         for connection in tuple(application.state.websocket_connections):
                             try:
@@ -413,7 +440,10 @@ def create_app(
                         # One read per backend process, not per connected client.
                         # The owner endpoint closes local sockets immediately;
                         # other instances reconcile within this bounded interval.
-                        await asyncio.wait_for(worker_stop.wait(), timeout=10.0)
+                        await asyncio.wait_for(
+                            worker_stop.wait(),
+                            timeout=WEBSOCKET_SERVER_CONTROL_POLL_SECONDS,
+                        )
                     except asyncio.TimeoutError:
                         pass
 
@@ -519,8 +549,14 @@ def create_app(
                     source_publisher_loop(), name="dezzta-ohlcv-source-publisher"
                 )
             if replica_runtime_factory is None:
-                await provider.start()
-                provider_started = True
+                # Reconcile against authoritative shared state. OFF at startup
+                # must not briefly start the upstream provider before the first
+                # watchdog tick; ON is idempotent under the lifecycle lock.
+                try:
+                    initial_server_state = await websocket_server_control_store.get_websocket_server_state()
+                except Exception:
+                    initial_server_state = {"enabled": False}
+                await reconcile_provider_lifecycle(initial_server_state.get("enabled") is True)
             else:
                 runtime = replica_runtime_factory()
                 if inspect.isawaitable(runtime):
