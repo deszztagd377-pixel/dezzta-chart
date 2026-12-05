@@ -37,6 +37,8 @@ No Cloudflare resources, Workers Paid, paid services, Vercel deployments, billin
 
 - The provider reconnect supervisor now cancels and awaits both first-record/session-close event waiters in its finally block. This covers cancellation during the FIRST_COMPLETED wait and prevents orphan event tasks from accumulating across repeated Server Master ON/OFF cycles.
 - A regression test captures the supervisor's event waiters, cancels the provider during connection establishment, and asserts every waiter is completed.
+- Synchronous SDK start runs in a retained task protected from supervisor cancellation. Shutdown waits up to 10 seconds for that exact start operation to settle before invoking SDK stop, preventing a start/stop race that could leave an upstream session active after OFF.
+- A blocking-start regression test proves stop is not invoked while the SDK start worker is still executing.
 
 ## Tests added
 
