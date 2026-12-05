@@ -1,21 +1,22 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 132 (2 December 2026)
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 133 (5 December 2026)
 
-Detailed evidence: [Batch 132 Cloudflare capacity and branch audit](docs/WORK_CYCLE_2026-12-02_BATCH132_CLOUDFLARE_CAPACITY_AND_BRANCH_AUDIT.md).
+Detailed evidence: [Batch 133 WebSocket Production and zero-cost audit](docs/WORK_CYCLE_2026-12-05_BATCH133_WEBSOCKET_PRODUCTION_ZERO_COST_AUDIT.md).
 
-- **Deadline:** 24 December 2026; 22 calendar days remain from 2 December.
-- **Working branch:** `work/batch95-websocket-ack-protocol`; PR #13 OPEN, unmerged, GitHub reports `mergeable=false`.
-- **Branch integration:** comparison against `phase-2/market-data-foundation` is **diverged, 325 ahead / 16 behind**. PR changes 79 files; 17 of the 18 files changed by the 16 incoming base commits overlap PR-changed paths, including FastAPI WebSocket, Cloudflare Worker/DO runtime, frontend protocol/client, tests, and CI. No merge/rebase/force-push/retarget.
-- **Backend WebSocket:** verified Firebase ticket exchange, canonical-series digest binding, same-Origin ticket consumption/renewal, entitlement rechecks, replay and ACK receipt paths are present in source/test coverage.
-- **Frontend transport:** source defaults are 20-second heartbeat and 10-second ACK batch. Digest verification, replay cursor deferral until durable ACK, reconnect supervision and cleanup are covered by repository tests.
-- **Cloudflare inventory:** account workers.dev subdomain `deszztagd377`; two Workers exist and both have workers.dev enabled. `dezzta-chart-wss-lifetime-probe` has a deployed 100%-traffic version. Custom Worker domains: 0; DNS zones: 0; named Tunnels: 0; Durable Object namespaces: 0.
-- **WSS distinction:** a deployed stateless synthetic WSS probe exists on workers.dev; it is not the DEZZTA chart backend, has no Firebase auth, no real provider, and no durable replay/ACK. Its 270-second test has not been accepted; the page's pong counter does not validate exact sequence or enforce per-heartbeat deadlines.
-- **Cloudflare Free-tier capacity:** the current synthetic Durable Object persistence path models **207,360 SQLite row writes/day** for one 1-second event stream plus one consumer at current 10-second ACK/20-second heartbeat defaults, before other writes. The documented Free allowance is 100,000 rows/day. Do not deploy the current DO proof as the production durable ACK store without redesign and a new quota budget.
-- **Production chart WSS:** not established. The deployed probe does not count as production acceptance.
-- **Stage 1:** **30/40 provisional (75%)**, unchanged. This batch adds no acceptance points.
-- **Gate 10:** **0/10; closed** pending Stage 1 40/40 and explicit owner authorization.
-- **Stage 2:** not authorized. Indicator development and Scanner Pair remain out of scope.
+- **Deadline:** 24 December 2026; 19 calendar days remain by date difference from 5 December.
+- **Working branch:** `work/batch95-websocket-ack-protocol`; PR #13 OPEN, unmerged, `mergeable=false`. No merge, rebase, force-push, or retarget.
+- **Stage 1:** **30/40 provisional (75%)**, unchanged; Gate 10 **0/10 closed**. Stage 2 remains unauthorized.
+- **WebSocket source:** Firebase ticket exchange, exact-Origin and canonical-series binding, entitlement rechecks, sequence/digest validation, replay/resnapshot, heartbeat/reconnect supervision, and feature-gated durable ACK are present in source/test coverage. These do not prove production-host or Android-device acceptance.
+- **Cloudflare read-only inventory (5 Dec):** two Workers (`dezzta-chart-runner-relay`, `dezzta-chart-wss-lifetime-probe`), zero Durable Object namespaces, zero DNS zones. No resource was created or modified. Latest prior inventory (2 Dec) also recorded zero named Tunnels.
+- **Dashboard evidence:** supplied 5 Dec screenshot displays Workers Free as Active, a Workers Paid offer at $5/month plus usage, and no payment method on file. No Upgrade action was taken. This does not prove every Cloudflare product billing setting or per-script usage model.
+- **Usage-model API:** read-only per-script usage-model retrieval returned HTTP 415; per-script usage-model remains unverified and is not marked green.
+- **Quota blocker:** Batch 132's synthetic DO ACK model estimates 207,360 SQLite row writes/day versus the documented 100,000/day Free allowance (2.0736x, before other writes). Do not deploy that design as production durable ACK storage without redesign and a new quota budget.
+- **Production chart WSS:** not established. The workers.dev lifetime probe is synthetic/stateless and is not the authenticated chart backend or real provider feed.
+- **Production acceptance remains open:** stable public WSS/origin, real provider source compatible with permanent zero cost, live Firebase E2E, owner-host Redis TLS/ACL and SQLite backup/restore, browser/Android lifecycle, and production load/retention/quota evidence.
+- **Control separation:** WebSocket Server ON/OFF and second-timeframe ON/OFF are distinct controls. Their independent server-enforced behavior, race handling, and quota impact remain an explicit audit item; neither is enabled by this batch.
+- **CI:** historical exact-head successes remain scoped to their recorded commits. The queried current PR head returned no associated workflow runs/status checks; no new CI success is claimed by Batch 133.
+- **ZERO COST:** read-only inspections and documentation only; no paid service, Vercel deployment, production deployment, Cloudflare resource creation, or plan change. Cancelled 10-minute automation remains disabled.
+- **Stage 2:** not authorized; indicator development and Scanner Pair remain out of scope.
 - **Stage 6:** provider activation, APK packaging/refinement/signing and final device acceptance remain Stage 6 work.
-- **ZERO COST:** no paid service, domain purchase, Vercel deployment, production deployment, DNS/Tunnel/DO resource creation. The cancelled 10-minute automation remains disabled.
 
 ---
 
