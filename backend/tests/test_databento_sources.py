@@ -96,4 +96,56 @@ def test_live_source_retains_sdk_handle_when_start_fails_after_client_creation(m
     assert source._client is clients[0]
     source.stop()
     assert clients[0].stopped is True
+    assert clients[0].closed_confirmed is True
     assert source._client is None
+
+
+
+def test_live_source_retains_handle_and_retries_close_confirmation(monkeypatch):
+    class DelayedCloseLive:
+        def __init__(self, **kwargs):
+            self.session_closed = threading.Event()
+            self.stop_calls = 0
+
+        def subscribe(self, **kwargs):
+            return None
+
+        def add_callback(self, callback):
+            return None
+
+        def start(self):
+            return None
+
+        def block_for_close(self, timeout=None):
+            if not self.session_closed.wait(timeout=timeout):
+                raise TimeoutError("synthetic delayed close")
+
+        def stop(self):
+            self.stop_calls += 1
+
+    monkeypatch.setattr(DatabentoLiveSource, "CLOSE_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setitem(
+        __import__("sys").modules,
+        "databento",
+        types.SimpleNamespace(Live=DelayedCloseLive),
+    )
+    source = DatabentoLiveSource("test-key", "GLBX.MDP3", ("ESZ6",))
+    source.start(lambda record: None, lambda error: None)
+    client = source._client
+
+    try:
+        source.stop()
+    except TimeoutError as exc:
+        assert "did not confirm closure" in str(exc)
+    else:
+        raise AssertionError("Unconfirmed session closure was accepted")
+
+    assert source._client is client
+    assert client.stop_calls == 1
+    client.session_closed.set()
+    assert source._closed.wait(timeout=1)
+
+    # Retry observes the watcher's closure proof and does not send stop twice.
+    source.stop()
+    assert source._client is None
+    assert client.stop_calls == 1
