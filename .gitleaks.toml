@@ -72,6 +72,6 @@ paths = ['''cloudflare/production-ingress/worker[.]node-test[.]mjs$''']
 description = "Exact public Git commit SHA false positive in WebSocket lifecycle documentation"
 condition = "AND"
 regexTarget = "line"
-regexes = ['''^Owner-control API follow-up: a2665971d15d20ff37b540c56152f3505e6cd85b$''']
+regexes = ['''^Owner-control API follow-up: `a2665971d15d`$''']
 commits = ['''c2733cbf55e7b5af4c1cc16c5134fc7372e08d7b''']
 paths = ['''docs/WEBSOCKET_PROVIDER_LIFECYCLE_BATCH184[.]md$''']
