@@ -111,6 +111,7 @@ class ProviderManager:
         self._detail: str | None = None
         self._tasks: list[asyncio.Task[Any]] = []
         self._source: LiveSource | None = None
+        self._source_start_task: asyncio.Task[None] | None = None
         self._source_stop_task: asyncio.Task[None] | None = None
         self._first_record: asyncio.Event | None = None
         self._closed: asyncio.Event | None = None
@@ -220,6 +221,23 @@ class ProviderManager:
         source = self._source
         if source is None:
             return True
+        # asyncio.to_thread work is not stopped when its awaiting task is
+        # cancelled. Do not race SDK start() against stop(): first confirm the
+        # start worker has exited, otherwise retain the handle and retry later.
+        start_task = self._source_start_task
+        if start_task is not None:
+            started, _ = await asyncio.wait({start_task}, timeout=10)
+            if not started:
+                self.last_error = "TimeoutError: Upstream provider start did not settle before shutdown."
+                self._detail = "source_stop_unconfirmed"
+                return False
+            try:
+                start_task.result()
+            except Exception:
+                # A partially initialized source still needs an explicit stop.
+                pass
+            if self._source_start_task is start_task:
+                self._source_start_task = None
         task = self._source_stop_task
         if task is None:
             task = asyncio.create_task(asyncio.to_thread(source.stop))
@@ -284,7 +302,18 @@ class ProviderManager:
             waiters: list[asyncio.Task[Any]] = []
             try:
                 self._source = self._live_factory()  # type: ignore[misc]
-                await asyncio.to_thread(self._source.start, on_record, on_close)
+                start_task = asyncio.create_task(
+                    asyncio.to_thread(self._source.start, on_record, on_close),
+                    name="ohlcv-provider-source-start",
+                )
+                self._source_start_task = start_task
+                try:
+                    # Shield the worker from supervisor cancellation. stop()
+                    # waits for this same task before touching the SDK handle.
+                    await asyncio.shield(start_task)
+                finally:
+                    if start_task.done() and self._source_start_task is start_task:
+                        self._source_start_task = None
                 waiters = [asyncio.create_task(first.wait()), asyncio.create_task(closed.wait())]
                 await asyncio.wait(waiters, return_when=asyncio.FIRST_COMPLETED)
                 for waiter in waiters:
