@@ -8,6 +8,7 @@ on:
       - 'work/batch95-websocket-ack-protocol'
       - 'work/batch129-canonical-series-ticket-binding'
       - 'work/batch134-websocket-evidence-reconciliation'
+      - 'work/batch182-websocket-server-master-switch'
   pull_request:
     branches:
       - main
@@ -368,7 +369,7 @@ jobs:
             -e REDIS_ACL_PASSWORD="$redis_acl_password" \
             --entrypoint sh redis:7-alpine -c '
               umask 077
-              printf "user default off\nuser %s on >%s ~dezzta:{guard-http}:* ~dezzta:{guard-ws}:* ~dezzta:{ohlcv-ack-*}:lease +ping +select +eval +set +get +del +incr +expire +ttl +zremrangebyscore +zscore +zcard +zadd +pexpire +zrem\n" "$REDIS_ACL_USERNAME" "$REDIS_ACL_PASSWORD" > /data/users.acl
+              printf "user default off\nuser %s on >%s ~dezzta:{guard-http}:* ~dezzta:{guard-ws}:* ~dezzta:{ohlcv-ack-*}:lease +ping +select +eval +set +get +del +incr +expire +ttl +hsetnx +hmget +hincrby +hset +zremrangebyscore +zscore +zcard +zadd +pexpire +zrem\n" "$REDIS_ACL_USERNAME" "$REDIS_ACL_PASSWORD" > /data/users.acl
             '
           start_redis() {
             docker run --detach --name "$redis_container_name" \

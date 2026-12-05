@@ -4064,3 +4064,228 @@ def test_bound_ticket_rejects_cross_series_renewal():
             })
             websocket.receive_json()
     assert disconnected.value.code == 4403
+
+
+
+def test_websocket_server_master_switch_is_operator_only_and_revisioned():
+    operator_token = "websocket-server-operator-test-token-32"
+    application = create_app(make_settings(operator_incident_token=operator_token))
+
+    with TestClient(application) as client:
+        assert client.get("/internal/websocket/server").status_code == 401
+        assert client.get(
+            "/internal/websocket/server",
+            headers={"Authorization": "Bearer wrong-operator-token"},
+        ).status_code == 401
+
+        headers = {"Authorization": f"Bearer {operator_token}"}
+        initial = client.get("/internal/websocket/server", headers=headers)
+        assert initial.status_code == 200
+        assert initial.json()["enabled"] is True
+        assert initial.json()["revision"] == 0
+        assert initial.json()["scope"] == "process_local"
+        assert initial.headers["cache-control"] == "private, no-store, max-age=0"
+
+        disabled = client.post(
+            "/internal/websocket/server", headers=headers, json={"enabled": False}
+        )
+        assert disabled.status_code == 200
+        assert disabled.json()["enabled"] is False
+        assert disabled.json()["revision"] == 1
+
+        observed = client.get("/internal/websocket/server", headers=headers)
+        assert observed.status_code == 200
+        assert observed.json()["enabled"] is False
+        assert observed.json()["revision"] == 1
+
+        enabled = client.post(
+            "/internal/websocket/server", headers=headers, json={"enabled": True}
+        )
+        assert enabled.status_code == 200
+        assert enabled.json()["enabled"] is True
+        assert enabled.json()["revision"] == 2
+
+        assert client.post(
+            "/internal/websocket/server", headers=headers, json={"enabled": 1}
+        ).status_code == 422
+        assert client.post(
+            "/internal/websocket/server",
+            headers=headers,
+            json={"enabled": False, "unexpected": True},
+        ).status_code == 422
+        assert operator_token not in enabled.text
+
+
+def test_websocket_ticket_issuance_is_blocked_when_server_master_switch_is_off():
+    application = _app_with_bars()
+    asyncio.run(
+        application.state.websocket_server_control_store.set_websocket_server_enabled(False)
+    )
+
+    with TestClient(application) as client:
+        response = client.post(
+            "/v1/auth/websocket-ticket",
+            headers={"Authorization": "Bearer valid-firebase-token"},
+        )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "WebSocket server is currently disabled."
+
+
+def test_websocket_handshake_is_rejected_when_server_master_switch_is_off():
+    application = _app_with_bars()
+    asyncio.run(
+        application.state.websocket_server_control_store.set_websocket_server_enabled(False)
+    )
+
+    with TestClient(application) as client:
+        with pytest.raises(WebSocketDisconnect) as disconnected:
+            with client.websocket_connect("/ws/market-data"):
+                pass
+
+    assert disconnected.value.code == 1012
+
+
+def test_firebase_owner_can_read_and_change_websocket_server_control_without_operator_secret():
+    owner_uid = "dezzta-owner-firebase-uid"
+    application = create_app(make_settings(websocket_server_owner_uid=owner_uid))
+
+    class FakeIdentityVerifier:
+        def verify(self, token):
+            assert token == "valid-owner-id-token"
+            return VerifiedPrincipal(
+                subject=owner_uid,
+                issuer="https://securetoken.google.com/test-project",
+                audience="test-project",
+                auth_time=1_798_000_000,
+            )
+
+    application.state.identity_verifier = FakeIdentityVerifier()
+    headers = {"Authorization": "Bearer valid-owner-id-token"}
+
+    with TestClient(application) as client:
+        initial = client.get("/v1/owner/websocket/server", headers=headers)
+        assert initial.status_code == 200
+        assert initial.json()["enabled"] is True
+
+        disabled = client.post(
+            "/v1/owner/websocket/server", headers=headers, json={"enabled": False}
+        )
+        assert disabled.status_code == 200
+        assert disabled.json()["enabled"] is False
+        assert disabled.json()["revision"] == 1
+
+        assert client.get("/v1/owner/websocket/server").status_code == 401
+        assert client.post(
+            "/v1/owner/websocket/server",
+            headers=headers,
+            json={"enabled": 0},
+        ).status_code == 422
+
+
+def test_firebase_owner_websocket_control_fails_closed_when_owner_uid_is_not_configured():
+    application = create_app(make_settings())
+
+    with TestClient(application) as client:
+        response = client.get(
+            "/v1/owner/websocket/server",
+            headers={"Authorization": "Bearer any-token"},
+        )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "WebSocket server owner control is not configured."
+
+
+def test_firebase_owner_websocket_control_rejects_non_owner_identity():
+    application = create_app(make_settings(websocket_server_owner_uid="configured-owner"))
+
+    class NonOwnerIdentityVerifier:
+        def verify(self, token):
+            return VerifiedPrincipal(
+                subject="different-user",
+                issuer="https://securetoken.google.com/test-project",
+                audience="test-project",
+                auth_time=1_798_000_000,
+            )
+
+    application.state.identity_verifier = NonOwnerIdentityVerifier()
+
+    with TestClient(application) as client:
+        response = client.post(
+            "/v1/owner/websocket/server",
+            headers={"Authorization": "Bearer valid-token"},
+            json={"enabled": False},
+        )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "WebSocket server owner access is denied."
+
+
+def test_firebase_owner_websocket_control_normalizes_identity_provider_errors():
+    application = create_app(make_settings(websocket_server_owner_uid="configured-owner"))
+
+    class UnavailableIdentityVerifier:
+        def verify(self, token):
+            raise IdentityProviderUnavailable("private SDK configuration")
+
+    application.state.identity_verifier = UnavailableIdentityVerifier()
+
+    with TestClient(application) as client:
+        response = client.get(
+            "/v1/owner/websocket/server",
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Firebase identity verification is unavailable."
+
+
+def test_firebase_owner_websocket_control_rejects_invalid_identity_token():
+    application = create_app(make_settings(websocket_server_owner_uid="configured-owner"))
+
+    class InvalidIdentityVerifier:
+        def verify(self, token):
+            raise IdentityVerificationError("private token detail")
+
+    application.state.identity_verifier = InvalidIdentityVerifier()
+
+    with TestClient(application) as client:
+        response = client.get(
+            "/v1/owner/websocket/server",
+            headers={"Authorization": "Bearer invalid-token"},
+        )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Firebase identity verification failed."
+    assert "private" not in response.text
+
+def test_firebase_owner_identity_verification_runs_outside_asgi_event_loop():
+    application = create_app(make_settings(websocket_server_owner_uid="configured-owner"))
+
+    class ThreadedIdentityVerifier:
+        verified_without_running_loop = False
+
+        def verify(self, token):
+            try:
+                asyncio.get_running_loop()
+            except RuntimeError:
+                self.verified_without_running_loop = True
+            else:
+                self.verified_without_running_loop = False
+            return VerifiedPrincipal(
+                subject="configured-owner",
+                issuer="https://securetoken.google.com/test-project",
+                audience="test-project",
+                auth_time=1_798_000_000,
+            )
+
+    verifier = ThreadedIdentityVerifier()
+    application.state.identity_verifier = verifier
+
+    with TestClient(application) as client:
+        response = client.get(
+            "/v1/owner/websocket/server",
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+    assert response.status_code == 200
+    assert verifier.verified_without_running_loop is True

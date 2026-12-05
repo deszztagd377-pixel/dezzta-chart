@@ -12,6 +12,7 @@ vi.mock('../auth/AuthProvider', () => ({
     registerEmail: vi.fn(async () => undefined),
     signInGoogle: vi.fn(async () => undefined),
     signOutUser: vi.fn(async () => undefined),
+    getIdToken: vi.fn(async () => 'test-token'),
     clearError: vi.fn(),
   }),
 }));
@@ -23,9 +24,9 @@ describe('SettingsPanel', () => {
 
   it('renders the display preference with its accessible label and checked state', () => {
     const markup = renderToStaticMarkup(
-      <SettingsPanel showGrid onShowGridChange={vi.fn()} onReset={vi.fn()} />,
+      <SettingsPanel showGrid onShowGridChange={vi.fn()} secondTimeframesEnabled={false}
+        onSecondTimeframesEnabledChange={vi.fn()} onReset={vi.fn()} />,
     );
-
     expect(markup).toContain('aria-label="Show chart grid lines"');
     expect(markup).toMatch(/type="checkbox"[^>]*checked=""/);
     expect(markup).toContain('Grid lines');
@@ -33,24 +34,26 @@ describe('SettingsPanel', () => {
 
   it('renders the unchecked display preference without marking it checked', () => {
     const markup = renderToStaticMarkup(
-      <SettingsPanel showGrid={false} onShowGridChange={vi.fn()} onReset={vi.fn()} />,
+      <SettingsPanel showGrid={false} onShowGridChange={vi.fn()} secondTimeframesEnabled={false}
+        onSecondTimeframesEnabledChange={vi.fn()} onReset={vi.fn()} />,
     );
     const checkbox = markup.match(/<input[^>]*type="checkbox"[^>]*>/)?.[0];
-
     expect(checkbox).toBeDefined();
     expect(checkbox).not.toContain('checked');
   });
 
-  it('keeps the sample-data disclosure and reset action visible', () => {
+  it('keeps the sample-data disclosure, reset action and owner control visible', () => {
     const markup = renderToStaticMarkup(
-      <SettingsPanel showGrid onShowGridChange={vi.fn()} onReset={vi.fn()} />,
+      <SettingsPanel showGrid onShowGridChange={vi.fn()} secondTimeframesEnabled={false}
+        onSecondTimeframesEnabledChange={vi.fn()} onReset={vi.fn()} apiBaseUrl="https://api.example.test" />,
     );
-
     expect(markup).toContain('Data status');
     expect(markup).toContain('DEMO');
     expect(markup).toContain('fixed sample dataset');
     expect(markup).toContain('Restore display defaults');
     expect(markup).toContain('Google account');
     expect(markup).toContain('ACCOUNT SECURITY');
+    expect(markup).toContain('WebSocket Server Master');
+    expect(markup).toContain('GLOBAL GATEWAY');
   });
 });
