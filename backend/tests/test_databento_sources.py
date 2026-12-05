@@ -50,3 +50,44 @@ def test_live_source_requests_gateway_send_timestamps(monkeypatch):
 
     source.stop()
     assert client.stopped is True
+
+
+def test_live_source_retains_sdk_handle_when_start_fails_after_client_creation(monkeypatch):
+    clients = []
+
+    class FailingLive:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+            self.stopped = False
+            clients.append(self)
+
+        def subscribe(self, **kwargs):
+            return None
+
+        def add_callback(self, callback):
+            return None
+
+        def start(self):
+            raise RuntimeError("synthetic partial SDK startup")
+
+        def stop(self):
+            self.stopped = True
+
+    monkeypatch.setitem(
+        __import__("sys").modules,
+        "databento",
+        types.SimpleNamespace(Live=FailingLive),
+    )
+    source = DatabentoLiveSource("test-key", "GLBX.MDP3", ("ESZ6",))
+
+    try:
+        source.start(lambda record: None, lambda error: None)
+    except RuntimeError as exc:
+        assert "partial SDK startup" in str(exc)
+    else:
+        raise AssertionError("SDK startup failure was not propagated")
+
+    assert source._client is clients[0]
+    source.stop()
+    assert clients[0].stopped is True
+    assert source._client is None
