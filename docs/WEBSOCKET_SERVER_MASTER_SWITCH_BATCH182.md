@@ -91,3 +91,10 @@ No Cloudflare resource, paid plan, deployment, Vercel deployment or billing sett
 This batch implements the **shared gateway master switch** and its source-level control path. It is not yet a complete production control panel and does not prove a live public WSS endpoint or upstream provider lifecycle. The switch is not exposed in the APK because an owner credential must not be shipped in a client application. A secure owner identity/control UI requires a separate authenticated owner-claim design.
 
 Stage 1 and Gate 10 remain under their existing acceptance rules. No stage score is increased by source implementation alone.
+
+
+## Batch 184 addendum — provider lifecycle integration
+
+As of commit `2b84756aa8cf99e42bd882f96a662a658539c47f`, the shared master state also gates the source-role `ProviderManager`: OFF at startup prevents provider startup; a later OFF transition invokes `stop()`; a later ON transition invokes `start()`. The transition is serialized per process and the watchdog waits for source/replica bootstrap before reconciling. See `docs/WEBSOCKET_PROVIDER_LIFECYCLE_BATCH184.md`.
+
+The addendum narrows the earlier statement that provider lifecycle was not yet connected. It does not mean all upstream/provider billing or all background work is stopped: the ASGI process, Cloudflare Worker, Redis, publisher loop, replica consumer and hosting baseline are separate lifecycles. Public WSS and a real zero-cost provider remain unverified.
