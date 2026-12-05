@@ -435,14 +435,11 @@ def create_app(
                     except Exception:
                         # Shared control-store loss is fail-closed for existing sockets.
                         gateway_enabled = False
-                    try:
-                        await reconcile_provider_lifecycle(gateway_enabled)
-                    except Exception as exc:
-                        logging.getLogger("dezzta.websocket_control").error(
-                            "Provider lifecycle reconciliation did not complete (%s).",
-                            type(exc).__name__,
-                        )
                     if not gateway_enabled:
+                        # Drain this process's client sockets before awaiting a
+                        # potentially slow SDK/provider shutdown. A remote OFF
+                        # transition must not leave clients connected while the
+                        # source provider stop handshake is pending.
                         for connection in tuple(application.state.websocket_connections):
                             try:
                                 await connection.close(
@@ -452,6 +449,13 @@ def create_app(
                             except Exception:
                                 # The connection handler performs its own final cleanup.
                                 pass
+                    try:
+                        await reconcile_provider_lifecycle(gateway_enabled)
+                    except Exception as exc:
+                        logging.getLogger("dezzta.websocket_control").error(
+                            "Provider lifecycle reconciliation did not complete (%s).",
+                            type(exc).__name__,
+                        )
                     try:
                         # One read per backend process, not per connected client.
                         # The owner endpoint closes local sockets immediately;
