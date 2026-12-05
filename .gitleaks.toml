@@ -72,7 +72,20 @@ paths = ['''cloudflare/production-ingress/worker[.]node-test[.]mjs$''']
 description = "Exact historical commit reference false positive in Batch184 documentation"
 condition = "AND"
 regexTarget = "line"
-regexes = ['''^Previous head: `a354996fe88147a35ef3a42654614b20c7b2aa28`$''']
+regexes = ['''^Previous head: `a354996fe881`
+commits = ['''c2733cbf55e7b5af4c1cc16c5134fc7372e08d7b''']
+paths = ['''docs/WEBSOCKET_PROVIDER_LIFECYCLE_BATCH184[.]md$''']
+
+# One exact owner-control follow-up commit reference was classified as a generic API key.
+# Restrict the exception to the exact line, historical commit and documentation path.
+[[allowlists]]
+description = "Exact owner-control commit reference false positive in Batch184 documentation"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^Owner-control API follow-up: `a2665971d15d`$''']
+commits = ['''c2733cbf55e7b5af4c1cc16c5134fc7372e08d7b''']
+paths = ['''docs/WEBSOCKET_PROVIDER_LIFECYCLE_BATCH184[.]md$''']
+'']
 commits = ['''c2733cbf55e7b5af4c1cc16c5134fc7372e08d7b''']
 paths = ['''docs/WEBSOCKET_PROVIDER_LIFECYCLE_BATCH184[.]md$''']
 
