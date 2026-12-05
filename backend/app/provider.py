@@ -192,7 +192,7 @@ class ProviderManager:
             self._definition_sync.restore_resolver()
         self._tasks.append(asyncio.create_task(self._ingest.run(), name="ohlcv-consumer"))
         if not self._s.provider_configured:
-            self._detail = "not_configured: DATABENTO_API_KEY is not set"
+            self._detail = "not_configured: external provider disabled by ZERO MONEY policy"
         elif not self.live_allowed:
             self._detail = "live_disabled_or_no_symbols"
         else:
@@ -206,7 +206,7 @@ class ProviderManager:
             raise RuntimeError("Provider pipeline must be started before live demand.")
         if not self.live_allowed:
             self._detail = (
-                "not_configured: DATABENTO_API_KEY is not set"
+                "not_configured: external provider disabled by ZERO MONEY policy"
                 if not self._s.provider_configured
                 else "live_disabled_or_no_symbols"
             )
@@ -250,7 +250,7 @@ class ProviderManager:
         self._ingest.end_live_session()
         self._connection = "disconnected"
         if not self._s.provider_configured:
-            self._detail = "not_configured: DATABENTO_API_KEY is not set"
+            self._detail = "not_configured: external provider disabled by ZERO MONEY policy"
         elif not self.live_allowed:
             self._detail = "live_disabled_or_no_symbols"
         else:
