@@ -4257,3 +4257,35 @@ def test_firebase_owner_websocket_control_rejects_invalid_identity_token():
     assert response.status_code == 401
     assert response.json()["detail"] == "Firebase identity verification failed."
     assert "private" not in response.text
+
+def test_firebase_owner_identity_verification_runs_outside_asgi_event_loop():
+    application = create_app(make_settings(websocket_server_owner_uid="configured-owner"))
+
+    class ThreadedIdentityVerifier:
+        verified_without_running_loop = False
+
+        def verify(self, token):
+            try:
+                asyncio.get_running_loop()
+            except RuntimeError:
+                self.verified_without_running_loop = True
+            else:
+                self.verified_without_running_loop = False
+            return VerifiedPrincipal(
+                subject="configured-owner",
+                issuer="https://securetoken.google.com/test-project",
+                audience="test-project",
+                auth_time=1_798_000_000,
+            )
+
+    verifier = ThreadedIdentityVerifier()
+    application.state.identity_verifier = verifier
+
+    with TestClient(application) as client:
+        response = client.get(
+            "/v1/owner/websocket/server",
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+    assert response.status_code == 200
+    assert verifier.verified_without_running_loop is True
