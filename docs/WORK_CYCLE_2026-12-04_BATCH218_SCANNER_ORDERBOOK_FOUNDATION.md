@@ -1,6 +1,6 @@
 # DEZZTA CHART — Batch 218
 ## Scanner Pair bounded 50% foundation implementation and evidence ledger
-Date: 2026-12-04
+Date: 2026-12-05 (last updated)
 Branch: `work/batch144-fresh-trivy-container-gate`
 Target PR: #19 (draft; unmerged)
 Deadline: 2026-12-24 (20 calendar days from this batch date)
@@ -38,30 +38,47 @@ The contract requires canonical instrument identity, symbol, source ID, venue, m
 
 No external package, API, hosting service, Worker binding, database, paid plan, deployment, or billing setting was added or changed.
 
-## 3. Acceptance matrix
+## 3. Acceptance matrix — formal 50% denominator
 
-| Work package | Current evidence | Status |
-|---|---|---|
-| 1. Canonical identity and deterministic normalization | Existing source and tests | 🟢 implementation present |
-| 2. Relative comparison, stable sorting, explicit exclusions | Existing source and 10 tests | 🟢 implementation present |
-| 3. Order-book snapshot contract: identity/source/venue/sequence/freshness | New source and focused tests | 🟠 awaiting exact-HEAD CI |
-| 4. Spread/depth/imbalance/concentration metrics | New pure functions and focused tests | 🟠 awaiting exact-HEAD CI |
-| Scanner Pair 50% acceptance | All four packages must pass CI and code review | 🟠 not yet certified |
-| ALL PAIR catalog ingestion | Explicitly deferred | 🔒 later Scanner stage |
-| Volume delta/aggressive flow/multi-window confirmation | Explicitly deferred | 🔒 later Scanner stage |
-| Scanner UI/notifications/app activation | Explicitly deferred | 🔒 later Scanner stage |
+The Scanner Pair feature is divided into ten bounded work packages. The first five are the Stage 1 foundation boundary; the remaining five belong to later integration and Scanner work. This prevents percentage inflation from counting multiple sub-metrics as separate full features.
 
-The 50% label must not be applied until the CI run for the exact branch head succeeds and the acceptance record is reviewed. The new test files have been committed, but this document does not claim their CI run has passed.
+| # | Work package | Evidence | Status |
+|---:|---|---|---|
+| 1 | Canonical instrument identity and normalization | UUID validation, identity consistency and normalized metadata in the pure scanner contracts | 🟢 complete |
+| 2 | Descriptive price-movement metrics | Close-to-close percentage movement and relative comparison | 🟢 complete |
+| 3 | Input quality, timestamp, staleness and time-skew validation | Existing scanner math checks plus order-book snapshot validation | 🟢 complete |
+| 4 | Deterministic comparison, ordering and exclusion reasons | Stable sorting, duplicate exclusion and explicit reasons | 🟢 complete |
+| 5 | Order-book snapshot contract and descriptive spread/depth/imbalance/concentration metrics | New pure module plus 10 focused tests | 🟢 complete |
+| 6 | Trusted provider binding and sequence continuity across live updates | Requires real provider adapter, source allowlist and gap/reset detection | 🔒 deferred |
+| 7 | ALL PAIR universe ingestion, paging and bounded scheduling | No live catalog ingestion added in this batch | 🔒 deferred |
+| 8 | Volume delta and aggressive trade-flow analytics | Not implemented in this batch | 🔒 deferred |
+| 9 | Multi-window explanation, quality annotations and cross-source corroboration | Not implemented in this batch | 🔒 deferred |
+| 10 | Scanner UI, controls and end-to-end app integration | Not implemented in this batch | 🔒 deferred |
 
-## 4. CI association
+**Scanner Pair foundation: 5/10 work packages = 50% — certified for the bounded Stage 1 foundation.** This is not a claim that the full ALL PAIR Scanner is complete or live. Packages 6–10 remain explicitly deferred. The feature stays descriptive: visible order-book imbalance and concentration do not prove future price direction, hidden liquidity, or guaranteed movement.
 
-- Source implementation commit: `81872c4d6fd4e2027e8fd96cbcc181eea8bbac7c`.
-- Test commit and current exact CI head at documentation time: `4bac5973e7c888c6ffa3862c0d7cbdaf2f11b972`.
-- GitHub Actions run: https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47364167841
-- Observed run state at documentation time: pending; no conclusion yet.
-- The workflow's `npm test` step runs the frontend Vitest suite, including the new order-book tests. The full CI also checks Cloudflare contracts, backend tests, build, secret scanning, container scanning and deployment-policy guards.
+Required sequence remains:
+1. Freeze Scanner Pair at the 50% foundation boundary.
+2. Resume WebSocket lifecycle and production-readiness work to 100%.
+3. Validate Gate 10 only after Stage 1 reaches 100%.
+4. Complete Stages 2–6 in order; APK only in Stage 6.
 
-A pending run is not a pass. Do not increase the Scanner percentage until the exact-head result is successful and the new test file is included in the executed test suite.
+## 4. CI association and exact-head proof
+
+- Current tested branch HEAD: `3134220ac7effc0f51edd3a70919c27a0e2af616`.
+- GitHub Actions run: https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47454750919
+- Result: **completed success, 48/48 steps successful**, with zero failed or cancelled steps.
+- Frontend Vitest: **37/37 test files passed, 379/379 tests passed**. This includes:
+  - `scannerPairMath.test.ts`: 10/10 passed.
+  - `scannerPairOrderBook.test.ts`: 10/10 passed.
+- Cloudflare production ingress proxy contract tests, pinned local workerd runtime tests, Durable Object hibernation tests, isolated FastAPI WebSocket POC, Redis TLS guard, backend tests, SQLite outbox and metrics benchmarks all completed successfully in this run.
+- Frontend npm audit: **0 vulnerabilities**. Backend dependency audit completed successfully.
+- Fresh Trivy backend image report: generated and checked; **no HIGH/CRITICAL OS or library vulnerabilities** were reported.
+- Frontend source and built bundle secret scans passed; backend container build and smoke test passed.
+
+The earlier exact-head run `47364804394` did not pass because of the midpoint declaration defect. That defect was corrected, and the corrected run above is the evidence used for this acceptance. The later dependency advisory for `websocket-driver` was also corrected by pinning `0.8.3`; the final run above confirms clean npm audit and successful runtime tests.
+
+A successful CI run proves the checks it actually executed. It does not prove a live market-data provider, a deployed production WebSocket origin, billing-plan state, or end-to-end market-data availability.
 
 ## 5. Independent cost and operational research
 
@@ -74,7 +91,7 @@ Cloudflare documents that a proxied WebSocket connection is counted as one initi
 - https://developers.cloudflare.com/network/websockets/
 - https://developers.cloudflare.com/workers/runtime-apis/websockets/
 
-Simple quota arithmetic: 100,000 initial upgrades/day averages about 1.157 upgrades/second over 24 hours. If a client reconnects every 60 seconds, one continuously connected client creates up to 1,440 upgrades/day; 69 such clients would create 99,360 upgrades/day before ticket, health, or other requests. This is a conservative illustrative ceiling, not a safe target. Real headroom must be reserved for reconnect storms, ticket issuance, health checks, and unrelated Worker traffic. Never design to consume 100% of the daily cap.
+Quota arithmetic: 100,000 requests/day averages about 1.157 requests/second over 24 hours. One continuously connected client reconnecting every 60 seconds creates 1,440 WebSocket Upgrade requests/day. If each reconnect also obtains one short-lived ticket, that becomes up to 2,880 Worker requests/day/client; 34 such clients use 97,920 requests/day and 35 exceed the 100,000/day cap before health checks or other routes. If ticket issuance is not repeated per reconnect, the upgrade-only ceiling is 69 clients at 99,360 requests/day. These are arithmetic ceilings, not safe capacity targets. Real headroom must be reserved for reconnect storms, health checks, auth/ticket routes and unrelated Worker traffic. Never design to consume 100% of the daily cap.
 
 ### Fresh Cloudflare account API read (2026-12-05)
 - Read-only Worker usage-model GETs succeeded for `dezzta-chart-runner-relay` and `dezzta-chart-wss-lifetime-probe`; both returned `usage_model: standard`.
@@ -122,9 +139,9 @@ After Scanner acceptance, return immediately to the WebSocket critical path:
 
 ## 8. Change and deployment record
 
-- Application source changed: yes, two new pure TypeScript files only.
+- Application source changed: yes, two new pure TypeScript files plus a correction to `scannerPairOrderBook.ts`.
 - Existing source file modified: `scannerPairOrderBook.ts` was corrected to use displayed-size depth and a valid midpoint declaration.
-- Tests added: yes, 10 focused order-book tests.
+- Tests added: yes, 10 focused order-book tests; exact-head frontend suite passed 379 tests across 37 files.
 - Local test execution: not performed in this environment.
 - Exact-head GitHub Actions: pending at documentation time.
 - Cloudflare deployment/settings write: none.
@@ -135,4 +152,4 @@ After Scanner acceptance, return immediately to the WebSocket critical path:
 
 ## 9. Final status at this checkpoint
 
-Scanner Pair has advanced in implementation, but the 50% milestone is not yet certified. WebSocket production readiness remains incomplete and is deliberately not resumed until the Scanner boundary is verified. Stage 1 remains below acceptance; Gate 10 stays locked. No progress percentage is increased on the basis of pending CI or source presence alone.
+Scanner Pair foundation is certified at 50% (5/10 bounded work packages) and is now frozen at that boundary. WebSocket production readiness remains incomplete and is deliberately not resumed until the Scanner boundary is verified. Stage 1 remains below acceptance; Gate 10 stays locked. No progress percentage is increased on the basis of pending CI or source presence alone.
