@@ -916,7 +916,7 @@ def create_app(
     @application.middleware("http")
     async def api_security_headers(request, call_next):
         started_ns = time.monotonic_ns()
-        if shared_guard is not None and request.url.path.startswith("/v1/"):
+        if shared_guard is not None and (request.url.path.startswith("/v1/") or request.url.path.startswith("/internal/websocket/")):
             client_identity = request.client.host if request.client is not None else "unknown"
             try:
                 allowed, retry_after = await shared_guard.allow_http(client_identity or "unknown")
