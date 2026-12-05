@@ -8,6 +8,7 @@ import pytest
 from app.config import Settings
 from app.instruments import InstrumentCatalog
 from app.provider import ProviderManager, redact, safe_error
+from app.databento_sources import DatabentoLiveSource
 from helpers import NS, T0, make_service, rec
 
 SECRET = "db-SECRETSECRETSECRETSECRET123456"
@@ -246,6 +247,31 @@ def test_provider_stop_failure_remains_degraded_and_can_be_retried():
         assert source.stop_calls == 2
 
     asyncio.run(go())
+
+
+def test_databento_source_retains_client_when_sdk_stop_is_not_confirmed():
+    class FakeClient:
+        def __init__(self):
+            self.stop_calls = 0
+            self.raise_on_stop = True
+
+        def stop(self):
+            self.stop_calls += 1
+            if self.raise_on_stop:
+                raise RuntimeError("synthetic SDK stop exception")
+
+    source = DatabentoLiveSource("not-a-real-key", "GLBX.MDP3", ())
+    client = FakeClient()
+    source._client = client
+
+    with pytest.raises(RuntimeError, match="synthetic SDK stop exception"):
+        source.stop()
+    assert source._client is client
+
+    client.raise_on_stop = False
+    source.stop()
+    assert source._client is None
+    assert client.stop_calls == 2
 
 
 def test_overflow_makes_a_live_connection_degraded():
