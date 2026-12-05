@@ -27,7 +27,7 @@ These controls must not be represented by one UI boolean or one backend setting.
 - Endpoints use the existing server-side `OPERATOR_INCIDENT_TOKEN` bearer secret and shared HTTP rate limiting. The token must never be embedded in the Android APK or exposed to ordinary clients.
 - Ticket issuance checks the master state before issuing a ticket.
 - WebSocket handshake checks the master state before reserving/accepting a connection.
-- A single watchdog per backend process checks the shared state once per second and closes local active sockets when OFF or when the shared control store becomes unavailable. This avoids one Redis read per connected client per second.
+- A single watchdog per backend process checks the shared state every 10 seconds and closes local active sockets when OFF or when the shared control store becomes unavailable. The operator endpoint closes sockets on its own process immediately; other instances reconcile within at most one polling interval. This avoids one Redis read per connected client per second.
 - Active sockets are removed from the local registry during their normal cleanup path.
 
 ## Exact behavior and boundaries
@@ -35,7 +35,7 @@ These controls must not be represented by one UI boolean or one backend setting.
 **OFF guarantees at the application gateway:**
 - no new authenticated WebSocket tickets are issued;
 - no new market-data WebSocket sessions are accepted;
-- existing local sessions are closed by the process watchdog, normally within approximately one polling interval plus scheduling/close time;
+- existing local sessions are closed by the process watchdog, on the operator-requesting instance immediately and on other instances within approximately 10 seconds plus scheduling/close time;
 - if shared control state cannot be read, the gateway fails closed and active local sockets are closed.
 
 **OFF does not mean:**
@@ -48,13 +48,13 @@ This batch deliberately does not claim provider shutdown. The current production
 
 ## Cost and quota reasoning
 
-The watchdog performs one shared-state read per backend process per second, independent of the number of connected clients. At 1 backend process, this is approximately 86,400 state reads/day; at 2 processes, approximately 172,800/day. This is not a free operation and must be included in the actual Redis/provider quota budget. The previous per-client polling design was rejected because it would scale as:
+The watchdog performs one shared-state read per backend process every 10 seconds, independent of the number of connected clients. At 1 backend process, this is approximately 8,640 state reads/day; at 2 processes, approximately 17,280/day. This is not a free operation and must be included in the actual Redis quota budget. The previous per-client polling design was rejected because it would scale as:
 
 `reads/day = connected_clients × 86,400`
 
 The per-process watchdog changes that to:
 
-`reads/day = backend_processes × 86,400`
+`reads/day = backend_processes × 8,640`
 
 The next optimization, if quota measurements require it, is a shared Pub/Sub notification with a bounded reconciliation poll. Pub/Sub alone is not authoritative; every new handshake still reads the shared state.
 
