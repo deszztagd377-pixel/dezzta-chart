@@ -4176,3 +4176,86 @@ def test_production_connection_scoped_ticket_cannot_renew_before_series_subscrip
             websocket.receive_json()
 
     assert disconnected.value.code == 4400
+
+
+def test_two_live_websocket_timeframes_share_one_upstream_until_last_disconnect() -> None:
+    class FakeLive:
+        instances = []
+
+        def __init__(self):
+            self.start_count = 0
+            self.stop_count = 0
+            self.on_record = None
+            FakeLive.instances.append(self)
+
+        def start(self, on_record, on_close):
+            import threading
+            self.start_count += 1
+            self.on_record = on_record
+            threading.Thread(target=lambda: on_record(_record(0)), daemon=True).start()
+
+        def stop(self):
+            self.stop_count += 1
+
+    settings = Settings(
+        app_env="test",
+        market_data_ws_token="test-secret",
+        cors_allowed_origins=(),
+        databento_api_key="db-FAKEFAKEFAKEFAKEFAKEFAKE1234",
+        databento_live_enabled=True,
+        databento_live_symbols=("ESZ6",),
+        websocket_live_second_timeframes_enabled=True,
+        websocket_live_second_timeframes=("1s", "5s", "15s", "30s", "45s"),
+        **_test_calendar_configuration(),
+    )
+    application = create_app(settings, live_source_factory=FakeLive)
+    _install_test_identity(application)
+    _seed_stream_entitlement(application)
+    application.state.resolver.add(SymbolMapping(
+        provider="databento",
+        dataset="GLBX.MDP3",
+        publisher_id=1,
+        instrument_id=101,
+        raw_symbol="ESZ6",
+        valid_from_ns=0,
+    ))
+
+    def subscribe(websocket, timeframe):
+        websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
+        assert websocket.receive_json()["type"] == "market_data.status"
+        websocket.send_json({
+            "type": "market_data.subscribe",
+            "version": 1,
+            "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+            "series": {
+                "dataset": "GLBX.MDP3",
+                "publisherId": 1,
+                "instrumentId": 101,
+                "rawSymbol": "ESZ6",
+                "timeframe": timeframe,
+            },
+        })
+        return websocket.receive_json()
+
+    with TestClient(application) as client:
+        with client.websocket_connect("/ws/market-data") as one_second:
+            first_snapshot = subscribe(one_second, "1s")
+            assert first_snapshot["type"] == "market_data.snapshot"
+            assert len(FakeLive.instances) == 1
+            upstream = FakeLive.instances[0]
+            assert upstream.start_count == 1
+
+            with client.websocket_connect("/ws/market-data") as five_seconds:
+                second_snapshot = subscribe(five_seconds, "5s")
+                assert second_snapshot["type"] == "market_data.snapshot"
+                assert len(FakeLive.instances) == 1
+                assert upstream.start_count == 1
+                assert upstream.stop_count == 0
+
+            # Releasing one timeframe must not stop the shared 1-second source.
+            assert upstream.stop_count == 0
+            assert application.state.live_provider_demand_coordinator.active_lease_count == 1
+
+        # The last dependent timeframe releases the shared source exactly once.
+        assert upstream.stop_count == 1
+        assert application.state.live_provider_demand_coordinator.active_lease_count == 0
