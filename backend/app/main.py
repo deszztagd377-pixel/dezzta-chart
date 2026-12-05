@@ -404,6 +404,15 @@ def create_app(
                 elif not enabled and provider_started:
                     await provider.stop()
                     provider_started = False
+                elif enabled and provider_started:
+                    # A previous OFF transition may have retained an unconfirmed
+                    # source stop. Confirm that stop before creating a new feed.
+                    status = provider.status()
+                    if isinstance(status, dict) and status.get("detail") == "source_stop_unconfirmed":
+                        await provider.stop()
+                        provider_started = False
+                        await provider.start()
+                        provider_started = True
         ownership_lease = None
         try:
             if shared_guard is not None:
