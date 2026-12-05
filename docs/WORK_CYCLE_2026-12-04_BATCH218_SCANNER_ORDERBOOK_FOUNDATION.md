@@ -36,7 +36,7 @@ The required sequence is preserved:
 
 The contract requires canonical instrument identity, symbol, source ID, venue, monotonic-source sequence value, timestamp, and ordered bid/ask levels. Metrics are computed from supplied visible levels only. Depth is the sum of displayed size (contract quantity), not currency notional; concentration is the top-level size share of its side's supplied depth. Contract multipliers are not applied, so raw depth is not directly comparable across instruments with different contract specifications.
 
-No external package, API, hosting service, Worker binding, database, paid plan, deployment, or billing setting was added or changed.
+No new package, API, hosting service, Worker binding, database, paid plan, deployment, or billing setting was added or changed. An existing transitive package was safely overridden to a patched version.
 
 ## 3. Acceptance matrix — formal 50% denominator
 
@@ -125,9 +125,9 @@ No permanent-zero-cost, license-compatible real-time market-data source has been
 7. No real market data was fetched or used by these tests; all tests are synthetic fixtures.
 8. No provider credentials, live feed, Worker, Vercel deployment, account plan, or billing setting was modified.
 
-## 7. WebSocket continuation — held until Scanner 50% proof
+## 7. WebSocket continuation — resume after Scanner 50% certification
 
-After Scanner acceptance, return immediately to the WebSocket critical path:
+Scanner 50% is now certified. Resume the WebSocket critical path next:
 - Separate pipeline initialization from live source startup.
 - Connect the authorized subscriber lease to the actual live provider lifecycle, not only the offline fixture.
 - Ensure multiple timeframes share the same upstream one-second feed lease; one panel turning OFF must not stop a feed still needed by another.
@@ -139,11 +139,11 @@ After Scanner acceptance, return immediately to the WebSocket critical path:
 
 ## 8. Change and deployment record
 
-- Application source changed: yes, two new pure TypeScript files plus a correction to `scannerPairOrderBook.ts`.
-- Existing source file modified: `scannerPairOrderBook.ts` was corrected to use displayed-size depth and a valid midpoint declaration.
-- Tests added: yes, 10 focused order-book tests; exact-head frontend suite passed 379 tests across 37 files.
-- Local test execution: not performed in this environment.
-- Exact-head GitHub Actions: pending at documentation time.
+- Application source changed: yes, two new pure TypeScript files plus corrections to `scannerPairOrderBook.ts`.
+- Security dependency files changed: `package.json` and `package-lock.json` now override and lock `websocket-driver` at patched `0.8.3`.
+- Tests added: 10 focused order-book tests; exact-head frontend suite passed 379 tests across 37 files, including 10/10 order-book tests and 10/10 scanner-math tests.
+- Local test execution: not performed in this environment; exact-head CI ran the complete frontend, backend, container and security checks.
+- Exact-head GitHub Actions: success, 48/48 steps, run `47454750919` on code HEAD `3134220ac7effc0f51edd3a70919c27a0e2af616`.
 - Cloudflare deployment/settings write: none.
 - Vercel deployment: none.
 - Paid plan/trial activation: none.
@@ -152,4 +152,4 @@ After Scanner acceptance, return immediately to the WebSocket critical path:
 
 ## 9. Final status at this checkpoint
 
-Scanner Pair foundation is certified at 50% (5/10 bounded work packages) and is now frozen at that boundary. WebSocket production readiness remains incomplete and is deliberately not resumed until the Scanner boundary is verified. Stage 1 remains below acceptance; Gate 10 stays locked. No progress percentage is increased on the basis of pending CI or source presence alone.
+Scanner Pair foundation is certified at 50% (5/10 bounded work packages) and is frozen at that boundary. WebSocket production readiness remains incomplete; its lifecycle work resumes next. Stage 1 remains below acceptance at the previously recorded provisional 30/40; Gate 10 stays locked. No WebSocket percentage is increased by the Scanner CI result.
