@@ -46,13 +46,16 @@ class DatabentoLiveSource:
         # ts_out is a documented Live option: preserve the gateway-send timestamp
         # for downstream diagnostics. It does not by itself prove end-to-end latency.
         client = databento.Live(key=self._key, ts_out=True)
+        # Retain the handle before any network-facing setup. subscribe() or
+        # start() can raise after the SDK has allocated transport resources;
+        # ProviderManager must still be able to attempt a confirmed stop.
+        self._client = client
         client.subscribe(
             dataset=self._dataset, schema=self._schema,
             symbols=list(self._symbols), stype_in="raw_symbol",
         )
         client.add_callback(on_record)
         client.start()
-        self._client = client
 
         def watch() -> None:
             error: BaseException | None = None
