@@ -480,3 +480,11 @@ def test_production_zero_money_policy_keeps_provider_disconnected_without_creden
     assert settings.provider_configured is False
     assert settings.databento_live_enabled is False
     assert settings.databento_historical_enabled is False
+
+
+def test_zero_money_policy_never_auto_configures_databento_in_nonproduction():
+    settings = make_settings(
+        app_env="test",
+        databento_api_key="db-LEGACYTESTCREDENTIAL123456",
+    )
+    assert settings.provider_configured is False
