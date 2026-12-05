@@ -28,7 +28,11 @@ def test_settings_defaults_are_safe_and_key_is_never_in_repr():
     assert not s.databento_live_enabled and not s.databento_historical_enabled
     secret = "db-SECRETSECRETSECRETSECRET123456"
     s2 = Settings(app_env="x", market_data_ws_token="t", cors_allowed_origins=(), databento_api_key=secret)
-    assert secret not in repr(s2) and s2.provider_configured
+    # The secret must stay out of repr, while ZERO MONEY policy keeps
+    # automatic external-provider activation disabled even when a legacy
+    # credential is present.
+    assert secret not in repr(s2)
+    assert s2.provider_configured is False
 
 
 def test_settings_from_environment_parses_flags_and_ignores_garbage():
