@@ -201,6 +201,7 @@ def test_production_requires_tls_and_complete_redis_acl_credentials(
         make_settings(
             app_env="production",
             firebase_project_id="dezzta-production",
+            operator_incident_token="operator-control-token-for-production-tests-32",
             redis_url=redis_url,
         )
 
