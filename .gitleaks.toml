@@ -82,6 +82,6 @@ paths = ['''docs/WEBSOCKET_PROVIDER_LIFECYCLE_BATCH184[.]md$''']
 description = "Exact owner-control commit reference false positive in Batch184 documentation"
 condition = "AND"
 regexTarget = "line"
-regexes = ["^\\s*Owner-control API follow-up: `a2665971d15d`$"]
+regexes = ['''Owner-control API follow-up: `a2665971d15d`''']
 commits = ['''c2733cbf55e7b5af4c1cc16c5134fc7372e08d7b''']
 paths = ['''docs/WEBSOCKET_PROVIDER_LIFECYCLE_BATCH184[.]md$''']
