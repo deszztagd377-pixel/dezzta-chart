@@ -65,3 +65,13 @@ regexTarget = "line"
 regexes = ['''^\s*"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",$''']
 commits = ['''147010f164d00407174489e3d4989ebd36ad98cb''']
 paths = ['''cloudflare/production-ingress/worker[.]node-test[.]mjs$''']
+
+# Exact public Git commit SHA in historical documentation was classified as a generic API key.
+# Scope this exception to the exact line, introducing commit and documentation path only.
+[[allowlists]]
+description = "Exact public Git commit SHA false positive in WebSocket lifecycle documentation"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^Owner-control API follow-up: a2665971d15d20ff37b540c56152f3505e6cd85b$''']
+commits = ['''c2733cbf55e7b5af4c1cc16c5134fc7372e08d7b''']
+paths = ['''docs/WEBSOCKET_PROVIDER_LIFECYCLE_BATCH184[.]md$''']
