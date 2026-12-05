@@ -25,13 +25,13 @@ The required sequence is preserved:
 ### New bounded order-book foundation
 - `src/services/scannerPairOrderBook.ts`: added pure order-book snapshot contract and descriptive metrics.
 - `src/services/scannerPairOrderBook.test.ts`: added 9 tests covering:
-  - valid spread, spread basis points, notional bid/ask depth, depth imbalance, top-level concentration;
+  - valid spread, spread basis points, displayed-size bid/ask depth, depth imbalance, top-level size concentration;
   - malformed canonical identity, source/venue metadata and sequence;
   - stale and future snapshots;
   - invalid, unsorted, duplicate, zero, negative and non-finite levels;
   - crossed and empty books;
   - one-sided books without fabricating a spread;
-  - maximum depth-level cap and arithmetic overflow;
+  - maximum depth-level cap, aggregate quantity overflow, and extreme-price spread stability;
   - UUID normalization and metadata trimming.
 
 The contract requires canonical instrument identity, symbol, source ID, venue, monotonic-source sequence value, timestamp, and ordered bid/ask levels. Metrics are computed from supplied visible levels only. Depth is the sum of displayed size (contract quantity), not currency notional; concentration is the top-level size share of its side's supplied depth. Contract multipliers are not applied, so raw depth is not directly comparable across instruments with different contract specifications.
@@ -102,7 +102,7 @@ No permanent-zero-cost, license-compatible real-time market-data source has been
 1. A valid local snapshot contract does not prove the upstream feed is authentic. Production integration must bind source ID and venue to a trusted provider configuration, not client-supplied claims.
 2. A valid sequence integer does not by itself prove sequence continuity. Provider adapter must detect gaps, duplicates, resets and out-of-order updates.
 3. Visible depth can be cancelled or changed. Concentration and imbalance describe only the received snapshot and must be timestamped and source-attributed.
-4. Notional depth is price-times-size; it is not interchangeable with raw contract count. UI labels must preserve units and contract multiplier semantics.
+4. Displayed-size depth is not currency notional and is not directly comparable across instruments with different contract specifications. UI labels must preserve quantity units and must not imply USD value.
 5. A one-sided book is retained as partial evidence; spread is null, not zero.
 6. Arithmetic overflow, crossed books, stale snapshots and malformed levels are explicitly excluded. Further integration tests must cover feed gaps and sequence resets.
 7. No real market data was fetched or used by these tests; all tests are synthetic fixtures.
@@ -123,7 +123,7 @@ After Scanner acceptance, return immediately to the WebSocket critical path:
 ## 8. Change and deployment record
 
 - Application source changed: yes, two new pure TypeScript files only.
-- Existing source files modified: no.
+- Existing source file modified: `scannerPairOrderBook.ts` was corrected to use displayed-size depth and a valid midpoint declaration.
 - Tests added: yes, 8 focused order-book tests.
 - Local test execution: not performed in this environment.
 - Exact-head GitHub Actions: pending at documentation time.
