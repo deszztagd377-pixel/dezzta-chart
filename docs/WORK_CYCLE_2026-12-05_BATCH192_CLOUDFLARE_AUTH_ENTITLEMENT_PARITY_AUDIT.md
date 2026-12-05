@@ -37,20 +37,20 @@ Therefore the Worker/DO proof cannot be promoted to production or treated as a r
 
 | Control | FastAPI reference | Worker/DO synthetic proof | Production parity |
 |---|---|---|---|
-| Identity | Firebase Admin verified principal | Synthetic proof bearer token | 🔴 Not implemented |
-| Revocation | Firebase `check_revoked=True` | No Firebase revocation integration | 🔴 Not implemented |
-| Issuer/audience | Explicit project issuer and audience validation | No Firebase claims validation | 🔴 Not implemented |
-| Account subject | Verified principal subject | Synthetic proof token is not a user identity | 🔴 Not implemented |
-| Entitlement | Per-account canonical instrument grant | No account entitlement store/check | 🔴 Not implemented |
+| Identity | Firebase Admin verified principal | Synthetic proof bearer token | 🟡 Not implemented |
+| Revocation | Firebase `check_revoked=True` | No Firebase revocation integration | 🟡 Not implemented |
+| Issuer/audience | Explicit project issuer and audience validation | No Firebase claims validation | 🟡 Not implemented |
+| Account subject | Verified principal subject | Synthetic proof token is not a user identity | 🟡 Not implemented |
+| Entitlement | Per-account canonical instrument grant | No account entitlement store/check | 🟡 Not implemented |
 | Canonical identity | Provider mapping + active instrument + calendar identity + canonical UUID | Synthetic series key and fixed synthetic identity | 🟡 Contract only; semantics differ |
 | Ticket | 90-second, single-use, origin and exact-series bound | Synthetic ticket state for isolated protocol tests | 🟡 Mechanics proof only |
-| Server Master | Shared global backend control, fail-closed | No production owner API parity in proof | 🔴 Not implemented |
-| Seconds timeframe | Independent backend policy, disabled by default | Proof timeframe set does not prove production toggle parity | 🔴 Not implemented |
-| Provider | Real provider lifecycle in FastAPI | Explicitly no provider connection | 🔴 Not implemented |
-| Market data | Provider-normalized stream | Synthetic-only generated bars/envelopes | 🔴 Not implemented |
+| Server Master | Shared global backend control, fail-closed | No production owner API parity in proof | 🟡 Not implemented |
+| Seconds timeframe | Independent backend policy, disabled by default | Proof timeframe set does not prove production toggle parity | 🟡 Not implemented |
+| Provider | Real provider lifecycle in FastAPI | Explicitly no provider connection | 🟡 Not implemented |
+| Market data | Provider-normalized stream | Synthetic-only generated bars/envelopes | 🟡 Not implemented |
 | Public origin | Cloudflare ingress expects configured HTTPS origin | Local service-bound proof only | 🔴 Not proven |
 
-The red marks identify missing production parity, not a claim that the isolated proof is defective for its declared synthetic purpose.
+The amber marks identify missing production parity, not a claim that the isolated proof is defective for its declared synthetic purpose.
 
 ## 4. Architecture options and decision
 
@@ -116,12 +116,12 @@ Definition of done: every item above has executable evidence against the exact c
 | Synthetic Cloudflare Worker/DO mechanics | 🟢 | Existing local workerd/Miniflare proof suite |
 | FastAPI Firebase identity reference | 🟢 | Source-level verifier and route dependency |
 | FastAPI entitlement reference | 🟢 | Deny-by-default SQLite store and ticket issuance check |
-| Worker Firebase identity parity | 🔴 | No Firebase verifier in synthetic proof |
-| Worker entitlement parity | 🔴 | No account entitlement check in synthetic proof |
-| Worker Server Master parity | 🔴 | No production owner-control contract in synthetic proof |
+| Worker Firebase identity parity | 🟡 | No Firebase verifier in synthetic proof |
+| Worker entitlement parity | 🟡 | No account entitlement check in synthetic proof |
+| Worker Server Master parity | 🟡 | No production owner-control contract in synthetic proof |
 | Seconds toggle parity | 🟡 | FastAPI control exists; edge parity not proven |
-| Provider/live feed | 🔴 | Synthetic proof has no provider connection |
-| Public WSS origin | 🔴 | No deployed public endpoint/origin evidence |
+| Provider/live feed | 🟡 | Synthetic proof has no provider connection |
+| Public WSS origin | 🟡 | No deployed public endpoint/origin evidence |
 | Zero-cost production feasibility | 🟡 | Free limits known; no measured production feed/topology |
 | Stage 1 | 🟡🟢 | Remains active; this audit does not close the WSS gate |
 | Gate 10 | ⏸️ | Locked |
