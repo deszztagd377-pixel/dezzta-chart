@@ -127,3 +127,16 @@ Any future architecture must be rejected if its permanent operating path depends
 - Final APK: RESERVED FOR STAGE 6.
 
 This document records verified evidence and explicit gaps; it does not convert an unavailable production dependency into a green status.
+
+
+## 8. Additional read-only Worker settings verification
+
+A second read-only inspection of both existing Worker script settings and subdomain settings found:
+- `dezzta-chart-runner-relay`: `observability.enabled=true`, `head_sampling_rate=1`, `redact_query_string=false`; subdomain enabled; preview URLs disabled.
+- `dezzta-chart-wss-lifetime-probe`: observability settings absent/null; subdomain enabled; preview URLs disabled.
+- Recent deployment metadata exists for both scripts, but deployment metadata does not establish a configured production route or a live WSS service.
+- No configuration mutation was performed.
+
+Risk interpretation:
+- Subdomain enabled means the scripts have a workers.dev subdomain setting enabled; it does not prove that the scripts expose the required production WSS routes or have a working origin.
+- Query-string redaction remains a concrete hardening item for the runner relay. Since the current script settings are not the entire deployment configuration, changing them through a partial settings API without preserving all other configuration would be unsafe. The next change must be narrow and read-back verified.
