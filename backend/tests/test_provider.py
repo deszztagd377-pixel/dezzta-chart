@@ -270,6 +270,30 @@ def test_start_live_returns_false_when_live_flag_is_disabled():
     assert result is False
     assert state == "disconnected"
 
+
+def test_production_never_allows_injected_live_or_historical_sources():
+    async def go():
+        service, *_ = make_service()
+        cfg = settings(
+            app_env="production",
+            firebase_project_id="dezzta-production-test",
+            redis_url="rediss://guard-user:guard-password@redis.example.invalid:6380/0",
+        )
+        manager_instance = ProviderManager(
+            cfg,
+            service,
+            InstrumentCatalog(),
+            live_factory=lambda: FakeLive(records=[rec(0)]),
+            historical_factory=lambda: FakeHistorical(),
+        )
+        await manager_instance.start()
+        live_started = await manager_instance.start_live()
+        historical_allowed = manager_instance.historical_allowed
+        await manager_instance.stop()
+        return live_started, historical_allowed
+
+    assert asyncio.run(go()) == (False, False)
+
 def test_redaction_helpers():
     assert SECRET not in redact(f"x {SECRET} y", SECRET)
     assert "db-ABCDEFGH12345" not in redact("token db-ABCDEFGH12345 leaked")
