@@ -19,8 +19,8 @@ These controls must not be represented by one UI boolean or one backend setting.
 - Added `InMemoryWebSocketServerControl` for development/test use only.
 - Added Redis-backed shared state to `RedisSharedGuard`, using one Redis hash key in the existing `{guard-ws}` cluster hash slot.
 - The state contains `enabled`, monotonically increasing `revision`, and `updated_at_ms`.
-- Startup initializes missing state to ON using `HSETNX`; it never overwrites an existing owner setting. Startup validates the complete record before serving.
-- Production refuses to start unless the shared Redis guard exposes the shared control methods.
+- Startup initializes missing production state to OFF using `HSETNX`; it never overwrites an existing owner setting. Development's process-local store defaults ON for compatibility. Startup validates the complete record before serving.
+- Production refuses to start unless the shared Redis guard exposes the shared control methods and `OPERATOR_INCIDENT_TOKEN` is configured. Production defaults OFF until the owner enables the gateway.
 - Added hidden operator endpoints:
   - `GET /internal/websocket/server`
   - `POST /internal/websocket/server` with strict JSON body `{"enabled": true|false}`
