@@ -26,6 +26,8 @@ class FakeLive:
     def __init__(self, *, fail_start=None, records=(), close_after=None):
         self.fail_start, self.records, self.close_after = fail_start, records, close_after
         self.started = self.stopped = False
+        self.stop_error = None
+        self.stop_calls = 0
         FakeLive.instances.append(self)
 
     def start(self, on_record, on_close):
@@ -42,6 +44,9 @@ class FakeLive:
         threading.Thread(target=emit, daemon=True).start()
 
     def stop(self):
+        self.stop_calls += 1
+        if self.stop_error is not None:
+            raise self.stop_error
         self.stopped = True
 
 
@@ -212,6 +217,35 @@ def test_cancellation_during_connect_stops_cleanly():
         await m.stop()  # idempotent
         return m.state
     assert asyncio.run(go()) == "disconnected"
+
+
+def test_provider_stop_failure_remains_degraded_and_can_be_retried():
+    FakeLive.instances.clear()
+
+    async def go():
+        m, *_ = manager(lambda: FakeLive(records=[rec(0)]))
+        await m.start()
+        assert await wait_for(lambda: m.state == "live")
+        source = FakeLive.instances[0]
+        source.stop_error = RuntimeError("synthetic stop failure")
+
+        with pytest.raises(RuntimeError, match="stop was not confirmed"):
+            await m.stop()
+        assert m.state == "degraded"
+        assert m.status()["detail"] == "source_stop_unconfirmed"
+        assert m._source is source
+
+        with pytest.raises(RuntimeError, match="shutdown is not confirmed"):
+            await m.start()
+
+        source.stop_error = None
+        await m.stop()
+        assert m.state == "disconnected"
+        assert m._source is None
+        assert source.stopped is True
+        assert source.stop_calls == 2
+
+    asyncio.run(go())
 
 
 def test_overflow_makes_a_live_connection_degraded():
