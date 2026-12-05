@@ -1334,6 +1334,81 @@ def create_app(
                 },
             )
 
+    async def require_websocket_server_owner(authorization: str | None) -> VerifiedPrincipal:
+        if not config.websocket_server_owner_uid:
+            raise HTTPException(
+                status_code=503,
+                detail="WebSocket server owner control is not configured.",
+            )
+        if (
+            not isinstance(authorization, str)
+            or not authorization.startswith("Bearer ")
+            or len(authorization) > 16_391
+        ):
+            raise HTTPException(
+                status_code=401,
+                detail="A valid Firebase identity token is required.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        token = authorization[7:]
+        try:
+            principal = application.state.identity_verifier.verify(token)
+        except IdentityVerificationError as exc:
+            raise HTTPException(
+                status_code=401,
+                detail="Firebase identity verification failed.",
+                headers={"WWW-Authenticate": "Bearer"},
+            ) from exc
+        except IdentityProviderUnavailable as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Firebase identity verification is unavailable.",
+            ) from exc
+        if not hmac.compare_digest(
+            principal.subject, config.websocket_server_owner_uid
+        ):
+            raise HTTPException(status_code=403, detail="WebSocket server owner access is denied.")
+        return principal
+
+    @application.get("/v1/owner/websocket/server", tags=["operations"], include_in_schema=False)
+    async def get_owner_websocket_server_control(
+        authorization: str | None = Header(default=None),
+    ) -> JSONResponse:
+        await require_websocket_server_owner(authorization)
+        try:
+            state = await application.state.websocket_server_control_store.get_websocket_server_state()
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="WebSocket server control is unavailable.") from exc
+        return JSONResponse(
+            content={"schema_version": 1, **state},
+            headers={"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache",
+                     "X-Content-Type-Options": "nosniff"},
+        )
+
+    @application.post("/v1/owner/websocket/server", tags=["operations"], include_in_schema=False)
+    async def set_owner_websocket_server_control(
+        payload: WebSocketServerControlRequest,
+        authorization: str | None = Header(default=None),
+    ) -> JSONResponse:
+        await require_websocket_server_owner(authorization)
+        try:
+            state = await application.state.websocket_server_control_store.set_websocket_server_enabled(
+                payload.enabled
+            )
+            if state.get("enabled") is False:
+                for connection in tuple(application.state.websocket_connections):
+                    try:
+                        await connection.close(code=1012, reason="WebSocket server disabled")
+                    except Exception:
+                        pass
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="WebSocket server control is unavailable.") from exc
+        return JSONResponse(
+            content={"schema_version": 1, **state},
+            headers={"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache",
+                     "X-Content-Type-Options": "nosniff"},
+        )
+
     if config.operator_incident_token:
         def require_operator_incident_token(authorization: str | None) -> None:
             expected = f"Bearer {config.operator_incident_token}"
