@@ -29,7 +29,7 @@ def test_frontend_dependency_audit_runs_diagnostics_before_final_enforcement():
     enforcement = enforcement_match.group("body")
     assert "if: always()" in enforcement
     assert "steps.frontend_dependency_audit.outcome" in enforcement
-    assert "exit 1" in enforcement
+    assert 'exit "$failed"' in enforcement
     assert "npm audit" in workflow
     assert workflow.index("Enforce secret and dependency audit results") > workflow.index(
         "Upload container vulnerability reports"
