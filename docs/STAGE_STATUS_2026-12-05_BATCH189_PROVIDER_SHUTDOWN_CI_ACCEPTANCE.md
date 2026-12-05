@@ -22,7 +22,7 @@ The GitHub Actions job checked out the exact branch HEAD above. The single repor
 
 - Backend test suite: **1,590 passed, 1 skipped, 6 warnings**, 75.45 seconds.
 - Both new lifecycle regression tests: **PASSED**.
-- All 83 reported job-step entries completed successfully.
+- Every job-step record returned by the GitHub Actions job API completed with conclusion `success`.
 - Frontend unit tests and production frontend build: completed successfully.
 - Frontend and backend dependency audit steps: completed successfully.
 - Gitleaks CLI checksum verification and repository secret scan: completed successfully.
