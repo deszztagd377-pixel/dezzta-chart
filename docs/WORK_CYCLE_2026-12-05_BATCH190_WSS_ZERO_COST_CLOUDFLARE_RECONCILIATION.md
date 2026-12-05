@@ -3,13 +3,13 @@
 Date: 5 December 2026  
 PR #20: OPEN / DRAFT / NOT MERGED  
 Candidate branch: `work/batch182-websocket-server-master-switch`  
-Latest tested application-code SHA: `3fa8aeed2d25e0466fdf29f18465bd21cd7ba7ef`  
-CI run: [47533133987](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47533133987)  
+Latest tested application-code SHA: `524fe8dfa5772e91d41e0226b329bb0a22b31b90`  
+CI run: [47534760293](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47534760293)  
 Deadline: 24 December 2026 — 19 calendar days remain.
 
 ## 1. Executive decision
 
-The source-level WebSocket implementation, Server Master lifecycle, owner API/UI source, and isolated transport tests are substantially implemented. The latest full CI for application-code SHA `3fa8aeed2d25e0466fdf29f18465bd21cd7ba7ef` completed successfully. It does **not** establish public production WSS: there is no deployed production ingress, no reachable configured origin, no named Tunnel, no production DNS/TLS proof, and no authenticated live market-data provider session.
+The source-level WebSocket implementation, Server Master lifecycle, owner API/UI source, and isolated transport tests are substantially implemented. The latest full CI for application-code SHA `524fe8dfa5772e91d41e0226b329bb0a22b31b90` completed successfully across all 47 steps including cleanup. Backend tests: 1,593 passed, 1 skipped, 6 warnings; frontend: 362 passed; the dedicated Redis TLS fixture test passed 1/1. Gitleaks scanned 3,710 commits and reported no leaks. Trivy's configured HIGH/CRITICAL scan reported zero OS-package and Python-package findings. This does **not** establish public production WSS: there is no deployed production ingress, no reachable configured origin, no named Tunnel, no production DNS/TLS proof, and no authenticated live market-data provider session.
 
 The current Cloudflare Worker proxy still requires a reachable HTTPS origin. The documented Tunnel path requires a domain/zone and an always-on Linux/Docker host; those prerequisites are unavailable under the current no-domain, one-Android-device, no-PC/no-laptop constraint. No Cloudflare or Vercel deployment was attempted.
 
@@ -98,25 +98,25 @@ For `N` backend processes: `8,640 × N` reads/day, excluding ticket, handshake, 
 
 ### Full CI run
 
-Run [47533133987](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47533133987), tested application-code SHA `3fa8aeed2d25e0466fdf29f18465bd21cd7ba7ef`. The sole job and all reported setup, test, build, scan and cleanup steps completed successfully.
+Run [47534760293](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47534760293), tested application-code SHA `524fe8dfa5772e91d41e0226b329bb0a22b31b90`. The sole job and all **47 workflow steps**, including cleanup, completed successfully.
 
-- Backend: **1,591 passed, 1 skipped, 6 warnings** in 57.57 seconds.
-- The broad-suite skip is `tests/test_shared_guard_tls_integration.py:23`, because that test process did not inherit the dedicated TLS fixture environment. The separate Redis TLS fixture step ran the test and reported **1 passed**.
-- Dedicated Redis fixture exercised trusted CA/hostname validation, wrong-host rejection, untrusted-CA rejection, plaintext downgrade rejection, ACL-backed operations, ACK/lease path, and AOF persistence across a real container restart.
-- Frontend: **36 test files, 362 tests passed**; build and source/bundle secret scans passed.
-- Gitleaks 8.30.1 scanned **3,705 commits** and logged **“no leaks found”**; redacted metadata artifact was uploaded.
-- Frontend dependency audit: zero findings. Backend dependency audit: “No known vulnerabilities found.”
-- Trivy is configured for **HIGH and CRITICAL only**. The downloaded JSON report contains zero findings in that configured severity scope for Alpine 3.24.4 OS packages and Python packages. This is not a claim about LOW/MEDIUM severities.
-- Cloudflare production-ingress contract tests, isolated synthetic Worker tests, pinned local `workerd` tests, Durable Object hibernation/alarm/per-series tests, and Tunnel Compose validation passed.
+- Backend: **1,593 passed, 1 skipped, 6 warnings** in 56.71 seconds. Both new provider-catalog guardrail tests passed.
+- The broad-suite skip is `tests/test_shared_guard_tls_integration.py:23`, because the broad test process does not inherit the dedicated TLS fixture environment. The separate Redis TLS fixture step ran the real Redis TLS/CA/hostname/ACL test and reported **1 passed in 0.08 seconds**. AOF data, TLS-only listener and ACL survived a real container restart.
+- Frontend: **36 test files, 362 tests passed**; dependency audit reported zero vulnerabilities; build and source/bundle secret checks passed.
+- Gitleaks 8.30.1 scanned **3,710 commits** (approximately 13.64 MB) and logged **“no leaks found”**; the uploaded redacted report was an empty JSON array.
+- Backend dependency audit reported **“No known vulnerabilities found.”**
+- Trivy artifact `15939411097`: the workflow explicitly scans `HIGH,CRITICAL` only. The uploaded report contained zero HIGH/CRITICAL findings for Alpine 3.24.4 OS packages and Python packages. LOW/MEDIUM findings are outside this scan's configured scope.
+- Cloudflare production-ingress contract tests, isolated synthetic Worker tests, pinned local `workerd` tests, Durable Object hibernation/alarm/per-series tests, and Tunnel Compose validation passed. The Durable Object runtime suite reported **27/27 tests**.
 - Android host preflight and immutable preview-publisher tests passed; no APK release or physical-device E2E was performed.
+- Container smoke test passed: health endpoint, Redis ACL authentication, AOF data across container restart, API fail-closed outage response, backend reconnection, non-root UID/GID, mounted-volume ownership, SQLite integrity/restart persistence, and HTTP rate-limit rejection.
 
 ### Synthetic benchmark artifacts
 
-- ACK + Redis TLS lease path: 1,000 synthetic ACKs / 4 consumers; 944.719 ACK/s; p50 1.399 ms, p95 9.865 ms, p99 54.501 ms, max 179.917 ms.
-- SQLite outbox: 1,000 synthetic bars; persist p50 1.934 ms, p95 3.080 ms, p99 5.602 ms; two replay readers each processed 1,000 events, replay-page p95 1.363 ms.
-- Metrics collector: 899/899 logical series verified. 16 concurrent workers: flush p95 320.409 ms, p99 540.828 ms, 90 retries. Four independent processes: flush p95 109.587 ms, p99 234.561 ms, zero retries.
+- ACK + Redis TLS lease path: 1,000 synthetic ACKs / 4 consumers; **1,033.02 ACK/s**; p50 1.131 ms, p95 13.121 ms, p99 34.966 ms, max 180.111 ms.
+- SQLite outbox: 1,000 synthetic bars; persist p50 1.704 ms, p95 2.684 ms, p99 2.995 ms; two replay readers each processed 1,000 events, replay-page p95 1.326 ms.
+- Metrics collector: all **899 logical series** verified. Sixteen concurrent threads: flush p95 344.149 ms, p99 577.159 ms, 81 retries. Four independent OS processes: flush p95 86.471 ms, p99 185.891 ms, zero retries.
 
-All benchmark data is synthetic/local CI data, not exchange feed data, a production WSS SLA, or owner-host capacity.
+All benchmark artifacts explicitly identify synthetic/local data. They are not exchange feed data, a public WSS handshake, reconnect-storm, production-host, multi-host or production-SLA measurements. The 16-thread retry result is retained as a capacity warning and is not hidden by the successful workflow status.
 
 ### Source-level lifecycle coverage
 
