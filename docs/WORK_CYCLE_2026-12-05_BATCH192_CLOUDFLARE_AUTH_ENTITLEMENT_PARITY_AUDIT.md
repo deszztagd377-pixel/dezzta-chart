@@ -48,7 +48,7 @@ Therefore the Worker/DO proof cannot be promoted to production or treated as a r
 | Seconds timeframe | Independent backend policy, disabled by default | Proof timeframe set does not prove production toggle parity | 🟡 Not implemented |
 | Provider | Real provider lifecycle in FastAPI | Explicitly no provider connection | 🟡 Not implemented |
 | Market data | Provider-normalized stream | Synthetic-only generated bars/envelopes | 🟡 Not implemented |
-| Public origin | Cloudflare ingress expects configured HTTPS origin | Local service-bound proof only | 🔴 Not proven |
+| Public origin | Cloudflare ingress expects configured HTTPS origin | Local service-bound proof only | 🟡 Not proven |
 
 The amber marks identify missing production parity, not a claim that the isolated proof is defective for its declared synthetic purpose.
 
