@@ -40,6 +40,45 @@ const UPSTREAM_HEADER_ALLOWLIST = new Set([
 const MAX_REQUEST_URL_LENGTH = 2048;
 const MAX_QUERY_VALUE_LENGTH = 256;
 const MAX_TICKET_REQUEST_BODY_BYTES = 16 * 1024;
+const ORIGIN_FETCH_TIMEOUT_MS = 10_000;
+
+export async function fetchOriginWithTimeout(upstreamRequest, options = {}) {
+  const timeoutMs = options.timeoutMs ?? ORIGIN_FETCH_TIMEOUT_MS;
+  const clientSignal = options.clientSignal;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30_000) {
+    throw new RangeError("Origin fetch timeout must be an integer between 1 and 30000 ms.");
+  }
+
+  const controller = new AbortController();
+  let timedOut = false;
+  const abortForClientDisconnect = () => controller.abort();
+  if (clientSignal?.aborted) {
+    abortForClientDisconnect();
+  } else {
+    clientSignal?.addEventListener("abort", abortForClientDisconnect, { once: true });
+  }
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    return await fetch(upstreamRequest, {
+      redirect: "manual",
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (timedOut) {
+      const timeoutError = new Error("Origin fetch deadline exceeded.");
+      timeoutError.name = "OriginFetchTimeoutError";
+      throw timeoutError;
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+    clientSignal?.removeEventListener("abort", abortForClientDisconnect);
+  }
+}
 function json(payload, status) {
   return new Response(JSON.stringify(payload), { status, headers: {
     "content-type": "application/json; charset=utf-8",
@@ -180,14 +219,17 @@ const worker = {
           }
         }
       }
-      const upstreamResponse = await fetch(upstreamRequest, { redirect: "manual" });
+      const upstreamResponse = await fetchOriginWithTimeout(upstreamRequest, { clientSignal: request.signal });
       // API and WebSocket endpoints must never redirect clients around the ingress.
       // Reject redirects so the configured origin hostname is not exposed to clients.
       if (upstreamResponse.status >= 300 && upstreamResponse.status < 400 && upstreamResponse.status !== 304) {
         return json({ error: "origin_redirect_not_allowed" }, 502);
       }
       return upstreamResponse;
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.name === "OriginFetchTimeoutError") {
+        return json({ error: "origin_timeout" }, 504);
+      }
       return json({ error: "origin_unavailable" }, 502);
     }
   },
