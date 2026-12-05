@@ -1,7 +1,9 @@
-"""Provider-neutral demand reference counting for deterministic offline use.
+"""Provider-neutral demand leases for shared upstream lifecycle management.
 
-This module is deliberately not wired into ProviderManager or any live source.
-It supplies a small, testable ownership primitive for future Stage 2 integration.
+The coordinator is transport-agnostic. The application wires it to the live
+provider manager for authorized market-data subscriptions and uses the
+in-memory adapter separately for offline fixtures. No network I/O is performed
+by this module itself.
 """
 from __future__ import annotations
 
