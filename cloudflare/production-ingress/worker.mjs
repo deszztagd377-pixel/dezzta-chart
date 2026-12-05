@@ -1,3 +1,4 @@
+const MAX_CONTROL_BODY_BYTES = 16 * 1024;
 const ROUTES = new Map([
   ["/health", new Set(["GET"])],
   ["/v1/auth/websocket-ticket", new Set(["POST"])],
@@ -61,6 +62,43 @@ function configuredOrigin(value) {
       /^\d{1,3}(?:\.\d{1,3}){3}$/.test(origin.hostname) || !origin.hostname.includes(".")) return null;
   return origin;
 }
+async function readBoundedControlBody(request) {
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength !== null) {
+    if (!/^(0|[1-9][0-9]*)$/.test(declaredLength)) {
+      return { ok: false, response: json({ error: "invalid_content_length" }, 400) };
+    }
+    if (Number(declaredLength) > MAX_CONTROL_BODY_BYTES) {
+      return { ok: false, response: json({ error: "request_body_too_large" }, 413) };
+    }
+  }
+  if (!request.body) return { ok: true, body: new Uint8Array() };
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_CONTROL_BODY_BYTES) {
+        try { await reader.cancel("request body exceeds ingress limit"); } catch {}
+        return { ok: false, response: json({ error: "request_body_too_large" }, 413) };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false, response: json({ error: "request_body_unreadable" }, 400) };
+  }
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, body };
+}
+
 export function validateIngressRequest(request, env) {
   const origin = configuredOrigin(env?.PRODUCTION_ORIGIN_URL);
   if (!origin) return { ok: false, response: json({ error: "production_origin_unavailable" }, 503) };
@@ -98,7 +136,19 @@ const worker = {
     const validation = validateIngressRequest(request, env);
     if (!validation.ok) return validation.response;
     try {
-      const upstreamRequest = new Request(validation.target.toString(), request);
+      let upstreamRequest;
+      if (request.method === "POST") {
+        const bounded = await readBoundedControlBody(request);
+        if (!bounded.ok) return bounded.response;
+        upstreamRequest = new Request(validation.target.toString(), {
+          method: request.method,
+          headers: request.headers,
+          body: bounded.body.byteLength ? bounded.body : null,
+          redirect: "manual",
+        });
+      } else {
+        upstreamRequest = new Request(validation.target.toString(), request);
+      }
       for (const name of [...upstreamRequest.headers.keys()]) {
         if (!UPSTREAM_HEADER_ALLOWLIST.has(name.toLowerCase())) {
           upstreamRequest.headers.delete(name);
