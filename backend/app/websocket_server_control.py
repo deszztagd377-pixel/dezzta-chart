@@ -21,7 +21,9 @@ class InMemoryWebSocketServerControl:
         self._updated_at_ms = int(time.time() * 1000)
         self._lock = asyncio.Lock()
 
-    async def ensure_websocket_server_state(self) -> None:
+    async def ensure_websocket_server_state(self, *, default_enabled: bool | None = None) -> None:
+        if default_enabled is not None and not isinstance(default_enabled, bool):
+            raise ValueError("WebSocket server default state must be a boolean.")
         return None
 
     async def get_websocket_server_state(self) -> dict[str, object]:
