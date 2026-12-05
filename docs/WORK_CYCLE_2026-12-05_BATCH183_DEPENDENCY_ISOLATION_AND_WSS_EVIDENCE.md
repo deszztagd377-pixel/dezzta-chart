@@ -29,7 +29,7 @@ Important step-level evidence:
 - Frontend unit tests and frontend build: passed.
 - Backend dependency audit, backend image build, container smoke test, and HIGH/CRITICAL Trivy gate: passed.
 - Gitleaks scan across reachable Git refs/history: passed.
-- The skipped backend test is not silently counted as passed; the exact skip reason must be checked in pytest output before any gate that requires that fixture can be closed.
+- The single skip in the broad backend-suite invocation is expected because that later pytest process does not inherit the TLS fixture variables from the earlier dedicated CI step. The dedicated step generated an ephemeral CA/server certificate, started a TLS-only Redis instance with ACL, exported the three required fixture variables, and ran `tests/test_shared_guard_tls_integration.py` separately; its log shows **1 passed**. That dedicated test exercised trusted CA + hostname validation, wrong-host rejection, untrusted-CA rejection, plaintext downgrade rejection, ACL-backed guard operations, and ACK lease operations. The same step then restarted Redis and verified AOF persistence plus TLS/ACL recovery.
 
 The CI run's Trivy action was configured for severities HIGH and CRITICAL with `exit-code: 1`; the JSON vulnerability report was uploaded as artifact `container-vulnerability-reports` (artifact ID `15938044046`). A successful gate means no finding in the configured blocking scope caused the step to fail. It does **not** establish that the image has zero LOW/MEDIUM findings or no vulnerabilities of any kind.
 
