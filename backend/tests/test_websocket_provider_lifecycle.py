@@ -291,3 +291,39 @@ def test_shared_control_read_outage_fails_closed_and_stops_provider(monkeypatch)
         # Repeated failed reads must not cause duplicate stop transitions.
         time.sleep(0.05)
         assert provider.stop_calls == 1
+
+
+def test_owner_switch_wakes_local_provider_lifecycle_without_poll_delay(monkeypatch):
+    provider = FakeProvider()
+    monkeypatch.setattr(main_module, "ProviderManager", lambda *args, **kwargs: provider)
+    # A 30-second fallback interval makes this test prove the event wakeup,
+    # rather than accidentally passing because the watchdog happens to tick.
+    monkeypatch.setattr(main_module, "WEBSOCKET_SERVER_CONTROL_POLL_SECONDS", 30.0)
+    application = main_module.create_app(_settings())
+    asyncio.run(
+        application.state.websocket_server_control_store.set_websocket_server_enabled(False)
+    )
+    headers = {
+        "Authorization": "Bearer operator-token-for-provider-lifecycle-tests"
+    }
+
+    with TestClient(application) as client:
+        assert provider.start_calls == 0
+
+        started_at = time.monotonic()
+        enabled = client.post(
+            "/internal/websocket/server", headers=headers, json={"enabled": True}
+        )
+        assert enabled.status_code == 200
+        assert enabled.json()["enabled"] is True
+        assert _wait_until(lambda: provider.start_calls == 1, timeout=1.0)
+        assert time.monotonic() - started_at < 1.0
+
+        stopped_at = time.monotonic()
+        disabled = client.post(
+            "/internal/websocket/server", headers=headers, json={"enabled": False}
+        )
+        assert disabled.status_code == 200
+        assert disabled.json()["enabled"] is False
+        assert _wait_until(lambda: provider.stop_calls == 1, timeout=1.0)
+        assert time.monotonic() - stopped_at < 1.0
