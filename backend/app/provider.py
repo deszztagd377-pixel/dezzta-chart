@@ -281,6 +281,7 @@ class ProviderManager:
                     pass
 
             connected_at: float | None = None
+            waiters: list[asyncio.Task[Any]] = []
             try:
                 self._source = self._live_factory()  # type: ignore[misc]
                 await asyncio.to_thread(self._source.start, on_record, on_close)
@@ -307,6 +308,14 @@ class ProviderManager:
                 self.last_error = safe_error(exc, self._s.databento_api_key)
                 self._detail = "connection_error"
             finally:
+                # Cancellation can interrupt asyncio.wait before its normal
+                # FIRST_COMPLETED cleanup. Always retire both event waiters so
+                # repeated ON/OFF transitions cannot accumulate orphan tasks.
+                for waiter in waiters:
+                    if not waiter.done():
+                        waiter.cancel()
+                if waiters:
+                    await asyncio.gather(*waiters, return_exceptions=True)
                 self._ingest.remove_live_bar_applied_callback(on_live_bar_applied)
             failures += 1
             self._ingest.end_live_session()
