@@ -198,6 +198,8 @@ class RedisSharedGuard:
         await self._redis.hsetnx(
             self.WEBSOCKET_SERVER_CONTROL_KEY, "updated_at_ms", str(int(time.time() * 1000))
         )
+        # Validate the complete record before the app begins accepting traffic.
+        await self.get_websocket_server_state()
 
     async def get_websocket_server_state(self) -> dict[str, object]:
         values = await self._redis.hmget(
