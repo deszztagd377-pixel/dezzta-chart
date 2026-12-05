@@ -672,7 +672,7 @@ def test_in_memory_websocket_ticket_is_bound_to_exact_canonical_series():
     assert asyncio.run(store.consume_websocket_ticket(ticket, expected_series_identity=series_a)) is None
 
 
-def test_websocket_server_control_defaults_on_without_overwriting_existing_state():
+def test_websocket_server_control_defaults_off_without_overwriting_existing_state():
     redis = FakeRedis()
     guard = make_guard(redis)
 
