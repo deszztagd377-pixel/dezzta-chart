@@ -36,7 +36,8 @@ def _iso(ns: int) -> str:
 class DatabentoLiveSource:
     """Live ohlcv-1s session for EXPLICIT raw contract symbols only."""
 
-    CLOSE_TIMEOUT_SECONDS = 8.0
+    CLOSE_TIMEOUT_SECONDS = 7.0
+    FORCE_CLOSE_TIMEOUT_SECONDS = 2.0
 
     def __init__(self, api_key: str, dataset: str, symbols: tuple[str, ...], schema: str = "ohlcv-1s"):
         self._key, self._dataset, self._symbols, self._schema = api_key, dataset, symbols, schema
@@ -47,6 +48,7 @@ class DatabentoLiveSource:
         self._closed.set()
         self._watch_started = False
         self._stop_requested = False
+        self._terminate_requested = False
 
     def start(self, on_record: Callable[[Any], None], on_close: Callable[[BaseException | None], None]) -> None:
         import databento  # lazy: UNVERIFIED API surface
@@ -61,6 +63,7 @@ class DatabentoLiveSource:
         self._closed.clear()
         self._watch_started = False
         self._stop_requested = False
+        self._terminate_requested = False
         client.subscribe(
             dataset=self._dataset, schema=self._schema,
             symbols=list(self._symbols), stype_in="raw_symbol",
@@ -104,8 +107,18 @@ class DatabentoLiveSource:
 
             if self._watch_started:
                 closed = self._closed.wait(timeout=self.CLOSE_TIMEOUT_SECONDS)
+                if not closed and not self._terminate_requested:
+                    # Live.stop() is graceful and may not close promptly. Use
+                    # the SDK's documented force-stop only after the graceful
+                    # deadline, then still require the watcher to confirm close.
+                    terminate = getattr(client, "terminate", None)
+                    if callable(terminate):
+                        terminate()
+                        self._terminate_requested = True
                 if not closed:
-                    raise TimeoutError("Databento live session did not confirm closure before timeout.")
+                    closed = self._closed.wait(timeout=self.FORCE_CLOSE_TIMEOUT_SECONDS)
+                if not closed:
+                    raise TimeoutError("Databento live session did not confirm closure after graceful and forced stop.")
             else:
                 # start()/watcher startup did not complete, so no watcher owns
                 # block_for_close. Use its bounded form as the close proof.
@@ -118,6 +131,7 @@ class DatabentoLiveSource:
             self._client = None
             self._watch_started = False
             self._stop_requested = False
+            self._terminate_requested = False
 
 
 class DatabentoHistoricalSource:

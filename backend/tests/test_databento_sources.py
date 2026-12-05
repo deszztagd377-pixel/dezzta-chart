@@ -124,6 +124,7 @@ def test_live_source_retains_handle_and_retries_close_confirmation(monkeypatch):
             self.stop_calls += 1
 
     monkeypatch.setattr(DatabentoLiveSource, "CLOSE_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr(DatabentoLiveSource, "FORCE_CLOSE_TIMEOUT_SECONDS", 0.01)
     monkeypatch.setitem(
         __import__("sys").modules,
         "databento",
@@ -149,3 +150,50 @@ def test_live_source_retains_handle_and_retries_close_confirmation(monkeypatch):
     source.stop()
     assert source._client is None
     assert client.stop_calls == 1
+
+
+
+def test_live_source_uses_force_stop_only_after_graceful_close_deadline(monkeypatch):
+    class ForceStopLive:
+        def __init__(self, **kwargs):
+            self.session_closed = threading.Event()
+            self.stop_calls = 0
+            self.terminate_calls = 0
+
+        def subscribe(self, **kwargs):
+            return None
+
+        def add_callback(self, callback):
+            return None
+
+        def start(self):
+            return None
+
+        def block_for_close(self, timeout=None):
+            if not self.session_closed.wait(timeout=timeout):
+                raise TimeoutError("synthetic close confirmation timeout")
+
+        def stop(self):
+            self.stop_calls += 1
+
+        def terminate(self):
+            self.terminate_calls += 1
+            self.session_closed.set()
+
+    monkeypatch.setattr(DatabentoLiveSource, "CLOSE_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr(DatabentoLiveSource, "FORCE_CLOSE_TIMEOUT_SECONDS", 0.5)
+    monkeypatch.setitem(
+        __import__("sys").modules,
+        "databento",
+        types.SimpleNamespace(Live=ForceStopLive),
+    )
+    source = DatabentoLiveSource("test-key", "GLBX.MDP3", ("ESZ6",))
+    source.start(lambda record: None, lambda error: None)
+    client = source._client
+
+    source.stop()
+
+    assert client.stop_calls == 1
+    assert client.terminate_calls == 1
+    assert source._client is None
+    assert source._closed.is_set()
