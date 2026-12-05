@@ -379,6 +379,8 @@ def create_app(
         incident_task = None
         metrics_task = None
         websocket_control_task = None
+        websocket_control_wakeup = asyncio.Event()
+        application.state.websocket_server_control_wakeup = websocket_control_wakeup
         publisher_task = None
         publisher_instance = None
         publisher_redis_client = None
@@ -429,6 +431,10 @@ def create_app(
                         except asyncio.TimeoutError:
                             pass
                         continue
+                    # Clear before reading the authoritative state. A concurrent
+                    # owner write after this point leaves the event set and wakes
+                    # this process immediately; remote replicas retain bounded polling.
+                    websocket_control_wakeup.clear()
                     try:
                         state = await websocket_server_control_store.get_websocket_server_state()
                         gateway_enabled = state.get("enabled") is True
@@ -457,11 +463,12 @@ def create_app(
                             type(exc).__name__,
                         )
                     try:
-                        # One read per backend process, not per connected client.
-                        # The owner endpoint closes local sockets immediately;
-                        # other instances reconcile within this bounded interval.
+                        # One shared-state read per backend process per interval,
+                        # not per connected client. Owner writes wake this process
+                        # immediately; remote replicas reconcile within the bounded
+                        # polling interval.
                         await asyncio.wait_for(
-                            worker_stop.wait(),
+                            websocket_control_wakeup.wait(),
                             timeout=WEBSOCKET_SERVER_CONTROL_POLL_SECONDS,
                         )
                     except asyncio.TimeoutError:
@@ -785,6 +792,7 @@ def create_app(
             yield
         finally:
             worker_stop.set()
+            websocket_control_wakeup.set()
             if websocket_control_task is not None:
                 try:
                     await asyncio.wait_for(websocket_control_task, timeout=2.0)
@@ -1409,6 +1417,9 @@ def create_app(
             state = await application.state.websocket_server_control_store.set_websocket_server_enabled(
                 payload.enabled
             )
+            control_wakeup = getattr(application.state, "websocket_server_control_wakeup", None)
+            if control_wakeup is not None:
+                control_wakeup.set()
             if state.get("enabled") is False:
                 for connection in tuple(application.state.websocket_connections):
                     try:
@@ -1455,6 +1466,9 @@ def create_app(
                 state = await application.state.websocket_server_control_store.set_websocket_server_enabled(
                     payload.enabled
                 )
+                control_wakeup = getattr(application.state, "websocket_server_control_wakeup", None)
+                if control_wakeup is not None:
+                    control_wakeup.set()
                 if state.get("enabled") is False:
                     for connection in tuple(application.state.websocket_connections):
                         try:
