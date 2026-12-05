@@ -4,7 +4,7 @@ import types
 from app.databento_sources import DatabentoLiveSource
 
 
-def test_live_source_requests_gateway_send_timestamps(monkeypatch):
+def test_live_source_requests_gateway_send_timestamps_and_confirms_close(monkeypatch):
     closed = threading.Event()
     clients = []
 
@@ -15,6 +15,7 @@ def test_live_source_requests_gateway_send_timestamps(monkeypatch):
             self.callback = None
             self.started = False
             self.stopped = False
+            self.session_closed = threading.Event()
             clients.append(self)
 
         def subscribe(self, **kwargs):
@@ -26,18 +27,18 @@ def test_live_source_requests_gateway_send_timestamps(monkeypatch):
         def start(self):
             self.started = True
 
-        def block_for_close(self):
-            return None
+        def block_for_close(self, timeout=None):
+            if not self.session_closed.wait(timeout=timeout):
+                raise TimeoutError("synthetic close confirmation timeout")
 
         def stop(self):
             self.stopped = True
+            self.session_closed.set()
 
     monkeypatch.setitem(__import__("sys").modules, "databento", types.SimpleNamespace(Live=FakeLive))
     source = DatabentoLiveSource("test-key", "GLBX.MDP3", ("ESZ6",))
 
     source.start(lambda record: None, lambda error: closed.set())
-
-    assert closed.wait(timeout=1)
     client = clients[0]
     assert client.kwargs == {"key": "test-key", "ts_out": True}
     assert client.subscriptions == [{
@@ -50,6 +51,8 @@ def test_live_source_requests_gateway_send_timestamps(monkeypatch):
 
     source.stop()
     assert client.stopped is True
+    assert closed.wait(timeout=1)
+    assert source._client is None
 
 
 def test_live_source_retains_sdk_handle_when_start_fails_after_client_creation(monkeypatch):
@@ -69,6 +72,9 @@ def test_live_source_retains_sdk_handle_when_start_fails_after_client_creation(m
 
         def start(self):
             raise RuntimeError("synthetic partial SDK startup")
+
+        def block_for_close(self, timeout=None):
+            self.closed_confirmed = True
 
         def stop(self):
             self.stopped = True

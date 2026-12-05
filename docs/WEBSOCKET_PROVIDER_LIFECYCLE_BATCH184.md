@@ -11,7 +11,7 @@ The shared WebSocket Server Master state now also gates the source-role `Provide
 
 - At startup, the source role reads the authoritative shared state before starting the provider. OFF does not briefly start the upstream feed.
 - When the shared state changes to OFF, the source role calls `ProviderManager.stop()` and marks its local lifecycle stopped only after the source adapter's stop call returns successfully.
-- If source shutdown raises or times out, the provider remains `degraded` with `source_stop_unconfirmed`; the source handle is retained, restart is blocked, and later watchdog ticks retry shutdown. The Databento adapter also retains its SDK client handle until `client.stop()` returns successfully.
+- If source shutdown raises or times out, the provider remains `degraded` with `source_stop_unconfirmed`; the source handle is retained, restart is blocked, and later watchdog ticks retry shutdown. The Databento adapter retains its SDK client handle until the SDK close watcher confirms session closure (or the bounded `block_for_close(timeout=...)` fallback confirms closure when watcher startup did not complete). `Live.stop()` is only a shutdown request and is not treated as proof that the transport has closed.
 - Process teardown still closes the shared Redis guard even when upstream stop cannot be confirmed; the shutdown uncertainty is logged without falsely reporting the provider as stopped.
 - When the state changes to ON, the source role calls `ProviderManager.start()` once.
 - A per-process async lock serializes start/stop transitions and prevents duplicate concurrent lifecycle operations.

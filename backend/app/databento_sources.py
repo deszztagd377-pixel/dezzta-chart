@@ -36,9 +36,17 @@ def _iso(ns: int) -> str:
 class DatabentoLiveSource:
     """Live ohlcv-1s session for EXPLICIT raw contract symbols only."""
 
+    CLOSE_TIMEOUT_SECONDS = 8.0
+
     def __init__(self, api_key: str, dataset: str, symbols: tuple[str, ...], schema: str = "ohlcv-1s"):
         self._key, self._dataset, self._symbols, self._schema = api_key, dataset, symbols, schema
         self._client: Any = None
+        # Live.stop() requests shutdown but does not itself wait for transport
+        # closure. The watcher owns the blocking close confirmation when started.
+        self._closed = threading.Event()
+        self._closed.set()
+        self._watch_started = False
+        self._stop_requested = False
 
     def start(self, on_record: Callable[[Any], None], on_close: Callable[[BaseException | None], None]) -> None:
         import databento  # lazy: UNVERIFIED API surface
@@ -50,6 +58,9 @@ class DatabentoLiveSource:
         # start() can raise after the SDK has allocated transport resources;
         # ProviderManager must still be able to attempt a confirmed stop.
         self._client = client
+        self._closed.clear()
+        self._watch_started = False
+        self._stop_requested = False
         client.subscribe(
             dataset=self._dataset, schema=self._schema,
             symbols=list(self._symbols), stype_in="raw_symbol",
@@ -60,22 +71,53 @@ class DatabentoLiveSource:
         def watch() -> None:
             error: BaseException | None = None
             try:
+                # Databento documents that block_for_close returns only after
+                # the session is closed (or raises for an unexpected close).
                 client.block_for_close()
-            except BaseException as exc:  # reported, then session considered closed
+            except BaseException as exc:
                 error = exc
-            on_close(error)
+            finally:
+                # Publish closure before notifying asyncio; a supervisor awakened
+                # by on_close must not race a redundant SDK stop against closure.
+                self._closed.set()
+                on_close(error)
 
-        threading.Thread(target=watch, name="databento-live-watch", daemon=True).start()
+        watcher = threading.Thread(target=watch, name="databento-live-watch", daemon=True)
+        self._watch_started = True
+        try:
+            watcher.start()
+        except BaseException:
+            self._watch_started = False
+            raise
 
     def stop(self) -> None:
-        # Retain the client handle until the SDK stop call returns. If stop
-        # raises, ProviderManager can retry instead of losing the only handle
-        # to a potentially still-open upstream connection.
         client = self._client
-        if client is not None:
-            client.stop()
-            if self._client is client:
-                self._client = None
+        if client is None:
+            return
+
+        # A remote disconnect may already have been confirmed by the watcher.
+        # Otherwise request stop once, then wait for actual session closure.
+        if not self._closed.is_set():
+            if not self._stop_requested:
+                client.stop()
+                self._stop_requested = True
+
+            if self._watch_started:
+                closed = self._closed.wait(timeout=self.CLOSE_TIMEOUT_SECONDS)
+                if not closed:
+                    raise TimeoutError("Databento live session did not confirm closure before timeout.")
+            else:
+                # start()/watcher startup did not complete, so no watcher owns
+                # block_for_close. Use its bounded form as the close proof.
+                client.block_for_close(timeout=self.CLOSE_TIMEOUT_SECONDS)
+                self._closed.set()
+
+        # Do not drop the only SDK handle until close is confirmed. A timeout
+        # or SDK exception leaves the handle and stop state available for retry.
+        if self._client is client:
+            self._client = None
+            self._watch_started = False
+            self._stop_requested = False
 
 
 class DatabentoHistoricalSource:
