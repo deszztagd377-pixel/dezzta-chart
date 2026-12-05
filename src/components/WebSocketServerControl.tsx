@@ -90,8 +90,14 @@ const WebSocketServerControl: React.FC<WebSocketServerControlProps> = ({ apiBase
       setState(next);
     } catch (reason) {
       setError(messageFor(reason));
-      // Re-read authoritative shared state after an uncertain write outcome.
-      await refresh();
+      // Re-read authoritative state without erasing the primary mutation error.
+      try {
+        const token = await getIdToken();
+        const latest = await getWebSocketServerState(apiBaseUrl, token);
+        setState(latest);
+      } catch {
+        // Preserve the mutation error; the next explicit refresh can retry.
+      }
     } finally {
       setPending(false);
     }
