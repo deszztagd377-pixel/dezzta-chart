@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { validateIngressRequest } from "./worker.mjs";
+import worker, { fetchOriginWithTimeout, validateIngressRequest } from "./worker.mjs";
 const ENV = { PRODUCTION_ORIGIN_URL: "https://api-origin.example.net" };
 function request(path, { method = "GET", headers = {}, body } = {}) {
   const normalizedHeaders = new Headers(headers);
@@ -91,6 +91,74 @@ test("WebSocket upstream handshake response is passed through without replacing 
     assert.equal(captured.options.redirect, "manual");
   } finally { globalThis.fetch = originalFetch; }
 });
+test("origin fetch is aborted at its hard deadline and reports a typed timeout", async () => {
+  const originalFetch = globalThis.fetch;
+  let observedSignal;
+  globalThis.fetch = async (_upstream, options) => {
+    observedSignal = options.signal;
+    return await new Promise((_resolve, reject) => {
+      observedSignal.addEventListener("abort", () => {
+        reject(new DOMException("Aborted", "AbortError"));
+      }, { once: true });
+    });
+  };
+  try {
+    await assert.rejects(
+      fetchOriginWithTimeout(request("/health"), { timeoutMs: 5 }),
+      (error) => error?.name === "OriginFetchTimeoutError",
+    );
+    assert.equal(observedSignal.aborted, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("origin fetch cancels the pending handshake when the client disconnects", async () => {
+  const originalFetch = globalThis.fetch;
+  const client = new AbortController();
+  let observedSignal;
+  globalThis.fetch = async (_upstream, options) => {
+    observedSignal = options.signal;
+    return await new Promise((_resolve, reject) => {
+      observedSignal.addEventListener("abort", () => {
+        reject(new DOMException("Aborted", "AbortError"));
+      }, { once: true });
+    });
+  };
+  try {
+    const pending = fetchOriginWithTimeout(request("/health"), {
+      timeoutMs: 5_000,
+      clientSignal: client.signal,
+    });
+    assert.ok(observedSignal);
+    client.abort();
+    await assert.rejects(pending, (error) => error?.name === "AbortError");
+    assert.equal(observedSignal.aborted, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("origin fetch timeout bounds reject invalid deadlines before network access", async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => {
+    called = true;
+    return new Response("unexpected", { status: 200 });
+  };
+  try {
+    for (const timeoutMs of [0, -1, 30_001, 1.5, Number.NaN]) {
+      await assert.rejects(
+        fetchOriginWithTimeout(request("/health"), { timeoutMs }),
+        RangeError,
+      );
+    }
+    assert.equal(called, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("upstream redirects are rejected without exposing the origin Location", async () => {
   const originalFetch = globalThis.fetch;
   for (const status of [301, 302, 303, 307, 308]) {
