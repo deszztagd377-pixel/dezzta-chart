@@ -193,7 +193,7 @@ class RedisSharedGuard:
 
     async def ensure_websocket_server_state(self) -> None:
         """Initialize the shared gateway switch to ON without overwriting an owner change."""
-        await self._redis.hsetnx(self.WEBSOCKET_SERVER_CONTROL_KEY, "enabled", "1")
+        await self._redis.hsetnx(self.WEBSOCKET_SERVER_CONTROL_KEY, "enabled", "0")
         await self._redis.hsetnx(self.WEBSOCKET_SERVER_CONTROL_KEY, "revision", "0")
         await self._redis.hsetnx(
             self.WEBSOCKET_SERVER_CONTROL_KEY, "updated_at_ms", str(int(time.time() * 1000))
