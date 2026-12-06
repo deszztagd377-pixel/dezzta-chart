@@ -1940,6 +1940,21 @@ def create_app(
                                 if not _allow_websocket_ping(ping_timestamps, loop.time()):
                                     await websocket.close(code=1008, reason="WebSocket ping rate limit exceeded")
                                     return
+                                try:
+                                    ack_lease_valid = await asyncio.to_thread(
+                                        consumer_ack_store.refresh_consumer_ack,
+                                        consumer_id=connection_id,
+                                        principal_hash=consumer_ack_principal_hash,
+                                        series_hash=consumer_ack_series_hash,
+                                        stream_id=consumer_ack_stream_id,
+                                        now_ns=time.time_ns(),
+                                        lease_ttl_ns=WEBSOCKET_CONSUMER_ACK_LEASE_NS,
+                                    )
+                                except Exception:
+                                    ack_lease_valid = False
+                                if not ack_lease_valid:
+                                    await websocket.close(code=1013, reason="Consumer ACK lease expired; reconnect and resnapshot")
+                                    return
                                 await websocket.send_json({"type": "market_data.pong", "version": 1})
                             else:
                                 try:
