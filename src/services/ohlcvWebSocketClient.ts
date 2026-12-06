@@ -471,6 +471,9 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
           throw new Error('OHLCV replay completion does not match the replayed event sequence.');
         }
         options.onCursor?.(value.cursor);
+        if (pendingConsumerAck) {
+          pendingConsumerAck = { ...pendingConsumerAck, cursor: value.cursor };
+        }
         replayExpectedCount = null;
         replayEndCursor = null;
         replayEndSequence = null;
@@ -568,9 +571,10 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
       }
 
       if (value.type === 'market_data.acknowledged') {
-        if (!consumerAckEnabled || consumerAckInFlightSequence === null || value.version !== 1 ||
-            value.accepted !== true || typeof value.committedCursor !== 'string' ||
-            !/^\d+$/.test(value.committedCursor) || Number(value.committedCursor) !== consumerAckInFlightSequence ||
+        if (!consumerAckEnabled || consumerAckInFlightSequence === null || consumerAckInFlightCursor === null || value.version !== 1 ||
+            value.accepted !== true || value.committedSequence !== consumerAckInFlightSequence ||
+            typeof value.committedCursor !== 'string' || value.committedCursor !== consumerAckInFlightCursor ||
+            !/^\d+$/.test(value.committedCursor) ||
             !Number.isSafeInteger(value.receiptVersion) || (value.receiptVersion as number) < 1 ||
             typeof value.duplicate !== 'boolean') {
           throw new Error('Unexpected or invalid durable consumer ACK acknowledgement.');
@@ -579,6 +583,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
         consumerAckResponseTimer = null;
         lastConsumerAckSequence = consumerAckInFlightSequence;
         consumerAckInFlightSequence = null;
+        consumerAckInFlightCursor = null;
         if (pendingConsumerAck && pendingConsumerAck.sequence > lastConsumerAckSequence && consumerAckTimer === null) {
           consumerAckTimer = setTimeout(() => {
             consumerAckTimer = null;
