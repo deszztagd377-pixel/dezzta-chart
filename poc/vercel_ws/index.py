@@ -4,6 +4,7 @@ import asyncio
 import json
 import time
 import uuid
+from urllib.parse import urlsplit
 from collections import deque
 from typing import Any
 
@@ -47,10 +48,10 @@ small{color:#91a4bd}
 <div class="status" id="status" role="status" aria-live="polite">Disconnected</div>
 <button id="connect">Connect</button>
 <button id="ping" disabled>Send synthetic ping</button>
-<button id="probe" disabled>Run bounded 330-second lifetime probe</button>
+<button id="probe" disabled>Run bounded 270-second lifetime probe</button>
 <button id="disconnect" disabled>Disconnect</button>
 <pre id="log" aria-live="polite">Waiting for a test connection.</pre>
-<small>Connection is intentionally short-lived. Reconnect manually after a close to verify a fresh session. Keep this page visible during the 330-second probe; hiding the page invalidates the observation.</small>
+<small>Connection is intentionally short-lived. Reconnect manually after a close to verify a fresh session. Keep this page visible during the 270-second probe; hiding the page invalidates the observation.</small>
 </main>
 <script>
 (() => {
@@ -61,7 +62,7 @@ small{color:#91a4bd}
   const disconnectButton = document.getElementById("disconnect");
   const probeButton = document.getElementById("probe");
   const HEARTBEAT_INTERVAL_MS = 10000;
-  const PROBE_LIMIT_MS = 330000;
+  const PROBE_LIMIT_MS = 270000;
   let socket = null;
   let pingNumber = 0;
   let probeInterval = null;
@@ -82,7 +83,7 @@ small{color:#91a4bd}
       probeStartedAt = null;
     }
     probeButton.disabled = !socket || socket.readyState !== WebSocket.OPEN;
-    probeButton.textContent = "Run bounded 330-second lifetime probe";
+    probeButton.textContent = "Run bounded 270-second lifetime probe";
     return elapsed;
   };
   const setState = (value, connected, connecting = false) => {
@@ -209,9 +210,37 @@ async def health() -> JSONResponse:
     )
 
 
+def is_same_origin(origin: str | None, host: str | None) -> bool:
+    # Browser handshakes always carry Origin; native clients may omit it.
+    # Missing Origin is permitted here because the POC is behind deployment SSO.
+    if origin is None:
+        return True
+    if not origin or not host:
+        return False
+    try:
+        parsed = urlsplit(origin)
+    except ValueError:
+        return False
+    return (
+        parsed.scheme in {"http", "https"}
+        and parsed.netloc.lower() == host.lower()
+        and parsed.username is None
+        and parsed.password is None
+        and parsed.path == ""
+        and parsed.query == ""
+        and parsed.fragment == ""
+    )
+
+
 @app.websocket("/ws")
 async def websocket_probe(websocket: WebSocket) -> None:
     await websocket.accept()
+    if not is_same_origin(
+        websocket.headers.get("origin"),
+        websocket.headers.get("host"),
+    ):
+        await websocket.close(code=1008, reason="same-origin browser connection required")
+        return
     session_id = uuid.uuid4().hex
     sequence = 0
     recent_messages: deque[float] = deque()

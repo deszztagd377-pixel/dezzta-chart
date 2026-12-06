@@ -1,5 +1,7 @@
 # Cloudflare Tunnel ingress for DEZZTA CHART
 
+> **Owner constraint update — 30 November 2026:** this named-Tunnel runbook requires an active Cloudflare DNS zone, a named Tunnel and an owner-controlled Linux/Docker host. The owner currently has no domain and no connected backend host, so **do not execute this runbook yet**. Do not purchase a domain. See [the no-domain zero-cost hosting ADR](../../docs/ADR_2026-11-30_ZERO_COST_NO_DOMAIN_WEBSOCKET_HOSTING.md) for the preferred `workers.dev` feasibility path. Cloudflare Quick Tunnels are temporary development endpoints only; they are not a production substitute. The runbook below remains valid only if those prerequisites later become available.
+
 This deployment path publishes the existing FastAPI HTTP and WebSocket routes through a remotely managed Cloudflare Tunnel. It does **not** move provider ingestion, Redis, or durable SQLite receipts into Workers or Durable Objects.
 
 ## Topology
