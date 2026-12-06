@@ -4,7 +4,7 @@ Date: 2026-12-06 (UTC; deadline uses 24 Dec 2026)
 Branch: `work/batch202-fastapi-redis-server-time-lease`
 Config commit: `4e713842521ccff657ed98874c3455c79db6c106`
 Active PR: [#23](https://github.com/deszztagd377-pixel/dezzta-chart/pull/23)
-CI for config commit: [run #47636723174](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47636723174) — was IN_PROGRESS when this report was first recorded.
+CI for config commit: [run #47636723174](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47636723174) — COMPLETED SUCCESS, 48/48 steps.
 Scope: zero-cost deployment guard, read-only Cloudflare/Vercel account inventory, production architecture feasibility, and adversarial review. No production deployment, DNS mutation, Cloudflare resource creation, billing mutation, Workers Paid activation, Vercel deployment, or provider activation.
 
 ## 1. New completed change — prevent automatic Vercel deployment from the active work branch
@@ -26,6 +26,19 @@ Read-only Vercel verification immediately after the commit:
 - The `vercel.json` guard is present and valid at repository root. Vercel's project metadata response did not expose each project's effective root directory, so whether this file is loaded by each of the two linked projects remains [PERLU VERIFIKASI]. The zero deployment records returned for the active branch are a point-in-time observation, not proof of future suppression for a project whose root directory differs. Do not push further branch commits until the root-directory applicability is confirmed or project-level Git deployment suppression is independently verified.
 
 Official Vercel reference: https://vercel.com/docs/project-configuration/git-configuration
+
+## 1A. Exact-commit CI completion
+
+The push workflow for `4e713842521ccff657ed98874c3455c79db6c106` completed with SUCCESS:
+- Workflow steps: 48/48 completed successfully.
+- Backend suite: 1,613 passed, 1 skipped, 6 upstream deprecation warnings (66.48 seconds).
+- Skip reason: `tests/test_shared_guard_tls_integration.py` requires an isolated Redis TLS CI fixture that was not configured for that separate test. The dedicated Redis TLS CA/hostname fixture step in the same workflow passed.
+- Frontend build, frontend bundle secret scan, FastAPI WebSocket POC, Redis TLS fixture, backend container build/smoke, dependency audits and repository secret scan completed successfully.
+- `pip-audit`: no known vulnerabilities found.
+- Trivy HIGH/CRITICAL scan: all listed Alpine and Python package targets reported 0 vulnerabilities. This scan was configured for HIGH/CRITICAL only; it does not prove absence of LOW/MEDIUM issues.
+- Gitleaks outcome: success.
+
+CI evidence is exact-commit repository evidence. It does not exercise a public WSS endpoint, live Firebase, live provider feed, production Redis, or a physical Android device. The synthetic WebSocket and synthetic benchmark outputs remain explicitly synthetic.
 
 ## 2. Cloudflare read-only account inventory
 
