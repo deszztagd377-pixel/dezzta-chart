@@ -32,6 +32,7 @@ from app.alert_device_store import SQLiteAlertDeviceStore
 from app.main import (
     _allow_websocket_ping,
     _is_after_replay_boundary,
+    _websocket_lease_refresh_interval_seconds,
     create_app,
 )
 from app.identity import IdentityProviderUnavailable, IdentityVerificationError, VerifiedPrincipal
@@ -84,6 +85,46 @@ def test_websocket_ping_rate_limit_expires_messages_at_window_boundary() -> None
     assert all(_allow_websocket_ping(timestamps, 1.0) for _ in range(20))
     assert _allow_websocket_ping(timestamps, 11.0)
     assert len(timestamps) == 1
+
+
+def test_websocket_lease_refresh_jitter_is_bounded_and_spreads_500_connections() -> None:
+    connection_ids = [f"connection-{index:04d}" for index in range(500)]
+    intervals = [
+        _websocket_lease_refresh_interval_seconds(
+            connection_id, 45, lease_kind="capacity"
+        )
+        for connection_id in connection_ids
+    ]
+
+    assert all(15.0 <= interval <= 20.0 for interval in intervals)
+    # 500 simultaneous connections spread their first renewals over 5 seconds.
+    assert len({int((interval - 15.0) * 10) for interval in intervals}) >= 40
+    assert len({round(interval, 6) for interval in intervals}) == 500
+    assert intervals[0] == _websocket_lease_refresh_interval_seconds(
+        connection_ids[0], 45, lease_kind="capacity"
+    )
+    assert intervals[0] != _websocket_lease_refresh_interval_seconds(
+        connection_ids[0], 45, lease_kind="ack"
+    )
+
+
+@pytest.mark.parametrize("lease_ttl_seconds", [3, 45, 120])
+def test_websocket_lease_refresh_jitter_stays_below_half_the_lease_ttl(
+    lease_ttl_seconds: int,
+) -> None:
+    interval = _websocket_lease_refresh_interval_seconds(
+        "stable-connection-id", lease_ttl_seconds, lease_kind="capacity"
+    )
+    assert lease_ttl_seconds / 3 <= interval < lease_ttl_seconds / 2
+
+
+def test_websocket_lease_refresh_jitter_rejects_invalid_inputs() -> None:
+    with pytest.raises(ValueError):
+        _websocket_lease_refresh_interval_seconds("", 45, lease_kind="capacity")
+    with pytest.raises(ValueError):
+        _websocket_lease_refresh_interval_seconds("connection", float("nan"), lease_kind="capacity")
+    with pytest.raises(ValueError):
+        _websocket_lease_refresh_interval_seconds("connection", 45, lease_kind="other")
 
 
 @pytest.mark.parametrize(
@@ -3972,6 +4013,50 @@ def test_production_websocket_ack_closes_when_consumer_lease_renewal_is_lost(mon
                 assert complete["type"] == "market_data.ohlcv.replay_complete"
                 # The periodic Redis consumer-lease renewal is independent of
                 # market traffic and must close the socket when ownership is lost.
+                websocket.receive_json()
+
+    assert disconnected.value.code == 1013
+
+
+def test_production_websocket_live_send_is_bounded_by_connection_lease(monkeypatch) -> None:
+    original_send_json = main_module.WebSocket.send_json
+
+    async def delay_pong_until_lease_deadline(self, data, mode="text"):
+        if isinstance(data, dict) and data.get("type") == "market_data.pong":
+            await asyncio.sleep(5)
+        return await original_send_json(self, data, mode=mode)
+
+    monkeypatch.setattr(main_module.WebSocket, "send_json", delay_pong_until_lease_deadline)
+    application = _app_with_bars(
+        settings=make_settings(websocket_lease_seconds=3),
+        shared_guard=AckEnabledSharedGuard(),
+    )
+
+    with TestClient(application) as client:
+        with pytest.raises(WebSocketDisconnect) as disconnected:
+            with client.websocket_connect("/ws/market-data") as websocket:
+                websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
+                assert websocket.receive_json()["type"] == "market_data.status"
+                websocket.send_json({
+                    "type": "market_data.subscribe",
+                    "version": 1,
+                    "cursor": "0",
+                    "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+                    "series": {
+                        "dataset": "GLBX.MDP3",
+                        "publisherId": 1,
+                        "instrumentId": 101,
+                        "rawSymbol": "ESZ6",
+                        "timeframe": "1s",
+                    },
+                })
+                started = websocket.receive_json()
+                assert started["type"] == "market_data.ohlcv.replay_started"
+                for _ in range(started["count"]):
+                    websocket.receive_json()
+                complete = websocket.receive_json()
+                assert complete["type"] == "market_data.ohlcv.replay_complete"
+                websocket.send_text("ping")
                 websocket.receive_json()
 
     assert disconnected.value.code == 1013

@@ -13,6 +13,8 @@ test("only explicitly exposed API routes and methods are accepted", () => {
   assert.equal(validateIngressRequest(request("/health", { method: "POST" }), ENV).response.status, 405);
   assert.equal(validateIngressRequest(request("/health?debug=true"), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/v1/auth/websocket-ticket?client=android", { method: "POST" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/auth/websocket-ticket?client=android", { method: "OPTIONS", headers: { Origin: "https://chart-client.example.net", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization,content-type" } }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/health", { method: "OPTIONS" }), ENV).response.status, 405);
   assert.equal(validateIngressRequest(request("/v1/auth/websocket-ticket?next=https%3A%2F%2Fevil.example", { method: "POST" }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/ws/market-data?seriesKey=series-a&seriesKey=series-b", {
     headers: { Upgrade: "websocket" },
@@ -43,6 +45,68 @@ test("owner control bearer identity and strict payload are forwarded only in the
     assert.equal(captured.url, "https://api-origin.example.net/v1/owner/websocket/server");
     assert.equal(captured.headers.get("Authorization"), "Bearer firebase-owner-id-token");
     assert.deepEqual(await captured.json(), { enabled: false });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Android client marker is forwarded with Firebase identity on the ticket route", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (upstream) => {
+    captured = upstream;
+    return new Response(JSON.stringify({ ticket: "opaque-single-use-ticket" }), { status: 200 });
+  };
+  try {
+    const response = await worker.fetch(request("/v1/auth/websocket-ticket?client=android", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer firebase-id-token",
+        "Content-Type": "application/json",
+        "X-Dezzta-Client": "android",
+      },
+      body: JSON.stringify({ series: "canonical-series-test" }),
+    }), ENV);
+    assert.equal(response.status, 200);
+    assert.equal(captured.url, "https://api-origin.example.net/v1/auth/websocket-ticket?client=android");
+    assert.equal(captured.headers.get("Authorization"), "Bearer firebase-id-token");
+    assert.equal(captured.headers.get("X-Dezzta-Client"), "android");
+    assert.deepEqual(await captured.json(), { series: "canonical-series-test" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("ticket CORS preflight forwards Origin and requested headers to FastAPI", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (upstream) => {
+    captured = upstream;
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": "https://chart-client.example.net",
+        "Access-Control-Allow-Methods": "POST",
+        "Access-Control-Allow-Headers": "authorization,content-type",
+      },
+    });
+  };
+  try {
+    const response = await worker.fetch(request("/v1/auth/websocket-ticket?client=android", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://chart-client.example.net",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "authorization,content-type",
+      },
+    }), ENV);
+    assert.equal(response.status, 204);
+    assert.equal(captured.method, "OPTIONS");
+    assert.equal(captured.url, "https://api-origin.example.net/v1/auth/websocket-ticket?client=android");
+    assert.equal(captured.headers.get("Origin"), "https://chart-client.example.net");
+    assert.equal(captured.headers.get("Access-Control-Request-Method"), "POST");
+    assert.equal(captured.headers.get("Access-Control-Request-Headers"), "authorization,content-type");
+    assert.equal(response.headers.get("Access-Control-Allow-Origin"), "https://chart-client.example.net");
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -123,4 +187,102 @@ test("unavailable origin returns a bounded 502 without exposing internal details
     assert.equal(response.status, 502);
     assert.deepEqual(await response.json(), { error: "origin_unavailable" });
   } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test("POST body exactly at the 16 KiB limit is forwarded intact", async () => {
+  const originalFetch = globalThis.fetch;
+  const body = "x".repeat(16 * 1024);
+  let captured;
+  globalThis.fetch = async (upstream) => {
+    captured = upstream;
+    return new Response("ok");
+  };
+  try {
+    const response = await worker.fetch(request("/v1/auth/websocket-ticket", {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body,
+    }), ENV);
+    assert.equal(response.status, 200);
+    assert.equal(await captured.text(), body);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("POST body above the 16 KiB limit is rejected before upstream fetch", async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalled = false;
+  globalThis.fetch = async () => {
+    upstreamCalled = true;
+    return new Response("unexpected");
+  };
+  try {
+    const response = await worker.fetch(request("/v1/auth/websocket-ticket", {
+      method: "POST",
+      body: "x".repeat(16 * 1024 + 1),
+    }), ENV);
+    assert.equal(response.status, 413);
+    assert.deepEqual(await response.json(), { error: "request_body_too_large" });
+    assert.equal(upstreamCalled, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("malformed and declared oversized Content-Length values fail closed", async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalled = false;
+  globalThis.fetch = async () => {
+    upstreamCalled = true;
+    return new Response("unexpected");
+  };
+  try {
+    for (const [length, expectedStatus] of [
+      ["16385", 413],
+      ["01", 400],
+      ["-1", 400],
+      ["1e3", 400],
+    ]) {
+      const response = await worker.fetch(request("/v1/auth/websocket-ticket", {
+        method: "POST",
+        headers: { "content-length": length },
+      }), ENV);
+      assert.equal(response.status, expectedStatus, length);
+    }
+    assert.equal(upstreamCalled, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("untrusted forwarding and cookie headers are stripped while auth and Origin survive", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (upstream) => {
+    captured = upstream;
+    return new Response("ok");
+  };
+  try {
+    await worker.fetch(request("/v1/auth/websocket-ticket", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer firebase-id-token-placeholder",
+        Origin: "https://chart-client.example.net",
+        "X-Forwarded-For": "203.0.113.9",
+        Forwarded: "for=203.0.113.9",
+        Cookie: "session=placeholder",
+        "X-Real-IP": "203.0.113.9",
+      },
+      body: "{}",
+    }), ENV);
+    assert.equal(captured.headers.get("Authorization"), "Bearer firebase-id-token-placeholder");
+    assert.equal(captured.headers.get("Origin"), "https://chart-client.example.net");
+    for (const name of ["x-forwarded-for", "forwarded", "cookie", "x-real-ip"]) {
+      assert.equal(captured.headers.has(name), false, name);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

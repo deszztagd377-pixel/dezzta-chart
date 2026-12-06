@@ -57,6 +57,7 @@ test("production ingress preserves ticket authorization and payload while stripp
     assert.equal(request.method, "POST");
     assert.equal(request.url, `${ORIGIN}/v1/auth/websocket-ticket?client=android`);
     assert.equal(request.headers.get("authorization"), "Bearer firebase-test-token");
+    assert.equal(request.headers.get("x-dezzta-client"), "android");
     assert.equal(request.headers.get("content-type"), "application/json");
     for (const name of [
       "x-forwarded-for",
@@ -83,6 +84,7 @@ test("production ingress preserves ticket authorization and payload while stripp
         headers: {
           Authorization: "Bearer firebase-test-token",
           "Content-Type": "application/json",
+          "X-Dezzta-Client": "android",
           "X-Forwarded-For": "198.51.100.99",
           Forwarded: "for=198.51.100.99",
           Cookie: "session=must-not-cross-ingress",
@@ -95,6 +97,45 @@ test("production ingress preserves ticket authorization and payload while stripp
     assert.deepEqual(await response.json(), {
       ticket: "opaque-single-use-ticket",
     });
+  } finally {
+    await miniflare.dispose();
+  }
+});
+
+test("production ingress forwards ticket CORS preflight to the FastAPI origin", {
+  timeout: 30_000,
+}, async () => {
+  const clientOrigin = "https://chart-client.example.net";
+  const miniflare = await createRuntime({ outboundService: async (request) => {
+    assert.equal(request.method, "OPTIONS");
+    assert.equal(request.url, "https://api-origin.example.net/v1/auth/websocket-ticket?client=android");
+    assert.equal(request.headers.get("origin"), clientOrigin);
+    assert.equal(request.headers.get("access-control-request-method"), "POST");
+    assert.equal(request.headers.get("access-control-request-headers"), "authorization,content-type");
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "access-control-allow-origin": clientOrigin,
+        "access-control-allow-methods": "POST",
+        "access-control-allow-headers": "authorization,content-type",
+      },
+    });
+  }});
+  try {
+    const response = await miniflare.dispatchFetch(
+      "https://dezzta-chart-edge.workers.dev/v1/auth/websocket-ticket?client=android",
+      {
+        method: "OPTIONS",
+        headers: {
+          Origin: clientOrigin,
+          "Access-Control-Request-Method": "POST",
+          "Access-Control-Request-Headers": "authorization,content-type",
+        },
+      },
+    );
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get("access-control-allow-origin"), clientOrigin);
+    assert.equal(response.headers.get("access-control-allow-methods"), "POST");
   } finally {
     await miniflare.dispose();
   }

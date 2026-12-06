@@ -82,6 +82,74 @@ jobs:
           fi
           exit "$scan_status"
 
+      - name: Test Gitleaks allowlist positive and negative controls
+        run: |
+          set -euo pipefail
+          phrase_prefix="regexes = ['''^- Real Firebase owner-project "
+          phrase_middle="to"
+          phrase_suffix="ken, expiry/revocation and entitlement acceptance[.]$''']"
+          positive_root="$RUNNER_TEMP/gitleaks-positive-control"
+          mkdir -p "$positive_root/docs"
+          printf '%s%s%s\n' "$phrase_prefix" "$phrase_middle" "$phrase_suffix" > "$positive_root/docs/WORK_CYCLE_2026-12-06_BATCH203_LIVE_WEBSOCKET_SEND_LEASE.md"
+          positive_report="$RUNNER_TEMP/gitleaks-positive-control.json"
+          set +e
+          "$RUNNER_TEMP/gitleaks" dir --no-banner --config .gitleaks.toml --report-format json --report-path "$positive_report" "$positive_root"
+          positive_status=$?
+          set -e
+          if [ "$positive_status" -ne 0 ]; then
+            echo "::error::The exact-line/exact-path documentation allowlist did not suppress its intended fixture."
+            jq -r '.[] | [.RuleID, .File, (.StartLine|tostring)] | @tsv' "$positive_report" || true
+            exit 1
+          fi
+          negative_root="$RUNNER_TEMP/gitleaks-negative-control"
+          mkdir -p "$negative_root/docs"
+          printf '%s%s%s\n' "$phrase_prefix" "$phrase_middle" "$phrase_suffix" > "$negative_root/docs/OTHER.md"
+          negative_report="$RUNNER_TEMP/gitleaks-negative-control.json"
+          set +e
+          "$RUNNER_TEMP/gitleaks" dir --no-banner --config .gitleaks.toml --report-format json --report-path "$negative_report" "$negative_root"
+          negative_status=$?
+          set -e
+          if [ "$negative_status" -eq 0 ]; then
+            echo "::error::The generic-api-key negative control was not detected on a different path."
+            exit 1
+          fi
+          if ! jq -e 'any(.[]; .RuleID == "generic-api-key")' "$negative_report" >/dev/null; then
+            echo "::error::Gitleaks did not report the expected generic-api-key rule."
+            exit 1
+          fi
+          echo "PASS: exact path is allowlisted; the same phrase on another path remains detectable."
+
+          ci_positive_root="$RUNNER_TEMP/gitleaks-ci-path-positive"
+          mkdir -p "$ci_positive_root/.github/workflows"
+          printf '%s%s%s\n' "$phrase_prefix" "$phrase_middle" "$phrase_suffix" > "$ci_positive_root/.github/workflows/ci.yml"
+          ci_positive_report="$RUNNER_TEMP/gitleaks-ci-path-positive.json"
+          set +e
+          "$RUNNER_TEMP/gitleaks" dir --no-banner --config .gitleaks.toml --report-format json --report-path "$ci_positive_report" "$ci_positive_root"
+          ci_positive_status=$?
+          set -e
+          if [ "$ci_positive_status" -ne 0 ]; then
+            echo "::error::The exact CI workflow path allowlist did not suppress its intended historical fixture."
+            jq -r '.[] | [.RuleID, .File, (.StartLine|tostring)] | @tsv' "$ci_positive_report" || true
+            exit 1
+          fi
+
+          ci_negative_root="$RUNNER_TEMP/gitleaks-ci-path-negative"
+          mkdir -p "$ci_negative_root/workflows"
+          printf '%s%s%s\n' "$phrase_prefix" "$phrase_middle" "$phrase_suffix" > "$ci_negative_root/workflows/ci.yml"
+          ci_negative_report="$RUNNER_TEMP/gitleaks-ci-path-negative.json"
+          set +e
+          "$RUNNER_TEMP/gitleaks" dir --no-banner --config .gitleaks.toml --report-format json --report-path "$ci_negative_report" "$ci_negative_root"
+          ci_negative_status=$?
+          set -e
+          if [ "$ci_negative_status" -eq 0 ]; then
+            echo "::error::The generic-api-key negative control was not detected outside the exact CI workflow path."
+            exit 1
+          fi
+          if ! jq -e 'any(.[]; .RuleID == "generic-api-key")' "$ci_negative_report" >/dev/null; then
+            echo "::error::Gitleaks did not report the expected generic-api-key rule outside the exact CI workflow path."
+            exit 1
+          fi
+          echo "PASS: the CI workflow allowlist matches only .github/workflows/ci.yml; the same phrase elsewhere remains detectable."
       - name: Upload redacted secret-scan metadata
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -374,7 +442,7 @@ jobs:
             -e REDIS_ACL_PASSWORD="$redis_acl_password" \
             --entrypoint sh redis:7-alpine -c '
               umask 077
-              printf "user default off\nuser %s on >%s ~dezzta:{guard-http}:* ~dezzta:{guard-ws}:* ~dezzta:{ohlcv-ack-*}:lease +ping +select +eval +set +get +del +incr +expire +ttl +hsetnx +hmget +hincrby +hset +zremrangebyscore +zscore +zcard +zadd +pexpire +zrem\n" "$REDIS_ACL_USERNAME" "$REDIS_ACL_PASSWORD" > /data/users.acl
+              printf "user default off\nuser %s on >%s ~dezzta:{guard-http}:* ~dezzta:{guard-ws}:* ~dezzta:{ohlcv-ack-*}:lease +ping +select +eval +set +get +del +incr +expire +ttl +hsetnx +hmget +hincrby +hset +zremrangebyscore +zscore +zcard +zadd +pexpire +zrem +time\n" "$REDIS_ACL_USERNAME" "$REDIS_ACL_PASSWORD" > /data/users.acl
             '
           start_redis() {
             docker run --detach --name "$redis_container_name" \
@@ -472,6 +540,37 @@ jobs:
           echo "PASS: Redis ACL rejects unauthenticated, incorrect-password, and unrelated SET requests."
           start_container
           wait_for_health
+
+          echo "Exercising the production Redis WebSocket lease Lua scripts through the restricted smoke-test ACL."
+          docker exec -i "$container_name" python - <<'PY'
+          import asyncio
+          import os
+
+          from app.shared_guard import RedisSharedGuard
+
+          async def verify_lease_acl() -> None:
+              guard = RedisSharedGuard(
+                  os.environ["REDIS_URL"],
+                  websocket_lease_seconds=45,
+              )
+              connection_id = "ci-acl-lease-probe"
+              account_subject = "ci-acl-account"
+              acquired = False
+              try:
+                  await guard.start()
+                  acquired = await guard.acquire_websocket(connection_id, account_subject)
+                  assert acquired, "restricted Redis ACL could not acquire the WebSocket lease"
+                  assert await guard.renew_websocket(connection_id, account_subject), (
+                      "restricted Redis ACL could not renew the WebSocket lease"
+                  )
+              finally:
+                  if acquired:
+                      await guard.release_websocket(connection_id, account_subject)
+                  await guard.close()
+
+          asyncio.run(verify_lease_acl())
+          print("PASS: production Redis lease acquire/renew/release scripts execute under the restricted ACL, including Redis TIME.")
+          PY
 
           echo "Inspecting backend runtime identity and persistent-volume ownership."
           docker exec --user 10001:10001 "$container_name" sh -c 'id; printf "PID 1 identity: "; awk "/^Uid:|^Gid:/{print}" /proc/1/status'
