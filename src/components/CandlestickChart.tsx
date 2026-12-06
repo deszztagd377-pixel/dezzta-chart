@@ -21,6 +21,7 @@ import { getBucketIdentityForTimeframe } from '../utils/ohlcvBucketPolicy';
 interface CandlestickChartProps {
   timeframe: Timeframe;
   showGrid: boolean;
+  webSocketServerEnabled: boolean;
   selectedContract: FuturesContractDto | null;
   marketDataApiBaseUrl: string;
 }
@@ -30,6 +31,7 @@ type MarketDataStatus = 'demo' | 'loading' | 'ready' | 'degraded' | 'unavailable
 const CandlestickChart: React.FC<CandlestickChartProps> = ({
   timeframe,
   showGrid,
+  webSocketServerEnabled,
   selectedContract,
   marketDataApiBaseUrl,
 }) => {
@@ -284,6 +286,17 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
 
     // A canonical ID must come from the validated instrument catalog. Never
     // derive it from raw_symbol or provider instrument identifiers.
+    if (!webSocketServerEnabled) {
+      setSeriesDataRef.current(demoCandles);
+      lastRenderedRevisionRef.current = null;
+      lastRenderedTimestampRef.current = null;
+      const detail = 'WebSocket Server is OFF. No authenticated market-data connection is requested.';
+      setMarketDataStatus('unavailable');
+      setMarketDataDetail(detail);
+      resetSelectedSeries('unavailable', detail);
+      return;
+    }
+
     if (!selectedContract.canonical_instrument_id) {
       setSeriesDataRef.current(demoCandles);
       setMarketDataStatus('unavailable');
@@ -367,6 +380,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
     return () => releaseLease?.();
   }, [
     isChartReady,
+    webSocketServerEnabled,
     marketDataApiBaseUrl,
     selectedContract,
     timeframe,
