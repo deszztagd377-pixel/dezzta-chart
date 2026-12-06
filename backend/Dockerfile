@@ -9,7 +9,9 @@ WORKDIR /app
 COPY requirements.txt ./requirements.txt
 RUN python -m pip install -r requirements.txt \
     && apk add --no-cache su-exec \
-    && apk upgrade --no-cache krb5-libs
+    # Upgrade the complete Alpine runtime package set, not only krb5-libs, so
+    # patched BusyBox/OpenSSL fixes are included in the final container image.
+    && apk upgrade --no-cache
 
 COPY app ./app
 
