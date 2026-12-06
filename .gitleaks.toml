@@ -95,3 +95,11 @@ regexTarget = "line"
 regexes = ['''^- Real Firebase owner-project token, expiry/revocation and entitlement acceptance[.]$''']
 commits = ['''533eecb376a329035236ac66e5e717b49f31a5a1''']
 paths = ['''PROJECT_STATUS[.]md$''']
+
+# The referenced historical commit adds only non-secret Firebase acceptance prose
+# to PROJECT_STATUS.md. Scope the exception to that exact commit and exact file.
+[[allowlists]]
+description = "Exact historical Firebase owner-project status file false positive"
+condition = "AND"
+commits = ['''533eecb376a329035236ac66e5e717b49f31a5a1''']
+paths = ['''^PROJECT_STATUS[.]md$''']
