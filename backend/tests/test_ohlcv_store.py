@@ -1287,7 +1287,7 @@ def test_consumer_ack_receipt_is_durable_idempotent_and_session_bound(tmp_path):
         )
     with pytest.raises(ValueError, match="consumer_fenced"):
         restarted.commit_consumer_ack(
-            **{**args, "stream_id": "another-stream", "now_ns": 12_000},
+            **{**args, "stream_id": "another-stream", "now_ns": now_ns + 2_000},
             sequence=2, event_digest="e" * 64, cursor=2,
         )
 
