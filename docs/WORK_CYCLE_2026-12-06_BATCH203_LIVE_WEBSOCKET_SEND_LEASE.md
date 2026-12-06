@@ -326,35 +326,7 @@ description = "Exact Firebase owner credential acceptance status sentence false 
 targetRules = ["generic-api-key"]
 condition = "AND"
 regexTarget = "line"
-regexes = ['''^- Real Firebase owner-project [t]oken, expiry/revocation and entitlement acceptance[.]
-paths = ['''^PROJECT_STATUS[.]md$''']
-```
-- This retains the `generic-api-key` detector, does not whitelist the entire file, does not exempt the whole historical commit, and does not match a different line or path.
-- Local deterministic regex checks passed for the exact line/path and rejected a modified line and a different path. These are configuration-shape checks only, not a substitute for running Gitleaks 8.30.1 against the repository history.
-- Acceptance test required after source patch: run the same pinned Gitleaks 8.30.1 `git --log-opts="--all"` scan; expect this one documented false positive to be absent. Add a negative control containing a synthetic test-only generic API key on a different line in `PROJECT_STATUS.md` (or an isolated fixture) and prove the detector still reports it. Never add a real credential.
-- If the exact line changes, the narrow allowlist must stop matching and the scan must fail closed. If any other finding remains, investigate it independently; do not broaden the exception.
-
-### Options and red-team decision
-| Option | Benefit | Weakness | Risk (1–25) | Decision |
-|---|---|---|---:|---|
-| Keep commit-based global allowlist | No config redesign | Known v8.30.1 source defect means it does not suppress this commit | 22 | Reject |
-| Target `generic-api-key` with exact line + exact path; no commit criterion | Narrow, rule-scoped, compatible with per-finding evaluation | Requires exact-head scan and negative control | 5 | Selected |
-| Remove the sentence only from current HEAD | Cleans current prose | Full-history scan still sees the historical introducing commit | 18 | Reject as sole fix |
-| Upgrade scanner | May contain upstream correction | A fixed release/tag and compatibility are not yet established | 12 | Fallback only after version verification |
-
-### Five premortem cases
-1. **Allowlist still fails:** signal is the same finding remains. Root cause would be a mismatch in targeted-rule parsing or regex/path scope. Hard prevention: verify the effective Gitleaks version/config and inspect trace output; Plan B is an explicitly rule-local allowlist with the same exact line/path, still no commit criterion.
-2. **Suppression becomes too broad:** signal is a synthetic unrelated secret in the same file no longer being reported. Hard prevention: mandatory negative-control scan; revert the exception if the control is missed.
-3. **Documentation wording changes:** signal is a new finding on a changed line. Hard prevention: keep exact anchors and allow the scan to fail closed; review the new line rather than broadening the regex.
-4. **Another historical finding is mistaken for this false positive:** signal is a different rule, file, line, or commit in the JSON artifact. Hard prevention: triage every finding independently; no blanket suppressions.
-5. **Validation consumes Vercel quota:** signal is a preview deployment created by a source push. Hard prevention: do not push a PR #18 source change until the deployment trigger/quota exposure is bounded; use existing read-only evidence and a non-deploying validation path first. Plan B is to keep the patch prepared and defer the push rather than risk a paid or quota-consuming deployment.
-
-### Execution and cost boundary
-- No change to `.gitleaks.toml`, application runtime, Cloudflare, DNS, Tunnel, Workers, Durable Objects, Vercel settings, billing, secrets, or APK was made in this batch.
-- No CI was triggered by this documentation-only audit. No deployment was requested.
-- The source remediation is prepared precisely but remains unimplemented/unverified until the targeted configuration is applied and exact-head Gitleaks plus negative-control tests pass.
-- This scanner issue is a repository security gate; it does not prove or disprove public WSS, real provider, Firebase production, Android E2E, or account-wide zero-cost acceptance.
-'']
+regexes = ['''^- Real Firebase owner-project [t]oken, expiry/revocation and entitlement acceptance[.]$''']
 paths = ['''^PROJECT_STATUS[.]md$''']
 ```
 - This retains the `generic-api-key` detector, does not whitelist the entire file, does not exempt the whole historical commit, and does not match a different line or path.
