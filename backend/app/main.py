@@ -1874,29 +1874,37 @@ def create_app(
                 if shared_guard is not None else float("inf")
             )
 
-            async def send_with_connection_lease(payload: dict[str, object]) -> bool:
+            async def renew_connection_lease() -> bool:
                 nonlocal connection_lease_deadline, next_connection_lease_refresh
+                if shared_guard is None:
+                    return True
+                if lease_loop.time() >= connection_lease_deadline:
+                    await websocket.close(code=1013, reason="WebSocket capacity lease expired")
+                    return False
+                try:
+                    lease_valid = await shared_guard.renew_websocket(
+                        connection_id, principal.subject
+                    )
+                except Exception:
+                    await websocket.close(code=1013, reason="Shared connection protection unavailable")
+                    return False
+                if not lease_valid:
+                    await websocket.close(code=1013, reason="WebSocket capacity lease expired")
+                    return False
+                renewed_at = lease_loop.time()
+                connection_lease_deadline = renewed_at + lease_ttl - lease_safety_margin
+                next_connection_lease_refresh = renewed_at + lease_refresh_interval
+                return True
+
+            async def send_with_connection_lease(payload: dict[str, object]) -> bool:
                 if shared_guard is not None:
                     now = lease_loop.time()
                     if now >= connection_lease_deadline:
                         await websocket.close(code=1013, reason="WebSocket capacity lease expired")
                         return False
                     if now >= next_connection_lease_refresh:
-                        try:
-                            lease_valid = await shared_guard.renew_websocket(
-                                connection_id, principal.subject
-                            )
-                        except Exception:
-                            await websocket.close(code=1013, reason="Shared connection protection unavailable")
+                        if not await renew_connection_lease():
                             return False
-                        if not lease_valid:
-                            await websocket.close(code=1013, reason="WebSocket capacity lease expired")
-                            return False
-                        renewed_at = lease_loop.time()
-                        connection_lease_deadline = (
-                            renewed_at + lease_ttl - lease_safety_margin
-                        )
-                        next_connection_lease_refresh = renewed_at + lease_refresh_interval
                     remaining = connection_lease_deadline - lease_loop.time()
                     if remaining <= 0:
                         await websocket.close(code=1013, reason="WebSocket capacity lease expired")
@@ -2417,7 +2425,6 @@ def create_app(
                 ping_timestamps: deque[float] = deque()
                 loop = asyncio.get_running_loop()
                 next_entitlement_check = loop.time() + WEBSOCKET_AUTHORIZATION_RECHECK_SECONDS
-                next_lease_refresh = loop.time() + max(0.1, config.websocket_lease_seconds / 3)
                 next_ack_lease_refresh = (
                     loop.time() + max(0.1, config.websocket_lease_seconds / 3)
                     if ack_lease is not None else float("inf")
@@ -2430,22 +2437,15 @@ def create_app(
                         queue_task = asyncio.create_task(subscription.queue.get())
                         done, _ = await asyncio.wait(
                             {receive_task, queue_task},
-                            timeout=max(0.0, min(next_entitlement_check, next_lease_refresh, next_ack_lease_refresh) - loop.time()),
+                            timeout=max(0.0, min(next_entitlement_check, next_connection_lease_refresh, next_ack_lease_refresh) - loop.time()),
                             return_when=asyncio.FIRST_COMPLETED,
                         )
                         # Revalidate on a monotonic deadline independent of market
                         # update frequency. A busy stream must not postpone access
                         # revocation checks indefinitely.
-                        if shared_guard is not None and loop.time() >= next_lease_refresh:
-                            try:
-                                lease_valid = await shared_guard.renew_websocket(connection_id, principal.subject)
-                            except Exception:
-                                await websocket.close(code=1013, reason="Shared connection protection unavailable")
+                        if shared_guard is not None and loop.time() >= next_connection_lease_refresh:
+                            if not await renew_connection_lease():
                                 return
-                            if not lease_valid:
-                                await websocket.close(code=1013, reason="WebSocket capacity lease expired")
-                                return
-                            next_lease_refresh = loop.time() + max(0.1, config.websocket_lease_seconds / 3)
                         if ack_lease is not None and loop.time() >= next_ack_lease_refresh:
                             if not await ack_lease.renew():
                                 await websocket.close(code=1013, reason="ACK consumer lease expired")
@@ -2495,7 +2495,8 @@ def create_app(
                                 if not _allow_websocket_ping(ping_timestamps, loop.time()):
                                     await websocket.close(code=1008, reason="WebSocket ping rate limit exceeded")
                                     return
-                                await websocket.send_json({"type": "market_data.pong", "version": 1})
+                                if not await send_with_connection_lease({"type": "market_data.pong", "version": 1}):
+                                    return
                             else:
                                 try:
                                     control = json.loads(client_message)
@@ -2540,7 +2541,7 @@ def create_app(
                                         )
                                         if not duplicate:
                                             ack_ledger.commit_ack(acknowledged_event)
-                                        await websocket.send_json({
+                                        if not await send_with_connection_lease({
                                             "type": "market_data.acknowledged",
                                             "version": 1,
                                             "accepted": True,
@@ -2548,21 +2549,24 @@ def create_app(
                                             "sequence": acknowledged_event.sequence,
                                             "committedCursor": receipt["committed_cursor"],
                                             "receiptVersion": receipt["receipt_version"],
-                                        })
+                                        }):
+                                            return
                                     except OhlcvAckProtocolError:
-                                        await websocket.send_json({
+                                        if not await send_with_connection_lease({
                                             "type": "market_data.ack_rejected",
                                             "version": 1,
                                             "reason": "invalid_or_stale_ack",
-                                        })
+                                        }):
+                                            return
                                         await websocket.close(code=1008, reason="Invalid durable ACK")
                                         return
                                     except OhlcvConsumerReceiptError:
-                                        await websocket.send_json({
+                                        if not await send_with_connection_lease({
                                             "type": "market_data.ack_rejected",
                                             "version": 1,
                                             "reason": "receipt_conflict_or_stale",
-                                        })
+                                        }):
+                                            return
                                         await websocket.close(code=1008, reason="Durable ACK receipt rejected")
                                         return
                                     except OhlcvAckConsumerLeaseError:
@@ -2615,14 +2619,16 @@ def create_app(
                                         await websocket.close(code=4403, reason="Instrument access revoked")
                                         return
                                     next_entitlement_check = loop.time() + WEBSOCKET_AUTHORIZATION_RECHECK_SECONDS
-                                    await websocket.send_json({"type": "market_data.auth.renewed", "version": 1})
+                                    if not await send_with_connection_lease({"type": "market_data.auth.renewed", "version": 1}):
+                                        return
                             receive_task = asyncio.create_task(websocket.receive_text())
                         if queue_task in done:
                             if subscription.overflowed:
                                 await websocket.close(code=1013, reason="OHLCV client queue overflow; reconnect and resnapshot")
                                 return
                             queued_event = queue_task.result()
-                            await websocket.send_json(queued_event)
+                            if not await send_with_connection_lease(queued_event):
+                                return
                             if ack_protocol_enabled:
                                 try:
                                     ack_ledger.record_sent_event(queued_event)
