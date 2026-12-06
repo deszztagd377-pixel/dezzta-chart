@@ -1864,7 +1864,7 @@ def create_app(
             lease_loop = asyncio.get_running_loop()
             lease_ttl = float(config.websocket_lease_seconds)
             lease_safety_margin = min(1.0, lease_ttl * 0.1)
-            lease_refresh_interval = max(1.0, lease_ttl / 3.0)
+            lease_refresh_interval = max(0.1, lease_ttl / 3.0)
             connection_lease_deadline = (
                 lease_loop.time() + lease_ttl - lease_safety_margin
                 if shared_guard is not None else float("inf")
@@ -2417,9 +2417,9 @@ def create_app(
                 ping_timestamps: deque[float] = deque()
                 loop = asyncio.get_running_loop()
                 next_entitlement_check = loop.time() + WEBSOCKET_AUTHORIZATION_RECHECK_SECONDS
-                next_lease_refresh = loop.time() + max(1.0, config.websocket_lease_seconds / 3)
+                next_lease_refresh = loop.time() + max(0.1, config.websocket_lease_seconds / 3)
                 next_ack_lease_refresh = (
-                    loop.time() + max(1.0, config.websocket_lease_seconds / 3)
+                    loop.time() + max(0.1, config.websocket_lease_seconds / 3)
                     if ack_lease is not None else float("inf")
                 )
                 try:
@@ -2445,12 +2445,12 @@ def create_app(
                             if not lease_valid:
                                 await websocket.close(code=1013, reason="WebSocket capacity lease expired")
                                 return
-                            next_lease_refresh = loop.time() + max(1.0, config.websocket_lease_seconds / 3)
+                            next_lease_refresh = loop.time() + max(0.1, config.websocket_lease_seconds / 3)
                         if ack_lease is not None and loop.time() >= next_ack_lease_refresh:
                             if not await ack_lease.renew():
                                 await websocket.close(code=1013, reason="ACK consumer lease expired")
                                 return
-                            next_ack_lease_refresh = loop.time() + max(1.0, config.websocket_lease_seconds / 3)
+                            next_ack_lease_refresh = loop.time() + max(0.1, config.websocket_lease_seconds / 3)
                         if loop.time() >= next_entitlement_check:
                             if ticket_auth:
                                 await websocket.close(code=1013, reason="WebSocket authentication renewal timed out")
@@ -2536,7 +2536,7 @@ def create_app(
                                                 "ACK consumer lease was lost during receipt commit."
                                             )
                                         next_ack_lease_refresh = (
-                                            loop.time() + max(1.0, config.websocket_lease_seconds / 3)
+                                            loop.time() + max(0.1, config.websocket_lease_seconds / 3)
                                         )
                                         if not duplicate:
                                             ack_ledger.commit_ack(acknowledged_event)
