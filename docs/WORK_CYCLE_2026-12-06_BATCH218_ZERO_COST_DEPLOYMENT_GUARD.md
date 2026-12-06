@@ -23,7 +23,7 @@ Read-only Vercel verification immediately after the commit:
 - No deployment records were returned for the active branch in either project at verification time.
 - No Vercel deploy/create action was called.
 - Both projects report SSO protection enabled; project metadata reports `live: false`.
-- The root `vercel.json` guard is verified for the frontend project whose root is the repository root. The backend project's root-directory resolution was not exposed by the project metadata response; do not assume this root config controls that project until its root directory is confirmed.
+- The `vercel.json` guard is present and valid at repository root. Vercel's project metadata response did not expose each project's effective root directory, so whether this file is loaded by each of the two linked projects remains [PERLU VERIFIKASI]. The zero deployment records returned for the active branch are a point-in-time observation, not proof of future suppression for a project whose root directory differs. Do not push further branch commits until the root-directory applicability is confirmed or project-level Git deployment suppression is independently verified.
 
 Official Vercel reference: https://vercel.com/docs/project-configuration/git-configuration
 
