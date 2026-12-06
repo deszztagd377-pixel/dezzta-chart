@@ -1687,6 +1687,75 @@ def create_app(
                                 break
                             replay_after = next_cursor
 
+                # Consumer receipts are connection-scoped and distinct from the
+                # source-publisher relay checkpoint.
+                consumer_ack_store = replica_store if replica_store is not None else ohlcv_store
+                ack_series_identity = {
+                    "provider": provider_id,
+                    "dataset": dataset,
+                    "publisherId": publisher_id,
+                    "instrumentId": instrument_id,
+                    "seriesType": series_type,
+                    "rawSymbol": raw_symbol,
+                    "timeframe": timeframe,
+                    "bucketPolicy": bucket_policy,
+                    "calendarId": calendar_id,
+                    "calendarVersion": calendar_version,
+                }
+                consumer_ack_principal_hash = hashlib.sha256(
+                    principal.subject.encode("utf-8")
+                ).hexdigest()
+                consumer_ack_series_hash = hashlib.sha256(
+                    json.dumps(
+                        ack_series_identity, sort_keys=True, separators=(",", ":")
+                    ).encode("utf-8")
+                ).hexdigest()
+                consumer_ack_stream_id = subscription.stream_id
+                if request_cursor is not None and replay_fallback_reason is None:
+                    ack_initial_cursor = replay_end_cursor if not replay_events else request_cursor
+                else:
+                    ack_initial_cursor = snapshot_cursor
+                try:
+                    await asyncio.to_thread(
+                        consumer_ack_store.register_consumer_ack,
+                        consumer_id=connection_id,
+                        principal_hash=consumer_ack_principal_hash,
+                        series_hash=consumer_ack_series_hash,
+                        stream_id=consumer_ack_stream_id,
+                        initial_cursor=ack_initial_cursor,
+                        now_ns=time.time_ns(),
+                        lease_ttl_ns=WEBSOCKET_CONSUMER_ACK_LEASE_NS,
+                    )
+                    consumer_ack_registered = True
+                except Exception as exc:
+                    if str(exc) == "consumer_cursor_expired" and request_cursor is not None:
+                        replay_fallback_reason = "consumer_cursor_expired"
+                        replay_events = []
+                        ack_initial_cursor = snapshot_cursor
+                        try:
+                            await asyncio.to_thread(
+                                consumer_ack_store.register_consumer_ack,
+                                consumer_id=connection_id,
+                                principal_hash=consumer_ack_principal_hash,
+                                series_hash=consumer_ack_series_hash,
+                                stream_id=consumer_ack_stream_id,
+                                initial_cursor=ack_initial_cursor,
+                                now_ns=time.time_ns(),
+                                lease_ttl_ns=WEBSOCKET_CONSUMER_ACK_LEASE_NS,
+                            )
+                            consumer_ack_registered = True
+                        except Exception:
+                            await websocket.close(code=1013, reason="Durable consumer receipt storage unavailable")
+                            return
+                    else:
+                        await websocket.close(code=1013, reason="Durable consumer receipt storage unavailable")
+                        return
+
+                ack_delivery_ledger: dict[int, dict[str, object]] = {}
+                last_ack_sequence = 0
+                last_ack_digest = ""
+                last_ack_cursor = ack_initial_cursor
+
                 feed_state = current_websocket_feed_state() if provider_id == "databento" else "disconnected"
                 snapshot_state = (
                     "unavailable" if not snapshot_bars
