@@ -3516,8 +3516,8 @@ def test_offline_websocket_pending_release_is_recovered_by_lifespan_worker() -> 
         assert adapter.stop_calls == [demand_key]
 
 
-def test_websocket_does_not_advertise_or_accept_unimplemented_consumer_ack() -> None:
-    """Keep ACK disabled until the production server has durable receipt handling."""
+def test_websocket_rejects_consumer_ack_for_an_event_not_delivered() -> None:
+    """ACK v1 is advertised, but an undelivered sequence is rejected."""
     application = _app_with_bars()
 
     with TestClient(application) as client:
@@ -3528,7 +3528,7 @@ def test_websocket_does_not_advertise_or_accept_unimplemented_consumer_ack() -> 
             })
             status = websocket.receive_json()
             assert status["type"] == "market_data.status"
-            assert "consumerAckProtocolVersion" not in status
+            assert status["consumerAckProtocolVersion"] == 1
 
             websocket.send_json({
                 "type": "market_data.subscribe",
@@ -3551,8 +3551,66 @@ def test_websocket_does_not_advertise_or_accept_unimplemented_consumer_ack() -> 
                 "sequence": 1,
                 "eventDigest": "0" * 64,
             })
+            rejected = websocket.receive_json()
+            assert rejected == {
+                "type": "market_data.ack_rejected",
+                "version": 1,
+                "reason": "ack_not_delivered",
+            }
             with pytest.raises(WebSocketDisconnect) as disconnected:
                 websocket.receive_json()
 
     assert disconnected.value.code == 1008
+
+
+def test_websocket_commits_durable_consumer_ack_and_accepts_exact_duplicate() -> None:
+    application = _app_with_bars()
+    with TestClient(application) as client:
+        with client.websocket_connect("/ws/market-data") as websocket:
+            websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
+            status = websocket.receive_json()
+            assert status["consumerAckProtocolVersion"] == 1
+            websocket.send_json({
+                "type": "market_data.subscribe",
+                "version": 1,
+                "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+                "series": {
+                    "dataset": "GLBX.MDP3",
+                    "publisherId": 1,
+                    "instrumentId": 101,
+                    "rawSymbol": "ESZ6",
+                    "timeframe": "1s",
+                },
+            })
+            snapshot = websocket.receive_json()
+            assert snapshot["type"] == "market_data.ohlcv.snapshot"
+
+            application.state.provider._ingest.ingest_batch([_record(4)], "ohlcv-1s")
+            update = websocket.receive_json()
+            assert update["type"] == "market_data.ohlcv.update"
+            assert update["sequence"] == 1
+            assert update["generationId"] == update["streamId"]
+            assert len(update["digest"]) == 64
+
+            ack = {
+                "type": "market_data.ack",
+                "version": 1,
+                "sequence": update["sequence"],
+                "eventDigest": update["digest"],
+            }
+            websocket.send_json(ack)
+            accepted = websocket.receive_json()
+            assert accepted["type"] == "market_data.acknowledged"
+            assert accepted["accepted"] is True
+            assert accepted["duplicate"] is False
+            assert accepted["committedSequence"] == update["sequence"]
+            assert accepted["committedCursor"] == update["cursor"]
+            assert accepted["receiptVersion"] == 1
+
+            websocket.send_json(ack)
+            duplicate = websocket.receive_json()
+            assert duplicate["type"] == "market_data.acknowledged"
+            assert duplicate["accepted"] is True
+            assert duplicate["duplicate"] is True
+            assert duplicate["committedCursor"] == update["cursor"]
 
