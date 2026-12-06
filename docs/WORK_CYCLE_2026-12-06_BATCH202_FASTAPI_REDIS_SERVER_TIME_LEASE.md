@@ -194,3 +194,15 @@ Correction committed to both the Batch202 implementation branch and its Batch182
 - No wildcard command permission, unrestricted key access, service deployment, or paid product was introduced.
 
 This is a production configuration requirement as well: any Redis ACL user executing these lease scripts must be allowed to run `TIME` from within EVAL. The production Redis ACL itself has not been inspected or changed. New CI runs must prove the corrected ACL and scripts together.
+
+
+## 10. Batch202 follow-up — unit assertion updated for server-time source
+
+The next full backend run reached 1,598 passing tests and one failing source-contract assertion. The failure was in the test itself: it still searched for an application timestamp argument multiplied by 1,000, although the corrected Lua implementation now derives milliseconds from Redis `TIME` seconds and microseconds.
+
+Correction committed as `a384de1f2a4bb133030106ab04d5c75e323f860b`:
+- Replaced the stale assertion with the exact Redis seconds/microseconds conversion expression.
+- Added an explicit assertion that `now_ms` is initialized from `redis_time[1]`.
+- Kept the ordering assertions: effects replication before TIME, TIME before sorted-set pruning, and no application `time.time` dependency inside either lease script.
+
+This change aligns the test with the selected server-clock architecture; the exact-head CI run is required before marking the source contract green.
