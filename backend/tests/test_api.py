@@ -1,4 +1,5 @@
 from collections import deque
+import ast
 
 import asyncio
 import ipaddress
@@ -32,6 +33,7 @@ from app.alert_device_store import SQLiteAlertDeviceStore
 from app.main import (
     _allow_websocket_ping,
     _is_after_replay_boundary,
+    _websocket_lease_refresh_interval_seconds,
     create_app,
 )
 from app.identity import IdentityProviderUnavailable, IdentityVerificationError, VerifiedPrincipal
@@ -3614,3 +3616,46 @@ def test_websocket_commits_durable_consumer_ack_and_accepts_exact_duplicate() ->
             assert duplicate["duplicate"] is True
             assert duplicate["committedCursor"] == update["cursor"]
 
+
+
+def test_websocket_lease_refresh_interval_is_deterministic_and_below_half_ttl() -> None:
+    for ttl in (0.001, 0.1, 3.0, 45.0, 3600.0):
+        interval = _websocket_lease_refresh_interval_seconds("connection-a", ttl)
+        assert ttl / 3.0 <= interval <= (4.0 * ttl / 9.0)
+        assert interval < ttl / 2.0
+        assert interval == _websocket_lease_refresh_interval_seconds("connection-a", ttl)
+    assert _websocket_lease_refresh_interval_seconds("connection-a", 45.0) != (
+        _websocket_lease_refresh_interval_seconds("connection-b", 45.0)
+    )
+
+
+@pytest.mark.parametrize("ttl", (0, -1, float("nan"), float("inf"), True))
+def test_websocket_lease_refresh_interval_rejects_invalid_ttl(ttl) -> None:
+    with pytest.raises(ValueError):
+        _websocket_lease_refresh_interval_seconds("connection-a", ttl)
+
+
+def test_market_data_websocket_routes_all_server_frames_through_lease_guard() -> None:
+    source = Path(main_module.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    route = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "market_data_socket"
+    )
+    direct_sends = []
+    guarded_sends = []
+    for node in ast.walk(route):
+        if not isinstance(node, ast.Await) or not isinstance(node.value, ast.Call):
+            continue
+        call = node.value
+        if (
+            isinstance(call.func, ast.Attribute)
+            and call.func.attr == "send_json"
+            and isinstance(call.func.value, ast.Name)
+            and call.func.value.id == "websocket"
+        ):
+            direct_sends.append(node)
+        if isinstance(call.func, ast.Name) and call.func.id == "send_with_connection_lease":
+            guarded_sends.append(node)
+    assert len(direct_sends) == 1  # helper internals only
+    assert len(guarded_sends) == 17
