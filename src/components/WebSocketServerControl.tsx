@@ -123,9 +123,9 @@ const WebSocketServerControl: React.FC<WebSocketServerControlProps> = ({ apiBase
       ) : (
         <>
           <div className="websocket-server-control__state" aria-live="polite">
-            <span>Status server</span>
-            <strong>{loading ? 'Memuat…' : state ? (state.enabled ? 'ON' : 'OFF') : 'Tidak tersedia'}</strong>
-            {state && <small>Revisi {state.revision} · {state.scope === 'shared' ? 'Shared Redis' : 'Process-local (non-production)'}</small>}
+            <span>Perintah tersimpan</span>
+            <strong>{loading ? 'Memuat…' : state ? (state.enabled ? 'ON diminta' : 'OFF diminta') : 'Tidak tersedia'}</strong>
+            {state && <small>Desired state · revisi {state.revision} · {state.scope === 'shared' ? 'Shared Redis' : 'Process-local (non-production)'}</small>}
           </div>
           {error && <p className="websocket-server-control__error" role="alert">{error}</p>}
           <div className="websocket-server-control__actions">
@@ -142,7 +142,7 @@ const WebSocketServerControl: React.FC<WebSocketServerControlProps> = ({ apiBase
         </>
       )}
       <p className="websocket-server-control__footnote">
-        OFF menolak tiket dan koneksi baru, lalu menutup sesi aktif melalui rekonsiliasi tiap proses. OFF tidak mematikan ASGI, Worker Cloudflare, Redis, atau biaya dasar hosting.
+        ON/OFF di atas adalah desired state yang tersimpan di Redis, bukan bukti bahwa semua replika atau provider sudah selesai menerapkannya. Replika jarak jauh membaca perubahan paling lambat sekitar 10 detik; penghentian provider dapat memerlukan waktu tambahan. OFF menolak tiket/koneksi baru dan memulai drain, tetapi tidak mematikan proses ASGI, Worker Cloudflare, Redis, atau biaya dasar hosting.
       </p>
     </section>
   );
