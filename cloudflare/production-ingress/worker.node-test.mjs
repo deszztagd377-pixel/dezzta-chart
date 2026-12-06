@@ -13,6 +13,8 @@ test("only explicitly exposed API routes and methods are accepted", () => {
   assert.equal(validateIngressRequest(request("/health", { method: "POST" }), ENV).response.status, 405);
   assert.equal(validateIngressRequest(request("/health?debug=true"), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/v1/auth/websocket-ticket?client=android", { method: "POST" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/auth/websocket-ticket?client=android", { method: "OPTIONS", headers: { Origin: "https://chart-client.example.net", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization,content-type" } }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/health", { method: "OPTIONS" }), ENV).response.status, 405);
   assert.equal(validateIngressRequest(request("/v1/auth/websocket-ticket?next=https%3A%2F%2Fevil.example", { method: "POST" }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/ws/market-data?seriesKey=series-a&seriesKey=series-b", {
     headers: { Upgrade: "websocket" },
@@ -70,6 +72,41 @@ test("Android client marker is forwarded with Firebase identity on the ticket ro
     assert.equal(captured.headers.get("Authorization"), "Bearer firebase-id-token");
     assert.equal(captured.headers.get("X-Dezzta-Client"), "android");
     assert.deepEqual(await captured.json(), { series: "canonical-series-test" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("ticket CORS preflight forwards Origin and requested headers to FastAPI", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (upstream) => {
+    captured = upstream;
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": "https://chart-client.example.net",
+        "Access-Control-Allow-Methods": "POST",
+        "Access-Control-Allow-Headers": "authorization,content-type",
+      },
+    });
+  };
+  try {
+    const response = await worker.fetch(request("/v1/auth/websocket-ticket?client=android", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://chart-client.example.net",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "authorization,content-type",
+      },
+    }), ENV);
+    assert.equal(response.status, 204);
+    assert.equal(captured.method, "OPTIONS");
+    assert.equal(captured.url, "https://api-origin.example.net/v1/auth/websocket-ticket?client=android");
+    assert.equal(captured.headers.get("Origin"), "https://chart-client.example.net");
+    assert.equal(captured.headers.get("Access-Control-Request-Method"), "POST");
+    assert.equal(captured.headers.get("Access-Control-Request-Headers"), "authorization,content-type");
+    assert.equal(response.headers.get("Access-Control-Allow-Origin"), "https://chart-client.example.net");
   } finally {
     globalThis.fetch = originalFetch;
   }
