@@ -2945,3 +2945,33 @@ Supporting detail: [Gate 10 Batch 9 work-cycle report](WORK_CYCLE_2026-11-18_GAT
 2. Keep the WSS POC protected and avoid another build until the free deployment quota permits a single intentional deployment.
 3. Continue Gate 38/39 repository checks only where they do not misrepresent process-local metrics or logger output as durable host operations.
 4. Do not close external criteria 8, 20, 25, 30, 31, 34, 35, 36, 38 or 39 without the corresponding target-environment evidence.
+
+
+---
+
+## Exact-head verification update — 6 December 2026
+
+**Time to 24 December deadline: 18 calendar days.** Deadline is not a guarantee.
+
+| Workstream | Evidence | Status |
+|---|---|---|
+| PR #18 exact-head CI | Run [47610046130](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47610046130), push event on `bc8aae9817f5078719a7c2515dcd9db7aa137b66`, 47/47 steps | **GREEN — repository CI** |
+| Backend tests | 1,554 passed, 1 skipped, 6 warnings; dedicated Redis TLS integration 1/1 passed | **GREEN — tested scope** |
+| Container integration smoke tests | Health, Redis ACL/AOF restart persistence, fail-closed outage behavior, reconnection, non-root, volume ownership, SQLite integrity/persistence and rate-limit rejection | **GREEN — tested scope** |
+| Gitleaks history scan | Full reachable refs/history scan passed after narrow allowlist TOML correction | **GREEN — scanned scope** |
+| Frontend dependency audit | Enforcement step passed | **GREEN — scanned scope** |
+| Trivy backend image scan | HIGH/CRITICAL scan and report enforcement passed; report not independently unpacked here | **GREEN — workflow gate; finding count not independently attested** |
+| PR #25 production DO alarm guard | Exact-head PR run [47609355143], 47/47 steps; direct API-call and optional-call patterns tested in ingress entrypoint | **GREEN — targeted static guard; coverage boundary remains** |
+| Real public WSS/origin | No deployed origin, public endpoint, TLS handshake or HTTP 101 evidence | **OPEN — production acceptance** |
+| Real Firebase/provider E2E | No real owner-project acceptance or verified live market feed | **OPEN — production acceptance** |
+| Production Redis topology/capacity | No deployed shared production Redis evidence or measured concurrency headroom | **OPEN — production acceptance** |
+| Android live reconnect/replay | No real production WebView E2E evidence | **OPEN — production acceptance** |
+| Gate 10 / Stage 1 closure | External acceptance evidence still incomplete | **OPEN — not approved** |
+
+### Important interpretation
+
+A green CI run means only that the tested repository checks passed on the recorded source revision. It does not prove that a public WebSocket server exists, that a provider feed is live, that Firebase production identity works, or that Android reconnects against production. Do not transfer green CI status to those separate acceptance criteria.
+
+The WebSocket Server Master switch and seconds-timeframe switch remain independent and default OFF. No indicators, scanner, alerts, paid services, Workers Paid, Cloudflare production resources, or Vercel deployments were added in this update. Billing read APIs remain untouched as previously requested.
+
+**Next execution priority:** close the real-origin feasibility/deployment blocker without creating paid resources; in parallel, complete production Redis/Firebase/provider evidence and Android client acceptance. If a permanently free always-on origin cannot be demonstrated within the remaining schedule, record that as a hard constraint and do not substitute a temporary tunnel or synthetic feed as production proof.
