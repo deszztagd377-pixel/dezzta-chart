@@ -1859,6 +1859,57 @@ def create_app(
                     await websocket.close(code=1013, reason="Account WebSocket capacity reached")
                     return
 
+            # Start the connection lease clock immediately after account-scoped
+            # admission, not after potentially large snapshot/replay work.
+            lease_loop = asyncio.get_running_loop()
+            lease_ttl = float(config.websocket_lease_seconds)
+            lease_safety_margin = min(1.0, lease_ttl * 0.1)
+            lease_refresh_interval = max(1.0, lease_ttl / 3.0)
+            connection_lease_deadline = (
+                lease_loop.time() + lease_ttl - lease_safety_margin
+                if shared_guard is not None else float("inf")
+            )
+            next_connection_lease_refresh = (
+                lease_loop.time() + lease_refresh_interval
+                if shared_guard is not None else float("inf")
+            )
+
+            async def send_with_connection_lease(payload: dict[str, object]) -> bool:
+                nonlocal connection_lease_deadline, next_connection_lease_refresh
+                if shared_guard is not None:
+                    now = lease_loop.time()
+                    if now >= connection_lease_deadline:
+                        await websocket.close(code=1013, reason="WebSocket capacity lease expired")
+                        return False
+                    if now >= next_connection_lease_refresh:
+                        try:
+                            lease_valid = await shared_guard.renew_websocket(
+                                connection_id, principal.subject
+                            )
+                        except Exception:
+                            await websocket.close(code=1013, reason="Shared connection protection unavailable")
+                            return False
+                        if not lease_valid:
+                            await websocket.close(code=1013, reason="WebSocket capacity lease expired")
+                            return False
+                        renewed_at = lease_loop.time()
+                        connection_lease_deadline = (
+                            renewed_at + lease_ttl - lease_safety_margin
+                        )
+                        next_connection_lease_refresh = renewed_at + lease_refresh_interval
+                    remaining = connection_lease_deadline - lease_loop.time()
+                    if remaining <= 0:
+                        await websocket.close(code=1013, reason="WebSocket capacity lease expired")
+                        return False
+                    try:
+                        await asyncio.wait_for(websocket.send_json(payload), timeout=remaining)
+                    except asyncio.TimeoutError:
+                        await websocket.close(code=1013, reason="WebSocket send exceeded connection lease")
+                        return False
+                    return True
+                await websocket.send_json(payload)
+                return True
+
             ack_protocol_enabled = (
                 config.websocket_consumer_ack_enabled
                 and ack_receipt_store is not None
@@ -1889,7 +1940,8 @@ def create_app(
             }
             if ack_protocol_enabled:
                 status_message["consumerAckProtocolVersion"] = 1
-            await websocket.send_json(status_message)
+            if not await send_with_connection_lease(status_message):
+                return
 
             subscription = None
             demand_lease = None
@@ -2256,7 +2308,7 @@ def create_app(
                     # Reserve the replay sequence range before yielding to the
                     # socket so concurrently queued live events start after it.
                     subscription.watermark = len(replay_events)
-                    await websocket.send_json({
+                    if not await send_with_connection_lease({
                         "type": "market_data.ohlcv.replay_started",
                         "version": 1,
                         "fromCursor": str(request_cursor),
@@ -2264,7 +2316,8 @@ def create_app(
                         "streamId": subscription.stream_id,
                         "count": len(replay_events),
                         "cursorScope": "global-outbox-filtered-by-exact-series",
-                    })
+                    }):
+                        return
                     for replay_sequence, event in enumerate(replay_events, start=1):
                         replay_bar = event.get("bar", {})
                         replay_payload = dict(event)
@@ -2275,7 +2328,8 @@ def create_app(
                         replay_payload["cursor"] = str(event["cursor"])
                         replay_payload["replayed"] = True
                         replay_payload = attest_ohlcv_stream_event(replay_payload, generation_id=subscription.stream_id)
-                        await websocket.send_json(replay_payload)
+                        if not await send_with_connection_lease(replay_payload):
+                            return
                         if ack_protocol_enabled:
                             try:
                                 ack_ledger.record_sent_event(replay_payload)
@@ -2287,7 +2341,7 @@ def create_app(
                             subscription, replay_events, replay_end_cursor,
                         )
                     except (OhlcvStreamResnapshotRequired, ValueError):
-                        await websocket.send_json({
+                        if not await send_with_connection_lease({
                             "type": "market_data.ohlcv.resnapshot_required",
                             "version": 1,
                             "reason": "live_queue_handoff_failed",
@@ -2296,22 +2350,24 @@ def create_app(
                         })
                         await websocket.close(code=1013, reason="Resnapshot required")
                         return
-                    await websocket.send_json({
+                    if not await send_with_connection_lease({
                         "type": "market_data.ohlcv.replay_complete",
                         "version": 1,
                         "cursor": str(replay_end_cursor),
                         "count": len(replay_events),
-                    })
+                    }):
+                        return
                 else:
                     if request_cursor is not None:
-                        await websocket.send_json({
+                        if not await send_with_connection_lease({
                             "type": "market_data.ohlcv.resnapshot_required",
                             "version": 1,
                             "reason": replay_fallback_reason or "replay_unavailable",
                             "requestedCursor": str(request_cursor),
                             "snapshotCursor": str(snapshot_cursor),
-                        })
-                    await websocket.send_json({
+                        }):
+                            return
+                    if not await send_with_connection_lease({
                         "type": "market_data.ohlcv.snapshot",
                         "version": 1,
                         "state": snapshot_state,
@@ -2353,7 +2409,8 @@ def create_app(
                             }
                             for bar in snapshot_bars
                         ],
-                    })
+                    }):
+                        return
                 receive_task = asyncio.create_task(websocket.receive_text())
                 queue_task = None
                 ping_timestamps: deque[float] = deque()
