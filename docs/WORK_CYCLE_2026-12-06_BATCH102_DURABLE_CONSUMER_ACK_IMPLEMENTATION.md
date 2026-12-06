@@ -4,8 +4,9 @@
 **Tenggat proyek:** 24 Desember 2026 — 18 hari kalender tersisa  
 **Branch:** `phase-2/market-data-foundation`  
 **Checkpoint dasar:** `aab78191453f967b1f59511b5b473a79c2eb846e`  
-**Kode implementasi terakhir saat pencatatan:** `24ffb22555875395e04b8a3b5ad8bdee5841b381`  
+**Kode implementasi yang diuji:** `de50048704c37b5de3eeeebe054ec8e3267348dd`  
 **Test-fixture timestamp follow-up:** `5bfd6345d012a0a496f1ad534f5dadae96d1acf3`  
+**Disconnect cleanup ordering fix:** `de50048704c37b5de3eeeebe054ec8e3267348dd`  
 **Kebijakan:** ZERO COST; tidak ada deployment, Workers Paid, layanan berbayar, billing mutation, provider berbayar, scanner implementation, atau APK final release.
 
 ## 1. Kesimpulan batch
@@ -108,24 +109,25 @@ Validasi yang diterapkan:
 
 ## 5. CI dan bukti
 
-Run pada commit `24ffb22555875395e04b8a3b5ad8bdee5841b381`:
-- Full Git History Secret Audit: SUCCESS.
-- OCI ARM64 build/smoke: SUCCESS.
-- CodeQL JS/TS dan Python: selesai SUCCESS.
-- Automated Tests: run dibatalkan ketika perubahan lanjutan masuk sebelum test job selesai. Ini bukan hasil test final untuk branch head terbaru.
+Run exact source commit `de50048704c37b5de3eeeebe054ec8e3267348dd`:
+- Full Git History Secret Audit — SUCCESS, run `47606417785`.
+- OCI ARM64 build dan container smoke test — SUCCESS, run `47606417731`.
+- CodeQL JavaScript/TypeScript dan Python — SUCCESS, run `47606417743`.
+- Automated Tests — SUCCESS, run `47606417845`.
+- Automated Tests summary: **1.441 passed, 1 skipped, 6 warnings**; backend/frontend/build suite selesai.
+- Coverage yang relevan: ACK undelivered ditolak, ACK valid committed, duplicate identik idempoten, receipt SQLite durable, session/generation binding, retention fencing, multi-client disconnect isolation, dan pending provider-demand release recovery.
 
-Commit `5bfd6345d012a0a496f1ad534f5dadae96d1acf3` hanya memperbaiki domain waktu pada test fixture receipt; test menggunakan nanosecond epoch realistis, sejalan dengan lease yang disimpan dalam nanodetik. CI exact-head terbaru masih harus dijalankan dan diperiksa sebelum status tes diubah menjadi hijau.
-
+Sebelum commit `de500487...`, CI sempat mengungkap jalur ACK yang jatuh ke handler ticket-renewal serta urutan cleanup yang menunda unsubscribe. Kode diperbaiki: ACK dipisahkan dari ticket renewal; unsubscribe dan provider-demand release dilakukan sebelum operasi receipt SQLite. Exact source commit di atas kemudian melewati seluruh workflow. Enam warning tercatat; tidak ada yang menggagalkan test atau workflow.
 ## 6. Status yang jujur
 
 | Komponen | Status |
 |---|---|
-| Consumer ACK receipt SQLite | 🟡 Source implementation committed; exact-head CI pending |
-| Server ACK v1 negotiation | 🟡 Source implementation committed; exact-head CI pending |
-| Delivered-event ledger + digest/sequence validation | 🟡 Source implementation committed; exact-head CI pending |
-| Client ACK cursor/sequence validation | 🟡 Source implementation committed; frontend CI pending |
-| Local SQLite outbox receipt fencing | 🟡 Implemented; needs exact-head tests |
-| Redis replica retention tied to consumer ACK | 🟡 Belum ditutup |
+| Consumer ACK receipt SQLite | 🟢 Source + exact-head CI SUCCESS; runtime topology still needs proof |
+| Server ACK v1 negotiation | 🟢 Source + exact-head CI SUCCESS |
+| Delivered-event ledger + digest/sequence validation | 🟢 Source + exact-head CI SUCCESS |
+| Client ACK cursor/sequence validation | 🟢 Source + exact-head CI SUCCESS |
+| Local SQLite outbox receipt fencing | 🟢 Implemented + exact-head tests SUCCESS |
+| Redis replica retention tied to consumer ACK | 🟡 Belum ditutup; reconnect/resnapshot fallback remains the safety path |
 | Source relay checkpoint separation | 🟢 Preserved as a separate mechanism in design |
 | Workers Paid / paid services / deployments | 🟢 Tidak diaktifkan oleh batch ini |
 | Public production WSS | 🟡 Belum dibuktikan |
