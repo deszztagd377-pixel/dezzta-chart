@@ -247,6 +247,23 @@ class SQLiteOhlcvStore:
                 ON CONFLICT(state_key) DO NOTHING"""
             )
             db.execute(
+                """CREATE TABLE IF NOT EXISTS ohlcv_consumer_ack_receipts (
+                    consumer_id TEXT PRIMARY KEY NOT NULL,
+                    principal_hash TEXT NOT NULL,
+                    series_hash TEXT NOT NULL,
+                    stream_id TEXT NOT NULL,
+                    last_sequence INTEGER NOT NULL,
+                    last_digest TEXT NOT NULL,
+                    last_cursor INTEGER NOT NULL,
+                    expires_at_ns INTEGER NOT NULL,
+                    updated_at_ns INTEGER NOT NULL
+                )"""
+            )
+            db.execute(
+                """CREATE INDEX IF NOT EXISTS idx_ohlcv_consumer_ack_expiry
+                ON ohlcv_consumer_ack_receipts(expires_at_ns)"""
+            )
+            db.execute(
                 """INSERT INTO ohlcv_schema_meta(schema_key, schema_version)
                 VALUES ('ohlcv', ?)
                 ON CONFLICT(schema_key) DO UPDATE SET
@@ -459,6 +476,17 @@ class SQLiteOhlcvStore:
             # on every market-data write once the retention window is full.
             if int(cursor) - current_floor > OUTBOX_MAX_EVENTS:
                 new_floor = int(cursor) - OUTBOX_MAX_EVENTS
+                # Fence expired or lagging WebSocket consumers before moving the
+                # durable replay floor. Their next ACK/heartbeat must reconnect
+                # and obtain a fresh snapshot; no consumer silently crosses it.
+                db.execute(
+                    "DELETE FROM ohlcv_consumer_ack_receipts WHERE expires_at_ns<=?",
+                    (bar.ts_received_ns,),
+                )
+                db.execute(
+                    "DELETE FROM ohlcv_consumer_ack_receipts WHERE last_cursor<?",
+                    (new_floor,),
+                )
                 db.execute("DELETE FROM ohlcv_outbox WHERE cursor<=?", (new_floor,))
                 db.execute(
                     """UPDATE ohlcv_outbox_state SET int_value=MAX(int_value,?)
@@ -925,6 +953,195 @@ class SQLiteOhlcvStore:
                 "retention_floor": floor,
                 "has_more": has_more,
             }
+        finally:
+            db.close()
+
+    def register_consumer_ack(
+        self, *, consumer_id: str, principal_hash: str, series_hash: str,
+        stream_id: str, initial_cursor: int, now_ns: int, lease_ttl_ns: int,
+    ) -> dict[str, object]:
+        """Create a durable, connection-scoped consumer receipt lease."""
+        for name, value, maximum in (
+            ("consumer_id", consumer_id, 128),
+            ("principal_hash", principal_hash, 64),
+            ("series_hash", series_hash, 64),
+            ("stream_id", stream_id, 128),
+        ):
+            if not isinstance(value, str) or not value or len(value) > maximum:
+                raise ValueError(f"{name} must be a non-empty bounded string.")
+        if len(principal_hash) != 64 or any(c not in "0123456789abcdef" for c in principal_hash):
+            raise ValueError("principal_hash must be a lowercase SHA-256 hex digest.")
+        if len(series_hash) != 64 or any(c not in "0123456789abcdef" for c in series_hash):
+            raise ValueError("series_hash must be a lowercase SHA-256 hex digest.")
+        if not isinstance(initial_cursor, int) or isinstance(initial_cursor, bool) or initial_cursor < 0:
+            raise ValueError("initial_cursor must be a non-negative integer.")
+        if not isinstance(now_ns, int) or isinstance(now_ns, bool) or now_ns < 1:
+            raise ValueError("now_ns must be a positive integer.")
+        if not isinstance(lease_ttl_ns, int) or isinstance(lease_ttl_ns, bool) or lease_ttl_ns < 1:
+            raise ValueError("lease_ttl_ns must be a positive integer.")
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            floor_row = db.execute(
+                "SELECT int_value FROM ohlcv_outbox_state WHERE state_key='retention_floor'"
+            ).fetchone()
+            floor = 0 if floor_row is None else int(floor_row["int_value"])
+            if initial_cursor < floor:
+                raise ValueError("consumer_cursor_expired")
+            db.execute(
+                """INSERT INTO ohlcv_consumer_ack_receipts(
+                    consumer_id,principal_hash,series_hash,stream_id,
+                    last_sequence,last_digest,last_cursor,expires_at_ns,updated_at_ns
+                ) VALUES (?,?,?,?,0,'',?,?,?)""",
+                (
+                    consumer_id, principal_hash, series_hash, stream_id,
+                    initial_cursor, now_ns + lease_ttl_ns, now_ns,
+                ),
+            )
+            db.execute("COMMIT")
+            return {"status": "registered", "receiptVersion": 1, "cursor": initial_cursor}
+        except Exception:
+            if db.in_transaction:
+                db.execute("ROLLBACK")
+            raise
+        finally:
+            db.close()
+
+    def commit_consumer_ack(
+        self, *, consumer_id: str, principal_hash: str, series_hash: str,
+        stream_id: str, sequence: int, event_digest: str, cursor: int,
+        now_ns: int, lease_ttl_ns: int,
+    ) -> dict[str, object]:
+        """Atomically persist an authenticated session's cumulative event ACK."""
+        if not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 1:
+            raise ValueError("ack_sequence_invalid")
+        if not isinstance(cursor, int) or isinstance(cursor, bool) or cursor < 1:
+            raise ValueError("ack_cursor_invalid")
+        if (
+            not isinstance(event_digest, str) or len(event_digest) != 64
+            or any(c not in "0123456789abcdef" for c in event_digest)
+        ):
+            raise ValueError("ack_digest_invalid")
+        if not isinstance(now_ns, int) or isinstance(now_ns, bool) or now_ns < 1:
+            raise ValueError("ack_time_invalid")
+        if not isinstance(lease_ttl_ns, int) or isinstance(lease_ttl_ns, bool) or lease_ttl_ns < 1:
+            raise ValueError("ack_lease_invalid")
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """SELECT principal_hash,series_hash,stream_id,last_sequence,
+                    last_digest,last_cursor,expires_at_ns
+                FROM ohlcv_consumer_ack_receipts WHERE consumer_id=?""",
+                (consumer_id,),
+            ).fetchone()
+            if (
+                row is None or int(row["expires_at_ns"]) <= now_ns
+                or row["principal_hash"] != principal_hash
+                or row["series_hash"] != series_hash
+                or row["stream_id"] != stream_id
+            ):
+                raise ValueError("consumer_fenced")
+            last_sequence = int(row["last_sequence"])
+            last_cursor = int(row["last_cursor"])
+            if sequence == last_sequence:
+                if row["last_digest"] != event_digest or last_cursor != cursor:
+                    raise ValueError("ack_duplicate_conflict")
+                db.execute(
+                    "UPDATE ohlcv_consumer_ack_receipts SET expires_at_ns=?,updated_at_ns=? WHERE consumer_id=?",
+                    (now_ns + lease_ttl_ns, now_ns, consumer_id),
+                )
+                db.execute("COMMIT")
+                return {
+                    "status": "accepted", "duplicate": True,
+                    "sequence": sequence, "cursor": cursor, "receiptVersion": 1,
+                }
+            if sequence < last_sequence:
+                raise ValueError("ack_sequence_regression")
+            if cursor <= last_cursor:
+                raise ValueError("ack_cursor_regression")
+            floor_row = db.execute(
+                "SELECT int_value FROM ohlcv_outbox_state WHERE state_key='retention_floor'"
+            ).fetchone()
+            floor = 0 if floor_row is None else int(floor_row["int_value"])
+            if cursor <= floor:
+                raise ValueError("consumer_fenced")
+            db.execute(
+                """UPDATE ohlcv_consumer_ack_receipts
+                SET last_sequence=?,last_digest=?,last_cursor=?,expires_at_ns=?,updated_at_ns=?
+                WHERE consumer_id=?""",
+                (sequence, event_digest, cursor, now_ns + lease_ttl_ns, now_ns, consumer_id),
+            )
+            db.execute("COMMIT")
+            return {
+                "status": "accepted", "duplicate": False,
+                "sequence": sequence, "cursor": cursor, "receiptVersion": 1,
+            }
+        except Exception:
+            if db.in_transaction:
+                db.execute("ROLLBACK")
+            raise
+        finally:
+            db.close()
+
+    def refresh_consumer_ack(
+        self, *, consumer_id: str, principal_hash: str, series_hash: str,
+        stream_id: str, now_ns: int, lease_ttl_ns: int,
+    ) -> bool:
+        """Renew only a still-current receipt lease; fenced sessions cannot revive."""
+        if not isinstance(now_ns, int) or isinstance(now_ns, bool) or now_ns < 1:
+            raise ValueError("now_ns must be a positive integer.")
+        if not isinstance(lease_ttl_ns, int) or isinstance(lease_ttl_ns, bool) or lease_ttl_ns < 1:
+            raise ValueError("lease_ttl_ns must be a positive integer.")
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            floor_row = db.execute(
+                "SELECT int_value FROM ohlcv_outbox_state WHERE state_key='retention_floor'"
+            ).fetchone()
+            floor = 0 if floor_row is None else int(floor_row["int_value"])
+            result = db.execute(
+                """UPDATE ohlcv_consumer_ack_receipts
+                SET expires_at_ns=?,updated_at_ns=?
+                WHERE consumer_id=? AND principal_hash=? AND series_hash=?
+                  AND stream_id=? AND expires_at_ns>? AND last_cursor>=?""",
+                (
+                    now_ns + lease_ttl_ns, now_ns, consumer_id, principal_hash,
+                    series_hash, stream_id, now_ns, floor,
+                ),
+            )
+            db.execute("COMMIT")
+            return result.rowcount == 1
+        except Exception:
+            if db.in_transaction:
+                db.execute("ROLLBACK")
+            raise
+        finally:
+            db.close()
+
+    def release_consumer_ack(self, consumer_id: str) -> None:
+        if not isinstance(consumer_id, str) or not consumer_id:
+            raise ValueError("consumer_id is required.")
+        db = self._connect()
+        try:
+            db.execute(
+                "DELETE FROM ohlcv_consumer_ack_receipts WHERE consumer_id=?",
+                (consumer_id,),
+            )
+        finally:
+            db.close()
+
+    def get_consumer_ack_receipt(self, consumer_id: str) -> dict[str, object] | None:
+        """Return a bounded diagnostic copy; never exposes raw account identity."""
+        db = self._connect()
+        try:
+            row = db.execute(
+                """SELECT consumer_id,principal_hash,series_hash,stream_id,
+                    last_sequence,last_digest,last_cursor,expires_at_ns,updated_at_ns
+                FROM ohlcv_consumer_ack_receipts WHERE consumer_id=?""",
+                (consumer_id,),
+            ).fetchone()
+            return None if row is None else dict(row)
         finally:
             db.close()
 
