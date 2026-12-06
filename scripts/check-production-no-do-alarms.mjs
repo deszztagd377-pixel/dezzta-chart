@@ -7,9 +7,9 @@ const PRODUCTION_ENTRYPOINTS = [
 ];
 
 const FORBIDDEN_PATTERNS = [
-  { label: "Durable Object storage.setAlarm() call", pattern: /\\bsetAlarm\\s*(?:\\?\\.)?\\s*\\(/ },
-  { label: "Durable Object storage.deleteAlarm() call", pattern: /\\bdeleteAlarm\\s*(?:\\?\\.)?\\s*\\(/ },
-  { label: "Durable Object alarm() handler or call", pattern: /\\b(?:async\\s+)?alarm\\s*\\(/ },
+  { label: "Durable Object storage.setAlarm() call", pattern: /\bsetAlarm\s*(?:\?\.)?\s*\(/ },
+  { label: "Durable Object storage.deleteAlarm() call", pattern: /\bdeleteAlarm\s*(?:\?\.)?\s*\(/ },
+  { label: "Durable Object alarm() handler or call", pattern: /\b(?:async\s+)?alarm\s*\(/ },
 ];
 
 export function findProductionAlarmUsage(source) {
