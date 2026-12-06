@@ -56,10 +56,10 @@ if KEYS[2] ~= 'dezzta:{guard-ws}:no-account' then
     return 0
   end
   redis.call('ZADD', KEYS[2], expires_ms, connection_id)
-  redis.call('PEXPIRE', KEYS[2], tonumber(ARGV[2]) * 2)
+  redis.call('PEXPIRE', KEYS[2], tonumber(ARGV[1]) * 2)
 end
 redis.call('ZADD', KEYS[1], expires_ms, connection_id)
-redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[2]) * 2)
+redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[1]) * 2)
 return 1
 """
 
@@ -82,11 +82,11 @@ if KEYS[2] ~= 'dezzta:{guard-ws}:no-account' then
     return 0
   end
   redis.call('ZADD', KEYS[2], expires_ms, connection_id)
-  redis.call('PEXPIRE', KEYS[2], tonumber(ARGV[2]) * 2)
+  redis.call('PEXPIRE', KEYS[2], tonumber(ARGV[1]) * 2)
 end
 
 redis.call('ZADD', KEYS[1], expires_ms, connection_id)
-redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[2]) * 2)
+redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[1]) * 2)
 return 1
 """
 WEBSOCKET_RELEASE_SCRIPT = """
