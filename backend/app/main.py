@@ -1785,6 +1785,14 @@ def create_app(
                         replay_payload["cursor"] = str(event["cursor"])
                         replay_payload["replayed"] = True
                         replay_payload = attest_ohlcv_stream_event(replay_payload, generation_id=subscription.stream_id)
+                        replay_cursor = (
+                            replay_end_cursor if replay_sequence == len(replay_events)
+                            else int(event["cursor"])
+                        )
+                        ack_delivery_ledger[replay_sequence] = {
+                            "digest": replay_payload["digest"],
+                            "cursor": replay_cursor,
+                        }
                         await websocket.send_json(replay_payload)
                     try:
                         stream_hub.merge_replay_boundary(
