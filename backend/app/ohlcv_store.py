@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import time
 import uuid
 from typing import Mapping
 
@@ -481,7 +482,7 @@ class SQLiteOhlcvStore:
                 # and obtain a fresh snapshot; no consumer silently crosses it.
                 db.execute(
                     "DELETE FROM ohlcv_consumer_ack_receipts WHERE expires_at_ns<=?",
-                    (bar.ts_received_ns,),
+                    (time.time_ns(),),
                 )
                 db.execute(
                     "DELETE FROM ohlcv_consumer_ack_receipts WHERE last_cursor<?",
