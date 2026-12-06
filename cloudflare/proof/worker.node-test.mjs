@@ -1111,3 +1111,47 @@ test("Batch 91 canonical synthetic OHLCV envelopes match the frontend wire contr
   });
   assert.throws(() => createProtocolError("secret_leak", false, "corr-51", "bad"));
 });
+
+
+test("serial unauthenticated socket expiry churn accounts for one alarm write and invocation per socket", async () => {
+  const storage = new MemoryStorage();
+  const sockets = [];
+  const coordinator = new SeriesCoordinatorDO({ storage, getWebSockets: () => sockets }, {});
+  const attempts = 100;
+  let alarmInvocations = 0;
+
+  for (let index = 0; index < attempts; index += 1) {
+    const connectedAt = Date.now();
+    const socket = new MemorySocket({
+      authorized: false,
+      seriesKey: SERIES,
+      subject: null,
+      connectedAt,
+    });
+    sockets.push(socket);
+
+    await coordinator.scheduleUnauthenticatedSocketAlarm();
+    assert.equal(
+      storage.alarmAt,
+      connectedAt + proofLimits.unauthenticatedSocketTtlMs,
+      "the earliest unauthenticated expiry must be scheduled",
+    );
+    assert.equal(storage.alarmSetCalls, index + 1);
+
+    // The platform consumes the alarm before invoking alarm(); model that explicitly.
+    socket.attachment.connectedAt = Date.now() - proofLimits.unauthenticatedSocketTtlMs - 1;
+    storage.alarmAt = null;
+    await coordinator.alarm();
+    alarmInvocations += 1;
+
+    assert.equal(socket.closed.length, 1);
+    assert.equal(socket.closed[0].code, 4408);
+    assert.equal(storage.alarmAt, null);
+    sockets.splice(sockets.indexOf(socket), 1);
+  }
+
+  assert.equal(alarmInvocations, attempts);
+  assert.equal(storage.alarmSetCalls, attempts);
+  assert.equal(storage.alarmDeleteCalls, 0);
+  assert.equal(sockets.length, 0);
+});

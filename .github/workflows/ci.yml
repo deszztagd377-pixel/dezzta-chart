@@ -8,6 +8,7 @@ on:
       - 'work/batch95-websocket-ack-protocol'
       - 'work/batch129-canonical-series-ticket-binding'
       - 'work/batch134-websocket-evidence-reconciliation'
+      - 'work/batch203-unauthenticated-churn-quota-proof'
   pull_request:
     branches:
       - main
