@@ -143,3 +143,41 @@ As of 2026-12-06, 18 calendar days remain until 2026-12-24, including 14 weekday
 - Latest exact-head automated workflow referenced by Batch208: https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47627749652
 
 This document records a read-only audit and acceptance boundary. It does not claim that Origin or public WSS is complete.
+
+
+## 5.1 Quantitative Workers Free request budget for the current ticket-renewal cadence
+
+The current application source defines a 90-second WebSocket ticket TTL (`backend/app/websocket_tickets.py`) and a default 45,000 ms ticket-renewal interval (`src/services/ohlcvWebSocketClient.ts`). The supervisor obtains a fresh ticket for initial connect and renewals through the configured API base URL.
+
+Cloudflare's official Workers pricing documentation states:
+- Each inbound HTTP request to a Worker counts as a request.
+- A WebSocket connection counts as one request for its initial Upgrade.
+- WebSocket messages routed through a Worker do not count as additional Worker requests.
+- Subrequests made by a Worker are not billed as inbound Worker requests.
+
+If the configured API base URL routes ticket issuance through the production-ingress Worker, one continuously active stream generates:
+
+`86,400 seconds/day ÷ 45 seconds = 1,920 ticket HTTP requests/day`
+
+The initial WebSocket Upgrade adds approximately one more request per connection per session; reconnects add further upgrades. This table excludes reconnects, owner-control calls, health checks, unrelated Workers and any other account workloads:
+
+| Simultaneous active stream connections | Ticket renewals/day | Approx. share of 100,000/day |
+|---:|---:|---:|
+| 1 | 1,920 | 1.92% |
+| 5 | 9,600 | 9.60% |
+| 10 | 19,200 | 19.20% |
+| 25 | 48,000 | 48.00% |
+| 50 | 96,000 | 96.00% |
+| 52 | 99,840 | 99.84% |
+| 53 | 101,760 | 101.76% |
+
+**Decision:** do not assume the present 45-second ticket-renewal design fits Workers Free at broad pair concurrency. At 53 continuous streams, ticket renewals alone exceed the documented daily request allowance if they traverse the Worker. At 50–52 streams there is effectively no safe headroom. This is a conditional model, not measured account usage; it applies only when ticket requests are routed through the Worker.
+
+Before enabling broad use, select and test one of these strategies:
+1. Keep all API and WSS traffic behind the Worker, but enforce a conservative active-stream cap derived from the remaining daily request budget and real measured usage.
+2. If an independently verified, zero-cost HTTPS FastAPI origin exists, route ticket POSTs directly to that origin while retaining Cloudflare for WSS. This reduces Worker request consumption but requires strict public-origin authentication, CORS/Origin validation, rate limiting and protection against origin bypass.
+3. Re-evaluate ticket TTL/renewal cadence only after security review and replay/revocation tests; do not extend bearer-ticket lifetime merely to save requests without proving the risk trade-off.
+
+No option is enabled by this audit. The current default second-based timeframe switch remains OFF, and no Scanner Pair fan-out is authorized in Stage 1.
+
+Official pricing reference: https://developers.cloudflare.com/workers/platform/pricing/ (checked 2026-12-06). The pricing page distinguishes standard Worker requests from Durable Object request accounting; do not apply Durable Object message-metering rules to this stateless Worker proxy.
