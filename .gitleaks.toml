@@ -112,6 +112,9 @@ description = "Exact Firebase acceptance sentence in historical project status"
 targetRules = ["generic-api-key"]
 condition = "AND"
 regexTarget = "line"
-regexes = ['''^- Real Firebase owner-project token, expiry/revocation and entitlement acceptance[.]$''']
+regexes = ['''^\\s*- Real Firebase owner-project token, expiry/revocation and entitlement acceptance[.]
+commits = ['''533eecb376a329035236ac66e5e717b49f31a5a1''']
+paths = ['''^PROJECT_STATUS[.]md$''']
+'']
 commits = ['''533eecb376a329035236ac66e5e717b49f31a5a1''']
 paths = ['''^PROJECT_STATUS[.]md$''']
