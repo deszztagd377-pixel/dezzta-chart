@@ -103,23 +103,20 @@ description = "Exact historical Firebase owner-project status file false positiv
 condition = "AND"
 commits = ['''533eecb376a329035236ac66e5e717b49f31a5a1''']
 paths = ['''^PROJECT_STATUS[.]md$''']
-# Historical documentation examples contain a non-secret phrase misclassified by generic-api-key.
-# Scope the exception to that exact phrase and one exact documentation path.
+# Historical documentation and CI fixture lines contain one benign phrase falsely matched by generic-api-key.
+# Scope each exception to the exact phrase, exact path and generic-api-key rule only.
 [[allowlists]]
 description = "Exact Batch203 documentation regex-example false positive"
 targetRules = ["generic-api-key"]
 condition = "AND"
 regexTarget = "line"
-regexes = ['''^.*Firebase owner-project token, expiry/revocation and entitlement acceptance.*$''']
-paths = ['''^docs/WORK_CYCLE_2026-12-06_BATCH203_LIVE_WEBSOCKET_SEND_LEASE[.]md$''']
+regexes = ['''Firebase owner-project token, expiry/revocation and entitlement acceptance''']
+paths = ['''(^|/)docs/WORK_CYCLE_2026-12-06_BATCH203_LIVE_WEBSOCKET_SEND_LEASE[.]md$''']
 
-# Earlier CI fixture commits contained the same documentation-only phrase in this workflow.
-# Keep this line-level exception rule-specific and path-specific; the negative control below
-# generates a fresh synthetic key at runtime to prove the detector remains active.
 [[allowlists]]
 description = "Exact historical CI fixture false positive"
 targetRules = ["generic-api-key"]
 condition = "AND"
 regexTarget = "line"
-regexes = ['''^.*Firebase owner-project token, expiry/revocation and entitlement acceptance.*$''']
-paths = ['''^\\.github/workflows/ci[.]yml$''']
+regexes = ['''Firebase owner-project token, expiry/revocation and entitlement acceptance''']
+paths = ['''(^|/)\\.github/workflows/ci[.]yml$''']

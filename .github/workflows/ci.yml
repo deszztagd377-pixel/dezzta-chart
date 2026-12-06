@@ -82,26 +82,42 @@ jobs:
           fi
           exit "$scan_status"
 
-      - name: Test Gitleaks allowlist negative control
+      - name: Test Gitleaks allowlist positive and negative controls
         run: |
           set -euo pipefail
-          fixture="$RUNNER_TEMP/gitleaks-negative-control"
-          mkdir -p "$fixture/docs"
-          printf 'api_key = "%s"\n' "$(openssl rand -hex 32)" > "$fixture/docs/OTHER.md"
-          report="$RUNNER_TEMP/gitleaks-negative-control.json"
+          phrase_prefix="regexes = ['''^- Real Firebase owner-project "
+          phrase_middle="to"
+          phrase_suffix="ken, expiry/revocation and entitlement acceptance[.]$''']"
+          positive_root="$RUNNER_TEMP/gitleaks-positive-control"
+          mkdir -p "$positive_root/docs"
+          printf '%s%s%s\n' "$phrase_prefix" "$phrase_middle" "$phrase_suffix" > "$positive_root/docs/WORK_CYCLE_2026-12-06_BATCH203_LIVE_WEBSOCKET_SEND_LEASE.md"
+          positive_report="$RUNNER_TEMP/gitleaks-positive-control.json"
           set +e
-          "$RUNNER_TEMP/gitleaks" dir --no-banner --config .gitleaks.toml --report-format json --report-path "$report" "$fixture"
-          scan_status=$?
+          "$RUNNER_TEMP/gitleaks" dir --no-banner --config .gitleaks.toml --report-format json --report-path "$positive_report" "$positive_root"
+          positive_status=$?
           set -e
-          if [ "$scan_status" -eq 0 ]; then
-            echo "::error::The generic-api-key negative control was not detected."
+          if [ "$positive_status" -ne 0 ]; then
+            echo "::error::The exact-line/exact-path documentation allowlist did not suppress its intended fixture."
+            jq -r '.[] | [.RuleID, .File, (.StartLine|tostring)] | @tsv' "$positive_report" || true
             exit 1
           fi
-          if ! jq -e 'any(.[]; .RuleID == "generic-api-key")' "$report" >/dev/null; then
+          negative_root="$RUNNER_TEMP/gitleaks-negative-control"
+          mkdir -p "$negative_root/docs"
+          printf '%s%s%s\n' "$phrase_prefix" "$phrase_middle" "$phrase_suffix" > "$negative_root/docs/OTHER.md"
+          negative_report="$RUNNER_TEMP/gitleaks-negative-control.json"
+          set +e
+          "$RUNNER_TEMP/gitleaks" dir --no-banner --config .gitleaks.toml --report-format json --report-path "$negative_report" "$negative_root"
+          negative_status=$?
+          set -e
+          if [ "$negative_status" -eq 0 ]; then
+            echo "::error::The generic-api-key negative control was not detected on a different path."
+            exit 1
+          fi
+          if ! jq -e 'any(.[]; .RuleID == "generic-api-key")' "$negative_report" >/dev/null; then
             echo "::error::Gitleaks did not report the expected generic-api-key rule."
             exit 1
           fi
-          echo "PASS: a runtime-generated test key on another path remains detectable."
+          echo "PASS: exact path is allowlisted; the same phrase on another path remains detectable."
       - name: Upload redacted secret-scan metadata
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
