@@ -11,6 +11,8 @@ import {
   readBooleanPreference,
   writeBooleanPreference,
   SHOW_GRID_STORAGE_KEY,
+  WEBSOCKET_SERVER_ENABLED_STORAGE_KEY,
+  SECONDS_TIMEFRAME_ENABLED_STORAGE_KEY,
 } from './utils/preferences';
 import './App.css';
 
@@ -20,12 +22,39 @@ const App: React.FC = () => {
   const [showGrid, setShowGrid] = useState<boolean>(() =>
     readBooleanPreference(() => window.localStorage, SHOW_GRID_STORAGE_KEY, true),
   );
+  // Both network-expanding controls are opt-in and default OFF.
+  const [webSocketServerEnabled, setWebSocketServerEnabled] = useState<boolean>(() =>
+    readBooleanPreference(() => window.localStorage, WEBSOCKET_SERVER_ENABLED_STORAGE_KEY, false),
+  );
+  const [secondsTimeframeEnabled, setSecondsTimeframeEnabled] = useState<boolean>(() =>
+    readBooleanPreference(() => window.localStorage, SECONDS_TIMEFRAME_ENABLED_STORAGE_KEY, false),
+  );
   const [selectedContract, setSelectedContract] = useState<FuturesContractDto | null>(null);
   const marketDataApiBaseUrl = import.meta.env.VITE_MARKET_DATA_API_BASE_URL ?? '';
 
   useEffect(() => {
     writeBooleanPreference(() => window.localStorage, SHOW_GRID_STORAGE_KEY, showGrid);
   }, [showGrid]);
+
+  useEffect(() => {
+    writeBooleanPreference(
+      () => window.localStorage,
+      WEBSOCKET_SERVER_ENABLED_STORAGE_KEY,
+      webSocketServerEnabled,
+    );
+  }, [webSocketServerEnabled]);
+
+  useEffect(() => {
+    writeBooleanPreference(
+      () => window.localStorage,
+      SECONDS_TIMEFRAME_ENABLED_STORAGE_KEY,
+      secondsTimeframeEnabled,
+    );
+  }, [secondsTimeframeEnabled]);
+
+  useEffect(() => {
+    if (!secondsTimeframeEnabled && timeframe.endsWith('s')) setTimeframe('1d');
+  }, [secondsTimeframeEnabled, timeframe]);
 
   const isChartActive = activeItem === 'chart';
 
@@ -37,7 +66,11 @@ const App: React.FC = () => {
         className={`timeframe-selector-slot ${isChartActive ? '' : 'is-hidden'}`}
         aria-hidden={!isChartActive}
       >
-        <TimeframeSelector selected={timeframe} onSelect={setTimeframe} />
+        <TimeframeSelector
+          selected={timeframe}
+          onSelect={setTimeframe}
+          secondsEnabled={secondsTimeframeEnabled}
+        />
       </div>
 
       <main className="main-content">
@@ -48,6 +81,7 @@ const App: React.FC = () => {
           <CandlestickChart
             timeframe={timeframe}
             showGrid={showGrid}
+            webSocketServerEnabled={webSocketServerEnabled}
             selectedContract={selectedContract}
             marketDataApiBaseUrl={marketDataApiBaseUrl}
           />
@@ -69,7 +103,15 @@ const App: React.FC = () => {
             <SettingsPanel
               showGrid={showGrid}
               onShowGridChange={setShowGrid}
-              onReset={() => setShowGrid(true)}
+              webSocketServerEnabled={webSocketServerEnabled}
+              onWebSocketServerEnabledChange={setWebSocketServerEnabled}
+              secondsTimeframeEnabled={secondsTimeframeEnabled}
+              onSecondsTimeframeEnabledChange={setSecondsTimeframeEnabled}
+              onReset={() => {
+                setShowGrid(true);
+                setWebSocketServerEnabled(false);
+                setSecondsTimeframeEnabled(false);
+              }}
             />
           </section>
         )}
