@@ -208,7 +208,7 @@ jobs:
             -subj "/CN=Untrusted DEZZTA CI Test CA"
 
           redis_password="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-          printf 'user default off\nuser dezzta_tls on >%s ~dezzta:{guard-http}:* ~dezzta:{guard-ws}:* ~dezzta:{ohlcv-ack-*}:lease +ping +eval +set +get +del +incr +expire +ttl +zremrangebyscore +zscore +zcard +zadd +pexpire +zrem\n' \
+          printf 'user default off\nuser dezzta_tls on >%s ~dezzta:{guard-http}:* ~dezzta:{guard-ws}:* ~dezzta:{ohlcv-ack-*}:lease +ping +eval +set +get +del +incr +expire +ttl +zremrangebyscore +zscore +zcard +zadd +pexpire +zrem +time\n' \
             "$redis_password" > "$tls_dir/users.acl"
           chmod 600 "$tls_dir/ca.key" "$tls_dir/server.key" "$tls_dir/wrong-ca.key" "$tls_dir/users.acl"
           # Redis drops privileges to its image-defined redis account. Grant only that
