@@ -55,5 +55,7 @@ describe('SettingsPanel', () => {
     expect(markup).toContain('ACCOUNT SECURITY');
     expect(markup).toContain('WebSocket Server Master');
     expect(markup).toContain('GLOBAL GATEWAY');
+    expect(markup).toContain('Perintah tersimpan');
+    expect(markup).toContain('desired state yang tersimpan di Redis');
   });
 });
