@@ -180,3 +180,17 @@ The test was corrected in commit `6a30d029f27f76851c5615b508ea7c6f158c6724`:
 - Confirms renewal is rejected after Redis-side expiry and that the same account can acquire a new connection.
 
 This is a test-design correction, not a completed runtime proof. It still requires the Redis integration job to execute on the exact updated HEAD. The expected integration-test wall time is approximately 5.9 seconds plus CI scheduling and Redis latency.
+
+
+## 9. Batch202 follow-up — least-privilege Redis ACL includes TIME
+
+The first exact-head CI run exposed an ACL integration gap after the lease scripts moved to Redis server time: the CI Redis user could execute the lease EVAL but did not have permission to execute the nested `TIME` command. The observed test failure was:
+
+`ACL failure in script: User dezzta_tls has no permissions to run the 'time' command`.
+
+Correction committed to both the Batch202 implementation branch and its Batch182 review base:
+- Added only `+time` to the existing least-privilege Redis ACL command allowlist in `.github/workflows/ci.yml`.
+- Kept key-pattern restrictions and the remaining command allowlist unchanged.
+- No wildcard command permission, unrestricted key access, service deployment, or paid product was introduced.
+
+This is a production configuration requirement as well: any Redis ACL user executing these lease scripts must be allowed to run `TIME` from within EVAL. The production Redis ACL itself has not been inspected or changed. New CI runs must prove the corrected ACL and scripts together.
