@@ -196,7 +196,8 @@ def test_websocket_lease_scripts_use_redis_server_time_before_mutations():
         assert "redis.replicate_commands()" in script
         assert script.index("redis.replicate_commands()") < script.index("redis.call('TIME')")
         assert script.index("redis.call('TIME')") < script.index("redis.call('ZREMRANGEBYSCORE')")
-        assert "ARGV[1]) * 1000" in script
+        assert "tonumber(redis_time[1]) * 1000 + math.floor(tonumber(redis_time[2]) / 1000)" in script
+        assert "local now_ms = tonumber(redis_time[1])" in script
         assert "PEXPIRE', KEYS[1], tonumber(ARGV[1]) * 2" in script
         assert "PEXPIRE', KEYS[2], tonumber(ARGV[1]) * 2" in script
         assert "time.time" not in script
