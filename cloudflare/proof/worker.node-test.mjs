@@ -838,6 +838,73 @@ test("alarm reconciliation avoids writes for unchanged or later lease deadlines"
   assert.equal(storage.alarmDeleteCalls, 1);
 });
 
+test("concurrent alarm reconciliation serializes and preserves the earliest lease deadline", async () => {
+  const now = Date.now();
+  let releaseFirstRead;
+  let firstReadStarted;
+  const firstReadGate = new Promise((resolve) => { releaseFirstRead = resolve; });
+  const firstReadObserved = new Promise((resolve) => { firstReadStarted = resolve; });
+  class DelayedAlarmStorage extends MemoryStorage {
+    constructor() {
+      super();
+      this.delayFirstRead = true;
+    }
+    async getAlarm() {
+      if (this.delayFirstRead) {
+        this.delayFirstRead = false;
+        firstReadStarted();
+        await firstReadGate;
+      }
+      return super.getAlarm();
+    }
+  }
+
+  const storage = new DelayedAlarmStorage();
+  const socket = new MemorySocket({
+    authorized: true, seriesKey: SERIES, subject: "synthetic-proof-subject",
+    connectedAt: now, snapshotWatermark: 50,
+    subscribed: true, series: canonicalSeriesForTest(),
+    consumerId: "ws:" + "c".repeat(64),
+    ownerToken: "d".repeat(64),
+    fenceToken: 1,
+    leaseExpiresAtMs: now + 30_000,
+    lastDeliveredSequence: 50,
+  });
+  const coordinator = new SeriesCoordinatorDO({ storage, getWebSockets: () => [socket] }, {});
+
+  const laterDeadlinePass = coordinator.scheduleUnauthenticatedSocketAlarm();
+  await firstReadObserved;
+  socket.attachment.leaseExpiresAtMs = now + 10_000;
+  const earlierDeadlinePass = coordinator.scheduleUnauthenticatedSocketAlarm();
+  releaseFirstRead();
+
+  await Promise.all([laterDeadlinePass, earlierDeadlinePass]);
+  assert.equal(storage.alarmAt, now + 10_000);
+  assert.equal(storage.alarmSetCalls, 2);
+  assert.equal(storage.alarmDeleteCalls, 0);
+});
+
+test("64 authorized sockets share one earliest-deadline alarm", async () => {
+  const now = Date.now();
+  const sockets = Array.from({ length: 64 }, (_, index) => new MemorySocket({
+    authorized: true, seriesKey: SERIES, subject: "synthetic-proof-subject",
+    connectedAt: now, snapshotWatermark: 50,
+    subscribed: true, series: canonicalSeriesForTest(),
+    consumerId: "ws:" + String(index + 1).padStart(64, "0"),
+    ownerToken: "e".repeat(64),
+    fenceToken: index + 1,
+    leaseExpiresAtMs: now + 60_000 + index * 1_000,
+    lastDeliveredSequence: 50,
+  }));
+  const storage = new MemoryStorage();
+  const coordinator = new SeriesCoordinatorDO({ storage, getWebSockets: () => sockets }, {});
+
+  await coordinator.scheduleUnauthenticatedSocketAlarm();
+  assert.equal(storage.alarmAt, now + 60_000);
+  assert.equal(storage.alarmSetCalls, 1);
+  assert.equal(storage.alarmDeleteCalls, 0);
+});
+
 test("authentication after the connection deadline is rejected without consuming its ticket", async () => {
   const storage = new MemoryStorage();
   await initializeSequenceWatermark(storage, SERIES);
