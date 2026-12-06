@@ -219,7 +219,7 @@ Correction committed as `7db8ea79cff61e2efa027d0a72e97b74b33180ab`: the assertio
 
 **Terminal result: SUCCESS** on implementation source commit `7db8ea79cff61e2efa027d0a72e97b74b33180ab`.
 
-- GitHub Actions push run: [47592411997](https://github.com/deszztagd-pixel/dezzta-chart/actions/runs/47592411997) — completed, conclusion `success`.
+- GitHub Actions push run: [47592411997](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47592411997) — completed, conclusion `success`.
 - Job: `Test and Build`, job ID `145901585431` — all workflow steps completed; no failed steps.
 - Backend suite: **1,599 passed, 1 skipped, 6 warnings in 67.65 seconds**.
 - The Redis TLS CA/hostname/ACL integration step completed successfully after granting the least-privilege CI user `+time`.
