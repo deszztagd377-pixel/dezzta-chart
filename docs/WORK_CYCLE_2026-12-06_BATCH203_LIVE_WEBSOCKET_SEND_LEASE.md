@@ -282,3 +282,27 @@ These are mathematical planning estimates, not measured Redis throughput. They e
 - No billing-read API was inspected. No alerting Worker, Cron, Durable Object alarm, or application alert/notifier was added.
 - WebSocket Server Master and second-based timeframe controls remain separate; both remain default OFF until Stage 6 release acceptance.
 - Stage 1 remains active. Gate 10 remains locked. Scanner Pair and indicator development remain deferred. No final APK is produced.
+
+
+## 13. Batch 210 — 6 December 2026: PR #18 secret-scan gate investigation
+
+### Exact-head workflow evidence
+- Rechecked PR #18 head `15f3e5676eff035b3419314a2067f514c323e3dd`.
+- Exact-head push workflow [47611078081](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47611078081) completed with a failed terminal conclusion. No exact-head `pull_request` event run was returned.
+- The `Test and Build` job reports 40 substantive steps successful; the only failed substantive step is `Enforce secret and dependency audit results`. Frontend tests/build, isolated Cloudflare ingress/Worker/DO proofs, FastAPI WebSocket POC, Redis TLS CA/hostname fixture, backend tests, container smoke and image scan all completed successfully in that run.
+- The failing Gitleaks 8.30.1 scan examined 3,836 commits and reported one `generic-api-key` finding in `PROJECT_STATUS.md`, line 5433, attributed to commit `533eecb376a329035236ac66e5e717b49f31a5a1`. The line is descriptive project-status prose about real Firebase owner-project token acceptance; inspection of that exact line shows no credential value. Treat this as a high-confidence documentation false positive, not as proof that all repository secrets are clean.
+- The exact PR #18 head's `.gitleaks.toml` already contains a narrow exception matching that exact commit, path and line. The scan nevertheless reports the finding. Therefore the unresolved defect is in the effective allowlist/config loading or matching path, not evidence that the sentence itself contains an exposed credential.
+- Official Gitleaks documentation states that `GITLEAKS_CONFIG` is a supported configuration source and documents global allowlists, `regexTarget = "line"`, commit/path filters, and AND conditions: https://github.com/gitleaks/gitleaks/blob/master/README.md. The workflow log shows `GITLEAKS_CONFIG=.gitleaks.toml` and the pinned 8.30.1 binary checksum succeeded. A local reproduction could not be performed in this environment because outbound GitHub DNS/network access was unavailable.
+- Do not disable `generic-api-key`, add broad stopwords, or whitelist the whole status file. The correct remediation is to isolate why the exact narrow allowlist is not effective, then re-run the same exact-head secret scan and verify zero findings without widening the suppression surface.
+
+### Cross-PR status correction
+- PR #20 exact head `2d8e9dc44773de8255eb3be406292ccf363efda1`: exact-head push workflow [47591868378](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47591868378) is SUCCESS; no pull_request-event run was returned.
+- PR #23 application/test SHA `b89487c6f93897d9361e8f396f73baa55dad7b3b`: exact-head push [47593611520](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47593611520) and pull_request [47593615224](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47593615224) are SUCCESS. The later Batch 209 commit is documentation-only and is not represented as a new runtime-code test.
+- PR #18 remains the dependency-chain gate requiring its secret-scan finding to be resolved. Do not merge PR #20/#23 out of order or mark the entire WebSocket production work complete from these repository runs.
+
+### Safety and scope
+- Investigation only; no secret value was printed or copied into this document.
+- No Gitleaks rule was disabled and no allowlist was broadened.
+- No Cloudflare account, billing setting, resource, DNS, Tunnel, Worker, Vercel deployment, provider, secret, or APK was changed.
+- No alerting Worker, Cron, Durable Object alarm, or application alert/notifier was introduced.
+- Stage 1 remains active; Gate 10 remains locked; Stage 2–6, Scanner Pair, indicators and final APK remain deferred.
