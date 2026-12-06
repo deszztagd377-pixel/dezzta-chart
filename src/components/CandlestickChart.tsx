@@ -297,6 +297,44 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
       return;
     }
 
+    // Fail closed before acquiring a supervisor: an empty build-time endpoint
+    // must never trigger repeated Firebase ticket attempts or a relative request.
+    if (!marketDataApiBaseUrl.trim()) {
+      const detail = 'WebSocket Server is ON, but no market-data backend endpoint is configured. No network request was made.';
+      setSeriesDataRef.current(demoCandles);
+      lastRenderedRevisionRef.current = null;
+      lastRenderedTimestampRef.current = null;
+      setMarketDataStatus('unavailable');
+      setMarketDataDetail(detail);
+      resetSelectedSeries('unavailable', 'Market-data backend endpoint is not configured.');
+      return;
+    }
+
+    let configuredEndpoint: URL;
+    try {
+      configuredEndpoint = new URL(marketDataApiBaseUrl);
+    } catch {
+      const detail = 'Market-data backend endpoint is invalid. No network request was made.';
+      setSeriesDataRef.current(demoCandles);
+      setMarketDataStatus('unavailable');
+      setMarketDataDetail(detail);
+      resetSelectedSeries('unavailable', detail);
+      return;
+    }
+    if (
+      !['http:', 'https:'].includes(configuredEndpoint.protocol) ||
+      configuredEndpoint.username ||
+      configuredEndpoint.password ||
+      (import.meta.env.PROD && configuredEndpoint.protocol !== 'https:')
+    ) {
+      const detail = 'Market-data backend endpoint must be a credential-free HTTP(S) URL and HTTPS in production.';
+      setSeriesDataRef.current(demoCandles);
+      setMarketDataStatus('unavailable');
+      setMarketDataDetail(detail);
+      resetSelectedSeries('unavailable', detail);
+      return;
+    }
+
     if (!selectedContract.canonical_instrument_id) {
       setSeriesDataRef.current(demoCandles);
       setMarketDataStatus('unavailable');
