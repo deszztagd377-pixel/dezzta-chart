@@ -1255,6 +1255,27 @@ export class SeriesCoordinatorDO {
     }
   }
 
+  pruneExpiredSockets(now = Date.now()) {
+    let activeCount = 0;
+    let unauthenticatedCount = 0;
+    for (const socket of this.ctx.getWebSockets()) {
+      const attachment = readSocketAttachment(socket);
+      if (!isValidSocketAttachment(attachment)) {
+        try { socket.close(4401, "Invalid connection state"); } catch { /* already closed */ }
+        continue;
+      }
+      if (attachment.authorized && attachment.subscribed === true &&
+          attachment.leaseExpiresAtMs <= now) {
+        this.releaseSocketLease(socket, now);
+        try { socket.close(4408, "Consumer lease expired"); } catch { /* already closed */ }
+        continue;
+      }
+      activeCount += 1;
+      if (!attachment.authorized) unauthenticatedCount += 1;
+    }
+    return { activeCount, unauthenticatedCount };
+  }
+
   async reconcileSocketAlarm(nextDeadline) {
     const currentAlarm = await this.ctx.storage.getAlarm();
     if (Number.isFinite(nextDeadline)) {
@@ -1272,25 +1293,13 @@ export class SeriesCoordinatorDO {
 
   async scheduleUnauthenticatedSocketAlarm() {
     return this.runAlarmExclusive(async () => {
+      const now = Date.now();
+      this.pruneExpiredSockets(now);
       let nextDeadline = Number.POSITIVE_INFINITY;
       for (const socket of this.ctx.getWebSockets()) {
         const attachment = readSocketAttachment(socket);
-        if (!isValidSocketAttachment(attachment)) {
-          try { socket.close(4401, "Invalid connection state"); } catch { /* already closed */ }
-          continue;
-        }
-        if (!attachment.authorized) {
+        if (isValidSocketAttachment(attachment) && !attachment.authorized) {
           nextDeadline = Math.min(nextDeadline, attachment.connectedAt + UNAUTHENTICATED_SOCKET_TTL_MS);
-        } else if (typeof attachment.consumerId === "string" &&
-            typeof attachment.ownerToken === "string" &&
-            Number.isSafeInteger(attachment.fenceToken) &&
-            Number.isSafeInteger(attachment.leaseExpiresAtMs)) {
-          if (attachment.leaseExpiresAtMs <= Date.now()) {
-            this.releaseSocketLease(socket);
-            try { socket.close(4408, "Consumer lease expired"); } catch { /* already closed */ }
-          } else {
-            nextDeadline = Math.min(nextDeadline, attachment.leaseExpiresAtMs);
-          }
         }
       }
       await this.reconcileSocketAlarm(nextDeadline);
@@ -1300,25 +1309,11 @@ export class SeriesCoordinatorDO {
   async alarm() {
     return this.runAlarmExclusive(async () => {
       const now = Date.now();
+      this.pruneExpiredSockets(now);
       let nextDeadline = Number.POSITIVE_INFINITY;
       for (const socket of this.ctx.getWebSockets()) {
         const attachment = readSocketAttachment(socket);
-        if (!isValidSocketAttachment(attachment)) {
-          try { socket.close(4401, "Invalid connection state"); } catch { /* already closed */ }
-          continue;
-        }
-        if (attachment.authorized && typeof attachment.consumerId === "string" &&
-            typeof attachment.ownerToken === "string" && Number.isSafeInteger(attachment.fenceToken) &&
-            Number.isSafeInteger(attachment.leaseExpiresAtMs)) {
-          if (attachment.leaseExpiresAtMs <= now) {
-            this.releaseSocketLease(socket, now);
-            try { socket.close(4408, "Consumer lease expired"); } catch { /* already closed */ }
-          } else {
-            nextDeadline = Math.min(nextDeadline, attachment.leaseExpiresAtMs);
-          }
-          continue;
-        }
-        if (attachment.authorized) continue;
+        if (!isValidSocketAttachment(attachment) || attachment.authorized) continue;
         const deadline = attachment.connectedAt + UNAUTHENTICATED_SOCKET_TTL_MS;
         if (deadline <= now) {
           try { socket.close(4408, "Authentication timeout"); } catch { /* already closed */ }
@@ -1404,20 +1399,11 @@ export class SeriesCoordinatorDO {
     if (url.pathname === "/internal/connect" && request.headers.get("Upgrade") === "websocket") {
       const seriesKey = url.searchParams.get("seriesKey");
       if (!isValidSyntheticSeriesKey(seriesKey)) return new Response("Invalid series", { status: 400 });
-      const sockets = this.ctx.getWebSockets();
-      if (sockets.length >= MAX_CONNECTIONS_PER_SERIES) {
+      const connectionCounts = this.pruneExpiredSockets();
+      if (connectionCounts.activeCount >= MAX_CONNECTIONS_PER_SERIES) {
         return new Response("Series connection capacity reached", { status: 429 });
       }
-      let unauthenticatedCount = 0;
-      for (const socket of sockets) {
-        const attachment = readSocketAttachment(socket);
-        if (!isValidSocketAttachment(attachment)) {
-          try { socket.close(4401, "Invalid connection state"); } catch { /* already closed */ }
-          continue;
-        }
-        if (!attachment.authorized) unauthenticatedCount += 1;
-      }
-      if (unauthenticatedCount >= MAX_UNAUTHENTICATED_CONNECTIONS_PER_SERIES) {
+      if (connectionCounts.unauthenticatedCount >= MAX_UNAUTHENTICATED_CONNECTIONS_PER_SERIES) {
         return new Response("Authentication capacity reached", { status: 429 });
       }
       const pair = new WebSocketPair();
