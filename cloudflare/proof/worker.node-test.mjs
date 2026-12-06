@@ -120,10 +120,12 @@ class MemoryStorage {
     this.values = new Map();
     this.tail = Promise.resolve();
     this.alarmAt = null;
+    this.alarmSetCalls = 0;
+    this.alarmDeleteCalls = 0;
   }
-  async setAlarm(timestamp) { this.alarmAt = timestamp; }
+  async setAlarm(timestamp) { this.alarmSetCalls += 1; this.alarmAt = timestamp; }
   async getAlarm() { return this.alarmAt; }
-  async deleteAlarm() { this.alarmAt = null; }
+  async deleteAlarm() { this.alarmDeleteCalls += 1; this.alarmAt = null; }
   async get(key) { return this.values.get(key); }
   async put(key, value) { this.values.set(key, structuredClone(value)); }
   async delete(key) { return this.values.delete(key); }
@@ -759,6 +761,8 @@ test("unauthenticated socket alarm schedules the earliest deadline and expires o
   await coordinator.scheduleUnauthenticatedSocketAlarm();
   assert.equal(storage.alarmAt, expired.attachment.connectedAt + 15_000);
 
+  // Cloudflare getAlarm() returns null while the alarm handler is executing.
+  storage.alarmAt = null;
   await coordinator.alarm();
   assert.equal(expired.closed[0].code, 4408);
   assert.equal(pending.closed.length, 0);
@@ -766,6 +770,7 @@ test("unauthenticated socket alarm schedules the earliest deadline and expires o
   assert.equal(storage.alarmAt, pending.attachment.connectedAt + 15_000);
 
   pending.attachment.connectedAt = now - 20_000;
+  storage.alarmAt = null;
   await coordinator.alarm();
   assert.equal(pending.closed[0].code, 4408);
   assert.equal(storage.alarmAt, null);
@@ -780,6 +785,57 @@ test("authorized sockets do not retain an unauthenticated-session alarm", async 
   const coordinator = new SeriesCoordinatorDO({ storage, getWebSockets: () => [socket] }, {});
   await coordinator.scheduleUnauthenticatedSocketAlarm();
   assert.equal(storage.alarmAt, null);
+});
+
+test("alarm reconciliation avoids writes for unchanged or later lease deadlines", async () => {
+  const now = Date.now();
+  const storage = new MemoryStorage();
+  const socket = new MemorySocket({
+    authorized: true, seriesKey: SERIES, subject: "synthetic-proof-subject",
+    connectedAt: now - 1_000, snapshotWatermark: 50,
+    subscribed: true,
+    series: canonicalSeriesForTest(),
+    consumerId: "ws:" + "a".repeat(64),
+    ownerToken: "b".repeat(64),
+    fenceToken: 1,
+    leaseExpiresAtMs: now + 30_000,
+    lastDeliveredSequence: 50,
+  });
+  const coordinator = new SeriesCoordinatorDO({ storage, getWebSockets: () => [socket] }, {});
+
+  await coordinator.scheduleUnauthenticatedSocketAlarm();
+  const firstDeadline = storage.alarmAt;
+  assert.equal(storage.alarmSetCalls, 1);
+  assert.equal(storage.alarmDeleteCalls, 0);
+
+  // Repeated ping/ACK scheduling with the same deadline performs no write.
+  await coordinator.scheduleUnauthenticatedSocketAlarm();
+  assert.equal(storage.alarmAt, firstDeadline);
+  assert.equal(storage.alarmSetCalls, 1);
+
+  // A renewed lease moves later; retain the earlier bounded wake-up instead
+  // of rewriting the alarm on every activity message.
+  socket.attachment.leaseExpiresAtMs = now + 60_000;
+  await coordinator.scheduleUnauthenticatedSocketAlarm();
+  assert.equal(storage.alarmAt, firstDeadline);
+  assert.equal(storage.alarmSetCalls, 1);
+
+  // A genuinely earlier deadline must move the alarm forward immediately.
+  socket.attachment.leaseExpiresAtMs = now + 10_000;
+  await coordinator.scheduleUnauthenticatedSocketAlarm();
+  assert.equal(storage.alarmAt, now + 10_000);
+  assert.equal(storage.alarmSetCalls, 2);
+
+  // Once there are no sockets, delete the pending alarm exactly once.
+  socket.attachment = {
+    authorized: true, seriesKey: SERIES, subject: "synthetic-proof-subject",
+    connectedAt: now, snapshotWatermark: 50,
+  };
+  await coordinator.scheduleUnauthenticatedSocketAlarm();
+  assert.equal(storage.alarmAt, null);
+  assert.equal(storage.alarmDeleteCalls, 1);
+  await coordinator.scheduleUnauthenticatedSocketAlarm();
+  assert.equal(storage.alarmDeleteCalls, 1);
 });
 
 test("authentication after the connection deadline is rejected without consuming its ticket", async () => {
