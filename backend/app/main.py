@@ -2082,6 +2082,21 @@ def create_app(
                                     await websocket.close(code=4403, reason="Instrument access revoked")
                                     return
                                 next_entitlement_check = loop.time() + WEBSOCKET_AUTHORIZATION_RECHECK_SECONDS
+                                try:
+                                    ack_lease_valid = await asyncio.to_thread(
+                                        consumer_ack_store.refresh_consumer_ack,
+                                        consumer_id=connection_id,
+                                        principal_hash=consumer_ack_principal_hash,
+                                        series_hash=consumer_ack_series_hash,
+                                        stream_id=consumer_ack_stream_id,
+                                        now_ns=time.time_ns(),
+                                        lease_ttl_ns=WEBSOCKET_CONSUMER_ACK_LEASE_NS,
+                                    )
+                                except Exception:
+                                    ack_lease_valid = False
+                                if not ack_lease_valid:
+                                    await websocket.close(code=1013, reason="Consumer ACK lease expired; reconnect and resnapshot")
+                                    return
                                 await websocket.send_json({"type": "market_data.auth.renewed", "version": 1})
                             receive_task = asyncio.create_task(websocket.receive_text())
                         if queue_task in done:
