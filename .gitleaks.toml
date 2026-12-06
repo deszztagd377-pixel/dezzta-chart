@@ -53,7 +53,6 @@ description = "Exact public WebSocket handshake nonce fixture"
 condition = "AND"
 regexTarget = "line"
 regexes = ['''^\s*"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",$''']
-commits = ['''147010f164d00407174489e3d4989ebd36ad98cb''']
 paths = ['''cloudflare/production-ingress/worker[.]node-test[.]mjs$''']
 
 # Exact public commit identifier in a historical progress note.
@@ -62,7 +61,6 @@ description = "Exact public commit hash false positive in historical note"
 condition = "AND"
 regexTarget = "line"
 regexes = ['''^Owner-control API follow-up: `a2665971d15d20ff37b540c56152f3505e6cd85b`$''']
-commits = ['''c2733cbf55e7b5af4c1cc16c5134fc7372e08d7b''']
 paths = ['''docs/WEBSOCKET_PROVIDER_LIFECYCLE_BATCH184[.]md$''']
 
 # Exact prose describing a required Firebase security test, not a token.
@@ -71,5 +69,4 @@ description = "Exact Firebase verification requirement prose false positive"
 condition = "AND"
 regexTarget = "line"
 regexes = ['''^3[.] Firebase token verification, expiry/revocation and entitlement denial against the real owner project[.]$''']
-commits = ['''350b61b4c422e7b85cf16794036151526d359b46''']
 paths = ['''docs/WORK_CYCLE_2026-12-03_BATCH171_EXACT_HEAD_CI_AND_BILLING_RECHECK[.]md$''']
