@@ -75,3 +75,12 @@ regexTarget = "line"
 regexes = ['''^Owner-control API follow-up: `a2665971d15d20ff37b540c56152f3505e6cd85b`$''']
 commits = ['''c2733cbf55e7b5af4c1cc16c5134fc7372e08d7b''']
 paths = ['''docs/WEBSOCKET_PROVIDER_LIFECYCLE_BATCH184[.]md$''']
+# Exact public project-status sentence was classified as a generic API key because it
+# describes Firebase token acceptance. Scope to the introducing commit, exact path and line.
+[[allowlists]]
+description = "Exact Firebase owner-token acceptance status sentence false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^- Real Firebase owner-project token, expiry/revocation and entitlement acceptance[.]$''']
+commits = ['''533eecb376a329035236ac66e5e717b49f31a5a1''']
+paths = ['''PROJECT_STATUS[.]md$''']
