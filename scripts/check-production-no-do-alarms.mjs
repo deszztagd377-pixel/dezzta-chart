@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const PRODUCTION_ENTRYPOINTS = [
   "cloudflare/production-ingress/worker.mjs",
@@ -38,8 +39,10 @@ async function main() {
   console.log("Production Durable Object alarm guard: PASS (production ingress entrypoint only)");
 }
 
-main().catch((error) => {
-  console.error("Production Durable Object alarm guard could not inspect its explicit production entrypoint.");
-  console.error(error?.message ?? String(error));
-  process.exitCode = 1;
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error("Production Durable Object alarm guard could not inspect its explicit production entrypoint.");
+    console.error(error?.message ?? String(error));
+    process.exitCode = 1;
+  });
+}
