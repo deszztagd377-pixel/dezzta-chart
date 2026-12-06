@@ -150,3 +150,17 @@ No code, resource, billing, plan, provider, or deployment setting was changed in
 - [Batch203 live-send lease hardening](https://github.com/deszztagd377-pixel/dezzta-chart/blob/work/batch202-fastapi-redis-server-time-lease/docs/WORK_CYCLE_2026-12-06_BATCH203_LIVE_WEBSOCKET_SEND_LEASE.md)
 - [Batch204 Cloudflare account/origin audit](https://github.com/deszztagd377-pixel/dezzta-chart/blob/work/batch202-fastapi-redis-server-time-lease/docs/WORK_CYCLE_2026-12-06_BATCH204_CLOUDFLARE_READ_ONLY_ORIGIN_AUDIT.md)
 - [CI run 47593615224](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47593615224) — applies to application/test SHA documented in Batch203, not to this documentation-only commit.
+
+
+## 10. Official Cloudflare platform references
+
+These platform documents were checked on 2026-12-06:
+
+- Workers limits: https://developers.cloudflare.com/workers/platform/limits/ — documents the Free plan request allowance (100,000 requests/day), 10 ms CPU time, 128 MB memory, and separate spending-limit controls. These are product limits, not a guarantee of lifetime zero billing and not proof of this account's current remaining quota.
+- Durable Objects limits: https://developers.cloudflare.com/durable-objects/platform/limits/ — documents Free-plan limits including 100 Durable Object classes/account and 5 GB SQLite-backed storage/account. This reinforces that any native Worker/DO design needs explicit per-account quota budgeting.
+- Worker environment variables: https://developers.cloudflare.com/workers/configuration/environment-variables/ — explains that bindings are exposed through the `env` parameter and non-secret values should be used only for non-sensitive configuration.
+- Worker secrets: https://developers.cloudflare.com/workers/configuration/secrets/ — secrets are encrypted bindings; required secret names can be declared so deploy validation checks their presence. Do not store origin credentials or bearer secrets in plaintext Wrangler `vars`.
+- WebSocket API: https://developers.cloudflare.com/workers/runtime-apis/websockets/ and https://developers.cloudflare.com/workers/examples/websockets/ — confirm Worker WebSocket upgrade support and the 101 response mechanism. This supports the protocol design, not this project's deployed-origin or real-provider acceptance.
+- Workers best practices: https://developers.cloudflare.com/workers/best-practices/ — recommends Durable Objects with the Hibernation API for reliable long-lived WebSockets because a plain Worker isolate can be evicted and its in-memory connection state lost.
+
+Interpretation: Cloudflare supports the necessary primitives, but primitives and documented Free quotas do not make the current DEZZTA CHART Worker deployed, connect an absent origin, or supply a real market-data feed. Do not treat a successful local runtime test as production acceptance.
