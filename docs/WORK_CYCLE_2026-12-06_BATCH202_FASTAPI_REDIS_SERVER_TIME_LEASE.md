@@ -213,3 +213,21 @@ This change aligns the test with the selected server-clock architecture; the exa
 The next exact-head backend run reported 1,598 passed, 1 skipped and one failing source-contract test. Inspection of the traceback isolated the remaining mismatch to the test's substring matcher: Redis Lua calls `redis.call('ZREMRANGEBYSCORE', KEYS...)`, while the test searched for the invalid zero-argument spelling `redis.call('ZREMRANGEBYSCORE')`. The production Lua command itself is correctly parameterized.
 
 Correction committed as `7db8ea79cff61e2efa027d0a72e97b74b33180ab`: the assertion now matches the command name followed by its argument separator, preserving the ordering check that Redis `TIME` precedes sorted-set pruning. The next exact-head CI run must confirm this correction and the real Redis TLS/ACL fixture together.
+
+
+## 12. Batch202 exact-head CI acceptance — source contract and Redis TLS/ACL proof
+
+**Terminal result: SUCCESS** on implementation source commit `7db8ea79cff61e2efa027d0a72e97b74b33180ab`.
+
+- GitHub Actions push run: [47592411997](https://github.com/deszztagd-pixel/dezzta-chart/actions/runs/47592411997) — completed, conclusion `success`.
+- Job: `Test and Build`, job ID `145901585431` — all workflow steps completed; no failed steps.
+- Backend suite: **1,599 passed, 1 skipped, 6 warnings in 67.65 seconds**.
+- The Redis TLS CA/hostname/ACL integration step completed successfully after granting the least-privilege CI user `+time`.
+- The Redis server-time lease integration test completed successfully against the real isolated Redis service, including renewal and expiry using Redis server time.
+- Cloudflare production-ingress proxy contract, isolated synthetic Worker proof, Tunnel Compose validation, pinned local workerd tests, and DO hibernation/alarm/per-series tests completed.
+- Frontend unit tests/build, backend dependency audit, backend container build, Redis/persistent-volume smoke test, Trivy scan/report, secret scan and benchmark validations completed.
+- Uploaded artifacts: synthetic WebSocket ACK benchmark, synthetic outbox benchmark, synthetic metrics collector benchmark, container vulnerability report, and redacted secret-scan metadata.
+
+**Evidence boundary:** this closes the Batch202 repository/CI source acceptance for Redis-time lease arithmetic, bounded replay sends, Redis ACL permissions and the current test/build suite. It does not close live production WSS/origin, production Redis credentials/topology, Firebase owner UID configuration, real provider feed eligibility, Android physical-device E2E, or free-tier account-wide usage evidence. The one skipped test is the separate `tests/test_shared_guard_tls_integration.py:23` suite case; the workflow's dedicated isolated Redis TLS integration step did run and pass. Six warnings remain visible and are not reclassified as zero.
+
+The latest documentation-only commit does not change application source. The accepted application source SHA remains `7db8ea79cff61e2efa027d0a72e97b74b33180ab`. PR #23 remains draft/open/unmerged; no merge or deployment was performed.
