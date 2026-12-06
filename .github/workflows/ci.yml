@@ -117,6 +117,8 @@ jobs:
           node --check cloudflare/production-ingress/worker.mjs
           node --test cloudflare/production-ingress/worker.node-test.mjs
           node --test cloudflare/production-ingress/wrangler.node-test.mjs
+          node --test scripts/check-production-no-do-alarms.node-test.mjs
+          node scripts/check-production-no-do-alarms.mjs
 
       - name: Test isolated synthetic Cloudflare Worker proof
         run: |
