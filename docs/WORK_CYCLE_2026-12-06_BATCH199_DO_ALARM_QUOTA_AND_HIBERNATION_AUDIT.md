@@ -271,4 +271,4 @@ Risk score: comparative engineering score 1 (lower) to 25 (higher), not a probab
 2. Cloudflare Durable Object Lifecycle — https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/
 3. Cloudflare WebSocket Hibernation — https://developers.cloudflare.com/durable-objects/best-practices/websockets/
 4. Cloudflare Durable Objects Testing — https://developers.cloudflare.com/durable-objects/examples/testing-with-durable-objects/
-5. Cloudflare Durable Objects Rules — https://developers.cloudflare.com/durable-objects/best-practices/rules-durable-objects/
+5. Cloudflare Durable Objects Rules — https://developers.cloudflare.com/durable-objects/best-practices/rules-of-durable-objects/
