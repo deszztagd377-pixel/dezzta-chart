@@ -5,12 +5,20 @@ import './SettingsPanel.css';
 interface SettingsPanelProps {
   showGrid: boolean;
   onShowGridChange: (enabled: boolean) => void;
+  webSocketServerEnabled: boolean;
+  onWebSocketServerEnabledChange: (enabled: boolean) => void;
+  secondsTimeframeEnabled: boolean;
+  onSecondsTimeframeEnabledChange: (enabled: boolean) => void;
   onReset: () => void;
 }
 
 const SettingsPanel: React.FC<SettingsPanelProps> = ({
   showGrid,
   onShowGridChange,
+  webSocketServerEnabled,
+  onWebSocketServerEnabledChange,
+  secondsTimeframeEnabled,
+  onSecondsTimeframeEnabledChange,
   onReset,
 }) => (
   <section className="settings-panel" aria-labelledby="settings-title">
@@ -39,6 +47,38 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
           aria-label="Show chart grid lines"
         />
       </label>
+    </section>
+
+    <section className="settings-panel__section" aria-labelledby="transport-title">
+      <div className="settings-panel__section-heading">
+        <h3 id="transport-title">Market-data transport</h3>
+        <span>NETWORK</span>
+      </div>
+      <label className="settings-panel__toggle">
+        <span className="settings-panel__toggle-copy">
+          <strong>WebSocket Server</strong>
+          <small>Allow authenticated market-data connections. OFF releases chart stream leases; default is OFF.</small>
+        </span>
+        <input
+          type="checkbox"
+          checked={webSocketServerEnabled}
+          onChange={(event) => onWebSocketServerEnabledChange(event.target.checked)}
+          aria-label="Enable WebSocket Server"
+        />
+      </label>
+      <label className="settings-panel__toggle">
+        <span className="settings-panel__toggle-copy">
+          <strong>Seconds timeframes</strong>
+          <small>Allow second-based intervals when verified data is available. This is independent of the WebSocket Server switch and defaults OFF.</small>
+        </span>
+        <input
+          type="checkbox"
+          checked={secondsTimeframeEnabled}
+          onChange={(event) => onSecondsTimeframeEnabledChange(event.target.checked)}
+          aria-label="Enable seconds timeframes"
+        />
+      </label>
+      <p className="settings-panel__note">These preferences do not activate a server, create a deployment, or guarantee live market data. Availability still depends on an approved production endpoint and authenticated access.</p>
     </section>
 
     <AuthPanel />
