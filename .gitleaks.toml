@@ -96,6 +96,29 @@ regexes = ['''^- Real Firebase owner-project token, expiry/revocation and entitl
 commits = ['''533eecb376a329035236ac66e5e717b49f31a5a1''']
 paths = ['''PROJECT_STATUS[.]md$''']
 
+# The Batch203 document contains a literal example of the exact allowlist regex above.
+# Gitleaks classifies the word "token" in that configuration example as a generic API key.
+# Exempt only this one line in that one historical documentation commit and file.
+[[allowlists]]
+description = "Exact Batch203 Gitleaks configuration example false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\\s*regexes = .*Firebase owner-project token, expiry/revocation and entitlement acceptance.*# to PROJECT_STATUS.md. Scope the exception to that exact commit and exact file.
+[[allowlists]]
+description = "Exact historical Firebase owner-project status file false positive"
+condition = "AND"
+commits = ['''533eecb376a329035236ac66e5e717b49f31a5a1''']
+paths = ['''^PROJECT_STATUS[.]md$''']
+'']
+commits = ['''63c7b1260ad25254cc5f931d495a89e320209844''']
+paths = ['''^docs/WORK_CYCLE_2026-12-06_BATCH203_LIVE_WEBSOCKET_SEND_LEASE[.]md# to PROJECT_STATUS.md. Scope the exception to that exact commit and exact file.
+[[allowlists]]
+description = "Exact historical Firebase owner-project status file false positive"
+condition = "AND"
+commits = ['''533eecb376a329035236ac66e5e717b49f31a5a1''']
+paths = ['''^PROJECT_STATUS[.]md$''']
+'']
+
 # The referenced historical commit adds only non-secret Firebase acceptance prose
 # to PROJECT_STATUS.md. Scope the exception to that exact commit and exact file.
 [[allowlists]]
