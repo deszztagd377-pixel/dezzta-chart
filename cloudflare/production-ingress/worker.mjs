@@ -1,8 +1,8 @@
 const MAX_CONTROL_BODY_BYTES = 16 * 1024;
 const ROUTES = new Map([
   ["/health", new Set(["GET"])],
-  ["/v1/auth/websocket-ticket", new Set(["POST"])],
-  ["/v1/owner/websocket/server", new Set(["GET", "POST"])],
+  ["/v1/auth/websocket-ticket", new Set(["OPTIONS", "POST"])],
+  ["/v1/owner/websocket/server", new Set(["OPTIONS", "GET", "POST"])],
   ["/ws/market-data", new Set(["GET"])],
 ]);
 const ROUTE_QUERY_KEYS = new Map([
@@ -29,6 +29,8 @@ const CREDENTIAL_QUERY_KEYS = new Set([
 ]);
 const UPSTREAM_HEADER_ALLOWLIST = new Set([
   "accept",
+  "access-control-request-headers",
+  "access-control-request-method",
   "authorization",
   "connection",
   "content-type",
