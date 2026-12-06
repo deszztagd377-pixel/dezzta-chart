@@ -1358,6 +1358,7 @@ def create_app(
                 return
 
         principal = None
+        lease_refresh_task = None
         try:
             await websocket.accept()
 
@@ -1498,6 +1499,15 @@ def create_app(
                     send_task.add_done_callback(consume_cancelled_send)
                     raise WebSocketDisconnect(code=1013)
                 await send_task
+
+            async def connection_lease_refresh_loop() -> None:
+                while True:
+                    await asyncio.sleep(lease_refresh_interval)
+                    if not await renew_connection_lease():
+                        return
+
+            if shared_guard is not None:
+                lease_refresh_task = asyncio.create_task(connection_lease_refresh_loop())
 
             await send_with_connection_lease(
                 {
@@ -2289,6 +2299,12 @@ def create_app(
                         )
 
         finally:
+            if lease_refresh_task is not None:
+                lease_refresh_task.cancel()
+                try:
+                    await lease_refresh_task
+                except asyncio.CancelledError:
+                    pass
             if shared_guard is not None:
                 try:
                     await shared_guard.release_websocket(
