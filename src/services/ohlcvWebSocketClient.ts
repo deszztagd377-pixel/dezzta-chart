@@ -141,10 +141,11 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
   let renewalAckTimer: ReturnType<typeof setTimeout> | null = null;
   let renewalPending = false;
   let consumerAckEnabled = false;
-  let pendingConsumerAck: { sequence: number; eventDigest: string } | null = null;
+  let pendingConsumerAck: { sequence: number; eventDigest: string; cursor: string } | null = null;
   let consumerAckTimer: ReturnType<typeof setTimeout> | null = null;
   let consumerAckResponseTimer: ReturnType<typeof setTimeout> | null = null;
   let consumerAckInFlightSequence: number | null = null;
+  let consumerAckInFlightCursor: string | null = null;
   let lastConsumerAckSequence = 0;
   let timer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
     fail(new Error('OHLCV WebSocket handshake timed out.'));
@@ -192,6 +193,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
     consumerAckResponseTimer = null;
     pendingConsumerAck = null;
     consumerAckInFlightSequence = null;
+    consumerAckInFlightCursor = null;
   };
   const startHeartbeat = () => {
     if (heartbeatTimer !== null || state !== 'subscribed') return;
@@ -254,6 +256,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
     const next = pendingConsumerAck;
     pendingConsumerAck = null;
     consumerAckInFlightSequence = next.sequence;
+    consumerAckInFlightCursor = next.cursor;
     try {
       socket.send(JSON.stringify({
         type: 'market_data.ack',
@@ -272,12 +275,12 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
   };
   const queueConsumerAck = (event: OhlcvStreamUpdateMessage) => {
     if (!consumerAckEnabled) return;
-    if (!event.generationId || !event.digest) {
-      throw new Error('ACK-capable OHLCV server omitted generationId or event digest.');
+    if (!event.generationId || !event.digest || typeof event.cursor !== 'string' || !/^\d+$/.test(event.cursor)) {
+      throw new Error('ACK-capable OHLCV server omitted generation, digest or durable cursor.');
     }
     if (event.sequence <= lastConsumerAckSequence) return;
     if (!pendingConsumerAck || event.sequence > pendingConsumerAck.sequence) {
-      pendingConsumerAck = { sequence: event.sequence, eventDigest: event.digest };
+      pendingConsumerAck = { sequence: event.sequence, eventDigest: event.digest, cursor: event.cursor };
     }
     // During replay, wait until replay_complete confirms the whole range was sent.
     if (replayExpectedCount !== null || consumerAckInFlightSequence !== null || consumerAckTimer !== null) return;
