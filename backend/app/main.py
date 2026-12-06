@@ -2347,7 +2347,8 @@ def create_app(
                             "reason": "live_queue_handoff_failed",
                             "requestedCursor": str(request_cursor),
                             "snapshotCursor": str(snapshot_cursor),
-                        })
+                        }):
+                            return
                         await websocket.close(code=1013, reason="Resnapshot required")
                         return
                     if not await send_with_connection_lease({
