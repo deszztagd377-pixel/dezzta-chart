@@ -60,11 +60,14 @@ Required correction:
 
 Both lease acquisition and renewal pass `int(time.time() * 1000)` from the application process to Redis Lua. Multiple backend hosts with clock skew can disagree about expiry. A host whose clock is ahead can prune a still-valid lease; a host whose clock is behind can retain an expired lease longer than intended.
 
+Important Redis scripting constraint: do **not** naively call `TIME` inside the mutating Lua script. Redis scripting documentation describes determinism restrictions on non-deterministic commands such as `TIME` when followed by dataset mutations. The command reference confirms `TIME` returns the Redis server's seconds and microseconds, but that alone does not authorize its use inside a write script.
+
 Required correction:
-- Compute current time inside Redis Lua using Redis `TIME` and derive milliseconds server-side.
-- Remove caller-provided `now_ms` from lease-acquire and lease-renew script arguments.
+- Retrieve the authoritative timestamp with a separate Redis `TIME` command, then pass that timestamp into the atomic lease Lua script. This avoids application-host clock skew while preserving deterministic mutation scripts.
+- Quantify the time gap between the separate `TIME` call and the subsequent `EVAL`; use a conservative bound or reject/retry if the observed round-trip exceeds the configured safety budget.
+- Do not use a two-command time read/write sequence without explicitly testing its latency and race envelope.
 - Keep lease duration bounded and validate the configured value.
-- Add a Redis integration test that demonstrates lease decisions use Redis time even when the application-side wall clock is monkeypatched far ahead/behind.
+- Add a Redis integration test that monkeypatches application wall-clock time far ahead/behind and proves lease decisions follow Redis time, plus a delayed-Redis-response boundary test.
 - Document Redis fail-closed behavior when the shared store is unavailable.
 
 ### Finding 201-C — general connection lease is not the ACK fencing lease
@@ -193,7 +196,8 @@ Stage 1 remains active. Gate 10 remains locked. Stage 2–6 and final APK remain
 - Cloudflare Workers plan limits: https://developers.cloudflare.com/workers/platform/limits/
 - Cloudflare Durable Objects pricing: https://developers.cloudflare.com/durable-objects/platform/pricing/
 - Cloudflare Durable Objects Alarm API: https://developers.cloudflare.com/durable-objects/api/alarms/
-- Redis TIME command: https://redis.io/docs/latest/commands/time/
+- Redis TIME command (server time, seconds + microseconds): https://redis.io/docs/latest/commands/time/
+- Redis Lua scripting determinism constraints: https://redis.io/docs/latest/develop/programmability/eval-intro/
 - Redis sorted-set commands: https://redis.io/docs/latest/develop/data-types/sorted-sets/
 
 ## 9. Verification statement
