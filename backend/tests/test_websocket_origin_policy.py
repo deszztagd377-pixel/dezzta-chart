@@ -65,3 +65,26 @@ def test_nonproduction_keeps_origin_optional_for_local_clients():
         app_env="test",
         allowed_origins=(),
     )
+
+
+def test_default_capacitor_android_webview_origin_requires_explicit_allowlist():
+    # The generated Android wrapper uses Capacitor's default https://localhost origin.
+    validate_websocket_ticket_origin(
+        origin="https://localhost",
+        native_client=None,
+        app_env="production",
+        allowed_origins=("https://localhost", "https://chart.example.test"),
+    )
+
+
+def test_default_capacitor_android_origin_is_not_bypassed_by_native_marker():
+    try:
+        validate_websocket_ticket_origin(
+            origin="https://localhost",
+            native_client="android",
+            app_env="production",
+            allowed_origins=("https://chart.example.test",),
+        )
+    except ValueError:
+        return
+    raise AssertionError("Capacitor Origin must be explicitly allowlisted even with the Android marker")
