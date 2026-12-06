@@ -103,3 +103,32 @@ No deployment, Cloudflare resource creation, Workers Paid activation, paid trial
 - Cloudflare Durable Objects best-practice rules: https://developers.cloudflare.com/durable-objects/best-practices/rules-of-durable-objects/
 - Cloudflare Durable Object lifecycle: https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/
 - Cloudflare WebSocket best practices: https://developers.cloudflare.com/durable-objects/best-practices/websockets/
+
+
+## 11. Billing boundary clarification — official documentation audit (2026-12-06)
+
+The no-Alarm decision reduces one avoidable usage path; it is NOT a guarantee of a zero invoice.
+
+Cloudflare's current official documentation states:
+- Workers Free has a daily request allocation and CPU/subrequest limits. Workers Paid has a different pricing model. A project must not infer plan status from a generic usage-model label.
+- Durable Objects spending limits apply to usage charges after included usage for requests/duration and SQLite/KV operations. The documented exclusions include stored-data charges and the shared Workers Paid subscription fee. Therefore, a spending limit is not a complete account-wide financial kill switch.
+- SQLite-backed DO storage has its own storage billing rules and APIs. Alarm methods are available on SQLite-backed DOs; their availability does not make their use free.
+- Alarms are at-least-once scheduled work, and a failed handler can be retried. This is another reason not to make production correctness depend on an Alarm loop.
+
+Zero-cost policy for this project:
+1. Do not activate Workers Paid, paid trials, or any paid product.
+2. Do not assume that a spending limit protects against every category of charge.
+3. Do not create or deploy resources merely to test this decision.
+4. Do not inspect or mutate billing settings under this work item; the project owner explicitly deferred billing inspection.
+5. Do not claim a guaranteed zero invoice without current account-level plan and usage evidence. Since billing inspection is deferred, current account-wide billing state remains unverified.
+6. Treat any feature whose free allocation, storage treatment, egress, or overage behavior cannot be established from official documentation as not approved for production.
+
+Additional official references:
+- Workers plan limits: https://developers.cloudflare.com/workers/platform/limits/
+- Durable Objects spending limits and exclusions: https://developers.cloudflare.com/durable-objects/platform/spend-management/
+- SQLite-backed Durable Object Storage and Alarm API: https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/
+- Durable Objects Alarms behavior and retry semantics: https://developers.cloudflare.com/durable-objects/api/alarms/
+
+## 12. Updated verification statement
+
+This document was fetched back from GitHub after the original commit and its content was inspected. A documentation-only commit had no workflow run returned by GitHub; no CI success is claimed. This addendum does not alter source code, account settings, deployments, or product activation.
