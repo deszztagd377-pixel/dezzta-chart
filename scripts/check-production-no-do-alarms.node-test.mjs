@@ -12,10 +12,10 @@ test("production alarm guard permits ordinary ingress code", () => {
 
 test("production alarm guard rejects setAlarm and deleteAlarm API calls", () => {
   assert.deepEqual(findProductionAlarmUsage("ctx.storage.setAlarm(Date.now() + 1000);"), [
-    "Durable Object storage.setAlarm() call",
+    "Durable Object storage.setAlarm API reference",
   ]);
   assert.deepEqual(findProductionAlarmUsage("await state.storage.deleteAlarm();"), [
-    "Durable Object storage.deleteAlarm() call",
+    "Durable Object storage.deleteAlarm API reference",
   ]);
 });
 
@@ -27,7 +27,7 @@ test("production alarm guard rejects alarm handlers", () => {
 
 test("production alarm guard catches optional-call syntax", () => {
   assert.deepEqual(findProductionAlarmUsage("storage.setAlarm?.(123);"), [
-    "Durable Object storage.setAlarm() call",
+    "Durable Object storage.setAlarm API reference",
   ]);
 });
 
