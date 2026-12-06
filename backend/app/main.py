@@ -2148,8 +2148,19 @@ def create_app(
             except WebSocketDisconnect:
                 return
             finally:
-                # Each resource has independent cleanup. A stream-hub or receipt
-                # store cleanup issue must never strand the offline provider lease.
+                # Remove the process-local fan-out subscription before any
+                # awaited cleanup. TestClient and real clients must observe that
+                # a disconnected socket no longer owns a queue immediately;
+                # slow Redis/receipt cleanup must not retain a stale subscriber.
+                if subscription is not None:
+                    try:
+                        stream_hub.unsubscribe(subscription.stream_id)
+                    except Exception:
+                        logging.getLogger("dezzta.websocket").warning(
+                            "stream subscription cleanup did not complete"
+                        )
+                # Shared resources have independent cleanup and must not prevent
+                # one another from being released.
                 if demand_lease is not None:
                     try:
                         await provider_demand_coordinator.release_with_retry(
@@ -2169,13 +2180,6 @@ def create_app(
                     except Exception:
                         logging.getLogger("dezzta.websocket_ack").warning(
                             "consumer ACK receipt lease cleanup did not complete"
-                        )
-                if subscription is not None:
-                    try:
-                        stream_hub.unsubscribe(subscription.stream_id)
-                    except Exception:
-                        logging.getLogger("dezzta.websocket").warning(
-                            "stream subscription cleanup did not complete"
                         )
 
         finally:
