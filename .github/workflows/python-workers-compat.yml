@@ -39,7 +39,7 @@ jobs:
           python-version: "3.13"
 
       - name: Install pinned uv
-        run: python -m pip install --disable-pip-version-check --no-cache-dir uv==0.13.10
+        run: python -m pip install --disable-pip-version-check --no-cache-dir uv==0.13.13
 
       - name: Resolve and install pinned Python Worker dependencies
         working-directory: cloudflare/python-compat
