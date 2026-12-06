@@ -36,14 +36,40 @@ test("owner control bearer identity and strict payload are forwarded only in the
   try {
     const response = await worker.fetch(request("/v1/owner/websocket/server", {
       method: "POST",
-      headers: { Authorization: "Bearer firebase-owner-id-token", "Content-Type": "application/json", "X-Dezzta-Client": "android" },
+      headers: { Authorization: "Bearer firebase-owner-id-token", "Content-Type": "application/json" },
       body: JSON.stringify({ enabled: false }),
     }), ENV);
     assert.equal(response.status, 200);
     assert.equal(captured.url, "https://api-origin.example.net/v1/owner/websocket/server");
     assert.equal(captured.headers.get("Authorization"), "Bearer firebase-owner-id-token");
-    assert.equal(captured.headers.get("X-Dezzta-Client"), "android");
     assert.deepEqual(await captured.json(), { enabled: false });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Android client marker is forwarded with Firebase identity on the ticket route", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (upstream) => {
+    captured = upstream;
+    return new Response(JSON.stringify({ ticket: "opaque-single-use-ticket" }), { status: 200 });
+  };
+  try {
+    const response = await worker.fetch(request("/v1/auth/websocket-ticket?client=android", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer firebase-id-token",
+        "Content-Type": "application/json",
+        "X-Dezzta-Client": "android",
+      },
+      body: JSON.stringify({ series: "canonical-series-test" }),
+    }), ENV);
+    assert.equal(response.status, 200);
+    assert.equal(captured.url, "https://api-origin.example.net/v1/auth/websocket-ticket?client=android");
+    assert.equal(captured.headers.get("Authorization"), "Bearer firebase-id-token");
+    assert.equal(captured.headers.get("X-Dezzta-Client"), "android");
+    assert.deepEqual(await captured.json(), { series: "canonical-series-test" });
   } finally {
     globalThis.fetch = originalFetch;
   }
