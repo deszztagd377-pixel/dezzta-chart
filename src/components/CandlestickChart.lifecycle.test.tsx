@@ -164,6 +164,31 @@ describe('CandlestickChart WebSocket browser lifecycle integration', () => {
     expect(marketDataSeriesStore.getSnapshot(marketDataIdentity).detail).toContain('OFF');
   });
 
+  it('releases the active lease when WebSocket Server is switched OFF and reacquires only after ON', () => {
+    renderChart(selectedContract, '1m', true);
+
+    expect(mocks.acquireSupervisor).toHaveBeenCalledTimes(1);
+    expect(stopHandles).toHaveLength(1);
+
+    renderChart(selectedContract, '1m', false);
+
+    expect(stopHandles[0]).toHaveBeenCalledOnce();
+    expect(mocks.acquireSupervisor).toHaveBeenCalledTimes(1);
+    expect(marketDataSeriesStore.getSnapshot(marketDataIdentity).status).toBe('unavailable');
+    expect(marketDataSeriesStore.getSnapshot(marketDataIdentity).detail).toContain('OFF');
+
+    renderChart(selectedContract, '1m', true);
+
+    expect(mocks.acquireSupervisor).toHaveBeenCalledTimes(2);
+    expect(stopHandles).toHaveLength(2);
+
+    act(() => {
+      root?.unmount();
+      root = null;
+    });
+    expect(stopHandles[1]).toHaveBeenCalledOnce();
+  });
+
   it('uses a loaded CME calendar release only for daily-or-higher chart series', () => {
     const cmeContract: FuturesContractDto = {
       ...selectedContract,
