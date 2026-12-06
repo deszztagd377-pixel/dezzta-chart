@@ -247,3 +247,38 @@ No stage gate is bypassed. No Scanner Pair or indicator development starts befor
 - This is an evidence/documentation reconciliation only. No runtime source, secrets, account settings, Cloudflare resources, DNS, Tunnel, Worker deployment, provider activation, Vercel deployment, billing setting, or APK was changed.
 - Billing-read inspection remains deliberately deferred per project instruction. No paid service or plan is activated.
 - Stage 1 remains active; Gate 10 remains locked. No Scanner Pair, indicator, alert, Stage 2–6 or final APK work is started here.
+
+
+## 12. Batch 209 — 6 December 2026: lease-refresh jitter and corrected Redis load model
+
+### Direct source audit
+- Re-read `backend/app/main.py` on `work/batch202-fastapi-redis-server-time-lease`, including `_websocket_lease_refresh_interval_seconds` and the live WebSocket connection/ACK lease loops.
+- The helper validates a non-empty connection ID, accepts only the `capacity` or `ack` lease kinds, and rejects non-finite or non-positive TTL values.
+- The base refresh interval is `max(0.1, lease_ttl / 3)`. A SHA-256-derived stable per-connection offset is added, bounded by `min(5 seconds, base_interval / 3)`. For the configured default TTL of 45 seconds, the refresh interval is therefore **15–20 seconds**, not a fixed 15 seconds.
+- The refresh offset is deterministic for a given connection ID and lease kind. It spreads connections across the interval without requiring a periodic random-number generator. It is not proof of perfectly uniform distribution for every real connection population.
+- The connection lease uses the event loop's monotonic clock for local deadlines, starts immediately after account-scoped admission, reserves a one-second/10%-of-TTL safety margin, and bounds outbound sends by the remaining lease time. Renewal failures close the socket rather than silently extending local validity.
+- The ACK lease, when enabled, uses the same bounded helper with a separate `ack` hash namespace. Do not assume ACK renewals are absent in every deployment; the default configuration and production acceptance must be checked independently.
+
+### Corrected nominal Redis renewal model
+For a 45-second TTL, the configured refresh interval lies in [15, 20] seconds. If connection identifiers distribute approximately uniformly across the deterministic hash space, the planning mean is 17.5 seconds:
+
+| Concurrent leased connections | Approx. mean capacity-lease renewals/s | Conservative all-at-15s bound |
+|---:|---:|---:|
+| 10 | 0.57 | 0.67 |
+| 100 | 5.71 | 6.67 |
+| 250 | 14.29 | 16.67 |
+| 500 | 28.57 | 33.33 |
+
+These are mathematical planning estimates, not measured Redis throughput. They exclude ticket operations, admission/release, HTTP limits, ACK leases if enabled, health checks, reconnect storms, other application Redis users, retries, and pool wait. The 100-connection Redis pool remains a reusable command-connection pool, not a one-to-one limit on WebSocket sessions. The configured 500-session admission ceiling is not an accepted production capacity.
+
+### Acceptance interpretation
+- **GREEN — source inspection:** stable jitter, finite TTL validation, monotonic local deadlines, lease safety margin, bounded send timeout, and fail-closed renewal handling are present in the inspected source.
+- **GREEN — existing exact-code evidence:** PR #23 records successful exact-SHA push and pull-request workflows for application/test SHA `b89487c6f93897d9361e8f396f73baa55dad7b3b` (runs [47593611520](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47593611520) and [47593615224](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47593615224)). This evidence is for that tested code SHA, not a live production service.
+- **AMBER — measured capacity:** no production Redis latency, pool-wait, timeout, reconnect-burst, or 500-session load/soak measurement is evidenced. Keep 500 as a configured ceiling only; do not advertise it as supported concurrency.
+- **AMBER — production WSS acceptance:** public origin, public DNS/TLS/HTTP 101, real provider session, production Firebase owner identity, production Redis quota/headroom, and physical Android E2E remain unproven.
+
+### Scope and safety
+- Documentation-only reconciliation. No runtime code, secrets, account settings, Cloudflare resources, DNS, Tunnel, Worker deployment, provider activation, Vercel deployment, billing setting, or APK was changed.
+- No billing-read API was inspected. No alerting Worker, Cron, Durable Object alarm, or application alert/notifier was added.
+- WebSocket Server Master and second-based timeframe controls remain separate; both remain default OFF until Stage 6 release acceptance.
+- Stage 1 remains active. Gate 10 remains locked. Scanner Pair and indicator development remain deferred. No final APK is produced.
