@@ -102,6 +102,45 @@ test("production ingress preserves ticket authorization and payload while stripp
   }
 });
 
+test("production ingress forwards ticket CORS preflight to the FastAPI origin", {
+  timeout: 30_000,
+}, async () => {
+  const clientOrigin = "https://chart-client.example.net";
+  const miniflare = await createRuntime({ outboundService: async (request) => {
+    assert.equal(request.method, "OPTIONS");
+    assert.equal(request.url, "https://api-origin.example.net/v1/auth/websocket-ticket?client=android");
+    assert.equal(request.headers.get("origin"), clientOrigin);
+    assert.equal(request.headers.get("access-control-request-method"), "POST");
+    assert.equal(request.headers.get("access-control-request-headers"), "authorization,content-type");
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "access-control-allow-origin": clientOrigin,
+        "access-control-allow-methods": "POST",
+        "access-control-allow-headers": "authorization,content-type",
+      },
+    });
+  }});
+  try {
+    const response = await miniflare.dispatchFetch(
+      "https://dezzta-chart-edge.workers.dev/v1/auth/websocket-ticket?client=android",
+      {
+        method: "OPTIONS",
+        headers: {
+          Origin: clientOrigin,
+          "Access-Control-Request-Method": "POST",
+          "Access-Control-Request-Headers": "authorization,content-type",
+        },
+      },
+    );
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get("access-control-allow-origin"), clientOrigin);
+    assert.equal(response.headers.get("access-control-allow-methods"), "POST");
+  } finally {
+    await miniflare.dispose();
+  }
+});
+
 test("production ingress fails closed when upstream is unavailable", {
   timeout: 30_000,
 }, async () => {
