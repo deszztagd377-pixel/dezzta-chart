@@ -33,6 +33,8 @@ const UPSTREAM_HEADER_ALLOWLIST = new Set([
   "connection",
   "content-type",
   "origin",
+  // Client-class marker only; FastAPI still verifies the Firebase Bearer identity.
+  "x-dezzta-client",
   "sec-websocket-extensions",
   "sec-websocket-key",
   "sec-websocket-protocol",
