@@ -982,6 +982,10 @@ class SQLiteOhlcvStore:
         db = self._connect()
         try:
             db.execute("BEGIN IMMEDIATE")
+            db.execute(
+                "DELETE FROM ohlcv_consumer_ack_receipts WHERE expires_at_ns<=?",
+                (now_ns,),
+            )
             floor_row = db.execute(
                 "SELECT int_value FROM ohlcv_outbox_state WHERE state_key='retention_floor'"
             ).fetchone()
