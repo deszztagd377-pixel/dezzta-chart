@@ -1,6 +1,8 @@
 export type StorageAccessor = () => Pick<Storage, 'getItem' | 'setItem'>;
 
 export const SHOW_GRID_STORAGE_KEY = 'dezzta-chart:show-grid';
+export const WEBSOCKET_SERVER_ENABLED_STORAGE_KEY = 'dezzta-chart:websocket-server-enabled';
+export const SECONDS_TIMEFRAME_ENABLED_STORAGE_KEY = 'dezzta-chart:seconds-timeframe-enabled';
 
 export function readBooleanPreference(
   getStorage: StorageAccessor,
