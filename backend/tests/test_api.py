@@ -1,4 +1,5 @@
 from collections import deque
+import ast
 
 import asyncio
 import ipaddress
@@ -32,6 +33,7 @@ from app.alert_device_store import SQLiteAlertDeviceStore
 from app.main import (
     _allow_websocket_ping,
     _is_after_replay_boundary,
+    _websocket_lease_refresh_interval_seconds,
     create_app,
 )
 from app.identity import IdentityProviderUnavailable, IdentityVerificationError, VerifiedPrincipal
@@ -4289,3 +4291,110 @@ def test_firebase_owner_identity_verification_runs_outside_asgi_event_loop():
 
     assert response.status_code == 200
     assert verifier.verified_without_running_loop is True
+
+
+def test_websocket_lease_refresh_interval_is_deterministic_and_below_half_ttl() -> None:
+    for ttl in (0.001, 0.1, 3.0, 45.0, 3600.0):
+        interval = _websocket_lease_refresh_interval_seconds("connection-a", ttl)
+        assert ttl / 3.0 <= interval <= (4.0 * ttl / 9.0)
+        assert interval < ttl / 2.0
+        assert interval == _websocket_lease_refresh_interval_seconds("connection-a", ttl)
+    assert _websocket_lease_refresh_interval_seconds("connection-a", 45.0) != (
+        _websocket_lease_refresh_interval_seconds("connection-b", 45.0)
+    )
+
+
+@pytest.mark.parametrize("ttl", (0, -1, float("nan"), float("inf"), True))
+def test_websocket_lease_refresh_interval_rejects_invalid_ttl(ttl) -> None:
+    with pytest.raises(ValueError):
+        _websocket_lease_refresh_interval_seconds("connection-a", ttl)
+
+
+def test_market_data_websocket_routes_all_server_frames_through_lease_guard() -> None:
+    source = Path(main_module.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    route = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "market_data_socket"
+    )
+    direct_sends = []
+    guarded_sends = []
+    for node in ast.walk(route):
+        if not isinstance(node, ast.Await) or not isinstance(node.value, ast.Call):
+            continue
+        call = node.value
+        if (
+            isinstance(call.func, ast.Attribute)
+            and call.func.attr == "send_json"
+            and isinstance(call.func.value, ast.Name)
+            and call.func.value.id == "websocket"
+        ):
+            direct_sends.append(node)
+        if isinstance(call.func, ast.Name) and call.func.id == "send_with_connection_lease":
+            guarded_sends.append(node)
+    assert len(direct_sends) == 1
+    assert len(guarded_sends) == 13
+
+
+def test_websocket_send_timeout_closes_even_if_send_suppresses_cancellation(monkeypatch) -> None:
+    original_send_json = main_module.WebSocket.send_json
+
+    async def delay_pong_and_briefly_suppress_cancellation(self, data, mode="text"):
+        if isinstance(data, dict) and data.get("type") == "market_data.pong":
+            try:
+                await asyncio.sleep(5)
+            except asyncio.CancelledError:
+                await asyncio.sleep(0.05)
+        return await original_send_json(self, data, mode=mode)
+
+    class HealthyLeaseGuard:
+        async def start(self):
+            return None
+
+        async def close(self):
+            return None
+
+        async def allow_http(self, client_identity):
+            return True, 0
+
+        async def acquire_websocket(self, connection_id, account_subject=None):
+            return True
+
+        async def renew_websocket(self, connection_id, account_subject):
+            return True
+
+        async def release_websocket(self, connection_id, account_subject=None):
+            return None
+
+    monkeypatch.setattr(
+        main_module.WebSocket,
+        "send_json",
+        delay_pong_and_briefly_suppress_cancellation,
+    )
+    application = _app_with_bars(
+        settings=replace(make_settings(), websocket_lease_seconds=3),
+        shared_guard=HealthyLeaseGuard(),
+    )
+
+    with TestClient(application) as client:
+        with pytest.raises(WebSocketDisconnect) as disconnected:
+            with client.websocket_connect("/ws/market-data") as websocket:
+                websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
+                assert websocket.receive_json()["type"] == "market_data.status"
+                websocket.send_json({
+                    "type": "market_data.subscribe",
+                    "version": 1,
+                    "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+                    "series": {
+                        "dataset": "GLBX.MDP3",
+                        "publisherId": 1,
+                        "instrumentId": 101,
+                        "rawSymbol": "ESZ6",
+                        "timeframe": "1s",
+                    },
+                })
+                assert websocket.receive_json()["type"] == "market_data.ohlcv.snapshot"
+                websocket.send_text("ping")
+                websocket.receive_json()
+
+    assert disconnected.value.code == 1013
