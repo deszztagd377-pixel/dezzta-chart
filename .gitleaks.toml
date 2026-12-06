@@ -91,6 +91,6 @@ paths = ['''docs/WEBSOCKET_PROVIDER_LIFECYCLE_BATCH184[.]md$''']
 description = "Exact historical Firebase owner-project acceptance prose false positive"
 condition = "AND"
 regexTarget = "line"
-regexes = ['''^\s*- Real Firebase owner-project token, expiry/revocation and entitlement acceptance\.$''']
+regexes = ['''Real Firebase owner-project token, expiry/revocation and entitlement acceptance''']
 commits = ['''533eecb376a329035236ac66e5e717b49f31a5a1''']
 paths = ['''PROJECT_STATUS[.]md$''']
