@@ -57,6 +57,7 @@ test("production ingress preserves ticket authorization and payload while stripp
     assert.equal(request.method, "POST");
     assert.equal(request.url, `${ORIGIN}/v1/auth/websocket-ticket?client=android`);
     assert.equal(request.headers.get("authorization"), "Bearer firebase-test-token");
+    assert.equal(request.headers.get("x-dezzta-client"), "android");
     assert.equal(request.headers.get("content-type"), "application/json");
     for (const name of [
       "x-forwarded-for",
@@ -83,6 +84,7 @@ test("production ingress preserves ticket authorization and payload while stripp
         headers: {
           Authorization: "Bearer firebase-test-token",
           "Content-Type": "application/json",
+          "X-Dezzta-Client": "android",
           "X-Forwarded-For": "198.51.100.99",
           Forwarded: "for=198.51.100.99",
           Cookie: "session=must-not-cross-ingress",
