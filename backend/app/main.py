@@ -7,7 +7,9 @@ clients can subscribe to the in-memory OHLCV pipeline when validated bars exist.
 """
 
 import asyncio
+import hashlib
 import hmac
+import math
 import inspect
 import json
 import logging
@@ -102,6 +104,36 @@ MAX_WEBSOCKET_REPLAY_EVENTS = 10_000
 MAX_SQLITE_CURSOR = (1 << 63) - 1
 MAX_NANOSECOND_TIMESTAMP = (1 << 63) - 1
 WEBSOCKET_SERVER_CONTROL_POLL_SECONDS = 10.0
+
+
+def _websocket_lease_refresh_interval_seconds(
+    connection_id: str,
+    lease_ttl_seconds: float,
+    *,
+    lease_kind: str,
+) -> float:
+    """Return a stable, bounded refresh interval that spreads Redis lease renewals."""
+    if not isinstance(connection_id, str) or not connection_id.strip():
+        raise ValueError("connection_id must be a non-empty string.")
+    if lease_kind not in ("capacity", "ack"):
+        raise ValueError("lease_kind must be 'capacity' or 'ack'.")
+    if (
+        isinstance(lease_ttl_seconds, bool)
+        or not isinstance(lease_ttl_seconds, (int, float))
+        or not math.isfinite(float(lease_ttl_seconds))
+        or lease_ttl_seconds <= 0
+    ):
+        raise ValueError("lease_ttl_seconds must be a finite positive number.")
+
+    base_interval = max(0.1, float(lease_ttl_seconds) / 3.0)
+    # Cap the delay at one-third of the base interval and five seconds. Even
+    # the slowest refresh therefore remains below half the lease TTL.
+    max_jitter = min(5.0, base_interval / 3.0)
+    digest = hashlib.sha256(
+        f"dezzta-websocket-lease-refresh-v1:{lease_kind}:{connection_id}".encode("utf-8")
+    ).digest()
+    jitter_fraction = int.from_bytes(digest[:8], "big") / ((1 << 64) - 1)
+    return base_interval + max_jitter * jitter_fraction
 
 
 class AlertDeviceRegistrationRequest(BaseModel):
@@ -1864,7 +1896,12 @@ def create_app(
             lease_loop = asyncio.get_running_loop()
             lease_ttl = float(config.websocket_lease_seconds)
             lease_safety_margin = min(1.0, lease_ttl * 0.1)
-            lease_refresh_interval = max(0.1, lease_ttl / 3.0)
+            lease_refresh_interval = (
+                _websocket_lease_refresh_interval_seconds(
+                    connection_id, lease_ttl, lease_kind="capacity"
+                )
+                if shared_guard is not None else float("inf")
+            )
             connection_lease_deadline = (
                 lease_loop.time() + lease_ttl - lease_safety_margin
                 if shared_guard is not None else float("inf")
@@ -2425,10 +2462,13 @@ def create_app(
                 ping_timestamps: deque[float] = deque()
                 loop = asyncio.get_running_loop()
                 next_entitlement_check = loop.time() + WEBSOCKET_AUTHORIZATION_RECHECK_SECONDS
-                next_ack_lease_refresh = (
-                    loop.time() + max(0.1, config.websocket_lease_seconds / 3)
+                ack_lease_refresh_interval = (
+                    _websocket_lease_refresh_interval_seconds(
+                        connection_id, config.websocket_lease_seconds, lease_kind="ack"
+                    )
                     if ack_lease is not None else float("inf")
                 )
+                next_ack_lease_refresh = loop.time() + ack_lease_refresh_interval
                 try:
                     while True:
                         if subscription.overflowed:
@@ -2450,7 +2490,7 @@ def create_app(
                             if not await ack_lease.renew():
                                 await websocket.close(code=1013, reason="ACK consumer lease expired")
                                 return
-                            next_ack_lease_refresh = loop.time() + max(0.1, config.websocket_lease_seconds / 3)
+                            next_ack_lease_refresh = loop.time() + ack_lease_refresh_interval
                         if loop.time() >= next_entitlement_check:
                             if ticket_auth:
                                 await websocket.close(code=1013, reason="WebSocket authentication renewal timed out")
@@ -2536,9 +2576,7 @@ def create_app(
                                             raise OhlcvAckConsumerLeaseLost(
                                                 "ACK consumer lease was lost during receipt commit."
                                             )
-                                        next_ack_lease_refresh = (
-                                            loop.time() + max(0.1, config.websocket_lease_seconds / 3)
-                                        )
+                                        next_ack_lease_refresh = loop.time() + ack_lease_refresh_interval
                                         if not duplicate:
                                             ack_ledger.commit_ack(acknowledged_event)
                                         if not await send_with_connection_lease({
