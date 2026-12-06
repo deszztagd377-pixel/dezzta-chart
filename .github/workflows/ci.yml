@@ -121,7 +121,7 @@ jobs:
 
           ci_positive_root="$RUNNER_TEMP/gitleaks-ci-path-positive"
           mkdir -p "$ci_positive_root/.github/workflows"
-          printf '%s%s%s\\n' "$phrase_prefix" "$phrase_middle" "$phrase_suffix" > "$ci_positive_root/.github/workflows/ci.yml"
+          printf '%s%s%s\n' "$phrase_prefix" "$phrase_middle" "$phrase_suffix" > "$ci_positive_root/.github/workflows/ci.yml"
           ci_positive_report="$RUNNER_TEMP/gitleaks-ci-path-positive.json"
           set +e
           "$RUNNER_TEMP/gitleaks" dir --no-banner --config .gitleaks.toml --report-format json --report-path "$ci_positive_report" "$ci_positive_root"
@@ -135,7 +135,7 @@ jobs:
 
           ci_negative_root="$RUNNER_TEMP/gitleaks-ci-path-negative"
           mkdir -p "$ci_negative_root/workflows"
-          printf '%s%s%s\\n' "$phrase_prefix" "$phrase_middle" "$phrase_suffix" > "$ci_negative_root/workflows/ci.yml"
+          printf '%s%s%s\n' "$phrase_prefix" "$phrase_middle" "$phrase_suffix" > "$ci_negative_root/workflows/ci.yml"
           ci_negative_report="$RUNNER_TEMP/gitleaks-ci-path-negative.json"
           set +e
           "$RUNNER_TEMP/gitleaks" dir --no-banner --config .gitleaks.toml --report-format json --report-path "$ci_negative_report" "$ci_negative_root"
