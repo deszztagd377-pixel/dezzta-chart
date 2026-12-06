@@ -3,6 +3,8 @@ import {
   readBooleanPreference,
   writeBooleanPreference,
   SHOW_GRID_STORAGE_KEY,
+  WEBSOCKET_SERVER_ENABLED_STORAGE_KEY,
+  SECONDS_TIMEFRAME_ENABLED_STORAGE_KEY,
 } from './preferences';
 
 function createMemoryStorage() {
@@ -15,6 +17,20 @@ function createMemoryStorage() {
 }
 
 describe('chart boolean preferences', () => {
+  it('defaults both network-expanding preferences to OFF', () => {
+    const storage = createMemoryStorage();
+    expect(readBooleanPreference(() => storage, WEBSOCKET_SERVER_ENABLED_STORAGE_KEY, false)).toBe(false);
+    expect(readBooleanPreference(() => storage, SECONDS_TIMEFRAME_ENABLED_STORAGE_KEY, false)).toBe(false);
+  });
+
+  it('stores the transport and seconds preferences independently', () => {
+    const storage = createMemoryStorage();
+    writeBooleanPreference(() => storage, WEBSOCKET_SERVER_ENABLED_STORAGE_KEY, true);
+    writeBooleanPreference(() => storage, SECONDS_TIMEFRAME_ENABLED_STORAGE_KEY, false);
+    expect(readBooleanPreference(() => storage, WEBSOCKET_SERVER_ENABLED_STORAGE_KEY, false)).toBe(true);
+    expect(readBooleanPreference(() => storage, SECONDS_TIMEFRAME_ENABLED_STORAGE_KEY, true)).toBe(false);
+  });
+
   it('uses the fallback when no saved preference exists', () => {
     const storage = createMemoryStorage();
     expect(readBooleanPreference(() => storage, SHOW_GRID_STORAGE_KEY, true)).toBe(true);
