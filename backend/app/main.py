@@ -84,6 +84,7 @@ from app.symbology import InstrumentResolver
 from app.shared_guard import RedisSharedGuard
 from app.ohlcv_ticket_identity import normalize_ohlcv_ticket_identity
 from app.websocket_tickets import InMemoryWebSocketTicketStore, WEBSOCKET_TICKET_PURPOSE, WEBSOCKET_TICKET_TTL_SECONDS
+from app.websocket_origin_policy import validate_websocket_ticket_origin
 from app.websocket_server_control import InMemoryWebSocketServerControl
 from app.session_calendar_runtime import (
     build_provider_session_bar_validator,
@@ -1120,8 +1121,16 @@ def create_app(
         principal: VerifiedPrincipal = Depends(require_verified_principal),
     ) -> dict[str, object]:
         origin = request.headers.get("origin")
-        if origin is not None and origin not in config.cors_allowed_origins:
-            raise HTTPException(status_code=403, detail="Origin not allowed.")
+        native_client = request.headers.get("x-dezzta-client")
+        try:
+            validate_websocket_ticket_origin(
+                origin=origin,
+                native_client=native_client,
+                app_env=config.app_env,
+                allowed_origins=config.cors_allowed_origins,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=403, detail="Origin or client type not allowed.") from exc
         try:
             gateway_state = await application.state.websocket_server_control_store.get_websocket_server_state()
         except Exception as exc:
