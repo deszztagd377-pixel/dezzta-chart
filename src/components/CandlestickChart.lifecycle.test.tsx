@@ -82,6 +82,7 @@ function setBrowserLifecycle(online: boolean, visibility: DocumentVisibilityStat
 function renderChart(
   contract: FuturesContractDto = selectedContract,
   timeframe: Timeframe = '1m',
+  webSocketServerEnabled = true,
 ) {
   if (!root) throw new Error('React root is not initialized.');
   act(() => {
@@ -89,6 +90,7 @@ function renderChart(
       <CandlestickChart
         timeframe={timeframe}
         showGrid
+        webSocketServerEnabled={webSocketServerEnabled}
         selectedContract={contract}
         marketDataApiBaseUrl="https://market-data.example.test"
       />,
@@ -154,6 +156,14 @@ afterEach(() => {
 });
 
 describe('CandlestickChart WebSocket browser lifecycle integration', () => {
+  it('does not acquire a supervisor when WebSocket Server is OFF', () => {
+    renderChart(selectedContract, '1m', false);
+
+    expect(mocks.acquireSupervisor).not.toHaveBeenCalled();
+    expect(marketDataSeriesStore.getSnapshot(marketDataIdentity).status).toBe('unavailable');
+    expect(marketDataSeriesStore.getSnapshot(marketDataIdentity).detail).toContain('OFF');
+  });
+
   it('uses a loaded CME calendar release only for daily-or-higher chart series', () => {
     const cmeContract: FuturesContractDto = {
       ...selectedContract,
