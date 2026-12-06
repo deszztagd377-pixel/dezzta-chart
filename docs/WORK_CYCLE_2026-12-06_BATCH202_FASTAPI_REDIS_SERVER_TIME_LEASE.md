@@ -167,3 +167,16 @@ Implementation branch: https://github.com/deszztagd377-pixel/dezzta-chart/tree/w
 Latest source commit at document creation: https://github.com/deszztagd377-pixel/dezzta-chart/commit/c9baae2a4d11f57d1d023c0d8707e3f434e50ed0
 
 This document is an implementation record, not production acceptance. The code must pass targeted and full tests on exact HEAD before the source portion can be considered test-accepted. Public WSS, origin, provider, identity, Redis runtime, Android E2E and quota evidence remain separate gates.
+
+
+## 8. Batch202 follow-up — integration test aligned with Redis TIME
+
+A source review found that the original Redis integration test monkeypatched Python's `time.time()` to simulate lease expiry. Batch202's Lua scripts now use Redis `TIME`, so that monkeypatch cannot advance the authoritative lease clock and would make the test's assumptions invalid whenever `REDIS_TEST_URL` is enabled.
+
+The test was corrected in commit `6a30d029f27f76851c5615b508ea7c6f158c6724`:
+- Removed the Python wall-clock monkeypatch.
+- Uses a four-second real Redis lease.
+- Waits 1.5 seconds before renewal, 2.7 seconds to pass the original expiry while the renewed lease remains active, then 1.7 seconds to pass the renewed expiry.
+- Confirms renewal is rejected after Redis-side expiry and that the same account can acquire a new connection.
+
+This is a test-design correction, not a completed runtime proof. It still requires the Redis integration job to execute on the exact updated HEAD. The expected integration-test wall time is approximately 5.9 seconds plus CI scheduling and Redis latency.
