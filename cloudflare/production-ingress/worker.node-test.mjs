@@ -36,12 +36,13 @@ test("owner control bearer identity and strict payload are forwarded only in the
   try {
     const response = await worker.fetch(request("/v1/owner/websocket/server", {
       method: "POST",
-      headers: { Authorization: "Bearer firebase-owner-id-token", "Content-Type": "application/json" },
+      headers: { Authorization: "Bearer firebase-owner-id-token", "Content-Type": "application/json", "X-Dezzta-Client": "android" },
       body: JSON.stringify({ enabled: false }),
     }), ENV);
     assert.equal(response.status, 200);
     assert.equal(captured.url, "https://api-origin.example.net/v1/owner/websocket/server");
     assert.equal(captured.headers.get("Authorization"), "Bearer firebase-owner-id-token");
+    assert.equal(captured.headers.get("X-Dezzta-Client"), "android");
     assert.deepEqual(await captured.json(), { enabled: false });
   } finally {
     globalThis.fetch = originalFetch;
