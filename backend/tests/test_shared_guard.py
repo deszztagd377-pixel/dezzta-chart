@@ -165,6 +165,7 @@ def test_websocket_reserves_global_slot_before_account_identity():
     assert script == WEBSOCKET_LEASE_SCRIPT and key_count == 2
     assert args[-1] == "connection-1"
     assert args[1] == RedisSharedGuard.NO_ACCOUNT_KEY
+    assert args[2:] == (45_000, 20, 2, "connection-1")
 
 
 def test_websocket_account_key_does_not_store_raw_subject():
@@ -187,6 +188,7 @@ def test_websocket_renewal_and_release_use_atomic_scripts():
     assert asyncio.run(guard.renew_websocket("connection-4", "account"))
     asyncio.run(guard.release_websocket("connection-4", "account"))
     assert redis.calls[0][0] == WEBSOCKET_RENEW_SCRIPT
+    assert redis.calls[0][2][2:] == (45_000, "connection-4")
     assert redis.calls[1][0] == WEBSOCKET_RELEASE_SCRIPT
 
 def test_websocket_lease_scripts_use_redis_server_time_before_mutations():
@@ -195,6 +197,8 @@ def test_websocket_lease_scripts_use_redis_server_time_before_mutations():
         assert script.index("redis.replicate_commands()") < script.index("redis.call('TIME')")
         assert script.index("redis.call('TIME')") < script.index("redis.call('ZREMRANGEBYSCORE')")
         assert "ARGV[1]) * 1000" in script
+        assert "PEXPIRE', KEYS[1], tonumber(ARGV[1]) * 2" in script
+        assert "PEXPIRE', KEYS[2], tonumber(ARGV[1]) * 2" in script
         assert "time.time" not in script
 
 def test_websocket_renewal_rejects_missing_or_expired_lease():
