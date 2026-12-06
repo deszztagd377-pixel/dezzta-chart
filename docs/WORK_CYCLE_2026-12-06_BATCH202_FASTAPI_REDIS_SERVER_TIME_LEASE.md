@@ -206,3 +206,10 @@ Correction committed as `a384de1f2a4bb133030106ab04d5c75e323f860b`:
 - Kept the ordering assertions: effects replication before TIME, TIME before sorted-set pruning, and no application `time.time` dependency inside either lease script.
 
 This change aligns the test with the selected server-clock architecture; the exact-head CI run is required before marking the source contract green.
+
+
+## 11. Batch202 follow-up — Lua pruning assertion matches command syntax
+
+The next exact-head backend run reported 1,598 passed, 1 skipped and one failing source-contract test. Inspection of the traceback isolated the remaining mismatch to the test's substring matcher: Redis Lua calls `redis.call('ZREMRANGEBYSCORE', KEYS...)`, while the test searched for the invalid zero-argument spelling `redis.call('ZREMRANGEBYSCORE')`. The production Lua command itself is correctly parameterized.
+
+Correction committed as `7db8ea79cff61e2efa027d0a72e97b74b33180ab`: the assertion now matches the command name followed by its argument separator, preserving the ordering check that Redis `TIME` precedes sorted-set pruning. The next exact-head CI run must confirm this correction and the real Redis TLS/ACL fixture together.
