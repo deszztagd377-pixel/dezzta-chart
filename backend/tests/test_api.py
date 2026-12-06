@@ -32,6 +32,7 @@ from app.alert_device_store import SQLiteAlertDeviceStore
 from app.main import (
     _allow_websocket_ping,
     _is_after_replay_boundary,
+    _websocket_lease_refresh_interval_seconds,
     create_app,
 )
 from app.identity import IdentityProviderUnavailable, IdentityVerificationError, VerifiedPrincipal
@@ -84,6 +85,46 @@ def test_websocket_ping_rate_limit_expires_messages_at_window_boundary() -> None
     assert all(_allow_websocket_ping(timestamps, 1.0) for _ in range(20))
     assert _allow_websocket_ping(timestamps, 11.0)
     assert len(timestamps) == 1
+
+
+def test_websocket_lease_refresh_jitter_is_bounded_and_spreads_500_connections() -> None:
+    connection_ids = [f"connection-{index:04d}" for index in range(500)]
+    intervals = [
+        _websocket_lease_refresh_interval_seconds(
+            connection_id, 45, lease_kind="capacity"
+        )
+        for connection_id in connection_ids
+    ]
+
+    assert all(15.0 <= interval <= 20.0 for interval in intervals)
+    # 500 simultaneous connections spread their first renewals over 5 seconds.
+    assert len({int((interval - 15.0) * 10) for interval in intervals}) >= 40
+    assert len({round(interval, 6) for interval in intervals}) == 500
+    assert intervals[0] == _websocket_lease_refresh_interval_seconds(
+        connection_ids[0], 45, lease_kind="capacity"
+    )
+    assert intervals[0] != _websocket_lease_refresh_interval_seconds(
+        connection_ids[0], 45, lease_kind="ack"
+    )
+
+
+@pytest.mark.parametrize("lease_ttl_seconds", [3, 45, 120])
+def test_websocket_lease_refresh_jitter_stays_below_half_the_lease_ttl(
+    lease_ttl_seconds: int,
+) -> None:
+    interval = _websocket_lease_refresh_interval_seconds(
+        "stable-connection-id", lease_ttl_seconds, lease_kind="capacity"
+    )
+    assert lease_ttl_seconds / 3 <= interval < lease_ttl_seconds / 2
+
+
+def test_websocket_lease_refresh_jitter_rejects_invalid_inputs() -> None:
+    with pytest.raises(ValueError):
+        _websocket_lease_refresh_interval_seconds("", 45, lease_kind="capacity")
+    with pytest.raises(ValueError):
+        _websocket_lease_refresh_interval_seconds("connection", float("nan"), lease_kind="capacity")
+    with pytest.raises(ValueError):
+        _websocket_lease_refresh_interval_seconds("connection", 45, lease_kind="other")
 
 
 @pytest.mark.parametrize(
