@@ -1,6 +1,6 @@
-# DEZZTA CHART — Authoritative checkpoint update (2026-12-06, Batch 217)
+# DEZZTA CHART — Authoritative checkpoint update (2026-12-06, Batch 218)
 
-This block supersedes older status snapshots below where they conflict. Do not repeat previously GREEN work.
+This block supersedes older snapshots below where they conflict. Previously GREEN work is not repeated.
 
 | Area | Current status |
 |---|---|
@@ -8,28 +8,34 @@ This block supersedes older status snapshots below where they conflict. Do not r
 | Seconds timeframe quota switch | 🟢 GREEN |
 | Redis lease / bounded WebSocket send | 🟢 GREEN |
 | Origin policy source | 🟢 GREEN |
-| Android Capacitor default Origin contract | 🟢 GREEN — `https://localhost` identified from pinned Capacitor 7.4.3 |
-| Android Origin regression tests | 🟢 GREEN — 2 new tests passed |
-| Production CORS allowlist contains `https://localhost` | 🟡 UNVERIFIED — production env value not read |
-| Dedicated Cloudflare production ingress | 🟡 NOT DEPLOYED — live account inventory contains only runner relay and synthetic lifetime probe |
+| Capacitor Android default Origin + regression tests | 🟢 GREEN |
+| Vercel auto-deploy guard for active WebSocket branch | 🟢 GREEN — exact branch set to false in root `vercel.json`; JSON parse/assertion passed |
+| Vercel deployment inventory for active branch | 🟢 GREEN — zero records returned for both linked projects at verification time |
+| Effective Vercel root-directory applicability on both projects | 🟡 [PERLU VERIFIKASI] |
+| Cloudflare Worker inventory | 🟢 GREEN — two existing scripts, neither is production market-data ingress |
+| Cloudflare Durable Objects namespace inventory | 🟢 GREEN — zero deployed namespaces returned |
+| Cloudflare screenshot: Workers Free active / no payment method | 🟢 Visual evidence only |
+| Cloudflare per-Worker usage model vs screenshot | 🟡 CONFLICT — both Workers report `standard`; screenshot shows Workers Free; billing API returns 403 |
+| Account-wide zero-cost/billing proof | 🟡 UNVERIFIED — no billing mutation; do not deploy |
+| Dedicated Cloudflare production ingress | 🟡 NOT DEPLOYED |
 | Public WSS HTTP 101 | 🟡 UNVERIFIED |
 | Production Firebase ticket + FastAPI bridge | 🟡 UNVERIFIED |
 | Real provider events / bidirectional flow | 🟡 UNVERIFIED |
 | Android physical-device E2E | 🟡 UNVERIFIED |
 | WebSocket Production 100% | 🔒 LOCKED |
-| Gate 10 / Stage 2 | 🔒 LOCKED |
+| Gate 10 / Stage 2–6 | 🔒 LOCKED |
 | Scanner Pair | ⏸ DEFERRED |
 | Final APK | Stage 6 only |
 
-Latest source/test commit: `ef917fa0165bb3edb818120d6215d1161bbb4eea`.
-Latest documentation commit: `cb24e1edd4cb3d61a5ff30de2a017679234ea8cb`.
-PR #23 remains open/draft. Push CI #47635772432 and PR CI #47635776492 both completed SUCCESS with 48/48 steps; backend suite reported 1,613 passed, 1 skipped, 6 upstream deprecation warnings. This is exact-head repository evidence, not production WSS acceptance.
-
-Detailed evidence: [Batch 217 — Capacitor Android Origin Contract](docs/WORK_CYCLE_2026-12-06_BATCH217_CAPACITOR_ANDROID_ORIGIN_CONTRACT.md).
-
-ZERO COST guard unchanged: no Workers Paid, no paid product, no billing mutation, no Vercel deployment, no DNS change, and no production deployment performed in Batch 217.
+Batch 218 config commit: `4e713842521ccff657ed98874c3455c79db6c106`.
+Batch 218 evidence doc: [Zero-Cost Deployment Guard & Production Boundary Audit](docs/WORK_CYCLE_2026-12-06_BATCH218_ZERO_COST_DEPLOYMENT_GUARD.md).
+CI run for the config commit: [#47636723174](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47636723174) — in progress when this checkpoint was written; do not call it successful until terminal result is verified.
+Active PR #23 remains OPEN/DRAFT and unmerged. The tested source commit remains `ef917fa0165bb3edb818120d6215d1161bbb4eea`; Batch 218 changes only Vercel deployment configuration and documentation, not WebSocket application code.
+No Cloudflare resource creation, Workers Paid activation, billing mutation, provider activation, Vercel deployment, DNS mutation, or APK release was performed.
+Target deadline: 24 December 2026; 18 calendar days remain from 6 December 2026.
 
 ---
+
 
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 163 (2 December 2026)
 
