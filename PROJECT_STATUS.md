@@ -1,3 +1,36 @@
+# DEZZTA CHART — Authoritative checkpoint update (2026-12-06, Batch 217)
+
+This block supersedes older status snapshots below where they conflict. Do not repeat previously GREEN work.
+
+| Area | Current status |
+|---|---|
+| Server Master ON/OFF implementation + lifecycle tests | 🟢 GREEN |
+| Seconds timeframe quota switch | 🟢 GREEN |
+| Redis lease / bounded WebSocket send | 🟢 GREEN |
+| Origin policy source | 🟢 GREEN |
+| Android Capacitor default Origin contract | 🟢 GREEN — `https://localhost` identified from pinned Capacitor 7.4.3 |
+| Android Origin regression tests | 🟢 GREEN — 2 new tests passed |
+| Production CORS allowlist contains `https://localhost` | 🟡 UNVERIFIED — production env value not read |
+| Dedicated Cloudflare production ingress | 🟡 NOT DEPLOYED — live account inventory contains only runner relay and synthetic lifetime probe |
+| Public WSS HTTP 101 | 🟡 UNVERIFIED |
+| Production Firebase ticket + FastAPI bridge | 🟡 UNVERIFIED |
+| Real provider events / bidirectional flow | 🟡 UNVERIFIED |
+| Android physical-device E2E | 🟡 UNVERIFIED |
+| WebSocket Production 100% | 🔒 LOCKED |
+| Gate 10 / Stage 2 | 🔒 LOCKED |
+| Scanner Pair | ⏸ DEFERRED |
+| Final APK | Stage 6 only |
+
+Latest source/test commit: `ef917fa0165bb3edb818120d6215d1161bbb4eea`.
+Latest documentation commit: `cb24e1edd4cb3d61a5ff30de2a017679234ea8cb`.
+PR #23 remains open/draft. Push CI #47635772432 and PR CI #47635776492 both completed SUCCESS with 48/48 steps; backend suite reported 1,613 passed, 1 skipped, 6 upstream deprecation warnings. This is exact-head repository evidence, not production WSS acceptance.
+
+Detailed evidence: [Batch 217 — Capacitor Android Origin Contract](docs/WORK_CYCLE_2026-12-06_BATCH217_CAPACITOR_ANDROID_ORIGIN_CONTRACT.md).
+
+ZERO COST guard unchanged: no Workers Paid, no paid product, no billing mutation, no Vercel deployment, no DNS change, and no production deployment performed in Batch 217.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 163 (2 December 2026)
 
 Latest evidence: docs/STAGE_STATUS_2026-12-02_BATCH163_FIVE_LANE_RECONCILIATION.md.
