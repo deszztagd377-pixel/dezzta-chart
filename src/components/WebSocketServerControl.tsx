@@ -142,7 +142,7 @@ const WebSocketServerControl: React.FC<WebSocketServerControlProps> = ({ apiBase
         </>
       )}
       <p className="websocket-server-control__footnote">
-        ON/OFF di atas adalah desired state yang tersimpan di Redis, bukan bukti bahwa semua replika atau provider sudah selesai menerapkannya. Replika jarak jauh membaca perubahan paling lambat sekitar 10 detik; penghentian provider dapat memerlukan waktu tambahan. OFF menolak tiket/koneksi baru dan memulai drain, tetapi tidak mematikan proses ASGI, Worker Cloudflare, Redis, atau biaya dasar hosting.
+        ON/OFF di atas adalah desired state yang tersimpan di Redis, bukan bukti bahwa semua replika atau provider sudah selesai menerapkannya. Interval polling replika dikonfigurasi 10 detik, tetapi pengamatan aktual dapat lebih lama bila loop sedang menangani lifecycle provider; penghentian provider juga dapat memerlukan waktu tambahan. OFF menolak tiket/koneksi baru dan memulai drain, tetapi tidak mematikan proses ASGI, Worker Cloudflare, Redis, atau biaya dasar hosting.
       </p>
     </section>
   );
