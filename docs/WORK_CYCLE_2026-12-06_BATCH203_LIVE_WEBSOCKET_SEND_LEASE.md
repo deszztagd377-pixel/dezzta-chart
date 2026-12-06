@@ -20,7 +20,7 @@ The route now uses one lease controller and one refresh schedule for both replay
 - Secret scan and frontend dependency audit passed.
 - Trivy container report was generated and inspected: 0 OS-package vulnerabilities and 0 Python-package vulnerabilities in the scanned `dezzta-chart-backend:ci` image.
 
-The skipped test is `tests/test_shared_guard_tls_integration.py:23`, skipped because that separate invocation did not configure its isolated Redis TLS fixture. The workflow's dedicated Redis TLS CA/hostname fixture step did run and pass. Six warnings remain; they are not represented as zero.
+The skipped test is `tests/test_shared_guard_tls_integration.py:23`, skipped because that separate invocation did not configure its isolated Redis TLS fixture. The workflow's dedicated Redis TLS CA/hostname fixture step did run and pass. Six warnings remain; they are not represented as zero. The pytest warning summary identifies deprecations in `websockets.legacy`, Uvicorn's legacy `websockets` implementation, and the two-argument `ws_handler` signature. These should be handled in a compatibility-focused follow-up rather than silently suppressed.
 
 ## 2. Scope and boundaries
 
@@ -97,7 +97,7 @@ This is evidence for the screenshot's timestamp and displayed product only. It i
 ### 5.2 Workers and Durable Objects limits
 
 Official references:
-- Workers pricing: https://developers.cloudflare.com/workers/platform/pricing/
+- Workers limits: https://developers.cloudflare.com/workers/platform/limits/
 - Durable Objects pricing: https://developers.cloudflare.com/durable-objects/platform/pricing/
 - Outbound connection lifecycle: https://developers.cloudflare.com/changelog/post/2026-06-19-outbound-connections-keep-dos-alive/
 - `workers.dev` guidance: https://developers.cloudflare.com/workers/configuration/routing/workers-dev/
@@ -107,6 +107,7 @@ Documented Free-plan limits include:
 - Durable Objects Free: 100,000 request-equivalents/day and 13,000 GB-s/day.
 - Incoming WebSocket messages use a 20:1 request billing ratio; outgoing WebSocket messages and protocol pings are not request-charged.
 - Free-tier over-limit Durable Object operations are rejected rather than converted into unlimited free capacity.
+- Workers Free has a 100,000-request/day ceiling; Cloudflare documents Error 1027 after the daily limit is exceeded. Treat this as an availability cutoff, not as spare or guaranteed capacity.
 - An outbound connection keeps a Durable Object from eviction for at most 15 minutes per connection; after that, standard eviction rules resume even if the connection itself continues.
 
 A continuously active 128 MB Durable Object would consume approximately:
