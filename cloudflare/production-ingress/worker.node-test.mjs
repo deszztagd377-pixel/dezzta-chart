@@ -124,3 +124,101 @@ test("unavailable origin returns a bounded 502 without exposing internal details
     assert.deepEqual(await response.json(), { error: "origin_unavailable" });
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("POST body exactly at the 16 KiB limit is forwarded intact", async () => {
+  const originalFetch = globalThis.fetch;
+  const body = "x".repeat(16 * 1024);
+  let captured;
+  globalThis.fetch = async (upstream) => {
+    captured = upstream;
+    return new Response("ok");
+  };
+  try {
+    const response = await worker.fetch(request("/v1/auth/websocket-ticket", {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body,
+    }), ENV);
+    assert.equal(response.status, 200);
+    assert.equal(await captured.text(), body);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("POST body above the 16 KiB limit is rejected before upstream fetch", async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalled = false;
+  globalThis.fetch = async () => {
+    upstreamCalled = true;
+    return new Response("unexpected");
+  };
+  try {
+    const response = await worker.fetch(request("/v1/auth/websocket-ticket", {
+      method: "POST",
+      body: "x".repeat(16 * 1024 + 1),
+    }), ENV);
+    assert.equal(response.status, 413);
+    assert.deepEqual(await response.json(), { error: "request_body_too_large" });
+    assert.equal(upstreamCalled, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("malformed and declared oversized Content-Length values fail closed", async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalled = false;
+  globalThis.fetch = async () => {
+    upstreamCalled = true;
+    return new Response("unexpected");
+  };
+  try {
+    for (const [length, expectedStatus] of [
+      ["16385", 413],
+      ["01", 400],
+      ["-1", 400],
+      ["1e3", 400],
+    ]) {
+      const response = await worker.fetch(request("/v1/auth/websocket-ticket", {
+        method: "POST",
+        headers: { "content-length": length },
+      }), ENV);
+      assert.equal(response.status, expectedStatus, length);
+    }
+    assert.equal(upstreamCalled, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("untrusted forwarding and cookie headers are stripped while auth and Origin survive", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (upstream) => {
+    captured = upstream;
+    return new Response("ok");
+  };
+  try {
+    await worker.fetch(request("/v1/auth/websocket-ticket", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer firebase-id-token-placeholder",
+        Origin: "https://chart-client.example.net",
+        "X-Forwarded-For": "203.0.113.9",
+        Forwarded: "for=203.0.113.9",
+        Cookie: "session=placeholder",
+        "X-Real-IP": "203.0.113.9",
+      },
+      body: "{}",
+    }), ENV);
+    assert.equal(captured.headers.get("Authorization"), "Bearer firebase-id-token-placeholder");
+    assert.equal(captured.headers.get("Origin"), "https://chart-client.example.net");
+    for (const name of ["x-forwarded-for", "forwarded", "cookie", "x-real-ip"]) {
+      assert.equal(captured.headers.has(name), false, name);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
