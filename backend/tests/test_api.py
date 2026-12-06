@@ -3977,6 +3977,50 @@ def test_production_websocket_ack_closes_when_consumer_lease_renewal_is_lost(mon
     assert disconnected.value.code == 1013
 
 
+def test_production_websocket_live_send_is_bounded_by_connection_lease(monkeypatch) -> None:
+    original_send_json = main_module.WebSocket.send_json
+
+    async def delay_pong_until_lease_deadline(self, data, mode="text"):
+        if isinstance(data, dict) and data.get("type") == "market_data.pong":
+            await asyncio.sleep(5)
+        return await original_send_json(self, data, mode=mode)
+
+    monkeypatch.setattr(main_module.WebSocket, "send_json", delay_pong_until_lease_deadline)
+    application = _app_with_bars(
+        settings=make_settings(websocket_lease_seconds=3),
+        shared_guard=AckEnabledSharedGuard(),
+    )
+
+    with TestClient(application) as client:
+        with pytest.raises(WebSocketDisconnect) as disconnected:
+            with client.websocket_connect("/ws/market-data") as websocket:
+                websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
+                assert websocket.receive_json()["type"] == "market_data.status"
+                websocket.send_json({
+                    "type": "market_data.subscribe",
+                    "version": 1,
+                    "cursor": "0",
+                    "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+                    "series": {
+                        "dataset": "GLBX.MDP3",
+                        "publisherId": 1,
+                        "instrumentId": 101,
+                        "rawSymbol": "ESZ6",
+                        "timeframe": "1s",
+                    },
+                })
+                started = websocket.receive_json()
+                assert started["type"] == "market_data.ohlcv.replay_started"
+                for _ in range(started["count"]):
+                    websocket.receive_json()
+                complete = websocket.receive_json()
+                assert complete["type"] == "market_data.ohlcv.replay_complete"
+                websocket.send_text("ping")
+                websocket.receive_json()
+
+    assert disconnected.value.code == 1013
+
+
 def _canonical_ticket_series_a():
     return {
         "provider": "databento", "dataset": "GLBX.MDP3",
