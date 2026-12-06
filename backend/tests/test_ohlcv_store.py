@@ -1241,16 +1241,19 @@ def test_replica_checkpoint_migrates_legacy_digest_as_unattested_until_reinstall
     assert migrated.checkpoint()["snapshot_sha256"] == metadata["sha256"]
 
 def test_consumer_ack_receipt_is_durable_idempotent_and_session_bound(tmp_path):
+    import time
+
     path = str(tmp_path / "consumer-ack.sqlite3")
     store = SQLiteOhlcvStore(path)
+    now_ns = time.time_ns()
     assert store.apply(make_bar()) == "inserted"
     args = {
         "consumer_id": "connection-a",
         "principal_hash": "a" * 64,
         "series_hash": "b" * 64,
         "stream_id": "stream-a",
-        "now_ns": 10_000,
-        "lease_ttl_ns": 5_000,
+        "now_ns": now_ns,
+        "lease_ttl_ns": 5_000_000_000,
     }
     registered = store.register_consumer_ack(initial_cursor=0, **args)
     assert registered == {"status": "registered", "receiptVersion": 1, "cursor": 0}
@@ -1265,7 +1268,7 @@ def test_consumer_ack_receipt_is_durable_idempotent_and_session_bound(tmp_path):
 
     restarted = SQLiteOhlcvStore(path)
     duplicate = restarted.commit_consumer_ack(
-        **{**args, "now_ns": 11_000},
+        **{**args, "now_ns": now_ns + 1_000},
         sequence=1, event_digest="c" * 64, cursor=1,
     )
     assert duplicate["duplicate"] is True
@@ -1274,12 +1277,12 @@ def test_consumer_ack_receipt_is_durable_idempotent_and_session_bound(tmp_path):
     assert receipt["last_sequence"] == 1
     assert receipt["last_cursor"] == 1
     assert restarted.refresh_consumer_ack(
-        **{**args, "now_ns": 12_000},
+        **{**args, "now_ns": now_ns + 2_000},
     ) is True
 
     with pytest.raises(ValueError, match="ack_duplicate_conflict"):
         restarted.commit_consumer_ack(
-            **{**args, "now_ns": 12_000},
+            **{**args, "now_ns": now_ns + 2_000},
             sequence=1, event_digest="d" * 64, cursor=1,
         )
     with pytest.raises(ValueError, match="consumer_fenced"):
@@ -1291,25 +1294,27 @@ def test_consumer_ack_receipt_is_durable_idempotent_and_session_bound(tmp_path):
     restarted.release_consumer_ack("connection-a")
     assert restarted.get_consumer_ack_receipt("connection-a") is None
     assert restarted.refresh_consumer_ack(
-        **{**args, "now_ns": 12_000},
+        **{**args, "now_ns": now_ns + 2_000},
     ) is False
 
 
 def test_outbox_retention_fences_consumer_receipts_behind_new_floor(tmp_path, monkeypatch):
     import app.ohlcv_store as store_module
+    import time
 
+    now_ns = time.time_ns()
     monkeypatch.setattr(store_module, "OUTBOX_MAX_EVENTS", 2)
     store = SQLiteOhlcvStore(str(tmp_path / "consumer-ack-retention.sqlite3"))
     assert store.apply(make_bar(start=0, event=100, sequence=1)) == "inserted"
     store.register_consumer_ack(
         consumer_id="lagging", principal_hash="a" * 64, series_hash="b" * 64,
-        stream_id="stream-lagging", initial_cursor=0, now_ns=10_000,
-        lease_ttl_ns=100_000,
+        stream_id="stream-lagging", initial_cursor=0, now_ns=now_ns,
+        lease_ttl_ns=10_000_000_000,
     )
     store.register_consumer_ack(
         consumer_id="current", principal_hash="c" * 64, series_hash="d" * 64,
-        stream_id="stream-current", initial_cursor=1, now_ns=10_000,
-        lease_ttl_ns=100_000,
+        stream_id="stream-current", initial_cursor=1, now_ns=now_ns,
+        lease_ttl_ns=10_000_000_000,
     )
 
     assert store.apply(make_bar(start=60 * NS, event=101, sequence=2)) == "inserted"
