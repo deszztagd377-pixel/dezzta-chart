@@ -82,6 +82,30 @@ jobs:
           fi
           exit "$scan_status"
 
+      - name: Verify Gitleaks generic-api-key positive control
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture="$RUNNER_TEMP/gitleaks-positive-control"
+          mkdir -p "$fixture"
+          synthetic_key="$(openssl rand -hex 24)"
+          printf 'generic_api_key = "%s"\\n' "$synthetic_key" > "$fixture/positive-control.txt"
+          report="$RUNNER_TEMP/gitleaks-positive-control.json"
+          rm -f "$report"
+          set +e
+          "$RUNNER_TEMP/gitleaks" dir --redact --no-banner --config .gitleaks.toml --report-format json --report-path "$report" "$fixture" >/dev/null
+          scan_status=$?
+          set -e
+          if [ "$scan_status" -ne 1 ] || [ ! -s "$report" ]; then
+            echo "::error::Gitleaks positive control did not produce the expected finding."
+            exit 1
+          fi
+          if ! jq -e 'any(.[]; .RuleID == "generic-api-key")' "$report" >/dev/null; then
+            echo "::error::Gitleaks positive control did not trigger generic-api-key."
+            exit 1
+          fi
+          echo "Gitleaks generic-api-key positive control: PASS"
+
       - name: Upload redacted secret-scan metadata
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
