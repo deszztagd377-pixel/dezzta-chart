@@ -2088,7 +2088,27 @@ def create_app(
                             if subscription.overflowed:
                                 await websocket.close(code=1013, reason="OHLCV client queue overflow; reconnect and resnapshot")
                                 return
-                            await websocket.send_json(queue_task.result())
+                            outgoing_message = queue_task.result()
+                            if isinstance(outgoing_message, dict) and outgoing_message.get("type") == "market_data.ohlcv.update":
+                                sequence = outgoing_message.get("sequence")
+                                cursor_value = outgoing_message.get("cursor")
+                                digest_value = outgoing_message.get("digest")
+                                if (
+                                    not isinstance(sequence, int) or isinstance(sequence, bool)
+                                    or sequence < 1 or not isinstance(cursor_value, str)
+                                    or not cursor_value.isascii() or not cursor_value.isdigit()
+                                    or not isinstance(digest_value, str) or len(digest_value) != 64
+                                ):
+                                    await websocket.close(code=1011, reason="Invalid server-side ACK delivery envelope")
+                                    return
+                                ack_delivery_ledger[sequence] = {
+                                    "digest": digest_value,
+                                    "cursor": int(cursor_value),
+                                }
+                                if len(ack_delivery_ledger) > MAX_WEBSOCKET_UNACKED_EVENTS:
+                                    await websocket.close(code=1013, reason="Consumer ACK backlog exceeded; reconnect and resnapshot")
+                                    return
+                            await websocket.send_json(outgoing_message)
                             queue_task = None
                         else:
                             queue_task.cancel()
@@ -2114,6 +2134,15 @@ def create_app(
             finally:
                 if subscription is not None:
                     stream_hub.unsubscribe(subscription.stream_id)
+                if consumer_ack_registered and consumer_ack_store is not None:
+                    try:
+                        await asyncio.to_thread(
+                            consumer_ack_store.release_consumer_ack, connection_id
+                        )
+                    except Exception:
+                        logging.getLogger("dezzta.websocket_ack").warning(
+                            "consumer ACK receipt lease cleanup did not complete"
+                        )
                 if demand_lease is not None:
                     try:
                         await provider_demand_coordinator.release_with_retry(
