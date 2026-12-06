@@ -45,10 +45,17 @@ The 100-iteration fixture is not a live usage measurement. It does not include W
 ## Verification
 
 - [x] Test added to existing Node proof suite.
-- [ ] Exact-head GitHub Actions run: pending after push.
+- [x] Exact source-head GitHub Actions run: PR #28 run 47663522839 completed SUCCESS; `Test and Build` 47/47 steps succeeded. The `node --test cloudflare/proof/worker.node-test.mjs` step reported 43/43 passed, 0 failed, 0 skipped; the new churn regression passed as subtest 43 in 4.89 ms.
 - [ ] Cloudflare deployed alarm behavior: intentionally not run; no deployment/resource activation.
 - [ ] Production ingress: separate proxy contract and no-alarm guard; no production origin is established.
 - [ ] Provider-connected WSS and Android E2E: not established.
+
+## Integration into the Stage 1 evidence branch
+
+- PR #28 was squash-merged into PR #18's Stage 1 evidence branch on 6 December 2026.
+- Integration commit: `51bc86b2dc28139412735e76503d42c5ad909cd0`.
+- Read-back verification confirmed the new regression test and this evidence document exist on `work/batch134-websocket-evidence-reconciliation` at the integration commit.
+- The exact test source was already executed successfully on PR #28's tested head `fb2980a8cc6e960aea03a77d48fb18678527477e`; no claim is made that a new workflow ran on the squash integration commit. The test content is unchanged by the squash integration.
 
 ## Stage acceptance
 
