@@ -2148,17 +2148,8 @@ def create_app(
             except WebSocketDisconnect:
                 return
             finally:
-                if subscription is not None:
-                    stream_hub.unsubscribe(subscription.stream_id)
-                if consumer_ack_registered and consumer_ack_store is not None:
-                    try:
-                        await asyncio.to_thread(
-                            consumer_ack_store.release_consumer_ack, connection_id
-                        )
-                    except Exception:
-                        logging.getLogger("dezzta.websocket_ack").warning(
-                            "consumer ACK receipt lease cleanup did not complete"
-                        )
+                # Each resource has independent cleanup. A stream-hub or receipt
+                # store cleanup issue must never strand the offline provider lease.
                 if demand_lease is not None:
                     try:
                         await provider_demand_coordinator.release_with_retry(
@@ -2169,6 +2160,22 @@ def create_app(
                     except Exception:
                         logging.getLogger("dezzta.provider_demand").exception(
                             "offline provider-demand lease cleanup failed"
+                        )
+                if consumer_ack_registered and consumer_ack_store is not None:
+                    try:
+                        await asyncio.to_thread(
+                            consumer_ack_store.release_consumer_ack, connection_id
+                        )
+                    except Exception:
+                        logging.getLogger("dezzta.websocket_ack").warning(
+                            "consumer ACK receipt lease cleanup did not complete"
+                        )
+                if subscription is not None:
+                    try:
+                        stream_hub.unsubscribe(subscription.stream_id)
+                    except Exception:
+                        logging.getLogger("dezzta.websocket").warning(
+                            "stream subscription cleanup did not complete"
                         )
 
         finally:
