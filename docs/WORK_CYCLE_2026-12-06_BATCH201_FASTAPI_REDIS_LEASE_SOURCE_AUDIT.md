@@ -60,15 +60,9 @@ Required correction:
 
 Both lease acquisition and renewal pass `int(time.time() * 1000)` from the application process to Redis Lua. Multiple backend hosts with clock skew can disagree about expiry. A host whose clock is ahead can prune a still-valid lease; a host whose clock is behind can retain an expired lease longer than intended.
 
-Important Redis scripting constraint: do **not** naively call `TIME` inside the mutating Lua script. Redis scripting documentation describes determinism restrictions on non-deterministic commands such as `TIME` when followed by dataset mutations. The command reference confirms `TIME` returns the Redis server's seconds and microseconds, but that alone does not authorize its use inside a write script.
+Implementation refinement recorded in Batch202: Redis documents that effect replication permits non-deterministic commands such as `TIME` inside scripts. The lease scripts now call `redis.replicate_commands()` before `TIME` and before any mutation, then use that server timestamp in the same atomic script. Redis 7+ uses effects replication by default; the explicit call is deprecated there but remains supported. This avoids the race window of a separate client-side TIME read followed by EVAL.
 
-Required correction:
-- Retrieve the authoritative timestamp with a separate Redis `TIME` command, then pass that timestamp into the atomic lease Lua script. This avoids application-host clock skew while preserving deterministic mutation scripts.
-- Quantify the time gap between the separate `TIME` call and the subsequent `EVAL`; use a conservative bound or reject/retry if the observed round-trip exceeds the configured safety budget.
-- Do not use a two-command time read/write sequence without explicitly testing its latency and race envelope.
-- Keep lease duration bounded and validate the configured value.
-- Add a Redis integration test that monkeypatches application wall-clock time far ahead/behind and proves lease decisions follow Redis time, plus a delayed-Redis-response boundary test.
-- Document Redis fail-closed behavior when the shared store is unavailable.
+The source implementation has been updated on Batch202 branch `work/batch202-fastapi-redis-server-time-lease`. Its exact-head integration and CI evidence remains pending until a workflow reports a terminal result. Required proof includes the existing real-Redis lease cap test plus exact argument and server-time script assertions. Do not mark this item production-accepted solely from source inspection.
 
 ### Finding 201-C — general connection lease is not the ACK fencing lease
 
@@ -197,7 +191,7 @@ Stage 1 remains active. Gate 10 remains locked. Stage 2–6 and final APK remain
 - Cloudflare Durable Objects pricing: https://developers.cloudflare.com/durable-objects/platform/pricing/
 - Cloudflare Durable Objects Alarm API: https://developers.cloudflare.com/durable-objects/api/alarms/
 - Redis TIME command (server time, seconds + microseconds): https://redis.io/docs/latest/commands/time/
-- Redis Lua scripting determinism constraints: https://redis.io/docs/latest/develop/programmability/eval-intro/
+- Redis Lua scripting and effects replication: https://redis.io/docs/latest/develop/programmability/eval-intro/
 - Redis sorted-set commands: https://redis.io/docs/latest/develop/data-types/sorted-sets/
 
 ## 9. Verification statement
