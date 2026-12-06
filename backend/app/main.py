@@ -8,6 +8,7 @@ clients can subscribe to the in-memory OHLCV pipeline when validated bars exist.
 
 import asyncio
 import hmac
+import hashlib
 import inspect
 import json
 import logging
@@ -83,6 +84,8 @@ from app.session_calendar_runtime import (
 WEBSOCKET_AUTHORIZATION_RECHECK_SECONDS = 60.0
 WEBSOCKET_PING_WINDOW_SECONDS = 10.0
 WEBSOCKET_MAX_PINGS_PER_WINDOW = 20
+WEBSOCKET_CONSUMER_ACK_LEASE_NS = 90 * 1_000_000_000
+MAX_WEBSOCKET_UNACKED_EVENTS = 10_000
 MAX_WEBSOCKET_RAW_SYMBOL_LENGTH = 128
 MAX_WEBSOCKET_TIMEFRAME_LENGTH = 16
 MAX_WEBSOCKET_CANONICAL_ID_LENGTH = 36
@@ -1390,6 +1393,7 @@ def create_app(
                 {
                     "type": "market_data.status",
                     "version": 1,
+                    "consumerAckProtocolVersion": 1,
                     "dataset": config.databento_dataset,
                     "schema": "ohlcv",
                     "instruments": list(config.allowed_roots),
@@ -1404,6 +1408,11 @@ def create_app(
 
             subscription = None
             demand_lease = None
+            consumer_ack_store = None
+            consumer_ack_registered = False
+            consumer_ack_principal_hash = None
+            consumer_ack_series_hash = None
+            consumer_ack_stream_id = None
             try:
                 try:
                     request = await asyncio.wait_for(websocket.receive_json(), timeout=10.0)
