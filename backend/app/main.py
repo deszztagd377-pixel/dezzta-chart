@@ -1961,7 +1961,109 @@ def create_app(
                                     control = json.loads(client_message)
                                 except (TypeError, ValueError):
                                     control = None
-                                if not ticket_auth or not isinstance(control, dict) or control.get("type") != "auth.renew" or not isinstance(control.get("ticket"), str):
+                                if isinstance(control, dict) and control.get("type") == "market_data.ack":
+                                    sequence = control.get("sequence")
+                                    event_digest = control.get("eventDigest")
+                                    if (
+                                        control.get("version") != 1
+                                        or not isinstance(sequence, int)
+                                        or isinstance(sequence, bool)
+                                        or sequence < 1
+                                        or not isinstance(event_digest, str)
+                                        or len(event_digest) != 64
+                                        or any(char not in "0123456789abcdef" for char in event_digest)
+                                    ):
+                                        await websocket.close(code=1008, reason="Invalid consumer ACK frame")
+                                        return
+                                    duplicate_cursor = None
+                                    if sequence == last_ack_sequence and event_digest == last_ack_digest:
+                                        duplicate_cursor = last_ack_cursor
+                                    elif sequence <= last_ack_sequence:
+                                        await websocket.send_json({
+                                            "type": "market_data.ack_rejected",
+                                            "version": 1,
+                                            "reason": "ack_sequence_regression",
+                                        })
+                                        await websocket.close(code=1008, reason="Consumer ACK sequence regression")
+                                        return
+                                    delivered = ack_delivery_ledger.get(sequence)
+                                    if duplicate_cursor is not None:
+                                        committed_cursor = duplicate_cursor
+                                    elif delivered is None:
+                                        await websocket.send_json({
+                                            "type": "market_data.ack_rejected",
+                                            "version": 1,
+                                            "reason": "ack_not_delivered",
+                                        })
+                                        await websocket.close(code=1008, reason="Consumer ACK references an undelivered event")
+                                        return
+                                    elif delivered.get("digest") != event_digest:
+                                        await websocket.send_json({
+                                            "type": "market_data.ack_rejected",
+                                            "version": 1,
+                                            "reason": "ack_digest_mismatch",
+                                        })
+                                        await websocket.close(code=1008, reason="Consumer ACK digest mismatch")
+                                        return
+                                    else:
+                                        if any(
+                                            pending_sequence not in ack_delivery_ledger
+                                            for pending_sequence in range(last_ack_sequence + 1, sequence + 1)
+                                        ):
+                                            await websocket.send_json({
+                                                "type": "market_data.ack_rejected",
+                                                "version": 1,
+                                                "reason": "ack_sequence_gap",
+                                            })
+                                            await websocket.close(code=1008, reason="Consumer ACK is not cumulative")
+                                            return
+                                        committed_cursor = int(delivered["cursor"])
+                                    try:
+                                        receipt = await asyncio.to_thread(
+                                            consumer_ack_store.commit_consumer_ack,
+                                            consumer_id=connection_id,
+                                            principal_hash=consumer_ack_principal_hash,
+                                            series_hash=consumer_ack_series_hash,
+                                            stream_id=consumer_ack_stream_id,
+                                            sequence=sequence,
+                                            event_digest=event_digest,
+                                            cursor=committed_cursor,
+                                            now_ns=time.time_ns(),
+                                            lease_ttl_ns=WEBSOCKET_CONSUMER_ACK_LEASE_NS,
+                                        )
+                                    except ValueError as exc:
+                                        await websocket.send_json({
+                                            "type": "market_data.ack_rejected",
+                                            "version": 1,
+                                            "reason": str(exc)[:96] or "consumer_fenced",
+                                        })
+                                        await websocket.close(code=1013, reason="Consumer ACK receipt rejected")
+                                        return
+                                    except Exception:
+                                        await websocket.send_json({
+                                            "type": "market_data.ack_rejected",
+                                            "version": 1,
+                                            "reason": "receipt_store_unavailable",
+                                        })
+                                        await websocket.close(code=1013, reason="Consumer ACK receipt storage unavailable")
+                                        return
+                                    duplicate = bool(receipt.get("duplicate", False))
+                                    last_ack_sequence = sequence
+                                    last_ack_digest = event_digest
+                                    last_ack_cursor = committed_cursor
+                                    for acknowledged_sequence in tuple(ack_delivery_ledger):
+                                        if acknowledged_sequence <= sequence:
+                                            ack_delivery_ledger.pop(acknowledged_sequence, None)
+                                    await websocket.send_json({
+                                        "type": "market_data.acknowledged",
+                                        "version": 1,
+                                        "accepted": True,
+                                        "duplicate": duplicate,
+                                        "committedSequence": sequence,
+                                        "committedCursor": str(committed_cursor),
+                                        "receiptVersion": 1,
+                                    })
+                                elif not ticket_auth or not isinstance(control, dict) or control.get("type") != "auth.renew" or not isinstance(control.get("ticket"), str):
                                     await websocket.close(code=1008, reason="Unsupported client message")
                                     return
                                 try:
