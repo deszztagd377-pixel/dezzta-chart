@@ -13,7 +13,6 @@ on:
       - 'work/batch134-websocket-evidence-reconciliation'
       - 'work/batch182-websocket-server-master-switch'
       - 'work/batch202-fastapi-redis-server-time-lease'
-      - 'work/batch202-fastapi-redis-server-time-lease'
   pull_request:
     branches:
       - main
@@ -375,7 +374,7 @@ jobs:
             -e REDIS_ACL_PASSWORD="$redis_acl_password" \
             --entrypoint sh redis:7-alpine -c '
               umask 077
-              printf "user default off\nuser %s on >%s ~dezzta:{guard-http}:* ~dezzta:{guard-ws}:* ~dezzta:{ohlcv-ack-*}:lease +ping +select +eval +set +get +del +incr +expire +ttl +hsetnx +hmget +hincrby +hset +zremrangebyscore +zscore +zcard +zadd +pexpire +zrem\n" "$REDIS_ACL_USERNAME" "$REDIS_ACL_PASSWORD" > /data/users.acl
+              printf "user default off\nuser %s on >%s ~dezzta:{guard-http}:* ~dezzta:{guard-ws}:* ~dezzta:{ohlcv-ack-*}:lease +ping +select +eval +set +get +del +incr +expire +ttl +hsetnx +hmget +hincrby +hset +zremrangebyscore +zscore +zcard +zadd +pexpire +zrem +time\n" "$REDIS_ACL_USERNAME" "$REDIS_ACL_PASSWORD" > /data/users.acl
             '
           start_redis() {
             docker run --detach --name "$redis_container_name" \
@@ -473,6 +472,37 @@ jobs:
           echo "PASS: Redis ACL rejects unauthenticated, incorrect-password, and unrelated SET requests."
           start_container
           wait_for_health
+
+          echo "Exercising the production Redis WebSocket lease Lua scripts through the restricted smoke-test ACL."
+          docker exec -i "$container_name" python - <<'PY'
+          import asyncio
+          import os
+
+          from app.shared_guard import RedisSharedGuard
+
+          async def verify_lease_acl() -> None:
+              guard = RedisSharedGuard(
+                  os.environ["REDIS_URL"],
+                  websocket_lease_seconds=45,
+              )
+              connection_id = "ci-acl-lease-probe"
+              account_subject = "ci-acl-account"
+              acquired = False
+              try:
+                  await guard.start()
+                  acquired = await guard.acquire_websocket(connection_id, account_subject)
+                  assert acquired, "restricted Redis ACL could not acquire the WebSocket lease"
+                  assert await guard.renew_websocket(connection_id, account_subject), (
+                      "restricted Redis ACL could not renew the WebSocket lease"
+                  )
+              finally:
+                  if acquired:
+                      await guard.release_websocket(connection_id, account_subject)
+                  await guard.close()
+
+          asyncio.run(verify_lease_acl())
+          print("PASS: production Redis lease acquire/renew/release scripts execute under the restricted ACL, including Redis TIME.")
+          PY
 
           echo "Inspecting backend runtime identity and persistent-volume ownership."
           docker exec --user 10001:10001 "$container_name" sh -c 'id; printf "PID 1 identity: "; awk "/^Uid:|^Gid:/{print}" /proc/1/status'
