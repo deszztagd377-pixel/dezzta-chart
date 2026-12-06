@@ -211,6 +211,7 @@ describe('connectOhlcvStream', () => {
       version: 1,
       accepted: true,
       duplicate: false,
+      committedSequence: 9,
       committedCursor: '9',
       receiptVersion: 1,
     });
