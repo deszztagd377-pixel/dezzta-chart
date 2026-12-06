@@ -189,6 +189,14 @@ def test_websocket_renewal_and_release_use_atomic_scripts():
     assert redis.calls[0][0] == WEBSOCKET_RENEW_SCRIPT
     assert redis.calls[1][0] == WEBSOCKET_RELEASE_SCRIPT
 
+def test_websocket_lease_scripts_use_redis_server_time_before_mutations():
+    for script in (WEBSOCKET_LEASE_SCRIPT, WEBSOCKET_RENEW_SCRIPT):
+        assert "redis.replicate_commands()" in script
+        assert script.index("redis.replicate_commands()") < script.index("redis.call('TIME')")
+        assert script.index("redis.call('TIME')") < script.index("redis.call('ZREMRANGEBYSCORE')")
+        assert "ARGV[1]) * 1000" in script
+        assert "time.time" not in script
+
 def test_websocket_renewal_rejects_missing_or_expired_lease():
     redis = FakeRedis()
     redis.renew_result = 0
