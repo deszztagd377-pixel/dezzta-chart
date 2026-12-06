@@ -23,7 +23,7 @@ describe('TimeframeSelector', () => {
 
   it('keeps seconds intervals disabled when the independent preference is OFF', () => {
     const markup = renderToStaticMarkup(
-      <TimeframeSelector selected="1d" onSelect={vi.fn()} />,
+      <TimeframeSelector selected="1d" onSelect={vi.fn()} secondsEnabled={false} />,
     );
     const oneSecondButton = (markup.match(/<button[^>]*>1s<\/button>/) ?? [])[0];
 
@@ -36,7 +36,7 @@ describe('TimeframeSelector', () => {
     const markup = renderToStaticMarkup(
       <TimeframeSelector selected="1d" onSelect={vi.fn()} secondsEnabled />,
     );
-    const oneSecondButton = (markup.match(/<button[^>]*>1s<\\/button>/) ?? [])[0];
+    const oneSecondButton = (markup.match(/<button[^>]*>1s<\/button>/) ?? [])[0];
     expect(oneSecondButton).toBeDefined();
     expect(oneSecondButton).toContain('disabled');
   });
