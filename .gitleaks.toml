@@ -70,6 +70,9 @@ paths = ['''docs/WEBSOCKET_PROVIDER_LIFECYCLE_BATCH184[.]md$''']
 description = "Exact Firebase verification requirement prose false positive"
 condition = "AND"
 regexTarget = "line"
-regexes = ['''^3\. Firebase token verification, expiry/revocation and entitlement denial against the real owner project\.$''']
+regexes = ['''^3. Firebase token verification, expiry/revocation and entitlement denial against the real owner project.
+commits = ['''350b61b4c422e7b85cf16794036151526d359b46''']
+paths = ['''docs/WORK_CYCLE_2026-12-03_BATCH171_EXACT_HEAD_CI_AND_BILLING_RECHECK[.]md$''']
+'']
 commits = ['''350b61b4c422e7b85cf16794036151526d359b46''']
 paths = ['''docs/WORK_CYCLE_2026-12-03_BATCH171_EXACT_HEAD_CI_AND_BILLING_RECHECK[.]md$''']
