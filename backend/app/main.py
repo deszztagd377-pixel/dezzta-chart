@@ -109,14 +109,14 @@ def _websocket_lease_refresh_interval_seconds(
         raise ValueError("connection_id must be a non-empty string.")
     if lease_kind not in ("capacity", "ack"):
         raise ValueError("lease_kind must be 'capacity' or 'ack'.")
-    if (
-        isinstance(lease_ttl_seconds, bool)
-        or not isinstance(lease_ttl_seconds, (int, float))
-        or not math.isfinite(float(lease_ttl_seconds))
-        or lease_ttl_seconds <= 0
-    ):
+    if isinstance(lease_ttl_seconds, bool) or not isinstance(lease_ttl_seconds, (int, float)):
         raise ValueError("lease_ttl_seconds must be a finite positive number.")
-    ttl = float(lease_ttl_seconds)
+    try:
+        ttl = float(lease_ttl_seconds)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise ValueError("lease_ttl_seconds must be a finite positive number.") from exc
+    if not math.isfinite(ttl) or ttl <= 0:
+        raise ValueError("lease_ttl_seconds must be a finite positive number.")
     base_interval = ttl / 3.0
     max_jitter = base_interval / 3.0
     digest = hashlib.sha256(
