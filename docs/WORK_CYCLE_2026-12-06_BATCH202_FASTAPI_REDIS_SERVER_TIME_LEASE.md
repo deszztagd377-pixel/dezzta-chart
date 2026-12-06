@@ -231,3 +231,23 @@ Correction committed as `7db8ea79cff61e2efa027d0a72e97b74b33180ab`: the assertio
 **Evidence boundary:** this closes the Batch202 repository/CI source acceptance for Redis-time lease arithmetic, bounded replay sends, Redis ACL permissions and the current test/build suite. It does not close live production WSS/origin, production Redis credentials/topology, Firebase owner UID configuration, real provider feed eligibility, Android physical-device E2E, or free-tier account-wide usage evidence. The one skipped test is the separate `tests/test_shared_guard_tls_integration.py:23` suite case; the workflow's dedicated isolated Redis TLS integration step did run and pass. Six warnings remain visible and are not reclassified as zero.
 
 The latest documentation-only commit does not change application source. The accepted application source SHA remains `7db8ea79cff61e2efa027d0a72e97b74b33180ab`. PR #23 remains draft/open/unmerged; no merge or deployment was performed.
+
+
+## 13. Supersession note — Batch203/204 evidence (2026-12-06)
+
+This document records the Batch202 checkpoint and contains historical statements that were accurate when Batch202 was first written. Its earlier statements that Batch202 had no terminal CI result are superseded by Section 12 above; its earlier Stage 1/origin statements are further updated by the direct Cloudflare account audit in Batch204.
+
+Current source/test acceptance:
+- Application/test SHA: `b89487c6f93897d9361e8f396f73baa55dad7b3b`.
+- Exact-head Actions run: [47593615224](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47593615224).
+- Job `Test and Build`: 47/47 steps successful, no skipped workflow steps and no failed steps.
+- Backend suite: 1,600 passed, 1 skipped, 6 warnings.
+- The live WebSocket slow-pong test proves the application cancels a blocked live pong send at the connection-lease boundary and closes with 1013 in the isolated test environment.
+- Batch203 documents the shared lease controller covering replay and live sends.
+- Batch204 records the live Cloudflare inventory: 0 Zones, 0 Tunnels, 0 Worker custom domains, and two Workers that are not the production market-data ingress.
+
+Current status must be read from:
+- [Batch203 — Live WebSocket Send-Lease Hardening](WORK_CYCLE_2026-12-06_BATCH203_LIVE_WEBSOCKET_SEND_LEASE.md)
+- [Batch204 — Cloudflare Read-Only Origin Audit](WORK_CYCLE_2026-12-06_BATCH204_CLOUDFLARE_READ_ONLY_ORIGIN_AUDIT.md)
+
+Do not interpret the successful CI or the existing synthetic WSS lifetime probe as public production WSS, live provider, or Android E2E acceptance. Production origin, public DNS/TLS/101, provider entitlement, production Firebase owner identity, production Redis quota/headroom, and physical-device E2E remain unproven. Stage 1 remains in progress; Gate 10 remains locked. No resource deployment, billing change, Workers Paid activation, Vercel deployment, PR merge, or APK release occurred in this follow-up.
