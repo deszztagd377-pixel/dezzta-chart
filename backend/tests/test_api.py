@@ -3659,3 +3659,67 @@ def test_market_data_websocket_routes_all_server_frames_through_lease_guard() ->
             guarded_sends.append(node)
     assert len(direct_sends) == 1  # helper internals only
     assert len(guarded_sends) == 17
+
+
+def test_websocket_send_timeout_closes_even_if_send_suppresses_cancellation(monkeypatch) -> None:
+    original_send_json = main_module.WebSocket.send_json
+
+    async def delay_pong_and_briefly_suppress_cancellation(self, data, mode="text"):
+        if isinstance(data, dict) and data.get("type") == "market_data.pong":
+            try:
+                await asyncio.sleep(5)
+            except asyncio.CancelledError:
+                await asyncio.sleep(0.05)
+        return await original_send_json(self, data, mode=mode)
+
+    class HealthyLeaseGuard:
+        async def start(self):
+            return None
+
+        async def close(self):
+            return None
+
+        async def allow_http(self, client_identity):
+            return True, 0
+
+        async def acquire_websocket(self, connection_id, account_subject=None):
+            return True
+
+        async def renew_websocket(self, connection_id, account_subject):
+            return True
+
+        async def release_websocket(self, connection_id, account_subject=None):
+            return None
+
+    monkeypatch.setattr(
+        main_module.WebSocket,
+        "send_json",
+        delay_pong_and_briefly_suppress_cancellation,
+    )
+    application = _app_with_bars(
+        settings=replace(make_settings(), websocket_lease_seconds=3),
+        shared_guard=HealthyLeaseGuard(),
+    )
+
+    with TestClient(application) as client:
+        with pytest.raises(WebSocketDisconnect) as disconnected:
+            with client.websocket_connect("/ws/market-data") as websocket:
+                websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
+                assert websocket.receive_json()["type"] == "market_data.status"
+                websocket.send_json({
+                    "type": "market_data.subscribe",
+                    "version": 1,
+                    "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+                    "series": {
+                        "dataset": "GLBX.MDP3",
+                        "publisherId": 1,
+                        "instrumentId": 101,
+                        "rawSymbol": "ESZ6",
+                        "timeframe": "1s",
+                    },
+                })
+                assert websocket.receive_json()["type"] == "market_data.ohlcv.snapshot"
+                websocket.send_text("ping")
+                websocket.receive_json()
+
+    assert disconnected.value.code == 1013
