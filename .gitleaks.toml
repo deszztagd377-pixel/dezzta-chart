@@ -119,4 +119,4 @@ targetRules = ["generic-api-key"]
 condition = "AND"
 regexTarget = "line"
 regexes = ['''Firebase owner-project token, expiry/revocation and entitlement acceptance''']
-paths = ['''(^|/)\\.github/workflows/ci[.]yml$''']
+paths = ['''(^|/)\.github/workflows/ci[.]yml$''']
