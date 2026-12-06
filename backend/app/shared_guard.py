@@ -33,12 +33,17 @@ return {1, 0}
 """
 
 WEBSOCKET_LEASE_SCRIPT = """
--- dezzta:websocket-lease:v1
-local now_ms = tonumber(ARGV[1])
-local expires_ms = now_ms + tonumber(ARGV[2])
-local global_limit = tonumber(ARGV[3])
-local account_limit = tonumber(ARGV[4])
-local connection_id = ARGV[5]
+-- dezzta:websocket-lease:v2
+-- Enable effects replication before TIME or any writes. Redis 7+ uses
+-- effects replication by default; this call remains compatible with older
+-- Redis versions that support script effects replication.
+redis.replicate_commands()
+local redis_time = redis.call('TIME')
+local now_ms = tonumber(redis_time[1]) * 1000 + math.floor(tonumber(redis_time[2]) / 1000)
+local expires_ms = now_ms + tonumber(ARGV[1])
+local global_limit = tonumber(ARGV[2])
+local account_limit = tonumber(ARGV[3])
+local connection_id = ARGV[4]
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now_ms)
 local global_existing = redis.call('ZSCORE', KEYS[1], connection_id)
 if not global_existing and redis.call('ZCARD', KEYS[1]) >= global_limit then
@@ -59,10 +64,12 @@ return 1
 """
 
 WEBSOCKET_RENEW_SCRIPT = """
--- dezzta:websocket-renew:v1
-local now_ms = tonumber(ARGV[1])
-local expires_ms = now_ms + tonumber(ARGV[2])
-local connection_id = ARGV[3]
+-- dezzta:websocket-renew:v2
+redis.replicate_commands()
+local redis_time = redis.call('TIME')
+local now_ms = tonumber(redis_time[1]) * 1000 + math.floor(tonumber(redis_time[2]) / 1000)
+local expires_ms = now_ms + tonumber(ARGV[1])
+local connection_id = ARGV[2]
 
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now_ms)
 if not redis.call('ZSCORE', KEYS[1], connection_id) then
@@ -327,7 +334,6 @@ class RedisSharedGuard:
             2,
             self.GLOBAL_WEBSOCKET_KEY,
             account_key,
-            int(time.time() * 1000),
             self.websocket_lease_seconds * 1000,
             self.websocket_global_limit,
             self.websocket_per_account_limit,
@@ -349,7 +355,6 @@ class RedisSharedGuard:
             2,
             self.GLOBAL_WEBSOCKET_KEY,
             self._account_key(account_subject),
-            int(time.time() * 1000),
             self.websocket_lease_seconds * 1000,
             connection_id,
         )
