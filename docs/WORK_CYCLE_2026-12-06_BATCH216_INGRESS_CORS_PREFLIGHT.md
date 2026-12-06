@@ -172,3 +172,19 @@ Plan B trigger: if the real client Origin, FastAPI CORS configuration, Free enti
 ## 11. Scope integrity
 
 This batch changed the Cloudflare ingress route allowlist and the corresponding Node/Miniflare tests, and added this record. It did not deploy a Worker, set production origin variables, change DNS, alter billing/usage model, enable Workers Paid, create Durable Objects, activate a provider, deploy to Vercel, or create the final APK.
+
+
+## 12. Exact-head CI terminal evidence — 2026-12-06
+
+The exact code/test head for Batch216 is `abfe0f32b76f7fe15a6c9382ea0f7806c5f29f74`.
+
+- GitHub Actions run [47633809085](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47633809085): **SUCCESS**, job terminal, **48/48 steps SUCCESS**.
+- Step 13, **Test Cloudflare production WebSocket ingress proxy contract**: SUCCESS. This includes the dedicated Node assertions for the Android ticket marker forwarding and ticket CORS preflight forwarding.
+- Step 17, **Test synthetic Worker in pinned local workerd runtime**: SUCCESS. This includes the local workerd service-bound preflight forwarding assertion.
+- Frontend unit tests: **36 test files passed**; frontend build and bundle secret scan passed.
+- Backend suite: **1,611 passed, 1 skipped, 6 warnings** in 66.53 seconds.
+- Dedicated isolated Redis TLS fixture at step 29: **1 passed in 0.08 seconds**. The one skipped test in the broad backend suite is the duplicate TLS fixture test when its dedicated fixture environment variables are absent; the dedicated TLS step itself passed.
+- Backend container build, container smoke test, and Trivy image scan all completed SUCCESS. The smoke test exercised Redis ACL authentication, AOF data across restart, backend reconnection, persistent volume ownership, SQLite integrity/restart persistence, API fail-closed outage response, and HTTP rate-limit rejection.
+- The full workflow also completed the repository secret-history scan and frontend/backend dependency audits successfully.
+
+**Acceptance boundary:** this is terminal source/CI evidence for the Worker contract, local workerd proxy behavior, application tests, and container smoke. It is not a production deployment. It does not prove the configured public FastAPI origin, live Cloudflare ingress deployment, public WSS HTTP 101, real market-data provider events, production Firebase ticket issuance, Android runtime receipt, or reconnect/replay on a real device. WSS Production therefore remains LOCKED, and no Stage 1 or Gate 10 score is increased by this CI result alone.
