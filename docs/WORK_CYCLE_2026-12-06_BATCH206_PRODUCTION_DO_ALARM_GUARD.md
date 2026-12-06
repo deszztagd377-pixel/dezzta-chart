@@ -109,3 +109,14 @@ PR #25 remains OPEN and DRAFT. Its base branch is one commit ahead of the PR mer
 - [x] No production deployment, paid activation, billing mutation, or APK release.
 - [ ] PR integration/rebase: intentionally pending; branch is diverged and no merge was authorized.
 - [ ] Production WSS acceptance: separate Stage 1 work; not covered by Batch206.
+
+## 10. External zero-cost boundary — official platform limits
+
+These are platform-wide documented constraints, not a read of the user's billing account:
+
+- Cloudflare Workers Free currently documents 100,000 requests/day and 10 ms CPU time per HTTP request. Exceeding the daily request limit returns Error 1027. See https://developers.cloudflare.com/workers/platform/limits/
+- Cloudflare Durable Objects spending limits are not a guaranteed maximum invoice: enforcement/reporting can lag, already-running requests can continue accruing duration, messages on already-open WebSockets are not blocked, and stored data can continue accruing storage charges. See https://developers.cloudflare.com/durable-objects/platform/spend-management/
+- Therefore, a configured spending limit is not sufficient to prove "zero cost forever". The safe rule for this project remains: no production deployment or resource activation until every product's pricing, quota, overage behavior, and shutdown semantics are reviewed; do not enable Workers Paid or any paid add-on.
+- GitHub states standard GitHub-hosted runner usage is free for public repositories. This CI used the public repository's standard runner; see https://docs.github.com/en/actions/concepts/billing-and-usage.
+
+No billing API was queried and no account billing setting was changed.
