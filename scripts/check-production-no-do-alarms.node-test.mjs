@@ -30,3 +30,12 @@ test("production alarm guard catches optional-call syntax", () => {
     "Durable Object storage.setAlarm() call",
   ]);
 });
+
+test("production alarm guard rejects aliased and computed API references", () => {
+  assert.deepEqual(findProductionAlarmUsage("const schedule = state.storage.setAlarm; schedule(Date.now());"), [
+    "Durable Object storage.setAlarm API reference",
+  ]);
+  assert.deepEqual(findProductionAlarmUsage('state.storage["deleteAlarm"]();'), [
+    "Durable Object storage.deleteAlarm API reference",
+  ]);
+});
