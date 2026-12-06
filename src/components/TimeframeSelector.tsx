@@ -5,6 +5,7 @@ import './TimeframeSelector.css';
 interface TimeframeSelectorProps {
   selected: Timeframe;
   onSelect: (timeframe: Timeframe) => void;
+  secondsEnabled: boolean;
 }
 
 // The current chart fixture contains daily date-only candles.
@@ -22,6 +23,7 @@ const availableSampleTimeframes = new Set<Timeframe>(['1d']);
 const TimeframeSelector: React.FC<TimeframeSelectorProps> = ({
   selected,
   onSelect,
+  secondsEnabled,
 }) => {
   const getLabel = (timeframe: Timeframe) => {
     if (timeframe.endsWith('d')) return timeframe.replace('d', 'D');
@@ -38,7 +40,9 @@ const TimeframeSelector: React.FC<TimeframeSelectorProps> = ({
         aria-describedby="timeframe-data-note"
       >
         {timeframes.map((timeframe) => {
-          const isAvailable = availableSampleTimeframes.has(timeframe);
+          const isSecondsInterval = timeframe.endsWith('s');
+          const isAvailable = availableSampleTimeframes.has(timeframe) &&
+            (!isSecondsInterval || secondsEnabled);
           const isSelected = selected === timeframe;
 
           return (
@@ -56,7 +60,9 @@ const TimeframeSelector: React.FC<TimeframeSelectorProps> = ({
               title={
                 isAvailable
                   ? 'Available for the current daily sample dataset'
-                  : 'Unavailable: verified data at this interval is not connected'
+                  : isSecondsInterval && !secondsEnabled
+                    ? 'Disabled: enable seconds timeframes in Settings first'
+                    : 'Unavailable: verified data at this interval is not connected'
               }
             >
               {getLabel(timeframe)}
@@ -65,7 +71,7 @@ const TimeframeSelector: React.FC<TimeframeSelectorProps> = ({
         })}
       </div>
       <p className="timeframe-data-note" id="timeframe-data-note">
-        SAMPLE DATA: DAILY ONLY · Other intervals are unavailable until matching data is verified.
+        SAMPLE DATA: DAILY ONLY · Seconds intervals also require the separate opt-in setting and verified matching data.
       </p>
     </div>
   );
