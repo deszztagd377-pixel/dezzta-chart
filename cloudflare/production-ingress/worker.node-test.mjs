@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import worker, { validateIngressRequest } from "./worker.mjs";
 const ENV = { PRODUCTION_ORIGIN_URL: "https://api-origin.example.net" };
 function request(path, { method = "GET", headers = {}, body } = {}) {
@@ -93,4 +94,12 @@ test("unavailable origin returns a bounded 502 without exposing internal details
     assert.equal(response.status, 502);
     assert.deepEqual(await response.json(), { error: "origin_unavailable" });
   } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test("production ingress stays unpublished until an explicit production route is configured", () => {
+  const config = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
+  assert.equal(config.workers_dev, false);
+  assert.equal(config.preview_urls, false);
+  assert.equal(config.observability?.enabled, false);
 });
