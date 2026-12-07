@@ -1,19 +1,21 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 238 (7 December 2026)
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 239 (7 December 2026)
 
-Latest evidence: [Batch 238 — PR Dependency Divergence and Firebase Owner-Control Evidence Audit](docs/WORK_CYCLE_2026-12-07_BATCH238_PR_DEPENDENCY_DIVERGENCE_AND_FIREBASE_OWNER_AUDIT.md).
+Latest evidence: [Batch 239 — Exact Parent-SHA Reconciliation and Ingress Policy](docs/WORK_CYCLE_2026-12-07_BATCH239_EXACT_PARENT_SHA_AND_INGRESS_POLICY_RECONCILIATION.md).
 
-Previous checkpoint: [Batch 237 — Checkpoint Reconciliation and WebSocket Production Critical-Path Review](docs/WORK_CYCLE_2026-12-07_BATCH237_CHECKPOINT_RECONCILIATION_AND_WSS_CRITICAL_PATH.md).
+Previous checkpoint: [Batch 238 — PR Dependency Divergence and Firebase Owner-Control Audit](docs/WORK_CYCLE_2026-12-07_BATCH238_PR_DEPENDENCY_DIVERGENCE_AND_FIREBASE_OWNER_AUDIT.md).
 
-- Batch 238 is the current checkpoint. PR #18 is OPEN/unmerged and mergeable=true at head `7a9dd5bf341f910677b38eaafcc76a53c2faf3c8`. PR #20 is OPEN/DRAFT/unmerged and mergeable=false; its base is PR #18's head branch. The latest branch-tip commit is the commit that records this authoritative status update.
-- Exact comparison: PR #20 base vs head is DIVERGED, 209 commits ahead and 18 behind. The 18 base-side commits modify six files, four of which overlap PR #20 runtime/test changes: `backend/app/main.py`, `backend/tests/test_api.py`, `cloudflare/production-ingress/worker.node-test.mjs`, and `cloudflare/production-ingress/wrangler.jsonc`. Do not merge/rebase blindly; resolve parent integration first.
-- PR #20 code-bearing CI SHA `0dabb692809b1370790e2d63d41c6ff44b357ca2` has push workflow 47526089526 SUCCESS. PR #18 exact head `7a9dd5bf341f910677b38eaafcc76a53c2faf3c8` has push workflow 47751188825 SUCCESS. These are push-event repository CI, not public production acceptance.
-- Batch 238 source-audited Firebase owner identity: Firebase Admin revocation checking is enabled; issuer/audience/subject/auth_time are checked; owner UID is server-side and compared with constant-time comparison. GREEN is source/test scope only; live production identity remains unaccepted.
-- Batch 236 errata supersedes any earlier interpretation that `usage_model: standard` proves Workers Paid. Dashboard screenshot shows Workers Free and no payment method at capture time. Billing/subscription API verification remains unavailable because Billing Read returned 403; no actual charge is established by the inspected evidence.
-- GREEN (source/test scope only, not live production): separate WebSocket Server Master and seconds-timeframe controls; production shared-state requirement and OFF default; fail-closed switch behavior; source-level provider lifecycle serialization/stop-retry; Cloudflare ingress allowlist source checks; isolated local workerd ASGI/WebSocket handshake fixture from prior exact-head CI.
-- NOT ACCEPTED: public production WSS, exact reachable HTTPS origin, production Firebase owner identity, production Redis multi-replica convergence, live provider feed and upstream stop confirmation, Android lifecycle/reconnect/soak, account-wide invoice/usage ledger verification.
-- PR #20 current code has not been re-run through CI for Batch 238 because the change is documentation-only and workflow ignores `docs/**` and Markdown. No new CI success is claimed.
-- Stage 1 remains active. Last recorded provisional score is 30/40; not recalculated here. Gate 10 remains locked at 0/10 accepted; Stages 2–6 remain locked. Scanner Pair remains deferred until WebSocket Production 100%.
-- No Cloudflare writes, usage-model change, Workers Paid activation, billing change, Vercel deployment, provider activation, PR merge, or APK release.
+- Fresh PR #18 metadata: OPEN/unmerged, mergeable=true, head `7a9dd5bf341f910677b38eaafcc76a53c2faf3c8`, base `work/batch133-b-e-acceptance-separation`.
+- Fresh PR #20 metadata: OPEN/DRAFT/unmerged, mergeable=false, head `176daa44d86fd2c4c8d21741fa90618a0d56a2ad`, base branch `work/batch134-websocket-evidence-reconciliation`, recorded base SHA `a4f108a192ed01784fb6716c66f8889639ce70ba`.
+- Corrected graph: the old PR #20 base SHA to current PR #18 head is exactly 18 commits ahead / 0 behind; those 18 commits modify six files. Old PR #20 base to PR #20 head is 212 ahead / 0 behind. Current base branch to PR #20 head is diverged 212 ahead / 18 behind.
+- Six parent-side files: `.gitleaks.toml`, `backend/app/main.py`, `backend/tests/test_api.py`, `cloudflare/production-ingress/worker.node-test.mjs`, `cloudflare/production-ingress/wrangler.jsonc`, `cloudflare/production-ingress/wrangler.node-test.mjs`. Four overlap PR #20's changed-file set: backend main, backend test_api, ingress worker.node-test, and wrangler.jsonc.
+- Exact policy conflict: PR #18 changed `workers_dev` to false and updated its Wrangler test expectation; PR #20 retains `workers_dev=true` and its ingress test expects true. Batch239 selects the no-domain Free-route architecture (workers.dev=true, preview_urls=false, observability.enabled=false) but deployment remains blocked until origin/auth/quota/WSS acceptance. This is an architecture decision, not deployment approval.
+- Batch 239 is documentation-only. No code changed, no CI run is claimed, and no merge/rebase/force-push was performed.
+- Batch 238 Firebase source/test findings remain GREEN within their exact scope only; live Firebase production identity remains unaccepted.
+- GREEN (source/test scope only): separate WebSocket Server Master and seconds-timeframe controls; production shared-state requirement and OFF default; fail-closed switch behavior; source-level provider lifecycle serialization/stop-retry; Cloudflare ingress allowlist source checks; isolated local workerd ASGI/WebSocket handshake fixture from prior exact-head CI.
+- NOT ACCEPTED: PR #20 integration, public production WSS, exact reachable HTTPS origin, production Firebase owner identity, production Redis multi-replica convergence, live provider feed and upstream stop confirmation, Android lifecycle/reconnect/soak, account-wide invoice/usage ledger verification.
+- Workers Free published request limit is 100,000/day; 50% planning reserve is 50,000/day = 0.5787 average requests/sec. This is a planning limit, not a burst/concurrency guarantee or account-specific billing verification. Keep Server Master and second-based timeframes OFF.
+- No Cloudflare writes, Worker deployment, usage-model change, Workers Paid activation, billing change, Vercel deployment, provider activation, PR merge, branch force-update, Scanner Pair implementation, or APK release.
+- Stage 1 remains active; prior provisional score 30/40 is not recalculated here. Gate 10 remains locked at 0/10 accepted; Stages 2–6 remain locked. Scanner Pair remains deferred until WebSocket Production reaches 100%.
 - Target 24 December 2026: 17 calendar days remain from 7 December 2026. Deadline does not waive acceptance gates.
 
 ---
