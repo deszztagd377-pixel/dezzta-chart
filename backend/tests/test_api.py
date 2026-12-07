@@ -34,6 +34,7 @@ from app.main import (
     _allow_websocket_ping,
     _is_after_replay_boundary,
     _websocket_lease_deadline_from_start,
+    _websocket_lease_next_refresh_at,
     _websocket_lease_refresh_interval_seconds,
     create_app,
 )
@@ -4216,3 +4217,30 @@ def test_websocket_send_timeout_closes_even_if_send_suppresses_cancellation(monk
                 websocket.receive_json()
 
     assert disconnected.value.code == 1013
+
+def test_websocket_next_refresh_is_based_on_completion_and_stays_before_deadline() -> None:
+    assert _websocket_lease_next_refresh_at(10.0, 11.0, 0.8) == pytest.approx(10.5)
+    assert _websocket_lease_next_refresh_at(10.0, 11.0, 0.2) == pytest.approx(10.2)
+    assert _websocket_lease_next_refresh_at(10.0, 11.0, 0.8) < 11.0
+    with pytest.raises(ValueError):
+        _websocket_lease_next_refresh_at(11.0, 11.0, 0.8)
+
+
+def test_websocket_capacity_lease_start_is_captured_before_redis_acquire() -> None:
+    source = Path(main_module.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    route = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "market_data_socket"
+    )
+    start_line = next(
+        node.lineno for node in ast.walk(route)
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "account_lease_started" for target in node.targets)
+    )
+    acquire_line = next(
+        node.lineno for node in ast.walk(route)
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "account_reserved" for target in node.targets)
+    )
+    assert start_line < acquire_line
