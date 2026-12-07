@@ -1,7 +1,7 @@
 ## Batch 226 — PR branch reconciliation and exact-head acceptance (7 December 2026)
 
 - PR #20 was reconciled with the current PR #18 branch using a two-parent merge commit; GitHub now reports 0 commits behind and clean mergeability. PR remains OPEN / DRAFT and is not merged to `main`.
-- Exact-head GitHub Actions [47720244707](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47720244707): SUCCESS, 48/48 steps.
+- Exact source/test-head GitHub Actions [47720244707](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47720244707): SUCCESS, 48/48 steps.
 - Backend 1,606 passed / 1 skipped / 6 warnings; dedicated Redis TLS fixture 1 passed. Frontend 36 files / 362 tests passed.
 - Cloudflare ingress 10 tests, Wrangler config 3 tests, synthetic Worker 43 tests, and Durable Object runtime 28 tests passed. These are isolated/synthetic tests, not public WSS production acceptance.
 - npm audit: 0 vulnerabilities; pip-audit: no known vulnerabilities; Gitleaks full-history scan and positive control passed.
