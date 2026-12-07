@@ -343,3 +343,25 @@ def test_alert_device_store_opt_in_requires_a_boolean(enabled):
             cors_allowed_origins=("https://chart.example",),
             alert_device_store_enabled=enabled,
         )
+
+
+@pytest.mark.parametrize(
+    "owner_uid",
+    ["uid with spaces", "uid\\nwith-newline", "u" * 129, " owner-uid"],
+)
+def test_websocket_server_owner_uid_rejects_malformed_values(owner_uid):
+    with pytest.raises(ValueError, match="WEBSOCKET_SERVER_OWNER_UID"):
+        Settings(
+            app_env="test",
+            market_data_ws_token="test",
+            cors_allowed_origins=("https://chart.example",),
+            websocket_server_owner_uid=owner_uid,
+        )
+
+
+def test_websocket_server_owner_uid_is_loaded_from_environment_and_hidden_from_repr(monkeypatch):
+    monkeypatch.setenv("WEBSOCKET_SERVER_OWNER_UID", "firebase-owner-uid")
+    settings = Settings.from_environment()
+    assert settings.websocket_server_owner_uid == "firebase-owner-uid"
+    assert "firebase-owner-uid" not in repr(settings)
+    assert "firebase-owner-uid" not in str(settings)
