@@ -1,3 +1,22 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 227 (7 December 2026)
+
+Latest evidence: [Batch 227 — Live Cloudflare origin audit](docs/WORK_CYCLE_2026-12-07_BATCH227_LIVE_CLOUDFLARE_ORIGIN_AUDIT.md).
+
+- Live read-only Cloudflare inventory: 2 scripts only (`dezzta-chart-runner-relay`, `dezzta-chart-wss-lifetime-probe)); production-ingress Worker absent.
+- Current inventory: 0 Worker custom domains, 0 Cloudflare Tunnels, 0 Zones; account workers.dev subdomain exists. Both existing Worker records have `routes: null` and `usage_model: standard`.
+- Runner relay query-string redaction is live and read-back visible as `true`.
+- Production-ingress code exists in Git but is not deployed; Wrangler manifest has workers.dev enabled, no routes/vars/secrets/DO bindings. Worker requires `PRODUCTION_ORIGIN_URL`; invalid/missing origin fails closed with 503.
+- Batch 227 GREEN: live Cloudflare inventory and source/config-to-deployment reconciliation completed read-only. This does not mean WSS Production is green.
+- Public production WSS origin remains BLOCKED/YELLOW: no qualified public backend origin, no production-ingress deployment, no Zone or Tunnel. Do not deploy until a continuously reachable, zero-cost host is independently qualified.
+- Provider source lifecycle retains unconfirmed handles and blocks restart on stop uncertainty; production provider stop acknowledgement and all-replica convergence remain unproven.
+- PR #20 remains OPEN / DRAFT; prior exact source/test-head CI #47720244707 remains 48/48 green on source/test SHA `1f50d37400566141b5d0883f6d7028a9cb903d15`. Batch 227 added docs only; no source/test changes.
+- Stage 1 remains 30/40 provisional (75%); open criteria 8, 20, 25, 30, 31, 34, 35, 36, 38, 39. Gate 10 remains 0/10 and locked; Stages 2–6 remain locked.
+- No Cloudflare write, deployment, Zone/Tunnel/route/DO/custom-domain creation, Workers Paid activation, billing inspection/mutation, Vercel deployment, provider activation, Scanner Pair work, or APK build/release.
+- Account-wide ZERO COST is not certified. The `standard` usage-model metadata remains unresolved and billing was not inspected in this batch.
+- Deadline: 24 December 2026; 17 calendar days remain by date difference (14 weekdays counting both endpoints).
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 226 (7 December 2026)
 
 Latest evidence: [Batch 226 — PR branch reconciliation and exact-head acceptance](docs/WORK_CYCLE_2026-12-07_BATCH226_BRANCH_RECONCILIATION_AND_EXACT_HEAD_ACCEPTANCE.md).
