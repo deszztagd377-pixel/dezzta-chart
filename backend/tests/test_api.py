@@ -4270,3 +4270,24 @@ def test_websocket_lease_renewal_rechecks_due_time_after_lock_wait() -> None:
         and node.value.func.attr == "renew_websocket"
     )
     assert recheck_line < redis_line
+
+def test_websocket_next_refresh_rejects_non_advancing_float_deadlines() -> None:
+    # A positive mathematical interval can disappear when added to a large
+    # monotonic timestamp because IEEE-754 cannot represent the midpoint.
+    with pytest.raises(ValueError, match="below monotonic clock precision"):
+        _websocket_lease_next_refresh_at(1e16, 1e16 + 2.0, 1.0)
+
+
+def test_websocket_next_refresh_rejects_bool_nonfinite_and_overflow_inputs() -> None:
+    invalid_inputs = [
+        (True, 10.0, 1.0),
+        (10.0, False, 1.0),
+        (10.0, 11.0, True),
+        (float("nan"), 11.0, 1.0),
+        (10.0, float("inf"), 1.0),
+        (10.0, 11.0, float("-inf")),
+        (10**10000, 10**10000 + 1, 1.0),
+    ]
+    for values in invalid_inputs:
+        with pytest.raises(ValueError):
+            _websocket_lease_next_refresh_at(*values)
