@@ -4,16 +4,17 @@ Latest evidence: docs/WORK_CYCLE_2026-12-07_BATCH232_233_PYTHON_ASGI_WEBSOCKET_C
 
 - Batch 232 exact-head CI run 47728571268 completed successfully; its job log was inspected. Local workerd passed HTTP health, WebSocket text/binary echo, explicit close, unknown-route closure without application messages, and post-disconnect health. This proves the isolated fixture only.
 - Batch 233 replaced the weak unknown-route close test with a strict HTTP Upgrade denial requirement (403).
-- Direct inspection of pinned Cloudflare workers-runtime-sdk source confirmed its ASGI `process_websocket()` accepts a `WebSocketPair` before invoking the ASGI app. An ASGI route-level close therefore cannot reject the HTTP handshake. A custom WorkerEntrypoint now checks Upgrade + URL path before calling `asgi.websocket()`, and delegates normal HTTP to `asgi.fetch()`.
-- First custom-entrypoint CI run returned HTTP 500 because it used the wrong Python Response constructor. Commit 113461870ae17cc157d66bf567a11999bc6bef6c corrects this to `Response("Forbidden", status=403)`.
-- GREEN: Batch 231 toolchain/CI integration; Batch 232 isolated local workerd checks; Batch 233 architecture correction and source-level pre-upgrade allowlist (runtime proof pending).
-- YELLOW: exact-head CI run 47733962269 for commit 113461870ae17cc157d66bf567a11999bc6bef6c; test was still running at checkpoint update. Acceptance requires HTTP 403 in the local workerd log and overall CI success.
+- Direct inspection of pinned Cloudflare workers-runtime-sdk source confirmed its ASGI `process_websocket()` accepts a `WebSocketPair` before invoking the ASGI app. An ASGI route-level close therefore cannot reject the HTTP handshake. A custom WorkerEntrypoint checks Upgrade + URL path before calling `asgi.websocket()`, and delegates normal HTTP to `asgi.fetch()`.
+- Exact-head run 47733962269 on code commit 113461870ae17cc157d66bf567a11999bc6bef6c: Pywrangler install, dependency resolution, and local workerd ASGI/WebSocket contract test steps all completed successfully. The contract test asserts HTTP 403 for unknown WebSocket paths, plus health, text/binary echo, server close, and post-disconnect health. Thus local runtime handshake denial is GREEN.
+- GREEN: Batch 231 toolchain/CI integration; Batch 232 local workerd checks; Batch 233 custom pre-upgrade route gate and exact-head local workerd contract test.
+- YELLOW: overall established CI run 47733962269 remains in progress in subsequent backend tests; final workflow conclusion is not yet available.
 - NOT ACCEPTED: public production WSS, real origin/provider feed, auth/entitlement parity, durable state/replay/ACK parity, multi-replica OFF convergence, Android lifecycle/reconnect/soak/recovery, and account-wide ZERO COST.
 - No deployment, Workers Paid activation, billing/account mutation, Vercel deployment, provider activation, market-data subscription, Scanner Pair implementation, Stage 2 work, or APK release.
 - Previously green Batches 227–231 were not repeated. Stage 1 remains 30/40 provisional; Gate 10 remains 0/10 and locked; Stages 2–6 remain locked.
 - 24 December 2026 target: 17 calendar days remain from 7 December. Deadline does not waive evidence gates.
 
 ---
+
 
 
 
