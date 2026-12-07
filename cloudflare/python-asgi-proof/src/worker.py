@@ -27,16 +27,17 @@ async def websocket_echo(websocket: WebSocket) -> None:
         return
 
 
-@app.websocket("/{path:path}")
-async def reject_unknown_websocket(websocket: WebSocket) -> None:
-    # Reject before accept; ASGI requires an HTTP 403 handshake denial.
-    await websocket.close()
-
-
 @app.websocket("/ws/close")
 async def websocket_close(websocket: WebSocket) -> None:
     await websocket.accept()
     await websocket.close(code=1000, reason="proof-complete")
+
+
+@app.websocket("/{path:path}")
+async def reject_unknown_websocket(websocket: WebSocket) -> None:
+    # Keep this catch-all last so it cannot shadow explicit WebSocket routes.
+    # Closing before accept must deny the handshake with HTTP 403 per ASGI.
+    await websocket.close()
 
 
 Default = asgi.entrypoint(app)
