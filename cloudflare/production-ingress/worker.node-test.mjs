@@ -127,9 +127,9 @@ test("unavailable origin returns a bounded 502 without exposing internal details
 });
 
 
-test("production ingress keeps workers.dev and preview URLs disabled until an explicit production route is configured", () => {
+test("production ingress exposes the free workers.dev endpoint while keeping preview URLs and billable observability disabled", () => {
   const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(manifest.workers_dev, false);
+  assert.equal(manifest.workers_dev, true);
   assert.equal(manifest.preview_urls, false);
   assert.equal(manifest.observability.enabled, false);
 });
