@@ -33,11 +33,14 @@ async def websocket_close(websocket: WebSocket) -> None:
     await websocket.close(code=1000, reason="proof-complete")
 
 
-@app.websocket("/{path:path}")
-async def reject_unknown_websocket(websocket: WebSocket) -> None:
-    # Keep this catch-all last so it cannot shadow explicit WebSocket routes.
-    # Closing before accept must deny the handshake with HTTP 403 per ASGI.
-    await websocket.close()
+async def guarded_app(scope, receive, send) -> None:
+    # Enforce the WebSocket route allowlist before FastAPI routing. A close
+    # before accept is an ASGI handshake denial (HTTP 403), not a clean
+    # post-upgrade WebSocket close.
+    if scope["type"] == "websocket" and scope.get("path") not in {"/ws/echo", "/ws/close"}:
+        await send({"type": "websocket.close", "code": 1008})
+        return
+    await app(scope, receive, send)
 
 
-Default = asgi.entrypoint(app)
+Default = asgi.entrypoint(guarded_app)
