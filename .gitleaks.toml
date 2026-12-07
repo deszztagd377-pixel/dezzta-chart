@@ -116,3 +116,13 @@ regexes = ["^\\s*printf '%s\\\\n' \"regexes = \\['''\\^- Real Firebase owner-pro
 commits = ['''af09486f1cfdb107b33e2943ec723b263ee8e3a9''']
 paths = ['''^\.github/workflows/ci[.]yml$''']
 
+# RFC 6455 handshake header in a historical negative-route test is public protocol
+# metadata, not an API credential. Scope the exception to the exact header line,
+# introducing commit and historical fixture path; generic-api-key remains enabled.
+[[allowlists]]
+description = "Exact Sec-WebSocket-Key handshake header false positive in historical Python ASGI test"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\s*"Sec-WebSocket-Key": "ZGV6enRhLWNoYXJ0LXRlc3QxMg==",$''']
+commits = ['''4db9b40661079d503875077047119df491cf350a''']
+paths = ['''^cloudflare/python-asgi-proof/test-local[.]mjs$''']
