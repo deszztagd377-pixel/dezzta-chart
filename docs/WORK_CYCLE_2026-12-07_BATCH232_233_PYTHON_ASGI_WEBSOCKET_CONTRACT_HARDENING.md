@@ -2,7 +2,7 @@
 
 Date: 7 December 2026
 Branch: work/batch182-websocket-server-master-switch
-Latest code commit: `2ac63c661dc8e7f91ca9e92ef74b4bc258e409ed`
+Latest code commit: `113461870ae17cc157d66bf567a11999bc6bef6c`
 
 ## Scope
 
@@ -49,7 +49,7 @@ Changes:
 - GREEN: Batch 231 toolchain pin and established CI integration.
 - GREEN: Batch 232 isolated local workerd health, text/binary echo, explicit close, disconnect recovery, and clean shutdown runner checks, as recorded in run 47728571268.
 - GREEN: source-level custom Worker entrypoint now rejects unknown upgrade paths before invoking the pinned SDK adapter; source-level only.
-- YELLOW: exact latest-head HTTP 403 handshake test for commit 2ac63c661dc8e7f91ca9e92ef74b4bc258e409ed; awaiting CI and log inspection.
+- YELLOW: exact latest-head HTTP 403 handshake test for commit 113461870ae17cc157d66bf567a11999bc6bef6c in run 47733962269; awaiting completion and log inspection.
 - NOT ACCEPTED: public production WSS, real origin, real provider feed, auth/entitlement parity, durable state/replay/ACK parity, multi-replica OFF convergence, Android lifecycle/reconnect/soak/recovery, and account-wide zero-cost verification.
 - Stage 1 remains 30/40 provisional; Gate 10 remains 0/10 and locked; Stages 2–6 remain locked. No Scanner Pair implementation or APK release.
 - No Cloudflare deploy, Workers Paid activation, service activation, billing/account mutation, Vercel deploy, provider activation, or market-data subscription was performed.
