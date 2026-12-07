@@ -138,7 +138,7 @@ Scores are qualitative engineering risk estimates (1 = low, 25 = extreme), not m
 | Redis client compatibility | YELLOW | TCP capability exists; exact redis-py integration untested |
 | Firebase Admin parity | YELLOW | No exact runtime or security-contract proof |
 | cryptography exact wheel | YELLOW | General Pyodide support is not proof for the pinned version |
-| Durable shared state | RED / BLOCKING | Existing local filesystem and in-memory state cannot be used as cross-isolate authority |
+| Durable shared state | YELLOW — BLOCKING | Existing local filesystem and in-memory state cannot be used as cross-isolate authority |
 | Provider runtime and rights | YELLOW | No qualified active provider |
 | Public production WSS | BLOCKED | No production endpoint acceptance |
 | Account-wide ZERO COST | UNVERIFIED | Batch 234 billing-read permission gap and usage-model discrepancy remain open; no setting changed |
