@@ -45,13 +45,23 @@ The current protocol supports **one durable ACK consumer per authenticated accou
 ## Verification
 
 - Source change and focused regression tests are committed together on the existing PR #18 parent branch.
-- Exact-head GitHub Actions verification must be inspected separately; this document does not claim a test pass before the workflow reaches terminal success.
+- Exact-head workflow [#47773900724](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47773900724) on SHA `8ff6ad2861b3c1e0d355154a175a6b67e1d791f2`: **terminal SUCCESS, 47/47 steps**.
+- Backend suite: **1,571 passed, 1 skipped, 6 warnings** in 57.06 seconds. The skipped general-suite TLS test was not configured with its isolated fixture in that invocation; the separate dedicated Redis TLS CA/hostname workflow step completed successfully.
+- Frontend suite: **35 files / 355 tests passed**; production frontend build succeeded.
+- Gitleaks: **4,040 reachable commits scanned; no leaks found**.
+- Frontend `npm audit`: **0 vulnerabilities**; backend `pip-audit`: **no known vulnerabilities found**.
+- Backend container build and shared-Redis/persistent-volume smoke test succeeded. Trivy HIGH/CRITICAL image scan and report upload completed successfully; the JSON report was not independently unpacked in this review, so no zero-finding claim is made.
+- This is repository CI evidence. It does not establish public WSS/HTTP 101, live provider frames, production Firebase identity, production Redis topology, or Android E2E.
 - This source correction does not prove public WSS/HTTP 101, production Firebase, live provider frames, production Redis topology, Android E2E, or Stage 1 acceptance.
 
 ## Status
 
 - Client-selected ACK namespace: **GREEN — removed from server decision path**.
 - Account-scoped ACK identity: **GREEN — implemented in source**.
-- Exact-head test acceptance: **PENDING CI VERIFICATION**.
+- Exact-head test acceptance: **GREEN — run #47773900724, 47/47 steps, backend 1,571 passed / 1 skipped / 6 warnings, frontend 355/355 passed**.
 - Public production WSS: **OPEN — not deployed or accepted**.
 - Gate 10: **LOCKED**.
+
+## Existing receipt migration boundary
+
+The new `account-v1` namespace does not automatically re-key any historical SQLite receipts stored under earlier client-selected consumer IDs. No production ACK receipts are known to exist because ACK remains disabled by default and no production deployment was performed. Before enabling ACK in any environment that may contain old receipts, either perform a reviewed, account-scoped migration or deliberately invalidate the old cursor and require a fresh snapshot. Do not silently mix old and new receipt namespaces.

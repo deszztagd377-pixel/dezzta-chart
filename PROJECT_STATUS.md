@@ -5457,3 +5457,13 @@ No Workers Paid, paid provider, Cloudflare resource, DNS, production deployment,
 - **Exact-head CI: PENDING.** Do not promote this implementation to test-accepted until the new branch-head workflow is terminal SUCCESS and its relevant test steps are inspected.
 - **Production WSS / HTTP 101 / live provider / production Firebase / production Redis / Android E2E: OPEN.** No production deployment or external account mutation was performed.
 - **ZERO COST:** no Cloudflare deployment or invocation, no Workers Paid, no provider activation, no Vercel deployment, no billing or DNS/Tunnel mutation.
+
+
+### Batch 244 exact-head acceptance update — 7 December 2026
+
+- **GREEN — server-derived ACK identity implementation and regression contract:** source SHA `8ff6ad2861b3c1e0d355154a175a6b67e1d791f2`.
+- **GREEN — exact-head repository verification:** [workflow #47773900724](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47773900724), terminal SUCCESS, 47/47 steps. Backend 1,571 passed / 1 skipped / 6 warnings; frontend 35 files / 355 tests passed; Gitleaks scanned 4,040 reachable commits with no leaks; npm audit 0 vulnerabilities; pip-audit no known vulnerabilities; container build/smoke and Trivy scan/report steps completed successfully.
+- The one general-suite Redis TLS skip reflects that invocation's missing isolated fixture; the dedicated Redis TLS CA/hostname fixture step ran separately and passed.
+- Trivy JSON report was uploaded but not independently unpacked in this review; no zero-finding claim is made.
+- **OPEN — production WSS / HTTP 101 / live provider / production Firebase / production Redis / Android E2E.** CI success does not close these environment acceptance gates.
+- **Protocol trade-off:** one ACK consumer per account/series. Existing receipt rows keyed by legacy client IDs are not automatically migrated; perform an explicit migration or reset-to-snapshot before enabling ACK in any environment with historical receipts.
