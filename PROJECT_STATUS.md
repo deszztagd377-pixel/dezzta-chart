@@ -2,17 +2,19 @@
 
 Latest evidence: docs/WORK_CYCLE_2026-12-07_BATCH232_233_PYTHON_ASGI_WEBSOCKET_CONTRACT_HARDENING.md.
 
-- Batch 232 exact-head CI run 47728571268 completed successfully; its job log was inspected. Local workerd passed HTTP health, WebSocket text/binary echo, server close code/reason, unknown-route close without application messages, and post-disconnect health. This is isolated local fixture evidence only.
-- Batch 233 tightened the unknown-route contract: explicit catch-all denial before accept, ordered after explicit WebSocket routes, plus raw HTTP Upgrade assertion requiring 403. This closes the prior test's weakness where a normal close code 1000 was mistakenly treated as handshake denial.
-- GREEN: Batch 231 toolchain and established CI integration; Batch 232 local workerd fixture tests listed above; Batch 233 source-level route-denial handler and route ordering.
-- YELLOW: exact latest-head CI for strict HTTP 403 assertion. Run 47733237414 targets code commit fa89884065587d6db7415c6351ce93af81f86add and was pending before documentation commit. Do not infer success from the older run.
-- The intermediate run 47733182993 targets 1ab72a835cf52d951405fce589756282f48b0c14, before the final strict test and route-order correction; it cannot accept the latest source. Run 47733195839 was cancelled before jobs were created.
-- NOT ACCEPTED: public production WSS, real origin, real provider feed, auth/entitlement parity, durable state/replay/ACK parity, multi-replica OFF convergence, Android lifecycle/reconnect/soak/recovery, and account-wide ZERO COST.
+- Batch 232 exact-head CI run 47728571268 completed successfully; its job log was inspected. Local workerd passed HTTP health, WebSocket text/binary echo, explicit close, unknown-route closure without application messages, and post-disconnect health. This proves the isolated fixture only.
+- Batch 233 tightened unknown-route security from "clean close" to a strict HTTP Upgrade handshake denial (HTTP 403), as required by ASGI.
+- The first strict run 47733237414 exposed a real gap: FastAPI wildcard WebSocket routing still completed the upgrade for an unknown path. That implementation was rejected; the assertion was not weakened.
+- Remediation commit 418e3aa32ccc7863247e8f335219c6e4c2d4bf5b moves the allowlist to an ASGI boundary guard before FastAPI routing. Only /ws/echo and /ws/close are allowed in this isolated fixture; all other WebSocket paths receive websocket.close before accept.
+- GREEN: Batch 231 toolchain/CI integration; Batch 232 isolated local workerd checks; Batch 233 ASGI guard source and explicit route allowlist (source-level).
+- YELLOW: exact-head strict HTTP 403 test. Run 47733537316 targets commit 418e3aa32ccc7863247e8f335219c6e4c2d4bf5b and was queued at checkpoint time. Acceptance requires its test step to pass and logs to confirm HTTP 403.
+- NOT ACCEPTED: public production WSS, real origin/provider feed, auth/entitlement parity, durable state/replay/ACK parity, multi-replica OFF convergence, Android lifecycle/reconnect/soak/recovery, and account-wide ZERO COST.
 - No deployment, Workers Paid activation, billing/account mutation, Vercel deployment, provider activation, market-data subscription, Scanner Pair implementation, Stage 2 work, or APK release.
 - Previously green Batches 227–231 were not repeated. Stage 1 remains 30/40 provisional; Gate 10 remains 0/10 and locked; Stages 2–6 remain locked.
 - 24 December 2026 target: 17 calendar days remain from 7 December. Deadline does not waive evidence gates.
 
 ---
+
 
 # HISTORICAL CHECKPOINT — Batch 230 (7 December 2026)
 
