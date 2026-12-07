@@ -1,19 +1,19 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 231 (7 December 2026)
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 232–233 (7 December 2026)
 
-Latest evidence: docs/WORK_CYCLE_2026-12-07_BATCH231_PYTHON_WORKER_RUNTIME_PROOF_CI_INTEGRATION.md.
+Latest evidence: docs/WORK_CYCLE_2026-12-07_BATCH232_233_PYTHON_ASGI_WEBSOCKET_CONTRACT_HARDENING.md.
 
-- Batch 231 integrates the isolated local-workerd ASGI/WebSocket fixture into the existing established CI job; no separate workflow is introduced.
-- Corrected workers-runtime-sdk from 1.9.7 to 1.9.6, the latest upstream release confirmed at this checkpoint. workers-py 1.17.9 requires uv >=0.13.4; CI now installs exact uv 0.13.4 instead of the incompatible 0.9.15 proposal.
-- CI starts pywrangler dev on loopback only and tests HTTP health, text/binary echo, server close code/reason, unknown route rejection and post-disconnect health. No deploy command, credentials, account bindings or production imports are included.
-- GREEN: upstream toolchain requirements reconciled; fixture CI integration committed.
-- YELLOW: exact-head CI and local workerd test result pending. CI green alone will not establish Production readiness.
-- Previous standalone workflow attempts failed before producing test jobs and were removed. The established CI workflow remains the only workflow.
-- No production backend change, Cloudflare deployment/resource creation, paid activation, billing mutation, Vercel deployment, provider activation, Scanner Pair implementation, or APK build/release.
-- Batch 227–230 evidence retained; green work not repeated intentionally.
-- Public production WSS remains BLOCKED; account-wide ZERO COST remains UNVERIFIED; Stage 1 remains 30/40 provisional; Gate 10 remains 0/10 locked; Stages 2–6 remain locked.
-- 24 December 2026 target: 17 calendar days remain. Deadline does not waive evidence gates.
+- Batch 232 exact-head CI run 47728571268 completed successfully; its job log was inspected. Local workerd passed HTTP health, WebSocket text/binary echo, server close code/reason, unknown-route close without application messages, and post-disconnect health. This is isolated local fixture evidence only.
+- Batch 233 tightened the unknown-route contract: explicit catch-all denial before accept, ordered after explicit WebSocket routes, plus raw HTTP Upgrade assertion requiring 403. This closes the prior test's weakness where a normal close code 1000 was mistakenly treated as handshake denial.
+- GREEN: Batch 231 toolchain and established CI integration; Batch 232 local workerd fixture tests listed above; Batch 233 source-level route-denial handler and route ordering.
+- YELLOW: exact latest-head CI for strict HTTP 403 assertion. Run 47733237414 targets code commit fa89884065587d6db7415c6351ce93af81f86add and was pending before documentation commit. Do not infer success from the older run.
+- The intermediate run 47733182993 targets 1ab72a835cf52d951405fce589756282f48b0c14, before the final strict test and route-order correction; it cannot accept the latest source. Run 47733195839 was cancelled before jobs were created.
+- NOT ACCEPTED: public production WSS, real origin, real provider feed, auth/entitlement parity, durable state/replay/ACK parity, multi-replica OFF convergence, Android lifecycle/reconnect/soak/recovery, and account-wide ZERO COST.
+- No deployment, Workers Paid activation, billing/account mutation, Vercel deployment, provider activation, market-data subscription, Scanner Pair implementation, Stage 2 work, or APK release.
+- Previously green Batches 227–231 were not repeated. Stage 1 remains 30/40 provisional; Gate 10 remains 0/10 and locked; Stages 2–6 remain locked.
+- 24 December 2026 target: 17 calendar days remain from 7 December. Deadline does not waive evidence gates.
 
 ---
+
 # HISTORICAL CHECKPOINT — Batch 230 (7 December 2026)
 
 Latest evidence: [Batch 230 — Isolated Python Worker ASGI proof scaffold](docs/WORK_CYCLE_2026-12-07_BATCH230_ISOLATED_PYTHON_WORKER_ASGI_PROOF_SCAFFOLD.md).
