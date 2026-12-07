@@ -32,7 +32,14 @@ No Cloudflare deployment or invocation, Workers Paid activation, Vercel deployme
 
 ## Verification
 
-Exact-head push CI is triggered by this code commit. This document does not claim success until that workflow reaches terminal SUCCESS and its backend/static test results are inspected.
+Exact-head push workflow [#47774806392](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47774806392) on SHA `3cff0e83ab8cf86f9f3c32edabfeaeaadb8c3af3`: **terminal SUCCESS, 53/53 steps**.
+- Backend: **1,606 passed, 1 skipped, 6 warnings** in 76.06 seconds. The one skip is the general-suite Redis TLS invocation without its isolated fixture; the dedicated Redis TLS CA/hostname workflow step completed successfully.
+- Frontend: **36 files / 362 tests passed**; frontend build succeeded.
+- Cloudflare ingress Node contract tests: **11 passed**; synthetic Durable Object runtime tests: **28 passed**; local workerd ASGI/WebSocket contract tests and isolated FastAPI WebSocket POC both passed.
+- Gitleaks: **4,043 reachable commits scanned; no leaks found**.
+- Frontend `npm audit`: **0 vulnerabilities**; backend `pip-audit`: **no known vulnerabilities found**.
+- Backend container build and shared-Redis/persistent-volume smoke test succeeded. Trivy scan and report upload completed; the JSON report was not independently unpacked here, so no zero-finding claim is made.
+- This is repository CI evidence, not public WSS/HTTP 101 or live provider/Firebase/Android production acceptance.
 
 ## Production boundary
 

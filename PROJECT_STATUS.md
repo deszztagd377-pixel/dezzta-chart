@@ -5590,6 +5590,16 @@ No Workers Paid, paid provider, Cloudflare resource, DNS, production deployment,
 
 - **GREEN — source correction implemented:** PR #20's WebSocket route now derives `account-v1` only after verified ticket/Firebase identity; client-supplied `consumerId` no longer selects the Redis/SQLite namespace.
 - **GREEN — regression source updated:** primary ACK test omits client ID; lease-takeover test supplies a spoofed ID and checks the server-derived receipt namespace; static source-contract test rejects client-selected identity.
-- **OPEN — exact-head CI:** awaiting the new PR #20 branch workflow and relevant test inspection.
+- **GREEN — exact-head repository verification:** [workflow #47774806392](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47774806392), terminal SUCCESS, 53/53 steps; backend 1,606 passed / 1 skipped / 6 warnings; frontend 36 files / 362 tests passed; ingress Node tests 11 passed; synthetic DO runtime 28 passed; Gitleaks scanned 4,043 reachable commits with no leaks; npm audit 0 vulnerabilities; pip-audit no known vulnerabilities; container build/smoke and Trivy scan/report steps completed successfully.
 - **Protocol trade-off:** one ACK consumer per account/series; legacy client-ID receipts require an explicit migration or reset-to-snapshot before any production ACK activation.
 - **OPEN — production WSS, real provider, production Firebase/Redis and Android E2E.** No deployment or billing mutation was performed.
+
+
+### Batch 246 exact-head acceptance update — 7 December 2026
+
+- **GREEN — PR #20 source identity correction:** exact source/test SHA `3cff0e83ab8cf86f9f3c32edabfeaeaadb8c3af3`.
+- **GREEN — exact-head CI:** [workflow #47774806392](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47774806392), terminal SUCCESS, 53/53 steps. Backend 1,606 passed / 1 skipped / 6 warnings; frontend 362/362 passed across 36 files; Cloudflare ingress Node contract 11 passed; synthetic DO runtime 28 passed; Gitleaks 4,043 commits scanned/no leaks; npm audit 0 vulnerabilities; pip-audit no known vulnerabilities; container build/smoke and Trivy scan/report steps passed.
+- The general-suite Redis TLS skip was the duplicate invocation without fixture variables; the dedicated Redis TLS CA/hostname workflow step passed separately.
+- Trivy JSON report was uploaded but not independently unpacked in this review; no zero-finding claim is made.
+- **OPEN — PR integration:** PR #20 remains open and unmerged; GitHub still reports the branch as not mergeable against its current base. Do not treat the source fix as integrated into PR #18 or the final production branch.
+- **OPEN — production acceptance:** public WSS/HTTP 101, live provider frames, production Firebase, production Redis topology and Android E2E remain unproven. Gate 10 remains locked.
