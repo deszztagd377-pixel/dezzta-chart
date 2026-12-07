@@ -1,3 +1,19 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 229 (7 December 2026)
+
+Latest evidence: [Batch 229 — Python Worker portability and Free quota gate](docs/WORK_CYCLE_2026-12-07_BATCH229_PYTHON_WORKER_PORTABILITY_AND_FREE_QUOTA_GATE.md).
+
+- Batch 229 commit: `11761ff7afbc65bbc85fb82a4730565bb2d1019f`.
+- Repository inspection now confirms the direct backend dependency set (FastAPI, Uvicorn standard extras, Firebase Admin, Redis, cryptography) and the composition in `backend/app/main.py`: multiple SQLite stores, Firebase identity verification, Redis shared guard/ACK lease/replay, provider/Databento adapters, and background/process-oriented components.
+- Batch 229 GREEN: direct-dependency/main composition inventory; official published Workers Free quota arithmetic; next-proof architecture decision. These are evidence/design greens, not runtime or production acceptance.
+- Decision: isolated Python Worker + official ASGI adapter remains the only selected next experiment. Do not port the backend wholesale. Firebase revocation, Redis lease/ACK/replay, SQLite durability, provider package/licensing and process lifecycle are not proven compatible.
+- Published Workers Free limits found: 100,000 requests/day, 10 ms CPU per invocation, 128 MB memory, 50 subrequests/request and 6 simultaneous outgoing connections/request. Uniform average is 1.157 requests/sec; a conservative 2x reserve yields 50,000 requests/day. This is not a concurrency guarantee and does not certify the user's account plan or billing state.
+- No application source code changed; no CI run (docs-only paths ignored by workflow); no Cloudflare deployment/resource creation, paid activation, billing mutation, Vercel deployment, provider activation, Scanner Pair work, or APK build/release.
+- Batch 227 and Batch 228 green evidence retained; not repeated.
+- DEZZTA local Python Worker runtime proof remains YELLOW; public production WSS remains BLOCKED; account-wide ZERO COST remains UNVERIFIED; Stage 1 remains 30/40 provisional; Gate 10 0/10 locked; Stages 2–6 locked.
+- Date difference to 24 December 2026: 17 calendar days. Target does not override verification or zero-cost gates.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 228 (7 December 2026)
 
 Latest evidence: [Batch 228 — Cloudflare Python ASGI WebSocket runtime evidence](docs/WORK_CYCLE_2026-12-07_BATCH228_CLOUDFLARE_PYTHON_ASGI_WEBSOCKET_EVIDENCE.md).
