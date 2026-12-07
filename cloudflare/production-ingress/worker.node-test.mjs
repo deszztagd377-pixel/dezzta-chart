@@ -19,6 +19,89 @@ test("only explicitly exposed API routes and methods are accepted", () => {
     headers: { Upgrade: "websocket" },
   }), ENV).response.status, 400);
 });
+test("owner server control route is exposed only for GET and POST without query parameters", () => {
+  assert.equal(validateIngressRequest(request("/v1/owner/websocket/server"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/websocket/server", { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: false }) }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/websocket/server", { method: "DELETE" }), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/v1/owner/websocket/server?token=secret"), ENV).response.status, 400);
+});
+
+test("owner control bearer identity and strict payload are forwarded only in the HTTPS request", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (upstream) => {
+    captured = upstream;
+    return new Response(JSON.stringify({ schema_version: 1, enabled: false, revision: 2, updatedAtMs: 1000, scope: "shared" }), { status: 200 });
+  };
+  try {
+    const response = await worker.fetch(request("/v1/owner/websocket/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer firebase-owner-id-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    }), ENV);
+    assert.equal(response.status, 200);
+    assert.equal(captured.url, "https://api-origin.example.net/v1/owner/websocket/server");
+    assert.equal(captured.headers.get("Authorization"), "Bearer firebase-owner-id-token");
+    assert.deepEqual(await captured.json(), { enabled: false });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("owner control POST rejects malformed and oversized declared Content-Length before origin forwarding", async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; return new Response("unexpected", { status: 200 }); };
+  try {
+    const malformed = await worker.fetch(request("/v1/owner/websocket/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer owner-token", "Content-Type": "application/json", "Content-Length": "01" },
+      body: "{}",
+    }), ENV);
+    assert.equal(malformed.status, 400);
+    assert.deepEqual(await malformed.json(), { error: "invalid_content_length" });
+
+    const oversized = await worker.fetch(request("/v1/owner/websocket/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer owner-token", "Content-Type": "application/json", "Content-Length": String(16 * 1024 + 1) },
+      body: "{}",
+    }), ENV);
+    assert.equal(oversized.status, 413);
+    assert.deepEqual(await oversized.json(), { error: "request_body_too_large" });
+    assert.equal(upstreamCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("owner control POST enforces the body cap while streaming chunked input", async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; return new Response("unexpected", { status: 200 }); };
+  try {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(16 * 1024));
+        controller.enqueue(new Uint8Array(1));
+        controller.close();
+      },
+    });
+    const incoming = new Request("https://dezzta-chart-edge.workers.dev/v1/owner/websocket/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer owner-token", "Content-Type": "application/json" },
+      body,
+      duplex: "half",
+    });
+    const response = await worker.fetch(incoming, ENV);
+    assert.equal(response.status, 413);
+    assert.deepEqual(await response.json(), { error: "request_body_too_large" });
+    assert.equal(upstreamCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("WebSocket route requires an actual upgrade and rejects upgrades on HTTP routes", () => {
   assert.equal(validateIngressRequest(request("/ws/market-data"), ENV).response.status, 426);
   assert.equal(validateIngressRequest(request("/health", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
@@ -97,9 +180,10 @@ test("unavailable origin returns a bounded 502 without exposing internal details
 });
 
 
-test("workers.dev and preview routes stay disabled by default", () => {
-  const config = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(config.workers_dev, false);
-  assert.equal(config.preview_urls, false);
-  assert.equal(config.observability?.enabled, false);
+test("production ingress remains private until a separately approved public route exists", () => {
+  const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
+  assert.equal(manifest.workers_dev, false);
+  assert.equal(manifest.preview_urls, false);
+  assert.equal(manifest.observability.enabled, false);
+  assert.equal(manifest.routes, undefined);
 });
