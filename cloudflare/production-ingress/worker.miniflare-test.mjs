@@ -170,6 +170,65 @@ test("production ingress route and WebSocket-upgrade policy execute inside worke
 });
 
 
+test("production ingress bounds POST control request bodies before origin forwarding", {
+  timeout: 30_000,
+}, async () => {
+  const forwardedLengths = [];
+  const miniflare = await createRuntime({
+    outboundService: async (request) => {
+      const body = new Uint8Array(await request.arrayBuffer());
+      forwardedLengths.push(body.byteLength);
+      return new Response(JSON.stringify({ accepted: true }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  });
+  try {
+    const atLimit = await miniflare.dispatchFetch(
+      `${EDGE}/v1/auth/websocket-ticket?client=android`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream" },
+        body: "x".repeat(16 * 1024),
+      },
+    );
+    assert.equal(atLimit.status, 200, "exactly 16 KiB must be accepted");
+
+    const overLimit = await miniflare.dispatchFetch(
+      `${EDGE}/v1/auth/websocket-ticket?client=android`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream" },
+        body: "x".repeat((16 * 1024) + 1),
+      },
+    );
+    assert.equal(overLimit.status, 413);
+    assert.deepEqual(await overLimit.json(), { error: "request_body_too_large" });
+    assert.deepEqual(forwardedLengths, [16 * 1024], "oversized body must not reach origin");
+    const chunkedOverLimit = await miniflare.dispatchFetch(
+      `${EDGE}/v1/auth/websocket-ticket?client=android`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream" },
+        body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode("x".repeat((16 * 1024) + 1)));
+            controller.close();
+          },
+        }),
+        duplex: "half",
+      },
+    );
+    assert.equal(chunkedOverLimit.status, 413, "chunked body without Content-Length must be bounded");
+    assert.deepEqual(await chunkedOverLimit.json(), { error: "request_body_too_large" });
+    assert.deepEqual(forwardedLengths, [16 * 1024], "neither oversized body may reach origin");
+
+  } finally {
+    await miniflare.dispose();
+  }
+});
+
 test("production ingress proxies a real workerd WebSocket handshake and bidirectional frames through a service-bound origin", {
   timeout: 30_000,
 }, async () => {

@@ -7,10 +7,12 @@ clients can subscribe to the in-memory OHLCV pipeline when validated bars exist.
 """
 
 import asyncio
+import hashlib
 import hmac
 import inspect
 import json
 import logging
+import math
 import os
 import time
 from uuid import uuid4
@@ -18,7 +20,7 @@ from collections import deque
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Path as ApiPath, Query, Request, WebSocket, WebSocketDisconnect
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -82,6 +84,7 @@ from app.symbology import InstrumentResolver
 from app.shared_guard import RedisSharedGuard
 from app.ohlcv_ticket_identity import normalize_ohlcv_ticket_identity
 from app.websocket_tickets import InMemoryWebSocketTicketStore, WEBSOCKET_TICKET_PURPOSE, WEBSOCKET_TICKET_TTL_SECONDS
+from app.websocket_server_control import InMemoryWebSocketServerControl
 from app.session_calendar_runtime import (
     build_provider_session_bar_validator,
     load_session_calendar_runtime,
@@ -100,6 +103,35 @@ MAX_OHLCV_RESPONSE_BARS = 5_000
 MAX_WEBSOCKET_REPLAY_EVENTS = 10_000
 MAX_SQLITE_CURSOR = (1 << 63) - 1
 MAX_NANOSECOND_TIMESTAMP = (1 << 63) - 1
+WEBSOCKET_SERVER_CONTROL_POLL_SECONDS = 10.0
+
+
+def _websocket_lease_refresh_interval_seconds(
+    connection_id: str,
+    lease_ttl_seconds: float,
+    *,
+    lease_kind: str = "capacity",
+) -> float:
+    """Stable per-connection refresh cadence, strictly below half the lease TTL."""
+    if not isinstance(connection_id, str) or not connection_id.strip():
+        raise ValueError("connection_id must be a non-empty string.")
+    if lease_kind not in ("capacity", "ack"):
+        raise ValueError("lease_kind must be 'capacity' or 'ack'.")
+    if isinstance(lease_ttl_seconds, bool) or not isinstance(lease_ttl_seconds, (int, float)):
+        raise ValueError("lease_ttl_seconds must be a finite positive number.")
+    try:
+        ttl = float(lease_ttl_seconds)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise ValueError("lease_ttl_seconds must be a finite positive number.") from exc
+    if not math.isfinite(ttl) or ttl <= 0:
+        raise ValueError("lease_ttl_seconds must be a finite positive number.")
+    base_interval = ttl / 3.0
+    max_jitter = base_interval / 3.0
+    digest = hashlib.sha256(
+        f"dezzta-websocket-lease-refresh-v1:{lease_kind}:{connection_id}".encode("utf-8")
+    ).digest()
+    jitter_fraction = int.from_bytes(digest[:8], "big") / ((1 << 64) - 1)
+    return base_interval + max_jitter * jitter_fraction
 
 
 class AlertDeviceRegistrationRequest(BaseModel):
@@ -109,6 +141,14 @@ class AlertDeviceRegistrationRequest(BaseModel):
 
     installation_id: StrictStr = Field(min_length=1, max_length=128)
     fcm_token: StrictStr = Field(min_length=1, max_length=4096)
+
+
+class WebSocketServerControlRequest(BaseModel):
+    """Owner/operator-only global WebSocket gateway control payload."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: StrictBool
 
 
 def _is_after_replay_boundary(cursor: object, boundary: int) -> bool:
@@ -207,6 +247,22 @@ def create_app(
             redis_tls_ca_certs=config.redis_tls_ca_certs,
         )
     websocket_ticket_store = shared_guard if shared_guard is not None else InMemoryWebSocketTicketStore()
+    shared_websocket_control_ready = all(
+        callable(getattr(shared_guard, method, None))
+        for method in (
+            "ensure_websocket_server_state",
+            "get_websocket_server_state",
+            "set_websocket_server_enabled",
+        )
+    ) if shared_guard is not None else False
+    if config.app_env.strip().lower() == "production" and not shared_websocket_control_ready:
+        raise ValueError(
+            "Production requires the Redis-backed shared WebSocket server control store."
+        )
+    websocket_server_control_store = (
+        shared_guard if shared_websocket_control_ready
+        else InMemoryWebSocketServerControl()
+    )
     ack_redis_client = getattr(shared_guard, "_redis", None)
     if config.websocket_consumer_ack_enabled and ack_redis_client is None:
         raise ValueError("WebSocket consumer ACK requires the shared Redis security client.")
@@ -352,15 +408,106 @@ def create_app(
         demand_recovery_task = None
         incident_task = None
         metrics_task = None
+        websocket_control_task = None
+        websocket_control_wakeup = asyncio.Event()
+        application.state.websocket_server_control_wakeup = websocket_control_wakeup
         publisher_task = None
         publisher_instance = None
         publisher_redis_client = None
         provider_started = False
+        provider_lifecycle_lock = asyncio.Lock()
+        provider_lifecycle_ready = asyncio.Event()
         replica_redis_client = None
+
+        async def reconcile_provider_lifecycle(enabled: bool) -> None:
+            """Apply the shared server switch to the source provider lifecycle.
+
+            The source role owns the upstream feed. A gateway replica must not
+            start a second provider session; it consumes the source's durable
+            stream under its separate replica lifecycle.
+            """
+            nonlocal provider_started
+            if replica_runtime_factory is not None:
+                return
+            async with provider_lifecycle_lock:
+                if enabled and not provider_started:
+                    await provider.start()
+                    provider_started = True
+                elif not enabled and provider_started:
+                    await provider.stop()
+                    provider_started = False
+                elif enabled and provider_started:
+                    # A previous OFF transition may have retained an unconfirmed
+                    # source stop. Confirm that stop before creating a new feed.
+                    status = provider.status()
+                    if isinstance(status, dict) and status.get("detail") == "source_stop_unconfirmed":
+                        await provider.stop()
+                        provider_started = False
+                        await provider.start()
+                        provider_started = True
         ownership_lease = None
         try:
             if shared_guard is not None:
                 await shared_guard.start()
+            await websocket_server_control_store.ensure_websocket_server_state(
+                default_enabled=config.app_env.strip().lower() != "production"
+            )
+
+            async def websocket_server_control_loop() -> None:
+                while not worker_stop.is_set():
+                    if not provider_lifecycle_ready.is_set():
+                        try:
+                            await asyncio.wait_for(provider_lifecycle_ready.wait(), timeout=0.1)
+                        except asyncio.TimeoutError:
+                            pass
+                        continue
+                    # Clear before reading the authoritative state. A concurrent
+                    # owner write after this point leaves the event set and wakes
+                    # this process immediately; remote replicas retain bounded polling.
+                    websocket_control_wakeup.clear()
+                    try:
+                        state = await websocket_server_control_store.get_websocket_server_state()
+                        gateway_enabled = state.get("enabled") is True
+                    except Exception:
+                        # Shared control-store loss is fail-closed for existing sockets.
+                        gateway_enabled = False
+                    if not gateway_enabled:
+                        # Drain this process's client sockets before awaiting a
+                        # potentially slow SDK/provider shutdown. A remote OFF
+                        # transition must not leave clients connected while the
+                        # source provider stop handshake is pending.
+                        for connection in tuple(application.state.websocket_connections):
+                            try:
+                                await connection.close(
+                                    code=1012,
+                                    reason="WebSocket server disabled or control unavailable",
+                                )
+                            except Exception:
+                                # The connection handler performs its own final cleanup.
+                                pass
+                    try:
+                        await reconcile_provider_lifecycle(gateway_enabled)
+                    except Exception as exc:
+                        logging.getLogger("dezzta.websocket_control").error(
+                            "Provider lifecycle reconciliation did not complete (%s).",
+                            type(exc).__name__,
+                        )
+                    try:
+                        # One shared-state read per backend process per interval,
+                        # not per connected client. Owner writes wake this process
+                        # immediately; remote replicas reconcile within the bounded
+                        # polling interval.
+                        await asyncio.wait_for(
+                            websocket_control_wakeup.wait(),
+                            timeout=WEBSOCKET_SERVER_CONTROL_POLL_SECONDS,
+                        )
+                    except asyncio.TimeoutError:
+                        pass
+
+            websocket_control_task = asyncio.create_task(
+                websocket_server_control_loop(),
+                name="dezzta-websocket-server-control",
+            )
             if publisher_runtime_factory is not None:
                 runtime = publisher_runtime_factory(ohlcv_store)
                 if inspect.isawaitable(runtime):
@@ -459,8 +606,14 @@ def create_app(
                     source_publisher_loop(), name="dezzta-ohlcv-source-publisher"
                 )
             if replica_runtime_factory is None:
-                await provider.start()
-                provider_started = True
+                # Reconcile against authoritative shared state. OFF at startup
+                # must not briefly start the upstream provider before the first
+                # watchdog tick; ON is idempotent under the lifecycle lock.
+                try:
+                    initial_server_state = await websocket_server_control_store.get_websocket_server_state()
+                except Exception:
+                    initial_server_state = {"enabled": False}
+                await reconcile_provider_lifecycle(initial_server_state.get("enabled") is True)
             else:
                 runtime = replica_runtime_factory()
                 if inspect.isawaitable(runtime):
@@ -514,6 +667,10 @@ def create_app(
                 application.state.ohlcv_replica_stream_key = stream_key
                 application.state.ohlcv_replica_worker = replica_worker
                 application.state.ohlcv_replica_hydration = hydration
+
+            # Do not let the watchdog start/stop upstream work until source or
+            # replica bootstrap has completed its own validation.
+            provider_lifecycle_ready.set()
 
             async def incident_escalation_loop() -> None:
                 while not worker_stop.is_set():
@@ -665,6 +822,14 @@ def create_app(
             yield
         finally:
             worker_stop.set()
+            websocket_control_wakeup.set()
+            if websocket_control_task is not None:
+                try:
+                    await asyncio.wait_for(websocket_control_task, timeout=2.0)
+                except asyncio.TimeoutError:
+                    logging.getLogger("dezzta.websocket_control").warning(
+                        "WebSocket server-control loop exceeded shutdown deadline."
+                    )
             if demand_recovery_task is not None:
                 try:
                     await asyncio.wait_for(demand_recovery_task, timeout=2.0)
@@ -753,7 +918,13 @@ def create_app(
                     else:
                         await asyncio.to_thread(close_client)
             if provider_started:
-                await provider.stop()
+                try:
+                    await provider.stop()
+                except Exception as exc:
+                    logging.getLogger("dezzta.websocket_control").error(
+                        "Provider shutdown remains unconfirmed during process teardown (%s).",
+                        type(exc).__name__,
+                    )
             if shared_guard is not None:
                 await shared_guard.close()
 
@@ -816,6 +987,8 @@ def create_app(
     application.state.shared_guard = shared_guard
     application.state.ohlcv_ack_redis_client = ack_redis_client
     application.state.websocket_ticket_store = websocket_ticket_store
+    application.state.websocket_server_control_store = websocket_server_control_store
+    application.state.websocket_connections = set()
     application.state.shared_guard_enabled = shared_guard is not None
     application.state.request_metrics = request_metrics
     application.state.websocket_metrics = websocket_metrics
@@ -852,7 +1025,7 @@ def create_app(
     @application.middleware("http")
     async def api_security_headers(request, call_next):
         started_ns = time.monotonic_ns()
-        if shared_guard is not None and request.url.path.startswith("/v1/"):
+        if shared_guard is not None and (request.url.path.startswith("/v1/") or request.url.path.startswith("/internal/websocket/")):
             client_identity = request.client.host if request.client is not None else "unknown"
             try:
                 allowed, retry_after = await shared_guard.allow_http(client_identity or "unknown")
@@ -947,6 +1120,12 @@ def create_app(
         origin = request.headers.get("origin")
         if origin is not None and origin not in config.cors_allowed_origins:
             raise HTTPException(status_code=403, detail="Origin not allowed.")
+        try:
+            gateway_state = await application.state.websocket_server_control_store.get_websocket_server_state()
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="WebSocket server control is unavailable.") from exc
+        if gateway_state.get("enabled") is not True:
+            raise HTTPException(status_code=503, detail="WebSocket server is currently disabled.")
         issuer = getattr(application.state.websocket_ticket_store, "issue_websocket_ticket", None)
         if not callable(issuer):
             raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.")
@@ -1197,12 +1376,142 @@ def create_app(
                 },
             )
 
+    async def require_websocket_server_owner(authorization: str | None) -> VerifiedPrincipal:
+        if not config.websocket_server_owner_uid:
+            raise HTTPException(
+                status_code=503,
+                detail="WebSocket server owner control is not configured.",
+            )
+        if (
+            not isinstance(authorization, str)
+            or not authorization.startswith("Bearer ")
+            or len(authorization) > 16_391
+        ):
+            raise HTTPException(
+                status_code=401,
+                detail="A valid Firebase identity token is required.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        token = authorization[7:].strip()
+        if not token or " " in token:
+            raise HTTPException(
+                status_code=401,
+                detail="A valid Firebase identity token is required.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        try:
+            # Firebase Admin verification can perform network I/O, including
+            # revocation checks. Keep it off the ASGI event-loop thread.
+            principal = await asyncio.to_thread(
+                application.state.identity_verifier.verify, token
+            )
+        except IdentityVerificationError as exc:
+            raise HTTPException(
+                status_code=401,
+                detail="Firebase identity verification failed.",
+                headers={"WWW-Authenticate": "Bearer"},
+            ) from exc
+        except IdentityProviderUnavailable as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Firebase identity verification is unavailable.",
+            ) from exc
+        if not hmac.compare_digest(
+            principal.subject, config.websocket_server_owner_uid
+        ):
+            raise HTTPException(status_code=403, detail="WebSocket server owner access is denied.")
+        return principal
+
+    @application.get("/v1/owner/websocket/server", tags=["operations"], include_in_schema=False)
+    async def get_owner_websocket_server_control(
+        authorization: str | None = Header(default=None),
+    ) -> JSONResponse:
+        await require_websocket_server_owner(authorization)
+        try:
+            state = await application.state.websocket_server_control_store.get_websocket_server_state()
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="WebSocket server control is unavailable.") from exc
+        return JSONResponse(
+            content={"schema_version": 1, **state},
+            headers={"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache",
+                     "X-Content-Type-Options": "nosniff"},
+        )
+
+    @application.post("/v1/owner/websocket/server", tags=["operations"], include_in_schema=False)
+    async def set_owner_websocket_server_control(
+        payload: WebSocketServerControlRequest,
+        authorization: str | None = Header(default=None),
+    ) -> JSONResponse:
+        await require_websocket_server_owner(authorization)
+        try:
+            state = await application.state.websocket_server_control_store.set_websocket_server_enabled(
+                payload.enabled
+            )
+            control_wakeup = getattr(application.state, "websocket_server_control_wakeup", None)
+            if control_wakeup is not None:
+                control_wakeup.set()
+            if state.get("enabled") is False:
+                for connection in tuple(application.state.websocket_connections):
+                    try:
+                        await connection.close(code=1012, reason="WebSocket server disabled")
+                    except Exception:
+                        pass
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="WebSocket server control is unavailable.") from exc
+        return JSONResponse(
+            content={"schema_version": 1, **state},
+            headers={"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache",
+                     "X-Content-Type-Options": "nosniff"},
+        )
+
     if config.operator_incident_token:
         def require_operator_incident_token(authorization: str | None) -> None:
             expected = f"Bearer {config.operator_incident_token}"
             if not isinstance(authorization, str) or not hmac.compare_digest(authorization, expected):
                 raise HTTPException(status_code=401, detail="Operator incident authentication is required.",
                                     headers={"WWW-Authenticate": "Bearer"})
+
+        @application.get("/internal/websocket/server", tags=["operations"], include_in_schema=False)
+        async def get_websocket_server_control(
+            authorization: str | None = Header(default=None),
+        ) -> JSONResponse:
+            require_operator_incident_token(authorization)
+            try:
+                state = await application.state.websocket_server_control_store.get_websocket_server_state()
+            except Exception as exc:
+                raise HTTPException(status_code=503, detail="WebSocket server control is unavailable.") from exc
+            return JSONResponse(
+                content={"schema_version": 1, **state},
+                headers={"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache",
+                         "X-Content-Type-Options": "nosniff"},
+            )
+
+        @application.post("/internal/websocket/server", tags=["operations"], include_in_schema=False)
+        async def set_websocket_server_control(
+            payload: WebSocketServerControlRequest,
+            authorization: str | None = Header(default=None),
+        ) -> JSONResponse:
+            require_operator_incident_token(authorization)
+            try:
+                state = await application.state.websocket_server_control_store.set_websocket_server_enabled(
+                    payload.enabled
+                )
+                control_wakeup = getattr(application.state, "websocket_server_control_wakeup", None)
+                if control_wakeup is not None:
+                    control_wakeup.set()
+                if state.get("enabled") is False:
+                    for connection in tuple(application.state.websocket_connections):
+                        try:
+                            await connection.close(code=1012, reason="WebSocket server disabled")
+                        except Exception:
+                            pass
+            except Exception as exc:
+                raise HTTPException(status_code=503, detail="WebSocket server control is unavailable.") from exc
+            return JSONResponse(
+                content={"schema_version": 1, **state},
+                headers={"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache",
+                         "X-Content-Type-Options": "nosniff"},
+            )
 
         @application.get("/internal/incidents", tags=["operations"], include_in_schema=False)
         async def list_operator_incidents(
@@ -1462,6 +1771,15 @@ def create_app(
 
     @application.websocket("/ws/market-data")
     async def market_data_socket(websocket: WebSocket) -> None:
+        try:
+            gateway_state = await application.state.websocket_server_control_store.get_websocket_server_state()
+        except Exception:
+            await websocket.close(code=1013, reason="WebSocket server control unavailable")
+            return
+        if gateway_state.get("enabled") is not True:
+            await websocket.close(code=1012, reason="WebSocket server disabled")
+            return
+
         origin = websocket.headers.get("origin")
         if origin and origin not in config.cors_allowed_origins:
             await websocket.close(code=4403, reason="Origin not allowed")
@@ -1480,8 +1798,10 @@ def create_app(
 
         principal = None
         ack_consumer_id = None
+        lease_refresh_task = None
         try:
             await websocket.accept()
+            application.state.websocket_connections.add(websocket)
 
             try:
                 auth_message = await asyncio.wait_for(
@@ -1576,6 +1896,100 @@ def create_app(
                 and ack_redis_client is not None
                 and ack_consumer_id is not None
             )
+            try:
+                gateway_state = await application.state.websocket_server_control_store.get_websocket_server_state()
+            except Exception:
+                await websocket.close(code=1013, reason="WebSocket server control unavailable")
+                return
+            if gateway_state.get("enabled") is not True:
+                await websocket.close(code=1012, reason="WebSocket server disabled")
+                return
+
+            lease_loop = asyncio.get_running_loop()
+            lease_ttl = float(config.websocket_lease_seconds)
+            if not math.isfinite(lease_ttl) or lease_ttl <= 0:
+                await websocket.close(code=1013, reason="Invalid WebSocket capacity lease")
+                return
+            lease_safety_margin = min(1.0, lease_ttl * 0.1)
+            lease_refresh_interval = (
+                _websocket_lease_refresh_interval_seconds(connection_id, lease_ttl)
+                if shared_guard is not None else float("inf")
+            )
+            connection_lease_deadline = (
+                lease_loop.time() + lease_ttl - lease_safety_margin
+                if shared_guard is not None else float("inf")
+            )
+            next_connection_lease_refresh = (
+                lease_loop.time() + lease_refresh_interval
+                if shared_guard is not None else float("inf")
+            )
+            lease_refresh_lock = asyncio.Lock()
+
+            async def renew_connection_lease() -> bool:
+                nonlocal connection_lease_deadline, next_connection_lease_refresh
+                if shared_guard is None:
+                    return True
+                async with lease_refresh_lock:
+                    if lease_loop.time() >= connection_lease_deadline:
+                        await websocket.close(code=1013, reason="WebSocket capacity lease expired")
+                        return False
+                    try:
+                        lease_valid = await shared_guard.renew_websocket(
+                            connection_id, principal.subject
+                        )
+                    except Exception:
+                        await websocket.close(code=1013, reason="Shared connection protection unavailable")
+                        return False
+                    if not lease_valid:
+                        await websocket.close(code=1013, reason="WebSocket capacity lease expired")
+                        return False
+                    renewed_at = lease_loop.time()
+                    connection_lease_deadline = renewed_at + lease_ttl - lease_safety_margin
+                    next_connection_lease_refresh = renewed_at + lease_refresh_interval
+                    return True
+
+            def consume_cancelled_send(task: asyncio.Task) -> None:
+                try:
+                    task.exception()
+                except (asyncio.CancelledError, Exception):
+                    pass
+
+            async def send_with_connection_lease(payload: dict[str, object]) -> None:
+                if shared_guard is None:
+                    await websocket.send_json(payload)
+                    return
+                now = lease_loop.time()
+                if now >= connection_lease_deadline:
+                    await websocket.close(code=1013, reason="WebSocket capacity lease expired")
+                    raise WebSocketDisconnect(code=1013)
+                if now >= next_connection_lease_refresh:
+                    if not await renew_connection_lease():
+                        raise WebSocketDisconnect(code=1013)
+                remaining = connection_lease_deadline - lease_loop.time()
+                if remaining <= 0:
+                    await websocket.close(code=1013, reason="WebSocket capacity lease expired")
+                    raise WebSocketDisconnect(code=1013)
+                send_task = asyncio.create_task(websocket.send_json(payload))
+                done, _ = await asyncio.wait({send_task}, timeout=remaining)
+                if send_task not in done:
+                    send_task.cancel()
+                    try:
+                        await websocket.close(code=1013, reason="WebSocket send exceeded connection lease")
+                    except Exception:
+                        pass
+                    send_task.add_done_callback(consume_cancelled_send)
+                    raise WebSocketDisconnect(code=1013)
+                await send_task
+
+            async def connection_lease_refresh_loop() -> None:
+                while True:
+                    await asyncio.sleep(lease_refresh_interval)
+                    if not await renew_connection_lease():
+                        return
+
+            if shared_guard is not None:
+                lease_refresh_task = asyncio.create_task(connection_lease_refresh_loop())
+
             status_message = {
                 "type": "market_data.status",
                 "version": 1,
@@ -1591,7 +2005,7 @@ def create_app(
             }
             if ack_protocol_enabled:
                 status_message["consumerAckProtocolVersion"] = 1
-            await websocket.send_json(status_message)
+            await send_with_connection_lease(status_message)
 
             subscription = None
             demand_lease = None
@@ -1958,7 +2372,7 @@ def create_app(
                     # Reserve the replay sequence range before yielding to the
                     # socket so concurrently queued live events start after it.
                     subscription.watermark = len(replay_events)
-                    await websocket.send_json({
+                    await send_with_connection_lease({
                         "type": "market_data.ohlcv.replay_started",
                         "version": 1,
                         "fromCursor": str(request_cursor),
@@ -1977,7 +2391,7 @@ def create_app(
                         replay_payload["cursor"] = str(event["cursor"])
                         replay_payload["replayed"] = True
                         replay_payload = attest_ohlcv_stream_event(replay_payload, generation_id=subscription.stream_id)
-                        await websocket.send_json(replay_payload)
+                        await send_with_connection_lease(replay_payload)
                         if ack_protocol_enabled:
                             try:
                                 ack_ledger.record_sent_event(replay_payload)
@@ -1989,7 +2403,7 @@ def create_app(
                             subscription, replay_events, replay_end_cursor,
                         )
                     except (OhlcvStreamResnapshotRequired, ValueError):
-                        await websocket.send_json({
+                        await send_with_connection_lease({
                             "type": "market_data.ohlcv.resnapshot_required",
                             "version": 1,
                             "reason": "live_queue_handoff_failed",
@@ -1998,7 +2412,7 @@ def create_app(
                         })
                         await websocket.close(code=1013, reason="Resnapshot required")
                         return
-                    await websocket.send_json({
+                    await send_with_connection_lease({
                         "type": "market_data.ohlcv.replay_complete",
                         "version": 1,
                         "cursor": str(replay_end_cursor),
@@ -2006,14 +2420,14 @@ def create_app(
                     })
                 else:
                     if request_cursor is not None:
-                        await websocket.send_json({
+                        await send_with_connection_lease({
                             "type": "market_data.ohlcv.resnapshot_required",
                             "version": 1,
                             "reason": replay_fallback_reason or "replay_unavailable",
                             "requestedCursor": str(request_cursor),
                             "snapshotCursor": str(snapshot_cursor),
                         })
-                    await websocket.send_json({
+                    await send_with_connection_lease({
                         "type": "market_data.ohlcv.snapshot",
                         "version": 1,
                         "state": snapshot_state,
@@ -2139,7 +2553,7 @@ def create_app(
                                 if not _allow_websocket_ping(ping_timestamps, loop.time()):
                                     await websocket.close(code=1008, reason="WebSocket ping rate limit exceeded")
                                     return
-                                await websocket.send_json({"type": "market_data.pong", "version": 1})
+                                await send_with_connection_lease({"type": "market_data.pong", "version": 1})
                             else:
                                 try:
                                     control = json.loads(client_message)
@@ -2184,7 +2598,7 @@ def create_app(
                                         )
                                         if not duplicate:
                                             ack_ledger.commit_ack(acknowledged_event)
-                                        await websocket.send_json({
+                                        await send_with_connection_lease({
                                             "type": "market_data.acknowledged",
                                             "version": 1,
                                             "accepted": True,
@@ -2194,7 +2608,7 @@ def create_app(
                                             "receiptVersion": receipt["receipt_version"],
                                         })
                                     except OhlcvAckProtocolError:
-                                        await websocket.send_json({
+                                        await send_with_connection_lease({
                                             "type": "market_data.ack_rejected",
                                             "version": 1,
                                             "reason": "invalid_or_stale_ack",
@@ -2202,7 +2616,7 @@ def create_app(
                                         await websocket.close(code=1008, reason="Invalid durable ACK")
                                         return
                                     except OhlcvConsumerReceiptError:
-                                        await websocket.send_json({
+                                        await send_with_connection_lease({
                                             "type": "market_data.ack_rejected",
                                             "version": 1,
                                             "reason": "receipt_conflict_or_stale",
@@ -2259,14 +2673,14 @@ def create_app(
                                         await websocket.close(code=4403, reason="Instrument access revoked")
                                         return
                                     next_entitlement_check = loop.time() + WEBSOCKET_AUTHORIZATION_RECHECK_SECONDS
-                                    await websocket.send_json({"type": "market_data.auth.renewed", "version": 1})
+                                    await send_with_connection_lease({"type": "market_data.auth.renewed", "version": 1})
                             receive_task = asyncio.create_task(websocket.receive_text())
                         if queue_task in done:
                             if subscription.overflowed:
                                 await websocket.close(code=1013, reason="OHLCV client queue overflow; reconnect and resnapshot")
                                 return
                             queued_event = queue_task.result()
-                            await websocket.send_json(queued_event)
+                            await send_with_connection_lease(queued_event)
                             if ack_protocol_enabled:
                                 try:
                                     ack_ledger.record_sent_event(queued_event)
@@ -2318,6 +2732,13 @@ def create_app(
                         )
 
         finally:
+            if lease_refresh_task is not None:
+                lease_refresh_task.cancel()
+                try:
+                    await lease_refresh_task
+                except asyncio.CancelledError:
+                    pass
+            application.state.websocket_connections.discard(websocket)
             if shared_guard is not None:
                 try:
                     await shared_guard.release_websocket(

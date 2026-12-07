@@ -106,3 +106,23 @@ def test_missing_source_scope_or_quota_fails_closed():
     assert "quota_or_usage_limit_not_documented" in candidate.activation_blockers
     assert "asset_scope_missing" in candidate.activation_blockers
     assert "data_family_scope_missing" in candidate.activation_blockers
+
+def test_cme_realtime_feed_is_explicitly_blocked_by_zero_cost_policy():
+    item = get_provider_candidate("cme_group_realtime")
+    assert item is not None
+    assert item.cost_class is CostClass.PAID
+    assert item.rights_status is RightsStatus.RESTRICTED
+    assert "paid_source_prohibited" in item.activation_blockers
+    assert "display_and_redistribution_rights_not_approved" in item.activation_blockers
+    assert not item.eligible_for_zero_cost_baseline
+
+
+def test_cme_free_delayed_website_quotes_are_not_a_live_wss_source():
+    item = get_provider_candidate("cme_delayed_quotes_website")
+    assert item is not None
+    assert item.cost_class is CostClass.RECURRING_FREE
+    assert item.freshness is FreshnessClass.DELAYED_OR_CACHED
+    assert item.rights_status is RightsStatus.UNKNOWN
+    assert "at least 10 minutes" in item.documented_limit
+    assert "not a machine-readable WSS feed" in item.caveat
+    assert not item.eligible_for_zero_cost_baseline

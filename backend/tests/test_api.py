@@ -1,4 +1,5 @@
 from collections import deque
+import ast
 
 import asyncio
 import ipaddress
@@ -32,6 +33,7 @@ from app.alert_device_store import SQLiteAlertDeviceStore
 from app.main import (
     _allow_websocket_ping,
     _is_after_replay_boundary,
+    _websocket_lease_refresh_interval_seconds,
     create_app,
 )
 from app.identity import IdentityProviderUnavailable, IdentityVerificationError, VerifiedPrincipal
@@ -4064,3 +4066,335 @@ def test_bound_ticket_rejects_cross_series_renewal():
             })
             websocket.receive_json()
     assert disconnected.value.code == 4403
+
+
+
+def test_websocket_server_master_switch_is_operator_only_and_revisioned():
+    operator_token = "websocket-server-operator-test-token-32"
+    application = create_app(make_settings(operator_incident_token=operator_token))
+
+    with TestClient(application) as client:
+        assert client.get("/internal/websocket/server").status_code == 401
+        assert client.get(
+            "/internal/websocket/server",
+            headers={"Authorization": "Bearer wrong-operator-token"},
+        ).status_code == 401
+
+        headers = {"Authorization": f"Bearer {operator_token}"}
+        initial = client.get("/internal/websocket/server", headers=headers)
+        assert initial.status_code == 200
+        assert initial.json()["enabled"] is True
+        assert initial.json()["revision"] == 0
+        assert initial.json()["scope"] == "process_local"
+        assert initial.headers["cache-control"] == "private, no-store, max-age=0"
+
+        disabled = client.post(
+            "/internal/websocket/server", headers=headers, json={"enabled": False}
+        )
+        assert disabled.status_code == 200
+        assert disabled.json()["enabled"] is False
+        assert disabled.json()["revision"] == 1
+
+        observed = client.get("/internal/websocket/server", headers=headers)
+        assert observed.status_code == 200
+        assert observed.json()["enabled"] is False
+        assert observed.json()["revision"] == 1
+
+        enabled = client.post(
+            "/internal/websocket/server", headers=headers, json={"enabled": True}
+        )
+        assert enabled.status_code == 200
+        assert enabled.json()["enabled"] is True
+        assert enabled.json()["revision"] == 2
+
+        assert client.post(
+            "/internal/websocket/server", headers=headers, json={"enabled": 1}
+        ).status_code == 422
+        assert client.post(
+            "/internal/websocket/server",
+            headers=headers,
+            json={"enabled": False, "unexpected": True},
+        ).status_code == 422
+        assert operator_token not in enabled.text
+
+
+def test_websocket_ticket_issuance_is_blocked_when_server_master_switch_is_off():
+    application = _app_with_bars()
+    asyncio.run(
+        application.state.websocket_server_control_store.set_websocket_server_enabled(False)
+    )
+
+    with TestClient(application) as client:
+        response = client.post(
+            "/v1/auth/websocket-ticket",
+            headers={"Authorization": "Bearer valid-firebase-token"},
+        )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "WebSocket server is currently disabled."
+
+
+def test_websocket_handshake_is_rejected_when_server_master_switch_is_off():
+    application = _app_with_bars()
+    asyncio.run(
+        application.state.websocket_server_control_store.set_websocket_server_enabled(False)
+    )
+
+    with TestClient(application) as client:
+        with pytest.raises(WebSocketDisconnect) as disconnected:
+            with client.websocket_connect("/ws/market-data"):
+                pass
+
+    assert disconnected.value.code == 1012
+
+
+def test_firebase_owner_can_read_and_change_websocket_server_control_without_operator_secret():
+    owner_uid = "dezzta-owner-firebase-uid"
+    application = create_app(make_settings(websocket_server_owner_uid=owner_uid))
+
+    class FakeIdentityVerifier:
+        def verify(self, token):
+            assert token == "valid-owner-id-token"
+            return VerifiedPrincipal(
+                subject=owner_uid,
+                issuer="https://securetoken.google.com/test-project",
+                audience="test-project",
+                auth_time=1_798_000_000,
+            )
+
+    application.state.identity_verifier = FakeIdentityVerifier()
+    headers = {"Authorization": "Bearer valid-owner-id-token"}
+
+    with TestClient(application) as client:
+        initial = client.get("/v1/owner/websocket/server", headers=headers)
+        assert initial.status_code == 200
+        assert initial.json()["enabled"] is True
+
+        disabled = client.post(
+            "/v1/owner/websocket/server", headers=headers, json={"enabled": False}
+        )
+        assert disabled.status_code == 200
+        assert disabled.json()["enabled"] is False
+        assert disabled.json()["revision"] == 1
+
+        assert client.get("/v1/owner/websocket/server").status_code == 401
+        assert client.post(
+            "/v1/owner/websocket/server",
+            headers=headers,
+            json={"enabled": 0},
+        ).status_code == 422
+
+
+def test_firebase_owner_websocket_control_fails_closed_when_owner_uid_is_not_configured():
+    application = create_app(make_settings())
+
+    with TestClient(application) as client:
+        response = client.get(
+            "/v1/owner/websocket/server",
+            headers={"Authorization": "Bearer any-token"},
+        )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "WebSocket server owner control is not configured."
+
+
+def test_firebase_owner_websocket_control_rejects_non_owner_identity():
+    application = create_app(make_settings(websocket_server_owner_uid="configured-owner"))
+
+    class NonOwnerIdentityVerifier:
+        def verify(self, token):
+            return VerifiedPrincipal(
+                subject="different-user",
+                issuer="https://securetoken.google.com/test-project",
+                audience="test-project",
+                auth_time=1_798_000_000,
+            )
+
+    application.state.identity_verifier = NonOwnerIdentityVerifier()
+
+    with TestClient(application) as client:
+        response = client.post(
+            "/v1/owner/websocket/server",
+            headers={"Authorization": "Bearer valid-token"},
+            json={"enabled": False},
+        )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "WebSocket server owner access is denied."
+
+
+def test_firebase_owner_websocket_control_normalizes_identity_provider_errors():
+    application = create_app(make_settings(websocket_server_owner_uid="configured-owner"))
+
+    class UnavailableIdentityVerifier:
+        def verify(self, token):
+            raise IdentityProviderUnavailable("private SDK configuration")
+
+    application.state.identity_verifier = UnavailableIdentityVerifier()
+
+    with TestClient(application) as client:
+        response = client.get(
+            "/v1/owner/websocket/server",
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Firebase identity verification is unavailable."
+
+
+def test_firebase_owner_websocket_control_rejects_invalid_identity_token():
+    application = create_app(make_settings(websocket_server_owner_uid="configured-owner"))
+
+    class InvalidIdentityVerifier:
+        def verify(self, token):
+            raise IdentityVerificationError("private token detail")
+
+    application.state.identity_verifier = InvalidIdentityVerifier()
+
+    with TestClient(application) as client:
+        response = client.get(
+            "/v1/owner/websocket/server",
+            headers={"Authorization": "Bearer invalid-token"},
+        )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Firebase identity verification failed."
+    assert "private" not in response.text
+
+def test_firebase_owner_identity_verification_runs_outside_asgi_event_loop():
+    application = create_app(make_settings(websocket_server_owner_uid="configured-owner"))
+
+    class ThreadedIdentityVerifier:
+        verified_without_running_loop = False
+
+        def verify(self, token):
+            try:
+                asyncio.get_running_loop()
+            except RuntimeError:
+                self.verified_without_running_loop = True
+            else:
+                self.verified_without_running_loop = False
+            return VerifiedPrincipal(
+                subject="configured-owner",
+                issuer="https://securetoken.google.com/test-project",
+                audience="test-project",
+                auth_time=1_798_000_000,
+            )
+
+    verifier = ThreadedIdentityVerifier()
+    application.state.identity_verifier = verifier
+
+    with TestClient(application) as client:
+        response = client.get(
+            "/v1/owner/websocket/server",
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+    assert response.status_code == 200
+    assert verifier.verified_without_running_loop is True
+
+
+def test_websocket_lease_refresh_interval_is_deterministic_and_below_half_ttl() -> None:
+    for ttl in (0.001, 0.1, 3.0, 45.0, 3600.0):
+        interval = _websocket_lease_refresh_interval_seconds("connection-a", ttl)
+        assert ttl / 3.0 <= interval <= (4.0 * ttl / 9.0)
+        assert interval < ttl / 2.0
+        assert interval == _websocket_lease_refresh_interval_seconds("connection-a", ttl)
+    assert _websocket_lease_refresh_interval_seconds("connection-a", 45.0) != (
+        _websocket_lease_refresh_interval_seconds("connection-b", 45.0)
+    )
+
+
+@pytest.mark.parametrize("ttl", (0, -1, float("nan"), float("inf"), True))
+def test_websocket_lease_refresh_interval_rejects_invalid_ttl(ttl) -> None:
+    with pytest.raises(ValueError):
+        _websocket_lease_refresh_interval_seconds("connection-a", ttl)
+
+
+def test_market_data_websocket_routes_all_server_frames_through_lease_guard() -> None:
+    source = Path(main_module.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    route = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "market_data_socket"
+    )
+    direct_sends = []
+    guarded_sends = []
+    for node in ast.walk(route):
+        if not isinstance(node, ast.Await) or not isinstance(node.value, ast.Call):
+            continue
+        call = node.value
+        if (
+            isinstance(call.func, ast.Attribute)
+            and call.func.attr == "send_json"
+            and isinstance(call.func.value, ast.Name)
+            and call.func.value.id == "websocket"
+        ):
+            direct_sends.append(node)
+        if isinstance(call.func, ast.Name) and call.func.id == "send_with_connection_lease":
+            guarded_sends.append(node)
+    assert len(direct_sends) == 1
+    assert len(guarded_sends) == 13
+
+
+def test_websocket_send_timeout_closes_even_if_send_suppresses_cancellation(monkeypatch) -> None:
+    original_send_json = main_module.WebSocket.send_json
+
+    async def delay_pong_and_briefly_suppress_cancellation(self, data, mode="text"):
+        if isinstance(data, dict) and data.get("type") == "market_data.pong":
+            try:
+                await asyncio.sleep(5)
+            except asyncio.CancelledError:
+                await asyncio.sleep(0.05)
+        return await original_send_json(self, data, mode=mode)
+
+    class HealthyLeaseGuard:
+        async def start(self):
+            return None
+
+        async def close(self):
+            return None
+
+        async def allow_http(self, client_identity):
+            return True, 0
+
+        async def acquire_websocket(self, connection_id, account_subject=None):
+            return True
+
+        async def renew_websocket(self, connection_id, account_subject):
+            return True
+
+        async def release_websocket(self, connection_id, account_subject=None):
+            return None
+
+    monkeypatch.setattr(
+        main_module.WebSocket,
+        "send_json",
+        delay_pong_and_briefly_suppress_cancellation,
+    )
+    application = _app_with_bars(
+        settings=replace(make_settings(), websocket_lease_seconds=3),
+        shared_guard=HealthyLeaseGuard(),
+    )
+
+    with TestClient(application) as client:
+        with pytest.raises(WebSocketDisconnect) as disconnected:
+            with client.websocket_connect("/ws/market-data") as websocket:
+                websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
+                assert websocket.receive_json()["type"] == "market_data.status"
+                websocket.send_json({
+                    "type": "market_data.subscribe",
+                    "version": 1,
+                    "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+                    "series": {
+                        "dataset": "GLBX.MDP3",
+                        "publisherId": 1,
+                        "instrumentId": 101,
+                        "rawSymbol": "ESZ6",
+                        "timeframe": "1s",
+                    },
+                })
+                assert websocket.receive_json()["type"] == "market_data.ohlcv.snapshot"
+                websocket.send_text("ping")
+                websocket.receive_json()
+
+    assert disconnected.value.code == 1013

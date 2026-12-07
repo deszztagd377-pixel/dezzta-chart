@@ -1,3 +1,118 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 232–233 (7 December 2026)
+
+Latest evidence: docs/WORK_CYCLE_2026-12-07_BATCH232_233_PYTHON_ASGI_WEBSOCKET_CONTRACT_HARDENING.md.
+
+- Batch 232 exact-head CI run 47728571268 completed successfully; its job log was inspected. Local workerd passed HTTP health, WebSocket text/binary echo, explicit close, unknown-route closure without application messages, and post-disconnect health. This proves the isolated fixture only.
+- Batch 233 replaced the weak unknown-route close test with a strict HTTP Upgrade denial requirement (403).
+- Direct inspection of pinned Cloudflare workers-runtime-sdk source confirmed its ASGI `process_websocket()` accepts a `WebSocketPair` before invoking the ASGI app. An ASGI route-level close therefore cannot reject the HTTP handshake. A custom WorkerEntrypoint checks Upgrade + URL path before calling `asgi.websocket()`, and delegates normal HTTP to `asgi.fetch()`.
+- Exact-head run 47733962269 on code commit 113461870ae17cc157d66bf567a11999bc6bef6c: Pywrangler install, dependency resolution, and local workerd ASGI/WebSocket contract test steps all completed successfully. The contract test asserts HTTP 403 for unknown WebSocket paths, plus health, text/binary echo, server close, and post-disconnect health. Thus local runtime handshake denial is GREEN.
+- GREEN: Batch 231 toolchain/CI integration; Batch 232 local workerd checks; Batch 233 custom pre-upgrade route gate and exact-head local workerd contract test.
+- YELLOW: overall established CI run 47733962269 remains in progress in subsequent backend tests; final workflow conclusion is not yet available.
+- NOT ACCEPTED: public production WSS, real origin/provider feed, auth/entitlement parity, durable state/replay/ACK parity, multi-replica OFF convergence, Android lifecycle/reconnect/soak/recovery, and account-wide ZERO COST.
+- No deployment, Workers Paid activation, billing/account mutation, Vercel deployment, provider activation, market-data subscription, Scanner Pair implementation, Stage 2 work, or APK release.
+- Previously green Batches 227–231 were not repeated. Stage 1 remains 30/40 provisional; Gate 10 remains 0/10 and locked; Stages 2–6 remain locked.
+- 24 December 2026 target: 17 calendar days remain from 7 December. Deadline does not waive evidence gates.
+
+---
+
+
+
+
+
+# HISTORICAL CHECKPOINT — Batch 230 (7 December 2026)
+
+Latest evidence: [Batch 230 — Isolated Python Worker ASGI proof scaffold](docs/WORK_CYCLE_2026-12-07_BATCH230_ISOLATED_PYTHON_WORKER_ASGI_PROOF_SCAFFOLD.md).
+
+- Batch 230 documentation commit: `8c4e9852abaef15d20d7ca7524de33de1a22a3a6`.
+- Isolated proof fixture committed under `cloudflare/python-asgi-proof/`: pinned Cloudflare SDK package versions, FastAPI health endpoint, ASGI WebSocket text/binary echo, explicit close endpoint, Node 22 local-workerd runner and README.
+- Batch 230 GREEN: isolated fixture scaffold exists and its source follows the official Cloudflare FastAPI/ASGI entrypoint pattern. This is a source/scaffold status only.
+- Batch 230 YELLOW: DEZZTA fixture has not yet been executed under local workerd; CI integration and lockfile are not complete. Do not claim a passing runtime test.
+- An attempted separate workflow registration generated GitHub workflow-file failure records with zero jobs; the cause was not exposed through available job/log records. The extra workflow was removed. The existing `.github/workflows/ci.yml` was restored byte-for-byte to blob `8d043beb838349536ca980d3a727453eb99d6339`; do not treat the failed workflow registration as an application test result.
+- Existing full CI run on earlier commit `2b837918c47e553892bd354ea7df5b37e62c9f5d` was in progress, then canceled by concurrency after newer commits arrived. A fresh established CI run on `421a465b1c264078fee39bdea8d24d837914efe8` was queued; its final outcome has not yet been verified.
+- Batch 227–229 green evidence remains retained; not repeated.
+- No production backend code changed; no Cloudflare deployment/resource creation, paid activation, billing mutation, Vercel deployment, provider activation, Scanner Pair implementation, or APK build/release.
+- Production WSS remains BLOCKED; account-wide ZERO COST remains UNVERIFIED; Stage 1 remains 30/40 provisional; Gate 10 remains 0/10 locked; Stages 2–6 remain locked.
+- 24 December target: 17 calendar days from 7 December. The target does not override proof, security, licensing, and zero-cost gates.
+
+---
+
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 229 (7 December 2026)
+
+Latest evidence: [Batch 229 — Python Worker portability and Free quota gate](docs/WORK_CYCLE_2026-12-07_BATCH229_PYTHON_WORKER_PORTABILITY_AND_FREE_QUOTA_GATE.md).
+
+- Batch 229 commit: `11761ff7afbc65bbc85fb82a4730565bb2d1019f`.
+- Repository inspection now confirms the direct backend dependency set (FastAPI, Uvicorn standard extras, Firebase Admin, Redis, cryptography) and the composition in `backend/app/main.py`: multiple SQLite stores, Firebase identity verification, Redis shared guard/ACK lease/replay, provider/Databento adapters, and background/process-oriented components.
+- Batch 229 GREEN: direct-dependency/main composition inventory; official published Workers Free quota arithmetic; next-proof architecture decision. These are evidence/design greens, not runtime or production acceptance.
+- Decision: isolated Python Worker + official ASGI adapter remains the only selected next experiment. Do not port the backend wholesale. Firebase revocation, Redis lease/ACK/replay, SQLite durability, provider package/licensing and process lifecycle are not proven compatible.
+- Published Workers Free limits found: 100,000 requests/day, 10 ms CPU per invocation, 128 MB memory, 50 subrequests/request and 6 simultaneous outgoing connections/request. Uniform average is 1.157 requests/sec; a conservative 2x reserve yields 50,000 requests/day. This is not a concurrency guarantee and does not certify the user's account plan or billing state.
+- No application source code changed; no CI run (docs-only paths ignored by workflow); no Cloudflare deployment/resource creation, paid activation, billing mutation, Vercel deployment, provider activation, Scanner Pair work, or APK build/release.
+- Batch 227 and Batch 228 green evidence retained; not repeated.
+- DEZZTA local Python Worker runtime proof remains YELLOW; public production WSS remains BLOCKED; account-wide ZERO COST remains UNVERIFIED; Stage 1 remains 30/40 provisional; Gate 10 0/10 locked; Stages 2–6 locked.
+- Date difference to 24 December 2026: 17 calendar days. Target does not override verification or zero-cost gates.
+
+---
+
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 228 (7 December 2026)
+
+Latest evidence: [Batch 228 — Cloudflare Python ASGI WebSocket runtime evidence](docs/WORK_CYCLE_2026-12-07_BATCH228_CLOUDFLARE_PYTHON_ASGI_WEBSOCKET_EVIDENCE.md).
+
+- Branch: `work/batch182-websocket-server-master-switch`.
+- Batch 228 documentation commit: `6f1de11135681fcf6ec1ec8259d09e4d5a6cbd77`.
+- New GREEN evidence: inspected immutable Cloudflare `workers-py` source at upstream commit `e1dd7f2a4918f300fbfcca123e2ef061af73f038`. The official ASGI adapter implements WebSocketPair handling, ASGI receive/send/disconnect/close mapping, HTTP 101 response, and Upgrade dispatch. Upstream SDK contains a FastAPI WebSocket integration test asserting 101 and text echo, plus workerd ASGI tests.
+- This GREEN is upstream runtime capability/source evidence only. It is not a DEZZTA CHART local runtime test, deployed endpoint, or production acceptance.
+- New selected next proof path: isolated Cloudflare Python Worker + official ASGI adapter; no production ingress/origin replacement until local workerd handshake, text/binary, disconnect, close, cancellation and task cleanup tests pass.
+- Existing backend portability remains OPEN: Pyodide compatibility, Firebase revocation/entitlement, Redis lease/ACK/replay, filesystem/SQLite assumptions, provider SDK/licensing and process lifecycle require independent evidence. Do not port the backend wholesale or weaken security semantics.
+- Batch 227 green inventory evidence remains retained and was not repeated.
+- No source application code changed; no deployment, Cloudflare resource creation, Workers Paid activation, billing mutation, Vercel deployment, provider activation, Scanner Pair implementation, or APK build/release.
+- Account-wide ZERO COST remains UNVERIFIED because the `standard` usage-model metadata is unresolved and billing was not inspected.
+- Stage 1 remains 30/40 provisional; criteria 8, 20, 25, 30, 31, 34, 35, 36, 38, 39 remain open. Batch 228 awards no Stage 1 acceptance point.
+- Gate 10 remains 0/10 and locked. Stages 2–6 remain locked. Scanner Pair remains deferred. Final APK remains Stage 6 only.
+- No CI run is expected: the workflow excludes `docs/**` and Markdown paths. Upstream test evidence must not be reported as DEZZTA CI success.
+- Deadline: 24 December 2026; 17 calendar days remain by date difference (14 weekdays counting both endpoints).
+
+---
+
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 227 (7 December 2026)
+
+Latest evidence: [Batch 227 — Live Cloudflare origin audit](docs/WORK_CYCLE_2026-12-07_BATCH227_LIVE_CLOUDFLARE_ORIGIN_AUDIT.md).
+
+- Live read-only Cloudflare inventory: 2 scripts only (`dezzta-chart-runner-relay`, `dezzta-chart-wss-lifetime-probe)); production-ingress Worker absent.
+- Current inventory: 0 Worker custom domains, 0 Cloudflare Tunnels, 0 Zones; account workers.dev subdomain exists. Both existing Worker records have `routes: null` and `usage_model: standard`.
+- Runner relay query-string redaction is live and read-back visible as `true`.
+- Production-ingress code exists in Git but is not deployed; Wrangler manifest has workers.dev enabled, no routes/vars/secrets/DO bindings. Worker requires `PRODUCTION_ORIGIN_URL`; invalid/missing origin fails closed with 503.
+- Batch 227 GREEN: live Cloudflare inventory and source/config-to-deployment reconciliation completed read-only. This does not mean WSS Production is green.
+- Public production WSS origin remains BLOCKED/YELLOW: no qualified public backend origin, no production-ingress deployment, no Zone or Tunnel. Do not deploy until a continuously reachable, zero-cost host is independently qualified.
+- Provider source lifecycle retains unconfirmed handles and blocks restart on stop uncertainty; production provider stop acknowledgement and all-replica convergence remain unproven.
+- PR #20 remains OPEN / DRAFT; prior exact source/test-head CI #47720244707 remains 48/48 green on source/test SHA `1f50d37400566141b5d0883f6d7028a9cb903d15`. Batch 227 added docs only; no source/test changes.
+- Stage 1 remains 30/40 provisional (75%); open criteria 8, 20, 25, 30, 31, 34, 35, 36, 38, 39. Gate 10 remains 0/10 and locked; Stages 2–6 remain locked.
+- No Cloudflare write, deployment, Zone/Tunnel/route/DO/custom-domain creation, Workers Paid activation, billing inspection/mutation, Vercel deployment, provider activation, Scanner Pair work, or APK build/release.
+- Account-wide ZERO COST is not certified. The `standard` usage-model metadata remains unresolved and billing was not inspected in this batch.
+- Deadline: 24 December 2026; 17 calendar days remain by date difference (14 weekdays counting both endpoints).
+
+---
+
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 226 (7 December 2026)
+
+Latest evidence: [Batch 226 — PR branch reconciliation and exact-head acceptance](docs/WORK_CYCLE_2026-12-07_BATCH226_BRANCH_RECONCILIATION_AND_EXACT_HEAD_ACCEPTANCE.md).
+
+- Deadline: 24 December 2026; 17 calendar days remain by date difference.
+- Active branch: `work/batch182-websocket-server-master-switch`.
+- PR #20: OPEN / DRAFT; GitHub mergeability CLEAN; base is the current PR #18 evidence branch.
+- PR #20 exact source/test-head CI: [Run 47720244707](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47720244707) — SUCCESS, 48/48 job steps.
+- Backend: 1,606 passed, 1 skipped, 6 warnings; dedicated Redis TLS fixture: 1 passed.
+- Frontend: 36 files / 362 tests passed; frontend dependency audit: 0 vulnerabilities.
+- Cloudflare synthetic Worker proof: 43 tests passed; Durable Object runtime: 28 tests passed. Synthetic/local proof only.
+- Gitleaks full-history scan and generic-api-key positive control: SUCCESS. Backend pip-audit: no known vulnerabilities.
+- Server Master ON/OFF remains distinct from Seconds Timeframe ON/OFF. UI explicitly labels Redis state as a saved desired-state command, not confirmed provider shutdown.
+- Public production WSS: NOT COMPLETE; no verified public origin, real licensed live source, Firebase owner/entitlement E2E, Android lifecycle, or production soak evidence.
+- Stage 1: 30/40 provisional (75%); criteria 8, 20, 25, 30, 31, 34, 35, 36, 38, 39 remain open.
+- Gate 10: 0/10, locked. Stages 2–6 remain locked.
+- Scanner Pair: deferred until WebSocket Production is 100%; final APK remains Stage 6 only.
+- Zero-cost guardrails: no Cloudflare deployment/resource creation, no Workers Paid activation, no Vercel deployment, no provider activation, no billing mutation, no APK build/release. Account-wide billing is not certified.
+- The first merge CI attempt was blocked by invalid TOML nesting in imported historical Gitleaks exceptions; the configuration was reconstructed and the subsequent exact-head run above passed.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 163 (2 December 2026)
 
 Latest evidence: docs/STAGE_STATUS_2026-12-02_BATCH163_FIVE_LANE_RECONCILIATION.md.

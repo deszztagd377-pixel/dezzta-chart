@@ -1,3 +1,30 @@
+## Batch 227 — Live Cloudflare origin inventory and WSS production blocker audit (7 December 2026)
+
+- Live read-only Cloudflare inventory confirmed exactly two scripts: `dezzta-chart-runner-relay` and `dezzta-chart-wss-lifetime-probe`; no `dezzta-chart-production-ingress` deployment exists.
+- Worker custom domains: 0; Tunnels: 0; Zones: 0; account workers.dev subdomain exists. Both script records report `routes: null` and `usage_model: standard`.
+- Runner relay query-string redaction is live/read-back visible as `true`.
+- Inspected production ingress Wrangler manifest, Worker proxy code/tests, provider lifecycle manager, and lifecycle tests. The source ingress fails closed when `PRODUCTION_ORIGIN_URL` is missing/invalid. Mocked handshake tests are contract proof only.
+- Batch 227 GREEN: read-only account inventory and source/config-to-deployment reconciliation completed. Production WSS remains BLOCKED/YELLOW; no actual origin or deployed ingress exists.
+- Architecture decision: preserve Worker → FastAPI only if an independently qualified, always-reachable, zero-cost HTTPS origin exists. Otherwise stop this production path and reassess Worker-native architecture; do not use paid trials or phone-hosted uptime assumptions.
+- No deployment, Cloudflare write, paid activation, billing mutation, Vercel deployment, provider activation, Scanner Pair, or APK action.
+- Full comparison matrix, quota analysis, red-team premortem, plan-B trigger and DoD checklist: [Batch 227 report](WORK_CYCLE_2026-12-07_BATCH227_LIVE_CLOUDFLARE_ORIGIN_AUDIT.md).
+
+---
+
+## Batch 226 — PR branch reconciliation and exact-head acceptance (7 December 2026)
+
+- PR #20 was reconciled with the current PR #18 branch using a two-parent merge commit; GitHub now reports 0 commits behind and clean mergeability. PR remains OPEN / DRAFT and is not merged to `main`.
+- Exact source/test-head GitHub Actions [47720244707](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47720244707): SUCCESS, 48/48 steps.
+- Backend 1,606 passed / 1 skipped / 6 warnings; dedicated Redis TLS fixture 1 passed. Frontend 36 files / 362 tests passed.
+- Cloudflare ingress 10 tests, Wrangler config 3 tests, synthetic Worker 43 tests, and Durable Object runtime 28 tests passed. These are isolated/synthetic tests, not public WSS production acceptance.
+- npm audit: 0 vulnerabilities; pip-audit: no known vulnerabilities; Gitleaks full-history scan and positive control passed.
+- Stage 1 remains 30/40 provisional (75%). Open owner-evidence criteria: 8, 20, 25, 30, 31, 34, 35, 36, 38, 39. Gate 10 remains 0/10 and locked. Stages 2–6 remain locked/not scored.
+- Public WSS origin, licensed real live source, Firebase owner/entitlement E2E, Android WebView lifecycle, production load/soak, and account-wide zero-cost certification remain open.
+- No Cloudflare deployment/resource creation, Workers Paid activation, Vercel deployment, provider activation, billing mutation, Scanner Pair implementation, or APK build/release.
+- Full evidence, cost arithmetic, architecture comparison, premortem, red-team, and step-by-step acceptance plan: [Batch 226 report](WORK_CYCLE_2026-12-07_BATCH226_BRANCH_RECONCILIATION_AND_EXACT_HEAD_ACCEPTANCE.md).
+
+---
+
 ## Batch 62J-132 — exact-baseline CI acceptance and indicator reconciliation (22 November 2026)
 
 **Source/test baseline:** `d549d99318abbeb156f716a4e2cf749eef226ca9` on `phase-2/market-data-foundation`. This is the commit tested by the three successful workflows; the documentation follow-up commit is a separate HEAD and must receive its own CI check.
