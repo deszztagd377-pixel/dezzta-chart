@@ -1,3 +1,19 @@
+# CURRENT CHECKPOINT — Batch 242 (7 December 2026)
+
+Latest evidence: [Batch 242 — Production Ingress Origin Port Hardening](docs/WORK_CYCLE_2026-12-07_BATCH242_INGRESS_ORIGIN_PORT_HARDENING.md).
+
+- Source/test commit: `ed62ce404b1e4c7aff020f59aa423f4c21fb9376`; exact-head Automated Tests workflow [47767306694](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47767306694) completed SUCCESS, 53/53 steps.
+- Batch 242 hardens `cloudflare/production-ingress/worker.mjs`: HTTPS origin parser accepts only the default port; explicit `:443` remains valid; non-default ports are rejected. Node regression tests cover `:80`, `:444`, `:8443`, and `:65535`.
+- Production ingress Node contract suite 11/11 and Wrangler manifest suite 3/3 passed. Local workerd and Python ASGI/WebSocket fixture steps passed; these remain synthetic/local proof only.
+- Backend suite: 1,606 passed, 1 skipped, 6 warnings. Dedicated Redis TLS fixture 1/1 passed. Backend container smoke test passed.
+- Exported Trivy JSON for exact CI backend image Alpine 3.24.4 contains 0 HIGH/CRITICAL OS-package and 0 HIGH/CRITICAL Python-package findings. This does not cover all account services or deployed production resources.
+- PR #29 is draft. Its base branch has moved: compare reports diverged, 2 commits ahead and 3 behind. Do not merge blindly; no merge/rebase/force-push occurred.
+- Origin-port hardening and its exact-head CI are GREEN. Public production HTTPS/WSS, public HTTP 101, bidirectional real provider feed, production identity/state, and Android E2E remain OPEN. Stage 1 is not closed; Gate 10 remains locked; Stages 2–6 and Scanner Pair remain locked.
+- ZERO COST guard: no Cloudflare deployment/resource mutation, Workers Paid, paid provider, Vercel deployment, billing change, or production secret write was performed. CI itself consumes repository CI quota.
+- No claim of production readiness is made from local synthetic tests or CI success alone.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 238 (7 December 2026)
 
 Latest evidence: [Batch 238 — PR Dependency Divergence and Firebase Owner-Control Evidence Audit](docs/WORK_CYCLE_2026-12-07_BATCH238_PR_DEPENDENCY_DIVERGENCE_AND_FIREBASE_OWNER_AUDIT.md).
