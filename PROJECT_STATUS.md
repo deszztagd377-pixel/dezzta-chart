@@ -3,17 +3,18 @@
 Latest evidence: docs/WORK_CYCLE_2026-12-07_BATCH232_233_PYTHON_ASGI_WEBSOCKET_CONTRACT_HARDENING.md.
 
 - Batch 232 exact-head CI run 47728571268 completed successfully; its job log was inspected. Local workerd passed HTTP health, WebSocket text/binary echo, explicit close, unknown-route closure without application messages, and post-disconnect health. This proves the isolated fixture only.
-- Batch 233 tightened unknown-route security from "clean close" to a strict HTTP Upgrade handshake denial (HTTP 403), as required by ASGI.
-- The first strict run 47733237414 exposed a real gap: FastAPI wildcard WebSocket routing still completed the upgrade for an unknown path. That implementation was rejected; the assertion was not weakened.
-- Remediation commit 418e3aa32ccc7863247e8f335219c6e4c2d4bf5b moves the allowlist to an ASGI boundary guard before FastAPI routing. Only /ws/echo and /ws/close are allowed in this isolated fixture; all other WebSocket paths receive websocket.close before accept.
-- GREEN: Batch 231 toolchain/CI integration; Batch 232 isolated local workerd checks; Batch 233 ASGI guard source and explicit route allowlist (source-level).
-- YELLOW: exact-head strict HTTP 403 test. Run 47733537316 targets commit 418e3aa32ccc7863247e8f335219c6e4c2d4bf5b and was queued at checkpoint time. Acceptance requires its test step to pass and logs to confirm HTTP 403.
+- Batch 233 tightened unknown-upgrade handling to require HTTP 403 before WebSocket handshake. The stricter test correctly exposed a real limitation in the pinned Cloudflare ASGI adapter.
+- Exact-head run 47733237414 failed at the strict unknown-route assertion. A second ASGI-level guard did not fix it. Direct inspection of pinned upstream source confirmed `process_websocket()` calls `server.accept()` before invoking the ASGI app, so ASGI route logic cannot deny the handshake after the adapter has accepted it.
+- Remediation commit 2ac63c661dc8e7f91ca9e92ef74b4bc258e409ed replaces the stock `asgi.entrypoint(app)` with a custom WorkerEntrypoint that checks Upgrade + path first, returns HTTP 403 for unknown WebSocket paths, and delegates only allowlisted paths to `asgi.websocket()`; normal HTTP delegates to `asgi.fetch()`.
+- GREEN: Batch 231 toolchain/CI integration; Batch 232 isolated local workerd checks; Batch 233 source-level pre-upgrade gate (not yet runtime-accepted).
+- YELLOW: exact-head CI for commit 2ac63c661dc8e7f91ca9e92ef74b4bc258e409ed; awaiting test-step completion and HTTP 403 log evidence.
 - NOT ACCEPTED: public production WSS, real origin/provider feed, auth/entitlement parity, durable state/replay/ACK parity, multi-replica OFF convergence, Android lifecycle/reconnect/soak/recovery, and account-wide ZERO COST.
 - No deployment, Workers Paid activation, billing/account mutation, Vercel deployment, provider activation, market-data subscription, Scanner Pair implementation, Stage 2 work, or APK release.
 - Previously green Batches 227–231 were not repeated. Stage 1 remains 30/40 provisional; Gate 10 remains 0/10 and locked; Stages 2–6 remain locked.
 - 24 December 2026 target: 17 calendar days remain from 7 December. Deadline does not waive evidence gates.
 
 ---
+
 
 
 # HISTORICAL CHECKPOINT — Batch 230 (7 December 2026)
