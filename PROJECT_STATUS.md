@@ -1,3 +1,21 @@
+# CURRENT CHECKPOINT — Batch 243 (7 December 2026)
+
+Latest evidence: [Batch 243 — Cloudflare Ingress Hard Limits and Cost Envelope](docs/WORK_CYCLE_2026-12-07_BATCH243_CLOUDFLARE_INGRESS_COST_GUARD.md).
+
+- Branch `work/batch243-ingress-cost-guard` is based directly on current parent tip `f676ec320b225d2def306e34ee7e477d189d9559`; this avoids carrying the earlier PR #29 branch's 3-commit documentation-only divergence.
+- Carries forward Batch 242 source hardening: HTTPS origin parser rejects non-default ports; explicit :443 remains accepted.
+- New ingress resource ceilings in `cloudflare/production-ingress/wrangler.jsonc`: CPU 10 ms and one outbound subrequest per invocation. The ingress worker currently performs one outbound origin fetch and disables redirect following.
+- `worker.node-test.mjs` asserts exact CPU/subrequest limits and existing origin-port regression behavior.
+- Official Cloudflare docs: Free Workers 100,000 inbound requests/day and 10 ms CPU/invocation; initial WebSocket Upgrade counts as one request, while messages on the established connection are not additional requests. See Batch 243 report for links and scenario arithmetic.
+- Exact-head automated workflow for this branch has not yet been observed. Batch 243 limits are IMPLEMENTED; verification remains pending. Do not mark them green based on CI from another SHA.
+- Batch 242 previously verified results remain green and are not being repeated: 53/53 workflow steps, backend suite 1,606 passed / 1 skipped / 6 warnings, dedicated Redis TLS fixture 1/1, backend container smoke, and exact CI-image Trivy report with zero HIGH/CRITICAL OS/Python package findings.
+- PR #29 remains an older draft branch and must not be merged. Batch 243 uses a clean branch based on the latest parent tip; no force-push/rebase/merge occurred.
+- Public production HTTPS/WSS, public HTTP 101, real-provider bidirectional frames, production Android reconnect, account-wide live quota evidence, and production identity/state remain OPEN. Stage 1 is not closed; Gate 10 remains LOCKED.
+- ZERO COST: no Worker invocation/deployment, DNS/tunnel mutation, paid product, plan/billing change, Vercel deployment, or provider subscription was performed. The new limits do not prove all-account zero cost.
+- Deadline: 24 December 2026; 17 calendar days remain from 7 December.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 239 (7 December 2026)
 
 Latest evidence: [Batch 239 — Exact Parent-SHA Reconciliation and Ingress Policy](docs/WORK_CYCLE_2026-12-07_BATCH239_EXACT_PARENT_SHA_AND_INGRESS_POLICY_RECONCILIATION.md).
