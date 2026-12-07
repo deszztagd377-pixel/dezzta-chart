@@ -44,6 +44,6 @@ class Default(WorkerEntrypoint):
             # calling asgi.websocket(), or an unknown route cannot return 403.
             path = urlsplit(request.url).path
             if path not in {"/ws/echo", "/ws/close"}:
-                return Response.new("Forbidden", status=403)
+                return Response("Forbidden", status=403)
             return await asgi.websocket(app, request, self.env)
         return await asgi.fetch(app, request, self.env, self.ctx)
