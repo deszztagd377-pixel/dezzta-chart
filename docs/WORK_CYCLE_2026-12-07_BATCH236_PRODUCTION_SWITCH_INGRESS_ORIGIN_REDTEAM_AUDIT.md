@@ -220,3 +220,44 @@ This changes the risk interpretation of the live account response. The account d
 **Hard stop:** no production ingress deployment, no new Worker, no traffic migration, no usage-model change, and no paid activation. A zero-cost certification cannot be issued while the live account metadata conflicts with the Free screenshot and the subscription/usage ledger cannot be read. Do not infer that “no payment method” means no possible charge, and do not infer that the `standard` field alone proves an amount due.
 
 Official pricing evidence: https://developers.cloudflare.com/workers/platform/pricing/ (Workers Paid minimum, usage-model eligibility, request pricing and WebSocket billing semantics).
+
+
+## 6. ERRATA — Cloudflare Free plan vs Workers usage_model (7 December 2026)
+
+This section supersedes the billing-risk interpretation in Sections 2, 4 and 5 wherever those sections treat the string `standard` as evidence that the account is Paid or as sufficient reason to block otherwise permitted Free-plan engineering.
+
+### Fresh read-only evidence
+
+The following GET requests were re-run against the connected Cloudflare account:
+
+- `GET /accounts/{account_id}/workers/account-settings` returned `default_usage_model: "standard"`.
+- `GET /accounts/{account_id}/workers/scripts` returned exactly two scripts: `dezzta-chart-runner-relay` and `dezzta-chart-wss-lifetime-probe`; both list `usage_model: "standard"`; both have `routes: null`.
+- Individual `GET /workers/scripts/{script_name}/settings` calls independently returned `usage_model: "standard"` for both scripts.
+- `GET /accounts/{account_id}` returned account `type: "standard"`. This is the Cloudflare account classification field; it is not named `plan`, `subscription`, or `Workers Paid`, and must not be conflated with either the Workers usage model or the dashboard's Workers Free plan.
+- The user's supplied Dashboard screenshot shows Workers Free active and no payment method on file. This is visual evidence of the dashboard state at the time of the screenshot, not a live billing ledger.
+- `GET /accounts/{account_id}/subscriptions` and `GET /accounts/{account_id}/billing/history` both returned HTTP 403 because this connection lacks `billing:read` / Billing Read scope. `GET /accounts/{account_id}/billable-usage/info` also returned HTTP 403. Therefore subscription and invoice status cannot be independently certified through this connection.
+
+No Cloudflare write operation was issued.
+
+### Correct interpretation
+
+The Cloudflare API schema documents `usage_model` as a Worker invocation usage-model field with allowed values `standard`, `bundled`, and `unbound`; the Worker settings schema also declares `standard` as its default. The account Workers settings endpoint exposes `default_usage_model`, not an account plan or subscription status. The general account endpoint's `type: "standard"` is a separate account classification field.
+
+The pricing documentation says Workers Paid users have access to the Standard usage model. That statement does **not** establish the reverse implication that any API response containing `usage_model: "standard"` proves a Paid subscription. The API fields inspected here do not return the Workers plan name, an active subscription record, a payment method, or an invoice. The account's Dashboard screenshot is therefore not contradicted by these API responses.
+
+### Corrected status and decision
+
+- Dashboard Workers Free: GREEN — based on the supplied screenshot.
+- No payment method shown: GREEN — based on the supplied screenshot at capture time.
+- API `default_usage_model: standard` and two Worker `usage_model: standard` values: OBSERVED METADATA; NOT evidence by themselves of Workers Paid, a charge, or an invoice.
+- Active Paid subscription / invoice / billable amount: UNVERIFIED through API because Billing Read is unavailable; no claim of an existing charge is made.
+- Automatic upgrade or automatic charge caused solely by exceeding Free limits: NOT established by the evidence reviewed; do not claim that `standard` proves such behavior.
+- Zero-cost policy: unchanged. Do not activate Paid, change usage models, add a payment method, create/deploy Workers, or make billing changes.
+
+**Resolution of this audit false-positive:** remove `usage_model: standard` as a standalone Paid-plan/billing-risk trigger. Keep the field as configuration metadata only. The unresolved item is limited to subscription/invoice verification, not proof that the account is Paid. No production WebSocket deployment is authorized by this correction; the independent WSS, origin, provider and lifecycle gates remain unchanged.
+
+### Official references
+
+- Cloudflare Workers API — script settings and the allowed `usage_model` enum: https://developers.cloudflare.com/api/resources/workers/
+- Cloudflare Workers account settings API — `default_usage_model` response field: https://developers.cloudflare.com/api/resources/workers/subresources/account_settings/methods/get/
+- Cloudflare Workers pricing — distinction between Workers plans and usage models: https://developers.cloudflare.com/workers/platform/pricing/
