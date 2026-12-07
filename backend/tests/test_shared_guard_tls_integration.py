@@ -29,6 +29,19 @@ def test_real_redis_tls_ca_hostname_acl_and_shared_guard_operations(tls_test_mat
         try:
             await guard.start()
 
+            # Exercise the exact Redis hash permissions required by the
+            # shared Server Master state: HSETNX, HMGET, HINCRBY and HSET.
+            control_key = guard.WEBSOCKET_SERVER_CONTROL_KEY
+            await guard._redis.delete(control_key)
+            await guard.ensure_websocket_server_state(default_enabled=False)
+            initial_control = await guard.get_websocket_server_state()
+            assert initial_control["enabled"] is False
+            assert initial_control["revision"] == 0
+            updated_control = await guard.set_websocket_server_enabled(True)
+            assert updated_control["enabled"] is True
+            assert updated_control["revision"] == 1
+            await guard._redis.delete(control_key)
+
             # The production ACK lease shares the authenticated Redis client
             # but uses a separate, narrowly scoped key namespace. Exercise the
             # real ACL against SET NX PX, EVAL, PEXPIRE and DEL over TLS.
