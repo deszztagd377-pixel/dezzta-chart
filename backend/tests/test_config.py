@@ -103,6 +103,24 @@ def test_shared_security_limits_must_be_positive(field):
         make_settings(**{field: 0})
 
 
+@pytest.mark.parametrize(
+    "field,value,error",
+    [
+        ("websocket_connection_limit_global", 11, "10-user project cap"),
+        ("websocket_connection_limit_per_account", 2, "must not exceed 1"),
+    ],
+)
+def test_settings_enforces_project_websocket_user_cap(field, value, error):
+    with pytest.raises(ValueError, match=error):
+        make_settings(**{field: value})
+
+
+def test_settings_defaults_to_ten_total_websocket_users_and_one_per_account():
+    settings = make_settings()
+    assert settings.websocket_connection_limit_global == 10
+    assert settings.websocket_connection_limit_per_account == 1
+
+
 def test_settings_repr_redacts_redis_password():
     settings = make_settings(
         redis_url="rediss://private-user:private-password@redis.example.invalid:6380/0"

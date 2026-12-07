@@ -116,11 +116,33 @@ def make_guard(redis):
         "rediss://redis.example.invalid",
         http_per_client_per_minute=10,
         http_global_per_minute=100,
-        websocket_global_limit=20,
-        websocket_per_account_limit=2,
+        websocket_global_limit=10,
+        websocket_per_account_limit=1,
         websocket_lease_seconds=45,
         redis_client=redis,
     )
+
+
+@pytest.mark.parametrize(
+    "limits,error",
+    [
+        ({"websocket_global_limit": 11}, "10-user project cap"),
+        ({"websocket_per_account_limit": 2}, "must not exceed 1"),
+    ],
+)
+def test_shared_guard_enforces_project_websocket_user_cap(limits, error):
+    with pytest.raises(ValueError, match=error):
+        RedisSharedGuard(
+            "rediss://redis.example.invalid",
+            redis_client=FakeRedis(),
+            **limits,
+        )
+
+
+def test_shared_guard_defaults_to_ten_total_websocket_users_and_one_per_account():
+    guard = RedisSharedGuard("rediss://redis.example.invalid", redis_client=FakeRedis())
+    assert guard.websocket_global_limit == 10
+    assert guard.websocket_per_account_limit == 1
 
 
 def test_start_requires_healthy_shared_store():
