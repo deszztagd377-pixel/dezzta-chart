@@ -203,3 +203,20 @@ This live refresh strengthens the reason not to deploy: the account setting and 
 **Decision:** do not create/deploy `dezzta-chart-production-ingress`, do not add a production route, and do not change the usage model. Keep the product's production WebSocket Server Master OFF. The Free-plan arithmetic in Section 2 is only a ceiling model; it does not override this live account-level warning.
 
 The separate GET request to one per-script usage-model endpoint returned HTTP 415 with a Cloudflare API content-type error. No inference was drawn from that failed endpoint; the list response and account-settings endpoint were the successful read-only evidence used above.
+
+
+## 5. Pricing interpretation correction — critical ZERO COST guard
+
+The current official Cloudflare pricing page states:
+
+- Workers Paid has a minimum account charge of **USD 5/month**.
+- The Standard usage model is available to Workers Paid users.
+- Standard includes 10 million requests/month, then charges USD 0.30 per additional million; CPU overage is separately charged.
+- A WebSocket connection is billed as the initial Upgrade request; messages routed through the Worker do not count as requests.
+- Workers Free instead has 100,000 requests/day and 10 ms CPU per invocation.
+
+This changes the risk interpretation of the live account response. The account default and both listed Worker records currently report `standard`. If those fields represent the active usage configuration, the account is not safely classifiable as permanently zero-cost. This is a **billing-risk signal**, not proof that an invoice has been issued: the screenshot from 5 December showed Free active and no payment method, while billing endpoints remain unreadable through the current connection.
+
+**Hard stop:** no production ingress deployment, no new Worker, no traffic migration, no usage-model change, and no paid activation. A zero-cost certification cannot be issued while the live account metadata conflicts with the Free screenshot and the subscription/usage ledger cannot be read. Do not infer that “no payment method” means no possible charge, and do not infer that the `standard` field alone proves an amount due.
+
+Official pricing evidence: https://developers.cloudflare.com/workers/platform/pricing/ (Workers Paid minimum, usage-model eligibility, request pricing and WebSocket billing semantics).
