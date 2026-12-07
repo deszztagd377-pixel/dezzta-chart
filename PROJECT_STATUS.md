@@ -1,3 +1,19 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 237 (7 December 2026)
+
+Latest evidence: [Batch 237 — Checkpoint Reconciliation and WebSocket Production Critical-Path Review](docs/WORK_CYCLE_2026-12-07_BATCH237_CHECKPOINT_RECONCILIATION_AND_WSS_CRITICAL_PATH.md).
+
+- Batch 237 reconciles this file's authoritative header; the previous header incorrectly remained at Batch 232–233 despite later Batch 234–236 work.
+- Exact PR #20 head at Batch 237 review: `2d61b3579c134c599ea67bb47cbd22fa199cf3ec`; PR remains OPEN/DRAFT, not merged, and mergeable=false. PR #20 explicitly depends on PR #18 integration.
+- Batch 236 errata supersedes any earlier interpretation that `usage_model: standard` proves Workers Paid. Dashboard screenshot shows Workers Free and no payment method at capture time. Billing/subscription API verification remains unavailable because Billing Read returned 403; no actual charge is established by the inspected evidence.
+- GREEN (source/test scope only, not live production): separate WebSocket Server Master and seconds-timeframe controls; production shared-state requirement and OFF default; fail-closed switch behavior; source-level provider lifecycle serialization/stop-retry; Cloudflare ingress allowlist source checks; isolated local workerd ASGI/WebSocket handshake fixture from prior exact-head CI.
+- NOT ACCEPTED: public production WSS, exact reachable HTTPS origin, production Firebase owner identity, production Redis multi-replica convergence, live provider feed and upstream stop confirmation, Android lifecycle/reconnect/soak, account-wide invoice/usage ledger verification.
+- PR #20 current code has not been re-run through CI for Batch 237 because the change is documentation-only and workflow ignores `docs/**` and Markdown. No new CI success is claimed.
+- Stage 1 remains active. Last recorded provisional score is 30/40; not recalculated here. Gate 10 remains locked at 0/10 accepted; Stages 2–6 remain locked. Scanner Pair remains deferred until WebSocket Production 100%.
+- No Cloudflare writes, usage-model change, Workers Paid activation, billing change, Vercel deployment, provider activation, PR merge, or APK release.
+- Target 24 December 2026: 17 calendar days remain from 7 December 2026. Deadline does not waive acceptance gates.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 232–233 (7 December 2026)
 
 Latest evidence: docs/WORK_CYCLE_2026-12-07_BATCH232_233_PYTHON_ASGI_WEBSOCKET_CONTRACT_HARDENING.md.
