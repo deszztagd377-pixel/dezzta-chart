@@ -1,3 +1,25 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 264 (7 December 2026)
+
+Latest evidence: [Batch 264 — Exact-Head Verification and WebSocket Server-Control Integration Audit](docs/STAGE_STATUS_2026-12-07_BATCH264_EXACT_HEAD_AND_SERVER_SWITCH_INTEGRATION.md).
+
+- **Deadline:** 24 December 2026; 17 calendar days remain by date difference.
+- **Active working branch:** `work/batch263-provider-stop-confirmation`.
+- **Exact tested HEAD:** `1993b4ad06412a3e39117515cab05b45fac87bbc`.
+- **PR #41:** OPEN, DRAFT, unmerged; base `work/batch257-pr18-pr20-exact-head-integration`.
+- **Exact-head CI:** [Automated Tests #47852007097](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47852007097) — terminal SUCCESS, 52/52 steps.
+- **Backend:** 1,597 passed, 1 skipped, 6 warnings; isolated Redis TLS integration separately passed 1/1.
+- **Frontend:** 35 test files / 356 tests passed; build and bundle credential scans passed.
+- **Runtime/container:** local workerd/ASGI WebSocket fixtures passed; backend container build/smoke passed; Trivy v0.76.2 found 0 HIGH/CRITICAL vulnerabilities in the scanned Alpine 3.24.4 and Python package targets.
+- **Provider lifecycle:** exact-head source/regression validation is GREEN for this commit. This does not establish a live provider feed.
+- **Server Master ON/OFF:** PR #20 exact-head CI is GREEN (run #47805576140, 53 steps), but PR #20 remains OPEN/DRAFT and its implementation is not integrated into the current PR #37/#41 line. PR #38, #39 and #40 remain separate open dependencies. Current PR #41 `backend/app/main.py` does not wire the server-control store/routes/poll loop.
+- **WebSocket Production:** NOT ACCEPTED. Public WSS, genuine zero-cost provider frames, owner Firebase revocation E2E, target-host Redis durability/replay/ACK, Android lifecycle and quota/soak evidence remain outstanding.
+- **Stage 1:** 30/40 provisional (75%); this batch awards no new points.
+- **Gate 10:** 0/10, locked. Stages 2–6 remain gated pending Stage 1 40/40 and owner authorization.
+- **ZERO COST:** no deployment, paid service, Cloudflare resource creation, Vercel deployment or billing mutation. Account-wide $0 remains UNVERIFIED because prior Cloudflare evidence reported usage model `standard` while Billing Read returned 403. No deployment until reconciled.
+- **Release boundaries:** WebSocket Production OFF; second timeframes OFF/empty allowlist; durable ACK OFF; alert-delivery worker disabled by default; no Scanner Pair; no final APK (Stage 6 only); no change to `main`.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 163 (2 December 2026)
 
 Latest evidence: docs/STAGE_STATUS_2026-12-02_BATCH163_FIVE_LANE_RECONCILIATION.md.
