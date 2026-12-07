@@ -1,3 +1,17 @@
+## Batch 226 — PR branch reconciliation and exact-head acceptance (7 December 2026)
+
+- PR #20 was reconciled with the current PR #18 branch using a two-parent merge commit; GitHub now reports 0 commits behind and clean mergeability. PR remains OPEN / DRAFT and is not merged to `main`.
+- Exact-head GitHub Actions [47720244707](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47720244707): SUCCESS, 48/48 steps.
+- Backend 1,606 passed / 1 skipped / 6 warnings; dedicated Redis TLS fixture 1 passed. Frontend 36 files / 362 tests passed.
+- Cloudflare ingress 10 tests, Wrangler config 3 tests, synthetic Worker 43 tests, and Durable Object runtime 28 tests passed. These are isolated/synthetic tests, not public WSS production acceptance.
+- npm audit: 0 vulnerabilities; pip-audit: no known vulnerabilities; Gitleaks full-history scan and positive control passed.
+- Stage 1 remains 30/40 provisional (75%). Open owner-evidence criteria: 8, 20, 25, 30, 31, 34, 35, 36, 38, 39. Gate 10 remains 0/10 and locked. Stages 2–6 remain locked/not scored.
+- Public WSS origin, licensed real live source, Firebase owner/entitlement E2E, Android WebView lifecycle, production load/soak, and account-wide zero-cost certification remain open.
+- No Cloudflare deployment/resource creation, Workers Paid activation, Vercel deployment, provider activation, billing mutation, Scanner Pair implementation, or APK build/release.
+- Full evidence, cost arithmetic, architecture comparison, premortem, red-team, and step-by-step acceptance plan: [Batch 226 report](WORK_CYCLE_2026-12-07_BATCH226_BRANCH_RECONCILIATION_AND_EXACT_HEAD_ACCEPTANCE.md).
+
+---
+
 ## Batch 62J-132 — exact-baseline CI acceptance and indicator reconciliation (22 November 2026)
 
 **Source/test baseline:** `d549d99318abbeb156f716a4e2cf749eef226ca9` on `phase-2/market-data-foundation`. This is the commit tested by the three successful workflows; the documentation follow-up commit is a separate HEAD and must receive its own CI check.
