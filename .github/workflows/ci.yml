@@ -10,6 +10,7 @@ on:
       - 'phase-2/market-data-foundation'
       - 'work/batch95-websocket-ack-protocol'
       - 'work/batch129-canonical-series-ticket-binding'
+      - 'work/batch203-unauthenticated-churn-quota-proof'
       - 'work/batch134-websocket-evidence-reconciliation'
       - 'work/batch182-websocket-server-master-switch'
       - 'work/batch202-fastapi-redis-server-time-lease'

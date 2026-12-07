@@ -5402,3 +5402,46 @@ After the checkpoint above, three documentation-only commits updated the owner d
 **PR safety:** PR #13 remains OPEN. The branch diverges from `phase-2/market-data-foundation`; GitHub's mergeability state is not currently stable. Recheck base/head comparison and conflict state before any merge. No rebase, merge, force-push or application `main` change was performed. Resolve dependency overlap/conflicts and obtain owner authorization before merging.
 
 **Cost and scope:** zero paid services/upgrades; no new Cloudflare resources; no indicator development. CI success is repository-level evidence, not production deployment acceptance. No autonomous background execution or recurring 10-minute coding is claimed.
+
+
+---
+
+## Exact-head engineering checkpoint — 6 December 2026
+
+**Deadline arithmetic:** 18 calendar days remain until 24 December 2026. This is a schedule constraint, not a completion guarantee.
+
+### Verified repository work
+
+- Current PR #18 head: `bc8aae9817f5078719a7c2515dcd9db7aa137b66`.
+- Exact-head GitHub Actions push run [47610046130](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47610046130): **SUCCESS, 47/47 steps**. This was a `push` event on the exact PR #18 head; it is not represented as a `pull_request` event.
+- Backend suite: **1,554 passed, 1 skipped, 6 warnings**. The dedicated Redis TLS integration invocation passed **1/1**; the one skip in the general suite is not evidence that the dedicated TLS test failed.
+- Container smoke checks passed for health response, Redis ACL authentication and AOF persistence across restart, fail-closed API behavior during Redis outage, backend reconnection, non-root execution, mounted-volume ownership, SQLite integrity/restart persistence, and HTTP rate-limit rejection.
+- Gitleaks full reachable-ref/history scan passed after correcting the exact-match allowlist TOML. The allowlist entries remain scoped to specific paths/commits/lines or a synthetic fixture; no detector rule was disabled.
+- Frontend dependency-audit enforcement passed. The workflow retained a redacted secret-scan metadata artifact and container vulnerability report artifact.
+- Trivy scanned the CI backend image for OS and Python library packages at HIGH/CRITICAL severity. The scan/report/enforcement steps passed; the report has not been independently unpacked in this checkpoint, so this document does **not** assert a verified zero-finding count.
+
+### Separate production-alarm guard
+
+PR #25 (`work/batch205-production-do-alarm-guard`, head `222a07456073556bab94a1d465f92bf3d176144d`) has an exact-head `pull_request` workflow run [47609355143](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47609355143): **SUCCESS, 47/47 steps**. It adds a static guard and node tests for direct `setAlarm()`, `deleteAlarm()`, `alarm()` and optional-call syntax in the production ingress Worker entrypoint. Scope limitation: this is a targeted source guard, not a formal proof against every possible indirect/dynamically computed invocation or a scan of every future production module. Keep PR #25 draft until its coverage boundary is reviewed and the branch is safely integrated.
+
+### WebSocket production acceptance — still open
+
+Repository CI is not production WSS acceptance. The following evidence is still absent and must not be marked green:
+
+- A real, always-on production origin and public WSS endpoint with TLS/reverse-proxy validation and a real HTTP 101 handshake.
+- Production Redis TLS/ACL deployment, credentials lifecycle, capacity and shared-state topology validation.
+- Real Firebase owner-project token, expiry/revocation and entitlement acceptance.
+- Real provider connectivity and feed validation; the Databento adapter remains disabled/unverified under the zero-money policy.
+- Browser and Android WebView reconnect, replay, process-restart and lease-takeover E2E.
+- Real concurrent-session/load and Redis pool headroom measurements.
+- Formal Gate 10 acceptance and Stage 1 closure.
+
+The WebSocket Server Master switch and seconds-timeframe switch remain separate and default OFF. No alert feature or indicator/scanner implementation is authorized in this stage.
+
+### Cost and deployment boundary
+
+No Workers Paid, paid provider, Cloudflare resource, DNS, production deployment, Vercel deployment, or billing-read operation was performed in this work cycle. CI evidence does not prove every third-party account is permanently free or establish future quota headroom. No zero-cost guarantee beyond verified current configuration and documented free-tier limits is implied.
+
+### Current decision
+
+**Repository CI/security evidence: GREEN for the exact runs listed above. Production WSS and Gate 10: OPEN / not accepted.** Do not merge PRs, enable production switches, or claim Stage 1 complete until the missing target-environment evidence is independently satisfied.

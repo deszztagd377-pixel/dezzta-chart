@@ -1010,27 +1010,46 @@ describe("synthetic Cloudflare Durable Object runtime", () => {
     )).toBe(true);
   });
 
-  it("expires and releases an authenticated socket lease through the Durable Object alarm", async () => {
+  it("lazily expires and releases an authenticated lease during an unrelated lifecycle alarm", async () => {
     const client = await connectAuthenticated(SERIES_ALARM);
+    // An unauthenticated socket keeps the DO's bounded authentication alarm scheduled.
+    const unauthenticatedSocket = await openSocket(SERIES_ALARM);
     const stub = coordinatorStub(SERIES_ALARM);
     await runInDurableObject(stub, async (_instance, state) => {
-      const [serverSocket] = state.getWebSockets();
+      const serverSocket = state.getWebSockets().find((socket) => (
+        socket.deserializeAttachment().authorized === true
+      ));
+      expect(serverSocket).toBeDefined();
       const attachment = serverSocket.deserializeAttachment();
       serverSocket.serializeAttachment({ ...attachment, leaseExpiresAtMs: Date.now() - 1 });
       state.storage.sql.exec(
         "UPDATE required_consumers SET lease_expires_at_ms = ? WHERE series_key = ? AND consumer_id = ?",
         Date.now() - 1, SERIES_ALARM, attachment.consumerId,
       );
+      expect(await state.storage.getAlarm()).not.toBeNull();
     });
     const closedPromise = nextClose(client.socket);
     expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect((await closedPromise).code).toBe(4408);
+    expect(unauthenticatedSocket.readyState).toBe(1);
     const rows = await runInDurableObject(stub, async (_instance, state) => (
       state.storage.sql.exec(
         "SELECT active FROM required_consumers WHERE series_key = ?", SERIES_ALARM,
       ).toArray()
     ));
     expect(rows).toEqual([{ active: 0 }]);
+  });
+
+  it("does not schedule a background alarm for an authorized lease by itself", async () => {
+    const client = await connectAuthenticated(SERIES_ALARM);
+    const stub = coordinatorStub(SERIES_ALARM);
+    const alarm = await runInDurableObject(stub, async (_instance, state) => state.storage.getAlarm());
+    expect(alarm).toBeNull();
+
+    const pongPromise = nextJsonMessage(client.socket);
+    client.socket.send(JSON.stringify({ type: "ping" }));
+    expect(await pongPromise).toMatchObject({ type: "market_data.pong", version: 1 });
+    expect(client.socket.readyState).toBe(1);
   });
 
   it("runs the real Durable Object alarm and closes an expired unauthenticated socket", async () => {
