@@ -45,3 +45,34 @@ regexTarget = "line"
 regexes = ['''Firebase signed-token, expiry/revocation and client reconnect acceptance''']
 commits = ['''2c2dfb4d9c8db752221b6f6f3ea12bda05ae9265''']
 paths = ['''docs/WORK_CYCLE_2026-11-20_BATCH62J47_CROSS_ACCOUNT_WEBSOCKET_RENEWAL[.]md$''']
+
+
+# Batch 184: a public commit ID in owner-control metadata is not a credential.
+# Match the exact line, commit and file only.
+[[allowlists]]
+description = "Batch 184 public commit metadata false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^Owner-control API follow-up: `a2665971d15d20ff37b540c56152f3505e6cd85b`$''']
+commits = ['''c2733cbf55e7b5af4c1cc16c5134fc7372e08d7b''']
+paths = ['''docs/WEBSOCKET_PROVIDER_LIFECYCLE_BATCH184[.]md$''']
+
+# This bearer-looking value is a placeholder in a Cloudflare Worker unit test,
+# not a production credential. Keep the exception scoped to one exact test line.
+[[allowlists]]
+description = "Production ingress unit-test bearer placeholder false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\s*Authorization:\s*"Bearer [^"]+",?$''']
+commits = ['''147010f164d00407174489e3d4989ebd36ad98cb''']
+paths = ['''cloudflare/production-ingress/worker[.]node-test[.]mjs$''']
+
+# This exact sentence describes an outstanding external acceptance requirement;
+# it is not a Firebase token or secret value.
+[[allowlists]]
+description = "Batch 171 Firebase acceptance documentation false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^3[.] Firebase token verification, expiry/revocation and entitlement denial against the real owner project[.]$''']
+commits = ['''350b61b4c422e7b85cf16794036151526d359b46''']
+paths = ['''docs/WORK_CYCLE_2026-12-03_BATCH171_EXACT_HEAD_CI_AND_BILLING_RECHECK[.]md$''']
