@@ -160,6 +160,8 @@ def test_redis_tls_ca_bundle_path_is_loaded_and_must_be_absolute(monkeypatch) ->
             redis_url="rediss://guard-user:secret@redis.example:6380/0",
             redis_tls_ca_certs="relative/ca.pem",
             firebase_project_id="dezzta-chart-prod",
+            operator_incident_token="operator-control-token-for-production-tests-32",
+            websocket_server_owner_uid="firebase-owner-uid",
         )
 
 
