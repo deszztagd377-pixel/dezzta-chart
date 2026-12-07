@@ -15,6 +15,8 @@ from urllib.parse import urlsplit
 
 _TRUE = frozenset(("1", "true", "yes", "on"))
 SUPPORTED_WEBSOCKET_SECOND_TIMEFRAMES = frozenset(("1s", "5s", "15s", "30s", "45s"))
+MAX_WEBSOCKET_CONNECTIONS_GLOBAL = 10
+MAX_WEBSOCKET_CONNECTIONS_PER_ACCOUNT = 1
 
 
 def websocket_timeframe_allowed(
@@ -213,8 +215,8 @@ class Settings:
     websocket_server_owner_uid: str = field(default="", repr=False)
     http_rate_limit_per_client: int = 120
     http_rate_limit_global: int = 6000
-    websocket_connection_limit_global: int = 500
-    websocket_connection_limit_per_account: int = 5
+    websocket_connection_limit_global: int = MAX_WEBSOCKET_CONNECTIONS_GLOBAL
+    websocket_connection_limit_per_account: int = MAX_WEBSOCKET_CONNECTIONS_PER_ACCOUNT
     websocket_lease_seconds: int = 45
     websocket_consumer_ack_enabled: bool = False
     websocket_live_second_timeframes_enabled: bool = False
@@ -363,6 +365,10 @@ class Settings:
             for value in limits
         ):
             raise ValueError("Shared security guard limits must be positive integers.")
+        if self.websocket_connection_limit_global > MAX_WEBSOCKET_CONNECTIONS_GLOBAL:
+            raise ValueError("WebSocket global connection limit must not exceed the 10-user project cap.")
+        if self.websocket_connection_limit_per_account > MAX_WEBSOCKET_CONNECTIONS_PER_ACCOUNT:
+            raise ValueError("WebSocket per-account connection limit must not exceed 1.")
         if self.app_env.strip().lower() == "production" and not self.operator_incident_token:
             raise ValueError("OPERATOR_INCIDENT_TOKEN is required in production to control the WebSocket gateway safely.")
         if self.app_env.strip().lower() == "production" and not self.websocket_server_owner_uid:
@@ -454,8 +460,8 @@ class Settings:
             websocket_server_owner_uid=os.getenv("WEBSOCKET_SERVER_OWNER_UID", "").strip(),
             http_rate_limit_per_client=_parse_int(os.getenv("HTTP_RATE_LIMIT_PER_CLIENT", "120"), 120),
             http_rate_limit_global=_parse_int(os.getenv("HTTP_RATE_LIMIT_GLOBAL", "6000"), 6000),
-            websocket_connection_limit_global=_parse_int(os.getenv("WEBSOCKET_CONNECTION_LIMIT_GLOBAL", "500"), 500),
-            websocket_connection_limit_per_account=_parse_int(os.getenv("WEBSOCKET_CONNECTION_LIMIT_PER_ACCOUNT", "5"), 5),
+            websocket_connection_limit_global=_parse_int(os.getenv("WEBSOCKET_CONNECTION_LIMIT_GLOBAL", "10"), 10),
+            websocket_connection_limit_per_account=_parse_int(os.getenv("WEBSOCKET_CONNECTION_LIMIT_PER_ACCOUNT", "1"), 1),
             websocket_lease_seconds=_parse_int(os.getenv("WEBSOCKET_LEASE_SECONDS", "45"), 45),
             websocket_consumer_ack_enabled=_parse_bool(os.getenv("WEBSOCKET_CONSUMER_ACK_ENABLED", "false")),
             websocket_live_second_timeframes_enabled=_parse_bool(
