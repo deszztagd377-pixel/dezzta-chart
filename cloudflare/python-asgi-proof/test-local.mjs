@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import http from "node:http";
 import { spawn } from "node:child_process";
 
 const HOST = "127.0.0.1";
@@ -73,20 +74,32 @@ async function testCloseCode() {
   assert.deepEqual(result, { code: 1000, reason: "proof-complete" });
 }
 
-async function testUnknownRouteIsClosed() {
-  const ws = await openWebSocket(`ws://${HOST}:${PORT}/ws/not-a-route`);
-  let receivedMessage = false;
-  ws.addEventListener("message", () => { receivedMessage = true; });
-  const result = await timeout(new Promise(resolve => {
-    ws.addEventListener("close", event => resolve({
-      code: event.code,
-      wasClean: event.wasClean,
-    }), { once: true });
-  }), TEST_TIMEOUT_MS, "unknown route close");
-  assert.equal(receivedMessage, false, "unknown route must not deliver application messages");
-  assert.equal(ws.readyState, WebSocket.CLOSED, "unknown route must not remain connected");
-  assert.equal(result.wasClean, true, "unknown route must close cleanly");
-  return result;
+async function testUnknownRouteIsDenied() {
+  const result = await timeout(new Promise((resolve, reject) => {
+    const request = http.request({
+      hostname: HOST,
+      port: PORT,
+      path: "/ws/not-a-route",
+      method: "GET",
+      headers: {
+        Connection: "Upgrade",
+        Upgrade: "websocket",
+        "Sec-WebSocket-Version": "13",
+        "Sec-WebSocket-Key": "ZGV6enRhLWNoYXJ0LXRlc3QxMg==",
+      },
+    }, response => {
+      response.resume();
+      resolve({ statusCode: response.statusCode });
+    });
+    request.on("upgrade", socket => {
+      socket.destroy();
+      reject(new Error("Unknown WebSocket route completed an upgrade handshake"));
+    });
+    request.on("error", reject);
+    request.end();
+  }), TEST_TIMEOUT_MS, "unknown route handshake denial");
+  assert.equal(result.statusCode, 403, "unknown WebSocket route must be denied before handshake");
+  return result.statusCode;
 }
 
 try {
@@ -98,8 +111,8 @@ try {
   console.log("PASS: WebSocket binary echo");
   await testCloseCode();
   console.log("PASS: server close code and reason");
-  const unknownRouteClose = await testUnknownRouteIsClosed();
-  console.log(`PASS: unknown WebSocket route closes without application messages (code=${unknownRouteClose.code})`);
+  const unknownRouteStatus = await testUnknownRouteIsDenied();
+  console.log(`PASS: unknown WebSocket route denied before handshake (HTTP ${unknownRouteStatus})`);
   assert.equal((await fetch(`${BASE}/health`)).status, 200);
   console.log("PASS: runtime remains healthy after client disconnect");
 } catch (error) {
