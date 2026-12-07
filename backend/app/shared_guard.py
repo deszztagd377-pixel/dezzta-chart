@@ -33,12 +33,16 @@ return {1, 0}
 """
 
 WEBSOCKET_LEASE_SCRIPT = """
--- dezzta:websocket-lease:v1
-local now_ms = tonumber(ARGV[1])
-local expires_ms = now_ms + tonumber(ARGV[2])
-local global_limit = tonumber(ARGV[3])
-local account_limit = tonumber(ARGV[4])
-local connection_id = ARGV[5]
+-- dezzta:websocket-lease:v2
+-- Use Redis server time so lease admission and expiry share one clock across
+-- backend replicas; effects replication is enabled before TIME or mutations.
+redis.replicate_commands()
+local redis_time = redis.call('TIME')
+local now_ms = tonumber(redis_time[1]) * 1000 + math.floor(tonumber(redis_time[2]) / 1000)
+local expires_ms = now_ms + tonumber(ARGV[1])
+local global_limit = tonumber(ARGV[2])
+local account_limit = tonumber(ARGV[3])
+local connection_id = ARGV[4]
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now_ms)
 local global_existing = redis.call('ZSCORE', KEYS[1], connection_id)
 if not global_existing and redis.call('ZCARD', KEYS[1]) >= global_limit then
@@ -51,18 +55,20 @@ if KEYS[2] ~= 'dezzta:{guard-ws}:no-account' then
     return 0
   end
   redis.call('ZADD', KEYS[2], expires_ms, connection_id)
-  redis.call('PEXPIRE', KEYS[2], tonumber(ARGV[2]) * 2)
+  redis.call('PEXPIRE', KEYS[2], tonumber(ARGV[1]) * 2)
 end
 redis.call('ZADD', KEYS[1], expires_ms, connection_id)
-redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[2]) * 2)
+redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[1]) * 2)
 return 1
 """
 
 WEBSOCKET_RENEW_SCRIPT = """
--- dezzta:websocket-renew:v1
-local now_ms = tonumber(ARGV[1])
-local expires_ms = now_ms + tonumber(ARGV[2])
-local connection_id = ARGV[3]
+-- dezzta:websocket-renew:v2
+redis.replicate_commands()
+local redis_time = redis.call('TIME')
+local now_ms = tonumber(redis_time[1]) * 1000 + math.floor(tonumber(redis_time[2]) / 1000)
+local expires_ms = now_ms + tonumber(ARGV[1])
+local connection_id = ARGV[2]
 
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now_ms)
 if not redis.call('ZSCORE', KEYS[1], connection_id) then
@@ -75,11 +81,11 @@ if KEYS[2] ~= 'dezzta:{guard-ws}:no-account' then
     return 0
   end
   redis.call('ZADD', KEYS[2], expires_ms, connection_id)
-  redis.call('PEXPIRE', KEYS[2], tonumber(ARGV[2]) * 2)
+  redis.call('PEXPIRE', KEYS[2], tonumber(ARGV[1]) * 2)
 end
 
 redis.call('ZADD', KEYS[1], expires_ms, connection_id)
-redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[2]) * 2)
+redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[1]) * 2)
 return 1
 """
 WEBSOCKET_RELEASE_SCRIPT = """
@@ -89,6 +95,15 @@ if KEYS[2] ~= 'dezzta:{guard-ws}:no-account' then
   redis.call('ZREM', KEYS[2], ARGV[1])
 end
 return 1
+"""
+
+WEBSOCKET_SERVER_SET_SCRIPT = """
+-- dezzta:websocket-server-control:set:v1
+local revision = redis.call('HINCRBY', KEYS[1], 'revision', 1)
+redis.call('HSET', KEYS[1],
+  'enabled', ARGV[1],
+  'updated_at_ms', ARGV[2])
+return revision
 """
 
 WEBSOCKET_TICKET_CONSUME_SCRIPT = """
@@ -103,6 +118,7 @@ return ticket
 class RedisSharedGuard:
     """Atomic HTTP fixed-window limits and leased WebSocket connection caps."""
 
+    WEBSOCKET_SERVER_CONTROL_KEY = "dezzta:{guard-ws}:server-control"
     GLOBAL_WEBSOCKET_KEY = "dezzta:{guard-ws}:global"
     NO_ACCOUNT_KEY = "dezzta:{guard-ws}:no-account"
 
@@ -112,8 +128,8 @@ class RedisSharedGuard:
         *,
         http_per_client_per_minute: int = 120,
         http_global_per_minute: int = 6000,
-        websocket_global_limit: int = 500,
-        websocket_per_account_limit: int = 5,
+        websocket_global_limit: int = 10,
+        websocket_per_account_limit: int = 1,
         websocket_lease_seconds: int = 45,
         redis_tls_ca_certs: str = "",
         redis_client: Any | None = None,
@@ -139,6 +155,10 @@ class RedisSharedGuard:
             for value in limits
         ):
             raise ValueError("Shared guard limits must all be positive integers.")
+        if websocket_global_limit > 10:
+            raise ValueError("WebSocket global connection limit must not exceed the 10-user project cap.")
+        if websocket_per_account_limit > 1:
+            raise ValueError("WebSocket per-account connection limit must not exceed 1.")
 
         self.http_per_client_per_minute = http_per_client_per_minute
         self.http_global_per_minute = http_global_per_minute
@@ -180,6 +200,52 @@ class RedisSharedGuard:
             result = close()
             if hasattr(result, "__await__"):
                 await result
+
+    async def ensure_websocket_server_state(self, *, default_enabled: bool = False) -> None:
+        """Initialize shared gateway state without overwriting an owner change."""
+        if not isinstance(default_enabled, bool):
+            raise ValueError("WebSocket server default state must be a boolean.")
+        await self._redis.hsetnx(
+            self.WEBSOCKET_SERVER_CONTROL_KEY, "enabled", "1" if default_enabled else "0"
+        )
+        await self._redis.hsetnx(self.WEBSOCKET_SERVER_CONTROL_KEY, "revision", "0")
+        await self._redis.hsetnx(
+            self.WEBSOCKET_SERVER_CONTROL_KEY, "updated_at_ms", str(int(time.time() * 1000))
+        )
+        await self.get_websocket_server_state()
+
+    async def get_websocket_server_state(self) -> dict[str, object]:
+        values = await self._redis.hmget(
+            self.WEBSOCKET_SERVER_CONTROL_KEY, "enabled", "revision", "updated_at_ms"
+        )
+        enabled, revision, updated_at_ms = values
+        if enabled not in ("0", "1") or revision is None or updated_at_ms is None:
+            raise RuntimeError("Shared WebSocket server control state is unavailable or malformed.")
+        try:
+            parsed_revision = int(revision)
+            parsed_updated_at_ms = int(updated_at_ms)
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError("Shared WebSocket server control revision is malformed.") from exc
+        if parsed_revision < 0 or parsed_updated_at_ms < 0:
+            raise RuntimeError("Shared WebSocket server control metadata is invalid.")
+        return {
+            "enabled": enabled == "1",
+            "revision": parsed_revision,
+            "updatedAtMs": parsed_updated_at_ms,
+            "scope": "shared",
+        }
+
+    async def set_websocket_server_enabled(self, enabled: bool) -> dict[str, object]:
+        if not isinstance(enabled, bool):
+            raise ValueError("WebSocket server enabled state must be a boolean.")
+        await self._redis.eval(
+            WEBSOCKET_SERVER_SET_SCRIPT,
+            1,
+            self.WEBSOCKET_SERVER_CONTROL_KEY,
+            "1" if enabled else "0",
+            int(time.time() * 1000),
+        )
+        return await self.get_websocket_server_state()
 
     @staticmethod
     def _digest(value: str) -> str:
@@ -263,7 +329,6 @@ class RedisSharedGuard:
             2,
             self.GLOBAL_WEBSOCKET_KEY,
             account_key,
-            int(time.time() * 1000),
             self.websocket_lease_seconds * 1000,
             self.websocket_global_limit,
             self.websocket_per_account_limit,
@@ -285,7 +350,6 @@ class RedisSharedGuard:
             2,
             self.GLOBAL_WEBSOCKET_KEY,
             self._account_key(account_subject),
-            int(time.time() * 1000),
             self.websocket_lease_seconds * 1000,
             connection_id,
         )

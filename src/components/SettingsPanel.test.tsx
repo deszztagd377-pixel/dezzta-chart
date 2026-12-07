@@ -41,6 +41,31 @@ describe('SettingsPanel', () => {
     expect(checkbox).not.toContain('checked');
   });
 
+  it('explains that second-timeframe preference is separate from the global server switch', () => {
+    const offMarkup = renderToStaticMarkup(
+      <SettingsPanel
+        showGrid
+        secondTimeframesEnabled={false}
+        onSecondTimeframesEnabledChange={vi.fn()}
+        onShowGridChange={vi.fn()}
+        onReset={vi.fn()}
+      />,
+    );
+    expect(offMarkup).toContain('Second-based intervals cannot be selected.');
+    expect(offMarkup).toContain('global WebSocket server and shared provider lifecycle are controlled separately.');
+
+    const enabledMarkup = renderToStaticMarkup(
+      <SettingsPanel
+        showGrid
+        secondTimeframesEnabled
+        onSecondTimeframesEnabledChange={vi.fn()}
+        onShowGridChange={vi.fn()}
+        onReset={vi.fn()}
+      />,
+    );
+    expect(enabledMarkup).toContain('backend allowlist and a verified live source');
+  });
+
   it('keeps the sample-data disclosure and reset action visible', () => {
     const markup = renderToStaticMarkup(
       <SettingsPanel showGrid onShowGridChange={vi.fn()} onReset={vi.fn()} />,

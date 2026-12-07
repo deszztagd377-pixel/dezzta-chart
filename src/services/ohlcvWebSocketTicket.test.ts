@@ -47,6 +47,43 @@ describe('requestOhlcvWebSocketTicket', () => {
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 
+  it('rejects malformed canonical instrument UUIDs before making a network request', async () => {
+    const invalidIds = [
+      '',
+      'x'.repeat(36),
+      '11111111-1111-0111-8111-111111111111',
+      '11111111-1111-9111-8111-111111111111',
+      '11111111-1111-4111-0111-111111111111',
+      '11111111-1111-4111-8111-11111111111',
+      '11111111111141118111111111111111',
+    ];
+
+    for (const invalidId of invalidIds) {
+      await expect(requestOhlcvWebSocketTicketWithIdentity(
+        'https://market.example.test',
+        'firebase-id-token',
+        identity,
+        invalidId,
+      )).rejects.toThrow(/canonical OHLCV series identity/i);
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('accepts an RFC 9562 UUIDv7 canonical instrument identifier', async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify(validPayload), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }));
+    const uuidV7 = '018f47b2-cb8e-7cc2-98c4-2c4c4c4c4c4c';
+
+    await expect(requestOhlcvWebSocketTicketWithIdentity(
+      'https://market.example.test', 'firebase-id-token', identity, uuidV7,
+    )).resolves.toBe(validTicket);
+
+    const [, init] = vi.mocked(fetch).mock.calls[0];
+    expect(JSON.parse(String(init?.body)).canonicalInstrumentId).toBe(uuidV7);
+  });
+
   it('preserves the authentication-expired signal for the reconnect supervisor', async () => {
     vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 401 }));
     const error = await requestOhlcvWebSocketTicket(

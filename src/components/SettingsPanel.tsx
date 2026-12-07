@@ -5,12 +5,16 @@ import './SettingsPanel.css';
 interface SettingsPanelProps {
   showGrid: boolean;
   onShowGridChange: (enabled: boolean) => void;
+  secondTimeframesEnabled: boolean;
+  onSecondTimeframesEnabledChange: (enabled: boolean) => void;
   onReset: () => void;
 }
 
 const SettingsPanel: React.FC<SettingsPanelProps> = ({
   showGrid,
   onShowGridChange,
+  secondTimeframesEnabled,
+  onSecondTimeframesEnabledChange,
   onReset,
 }) => (
   <section className="settings-panel" aria-labelledby="settings-title">
@@ -37,6 +41,22 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
           checked={showGrid}
           onChange={(event) => onShowGridChange(event.target.checked)}
           aria-label="Show chart grid lines"
+        />
+      </label>
+      <label className="settings-panel__toggle">
+        <span className="settings-panel__toggle-copy">
+          <strong>Allow second-based intervals</strong>
+          <small>
+            {secondTimeframesEnabled
+              ? 'Preference saved. Second-based intervals are selectable only when the backend allowlist and a verified live source also permit them.'
+              : 'Off. Second-based intervals cannot be selected. The global WebSocket server and shared provider lifecycle are controlled separately.'}
+          </small>
+        </span>
+        <input
+          type="checkbox"
+          checked={secondTimeframesEnabled}
+          onChange={(event) => onSecondTimeframesEnabledChange(event.target.checked)}
+          aria-label="Allow second-based intervals"
         />
       </label>
     </section>

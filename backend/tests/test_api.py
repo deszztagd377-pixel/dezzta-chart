@@ -1,5 +1,6 @@
 from collections import deque
 
+import ast
 import asyncio
 import ipaddress
 import json
@@ -32,6 +33,9 @@ from app.alert_device_store import SQLiteAlertDeviceStore
 from app.main import (
     _allow_websocket_ping,
     _is_after_replay_boundary,
+    _websocket_lease_deadline_from_start,
+    _websocket_lease_next_refresh_at,
+    _websocket_lease_refresh_interval_seconds,
     create_app,
 )
 from app.identity import IdentityProviderUnavailable, IdentityVerificationError, VerifiedPrincipal
@@ -63,6 +67,10 @@ def make_settings(token: str = "test-secret", **overrides) -> Settings:
         "market_data_ws_token": token,
         "cors_allowed_origins": ("http://localhost:5173",),
         "instrument_registry_db_path": _test_database_path(),
+        # API integration fixtures explicitly model a server whose operator
+        # enabled the second-timeframe allowlist; production defaults stay OFF.
+        "websocket_live_second_timeframes_enabled": True,
+        "websocket_live_second_timeframes": ("1s", "5s", "15s", "30s", "45s"),
         **_test_calendar_configuration(),
     }
     values.update(overrides)
@@ -286,6 +294,28 @@ def test_health_endpoint() -> None:
     assert response.headers["expires"] == "0"
 
 
+def test_readiness_does_not_confuse_process_liveness_with_market_data_runtime() -> None:
+    client = TestClient(create_app(make_settings()))
+
+    health = client.get("/health")
+    readiness = client.get("/ready")
+
+    assert health.status_code == 200
+    assert readiness.status_code == 503
+    assert readiness.json() == {
+        "status": "not_ready",
+        "service": "dezzta-chart-backend",
+        "runtime_role": "local",
+        "runtime_state": "not_configured",
+        "market_data_ready": False,
+        "reason": "production_market_data_runtime_not_configured",
+    }
+    assert readiness.headers["cache-control"] == "private, no-store, max-age=0"
+    assert readiness.headers["x-content-type-options"] == "nosniff"
+    assert "redis" not in readiness.text.lower()
+    assert "password" not in readiness.text.lower()
+
+
 def test_unauthenticated_api_errors_are_not_cacheable() -> None:
     client = TestClient(create_app(make_settings()))
     response = client.get("/v1/auth/session")
@@ -428,6 +458,36 @@ def _seed_stream_entitlement(application, *, grant=True):
     return canonical_id
 
 
+def test_websocket_rejects_unallowlisted_origin_before_authentication() -> None:
+    application = create_app(make_settings())
+    _install_test_identity(application)
+    client = TestClient(application)
+
+    with pytest.raises(WebSocketDisconnect) as disconnected:
+        with client.websocket_connect(
+            "/ws/market-data",
+            headers={"origin": "https://untrusted.example"},
+        ):
+            pass
+
+    assert disconnected.value.code == 4403
+
+
+def test_websocket_accepts_exact_allowlisted_origin() -> None:
+    application = create_app(make_settings())
+    _install_test_identity(application)
+    client = TestClient(application)
+
+    with client.websocket_connect(
+        "/ws/market-data",
+        headers={"origin": "http://localhost:5173"},
+    ) as websocket:
+        websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
+        message = websocket.receive_json()
+
+    assert message["type"] == "market_data.status"
+
+
 def test_websocket_requires_authentication() -> None:
     application = create_app(make_settings())
     _install_test_identity(application)
@@ -494,14 +554,12 @@ def test_production_websocket_ack_commits_durable_receipt_before_confirmation(tm
     )
     guard = AckEnabledSharedGuard()
     application = _app_with_bars(settings=settings, shared_guard=guard)
-    consumer_id = "web-install-0123456789abcdef"
     client = TestClient(application)
 
     with client.websocket_connect("/ws/market-data") as websocket:
         websocket.send_json({
             "type": "auth",
             "token": "valid-firebase-token",
-            "consumerId": consumer_id,
         })
         status = websocket.receive_json()
         assert status["type"] == "market_data.status"
@@ -569,7 +627,7 @@ def test_production_websocket_ack_commits_durable_receipt_before_confirmation(tm
     })
     receipt = application.state.ohlcv_consumer_receipt_store.get_receipt(
         account_subject="firebase-user-123",
-        consumer_id=consumer_id,
+        consumer_id="account-v1",
         series_key=series_key,
     )
     assert receipt is not None
@@ -661,7 +719,7 @@ def test_production_websocket_ack_does_not_confirm_after_lease_changes_during_re
     })
     receipt = application.state.ohlcv_consumer_receipt_store.get_receipt(
         account_subject="firebase-user-123",
-        consumer_id=consumer_id,
+        consumer_id="account-v1",
         series_key=series_key,
     )
     # The durable commit may have completed, but the old socket must not
@@ -1330,6 +1388,8 @@ def test_authenticated_websocket_receives_validated_live_ohlcv_update() -> None:
         databento_api_key="db-FAKEFAKEFAKEFAKEFAKEFAKE1234",
         databento_live_enabled=True,
         databento_live_symbols=("ESZ6",),
+        websocket_live_second_timeframes_enabled=True,
+        websocket_live_second_timeframes=("1s", "5s", "15s", "30s", "45s"),
         **_test_calendar_configuration(),
     )
     application = create_app(settings, live_source_factory=FakeLive)
@@ -2769,6 +2829,24 @@ def test_replica_runtime_hydrates_before_worker_and_serves_replica_snapshot(tmp_
         assert application.state.ohlcv_replica_hydration["applied_cursor"] == 1
         assert application.state.provider.state == "disconnected"
         assert consumer.group_ready is True
+
+        # Readiness must follow the actual gateway consumer, not the unrelated
+        # provider object (which is intentionally disconnected in replica mode).
+        worker = application.state.ohlcv_replica_worker
+        deadline = time.monotonic() + 1.0
+        while worker.state.get("state") != "running" and time.monotonic() < deadline:
+            time.sleep(0.01)
+        readiness = client.get("/ready")
+        assert readiness.status_code == 200
+        assert readiness.json() == {
+            "status": "ready",
+            "service": "dezzta-chart-backend",
+            "runtime_role": "gateway",
+            "runtime_state": "running",
+            "market_data_ready": True,
+            "reason": None,
+        }
+
         with client.websocket_connect("/ws/market-data") as websocket:
             websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
             status = websocket.receive_json()
@@ -3988,3 +4066,302 @@ def test_bound_ticket_rejects_cross_series_renewal():
             })
             websocket.receive_json()
     assert disconnected.value.code == 4403
+
+def test_websocket_lease_refresh_interval_is_deterministic_and_below_half_ttl() -> None:
+    for ttl in (0.001, 0.1, 3.0, 45.0, 3600.0):
+        interval = _websocket_lease_refresh_interval_seconds("connection-a", ttl)
+        assert ttl / 3.0 <= interval <= (4.0 * ttl / 9.0)
+        assert interval < ttl / 2.0
+        assert interval == _websocket_lease_refresh_interval_seconds("connection-a", ttl)
+    assert _websocket_lease_refresh_interval_seconds("connection-a", 45.0) != (
+        _websocket_lease_refresh_interval_seconds("connection-b", 45.0)
+    )
+
+
+@pytest.mark.parametrize("ttl", (0, -1, float("nan"), float("inf"), True))
+def test_websocket_lease_refresh_interval_rejects_invalid_ttl(ttl) -> None:
+    with pytest.raises(ValueError):
+        _websocket_lease_refresh_interval_seconds("connection-a", ttl)
+
+
+def test_websocket_lease_deadline_uses_request_start_not_response_time() -> None:
+    started_at = 100.0
+    ttl = 3.0
+    safety_margin = 0.3
+    deadline = _websocket_lease_deadline_from_start(started_at, ttl, safety_margin)
+    assert deadline == pytest.approx(102.7)
+    assert 102.5 < deadline
+    # A Redis reply at 102.8 is already too late; it must not reset the TTL
+    # from the response time and grant another 2.7 seconds of local trust.
+    assert 102.8 >= deadline
+
+
+def test_websocket_lease_renewal_captures_deadline_before_redis_await() -> None:
+    source = Path(main_module.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    route = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "market_data_socket"
+    )
+    renewal = next(
+        node for node in ast.walk(route)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "renew_connection_lease"
+    )
+    start_line = next(
+        node.lineno for node in ast.walk(renewal)
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "renewal_started" for target in node.targets)
+    )
+    redis_line = next(
+        node.lineno for node in ast.walk(renewal)
+        if isinstance(node, ast.Await)
+        and isinstance(node.value, ast.Call)
+        and isinstance(node.value.func, ast.Attribute)
+        and node.value.func.attr == "renew_websocket"
+    )
+    deadline_line = next(
+        node.lineno for node in ast.walk(renewal)
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "candidate_deadline" for target in node.targets)
+    )
+    assert start_line < redis_line < deadline_line
+
+
+def test_market_data_websocket_routes_all_server_frames_through_lease_guard() -> None:
+    source = Path(main_module.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    route = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "market_data_socket"
+    )
+    direct_sends = []
+    guarded_sends = []
+    for node in ast.walk(route):
+        if not isinstance(node, ast.Await) or not isinstance(node.value, ast.Call):
+            continue
+        call = node.value
+        if (
+            isinstance(call.func, ast.Attribute)
+            and call.func.attr == "send_json"
+            and isinstance(call.func.value, ast.Name)
+            and call.func.value.id == "websocket"
+        ):
+            direct_sends.append(node)
+        if isinstance(call.func, ast.Name) and call.func.id == "send_with_connection_lease":
+            guarded_sends.append(node)
+    assert len(direct_sends) == 1  # helper internals only
+    assert len(guarded_sends) == 13
+
+
+def test_websocket_send_timeout_closes_even_if_send_suppresses_cancellation(monkeypatch) -> None:
+    original_send_json = main_module.WebSocket.send_json
+
+    async def delay_pong_and_briefly_suppress_cancellation(self, data, mode="text"):
+        if isinstance(data, dict) and data.get("type") == "market_data.pong":
+            try:
+                await asyncio.sleep(5)
+            except asyncio.CancelledError:
+                await asyncio.sleep(0.05)
+        return await original_send_json(self, data, mode=mode)
+
+    class HealthyLeaseGuard:
+        async def start(self):
+            return None
+
+        async def close(self):
+            return None
+
+        async def allow_http(self, client_identity):
+            return True, 0
+
+        async def acquire_websocket(self, connection_id, account_subject=None):
+            return True
+
+        async def renew_websocket(self, connection_id, account_subject):
+            return True
+
+        async def release_websocket(self, connection_id, account_subject=None):
+            return None
+
+    monkeypatch.setattr(
+        main_module.WebSocket,
+        "send_json",
+        delay_pong_and_briefly_suppress_cancellation,
+    )
+    application = _app_with_bars(
+        settings=replace(make_settings(), websocket_lease_seconds=3),
+        shared_guard=HealthyLeaseGuard(),
+    )
+
+    with TestClient(application) as client:
+        with pytest.raises(WebSocketDisconnect) as disconnected:
+            with client.websocket_connect("/ws/market-data") as websocket:
+                websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
+                assert websocket.receive_json()["type"] == "market_data.status"
+                websocket.send_json({
+                    "type": "market_data.subscribe",
+                    "version": 1,
+                    "canonicalInstrumentId": "0b6c5b4e-35d7-4d2f-9f6b-8c2f5f9d7a11",
+                    "series": {
+                        "dataset": "GLBX.MDP3",
+                        "publisherId": 1,
+                        "instrumentId": 101,
+                        "rawSymbol": "ESZ6",
+                        "timeframe": "1s",
+                    },
+                })
+                assert websocket.receive_json()["type"] == "market_data.ohlcv.snapshot"
+                websocket.send_text("ping")
+                websocket.receive_json()
+
+    assert disconnected.value.code == 1013
+
+def test_websocket_next_refresh_is_based_on_completion_and_stays_before_deadline() -> None:
+    assert _websocket_lease_next_refresh_at(10.0, 11.0, 0.8) == pytest.approx(10.5)
+    assert _websocket_lease_next_refresh_at(10.0, 11.0, 0.2) == pytest.approx(10.2)
+    assert _websocket_lease_next_refresh_at(10.0, 11.0, 0.8) < 11.0
+    with pytest.raises(ValueError):
+        _websocket_lease_next_refresh_at(11.0, 11.0, 0.8)
+
+
+def test_websocket_capacity_lease_start_is_captured_before_redis_acquire() -> None:
+    source = Path(main_module.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    route = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "market_data_socket"
+    )
+    start_line = next(
+        node.lineno for node in ast.walk(route)
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "account_lease_started" for target in node.targets)
+    )
+    acquire_line = next(
+        node.lineno for node in ast.walk(route)
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "account_reserved" for target in node.targets)
+    )
+    assert start_line < acquire_line
+
+def test_websocket_lease_renewal_rechecks_due_time_after_lock_wait() -> None:
+    source = Path(main_module.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    route = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "market_data_socket"
+    )
+    renewal = next(
+        node for node in ast.walk(route)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "renew_connection_lease"
+    )
+    recheck_line = next(
+        node.lineno for node in ast.walk(renewal)
+        if isinstance(node, ast.If)
+        and isinstance(node.test, ast.Compare)
+        and any(isinstance(comparator, ast.Name) and comparator.id == "next_connection_lease_refresh" for comparator in node.test.comparators)
+    )
+    redis_line = next(
+        node.lineno for node in ast.walk(renewal)
+        if isinstance(node, ast.Await)
+        and isinstance(node.value, ast.Call)
+        and isinstance(node.value.func, ast.Attribute)
+        and node.value.func.attr == "renew_websocket"
+    )
+    assert recheck_line < redis_line
+
+
+def test_websocket_capacity_lease_has_one_renewal_owner() -> None:
+    source = Path(main_module.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    route = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "market_data_socket"
+    )
+    direct_renewals = [
+        node for node in ast.walk(route)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "renew_websocket"
+    ]
+    assert len(direct_renewals) == 1
+    assert not any(
+        isinstance(node, ast.Name) and node.id == "next_lease_refresh"
+        for node in ast.walk(route)
+    )
+    refresh_loop = next(
+        node for node in ast.walk(route)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "connection_lease_refresh_loop"
+    )
+    assert any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "renew_connection_lease"
+        for node in ast.walk(refresh_loop)
+    )
+
+
+def test_websocket_next_refresh_rejects_non_advancing_float_deadlines() -> None:
+    # A positive mathematical interval can disappear when added to a large
+    # monotonic timestamp because IEEE-754 cannot represent the midpoint.
+    with pytest.raises(ValueError, match="below monotonic clock precision"):
+        _websocket_lease_next_refresh_at(1e16, 1e16 + 2.0, 1.0)
+
+
+def test_websocket_lease_refresh_schedule_precision_failure_closes_connection() -> None:
+    source = Path(main_module.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    route = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "market_data_socket"
+    )
+    renewal = next(
+        node for node in ast.walk(route)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "renew_connection_lease"
+    )
+    guarded_schedule = next(
+        node for node in ast.walk(renewal)
+        if isinstance(node, ast.Try)
+        and any(
+            isinstance(handler.type, ast.Name) and handler.type.id == "ValueError"
+            for handler in node.handlers
+        )
+        and any(
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Name)
+            and call.func.id == "_websocket_lease_next_refresh_at"
+            for call in ast.walk(node)
+        )
+    )
+    assert any(
+        isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Attribute)
+        and call.func.attr == "close"
+        and any(
+            keyword.arg == "code"
+            and isinstance(keyword.value, ast.Constant)
+            and keyword.value.value == 1013
+            for keyword in call.keywords
+        )
+        for call in ast.walk(guarded_schedule)
+    )
+    assert any(
+        isinstance(node, ast.Return)
+        and isinstance(node.value, ast.Constant)
+        and node.value.value is False
+        for node in ast.walk(guarded_schedule)
+    )
+
+
+def test_websocket_next_refresh_rejects_bool_nonfinite_and_overflow_inputs() -> None:
+    invalid_inputs = [
+        (True, 10.0, 1.0),
+        (10.0, False, 1.0),
+        (10.0, 11.0, True),
+        (float("nan"), 11.0, 1.0),
+        (10.0, float("inf"), 1.0),
+        (10.0, 11.0, float("-inf")),
+        (10**10000, 10**10000 + 1, 1.0),
+    ]
+    for values in invalid_inputs:
+        with pytest.raises(ValueError):
+            _websocket_lease_next_refresh_at(*values)
