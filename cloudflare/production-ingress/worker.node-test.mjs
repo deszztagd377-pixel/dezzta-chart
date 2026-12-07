@@ -140,4 +140,8 @@ test("production ingress exposes workers.dev but disables preview URLs and billa
   assert.equal(manifest.workers_dev, true);
   assert.equal(manifest.preview_urls, false);
   assert.equal(manifest.observability.enabled, false);
+  assert.deepEqual(manifest.limits, {
+    cpu_ms: 10,
+    subrequests: 1,
+  }, "ingress must enforce Free-tier CPU ceiling and a single upstream fetch per invocation");
 });
