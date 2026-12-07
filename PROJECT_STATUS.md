@@ -5467,3 +5467,15 @@ No Workers Paid, paid provider, Cloudflare resource, DNS, production deployment,
 - Trivy JSON report was uploaded but not independently unpacked in this review; no zero-finding claim is made.
 - **OPEN — production WSS / HTTP 101 / live provider / production Firebase / production Redis / Android E2E.** CI success does not close these environment acceptance gates.
 - **Protocol trade-off:** one ACK consumer per account/series. Existing receipt rows keyed by legacy client IDs are not automatically migrated; perform an explicit migration or reset-to-snapshot before enabling ACK in any environment with historical receipts.
+
+
+---
+
+## Batch 263 — provider shutdown confirmation and exact-head CI trigger repair (7 December 2026)
+
+- **GREEN — provider lifecycle source and focused regression coverage at parent SHA `b867ff7f82ff8c46ec5661f4808293af979fec3b`:** upstream source handle is retained until `stop()` confirms completion; blocking SDK start/stop operations are serialized; failed/unconfirmed stop keeps the provider degraded and blocks restart; supervisor waiter cleanup is covered. Exact-head Automated Tests run `47845559134` completed SUCCESS. Backend suite: 1,596 passed, 1 skipped, 6 warnings; provider shutdown/race tests passed.
+- **PENDING — production owner configuration guard introduced at source SHA `0f2924c5de2a2c4e0e2b6a229e3b87be214de9a2`:** production requires both `OPERATOR_INCIDENT_TOKEN` and `WEBSOCKET_SERVER_OWNER_UID`; its new regression test has not yet been run on that exact source head.
+- **CI trigger defect identified and patched:** the workflow's push branch allowlist did not include `work/batch263-provider-stop-confirmation`, and its pull_request base allowlist did not include the PR's integration base `work/batch257-pr18-pr20-exact-head-integration`. The push allowlist now includes the Batch 263 branch so a subsequent exact-head commit can trigger the full workflow. No deployment or paid service is involved.
+- **Production acceptance remains OPEN:** this batch does not provide public WSS/TLS HTTP 101, a real zero-cost provider feed, production Firebase owner/entitlement/revocation proof, production Redis shared-state topology, or browser/Android WebView lifecycle E2E. It does not authorize enabling WebSocket or seconds timeframe.
+- **Safety/cost:** no Cloudflare/Vercel deployment, no Workers Paid, no paid provider, no billing/DNS mutation, no APK release, and no Scanner Pair implementation.
+- **Next acceptance condition:** run the complete workflow on the exact post-patch branch HEAD and inspect the owner-configuration regression test plus all workflow steps. Do not mark the new guard green before that run is terminal SUCCESS.
