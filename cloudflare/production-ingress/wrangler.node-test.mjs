@@ -14,8 +14,8 @@ test("production ingress manifest targets the real proxy Worker", () => {
   assert.equal(config.compatibility_date, "2026-12-01");
 });
 
-test("production ingress can use workers.dev without purchasing a domain", () => {
-  assert.equal(config.workers_dev, true);
+test("production ingress keeps workers.dev and preview URLs disabled by default", () => {
+  assert.equal(config.workers_dev, false);
   assert.equal(config.preview_urls, false);
   assert.equal(config.routes, undefined);
 });
