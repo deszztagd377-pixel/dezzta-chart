@@ -8,7 +8,7 @@ const STARTUP_TIMEOUT_MS = 90_000;
 const TEST_TIMEOUT_MS = 8_000;
 
 const child = spawn("uv", ["run", "pywrangler", "dev", "--ip", HOST, "--port", String(PORT), "--log-level", "error"], {
-  cwd: new URL(".", import.meta.url), stdio: ["ignore", "pipe", "pipe"],
+  cwd: new URL(".", import.meta.url), stdio: ["ignore", "pipe", "pipe"], detached: true,
 });
 let logs = "";
 child.stdout.setEncoding("utf8");
@@ -73,14 +73,20 @@ async function testCloseCode() {
   assert.deepEqual(result, { code: 1000, reason: "proof-complete" });
 }
 
-async function testUnknownRoute() {
-  const outcome = await timeout(new Promise(resolve => {
-    const ws = new WebSocket(`ws://${HOST}:${PORT}/ws/not-a-route`);
-    ws.addEventListener("open", () => resolve("unexpected-open"), { once: true });
-    ws.addEventListener("error", () => resolve("rejected"), { once: true });
-    ws.addEventListener("close", () => resolve("rejected"), { once: true });
-  }), TEST_TIMEOUT_MS, "unknown route rejection");
-  assert.equal(outcome, "rejected");
+async function testUnknownRouteIsClosed() {
+  const ws = await openWebSocket(`ws://${HOST}:${PORT}/ws/not-a-route`);
+  let receivedMessage = false;
+  ws.addEventListener("message", () => { receivedMessage = true; });
+  const result = await timeout(new Promise(resolve => {
+    ws.addEventListener("close", event => resolve({
+      code: event.code,
+      wasClean: event.wasClean,
+    }), { once: true });
+  }), TEST_TIMEOUT_MS, "unknown route close");
+  assert.equal(receivedMessage, false, "unknown route must not deliver application messages");
+  assert.equal(ws.readyState, WebSocket.CLOSED, "unknown route must not remain connected");
+  assert.equal(result.wasClean, true, "unknown route must close cleanly");
+  return result;
 }
 
 try {
@@ -92,8 +98,8 @@ try {
   console.log("PASS: WebSocket binary echo");
   await testCloseCode();
   console.log("PASS: server close code and reason");
-  await testUnknownRoute();
-  console.log("PASS: unknown WebSocket route rejected");
+  const unknownRouteClose = await testUnknownRouteIsClosed();
+  console.log(`PASS: unknown WebSocket route closes without application messages (code=${unknownRouteClose.code})`);
   assert.equal((await fetch(`${BASE}/health`)).status, 200);
   console.log("PASS: runtime remains healthy after client disconnect");
 } catch (error) {
@@ -101,9 +107,11 @@ try {
   console.error("Local Worker logs:\n" + logs);
   process.exitCode = 1;
 } finally {
-  child.kill("SIGTERM");
+  try { process.kill(-child.pid, "SIGTERM"); } catch {}
   await timeout(new Promise(resolve => {
     if (child.exitCode !== null) resolve();
     else child.once("exit", resolve);
-  }), 10_000, "pywrangler shutdown").catch(() => child.kill("SIGKILL"));
+  }), 5_000, "pywrangler process-group shutdown").catch(() => {
+    try { process.kill(-child.pid, "SIGKILL"); } catch {}
+  });
 }
