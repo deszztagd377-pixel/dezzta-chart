@@ -1685,6 +1685,9 @@ def create_app(
                     if lease_loop.time() >= connection_lease_deadline:
                         await websocket.close(code=1013, reason="WebSocket capacity lease expired")
                         return False
+                    # Another task may have renewed while this caller waited for the lock.
+                    if lease_loop.time() < next_connection_lease_refresh:
+                        return True
                     renewal_started = lease_loop.time()
                     try:
                         lease_valid = await shared_guard.renew_websocket(
