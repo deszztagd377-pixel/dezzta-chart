@@ -6,7 +6,8 @@
       "phase-2/market-data-foundation": false,
       "work/batch95-websocket-ack-protocol": false,
       "work/batch134-websocket-evidence-reconciliation": false,
-      "work/batch182-websocket-server-master-switch": false
+      "work/batch182-websocket-server-master-switch": false,
+      "fix/batch252-workers-dev-private": false
     }
   },
   "fluid": true
