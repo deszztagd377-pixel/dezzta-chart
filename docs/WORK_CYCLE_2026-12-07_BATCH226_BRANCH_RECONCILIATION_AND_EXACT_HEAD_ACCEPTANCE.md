@@ -3,7 +3,7 @@
 Date: 7 December 2026  
 Working branch: `work/batch182-websocket-server-master-switch`  
 PR #20: OPEN / DRAFT; GitHub mergeability: CLEAN  
-Exact-head CI: [Run 47720244707](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47720244707) — SUCCESS, 48/48 job steps  
+Exact source/test-head CI: [Run 47720244707](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47720244707) — SUCCESS, 48/48 job steps  
 Stage 1: 30/40 provisional (75%); Gate 10: 0/10, locked  
 Deadline: 24 December 2026 — 17 calendar days remain by date difference
 
@@ -131,6 +131,10 @@ Verified test and audit results:
 | Stages 2–6 | 🔒 | Not opened |
 | Scanner Pair | ⏸️ | Deferred until WSS Production reaches 100% |
 | Final APK | 🔒 | Stage 6 only |
+
+## Post-CI documentation delta
+
+After the successful source/test-head run, three documentation-only commits updated this report, `PROJECT_STATUS.md`, and `docs/PROJECT_PROGRESS_INDICATOR.md`. A direct comparison confirmed those are the only three changed paths; no source, test, workflow, or runtime configuration changed. The workflow explicitly ignores `docs/**` and `**/*.md` on push, so no new CI run was expected for those documentation-only commits. Run 47720244707 remains the exact test for the unchanged source/test tree.
 
 ## Zero-cost and release guardrails preserved
 
