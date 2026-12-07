@@ -1,3 +1,23 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 228 (7 December 2026)
+
+Latest evidence: [Batch 228 — Cloudflare Python ASGI WebSocket runtime evidence](docs/WORK_CYCLE_2026-12-07_BATCH228_CLOUDFLARE_PYTHON_ASGI_WEBSOCKET_EVIDENCE.md).
+
+- Branch: `work/batch182-websocket-server-master-switch`.
+- Batch 228 documentation commit: `6f1de11135681fcf6ec1ec8259d09e4d5a6cbd77`.
+- New GREEN evidence: inspected immutable Cloudflare `workers-py` source at upstream commit `e1dd7f2a4918f300fbfcca123e2ef061af73f038`. The official ASGI adapter implements WebSocketPair handling, ASGI receive/send/disconnect/close mapping, HTTP 101 response, and Upgrade dispatch. Upstream SDK contains a FastAPI WebSocket integration test asserting 101 and text echo, plus workerd ASGI tests.
+- This GREEN is upstream runtime capability/source evidence only. It is not a DEZZTA CHART local runtime test, deployed endpoint, or production acceptance.
+- New selected next proof path: isolated Cloudflare Python Worker + official ASGI adapter; no production ingress/origin replacement until local workerd handshake, text/binary, disconnect, close, cancellation and task cleanup tests pass.
+- Existing backend portability remains OPEN: Pyodide compatibility, Firebase revocation/entitlement, Redis lease/ACK/replay, filesystem/SQLite assumptions, provider SDK/licensing and process lifecycle require independent evidence. Do not port the backend wholesale or weaken security semantics.
+- Batch 227 green inventory evidence remains retained and was not repeated.
+- No source application code changed; no deployment, Cloudflare resource creation, Workers Paid activation, billing mutation, Vercel deployment, provider activation, Scanner Pair implementation, or APK build/release.
+- Account-wide ZERO COST remains UNVERIFIED because the `standard` usage-model metadata is unresolved and billing was not inspected.
+- Stage 1 remains 30/40 provisional; criteria 8, 20, 25, 30, 31, 34, 35, 36, 38, 39 remain open. Batch 228 awards no Stage 1 acceptance point.
+- Gate 10 remains 0/10 and locked. Stages 2–6 remain locked. Scanner Pair remains deferred. Final APK remains Stage 6 only.
+- No CI run is expected: the workflow excludes `docs/**` and Markdown paths. Upstream test evidence must not be reported as DEZZTA CI success.
+- Deadline: 24 December 2026; 17 calendar days remain by date difference (14 weekdays counting both endpoints).
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 227 (7 December 2026)
 
 Latest evidence: [Batch 227 — Live Cloudflare origin audit](docs/WORK_CYCLE_2026-12-07_BATCH227_LIVE_CLOUDFLARE_ORIGIN_AUDIT.md).
