@@ -6,4 +6,4 @@ requires-python = ">=3.13"
 dependencies = ["fastapi>=0.115,<0.142"]
 
 [dependency-groups]
-dev = ["workers-py==1.17.9", "workers-runtime-sdk==1.9.7"]
+dev = ["workers-py==1.17.9", "workers-runtime-sdk==1.9.6"]

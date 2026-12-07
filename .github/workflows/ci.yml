@@ -191,6 +191,22 @@ jobs:
       - name: Scan production frontend bundle for server credentials
         run: node scripts/check-frontend-bundle-secrets.mjs dist
 
+      - name: Verify isolated Cloudflare Python ASGI and WebSocket runtime locally
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Install pinned Pywrangler toolchain
+        run: python -m pip install --disable-pip-version-check "uv==0.13.4"
+
+      - name: Resolve isolated Python Worker dependencies
+        working-directory: cloudflare/python-asgi-proof
+        run: uv sync
+
+      - name: Run local workerd ASGI and WebSocket contract tests
+        working-directory: cloudflare/python-asgi-proof
+        run: node test-local.mjs
+
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
