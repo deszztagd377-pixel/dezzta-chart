@@ -1,0 +1,68 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  getWebSocketServerState,
+  setWebSocketServerEnabled,
+  WebSocketServerControlError,
+} from './websocketServerControl';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const state = {
+  schema_version: 1,
+  enabled: false,
+  revision: 4,
+  updatedAtMs: 1_796_500_000_000,
+  scope: 'shared',
+};
+
+describe('WebSocket Server Master API client', () => {
+  it('reads the authoritative owner state without cookies or cache', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(state), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(getWebSocketServerState('https://api.example.test/', 'firebase-id-token')).resolves.toEqual(state);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://api.example.test/v1/owner/websocket/server');
+    expect(init.method).toBe('GET');
+    expect(init.credentials).toBe('omit');
+    expect(init.cache).toBe('no-store');
+    expect(init.redirect).toBe('error');
+    expect(init.headers.Authorization).toBe('Bearer firebase-id-token');
+  });
+
+  it('sends a strict boolean state mutation', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...state, enabled: true, revision: 5 }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await setWebSocketServerEnabled('https://api.example.test', 'firebase-id-token', true);
+    expect(result.enabled).toBe(true);
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toEqual({ enabled: true });
+    expect(init.headers['Content-Type']).toBe('application/json');
+  });
+
+  it.each([
+    [401, 'Firebase'],
+    [403, 'hak pemilik'],
+    [503, 'belum dikonfigurasi'],
+  ])('maps owner API status %i without exposing server details', async (status, message) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status })));
+    await expect(getWebSocketServerState('https://api.example.test', 'token'))
+      .rejects.toThrow(message);
+  });
+
+  it('rejects malformed state responses', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...state, enabled: 'false' }), { status: 200 })));
+    await expect(getWebSocketServerState('https://api.example.test', 'token'))
+      .rejects.toThrow('tidak lolos validasi');
+  });
+
+  it('rejects embedded credentials in the backend URL', async () => {
+    await expect(getWebSocketServerState('https://user:pass@api.example.test', 'token'))
+      .rejects.toThrow(WebSocketServerControlError);
+  });
+});
