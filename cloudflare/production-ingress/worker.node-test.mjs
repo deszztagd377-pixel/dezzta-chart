@@ -97,7 +97,7 @@ test("unavailable origin returns a bounded 502 without exposing internal details
 });
 
 
-test("production ingress stays unpublished until an explicit production route is configured", () => {
+test("workers.dev and preview routes stay disabled by default", () => {
   const config = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
   assert.equal(config.workers_dev, false);
   assert.equal(config.preview_urls, false);
