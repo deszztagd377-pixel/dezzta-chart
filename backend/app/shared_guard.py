@@ -112,8 +112,8 @@ class RedisSharedGuard:
         *,
         http_per_client_per_minute: int = 120,
         http_global_per_minute: int = 6000,
-        websocket_global_limit: int = 500,
-        websocket_per_account_limit: int = 5,
+        websocket_global_limit: int = 10,
+        websocket_per_account_limit: int = 1,
         websocket_lease_seconds: int = 45,
         redis_tls_ca_certs: str = "",
         redis_client: Any | None = None,
@@ -139,6 +139,10 @@ class RedisSharedGuard:
             for value in limits
         ):
             raise ValueError("Shared guard limits must all be positive integers.")
+        if websocket_global_limit > 10:
+            raise ValueError("WebSocket global connection limit must not exceed the 10-user project cap.")
+        if websocket_per_account_limit > 1:
+            raise ValueError("WebSocket per-account connection limit must not exceed 1.")
 
         self.http_per_client_per_minute = http_per_client_per_minute
         self.http_global_per_minute = http_global_per_minute
