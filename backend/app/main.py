@@ -1942,6 +1942,12 @@ def create_app(
                 next_connection_lease_refresh = renewed_at + lease_refresh_interval
                 return True
 
+            def consume_cancelled_send(task: asyncio.Task) -> None:
+                try:
+                    task.exception()
+                except (asyncio.CancelledError, Exception):
+                    pass
+
             async def send_with_connection_lease(payload: dict[str, object]) -> bool:
                 if shared_guard is not None:
                     now = lease_loop.time()
@@ -1955,11 +1961,22 @@ def create_app(
                     if remaining <= 0:
                         await websocket.close(code=1013, reason="WebSocket capacity lease expired")
                         return False
-                    try:
-                        await asyncio.wait_for(websocket.send_json(payload), timeout=remaining)
-                    except asyncio.TimeoutError:
-                        await websocket.close(code=1013, reason="WebSocket send exceeded connection lease")
+                    send_task = asyncio.create_task(websocket.send_json(payload))
+                    done, _ = await asyncio.wait({send_task}, timeout=remaining)
+                    if send_task not in done:
+                        # A transport coroutine may suppress CancelledError.
+                        # Cancel it, close the socket, and never wait for its exit.
+                        send_task.cancel()
+                        try:
+                            await websocket.close(
+                                code=1013,
+                                reason="WebSocket send exceeded connection lease",
+                            )
+                        except Exception:
+                            pass
+                        send_task.add_done_callback(consume_cancelled_send)
                         return False
+                    await send_task
                     return True
                 await websocket.send_json(payload)
                 return True

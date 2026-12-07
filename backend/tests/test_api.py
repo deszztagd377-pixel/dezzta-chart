@@ -5,6 +5,7 @@ import ipaddress
 import json
 import socket
 import ssl
+import time
 from datetime import datetime, timedelta, timezone
 
 from cryptography import x509
@@ -4018,19 +4019,27 @@ def test_production_websocket_ack_closes_when_consumer_lease_renewal_is_lost(mon
     assert disconnected.value.code == 1013
 
 
-def test_production_websocket_live_send_is_bounded_by_connection_lease(monkeypatch) -> None:
+def test_production_websocket_live_send_does_not_wait_for_cancellation_suppression(
+    monkeypatch,
+) -> None:
     original_send_json = main_module.WebSocket.send_json
 
-    async def delay_pong_until_lease_deadline(self, data, mode="text"):
+    async def delay_pong_and_suppress_cancellation(self, data, mode="text"):
         if isinstance(data, dict) and data.get("type") == "market_data.pong":
-            await asyncio.sleep(5)
+            try:
+                await asyncio.sleep(5)
+            except asyncio.CancelledError:
+                # Simulate a transport coroutine that is slow to honor cancellation.
+                await asyncio.sleep(2)
+                raise
         return await original_send_json(self, data, mode=mode)
 
-    monkeypatch.setattr(main_module.WebSocket, "send_json", delay_pong_until_lease_deadline)
+    monkeypatch.setattr(main_module.WebSocket, "send_json", delay_pong_and_suppress_cancellation)
     application = _app_with_bars(
         settings=make_settings(websocket_lease_seconds=3),
         shared_guard=AckEnabledSharedGuard(),
     )
+    send_elapsed = None
 
     with TestClient(application) as client:
         with pytest.raises(WebSocketDisconnect) as disconnected:
@@ -4056,10 +4065,16 @@ def test_production_websocket_live_send_is_bounded_by_connection_lease(monkeypat
                     websocket.receive_json()
                 complete = websocket.receive_json()
                 assert complete["type"] == "market_data.ohlcv.replay_complete"
+                send_started_at = time.monotonic()
                 websocket.send_text("ping")
-                websocket.receive_json()
+                try:
+                    websocket.receive_json()
+                except WebSocketDisconnect:
+                    send_elapsed = time.monotonic() - send_started_at
+                    raise
 
     assert disconnected.value.code == 1013
+    assert send_elapsed is not None and send_elapsed < 4.5
 
 
 def _canonical_ticket_series_a():
