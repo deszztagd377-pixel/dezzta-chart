@@ -5626,3 +5626,16 @@ The Batch 243 workflow run [47769572775](https://github.com/deszztagd377-pixel/d
 
 ### Stage and acceptance boundary unchanged
 Stage 1 remains 30/40 provisional; Gate 10 remains 0/10 and locked. Public production WSS/HTTP 101, live provider bidirectional frames, real Firebase owner/revocation, production Redis/shared-state deployment and recovery, physical Android E2E, account-wide quota/billing evidence, and final APK release remain OPEN or Stage 6 respectively. No prior GREEN repository test substitutes for those owner-environment acceptance items. ZERO COST controls remain unchanged; no deployment or billing mutation was performed by this reconciliation.
+
+
+---
+
+## Batch 245 — Corrected Cloudflare WSS quota model (7 December 2026)
+
+- **GREEN — source-derived cadence:** WebSocket ticket renewal defaults to 45 seconds; the supervisor obtains a new HTTPS ticket for each renewal.
+- **GREEN — corrected quota arithmetic:** if ticket POSTs and WSS upgrades both traverse the Cloudflare ingress Worker, one continuously connected socket consumes approximately 1,922 inbound Worker requests/day (1,920 renewals + initial ticket + initial Upgrade). The prior upgrade-only table is retained only as a handshake baseline, not the complete budget.
+- **GREEN — all-pairs scaling warning:** one socket per series would multiply request consumption; future Scanner Pair work remains deferred and must not silently create one connection per pair.
+- **OPEN — production routing:** the actual `VITE_MARKET_DATA_API_BASE_URL` value is not established from source alone; Worker quota impact is conditional on ticket POSTs traversing the Worker.
+- **OPEN — account usage:** actual account-wide request usage was not measured. No production request was generated.
+- **OPEN — public WSS:** no public HTTP 101 or real provider bidirectional frame acceptance is claimed.
+- **ZERO COST:** no deployment, Worker invocation, Vercel deployment, provider activation, billing mutation, DNS/Tunnel change, or Workers Paid activation.
