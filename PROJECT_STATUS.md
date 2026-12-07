@@ -1,13 +1,17 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 237 (7 December 2026)
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 238 (7 December 2026)
 
-Latest evidence: [Batch 237 — Checkpoint Reconciliation and WebSocket Production Critical-Path Review](docs/WORK_CYCLE_2026-12-07_BATCH237_CHECKPOINT_RECONCILIATION_AND_WSS_CRITICAL_PATH.md).
+Latest evidence: [Batch 238 — PR Dependency Divergence and Firebase Owner-Control Evidence Audit](docs/WORK_CYCLE_2026-12-07_BATCH238_PR_DEPENDENCY_DIVERGENCE_AND_FIREBASE_OWNER_AUDIT.md).
 
-- Batch 237 reconciles this file's authoritative header; the previous header incorrectly remained at Batch 232–233 despite later Batch 234–236 work.
-- Code-review snapshot before Batch 237 documentation commits: `2d61b3579c134c599ea67bb47cbd22fa199cf3ec`. Current branch/PR head after Batch 237 documentation commits: `834e856c0200f1382d5e4e5602e17497a8c72f37`. PR remains OPEN/DRAFT, not merged, and mergeable=false. PR #20 explicitly depends on PR #18 integration.
+Previous checkpoint: [Batch 237 — Checkpoint Reconciliation and WebSocket Production Critical-Path Review](docs/WORK_CYCLE_2026-12-07_BATCH237_CHECKPOINT_RECONCILIATION_AND_WSS_CRITICAL_PATH.md).
+
+- Batch 238 is the current checkpoint. PR #18 is OPEN/unmerged and mergeable=true at head `7a9dd5bf341f910677b38eaafcc76a53c2faf3c8`. PR #20 is OPEN/DRAFT/unmerged and mergeable=false at head `59284bb5443854dd6bfe629f90b5ef97736f8313`; its base is PR #18's head branch.
+- Exact comparison: PR #20 base vs head is DIVERGED, 209 commits ahead and 18 behind. The 18 base-side commits modify six files, four of which overlap PR #20 runtime/test changes: `backend/app/main.py`, `backend/tests/test_api.py`, `cloudflare/production-ingress/worker.node-test.mjs`, and `cloudflare/production-ingress/wrangler.jsonc`. Do not merge/rebase blindly; resolve parent integration first.
+- PR #20 code-bearing CI SHA `0dabb692809b1370790e2d63d41c6ff44b357ca2` has push workflow 47526089526 SUCCESS. PR #18 exact head `7a9dd5bf341f910677b38eaafcc76a53c2faf3c8` has push workflow 47751188825 SUCCESS. These are push-event repository CI, not public production acceptance.
+- Batch 238 source-audited Firebase owner identity: Firebase Admin revocation checking is enabled; issuer/audience/subject/auth_time are checked; owner UID is server-side and compared with constant-time comparison. GREEN is source/test scope only; live production identity remains unaccepted.
 - Batch 236 errata supersedes any earlier interpretation that `usage_model: standard` proves Workers Paid. Dashboard screenshot shows Workers Free and no payment method at capture time. Billing/subscription API verification remains unavailable because Billing Read returned 403; no actual charge is established by the inspected evidence.
 - GREEN (source/test scope only, not live production): separate WebSocket Server Master and seconds-timeframe controls; production shared-state requirement and OFF default; fail-closed switch behavior; source-level provider lifecycle serialization/stop-retry; Cloudflare ingress allowlist source checks; isolated local workerd ASGI/WebSocket handshake fixture from prior exact-head CI.
 - NOT ACCEPTED: public production WSS, exact reachable HTTPS origin, production Firebase owner identity, production Redis multi-replica convergence, live provider feed and upstream stop confirmation, Android lifecycle/reconnect/soak, account-wide invoice/usage ledger verification.
-- PR #20 current code has not been re-run through CI for Batch 237 because the change is documentation-only and workflow ignores `docs/**` and Markdown. No new CI success is claimed.
+- PR #20 current code has not been re-run through CI for Batch 238 because the change is documentation-only and workflow ignores `docs/**` and Markdown. No new CI success is claimed.
 - Stage 1 remains active. Last recorded provisional score is 30/40; not recalculated here. Gate 10 remains locked at 0/10 accepted; Stages 2–6 remain locked. Scanner Pair remains deferred until WebSocket Production 100%.
 - No Cloudflare writes, usage-model change, Workers Paid activation, billing change, Vercel deployment, provider activation, PR merge, or APK release.
 - Target 24 December 2026: 17 calendar days remain from 7 December 2026. Deadline does not waive acceptance gates.
