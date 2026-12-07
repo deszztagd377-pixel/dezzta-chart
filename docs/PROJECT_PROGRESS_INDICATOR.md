@@ -1,3 +1,16 @@
+## Batch 227 — Live Cloudflare origin inventory and WSS production blocker audit (7 December 2026)
+
+- Live read-only Cloudflare inventory confirmed exactly two scripts: `dezzta-chart-runner-relay` and `dezzta-chart-wss-lifetime-probe`; no `dezzta-chart-production-ingress` deployment exists.
+- Worker custom domains: 0; Tunnels: 0; Zones: 0; account workers.dev subdomain exists. Both script records report `routes: null` and `usage_model: standard`.
+- Runner relay query-string redaction is live/read-back visible as `true`.
+- Inspected production ingress Wrangler manifest, Worker proxy code/tests, provider lifecycle manager, and lifecycle tests. The source ingress fails closed when `PRODUCTION_ORIGIN_URL` is missing/invalid. Mocked handshake tests are contract proof only.
+- Batch 227 GREEN: read-only account inventory and source/config-to-deployment reconciliation completed. Production WSS remains BLOCKED/YELLOW; no actual origin or deployed ingress exists.
+- Architecture decision: preserve Worker → FastAPI only if an independently qualified, always-reachable, zero-cost HTTPS origin exists. Otherwise stop this production path and reassess Worker-native architecture; do not use paid trials or phone-hosted uptime assumptions.
+- No deployment, Cloudflare write, paid activation, billing mutation, Vercel deployment, provider activation, Scanner Pair, or APK action.
+- Full comparison matrix, quota analysis, red-team premortem, plan-B trigger and DoD checklist: [Batch 227 report](WORK_CYCLE_2026-12-07_BATCH227_LIVE_CLOUDFLARE_ORIGIN_AUDIT.md).
+
+---
+
 ## Batch 226 — PR branch reconciliation and exact-head acceptance (7 December 2026)
 
 - PR #20 was reconciled with the current PR #18 branch using a two-parent merge commit; GitHub now reports 0 commits behind and clean mergeability. PR remains OPEN / DRAFT and is not merged to `main`.
