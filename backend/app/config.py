@@ -369,6 +369,10 @@ class Settings:
             raise ValueError("WebSocket global connection limit must not exceed the 10-user project cap.")
         if self.websocket_connection_limit_per_account > MAX_WEBSOCKET_CONNECTIONS_PER_ACCOUNT:
             raise ValueError("WebSocket per-account connection limit must not exceed 1.")
+        if self.app_env.strip().lower() == "production" and not self.operator_incident_token:
+            raise ValueError("OPERATOR_INCIDENT_TOKEN is required in production to control the WebSocket gateway safely.")
+        if self.app_env.strip().lower() == "production" and not self.websocket_server_owner_uid:
+            raise ValueError("WEBSOCKET_SERVER_OWNER_UID is required in production to enable the owner-controlled WebSocket Server switch.")
 
     @property
     def provider_configured(self) -> bool:
