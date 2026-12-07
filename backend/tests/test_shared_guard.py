@@ -155,6 +155,7 @@ def test_websocket_reserves_global_slot_before_account_identity():
     assert script == WEBSOCKET_LEASE_SCRIPT and key_count == 2
     assert args[-1] == "connection-1"
     assert args[1] == RedisSharedGuard.NO_ACCOUNT_KEY
+    assert args[2:] == (45_000, 10, 1, "connection-1")
 
 
 def test_websocket_account_key_does_not_store_raw_subject():
@@ -177,6 +178,7 @@ def test_websocket_renewal_and_release_use_atomic_scripts():
     assert asyncio.run(guard.renew_websocket("connection-4", "account"))
     asyncio.run(guard.release_websocket("connection-4", "account"))
     assert redis.calls[0][0] == WEBSOCKET_RENEW_SCRIPT
+    assert redis.calls[0][2][2:] == (45_000, "connection-4")
     assert redis.calls[1][0] == WEBSOCKET_RELEASE_SCRIPT
 
 def test_websocket_renewal_rejects_missing_or_expired_lease():
@@ -660,3 +662,44 @@ def test_in_memory_websocket_ticket_is_bound_to_exact_canonical_series():
     ticket = asyncio.run(store.issue_websocket_ticket("verified-account", series_identity=series_a))
     assert asyncio.run(store.consume_websocket_ticket(ticket, expected_series_identity=series_b)) is None
     assert asyncio.run(store.consume_websocket_ticket(ticket, expected_series_identity=series_a)) is None
+
+def test_websocket_lease_scripts_use_redis_server_time_before_mutations():
+    for script in (WEBSOCKET_LEASE_SCRIPT, WEBSOCKET_RENEW_SCRIPT):
+        assert "redis.replicate_commands()" in script
+        assert script.index("redis.replicate_commands()") < script.index("redis.call('TIME')")
+        assert script.index("redis.call('TIME')") < script.index("redis.call('ZREMRANGEBYSCORE'")
+        assert "tonumber(redis_time[1]) * 1000 + math.floor(tonumber(redis_time[2]) / 1000)" in script
+        assert "time.time" not in script
+
+
+@pytest.mark.skipif(not os.getenv("REDIS_TEST_URL"), reason="CI Redis integration service is not configured")
+def test_redis_websocket_lease_expiry_and_renewal_use_server_time():
+    from redis.asyncio import Redis
+
+    async def exercise():
+        redis = Redis.from_url(os.environ["REDIS_TEST_URL"], decode_responses=True)
+        guard = RedisSharedGuard(
+            os.environ["REDIS_TEST_URL"],
+            websocket_global_limit=2,
+            websocket_per_account_limit=1,
+            websocket_lease_seconds=1,
+            redis_client=redis,
+        )
+        suffix = uuid4().hex
+        connection = f"ws-server-time-{suffix}"
+        subject = f"account-server-time-{suffix}"
+        try:
+            await guard.start()
+            assert await guard.acquire_websocket(connection, subject)
+            assert await guard.renew_websocket(connection, subject)
+            await asyncio.sleep(1.15)
+            assert not await guard.renew_websocket(connection, subject)
+            replacement = f"ws-server-time-replacement-{suffix}"
+            assert await guard.acquire_websocket(replacement, subject)
+            await guard.release_websocket(replacement, subject)
+        finally:
+            await guard.release_websocket(connection, subject)
+            await guard.close()
+
+    asyncio.run(exercise())
+
