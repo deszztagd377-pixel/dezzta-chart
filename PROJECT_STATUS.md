@@ -1,3 +1,20 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 230 (7 December 2026)
+
+Latest evidence: [Batch 230 — Isolated Python Worker ASGI proof scaffold](docs/WORK_CYCLE_2026-12-07_BATCH230_ISOLATED_PYTHON_WORKER_ASGI_PROOF_SCAFFOLD.md).
+
+- Batch 230 documentation commit: `8c4e9852abaef15d20d7ca7524de33de1a22a3a6`.
+- Isolated proof fixture committed under `cloudflare/python-asgi-proof/`: pinned Cloudflare SDK package versions, FastAPI health endpoint, ASGI WebSocket text/binary echo, explicit close endpoint, Node 22 local-workerd runner and README.
+- Batch 230 GREEN: isolated fixture scaffold exists and its source follows the official Cloudflare FastAPI/ASGI entrypoint pattern. This is a source/scaffold status only.
+- Batch 230 YELLOW: DEZZTA fixture has not yet been executed under local workerd; CI integration and lockfile are not complete. Do not claim a passing runtime test.
+- An attempted separate workflow registration generated GitHub workflow-file failure records with zero jobs; the cause was not exposed through available job/log records. The extra workflow was removed. The existing `.github/workflows/ci.yml` was restored byte-for-byte to blob `8d043beb838349536ca980d3a727453eb99d6339`; do not treat the failed workflow registration as an application test result.
+- Existing full CI run on earlier commit `2b837918c47e553892bd354ea7df5b37e62c9f5d` was in progress, then canceled by concurrency after newer commits arrived. A fresh established CI run on `421a465b1c264078fee39bdea8d24d837914efe8` was queued; its final outcome has not yet been verified.
+- Batch 227–229 green evidence remains retained; not repeated.
+- No production backend code changed; no Cloudflare deployment/resource creation, paid activation, billing mutation, Vercel deployment, provider activation, Scanner Pair implementation, or APK build/release.
+- Production WSS remains BLOCKED; account-wide ZERO COST remains UNVERIFIED; Stage 1 remains 30/40 provisional; Gate 10 remains 0/10 locked; Stages 2–6 remain locked.
+- 24 December target: 17 calendar days from 7 December. The target does not override proof, security, licensing, and zero-cost gates.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 229 (7 December 2026)
 
 Latest evidence: [Batch 229 — Python Worker portability and Free quota gate](docs/WORK_CYCLE_2026-12-07_BATCH229_PYTHON_WORKER_PORTABILITY_AND_FREE_QUOTA_GATE.md).
