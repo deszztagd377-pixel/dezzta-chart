@@ -23,6 +23,9 @@ def make_settings(**overrides):
         "cors_allowed_origins": ("http://localhost:5173",),
     }
     values.update(overrides)
+    if values["app_env"].strip().lower() == "production":
+        values.setdefault("operator_incident_token", "operator-control-token-for-production-tests-32")
+        values.setdefault("websocket_server_owner_uid", "firebase-owner-uid")
     return Settings(**values)
 
 
