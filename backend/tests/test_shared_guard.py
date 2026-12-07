@@ -187,6 +187,7 @@ def test_websocket_reserves_global_slot_before_account_identity():
     assert script == WEBSOCKET_LEASE_SCRIPT and key_count == 2
     assert args[-1] == "connection-1"
     assert args[1] == RedisSharedGuard.NO_ACCOUNT_KEY
+    assert args[2:] == (45_000, 20, 2, "connection-1")
 
 
 def test_websocket_account_key_does_not_store_raw_subject():
@@ -209,7 +210,17 @@ def test_websocket_renewal_and_release_use_atomic_scripts():
     assert asyncio.run(guard.renew_websocket("connection-4", "account"))
     asyncio.run(guard.release_websocket("connection-4", "account"))
     assert redis.calls[0][0] == WEBSOCKET_RENEW_SCRIPT
+    assert redis.calls[0][2][2:] == (45_000, "connection-4")
     assert redis.calls[1][0] == WEBSOCKET_RELEASE_SCRIPT
+
+
+def test_websocket_lease_scripts_use_redis_server_time_before_mutations():
+    for script in (WEBSOCKET_LEASE_SCRIPT, WEBSOCKET_RENEW_SCRIPT):
+        assert "redis.replicate_commands()" in script
+        assert script.index("redis.replicate_commands()") < script.index("redis.call('TIME')")
+        assert script.index("redis.call('TIME')") < script.index("redis.call('ZREMRANGEBYSCORE'")
+        assert "tonumber(redis_time[1]) * 1000 + math.floor(tonumber(redis_time[2]) / 1000)" in script
+        assert "time.time" not in script
 
 def test_websocket_renewal_rejects_missing_or_expired_lease():
     redis = FakeRedis()
@@ -322,19 +333,9 @@ def test_rediss_client_enforces_certificate_and_hostname_validation(monkeypatch)
     not os.getenv("REDIS_TEST_URL"),
     reason="CI Redis integration service is not configured",
 )
-def test_redis_websocket_lease_renewal_and_expiry_are_enforced(monkeypatch):
-    """Exercise lease renewal and expiry against Redis, not the fake client."""
-    from types import SimpleNamespace
-
+def test_redis_websocket_lease_renewal_and_expiry_are_enforced():
+    """Exercise lease renewal and expiry using Redis server time."""
     from redis.asyncio import Redis
-    import app.shared_guard as shared_guard_module
-
-    logical_time = [1_000.0]
-    monkeypatch.setattr(
-        shared_guard_module,
-        "time",
-        SimpleNamespace(time=lambda: logical_time[0]),
-    )
 
     async def exercise():
         redis = Redis.from_url(os.environ["REDIS_TEST_URL"], decode_responses=True)
@@ -342,7 +343,7 @@ def test_redis_websocket_lease_renewal_and_expiry_are_enforced(monkeypatch):
             os.environ["REDIS_TEST_URL"],
             websocket_global_limit=2,
             websocket_per_account_limit=1,
-            websocket_lease_seconds=1,
+            websocket_lease_seconds=4,
             redis_client=redis,
         )
         suffix = uuid4().hex
@@ -356,16 +357,16 @@ def test_redis_websocket_lease_renewal_and_expiry_are_enforced(monkeypatch):
             connections.append((first, account))
             assert not await guard.acquire_websocket(second, account)
 
-            # Renewal extends the first lease from t=1001 to t=1001.6.
-            logical_time[0] = 1_000.6
+            # Renew well before the original four-second lease expires.
+            await asyncio.sleep(1.5)
             assert await guard.renew_websocket(first, account)
 
             # The original expiry has passed, but the renewed lease is active.
-            logical_time[0] = 1_001.1
+            await asyncio.sleep(2.7)
             assert not await guard.acquire_websocket(second, account)
 
-            # Once the renewed lease expires, the same account can reconnect.
-            logical_time[0] = 1_001.7
+            # The renewed lease has now expired according to Redis TIME.
+            await asyncio.sleep(1.7)
             assert not await guard.renew_websocket(first, account)
             assert await guard.acquire_websocket(second, account)
             connections.append((second, account))
@@ -375,7 +376,6 @@ def test_redis_websocket_lease_renewal_and_expiry_are_enforced(monkeypatch):
             await guard.close()
 
     asyncio.run(exercise())
-
 
 def test_plain_redis_client_does_not_enable_tls_options(monkeypatch):
     from redis.asyncio import Redis
