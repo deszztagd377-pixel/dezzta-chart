@@ -150,6 +150,28 @@ def _websocket_lease_deadline_from_start(
 
 
 
+
+def _websocket_lease_next_refresh_at(
+    completed_at: float,
+    lease_deadline: float,
+    preferred_interval_seconds: float,
+) -> float:
+    """Schedule renewal after completion but before half the remaining lease."""
+    values = (completed_at, lease_deadline, preferred_interval_seconds)
+    if any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in values):
+        raise ValueError("WebSocket refresh scheduling inputs must be finite numbers.")
+    try:
+        completed, deadline, preferred = (float(value) for value in values)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise ValueError("WebSocket refresh scheduling inputs must be finite numbers.") from exc
+    if not all(math.isfinite(value) for value in (completed, deadline, preferred)):
+        raise ValueError("WebSocket refresh scheduling inputs must be finite numbers.")
+    remaining = deadline - completed
+    if remaining <= 0 or preferred <= 0:
+        raise ValueError("WebSocket refresh must be scheduled before lease expiry.")
+    return completed + min(preferred, remaining / 2.0)
+
+
 class AlertDeviceRegistrationRequest(BaseModel):
     """Strict client payload; account ownership is never client-selectable."""
 
@@ -1607,6 +1629,12 @@ def create_app(
                     await websocket.close(code=1013, reason="Identity verification unavailable")
                     return
 
+            lease_loop = asyncio.get_running_loop()
+            lease_ttl = float(config.websocket_lease_seconds)
+            if shared_guard is not None and (not math.isfinite(lease_ttl) or lease_ttl <= 0):
+                await websocket.close(code=1013, reason="Invalid WebSocket capacity lease")
+                return
+            account_lease_started = lease_loop.time()
             if shared_guard is not None:
                 try:
                     account_reserved = await shared_guard.acquire_websocket(
@@ -1622,23 +1650,23 @@ def create_app(
 
             # Keep the shared Redis capacity lease alive even when the socket is idle.
             # Deadlines use monotonic time and are anchored before each Redis round trip.
-            lease_loop = asyncio.get_running_loop()
-            lease_ttl = float(config.websocket_lease_seconds)
-            if shared_guard is not None and (not math.isfinite(lease_ttl) or lease_ttl <= 0):
-                await websocket.close(code=1013, reason="Invalid WebSocket capacity lease")
-                return
             lease_safety_margin = min(1.0, lease_ttl * 0.1)
             lease_refresh_interval = (
                 _websocket_lease_refresh_interval_seconds(connection_id, lease_ttl)
                 if shared_guard is not None else float("inf")
             )
-            lease_started = lease_loop.time()
+            lease_started = account_lease_started
             connection_lease_deadline = (
                 _websocket_lease_deadline_from_start(lease_started, lease_ttl, lease_safety_margin)
                 if shared_guard is not None else float("inf")
             )
+            if shared_guard is not None and lease_loop.time() >= connection_lease_deadline:
+                await websocket.close(code=1013, reason="WebSocket capacity lease acquisition arrived too late")
+                return
             next_connection_lease_refresh = (
-                lease_started + lease_refresh_interval
+                _websocket_lease_next_refresh_at(
+                    lease_loop.time(), connection_lease_deadline, lease_refresh_interval
+                )
                 if shared_guard is not None else float("inf")
             )
             lease_refresh_lock = asyncio.Lock()
@@ -1671,11 +1699,14 @@ def create_app(
                     candidate_deadline = _websocket_lease_deadline_from_start(
                         renewal_started, lease_ttl, lease_safety_margin
                     )
-                    if lease_loop.time() >= candidate_deadline:
+                    renewal_completed = lease_loop.time()
+                    if renewal_completed >= candidate_deadline:
                         await websocket.close(code=1013, reason="WebSocket capacity lease renewal arrived too late")
                         return False
                     connection_lease_deadline = candidate_deadline
-                    next_connection_lease_refresh = renewal_started + lease_refresh_interval
+                    next_connection_lease_refresh = _websocket_lease_next_refresh_at(
+                        renewal_completed, candidate_deadline, lease_refresh_interval
+                    )
                     return True
 
             async def send_with_connection_lease(payload: dict[str, object]) -> None:
