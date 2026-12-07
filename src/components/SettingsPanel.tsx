@@ -48,8 +48,8 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
           <strong>Allow second-based intervals</strong>
           <small>
             {secondTimeframesEnabled
-              ? 'Opt-in saved. Second intervals remain unavailable until a verified live data source is connected.'
-              : 'Off by default to limit stream demand. Enable only when verified second-level data is available.'}
+              ? 'Preference saved. Second-based intervals are selectable only when the backend allowlist and a verified live source also permit them.'
+              : 'Off. Second-based intervals cannot be selected. The global WebSocket server and shared provider lifecycle are controlled separately.'}
           </small>
         </span>
         <input
