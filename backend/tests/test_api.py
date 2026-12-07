@@ -4278,6 +4278,51 @@ def test_websocket_next_refresh_rejects_non_advancing_float_deadlines() -> None:
         _websocket_lease_next_refresh_at(1e16, 1e16 + 2.0, 1.0)
 
 
+def test_websocket_lease_refresh_schedule_precision_failure_closes_connection() -> None:
+    source = Path(main_module.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    route = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "market_data_socket"
+    )
+    renewal = next(
+        node for node in ast.walk(route)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "renew_connection_lease"
+    )
+    guarded_schedule = next(
+        node for node in ast.walk(renewal)
+        if isinstance(node, ast.Try)
+        and any(
+            isinstance(handler.type, ast.Name) and handler.type.id == "ValueError"
+            for handler in node.handlers
+        )
+        and any(
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Name)
+            and call.func.id == "_websocket_lease_next_refresh_at"
+            for call in ast.walk(node)
+        )
+    )
+    assert any(
+        isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Attribute)
+        and call.func.attr == "close"
+        and any(
+            keyword.arg == "code"
+            and isinstance(keyword.value, ast.Constant)
+            and keyword.value.value == 1013
+            for keyword in call.keywords
+        )
+        for call in ast.walk(guarded_schedule)
+    )
+    assert any(
+        isinstance(node, ast.Return)
+        and isinstance(node.value, ast.Constant)
+        and node.value.value is False
+        for node in ast.walk(guarded_schedule)
+    )
+
+
 def test_websocket_next_refresh_rejects_bool_nonfinite_and_overflow_inputs() -> None:
     invalid_inputs = [
         (True, 10.0, 1.0),
