@@ -19,6 +19,36 @@ test("only explicitly exposed API routes and methods are accepted", () => {
     headers: { Upgrade: "websocket" },
   }), ENV).response.status, 400);
 });
+test("owner server control route is exposed only for GET and POST without query parameters", () => {
+  assert.equal(validateIngressRequest(request("/v1/owner/websocket/server"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/websocket/server", { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: false }) }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/websocket/server", { method: "DELETE" }), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/v1/owner/websocket/server?token=secret"), ENV).response.status, 400);
+});
+
+test("owner control bearer identity and strict payload are forwarded only in the HTTPS request", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (upstream) => {
+    captured = upstream;
+    return new Response(JSON.stringify({ schema_version: 1, enabled: false, revision: 2, updatedAtMs: 1000, scope: "shared" }), { status: 200 });
+  };
+  try {
+    const response = await worker.fetch(request("/v1/owner/websocket/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer firebase-owner-id-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    }), ENV);
+    assert.equal(response.status, 200);
+    assert.equal(captured.url, "https://api-origin.example.net/v1/owner/websocket/server");
+    assert.equal(captured.headers.get("Authorization"), "Bearer firebase-owner-id-token");
+    assert.deepEqual(await captured.json(), { enabled: false });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("WebSocket route requires an actual upgrade and rejects upgrades on HTTP routes", () => {
   assert.equal(validateIngressRequest(request("/ws/market-data"), ENV).response.status, 426);
   assert.equal(validateIngressRequest(request("/health", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
@@ -97,9 +127,10 @@ test("unavailable origin returns a bounded 502 without exposing internal details
 });
 
 
-test("workers.dev and preview routes stay disabled by default", () => {
-  const config = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(config.workers_dev, false);
-  assert.equal(config.preview_urls, false);
-  assert.equal(config.observability?.enabled, false);
+test("production ingress remains private until a separately approved public route exists", () => {
+  const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
+  assert.equal(manifest.workers_dev, false);
+  assert.equal(manifest.preview_urls, false);
+  assert.equal(manifest.observability.enabled, false);
+  assert.equal(manifest.routes, undefined);
 });
