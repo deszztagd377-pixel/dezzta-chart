@@ -59,6 +59,22 @@ Cloudflare's current official Workers limits list Free at 100,000 requests/day, 
 
 The ingress Worker is absent, so current production-ingress request count is zero by deployment inventory; no workload can be inferred from that. No DO is deployed in this account inventory, so DO quotas are not currently consumed by this production ingress. Do not create a DO namespace or deploy to "measure" usage. No account-wide $0 certification is made because this batch intentionally did not inspect billing and the existing `standard` usage-model metadata remains a separate unresolved billing-plan signal.
 
+
+### Additional request-budget stress model (planning only)
+
+Cloudflare's official pricing documentation counts the initial WebSocket Upgrade as one Worker request; subsequent WebSocket messages routed through that Worker do not count as additional Worker requests. Under a hypothetical 64-client fleet where every client must establish a new connection every T seconds, the request model is:
+
+| Reconnect interval | Upgrade requests/day | Share of 100,000/day Free limit | Remaining account allowance |
+|---:|---:|---:|---:|
+| 300 s | 18,432 | 18.432% | 81,568 |
+| 60 s | 92,160 | 92.160% | 7,840 |
+| 30 s | 184,320 | 184.320% | Exceeds by 84,320 |
+| 15 s | 368,640 | 368.640% | Exceeds by 268,640 |
+
+Formula: `R = clients × 86,400 / reconnect_interval_seconds`. This assumes synchronized full reconnects at the stated interval and excludes health checks, ticket requests, owner API calls and other account Workers; it is a stress scenario, not observed usage or a forecast. A 60-second fleet-wide reconnect cadence would leave only 7.84% of the daily account allowance for all other Worker requests. A 30-second cadence would exceed the Free request ceiling before accounting for any other traffic. Therefore reconnect jitter, exponential backoff, a bounded retry budget, and account-wide headroom are release gates—not optional tuning. Cloudflare documents that Free requests reset daily and excess requests can return Error 1027.
+
+This does not change the decision: no endpoint is deployed, so no real request headroom has been measured. The table must not be presented as evidence of current usage.
+
 ### Lane 4 — Premortem / red-team
 
 | Failure mode | Root cause | Early signal | Blast radius | Hard prevention | Plan B |
