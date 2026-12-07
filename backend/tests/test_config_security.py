@@ -371,13 +371,17 @@ def test_websocket_server_owner_uid_is_loaded_from_environment_and_hidden_from_r
     assert "firebase-owner-uid" not in str(settings)
 
 
-def test_production_owner_uid_is_optional_but_server_control_token_remains_required():
-    settings = Settings(
-        app_env="production",
-        market_data_ws_token="",
-        cors_allowed_origins=("https://chart.example",),
-        redis_url="rediss://dezzta_guard:redis-test-secret@redis.example:6380/0",
-        firebase_project_id="dezzta-chart-prod",
-        operator_incident_token="operator-control-token-for-production-tests-32",
-    )
-    assert settings.websocket_server_owner_uid == ""
+def test_production_requires_owner_uid_for_server_control():
+    common = {
+        "app_env": "production",
+        "market_data_ws_token": "",
+        "cors_allowed_origins": ("https://chart.example",),
+        "redis_url": "rediss://dezzta_guard:redis-test-secret@redis.example:6380/0",
+        "firebase_project_id": "dezzta-chart-prod",
+        "operator_incident_token": "operator-control-token-for-production-tests-32",
+    }
+    with pytest.raises(ValueError, match="WEBSOCKET_SERVER_OWNER_UID is required"):
+        Settings(**common)
+
+    settings = Settings(**common, websocket_server_owner_uid="firebase-owner-uid")
+    assert settings.websocket_server_owner_uid == "firebase-owner-uid"
