@@ -210,6 +210,7 @@ class Settings:
     observability_metrics_token: str = field(default="", repr=False)
     observability_metrics_db_path: str = "./data/observability_metrics.sqlite3"
     operator_incident_token: str = field(default="", repr=False)
+    websocket_server_owner_uid: str = field(default="", repr=False)
     http_rate_limit_per_client: int = 120
     http_rate_limit_global: int = 6000
     websocket_connection_limit_global: int = 500
@@ -244,6 +245,14 @@ class Settings:
             raise ValueError("WebSocket ACK requires a lease duration between 3 and 120 seconds.")
         if not isinstance(self.operator_incident_token, str):
             raise ValueError("operator_incident_token must be a string.")
+        if not isinstance(self.websocket_server_owner_uid, str):
+            raise ValueError("websocket_server_owner_uid must be a string.")
+        if self.websocket_server_owner_uid and (
+            len(self.websocket_server_owner_uid) > 128
+            or self.websocket_server_owner_uid != self.websocket_server_owner_uid.strip()
+            or any(char.isspace() for char in self.websocket_server_owner_uid)
+        ):
+            raise ValueError("WEBSOCKET_SERVER_OWNER_UID must be 1-128 non-whitespace characters when supplied.")
         if self.operator_incident_token and (
             len(self.operator_incident_token) < 32
             or len(self.operator_incident_token) > 256
@@ -354,6 +363,10 @@ class Settings:
             for value in limits
         ):
             raise ValueError("Shared security guard limits must be positive integers.")
+        if self.app_env.strip().lower() == "production" and not self.operator_incident_token:
+            raise ValueError("OPERATOR_INCIDENT_TOKEN is required in production to control the WebSocket gateway safely.")
+        if self.app_env.strip().lower() == "production" and not self.websocket_server_owner_uid:
+            raise ValueError("WEBSOCKET_SERVER_OWNER_UID is required in production to enable the owner-controlled WebSocket Server switch.")
 
     @property
     def provider_configured(self) -> bool:
@@ -438,6 +451,7 @@ class Settings:
             observability_metrics_token=os.getenv("OBSERVABILITY_METRICS_TOKEN", "").strip(),
             observability_metrics_db_path=os.getenv("OBSERVABILITY_METRICS_DB_PATH", "./data/observability_metrics.sqlite3").strip() or "./data/observability_metrics.sqlite3",
             operator_incident_token=os.getenv("OPERATOR_INCIDENT_TOKEN", "").strip(),
+            websocket_server_owner_uid=os.getenv("WEBSOCKET_SERVER_OWNER_UID", "").strip(),
             http_rate_limit_per_client=_parse_int(os.getenv("HTTP_RATE_LIMIT_PER_CLIENT", "120"), 120),
             http_rate_limit_global=_parse_int(os.getenv("HTTP_RATE_LIMIT_GLOBAL", "6000"), 6000),
             websocket_connection_limit_global=_parse_int(os.getenv("WEBSOCKET_CONNECTION_LIMIT_GLOBAL", "500"), 500),
