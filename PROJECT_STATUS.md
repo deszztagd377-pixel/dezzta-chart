@@ -1,3 +1,21 @@
+# CURRENT CHECKPOINT — Batch 243 (7 December 2026)
+
+Latest evidence: [Batch 243 — Cloudflare Ingress Hard Limits and Cost Envelope](docs/WORK_CYCLE_2026-12-07_BATCH243_CLOUDFLARE_INGRESS_COST_GUARD.md).
+
+- Branch `work/batch243-ingress-cost-guard` is based directly on current parent tip `f676ec320b225d2def306e34ee7e477d189d9559`; this avoids carrying the earlier PR #29 branch's 3-commit documentation-only divergence.
+- Carries forward Batch 242 source hardening: HTTPS origin parser rejects non-default ports; explicit :443 remains accepted.
+- New ingress resource ceilings in `cloudflare/production-ingress/wrangler.jsonc`: CPU 10 ms and one outbound subrequest per invocation. The ingress worker currently performs one outbound origin fetch and disables redirect following.
+- `worker.node-test.mjs` asserts exact CPU/subrequest limits and existing origin-port regression behavior.
+- Official Cloudflare docs: Free Workers 100,000 inbound requests/day and 10 ms CPU/invocation; initial WebSocket Upgrade counts as one request, while messages on the established connection are not additional requests. See Batch 243 report for links and scenario arithmetic.
+- Exact-head verification is now GREEN on SHA `101dbe37a85cb0ab662119763d29d043e3cfdee2`: GitHub Actions run [47769572775](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47769572775), `DEZZTA CHART - Automated Tests`, terminal SUCCESS. Job `Test and Build` completed successfully; all primary steps 1–46 and post/cleanup steps 87–93 succeeded. The ingress-specific contract test (step 13) succeeded. Independent frontend tests/build, local workerd, synthetic FastAPI WebSocket, Redis TLS fixture, backend tests, dependency audits, container smoke/scan, and full reachable-ref Gitleaks scan also succeeded. This verifies repository CI only; it does not establish deployed/public WSS, provider frames, Android E2E, account-wide billing, or Stage 1 acceptance.
+- Batch 242 previously verified results remain green and are not being repeated: 53/53 workflow steps, backend suite 1,606 passed / 1 skipped / 6 warnings, dedicated Redis TLS fixture 1/1, backend container smoke, and exact CI-image Trivy report with zero HIGH/CRITICAL OS/Python package findings.
+- PR #29 remains an older draft branch and must not be merged. Batch 243 uses a clean branch based on the latest parent tip; no force-push/rebase/merge occurred.
+- Public production HTTPS/WSS, public HTTP 101, real-provider bidirectional frames, production Android reconnect, account-wide live quota evidence, and production identity/state remain OPEN. Stage 1 is not closed; Gate 10 remains LOCKED.
+- ZERO COST: no Worker invocation/deployment, DNS/tunnel mutation, paid product, plan/billing change, Vercel deployment, or provider subscription was performed. The new limits do not prove all-account zero cost.
+- Deadline: 24 December 2026; 17 calendar days remain from 7 December.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 239 (7 December 2026)
 
 Latest evidence: [Batch 239 — Exact Parent-SHA Reconciliation and Ingress Policy](docs/WORK_CYCLE_2026-12-07_BATCH239_EXACT_PARENT_SHA_AND_INGRESS_POLICY_RECONCILIATION.md).
@@ -5582,3 +5600,42 @@ No Workers Paid, paid provider, Cloudflare resource, DNS, production deployment,
 ### Current decision
 
 **Repository CI/security evidence: GREEN for the exact runs listed above. Production WSS and Gate 10: OPEN / not accepted.** Do not merge PRs, enable production switches, or claim Stage 1 complete until the missing target-environment evidence is independently satisfied.
+
+
+---
+
+## Omitted GREEN evidence reconciliation — 7 December 2026
+
+This section restores previously completed evidence omitted from the 7 December conversational summary. It does not add Stage 1 points, unlock Gate 10, or authorize Stage 2.
+
+### Confirmed repository/runtime proof slices
+- **Batch 202/203 — shared WebSocket lease and bounded sends:** PR #23 records exact application/test SHA `b89487c6f93897d9361e8f396f73baa55dad7b3b`; both exact-SHA push run [47593611520](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47593611520) and pull-request run [47593615224](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47593615224) are documented SUCCESS. The documented suite includes 1,600 backend passes, one separately-run Redis TLS fixture pass, bounded live/replay/control-frame sends, Redis-server-time lease calculations and container smoke. This is code/CI evidence, not public WSS or owner-host production acceptance. PR #23 remains OPEN/DRAFT/UNMERGED.
+- **Batch 206 — production Durable Object alarm-free ingress guard:** PR #25 records source/test SHA `5cdefa7ec8d6c06dc6f4d43e7a6ae48be510de25`, exact push run [47611753719](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47611753719), 47/47 steps SUCCESS, 3,838 reachable commits scanned, frontend 362 tests, backend 1,600 passed, 27 synthetic DO runtime tests, dependency audits and container scan. PR #25 remains OPEN/DRAFT and has a mergeability/base-history issue; static guard coverage is limited to the specified production ingress entrypoint.
+- **Batch 203 — unauthenticated DO alarm-churn quota regression:** PR #28 is MERGED. Its exact-head run [47663522839](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47663522839) is documented 47/47 SUCCESS. The deterministic synthetic test covers 100 expiry cycles. This is merged proof code, not production WSS acceptance.
+- **Batch 178 — full history secret audit / CI container enforcement:** exact-head run [47490403626](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47490403626) is documented 47/47 SUCCESS, including full reachable-history Gitleaks, frontend/backend tests, Cloudflare ingress contract, synthetic Worker/DO, FastAPI POC, Redis TLS fixture, container smoke, and Trivy report with zero OS/Python package vulnerabilities and zero misconfigurations in that exported report. This is limited to the scanned image and configured filters.
+- **PR #18 — Miniflare v5 synthetic runtime harness:** run [46351807715](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46351807715) passed 43/43 steps on exact code SHA `7a040ff90eb43f0f9bb6f4512d963bcb50eb5cac`. Later documented code/test SHA [46896984699](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/46896984699) passed 45 reported steps. The PR remains OPEN/unmerged; neither run establishes deployed/public WSS.
+- **PR #20 — owner-controlled WebSocket Server Master switch:** documented exact-source CI runs [47525125584](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47525125584), [47525951807](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47525951807), and [47526089526](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47526089526) passed on their respective historical SHAs. Evidence covers separate Server Master control, Redis-shared revision state, fail-closed behavior and owner-authenticated API/UI at those revisions. Current PR head is newer; do not treat historical CI as exact-head CI. PR #20 remains OPEN/DRAFT and depends on PR #18 integration.
+- **Batch 203 alarm-churn test, Batch 206 ingress alarm guard, PR #23 bounded send/lease and PR #20 master switch** were omitted from the preceding summary; retain their existing evidence and do not re-run their already-green historical source revisions absent a changed source dependency.
+
+### Earlier architecture milestones retained as historical GREEN
+- **Stage 2 Cursor Authority**, **Stage 3A Durable Eviction/Replay**, **Stage 3B Compaction Rollback** (commit `9e709c7`; two CI runs 41/41), and **Stage 3C Concurrent Replay/Compaction** (commit `a86b515b55b2a754c07c74516212e580f6dc9eb2`; DO runtime 22/22, frontend 332/332, CI push/PR 41/41) were already recorded GREEN in the 27 November checkpoint. Do not repeat these tests without a code/dependency change.
+- **Stage 3D is not GREEN:** the earlier audit retained the trust-boundary gap that `consumerId` was still client-supplied rather than derived from authenticated identity. Later ACK/lease hardening must be evaluated against that gap; do not silently promote the historical partial proof to full acceptance.
+
+### Accounting correction to the 7 December conversational summary
+The Batch 243 workflow run [47769572775](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47769572775) has terminal SUCCESS. The prior message's large `93/93` badge was an incorrect arithmetic presentation: the inspected job evidence described primary steps 1–46 plus post/cleanup steps 87–93, not 93 substantive test steps. Report the workflow as **terminal SUCCESS** and preserve the exact step/job evidence; do not repeat the 93/93 count.
+
+### Stage and acceptance boundary unchanged
+Stage 1 remains 30/40 provisional; Gate 10 remains 0/10 and locked. Public production WSS/HTTP 101, live provider bidirectional frames, real Firebase owner/revocation, production Redis/shared-state deployment and recovery, physical Android E2E, account-wide quota/billing evidence, and final APK release remain OPEN or Stage 6 respectively. No prior GREEN repository test substitutes for those owner-environment acceptance items. ZERO COST controls remain unchanged; no deployment or billing mutation was performed by this reconciliation.
+
+
+---
+
+## Batch 245 — Corrected Cloudflare WSS quota model (7 December 2026)
+
+- **GREEN — source-derived cadence:** WebSocket ticket renewal defaults to 45 seconds; the supervisor obtains a new HTTPS ticket for each renewal.
+- **GREEN — corrected quota arithmetic:** if ticket POSTs and WSS upgrades both traverse the Cloudflare ingress Worker, one continuously connected socket consumes approximately 1,922 inbound Worker requests/day (1,920 renewals + initial ticket + initial Upgrade). The prior upgrade-only table is retained only as a handshake baseline, not the complete budget.
+- **GREEN — all-pairs scaling warning:** one socket per series would multiply request consumption; future Scanner Pair work remains deferred and must not silently create one connection per pair.
+- **OPEN — production routing:** the actual `VITE_MARKET_DATA_API_BASE_URL` value is not established from source alone; Worker quota impact is conditional on ticket POSTs traversing the Worker.
+- **OPEN — account usage:** actual account-wide request usage was not measured. No production request was generated.
+- **OPEN — public WSS:** no public HTTP 101 or real provider bidirectional frame acceptance is claimed.
+- **ZERO COST:** no deployment, Worker invocation, Vercel deployment, provider activation, billing mutation, DNS/Tunnel change, or Workers Paid activation.
