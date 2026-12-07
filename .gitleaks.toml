@@ -142,3 +142,33 @@ regexTarget = "line"
 regexes = ["^\\s*printf '%s\\\\n' \"regexes = \\['''\\^- Real Firebase owner-project token, expiry/revocation and entitlement acceptance\\[\\.\\]\\s+if: always\\(\\)\\s*$"]
 commits = ['''af09486f1cfdb107b33e2943ec723b263ee8e3a9''']
 paths = ['''^\.github/workflows/ci[.]yml$''']
+
+# Three exact historical documentation/test-fixture false positives from the
+# same public explanatory phrase. Each exception requires the exact line,
+# introducing commit, and file path. The generic-api-key rule remains enabled.
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "Exact Batch203 documentation regex example false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ["^\\s*regexes = \\['''\\^- Real Firebase owner-project token, expiry/revocation and entitlement acceptance\\[\\.\\]\\$'''\\]\\s*$"]
+commits = ['''63c7b1260ad25254cc5f931d495a89e320209844''']
+paths = ['''^docs/WORK_CYCLE_2026-12-06_BATCH203_LIVE_WEBSOCKET_SEND_LEASE[.]md$''']
+
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "Exact historical Gitleaks negative-control fixture false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ["^\\s*regexes = \\['''\\^- Real Firebase owner-project token, expiry/revocation and entitlement acceptance\\[\\.\\]\\$'''\\]\\s*$"]
+commits = ['''a6536fb484d7414a459115e35d7ca2fa0f0a62db''']
+paths = ['''^\.github/workflows/ci[.]yml$''']
+
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "Exact malformed historical workflow fixture line false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ["^\\s*printf '%s\\\\n' \"regexes = \\['''\\^- Real Firebase owner-project token, expiry/revocation and entitlement acceptance\\[\\.\\]\\s+if: always\\(\\)\\s*$"]
+commits = ['''af09486f1cfdb107b33e2943ec723b263ee8e3a9''']
+paths = ['''^\.github/workflows/ci[.]yml$''']
