@@ -49,6 +49,59 @@ test("owner control bearer identity and strict payload are forwarded only in the
   }
 });
 
+test("owner control POST rejects malformed and oversized declared Content-Length before origin forwarding", async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; return new Response("unexpected", { status: 200 }); };
+  try {
+    const malformed = await worker.fetch(request("/v1/owner/websocket/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer owner-token", "Content-Type": "application/json", "Content-Length": "01" },
+      body: "{}",
+    }), ENV);
+    assert.equal(malformed.status, 400);
+    assert.deepEqual(await malformed.json(), { error: "invalid_content_length" });
+
+    const oversized = await worker.fetch(request("/v1/owner/websocket/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer owner-token", "Content-Type": "application/json", "Content-Length": String(16 * 1024 + 1) },
+      body: "{}",
+    }), ENV);
+    assert.equal(oversized.status, 413);
+    assert.deepEqual(await oversized.json(), { error: "request_body_too_large" });
+    assert.equal(upstreamCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("owner control POST enforces the body cap while streaming chunked input", async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; return new Response("unexpected", { status: 200 }); };
+  try {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(16 * 1024));
+        controller.enqueue(new Uint8Array(1));
+        controller.close();
+      },
+    });
+    const incoming = new Request("https://dezzta-chart-edge.workers.dev/v1/owner/websocket/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer owner-token", "Content-Type": "application/json" },
+      body,
+      duplex: "half",
+    });
+    const response = await worker.fetch(incoming, ENV);
+    assert.equal(response.status, 413);
+    assert.deepEqual(await response.json(), { error: "request_body_too_large" });
+    assert.equal(upstreamCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("WebSocket route requires an actual upgrade and rejects upgrades on HTTP routes", () => {
   assert.equal(validateIngressRequest(request("/ws/market-data"), ENV).response.status, 426);
   assert.equal(validateIngressRequest(request("/health", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
