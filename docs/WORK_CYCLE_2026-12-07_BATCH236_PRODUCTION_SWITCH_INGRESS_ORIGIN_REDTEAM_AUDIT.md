@@ -182,3 +182,24 @@ This batch is a new documentation/source-review record only. No production code 
 No Cloudflare resource creation/deployment, Workers Paid activation, billing mutation, Vercel deployment, provider activation, market-data subscription, PR merge, Stage 2 work, Scanner Pair implementation, or APK build/release occurred.
 
 **No claim of WebSocket Production 100% is made.** The production WSS gate remains blocked by origin deployment/reachability and the remaining identity/state/provider/quota acceptance evidence.
+
+
+## 4. Read-only Cloudflare account refresh — 7 December 2026
+
+After the source review, a fresh read-only Cloudflare API inventory was performed. No writes were issued.
+
+| Check | Current observed result | Interpretation |
+|---|---|---|
+| Worker scripts | Exactly 2 listed: `dezzta-chart-runner-relay` and `dezzta-chart-wss-lifetime-probe` | Inventory result |
+| `dezzta-chart-production-ingress` | Not present in the returned script list | Production ingress is still not deployed |
+| Account Workers setting | `default_usage_model: standard` | ZERO COST warning; not an invoice by itself |
+| Runner relay usage model | `standard` | ZERO COST warning |
+| WSS lifetime probe usage model | `standard` | ZERO COST warning |
+| Worker routes | Both returned `routes: null` | No custom route shown for either listed script |
+| Account mutation | None | Read-only check only |
+
+This live refresh strengthens the reason not to deploy: the account setting and both Worker records still report `standard`, while the previously supplied screenshot showed Workers Free and no payment method. The signals are inconsistent and must not be translated into either “you are definitely being charged” or “everything is definitely free.” Billing read permission was not expanded and no account setting was changed.
+
+**Decision:** do not create/deploy `dezzta-chart-production-ingress`, do not add a production route, and do not change the usage model. Keep the product's production WebSocket Server Master OFF. The Free-plan arithmetic in Section 2 is only a ceiling model; it does not override this live account-level warning.
+
+The separate GET request to one per-script usage-model endpoint returned HTTP 415 with a Cloudflare API content-type error. No inference was drawn from that failed endpoint; the list response and account-settings endpoint were the successful read-only evidence used above.
