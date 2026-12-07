@@ -4244,3 +4244,29 @@ def test_websocket_capacity_lease_start_is_captured_before_redis_acquire() -> No
         and any(isinstance(target, ast.Name) and target.id == "account_reserved" for target in node.targets)
     )
     assert start_line < acquire_line
+
+def test_websocket_lease_renewal_rechecks_due_time_after_lock_wait() -> None:
+    source = Path(main_module.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    route = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "market_data_socket"
+    )
+    renewal = next(
+        node for node in ast.walk(route)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "renew_connection_lease"
+    )
+    recheck_line = next(
+        node.lineno for node in ast.walk(renewal)
+        if isinstance(node, ast.If)
+        and isinstance(node.test, ast.Compare)
+        and any(isinstance(comparator, ast.Name) and comparator.id == "next_connection_lease_refresh" for comparator in node.test.comparators)
+    )
+    redis_line = next(
+        node.lineno for node in ast.walk(renewal)
+        if isinstance(node, ast.Await)
+        and isinstance(node.value, ast.Call)
+        and isinstance(node.value.func, ast.Attribute)
+        and node.value.func.attr == "renew_websocket"
+    )
+    assert recheck_line < redis_line
