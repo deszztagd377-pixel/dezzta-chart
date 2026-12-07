@@ -187,7 +187,7 @@ def test_websocket_reserves_global_slot_before_account_identity():
     assert script == WEBSOCKET_LEASE_SCRIPT and key_count == 2
     assert args[-1] == "connection-1"
     assert args[1] == RedisSharedGuard.NO_ACCOUNT_KEY
-    assert args[2:] == (45_000, 20, 2, "connection-1")
+    assert args[2:] == (45_000, 10, 1, "connection-1")
 
 
 def test_websocket_account_key_does_not_store_raw_subject():
