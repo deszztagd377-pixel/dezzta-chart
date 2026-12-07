@@ -3,17 +3,18 @@
 Latest evidence: docs/WORK_CYCLE_2026-12-07_BATCH232_233_PYTHON_ASGI_WEBSOCKET_CONTRACT_HARDENING.md.
 
 - Batch 232 exact-head CI run 47728571268 completed successfully; its job log was inspected. Local workerd passed HTTP health, WebSocket text/binary echo, explicit close, unknown-route closure without application messages, and post-disconnect health. This proves the isolated fixture only.
-- Batch 233 tightened unknown-upgrade handling to require HTTP 403 before WebSocket handshake. The stricter test correctly exposed a real limitation in the pinned Cloudflare ASGI adapter.
-- Exact-head run 47733237414 failed at the strict unknown-route assertion. A second ASGI-level guard did not fix it. Direct inspection of pinned upstream source confirmed `process_websocket()` calls `server.accept()` before invoking the ASGI app, so ASGI route logic cannot deny the handshake after the adapter has accepted it.
-- Remediation commit 2ac63c661dc8e7f91ca9e92ef74b4bc258e409ed replaces the stock `asgi.entrypoint(app)` with a custom WorkerEntrypoint that checks Upgrade + path first, returns HTTP 403 for unknown WebSocket paths, and delegates only allowlisted paths to `asgi.websocket()`; normal HTTP delegates to `asgi.fetch()`.
-- GREEN: Batch 231 toolchain/CI integration; Batch 232 isolated local workerd checks; Batch 233 source-level pre-upgrade gate (not yet runtime-accepted).
-- YELLOW: exact-head CI for commit 2ac63c661dc8e7f91ca9e92ef74b4bc258e409ed; awaiting test-step completion and HTTP 403 log evidence.
+- Batch 233 replaced the weak unknown-route close test with a strict HTTP Upgrade denial requirement (403).
+- Direct inspection of pinned Cloudflare workers-runtime-sdk source confirmed its ASGI `process_websocket()` accepts a `WebSocketPair` before invoking the ASGI app. An ASGI route-level close therefore cannot reject the HTTP handshake. A custom WorkerEntrypoint now checks Upgrade + URL path before calling `asgi.websocket()`, and delegates normal HTTP to `asgi.fetch()`.
+- First custom-entrypoint CI run returned HTTP 500 because it used the wrong Python Response constructor. Commit 113461870ae17cc157d66bf567a11999bc6bef6c corrects this to `Response("Forbidden", status=403)`.
+- GREEN: Batch 231 toolchain/CI integration; Batch 232 isolated local workerd checks; Batch 233 architecture correction and source-level pre-upgrade allowlist (runtime proof pending).
+- YELLOW: exact-head CI run 47733962269 for commit 113461870ae17cc157d66bf567a11999bc6bef6c; test was still running at checkpoint update. Acceptance requires HTTP 403 in the local workerd log and overall CI success.
 - NOT ACCEPTED: public production WSS, real origin/provider feed, auth/entitlement parity, durable state/replay/ACK parity, multi-replica OFF convergence, Android lifecycle/reconnect/soak/recovery, and account-wide ZERO COST.
 - No deployment, Workers Paid activation, billing/account mutation, Vercel deployment, provider activation, market-data subscription, Scanner Pair implementation, Stage 2 work, or APK release.
 - Previously green Batches 227–231 were not repeated. Stage 1 remains 30/40 provisional; Gate 10 remains 0/10 and locked; Stages 2–6 remain locked.
 - 24 December 2026 target: 17 calendar days remain from 7 December. Deadline does not waive evidence gates.
 
 ---
+
 
 
 
