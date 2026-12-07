@@ -1574,14 +1574,6 @@ def create_app(
             if not isinstance(auth_message, dict) or auth_message.get("type") != "auth":
                 await websocket.close(code=4401, reason="Authentication failed")
                 return
-            candidate_consumer_id = auth_message.get("consumerId")
-            if (
-                isinstance(candidate_consumer_id, str)
-                and 16 <= len(candidate_consumer_id) <= 128
-                and candidate_consumer_id.isascii()
-                and all(char.isalnum() or char in "._:-" for char in candidate_consumer_id)
-            ):
-                ack_consumer_id = candidate_consumer_id
             supplied_ticket = auth_message.get("ticket")
             if isinstance(supplied_ticket, str) and supplied_ticket:
                 try:
@@ -1631,6 +1623,13 @@ def create_app(
                 except Exception:
                     await websocket.close(code=1013, reason="Identity verification unavailable")
                     return
+
+            # The Redis lease and durable receipt namespace already includes the
+            # verified Firebase subject. Use one stable ACK consumer per account;
+            # never let an unauthenticated client field select another device's
+            # lease/receipt namespace. Device-level fan-out requires a future
+            # server-issued, account-bound installation credential.
+            ack_consumer_id = "account-v1"
 
             lease_loop = asyncio.get_running_loop()
             lease_ttl = float(config.websocket_lease_seconds)

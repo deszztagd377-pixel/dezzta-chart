@@ -5445,3 +5445,15 @@ No Workers Paid, paid provider, Cloudflare resource, DNS, production deployment,
 ### Current decision
 
 **Repository CI/security evidence: GREEN for the exact runs listed above. Production WSS and Gate 10: OPEN / not accepted.** Do not merge PRs, enable production switches, or claim Stage 1 complete until the missing target-environment evidence is independently satisfied.
+
+
+---
+
+## Batch 244 — Server-derived WebSocket ACK identity (7 December 2026)
+
+- **Source implementation: GREEN.** The backend no longer trusts a client-supplied `consumerId`; it derives the ACK namespace as `account-v1` only after verified ticket/Firebase authentication. The verified account subject remains in the Redis/SQLite namespace.
+- **Regression coverage: GREEN — test source updated.** The primary ACK test omits `consumerId`; the lease-takeover test supplies a spoof value and verifies that the stored receipt remains under the server-derived namespace.
+- **Protocol trade-off:** one ACK consumer per account/series. Per-device ACK cursors are deferred until a server-issued account-bound installation credential exists.
+- **Exact-head CI: PENDING.** Do not promote this implementation to test-accepted until the new branch-head workflow is terminal SUCCESS and its relevant test steps are inspected.
+- **Production WSS / HTTP 101 / live provider / production Firebase / production Redis / Android E2E: OPEN.** No production deployment or external account mutation was performed.
+- **ZERO COST:** no Cloudflare deployment or invocation, no Workers Paid, no provider activation, no Vercel deployment, no billing or DNS/Tunnel mutation.
