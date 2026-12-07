@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import http from "node:http";
+import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 
 const HOST = "127.0.0.1";
@@ -85,7 +86,7 @@ async function testUnknownRouteIsDenied() {
         Connection: "Upgrade",
         Upgrade: "websocket",
         "Sec-WebSocket-Version": "13",
-        "Sec-WebSocket-Key": "ZGV6enRhLWNoYXJ0LXRlc3QxMg==",
+        "Sec-WebSocket-Key": randomBytes(16).toString("base64"),
       },
     }, response => {
       response.resume();
