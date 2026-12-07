@@ -2248,7 +2248,6 @@ def create_app(
                 ping_timestamps: deque[float] = deque()
                 loop = asyncio.get_running_loop()
                 next_entitlement_check = loop.time() + WEBSOCKET_AUTHORIZATION_RECHECK_SECONDS
-                next_lease_refresh = loop.time() + max(1.0, config.websocket_lease_seconds / 3)
                 next_ack_lease_refresh = (
                     loop.time() + max(1.0, config.websocket_lease_seconds / 3)
                     if ack_lease is not None else float("inf")
@@ -2261,7 +2260,7 @@ def create_app(
                         queue_task = asyncio.create_task(subscription.queue.get())
                         done, _ = await asyncio.wait(
                             {receive_task, queue_task},
-                            timeout=max(0.0, min(next_entitlement_check, next_lease_refresh, next_ack_lease_refresh) - loop.time()),
+                            timeout=max(0.0, min(next_entitlement_check, next_ack_lease_refresh) - loop.time()),
                             return_when=asyncio.FIRST_COMPLETED,
                         )
                         # Revalidate on a monotonic deadline independent of market
@@ -2276,7 +2275,6 @@ def create_app(
                             if not lease_valid:
                                 await websocket.close(code=1013, reason="WebSocket capacity lease expired")
                                 return
-                            next_lease_refresh = loop.time() + max(1.0, config.websocket_lease_seconds / 3)
                         if ack_lease is not None and loop.time() >= next_ack_lease_refresh:
                             if not await ack_lease.renew():
                                 await websocket.close(code=1013, reason="ACK consumer lease expired")
