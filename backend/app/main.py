@@ -1709,10 +1709,15 @@ def create_app(
                     if renewal_completed >= candidate_deadline:
                         await websocket.close(code=1013, reason="WebSocket capacity lease renewal arrived too late")
                         return False
+                    try:
+                        candidate_next_refresh = _websocket_lease_next_refresh_at(
+                            renewal_completed, candidate_deadline, lease_refresh_interval
+                        )
+                    except ValueError:
+                        await websocket.close(code=1013, reason="WebSocket lease refresh schedule unavailable")
+                        return False
                     connection_lease_deadline = candidate_deadline
-                    next_connection_lease_refresh = _websocket_lease_next_refresh_at(
-                        renewal_completed, candidate_deadline, lease_refresh_interval
-                    )
+                    next_connection_lease_refresh = candidate_next_refresh
                     return True
 
             async def send_with_connection_lease(payload: dict[str, object]) -> None:
