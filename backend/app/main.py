@@ -2266,15 +2266,6 @@ def create_app(
                         # Revalidate on a monotonic deadline independent of market
                         # update frequency. A busy stream must not postpone access
                         # revocation checks indefinitely.
-                        if shared_guard is not None and loop.time() >= next_lease_refresh:
-                            try:
-                                lease_valid = await shared_guard.renew_websocket(connection_id, principal.subject)
-                            except Exception:
-                                await websocket.close(code=1013, reason="Shared connection protection unavailable")
-                                return
-                            if not lease_valid:
-                                await websocket.close(code=1013, reason="WebSocket capacity lease expired")
-                                return
                         if ack_lease is not None and loop.time() >= next_ack_lease_refresh:
                             if not await ack_lease.renew():
                                 await websocket.close(code=1013, reason="ACK consumer lease expired")
