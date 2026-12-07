@@ -169,7 +169,10 @@ def _websocket_lease_next_refresh_at(
     remaining = deadline - completed
     if remaining <= 0 or preferred <= 0:
         raise ValueError("WebSocket refresh must be scheduled before lease expiry.")
-    return completed + min(preferred, remaining / 2.0)
+    next_refresh = completed + min(preferred, remaining / 2.0)
+    if next_refresh <= completed or next_refresh >= deadline:
+        raise ValueError("WebSocket refresh deadline is below monotonic clock precision.")
+    return next_refresh
 
 
 class AlertDeviceRegistrationRequest(BaseModel):
