@@ -1,3 +1,25 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 226 (7 December 2026)
+
+Latest evidence: [Batch 226 — PR branch reconciliation and exact-head acceptance](docs/WORK_CYCLE_2026-12-07_BATCH226_BRANCH_RECONCILIATION_AND_EXACT_HEAD_ACCEPTANCE.md).
+
+- Deadline: 24 December 2026; 17 calendar days remain by date difference.
+- Active branch: `work/batch182-websocket-server-master-switch`.
+- PR #20: OPEN / DRAFT; GitHub mergeability CLEAN; base is the current PR #18 evidence branch.
+- PR #20 exact-head CI: [Run 47720244707](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47720244707) — SUCCESS, 48/48 job steps.
+- Backend: 1,606 passed, 1 skipped, 6 warnings; dedicated Redis TLS fixture: 1 passed.
+- Frontend: 36 files / 362 tests passed; frontend dependency audit: 0 vulnerabilities.
+- Cloudflare synthetic Worker proof: 43 tests passed; Durable Object runtime: 28 tests passed. Synthetic/local proof only.
+- Gitleaks full-history scan and generic-api-key positive control: SUCCESS. Backend pip-audit: no known vulnerabilities.
+- Server Master ON/OFF remains distinct from Seconds Timeframe ON/OFF. UI explicitly labels Redis state as a saved desired-state command, not confirmed provider shutdown.
+- Public production WSS: NOT COMPLETE; no verified public origin, real licensed live source, Firebase owner/entitlement E2E, Android lifecycle, or production soak evidence.
+- Stage 1: 30/40 provisional (75%); criteria 8, 20, 25, 30, 31, 34, 35, 36, 38, 39 remain open.
+- Gate 10: 0/10, locked. Stages 2–6 remain locked.
+- Scanner Pair: deferred until WebSocket Production is 100%; final APK remains Stage 6 only.
+- Zero-cost guardrails: no Cloudflare deployment/resource creation, no Workers Paid activation, no Vercel deployment, no provider activation, no billing mutation, no APK build/release. Account-wide billing is not certified.
+- The first merge CI attempt was blocked by invalid TOML nesting in imported historical Gitleaks exceptions; the configuration was reconstructed and the subsequent exact-head run above passed.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 163 (2 December 2026)
 
 Latest evidence: docs/STAGE_STATUS_2026-12-02_BATCH163_FIVE_LANE_RECONCILIATION.md.
