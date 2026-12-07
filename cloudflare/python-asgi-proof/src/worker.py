@@ -1,7 +1,9 @@
 """Isolated local-only ASGI/WebSocket proof. Never import production services here."""
 
+from urllib.parse import urlsplit
+
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from workers import asgi
+from workers import Response, WorkerEntrypoint, asgi
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -33,14 +35,15 @@ async def websocket_close(websocket: WebSocket) -> None:
     await websocket.close(code=1000, reason="proof-complete")
 
 
-async def guarded_app(scope, receive, send) -> None:
-    # Enforce the WebSocket route allowlist before FastAPI routing. A close
-    # before accept is an ASGI handshake denial (HTTP 403), not a clean
-    # post-upgrade WebSocket close.
-    if scope["type"] == "websocket" and scope.get("path") not in {"/ws/echo", "/ws/close"}:
-        await send({"type": "websocket.close", "code": 1008})
-        return
-    await app(scope, receive, send)
-
-
-Default = asgi.entrypoint(guarded_app)
+class Default(WorkerEntrypoint):
+    async def fetch(self, request):
+        if (request.headers.get("upgrade") or "").lower() == "websocket":
+            # workers-runtime-sdk's ASGI WebSocket adapter accepts its
+            # WebSocketPair before dispatching the ASGI scope. Therefore the
+            # route allowlist must run at the Worker fetch boundary, before
+            # calling asgi.websocket(), or an unknown route cannot return 403.
+            path = urlsplit(request.url).path
+            if path not in {"/ws/echo", "/ws/close"}:
+                return Response.new("Forbidden", status=403)
+            return await asgi.websocket(app, request, self.env)
+        return await asgi.fetch(app, request, self.env, self.ctx)
