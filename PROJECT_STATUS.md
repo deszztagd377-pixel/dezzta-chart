@@ -5,7 +5,7 @@ Latest evidence: [Batch 226 — PR branch reconciliation and exact-head acceptan
 - Deadline: 24 December 2026; 17 calendar days remain by date difference.
 - Active branch: `work/batch182-websocket-server-master-switch`.
 - PR #20: OPEN / DRAFT; GitHub mergeability CLEAN; base is the current PR #18 evidence branch.
-- PR #20 exact-head CI: [Run 47720244707](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47720244707) — SUCCESS, 48/48 job steps.
+- PR #20 exact source/test-head CI: [Run 47720244707](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47720244707) — SUCCESS, 48/48 job steps.
 - Backend: 1,606 passed, 1 skipped, 6 warnings; dedicated Redis TLS fixture: 1 passed.
 - Frontend: 36 files / 362 tests passed; frontend dependency audit: 0 vulnerabilities.
 - Cloudflare synthetic Worker proof: 43 tests passed; Durable Object runtime: 28 tests passed. Synthetic/local proof only.
