@@ -111,3 +111,38 @@ def test_server_control_propagates_redis_outage():
     guard = make_guard(redis)
     with pytest.raises(TimeoutError):
         asyncio.run(guard.ensure_websocket_server_state(default_enabled=False))
+
+
+@pytest.mark.skipif(
+    not __import__("os").getenv("REDIS_TEST_URL"),
+    reason="CI Redis integration service is not configured",
+)
+def test_redis_server_control_state_is_shared_and_preserves_owner_choice():
+    async def exercise():
+        import os
+        from redis.asyncio import Redis
+
+        redis_url = os.environ["REDIS_TEST_URL"]
+        client_a = Redis.from_url(redis_url, decode_responses=True)
+        client_b = Redis.from_url(redis_url, decode_responses=True)
+        guard_a = RedisSharedGuard(redis_url, redis_client=client_a)
+        guard_b = RedisSharedGuard(redis_url, redis_client=client_b)
+        key = guard_a.WEBSOCKET_SERVER_CONTROL_KEY
+        try:
+            await client_a.delete(key)
+            await guard_a.ensure_websocket_server_state(default_enabled=False)
+            await guard_a.set_websocket_server_enabled(False)
+            observed = await guard_b.get_websocket_server_state()
+            assert observed["enabled"] is False
+            assert observed["revision"] == 1
+            changed = await guard_b.set_websocket_server_enabled(True)
+            restored = await guard_a.get_websocket_server_state()
+            assert changed["enabled"] is True
+            assert restored["enabled"] is True
+            assert restored["revision"] == 2
+        finally:
+            await client_a.delete(key)
+            await client_a.aclose()
+            await client_b.aclose()
+
+    asyncio.run(exercise())
