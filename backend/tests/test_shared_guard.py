@@ -294,17 +294,7 @@ def test_rediss_client_enforces_certificate_and_hostname_validation(monkeypatch)
 )
 def test_redis_websocket_lease_renewal_and_expiry_are_enforced(monkeypatch):
     """Exercise lease renewal and expiry against Redis, not the fake client."""
-    from types import SimpleNamespace
-
     from redis.asyncio import Redis
-    import app.shared_guard as shared_guard_module
-
-    logical_time = [1_000.0]
-    monkeypatch.setattr(
-        shared_guard_module,
-        "time",
-        SimpleNamespace(time=lambda: logical_time[0]),
-    )
 
     async def exercise():
         redis = Redis.from_url(os.environ["REDIS_TEST_URL"], decode_responses=True)
@@ -312,7 +302,7 @@ def test_redis_websocket_lease_renewal_and_expiry_are_enforced(monkeypatch):
             os.environ["REDIS_TEST_URL"],
             websocket_global_limit=2,
             websocket_per_account_limit=1,
-            websocket_lease_seconds=1,
+            websocket_lease_seconds=2,
             redis_client=redis,
         )
         suffix = uuid4().hex
@@ -326,16 +316,17 @@ def test_redis_websocket_lease_renewal_and_expiry_are_enforced(monkeypatch):
             connections.append((first, account))
             assert not await guard.acquire_websocket(second, account)
 
-            # Renewal extends the first lease from t=1001 to t=1001.6.
-            logical_time[0] = 1_000.6
+            # Redis TIME is authoritative. Renew before the original 2-second
+            # expiry, then cross the original deadline while the renewed lease
+            # must remain active.
+            await asyncio.sleep(0.7)
             assert await guard.renew_websocket(first, account)
-
-            # The original expiry has passed, but the renewed lease is active.
-            logical_time[0] = 1_001.1
+            await asyncio.sleep(1.5)
             assert not await guard.acquire_websocket(second, account)
 
-            # Once the renewed lease expires, the same account can reconnect.
-            logical_time[0] = 1_001.7
+            # Cross the renewed Redis-side deadline; renewal must now fail and
+            # the same account may acquire a fresh connection lease.
+            await asyncio.sleep(0.8)
             assert not await guard.renew_websocket(first, account)
             assert await guard.acquire_websocket(second, account)
             connections.append((second, account))
