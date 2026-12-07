@@ -1,3 +1,22 @@
+# CURRENT CHECKPOINT — Batch 244 (7 December 2026)
+
+Latest audit: [Batch 244 — WebSocket Zero-Cost Red-Team and Provider Reality Check](docs/WORK_CYCLE_2026-12-07_BATCH244_WSS_ZERO_COST_PROVIDER_REDTEAM.md).
+
+- PR #30 exact source/test head `101dbe37a85cb0ab662119763d29d043e3cfdee2` completed Automated Tests workflow `47769572775`: SUCCESS, 53/53 steps.
+- Objective test evidence: production ingress Node suite 11/11; Wrangler manifest suite 3/3; local Miniflare/workerd suite 43/43; backend suite 1,606 passed / 1 skipped / 6 warnings; backend container smoke passed.
+- Downloaded and parsed Trivy artifact for exact CI image `dezzta-chart-backend:ci` (Alpine 3.24.4): zero OS-package and zero Python-package vulnerability records in that report.
+- Batch 243 source hardening remains green: HTTPS origin rejects non-default ports; Wrangler pins CPU 10 ms and outbound subrequests to 1. PR #30 is draft, open, mergeable; no merge/deployment.
+- PR #29 was closed as superseded; it was not merged.
+- Cloudflare Free quota red-team corrected the request model: one ticket POST plus one WebSocket Upgrade per new authenticated session, because the ticket is atomically consumed once. At 5-minute reconnects, 100 sessions imply at least 57,600 requests/day; 174 imply 100,224/day before health/API/other Workers. See Batch 244 report.
+- Real provider blocker confirmed: production config explicitly disables Databento credentials/access; its live plan is paid and current SDK wrapper is unverified against the real SDK. Do not enable or add credentials. No verified permanently-free live CME futures provider is established.
+- Existing owner WebSocket Server ON/OFF, separate seconds-timeframe opt-in/default OFF, and bounded-send/lease-refresh code were inspected as already present; not reimplemented.
+- Local synthetic workerd WebSocket handshake and bidirectional frame test is GREEN locally only. Public Cloudflare HTTPS/WSS, public HTTP 101, real provider frames, and Android production E2E remain OPEN.
+- Stage 1 and Gate 10 are NOT CLOSED. Stages 2–6, Scanner Pair, and final APK remain LOCKED.
+- ZERO COST: no Worker invocation/deployment, DNS/tunnel/zone mutation, paid product, billing change, Vercel deployment, provider subscription, or APK release.
+- Deadline 24 December 2026; 17 calendar days remain from 7 December.
+
+---
+
 # CURRENT CHECKPOINT — Batch 243 (7 December 2026)
 
 Latest evidence: [Batch 243 — Cloudflare Ingress Hard Limits and Cost Envelope](docs/WORK_CYCLE_2026-12-07_BATCH243_CLOUDFLARE_INGRESS_COST_GUARD.md).
