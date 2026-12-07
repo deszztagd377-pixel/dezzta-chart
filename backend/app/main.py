@@ -1820,14 +1820,6 @@ def create_app(
             if not isinstance(auth_message, dict) or auth_message.get("type") != "auth":
                 await websocket.close(code=4401, reason="Authentication failed")
                 return
-            candidate_consumer_id = auth_message.get("consumerId")
-            if (
-                isinstance(candidate_consumer_id, str)
-                and 16 <= len(candidate_consumer_id) <= 128
-                and candidate_consumer_id.isascii()
-                and all(char.isalnum() or char in "._:-" for char in candidate_consumer_id)
-            ):
-                ack_consumer_id = candidate_consumer_id
             supplied_ticket = auth_message.get("ticket")
             if isinstance(supplied_ticket, str) and supplied_ticket:
                 try:
@@ -1877,6 +1869,12 @@ def create_app(
                 except Exception:
                     await websocket.close(code=1013, reason="Identity verification unavailable")
                     return
+
+            # ACK identity is server-derived after ticket/Firebase verification.
+            # The account subject is already part of the Redis lease and SQLite
+            # receipt keys, so this creates one stable consumer per account/series.
+            # Device-specific cursors require a future server-issued bound credential.
+            ack_consumer_id = "account-v1"
 
             if shared_guard is not None:
                 try:

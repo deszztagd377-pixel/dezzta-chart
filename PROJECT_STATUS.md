@@ -5582,3 +5582,14 @@ No Workers Paid, paid provider, Cloudflare resource, DNS, production deployment,
 ### Current decision
 
 **Repository CI/security evidence: GREEN for the exact runs listed above. Production WSS and Gate 10: OPEN / not accepted.** Do not merge PRs, enable production switches, or claim Stage 1 complete until the missing target-environment evidence is independently satisfied.
+
+
+---
+
+## Batch 246 — Server-derived ACK identity parity on PR #20 branch (7 December 2026)
+
+- **GREEN — source correction implemented:** PR #20's WebSocket route now derives `account-v1` only after verified ticket/Firebase identity; client-supplied `consumerId` no longer selects the Redis/SQLite namespace.
+- **GREEN — regression source updated:** primary ACK test omits client ID; lease-takeover test supplies a spoofed ID and checks the server-derived receipt namespace; static source-contract test rejects client-selected identity.
+- **OPEN — exact-head CI:** awaiting the new PR #20 branch workflow and relevant test inspection.
+- **Protocol trade-off:** one ACK consumer per account/series; legacy client-ID receipts require an explicit migration or reset-to-snapshot before any production ACK activation.
+- **OPEN — production WSS, real provider, production Firebase/Redis and Android E2E.** No deployment or billing mutation was performed.

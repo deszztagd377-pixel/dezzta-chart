@@ -38,8 +38,11 @@ class OhlcvConsumerReceiptConflict(OhlcvConsumerReceiptError):
 class SQLiteOhlcvConsumerReceiptStore:
     """File-backed SQLite receipt store with serialized monotonic commits.
 
-    The primary key scopes a receipt to one authenticated account, one stable
-    client instance, and one canonical OHLCV series digest. SQLite
+    The primary key scopes a receipt to one authenticated account, one
+    server-defined ACK consumer identity, and one canonical OHLCV series digest.
+    The current protocol deliberately uses one consumer per account; device-level
+    fan-out requires a future server-issued, account-bound installation credential.
+    SQLite
     BEGIN IMMEDIATE serializes competing writers; duplicate ACKs are
     idempotent, lower cursors are rejected, and same-cursor digest conflicts
     fail closed.

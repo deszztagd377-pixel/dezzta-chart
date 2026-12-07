@@ -552,14 +552,12 @@ def test_production_websocket_ack_commits_durable_receipt_before_confirmation(tm
     )
     guard = AckEnabledSharedGuard()
     application = _app_with_bars(settings=settings, shared_guard=guard)
-    consumer_id = "web-install-0123456789abcdef"
     client = TestClient(application)
 
     with client.websocket_connect("/ws/market-data") as websocket:
         websocket.send_json({
             "type": "auth",
             "token": "valid-firebase-token",
-            "consumerId": consumer_id,
         })
         status = websocket.receive_json()
         assert status["type"] == "market_data.status"
@@ -627,7 +625,7 @@ def test_production_websocket_ack_commits_durable_receipt_before_confirmation(tm
     })
     receipt = application.state.ohlcv_consumer_receipt_store.get_receipt(
         account_subject="firebase-user-123",
-        consumer_id=consumer_id,
+        consumer_id="account-v1",
         series_key=series_key,
     )
     assert receipt is not None
@@ -719,7 +717,7 @@ def test_production_websocket_ack_does_not_confirm_after_lease_changes_during_re
     })
     receipt = application.state.ohlcv_consumer_receipt_store.get_receipt(
         account_subject="firebase-user-123",
-        consumer_id=consumer_id,
+        consumer_id="account-v1",
         series_key=series_key,
     )
     # The durable commit may have completed, but the old socket must not
