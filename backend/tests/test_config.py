@@ -211,6 +211,7 @@ def test_production_accepts_tls_redis_url_with_acl_credentials():
         app_env="production",
         firebase_project_id="dezzta-production",
         operator_incident_token="operator-control-token-for-production-tests-32",
+        websocket_server_owner_uid="firebase-owner-uid",
         redis_url="rediss://guard-user:guard-password@redis.example.invalid:6380/0",
     )
     assert settings.redis_url.startswith("rediss://")
