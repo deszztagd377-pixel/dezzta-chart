@@ -4271,6 +4271,37 @@ def test_websocket_lease_renewal_rechecks_due_time_after_lock_wait() -> None:
     )
     assert recheck_line < redis_line
 
+
+def test_websocket_capacity_lease_has_one_renewal_owner() -> None:
+    source = Path(main_module.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    route = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "market_data_socket"
+    )
+    direct_renewals = [
+        node for node in ast.walk(route)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "renew_websocket"
+    ]
+    assert len(direct_renewals) == 1
+    assert not any(
+        isinstance(node, ast.Name) and node.id == "next_lease_refresh"
+        for node in ast.walk(route)
+    )
+    refresh_loop = next(
+        node for node in ast.walk(route)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "connection_lease_refresh_loop"
+    )
+    assert any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "renew_connection_lease"
+        for node in ast.walk(refresh_loop)
+    )
+
+
 def test_websocket_next_refresh_rejects_non_advancing_float_deadlines() -> None:
     # A positive mathematical interval can disappear when added to a large
     # monotonic timestamp because IEEE-754 cannot represent the midpoint.
