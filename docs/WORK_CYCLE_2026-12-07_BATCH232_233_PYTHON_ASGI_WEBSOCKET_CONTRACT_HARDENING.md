@@ -2,7 +2,7 @@
 
 Date: 7 December 2026
 Branch: work/batch182-websocket-server-master-switch
-Latest code commit: `fa89884065587d6db7415c6351ce93af81f86add`
+Latest code commit: `418e3aa32ccc7863247e8f335219c6e4c2d4bf5b`
 
 ## Scope
 
@@ -32,7 +32,9 @@ Changes:
 1. Added an explicit catch-all WebSocket denial handler that closes before accept.
 2. Placed the catch-all after the explicit `/ws/echo` and `/ws/close` routes to prevent route shadowing.
 3. Replaced the weak "eventually closed" assertion with a raw HTTP Upgrade handshake assertion requiring HTTP 403 and failing if the connection upgrades.
-4. Kept the test loopback-only, time-bounded, and independent of production credentials or services.
+4. The first strict run (47733237414) proved that a FastAPI wildcard WebSocket route did not deny the handshake in this adapter: the runtime completed the upgrade. That implementation was not accepted.
+5. Replaced router-level catch-all with an ASGI boundary guard around the FastAPI app. The guard allowlists only the two fixture WebSocket paths and sends `websocket.close` before app dispatch for every other path. This applies the ASGI handshake-denial contract before FastAPI routing.
+6. Kept the test loopback-only, time-bounded, and independent of production credentials or services.
 
 ## Current CI state
 
@@ -45,15 +47,15 @@ Changes:
 
 - GREEN: Batch 231 toolchain pin and established CI integration.
 - GREEN: Batch 232 isolated local workerd health, text/binary echo, explicit close, disconnect recovery, and clean shutdown runner checks, as recorded in run 47728571268.
-- GREEN: source now has explicit unknown-route pre-accept denial after named routes; this is source-level only.
-- YELLOW: exact latest-head HTTP 403 handshake test in run 47733237414.
+- GREEN: ASGI boundary guard source is committed and denies non-allowlisted WebSocket paths before FastAPI dispatch; source-level only.
+- YELLOW: exact latest-head HTTP 403 handshake test in run 47733537316.
 - NOT ACCEPTED: public production WSS, real origin, real provider feed, auth/entitlement parity, durable state/replay/ACK parity, multi-replica OFF convergence, Android lifecycle/reconnect/soak/recovery, and account-wide zero-cost verification.
 - Stage 1 remains 30/40 provisional; Gate 10 remains 0/10 and locked; Stages 2–6 remain locked. No Scanner Pair implementation or APK release.
 - No Cloudflare deploy, Workers Paid activation, service activation, billing/account mutation, Vercel deploy, provider activation, or market-data subscription was performed.
 
 ## Risk and fallback
 
-If the exact-head HTTP 403 test passes, retain the fixture as a narrow protocol proof and proceed to dependency portability and production identity/state parity audits. If it does not return HTTP 403, do not weaken the assertion: inspect the adapter/runtime behavior and either correct the ASGI boundary or reject this adapter for the intended production ingress path. Production remains blocked in either case until public WSS and origin behavior are proven without paid services.
+If the exact-head HTTP 403 test passes, retain the fixture as a narrow protocol proof and proceed to dependency portability and production identity/state parity audits. If it still upgrades the unknown route, do not weaken the assertion: inspect the adapter/runtime mapping and reject this adapter for the intended production ingress path unless a conformant denial path is demonstrated. Production remains blocked in either case until public WSS and origin behavior are proven without paid services.
 
 ## Official references
 
