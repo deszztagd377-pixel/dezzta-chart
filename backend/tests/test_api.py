@@ -1156,6 +1156,36 @@ def test_lifespan_connects_a_fake_live_source_and_shuts_down_cleanly() -> None:
         assert client.get("/v1/market-data/status").json()["ohlcv"]["state"] == "live"
     assert FakeLive.stopped is True
 
+def test_lifespan_retries_unconfirmed_provider_stop_before_starting(monkeypatch) -> None:
+    events = []
+
+    class FakeProvider:
+        def __init__(self, *args, **kwargs):
+            self.detail = "source_stop_unconfirmed"
+
+        def status(self):
+            return {"detail": self.detail, "state": "degraded"}
+
+        @property
+        def state(self):
+            return "disconnected"
+
+        async def stop(self):
+            events.append("stop")
+            self.detail = "stopped"
+
+        async def start(self):
+            events.append("start")
+            self.detail = "running"
+
+    monkeypatch.setattr(main_module, "ProviderManager", FakeProvider)
+    application = create_app(make_settings())
+    with TestClient(application):
+        assert events[:2] == ["stop", "start"]
+        assert application.state.provider.status()["detail"] == "running"
+    assert events[-1] == "stop"
+
+
 def test_websocket_authenticates_then_sends_exact_ohlcv_snapshot_with_watermark() -> None:
     application = _app_with_bars()
     client = TestClient(application)
