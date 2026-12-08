@@ -57,28 +57,54 @@ function parseState(payload: unknown): WebSocketServerState {
   ) {
     throw new WebSocketServerControlError('Respons kontrol WebSocket tidak lolos validasi.');
   }
-  if (value.effectiveState !== undefined) {
+
+  const hasReplicaMetadata =
+    value.registeredInstanceCount !== undefined ||
+    value.acknowledgedInstances !== undefined ||
+    value.pendingInstances !== undefined;
+  if (value.effectiveState !== undefined || hasReplicaMetadata) {
+    const registered = value.registeredInstanceCount;
+    const acknowledged = value.acknowledgedInstances;
+    const pending = value.pendingInstances;
+    const validCounts =
+      Number.isSafeInteger(registered) &&
+      (registered as number) >= 0 &&
+      Number.isSafeInteger(acknowledged) &&
+      (acknowledged as number) >= 0 &&
+      (acknowledged as number) <= (registered as number);
+    const validPending =
+      Array.isArray(pending) &&
+      pending.every((item) => typeof item === 'string' && item.length > 0) &&
+      new Set(pending).size === pending.length;
     if (
       !['enabled', 'provider_stopped_confirmed', 'provider_stop_pending'].includes(String(value.effectiveState)) ||
-      !Number.isSafeInteger(value.registeredInstanceCount) ||
-      (value.registeredInstanceCount as number) < 0 ||
-      !Number.isSafeInteger(value.acknowledgedInstances) ||
-      (value.acknowledgedInstances as number) < 0 ||
-      (value.acknowledgedInstances as number) > (value.registeredInstanceCount as number) ||
-      !Array.isArray(value.pendingInstances) ||
-      !value.pendingInstances.every((item) => typeof item === 'string' && item.length > 0) ||
-      (value.effectiveState === 'provider_stopped_confirmed' &&
-        (value.enabled !== false || value.pendingInstances.length !== 0 ||
-          value.acknowledgedInstances !== value.registeredInstanceCount))
+      !validCounts ||
+      !validPending
     ) {
       throw new WebSocketServerControlError('Status efektif replica WebSocket tidak lolos validasi.');
     }
-  } else if (
-    value.registeredInstanceCount !== undefined ||
-    value.acknowledgedInstances !== undefined ||
-    value.pendingInstances !== undefined
-  ) {
-    throw new WebSocketServerControlError('Metadata ACK replica WebSocket tidak lengkap.');
+
+    const registeredCount = registered as number;
+    const acknowledgedCount = acknowledged as number;
+    const pendingIds = pending as string[];
+    const pendingCount = pendingIds.length;
+    const consistent =
+      value.effectiveState === 'enabled'
+        ? value.enabled === true &&
+          acknowledgedCount === 0 &&
+          pendingCount === registeredCount
+        : value.effectiveState === 'provider_stopped_confirmed'
+          ? value.enabled === false &&
+            registeredCount > 0 &&
+            pendingCount === 0 &&
+            acknowledgedCount === registeredCount
+          : value.enabled === false &&
+            (registeredCount === 0
+              ? acknowledgedCount === 0 && pendingIds.length === 1 && pendingIds[0] === 'no_registered_instances'
+              : pendingCount === registeredCount - acknowledgedCount && pendingCount > 0);
+    if (!consistent) {
+      throw new WebSocketServerControlError('Status efektif replica WebSocket tidak konsisten dengan jumlah ACK.');
+    }
   }
   return value as unknown as WebSocketServerState;
 }
