@@ -200,7 +200,7 @@ class SharedAsyncLeaseRedis:
             if self.eval_delay:
                 await asyncio.sleep(self.eval_delay)
             with self.lock:
-                if "PEXPIRE" in script:
+                if "return 1" in script:
                     if self.values.get(key) == token:
                         self.renew_calls += 1
                         return 1

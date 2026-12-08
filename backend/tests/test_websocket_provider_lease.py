@@ -16,8 +16,10 @@ class FakeAsyncRedis:
         self.values = {}
         self.raise_on_set = False
         self.raise_on_eval = False
+        self.set_calls = []
 
     async def set(self, key, value, *, nx=False, px=None):
+        self.set_calls.append({"key": key, "value": value, "nx": nx, "px": px})
         if self.raise_on_set:
             raise OSError("redis unavailable")
         if nx and key in self.values:
@@ -29,7 +31,7 @@ class FakeAsyncRedis:
         assert numkeys == 1
         if self.raise_on_eval:
             raise OSError("redis unavailable")
-        if "PEXPIRE" in script:
+        if "return 1" in script:
             if self.values.get(key) == token:
                 return 1
             return 0
@@ -119,6 +121,30 @@ async def _test_release_is_token_checked():
     redis.values[lease.key] = "new-owner"
     assert await lease.release() is False
     assert redis.values[lease.key] == "new-owner"
+
+
+
+
+@pytest.mark.asyncio
+async def _test_persistent_claim_does_not_expire_while_owner_is_paused():
+    redis = FakeAsyncRedis()
+    paused_owner = RedisProviderOwnershipLease(redis)
+    successor = RedisProviderOwnershipLease(redis)
+
+    assert await paused_owner.acquire() is True
+    assert redis.set_calls[-1]["px"] is None
+    # Simulate an arbitrarily long process pause: no TTL exists to transfer
+    # ownership to another replica while the old upstream socket may survive.
+    assert await successor.acquire() is False
+    assert redis.values[paused_owner.key] == redis.set_calls[-1]["value"]
+
+    # The original owner may release only after its caller has confirmed stop.
+    assert await paused_owner.release() is True
+    assert await successor.acquire() is True
+
+
+def test_persistent_claim_does_not_expire_while_owner_is_paused():
+    asyncio.run(_test_persistent_claim_does_not_expire_while_owner_is_paused())
 
 
 def test_only_one_replica_can_acquire_provider_lease():

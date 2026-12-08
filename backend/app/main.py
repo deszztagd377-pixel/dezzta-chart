@@ -516,7 +516,7 @@ def create_app(
                     provider_lease_heartbeat_wakeup.clear()
                     continue
                 interval = _websocket_provider_lease_heartbeat_interval_seconds(
-                    lease.ttl_ms
+                    lease.heartbeat_interval_ms
                 )
                 try:
                     await asyncio.wait_for(
@@ -559,17 +559,27 @@ def create_app(
                     and provider_ownership_lease is not None
                     and provider_ownership_lease.lost
                 ):
-                    if provider_started or (
-                        isinstance(status, dict)
-                        and status.get("detail") == "source_stop_unconfirmed"
+                    if (
+                        provider_started
+                        or not isinstance(status, dict)
+                        or status.get("state") != "disconnected"
+                        or status.get("detail") == "source_stop_unconfirmed"
                     ):
                         await provider.stop()
                         provider_started = False
                         status = provider.status()
                     if (
-                        isinstance(status, dict)
-                        and status.get("detail") == "source_stop_unconfirmed"
+                        not isinstance(status, dict)
+                        or status.get("state") != "disconnected"
+                        or status.get("detail") == "source_stop_unconfirmed"
                     ):
+                        return
+                    # The persistent claim is released only after the upstream
+                    # stop has been confirmed. If Redis is still unavailable,
+                    # keep the claim and fail closed rather than admit a successor.
+                    async with provider_lease_operation_lock:
+                        released = await provider_ownership_lease.release()
+                    if not released:
                         return
                     provider_ownership_lease = None
                 if production:
@@ -580,7 +590,7 @@ def create_app(
                             provider_ownership_lease = RedisProviderOwnershipLease(
                                 shared_guard.redis_client,
                                 owner_name="production-upstream-provider",
-                                ttl_ms=45_000,
+                                heartbeat_interval_ms=45_000,
                             )
                         try:
                             async with provider_lease_operation_lock:
@@ -1188,7 +1198,6 @@ def create_app(
                     )
                     if (
                         provider_ownership_lease is not None
-                        and provider_ownership_lease.acquired
                         and isinstance(final_status, dict)
                         and final_status.get("detail") != "source_stop_unconfirmed"
                         and final_status.get("state") == "disconnected"
