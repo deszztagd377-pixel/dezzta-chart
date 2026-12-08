@@ -90,16 +90,13 @@ class FakeRedis:
         if script == WEBSOCKET_TICKET_CONSUME_SCRIPT:
             return self.ticket_values.pop(values[0], None)
         if script == WEBSOCKET_SERVER_CONTROL_SNAPSHOT_SCRIPT:
-            flat_instances = []
-            for instance_id, encoded in sorted(self.instance_records.items()):
-                flat_instances.extend((instance_id, encoded))
             return json.dumps({
                 "control": [
                     self.server_control_enabled,
                     str(self.server_control_revision or "0"),
                     "1700000000123",
                 ],
-                "instances": flat_instances,
+                "instances": dict(sorted(self.instance_records.items())),
             })
         if script == WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT:
             _, _, instance_id, revision, ack_revision, provider_stopped = values
@@ -143,6 +140,20 @@ def make_guard(redis):
         websocket_lease_seconds=45,
         redis_client=redis,
     )
+
+
+def test_server_control_snapshot_accepts_an_empty_replica_registry():
+    redis = FakeRedis()
+    redis.server_control_enabled = "0"
+    redis.server_control_revision = "0"
+
+    snapshot = asyncio.run(make_guard(redis).get_websocket_server_control_snapshot())
+
+    assert snapshot["state"]["enabled"] is False
+    assert snapshot["state"]["revision"] == 0
+    assert snapshot["instances"] == []
+    assert len(redis.calls) == 1
+    assert redis.calls[0][0] == WEBSOCKET_SERVER_CONTROL_SNAPSHOT_SCRIPT
 
 
 def test_server_control_snapshot_reads_state_and_replica_acks_atomically():
