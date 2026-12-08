@@ -1206,7 +1206,7 @@ def create_app(
                 remove_instance = getattr(shared_guard, "remove_websocket_server_instance", None)
                 if callable(remove_instance):
                     try:
-                        await remove_instance(websocket_server_instance_id)
+                        await remove_instance(websocket_server_instance_id, provider_stopped=True)
                     except Exception:
                         logging.getLogger("dezzta.websocket_control").exception(
                             "Stopped WebSocket replica could not be removed from the acknowledgement registry."
