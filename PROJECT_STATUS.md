@@ -1,3 +1,27 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 275 (8 December 2026)
+
+Latest integrated source commit: [c5bca1374f943fa4db55d105dab845bbc675ed52](https://github.com/deszztagd-pixel/dezzta-chart/commit/c5bca1374f943fa4db55d105dab845bbc675ed52).
+Latest documentation checkpoint: [2244fcf19ed33ee290a24f6c5975ea9e63604fba](https://github.com/deszztagd-pixel/dezzta-chart/commit/2244fcf19ed33ee290a24f6c5975ea9e63604fba).
+Batch 275 source PR: [#47](https://github.com/deszztagd-pixel/dezzta-chart/pull/47), merged.
+Exact tested source tree: `489b7f75ed59052a85da4d45fa9ff5734bf8619b`; the tested PR head and integrated squash commit have the same tree SHA.
+Exact-head CI for that source tree: [Automated Tests #48097356612](https://github.com/deszztagd-pixel/dezzta-chart/actions/runs/48097356612) — terminal SUCCESS; job conclusion SUCCESS.
+Backend pytest: **1,659 passed, 1 skipped, 12 warnings** in 91.85 seconds. The skipped backend Redis TLS test is not counted as executed; a separate isolated Redis TLS/CA/hostname test passed 1/1.
+The new `test_production_provider_start_rechecks_shared_server_master_state` regression passed. It simulates ON → OFF after the early recheck and Redis ownership acquisition, immediately before the final pre-start authorization read.
+Other exact-run evidence: local workerd service-bound WSS handshake and bidirectional frame test passed; Redis TLS/ACL and AOF controlled-restart fixture passed; backend container health/outage/reconnect/persistence smoke passed; npm audit reported 0 vulnerabilities; pip-audit reported no known vulnerabilities; Gitleaks completed successfully; Trivy HIGH/CRITICAL scan completed successfully for the scanned image scope.
+Trivy and dependency scans are scoped evidence, not a guarantee against all future vulnerabilities.
+
+- **Batch 275 source sub-control: GREEN** — final shared Server Master revalidation after provider-owner claim and before upstream start.
+- **WebSocket Production: YELLOW / NOT ACCEPTED.** Public WSS hostname/TLS/external HTTP 101, real permitted provider frames, Redis failover fencing, production Redis topology, Firebase owner/revocation E2E, Android lifecycle E2E, multi-replica soak/load, and measured production quota remain open.
+- **Important race boundary:** the final Redis state read and the provider SDK start are not one atomic operation. An OFF transition after the final read or during SDK startup is handled by the existing pending/acknowledgement and shutdown reconciliation path; it is not claimed as globally atomic.
+- **ZERO COST boundary:** no Cloudflare deployment/resource creation, Workers Paid activation, paid provider activation, Vercel deployment, billing mutation, or new hosted service in Batch 275. The public repository's standard `ubuntu-latest` Actions runner is documented as free for public repositories. Artifact storage/account-wide $0 and all provider billing remain unverified.
+- Provider Server Master remains OFF. Seconds timeframe remains OFF/empty allowlist. No Scanner Pair implementation, indicator expansion, or alert activation. No final APK.
+- Stage 1 remains **30/40 provisional (75%)**; Batch 275 awards no Stage 1 point. Gate 10 remains **0/10 and LOCKED**. Stages 2–6 remain gated. Final APK remains Stage 6 only.
+- Deadline: 24 December 2026; **16 calendar days remain** as of 8 December.
+
+Batch 275 evidence records: `docs/BATCH275_01` through `docs/BATCH275_10`.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 273 (8 December 2026)
 
 Latest tested source/test HEAD: [577c36935dcf686a927d2e5b5a767a16989fc86c](https://github.com/deszztagd377-pixel/dezzta-chart/commit/577c36935dcf686a927d2e5b5a767a16989fc86c).
