@@ -648,3 +648,38 @@ def test_shared_control_outage_fails_closed_and_stops_the_provider(monkeypatch):
         )
         time.sleep(0.04)
         assert provider.stop_calls == 1
+
+
+
+def test_production_provider_start_rechecks_server_master_after_lease_acquisition(monkeypatch):
+    class TurnsOffWhenLeaseIsAcquiredRedis(SharedAsyncLeaseRedis):
+        def __init__(self, control):
+            super().__init__()
+            self.control = control
+            self.did_flip = False
+
+        async def set(self, key, value, *, nx=False, px=None):
+            result = await super().set(key, value, nx=nx, px=px)
+            if result and not self.did_flip:
+                self.did_flip = True
+                with self.control._lock:
+                    self.control.enabled = False
+                    self.control.revision += 1
+            return result
+
+    provider = FakeProvider()
+    control = ThreadSafeControl(enabled=True)
+    control._redis = TurnsOffWhenLeaseIsAcquiredRedis(control)
+    application = _application(
+        monkeypatch, provider, control, settings=_settings(app_env="production"),
+    )
+
+    with TestClient(application):
+        assert _wait_until(lambda: control._redis.did_flip)
+        assert _wait_until(lambda: control.state_reads >= 3)
+        assert control.enabled is False
+        assert provider.start_calls == 0
+        assert provider.state == "disconnected"
+        # OFF reconciliation releases the claim after confirming no upstream
+        # session was opened, so a later ON transition is not permanently blocked.
+        assert _wait_until(lambda: not control._redis.values)
