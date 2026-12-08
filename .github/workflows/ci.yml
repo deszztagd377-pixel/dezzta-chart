@@ -275,6 +275,16 @@ jobs:
           docker exec -e REDISCLI_AUTH="$redis_password" dezzta-redis-tls-ci \
             redis-cli --tls --cacert /tls/ca.crt --user dezzta_tls \
             -h localhost -p 6380 SET "$persistence_key" "aof-survived" EX 300 | grep -Fxq OK
+          # Verify the exact persistent provider-owner key namespace also survives
+          # a real Redis restart without an expiry. This is a durability fixture,
+          # not a production failover claim.
+          provider_claim_key='dezzta:{guard-ws}:provider-owner:ci-aof-restart-canary'
+          docker exec -e REDISCLI_AUTH="$redis_password" dezzta-redis-tls-ci \
+            redis-cli --tls --cacert /tls/ca.crt --user dezzta_tls \
+            -h localhost -p 6380 SET "$provider_claim_key" "owner-canary" NX | grep -Fxq OK
+          test "$(docker exec -e REDISCLI_AUTH="$redis_password" dezzta-redis-tls-ci \
+            redis-cli --tls --cacert /tls/ca.crt --user dezzta_tls \
+            -h localhost -p 6380 --raw TTL "$provider_claim_key")" = "-1"
           docker restart dezzta-redis-tls-ci >/dev/null
           ready=0
           for attempt in $(seq 1 30); do
@@ -298,6 +308,16 @@ jobs:
             echo "Redis AOF restart persistence check failed."
             exit 1
           fi
+          restored_provider_claim="$(docker exec -e REDISCLI_AUTH="$redis_password" dezzta-redis-tls-ci \
+            redis-cli --tls --cacert /tls/ca.crt --user dezzta_tls \
+            -h localhost -p 6380 --raw GET "$provider_claim_key")"
+          if [ "$restored_provider_claim" != "owner-canary" ]; then
+            echo "Provider-owner persistent claim did not survive the AOF-backed Redis restart."
+            exit 1
+          fi
+          docker exec -e REDISCLI_AUTH="$redis_password" dezzta-redis-tls-ci \
+            redis-cli --tls --cacert /tls/ca.crt --user dezzta_tls \
+            -h localhost -p 6380 DEL "$provider_claim_key" | grep -Fxq 1
           echo "PASS: Redis AOF data, TLS-only listener, and ACL survived container restart."
 
           # Measure the actual durable ACK receipt + token-checked Redis lease path
