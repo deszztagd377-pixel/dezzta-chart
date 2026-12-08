@@ -437,6 +437,31 @@ def test_production_server_master_keeps_off_pending_for_stale_replica_ack(monkey
         assert "stale-replica" in disabled.json()["pendingInstances"]
 
 
+def test_shutdown_keeps_replica_registered_when_provider_stop_is_unconfirmed(monkeypatch):
+    class StopUnconfirmedProvider(FakeProvider):
+        async def stop(self):
+            self.stop_calls += 1
+            self.state = "degraded"
+            raise RuntimeError("synthetic upstream stop acknowledgement unavailable")
+
+    provider = StopUnconfirmedProvider()
+    control = ThreadSafeControl(enabled=True)
+    control._redis = SharedAsyncLeaseRedis()
+    application = _application(
+        monkeypatch, provider, control, settings=_settings(app_env="production"),
+    )
+
+    with TestClient(application):
+        assert _wait_until(lambda: provider.start_calls == 1)
+        assert _wait_until(lambda: len(control.instances) == 1)
+
+    assert provider.stop_calls >= 1
+    assert provider.status()["detail"] == "source_stop_unconfirmed"
+    # A crashed or unconfirmed upstream must remain visible and block a false
+    # global OFF confirmation; local WebSocket drain alone is insufficient.
+    assert len(control.instances) == 1
+
+
 def test_server_master_off_at_startup_never_starts_the_upstream_provider(monkeypatch):
     provider = FakeProvider()
     control = ThreadSafeControl(enabled=False)
