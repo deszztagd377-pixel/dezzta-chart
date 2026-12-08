@@ -131,10 +131,13 @@ def _wait_until(predicate, timeout: float = 1.5) -> bool:
 class SharedAsyncLeaseRedis:
     """Thread-safe Redis subset shared by independent production app instances."""
 
-    def __init__(self):
+    def __init__(self, *, eval_delay: float = 0.0):
         self.values = {}
         self.lock = threading.Lock()
         self.renew_calls = 0
+        self.eval_delay = eval_delay
+        self.active_eval_calls = 0
+        self.max_active_eval_calls = 0
 
     async def set(self, key, value, *, nx=False, px=None):
         with self.lock:
@@ -146,23 +149,53 @@ class SharedAsyncLeaseRedis:
     async def eval(self, script, numkeys, key, token, *args):
         assert numkeys == 1
         with self.lock:
-            if "PEXPIRE" in script:
-                if self.values.get(key) == token:
-                    self.renew_calls += 1
-                    return 1
-                return 0
-            if "DEL" in script:
-                if self.values.get(key) == token:
-                    del self.values[key]
-                    return 1
-                return 0
-        raise AssertionError("Unexpected provider lease script")
+            self.active_eval_calls += 1
+            self.max_active_eval_calls = max(
+                self.max_active_eval_calls, self.active_eval_calls
+            )
+        try:
+            if self.eval_delay:
+                await asyncio.sleep(self.eval_delay)
+            with self.lock:
+                if "PEXPIRE" in script:
+                    if self.values.get(key) == token:
+                        self.renew_calls += 1
+                        return 1
+                    return 0
+                if "DEL" in script:
+                    if self.values.get(key) == token:
+                        del self.values[key]
+                        return 1
+                    return 0
+            raise AssertionError("Unexpected provider lease script")
+        finally:
+            with self.lock:
+                self.active_eval_calls -= 1
 
 
 def test_shared_guard_exposes_injected_redis_client_for_provider_lease():
     redis = object()
     guard = main_module.RedisSharedGuard("", redis_client=redis)
     assert guard.redis_client is redis
+
+
+def test_provider_lease_redis_mutations_are_serialized_with_heartbeat(monkeypatch):
+    redis = SharedAsyncLeaseRedis(eval_delay=0.02)
+    provider = FakeProvider()
+    control = ThreadSafeControl(enabled=True)
+    control._redis = redis
+    monkeypatch.setattr(
+        main_module, "WEBSOCKET_PROVIDER_LEASE_HEARTBEAT_MAX_SECONDS", 0.01
+    )
+    application = _application(
+        monkeypatch, provider, control, settings=_settings(app_env="production"),
+    )
+
+    with TestClient(application):
+        assert _wait_until(lambda: redis.renew_calls >= 2, timeout=1.0)
+        assert redis.max_active_eval_calls == 1
+        assert provider.start_calls == 1
+        assert provider.state == "live"
 
 
 def test_provider_lease_heartbeat_renews_independently_during_slow_start(monkeypatch):

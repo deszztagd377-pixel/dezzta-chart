@@ -486,6 +486,11 @@ def create_app(
         provider_started = False
         websocket_control_task = None
         provider_lifecycle_lock = asyncio.Lock()
+        # Redis lease mutations can be initiated by both the lifecycle poller and
+        # the independent heartbeat. Serialize those network operations without
+        # holding this lock across provider.start(), so slow SDK startup never
+        # blocks heartbeat renewal.
+        provider_lease_operation_lock = asyncio.Lock()
         provider_lifecycle_ready = asyncio.Event()
         replica_redis_client = None
         ownership_lease = None
@@ -521,7 +526,10 @@ def create_app(
                 if lease is not provider_ownership_lease or not lease.acquired:
                     continue
                 try:
-                    renewed = await lease.renew()
+                    async with provider_lease_operation_lock:
+                        if lease is not provider_ownership_lease or not lease.acquired:
+                            continue
+                        renewed = await lease.renew()
                 except Exception as exc:
                     # A Redis timeout makes ownership uncertain. Fail closed and
                     # wake lifecycle reconciliation; never keep a stale ON lease.
@@ -575,11 +583,12 @@ def create_app(
                                 ttl_ms=45_000,
                             )
                         try:
-                            owns_provider = (
-                                await provider_ownership_lease.renew()
-                                if provider_ownership_lease.acquired
-                                else await provider_ownership_lease.acquire()
-                            )
+                            async with provider_lease_operation_lock:
+                                owns_provider = (
+                                    await provider_ownership_lease.renew()
+                                    if provider_ownership_lease.acquired
+                                    else await provider_ownership_lease.acquire()
+                                )
                         except Exception:
                             if provider_started or (
                                 isinstance(status, dict)
@@ -639,8 +648,12 @@ def create_app(
                         and final_status.get("detail") != "source_stop_unconfirmed"
                         and final_status.get("state") == "disconnected"
                     ):
-                        await provider_ownership_lease.release()
-                        provider_ownership_lease = None
+                        async with provider_lease_operation_lock:
+                            released = await provider_ownership_lease.release()
+                        if released:
+                            provider_ownership_lease = None
+                        else:
+                            return
                         websocket_control_wakeup.set()
 
         async def websocket_server_control_loop() -> None:
