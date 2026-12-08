@@ -20,7 +20,7 @@ from collections import deque
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Path as ApiPath, Query, Request, WebSocket, WebSocketDisconnect
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -82,6 +82,7 @@ from app.ohlcv_replica_bridge import (
 )
 from app.symbology import InstrumentResolver
 from app.shared_guard import RedisSharedGuard
+from app.websocket_server_control import InMemoryWebSocketServerControl
 from app.ohlcv_ticket_identity import normalize_ohlcv_ticket_identity
 from app.websocket_tickets import InMemoryWebSocketTicketStore, WEBSOCKET_TICKET_PURPOSE, WEBSOCKET_TICKET_TTL_SECONDS
 from app.session_calendar_runtime import (
@@ -173,6 +174,14 @@ def _websocket_lease_next_refresh_at(
     if next_refresh <= completed or next_refresh >= deadline:
         raise ValueError("WebSocket refresh deadline is below monotonic clock precision.")
     return next_refresh
+
+
+class WebSocketServerControlRequest(BaseModel):
+    """Strict owner-only switch mutation; extra client fields are rejected."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: StrictBool
 
 
 class AlertDeviceRegistrationRequest(BaseModel):
@@ -280,6 +289,23 @@ def create_app(
             redis_tls_ca_certs=config.redis_tls_ca_certs,
         )
     websocket_ticket_store = shared_guard if shared_guard is not None else InMemoryWebSocketTicketStore()
+    server_control_methods = (
+        "ensure_websocket_server_state",
+        "get_websocket_server_state",
+        "set_websocket_server_enabled",
+    )
+    has_shared_server_control = shared_guard is not None and all(
+        callable(getattr(shared_guard, method, None)) for method in server_control_methods
+    )
+    if config.app_env.strip().lower() == "production" and not has_shared_server_control:
+        raise ValueError("Production WebSocket Server Master requires the shared Redis control store.")
+    websocket_server_control = (
+        shared_guard
+        if has_shared_server_control
+        else InMemoryWebSocketServerControl(
+            enabled=config.app_env.strip().lower() != "production"
+        )
+    )
     ack_redis_client = getattr(shared_guard, "_redis", None)
     if config.websocket_consumer_ack_enabled and ack_redis_client is None:
         raise ValueError("WebSocket consumer ACK requires the shared Redis security client.")
@@ -434,6 +460,9 @@ def create_app(
         try:
             if shared_guard is not None:
                 await shared_guard.start()
+            await websocket_server_control.ensure_websocket_server_state(
+                default_enabled=config.app_env.strip().lower() != "production"
+            )
             if publisher_runtime_factory is not None:
                 runtime = publisher_runtime_factory(ohlcv_store)
                 if inspect.isawaitable(runtime):
@@ -887,6 +916,7 @@ def create_app(
     application.state.instrument_entitlements = instrument_entitlements
     application.state.identity_verifier = identity_verifier
     application.state.shared_guard = shared_guard
+    application.state.websocket_server_control = websocket_server_control
     application.state.ohlcv_ack_redis_client = ack_redis_client
     application.state.websocket_ticket_store = websocket_ticket_store
     application.state.shared_guard_enabled = shared_guard is not None
@@ -1010,6 +1040,58 @@ def create_app(
             "issuer": principal.issuer,
             "audience": principal.audience,
         }
+
+    async def require_websocket_server_owner(
+        principal: VerifiedPrincipal = Depends(require_verified_principal),
+    ) -> VerifiedPrincipal:
+        """Only the configured Firebase UID may read or mutate the global switch."""
+        configured_owner = config.websocket_server_owner_uid
+        if not configured_owner:
+            raise HTTPException(
+                status_code=503,
+                detail="WebSocket Server Master owner is not configured.",
+            )
+        if not hmac.compare_digest(principal.subject, configured_owner):
+            raise HTTPException(status_code=403, detail="WebSocket Server Master owner access required.")
+        return principal
+
+    async def owner_websocket_server_state() -> dict[str, object]:
+        try:
+            state = await websocket_server_control.get_websocket_server_state()
+        except Exception as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="WebSocket Server Master state is temporarily unavailable.",
+            ) from exc
+        if (
+            config.app_env.strip().lower() == "production"
+            and state.get("scope") != "shared"
+        ):
+            raise HTTPException(
+                status_code=503,
+                detail="Production WebSocket Server Master requires shared state.",
+            )
+        return {"schema_version": 1, **state}
+
+    @application.get("/v1/owner/websocket/server", tags=["owner-control"])
+    async def get_owner_websocket_server_state(
+        principal: VerifiedPrincipal = Depends(require_websocket_server_owner),
+    ) -> dict[str, object]:
+        return await owner_websocket_server_state()
+
+    @application.post("/v1/owner/websocket/server", tags=["owner-control"])
+    async def set_owner_websocket_server_state(
+        payload: WebSocketServerControlRequest,
+        principal: VerifiedPrincipal = Depends(require_websocket_server_owner),
+    ) -> dict[str, object]:
+        try:
+            await websocket_server_control.set_websocket_server_enabled(payload.enabled)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="WebSocket Server Master state could not be updated.",
+            ) from exc
+        return await owner_websocket_server_state()
 
     @application.post("/v1/auth/websocket-ticket", tags=["authentication"])
     async def issue_websocket_ticket(
@@ -1540,6 +1622,20 @@ def create_app(
             await websocket.close(code=4403, reason="Origin not allowed")
             return
 
+        try:
+            server_state = await websocket_server_control.get_websocket_server_state()
+            if (
+                config.app_env.strip().lower() == "production"
+                and server_state.get("scope") != "shared"
+            ):
+                raise RuntimeError("Production WebSocket Server Master is not shared.")
+        except Exception:
+            await websocket.close(code=1013, reason="WebSocket server control unavailable")
+            return
+        if server_state.get("enabled") is not True:
+            await websocket.close(code=1012, reason="WebSocket server is disabled")
+            return
+
         connection_id = uuid4().hex
         if shared_guard is not None:
             try:
@@ -1750,6 +1846,14 @@ def create_app(
                 while True:
                     delay = max(0.0, next_connection_lease_refresh - lease_loop.time())
                     await asyncio.sleep(delay)
+                    try:
+                        server_state = await websocket_server_control.get_websocket_server_state()
+                    except Exception:
+                        await websocket.close(code=1013, reason="WebSocket server control unavailable")
+                        return
+                    if server_state.get("enabled") is not True:
+                        await websocket.close(code=1012, reason="WebSocket server is disabled")
+                        return
                     if not await renew_connection_lease():
                         return
 
