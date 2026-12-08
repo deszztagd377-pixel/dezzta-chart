@@ -125,7 +125,6 @@ async def _test_release_is_token_checked():
 
 
 
-@pytest.mark.asyncio
 async def _test_persistent_claim_does_not_expire_while_owner_is_paused():
     redis = FakeAsyncRedis()
     paused_owner = RedisProviderOwnershipLease(redis)
@@ -136,7 +135,7 @@ async def _test_persistent_claim_does_not_expire_while_owner_is_paused():
     # Simulate an arbitrarily long process pause: no TTL exists to transfer
     # ownership to another replica while the old upstream socket may survive.
     assert await successor.acquire() is False
-    assert redis.values[paused_owner.key] == redis.set_calls[-1]["value"]
+    assert redis.values[paused_owner.key] == redis.set_calls[0]["value"]
 
     # The original owner may release only after its caller has confirmed stop.
     assert await paused_owner.release() is True
