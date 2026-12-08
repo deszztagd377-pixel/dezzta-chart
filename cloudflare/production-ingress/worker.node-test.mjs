@@ -19,7 +19,7 @@ test("only explicitly exposed API routes and methods are accepted", () => {
     headers: { Upgrade: "websocket" },
   }), ENV).response.status, 400);
 });
-test("WebSocket seriesKey follows the frontend 1..128 character contract before origin forwarding", () => {
+test("WebSocket seriesKey follows the frontend 1..128 character contract before origin forwarding", async () => {
   const ws = (seriesKey) => request(`/ws/market-data?seriesKey=${encodeURIComponent(seriesKey)}`, {
     headers: { Upgrade: "websocket" },
   });
@@ -28,11 +28,11 @@ test("WebSocket seriesKey follows the frontend 1..128 character contract before 
   }), ENV).ok, true, "seriesKey remains optional");
   assert.equal(validateIngressRequest(ws("a"), ENV).ok, true);
   assert.equal(validateIngressRequest(ws("a".repeat(128)), ENV).ok, true);
-  for (const seriesKey of ["", "a".repeat(129), "contains space", "slash/value", "unicode-\u2603"]) {
+  for (const seriesKey of ["", "a".repeat(129), "contains space", "slash/value", "unicode-☃"]) {
     const result = validateIngressRequest(ws(seriesKey), ENV);
     assert.equal(result.ok, false, JSON.stringify(seriesKey));
     assert.equal(result.response.status, 400, JSON.stringify(seriesKey));
-    assert.equal(result.response.headers.get("content-type"), "application/json; charset=utf-8");
+    assert.deepEqual(await result.response.json(), { error: "invalid_series_key" });
   }
 });
 
