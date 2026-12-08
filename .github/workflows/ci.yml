@@ -10,6 +10,7 @@ on:
       - 'work/batch134-websocket-evidence-reconciliation'
       - 'work/batch203-unauthenticated-churn-quota-proof'
       - 'work/batch263-provider-stop-confirmation'
+      - 'work/batch265-websocket-owner-api-wiring'
   pull_request:
     branches:
       - main
