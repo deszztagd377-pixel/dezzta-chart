@@ -383,6 +383,11 @@ class RedisSharedGuard:
                 revision = int(revision_raw)
                 ack_revision = None if ack_raw == "" else int(ack_raw)
                 last_seen_ms = int(last_seen_raw)
+                if ack_revision is None:
+                    if provider_stopped_raw != "0":
+                        raise ValueError("stop flag requires an acknowledgement revision")
+                elif ack_revision != revision or provider_stopped_raw != "1":
+                    raise ValueError("stop acknowledgement must match its replica revision")
             except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
                 raise RuntimeError("Shared WebSocket server-instance entry is malformed.") from exc
             if not isinstance(instance_id, str) or (

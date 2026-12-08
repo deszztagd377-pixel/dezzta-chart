@@ -854,6 +854,9 @@ def test_websocket_instance_registry_rejects_malformed_entries():
         '{"revision":"1","ack_revision":"1","provider_stopped":true,"last_seen_ms":"1700000000123"}',
         '{"revision":"1","ack_revision":"1","provider_stopped":"1","last_seen_ms":1700000000123}',
         '{"revision":"1","ack_revision":"1","provider_stopped":"1","last_seen_ms":"1700000000123","extra":"unexpected"}',
+        '{"revision":"4","ack_revision":"5","provider_stopped":"1","last_seen_ms":"1700000000123"}',
+        '{"revision":"4","ack_revision":"","provider_stopped":"1","last_seen_ms":"1700000000123"}',
+        '{"revision":"4","ack_revision":"4","provider_stopped":"0","last_seen_ms":"1700000000123"}',
     ),
 )
 def test_websocket_instance_registry_rejects_noncanonical_ack_payloads(encoded):
