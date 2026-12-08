@@ -333,7 +333,7 @@ def create_app(
             enabled=config.app_env.strip().lower() != "production"
         )
     )
-    ack_redis_client = getattr(shared_guard, "_redis", None)
+    ack_redis_client = getattr(shared_guard, "redis_client", None)
     if config.websocket_consumer_ack_enabled and ack_redis_client is None:
         raise ValueError("WebSocket consumer ACK requires the shared Redis security client.")
     ack_receipt_store = (
