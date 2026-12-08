@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from app.websocket_provider_lease import (
@@ -40,7 +42,7 @@ class FakeAsyncRedis:
 
 
 @pytest.mark.asyncio
-async def test_only_one_replica_can_acquire_provider_lease():
+async def _test_only_one_replica_can_acquire_provider_lease():
     redis = FakeAsyncRedis()
     first = RedisProviderOwnershipLease(redis)
     second = RedisProviderOwnershipLease(redis)
@@ -53,7 +55,7 @@ async def test_only_one_replica_can_acquire_provider_lease():
 
 
 @pytest.mark.asyncio
-async def test_old_token_cannot_renew_or_release_successor_lease():
+async def _test_old_token_cannot_renew_or_release_successor_lease():
     redis = FakeAsyncRedis()
     old = RedisProviderOwnershipLease(redis)
     successor = RedisProviderOwnershipLease(redis)
@@ -69,7 +71,7 @@ async def test_old_token_cannot_renew_or_release_successor_lease():
 
 
 @pytest.mark.asyncio
-async def test_redis_unavailable_is_not_treated_as_successful_acquisition():
+async def _test_redis_unavailable_is_not_treated_as_successful_acquisition():
     redis = FakeAsyncRedis()
     redis.raise_on_set = True
     lease = RedisProviderOwnershipLease(redis)
@@ -80,7 +82,7 @@ async def test_redis_unavailable_is_not_treated_as_successful_acquisition():
 
 
 @pytest.mark.asyncio
-async def test_redis_renewal_outage_is_reported_and_does_not_extend_ownership():
+async def _test_redis_renewal_outage_is_reported_and_does_not_extend_ownership():
     redis = FakeAsyncRedis()
     lease = RedisProviderOwnershipLease(redis)
 
@@ -93,7 +95,7 @@ async def test_redis_renewal_outage_is_reported_and_does_not_extend_ownership():
 
 
 @pytest.mark.asyncio
-async def test_lost_lease_cannot_be_reacquired_by_the_same_instance():
+async def _test_lost_lease_cannot_be_reacquired_by_the_same_instance():
     redis = FakeAsyncRedis()
     lease = RedisProviderOwnershipLease(redis)
 
@@ -105,7 +107,7 @@ async def test_lost_lease_cannot_be_reacquired_by_the_same_instance():
 
 
 @pytest.mark.asyncio
-async def test_release_is_token_checked():
+async def _test_release_is_token_checked():
     redis = FakeAsyncRedis()
     lease = RedisProviderOwnershipLease(redis)
 
@@ -113,3 +115,22 @@ async def test_release_is_token_checked():
     redis.values[lease.key] = "new-owner"
     assert await lease.release() is False
     assert redis.values[lease.key] == "new-owner"
+
+
+def test_only_one_replica_can_acquire_provider_lease():
+    asyncio.run(_test_only_one_replica_can_acquire_provider_lease())
+
+def test_old_token_cannot_renew_or_release_successor_lease():
+    asyncio.run(_test_old_token_cannot_renew_or_release_successor_lease())
+
+def test_redis_unavailable_is_not_treated_as_successful_acquisition():
+    asyncio.run(_test_redis_unavailable_is_not_treated_as_successful_acquisition())
+
+def test_redis_renewal_outage_is_reported_and_does_not_extend_ownership():
+    asyncio.run(_test_redis_renewal_outage_is_reported_and_does_not_extend_ownership())
+
+def test_lost_lease_cannot_be_reacquired_by_the_same_instance():
+    asyncio.run(_test_lost_lease_cannot_be_reacquired_by_the_same_instance())
+
+def test_release_is_token_checked():
+    asyncio.run(_test_release_is_token_checked())
