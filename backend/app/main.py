@@ -1125,7 +1125,9 @@ def create_app(
                         "Replica Redis client close failed."
                     )
 
-            provider_shutdown_confirmed = replica_runtime_factory is None and not websocket_connections
+            # Registry removal requires a successful provider.stop() and a verified disconnected state.
+            # Never infer shutdown merely from the absence of local client sockets.
+            provider_shutdown_confirmed = False
             if replica_worker is not None:
                 stopped = await replica_worker.stop_async(timeout_seconds=3.0)
                 if stopped:
