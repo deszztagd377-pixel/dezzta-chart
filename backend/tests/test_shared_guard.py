@@ -142,6 +142,23 @@ def make_guard(redis):
     )
 
 
+def test_server_control_snapshot_rejects_noncanonical_revision_metadata():
+    class MalformedSnapshotRedis(FakeRedis):
+        async def eval(self, script, numkeys, *values):
+            if script == WEBSOCKET_SERVER_CONTROL_SNAPSHOT_SCRIPT:
+                self.calls.append((script, numkeys, values))
+                return json.dumps({
+                    "control": ["0", False, "1700000000123"],
+                    "instances": {},
+                })
+            return await super().eval(script, numkeys, *values)
+
+    with pytest.raises(RuntimeError, match="control state"):
+        asyncio.run(
+            make_guard(MalformedSnapshotRedis()).get_websocket_server_control_snapshot()
+        )
+
+
 def test_server_control_snapshot_accepts_an_empty_replica_registry():
     redis = FakeRedis()
     redis.server_control_enabled = "0"
