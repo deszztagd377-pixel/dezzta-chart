@@ -90,8 +90,12 @@ async def _test_redis_renewal_outage_is_reported_and_does_not_extend_ownership()
     redis.raise_on_eval = True
     with pytest.raises(RedisProviderLeaseUnavailable):
         await lease.renew()
-    assert lease.acquired is True  # uncertain, not falsely declared lost
-    assert lease.lost is False
+    # A timed-out renewal has an ambiguous Redis outcome. The process must
+    # stop treating its local token as proof of ownership and fail closed.
+    assert lease.acquired is False
+    assert lease.lost is True
+    with pytest.raises(RedisProviderLeaseLost):
+        await lease.acquire()
 
 
 @pytest.mark.asyncio
