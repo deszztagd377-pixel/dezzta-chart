@@ -85,6 +85,7 @@ class FakeProvider:
 def _settings(*, app_env: str = "test") -> Settings:
     return Settings(
         app_env=app_env,
+        redis_url="redis://localhost:6379/0" if app_env == "production" else "",
         market_data_ws_token="lifecycle-test-token",
         cors_allowed_origins=("http://localhost:5173",),
         instrument_registry_db_path=f"/tmp/dezzta-lifecycle-{uuid4().hex}.sqlite3",
