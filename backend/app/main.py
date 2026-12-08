@@ -550,6 +550,7 @@ def create_app(
                         and status.get("detail") == "source_stop_unconfirmed"
                     ):
                         return
+                    stop_unconfirmed = False
                     if enabled:
                         await provider.start()
                         provider_started = True
