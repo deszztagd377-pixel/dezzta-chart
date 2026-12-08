@@ -3,6 +3,8 @@ import threading
 import time
 from uuid import uuid4
 
+import pytest
+
 from fastapi.testclient import TestClient
 
 import app.main as main_module
@@ -258,6 +260,19 @@ def test_successful_off_reconcile_does_not_self_wake_control_loop(monkeypatch):
         assert control.state_reads == baseline_reads
         assert provider.start_calls == 0
         assert control.instances[next(iter(control.instances))]["ack_revision"] == 0
+
+
+def test_persistent_provider_claim_heartbeat_cadence_has_no_ttl_semantics():
+    cadence = main_module._websocket_provider_lease_heartbeat_interval_seconds
+
+    assert cadence(5_000) == pytest.approx(5_000 / 3_000)
+    assert cadence(9_000) == pytest.approx(3.0)
+    assert cadence(45_000) == 15.0
+    assert cadence(120_000) == 15.0
+
+    for invalid in (True, 4_999, 120_001, 5_000.0, "5000", None):
+        with pytest.raises(ValueError):
+            cadence(invalid)
 
 
 def test_provider_lease_redis_mutations_are_serialized_with_heartbeat(monkeypatch):
