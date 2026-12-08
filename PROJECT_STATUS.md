@@ -2,7 +2,7 @@
 
 Latest tested source/test HEAD: [c042cbd3d713f5a085f17c88f739d87e4fed4d84](https://github.com/deszztagd377-pixel/dezzta-chart/commit/c042cbd3d713f5a085f17c88f739d87e4fed4d84).
 Exact-head CI: [Automated Tests #48073037626](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48073037626) — terminal SUCCESS; 52/52 workflow steps.
-Latest documentation/PR HEAD: `f53cee7051ced193074b99a3fd3dea538498cb6c` (documentation-only after tested source HEAD; no CI rerun is claimed for this docs-only HEAD).
+Latest status and evidence-note updates are documentation-only after the tested source HEAD; no CI rerun is claimed for those documentation-only commits.
 
 - Deadline: 24 December 2026; 16 calendar days remain from 8 December.
 - Active branch: `work/batch263-provider-stop-confirmation`.
