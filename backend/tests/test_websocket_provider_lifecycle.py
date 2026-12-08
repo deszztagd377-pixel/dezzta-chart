@@ -495,6 +495,43 @@ def test_shutdown_keeps_replica_registered_when_provider_stop_is_unconfirmed(mon
     assert len(control.instances) == 1
 
 
+def test_production_provider_start_rechecks_shared_server_master_state(monkeypatch):
+    class TurnsOffAfterInitialRead(ThreadSafeControl):
+        def __init__(self):
+            super().__init__(enabled=True)
+            self._redis = SharedAsyncLeaseRedis()
+            self.read_count = 0
+
+        async def get_websocket_server_state(self):
+            with self._lock:
+                self.state_reads += 1
+                self.read_count += 1
+                if self.read_count == 2:
+                    # Simulate an owner switching OFF after the control-loop
+                    # snapshot but before the provider lifecycle can start.
+                    self.enabled = False
+                    self.revision += 1
+                return {
+                    "schema_version": 1,
+                    "enabled": self.enabled,
+                    "revision": self.revision,
+                    "updatedAtMs": int(time.time() * 1000),
+                    "scope": "shared",
+                }
+
+    provider = FakeProvider()
+    control = TurnsOffAfterInitialRead()
+    application = _application(
+        monkeypatch, provider, control, settings=_settings(app_env="production"),
+    )
+
+    with TestClient(application):
+        assert _wait_until(lambda: control.read_count >= 3)
+        assert control.enabled is False
+        assert provider.start_calls == 0
+        assert provider.state == "disconnected"
+
+
 def test_server_master_off_at_startup_never_starts_the_upstream_provider(monkeypatch):
     provider = FakeProvider()
     control = ThreadSafeControl(enabled=False)

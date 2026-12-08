@@ -560,6 +560,19 @@ def create_app(
             async with provider_lifecycle_lock:
                 status = provider.status()
                 production = config.app_env.strip().lower() == "production"
+                if production and enabled:
+                    # The control-loop snapshot may have become stale while waiting
+                    # for the lifecycle lock. Re-read shared intent immediately before
+                    # any provider start; an unavailable or non-shared control store
+                    # must never authorize a new upstream connection.
+                    try:
+                        latest_server_state = await websocket_server_control.get_websocket_server_state()
+                        enabled = _websocket_server_control_allows_provider_start(
+                            latest_server_state,
+                            production=True,
+                        )
+                    except Exception:
+                        enabled = False
                 if (
                     production
                     and provider_ownership_lease is not None
