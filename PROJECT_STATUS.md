@@ -1,3 +1,26 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 273 (8 December 2026)
+
+Latest tested source/test HEAD: [577c36935dcf686a927d2e5b5a767a16989fc86c](https://github.com/deszztagd377-pixel/dezzta-chart/commit/577c36935dcf686a927d2e5b5a767a16989fc86c).
+Exact-head CI: [Automated Tests #48080683997](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48080683997) — terminal SUCCESS; 52/52 workflow steps.
+Backend pytest: 1,658 passed, 1 skipped, 12 warnings in 75.36 seconds. The skipped test remains counted as skipped.
+
+- Active branch: `work/batch263-provider-stop-confirmation`.
+- PR #41: OPEN / DRAFT / unmerged.
+- Batch 273 source/test change: Cloudflare production ingress now applies the frontend-compatible optional `seriesKey` contract: 1–128 ASCII characters from `[A-Za-z0-9._:-]`.
+- Node ingress contract: 14/14 passed; Wrangler manifest tests: 3/3 passed.
+- Synthetic Worker proof suite: 43/43 passed.
+- Production-ingress Miniflare/workerd suite: 6/6 passed, including service-bound WebSocket handshake/bidirectional frames and a 128-character key forwarded to the origin fixture.
+- New negative coverage: empty, 129-character, whitespace, slash, Unicode, duplicate, unknown, and credential-bearing query cases.
+- This is local ingress/runtime fixture evidence, not public WSS or external production HTTP 101 evidence.
+- Local ingress seriesKey sub-contract: GREEN. WebSocket Production: YELLOW / NOT ACCEPTED.
+- ZERO COST: no production deployment, Cloudflare resource creation, Workers Paid activation, paid provider activation, Vercel deployment, or billing mutation. Account-wide $0 remains UNVERIFIED; Billing Read remains untouched.
+- Stage 1 remains 30/40 provisional (75%); Batch 273 awards no Stage 1 points. Gate 10 remains 0/10 LOCKED. Stages 2–6 remain gated; final APK remains Stage 6 only.
+- WebSocket Server Master OFF; seconds timeframe OFF/empty allowlist; no Scanner Pair implementation, indicator development, or alert activation.
+
+Batch 273 evidence records: `docs/BATCH273_01` through `docs/BATCH273_10`.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 272 (8 December 2026)
 
 Latest tested source/test HEAD: [c042cbd3d713f5a085f17c88f739d87e4fed4d84](https://github.com/deszztagd377-pixel/dezzta-chart/commit/c042cbd3d713f5a085f17c88f739d87e4fed4d84).
