@@ -1,0 +1,266 @@
+import asyncio
+import threading
+import time
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+import app.main as main_module
+from app.config import Settings
+from app.identity import VerifiedPrincipal
+
+
+class ThreadSafeControl:
+    """Shared-control fixture that can be mutated from a second test thread."""
+
+    def __init__(self, *, enabled: bool = True):
+        self.enabled = enabled
+        self.revision = 0
+        self.unavailable = False
+        self._lock = threading.Lock()
+
+    async def start(self):
+        return None
+
+    async def close(self):
+        return None
+
+    async def ensure_websocket_server_state(self, *, default_enabled: bool = False):
+        with self._lock:
+            if self.enabled is None:
+                self.enabled = default_enabled
+
+    async def get_websocket_server_state(self):
+        with self._lock:
+            if self.unavailable:
+                raise OSError("synthetic shared control outage")
+            return {
+                "schema_version": 1,
+                "enabled": self.enabled,
+                "revision": self.revision,
+                "updatedAtMs": int(time.time() * 1000),
+                "scope": "shared",
+            }
+
+    async def set_websocket_server_enabled(self, enabled: bool):
+        if not isinstance(enabled, bool):
+            raise ValueError("enabled must be a boolean")
+        with self._lock:
+            self.enabled = enabled
+            self.revision += 1
+            return {
+                "schema_version": 1,
+                "enabled": self.enabled,
+                "revision": self.revision,
+                "updatedAtMs": int(time.time() * 1000),
+                "scope": "shared",
+            }
+
+    async def allow_http(self, client_identity: str):
+        return True, 0
+
+
+class FakeProvider:
+    def __init__(self):
+        self.start_calls = 0
+        self.stop_calls = 0
+        self.state = "disconnected"
+
+    async def start(self):
+        self.start_calls += 1
+        self.state = "live"
+
+    async def stop(self):
+        self.stop_calls += 1
+        self.state = "disconnected"
+
+    def status(self):
+        return {
+            "state": self.state,
+            "connected": self.state == "live",
+            "detail": "source_stop_unconfirmed" if self.state == "degraded" else None,
+        }
+
+
+def _settings() -> Settings:
+    return Settings(
+        app_env="test",
+        market_data_ws_token="lifecycle-test-token",
+        cors_allowed_origins=("http://localhost:5173",),
+        instrument_registry_db_path=f"/tmp/dezzta-lifecycle-{uuid4().hex}.sqlite3",
+        websocket_server_owner_uid="dezzta-test-owner",
+    )
+
+
+def _application(monkeypatch, provider, control):
+    monkeypatch.setattr(main_module, "ProviderManager", lambda *args, **kwargs: provider)
+    monkeypatch.setattr(main_module, "WEBSOCKET_SERVER_CONTROL_POLL_SECONDS", 0.01)
+    application = main_module.create_app(_settings(), shared_guard=control)
+
+    class IdentityVerifier:
+        def verify(self, token):
+            assert token == "valid-owner-token"
+            return VerifiedPrincipal(
+                subject="dezzta-test-owner",
+                issuer="https://securetoken.google.com/test-project",
+                audience="test-project",
+                auth_time=1_798_000_000,
+            )
+
+    application.state.identity_verifier = IdentityVerifier()
+    return application
+
+
+def _wait_until(predicate, timeout: float = 1.5) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.005)
+    return bool(predicate())
+
+
+def test_server_master_switch_starts_and_stops_the_upstream_provider(monkeypatch):
+    provider = FakeProvider()
+    control = ThreadSafeControl(enabled=True)
+    application = _application(monkeypatch, provider, control)
+    headers = {"Authorization": "Bearer valid-owner-token"}
+
+    with TestClient(application) as client:
+        assert _wait_until(lambda: provider.start_calls == 1)
+        assert provider.stop_calls == 0
+
+        disabled = client.post(
+            "/v1/owner/websocket/server", headers=headers, json={"enabled": False}
+        )
+        assert disabled.status_code == 200
+        assert disabled.json()["enabled"] is False
+        assert _wait_until(
+            lambda: provider.stop_calls == 1 and provider.state == "disconnected"
+        )
+
+        enabled = client.post(
+            "/v1/owner/websocket/server", headers=headers, json={"enabled": True}
+        )
+        assert enabled.status_code == 200
+        assert enabled.json()["enabled"] is True
+        assert _wait_until(lambda: provider.start_calls == 2)
+        assert provider.state == "live"
+
+
+def test_server_master_off_at_startup_never_starts_the_upstream_provider(monkeypatch):
+    provider = FakeProvider()
+    control = ThreadSafeControl(enabled=False)
+    application = _application(monkeypatch, provider, control)
+
+    with TestClient(application):
+        assert provider.start_calls == 0
+        assert provider.stop_calls == 0
+
+
+def test_server_master_retries_provider_stop_until_shutdown_is_confirmed(monkeypatch):
+    class StopOnceProvider(FakeProvider):
+        def __init__(self):
+            super().__init__()
+            self.stop_failures_remaining = 1
+
+        async def stop(self):
+            self.stop_calls += 1
+            if self.stop_failures_remaining:
+                self.stop_failures_remaining -= 1
+                self.state = "degraded"
+                raise RuntimeError("synthetic upstream stop acknowledgement unavailable")
+            self.state = "disconnected"
+
+    provider = StopOnceProvider()
+    control = ThreadSafeControl(enabled=True)
+    application = _application(monkeypatch, provider, control)
+    headers = {"Authorization": "Bearer valid-owner-token"}
+
+    with TestClient(application) as client:
+        assert _wait_until(lambda: provider.start_calls == 1)
+        disabled = client.post(
+            "/v1/owner/websocket/server", headers=headers, json={"enabled": False}
+        )
+        assert disabled.status_code == 200
+        assert disabled.json()["enabled"] is False
+        assert _wait_until(lambda: provider.stop_calls == 2)
+        assert provider.stop_calls == 2
+        assert provider.state == "disconnected"
+        assert provider.start_calls == 1
+
+
+def test_remote_server_master_off_drains_sockets_before_provider_stop(monkeypatch):
+    class SlowStopProvider(FakeProvider):
+        def __init__(self):
+            super().__init__()
+            self.stop_started = threading.Event()
+            self.allow_stop_to_finish = threading.Event()
+            self.stop_started_at = None
+
+        async def stop(self):
+            self.stop_calls += 1
+            self.stop_started_at = time.monotonic()
+            self.stop_started.set()
+            await asyncio.to_thread(self.allow_stop_to_finish.wait)
+            self.state = "disconnected"
+
+    class TrackedConnection:
+        def __init__(self):
+            self.closed = threading.Event()
+            self.closed_at = None
+
+        async def close(self, *, code: int, reason: str):
+            assert code == 1012
+            assert "disabled" in reason or "unavailable" in reason
+            self.closed_at = time.monotonic()
+            self.closed.set()
+
+    provider = SlowStopProvider()
+    control = ThreadSafeControl(enabled=True)
+    application = _application(monkeypatch, provider, control)
+
+    with TestClient(application):
+        assert _wait_until(lambda: provider.start_calls == 1)
+        connection = TrackedConnection()
+        application.state.websocket_connections.add(connection)
+
+        # Simulate an OFF mutation made through another backend instance.
+        asyncio.run(control.set_websocket_server_enabled(False))
+        try:
+            assert connection.closed.wait(1.0)
+            assert provider.stop_started.wait(1.0)
+            assert connection.closed_at <= provider.stop_started_at
+        finally:
+            provider.allow_stop_to_finish.set()
+
+        assert _wait_until(
+            lambda: provider.stop_calls == 1 and provider.state == "disconnected"
+        )
+
+
+def test_shared_control_outage_fails_closed_and_stops_the_provider(monkeypatch):
+    class TrackedConnection:
+        def __init__(self):
+            self.closed = threading.Event()
+
+        async def close(self, *, code: int, reason: str):
+            assert code == 1012
+            self.closed.set()
+
+    provider = FakeProvider()
+    control = ThreadSafeControl(enabled=True)
+    application = _application(monkeypatch, provider, control)
+
+    with TestClient(application):
+        assert _wait_until(lambda: provider.start_calls == 1)
+        connection = TrackedConnection()
+        application.state.websocket_connections.add(connection)
+        control.unavailable = True
+
+        assert connection.closed.wait(1.0)
+        assert _wait_until(
+            lambda: provider.stop_calls == 1 and provider.state == "disconnected"
+        )
+        time.sleep(0.04)
+        assert provider.stop_calls == 1
