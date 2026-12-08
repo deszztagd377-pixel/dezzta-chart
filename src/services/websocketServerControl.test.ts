@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  WEBSOCKET_SERVER_CONTROL_TIMEOUT_MS,
   getWebSocketServerState,
   setWebSocketServerEnabled,
   WebSocketServerControlError,
@@ -18,6 +19,10 @@ const state = {
 };
 
 describe('WebSocket Server Master API client', () => {
+  it('allows the backend bounded cross-replica OFF acknowledgement to complete', () => {
+    expect(WEBSOCKET_SERVER_CONTROL_TIMEOUT_MS).toBeGreaterThan(12_000);
+  });
+
   it('reads the authoritative owner state without cookies or cache', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(state), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
