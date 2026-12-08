@@ -158,6 +158,11 @@ class AckEnabledSharedGuard:
     def __init__(self):
         self._redis = FakeAckRedis()
 
+    @property
+    def redis_client(self):
+        """Match the public Redis contract used by production ACK wiring."""
+        return self._redis
+
     async def start(self):
         return None
 
