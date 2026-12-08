@@ -17,6 +17,7 @@ class ThreadSafeControl:
         self.enabled = enabled
         self.revision = 0
         self.unavailable = False
+        self.state_reads = 0
         self._lock = threading.Lock()
 
     @property
@@ -36,6 +37,7 @@ class ThreadSafeControl:
 
     async def get_websocket_server_state(self):
         with self._lock:
+            self.state_reads += 1
             if self.unavailable:
                 raise OSError("synthetic shared control outage")
             return {
@@ -177,6 +179,24 @@ def test_shared_guard_exposes_injected_redis_client_for_provider_lease():
     redis = object()
     guard = main_module.RedisSharedGuard("", redis_client=redis)
     assert guard.redis_client is redis
+
+
+def test_successful_provider_lease_reconcile_does_not_self_wake_control_loop(monkeypatch):
+    redis = SharedAsyncLeaseRedis()
+    provider = FakeProvider()
+    control = ThreadSafeControl(enabled=True)
+    control._redis = redis
+    application = _application(
+        monkeypatch, provider, control, settings=_settings(app_env="production"),
+    )
+
+    with TestClient(application):
+        time.sleep(0.06)
+        assert provider.start_calls == 1
+        assert redis.renew_calls >= 1
+        # The control loop polls at 10 ms in this fixture. A successful lease
+        # renewal must not turn the poller into an immediate busy loop.
+        assert control.state_reads < 20
 
 
 def test_provider_lease_redis_mutations_are_serialized_with_heartbeat(monkeypatch):

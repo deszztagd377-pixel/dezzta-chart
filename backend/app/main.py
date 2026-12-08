@@ -598,8 +598,10 @@ def create_app(
                                 provider_started = False
                             raise
                         if owns_provider:
+                            # Wake only the independent heartbeat. This control
+                            # loop is already reconciling the current desired state;
+                            # waking itself here creates a tight poll/reconcile loop.
                             provider_lease_heartbeat_wakeup.set()
-                            websocket_control_wakeup.set()
                         if not owns_provider:
                             if provider_started or (
                                 isinstance(status, dict)
