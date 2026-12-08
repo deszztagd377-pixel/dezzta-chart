@@ -229,6 +229,7 @@ class RedisSharedGuard:
         if parsed_revision < 0 or parsed_updated_at_ms < 0:
             raise RuntimeError("Shared WebSocket server control metadata is invalid.")
         return {
+            "schema_version": 1,
             "enabled": enabled == "1",
             "revision": parsed_revision,
             "updatedAtMs": parsed_updated_at_ms,

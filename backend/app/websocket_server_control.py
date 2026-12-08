@@ -29,6 +29,7 @@ class InMemoryWebSocketServerControl:
     async def get_websocket_server_state(self) -> dict[str, object]:
         async with self._lock:
             return {
+                "schema_version": 1,
                 "enabled": self._enabled,
                 "revision": self._revision,
                 "updatedAtMs": self._updated_at_ms,
@@ -43,6 +44,7 @@ class InMemoryWebSocketServerControl:
             self._revision += 1
             self._updated_at_ms = int(time.time() * 1000)
             return {
+                "schema_version": 1,
                 "enabled": self._enabled,
                 "revision": self._revision,
                 "updatedAtMs": self._updated_at_ms,

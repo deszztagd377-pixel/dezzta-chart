@@ -1504,6 +1504,76 @@ def test_auth_session_returns_only_verified_principal():
     }
 
 
+def test_owner_websocket_server_control_reads_and_mutates_only_for_configured_owner():
+    application = create_app(make_settings(websocket_server_owner_uid="firebase-user-123"))
+    _install_test_identity(application)
+    client = TestClient(application)
+    headers = {"Authorization": "Bearer valid-firebase-token"}
+
+    initial = client.get("/v1/owner/websocket/server", headers=headers)
+    assert initial.status_code == 200
+    assert initial.json()["schema_version"] == 1
+    assert initial.json()["enabled"] is True
+    assert initial.json()["revision"] == 0
+    assert initial.json()["scope"] == "process_local"
+
+    changed = client.post(
+        "/v1/owner/websocket/server",
+        headers=headers,
+        json={"enabled": False},
+    )
+    assert changed.status_code == 200
+    assert changed.json()["schema_version"] == 1
+    assert changed.json()["enabled"] is False
+    assert changed.json()["revision"] == 1
+
+    observed = client.get("/v1/owner/websocket/server", headers=headers)
+    assert observed.status_code == 200
+    assert observed.json()["enabled"] is False
+    assert observed.json()["revision"] == 1
+
+
+def test_owner_websocket_server_control_rejects_non_owner():
+    application = create_app(make_settings(websocket_server_owner_uid="different-owner"))
+    _install_test_identity(application)
+    response = TestClient(application).get(
+        "/v1/owner/websocket/server",
+        headers={"Authorization": "Bearer valid-firebase-token"},
+    )
+    assert response.status_code == 403
+
+
+def test_owner_websocket_server_control_rejects_extra_payload_fields():
+    application = create_app(make_settings(websocket_server_owner_uid="firebase-user-123"))
+    _install_test_identity(application)
+    response = TestClient(application).post(
+        "/v1/owner/websocket/server",
+        headers={"Authorization": "Bearer valid-firebase-token"},
+        json={"enabled": False, "owner_uid": "attacker-selected"},
+    )
+    assert response.status_code == 422
+
+
+def test_owner_websocket_server_control_requires_owner_uid_configuration():
+    application = create_app(make_settings())
+    _install_test_identity(application)
+    response = TestClient(application).get(
+        "/v1/owner/websocket/server",
+        headers={"Authorization": "Bearer valid-firebase-token"},
+    )
+    assert response.status_code == 503
+
+
+def test_websocket_server_master_off_rejects_new_market_data_connections():
+    application = create_app(make_settings())
+    asyncio.run(application.state.websocket_server_control.set_websocket_server_enabled(False))
+    client = TestClient(application)
+    with pytest.raises(WebSocketDisconnect) as disconnected:
+        with client.websocket_connect("/ws/market-data"):
+            pass
+    assert disconnected.value.code == 1012
+
+
 def test_auth_session_rejects_invalid_firebase_token():
     from app.identity import IdentityVerificationError
 
