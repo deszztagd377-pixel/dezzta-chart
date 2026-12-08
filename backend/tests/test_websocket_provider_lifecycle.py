@@ -18,6 +18,8 @@ class ThreadSafeControl:
         self.revision = 0
         self.unavailable = False
         self.state_reads = 0
+        self.instances = {}
+        self._redis = None
         self._lock = threading.Lock()
 
     @property
@@ -61,6 +63,28 @@ class ThreadSafeControl:
                 "updatedAtMs": int(time.time() * 1000),
                 "scope": "shared",
             }
+
+    async def heartbeat_websocket_server_instance(
+        self, instance_id, revision, *, ack_revision=None, provider_stopped,
+    ):
+        with self._lock:
+            self.instances[instance_id] = {
+                "instance_id": instance_id,
+                "revision": revision,
+                "ack_revision": ack_revision,
+                "provider_stopped": provider_stopped,
+                "last_seen_ms": int(time.time() * 1000),
+            }
+
+    async def get_websocket_server_instances(self):
+        with self._lock:
+            return [dict(item) for item in self.instances.values()]
+
+    async def remove_websocket_server_instance(self, instance_id, *, provider_stopped):
+        if provider_stopped is not True:
+            raise ValueError("provider shutdown is not confirmed")
+        with self._lock:
+            return self.instances.pop(instance_id, None) is not None
 
     async def allow_http(self, client_identity: str):
         return True, 0
@@ -336,6 +360,61 @@ def test_server_master_switch_starts_and_stops_the_upstream_provider(monkeypatch
         assert enabled.json()["enabled"] is True
         assert _wait_until(lambda: provider.start_calls == 2)
         assert provider.state == "live"
+
+
+def test_production_server_master_reports_off_only_after_exact_replica_ack(monkeypatch):
+    provider = FakeProvider()
+    control = ThreadSafeControl(enabled=False)
+    control._redis = SharedAsyncLeaseRedis()
+    application = _application(
+        monkeypatch, provider, control, settings=_settings(app_env="production")
+    )
+    headers = {"Authorization": "Bearer valid-owner-token"}
+
+    with TestClient(application) as client:
+        assert _wait_until(lambda: len(control.instances) == 1)
+        initial = client.get("/v1/owner/websocket/server", headers=headers)
+        assert initial.status_code == 200
+        assert initial.json()["effectiveState"] == "provider_stopped_confirmed"
+        assert initial.json()["acknowledgedInstances"] == 1
+        assert initial.json()["pendingInstances"] == []
+
+        disabled = client.post(
+            "/v1/owner/websocket/server", headers=headers, json={"enabled": False}
+        )
+        assert disabled.status_code == 200
+        assert disabled.json()["effectiveState"] == "provider_stopped_confirmed"
+        assert disabled.json()["acknowledgedInstances"] == 1
+
+
+def test_production_server_master_keeps_off_pending_for_stale_replica_ack(monkeypatch):
+    provider = FakeProvider()
+    control = ThreadSafeControl(enabled=False)
+    control._redis = SharedAsyncLeaseRedis()
+    control.instances["stale-replica"] = {
+        "instance_id": "stale-replica",
+        "revision": 0,
+        "ack_revision": 0,
+        "provider_stopped": True,
+        "last_seen_ms": 0,
+    }
+    monkeypatch.setattr(main_module, "WEBSOCKET_SERVER_CONTROL_ACK_TIMEOUT_SECONDS", 0.01)
+    application = _application(
+        monkeypatch, provider, control, settings=_settings(app_env="production")
+    )
+    headers = {"Authorization": "Bearer valid-owner-token"}
+
+    with TestClient(application) as client:
+        assert _wait_until(lambda: any(
+            item["instance_id"] != "stale-replica"
+            for item in control.instances.values()
+        ))
+        disabled = client.post(
+            "/v1/owner/websocket/server", headers=headers, json={"enabled": False}
+        )
+        assert disabled.status_code == 200
+        assert disabled.json()["effectiveState"] == "provider_stop_pending"
+        assert "stale-replica" in disabled.json()["pendingInstances"]
 
 
 def test_server_master_off_at_startup_never_starts_the_upstream_provider(monkeypatch):
