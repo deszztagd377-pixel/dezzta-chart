@@ -131,6 +131,7 @@ async def _test_persistent_claim_does_not_expire_while_owner_is_paused():
     successor = RedisProviderOwnershipLease(redis)
 
     assert await paused_owner.acquire() is True
+    assert paused_owner.key.startswith("dezzta:{guard-ws}:provider-owner:")
     assert redis.set_calls[-1]["px"] is None
     # Simulate an arbitrarily long process pause: no TTL exists to transfer
     # ownership to another replica while the old upstream socket may survive.
