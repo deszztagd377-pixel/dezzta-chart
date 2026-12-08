@@ -1,3 +1,24 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 265 (8 December 2026)
+
+Latest evidence: [Batch 265 — WebSocket Server Master source integration and exact-head verification](docs/STAGE_STATUS_2026-12-08_BATCH265_SERVER_MASTER_EXACT_HEAD.md).
+
+- **Deadline:** 24 December 2026; 16 calendar days remain by date difference.
+- **Active working branch:** `work/batch263-provider-stop-confirmation`.
+- **Latest exact source/test HEAD:** `4eb0ef627d66328b4bfdbdeed4d444601c0eade9`.
+- **PR #41:** OPEN, DRAFT, unmerged; base `work/batch257-pr18-pr20-exact-head-integration`.
+- **Exact-head CI:** [Automated Tests #47956891002](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/47956891002) — terminal SUCCESS; 52/52 steps succeeded.
+- **Backend:** 1,597 passed, 1 skipped, 6 warnings; the dedicated Redis TLS fixture passed separately in the same workflow.
+- **Frontend:** 35 test files passed; production build and bundle credential scans passed; npm audit reported 0 vulnerabilities.
+- **Server Master ON/OFF:** **GREEN — source wiring and exact-head regression coverage** on this branch. Shared Redis control store, production shared-state requirement, owner-only Firebase UID authorization, GET/POST owner routes, gateway drain, fail-closed control-plane behavior and provider lifecycle reconciliation are present in `backend/app/main.py`; focused provider lifecycle regression tests are in `backend/tests/test_websocket_provider_lifecycle.py`. PR #38 UI and PR #39 ingress slices were merged into this working branch. PR #40 was closed without merge; its owner-UID setting is present in the current source and is validated by the current exact-head workflow.
+- **Server Master runtime acceptance:** **YELLOW.** Current control loop polls every 10 seconds; owner POST persists desired state and drains local sockets, while provider stop/restart reconciliation is asynchronous. CI proves local lifecycle behavior and eventual stop in fixtures, not a multi-instance production acknowledgement that every provider has stopped before the UI reports the desired OFF state.
+- **WebSocket Production:** **YELLOW / NOT ACCEPTED.** No accepted public WSS origin/HTTP 101, real permitted zero-cost provider frames, live Firebase owner/revocation E2E, target-host Redis durability/replay/ACK acceptance, physical Android lifecycle acceptance, or bounded production quota/soak evidence.
+- **Stage 1:** 30/40 provisional (75%); Batch 265 awards no new Stage 1 points.
+- **Gate 10:** 0/10, locked. Stages 2–6 remain locked pending Stage 1 40/40 and owner authorization.
+- **ZERO COST:** no deployment, paid service, Cloudflare resource creation, Vercel deployment or billing mutation. Account-wide $0 remains **UNVERIFIED** because prior Cloudflare evidence reported usage model `standard` while Billing Read returned 403. Do not deploy or create billable resources until reconciled.
+- **Release boundaries:** WebSocket Production OFF; seconds timeframes OFF/empty allowlist; durable ACK OFF; alert delivery disabled by default; no Scanner Pair; no final APK (Stage 6 only); no change to `main`.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 264 (7 December 2026)
 
 Latest evidence: [Batch 264 — Exact-Head Verification and WebSocket Server-Control Integration Audit](docs/STAGE_STATUS_2026-12-07_BATCH264_EXACT_HEAD_AND_SERVER_SWITCH_INTEGRATION.md).
