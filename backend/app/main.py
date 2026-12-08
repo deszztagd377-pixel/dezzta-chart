@@ -1127,11 +1127,14 @@ def create_app(
                         "Replica Redis client close failed."
                     )
 
+            provider_shutdown_confirmed = replica_runtime_factory is None
             if replica_worker is not None:
                 stopped = await replica_worker.stop_async(timeout_seconds=3.0)
                 if stopped:
                     await release_replica_lease_safely()
                     await close_replica_redis_client_safely()
+                    if replica_runtime_factory is not None:
+                        provider_shutdown_confirmed = True
                 else:
                     logging.getLogger("dezzta.websocket_replica").error(
                         "Replica worker did not stop within the shutdown deadline; Redis client left open."
@@ -1171,7 +1174,6 @@ def create_app(
                         await close_client()
                     else:
                         await asyncio.to_thread(close_client)
-            provider_shutdown_confirmed = replica_runtime_factory is not None
             if replica_runtime_factory is None:
                 try:
                     # stop() is safe when already stopped and also retries a
