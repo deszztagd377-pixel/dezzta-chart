@@ -155,7 +155,8 @@ test("production ingress route and WebSocket-upgrade policy execute inside worke
       `${EDGE}/ws/market-data?seriesKey=${"a".repeat(128)}`,
       { headers: { Upgrade: "websocket" } },
     );
-    assert.notEqual(maxSeriesKey.status, 400, "128-character seriesKey must pass ingress validation");
+    assert.equal(maxSeriesKey.status, 502, "128-character seriesKey must pass ingress validation and reach the unavailable origin fixture");
+    assert.deepEqual(await maxSeriesKey.json(), { error: "origin_unavailable" });
 
     for (const seriesKey of ["", "a".repeat(129), "contains%20space", "slash%2Fvalue", "unicode-%E2%98%83"]) {
       const invalidSeriesKey = await miniflare.dispatchFetch(
