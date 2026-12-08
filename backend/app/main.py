@@ -715,6 +715,7 @@ def create_app(
                         and isinstance(provider_status, dict)
                         and provider_status.get("state") == "disconnected"
                         and provider_status.get("detail") != "source_stop_unconfirmed"
+                        and not websocket_connections
                     )
                     try:
                         await heartbeat(
@@ -1127,14 +1128,14 @@ def create_app(
                         "Replica Redis client close failed."
                     )
 
-            provider_shutdown_confirmed = replica_runtime_factory is None
+            provider_shutdown_confirmed = replica_runtime_factory is None and not websocket_connections
             if replica_worker is not None:
                 stopped = await replica_worker.stop_async(timeout_seconds=3.0)
                 if stopped:
                     await release_replica_lease_safely()
                     await close_replica_redis_client_safely()
                     if replica_runtime_factory is not None:
-                        provider_shutdown_confirmed = True
+                        provider_shutdown_confirmed = not websocket_connections
                 else:
                     logging.getLogger("dezzta.websocket_replica").error(
                         "Replica worker did not stop within the shutdown deadline; Redis client left open."
@@ -1184,6 +1185,7 @@ def create_app(
                         isinstance(final_status, dict)
                         and final_status.get("detail") != "source_stop_unconfirmed"
                         and final_status.get("state") == "disconnected"
+                        and not websocket_connections
                     )
                     if (
                         provider_ownership_lease is not None
