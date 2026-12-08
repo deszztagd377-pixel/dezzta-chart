@@ -105,6 +105,7 @@ MAX_WEBSOCKET_REPLAY_EVENTS = 10_000
 MAX_SQLITE_CURSOR = (1 << 63) - 1
 MAX_NANOSECOND_TIMESTAMP = (1 << 63) - 1
 WEBSOCKET_SERVER_CONTROL_POLL_SECONDS = 10.0
+WEBSOCKET_PROVIDER_LEASE_HEARTBEAT_MAX_SECONDS = 15.0
 
 
 def _websocket_server_control_allows_provider_start(
@@ -116,6 +117,19 @@ def _websocket_server_control_allows_provider_start(
     if not isinstance(state, dict) or state.get("enabled") is not True:
         return False
     return not production or state.get("scope") == "shared"
+
+
+def _websocket_provider_lease_heartbeat_interval_seconds(ttl_ms: int) -> float:
+    """Renew provider ownership at least three times per lease lifetime."""
+    if type(ttl_ms) is not int or ttl_ms < 5_000:
+        raise ValueError("Provider lease TTL must be an integer of at least 5000 ms.")
+    maximum = WEBSOCKET_PROVIDER_LEASE_HEARTBEAT_MAX_SECONDS
+    if isinstance(maximum, bool) or not isinstance(maximum, (int, float)):
+        raise ValueError("Provider lease heartbeat maximum must be a positive number.")
+    maximum = float(maximum)
+    if not math.isfinite(maximum) or maximum <= 0:
+        raise ValueError("Provider lease heartbeat maximum must be a positive number.")
+    return min(ttl_ms / 3000.0, maximum)
 
 
 def _websocket_lease_refresh_interval_seconds(
@@ -476,6 +490,49 @@ def create_app(
         replica_redis_client = None
         ownership_lease = None
         provider_ownership_lease = None
+        provider_lease_heartbeat_task = None
+        provider_lease_heartbeat_stop = asyncio.Event()
+
+        async def provider_lease_heartbeat_loop() -> None:
+            """Renew the upstream-owner lease independently of the control poller."""
+            logger = logging.getLogger("dezzta.websocket_provider_lease")
+            while not provider_lease_heartbeat_stop.is_set():
+                lease = provider_ownership_lease
+                if lease is None or not lease.acquired:
+                    try:
+                        await asyncio.wait_for(
+                            provider_lease_heartbeat_stop.wait(), timeout=0.25
+                        )
+                    except asyncio.TimeoutError:
+                        pass
+                    continue
+                interval = _websocket_provider_lease_heartbeat_interval_seconds(
+                    lease.ttl_ms
+                )
+                try:
+                    await asyncio.wait_for(
+                        provider_lease_heartbeat_stop.wait(), timeout=interval
+                    )
+                    return
+                except asyncio.TimeoutError:
+                    pass
+                if lease is not provider_ownership_lease or not lease.acquired:
+                    continue
+                try:
+                    renewed = await lease.renew()
+                except Exception as exc:
+                    # A Redis timeout makes ownership uncertain. Fail closed and
+                    # wake lifecycle reconciliation; never keep a stale ON lease.
+                    lease.mark_lost()
+                    websocket_control_wakeup.set()
+                    logger.error(
+                        "Provider ownership heartbeat lost Redis confirmation (%s).",
+                        type(exc).__name__,
+                    )
+                    continue
+                if not renewed:
+                    websocket_control_wakeup.set()
+                    logger.error("Provider ownership heartbeat could not renew its lease.")
 
         async def reconcile_provider_lifecycle(enabled: bool) -> None:
             """Make the shared Server Master state authoritative for upstream lifecycle."""
@@ -503,6 +560,8 @@ def create_app(
                     ):
                         return
                     provider_ownership_lease = None
+                    if provider_lease_heartbeat_task is not None:
+                        websocket_control_wakeup.set()
                 if production:
                     if shared_guard is None:
                         enabled = False
@@ -527,6 +586,8 @@ def create_app(
                                 await provider.stop()
                                 provider_started = False
                             raise
+                        if owns_provider:
+                            websocket_control_wakeup.set()
                         if not owns_provider:
                             if provider_started or (
                                 isinstance(status, dict)
@@ -577,6 +638,7 @@ def create_app(
                     ):
                         await provider_ownership_lease.release()
                         provider_ownership_lease = None
+                        websocket_control_wakeup.set()
 
         async def websocket_server_control_loop() -> None:
             """Poll once per process, drain sockets, then reconcile provider state."""
@@ -634,6 +696,11 @@ def create_app(
                 websocket_server_control_loop(),
                 name="dezzta-websocket-server-control",
             )
+            if config.app_env.strip().lower() == "production" and shared_guard is not None:
+                provider_lease_heartbeat_task = asyncio.create_task(
+                    provider_lease_heartbeat_loop(),
+                    name="dezzta-websocket-provider-lease-heartbeat",
+                )
             if publisher_runtime_factory is not None:
                 runtime = publisher_runtime_factory(ohlcv_store)
                 if inspect.isawaitable(runtime):
@@ -1068,6 +1135,9 @@ def create_app(
                     logging.getLogger("dezzta.provider").exception(
                         "Provider shutdown was not confirmed; upstream handle remains retained for recovery."
                     )
+            provider_lease_heartbeat_stop.set()
+            if provider_lease_heartbeat_task is not None:
+                await asyncio.gather(provider_lease_heartbeat_task, return_exceptions=True)
             if shared_guard is not None:
                 await shared_guard.close()
 

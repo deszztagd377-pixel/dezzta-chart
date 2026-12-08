@@ -58,6 +58,11 @@ class RedisProviderOwnershipLease:
         self._acquired = False
         self._lost = False
 
+    def mark_lost(self) -> None:
+        """Invalidate local ownership after an unconfirmed Redis operation."""
+        self._lost = True
+        self._acquired = False
+
     @property
     def acquired(self) -> bool:
         return self._acquired and not self._lost

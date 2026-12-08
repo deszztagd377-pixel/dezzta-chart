@@ -134,6 +134,7 @@ class SharedAsyncLeaseRedis:
     def __init__(self):
         self.values = {}
         self.lock = threading.Lock()
+        self.renew_calls = 0
 
     async def set(self, key, value, *, nx=False, px=None):
         with self.lock:
@@ -146,7 +147,10 @@ class SharedAsyncLeaseRedis:
         assert numkeys == 1
         with self.lock:
             if "PEXPIRE" in script:
-                return 1 if self.values.get(key) == token else 0
+                if self.values.get(key) == token:
+                    self.renew_calls += 1
+                    return 1
+                return 0
             if "DEL" in script:
                 if self.values.get(key) == token:
                     del self.values[key]
@@ -159,6 +163,30 @@ def test_shared_guard_exposes_injected_redis_client_for_provider_lease():
     redis = object()
     guard = main_module.RedisSharedGuard("", redis_client=redis)
     assert guard.redis_client is redis
+
+
+def test_provider_lease_heartbeat_renews_independently_during_slow_start(monkeypatch):
+    class SlowStartProvider(FakeProvider):
+        async def start(self):
+            self.start_calls += 1
+            await asyncio.sleep(0.08)
+            self.state = "live"
+
+    redis = SharedAsyncLeaseRedis()
+    provider = SlowStartProvider()
+    control = ThreadSafeControl(enabled=True)
+    control._redis = redis
+    monkeypatch.setattr(
+        main_module, "WEBSOCKET_PROVIDER_LEASE_HEARTBEAT_MAX_SECONDS", 0.01
+    )
+    application = _application(
+        monkeypatch, provider, control, settings=_settings(app_env="production"),
+    )
+
+    with TestClient(application):
+        assert provider.start_calls == 1
+        assert provider.state == "live"
+        assert redis.renew_calls >= 1
 
 
 def test_production_provider_lease_allows_only_one_backend_instance(monkeypatch):
