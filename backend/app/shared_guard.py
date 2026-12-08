@@ -107,8 +107,22 @@ return revision
 """
 
 WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT = """
--- dezzta:websocket-server-instance-heartbeat:v1
+-- dezzta:websocket-server-instance-heartbeat:v2
+-- Both keys share the {guard-ws} Redis Cluster hash tag. Reject stale replica
+-- heartbeats atomically so an old poll cannot overwrite a newer revision ACK.
 redis.replicate_commands()
+local desired_revision = redis.call('HGET', KEYS[1], 'revision')
+local desired_enabled = redis.call('HGET', KEYS[1], 'enabled')
+if not desired_revision or not desired_enabled or desired_revision ~= ARGV[2] then
+  return -1
+end
+if ARGV[3] ~= '' then
+  if ARGV[3] ~= ARGV[2] or ARGV[4] ~= '1' or desired_enabled ~= '0' then
+    return -2
+  end
+elseif ARGV[4] == '1' then
+  return -2
+end
 local redis_time = redis.call('TIME')
 local now_ms = tonumber(redis_time[1]) * 1000 + math.floor(tonumber(redis_time[2]) / 1000)
 local payload = cjson.encode({
@@ -117,7 +131,7 @@ local payload = cjson.encode({
   provider_stopped = ARGV[4],
   last_seen_ms = tostring(now_ms)
 })
-redis.call('HSET', KEYS[1], ARGV[1], payload)
+redis.call('HSET', KEYS[2], ARGV[1], payload)
 return now_ms
 """
 
@@ -296,13 +310,16 @@ class RedisSharedGuard:
             raise ValueError("provider_stopped must be a boolean.")
         if ack_revision is not None and (
             type(ack_revision) is not int
-            or ack_revision < 0
+            or ack_revision != revision
             or not provider_stopped
         ):
-            raise ValueError("A stop acknowledgement requires a valid revision and confirmed stop.")
+            raise ValueError("A stop acknowledgement must match the current revision and confirmed stop.")
+        if provider_stopped and ack_revision is None:
+            raise ValueError("A confirmed stop heartbeat must include its exact revision acknowledgement.")
         result = await self._redis.eval(
             WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT,
-            1,
+            2,
+            self.WEBSOCKET_SERVER_CONTROL_KEY,
             "dezzta:{guard-ws}:server-instances",
             instance_id,
             str(revision),
@@ -314,6 +331,11 @@ class RedisSharedGuard:
         except (TypeError, ValueError) as exc:
             raise RuntimeError("Redis returned an invalid server-instance heartbeat timestamp.") from exc
         if timestamp_ms < 0:
+            raise RuntimeError(
+                "Replica heartbeat was rejected because the shared control revision changed "
+                "or the stop acknowledgement did not match the desired OFF state."
+            )
+        if timestamp_ms == 0:
             raise RuntimeError("Redis returned an invalid server-instance heartbeat timestamp.")
         return timestamp_ms
 

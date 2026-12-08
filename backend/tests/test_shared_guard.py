@@ -57,6 +57,8 @@ class FakeRedis:
         self.ticket_values = {}
         self.ticket_set_calls = []
         self.instance_records = {}
+        self.server_control_revision = None
+        self.server_control_enabled = "0"
 
     async def ping(self):
         if self.error:
@@ -87,7 +89,16 @@ class FakeRedis:
         if script == WEBSOCKET_TICKET_CONSUME_SCRIPT:
             return self.ticket_values.pop(values[0], None)
         if script == WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT:
-            _, instance_id, revision, ack_revision, provider_stopped = values
+            _, _, instance_id, revision, ack_revision, provider_stopped = values
+            if self.server_control_revision is None:
+                self.server_control_revision = revision
+            if self.server_control_revision != revision:
+                return -1
+            if ack_revision:
+                if ack_revision != revision or provider_stopped != "1" or self.server_control_enabled != "0":
+                    return -2
+            elif provider_stopped == "1":
+                return -2
             self.instance_records[instance_id] = json.dumps({
                 "revision": revision,
                 "ack_revision": ack_revision,
@@ -727,14 +738,54 @@ def test_websocket_instance_heartbeat_uses_redis_time_and_exact_revision_ack():
     assert timestamp == 1_700_000_000_123
     script, key_count, args = redis.calls[-1]
     assert script == WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT
-    assert key_count == 1
+    assert key_count == 2
     assert args == (
+        "dezzta:{guard-ws}:server-control",
         "dezzta:{guard-ws}:server-instances",
         "replica-a", "7", "7", "1",
     )
     assert "redis.replicate_commands()" in script
     assert script.index("redis.replicate_commands()") < script.index("redis.call('TIME')")
 
+
+
+def test_websocket_instance_heartbeat_rejects_a_stale_revision_without_overwriting_ack():
+    redis = FakeRedis()
+    redis.server_control_revision = "8"
+    redis.instance_records["replica-a"] = json.dumps({
+        "revision": "8", "ack_revision": "8", "provider_stopped": "1",
+        "last_seen_ms": "1700000000000",
+    })
+    with pytest.raises(RuntimeError, match="control revision changed"):
+        asyncio.run(make_guard(redis).heartbeat_websocket_server_instance(
+            "replica-a", 7, provider_stopped=False,
+        ))
+    assert json.loads(redis.instance_records["replica-a"])["ack_revision"] == "8"
+
+
+def test_websocket_instance_heartbeat_cannot_ack_stop_while_desired_state_is_on():
+    redis = FakeRedis()
+    redis.server_control_revision = "9"
+    redis.server_control_enabled = "1"
+    with pytest.raises(RuntimeError, match="control revision changed"):
+        asyncio.run(make_guard(redis).heartbeat_websocket_server_instance(
+            "replica-a", 9, ack_revision=9, provider_stopped=True,
+        ))
+    assert "replica-a" not in redis.instance_records
+
+
+def test_websocket_instance_heartbeat_requires_ack_revision_to_match_revision():
+    with pytest.raises(ValueError, match="current revision"):
+        asyncio.run(make_guard(FakeRedis()).heartbeat_websocket_server_instance(
+            "replica-a", 10, ack_revision=9, provider_stopped=True,
+        ))
+
+
+def test_websocket_instance_heartbeat_requires_ack_for_confirmed_stop():
+    with pytest.raises(ValueError, match="exact revision acknowledgement"):
+        asyncio.run(make_guard(FakeRedis()).heartbeat_websocket_server_instance(
+            "replica-a", 10, provider_stopped=True,
+        ))
 
 def test_websocket_instance_cannot_ack_stop_before_provider_is_confirmed_stopped():
     guard = make_guard(FakeRedis())
