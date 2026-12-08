@@ -655,13 +655,35 @@ def create_app(
                     ):
                         return
                     stop_unconfirmed = False
+                    if enabled and production:
+                        try:
+                            latest_server_state = await websocket_server_control.get_websocket_server_state()
+                            enabled = _websocket_server_control_allows_provider_start(
+                                latest_server_state,
+                                production=True,
+                            )
+                        except Exception:
+                            enabled = False
                     if enabled:
                         await provider.start()
                         provider_started = True
                         return
                 if enabled and not provider_started:
-                    await provider.start()
-                    provider_started = True
+                    if production:
+                        # Lease acquisition can itself take time. Revalidate the
+                        # shared owner intent after acquiring the lease and directly
+                        # before opening the upstream socket.
+                        try:
+                            latest_server_state = await websocket_server_control.get_websocket_server_state()
+                            enabled = _websocket_server_control_allows_provider_start(
+                                latest_server_state,
+                                production=True,
+                            )
+                        except Exception:
+                            enabled = False
+                    if enabled:
+                        await provider.start()
+                        provider_started = True
                 elif not enabled and (
                     provider_started or stop_unconfirmed
                 ):
