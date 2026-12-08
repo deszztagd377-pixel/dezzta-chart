@@ -18,6 +18,7 @@ class ThreadSafeControl:
         self.revision = 0
         self.unavailable = False
         self.state_reads = 0
+        self.snapshot_reads = 0
         self.instances = {}
         self._redis = None
         self._lock = threading.Lock()
@@ -52,6 +53,7 @@ class ThreadSafeControl:
 
     async def get_websocket_server_control_snapshot(self):
         with self._lock:
+            self.snapshot_reads += 1
             if self.unavailable:
                 raise OSError("synthetic shared control outage")
             return {
@@ -410,6 +412,7 @@ def test_production_server_master_reports_off_only_after_exact_replica_ack(monke
         assert _wait_until(lambda: len(control.instances) == 1)
         initial = client.get("/v1/owner/websocket/server", headers=headers)
         assert initial.status_code == 200
+        assert control.snapshot_reads >= 1
         assert initial.json()["effectiveState"] == "provider_stopped_confirmed"
         assert initial.json()["acknowledgedInstances"] == 1
         assert initial.json()["pendingInstances"] == []
