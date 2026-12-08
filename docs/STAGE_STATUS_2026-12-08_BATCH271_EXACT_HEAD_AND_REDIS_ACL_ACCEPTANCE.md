@@ -8,7 +8,7 @@
 
 ## Result
 
-<badge>GREEN — source and exact-head CI</badge>
+**GREEN — source and exact-head CI**
 
 The production provider ownership claim now uses the Redis key namespace permitted by the repository's restricted Redis ACL fixture. The claim remains non-expiring. A real Redis TLS/ACL integration test exercises acquire, competing-owner denial, token-checked renewal, and release. The CI AOF procedure also proves that a persistent provider-owner key survives a Redis container restart.
 
