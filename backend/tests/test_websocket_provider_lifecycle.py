@@ -50,6 +50,21 @@ class ThreadSafeControl:
                 "scope": "shared",
             }
 
+    async def get_websocket_server_control_snapshot(self):
+        with self._lock:
+            if self.unavailable:
+                raise OSError("synthetic shared control outage")
+            return {
+                "state": {
+                    "schema_version": 1,
+                    "enabled": self.enabled,
+                    "revision": self.revision,
+                    "updatedAtMs": int(time.time() * 1000),
+                    "scope": "shared",
+                },
+                "instances": [dict(item) for item in self.instances.values()],
+            }
+
     async def set_websocket_server_enabled(self, enabled: bool):
         if not isinstance(enabled, bool):
             raise ValueError("enabled must be a boolean")
