@@ -167,9 +167,17 @@ def test_shared_guard_exposes_injected_redis_client_for_provider_lease():
 
 def test_provider_lease_heartbeat_renews_independently_during_slow_start(monkeypatch):
     class SlowStartProvider(FakeProvider):
+        def __init__(self):
+            super().__init__()
+            self.renewed_while_starting = False
+
         async def start(self):
             self.start_calls += 1
-            await asyncio.sleep(0.08)
+            deadline = time.monotonic() + 0.08
+            while time.monotonic() < deadline:
+                if redis.renew_calls:
+                    self.renewed_while_starting = True
+                await asyncio.sleep(0.005)
             self.state = "live"
 
     redis = SharedAsyncLeaseRedis()
@@ -186,6 +194,7 @@ def test_provider_lease_heartbeat_renews_independently_during_slow_start(monkeyp
     with TestClient(application):
         assert provider.start_calls == 1
         assert provider.state == "live"
+        assert provider.renewed_while_starting is True
         assert redis.renew_calls >= 1
 
 

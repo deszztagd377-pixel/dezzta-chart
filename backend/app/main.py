@@ -492,7 +492,6 @@ def create_app(
         provider_ownership_lease = None
         provider_lease_heartbeat_task = None
         provider_lease_heartbeat_stop = asyncio.Event()
-        provider_lease_heartbeat_wakeup = asyncio.Event()
 
         async def provider_lease_heartbeat_loop() -> None:
             """Renew the upstream-owner lease independently of the control poller."""
@@ -502,11 +501,10 @@ def create_app(
                 if lease is None or not lease.acquired:
                     try:
                         await asyncio.wait_for(
-                            provider_lease_heartbeat_wakeup.wait(), timeout=0.25
+                            provider_lease_heartbeat_stop.wait(), timeout=0.25
                         )
                     except asyncio.TimeoutError:
                         pass
-                    provider_lease_heartbeat_wakeup.clear()
                     continue
                 interval = _websocket_provider_lease_heartbeat_interval_seconds(
                     lease.ttl_ms
@@ -589,7 +587,6 @@ def create_app(
                                 provider_started = False
                             raise
                         if owns_provider:
-                            provider_lease_heartbeat_wakeup.set()
                             websocket_control_wakeup.set()
                         if not owns_provider:
                             if provider_started or (
