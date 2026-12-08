@@ -672,6 +672,7 @@ def create_app(
                 # Clear before reading shared state. A concurrent owner write after
                 # this point leaves the event set and wakes this process immediately.
                 websocket_control_wakeup.clear()
+                state = None
                 try:
                     state = await websocket_server_control.get_websocket_server_state()
                     enabled = _websocket_server_control_allows_provider_start(
@@ -1066,6 +1067,11 @@ def create_app(
             await asyncio.sleep(0)
             yield
         finally:
+            for connection in tuple(websocket_connections):
+                try:
+                    await connection.close(code=1012, reason="WebSocket application shutting down")
+                except Exception:
+                    pass
             worker_stop.set()
             websocket_control_wakeup.set()
             if websocket_control_task is not None:
@@ -1474,7 +1480,7 @@ def create_app(
         principal: VerifiedPrincipal = Depends(require_websocket_server_owner),
     ) -> dict[str, object]:
         try:
-            await websocket_server_control.set_websocket_server_enabled(payload.enabled)
+            updated_state = await websocket_server_control.set_websocket_server_enabled(payload.enabled)
             websocket_control_wakeup.set()
             if payload.enabled is False:
                 # Drain local sockets synchronously before checking replica ACKs.
@@ -1490,7 +1496,7 @@ def create_app(
                     deadline = asyncio.get_running_loop().time() + WEBSOCKET_SERVER_CONTROL_ACK_TIMEOUT_SECONDS
                     while asyncio.get_running_loop().time() < deadline:
                         current = await owner_websocket_server_state()
-                        if current.get("revision") != state.get("revision") if "state" in locals() else False:
+                        if current.get("revision") != updated_state.get("revision"):
                             break
                         if current.get("effectiveState") == "provider_stopped_confirmed":
                             break
