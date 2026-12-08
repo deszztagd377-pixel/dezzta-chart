@@ -78,3 +78,22 @@
   font-size: 10px;
   line-height: 1.5;
 }
+.websocket-server-control__effective {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0 12px;
+  padding: 10px;
+  border: 1px solid #344253;
+  border-radius: 8px;
+  color: #cbd5e1;
+  font-size: 11px;
+}
+.websocket-server-control__effective strong {
+  color: #e5e7eb;
+  font-size: 13px;
+}
+.websocket-server-control__effective small {
+  color: #9ca3af;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}

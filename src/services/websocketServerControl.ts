@@ -4,6 +4,10 @@ export interface WebSocketServerState {
   revision: number;
   updatedAtMs: number;
   scope: 'shared' | 'process_local';
+  effectiveState?: 'enabled' | 'provider_stopped_confirmed' | 'provider_stop_pending';
+  registeredInstanceCount?: number;
+  acknowledgedInstances?: number;
+  pendingInstances?: string[];
 }
 
 export class WebSocketServerControlError extends Error {
@@ -52,6 +56,29 @@ function parseState(payload: unknown): WebSocketServerState {
     !['shared', 'process_local'].includes(String(value.scope))
   ) {
     throw new WebSocketServerControlError('Respons kontrol WebSocket tidak lolos validasi.');
+  }
+  if (value.effectiveState !== undefined) {
+    if (
+      !['enabled', 'provider_stopped_confirmed', 'provider_stop_pending'].includes(String(value.effectiveState)) ||
+      !Number.isSafeInteger(value.registeredInstanceCount) ||
+      (value.registeredInstanceCount as number) < 0 ||
+      !Number.isSafeInteger(value.acknowledgedInstances) ||
+      (value.acknowledgedInstances as number) < 0 ||
+      (value.acknowledgedInstances as number) > (value.registeredInstanceCount as number) ||
+      !Array.isArray(value.pendingInstances) ||
+      !value.pendingInstances.every((item) => typeof item === 'string' && item.length > 0) ||
+      (value.effectiveState === 'provider_stopped_confirmed' &&
+        (value.enabled !== false || value.pendingInstances.length !== 0 ||
+          value.acknowledgedInstances !== value.registeredInstanceCount))
+    ) {
+      throw new WebSocketServerControlError('Status efektif replica WebSocket tidak lolos validasi.');
+    }
+  } else if (
+    value.registeredInstanceCount !== undefined ||
+    value.acknowledgedInstances !== undefined ||
+    value.pendingInstances !== undefined
+  ) {
+    throw new WebSocketServerControlError('Metadata ACK replica WebSocket tidak lengkap.');
   }
   return value as unknown as WebSocketServerState;
 }

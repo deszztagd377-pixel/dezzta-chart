@@ -61,6 +61,32 @@ describe('WebSocket Server Master API client', () => {
       .rejects.toThrow('tidak lolos validasi');
   });
 
+
+  it('preserves and validates the cross-replica effective OFF acknowledgement', async () => {
+    const effective = {
+      ...state,
+      effectiveState: 'provider_stopped_confirmed',
+      registeredInstanceCount: 2,
+      acknowledgedInstances: 2,
+      pendingInstances: [],
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(effective), { status: 200 })));
+    await expect(getWebSocketServerState('https://api.example.test', 'token')).resolves.toEqual(effective);
+  });
+
+  it('rejects a false global OFF confirmation with pending replicas', async () => {
+    const inconsistent = {
+      ...state,
+      effectiveState: 'provider_stopped_confirmed',
+      registeredInstanceCount: 2,
+      acknowledgedInstances: 1,
+      pendingInstances: ['replica-b'],
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(inconsistent), { status: 200 })));
+    await expect(getWebSocketServerState('https://api.example.test', 'token'))
+      .rejects.toThrow('Status efektif replica WebSocket');
+  });
+
   it('rejects embedded credentials in the backend URL', async () => {
     await expect(getWebSocketServerState('https://user:pass@api.example.test', 'token'))
       .rejects.toThrow(WebSocketServerControlError);

@@ -127,6 +127,24 @@ const WebSocketServerControl: React.FC<WebSocketServerControlProps> = ({ apiBase
             <strong>{loading ? 'Memuat…' : state ? (state.enabled ? 'ON diminta' : 'OFF diminta') : 'Tidak tersedia'}</strong>
             {state && <small>Desired state · revisi {state.revision} · {state.scope === 'shared' ? 'Shared Redis' : 'Process-local (non-production)'}</small>}
           </div>
+          {state?.effectiveState && (
+            <div className="websocket-server-control__effective" aria-live="polite">
+              <span>Status efektif lintas-replica</span>
+              <strong>
+                {state.effectiveState === 'enabled'
+                  ? 'Gateway ON'
+                  : state.effectiveState === 'provider_stopped_confirmed'
+                    ? 'OFF terkonfirmasi'
+                    : 'OFF masih menunggu konfirmasi'}
+              </strong>
+              <small>
+                {state.acknowledgedInstances ?? 0}/{state.registeredInstanceCount ?? 0} replica mengakui revision ini
+              </small>
+              {!!state.pendingInstances?.length && (
+                <small>Belum mengakui: {state.pendingInstances.join(', ')}</small>
+              )}
+            </div>
+          )}
           {error && <p className="websocket-server-control__error" role="alert">{error}</p>}
           <div className="websocket-server-control__actions">
             <button type="button" onClick={() => void changeEnabled(true)} disabled={busy || !state || state.enabled}>
