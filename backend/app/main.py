@@ -105,6 +105,7 @@ MAX_WEBSOCKET_REPLAY_EVENTS = 10_000
 MAX_SQLITE_CURSOR = (1 << 63) - 1
 MAX_NANOSECOND_TIMESTAMP = (1 << 63) - 1
 WEBSOCKET_SERVER_CONTROL_POLL_SECONDS = 10.0
+WEBSOCKET_SERVER_CONTROL_ACK_TIMEOUT_SECONDS = 12.0
 WEBSOCKET_PROVIDER_LEASE_HEARTBEAT_MAX_SECONDS = 15.0
 
 
@@ -301,6 +302,7 @@ def create_app(
         replica_runtime_factory=replica_runtime_factory,
     )
     config = settings or Settings.from_environment()
+    websocket_server_instance_id = uuid4().hex
     request_metrics = RequestMetrics()
     websocket_metrics = WebSocketMetrics()
     metrics_collector = SQLiteMetricsCollector(config.observability_metrics_db_path) if config.observability_metrics_token else None
@@ -689,13 +691,42 @@ def create_app(
                             )
                         except Exception:
                             pass
+                lifecycle_confirmed = False
                 try:
                     await reconcile_provider_lifecycle(enabled)
+                    lifecycle_confirmed = True
                 except Exception as exc:
                     logging.getLogger("dezzta.websocket_control").error(
                         "Provider lifecycle reconciliation is pending (%s).",
                         type(exc).__name__,
                     )
+                heartbeat = getattr(shared_guard, "heartbeat_websocket_server_instance", None)
+                if (
+                    lifecycle_confirmed
+                    and isinstance(state, dict)
+                    and type(state.get("revision")) is int
+                    and callable(heartbeat)
+                ):
+                    provider_status = provider.status()
+                    provider_stopped = (
+                        not enabled
+                        and not provider_started
+                        and isinstance(provider_status, dict)
+                        and provider_status.get("state") == "disconnected"
+                        and provider_status.get("detail") != "source_stop_unconfirmed"
+                    )
+                    try:
+                        await heartbeat(
+                            websocket_server_instance_id,
+                            state["revision"],
+                            ack_revision=state["revision"] if provider_stopped else None,
+                            provider_stopped=provider_stopped,
+                        )
+                    except Exception as exc:
+                        logging.getLogger("dezzta.websocket_control").error(
+                            "WebSocket replica acknowledgement could not be persisted (%s).",
+                            type(exc).__name__,
+                        )
                 try:
                     await asyncio.wait_for(
                         websocket_control_wakeup.wait(),
@@ -1134,12 +1165,18 @@ def create_app(
                         await close_client()
                     else:
                         await asyncio.to_thread(close_client)
+            provider_shutdown_confirmed = replica_runtime_factory is not None
             if replica_runtime_factory is None:
                 try:
                     # stop() is safe when already stopped and also retries a
                     # retained source handle after an unconfirmed prior stop.
                     await provider.stop()
                     final_status = provider.status()
+                    provider_shutdown_confirmed = (
+                        isinstance(final_status, dict)
+                        and final_status.get("detail") != "source_stop_unconfirmed"
+                        and final_status.get("state") == "disconnected"
+                    )
                     if (
                         provider_ownership_lease is not None
                         and provider_ownership_lease.acquired
@@ -1159,6 +1196,15 @@ def create_app(
                     logging.getLogger("dezzta.provider").exception(
                         "Provider shutdown was not confirmed; upstream handle remains retained for recovery."
                     )
+            if provider_shutdown_confirmed:
+                remove_instance = getattr(shared_guard, "remove_websocket_server_instance", None)
+                if callable(remove_instance):
+                    try:
+                        await remove_instance(websocket_server_instance_id)
+                    except Exception:
+                        logging.getLogger("dezzta.websocket_control").exception(
+                            "Stopped WebSocket replica could not be removed from the acknowledgement registry."
+                        )
             provider_lease_heartbeat_stop.set()
             if provider_lease_heartbeat_task is not None:
                 await asyncio.gather(provider_lease_heartbeat_task, return_exceptions=True)
@@ -1379,7 +1425,42 @@ def create_app(
                 status_code=503,
                 detail="Production WebSocket Server Master requires shared state.",
             )
-        return {"schema_version": 1, **state}
+        response = {"schema_version": 1, **state}
+        list_instances = getattr(shared_guard, "get_websocket_server_instances", None)
+        if config.app_env.strip().lower() == "production" and callable(list_instances):
+            try:
+                instances = await list_instances()
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=503,
+                    detail="WebSocket replica acknowledgement state is temporarily unavailable.",
+                ) from exc
+            revision = state.get("revision")
+            acknowledged = [
+                item for item in instances
+                if item.get("ack_revision") == revision
+                and item.get("provider_stopped") is True
+            ]
+            pending = [
+                item["instance_id"] for item in instances
+                if item.get("ack_revision") != revision
+                or item.get("provider_stopped") is not True
+            ]
+            if state.get("enabled") is True:
+                effective_state = "enabled"
+            elif instances and not pending:
+                effective_state = "provider_stopped_confirmed"
+            else:
+                effective_state = "provider_stop_pending"
+                if not instances:
+                    pending = ["no_registered_instances"]
+            response.update({
+                "effectiveState": effective_state,
+                "registeredInstanceCount": len(instances),
+                "acknowledgedInstances": len(acknowledged),
+                "pendingInstances": pending,
+            })
+        return response
 
     @application.get("/v1/owner/websocket/server", tags=["owner-control"])
     async def get_owner_websocket_server_state(
@@ -1396,12 +1477,24 @@ def create_app(
             await websocket_server_control.set_websocket_server_enabled(payload.enabled)
             websocket_control_wakeup.set()
             if payload.enabled is False:
-                # Drain local sockets synchronously before acknowledging OFF.
+                # Drain local sockets synchronously before checking replica ACKs.
                 for connection in tuple(websocket_connections):
                     try:
                         await connection.close(code=1012, reason="WebSocket server disabled")
                     except Exception:
                         pass
+                if (
+                    config.app_env.strip().lower() == "production"
+                    and callable(getattr(shared_guard, "get_websocket_server_instances", None))
+                ):
+                    deadline = asyncio.get_running_loop().time() + WEBSOCKET_SERVER_CONTROL_ACK_TIMEOUT_SECONDS
+                    while asyncio.get_running_loop().time() < deadline:
+                        current = await owner_websocket_server_state()
+                        if current.get("revision") != state.get("revision") if "state" in locals() else False:
+                            break
+                        if current.get("effectiveState") == "provider_stopped_confirmed":
+                            break
+                        await asyncio.sleep(0.2)
         except Exception as exc:
             raise HTTPException(
                 status_code=503,
