@@ -161,11 +161,26 @@ test("WebSocket upstream handshake response is passed through without replacing 
   globalThis.fetch = async (upstream, options) => { captured = { upstream, options }; return handshake; };
   try {
     const response = await worker.fetch(request("/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m", {
-      headers: { Upgrade: "websocket", Authorization: "Bearer ticket-placeholder" },
+      headers: {
+        Upgrade: "websocket",
+        Connection: "keep-alive, Upgrade",
+        Authorization: "Bearer ticket-placeholder",
+        "Sec-WebSocket-Key": "client-generated-key-placeholder",
+        "Sec-WebSocket-Version": "13",
+        "Sec-WebSocket-Extensions": "permessage-deflate",
+        "Sec-WebSocket-Protocol": "dezzta.market.v1",
+      },
     }), ENV);
     assert.equal(response, handshake);
     assert.equal(captured.upstream.url, "https://api-origin.example.net/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m");
     assert.equal(captured.upstream.headers.get("Upgrade"), "websocket");
+    assert.equal(captured.upstream.headers.get("Sec-WebSocket-Protocol"), "dezzta.market.v1");
+    // Cloudflare's outbound WebSocket fetch implementation owns handshake
+    // transport headers (Connection, Sec-WebSocket-Key/Version/Extensions).
+    // Forwarding client-supplied values can conflict with runtime negotiation.
+    for (const name of ["Connection", "Sec-WebSocket-Key", "Sec-WebSocket-Version", "Sec-WebSocket-Extensions"]) {
+      assert.equal(captured.upstream.headers.has(name), false, name);
+    }
     assert.equal(captured.options.redirect, "manual");
   } finally { globalThis.fetch = originalFetch; }
 });
