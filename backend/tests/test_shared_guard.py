@@ -764,7 +764,7 @@ def test_websocket_instance_registry_keeps_unconfirmed_entries_until_explicit_re
             "provider_stopped": True, "last_seen_ms": 1_700_000_000_123,
         },
     ]
-    assert asyncio.run(guard.remove_websocket_server_instance("replica-a"))
+    assert asyncio.run(guard.remove_websocket_server_instance("replica-a", provider_stopped=True))
     assert [item["instance_id"] for item in asyncio.run(
         guard.get_websocket_server_instances()
     )] == ["replica-b"]
@@ -775,6 +775,14 @@ def test_websocket_instance_heartbeat_rejects_invalid_revisions(revision):
     with pytest.raises(ValueError, match="revision"):
         asyncio.run(make_guard(FakeRedis()).heartbeat_websocket_server_instance(
             "replica-a", revision, provider_stopped=False,
+        ))
+
+
+def test_websocket_instance_registry_refuses_unconfirmed_removal():
+    guard = make_guard(FakeRedis())
+    with pytest.raises(ValueError, match="shutdown is confirmed"):
+        asyncio.run(guard.remove_websocket_server_instance(
+            "replica-a", provider_stopped=False,
         ))
 
 
