@@ -139,7 +139,11 @@ WEBSOCKET_SERVER_CONTROL_SNAPSHOT_SCRIPT = """
 -- dezzta:websocket-server-control-snapshot:v1
 -- Read desired state and replica ACKs atomically to avoid mixed revisions.
 local control = redis.call('HMGET', KEYS[1], 'enabled', 'revision', 'updated_at_ms')
-local instances = redis.call('HGETALL', KEYS[2])
+local raw_instances = redis.call('HGETALL', KEYS[2])
+local instances = {}
+for index = 1, #raw_instances, 2 do
+  instances[raw_instances[index]] = raw_instances[index + 1]
+end
 return cjson.encode({control = control, instances = instances})
 """
 
@@ -451,16 +455,14 @@ class RedisSharedGuard:
             raise RuntimeError("Shared WebSocket server control revision is malformed.") from exc
         if parsed_revision < 0 or parsed_updated_at_ms < 0:
             raise RuntimeError("Shared WebSocket server control metadata is invalid.")
-        if not isinstance(raw_instances, list) or len(raw_instances) % 2:
+        if not isinstance(raw_instances, dict):
             raise RuntimeError("Shared WebSocket server-instance registry is malformed.")
-        instance_map = {}
-        for index in range(0, len(raw_instances), 2):
-            instance_id, encoded_instance = raw_instances[index:index + 2]
-            if not isinstance(instance_id, str) or not isinstance(encoded_instance, str):
-                raise RuntimeError("Shared WebSocket server-instance entry is malformed.")
-            if instance_id in instance_map:
-                raise RuntimeError("Shared WebSocket server-instance identity is duplicated.")
-            instance_map[instance_id] = encoded_instance
+        instance_map = raw_instances
+        if any(
+            not isinstance(instance_id, str) or not isinstance(encoded_instance, str)
+            for instance_id, encoded_instance in instance_map.items()
+        ):
+            raise RuntimeError("Shared WebSocket server-instance entry is malformed.")
         state = {
             "schema_version": 1,
             "enabled": enabled == "1",
