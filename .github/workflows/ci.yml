@@ -15,6 +15,7 @@ on:
       - main
       - 'phase-2/market-data-foundation'
       - 'work/batch134-websocket-evidence-reconciliation'
+      - 'work/batch263-provider-stop-confirmation'
   workflow_dispatch:
 
 # Keep only the newest pending CI run per ref; let an active run finish.
