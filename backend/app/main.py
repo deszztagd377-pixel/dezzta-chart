@@ -571,6 +571,20 @@ def create_app(
                 if replica_runtime_factory is not None:
                     return
                 async with provider_lifecycle_lock:
+                    status = provider.status()
+                    stop_unconfirmed = (
+                        isinstance(status, dict)
+                        and status.get("detail") == "source_stop_unconfirmed"
+                    )
+                    if stop_unconfirmed:
+                        # Retry an unconfirmed stop even when start() never returned
+                        # and provider_started is therefore still false.
+                        await provider.stop()
+                        provider_started = False
+                        if enabled:
+                            await provider.start()
+                            provider_started = True
+                        return
                     if enabled and not provider_started:
                         await provider.start()
                         provider_started = True
@@ -578,13 +592,6 @@ def create_app(
                         # Keep provider_started true unless stop() confirms completion.
                         await provider.stop()
                         provider_started = False
-                    elif enabled and provider_started:
-                        status = provider.status()
-                        if isinstance(status, dict) and status.get("detail") == "source_stop_unconfirmed":
-                            await provider.stop()
-                            provider_started = False
-                            await provider.start()
-                            provider_started = True
 
             if replica_runtime_factory is None:
                 # Read the authoritative state before starting any upstream source.
@@ -593,7 +600,13 @@ def create_app(
                     initial_server_state = await websocket_server_control.get_websocket_server_state()
                 except Exception:
                     initial_server_state = {"enabled": False}
-                await reconcile_provider_lifecycle(initial_server_state.get("enabled") is True)
+                initial_enabled = initial_server_state.get("enabled") is True
+                if (
+                    config.app_env.strip().lower() == "production"
+                    and initial_server_state.get("scope") != "shared"
+                ):
+                    initial_enabled = False
+                await reconcile_provider_lifecycle(initial_enabled)
 
                 async def websocket_server_control_loop() -> None:
                     logger = logging.getLogger("dezzta.websocket_control")
