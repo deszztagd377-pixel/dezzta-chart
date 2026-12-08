@@ -509,7 +509,7 @@ def create_app(
                     else:
                         if provider_ownership_lease is None:
                             provider_ownership_lease = RedisProviderOwnershipLease(
-                                shared_guard._redis,
+                                shared_guard.redis_client,
                                 owner_name="production-upstream-provider",
                                 ttl_ms=45_000,
                             )

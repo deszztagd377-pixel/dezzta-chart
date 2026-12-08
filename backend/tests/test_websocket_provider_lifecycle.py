@@ -151,6 +151,12 @@ class SharedAsyncLeaseRedis:
         raise AssertionError("Unexpected provider lease script")
 
 
+def test_shared_guard_exposes_injected_redis_client_for_provider_lease():
+    redis = object()
+    guard = main_module.RedisSharedGuard("", redis_client=redis)
+    assert guard.redis_client is redis
+
+
 def test_production_provider_lease_allows_only_one_backend_instance(monkeypatch):
     redis = SharedAsyncLeaseRedis()
     first_provider = FakeProvider()

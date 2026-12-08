@@ -189,6 +189,11 @@ class RedisSharedGuard:
             redis_client = Redis.from_url(redis_url, **redis_options)
         self._redis = redis_client
 
+    @property
+    def redis_client(self) -> Any:
+        """Expose the configured Redis client to trusted infrastructure components."""
+        return self._redis
+
     async def start(self) -> None:
         """Verify Redis before the application starts serving requests."""
         if not await self._redis.ping():
