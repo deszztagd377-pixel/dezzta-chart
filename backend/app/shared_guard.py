@@ -452,15 +452,21 @@ class RedisSharedGuard:
         if not isinstance(control, list) or len(control) != 3:
             raise RuntimeError("Shared WebSocket server control state is unavailable or malformed.")
         enabled, revision, updated_at_ms = control
-        if enabled not in ("0", "1") or revision is None or updated_at_ms is None:
+        if (
+            not isinstance(enabled, str)
+            or enabled not in ("0", "1")
+            or not isinstance(revision, str)
+            or not revision.isascii()
+            or not revision.isdigit()
+            or str(int(revision)) != revision
+            or not isinstance(updated_at_ms, str)
+            or not updated_at_ms.isascii()
+            or not updated_at_ms.isdigit()
+            or str(int(updated_at_ms)) != updated_at_ms
+        ):
             raise RuntimeError("Shared WebSocket server control state is unavailable or malformed.")
-        try:
-            parsed_revision = int(revision)
-            parsed_updated_at_ms = int(updated_at_ms)
-        except (TypeError, ValueError) as exc:
-            raise RuntimeError("Shared WebSocket server control revision is malformed.") from exc
-        if parsed_revision < 0 or parsed_updated_at_ms < 0:
-            raise RuntimeError("Shared WebSocket server control metadata is invalid.")
+        parsed_revision = int(revision)
+        parsed_updated_at_ms = int(updated_at_ms)
         if not isinstance(raw_instances, dict):
             raise RuntimeError("Shared WebSocket server-instance registry is malformed.")
         instance_map = raw_instances
