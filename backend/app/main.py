@@ -120,17 +120,23 @@ def _websocket_server_control_allows_provider_start(
     return not production or state.get("scope") == "shared"
 
 
-def _websocket_provider_lease_heartbeat_interval_seconds(ttl_ms: int) -> float:
-    """Renew provider ownership at least three times per lease lifetime."""
-    if type(ttl_ms) is not int or ttl_ms < 5_000:
-        raise ValueError("Provider lease TTL must be an integer of at least 5000 ms.")
+def _websocket_provider_lease_heartbeat_interval_seconds(heartbeat_interval_ms: int) -> float:
+    """Return the configured ownership revalidation cadence, capped for responsiveness.
+
+    The persistent provider claim has no TTL. This interval is a heartbeat cadence,
+    not a lease lifetime and not an expiry-renewal schedule.
+    """
+    if type(heartbeat_interval_ms) is not int or not 5_000 <= heartbeat_interval_ms <= 120_000:
+        raise ValueError(
+            "Provider ownership heartbeat interval must be an integer from 5000 to 120000 ms."
+        )
     maximum = WEBSOCKET_PROVIDER_LEASE_HEARTBEAT_MAX_SECONDS
     if isinstance(maximum, bool) or not isinstance(maximum, (int, float)):
         raise ValueError("Provider lease heartbeat maximum must be a positive number.")
     maximum = float(maximum)
     if not math.isfinite(maximum) or maximum <= 0:
         raise ValueError("Provider lease heartbeat maximum must be a positive number.")
-    return min(ttl_ms / 3000.0, maximum)
+    return min(heartbeat_interval_ms / 3000.0, maximum)
 
 
 def _websocket_lease_refresh_interval_seconds(
