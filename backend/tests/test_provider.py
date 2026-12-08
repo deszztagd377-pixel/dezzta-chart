@@ -281,6 +281,47 @@ def test_cancellation_during_connect_cleans_up_event_waiter_tasks():
     assert asyncio.run(go()) is True
 
 
+def test_late_provider_callbacks_are_fenced_after_shutdown_begins():
+    class RetainedCallbackSource:
+        def __init__(self):
+            self.on_record = None
+            self.on_close = None
+            self.stopped = False
+
+        def start(self, on_record, on_close):
+            self.on_record = on_record
+            self.on_close = on_close
+
+        def stop(self):
+            self.stopped = True
+
+    async def go():
+        source = RetainedCallbackSource()
+        m, service, _ = manager(lambda: source)
+        offered = []
+        original_offer = service.offer
+
+        def capture_offer(record, schema):
+            offered.append((record, schema))
+            return original_offer(record, schema)
+
+        service.offer = capture_offer
+        await m.start()
+        assert await wait_for(lambda: source.on_record is not None)
+
+        source.on_record(rec(0))
+        assert await wait_for(lambda: m.state == "live")
+        assert len(offered) == 1
+
+        await m.stop()
+        await asyncio.to_thread(source.on_record, rec(1))
+
+        assert source.stopped is True
+        assert len(offered) == 1
+
+    asyncio.run(go())
+
+
 def test_provider_stop_failure_remains_degraded_and_can_be_retried():
     FakeLive.instances.clear()
 
