@@ -849,3 +849,95 @@ def test_websocket_instance_registry_propagates_redis_unavailability():
     redis.error = TimeoutError("redis unavailable")
     with pytest.raises(TimeoutError):
         asyncio.run(make_guard(redis).get_websocket_server_instances())
+
+@pytest.mark.skipif(not os.getenv("REDIS_TEST_URL"), reason="CI Redis integration service is not configured")
+def test_redis_websocket_instance_heartbeat_is_atomic_with_current_server_revision():
+    from redis.asyncio import Redis
+
+    async def exercise():
+        redis = Redis.from_url(os.environ["REDIS_TEST_URL"], decode_responses=True)
+        suffix = uuid4().hex
+        control_key = f"dezzta:{{guard-ws}}:server-control:test:{suffix}"
+        registry_key = f"dezzta:{{guard-ws}}:server-instances:test:{suffix}"
+        instance_id = f"replica-{suffix}"
+        try:
+            await redis.hset(control_key, mapping={"revision": "7", "enabled": "0"})
+            acknowledged = await redis.eval(
+                WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT,
+                2,
+                control_key,
+                registry_key,
+                instance_id,
+                "7",
+                "7",
+                "1",
+            )
+            assert int(acknowledged) > 0
+
+            # A delayed old poll must not overwrite the exact OFF ACK after ON
+            # has advanced the shared revision.
+            await redis.hset(control_key, mapping={"revision": "8", "enabled": "1"})
+            stale = await redis.eval(
+                WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT,
+                2,
+                control_key,
+                registry_key,
+                instance_id,
+                "7",
+                "",
+                "0",
+            )
+            assert int(stale) == -1
+            stored = json.loads(await redis.hget(registry_key, instance_id))
+            assert stored["revision"] == "7"
+            assert stored["ack_revision"] == "7"
+            assert stored["provider_stopped"] == "1"
+
+            # An OFF ACK is invalid while the desired shared state is ON.
+            invalid_ack = await redis.eval(
+                WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT,
+                2,
+                control_key,
+                registry_key,
+                instance_id,
+                "8",
+                "8",
+                "1",
+            )
+            assert int(invalid_ack) == -2
+            stored = json.loads(await redis.hget(registry_key, instance_id))
+            assert stored["ack_revision"] == "7"
+
+            current_on = await redis.eval(
+                WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT,
+                2,
+                control_key,
+                registry_key,
+                instance_id,
+                "8",
+                "",
+                "0",
+            )
+            assert int(current_on) > 0
+
+            await redis.hset(control_key, mapping={"revision": "9", "enabled": "0"})
+            current_off = await redis.eval(
+                WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT,
+                2,
+                control_key,
+                registry_key,
+                instance_id,
+                "9",
+                "9",
+                "1",
+            )
+            assert int(current_off) > 0
+            stored = json.loads(await redis.hget(registry_key, instance_id))
+            assert stored["revision"] == "9"
+            assert stored["ack_revision"] == "9"
+            assert stored["provider_stopped"] == "1"
+        finally:
+            await redis.delete(control_key, registry_key)
+            await redis.aclose()
+
+    asyncio.run(exercise())
