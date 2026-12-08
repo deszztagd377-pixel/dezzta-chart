@@ -485,6 +485,24 @@ def create_app(
             async with provider_lifecycle_lock:
                 status = provider.status()
                 production = config.app_env.strip().lower() == "production"
+                if (
+                    production
+                    and provider_ownership_lease is not None
+                    and provider_ownership_lease.lost
+                ):
+                    if provider_started or (
+                        isinstance(status, dict)
+                        and status.get("detail") == "source_stop_unconfirmed"
+                    ):
+                        await provider.stop()
+                        provider_started = False
+                        status = provider.status()
+                    if (
+                        isinstance(status, dict)
+                        and status.get("detail") == "source_stop_unconfirmed"
+                    ):
+                        return
+                    provider_ownership_lease = None
                 if production:
                     if shared_guard is None:
                         enabled = False
