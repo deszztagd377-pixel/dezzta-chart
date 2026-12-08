@@ -351,10 +351,17 @@ class RedisSharedGuard:
             })
         return sorted(instances, key=lambda item: str(item["instance_id"]))
 
-    async def remove_websocket_server_instance(self, instance_id: str) -> bool:
-        """Remove a replica only after its shutdown path has confirmed local stop."""
+    async def remove_websocket_server_instance(
+        self,
+        instance_id: str,
+        *,
+        provider_stopped: bool,
+    ) -> bool:
+        """Remove a replica only when its caller proves shutdown was confirmed."""
         if not isinstance(instance_id, str) or not instance_id or len(instance_id) > 128:
             raise ValueError("WebSocket server instance ID is invalid.")
+        if provider_stopped is not True:
+            raise ValueError("A replica can only be removed after provider shutdown is confirmed.")
         result = await self._redis.eval(
             WEBSOCKET_SERVER_INSTANCE_REMOVE_SCRIPT,
             1,
