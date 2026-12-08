@@ -1,3 +1,21 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 266 (8 December 2026)
+
+Latest source change: [7bbd4f1d3494a649417b49ce95bb3ae05c6735ee](https://github.com/deszztagd377-pixel/dezzta-chart/commit/7bbd4f1d3494a649417b49ce95bb3ae05c6735ee).
+
+- **Deadline:** 24 December 2026; 16 calendar days remain.
+- **Active branch:** `work/batch263-provider-stop-confirmation`; exact source HEAD: `7bbd4f1d3494a649417b49ce95bb3ae05c6735ee`.
+- **Fresh code change:** `backend/app/main.py` now uses the public `RedisSharedGuard.redis_client` property for WebSocket consumer ACK wiring instead of private `_redis`.
+- **Exact-head CI:** [Automated Tests #48014887170](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48014887170) was **PENDING** at the latest API check. No test pass is claimed. Earlier run #48011808862 was still in progress at the latest check.
+- **Ten evidence records:** `docs/STAGE_STATUS_2026-12-08_BATCH266_TEN_WEBSOCKET_SOURCE_AUDIT_RECORDS.md` plus ten focused audit notes. GREEN labels apply only to inspected source contracts, not to production runtime acceptance.
+- **Server Master:** source wiring exists; global cross-replica OFF acknowledgement remains OPEN.
+- **Provider ownership:** token-checked Redis lease and independent heartbeat exist; strict upstream fencing remains OPEN.
+- **WebSocket Production:** **YELLOW / NOT ACCEPTED**. Public WSS/HTTP 101, production Redis topology, permitted live feed, Firebase owner/revocation E2E, Android lifecycle E2E, cross-replica OFF ACK and load/soak evidence remain absent.
+- **Stage 1:** 30/40 provisional (75%); no Stage 1 points awarded by this source audit. **Gate 10: 0/10**, locked. Stages 2–6 remain gated.
+- **ZERO COST:** no deployment, paid service activation, Cloudflare resource creation, Vercel deployment, billing mutation or provider activation. Account-wide $0 remains **UNVERIFIED** because Billing Read is unavailable and prior account usage evidence was inconsistent.
+- **Release boundaries:** provider OFF; seconds timeframes OFF/empty allowlist; no Scanner Pair; no final APK (Stage 6 only).
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 265 (8 December 2026)
 
 Latest evidence: [Batch 265 — WebSocket Server Master source integration and exact-head verification](docs/STAGE_STATUS_2026-12-08_BATCH265_SERVER_MASTER_EXACT_HEAD.md).
