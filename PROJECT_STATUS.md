@@ -1,3 +1,23 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 268 (8 December 2026)
+
+Latest source HEAD: [d9309dcf0816e2451e5b228cb55146d00080cc48](https://github.com/deszztagd377-pixel/dezzta-chart/commit/d9309dcf0816e2451e5b228cb55146d00080cc48) before this documentation batch; the latest code-bearing changes are in [Batch 267](https://github.com/deszztagd377-pixel/dezzta-chart/commit/d9309dcf0816e2451e5b228cb55146d00080cc48).
+
+- **Deadline:** 24 December 2026; 16 calendar days remain by date difference.
+- **Active branch:** `work/batch263-provider-stop-confirmation`.
+- **Latest code changes:** Batch 267 serializes provider-owner Redis lease acquire/renew/release operations between the independent heartbeat, lifecycle poller and shutdown path. A delayed-Redis concurrency regression was added. Exact-head CI is not yet complete.
+- **CI:** run #48015873194 (older source head `75b2aeff`) remains in progress at backend tests; run #48016997722 for code head `d9309dcf` is pending behind it. No test pass is claimed for Batch 267.
+- **Ten Batch 267 engineering notes:** lease mutation serialization, heartbeat independence, renewal race control, release ordering, delayed Redis fixture, concurrency acceptance, production ownership boundary, ZERO COST code boundary, regression preservation, and release gate impact.
+- **Ten Batch 268 cost/quota notes:** Workers Free quota, Durable Objects Free quota, Worker WebSocket request math, DO WebSocket duration, SQLite storage, spend-limit caveat, ingress exposure flags, production binding inventory, CI runtime boundary, and ZERO COST release guard.
+- **Provider ownership:** token-checked lease and heartbeat exist; Batch 267 serializes local Redis mutations. Upstream fencing against a paused process remains OPEN.
+- **Server Master:** shared-state fail-closed wiring exists; cross-replica OFF acknowledgement remains OPEN. Local socket drain is not a global stop ACK.
+- **Cloudflare production ingress:** source config sets workers.dev OFF, preview URLs OFF and observability OFF; no production deploy or resource creation occurred. Actual account plan/usage/invoices remain UNVERIFIED.
+- **ZERO COST:** no Workers Paid activation, paid provider, Cloudflare deployment/resource creation, Vercel deployment, or billing mutation in this work cycle. Official Free limits are documented in Batch 268. Account-wide $0 is not certified.
+- **WebSocket Production:** YELLOW / NOT ACCEPTED. Public WSS/HTTP 101, production Redis TLS/ACL topology, live permitted provider frames, Firebase owner/revocation E2E, Android lifecycle E2E, cross-replica OFF ACK, upstream fencing and load/soak remain open.
+- **Stage 1:** 30/40 provisional (75%). Gate 10: 0/10, locked. Stages 2–6 remain gated. No APK release before Stage 6.
+- **Release boundaries:** provider OFF; second timeframes OFF/empty allowlist; no Scanner Pair implementation; no indicator development.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 266 (8 December 2026)
 
 Latest source change: [7bbd4f1d3494a649417b49ce95bb3ae05c6735ee](https://github.com/deszztagd377-pixel/dezzta-chart/commit/7bbd4f1d3494a649417b49ce95bb3ae05c6735ee).
