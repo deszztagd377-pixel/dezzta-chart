@@ -120,6 +120,37 @@ def _wait_until(predicate, timeout: float = 1.5) -> bool:
     return bool(predicate())
 
 
+def test_provider_start_requires_shared_server_control_scope_in_production():
+    allows_start = main_module._websocket_server_control_allows_provider_start
+    assert allows_start(
+        {"enabled": True, "scope": "shared"}, production=True
+    )
+    assert not allows_start(
+        {"enabled": True, "scope": "process_local"}, production=True
+    )
+    assert not allows_start(
+        {"enabled": False, "scope": "shared"}, production=True
+    )
+    assert allows_start(
+        {"enabled": True, "scope": "process_local"}, production=False
+    )
+    assert not allows_start({"enabled": True}, production=True)
+    assert not allows_start(None, production=False)
+
+
+def test_server_master_retries_unconfirmed_stop_before_start_when_started_flag_is_false(monkeypatch):
+    provider = FakeProvider()
+    provider.state = "degraded"
+    control = ThreadSafeControl(enabled=True)
+    application = _application(monkeypatch, provider, control)
+
+    with TestClient(application):
+        assert _wait_until(
+            lambda: provider.stop_calls == 1 and provider.start_calls == 1
+        )
+        assert provider.state == "live"
+
+
 def test_server_master_switch_starts_and_stops_the_upstream_provider(monkeypatch):
     provider = FakeProvider()
     control = ThreadSafeControl(enabled=True)
