@@ -97,8 +97,13 @@ class RedisProviderOwnershipLease:
                 _RENEW_SCRIPT, 1, self.key, self._token, self.ttl_ms,
             ) or 0)
         except Exception as exc:
+            # A timeout leaves the Redis result ambiguous: the renewal may have
+            # committed, but this process cannot prove that it still owns the
+            # upstream session. Invalidate local ownership immediately so every
+            # caller fails closed and reconciles provider shutdown.
+            self.mark_lost()
             raise RedisProviderLeaseUnavailable(
-                "Provider ownership renewal is temporarily unavailable."
+                "Provider ownership renewal could not be confirmed; local ownership was invalidated."
             ) from exc
         if result != 1:
             self._lost = True
