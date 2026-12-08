@@ -1,3 +1,29 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 269 (8 December 2026)
+
+Latest tested source HEAD: [d6df8fa57c2e6242d690296e435bf75e0e7fef36](https://github.com/deszztagd377-pixel/dezzta-chart/commit/d6df8fa57c2e6242d690296e435bf75e0e7fef36).
+Evidence: [Automated Tests #48055512858](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48055512858) — terminal SUCCESS, 52/52 workflow steps.
+
+- **Deadline:** 24 December 2026; 16 calendar days remain by date difference.
+- **Active branch:** work/batch263-provider-stop-confirmation.
+- **PR #41:** OPEN / DRAFT / unmerged; base work/batch257-pr18-pr20-exact-head-integration.
+- **Batch 269 code change:** RedisSharedGuard reads desired Server Master state and the replica registry in one atomic Lua snapshot. The production owner-status endpoint uses that snapshot, preventing mixed-revision ACK calculations.
+- **Batch 269 edge cases:** empty registry object encoding and canonical revision/timestamp validation are covered. Replica ACK payload parsing remains strict.
+- **Exact-head backend suite:** 1,655 passed, 1 skipped, 12 warnings in 80.02 seconds. The malformed-metadata, empty-registry, populated-registry, and real Redis Lua snapshot tests passed.
+- **Exact-head audit:** npm audit found 0 vulnerabilities; pip-audit found no known vulnerabilities; Gitleaks redacted metadata artifact contains an empty finding array; Trivy found 0 HIGH/CRITICAL vulnerabilities in scanned Alpine 3.24.4 OS packages and Python package metadata.
+- **Frontend, local Cloudflare workerd/ASGI/WebSocket tests, backend container build and container smoke:** successful in the same 52-step workflow.
+- **Server Master source:** GREEN for the atomic snapshot and owner-status source contract. Production multi-process soak and target-host ACK acceptance remain OPEN.
+- **Provider ownership:** token-checked Redis lease and serialized local mutation paths exist. Upstream fencing against a paused process remains OPEN.
+- **WebSocket Production:** YELLOW / NOT ACCEPTED. Public WSS/HTTP 101, production Redis TLS/ACL topology, real permitted provider frames, Firebase owner/revocation E2E, Android lifecycle E2E, production multi-process OFF ACK, and load/soak evidence remain open.
+- **ZERO COST:** no Workers Paid activation, paid provider, Cloudflare production deployment/resource creation, Vercel deployment, billing mutation, or provider activation in this batch. Account-wide $0 remains UNVERIFIED because billing and usage evidence are not fully readable.
+- **Stage 1:** 30/40 provisional (75%); Batch 269 awards no new Stage 1 points.
+- **Gate 10:** 0/10, LOCKED. Stages 2–6 remain gated. No APK release before Stage 6.
+- **Release boundaries:** WebSocket Production OFF; seconds timeframes OFF/empty allowlist; no Scanner Pair implementation; no indicator development; no final APK.
+
+## Batch 269 evidence documents
+See the ten focused records 01–10 and the stage acceptance record in docs/. The earlier Batch 266–268 records remain historical and are not overwritten.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 268 (8 December 2026)
 
 Latest source HEAD: [d9309dcf0816e2451e5b228cb55146d00080cc48](https://github.com/deszztagd377-pixel/dezzta-chart/commit/d9309dcf0816e2451e5b228cb55146d00080cc48) before this documentation batch; the latest code-bearing changes are in [Batch 267](https://github.com/deszztagd377-pixel/dezzta-chart/commit/d9309dcf0816e2451e5b228cb55146d00080cc48).
