@@ -103,6 +103,7 @@ MAX_OHLCV_RESPONSE_BARS = 5_000
 MAX_WEBSOCKET_REPLAY_EVENTS = 10_000
 MAX_SQLITE_CURSOR = (1 << 63) - 1
 MAX_NANOSECOND_TIMESTAMP = (1 << 63) - 1
+WEBSOCKET_SERVER_CONTROL_POLL_SECONDS = 10.0
 
 
 def _websocket_lease_refresh_interval_seconds(
@@ -442,6 +443,8 @@ def create_app(
         logging.getLogger("dezzta.alert_operations"), incident_store=incident_store
     )
     incident_logger = logging.getLogger("dezzta.incidents")
+    websocket_control_wakeup = asyncio.Event()
+    websocket_connections: set[WebSocket] = set()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -455,13 +458,86 @@ def create_app(
         publisher_instance = None
         publisher_redis_client = None
         provider_started = False
+        websocket_control_task = None
+        provider_lifecycle_lock = asyncio.Lock()
+        provider_lifecycle_ready = asyncio.Event()
         replica_redis_client = None
         ownership_lease = None
+
+        async def reconcile_provider_lifecycle(enabled: bool) -> None:
+            """Make the shared Server Master state authoritative for upstream lifecycle."""
+            nonlocal provider_started
+            if replica_runtime_factory is not None:
+                return
+            async with provider_lifecycle_lock:
+                if enabled and not provider_started:
+                    await provider.start()
+                    provider_started = True
+                elif not enabled and provider_started:
+                    # Keep provider_started true until stop() confirms the upstream
+                    # SDK has closed; the next control tick retries otherwise.
+                    await provider.stop()
+                    provider_started = False
+                elif enabled and provider_started:
+                    status = provider.status()
+                    if isinstance(status, dict) and status.get("detail") == "source_stop_unconfirmed":
+                        await provider.stop()
+                        provider_started = False
+                        await provider.start()
+                        provider_started = True
+
+        async def websocket_server_control_loop() -> None:
+            """Poll once per process, drain sockets, then reconcile provider state."""
+            while not worker_stop.is_set():
+                if not provider_lifecycle_ready.is_set():
+                    try:
+                        await asyncio.wait_for(provider_lifecycle_ready.wait(), timeout=0.1)
+                    except asyncio.TimeoutError:
+                        pass
+                    continue
+                # Clear before reading shared state. A concurrent owner write after
+                # this point leaves the event set and wakes this process immediately.
+                websocket_control_wakeup.clear()
+                try:
+                    state = await websocket_server_control.get_websocket_server_state()
+                    enabled = state.get("enabled") is True
+                except Exception:
+                    # Loss of the shared control plane must close the gateway and
+                    # stop any local upstream; never preserve a stale ON decision.
+                    enabled = False
+                if not enabled:
+                    for connection in tuple(websocket_connections):
+                        try:
+                            await connection.close(
+                                code=1012,
+                                reason="WebSocket server disabled or control unavailable",
+                            )
+                        except Exception:
+                            pass
+                try:
+                    await reconcile_provider_lifecycle(enabled)
+                except Exception as exc:
+                    logging.getLogger("dezzta.websocket_control").error(
+                        "Provider lifecycle reconciliation is pending (%s).",
+                        type(exc).__name__,
+                    )
+                try:
+                    await asyncio.wait_for(
+                        websocket_control_wakeup.wait(),
+                        timeout=WEBSOCKET_SERVER_CONTROL_POLL_SECONDS,
+                    )
+                except asyncio.TimeoutError:
+                    pass
+
         try:
             if shared_guard is not None:
                 await shared_guard.start()
             await websocket_server_control.ensure_websocket_server_state(
                 default_enabled=config.app_env.strip().lower() != "production"
+            )
+            websocket_control_task = asyncio.create_task(
+                websocket_server_control_loop(),
+                name="dezzta-websocket-server-control",
             )
             if publisher_runtime_factory is not None:
                 runtime = publisher_runtime_factory(ohlcv_store)
@@ -561,8 +637,13 @@ def create_app(
                     source_publisher_loop(), name="dezzta-ohlcv-source-publisher"
                 )
             if replica_runtime_factory is None:
-                await provider.start()
-                provider_started = True
+                # Read the authoritative state before starting any upstream source.
+                # A production default of OFF must never create a transient feed.
+                try:
+                    initial_server_state = await websocket_server_control.get_websocket_server_state()
+                except Exception:
+                    initial_server_state = {"enabled": False}
+                await reconcile_provider_lifecycle(initial_server_state.get("enabled") is True)
             else:
                 runtime = replica_runtime_factory()
                 if inspect.isawaitable(runtime):
@@ -616,6 +697,10 @@ def create_app(
                 application.state.ohlcv_replica_stream_key = stream_key
                 application.state.ohlcv_replica_worker = replica_worker
                 application.state.ohlcv_replica_hydration = hydration
+
+            # The watchdog may now reconcile ON/OFF changes after source or replica
+            # bootstrap has completed its own validation.
+            provider_lifecycle_ready.set()
 
             async def incident_escalation_loop() -> None:
                 while not worker_stop.is_set():
@@ -767,6 +852,17 @@ def create_app(
             yield
         finally:
             worker_stop.set()
+            websocket_control_wakeup.set()
+            if websocket_control_task is not None:
+                try:
+                    await asyncio.wait_for(asyncio.shield(websocket_control_task), timeout=12.0)
+                except asyncio.TimeoutError:
+                    websocket_control_task.cancel()
+                    await asyncio.gather(websocket_control_task, return_exceptions=True)
+                except Exception:
+                    logging.getLogger("dezzta.websocket_control").exception(
+                        "WebSocket control supervisor did not stop cleanly."
+                    )
             if demand_recovery_task is not None:
                 try:
                     await asyncio.wait_for(demand_recovery_task, timeout=2.0)
@@ -854,8 +950,15 @@ def create_app(
                         await close_client()
                     else:
                         await asyncio.to_thread(close_client)
-            if provider_started:
-                await provider.stop()
+            if replica_runtime_factory is None:
+                try:
+                    # stop() is safe when already stopped and also retries a
+                    # retained source handle after an unconfirmed prior stop.
+                    await provider.stop()
+                except Exception:
+                    logging.getLogger("dezzta.provider").exception(
+                        "Provider shutdown was not confirmed; upstream handle remains retained for recovery."
+                    )
             if shared_guard is not None:
                 await shared_guard.close()
 
@@ -917,6 +1020,8 @@ def create_app(
     application.state.identity_verifier = identity_verifier
     application.state.shared_guard = shared_guard
     application.state.websocket_server_control = websocket_server_control
+    application.state.websocket_server_control_wakeup = websocket_control_wakeup
+    application.state.websocket_connections = websocket_connections
     application.state.ohlcv_ack_redis_client = ack_redis_client
     application.state.websocket_ticket_store = websocket_ticket_store
     application.state.shared_guard_enabled = shared_guard is not None
@@ -1086,6 +1191,14 @@ def create_app(
     ) -> dict[str, object]:
         try:
             await websocket_server_control.set_websocket_server_enabled(payload.enabled)
+            websocket_control_wakeup.set()
+            if payload.enabled is False:
+                # Drain local sockets synchronously before acknowledging OFF.
+                for connection in tuple(websocket_connections):
+                    try:
+                        await connection.close(code=1012, reason="WebSocket server disabled")
+                    except Exception:
+                        pass
         except Exception as exc:
             raise HTTPException(
                 status_code=503,
@@ -1652,6 +1765,7 @@ def create_app(
         lease_refresh_task = None
         try:
             await websocket.accept()
+            websocket_connections.add(websocket)
 
             try:
                 auth_message = await asyncio.wait_for(
@@ -1846,14 +1960,8 @@ def create_app(
                 while True:
                     delay = max(0.0, next_connection_lease_refresh - lease_loop.time())
                     await asyncio.sleep(delay)
-                    try:
-                        server_state = await websocket_server_control.get_websocket_server_state()
-                    except Exception:
-                        await websocket.close(code=1013, reason="WebSocket server control unavailable")
-                        return
-                    if server_state.get("enabled") is not True:
-                        await websocket.close(code=1012, reason="WebSocket server is disabled")
-                        return
+                    # Server Master is checked once per backend process by the
+                    # shared control supervisor; this loop only renews capacity.
                     if not await renew_connection_lease():
                         return
 
@@ -2597,6 +2705,7 @@ def create_app(
                         )
 
         finally:
+            websocket_connections.discard(websocket)
             if lease_refresh_task is not None:
                 lease_refresh_task.cancel()
                 done, _ = await asyncio.wait({lease_refresh_task}, timeout=2.25)
