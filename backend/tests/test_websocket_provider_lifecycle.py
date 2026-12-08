@@ -82,9 +82,9 @@ class FakeProvider:
         }
 
 
-def _settings() -> Settings:
+def _settings(*, app_env: str = "test") -> Settings:
     return Settings(
-        app_env="test",
+        app_env=app_env,
         market_data_ws_token="lifecycle-test-token",
         cors_allowed_origins=("http://localhost:5173",),
         instrument_registry_db_path=f"/tmp/dezzta-lifecycle-{uuid4().hex}.sqlite3",
@@ -92,10 +92,10 @@ def _settings() -> Settings:
     )
 
 
-def _application(monkeypatch, provider, control):
+def _application(monkeypatch, provider, control, *, settings=None):
     monkeypatch.setattr(main_module, "ProviderManager", lambda *args, **kwargs: provider)
     monkeypatch.setattr(main_module, "WEBSOCKET_SERVER_CONTROL_POLL_SECONDS", 0.01)
-    application = main_module.create_app(_settings(), shared_guard=control)
+    application = main_module.create_app(settings or _settings(), shared_guard=control)
 
     class IdentityVerifier:
         def verify(self, token):
@@ -119,6 +119,58 @@ def _wait_until(predicate, timeout: float = 1.5) -> bool:
         time.sleep(0.005)
     return bool(predicate())
 
+
+
+class SharedAsyncLeaseRedis:
+    """Thread-safe Redis subset shared by independent production app instances."""
+
+    def __init__(self):
+        self.values = {}
+        self.lock = threading.Lock()
+
+    async def set(self, key, value, *, nx=False, px=None):
+        with self.lock:
+            if nx and key in self.values:
+                return None
+            self.values[key] = value
+            return True
+
+    async def eval(self, script, numkeys, key, token, *args):
+        assert numkeys == 1
+        with self.lock:
+            if "PEXPIRE" in script:
+                return 1 if self.values.get(key) == token else 0
+            if "DEL" in script:
+                if self.values.get(key) == token:
+                    del self.values[key]
+                    return 1
+                return 0
+        raise AssertionError("Unexpected provider lease script")
+
+
+def test_production_provider_lease_allows_only_one_backend_instance(monkeypatch):
+    redis = SharedAsyncLeaseRedis()
+    first_provider = FakeProvider()
+    second_provider = FakeProvider()
+    first_control = ThreadSafeControl(enabled=True)
+    second_control = ThreadSafeControl(enabled=True)
+    first_control._redis = redis
+    second_control._redis = redis
+    production = _settings(app_env="production")
+    first_app = _application(
+        monkeypatch, first_provider, first_control, settings=production,
+    )
+    second_app = _application(
+        monkeypatch, second_provider, second_control, settings=production,
+    )
+
+    with TestClient(first_app):
+        assert _wait_until(lambda: first_provider.start_calls == 1)
+        with TestClient(second_app):
+            time.sleep(0.08)
+            assert first_provider.start_calls == 1
+            assert second_provider.start_calls == 0
+            assert second_provider.state == "disconnected"
 
 def test_provider_start_requires_shared_server_control_scope_in_production():
     allows_start = main_module._websocket_server_control_allows_provider_start
