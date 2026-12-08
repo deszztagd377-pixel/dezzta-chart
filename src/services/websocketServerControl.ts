@@ -20,7 +20,9 @@ export class WebSocketServerControlError extends Error {
   }
 }
 
-export const WEBSOCKET_SERVER_CONTROL_TIMEOUT_MS = 10_000;
+// The backend may wait up to 12 seconds for every production replica to ACK OFF.
+// Keep the client deadline above that server-side bound so a valid drain can return its result.
+export const WEBSOCKET_SERVER_CONTROL_TIMEOUT_MS = 18_000;
 
 function endpointFor(baseUrl: string): URL {
   let endpoint: URL;
