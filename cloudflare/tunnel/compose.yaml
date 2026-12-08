@@ -1,0 +1,67 @@
+name: dezzta-chart-edge
+
+services:
+  backend:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    env_file:
+      - ../../backend/.env
+    environment:
+      APP_ENV: production
+      PORT: "8000"
+      INSTRUMENT_REGISTRY_DB_PATH: /data/instrument_registry.sqlite3
+      # Stage 1 safety defaults: keep provider access and durable ACK opt-in disabled.
+      DATABENTO_API_KEY: ""
+      DATABENTO_LIVE_ENABLED: "false"
+      DATABENTO_HISTORICAL_ENABLED: "false"
+      WEBSOCKET_CONSUMER_ACK_ENABLED: "false"
+    expose:
+      - "8000"
+    volumes:
+      - backend-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      start_period: 25s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.2
+    command:
+      - tunnel
+      - --no-autoupdate
+      - --loglevel
+      - info
+      - run
+      - --token-file
+      - /run/secrets/tunnel_token
+    secrets:
+      - tunnel_token
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+
+secrets:
+  tunnel_token:
+    file: ./secrets/tunnel-token
+
+volumes:
+  backend-data:

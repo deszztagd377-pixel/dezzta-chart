@@ -1,0 +1,110 @@
+import React, { useEffect, useState } from 'react';
+import Header from './components/Header';
+import BottomNav, { type NavItem } from './components/BottomNav';
+import CandlestickChart from './components/CandlestickChart';
+import InstrumentCatalogPanel from './components/InstrumentCatalogPanel';
+import SettingsPanel from './components/SettingsPanel';
+import TimeframeSelector from './components/TimeframeSelector';
+import type { Timeframe } from './types';
+import type { FuturesContractDto } from './types/instrumentCatalogApi';
+import {
+  readBooleanPreference,
+  writeBooleanPreference,
+  SHOW_GRID_STORAGE_KEY,
+  SECOND_TIMEFRAMES_ENABLED_STORAGE_KEY,
+} from './utils/preferences';
+import './App.css';
+
+const App: React.FC = () => {
+  const [timeframe, setTimeframe] = useState<Timeframe>('1d');
+  const [activeItem, setActiveItem] = useState<NavItem>('chart');
+  const [showGrid, setShowGrid] = useState<boolean>(() =>
+    readBooleanPreference(() => window.localStorage, SHOW_GRID_STORAGE_KEY, true),
+  );
+  // Opt-in only; no second interval is selectable until its live source is verified.
+  const [secondTimeframesEnabled, setSecondTimeframesEnabled] = useState<boolean>(() =>
+    readBooleanPreference(() => window.localStorage, SECOND_TIMEFRAMES_ENABLED_STORAGE_KEY, false),
+  );
+  const [selectedContract, setSelectedContract] = useState<FuturesContractDto | null>(null);
+  const marketDataApiBaseUrl = import.meta.env.VITE_MARKET_DATA_API_BASE_URL ?? '';
+
+  useEffect(() => {
+    writeBooleanPreference(() => window.localStorage, SHOW_GRID_STORAGE_KEY, showGrid);
+  }, [showGrid]);
+
+  useEffect(() => {
+    writeBooleanPreference(
+      () => window.localStorage,
+      SECOND_TIMEFRAMES_ENABLED_STORAGE_KEY,
+      secondTimeframesEnabled,
+    );
+  }, [secondTimeframesEnabled]);
+
+  const isChartActive = activeItem === 'chart';
+
+  return (
+    <div className="app-container">
+      <Header />
+
+      <div
+        className={`timeframe-selector-slot ${isChartActive ? '' : 'is-hidden'}`}
+        aria-hidden={!isChartActive}
+      >
+        <TimeframeSelector
+          selected={timeframe}
+          onSelect={setTimeframe}
+          allowSecondTimeframes={secondTimeframesEnabled}
+        />
+      </div>
+
+      <main className="main-content">
+        <section
+          className={`content-panel ${isChartActive ? 'is-active' : 'is-inactive'}`}
+          aria-hidden={!isChartActive}
+        >
+          <CandlestickChart
+            isActive={isChartActive}
+            timeframe={timeframe}
+            showGrid={showGrid}
+            selectedContract={selectedContract}
+            marketDataApiBaseUrl={marketDataApiBaseUrl}
+          />
+        </section>
+
+        {activeItem === 'watchlist' && (
+          <section className="content-panel is-active">
+            <InstrumentCatalogPanel
+              apiBaseUrl={marketDataApiBaseUrl}
+              selectedContract={selectedContract}
+              onSelectContract={setSelectedContract}
+              onClearSelection={() => setSelectedContract(null)}
+            />
+          </section>
+        )}
+
+        {activeItem === 'settings' && (
+          <section className="content-panel is-active">
+            <SettingsPanel
+              showGrid={showGrid}
+              onShowGridChange={setShowGrid}
+              secondTimeframesEnabled={secondTimeframesEnabled}
+              onSecondTimeframesEnabledChange={(enabled) => {
+                setSecondTimeframesEnabled(enabled);
+                if (!enabled && timeframe.endsWith('s')) setTimeframe('1d');
+              }}
+              onReset={() => {
+                setShowGrid(true);
+                setSecondTimeframesEnabled(false);
+                setTimeframe('1d');
+              }}
+            />
+          </section>
+        )}
+      </main>
+
+      <BottomNav activeItem={activeItem} onSelect={setActiveItem} />
+    </div>
+  );
+};
+
+export default App;
