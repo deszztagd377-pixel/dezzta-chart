@@ -15,6 +15,7 @@ from app.shared_guard import (
     WEBSOCKET_TICKET_CONSUME_SCRIPT,
     WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT,
     WEBSOCKET_SERVER_INSTANCE_REMOVE_SCRIPT,
+    WEBSOCKET_SERVER_CONTROL_SNAPSHOT_SCRIPT,
     RedisSharedGuard,
 )
 
@@ -88,6 +89,18 @@ class FakeRedis:
             return 1
         if script == WEBSOCKET_TICKET_CONSUME_SCRIPT:
             return self.ticket_values.pop(values[0], None)
+        if script == WEBSOCKET_SERVER_CONTROL_SNAPSHOT_SCRIPT:
+            flat_instances = []
+            for instance_id, encoded in sorted(self.instance_records.items()):
+                flat_instances.extend((instance_id, encoded))
+            return json.dumps({
+                "control": [
+                    self.server_control_enabled,
+                    str(self.server_control_revision or "0"),
+                    "1700000000123",
+                ],
+                "instances": flat_instances,
+            })
         if script == WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT:
             _, _, instance_id, revision, ack_revision, provider_stopped = values
             if self.server_control_revision is None:
@@ -130,6 +143,37 @@ def make_guard(redis):
         websocket_lease_seconds=45,
         redis_client=redis,
     )
+
+
+def test_server_control_snapshot_reads_state_and_replica_acks_atomically():
+    redis = FakeRedis()
+    redis.server_control_enabled = "0"
+    redis.server_control_revision = "7"
+    redis.instance_records["replica-a"] = json.dumps({
+        "revision": "7",
+        "ack_revision": "7",
+        "provider_stopped": "1",
+        "last_seen_ms": "1700000000123",
+    })
+    snapshot = asyncio.run(make_guard(redis).get_websocket_server_control_snapshot())
+
+    assert snapshot["state"] == {
+        "schema_version": 1,
+        "enabled": False,
+        "revision": 7,
+        "updatedAtMs": 1700000000123,
+        "scope": "shared",
+    }
+    assert snapshot["instances"] == [{
+        "instance_id": "replica-a",
+        "revision": 7,
+        "ack_revision": 7,
+        "provider_stopped": True,
+        "last_seen_ms": 1700000000123,
+    }]
+    assert len(redis.calls) == 1
+    assert redis.calls[0][0] == WEBSOCKET_SERVER_CONTROL_SNAPSHOT_SCRIPT
+    assert redis.calls[0][1] == 2
 
 
 def test_shared_guard_rejects_limits_above_project_caps():
