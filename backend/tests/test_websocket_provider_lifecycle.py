@@ -197,6 +197,10 @@ def test_provider_lease_redis_mutations_are_serialized_with_heartbeat(monkeypatc
         assert provider.start_calls == 1
         assert provider.state == "live"
 
+    # Lifespan shutdown releases the same lease while heartbeat may be in flight.
+    # The shutdown path must use the same mutex rather than overlap a Redis eval.
+    assert redis.max_active_eval_calls == 1
+
 
 def test_provider_lease_heartbeat_renews_independently_during_slow_start(monkeypatch):
     class SlowStartProvider(FakeProvider):

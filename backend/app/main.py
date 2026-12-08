@@ -1145,8 +1145,14 @@ def create_app(
                         and final_status.get("detail") != "source_stop_unconfirmed"
                         and final_status.get("state") == "disconnected"
                     ):
-                        await provider_ownership_lease.release()
-                        provider_ownership_lease = None
+                        async with provider_lease_operation_lock:
+                            released = await provider_ownership_lease.release()
+                        if released:
+                            provider_ownership_lease = None
+                        else:
+                            logging.getLogger("dezzta.websocket_provider_lease").error(
+                                "Provider ownership release was not confirmed during shutdown."
+                            )
                 except Exception:
                     logging.getLogger("dezzta.provider").exception(
                         "Provider shutdown was not confirmed; upstream handle remains retained for recovery."
