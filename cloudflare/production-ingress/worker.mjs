@@ -30,13 +30,9 @@ const CREDENTIAL_QUERY_KEYS = new Set([
 const UPSTREAM_HEADER_ALLOWLIST = new Set([
   "accept",
   "authorization",
-  "connection",
   "content-type",
   "origin",
-  "sec-websocket-extensions",
-  "sec-websocket-key",
   "sec-websocket-protocol",
-  "sec-websocket-version",
   "upgrade",
   "user-agent",
 ]);
