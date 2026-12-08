@@ -88,6 +88,7 @@ def _settings(*, app_env: str = "test") -> Settings:
         firebase_project_id="test-project" if app_env == "production" else "",
         redis_url="rediss://test-user:test-password@localhost:6379/0" if app_env == "production" else "",
         market_data_ws_token="lifecycle-test-token",
+        operator_incident_token="lifecycle-test-operator-incident-token-000000000000",
         cors_allowed_origins=("http://localhost:5173",),
         instrument_registry_db_path=f"/tmp/dezzta-lifecycle-{uuid4().hex}.sqlite3",
         websocket_server_owner_uid="dezzta-test-owner",
