@@ -61,7 +61,6 @@ describe('WebSocket Server Master API client', () => {
       .rejects.toThrow('tidak lolos validasi');
   });
 
-
   it('preserves and validates the cross-replica effective OFF acknowledgement', async () => {
     const effective = {
       ...state,
@@ -72,6 +71,58 @@ describe('WebSocket Server Master API client', () => {
     };
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(effective), { status: 200 })));
     await expect(getWebSocketServerState('https://api.example.test', 'token')).resolves.toEqual(effective);
+  });
+
+  it('accepts an ON state only when every registered replica is unacknowledged for OFF', async () => {
+    const effective = {
+      ...state,
+      enabled: true,
+      effectiveState: 'enabled',
+      registeredInstanceCount: 2,
+      acknowledgedInstances: 0,
+      pendingInstances: ['replica-a', 'replica-b'],
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(effective), { status: 200 })));
+    await expect(getWebSocketServerState('https://api.example.test', 'token')).resolves.toEqual(effective);
+  });
+
+  it('accepts an OFF state with no registered replicas only as explicitly pending', async () => {
+    const effective = {
+      ...state,
+      effectiveState: 'provider_stop_pending',
+      registeredInstanceCount: 0,
+      acknowledgedInstances: 0,
+      pendingInstances: ['no_registered_instances'],
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(effective), { status: 200 })));
+    await expect(getWebSocketServerState('https://api.example.test', 'token')).resolves.toEqual(effective);
+  });
+
+  it.each([
+    {
+      label: 'ON command with pending OFF state',
+      payload: { ...state, enabled: true, effectiveState: 'provider_stop_pending', registeredInstanceCount: 1, acknowledgedInstances: 0, pendingInstances: ['replica-a'] },
+    },
+    {
+      label: 'ON state with a stale OFF acknowledgement',
+      payload: { ...state, enabled: true, effectiveState: 'enabled', registeredInstanceCount: 1, acknowledgedInstances: 1, pendingInstances: [] },
+    },
+    {
+      label: 'OFF pending count inconsistent with replica count',
+      payload: { ...state, effectiveState: 'provider_stop_pending', registeredInstanceCount: 2, acknowledgedInstances: 1, pendingInstances: [] },
+    },
+    {
+      label: 'OFF confirmed with zero replicas',
+      payload: { ...state, effectiveState: 'provider_stopped_confirmed', registeredInstanceCount: 0, acknowledgedInstances: 0, pendingInstances: [] },
+    },
+    {
+      label: 'duplicate pending replica identity',
+      payload: { ...state, effectiveState: 'provider_stop_pending', registeredInstanceCount: 2, acknowledgedInstances: 0, pendingInstances: ['replica-a', 'replica-a'] },
+    },
+  ])('rejects inconsistent replica metadata: $label', async ({ payload }) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(payload), { status: 200 })));
+    await expect(getWebSocketServerState('https://api.example.test', 'token'))
+      .rejects.toThrow('Status efektif replica WebSocket');
   });
 
   it('rejects a false global OFF confirmation with pending replicas', async () => {
