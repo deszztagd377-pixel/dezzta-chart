@@ -19,6 +19,10 @@ class ThreadSafeControl:
         self.unavailable = False
         self._lock = threading.Lock()
 
+    @property
+    def redis_client(self):
+        return getattr(self, "_redis", None)
+
     async def start(self):
         return None
 
