@@ -1,7 +1,7 @@
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 275 (8 December 2026)
 
 Latest integrated source commit: [c5bca1374f943fa4db55d105dab845bbc675ed52](https://github.com/deszztagd-pixel/dezzta-chart/commit/c5bca1374f943fa4db55d105dab845bbc675ed52).
-Latest documentation checkpoint: [2244fcf19ed33ee290a24f6c5975ea9e63604fba](https://github.com/deszztagd-pixel/dezzta-chart/commit/2244fcf19ed33ee290a24f6c5975ea9e63604fba).
+Latest documentation checkpoint: [30f849330e02bc95bf51201f2b78b53a0eab3ff4](https://github.com/deszztagd-pixel/dezzta-chart/commit/30f849330e02bc95bf51201f2b78b53a0eab3ff4).
 Batch 275 source PR: [#47](https://github.com/deszztagd-pixel/dezzta-chart/pull/47), merged.
 Exact tested source tree: `489b7f75ed59052a85da4d45fa9ff5734bf8619b`; the tested PR head and integrated squash commit have the same tree SHA.
 Exact-head CI for that source tree: [Automated Tests #48097356612](https://github.com/deszztagd-pixel/dezzta-chart/actions/runs/48097356612) — terminal SUCCESS; job conclusion SUCCESS.
