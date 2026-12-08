@@ -223,6 +223,26 @@ def test_successful_provider_lease_reconcile_does_not_self_wake_control_loop(mon
         assert control.state_reads < 20
 
 
+def test_successful_off_reconcile_does_not_self_wake_control_loop(monkeypatch):
+    redis = SharedAsyncLeaseRedis()
+    provider = FakeProvider()
+    control = ThreadSafeControl(enabled=False)
+    control._redis = redis
+    application = _application(
+        monkeypatch, provider, control, settings=_settings(app_env="production"),
+    )
+    monkeypatch.setattr(main_module, "WEBSOCKET_SERVER_CONTROL_POLL_SECONDS", 1.0)
+
+    with TestClient(application):
+        assert _wait_until(lambda: len(control.instances) == 1)
+        time.sleep(0.05)
+        baseline_reads = control.state_reads
+        time.sleep(0.05)
+        assert control.state_reads == baseline_reads
+        assert provider.start_calls == 0
+        assert control.instances[next(iter(control.instances))]["ack_revision"] == 0
+
+
 def test_provider_lease_redis_mutations_are_serialized_with_heartbeat(monkeypatch):
     redis = SharedAsyncLeaseRedis(eval_delay=0.02)
     provider = FakeProvider()
