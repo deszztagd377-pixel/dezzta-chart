@@ -844,6 +844,35 @@ def test_websocket_instance_registry_rejects_malformed_entries():
         asyncio.run(make_guard(redis).get_websocket_server_instances())
 
 
+@pytest.mark.parametrize(
+    "encoded",
+    (
+        '{"revision":true,"ack_revision":true,"provider_stopped":"1","last_seen_ms":"1700000000123"}',
+        '{"revision":1.0,"ack_revision":"1","provider_stopped":"1","last_seen_ms":"1700000000123"}',
+        '{"revision":"01","ack_revision":"1","provider_stopped":"1","last_seen_ms":"1700000000123"}',
+        '{"revision":"1","ack_revision":1,"provider_stopped":"1","last_seen_ms":"1700000000123"}',
+        '{"revision":"1","ack_revision":"1","provider_stopped":true,"last_seen_ms":"1700000000123"}',
+        '{"revision":"1","ack_revision":"1","provider_stopped":"1","last_seen_ms":1700000000123}',
+        '{"revision":"1","ack_revision":"1","provider_stopped":"1","last_seen_ms":"1700000000123","extra":"unexpected"}',
+    ),
+)
+def test_websocket_instance_registry_rejects_noncanonical_ack_payloads(encoded):
+    redis = FakeRedis()
+    redis.instance_records["replica-a"] = encoded
+    with pytest.raises(RuntimeError, match="malformed"):
+        asyncio.run(make_guard(redis).get_websocket_server_instances())
+
+
+def test_websocket_instance_registry_rejects_invalid_replica_identity():
+    redis = FakeRedis()
+    redis.instance_records["replica/attacker"] = json.dumps({
+        "revision": "1", "ack_revision": "1", "provider_stopped": "1",
+        "last_seen_ms": "1700000000123",
+    })
+    with pytest.raises(RuntimeError, match="identity"):
+        asyncio.run(make_guard(redis).get_websocket_server_instances())
+
+
 def test_websocket_instance_registry_propagates_redis_unavailability():
     redis = FakeRedis()
     redis.error = TimeoutError("redis unavailable")
