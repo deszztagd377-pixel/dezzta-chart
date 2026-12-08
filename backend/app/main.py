@@ -56,6 +56,7 @@ from app.ohlcv import (
     decimal_to_string,
 )
 from app.provider import ProviderManager
+from app.websocket_provider_lease import RedisProviderOwnershipLease
 from app.provider_demand import (
     InMemoryOfflineProviderAdapter,
     ProviderDemandCoordinator,
@@ -474,14 +475,48 @@ def create_app(
         provider_lifecycle_ready = asyncio.Event()
         replica_redis_client = None
         ownership_lease = None
+        provider_ownership_lease = None
 
         async def reconcile_provider_lifecycle(enabled: bool) -> None:
             """Make the shared Server Master state authoritative for upstream lifecycle."""
-            nonlocal provider_started
+            nonlocal provider_started, provider_ownership_lease
             if replica_runtime_factory is not None:
                 return
             async with provider_lifecycle_lock:
                 status = provider.status()
+                production = config.app_env.strip().lower() == "production"
+                if production:
+                    if shared_guard is None:
+                        enabled = False
+                    else:
+                        if provider_ownership_lease is None:
+                            provider_ownership_lease = RedisProviderOwnershipLease(
+                                shared_guard._redis,
+                                owner_name="production-upstream-provider",
+                                ttl_ms=45_000,
+                            )
+                        try:
+                            owns_provider = (
+                                await provider_ownership_lease.renew()
+                                if provider_ownership_lease.acquired
+                                else await provider_ownership_lease.acquire()
+                            )
+                        except Exception:
+                            if provider_started or (
+                                isinstance(status, dict)
+                                and status.get("detail") == "source_stop_unconfirmed"
+                            ):
+                                await provider.stop()
+                                provider_started = False
+                            raise
+                        if not owns_provider:
+                            if provider_started or (
+                                isinstance(status, dict)
+                                and status.get("detail") == "source_stop_unconfirmed"
+                            ):
+                                await provider.stop()
+                                provider_started = False
+                            return
                 stop_unconfirmed = (
                     isinstance(status, dict)
                     and status.get("detail") == "source_stop_unconfirmed"
@@ -498,11 +533,25 @@ def create_app(
                 if enabled and not provider_started:
                     await provider.start()
                     provider_started = True
-                elif not enabled and provider_started:
-                    # Keep provider_started true until stop() confirms the upstream
-                    # SDK has closed; the next control tick retries otherwise.
+                elif not enabled and (
+                    provider_started or stop_unconfirmed
+                ):
+                    # Retain ownership until the upstream SDK confirms shutdown.
                     await provider.stop()
                     provider_started = False
+                if (
+                    not enabled
+                    and provider_ownership_lease is not None
+                    and provider_ownership_lease.acquired
+                ):
+                    final_status = provider.status()
+                    if (
+                        isinstance(final_status, dict)
+                        and final_status.get("detail") != "source_stop_unconfirmed"
+                        and final_status.get("state") == "disconnected"
+                    ):
+                        await provider_ownership_lease.release()
+                        provider_ownership_lease = None
 
         async def websocket_server_control_loop() -> None:
             """Poll once per process, drain sockets, then reconcile provider state."""
@@ -980,6 +1029,16 @@ def create_app(
                     # stop() is safe when already stopped and also retries a
                     # retained source handle after an unconfirmed prior stop.
                     await provider.stop()
+                    final_status = provider.status()
+                    if (
+                        provider_ownership_lease is not None
+                        and provider_ownership_lease.acquired
+                        and isinstance(final_status, dict)
+                        and final_status.get("detail") != "source_stop_unconfirmed"
+                        and final_status.get("state") == "disconnected"
+                    ):
+                        await provider_ownership_lease.release()
+                        provider_ownership_lease = None
                 except Exception:
                     logging.getLogger("dezzta.provider").exception(
                         "Provider shutdown was not confirmed; upstream handle remains retained for recovery."
