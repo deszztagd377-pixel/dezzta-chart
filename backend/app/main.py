@@ -1419,26 +1419,45 @@ def create_app(
         return principal
 
     async def owner_websocket_server_state() -> dict[str, object]:
-        try:
-            state = await websocket_server_control.get_websocket_server_state()
-        except Exception as exc:
-            raise HTTPException(
-                status_code=503,
-                detail="WebSocket Server Master state is temporarily unavailable.",
-            ) from exc
-        if (
-            config.app_env.strip().lower() == "production"
-            and state.get("scope") != "shared"
-        ):
+        production = config.app_env.strip().lower() == "production"
+        snapshot_reader = getattr(shared_guard, "get_websocket_server_control_snapshot", None)
+        snapshot_instances = None
+        if production and callable(snapshot_reader):
+            try:
+                snapshot = await snapshot_reader()
+                if not isinstance(snapshot, dict) or set(snapshot) != {"state", "instances"}:
+                    raise RuntimeError("Shared Server Master snapshot is malformed.")
+                state = snapshot["state"]
+                snapshot_instances = snapshot["instances"]
+                if not isinstance(state, dict) or not isinstance(snapshot_instances, list):
+                    raise RuntimeError("Shared Server Master snapshot is malformed.")
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=503,
+                    detail="WebSocket Server Master snapshot is temporarily unavailable.",
+                ) from exc
+        else:
+            try:
+                state = await websocket_server_control.get_websocket_server_state()
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=503,
+                    detail="WebSocket Server Master state is temporarily unavailable.",
+                ) from exc
+        if production and state.get("scope") != "shared":
             raise HTTPException(
                 status_code=503,
                 detail="Production WebSocket Server Master requires shared state.",
             )
         response = {"schema_version": 1, **state}
         list_instances = getattr(shared_guard, "get_websocket_server_instances", None)
-        if config.app_env.strip().lower() == "production" and callable(list_instances):
+        if production and callable(list_instances):
             try:
-                instances = await list_instances()
+                instances = (
+                    snapshot_instances
+                    if snapshot_instances is not None
+                    else await list_instances()
+                )
             except Exception as exc:
                 raise HTTPException(
                     status_code=503,
