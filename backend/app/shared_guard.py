@@ -350,17 +350,51 @@ class RedisSharedGuard:
                 raise RuntimeError("Shared WebSocket server-instance entry is malformed.")
             try:
                 payload = json.loads(encoded)
-                revision = int(payload["revision"])
+                if not isinstance(payload, dict) or set(payload) != {
+                    "revision", "ack_revision", "provider_stopped", "last_seen_ms",
+                }:
+                    raise ValueError("unexpected registry payload shape")
+                revision_raw = payload["revision"]
                 ack_raw = payload["ack_revision"]
-                ack_revision = None if ack_raw == "" else int(ack_raw)
                 provider_stopped_raw = payload["provider_stopped"]
-                last_seen_ms = int(payload["last_seen_ms"])
+                last_seen_raw = payload["last_seen_ms"]
+
+                # The Lua writer serializes all integer fields as canonical
+                # decimal strings. Reject JSON booleans/floats/numbers instead
+                # of letting int(True) or int(1.0) become a valid OFF ACK.
+                integer_fields = (revision_raw, last_seen_raw)
+                if any(
+                    not isinstance(value, str)
+                    or not value.isascii()
+                    or not value.isdigit()
+                    or str(int(value)) != value
+                    for value in integer_fields
+                ):
+                    raise ValueError("non-canonical registry integer")
+                if ack_raw != "" and (
+                    not isinstance(ack_raw, str)
+                    or not ack_raw.isascii()
+                    or not ack_raw.isdigit()
+                    or str(int(ack_raw)) != ack_raw
+                ):
+                    raise ValueError("non-canonical acknowledgement revision")
+                if provider_stopped_raw not in ("0", "1") or not isinstance(provider_stopped_raw, str):
+                    raise ValueError("invalid provider stop flag")
+                revision = int(revision_raw)
+                ack_revision = None if ack_raw == "" else int(ack_raw)
+                last_seen_ms = int(last_seen_raw)
             except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
                 raise RuntimeError("Shared WebSocket server-instance entry is malformed.") from exc
+            if not isinstance(instance_id, str) or (
+                not 1 <= len(instance_id) <= 128
+                or not instance_id.isascii()
+                or not all(char.isalnum() or char in "-_:. " for char in instance_id)
+                or not instance_id.strip()
+            ):
+                raise RuntimeError("Shared WebSocket server-instance identity is invalid.")
             if (
                 revision < 0
                 or (ack_revision is not None and ack_revision < 0)
-                or provider_stopped_raw not in ("0", "1")
                 or last_seen_ms < 0
             ):
                 raise RuntimeError("Shared WebSocket server-instance entry is invalid.")
