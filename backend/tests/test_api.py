@@ -4435,3 +4435,64 @@ def test_websocket_next_refresh_rejects_bool_nonfinite_and_overflow_inputs() -> 
     for values in invalid_inputs:
         with pytest.raises(ValueError):
             _websocket_lease_next_refresh_at(*values)
+
+
+class MutableServerControlSharedGuard(AckEnabledSharedGuard):
+    """Shared-guard test double with a mutable server-control state."""
+
+    def __init__(self):
+        super().__init__()
+        self.enabled = True
+        self.revision = 0
+
+    async def ensure_websocket_server_state(self, *, default_enabled=None):
+        if default_enabled is not None and self.revision == 0:
+            self.enabled = bool(default_enabled)
+
+    async def get_websocket_server_state(self):
+        return {
+            "schema_version": 1,
+            "enabled": self.enabled,
+            "revision": self.revision,
+            "updatedAtMs": 0,
+            "scope": "shared",
+        }
+
+    async def set_websocket_server_enabled(self, enabled):
+        if not isinstance(enabled, bool):
+            raise ValueError("enabled must be boolean")
+        self.enabled = enabled
+        self.revision += 1
+        return await self.get_websocket_server_state()
+
+
+def test_server_master_off_closes_an_already_connected_market_data_socket(monkeypatch):
+    # Keep the test deterministic and fast while exercising the real lease
+    # refresh task that enforces Server Master OFF for active connections.
+    monkeypatch.setattr(
+        main_module,
+        "_websocket_lease_refresh_interval_seconds",
+        lambda connection_id, lease_ttl_seconds: 0.01,
+    )
+    guard = MutableServerControlSharedGuard()
+    application = create_app(
+        make_settings(websocket_lease_seconds=3),
+        shared_guard=guard,
+    )
+    _install_test_identity(application)
+
+    with TestClient(application) as client:
+        with client.websocket_connect("/ws/market-data") as websocket:
+            websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
+            status = websocket.receive_json()
+            assert status["type"] == "market_data.status"
+
+            # Simulate the owner switching Server Master OFF while this
+            # connection is already active; the gateway must close it on the
+            # next server-control lease check, not merely block new clients.
+            guard.enabled = False
+
+            with pytest.raises(WebSocketDisconnect) as disconnected:
+                websocket.receive_json()
+
+    assert disconnected.value.code == 1012
