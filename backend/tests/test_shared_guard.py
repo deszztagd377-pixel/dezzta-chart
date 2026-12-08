@@ -955,6 +955,61 @@ def test_websocket_instance_registry_propagates_redis_unavailability():
         asyncio.run(make_guard(redis).get_websocket_server_instances())
 
 @pytest.mark.skipif(not os.getenv("REDIS_TEST_URL"), reason="CI Redis integration service is not configured")
+def test_redis_server_control_snapshot_returns_atomic_state_and_empty_or_populated_registry():
+    from redis.asyncio import Redis
+
+    async def exercise():
+        redis = Redis.from_url(os.environ["REDIS_TEST_URL"], decode_responses=True)
+        suffix = uuid4().hex
+        control_key = f"dezzta:{{guard-ws}}:server-control:snapshot:{suffix}"
+        registry_key = f"dezzta:{{guard-ws}}:server-instances:snapshot:{suffix}"
+        try:
+            await redis.hset(
+                control_key,
+                mapping={"enabled": "0", "revision": "12", "updated_at_ms": "1700000000123"},
+            )
+            empty_encoded = await redis.eval(
+                WEBSOCKET_SERVER_CONTROL_SNAPSHOT_SCRIPT,
+                2,
+                control_key,
+                registry_key,
+            )
+            empty_snapshot = json.loads(empty_encoded)
+            assert empty_snapshot["control"] == ["0", "12", "1700000000123"]
+            assert empty_snapshot["instances"] == {}
+
+            await redis.hset(
+                registry_key,
+                "replica-a",
+                json.dumps({
+                    "revision": "12",
+                    "ack_revision": "12",
+                    "provider_stopped": "1",
+                    "last_seen_ms": "1700000000123",
+                }),
+            )
+            populated_encoded = await redis.eval(
+                WEBSOCKET_SERVER_CONTROL_SNAPSHOT_SCRIPT,
+                2,
+                control_key,
+                registry_key,
+            )
+            populated_snapshot = json.loads(populated_encoded)
+            assert populated_snapshot["control"] == ["0", "12", "1700000000123"]
+            assert json.loads(populated_snapshot["instances"]["replica-a"]) == {
+                "revision": "12",
+                "ack_revision": "12",
+                "provider_stopped": "1",
+                "last_seen_ms": "1700000000123",
+            }
+        finally:
+            await redis.delete(control_key, registry_key)
+            await redis.aclose()
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.skipif(not os.getenv("REDIS_TEST_URL"), reason="CI Redis integration service is not configured")
 def test_redis_websocket_instance_heartbeat_is_atomic_with_current_server_revision():
     from redis.asyncio import Redis
 
