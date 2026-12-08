@@ -544,10 +544,16 @@ def create_app(
                     # local provider_started flag is still false.
                     await provider.stop()
                     provider_started = False
+                    status = provider.status()
+                    if (
+                        isinstance(status, dict)
+                        and status.get("detail") == "source_stop_unconfirmed"
+                    ):
+                        return
                     if enabled:
                         await provider.start()
                         provider_started = True
-                    return
+                        return
                 if enabled and not provider_started:
                     await provider.start()
                     provider_started = True
