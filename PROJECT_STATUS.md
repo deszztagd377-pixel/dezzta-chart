@@ -1,3 +1,25 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 272 (8 December 2026)
+
+Latest tested source/test HEAD: [c042cbd3d713f5a085f17c88f739d87e4fed4d84](https://github.com/deszztagd377-pixel/dezzta-chart/commit/c042cbd3d713f5a085f17c88f739d87e4fed4d84).
+Exact-head CI: [Automated Tests #48073037626](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48073037626) — terminal SUCCESS; 52/52 workflow steps.
+Latest documentation/PR HEAD: `083ac2ad5f91b119f0243392eadd895eef5b5b68` (documentation-only after tested source HEAD; no CI rerun is claimed for this docs-only HEAD).
+
+- Deadline: 24 December 2026; 16 calendar days remain from 8 December.
+- Active branch: `work/batch263-provider-stop-confirmation`.
+- PR #41: OPEN / DRAFT / unmerged.
+- Batch 272 source changes: heartbeat helper contract now explicitly means heartbeat cadence rather than lease lifetime; valid range is 5,000–120,000 ms, and boundary plus invalid-input cases are tested.
+- Backend pytest at exact tested source HEAD: 1,658 passed, 1 skipped, 12 warnings. The skipped Redis TLS integration test is not counted as executed; a separate isolated Redis TLS/ACL fixture workflow step is distinct evidence.
+- CI job: 52/52 steps successful, including frontend tests/build, dependency and secret audits, backend container build/smoke, local Cloudflare runtime contracts, and dedicated Redis TLS fixture procedure.
+- Provider ownership: persistent token-checked Redis claim and AOF controlled-restart canary are covered by fixture evidence. This is not provider-native fencing and does not prove safe ownership across Redis replica failover or acknowledged-write loss.
+- WebSocket Production: YELLOW / NOT ACCEPTED. Public WSS hostname/TLS/external HTTP 101, real permitted provider frames and verified SDK behavior, strict fencing across Redis failover/data loss, production Redis topology, Firebase owner/revocation E2E, Android lifecycle E2E, multi-replica soak/load, and measured production quota remain open.
+- ZERO COST: no Workers Paid activation, paid provider, production Cloudflare deployment/resource creation, Vercel deployment, billing mutation, or provider activation in Batch 272. Account-wide $0 remains UNVERIFIED; Billing Read remains untouched.
+- Stage 1: 30/40 provisional (75%); Batch 272 awards no Stage 1 points. Gate 10: 0/10, LOCKED. Stages 2–6 remain gated; final APK remains Stage 6 only.
+- Production WebSocket Server Master OFF; seconds timeframe OFF/empty allowlist; no Scanner Pair implementation, indicator development, or alert activation.
+
+Batch 272 evidence records: `docs/BATCH272_01` through `docs/BATCH272_10`. They document the exact source-head CI and bounded fixture/source claims; they do not convert local CI into production acceptance.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 270 (8 December 2026)
 
 Latest exact tested HEAD: [3fe731035ef2525e7b5b3d65022e1a6acf3db01b](https://github.com/deszztagd377-pixel/dezzta-chart/commit/3fe731035ef2525e7b5b3d65022e1a6acf3db01b).
