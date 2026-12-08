@@ -572,8 +572,6 @@ def create_app(
                     ):
                         return
                     provider_ownership_lease = None
-                    if provider_lease_heartbeat_task is not None:
-                        websocket_control_wakeup.set()
                 if production:
                     if shared_guard is None:
                         enabled = False
@@ -658,7 +656,6 @@ def create_app(
                             provider_ownership_lease = None
                         else:
                             return
-                        websocket_control_wakeup.set()
 
         async def websocket_server_control_loop() -> None:
             """Poll once per process, drain sockets, then reconcile provider state."""
