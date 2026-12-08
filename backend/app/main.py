@@ -106,6 +106,17 @@ MAX_NANOSECOND_TIMESTAMP = (1 << 63) - 1
 WEBSOCKET_SERVER_CONTROL_POLL_SECONDS = 10.0
 
 
+def _websocket_server_control_allows_provider_start(
+    state: object,
+    *,
+    production: bool,
+) -> bool:
+    """Fail closed unless the desired state is enabled and production state is shared."""
+    if not isinstance(state, dict) or state.get("enabled") is not True:
+        return False
+    return not production or state.get("scope") == "shared"
+
+
 def _websocket_lease_refresh_interval_seconds(
     connection_id: str,
     lease_ttl_seconds: float,
@@ -470,6 +481,20 @@ def create_app(
             if replica_runtime_factory is not None:
                 return
             async with provider_lifecycle_lock:
+                status = provider.status()
+                stop_unconfirmed = (
+                    isinstance(status, dict)
+                    and status.get("detail") == "source_stop_unconfirmed"
+                )
+                if stop_unconfirmed:
+                    # Retry shutdown even when start() never returned and the
+                    # local provider_started flag is still false.
+                    await provider.stop()
+                    provider_started = False
+                    if enabled:
+                        await provider.start()
+                        provider_started = True
+                    return
                 if enabled and not provider_started:
                     await provider.start()
                     provider_started = True
@@ -478,13 +503,6 @@ def create_app(
                     # SDK has closed; the next control tick retries otherwise.
                     await provider.stop()
                     provider_started = False
-                elif enabled and provider_started:
-                    status = provider.status()
-                    if isinstance(status, dict) and status.get("detail") == "source_stop_unconfirmed":
-                        await provider.stop()
-                        provider_started = False
-                        await provider.start()
-                        provider_started = True
 
         async def websocket_server_control_loop() -> None:
             """Poll once per process, drain sockets, then reconcile provider state."""
@@ -500,7 +518,10 @@ def create_app(
                 websocket_control_wakeup.clear()
                 try:
                     state = await websocket_server_control.get_websocket_server_state()
-                    enabled = state.get("enabled") is True
+                    enabled = _websocket_server_control_allows_provider_start(
+                        state,
+                        production=config.app_env.strip().lower() == "production",
+                    )
                 except Exception:
                     # Loss of the shared control plane must close the gateway and
                     # stop any local upstream; never preserve a stale ON decision.
@@ -643,7 +664,11 @@ def create_app(
                     initial_server_state = await websocket_server_control.get_websocket_server_state()
                 except Exception:
                     initial_server_state = {"enabled": False}
-                await reconcile_provider_lifecycle(initial_server_state.get("enabled") is True)
+                initial_enabled = _websocket_server_control_allows_provider_start(
+                    initial_server_state,
+                    production=config.app_env.strip().lower() == "production",
+                )
+                await reconcile_provider_lifecycle(initial_enabled)
             else:
                 runtime = replica_runtime_factory()
                 if inspect.isawaitable(runtime):
