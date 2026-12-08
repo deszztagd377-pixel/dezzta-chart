@@ -560,11 +560,13 @@ def create_app(
             async with provider_lifecycle_lock:
                 status = provider.status()
                 production = config.app_env.strip().lower() == "production"
-                if production and enabled:
-                    # The control-loop snapshot may have become stale while waiting
-                    # for the lifecycle lock. Re-read shared intent immediately before
-                    # any provider start; an unavailable or non-shared control store
-                    # must never authorize a new upstream connection.
+                async def refresh_production_start_permission() -> bool:
+                    nonlocal enabled
+                    if not production or not enabled:
+                        return enabled
+                    # Revalidate after lease acquisition as well as before it. The
+                    # Redis owner claim can take time; a Server Master OFF transition
+                    # during that interval must not authorize a stale provider start.
                     try:
                         latest_server_state = await websocket_server_control.get_websocket_server_state()
                         enabled = _websocket_server_control_allows_provider_start(
@@ -573,6 +575,9 @@ def create_app(
                         )
                     except Exception:
                         enabled = False
+                    return enabled
+
+                await refresh_production_start_permission()
                 if (
                     production
                     and provider_ownership_lease is not None
@@ -655,13 +660,16 @@ def create_app(
                     ):
                         return
                     stop_unconfirmed = False
-                    if enabled:
+                    if enabled and await refresh_production_start_permission():
                         await provider.start()
                         provider_started = True
                         return
                 if enabled and not provider_started:
-                    await provider.start()
-                    provider_started = True
+                    # This is the final shared-state read before opening the
+                    # upstream socket, after lifecycle lock and ownership claim.
+                    if await refresh_production_start_permission():
+                        await provider.start()
+                        provider_started = True
                 elif not enabled and (
                     provider_started or stop_unconfirmed
                 ):

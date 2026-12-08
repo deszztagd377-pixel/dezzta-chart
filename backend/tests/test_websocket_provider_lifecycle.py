@@ -506,9 +506,10 @@ def test_production_provider_start_rechecks_shared_server_master_state(monkeypat
             with self._lock:
                 self.state_reads += 1
                 self.read_count += 1
-                if self.read_count == 2:
-                    # Simulate an owner switching OFF after the control-loop
-                    # snapshot but before the provider lifecycle can start.
+                if self.read_count == 3:
+                    # Simulate an owner switching OFF after the lifecycle's
+                    # early recheck and provider-ownership claim, immediately
+                    # before the final pre-start authorization check.
                     self.enabled = False
                     self.revision += 1
                 return {
