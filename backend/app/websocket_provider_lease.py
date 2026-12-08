@@ -53,7 +53,7 @@ class RedisProviderOwnershipLease:
         if type(heartbeat_interval_ms) is not int or not 5_000 <= heartbeat_interval_ms <= 120_000:
             raise ValueError("heartbeat_interval_ms must be between 5000 and 120000.")
         digest = hashlib.sha256(owner_name.encode("utf-8")).hexdigest()
-        self.key = f"dezzta:websocket:provider-owner:{digest}"
+        self.key = f"dezzta:{{guard-ws}}:provider-owner:{digest}"
         self.redis = redis_client
         # This value controls how often ownership is revalidated; it is NOT a
         # lock expiry. The Redis claim itself is intentionally non-expiring.
