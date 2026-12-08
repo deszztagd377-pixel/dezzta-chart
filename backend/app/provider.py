@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import threading
 import time
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable, Protocol
@@ -113,6 +114,7 @@ class ProviderManager:
         self._source: LiveSource | None = None
         self._source_start_task: asyncio.Task[None] | None = None
         self._source_stop_task: asyncio.Task[None] | None = None
+        self._active_callback_gate: tuple[Any, list[bool]] | None = None
         self._first_record: asyncio.Event | None = None
         self._closed: asyncio.Event | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -204,6 +206,9 @@ class ProviderManager:
             self._tasks.append(asyncio.create_task(self._supervise(), name="ohlcv-live"))
 
     async def stop(self) -> None:
+        # Fence SDK callbacks before cancellation or upstream shutdown begins.
+        # The source may still invoke a retained callback while stop is pending.
+        self._close_active_callback_gate()
         tasks, self._tasks = self._tasks, []
         for task in tasks:
             task.cancel()
@@ -216,6 +221,19 @@ class ProviderManager:
             raise RuntimeError("Upstream provider stop was not confirmed; retry shutdown before restarting.")
         self._connection = "disconnected"
         self._detail = "stopped"
+
+    def _close_active_callback_gate(
+        self,
+        gate: tuple[Any, list[bool]] | None = None,
+    ) -> None:
+        active_gate = gate if gate is not None else self._active_callback_gate
+        if active_gate is None:
+            return
+        lock, active = active_gate
+        with lock:
+            active[0] = False
+        if self._active_callback_gate is active_gate:
+            self._active_callback_gate = None
 
     async def _stop_source(self) -> bool:
         source = self._source
@@ -284,12 +302,19 @@ class ProviderManager:
 
             self._ingest.add_live_bar_applied_callback(on_live_bar_applied)
 
+            callback_gate: tuple[Any, list[bool]] = (threading.Lock(), [True])
+            self._active_callback_gate = callback_gate
+            callback_lock, callback_active = callback_gate
+
             def on_record(record: Any) -> None:
-                try:
-                    self._ingest.offer(record, "ohlcv-1s")
-                except Exception:
-                    # Keep SDK callbacks non-blocking, but never hide callback failures.
-                    self._ingest.note_provider_callback_error()
+                with callback_lock:
+                    if not callback_active[0]:
+                        return
+                    try:
+                        self._ingest.offer(record, "ohlcv-1s")
+                    except Exception:
+                        # Keep SDK callbacks non-blocking, but never hide callback failures.
+                        self._ingest.note_provider_callback_error()
 
             def on_close(error: BaseException | None) -> None:
                 outcome["error"] = error
@@ -345,6 +370,7 @@ class ProviderManager:
                         waiter.cancel()
                 if waiters:
                     await asyncio.gather(*waiters, return_exceptions=True)
+                self._close_active_callback_gate(callback_gate)
                 self._ingest.remove_live_bar_applied_callback(on_live_bar_applied)
             failures += 1
             self._ingest.end_live_session()
