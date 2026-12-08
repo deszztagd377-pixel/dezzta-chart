@@ -1,4 +1,6 @@
 const MAX_CONTROL_BODY_BYTES = 16 * 1024;
+const MAX_SERIES_KEY_LENGTH = 128;
+const SERIES_KEY_PATTERN = /^[A-Za-z0-9._:-]+$/;
 const ROUTES = new Map([
   ["/health", new Set(["GET"])],
   ["/v1/auth/websocket-ticket", new Set(["POST"])],
@@ -117,6 +119,13 @@ export function validateIngressRequest(request, env) {
     }
     if (incoming.searchParams.getAll(key).length !== 1) {
       return { ok: false, response: json({ error: "duplicate_query_parameter_not_allowed" }, 400) };
+    }
+  }
+  if (incoming.pathname === "/ws/market-data") {
+    const seriesKeys = incoming.searchParams.getAll("seriesKey");
+    if (seriesKeys.length === 1 && (seriesKeys[0].length < 1 ||
+        seriesKeys[0].length > MAX_SERIES_KEY_LENGTH || !SERIES_KEY_PATTERN.test(seriesKeys[0]))) {
+      return { ok: false, response: json({ error: "invalid_series_key" }, 400) };
     }
   }
   if (incoming.pathname === "/ws/market-data" && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
