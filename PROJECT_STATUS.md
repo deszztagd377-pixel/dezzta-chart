@@ -126,3 +126,18 @@ Deadline target: 24 December 2026; **15 calendar days remain** as of 9 December 
 - The production WSS acceptance boundary is unchanged: Stage 1 **30/40 provisional (75%)**; Gate 10 **0/10 LOCKED**. No point is awarded for this source hardening or CI alone.
 - No Cloudflare deployment, Workers Paid activation, Durable Object creation/binding, Vercel deployment, paid-provider activation, billing mutation, or APK release occurred. Account-wide billing remains **UNVERIFIED**.
 - PR #41 remains OPEN / DRAFT / UNMERGED; this branch is not merged to the integration base.
+
+
+## Batch — Cloudflare origin IP canonicalization regression — 9 December 2026
+
+- Source/test commit: `c354a4e8ed7375df38c97c23bb416ad5a99183ae`.
+- Added seven origin-policy regression inputs covering non-decimal IPv4 spellings, link-local/CGNAT IPv4 literals, IPv6 loopback and IPv4-mapped IPv6 loopback.
+- Exact-head CI [#48239787097](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48239787097) reached terminal **SUCCESS**, 52/52 steps.
+- Purpose-level evidence: Cloudflare ingress contract 15/15; Wrangler contract 3/3; synthetic Worker source 43/43; local Miniflare ingress 6/6; local Durable Object runtime 28/28; backend pytest 1,672 passed, 1 skipped, 14 warnings; dedicated Redis TLS integration fixture 1 passed; backend container smoke, npm audit, pip-audit, Trivy HIGH/CRITICAL policy, and secret/dependency enforcement completed successfully.
+- The seven cases lock down URL parser canonicalization; no production Worker logic changed in this batch.
+- CI installed the existing backend dependency set, including the Databento SDK package; no Databento credentials or feed were activated. Production configuration still rejects Databento activation. Its dependency presence remains a separate cleanup/audit item.
+- No Cloudflare deployment, DNS/Tunnel/DO resource creation, Workers Paid activation, paid provider activation, Vercel deployment, billing read/mutation, or APK release occurred. Account-wide billing remains **UNVERIFIED**.
+- Production WSS remains **NOT ACCEPTED**: no verified public origin, external TLS/HTTP 101, approved real provider frames, provider failover fencing, Firebase revocation E2E, Android lifecycle E2E, or production multi-client soak.
+- Stage 1 remains **30/40 provisional (75%)**; Gate 10 remains **0/10 LOCKED**. No Stage 1 point is awarded for this test-only change or CI success. Stages 2–6 remain gated; final APK remains Stage 6 only.
+- Detailed 5-lane review, 3-option comparison, 5-mode premortem and 12-point evidence register: [Work Cycle — Cloudflare origin IP canonicalization coverage](docs/WORK_CYCLE_2026-12-09_ORIGIN_IP_CANONICALIZATION.md).
+- Deadline target: 24 December 2026; 15 calendar days remain as of 9 December. This is a target, not a guarantee.
