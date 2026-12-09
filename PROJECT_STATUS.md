@@ -49,3 +49,24 @@ Deadline target: 24 December 2026; **15 calendar days remain** as of 9 December 
 - The release path now reads back the Redis token after an ambiguous release result and retires a stale local claim when the token is absent or belongs to another owner. The successor token is not modified.
 - This change improves lease recovery but does not supply provider-native fencing or prove Redis failover safety.
 - No Stage 1 point is awarded by this evidence alone. Stage 1 remains **30/40 provisional (75%)**; Gate 10 remains **0/10 LOCKED**.
+
+
+## Redis lease regression close-out and failover design — 9 December 2026
+
+- Stale-owner release regression expectation was aligned with the implementation on commit `58aa945b80520d842256044be93415dd61254af8`.
+- Exact-head CI [#48213781631](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48213781631) reached terminal **SUCCESS**, 52/52 steps completed; backend pytest reported **1,672 passed, 1 skipped, 14 warnings**.
+- Regression contract: after the Redis token is replaced, the old lease may retire only its local claim; the successor token remains unchanged and a second owner cannot acquire while that token remains present.
+- New design analysis: [Provider-owner coordination across Redis failover](docs/PROVIDER_OWNER_COORDINATION_FAILOVER_DESIGN.md).
+- The design compares Redis-only, Redis plus WAIT, Cloudflare Durable Object with SQLite, and strict single-provider-instance operation. It recommends evaluating a single SQLite-backed Durable Object as the next candidate because Redis documents that WAIT does not provide strong consistency across failover. This is **not yet implemented, deployed, or accepted as production readiness**.
+- The existing production ingress Worker still has no Durable Object binding. The existing DO proof remains synthetic-only and is not connected to the production FastAPI/provider lifecycle.
+- Documentation commit: `2660e1fb917a3c7b81082a399a947b2619b02ea5`.
+- Documentation CI [#48223502214](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48223502214) reached terminal **SUCCESS**, 52/52 steps completed; backend pytest again reported **1,672 passed, 1 skipped, 14 warnings**.
+- This documentation CI validates the existing workflow, not the proposed Durable Object design. No DO was created or deployed, no Worker binding was added, and no provider or billing setting was changed.
+
+## Current branch and acceptance status
+
+- Latest branch HEAD: `2660e1fb917a3c7b81082a399a947b2619b02ea5`.
+- Latest exact-head CI: [#48223502214](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48223502214) — terminal **SUCCESS**, 52/52 steps.
+- Stage 1 remains **30/40 provisional (75%)**; Gate 10 remains **0/10 LOCKED**. No Stage 1 point is awarded for documentation-only work.
+- Production WSS remains **NOT ACCEPTED** until public hostname/TLS/origin, real approved provider frames, provider-owner coordination safe across failover, Firebase revocation E2E, Android lifecycle E2E, and measured multi-client soak/quota are verified.
+- No production deployment, Workers Paid activation, paid-service activation, provider activation, Vercel deployment, billing mutation, or APK release occurred.
