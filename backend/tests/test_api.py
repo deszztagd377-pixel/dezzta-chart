@@ -4520,3 +4520,25 @@ def test_server_master_off_closes_an_already_connected_market_data_socket(monkey
                 websocket.receive_json()
 
     assert disconnected.value.code == 1012
+
+
+def test_default_app_does_not_auto_wire_paid_databento_sources():
+    """Credentials in env/settings alone must never activate a paid data source."""
+    settings = Settings(
+        app_env="test",
+        market_data_ws_token="test-only",
+        cors_allowed_origins=(),
+        databento_api_key="db-FAKEFAKEFAKEFAKEFAKEFAKE1234",
+        databento_live_enabled=True,
+        databento_historical_enabled=True,
+        databento_live_symbols=("ESZ6",),
+        databento_definition_symbols=("ESZ6",),
+        instrument_registry_db_path=_test_database_path(),
+        **_test_calendar_configuration(),
+    )
+    application = create_app(settings)
+
+    # Only an explicitly reviewed source factory can activate a provider.
+    assert application.state.provider.live_allowed is False
+    assert application.state.provider.historical_allowed is False
+    assert application.state.provider.status()["connected"] is False
