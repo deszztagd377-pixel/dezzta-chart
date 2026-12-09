@@ -121,6 +121,7 @@ jobs:
         run: |
           node --check cloudflare/public-wss/worker.mjs
           node --test cloudflare/public-wss/worker.node-test.mjs
+          node --test cloudflare/public-wss/wrangler.node-test.mjs
           node -e 'JSON.parse(require("node:fs").readFileSync("cloudflare/public-wss/wrangler.jsonc", "utf8")); console.log("Public WSS Wrangler configuration syntax: PASS")'
 
       - name: Test isolated synthetic Cloudflare Worker proof
