@@ -307,6 +307,14 @@ def create_app(
         replica_runtime_factory=replica_runtime_factory,
     )
     config = settings or Settings.from_environment()
+    if config.app_env.strip().lower() == "production" and (
+        live_source_factory is not None or historical_source_factory is not None
+    ):
+        raise ValueError(
+            "Production market-data providers are blocked until a source is "
+            "explicitly approved for permanent zero-cost use and application "
+            "display/redistribution rights."
+        )
     websocket_server_instance_id = uuid4().hex
     request_metrics = RequestMetrics()
     websocket_metrics = WebSocketMetrics()
