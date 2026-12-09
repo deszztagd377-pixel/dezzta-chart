@@ -16,6 +16,7 @@ class FakeAsyncRedis:
         self.values = {}
         self.raise_on_set = False
         self.raise_on_eval = False
+        self.raise_on_get = False
         self.raise_after_release = False
         self.set_calls = []
 
@@ -47,6 +48,8 @@ class FakeAsyncRedis:
         raise AssertionError("Unexpected Lua script")
 
     async def get(self, key):
+        if self.raise_on_get:
+            raise OSError("redis unavailable")
         return self.values.get(key)
 
 
@@ -83,6 +86,7 @@ async def _test_old_token_cannot_renew_or_release_successor_lease():
 async def _test_redis_unavailable_is_not_treated_as_successful_acquisition():
     redis = FakeAsyncRedis()
     redis.raise_on_set = True
+    redis.raise_on_get = True
     lease = RedisProviderOwnershipLease(redis)
 
     with pytest.raises(RedisProviderLeaseUnavailable):
@@ -126,7 +130,11 @@ async def _test_release_is_token_checked():
 
     assert await lease.acquire() is True
     redis.values[lease.key] = "new-owner"
-    assert await lease.release() is False
+    # A zero result confirms this token no longer owns the key. Retire
+    # the local stale lease without deleting or modifying the successor token.
+    assert await lease.release() is True
+    assert lease.lost is True
+    assert lease._claimed is False
     assert redis.values[lease.key] == "new-owner"
 
 

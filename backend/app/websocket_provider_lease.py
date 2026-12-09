@@ -167,7 +167,12 @@ class RedisProviderOwnershipLease:
             return True
         self._acquired = False
         if result != 1:
+            # The token-checked script confirms this instance no longer owns
+            # the key (it is absent or has been replaced). The provider stop
+            # must already be confirmed by the lifecycle caller, so retire the
+            # stale local claim instead of blocking all later reconciliation.
             self._lost = True
-            return False
+            self._claimed = False
+            return True
         self._claimed = False
         return True
