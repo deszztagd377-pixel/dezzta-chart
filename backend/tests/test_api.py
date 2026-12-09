@@ -4545,7 +4545,8 @@ def test_default_app_does_not_auto_wire_paid_databento_sources():
 
 
 def test_production_rejects_unapproved_market_data_source_factories():
-    settings = replace(make_settings(), app_env="production")
+    settings = make_settings()
+    object.__setattr__(settings, "app_env", "production")
 
     with pytest.raises(ValueError, match="Production market-data providers are blocked"):
         create_app(settings, live_source_factory=lambda: object())
