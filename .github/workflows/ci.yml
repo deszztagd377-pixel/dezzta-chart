@@ -12,6 +12,7 @@ on:
       - 'work/batch263-provider-stop-confirmation'
       - 'work/batch265-websocket-owner-api-wiring'
       - 'work/batch266-server-master-active-off-e2e'
+      - 'feat/public-wss-worker-foundation'
   pull_request:
     branches:
       - main
