@@ -4553,3 +4553,20 @@ def test_production_rejects_unapproved_market_data_source_factories():
 
     with pytest.raises(ValueError, match="Production market-data providers are blocked"):
         create_app(settings, historical_source_factory=lambda: object())
+
+
+def test_production_provider_fence_runs_before_optional_relay_validation(monkeypatch):
+    settings = make_settings()
+    object.__setattr__(settings, "app_env", "production")
+
+    def relay_validation_must_not_run(*args, **kwargs):
+        raise AssertionError("provider fence must execute before relay validation")
+
+    monkeypatch.setattr(
+        main_module,
+        "validate_ohlcv_runtime_binding",
+        relay_validation_must_not_run,
+    )
+
+    with pytest.raises(ValueError, match="Production market-data providers are blocked"):
+        create_app(settings, live_source_factory=lambda: object())
