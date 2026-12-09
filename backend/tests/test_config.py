@@ -470,3 +470,41 @@ def test_second_based_websocket_timeframe_environment_defaults_off(monkeypatch):
     settings = Settings.from_environment()
     assert settings.websocket_live_second_timeframes_enabled is False
     assert settings.websocket_live_second_timeframes == ()
+
+
+@pytest.mark.parametrize(
+    "provider_overrides",
+    [
+        {"databento_api_key": "db-production-credential-must-stay-disabled"},
+        {"databento_live_enabled": True},
+        {"databento_historical_enabled": True},
+        {
+            "databento_api_key": "db-production-credential-must-stay-disabled",
+            "databento_live_enabled": True,
+            "databento_historical_enabled": True,
+        },
+    ],
+)
+def test_production_rejects_every_databento_activation_path(provider_overrides):
+    """Production must not activate a provider with a paid-data usage path."""
+    with pytest.raises(
+        ValueError,
+        match="Databento credentials and provider access are disabled in production",
+    ):
+        make_settings(
+            app_env="production",
+            firebase_project_id="dezzta-production",
+            redis_url="rediss://guard-user:guard-password@redis.example.invalid:6380/0",
+            **provider_overrides,
+        )
+
+
+def test_production_zero_provider_configuration_remains_disconnected():
+    settings = make_settings(
+        app_env="production",
+        firebase_project_id="dezzta-production",
+        redis_url="rediss://guard-user:guard-password@redis.example.invalid:6380/0",
+    )
+    assert settings.provider_configured is False
+    assert settings.databento_live_enabled is False
+    assert settings.databento_historical_enabled is False
