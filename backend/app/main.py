@@ -1,11 +1,11 @@
 """HTTP and WebSocket entry point for DEZZTA CHART.
 
-Provider OHLCV ingestion is optional and disabled unless explicitly configured
-(DATABENTO_API_KEY plus feature flags). Without them the backend starts
-normally and reports the provider as disconnected. Authenticated WebSocket
-clients can subscribe to the in-memory OHLCV pipeline when validated bars exist.
+Live and historical market-data ingestion are disconnected by default.
+Provider source factories must be injected explicitly after their permanent
+zero-cost terms and application display rights have been reviewed; environment
+credentials and feature flags do not auto-wire a provider. Authenticated
+WebSocket clients can subscribe when validated OHLCV bars are available.
 """
-
 import asyncio
 import hashlib
 import hmac
