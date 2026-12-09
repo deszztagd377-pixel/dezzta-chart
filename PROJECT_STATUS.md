@@ -81,3 +81,15 @@ Deadline target: 24 December 2026; **15 calendar days remain** as of 9 December 
 - The previous checkpoint's “Latest branch HEAD” and “Latest exact-head CI” entries referred to the preceding documentation commit and are superseded by this addendum.
 - Stage 1 remains **30/40 provisional (75%)**; Gate 10 remains **0/10 LOCKED**. No Stage 1 point is awarded for this CI or documentation reconciliation.
 - No production deployment, Cloudflare resource creation, Workers Paid activation, Vercel deployment, paid-provider activation, billing mutation, or APK release was performed. Account-wide billing remains **UNVERIFIED**.
+
+
+## Production WSS heartbeat quota correction — 9 December 2026
+
+- Source inspection of `backend/app/main.py` confirms the production provider-owner heartbeat is scheduled by `_websocket_provider_lease_heartbeat_interval_seconds(45_000)`.
+- That helper caps the interval at `WEBSOCKET_PROVIDER_LEASE_HEARTBEAT_MAX_SECONDS=15.0`; `backend/tests/test_websocket_provider_lifecycle.py` explicitly asserts the 45,000 ms and 120,000 ms inputs both produce a 15-second cadence.
+- Corrected the earlier provider-owner design estimate: **5,760 revalidations/day** (86,400 ÷ 15), not 1,920/day. If a future DO coordinator receives one request per heartbeat, that models 5.76% of the published 100,000 DO requests/day Free allowance, excluding all other traffic. This is a forecast only; DO is not integrated and no DO usage is being reported.
+- Updated `docs/PROVIDER_OWNER_COORDINATION_FAILOVER_DESIGN.md` to state the actual source cadence and distinguish current backend behavior from a future DO request budget.
+- This correction improves the quota model but does not complete provider-owner failover fencing and earns no Stage 1 acceptance point.
+- Exact-head CI for the documentation correction is pending; do not mark this addendum green until its workflow reaches terminal success.
+- Stage 1 remains **30/40 provisional (75%)**; Gate 10 remains **0/10 LOCKED**. Public hostname/TLS/origin and external HTTP 101, real approved provider frames, Redis failover-safe owner coordination, Firebase revocation E2E, Android lifecycle E2E, and multi-client soak/quota remain unaccepted.
+- No Cloudflare deployment, Durable Object creation/binding, Workers Paid activation, Vercel deployment, paid provider activation, billing mutation, or APK release was performed.
