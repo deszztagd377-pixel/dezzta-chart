@@ -301,12 +301,9 @@ def create_app(
         raise TypeError("publisher_runtime_factory must be callable when provided.")
     if replica_runtime_factory is not None and publisher_runtime_factory is not None:
         raise ValueError("Source publisher and gateway replica runtimes must use separate app roles.")
-    validate_ohlcv_runtime_binding(
-        os.environ,
-        publisher_runtime_factory=publisher_runtime_factory,
-        replica_runtime_factory=replica_runtime_factory,
-    )
     config = settings or Settings.from_environment()
+    # Enforce the provider cost/licensing boundary before any optional relay
+    # infrastructure validation or initialization can run.
     if config.app_env.strip().lower() == "production" and (
         live_source_factory is not None or historical_source_factory is not None
     ):
@@ -315,6 +312,11 @@ def create_app(
             "explicitly approved for permanent zero-cost use and application "
             "display/redistribution rights."
         )
+    validate_ohlcv_runtime_binding(
+        os.environ,
+        publisher_runtime_factory=publisher_runtime_factory,
+        replica_runtime_factory=replica_runtime_factory,
+    )
     websocket_server_instance_id = uuid4().hex
     request_metrics = RequestMetrics()
     websocket_metrics = WebSocketMetrics()
