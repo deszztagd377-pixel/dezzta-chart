@@ -1,21 +1,21 @@
-# DEZZTA CHART public WSS foundation
+# DEZZTA CHART public WSS edge proxy
 
-Standalone public `workers.dev` transport candidate. It does not proxy to the legacy ingress and does not generate synthetic or market data.
+This Worker exposes a public `workers.dev` HTTPS/WSS hostname and forwards the existing production API contract to the FastAPI origin. It deliberately does **not** reimplement authentication, entitlement, one-time tickets, snapshots, replay, ACK, or provider lifecycle in a Durable Object. The existing backend remains the authority for those controls.
 
-## Required configuration
-- Set `FIREBASE_PROJECT_ID` to the Firebase project used by the app.
-- Replace `ALLOWED_ORIGINS` with exact production app origins before ticket issuance or WebSocket upgrades.
-- Keep Workers Paid disabled. Do not deploy until Free-plan request and Durable Object write budgets are reviewed.
-- The `ACCOUNT_SESSION` SQLite Durable Object binding and migration are declared in `wrangler.jsonc`.
+## Runtime configuration
+- Set the Worker variable `PRODUCTION_ORIGIN_URL` to the existing publicly reachable HTTPS FastAPI origin. It must be a public DNS HTTPS origin with no path, credentials, query or fragment.
+- Do not point the origin at this Worker or any `.workers.dev` host; loop protection rejects that.
+- Set the backend CORS allowlist to the exact app origins. The edge proxy preserves the allowed request headers and forwards the existing backend paths.
+- Keep Workers Paid disabled, observability disabled, preview URLs disabled, and do not add Durable Objects, KV, queues, paid monitoring, or a paid provider.
+- `workers.dev` is enabled in the manifest; the Cloudflare account's existing Free-plan state remains an owner-side precondition. No deployment is performed by this change.
 
-## Browser-compatible protocol
-1. Client obtains a Firebase ID token from the existing Firebase Auth session.
-2. Client calls `POST /v1/auth/websocket-ticket` with the Firebase token in the Authorization header.
-3. The response includes a short-lived one-time ticket and the Firebase UID.
-4. Client opens `wss://<worker-subdomain>.workers.dev/ws/market-data` offering WebSocket subprotocols `dezzta.v1` and `dezzta-ticket.<base64url(uid)>.<ticket>`. The handshake does not require a custom Authorization header, which the browser WebSocket API cannot set.
-5. The ticket is hashed in the account Durable Object, expires after 30 seconds, and is consumed once. One active connection per account is enforced by replacing the prior socket.
+## Exposed paths
+- `GET /health`
+- `POST /v1/auth/websocket-ticket`
+- `GET|POST /v1/owner/websocket/server`
+- `GET /ws/market-data` (requires WebSocket upgrade)
 
-## Explicit readiness boundary
-The transport can establish an authenticated account session, but it does not yet provide market data. Until a separately reviewed, legally authorized, zero-cost provider adapter is implemented, the socket reports `provider_not_configured`. It never labels fixture data as live.
+The proxy allowlists routes, methods, query keys and upstream headers; rejects credentials in query strings; bounds control request bodies; rejects private/local or loop origins; and passes the upstream WebSocket handshake through. It does not invent a healthy provider state.
 
-Not yet complete: provider adapter and rights verification, entitlement/revocation integration, full protocol replay/snapshot/ACK, Android reconnect/soak tests, and public external deployment proof. The sample origin in `wrangler.jsonc` is intentionally non-production and must be replaced. Do not publish an endpoint or claim live market feed from this foundation.
+## Hard readiness boundary
+A public WSS edge hostname can only connect to a reachable FastAPI origin. No production origin URL has been supplied or verified in repository evidence, so the Worker cannot yet be deployed as a working end-to-end WSS service. The existing backend also has no approved recurring-$0 production provider: Databento remains blocked and candidate crypto feeds still have unapproved display/redistribution rights. A successful edge handshake alone is not live market-data acceptance.
