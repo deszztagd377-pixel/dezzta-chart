@@ -2,8 +2,8 @@
 
 Branch: `fix/zero-cost-default-provider-off`  
 Open draft PR: [#54](https://github.com/deszztagd377-pixel/dezzta-chart/pull/54)  
-Verified branch HEAD: `e94e9204524997a74cd65b715aace8865b443e30`  
-Exact-head CI: [run #48280039559](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48280039559) — terminal **SUCCESS**, job **52/52 steps SUCCESS**, backend test step SUCCESS. This verifies repository tests and local contracts only; it does not certify public production WSS.
+Verified branch HEAD: `5e351b86ab20fb68ad371def47f2d7201bb2bb4c`  
+Exact-head CI: [run #48281320400](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48281320400) — terminal **SUCCESS**; the `Test and Build` job and all executed steps completed successfully. Backend suite: **1,676 passed, 1 skipped, 14 warnings**; dedicated Redis TLS/ACL/hostname integration: **1 passed**; frontend: **36 test files passed**; frontend source/bundle secret scans and dependency audit completed. This proves repository tests and isolated local contracts only; it does not certify public production WSS or real market-data redistribution rights.
 
 ### Ten WebSocket acceptance records
 
