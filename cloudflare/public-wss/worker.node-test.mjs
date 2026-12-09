@@ -231,9 +231,9 @@ test("unavailable origin returns a bounded 502 without exposing internal details
 });
 
 
-test("production ingress remains private until a separately approved public route exists", () => {
+test("public WSS Worker exposes workers.dev but keeps preview URLs and observability disabled", () => {
   const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(manifest.workers_dev, false);
+  assert.equal(manifest.workers_dev, true);
   assert.equal(manifest.preview_urls, false);
   assert.equal(manifest.observability.enabled, false);
   assert.equal(manifest.routes, undefined);
