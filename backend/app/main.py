@@ -2127,6 +2127,28 @@ def create_app(
             await websocket.accept()
             websocket_connections.add(websocket)
 
+            # Close the admission race where Server Master switches OFF after
+            # the pre-accept check but before this socket enters the active set.
+            # Once registered, later OFF transitions are handled by the process
+            # supervisor; this read covers the gap before registration.
+            try:
+                latest_server_state = await websocket_server_control.get_websocket_server_state()
+                if not _websocket_server_control_allows_provider_start(
+                    latest_server_state,
+                    production=config.app_env.strip().lower() == "production",
+                ):
+                    await websocket.close(
+                        code=1012,
+                        reason="WebSocket server disabled during connection admission",
+                    )
+                    return
+            except Exception:
+                await websocket.close(
+                    code=1013,
+                    reason="WebSocket server control unavailable during connection admission",
+                )
+                return
+
             try:
                 auth_message = await asyncio.wait_for(
                     websocket.receive_json(),
