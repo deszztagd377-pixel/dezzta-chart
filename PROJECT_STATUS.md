@@ -1,3 +1,40 @@
+## Latest unmerged branch checkpoint — 9 December 2026
+
+Branch: `fix/zero-cost-default-provider-off`  
+Open draft PR: [#54](https://github.com/deszztagd377-pixel/dezzta-chart/pull/54)  
+Verified branch HEAD: `e94e9204524997a74cd65b715aace8865b443e30`  
+Exact-head CI: [run #48280039559](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48280039559) — terminal **SUCCESS**, job **52/52 steps SUCCESS**, backend test step SUCCESS. This verifies repository tests and local contracts only; it does not certify public production WSS.
+
+### Ten WebSocket acceptance records
+
+1. **GREEN — Default provider isolation:** no automatic live/historical provider wiring from environment credentials.
+2. **GREEN — Runtime dependency fence:** optional Databento SDK is absent from backend runtime requirements.
+3. **GREEN — Production provider fence:** explicit production source factories are rejected before optional relay validation/initialization.
+4. **GREEN — Owner control payload:** strict boolean input and rejection of unknown fields are enforced by the request model.
+5. **GREEN — Server Master OFF socket drain:** regression test verifies an active local WebSocket closes with code 1012.
+6. **GREEN — Server Master OFF upstream stop:** regression test verifies the active upstream source receives stop and reaches disconnected state.
+7. **GREEN — Separate seconds switch:** the Server Master test verifies toggling the server switch does not rewrite the seconds-timeframe setting; seconds intervals remain disabled by default in production configuration.
+8. **YELLOW — Public WSS origin:** Cloudflare inventory shows no DNS zones, no Cloudflare Tunnels, and no custom Worker domains. A Workers.dev account subdomain exists, but per-script public routing was not confirmed. External TLS and HTTP 101 are not proven.
+9. **YELLOW — Real market-data source and rights:** no approved permanently free production source with end-user display/redistribution rights is connected. No real market frames are claimed.
+10. **YELLOW — Production E2E:** provider-owner failover fencing, Firebase revocation, Android lifecycle, multi-client/multi-replica soak, and measured quota usage remain unaccepted.
+
+### Cloudflare read-only inventory and cost boundary
+
+- One connected Cloudflare account was visible to the read-only integration. No billing endpoint or billing setting was queried.
+- Zone inventory: **0 zones**. Tunnel inventory: **0 tunnels**. Worker custom-domain inventory: **0 domains**.
+- Workers.dev account subdomain: `deszztagd377`.
+- Existing Worker scripts: `dezzta-chart-runner-relay` and `dezzta-chart-wss-lifetime-probe`. The relay script exposes secret binding names `CRON_SECRET` and `GITHUB_TOKEN`; secret values were not read. The lifetime probe has no bindings.
+- Both Worker settings report `usage_model: standard`. This is **not proof of a Free plan**. Cloudflare's current pricing documentation says the Standard usage model is available to Workers Paid users, and the documented usage-model enum is `standard`, `bundled`, or `unbound`—there is no `free` usage-model value. Changing the usage model affects billable usage. Therefore no usage-model mutation was attempted.
+- Account plan and billing remain **UNVERIFIED** by instruction. The Standard setting is a cost-risk flag; do not claim the account is zero-cost until plan status is independently confirmed.
+- Official references: [Workers pricing and usage models](https://developers.cloudflare.com/workers/platform/pricing/) and [Worker script settings API](https://developers.cloudflare.com/api/typescript/resources/workers/subresources/scripts/subresources/script_and_version_settings/).
+
+### Change record and safety
+
+- New regression-test commit: [`e94e920`](https://github.com/deszztagd377-pixel/dezzta-chart/commit/e94e9204524997a74cd65b715aace8865b443e30). It checks malformed Server Master payload rejection, active-socket closure with 1012, and independence from the seconds-timeframe switch.
+- No Cloudflare settings, DNS, tunnel, Worker script, route, usage model, or billing setting was changed. No deployment, provider activation, PR merge, Workers Paid activation, or APK release occurred.
+- This test batch earns no Stage 1 point. Stage 1 remains **30/40 provisional (75%)**; Gate 10 remains **0/10 LOCKED**; Stages 2–6 remain gated. Production WebSocket activation and final APK release remain Stage 6 only.
+- Deadline target: **24 December 2026**, 15 calendar days from 9 December. This is a target, not a guarantee.
+
 # CURRENT AUTHORITATIVE CHECKPOINT — 9 December 2026
 
 Latest merged code change: [PR #53 — WebSocket Server Master admission-race closure](https://github.com/deszztagd377-pixel/dezzta-chart/pull/53), squash-merged into integration branch `work/batch263-provider-stop-confirmation`.
