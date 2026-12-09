@@ -19,3 +19,9 @@ The proxy allowlists routes, methods, query keys and upstream headers; rejects c
 
 ## Hard readiness boundary
 A public WSS edge hostname can only connect to a reachable FastAPI origin. No production origin URL has been supplied or verified in repository evidence, so the Worker cannot yet be deployed as a working end-to-end WSS service. The existing backend also has no approved recurring-$0 production provider: Databento remains blocked and candidate crypto feeds still have unapproved display/redistribution rights. A successful edge handshake alone is not live market-data acceptance.
+
+## Verified deployment check (2026-12-09)
+
+The linked Vercel Hobby team has a FastAPI project named `dezzta-chart-ws-poc` and a READY deployment at `https://dezzta-chart-ws-poc.vercel.app`. This is **not** currently an eligible production origin: the project has SSO deployment protection enabled for all deployments, and its environment-variable listing is empty. Do not set `PRODUCTION_ORIGIN_URL` to this host or weaken its deployment protection as a shortcut. A reachable, deliberately public FastAPI origin with the required production configuration must be established and verified first.
+
+Vercel WebSocket support is generally available, but this does not remove deployment protection, function-duration limits, Hobby usage quotas, or the need to verify the actual backend protocol and provider lifecycle. The Vercel POC is not evidence of a production live market-data feed.
