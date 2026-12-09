@@ -53,7 +53,7 @@ function configuredOrigin(value) {
   // private/local-host checks so localhost. and backend.local. cannot bypass
   // the same restrictions applied to their undotted forms.
   const hostname = origin.hostname.toLowerCase().replace(/\.$/, "");
-  if (origin.protocol !== "https:" || !hostname || hostname.endsWith(".") || origin.username || origin.password ||
+  if (origin.protocol !== "https:" || origin.port !== "" || !hostname || hostname.endsWith(".") || origin.username || origin.password ||
       origin.search || origin.hash || (origin.pathname !== "/" && origin.pathname !== "") ||
       hostname === "localhost" || hostname.endsWith(".localhost") ||
       hostname.endsWith(".local") || hostname.endsWith(".workers.dev") ||
