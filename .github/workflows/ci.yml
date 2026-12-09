@@ -12,6 +12,7 @@ on:
       - 'work/batch263-provider-stop-confirmation'
       - 'work/batch265-websocket-owner-api-wiring'
       - 'work/batch266-server-master-active-off-e2e'
+      - 'feat/public-wss-worker-foundation'
   pull_request:
     branches:
       - main
@@ -116,6 +117,13 @@ jobs:
           node --check cloudflare/production-ingress/worker.mjs
           node --test cloudflare/production-ingress/worker.node-test.mjs
           node --test cloudflare/production-ingress/wrangler.node-test.mjs
+
+      - name: Test standalone public WSS Worker foundation
+        run: |
+          node --check cloudflare/public-wss/worker.mjs
+          node --test cloudflare/public-wss/worker.node-test.mjs
+          node --test cloudflare/public-wss/wrangler.node-test.mjs
+          node -e 'JSON.parse(require("node:fs").readFileSync("cloudflare/public-wss/wrangler.jsonc", "utf8")); console.log("Public WSS Wrangler configuration syntax: PASS")'
 
       - name: Test isolated synthetic Cloudflare Worker proof
         run: |
