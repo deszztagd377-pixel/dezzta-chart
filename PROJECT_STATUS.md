@@ -157,3 +157,15 @@ Deadline target: 24 December 2026; **15 calendar days remain** as of 9 December 
 - Stage 1 remains **30/40 provisional (75%)**; Gate 10 remains **0/10 LOCKED**. This audit awards no stage point. Public origin/TLS/HTTP 101, approved real provider frames, provider-owner failover fencing, Firebase revocation E2E, Android lifecycle E2E, and measured multi-client soak remain unaccepted.
 - Documentation-only source-gap audit is not production readiness. Keep Server Master OFF and seconds timeframe OFF until the complete acceptance evidence exists.
 - Target date remains 24 December 2026; 15 calendar days remained at the time of this audit. This is a target, not a guaranteed outcome.
+
+
+## Provider runtime isolation recovery — 9 December 2026
+
+- Latest branch HEAD before this status update: `d53b83fb87fc4343e2de968d4f56d6b143f0dc89`; evidence report: [Provider runtime isolation and CI recovery](docs/WORK_CYCLE_2026-12-09_PROVIDER_RUNTIME_ISOLATION_RECOVERY.md).
+- The earlier run [#48248025081](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48248025081) failed at backend test collection because the SDK-dependent contract test imported the Databento package after it had been removed from runtime requirements.
+- The follow-up commit `d53b83f...` replaced that test with offline adapter import/construction checks. Exact-head run [#48248958340](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48248958340) is terminal **SUCCESS**, 52/52 steps; backend pytest **1,672 passed, 1 skipped, 14 warnings**; frontend **373 passed across 36 files**; container smoke, dependency and secret enforcement completed.
+- Runtime `backend/requirements.txt` no longer includes the Databento SDK. Default app construction does not auto-wire Databento live/historical sources from credentials or enable flags. Legacy adapter, normalization and configuration source remains; it is not accurate to say all Databento code has been deleted.
+- This is **GREEN** for the source-level provider-isolation objective and exact-head CI. It is not production WSS acceptance and earns no Stage 1 point.
+- Public WSS/TLS/HTTP 101, an approved real-time feed with verified permanent zero-cost terms and display/redistribution rights, failover-safe provider ownership, Firebase revocation E2E, Android lifecycle E2E, multi-client soak and measured quota remain **YELLOW / NOT VERIFIED**.
+- No provider activation, Cloudflare/Vercel deployment, Workers Paid activation, billing mutation, PR merge or APK release occurred. Account-wide billing remains **UNVERIFIED**.
+- Stage 1 remains **30/40 provisional (75%)**; Gate 10 remains **0/10 LOCKED**. Preserve this boundary; do not award points based on CI alone.
