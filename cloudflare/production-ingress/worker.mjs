@@ -49,15 +49,19 @@ function configuredOrigin(value) {
   if (typeof value !== "string" || value.length === 0 || value.length > 512) return null;
   let origin;
   try { origin = new URL(value); } catch { return null; }
-  if (origin.protocol !== "https:" || !origin.hostname || origin.username || origin.password ||
+  // DNS absolute names may carry a terminal dot. Normalize it before
+  // private/local-host checks so localhost. and backend.local. cannot bypass
+  // the same restrictions applied to their undotted forms.
+  const hostname = origin.hostname.toLowerCase().replace(/\.$/, "");
+  if (origin.protocol !== "https:" || !hostname || hostname.endsWith(".") || origin.username || origin.password ||
       origin.search || origin.hash || (origin.pathname !== "/" && origin.pathname !== "") ||
-      origin.hostname === "localhost" || origin.hostname.endsWith(".localhost") ||
-      origin.hostname.endsWith(".local") || origin.hostname.endsWith(".workers.dev") ||
-      origin.hostname.startsWith("127.") || origin.hostname === "0.0.0.0" ||
-      origin.hostname.startsWith("10.") || origin.hostname.startsWith("192.168.") ||
-      /^172\.(1[6-9]|2[0-9]|3[01])\./.test(origin.hostname) ||
-      origin.hostname.includes(":") || origin.hostname.startsWith("[") ||
-      /^\d{1,3}(?:\.\d{1,3}){3}$/.test(origin.hostname) || !origin.hostname.includes(".")) return null;
+      hostname === "localhost" || hostname.endsWith(".localhost") ||
+      hostname.endsWith(".local") || hostname.endsWith(".workers.dev") ||
+      hostname.startsWith("127.") || hostname === "0.0.0.0" ||
+      hostname.startsWith("10.") || hostname.startsWith("192.168.") ||
+      /^172\.(1[6-9]|2[0-9]|3[01])\./.test(hostname) ||
+      hostname.includes(":") || hostname.startsWith("[") ||
+      /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname) || !hostname.includes(".")) return null;
   return origin;
 }
 async function readBoundedControlBody(request) {
