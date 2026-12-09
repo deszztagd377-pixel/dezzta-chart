@@ -55,11 +55,18 @@ Required invariants:
 
 ## Quota and zero-cost calculation
 
-A single backend owner heartbeat every 45 seconds yields:
+## Heartbeat cadence correction — source-verified
 
-- 86,400 seconds/day ÷ 45 seconds = **1,920 coordinator calls/day**.
-- Against 100,000 DO requests/day, this is **1.92%** of the published Free request allowance.
-- If each call is one Worker request and one DO request, the coordinator path budgets approximately 1,920 Worker requests/day and 1,920 DO requests/day, excluding retries, acquisition, release, health probes, and other app traffic.
+The current backend configures `heartbeat_interval_ms=45_000`, but the actual scheduler does not wait 45 seconds. The production helper caps the cadence at `WEBSOCKET_PROVIDER_LEASE_HEARTBEAT_MAX_SECONDS=15.0` and returns:
+
+`min(heartbeat_interval_ms / 3000, 15.0)`
+
+The production heartbeat loop uses that helper directly. The lifecycle regression test explicitly asserts `cadence(45_000) == 15.0` and `cadence(120_000) == 15.0`. Therefore the correct current-source estimate is:
+
+- 86,400 seconds/day ÷ 15 seconds = **5,760 owner revalidation calls/day**.
+- Against 100,000 DO requests/day, this would be **5.76%** of the published Free request allowance if every heartbeat became one DO request.
+- If each heartbeat also traversed one Worker route, the corresponding model is **5,760 Worker requests/day** and **5,760 DO requests/day**, before retries, acquisition, release, health probes, and other application traffic.
+- This is a conservative planning estimate for a future DO-backed coordinator, **not observed DO usage**: the production Worker still has no DO binding and the DO coordinator is not integrated.
 - The current Cloudflare ingress model counts each WebSocket handshake as one Worker request; established WebSocket messages are not additional HTTP requests. Reconnect frequency therefore matters more than market tick frequency for Worker request count.
 - This is a model, not observed account usage. A production quota budget must include ingress handshakes, API traffic, retries, health checks, and all other Workers/DO workloads.
 
