@@ -39,3 +39,13 @@ Stage control remains unchanged:
 - Final APK release remains Stage 6 only.
 
 Deadline target: 24 December 2026; **15 calendar days remain** as of 9 December 2026. This remains a target, not a guarantee; external production prerequisites are not yet verified.
+
+## Provider ownership lease release read-back — 9 December 2026
+
+- Code and regression tests are recorded in [provider lease release read-back evidence](docs/PROVIDER_LEASE_RELEASE_READBACK_EVIDENCE.md).
+- Final tested commit: `f1dd8e6ff7c40ec7d6a041844388fb196352ba5a`.
+- CI run [#48212180477](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48212180477) reached terminal **SUCCESS**; all 52 steps completed.
+- Backend pytest: **1,672 passed, 1 skipped, 14 warnings**.
+- The release path now reads back the Redis token after an ambiguous release result and retires a stale local claim when the token is absent or belongs to another owner. The successor token is not modified.
+- This change improves lease recovery but does not supply provider-native fencing or prove Redis failover safety.
+- No Stage 1 point is awarded by this evidence alone. Stage 1 remains **30/40 provisional (75%)**; Gate 10 remains **0/10 LOCKED**.

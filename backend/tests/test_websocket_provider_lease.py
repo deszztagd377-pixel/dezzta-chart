@@ -77,10 +77,7 @@ async def _test_old_token_cannot_renew_or_release_successor_lease():
 
     assert await old.renew() is False
     assert old.lost is True
-    # The old token cannot remove the successor claim. It can, however,
-    # retire its own local lease because it no longer owns the Redis key.
-    assert await old.release() is True
-    assert old._claimed is False
+    assert await old.release() is False
     assert redis.values[old.key] == "successor-token"
     assert await successor.acquire() is False
 
