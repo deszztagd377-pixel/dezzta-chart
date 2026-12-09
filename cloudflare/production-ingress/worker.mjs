@@ -102,7 +102,27 @@ const worker = {
           upstreamRequest.headers.delete(name);
         }
       }
-      return await fetch(upstreamRequest, { redirect: "manual" });
+      const upstreamResponse = await fetch(upstreamRequest, { redirect: "manual" });
+      const websocketRequest = validation.target.pathname === "/ws/market-data";
+
+      // A WebSocket route is successful only when the origin completes RFC 6455
+      // upgrade. Do not pass an ordinary HTTP response through as a live socket.
+      if (websocketRequest) {
+        if (upstreamResponse.status !== 101 || !upstreamResponse.webSocket) {
+          return json({ error: "origin_websocket_handshake_failed" }, 502);
+        }
+        return upstreamResponse;
+      }
+
+      // Never expose an origin redirect (including its Location header) to clients.
+      // The configured origin is an internal upstream, not a public redirect target.
+      if (upstreamResponse.status >= 300 && upstreamResponse.status < 400) {
+        return json({ error: "origin_redirect_rejected" }, 502);
+      }
+      if (upstreamResponse.status === 101 || upstreamResponse.webSocket) {
+        return json({ error: "unexpected_origin_protocol_upgrade" }, 502);
+      }
+      return upstreamResponse;
     } catch {
       return json({ error: "origin_unavailable" }, 502);
     }
