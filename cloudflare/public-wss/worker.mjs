@@ -89,6 +89,7 @@ const worker = {
       return json({ ...(await issued.json()), uid: identity.uid });
     }
     if (url.pathname === "/ws/market-data" && request.method === "GET") {
+      if (!validOrigin(request, env)) return json({ error: "origin_not_allowed" }, 403);
       if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return json({ error: "websocket_upgrade_required" }, 426);
       const protocols = (request.headers.get("sec-websocket-protocol") || "").split(",").map((value) => value.trim());
       if (!protocols.includes("dezzta.v1")) return json({ error: "protocol_required" }, 400);
