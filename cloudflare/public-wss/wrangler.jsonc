@@ -5,12 +5,5 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,
-  "observability": { "enabled": false },
-  "durable_objects": {
-    "bindings": [{ "name": "ACCOUNT_SESSION", "class_name": "AccountSession" }]
-  },
-  "migrations": [{ "tag": "v1-account-session", "new_sqlite_classes": ["AccountSession"] }],
-  "vars": {
-    "ALLOWED_ORIGINS": "https://app.dezzta-chart.invalid"
-  }
+  "observability": { "enabled": false }
 }
