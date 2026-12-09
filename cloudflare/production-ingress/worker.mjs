@@ -48,15 +48,18 @@ function configuredOrigin(value) {
   if (typeof value !== "string" || value.length === 0 || value.length > 512) return null;
   let origin;
   try { origin = new URL(value); } catch { return null; }
-  if (origin.protocol !== "https:" || !origin.hostname || origin.username || origin.password ||
+  const hostname = origin.hostname.toLowerCase().replace(/\.$/, "");
+  const nonPublicSuffixes = [".localhost", ".local", ".internal", ".lan", ".test", ".invalid", ".example", ".workers.dev"];
+  if (origin.protocol !== "https:" || !hostname || origin.username || origin.password ||
       origin.search || origin.hash || (origin.pathname !== "/" && origin.pathname !== "") ||
-      origin.hostname === "localhost" || origin.hostname.endsWith(".localhost") ||
-      origin.hostname.endsWith(".local") || origin.hostname.endsWith(".workers.dev") ||
-      origin.hostname.startsWith("127.") || origin.hostname === "0.0.0.0" ||
-      origin.hostname.startsWith("10.") || origin.hostname.startsWith("192.168.") ||
-      /^172\.(1[6-9]|2[0-9]|3[01])\./.test(origin.hostname) ||
-      origin.hostname.includes(":") || origin.hostname.startsWith("[") ||
-      /^\d{1,3}(?:\.\d{1,3}){3}$/.test(origin.hostname) || !origin.hostname.includes(".")) return null;
+      hostname === "localhost" || hostname === "local" || hostname === "home.arpa" ||
+      hostname.endsWith(".home.arpa") || hostname.endsWith(".onion") || hostname.endsWith(".alt") ||
+      nonPublicSuffixes.some((suffix) => hostname.endsWith(suffix)) ||
+      hostname.startsWith("127.") || hostname === "0.0.0.0" ||
+      hostname.startsWith("10.") || hostname.startsWith("192.168.") ||
+      /^172\.(1[6-9]|2[0-9]|3[01])\./.test(hostname) ||
+      hostname.includes(":") || hostname.startsWith("[") ||
+      /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname) || !hostname.includes(".")) return null;
   return origin;
 }
 export function validateIngressRequest(request, env) {
@@ -102,7 +105,27 @@ const worker = {
           upstreamRequest.headers.delete(name);
         }
       }
-      return await fetch(upstreamRequest, { redirect: "manual" });
+      const upstreamResponse = await fetch(upstreamRequest, { redirect: "manual" });
+      const websocketRequest = validation.target.pathname === "/ws/market-data";
+
+      // A WebSocket route is successful only when the origin completes RFC 6455
+      // upgrade. Do not pass an ordinary HTTP response through as a live socket.
+      if (websocketRequest) {
+        if (upstreamResponse.status !== 101 || !upstreamResponse.webSocket) {
+          return json({ error: "origin_websocket_handshake_failed" }, 502);
+        }
+        return upstreamResponse;
+      }
+
+      // Never expose an origin redirect (including its Location header) to clients.
+      // The configured origin is an internal upstream, not a public redirect target.
+      if (upstreamResponse.status >= 300 && upstreamResponse.status < 400) {
+        return json({ error: "origin_redirect_rejected" }, 502);
+      }
+      if (upstreamResponse.status === 101 || upstreamResponse.webSocket) {
+        return json({ error: "unexpected_origin_protocol_upgrade" }, 502);
+      }
+      return upstreamResponse;
     } catch {
       return json({ error: "origin_unavailable" }, 502);
     }

@@ -27,6 +27,8 @@ test("production origin must be HTTPS, DNS-based, public-looking and pathless", 
   for (const value of [undefined, "http://api-origin.example.net", "https://user:pass@api-origin.example.net",
     "https://api-origin.example.net/path", "https://localhost", "https://backend.local", "https://10.0.0.4",
     "https://192.168.1.2", "https://172.16.0.5", "https://dezzta-chart-edge.workers.dev", "https://127.0.0.1",
+    "https://metadata.google.internal", "https://nas.lan", "https://service.home.arpa",
+    "https://service.test", "https://service.invalid", "https://service.example",
     "https://api", "https://api-origin.example.net?x=1"]) {
     assert.equal(validateIngressRequest(request("/health"), { PRODUCTION_ORIGIN_URL: value }).response.status, 503, String(value));
   }
@@ -86,6 +88,42 @@ test("WebSocket upstream handshake response is passed through without replacing 
     assert.equal(captured.options.redirect, "manual");
   } finally { globalThis.fetch = originalFetch; }
 });
+test("WebSocket route rejects an origin response without a completed 101 handshake", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("origin auth gateway unavailable", { status: 503 });
+  try {
+    const response = await worker.fetch(request("/ws/market-data", {
+      headers: { Upgrade: "websocket", Authorization: "Bearer ticket-placeholder" },
+    }), ENV);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "origin_websocket_handshake_failed" });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("HTTP routes reject origin redirects without exposing the Location header", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(null, {
+    status: 302,
+    headers: { Location: "https://private-origin.example.net/login" },
+  });
+  try {
+    const response = await worker.fetch(request("/health"), ENV);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "origin_redirect_rejected" });
+    assert.equal(response.headers.has("Location"), false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("HTTP routes reject unexpected upstream protocol upgrades", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ status: 101, webSocket: { readyState: 1 } });
+  try {
+    const response = await worker.fetch(request("/health"), ENV);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "unexpected_origin_protocol_upgrade" });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("unavailable origin returns a bounded 502 without exposing internal details", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error("sensitive internal origin detail"); };
