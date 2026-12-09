@@ -104,7 +104,7 @@ test("production ingress fails closed when upstream is unavailable", {
   timeout: 30_000,
 }, async () => {
   const miniflare = await createRuntime({
-    origin: "https://dezzta-origin-unavailable.invalid",
+    origin: "https://dezzta-origin-unavailable.example.net",
     outboundService: null,
   });
   try {
