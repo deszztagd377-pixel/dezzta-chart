@@ -27,6 +27,8 @@ test("production origin must be HTTPS, DNS-based, public-looking and pathless", 
   for (const value of [undefined, "http://api-origin.example.net", "https://user:pass@api-origin.example.net",
     "https://api-origin.example.net/path", "https://localhost", "https://backend.local", "https://10.0.0.4",
     "https://192.168.1.2", "https://172.16.0.5", "https://dezzta-chart-edge.workers.dev", "https://127.0.0.1",
+    "https://metadata.google.internal", "https://nas.lan", "https://service.home.arpa",
+    "https://service.test", "https://service.invalid", "https://service.example",
     "https://api", "https://api-origin.example.net?x=1"]) {
     assert.equal(validateIngressRequest(request("/health"), { PRODUCTION_ORIGIN_URL: value }).response.status, 503, String(value));
   }
