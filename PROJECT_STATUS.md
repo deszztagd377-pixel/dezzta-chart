@@ -1,44 +1,36 @@
-# CURRENT AUTHORITATIVE CHECKPOINT — Batch 278 (9 December 2026)
+# CURRENT AUTHORITATIVE CHECKPOINT — 9 December 2026
 
-Latest merged code change: [Batch 278 PR #51](https://github.com/deszztagd377-pixel/dezzta-chart/pull/51), squash-merged into integration branch `work/batch263-provider-stop-confirmation`.
+Latest merged code change: [PR #53 — WebSocket Server Master admission-race closure](https://github.com/deszztagd377-pixel/dezzta-chart/pull/53), squash-merged into integration branch `work/batch263-provider-stop-confirmation`.
 
-- Tested PR head: `53c0cc0d439d77dce4ed34bff22a5955943dc1b4`.
-- Exact-head CI: [run #48194078488](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48194078488) — terminal SUCCESS; job completed.
-- Merge commit: `26453b42f6c4d4e66d8a8a95dac32b867f7d857d`.
-- PR #51 changed only `backend/tests/test_config.py` and `cloudflare/tunnel/compose.yaml`.
-- CI steps 1–45 and cleanup completed successfully. Specifically, backend tests (34), backend image build (40), shared-Redis/persistent-volume container smoke (41), image scan (42), vulnerability report export/upload (43–44), and secret/dependency enforcement (45) all completed successfully.
-- The available job summary does not expose backend pytest counts or vulnerability finding counts for this run; no counts are inferred.
+- Merge commit: `3bba480e8ea3403d624e68452427a00ceb73c39c`.
+- Post-merge CI: [run #48200564840](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48200564840) — terminal **SUCCESS**; the sole job completed.
+- The workflow job reported all 45 main steps and all cleanup steps (85–91) completed successfully.
+- Relevant completed checks include Cloudflare ingress contract and isolated Worker tests (12–16), Durable Object isolation tests (17), frontend tests/build and bundle secret scans (18–24), isolated ASGI/WebSocket runtime and local workerd contract tests (25–28), FastAPI WebSocket POC (30), backend tests (34), bounded synthetic benchmarks (35–38), dependency audit (39), backend image build (40), shared-Redis/persistent-volume container smoke test (41), image scan and vulnerability-report handling (42–44), and secret/dependency enforcement (45).
+- The fetched job summary did not expose backend test counts, benchmark values, or vulnerability finding counts; none are inferred.
+- PR #53 implementation closes the Server Master admission race by rechecking shared server state after the socket enters the active-connection set and before authentication/subscription proceeds. OFF closes with 1012; unavailable control state closes fail-closed with 1013. The cleanup path removes the socket from the active set, cancels/awaits lease refresh where possible, and attempts shared connection-lease release.
+- Source inspection confirmed the nested subscription cleanup also unsubscribes the stream and attempts ACK/provider-demand lease release. This source inspection is not a live production shutdown test.
 
-## Batch 278 implementation and evidence
+## PR #53 verification record
 
-- Added regression cases confirming production config rejects each Databento activation route: API credential, live mode, historical mode, and combined activation.
-- Added a production default-disconnected test.
-- Added hard overrides in the backend service of `cloudflare/tunnel/compose.yaml`: `ALERT_DEVICE_STORE_ENABLED=false` and `ALERT_DELIVERY_WORKER_ENABLED=false`.
-- Added a source-contract test ensuring both Compose overrides remain present.
-- Source audit confirmed the underlying production Databento guard already existed; Batch 278 adds regression coverage rather than claiming a new runtime guard.
-- No deployment, Cloudflare resource creation, Workers Paid activation, Vercel deployment, provider activation, billing mutation, or APK release occurred.
+See [PR #53 post-merge CI and admission-race evidence](docs/PR53_POST_MERGE_CI_AND_ADMISSION_RACE_EVIDENCE.md).
 
-## Batch 278 documentation — 10 records
+The CI run proves the configured tests and isolated local contracts passed. It does **not** prove a publicly reachable production WSS endpoint, a real approved provider feed, provider-native fencing, Firebase revocation E2E, Android lifecycle E2E, or a production multi-client soak.
 
-1. [Exact-head CI and merge evidence](docs/BATCH278_01_EXACT_HEAD_CI_AND_MERGE_EVIDENCE.md)
-2. [Production provider activation guard](docs/BATCH278_02_PRODUCTION_PROVIDER_ACTIVATION_GUARD.md)
-3. [Alert delivery hard OFF](docs/BATCH278_03_ALERT_DELIVERY_HARD_OFF.md)
-4. [Compose contract and manifest validation](docs/BATCH278_04_COMPOSE_CONTRACT_AND_MANIFEST_VALIDATION.md)
-5. [Backend test execution evidence](docs/BATCH278_05_BACKEND_TEST_EXECUTION_EVIDENCE.md)
-6. [Backend container build and smoke](docs/BATCH278_06_BACKEND_CONTAINER_BUILD_AND_SMOKE.md)
-7. [Container image security scan](docs/BATCH278_07_CONTAINER_IMAGE_SECURITY_SCAN.md)
-8. [Secret and dependency audit](docs/BATCH278_08_SECRET_AND_DEPENDENCY_AUDIT.md)
-9. [Zero-cost boundary and unverified items](docs/BATCH278_09_ZERO_COST_BOUNDARY_AND_UNVERIFIED_ITEMS.md)
-10. [Production WSS acceptance gaps](docs/BATCH278_10_PRODUCTION_WSS_ACCEPTANCE_GAPS.md)
+## Prior completed work retained
+
+- [PR #52](https://github.com/deszztagd377-pixel/dezzta-chart/pull/52) remains merged: configured `marketDataApiBaseUrl` is passed into `SettingsPanel`; its post-merge CI run #48199045912 completed successfully.
+- [PR #51](https://github.com/deszztagd377-pixel/dezzta-chart/pull/51) remains merged: production Databento activation regression coverage and alert delivery hard-OFF Compose overrides; its exact-head CI run #48194078488 completed successfully.
+- PRs #43, #44, #47, #48, #49, and #50 remain part of the preserved integration history. Previously green work is not being repeated.
+- PR #41 remains OPEN / DRAFT / unmerged. Its broad change set still requires a complete independent review; it is not treated as an accepted integration.
 
 ## Acceptance boundary
 
-- **GREEN:** Batch 278 production-provider regression coverage; alert store/delivery hard-off in production Tunnel Compose; exact-head CI; configured container build/smoke and security/audit steps.
-- **YELLOW / NOT ACCEPTED:** Production WSS still requires a public hostname, valid TLS, external HTTP 101, reachable origin, approved real provider frames, Redis failover fencing, Firebase owner/revocation E2E, Android lifecycle E2E, multi-client/multi-replica soak, and measured quota usage.
+- **GREEN:** PR #53 admission-race source change is merged; post-merge workflow run #48200564840 is terminal SUCCESS; all reported workflow main and cleanup steps completed successfully. The source cleanup paths were inspected.
+- **YELLOW / NOT ACCEPTED:** Production WSS still requires a public hostname, valid TLS, external HTTP 101, reachable origin, approved real provider frames with verified zero-cost terms, Redis failover fencing, Firebase owner/revocation E2E, Android lifecycle E2E, multi-client/multi-replica soak, and measured quota usage.
 - The persistent Redis provider claim is not a provider-native fencing token and cannot alone prove safety after Redis failover/data loss.
-- No production origin host or managed domain has been verified in the project checkpoint. Local workerd/ASGI fixtures and CI do not substitute for public WSS evidence.
-- Account-wide Cloudflare/Vercel/provider billing remains UNVERIFIED. Code-level OFF guards are not proof of an account-wide $0 balance.
-- PR #41 remains OPEN / DRAFT / unmerged. Its current GitHub metadata reports `mergeable=false`; its merge state must be reconciled before integration can be finalized.
+- No production origin host or managed domain has been verified in the project checkpoint. Local workerd/ASGI fixtures, synthetic Worker tests, synthetic benchmarks, and CI do not substitute for public WSS evidence.
+- Account-wide Cloudflare/Vercel/provider billing remains **UNVERIFIED**. Code-level OFF guards are not proof of an account-wide $0 balance. No deployment, Workers Paid activation, paid service activation, billing mutation, provider activation, or APK release occurred in this work.
+- Production WSS activation remains deferred until Stage 6 APK release, as required. Server Master ON/OFF and the separate seconds-timeframe ON/OFF remain distinct controls.
 
 Stage control remains unchanged:
 - Stage 1: **30/40 provisional (75%)**.
@@ -46,4 +38,4 @@ Stage control remains unchanged:
 - Stages 2–6 remain gated.
 - Final APK release remains Stage 6 only.
 
-Deadline target: 24 December 2026; **15 calendar days remain** as of 9 December 2026. This is a target, not a guarantee. External production prerequisites remain unverified.
+Deadline target: 24 December 2026; **15 calendar days remain** as of 9 December 2026. This remains a target, not a guarantee; external production prerequisites are not yet verified.
