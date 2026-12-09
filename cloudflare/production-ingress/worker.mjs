@@ -165,6 +165,7 @@ const worker = {
       }
       const upstreamResponse = await fetch(upstreamRequest, { redirect: "manual" });
       const websocketRequest = validation.target.pathname === "/ws/market-data";
+      // Never report a live socket unless the upstream completed RFC 6455 (101 + WebSocket).
 
       // A WebSocket route is successful only when the origin completes RFC 6455
       // upgrade. Do not pass an ordinary HTTP response through as a live socket.
