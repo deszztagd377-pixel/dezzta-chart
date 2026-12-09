@@ -9,7 +9,7 @@ WORKDIR /app
 COPY requirements.txt ./requirements.txt
 RUN python -m pip install -r requirements.txt \
     && apk add --no-cache su-exec \
-    && apk upgrade --no-cache busybox busybox-binsh ssl_client krb5-libs libcrypto3 libssl3
+    && apk upgrade --no-cache busybox busybox-binsh ssl_client krb5-libs libcrypto3 libssl3 sqlite-libs
 
 COPY app ./app
 

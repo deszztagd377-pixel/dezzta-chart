@@ -57,6 +57,7 @@ def test_server_control_initializes_production_default_off_and_reads_shared_stat
     guard = make_guard(redis)
     asyncio.run(guard.ensure_websocket_server_state(default_enabled=False))
     state = asyncio.run(guard.get_websocket_server_state())
+    assert state["schema_version"] == 1
     assert state["enabled"] is False
     assert state["revision"] == 0
     assert state["scope"] == "shared"
@@ -78,6 +79,7 @@ def test_server_control_mutation_is_atomic_and_increments_revision():
     guard = make_guard(redis)
     asyncio.run(guard.ensure_websocket_server_state(default_enabled=False))
     state = asyncio.run(guard.set_websocket_server_enabled(True))
+    assert state["schema_version"] == 1
     assert state["enabled"] is True
     assert state["revision"] == 1
     assert redis.calls[0][0] == WEBSOCKET_SERVER_SET_SCRIPT
@@ -146,3 +148,21 @@ def test_redis_server_control_state_is_shared_and_preserves_owner_choice():
             await client_b.aclose()
 
     asyncio.run(exercise())
+
+
+
+def test_process_local_server_control_exposes_frontend_schema_and_atomic_revision():
+    from app.websocket_server_control import InMemoryWebSocketServerControl
+
+    control = InMemoryWebSocketServerControl(enabled=True)
+    initial = asyncio.run(control.get_websocket_server_state())
+    assert initial["schema_version"] == 1
+    assert initial["enabled"] is True
+    assert initial["revision"] == 0
+    assert initial["scope"] == "process_local"
+
+    updated = asyncio.run(control.set_websocket_server_enabled(False))
+    assert updated["schema_version"] == 1
+    assert updated["enabled"] is False
+    assert updated["revision"] == 1
+    assert updated["scope"] == "process_local"

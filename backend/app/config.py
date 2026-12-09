@@ -212,6 +212,7 @@ class Settings:
     observability_metrics_token: str = field(default="", repr=False)
     observability_metrics_db_path: str = "./data/observability_metrics.sqlite3"
     operator_incident_token: str = field(default="", repr=False)
+    websocket_server_owner_uid: str = field(default="", repr=False)
     http_rate_limit_per_client: int = 120
     http_rate_limit_global: int = 6000
     websocket_connection_limit_global: int = MAX_WEBSOCKET_CONNECTIONS_GLOBAL
@@ -244,6 +245,14 @@ class Settings:
             raise ValueError("websocket_consumer_ack_enabled must be a boolean.")
         if self.websocket_consumer_ack_enabled and not 3 <= self.websocket_lease_seconds <= 120:
             raise ValueError("WebSocket ACK requires a lease duration between 3 and 120 seconds.")
+        if not isinstance(self.websocket_server_owner_uid, str):
+            raise ValueError("websocket_server_owner_uid must be a string.")
+        if self.websocket_server_owner_uid and (
+            len(self.websocket_server_owner_uid) > 128
+            or self.websocket_server_owner_uid != self.websocket_server_owner_uid.strip()
+            or any(char.isspace() for char in self.websocket_server_owner_uid)
+        ):
+            raise ValueError("WEBSOCKET_SERVER_OWNER_UID must be 1-128 non-whitespace characters when supplied.")
         if not isinstance(self.operator_incident_token, str):
             raise ValueError("operator_incident_token must be a string.")
         if self.operator_incident_token and (
@@ -360,6 +369,10 @@ class Settings:
             raise ValueError("WebSocket global connection limit must not exceed the 10-user project cap.")
         if self.websocket_connection_limit_per_account > MAX_WEBSOCKET_CONNECTIONS_PER_ACCOUNT:
             raise ValueError("WebSocket per-account connection limit must not exceed 1.")
+        if self.app_env.strip().lower() == "production" and not self.operator_incident_token:
+            raise ValueError("OPERATOR_INCIDENT_TOKEN is required in production to control the WebSocket gateway safely.")
+        if self.app_env.strip().lower() == "production" and not self.websocket_server_owner_uid:
+            raise ValueError("WEBSOCKET_SERVER_OWNER_UID is required in production to enable the owner-controlled WebSocket Server switch.")
 
     @property
     def provider_configured(self) -> bool:
@@ -444,6 +457,7 @@ class Settings:
             observability_metrics_token=os.getenv("OBSERVABILITY_METRICS_TOKEN", "").strip(),
             observability_metrics_db_path=os.getenv("OBSERVABILITY_METRICS_DB_PATH", "./data/observability_metrics.sqlite3").strip() or "./data/observability_metrics.sqlite3",
             operator_incident_token=os.getenv("OPERATOR_INCIDENT_TOKEN", "").strip(),
+            websocket_server_owner_uid=os.getenv("WEBSOCKET_SERVER_OWNER_UID", "").strip(),
             http_rate_limit_per_client=_parse_int(os.getenv("HTTP_RATE_LIMIT_PER_CLIENT", "120"), 120),
             http_rate_limit_global=_parse_int(os.getenv("HTTP_RATE_LIMIT_GLOBAL", "6000"), 6000),
             websocket_connection_limit_global=_parse_int(os.getenv("WEBSOCKET_CONNECTION_LIMIT_GLOBAL", "10"), 10),

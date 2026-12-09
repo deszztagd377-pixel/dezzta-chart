@@ -1,11 +1,11 @@
 """HTTP and WebSocket entry point for DEZZTA CHART.
 
-Provider OHLCV ingestion is optional and disabled unless explicitly configured
-(DATABENTO_API_KEY plus feature flags). Without them the backend starts
-normally and reports the provider as disconnected. Authenticated WebSocket
-clients can subscribe to the in-memory OHLCV pipeline when validated bars exist.
+Live and historical market-data ingestion are disconnected by default.
+Provider source factories must be injected explicitly after their permanent
+zero-cost terms and application display rights have been reviewed; environment
+credentials and feature flags do not auto-wire a provider. Authenticated
+WebSocket clients can subscribe when validated OHLCV bars are available.
 """
-
 import asyncio
 import hashlib
 import hmac
@@ -20,7 +20,7 @@ from collections import deque
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Path as ApiPath, Query, Request, WebSocket, WebSocketDisconnect
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -29,7 +29,6 @@ from app.ohlcv_redis_config import validate_ohlcv_runtime_binding
 from app.observability import RequestMetrics, WebSocketMetrics, WebSocketMetricsMiddleware
 from app.metrics_collector import SQLiteMetricsCollector
 from app.coverage_store import SQLiteCoverageTracker
-from app.databento_sources import DatabentoHistoricalSource, DatabentoLiveSource
 from app.ingest import OhlcvIngestionService
 from app.instruments import InstrumentCatalog
 from app.instrument_registry import SQLiteInstrumentRegistry
@@ -56,6 +55,7 @@ from app.ohlcv import (
     decimal_to_string,
 )
 from app.provider import ProviderManager
+from app.websocket_provider_lease import RedisProviderOwnershipLease
 from app.provider_demand import (
     InMemoryOfflineProviderAdapter,
     ProviderDemandCoordinator,
@@ -82,6 +82,7 @@ from app.ohlcv_replica_bridge import (
 )
 from app.symbology import InstrumentResolver
 from app.shared_guard import RedisSharedGuard
+from app.websocket_server_control import InMemoryWebSocketServerControl
 from app.ohlcv_ticket_identity import normalize_ohlcv_ticket_identity
 from app.websocket_tickets import InMemoryWebSocketTicketStore, WEBSOCKET_TICKET_PURPOSE, WEBSOCKET_TICKET_TTL_SECONDS
 from app.session_calendar_runtime import (
@@ -102,6 +103,57 @@ MAX_OHLCV_RESPONSE_BARS = 5_000
 MAX_WEBSOCKET_REPLAY_EVENTS = 10_000
 MAX_SQLITE_CURSOR = (1 << 63) - 1
 MAX_NANOSECOND_TIMESTAMP = (1 << 63) - 1
+WEBSOCKET_SERVER_CONTROL_POLL_SECONDS = 10.0
+WEBSOCKET_SERVER_CONTROL_ACK_TIMEOUT_SECONDS = 12.0
+WEBSOCKET_PROVIDER_LEASE_HEARTBEAT_MAX_SECONDS = 15.0
+
+
+def _websocket_server_control_allows_provider_start(
+    state: object,
+    *,
+    production: bool,
+) -> bool:
+    """Fail closed unless the desired state is enabled and production state is shared."""
+    if not isinstance(state, dict) or state.get("enabled") is not True:
+        return False
+    return not production or state.get("scope") == "shared"
+
+
+def _production_websocket_gateway_readiness(
+    app_env: str,
+    replica_runtime_factory: object | None,
+    replica_worker: object | None,
+) -> tuple[bool, str]:
+    """Only a running Redis-stream replica may serve production client sockets."""
+    if app_env.strip().lower() != "production":
+        return True, "not_production"
+    if replica_runtime_factory is None:
+        return False, "not_configured"
+    worker_state = (
+        replica_worker.state.get("state")
+        if replica_worker is not None
+        else "not_started"
+    )
+    return worker_state == "running", str(worker_state)
+
+
+def _websocket_provider_lease_heartbeat_interval_seconds(heartbeat_interval_ms: int) -> float:
+    """Return the configured ownership revalidation cadence, capped for responsiveness.
+
+    The persistent provider claim has no TTL. This interval is a heartbeat cadence,
+    not a lease lifetime and not an expiry-renewal schedule.
+    """
+    if type(heartbeat_interval_ms) is not int or not 5_000 <= heartbeat_interval_ms <= 120_000:
+        raise ValueError(
+            "Provider ownership heartbeat interval must be an integer from 5000 to 120000 ms."
+        )
+    maximum = WEBSOCKET_PROVIDER_LEASE_HEARTBEAT_MAX_SECONDS
+    if isinstance(maximum, bool) or not isinstance(maximum, (int, float)):
+        raise ValueError("Provider lease heartbeat maximum must be a positive number.")
+    maximum = float(maximum)
+    if not math.isfinite(maximum) or maximum <= 0:
+        raise ValueError("Provider lease heartbeat maximum must be a positive number.")
+    return min(heartbeat_interval_ms / 3000.0, maximum)
 
 
 def _websocket_lease_refresh_interval_seconds(
@@ -173,6 +225,14 @@ def _websocket_lease_next_refresh_at(
     if next_refresh <= completed or next_refresh >= deadline:
         raise ValueError("WebSocket refresh deadline is below monotonic clock precision.")
     return next_refresh
+
+
+class WebSocketServerControlRequest(BaseModel):
+    """Strict owner-only switch mutation; extra client fields are rejected."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: StrictBool
 
 
 class AlertDeviceRegistrationRequest(BaseModel):
@@ -259,12 +319,23 @@ def create_app(
         raise TypeError("publisher_runtime_factory must be callable when provided.")
     if replica_runtime_factory is not None and publisher_runtime_factory is not None:
         raise ValueError("Source publisher and gateway replica runtimes must use separate app roles.")
+    config = settings or Settings.from_environment()
+    # Enforce the provider cost/licensing boundary before any optional relay
+    # infrastructure validation or initialization can run.
+    if config.app_env.strip().lower() == "production" and (
+        live_source_factory is not None or historical_source_factory is not None
+    ):
+        raise ValueError(
+            "Production market-data providers are blocked until a source is "
+            "explicitly approved for permanent zero-cost use and application "
+            "display/redistribution rights."
+        )
     validate_ohlcv_runtime_binding(
         os.environ,
         publisher_runtime_factory=publisher_runtime_factory,
         replica_runtime_factory=replica_runtime_factory,
     )
-    config = settings or Settings.from_environment()
+    websocket_server_instance_id = uuid4().hex
     request_metrics = RequestMetrics()
     websocket_metrics = WebSocketMetrics()
     metrics_collector = SQLiteMetricsCollector(config.observability_metrics_db_path) if config.observability_metrics_token else None
@@ -280,7 +351,24 @@ def create_app(
             redis_tls_ca_certs=config.redis_tls_ca_certs,
         )
     websocket_ticket_store = shared_guard if shared_guard is not None else InMemoryWebSocketTicketStore()
-    ack_redis_client = getattr(shared_guard, "_redis", None)
+    server_control_methods = (
+        "ensure_websocket_server_state",
+        "get_websocket_server_state",
+        "set_websocket_server_enabled",
+    )
+    has_shared_server_control = shared_guard is not None and all(
+        callable(getattr(shared_guard, method, None)) for method in server_control_methods
+    )
+    if config.app_env.strip().lower() == "production" and not has_shared_server_control:
+        raise ValueError("Production WebSocket Server Master requires the shared Redis control store.")
+    websocket_server_control = (
+        shared_guard
+        if has_shared_server_control
+        else InMemoryWebSocketServerControl(
+            enabled=config.app_env.strip().lower() != "production"
+        )
+    )
+    ack_redis_client = getattr(shared_guard, "redis_client", None)
     if config.websocket_consumer_ack_enabled and ack_redis_client is None:
         raise ValueError("WebSocket consumer ACK requires the shared Redis security client.")
     ack_receipt_store = (
@@ -366,14 +454,9 @@ def create_app(
         bar_validator=session_bar_validator,
         session_calendars=session_calendar_registry,
     )
-    if live_source_factory is None and config.provider_configured:
-        live_source_factory = lambda: DatabentoLiveSource(  # noqa: E731
-            config.databento_api_key, config.databento_dataset, config.databento_live_symbols
-        )
-    if historical_source_factory is None and config.provider_configured:
-        historical_source_factory = lambda: DatabentoHistoricalSource(  # noqa: E731
-            config.databento_api_key, config.databento_dataset
-        )
+    # ZERO COST boundary: environment credentials must never auto-activate a
+    # paid market-data SDK. A source factory may only be injected explicitly
+    # after its permanent-zero-cost terms and application display rights pass review.
     definition_sync = DatabentoDefinitionSynchronizer(
         config.instrument_registry_db_path,
         instrument_registry,
@@ -416,6 +499,8 @@ def create_app(
         logging.getLogger("dezzta.alert_operations"), incident_store=incident_store
     )
     incident_logger = logging.getLogger("dezzta.incidents")
+    websocket_control_wakeup = asyncio.Event()
+    websocket_connections: set[WebSocket] = set()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -429,11 +514,300 @@ def create_app(
         publisher_instance = None
         publisher_redis_client = None
         provider_started = False
+        websocket_control_task = None
+        provider_lifecycle_lock = asyncio.Lock()
+        # Redis lease mutations can be initiated by both the lifecycle poller and
+        # the independent heartbeat. Serialize those network operations without
+        # holding this lock across provider.start(), so slow SDK startup never
+        # blocks heartbeat renewal.
+        provider_lease_operation_lock = asyncio.Lock()
+        provider_lifecycle_ready = asyncio.Event()
         replica_redis_client = None
         ownership_lease = None
+        provider_ownership_lease = None
+        provider_lease_heartbeat_task = None
+        provider_lease_heartbeat_stop = asyncio.Event()
+        provider_lease_heartbeat_wakeup = asyncio.Event()
+
+        async def provider_lease_heartbeat_loop() -> None:
+            """Renew the upstream-owner lease independently of the control poller."""
+            logger = logging.getLogger("dezzta.websocket_provider_lease")
+            while not provider_lease_heartbeat_stop.is_set():
+                lease = provider_ownership_lease
+                if lease is None or not lease.acquired:
+                    try:
+                        await asyncio.wait_for(
+                            provider_lease_heartbeat_wakeup.wait(), timeout=0.25
+                        )
+                    except asyncio.TimeoutError:
+                        pass
+                    provider_lease_heartbeat_wakeup.clear()
+                    continue
+                interval = _websocket_provider_lease_heartbeat_interval_seconds(
+                    lease.heartbeat_interval_ms
+                )
+                try:
+                    await asyncio.wait_for(
+                        provider_lease_heartbeat_stop.wait(), timeout=interval
+                    )
+                    return
+                except asyncio.TimeoutError:
+                    pass
+                if lease is not provider_ownership_lease or not lease.acquired:
+                    continue
+                try:
+                    async with provider_lease_operation_lock:
+                        if lease is not provider_ownership_lease or not lease.acquired:
+                            continue
+                        renewed = await lease.renew()
+                except Exception as exc:
+                    # A Redis timeout makes ownership uncertain. Fail closed and
+                    # wake lifecycle reconciliation; never keep a stale ON lease.
+                    lease.mark_lost()
+                    websocket_control_wakeup.set()
+                    logger.error(
+                        "Provider ownership heartbeat lost Redis confirmation (%s).",
+                        type(exc).__name__,
+                    )
+                    continue
+                if not renewed:
+                    websocket_control_wakeup.set()
+                    logger.error("Provider ownership heartbeat could not renew its lease.")
+
+        async def reconcile_provider_lifecycle(enabled: bool) -> None:
+            """Make the shared Server Master state authoritative for upstream lifecycle."""
+            nonlocal provider_started, provider_ownership_lease
+            if replica_runtime_factory is not None:
+                return
+            async with provider_lifecycle_lock:
+                status = provider.status()
+                production = config.app_env.strip().lower() == "production"
+                async def refresh_production_start_permission() -> bool:
+                    nonlocal enabled
+                    if not production or not enabled:
+                        return enabled
+                    # Revalidate after lease acquisition as well as before it. The
+                    # Redis owner claim can take time; a Server Master OFF transition
+                    # during that interval must not authorize a stale provider start.
+                    try:
+                        latest_server_state = await websocket_server_control.get_websocket_server_state()
+                        enabled = _websocket_server_control_allows_provider_start(
+                            latest_server_state,
+                            production=True,
+                        )
+                    except Exception:
+                        enabled = False
+                    return enabled
+
+                await refresh_production_start_permission()
+                if (
+                    production
+                    and provider_ownership_lease is not None
+                    and provider_ownership_lease.lost
+                ):
+                    if (
+                        provider_started
+                        or not isinstance(status, dict)
+                        or status.get("state") != "disconnected"
+                        or status.get("detail") == "source_stop_unconfirmed"
+                    ):
+                        await provider.stop()
+                        provider_started = False
+                        status = provider.status()
+                    if (
+                        not isinstance(status, dict)
+                        or status.get("state") != "disconnected"
+                        or status.get("detail") == "source_stop_unconfirmed"
+                    ):
+                        return
+                    # The persistent claim is released only after the upstream
+                    # stop has been confirmed. If Redis is still unavailable,
+                    # keep the claim and fail closed rather than admit a successor.
+                    async with provider_lease_operation_lock:
+                        released = await provider_ownership_lease.release()
+                    if not released:
+                        return
+                    provider_ownership_lease = None
+                if production:
+                    if shared_guard is None:
+                        enabled = False
+                    else:
+                        if provider_ownership_lease is None:
+                            provider_ownership_lease = RedisProviderOwnershipLease(
+                                shared_guard.redis_client,
+                                owner_name="production-upstream-provider",
+                                heartbeat_interval_ms=45_000,
+                            )
+                        try:
+                            async with provider_lease_operation_lock:
+                                owns_provider = (
+                                    await provider_ownership_lease.renew()
+                                    if provider_ownership_lease.acquired
+                                    else await provider_ownership_lease.acquire()
+                                )
+                        except Exception:
+                            if provider_started or (
+                                isinstance(status, dict)
+                                and status.get("detail") == "source_stop_unconfirmed"
+                            ):
+                                await provider.stop()
+                                provider_started = False
+                            raise
+                        if owns_provider:
+                            # Wake only the independent heartbeat. This control
+                            # loop is already reconciling the current desired state;
+                            # waking itself here creates a tight poll/reconcile loop.
+                            provider_lease_heartbeat_wakeup.set()
+                        if not owns_provider:
+                            if provider_started or (
+                                isinstance(status, dict)
+                                and status.get("detail") == "source_stop_unconfirmed"
+                            ):
+                                await provider.stop()
+                                provider_started = False
+                            return
+                stop_unconfirmed = (
+                    isinstance(status, dict)
+                    and status.get("detail") == "source_stop_unconfirmed"
+                )
+                if stop_unconfirmed:
+                    # Retry shutdown even when start() never returned and the
+                    # local provider_started flag is still false.
+                    await provider.stop()
+                    provider_started = False
+                    status = provider.status()
+                    if (
+                        isinstance(status, dict)
+                        and status.get("detail") == "source_stop_unconfirmed"
+                    ):
+                        return
+                    stop_unconfirmed = False
+                    if enabled and await refresh_production_start_permission():
+                        await provider.start()
+                        provider_started = True
+                        return
+                if enabled and not provider_started:
+                    # This is the final shared-state read before opening the
+                    # upstream socket, after lifecycle lock and ownership claim.
+                    if await refresh_production_start_permission():
+                        await provider.start()
+                        provider_started = True
+                elif not enabled and (
+                    provider_started or stop_unconfirmed
+                ):
+                    # Retain ownership until the upstream SDK confirms shutdown.
+                    await provider.stop()
+                    provider_started = False
+                if (
+                    not enabled
+                    and provider_ownership_lease is not None
+                    and provider_ownership_lease.acquired
+                ):
+                    final_status = provider.status()
+                    if (
+                        isinstance(final_status, dict)
+                        and final_status.get("detail") != "source_stop_unconfirmed"
+                        and final_status.get("state") == "disconnected"
+                    ):
+                        async with provider_lease_operation_lock:
+                            released = await provider_ownership_lease.release()
+                        if released:
+                            provider_ownership_lease = None
+                        else:
+                            return
+
+        async def websocket_server_control_loop() -> None:
+            """Poll once per process, drain sockets, then reconcile provider state."""
+            while not worker_stop.is_set():
+                if not provider_lifecycle_ready.is_set():
+                    try:
+                        await asyncio.wait_for(provider_lifecycle_ready.wait(), timeout=0.1)
+                    except asyncio.TimeoutError:
+                        pass
+                    continue
+                # Clear before reading shared state. A concurrent owner write after
+                # this point leaves the event set and wakes this process immediately.
+                websocket_control_wakeup.clear()
+                state = None
+                try:
+                    state = await websocket_server_control.get_websocket_server_state()
+                    enabled = _websocket_server_control_allows_provider_start(
+                        state,
+                        production=config.app_env.strip().lower() == "production",
+                    )
+                except Exception:
+                    # Loss of the shared control plane must close the gateway and
+                    # stop any local upstream; never preserve a stale ON decision.
+                    enabled = False
+                if not enabled:
+                    for connection in tuple(websocket_connections):
+                        try:
+                            await connection.close(
+                                code=1012,
+                                reason="WebSocket server disabled or control unavailable",
+                            )
+                        except Exception:
+                            pass
+                lifecycle_confirmed = False
+                try:
+                    await reconcile_provider_lifecycle(enabled)
+                    lifecycle_confirmed = True
+                except Exception as exc:
+                    logging.getLogger("dezzta.websocket_control").error(
+                        "Provider lifecycle reconciliation is pending (%s).",
+                        type(exc).__name__,
+                    )
+                heartbeat = getattr(shared_guard, "heartbeat_websocket_server_instance", None)
+                if (
+                    lifecycle_confirmed
+                    and isinstance(state, dict)
+                    and type(state.get("revision")) is int
+                    and callable(heartbeat)
+                ):
+                    provider_status = provider.status()
+                    provider_stopped = (
+                        not enabled
+                        and not provider_started
+                        and isinstance(provider_status, dict)
+                        and provider_status.get("state") == "disconnected"
+                        and provider_status.get("detail") != "source_stop_unconfirmed"
+                        and not websocket_connections
+                    )
+                    try:
+                        await heartbeat(
+                            websocket_server_instance_id,
+                            state["revision"],
+                            ack_revision=state["revision"] if provider_stopped else None,
+                            provider_stopped=provider_stopped,
+                        )
+                    except Exception as exc:
+                        logging.getLogger("dezzta.websocket_control").error(
+                            "WebSocket replica acknowledgement could not be persisted (%s).",
+                            type(exc).__name__,
+                        )
+                try:
+                    await asyncio.wait_for(
+                        websocket_control_wakeup.wait(),
+                        timeout=WEBSOCKET_SERVER_CONTROL_POLL_SECONDS,
+                    )
+                except asyncio.TimeoutError:
+                    pass
+
         try:
             if shared_guard is not None:
                 await shared_guard.start()
+            await websocket_server_control.ensure_websocket_server_state(
+                default_enabled=config.app_env.strip().lower() != "production"
+            )
+            websocket_control_task = asyncio.create_task(
+                websocket_server_control_loop(),
+                name="dezzta-websocket-server-control",
+            )
+            if config.app_env.strip().lower() == "production" and shared_guard is not None:
+                provider_lease_heartbeat_task = asyncio.create_task(
+                    provider_lease_heartbeat_loop(),
+                    name="dezzta-websocket-provider-lease-heartbeat",
+                )
             if publisher_runtime_factory is not None:
                 runtime = publisher_runtime_factory(ohlcv_store)
                 if inspect.isawaitable(runtime):
@@ -532,8 +906,17 @@ def create_app(
                     source_publisher_loop(), name="dezzta-ohlcv-source-publisher"
                 )
             if replica_runtime_factory is None:
-                await provider.start()
-                provider_started = True
+                # Read the authoritative state before starting any upstream source.
+                # A production default of OFF must never create a transient feed.
+                try:
+                    initial_server_state = await websocket_server_control.get_websocket_server_state()
+                except Exception:
+                    initial_server_state = {"enabled": False}
+                initial_enabled = _websocket_server_control_allows_provider_start(
+                    initial_server_state,
+                    production=config.app_env.strip().lower() == "production",
+                )
+                await reconcile_provider_lifecycle(initial_enabled)
             else:
                 runtime = replica_runtime_factory()
                 if inspect.isawaitable(runtime):
@@ -587,6 +970,10 @@ def create_app(
                 application.state.ohlcv_replica_stream_key = stream_key
                 application.state.ohlcv_replica_worker = replica_worker
                 application.state.ohlcv_replica_hydration = hydration
+
+            # The watchdog may now reconcile ON/OFF changes after source or replica
+            # bootstrap has completed its own validation.
+            provider_lifecycle_ready.set()
 
             async def incident_escalation_loop() -> None:
                 while not worker_stop.is_set():
@@ -737,7 +1124,23 @@ def create_app(
             await asyncio.sleep(0)
             yield
         finally:
+            for connection in tuple(websocket_connections):
+                try:
+                    await connection.close(code=1012, reason="WebSocket application shutting down")
+                except Exception:
+                    pass
             worker_stop.set()
+            websocket_control_wakeup.set()
+            if websocket_control_task is not None:
+                try:
+                    await asyncio.wait_for(asyncio.shield(websocket_control_task), timeout=12.0)
+                except asyncio.TimeoutError:
+                    websocket_control_task.cancel()
+                    await asyncio.gather(websocket_control_task, return_exceptions=True)
+                except Exception:
+                    logging.getLogger("dezzta.websocket_control").exception(
+                        "WebSocket control supervisor did not stop cleanly."
+                    )
             if demand_recovery_task is not None:
                 try:
                     await asyncio.wait_for(demand_recovery_task, timeout=2.0)
@@ -781,11 +1184,16 @@ def create_app(
                         "Replica Redis client close failed."
                     )
 
+            # Registry removal requires a successful provider.stop() and a verified disconnected state.
+            # Never infer shutdown merely from the absence of local client sockets.
+            provider_shutdown_confirmed = False
             if replica_worker is not None:
                 stopped = await replica_worker.stop_async(timeout_seconds=3.0)
                 if stopped:
                     await release_replica_lease_safely()
                     await close_replica_redis_client_safely()
+                    if replica_runtime_factory is not None:
+                        provider_shutdown_confirmed = not websocket_connections
                 else:
                     logging.getLogger("dezzta.websocket_replica").error(
                         "Replica worker did not stop within the shutdown deadline; Redis client left open."
@@ -825,8 +1233,48 @@ def create_app(
                         await close_client()
                     else:
                         await asyncio.to_thread(close_client)
-            if provider_started:
-                await provider.stop()
+            if replica_runtime_factory is None:
+                try:
+                    # stop() is safe when already stopped and also retries a
+                    # retained source handle after an unconfirmed prior stop.
+                    await provider.stop()
+                    final_status = provider.status()
+                    provider_shutdown_confirmed = (
+                        isinstance(final_status, dict)
+                        and final_status.get("detail") != "source_stop_unconfirmed"
+                        and final_status.get("state") == "disconnected"
+                        and not websocket_connections
+                    )
+                    if (
+                        provider_ownership_lease is not None
+                        and isinstance(final_status, dict)
+                        and final_status.get("detail") != "source_stop_unconfirmed"
+                        and final_status.get("state") == "disconnected"
+                    ):
+                        async with provider_lease_operation_lock:
+                            released = await provider_ownership_lease.release()
+                        if released:
+                            provider_ownership_lease = None
+                        else:
+                            logging.getLogger("dezzta.websocket_provider_lease").error(
+                                "Provider ownership release was not confirmed during shutdown."
+                            )
+                except Exception:
+                    logging.getLogger("dezzta.provider").exception(
+                        "Provider shutdown was not confirmed; upstream handle remains retained for recovery."
+                    )
+            if provider_shutdown_confirmed:
+                remove_instance = getattr(shared_guard, "remove_websocket_server_instance", None)
+                if callable(remove_instance):
+                    try:
+                        await remove_instance(websocket_server_instance_id, provider_stopped=True)
+                    except Exception:
+                        logging.getLogger("dezzta.websocket_control").exception(
+                            "Stopped WebSocket replica could not be removed from the acknowledgement registry."
+                        )
+            provider_lease_heartbeat_stop.set()
+            if provider_lease_heartbeat_task is not None:
+                await asyncio.gather(provider_lease_heartbeat_task, return_exceptions=True)
             if shared_guard is not None:
                 await shared_guard.close()
 
@@ -887,6 +1335,9 @@ def create_app(
     application.state.instrument_entitlements = instrument_entitlements
     application.state.identity_verifier = identity_verifier
     application.state.shared_guard = shared_guard
+    application.state.websocket_server_control = websocket_server_control
+    application.state.websocket_server_control_wakeup = websocket_control_wakeup
+    application.state.websocket_connections = websocket_connections
     application.state.ohlcv_ack_redis_client = ack_redis_client
     application.state.websocket_ticket_store = websocket_ticket_store
     application.state.shared_guard_enabled = shared_guard is not None
@@ -1010,6 +1461,132 @@ def create_app(
             "issuer": principal.issuer,
             "audience": principal.audience,
         }
+
+    async def require_websocket_server_owner(
+        principal: VerifiedPrincipal = Depends(require_verified_principal),
+    ) -> VerifiedPrincipal:
+        """Only the configured Firebase UID may read or mutate the global switch."""
+        configured_owner = config.websocket_server_owner_uid
+        if not configured_owner:
+            raise HTTPException(
+                status_code=503,
+                detail="WebSocket Server Master owner is not configured.",
+            )
+        if not hmac.compare_digest(principal.subject, configured_owner):
+            raise HTTPException(status_code=403, detail="WebSocket Server Master owner access required.")
+        return principal
+
+    async def owner_websocket_server_state() -> dict[str, object]:
+        production = config.app_env.strip().lower() == "production"
+        snapshot_reader = getattr(shared_guard, "get_websocket_server_control_snapshot", None)
+        snapshot_instances = None
+        if production and callable(snapshot_reader):
+            try:
+                snapshot = await snapshot_reader()
+                if not isinstance(snapshot, dict) or set(snapshot) != {"state", "instances"}:
+                    raise RuntimeError("Shared Server Master snapshot is malformed.")
+                state = snapshot["state"]
+                snapshot_instances = snapshot["instances"]
+                if not isinstance(state, dict) or not isinstance(snapshot_instances, list):
+                    raise RuntimeError("Shared Server Master snapshot is malformed.")
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=503,
+                    detail="WebSocket Server Master snapshot is temporarily unavailable.",
+                ) from exc
+        else:
+            try:
+                state = await websocket_server_control.get_websocket_server_state()
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=503,
+                    detail="WebSocket Server Master state is temporarily unavailable.",
+                ) from exc
+        if production and state.get("scope") != "shared":
+            raise HTTPException(
+                status_code=503,
+                detail="Production WebSocket Server Master requires shared state.",
+            )
+        response = {"schema_version": 1, **state}
+        list_instances = getattr(shared_guard, "get_websocket_server_instances", None)
+        if production and callable(list_instances):
+            try:
+                instances = (
+                    snapshot_instances
+                    if snapshot_instances is not None
+                    else await list_instances()
+                )
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=503,
+                    detail="WebSocket replica acknowledgement state is temporarily unavailable.",
+                ) from exc
+            revision = state.get("revision")
+            acknowledged = [
+                item for item in instances
+                if item.get("ack_revision") == revision
+                and item.get("provider_stopped") is True
+            ]
+            pending = [
+                item["instance_id"] for item in instances
+                if item.get("ack_revision") != revision
+                or item.get("provider_stopped") is not True
+            ]
+            if state.get("enabled") is True:
+                effective_state = "enabled"
+            elif instances and not pending:
+                effective_state = "provider_stopped_confirmed"
+            else:
+                effective_state = "provider_stop_pending"
+                if not instances:
+                    pending = ["no_registered_instances"]
+            response.update({
+                "effectiveState": effective_state,
+                "registeredInstanceCount": len(instances),
+                "acknowledgedInstances": len(acknowledged),
+                "pendingInstances": pending,
+            })
+        return response
+
+    @application.get("/v1/owner/websocket/server", tags=["owner-control"])
+    async def get_owner_websocket_server_state(
+        principal: VerifiedPrincipal = Depends(require_websocket_server_owner),
+    ) -> dict[str, object]:
+        return await owner_websocket_server_state()
+
+    @application.post("/v1/owner/websocket/server", tags=["owner-control"])
+    async def set_owner_websocket_server_state(
+        payload: WebSocketServerControlRequest,
+        principal: VerifiedPrincipal = Depends(require_websocket_server_owner),
+    ) -> dict[str, object]:
+        try:
+            updated_state = await websocket_server_control.set_websocket_server_enabled(payload.enabled)
+            websocket_control_wakeup.set()
+            if payload.enabled is False:
+                # Drain local sockets synchronously before checking replica ACKs.
+                for connection in tuple(websocket_connections):
+                    try:
+                        await connection.close(code=1012, reason="WebSocket server disabled")
+                    except Exception:
+                        pass
+                if (
+                    config.app_env.strip().lower() == "production"
+                    and callable(getattr(shared_guard, "get_websocket_server_instances", None))
+                ):
+                    deadline = asyncio.get_running_loop().time() + WEBSOCKET_SERVER_CONTROL_ACK_TIMEOUT_SECONDS
+                    while asyncio.get_running_loop().time() < deadline:
+                        current = await owner_websocket_server_state()
+                        if current.get("revision") != updated_state.get("revision"):
+                            break
+                        if current.get("effectiveState") == "provider_stopped_confirmed":
+                            break
+                        await asyncio.sleep(0.2)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="WebSocket Server Master state could not be updated.",
+            ) from exc
+        return await owner_websocket_server_state()
 
     @application.post("/v1/auth/websocket-ticket", tags=["authentication"])
     async def issue_websocket_ticket(
@@ -1540,6 +2117,38 @@ def create_app(
             await websocket.close(code=4403, reason="Origin not allowed")
             return
 
+        # Production client sockets are served only by a fully bootstrapped
+        # Redis-stream gateway. A source/publisher process or an API-only
+        # process must never accept a live market-data socket and then emit
+        # an apparently valid but disconnected stream.
+        gateway_ready, gateway_state = _production_websocket_gateway_readiness(
+            config.app_env,
+            replica_runtime_factory,
+            replica_worker,
+        )
+        if not gateway_ready:
+            reason = (
+                "Production market-data gateway is not configured"
+                if gateway_state == "not_configured"
+                else "Production market-data gateway is not ready"
+            )
+            await websocket.close(code=1013, reason=reason)
+            return
+
+        try:
+            server_state = await websocket_server_control.get_websocket_server_state()
+            if (
+                config.app_env.strip().lower() == "production"
+                and server_state.get("scope") != "shared"
+            ):
+                raise RuntimeError("Production WebSocket Server Master is not shared.")
+        except Exception:
+            await websocket.close(code=1013, reason="WebSocket server control unavailable")
+            return
+        if server_state.get("enabled") is not True:
+            await websocket.close(code=1012, reason="WebSocket server is disabled")
+            return
+
         connection_id = uuid4().hex
         if shared_guard is not None:
             try:
@@ -1556,6 +2165,29 @@ def create_app(
         lease_refresh_task = None
         try:
             await websocket.accept()
+            websocket_connections.add(websocket)
+
+            # Close the admission race where Server Master switches OFF after
+            # the pre-accept check but before this socket enters the active set.
+            # Once registered, later OFF transitions are handled by the process
+            # supervisor; this read covers the gap before registration.
+            try:
+                latest_server_state = await websocket_server_control.get_websocket_server_state()
+                if not _websocket_server_control_allows_provider_start(
+                    latest_server_state,
+                    production=config.app_env.strip().lower() == "production",
+                ):
+                    await websocket.close(
+                        code=1012,
+                        reason="WebSocket server disabled during connection admission",
+                    )
+                    return
+            except Exception:
+                await websocket.close(
+                    code=1013,
+                    reason="WebSocket server control unavailable during connection admission",
+                )
+                return
 
             try:
                 auth_message = await asyncio.wait_for(
@@ -1750,6 +2382,8 @@ def create_app(
                 while True:
                     delay = max(0.0, next_connection_lease_refresh - lease_loop.time())
                     await asyncio.sleep(delay)
+                    # Server Master is checked once per backend process by the
+                    # shared control supervisor; this loop only renews capacity.
                     if not await renew_connection_lease():
                         return
 
@@ -2493,6 +3127,7 @@ def create_app(
                         )
 
         finally:
+            websocket_connections.discard(websocket)
             if lease_refresh_task is not None:
                 lease_refresh_task.cancel()
                 done, _ = await asyncio.wait({lease_refresh_task}, timeout=2.25)

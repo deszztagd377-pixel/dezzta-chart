@@ -8,6 +8,16 @@ function request(path, { method = "GET", headers = {}, body } = {}) {
 }
 test("only explicitly exposed API routes and methods are accepted", () => {
   assert.equal(validateIngressRequest(request("/health"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/health"), {
+    ...ENV,
+    PRODUCTION_ORIGIN_URL: "https://api-origin.example.net:443",
+  }).ok, true, "explicit default HTTPS port is normalized and accepted");
+  for (const port of [":80", ":444", ":8443", ":65535"]) {
+    assert.equal(validateIngressRequest(request("/health"), {
+      ...ENV,
+      PRODUCTION_ORIGIN_URL: `https://api-origin.example.net${port}`,
+    }).response.status, 503, `non-default HTTPS port ${port} must be rejected`);
+  }
   assert.equal(validateIngressRequest(request("/v1/auth/websocket-ticket", { method: "POST" }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/ws/market-data", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/admin"), ENV).response.status, 404);
@@ -19,6 +29,106 @@ test("only explicitly exposed API routes and methods are accepted", () => {
     headers: { Upgrade: "websocket" },
   }), ENV).response.status, 400);
 });
+test("WebSocket seriesKey follows the frontend 1..128 character contract before origin forwarding", async () => {
+  const ws = (seriesKey) => request(`/ws/market-data?seriesKey=${encodeURIComponent(seriesKey)}`, {
+    headers: { Upgrade: "websocket" },
+  });
+  assert.equal(validateIngressRequest(request("/ws/market-data", {
+    headers: { Upgrade: "websocket" },
+  }), ENV).ok, true, "seriesKey remains optional");
+  assert.equal(validateIngressRequest(ws("a"), ENV).ok, true);
+  assert.equal(validateIngressRequest(ws("a".repeat(128)), ENV).ok, true);
+  for (const seriesKey of ["", "a".repeat(129), "contains space", "slash/value", "unicode-☃"]) {
+    const result = validateIngressRequest(ws(seriesKey), ENV);
+    assert.equal(result.ok, false, JSON.stringify(seriesKey));
+    assert.equal(result.response.status, 400, JSON.stringify(seriesKey));
+    assert.deepEqual(await result.response.json(), { error: "invalid_series_key" });
+  }
+});
+
+test("owner server control route is exposed only for GET and POST without query parameters", () => {
+  assert.equal(validateIngressRequest(request("/v1/owner/websocket/server"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/websocket/server", { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: false }) }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/websocket/server", { method: "DELETE" }), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/v1/owner/websocket/server?token=secret"), ENV).response.status, 400);
+});
+
+test("owner control bearer identity and strict payload are forwarded only in the HTTPS request", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (upstream) => {
+    captured = upstream;
+    return new Response(JSON.stringify({ schema_version: 1, enabled: false, revision: 2, updatedAtMs: 1000, scope: "shared" }), { status: 200 });
+  };
+  try {
+    const response = await worker.fetch(request("/v1/owner/websocket/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer firebase-owner-id-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    }), ENV);
+    assert.equal(response.status, 200);
+    assert.equal(captured.url, "https://api-origin.example.net/v1/owner/websocket/server");
+    assert.equal(captured.headers.get("Authorization"), "Bearer firebase-owner-id-token");
+    assert.deepEqual(await captured.json(), { enabled: false });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("owner control POST rejects malformed and oversized declared Content-Length before origin forwarding", async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; return new Response("unexpected", { status: 200 }); };
+  try {
+    const malformed = await worker.fetch(request("/v1/owner/websocket/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer owner-token", "Content-Type": "application/json", "Content-Length": "01" },
+      body: "{}",
+    }), ENV);
+    assert.equal(malformed.status, 400);
+    assert.deepEqual(await malformed.json(), { error: "invalid_content_length" });
+
+    const oversized = await worker.fetch(request("/v1/owner/websocket/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer owner-token", "Content-Type": "application/json", "Content-Length": String(16 * 1024 + 1) },
+      body: "{}",
+    }), ENV);
+    assert.equal(oversized.status, 413);
+    assert.deepEqual(await oversized.json(), { error: "request_body_too_large" });
+    assert.equal(upstreamCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("owner control POST enforces the body cap while streaming chunked input", async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; return new Response("unexpected", { status: 200 }); };
+  try {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(16 * 1024));
+        controller.enqueue(new Uint8Array(1));
+        controller.close();
+      },
+    });
+    const incoming = new Request("https://dezzta-chart-edge.workers.dev/v1/owner/websocket/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer owner-token", "Content-Type": "application/json" },
+      body,
+      duplex: "half",
+    });
+    const response = await worker.fetch(incoming, ENV);
+    assert.equal(response.status, 413);
+    assert.deepEqual(await response.json(), { error: "request_body_too_large" });
+    assert.equal(upstreamCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("WebSocket route requires an actual upgrade and rejects upgrades on HTTP routes", () => {
   assert.equal(validateIngressRequest(request("/ws/market-data"), ENV).response.status, 426);
   assert.equal(validateIngressRequest(request("/health", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
@@ -27,8 +137,27 @@ test("production origin must be HTTPS, DNS-based, public-looking and pathless", 
   for (const value of [undefined, "http://api-origin.example.net", "https://user:pass@api-origin.example.net",
     "https://api-origin.example.net/path", "https://localhost", "https://backend.local", "https://10.0.0.4",
     "https://192.168.1.2", "https://172.16.0.5", "https://dezzta-chart-edge.workers.dev", "https://127.0.0.1",
-    "https://api", "https://api-origin.example.net?x=1"]) {
+    "https://localhost.", "https://backend.local.", "https://foo.localhost.",
+    "https://worker.workers.dev.", "https://api", "https://api-origin.example.net?x=1"]) {
     assert.equal(validateIngressRequest(request("/health"), { PRODUCTION_ORIGIN_URL: value }).response.status, 503, String(value));
+  }
+});
+test("origin policy rejects URL-canonicalized non-decimal and special-use IP literals", () => {
+  // WHATWG URL parsing canonicalizes legacy IPv4 spellings before the
+  // hostname policy runs. Keep those forms covered so a future refactor
+  // cannot accidentally treat them as ordinary DNS names.
+  for (const value of [
+    "https://2130706433",
+    "https://0177.0.0.1",
+    "https://0x7f000001",
+    "https://169.254.169.254",
+    "https://100.64.0.1",
+    "https://[::1]",
+    "https://[::ffff:127.0.0.1]",
+  ]) {
+    const result = validateIngressRequest(request("/health"), { PRODUCTION_ORIGIN_URL: value });
+    assert.equal(result.ok, false, value);
+    assert.equal(result.response.status, 503, value);
   }
 });
 test("ingress loop to configured origin is blocked", () => {
@@ -78,11 +207,26 @@ test("WebSocket upstream handshake response is passed through without replacing 
   globalThis.fetch = async (upstream, options) => { captured = { upstream, options }; return handshake; };
   try {
     const response = await worker.fetch(request("/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m", {
-      headers: { Upgrade: "websocket", Authorization: "Bearer ticket-placeholder" },
+      headers: {
+        Upgrade: "websocket",
+        Connection: "keep-alive, Upgrade",
+        Authorization: "Bearer ticket-placeholder",
+        "Sec-WebSocket-Key": "client-generated-key-placeholder",
+        "Sec-WebSocket-Version": "13",
+        "Sec-WebSocket-Extensions": "permessage-deflate",
+        "Sec-WebSocket-Protocol": "dezzta.market.v1",
+      },
     }), ENV);
     assert.equal(response, handshake);
     assert.equal(captured.upstream.url, "https://api-origin.example.net/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m");
     assert.equal(captured.upstream.headers.get("Upgrade"), "websocket");
+    assert.equal(captured.upstream.headers.get("Sec-WebSocket-Protocol"), "dezzta.market.v1");
+    // Cloudflare's outbound WebSocket fetch implementation owns handshake
+    // transport headers (Connection, Sec-WebSocket-Key/Version/Extensions).
+    // Forwarding client-supplied values can conflict with runtime negotiation.
+    for (const name of ["Connection", "Sec-WebSocket-Key", "Sec-WebSocket-Version", "Sec-WebSocket-Extensions"]) {
+      assert.equal(captured.upstream.headers.has(name), false, name);
+    }
     assert.equal(captured.options.redirect, "manual");
   } finally { globalThis.fetch = originalFetch; }
 });
@@ -97,9 +241,46 @@ test("unavailable origin returns a bounded 502 without exposing internal details
 });
 
 
-test("workers.dev and preview routes stay disabled by default", () => {
-  const config = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(config.workers_dev, false);
-  assert.equal(config.preview_urls, false);
-  assert.equal(config.observability?.enabled, false);
+test("production ingress remains private until a separately approved public route exists", () => {
+  const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
+  assert.equal(manifest.workers_dev, false);
+  assert.equal(manifest.preview_urls, false);
+  assert.equal(manifest.observability.enabled, false);
+  assert.equal(manifest.routes, undefined);
+});
+
+test("WebSocket route rejects an origin response without a completed 101 handshake", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("origin auth gateway unavailable", { status: 503 });
+  try {
+    const response = await worker.fetch(request("/ws/market-data", {
+      headers: { Upgrade: "websocket", Authorization: "Bearer ticket-placeholder" },
+    }), ENV);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "origin_websocket_handshake_failed" });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("HTTP routes reject origin redirects without exposing the Location header", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(null, {
+    status: 302,
+    headers: { Location: "https://private-origin.example.net/login" },
+  });
+  try {
+    const response = await worker.fetch(request("/health"), ENV);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "origin_redirect_rejected" });
+    assert.equal(response.headers.has("Location"), false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("HTTP routes reject unexpected upstream protocol upgrades", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ status: 101, webSocket: { readyState: 1 } });
+  try {
+    const response = await worker.fetch(request("/health"), ENV);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "unexpected_origin_protocol_upgrade" });
+  } finally { globalThis.fetch = originalFetch; }
 });

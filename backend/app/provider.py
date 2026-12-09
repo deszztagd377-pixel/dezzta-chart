@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import threading
 import time
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable, Protocol
@@ -111,6 +112,9 @@ class ProviderManager:
         self._detail: str | None = None
         self._tasks: list[asyncio.Task[Any]] = []
         self._source: LiveSource | None = None
+        self._source_start_task: asyncio.Task[None] | None = None
+        self._source_stop_task: asyncio.Task[None] | None = None
+        self._active_callback_gate: tuple[Any, list[bool]] | None = None
         self._first_record: asyncio.Event | None = None
         self._closed: asyncio.Event | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -165,6 +169,8 @@ class ProviderManager:
     async def start(self) -> None:
         if self._tasks:
             return
+        if self._source is not None or self._source_stop_task is not None:
+            raise RuntimeError("The previous provider source shutdown is not confirmed; retry stop before start.")
         self._loop = asyncio.get_running_loop()
         self._ingest.attach_loop(self._loop)
         if self._definition_sync is not None:
@@ -200,22 +206,75 @@ class ProviderManager:
             self._tasks.append(asyncio.create_task(self._supervise(), name="ohlcv-live"))
 
     async def stop(self) -> None:
+        # Fence SDK callbacks before cancellation or upstream shutdown begins.
+        # The source may still invoke a retained callback while stop is pending.
+        self._close_active_callback_gate()
         tasks, self._tasks = self._tasks, []
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        await self._stop_source()
+        source_stopped = await self._stop_source()
         self._ingest.end_live_session()
+        if not source_stopped:
+            self._connection = "degraded"
+            self._detail = "source_stop_unconfirmed"
+            raise RuntimeError("Upstream provider stop was not confirmed; retry shutdown before restarting.")
         self._connection = "disconnected"
         self._detail = "stopped"
 
-    async def _stop_source(self) -> None:
-        source, self._source = self._source, None
-        if source is not None:
+    def _close_active_callback_gate(
+        self,
+        gate: tuple[Any, list[bool]] | None = None,
+    ) -> None:
+        active_gate = gate if gate is not None else self._active_callback_gate
+        if active_gate is None:
+            return
+        lock, active = active_gate
+        with lock:
+            active[0] = False
+        if self._active_callback_gate is active_gate:
+            self._active_callback_gate = None
+
+    async def _stop_source(self) -> bool:
+        source = self._source
+        if source is None:
+            return True
+        # asyncio.to_thread work is not stopped when its awaiting task is
+        # cancelled. Do not race SDK start() against stop(): first confirm the
+        # start worker has exited, otherwise retain the handle and retry later.
+        start_task = self._source_start_task
+        if start_task is not None:
+            started, _ = await asyncio.wait({start_task}, timeout=10)
+            if not started:
+                self.last_error = "TimeoutError: Upstream provider start did not settle before shutdown."
+                self._detail = "source_stop_unconfirmed"
+                return False
             try:
-                await asyncio.wait_for(asyncio.to_thread(source.stop), timeout=10)
-            except Exception as exc:  # never propagate shutdown errors
-                self.last_error = safe_error(exc, self._s.databento_api_key)
+                start_task.result()
+            except Exception:
+                # A partially initialized source still needs an explicit stop.
+                pass
+            if self._source_start_task is start_task:
+                self._source_start_task = None
+        task = self._source_stop_task
+        if task is None:
+            task = asyncio.create_task(asyncio.to_thread(source.stop))
+            self._source_stop_task = task
+        done, _ = await asyncio.wait({task}, timeout=10)
+        if not done:
+            self.last_error = "TimeoutError: Upstream provider stop acknowledgement timed out."
+            self._detail = "source_stop_unconfirmed"
+            return False
+        try:
+            task.result()
+        except Exception as exc:
+            self._source_stop_task = None
+            self.last_error = safe_error(exc, self._s.databento_api_key)
+            self._detail = "source_stop_unconfirmed"
+            return False
+        self._source = None
+        self._source_stop_task = None
+        return True
 
     async def _supervise(self) -> None:
         """Controlled reconnect loop: bounded attempts with exponential backoff."""
@@ -243,12 +302,19 @@ class ProviderManager:
 
             self._ingest.add_live_bar_applied_callback(on_live_bar_applied)
 
+            callback_gate: tuple[Any, list[bool]] = (threading.Lock(), [True])
+            self._active_callback_gate = callback_gate
+            callback_lock, callback_active = callback_gate
+
             def on_record(record: Any) -> None:
-                try:
-                    self._ingest.offer(record, "ohlcv-1s")
-                except Exception:
-                    # Keep SDK callbacks non-blocking, but never hide callback failures.
-                    self._ingest.note_provider_callback_error()
+                with callback_lock:
+                    if not callback_active[0]:
+                        return
+                    try:
+                        self._ingest.offer(record, "ohlcv-1s")
+                    except Exception:
+                        # Keep SDK callbacks non-blocking, but never hide callback failures.
+                        self._ingest.note_provider_callback_error()
 
             def on_close(error: BaseException | None) -> None:
                 outcome["error"] = error
@@ -258,9 +324,21 @@ class ProviderManager:
                     pass
 
             connected_at: float | None = None
+            waiters: list[asyncio.Task[Any]] = []
             try:
                 self._source = self._live_factory()  # type: ignore[misc]
-                await asyncio.to_thread(self._source.start, on_record, on_close)
+                start_task = asyncio.create_task(
+                    asyncio.to_thread(self._source.start, on_record, on_close),
+                    name="ohlcv-provider-source-start",
+                )
+                self._source_start_task = start_task
+                try:
+                    # Shield the worker from supervisor cancellation. stop()
+                    # waits for this same task before touching the SDK handle.
+                    await asyncio.shield(start_task)
+                finally:
+                    if start_task.done() and self._source_start_task is start_task:
+                        self._source_start_task = None
                 waiters = [asyncio.create_task(first.wait()), asyncio.create_task(closed.wait())]
                 await asyncio.wait(waiters, return_when=asyncio.FIRST_COMPLETED)
                 for waiter in waiters:
@@ -284,15 +362,31 @@ class ProviderManager:
                 self.last_error = safe_error(exc, self._s.databento_api_key)
                 self._detail = "connection_error"
             finally:
+                # Cancellation can interrupt asyncio.wait before its normal
+                # FIRST_COMPLETED cleanup. Always retire both event waiters so
+                # repeated ON/OFF transitions cannot accumulate orphan tasks.
+                for waiter in waiters:
+                    if not waiter.done():
+                        waiter.cancel()
+                if waiters:
+                    await asyncio.gather(*waiters, return_exceptions=True)
+                self._close_active_callback_gate(callback_gate)
                 self._ingest.remove_live_bar_applied_callback(on_live_bar_applied)
             failures += 1
             self._ingest.end_live_session()
-            await self._stop_source()
+            if not await self._stop_source():
+                self._connection = "degraded"
+                self._detail = "source_stop_unconfirmed"
+                return
             if failures >= self._max_attempts:
                 break
             self._connection = "recovering"
             delay = self._backoff[min(failures - 1, len(self._backoff) - 1)]
             await self._sleep(delay)
+        if self._source is not None:
+            self._connection = "degraded"
+            self._detail = "source_stop_unconfirmed"
+            return
         self._connection = "disconnected"
         self._detail = "gave_up_after_repeated_failures"
 
