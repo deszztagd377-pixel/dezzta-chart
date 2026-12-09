@@ -475,11 +475,11 @@ def test_second_based_websocket_timeframe_environment_defaults_off(monkeypatch):
 @pytest.mark.parametrize(
     "provider_overrides",
     [
-        {"databento_api_key": "db-production-credential-must-stay-disabled"},
+        {"databento_api_key": "provider-placeholder-disabled-in-production"},
         {"databento_live_enabled": True},
         {"databento_historical_enabled": True},
         {
-            "databento_api_key": "db-production-credential-must-stay-disabled",
+            "databento_api_key": "provider-placeholder-disabled-in-production",
             "databento_live_enabled": True,
             "databento_historical_enabled": True,
         },
