@@ -1169,7 +1169,7 @@ def test_server_master_off_stops_active_upstream_provider(monkeypatch) -> None:
         stopped = threading.Event()
 
         def start(self, on_record, on_close):
-            return None
+            on_record(_record(0))
 
         def stop(self):
             FakeLive.stopped.set()
@@ -1182,6 +1182,10 @@ def test_server_master_off_stops_active_upstream_provider(monkeypatch) -> None:
         databento_live_symbols=("ESZ6",),
     )
     application = create_app(settings, live_source_factory=FakeLive)
+    application.state.resolver.add(SymbolMapping(
+        provider="databento", dataset="GLBX.MDP3", publisher_id=1,
+        instrument_id=101, raw_symbol="ESZ6", valid_from_ns=0,
+    ))
     _install_test_identity(application)
 
     with TestClient(application) as client:
