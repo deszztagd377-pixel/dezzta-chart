@@ -9,6 +9,13 @@ function json(payload, status = 200) {
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" },
   });
 }
+function corsJson(payload, status, request) {
+  const response = json(payload, status);
+  const headers = new Headers(response.headers);
+  headers.set("access-control-allow-origin", request.headers.get("origin") || "null");
+  headers.set("vary", "Origin");
+  return new Response(response.body, { status: response.status, headers });
+}
 function decodeBase64Url(value) {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
@@ -81,11 +88,11 @@ const worker = {
     if (url.pathname === "/v1/auth/websocket-ticket" && request.method === "POST") {
       if (!validOrigin(request, env)) return json({ error: "origin_not_allowed" }, 403);
       const identity = await verifyFirebaseIdToken(bearerToken(request), env.FIREBASE_PROJECT_ID);
-      if (!identity) return json({ error: "unauthorized" }, 401);
+      if (!identity) return corsJson({ error: "unauthorized" }, 401, request);
       const session = env.ACCOUNT_SESSION.get(env.ACCOUNT_SESSION.idFromName(identity.uid));
       const issued = await session.fetch("https://session.internal/ticket", { method: "POST" });
-      if (!issued.ok) return json({ error: "ticket_unavailable" }, 503);
-      return json({ ...(await issued.json()), uid: identity.uid });
+      if (!issued.ok) return corsJson({ error: "ticket_unavailable" }, 503, request);
+      return corsJson({ ...(await issued.json()), uid: identity.uid }, 200, request);
     }
     if (url.pathname === "/ws/market-data" && request.method === "GET") {
       if (!validOrigin(request, env)) return json({ error: "origin_not_allowed" }, 403);
