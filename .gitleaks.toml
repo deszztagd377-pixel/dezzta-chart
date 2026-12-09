@@ -128,19 +128,3 @@ commits = ['''4db9b40661079d503875077047119df491cf350a''']
 paths = ['''^cloudflare/python-asgi-proof/test-local[.]mjs$''']
 
 
-# These two exact public documentation lines are not credentials. Keep the detector enabled.
-[[rules.allowlists]]
-description = "Exact public Git commit metadata false positive in progress ledger"
-condition = "AND"
-regexTarget = "line"
-regexes = ["^\\\\s*- Added encrypted device-token persistence: `12e8707d1f8b29aae1770199550cdb4200a6c897`[.]$"]
-commits = ['''a3b8b6bbc497a1caa82a931629be3dd94820e0b3''']
-paths = ['''^docs/PROJECT_PROGRESS_INDICATOR[.]md$''']
-
-[[rules.allowlists]]
-description = "Exact Firebase acceptance status prose false positive in project status"
-condition = "AND"
-regexTarget = "line"
-regexes = ["^\\\\s*- Real Firebase owner-project token, expiry/revocation and entitlement acceptance[.]$"]
-commits = ['''a3b8b6bbc497a1caa82a931629be3dd94820e0b3''']
-paths = ['''^PROJECT_STATUS[.]md$''']
