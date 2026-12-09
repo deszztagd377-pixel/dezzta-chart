@@ -53,7 +53,6 @@ class FakeAsyncRedis:
         return self.values.get(key)
 
 
-@pytest.mark.asyncio
 async def _test_only_one_replica_can_acquire_provider_lease():
     redis = FakeAsyncRedis()
     first = RedisProviderOwnershipLease(redis)
@@ -66,7 +65,6 @@ async def _test_only_one_replica_can_acquire_provider_lease():
     assert await second.acquire() is True
 
 
-@pytest.mark.asyncio
 async def _test_old_token_cannot_renew_or_release_successor_lease():
     redis = FakeAsyncRedis()
     old = RedisProviderOwnershipLease(redis)
@@ -85,7 +83,6 @@ async def _test_old_token_cannot_renew_or_release_successor_lease():
     assert await successor.acquire() is False
 
 
-@pytest.mark.asyncio
 async def _test_redis_unavailable_is_not_treated_as_successful_acquisition():
     redis = FakeAsyncRedis()
     redis.raise_on_set = True
@@ -97,7 +94,6 @@ async def _test_redis_unavailable_is_not_treated_as_successful_acquisition():
     assert lease.acquired is False
 
 
-@pytest.mark.asyncio
 async def _test_redis_renewal_outage_is_reported_and_does_not_extend_ownership():
     redis = FakeAsyncRedis()
     lease = RedisProviderOwnershipLease(redis)
@@ -114,7 +110,6 @@ async def _test_redis_renewal_outage_is_reported_and_does_not_extend_ownership()
         await lease.acquire()
 
 
-@pytest.mark.asyncio
 async def _test_lost_lease_cannot_be_reacquired_by_the_same_instance():
     redis = FakeAsyncRedis()
     lease = RedisProviderOwnershipLease(redis)
@@ -126,7 +121,6 @@ async def _test_lost_lease_cannot_be_reacquired_by_the_same_instance():
         await lease.acquire()
 
 
-@pytest.mark.asyncio
 async def _test_release_is_token_checked():
     redis = FakeAsyncRedis()
     lease = RedisProviderOwnershipLease(redis)
@@ -162,7 +156,6 @@ async def _test_persistent_claim_does_not_expire_while_owner_is_paused():
 
 
 
-@pytest.mark.asyncio
 async def _test_ambiguous_release_readback_retires_already_deleted_claim():
     redis = FakeAsyncRedis()
     lease = RedisProviderOwnershipLease(redis)
@@ -180,7 +173,6 @@ async def _test_ambiguous_release_readback_retires_already_deleted_claim():
     assert await successor.acquire() is True
 
 
-@pytest.mark.asyncio
 async def _test_ambiguous_release_keeps_claim_when_readback_still_matches():
     redis = FakeAsyncRedis()
     lease = RedisProviderOwnershipLease(redis)
