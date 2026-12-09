@@ -1579,6 +1579,25 @@ def test_websocket_server_master_off_rejects_new_market_data_connections():
     assert disconnected.value.code == 1012
 
 
+def test_websocket_server_master_off_during_accept_closes_admission_race(monkeypatch):
+    from starlette.websockets import WebSocket
+
+    application = create_app(make_settings())
+    original_accept = WebSocket.accept
+
+    async def switch_off_before_accept(self, *args, **kwargs):
+        await application.state.websocket_server_control.set_websocket_server_enabled(False)
+        return await original_accept(self, *args, **kwargs)
+
+    monkeypatch.setattr(WebSocket, "accept", switch_off_before_accept)
+    with TestClient(application) as client:
+        with client.websocket_connect("/ws/market-data") as websocket:
+            with pytest.raises(WebSocketDisconnect) as disconnected:
+                websocket.receive_json()
+
+    assert disconnected.value.code == 1012
+
+
 def test_auth_session_rejects_invalid_firebase_token():
     from app.identity import IdentityVerificationError
 
