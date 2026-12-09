@@ -1186,6 +1186,7 @@ def test_server_master_off_stops_active_upstream_provider(monkeypatch) -> None:
         provider="databento", dataset="GLBX.MDP3", publisher_id=1,
         instrument_id=101, raw_symbol="ESZ6", valid_from_ns=0,
     ))
+    _seed_stream_entitlement(application)
     _install_test_identity(application)
 
     with TestClient(application) as client:
