@@ -238,3 +238,39 @@ test("production ingress remains private until a separately approved public rout
   assert.equal(manifest.observability.enabled, false);
   assert.equal(manifest.routes, undefined);
 });
+
+test("WebSocket route rejects an origin response without a completed 101 handshake", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("origin auth gateway unavailable", { status: 503 });
+  try {
+    const response = await worker.fetch(request("/ws/market-data", {
+      headers: { Upgrade: "websocket", Authorization: "Bearer ticket-placeholder" },
+    }), ENV);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "origin_websocket_handshake_failed" });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("HTTP routes reject origin redirects without exposing the Location header", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(null, {
+    status: 302,
+    headers: { Location: "https://private-origin.example.net/login" },
+  });
+  try {
+    const response = await worker.fetch(request("/health"), ENV);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "origin_redirect_rejected" });
+    assert.equal(response.headers.has("Location"), false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("HTTP routes reject unexpected upstream protocol upgrades", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ status: 101, webSocket: { readyState: 1 } });
+  try {
+    const response = await worker.fetch(request("/health"), ENV);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "unexpected_origin_protocol_upgrade" });
+  } finally { globalThis.fetch = originalFetch; }
+});

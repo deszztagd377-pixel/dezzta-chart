@@ -470,6 +470,26 @@ def test_websocket_ticket_is_digest_keyed_single_use_and_subject_bound():
     assert asyncio.run(guard.consume_websocket_ticket(ticket)) == "verified-account"
     assert asyncio.run(guard.consume_websocket_ticket(ticket)) is None
 
+@pytest.mark.parametrize("origin", ["", "https://bad origin.test", "x" * 513, 123])
+def test_redis_websocket_ticket_rejects_invalid_origin_before_storage(origin):
+    redis = FakeRedis()
+    guard = make_guard(redis)
+
+    with pytest.raises(ValueError, match="exact WebSocket origin"):
+        asyncio.run(guard.issue_websocket_ticket("verified-account", origin=origin))
+
+    assert redis.ticket_set_calls == []
+    assert redis.ticket_values == {}
+
+
+def test_redis_websocket_ticket_rejects_invalid_origin_before_consumption():
+    redis = FakeRedis()
+    guard = make_guard(redis)
+    ticket = asyncio.run(guard.issue_websocket_ticket("verified-account"))
+
+    assert asyncio.run(guard.consume_websocket_ticket(ticket, origin="https://bad origin.test")) is None
+    assert redis.calls == []
+
 
 def test_websocket_ticket_storage_uses_digest_key_exact_ttl_and_create_only_write():
     redis = FakeRedis()

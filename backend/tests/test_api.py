@@ -36,6 +36,7 @@ from app.main import (
     _websocket_lease_deadline_from_start,
     _websocket_lease_next_refresh_at,
     _websocket_lease_refresh_interval_seconds,
+    _production_websocket_gateway_readiness,
     create_app,
 )
 from app.identity import IdentityProviderUnavailable, IdentityVerificationError, VerifiedPrincipal
@@ -75,6 +76,27 @@ def make_settings(token: str = "test-secret", **overrides) -> Settings:
     }
     values.update(overrides)
     return Settings(**values)
+
+
+def test_production_websocket_requires_a_running_replica_gateway() -> None:
+    factory = lambda: None
+
+    assert _production_websocket_gateway_readiness(
+        "production", None, None
+    ) == (False, "not_configured")
+    assert _production_websocket_gateway_readiness(
+        "production", factory, None
+    ) == (False, "not_started")
+
+    class RunningGateway:
+        state = {"state": "running"}
+
+    assert _production_websocket_gateway_readiness(
+        "production", factory, RunningGateway()
+    ) == (True, "running")
+    assert _production_websocket_gateway_readiness(
+        "test", None, None
+    ) == (True, "not_production")
 
 
 def test_websocket_ping_rate_limit_allows_twenty_messages_in_window() -> None:
