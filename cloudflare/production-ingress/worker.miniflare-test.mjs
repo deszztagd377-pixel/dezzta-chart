@@ -177,8 +177,8 @@ test("production ingress route and WebSocket-upgrade policy execute inside worke
         `${EDGE}/ws/market-data?seriesKey=${"a".repeat(128)}`,
         { headers: { Upgrade: "websocket" } },
       );
-      assert.equal(maxSeriesKey.status, 404, "128-character seriesKey must reach the origin fixture");
-      assert.equal(await maxSeriesKey.text(), "Unexpected upstream route");
+      assert.equal(maxSeriesKey.status, 101, "128-character seriesKey must reach the origin and complete its WebSocket handshake");
+      assert.ok(maxSeriesKey.webSocket, "origin fixture must return a live WebSocket");
     } finally {
       await maxKeyRuntime.dispose();
     }
