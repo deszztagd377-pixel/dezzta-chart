@@ -11,8 +11,9 @@ from app import ohlcv_redis_gateway_runtime as gateway_runtime
 from app.ohlcv_redis_gateway_runtime import (
     build_gateway_replica_runtime_factory,
     gateway_replica_runtime_factory_from_environment,
+    gateway_snapshot_installer_from_environment,
 )
-from app.ohlcv_store import SQLiteOhlcvStore
+from app.ohlcv_store import SQLiteOhlcvReplicaStore, SQLiteOhlcvStore
 
 
 class FakeRedis:
@@ -402,3 +403,86 @@ def test_gateway_runtime_reverifies_persisted_receipt_signature_before_redis(tmp
     with pytest.raises(RuntimeError, match="Persisted gateway snapshot receipt attestation is invalid"):
         factory()
     assert clients == []
+
+
+
+def test_environment_snapshot_installer_installs_owner_signed_snapshot(tmp_path):
+    import json
+
+    snapshot_path, metadata, trusted_keys = _source_snapshot(tmp_path)
+    installer = gateway_snapshot_installer_from_environment(
+        environ={
+            "OHLCV_REDIS_GATEWAY_SNAPSHOT_PATH": str(snapshot_path),
+            "OHLCV_REDIS_SOURCE_ID": metadata["source_id"],
+        },
+    )
+    replica = SQLiteOhlcvReplicaStore(
+        str(tmp_path / "environment-replica.sqlite"),
+        trusted_snapshot_keys=trusted_keys,
+        require_authenticated_snapshots=True,
+    )
+
+    installed = installer(replica)
+
+    assert installed["status"] == "installed"
+    assert installed["source_id"] == metadata["source_id"]
+    assert installed["generation_id"] == metadata["generation_id"]
+    assert installed["sha256"] == metadata["sha256"]
+    assert installed["verification_state"] == "OWNER_SIGNATURE_VERIFIED"
+
+
+def test_environment_gateway_factory_uses_signed_snapshot_path_without_callback(tmp_path):
+    import json
+
+    snapshot_path, metadata, trusted_keys = _source_snapshot(tmp_path)
+    client = FakeRedis()
+    factory = gateway_replica_runtime_factory_from_environment(
+        environ={
+            "OHLCV_REDIS_ENABLED": "true",
+            "OHLCV_REDIS_ROLE": "gateway",
+            "APP_ENV": "production",
+            "OHLCV_REDIS_GATEWAY_URL": "rediss://gateway:secret@redis.example:6380/0",
+            "OHLCV_REDIS_REPLICA_DATABASE_PATH": str(tmp_path / "factory-replica.sqlite"),
+            "OHLCV_REDIS_SOURCE_ID": metadata["source_id"],
+            "OHLCV_REDIS_GATEWAY_CONSUMER_NAME": "gateway-1",
+            "OHLCV_REDIS_GATEWAY_SNAPSHOT_PATH": str(snapshot_path),
+            "OHLCV_SNAPSHOT_TRUSTED_KEYS_JSON": json.dumps(trusted_keys),
+        },
+        redis_client_factory=lambda url, **options: client,
+    )
+
+    runtime = factory()
+
+    assert runtime["snapshot_evidence"]["source_id"] == metadata["source_id"]
+    assert runtime["snapshot_evidence"]["snapshot_sha256"] == metadata["sha256"]
+    assert runtime["snapshot_evidence"]["verification_state"] == "OWNER_SIGNATURE_VERIFIED"
+    assert runtime["redis_client"] is client
+
+
+def test_environment_snapshot_installer_rejects_missing_relative_and_symlink_paths(tmp_path):
+    import pytest
+
+    with pytest.raises(ValueError, match="must identify"):
+        gateway_snapshot_installer_from_environment(
+            environ={"OHLCV_REDIS_SOURCE_ID": "source-1"},
+        )
+
+    with pytest.raises(ValueError, match="absolute"):
+        gateway_snapshot_installer_from_environment(
+            environ={
+                "OHLCV_REDIS_GATEWAY_SNAPSHOT_PATH": "relative/snapshot.jsonl",
+                "OHLCV_REDIS_SOURCE_ID": "source-1",
+            },
+        )
+
+    target = tmp_path / "target.jsonl"
+    target.write_text("not a valid snapshot", encoding="utf-8")
+    link = tmp_path / "snapshot-link.jsonl"
+    link.symlink_to(target)
+    with pytest.raises(ValueError, match="regular, non-symlink"):
+        gateway_snapshot_installer_from_environment(
+            environ={
+                "OHLCV_REDIS_GATEWAY_SNAPSHOT_PATH": str(link),
+                "OHLCV_REDIS_SOURCE_ID": "source-1",
+            },
+        )
