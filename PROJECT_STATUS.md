@@ -70,3 +70,14 @@ Deadline target: 24 December 2026; **15 calendar days remain** as of 9 December 
 - Stage 1 remains **30/40 provisional (75%)**; Gate 10 remains **0/10 LOCKED**. No Stage 1 point is awarded for documentation-only work.
 - Production WSS remains **NOT ACCEPTED** until public hostname/TLS/origin, real approved provider frames, provider-owner coordination safe across failover, Firebase revocation E2E, Android lifecycle E2E, and measured multi-client soak/quota are verified.
 - No production deployment, Workers Paid activation, paid-service activation, provider activation, Vercel deployment, billing mutation, or APK release occurred.
+
+
+## Latest exact-head CI and checkpoint reconciliation — 9 December 2026
+
+- Latest branch HEAD verified from the GitHub branch endpoint: `611931686f93dea2502eaa9b6e2c3e4e44f85ed4`.
+- Exact-head workflow [#48224197520](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48224197520) reached terminal **SUCCESS**. The sole job completed **52/52 steps**, with no completed step having a non-success conclusion.
+- This is a workflow result for the branch head; it does not independently prove public production WSS, provider fencing, real market-data frames, or external E2E acceptance.
+- The PR associated with this branch is still **#41 OPEN / DRAFT / UNMERGED**, with 160 commits and 163 changed files. It is not to be merged solely because its branch CI is green; the broad integration diff requires a separate source-level review and explicit acceptance.
+- The previous checkpoint's “Latest branch HEAD” and “Latest exact-head CI” entries referred to the preceding documentation commit and are superseded by this addendum.
+- Stage 1 remains **30/40 provisional (75%)**; Gate 10 remains **0/10 LOCKED**. No Stage 1 point is awarded for this CI or documentation reconciliation.
+- No production deployment, Cloudflare resource creation, Workers Paid activation, Vercel deployment, paid-provider activation, billing mutation, or APK release was performed. Account-wide billing remains **UNVERIFIED**.
