@@ -86,7 +86,7 @@ const worker = {
       const session = env.ACCOUNT_SESSION.get(env.ACCOUNT_SESSION.idFromName(identity.uid));
       const issued = await session.fetch("https://session.internal/ticket", { method: "POST" });
       if (!issued.ok) return json({ error: "ticket_unavailable" }, 503);
-      return json(await issued.json());
+      return json({ ...(await issued.json()), uid: identity.uid });
     }
     if (url.pathname === "/ws/market-data" && request.method === "GET") {
       if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return json({ error: "websocket_upgrade_required" }, 426);
@@ -94,11 +94,14 @@ const worker = {
       if (!protocols.includes("dezzta.v1")) return json({ error: "protocol_required" }, 400);
       const ticketProtocol = protocols.find((value) => value.startsWith("dezzta-ticket."));
       if (!ticketProtocol || ticketProtocol.length > 160) return json({ error: "ticket_required" }, 401);
-      const ticket = ticketProtocol.slice("dezzta-ticket.".length);
-      if (!/^[0-9a-f]{64}$/.test(ticket)) return json({ error: "invalid_ticket" }, 401);
-      const identity = await verifyFirebaseIdToken(bearerToken(request), env.FIREBASE_PROJECT_ID);
-      if (!identity) return json({ error: "unauthorized" }, 401);
-      const session = env.ACCOUNT_SESSION.get(env.ACCOUNT_SESSION.idFromName(identity.uid));
+      const ticketParts = ticketProtocol.slice("dezzta-ticket.".length).split(".");
+      if (ticketParts.length !== 2 || !/^[A-Za-z0-9_-]{1,180}$/.test(ticketParts[0]) ||
+          !/^[0-9a-f]{64}$/.test(ticketParts[1])) return json({ error: "invalid_ticket" }, 401);
+      let uid;
+      try { uid = new TextDecoder().decode(decodeBase64Url(ticketParts[0])); } catch { return json({ error: "invalid_ticket" }, 401); }
+      if (!uid || uid.length > 128 || !/^[A-Za-z0-9:_-]+$/.test(uid)) return json({ error: "invalid_ticket" }, 401);
+      const ticket = ticketParts[1];
+      const session = env.ACCOUNT_SESSION.get(env.ACCOUNT_SESSION.idFromName(uid));
       const headers = new Headers(request.headers);
       headers.set("x-dezzta-internal-ticket", ticket);
       headers.set("x-dezzta-internal-protocol", "dezzta.v1");
