@@ -99,7 +99,7 @@ const worker = {
           !/^[0-9a-f]{64}$/.test(ticketParts[1])) return json({ error: "invalid_ticket" }, 401);
       let uid;
       try { uid = new TextDecoder().decode(decodeBase64Url(ticketParts[0])); } catch { return json({ error: "invalid_ticket" }, 401); }
-      if (!uid || uid.length > 128 || !/^[\\x21-\\x7E]+$/.test(uid)) return json({ error: "invalid_ticket" }, 401);
+      if (!uid || uid.length > 128 || !/^[\x21-\x7E]+$/.test(uid)) return json({ error: "invalid_ticket" }, 401);
       const ticket = ticketParts[1];
       const session = env.ACCOUNT_SESSION.get(env.ACCOUNT_SESSION.idFromName(uid));
       const headers = new Headers(request.headers);
