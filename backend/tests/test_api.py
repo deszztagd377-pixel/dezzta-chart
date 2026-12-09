@@ -4542,3 +4542,13 @@ def test_default_app_does_not_auto_wire_paid_databento_sources():
     assert application.state.provider.live_allowed is False
     assert application.state.provider.historical_allowed is False
     assert application.state.provider.status()["connected"] is False
+
+
+def test_production_rejects_unapproved_market_data_source_factories():
+    settings = replace(make_settings(), app_env="production")
+
+    with pytest.raises(ValueError, match="Production market-data providers are blocked"):
+        create_app(settings, live_source_factory=lambda: object())
+
+    with pytest.raises(ValueError, match="Production market-data providers are blocked"):
+        create_app(settings, historical_source_factory=lambda: object())
