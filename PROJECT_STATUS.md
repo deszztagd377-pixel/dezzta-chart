@@ -93,3 +93,36 @@ Deadline target: 24 December 2026; **15 calendar days remain** as of 9 December 
 - Exact-head CI for the documentation correction is pending; do not mark this addendum green until its workflow reaches terminal success.
 - Stage 1 remains **30/40 provisional (75%)**; Gate 10 remains **0/10 LOCKED**. Public hostname/TLS/origin and external HTTP 101, real approved provider frames, Redis failover-safe owner coordination, Firebase revocation E2E, Android lifecycle E2E, and multi-client soak/quota remain unaccepted.
 - No Cloudflare deployment, Durable Object creation/binding, Workers Paid activation, Vercel deployment, paid provider activation, billing mutation, or APK release was performed.
+
+
+## Batch 269 — Cloudflare origin-host validation hardening and exact-head acceptance — 9 December 2026
+
+- Latest branch HEAD: `e20b5f30254927160938bd984e95a55cfb0304bb`.
+- Code change: `cloudflare/production-ingress/worker.mjs` now lowercases and normalizes a single terminal DNS dot before applying private/local-host and `.workers.dev` origin restrictions. This closes the origin-validation bypass where names such as `localhost.`, `backend.local.`, `foo.localhost.`, and `worker.workers.dev.` could evade suffix checks.
+- Regression coverage added for all four terminal-dot cases in `cloudflare/production-ingress/worker.node-test.mjs`.
+- Exact-head CI [#48234506666](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48234506666): terminal **SUCCESS**, **52/52 steps**. The relevant completed steps include Cloudflare ingress proxy contract, local workerd runtime, isolated Python ASGI/WebSocket proof, local ASGI contract, FastAPI WebSocket POC, backend tests, backend dependency audit, container build/smoke/scan, and secret/dependency enforcement.
+- This code/test change is accepted as a source-level security hardening item. It does not prove a public production WSS endpoint or award a Stage 1 acceptance point.
+
+### Ten-point evidence register
+
+1. **Origin host normalization — GREEN:** trailing-dot hostnames are normalized before origin restrictions.
+2. **Private/local hostname rejection — GREEN:** regression cases cover `localhost.`, `backend.local.`, and `foo.localhost.`.
+3. **Worker-host rejection — GREEN:** regression case covers `worker.workers.dev.`; the ingress continues to reject `.workers.dev` as an upstream origin to prevent Worker-origin loops.
+4. **Cloudflare ingress contract — GREEN:** exact-head CI step 12 passed the Node contract tests.
+5. **Workerd proxy transport — GREEN, synthetic origin:** existing local workerd fixture verifies HTTP 101, bidirectional text frames, upstream close propagation, and a fresh reconnect. This is not a public origin or live market-data feed.
+6. **Python ASGI/WebSocket feasibility — GREEN, isolated proof only:** exact-head CI steps 25 and 28 passed the local FastAPI/ASGI WebSocket proof. It covers health, text/binary echo, concurrent sockets, close handling, and unknown-route rejection. The proof is explicitly local-only and is not wired to production backend services.
+7. **Paid market-data provider guard — GREEN, source/test scope:** production Settings reject Databento credentials or live/historical activation; configuration tests cover those activation paths. No Databento provider was activated.
+8. **Cloudflare deployment boundary — GREEN, fail-closed configuration:** production ingress still has `workers_dev=false`, `preview_urls=false`, no public route, and no Durable Object binding. No deployment or account mutation was performed.
+9. **Quota model — YELLOW, forecast only:** Cloudflare documents Workers Free at 100,000 requests/day, 10 ms CPU per invocation, and 128 MB memory. A WebSocket handshake counts as one Worker request; messages routed through a standard Worker do not count as requests. Ten clients reconnecting every 15 seconds model 57,600 handshakes/day; every 10 seconds models 86,400/day; every 5 seconds models 172,800/day. These are stress scenarios, not observed usage. The source-level provider-owner heartbeat is capped at 15 seconds (5,760/day); it currently uses the backend Redis path, not a deployed Durable Object.
+10. **Production WSS / Gate 10 — LOCKED:** no public hostname/TLS/origin, external public HTTP 101, real approved provider frames, provider-owner failover fencing, Firebase revocation E2E, Android lifecycle E2E, or measured production multi-client soak has been accepted.
+
+### Cloudflare cost and deployment constraints
+
+- Official Workers limits: https://developers.cloudflare.com/workers/platform/limits/
+- Official Workers pricing and WebSocket request accounting: https://developers.cloudflare.com/workers/platform/pricing/
+- Official `workers.dev` guidance: https://developers.cloudflare.com/workers/configuration/routing/workers-dev/
+- Cloudflare describes `workers.dev` as suitable for personal/hobby workloads and recommends a route or custom domain for production. The current repository has no verified custom domain or public production origin.
+- SQLite-backed Durable Objects have Free-plan allowances, but no DO binding is present in production ingress and the proposed coordinator remains unimplemented. Do not treat its design quota model as deployed capacity.
+- The production WSS acceptance boundary is unchanged: Stage 1 **30/40 provisional (75%)**; Gate 10 **0/10 LOCKED**. No point is awarded for this source hardening or CI alone.
+- No Cloudflare deployment, Workers Paid activation, Durable Object creation/binding, Vercel deployment, paid-provider activation, billing mutation, or APK release occurred. Account-wide billing remains **UNVERIFIED**.
+- PR #41 remains OPEN / DRAFT / UNMERGED; this branch is not merged to the integration base.
