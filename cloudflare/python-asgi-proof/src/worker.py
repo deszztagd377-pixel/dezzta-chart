@@ -1,11 +1,13 @@
 """Isolated local-only ASGI/WebSocket proof. Never import production services here."""
 
+from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from workers import Response, WorkerEntrypoint, asgi
 
 
+@asynccontextmanager
 async def lifespan(_app: FastAPI):
     # This state must reach each WebSocket ASGI scope after startup.
     yield {"proof_lifespan_started": True}
