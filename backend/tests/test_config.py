@@ -2,8 +2,8 @@
 
 import base64
 import os
-from pathlib import Path
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -514,6 +514,6 @@ def test_production_zero_provider_configuration_remains_disconnected():
 def test_production_tunnel_compose_hard_disables_alert_delivery():
     compose_path = Path(__file__).resolve().parents[2] / "cloudflare" / "tunnel" / "compose.yaml"
     compose = compose_path.read_text(encoding="utf-8")
-    backend_service = compose.split("\\n  cloudflared:\\n", maxsplit=1)[0]
+    backend_service = compose.split("\n  cloudflared:\n", maxsplit=1)[0]
     assert 'ALERT_DEVICE_STORE_ENABLED: "false"' in backend_service
     assert 'ALERT_DELIVERY_WORKER_ENABLED: "false"' in backend_service
