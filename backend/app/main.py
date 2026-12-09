@@ -29,7 +29,6 @@ from app.ohlcv_redis_config import validate_ohlcv_runtime_binding
 from app.observability import RequestMetrics, WebSocketMetrics, WebSocketMetricsMiddleware
 from app.metrics_collector import SQLiteMetricsCollector
 from app.coverage_store import SQLiteCoverageTracker
-from app.databento_sources import DatabentoHistoricalSource, DatabentoLiveSource
 from app.ingest import OhlcvIngestionService
 from app.instruments import InstrumentCatalog
 from app.instrument_registry import SQLiteInstrumentRegistry
@@ -427,14 +426,9 @@ def create_app(
         bar_validator=session_bar_validator,
         session_calendars=session_calendar_registry,
     )
-    if live_source_factory is None and config.provider_configured:
-        live_source_factory = lambda: DatabentoLiveSource(  # noqa: E731
-            config.databento_api_key, config.databento_dataset, config.databento_live_symbols
-        )
-    if historical_source_factory is None and config.provider_configured:
-        historical_source_factory = lambda: DatabentoHistoricalSource(  # noqa: E731
-            config.databento_api_key, config.databento_dataset
-        )
+    # ZERO COST boundary: environment credentials must never auto-activate a
+    # paid market-data SDK. A source factory may only be injected explicitly
+    # after its permanent-zero-cost terms and application display rights pass review.
     definition_sync = DatabentoDefinitionSynchronizer(
         config.instrument_registry_db_path,
         instrument_registry,
