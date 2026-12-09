@@ -2095,6 +2095,29 @@ def create_app(
             await websocket.close(code=4403, reason="Origin not allowed")
             return
 
+        # Production client sockets are served only by a fully bootstrapped
+        # Redis-stream gateway. A source/publisher process or an API-only
+        # process must never accept a live market-data socket and then emit
+        # an apparently valid but disconnected stream.
+        if config.app_env.strip().lower() == "production":
+            if replica_runtime_factory is None:
+                await websocket.close(
+                    code=1013,
+                    reason="Production market-data gateway is not configured",
+                )
+                return
+            worker_state = (
+                replica_worker.state.get("state")
+                if replica_worker is not None
+                else "not_started"
+            )
+            if worker_state != "running":
+                await websocket.close(
+                    code=1013,
+                    reason="Production market-data gateway is not ready",
+                )
+                return
+
         try:
             server_state = await websocket_server_control.get_websocket_server_state()
             if (
