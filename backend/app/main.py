@@ -119,6 +119,24 @@ def _websocket_server_control_allows_provider_start(
     return not production or state.get("scope") == "shared"
 
 
+def _production_websocket_gateway_readiness(
+    app_env: str,
+    replica_runtime_factory: object | None,
+    replica_worker: object | None,
+) -> tuple[bool, str]:
+    """Only a running Redis-stream replica may serve production client sockets."""
+    if app_env.strip().lower() != "production":
+        return True, "not_production"
+    if replica_runtime_factory is None:
+        return False, "not_configured"
+    worker_state = (
+        replica_worker.state.get("state")
+        if replica_worker is not None
+        else "not_started"
+    )
+    return worker_state == "running", str(worker_state)
+
+
 def _websocket_provider_lease_heartbeat_interval_seconds(heartbeat_interval_ms: int) -> float:
     """Return the configured ownership revalidation cadence, capped for responsiveness.
 
@@ -2097,6 +2115,24 @@ def create_app(
         origin = websocket.headers.get("origin")
         if origin and origin not in config.cors_allowed_origins:
             await websocket.close(code=4403, reason="Origin not allowed")
+            return
+
+        # Production client sockets are served only by a fully bootstrapped
+        # Redis-stream gateway. A source/publisher process or an API-only
+        # process must never accept a live market-data socket and then emit
+        # an apparently valid but disconnected stream.
+        gateway_ready, gateway_state = _production_websocket_gateway_readiness(
+            config.app_env,
+            replica_runtime_factory,
+            replica_worker,
+        )
+        if not gateway_ready:
+            reason = (
+                "Production market-data gateway is not configured"
+                if gateway_state == "not_configured"
+                else "Production market-data gateway is not ready"
+            )
+            await websocket.close(code=1013, reason=reason)
             return
 
         try:
