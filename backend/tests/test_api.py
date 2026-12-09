@@ -1162,6 +1162,47 @@ def test_lifespan_connects_a_fake_live_source_and_shuts_down_cleanly() -> None:
     assert FakeLive.stopped is True
 
 
+def test_server_master_off_rejects_malformed_payload_and_closes_active_socket() -> None:
+    settings = make_settings(websocket_server_owner_uid="firebase-user-123")
+    application = create_app(settings)
+    _install_test_identity(application)
+
+    with TestClient(application) as client:
+        headers = {"Authorization": "Bearer valid-firebase-token"}
+        with client.websocket_connect("/ws/market-data") as websocket:
+            websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
+            assert websocket.receive_json()["type"] == "market_data.status"
+
+            # StrictBool and extra="forbid" protect the owner control boundary.
+            assert client.post(
+                "/v1/owner/websocket/server",
+                headers=headers,
+                json={"enabled": "false"},
+            ).status_code == 422
+            assert client.post(
+                "/v1/owner/websocket/server",
+                headers=headers,
+                json={"enabled": False, "force": True},
+            ).status_code == 422
+
+            response = client.post(
+                "/v1/owner/websocket/server",
+                headers=headers,
+                json={"enabled": False},
+            )
+            assert response.status_code == 200
+            assert response.json()["enabled"] is False
+
+            with pytest.raises(WebSocketDisconnect) as disconnected:
+                websocket.receive_json()
+            assert disconnected.value.code == 1012
+
+    # The Server Master control is independent from the seconds-timeframe
+    # preference; changing one must not rewrite the other.
+    assert settings.websocket_live_second_timeframes_enabled is True
+    assert settings.websocket_live_second_timeframes == ("1s", "5s", "15s", "30s", "45s")
+
+
 def test_server_master_off_stops_active_upstream_provider(monkeypatch) -> None:
     import threading
 
