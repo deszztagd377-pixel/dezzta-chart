@@ -3704,7 +3704,7 @@ def test_real_tls_websocket_upgrade_ticket_auth_origin_policy_and_multi_user_hea
         lifespan="off",
         log_level="critical",
         access_log=False,
-        ws="websockets",
+        ws="websockets-sansio",
         ssl_certfile=str(certificate_path),
         ssl_keyfile=str(key_path),
     ))
