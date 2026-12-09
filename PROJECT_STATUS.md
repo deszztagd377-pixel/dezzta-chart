@@ -141,3 +141,19 @@ Deadline target: 24 December 2026; **15 calendar days remain** as of 9 December 
 - Stage 1 remains **30/40 provisional (75%)**; Gate 10 remains **0/10 LOCKED**. No Stage 1 point is awarded for this test-only change or CI success. Stages 2–6 remain gated; final APK remains Stage 6 only.
 - Detailed 5-lane review, 3-option comparison, 5-mode premortem and 12-point evidence register: [Work Cycle — Cloudflare origin IP canonicalization coverage](docs/WORK_CYCLE_2026-12-09_ORIGIN_IP_CANONICALIZATION.md).
 - Deadline target: 24 December 2026; 15 calendar days remain as of 9 December. This is a target, not a guarantee.
+
+
+## Production provider ZERO COST source-path audit — 9 December 2026
+
+- Source audit report: [Production market-data provider zero-cost gap and execution plan](docs/WORK_CYCLE_2026-12-09_PROVIDER_ZERO_COST_SOURCE_GAP.md).
+- Inspected branch head before this audit: `48e78fa1e8b1295da1268464e57a7c11002f017f`.
+- Verified source wiring: `ProviderManager` exposes a provider-neutral `LiveSource` protocol, but `backend/app/main.py` only creates default `DatabentoLiveSource` and `DatabentoHistoricalSource` factories.
+- `backend/app/config.py` sets `provider_configured` from the Databento API key and rejects Databento credentials/live/historical activation in production under ZERO MONEY policy. No alternate production provider factory was found in the inspected wiring.
+- Result: the current production backend has no approved live market-data source to start. A valid local WSS handshake or ASGI echo is not evidence of real market-data frames.
+- The existing Server Master and second-timeframe controls remain distinct. The seconds preference is UI-level; backend activation still requires the explicit server-side flag plus a non-empty allowlist, both OFF/empty by default.
+- No source adapter was added because no alternative source has passed asset coverage, official data-use rights, end-user display/redistribution conditions, and permanent zero-cost checks. Do not weaken the Databento production guard.
+- Official Cloudflare Worker/DO quota links and CME data licensing portal evidence are recorded in the report. Quota calculations are forecasts, not account usage.
+- No deployment, paid service activation, Workers Paid activation, billing mutation, provider activation, or APK release occurred. Account-wide billing remains **UNVERIFIED**.
+- Stage 1 remains **30/40 provisional (75%)**; Gate 10 remains **0/10 LOCKED**. This audit awards no stage point. Public origin/TLS/HTTP 101, approved real provider frames, provider-owner failover fencing, Firebase revocation E2E, Android lifecycle E2E, and measured multi-client soak remain unaccepted.
+- Documentation-only source-gap audit is not production readiness. Keep Server Master OFF and seconds timeframe OFF until the complete acceptance evidence exists.
+- Target date remains 24 December 2026; 15 calendar days remained at the time of this audit. This is a target, not a guaranteed outcome.
