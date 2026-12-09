@@ -12,12 +12,14 @@ on:
       - 'work/batch263-provider-stop-confirmation'
       - 'work/batch265-websocket-owner-api-wiring'
       - 'work/batch266-server-master-active-off-e2e'
+      - 'fix/zero-cost-default-provider-off'
   pull_request:
     branches:
       - main
       - 'phase-2/market-data-foundation'
       - 'work/batch134-websocket-evidence-reconciliation'
       - 'work/batch263-provider-stop-confirmation'
+      - 'fix/zero-cost-default-provider-off'
   workflow_dispatch:
 
 # Keep only the newest pending CI run per ref; let an active run finish.
