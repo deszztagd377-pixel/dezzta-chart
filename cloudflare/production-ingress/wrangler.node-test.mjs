@@ -12,6 +12,7 @@ test("production ingress manifest targets the real proxy Worker", () => {
   assert.equal(config.main, "worker.mjs");
   assert.equal(existsSync(workerPath), true);
   assert.equal(config.compatibility_date, "2026-12-01");
+  assert.deepEqual(config.limits, { cpu_ms: 10, subrequests: 1 });
 });
 
 test("production ingress keeps workers.dev and preview URLs disabled by default", () => {

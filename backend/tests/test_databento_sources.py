@@ -1,7 +1,22 @@
 import threading
 import types
+from pathlib import Path
 
 from app.databento_sources import DatabentoLiveSource
+
+
+def test_production_runtime_requirements_exclude_databento_sdk():
+    requirements = Path(__file__).resolve().parents[1] / "requirements.txt"
+    entries = [
+        line.split("#", 1)[0].strip().lower()
+        for line in requirements.read_text(encoding="utf-8").splitlines()
+    ]
+    assert not any(
+        entry == "databento" or entry.startswith("databento[") or entry.startswith("databento=")
+        or entry.startswith("databento<") or entry.startswith("databento>")
+        or entry.startswith("databento~") or entry.startswith("databento ")
+        for entry in entries
+    ), "The production backend image must not install the Databento SDK."
 
 
 def test_live_source_requests_gateway_send_timestamps(monkeypatch):

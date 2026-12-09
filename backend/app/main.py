@@ -1,11 +1,11 @@
 """HTTP and WebSocket entry point for DEZZTA CHART.
 
-Provider OHLCV ingestion is optional and disabled unless explicitly configured
-(DATABENTO_API_KEY plus feature flags). Without them the backend starts
-normally and reports the provider as disconnected. Authenticated WebSocket
-clients can subscribe to the in-memory OHLCV pipeline when validated bars exist.
+Live and historical market-data ingestion are disconnected by default.
+Provider source factories must be injected explicitly after their permanent
+zero-cost terms and application display rights have been reviewed; environment
+credentials and feature flags do not auto-wire a provider. Authenticated
+WebSocket clients can subscribe when validated OHLCV bars are available.
 """
-
 import asyncio
 import hashlib
 import hmac
@@ -29,7 +29,6 @@ from app.ohlcv_redis_config import validate_ohlcv_runtime_binding
 from app.observability import RequestMetrics, WebSocketMetrics, WebSocketMetricsMiddleware
 from app.metrics_collector import SQLiteMetricsCollector
 from app.coverage_store import SQLiteCoverageTracker
-from app.databento_sources import DatabentoHistoricalSource, DatabentoLiveSource
 from app.ingest import OhlcvIngestionService
 from app.instruments import InstrumentCatalog
 from app.instrument_registry import SQLiteInstrumentRegistry
@@ -320,12 +319,22 @@ def create_app(
         raise TypeError("publisher_runtime_factory must be callable when provided.")
     if replica_runtime_factory is not None and publisher_runtime_factory is not None:
         raise ValueError("Source publisher and gateway replica runtimes must use separate app roles.")
+    config = settings or Settings.from_environment()
+    # Enforce the provider cost/licensing boundary before any optional relay
+    # infrastructure validation or initialization can run.
+    if config.app_env.strip().lower() == "production" and (
+        live_source_factory is not None or historical_source_factory is not None
+    ):
+        raise ValueError(
+            "Production market-data providers are blocked until a source is "
+            "explicitly approved for permanent zero-cost use and application "
+            "display/redistribution rights."
+        )
     validate_ohlcv_runtime_binding(
         os.environ,
         publisher_runtime_factory=publisher_runtime_factory,
         replica_runtime_factory=replica_runtime_factory,
     )
-    config = settings or Settings.from_environment()
     websocket_server_instance_id = uuid4().hex
     request_metrics = RequestMetrics()
     websocket_metrics = WebSocketMetrics()
@@ -445,14 +454,9 @@ def create_app(
         bar_validator=session_bar_validator,
         session_calendars=session_calendar_registry,
     )
-    if live_source_factory is None and config.provider_configured:
-        live_source_factory = lambda: DatabentoLiveSource(  # noqa: E731
-            config.databento_api_key, config.databento_dataset, config.databento_live_symbols
-        )
-    if historical_source_factory is None and config.provider_configured:
-        historical_source_factory = lambda: DatabentoHistoricalSource(  # noqa: E731
-            config.databento_api_key, config.databento_dataset
-        )
+    # ZERO COST boundary: environment credentials must never auto-activate a
+    # paid market-data SDK. A source factory may only be injected explicitly
+    # after its permanent-zero-cost terms and application display rights pass review.
     definition_sync = DatabentoDefinitionSynchronizer(
         config.instrument_registry_db_path,
         instrument_registry,
