@@ -16,6 +16,7 @@ class FakeAsyncRedis:
         self.values = {}
         self.raise_on_set = False
         self.raise_on_eval = False
+        self.raise_after_release = False
         self.set_calls = []
 
     async def set(self, key, value, *, nx=False, px=None):
@@ -38,9 +39,15 @@ class FakeAsyncRedis:
         if "DEL" in script:
             if self.values.get(key) == token:
                 del self.values[key]
+                if self.raise_after_release:
+                    self.raise_after_release = False
+                    raise OSError("release response lost after commit")
                 return 1
             return 0
         raise AssertionError("Unexpected Lua script")
+
+    async def get(self, key):
+        return self.values.get(key)
 
 
 @pytest.mark.asyncio
@@ -142,6 +149,52 @@ async def _test_persistent_claim_does_not_expire_while_owner_is_paused():
     assert await paused_owner.release() is True
     assert await successor.acquire() is True
 
+
+
+@pytest.mark.asyncio
+async def _test_ambiguous_release_readback_retires_already_deleted_claim():
+    redis = FakeAsyncRedis()
+    lease = RedisProviderOwnershipLease(redis)
+    successor = RedisProviderOwnershipLease(redis)
+
+    assert await lease.acquire() is True
+    redis.raise_after_release = True
+
+    # Redis deletes the key, but the command response is lost. A read-back
+    # confirms this stopped owner no longer holds the claim.
+    assert await lease.release() is True
+    assert lease.acquired is False
+    assert lease.lost is True
+    assert lease.key not in redis.values
+    assert await successor.acquire() is True
+
+
+@pytest.mark.asyncio
+async def _test_ambiguous_release_keeps_claim_when_readback_still_matches():
+    redis = FakeAsyncRedis()
+    lease = RedisProviderOwnershipLease(redis)
+
+    assert await lease.acquire() is True
+    redis.raise_on_eval = True
+    with pytest.raises(RedisProviderLeaseUnavailable):
+        await lease.release()
+    assert lease.key in redis.values
+    assert redis.values[lease.key] == lease._token
+    assert lease.acquired is False
+    assert lease.lost is True
+
+    # Once Redis is reachable again, the same token-checked release can finish.
+    redis.raise_on_eval = False
+    assert await lease.release() is True
+    assert lease.key not in redis.values
+
+
+def test_ambiguous_release_readback_retires_already_deleted_claim():
+    asyncio.run(_test_ambiguous_release_readback_retires_already_deleted_claim())
+
+
+def test_ambiguous_release_keeps_claim_when_readback_still_matches():
+    asyncio.run(_test_ambiguous_release_keeps_claim_when_readback_still_matches())
 
 def test_persistent_claim_does_not_expire_while_owner_is_paused():
     asyncio.run(_test_persistent_claim_does_not_expire_while_owner_is_paused())

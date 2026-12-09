@@ -145,11 +145,26 @@ class RedisProviderOwnershipLease:
                 _RELEASE_SCRIPT, 1, self.key, self._token,
             ) or 0)
         except Exception as exc:
+            # DEL may have committed even when its response was lost. Read the
+            # primary key back before deciding whether the local claim is still
+            # blocking progress. If our exact token remains, retain the claim
+            # and require a later token-checked release retry. If it is absent
+            # or belongs to another owner, this stopped process no longer owns
+            # the key and may retire its local lease object.
             self._lost = True
             self._acquired = False
-            raise RedisProviderLeaseUnavailable(
-                "Provider ownership release could not be confirmed."
-            ) from exc
+            try:
+                observed = await self.redis.get(self.key)
+            except Exception as verify_exc:
+                raise RedisProviderLeaseUnavailable(
+                    "Provider ownership release could not be confirmed after an ambiguous Redis operation."
+                ) from verify_exc
+            if observed == self._token or observed == self._token.encode("utf-8"):
+                raise RedisProviderLeaseUnavailable(
+                    "Provider ownership claim remains present after an ambiguous release; retry is required."
+                ) from exc
+            self._claimed = False
+            return True
         self._acquired = False
         if result != 1:
             self._lost = True
