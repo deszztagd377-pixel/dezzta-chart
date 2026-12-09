@@ -1,4 +1,3 @@
-const MAX_TICKET_TTL_MS = 60_000;
 const TICKET_TTL_MS = 30_000;
 const MAX_MESSAGE_BYTES = 4_096;
 const FIREBASE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
@@ -94,13 +93,13 @@ const worker = {
       const protocols = (request.headers.get("sec-websocket-protocol") || "").split(",").map((value) => value.trim());
       if (!protocols.includes("dezzta.v1")) return json({ error: "protocol_required" }, 400);
       const ticketProtocol = protocols.find((value) => value.startsWith("dezzta-ticket."));
-      if (!ticketProtocol || ticketProtocol.length > 160) return json({ error: "ticket_required" }, 401);
+      if (!ticketProtocol || ticketProtocol.length > 256) return json({ error: "ticket_required" }, 401);
       const ticketParts = ticketProtocol.slice("dezzta-ticket.".length).split(".");
       if (ticketParts.length !== 2 || !/^[A-Za-z0-9_-]{1,180}$/.test(ticketParts[0]) ||
           !/^[0-9a-f]{64}$/.test(ticketParts[1])) return json({ error: "invalid_ticket" }, 401);
       let uid;
       try { uid = new TextDecoder().decode(decodeBase64Url(ticketParts[0])); } catch { return json({ error: "invalid_ticket" }, 401); }
-      if (!uid || uid.length > 128 || !/^[A-Za-z0-9:_-]+$/.test(uid)) return json({ error: "invalid_ticket" }, 401);
+      if (!uid || uid.length > 128 || !/^[\\x21-\\x7E]+$/.test(uid)) return json({ error: "invalid_ticket" }, 401);
       const ticket = ticketParts[1];
       const session = env.ACCOUNT_SESSION.get(env.ACCOUNT_SESSION.idFromName(uid));
       const headers = new Headers(request.headers);
