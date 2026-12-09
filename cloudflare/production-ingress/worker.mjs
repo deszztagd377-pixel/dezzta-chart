@@ -53,6 +53,7 @@ function configuredOrigin(value) {
   if (origin.protocol !== "https:" || !hostname || origin.username || origin.password ||
       origin.search || origin.hash || (origin.pathname !== "/" && origin.pathname !== "") ||
       hostname === "localhost" || hostname === "local" || hostname === "home.arpa" ||
+      hostname.endsWith(".home.arpa") || hostname.endsWith(".onion") || hostname.endsWith(".alt") ||
       nonPublicSuffixes.some((suffix) => hostname.endsWith(suffix)) ||
       hostname.startsWith("127.") || hostname === "0.0.0.0" ||
       hostname.startsWith("10.") || hostname.startsWith("192.168.") ||
