@@ -89,6 +89,19 @@ async function testConcurrentIsolation() {
   }
 }
 
+async function testLifespanState() {
+  const ws = await openWebSocket(`ws://${HOST}:${PORT}/ws/lifespan`);
+  const message = await timeout(new Promise((resolve, reject) => {
+    ws.addEventListener("message", event => resolve(JSON.parse(event.data)), { once: true });
+    ws.addEventListener("error", () => reject(new Error("Lifespan WebSocket transport error")), { once: true });
+  }), TEST_TIMEOUT_MS, "ASGI lifespan state");
+  assert.deepEqual(message, { startup_state_visible: true });
+  const close = await timeout(new Promise(resolve => {
+    ws.addEventListener("close", event => resolve({ code: event.code, reason: event.reason }), { once: true });
+  }), TEST_TIMEOUT_MS, "lifespan WebSocket close");
+  assert.deepEqual(close, { code: 1000, reason: "lifespan-verified" });
+}
+
 async function testCloseCode() {
   const ws = await openWebSocket(`ws://${HOST}:${PORT}/ws/close`);
   const result = await timeout(new Promise(resolve => {
@@ -134,6 +147,8 @@ try {
   console.log("PASS: WebSocket binary echo");
   await testConcurrentIsolation();
   console.log("PASS: two concurrent WebSocket sessions remain isolated");
+  await testLifespanState();
+  console.log("PASS: ASGI lifespan startup state reaches WebSocket scope and shutdown completes");
   await testCloseCode();
   console.log("PASS: server close code and reason");
   const unknownRouteStatus = await testUnknownRouteIsDenied();
