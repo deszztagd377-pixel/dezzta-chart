@@ -1161,6 +1161,51 @@ def test_lifespan_connects_a_fake_live_source_and_shuts_down_cleanly() -> None:
         assert client.get("/v1/market-data/status").json()["ohlcv"]["state"] == "live"
     assert FakeLive.stopped is True
 
+
+def test_server_master_off_stops_active_upstream_provider(monkeypatch) -> None:
+    import threading
+
+    class FakeLive:
+        stopped = threading.Event()
+
+        def start(self, on_record, on_close):
+            return None
+
+        def stop(self):
+            FakeLive.stopped.set()
+
+    monkeypatch.setattr(main_module, "WEBSOCKET_SERVER_CONTROL_POLL_SECONDS", 0.01)
+    settings = make_settings(
+        websocket_server_owner_uid="firebase-user-123",
+        databento_api_key="db-FAKEFAKEFAKEFAKEFAKEFAKE1234",
+        databento_live_enabled=True,
+        databento_live_symbols=("ESZ6",),
+    )
+    application = create_app(settings, live_source_factory=FakeLive)
+    _install_test_identity(application)
+
+    with TestClient(application) as client:
+        headers = {"Authorization": "Bearer valid-firebase-token"}
+        for _ in range(200):
+            if application.state.provider.status().get("connected") is True:
+                break
+            time.sleep(0.01)
+        assert application.state.provider.status().get("connected") is True
+
+        response = client.post(
+            "/v1/owner/websocket/server",
+            headers=headers,
+            json={"enabled": False},
+        )
+        assert response.status_code == 200
+        assert response.json()["enabled"] is False
+
+        assert FakeLive.stopped.wait(timeout=2.0)
+        status = application.state.provider.status()
+        assert status.get("state") == "disconnected"
+        assert status.get("detail") != "source_stop_unconfirmed"
+
+
 def test_websocket_authenticates_then_sends_exact_ohlcv_snapshot_with_watermark() -> None:
     application = _app_with_bars()
     client = TestClient(application)
