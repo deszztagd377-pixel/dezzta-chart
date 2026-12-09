@@ -132,6 +132,24 @@ test("production origin must be HTTPS, DNS-based, public-looking and pathless", 
     assert.equal(validateIngressRequest(request("/health"), { PRODUCTION_ORIGIN_URL: value }).response.status, 503, String(value));
   }
 });
+test("origin policy rejects URL-canonicalized non-decimal and special-use IP literals", () => {
+  // WHATWG URL parsing canonicalizes legacy IPv4 spellings before the
+  // hostname policy runs. Keep those forms covered so a future refactor
+  // cannot accidentally treat them as ordinary DNS names.
+  for (const value of [
+    "https://2130706433",
+    "https://0177.0.0.1",
+    "https://0x7f000001",
+    "https://169.254.169.254",
+    "https://100.64.0.1",
+    "https://[::1]",
+    "https://[::ffff:127.0.0.1]",
+  ]) {
+    const result = validateIngressRequest(request("/health"), { PRODUCTION_ORIGIN_URL: value });
+    assert.equal(result.ok, false, value);
+    assert.equal(result.response.status, 503, value);
+  }
+});
 test("ingress loop to configured origin is blocked", () => {
   const result = validateIngressRequest(new Request("https://api-origin.example.net/health"), ENV);
   assert.equal(result.response.status, 508);
