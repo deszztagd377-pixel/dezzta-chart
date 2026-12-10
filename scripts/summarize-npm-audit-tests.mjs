@@ -83,6 +83,38 @@ test('fails closed when the vulnerabilities collection has the wrong shape', asy
   assert.match(result.stderr, /invalid vulnerabilities collection/);
 });
 
+test('fails closed when metadata reports zero but vulnerability entries exist', async () => {
+  const result = await runAudit({
+    metadata: { vulnerabilities: cleanCounts },
+    vulnerabilities: {
+      example: { severity: 'high', isDirect: true, range: '<2.0.0', via: ['example-advisory'] }
+    }
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /count mismatch/);
+});
+
+test('fails closed when severity totals do not match the entries', async () => {
+  const result = await runAudit({
+    metadata: { vulnerabilities: { ...cleanCounts, total: 1, low: 1 } },
+    vulnerabilities: {
+      example: { severity: 'high', isDirect: true, range: '<2.0.0', via: ['example-advisory'] }
+    }
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /severity mismatch for high/);
+});
+
+test('fails closed when a vulnerability has an unknown severity', async () => {
+  const result = await runAudit({
+    metadata: { vulnerabilities: { ...cleanCounts, total: 1, low: 1 } },
+    vulnerabilities: {
+      example: { severity: 'urgent', isDirect: true, range: '<2.0.0', via: ['example-advisory'] }
+    }
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /invalid vulnerability entry/);
+});
 test('fails closed when an individual vulnerability entry is malformed', async () => {
   const result = await runAudit({
     metadata: { vulnerabilities: { ...cleanCounts, total: 1, low: 1 } },
