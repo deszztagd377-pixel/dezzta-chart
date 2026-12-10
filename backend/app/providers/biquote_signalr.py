@@ -149,8 +149,33 @@ class BiquoteSignalRAdapter:
         self._connected = asyncio.Event()
         self._changed = asyncio.Event()
         self._wire_changed = asyncio.Event()
+        self._closed_event = asyncio.Event()
         self._closed = False
         self.last_error: str | None = None
+
+    async def _wait_for_event_or_close(
+        self, event: asyncio.Event, timeout: float
+    ) -> None:
+        """Wait for activation or fail immediately when the adapter closes."""
+        event_waiter = asyncio.create_task(event.wait())
+        closed_waiter = asyncio.create_task(self._closed_event.wait())
+        try:
+            done, _ = await asyncio.wait(
+                {event_waiter, closed_waiter},
+                timeout=timeout,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if not done:
+                raise asyncio.TimeoutError
+            if self._closed or closed_waiter in done:
+                raise RuntimeError("BIQUOTE adapter closed while waiting for activation")
+            if event_waiter not in done:
+                raise RuntimeError("BIQUOTE activation ended without readiness")
+        finally:
+            for waiter in (event_waiter, closed_waiter):
+                if not waiter.done():
+                    waiter.cancel()
+            await asyncio.gather(event_waiter, closed_waiter, return_exceptions=True)
 
     async def acquire(self, symbol: str, on_tick: TickHandler) -> BiquoteSubscription:
         if self._closed:
@@ -171,8 +196,8 @@ class BiquoteSignalRAdapter:
                 self._worker = asyncio.create_task(self._run(), name="biquote-signalr")
             self._changed.set()
         try:
-            await asyncio.wait_for(self._connected.wait(), timeout=self._connect_timeout)
-            await asyncio.wait_for(ready_event.wait(), timeout=self._connect_timeout)
+            await self._wait_for_event_or_close(self._connected, self._connect_timeout)
+            await self._wait_for_event_or_close(ready_event, self._connect_timeout)
             async with self._lock:
                 if self._closed or token not in self._callbacks.get(symbol, {}):
                     raise RuntimeError("BIQUOTE subscription was closed before activation")
@@ -215,6 +240,7 @@ class BiquoteSignalRAdapter:
 
     async def close(self) -> None:
         self._closed = True
+        self._closed_event.set()
         async with self._lock:
             self._callbacks.clear()
             self._ready.clear()
