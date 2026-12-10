@@ -102,12 +102,21 @@ async function readBoundedControlBody(request) {
 }
 
 export function validateIngressRequest(request, env) {
-  const origin = configuredOrigin(env?.PRODUCTION_ORIGIN_URL);
+  // Prefer a Cloudflare Service Binding when configured. This permits a
+  // same-account Worker origin without a public origin hostname or tunnel.
+  // The binding is deployment configuration, never client-controlled input.
+  const serviceBinding = env?.PRODUCTION_ORIGIN;
+  const hasServiceBinding = serviceBinding !== null &&
+    typeof serviceBinding === "object" &&
+    typeof serviceBinding.fetch === "function";
+  const origin = hasServiceBinding
+    ? new URL("https://dezzta-chart-origin.internal")
+    : configuredOrigin(env?.PRODUCTION_ORIGIN_URL);
   if (!origin) return { ok: false, response: json({ error: "production_origin_unavailable" }, 503) };
   let incoming;
   try { incoming = new URL(request.url); }
   catch { return { ok: false, response: json({ error: "invalid_request_url" }, 400) }; }
-  if (incoming.origin === origin.origin) return { ok: false, response: json({ error: "ingress_loop_blocked" }, 508) };
+  if (!hasServiceBinding && incoming.origin === origin.origin) return { ok: false, response: json({ error: "ingress_loop_blocked" }, 508) };
   const methods = ROUTES.get(incoming.pathname);
   if (!methods) return { ok: false, response: json({ error: "route_not_exposed" }, 404) };
   if (!methods.has(request.method)) return { ok: false, response: json({ error: "method_not_allowed" }, 405) };
@@ -163,7 +172,12 @@ const worker = {
           upstreamRequest.headers.delete(name);
         }
       }
-      const upstreamResponse = await fetch(upstreamRequest, { redirect: "manual" });
+      const serviceBinding = env?.PRODUCTION_ORIGIN;
+      const upstreamResponse = serviceBinding !== null &&
+        typeof serviceBinding === "object" &&
+        typeof serviceBinding.fetch === "function"
+        ? await serviceBinding.fetch(upstreamRequest, { redirect: "manual" })
+        : await fetch(upstreamRequest, { redirect: "manual" });
       const websocketRequest = validation.target.pathname === "/ws/market-data";
       // Never report a live socket unless the upstream completed RFC 6455 (101 + WebSocket).
 
