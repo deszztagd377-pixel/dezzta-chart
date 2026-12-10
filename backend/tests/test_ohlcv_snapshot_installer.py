@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -108,7 +109,7 @@ def test_installer_pins_opened_snapshot_before_path_is_replaced(tmp_path, monkey
     observed = {}
 
     def replace_source_then_install(staged_path, *, expected_source_id):
-        staged = __import__("pathlib").Path(staged_path)
+        staged = Path(staged_path)
         observed["staged_path"] = staged
         assert staged != snapshot
         assert staged.is_file()
