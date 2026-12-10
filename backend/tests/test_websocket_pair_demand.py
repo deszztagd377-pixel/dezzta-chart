@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import os
+from uuid import uuid4
 
 import pytest
 
@@ -163,4 +165,39 @@ def test_invalid_identity_ttl_key_and_lease_are_rejected():
             await registry.renew("forged")
         with pytest.raises(ValueError):
             await registry.release("forged")
+    asyncio.run(run())
+
+
+@pytest.mark.skipif(
+    not os.environ.get("REDIS_TEST_URL"),
+    reason="REDIS_TEST_URL is not configured",
+)
+def test_redis_pair_demand_registry_real_redis_integration():
+    """Exercise the Lua lease transitions against the CI Redis service."""
+    import redis.asyncio as redis_async
+
+    async def run():
+        client = redis_async.from_url(
+            os.environ["REDIS_TEST_URL"],
+            decode_responses=True,
+        )
+        key = f"dezzta:{{guard-ws}}:pair-demand:integration:{uuid4().hex}"
+        try:
+            await client.ping()
+            registry = RedisPairDemandRegistry(client, ttl_ms=15_000, key=key)
+            first = await registry.acquire(identity("BTC-USDT"))
+            second = await registry.acquire(identity("BTC-USDT"))
+            third = await registry.acquire(identity("ETH-USDT"))
+            assert await registry.active_pair_count() == 2
+            assert await registry.release(first) is True
+            assert await registry.active_pair_count() == 2
+            assert await registry.renew(second) is True
+            assert await registry.release(second) is True
+            assert await registry.active_pair_count() == 1
+            assert await registry.release(third) is True
+            assert await registry.active_pair_count() == 0
+        finally:
+            await client.delete(key)
+            await client.aclose()
+
     asyncio.run(run())
