@@ -307,36 +307,47 @@ class BiquoteSignalRAdapter:
                         event.set()
             self._wire_changed.set()
 
-    async def _reader_loop(self, ws: Any) -> None:
+    async def _handle_frame(self, frame: dict[str, Any]) -> None:
+        """Dispatch one decoded SignalR frame."""
+        kind = frame.get("type")
+        if kind == 3:
+            invocation_id = frame.get("invocationId")
+            future = self._pending.get(str(invocation_id))
+            if future is not None and not future.done():
+                error = frame.get("error")
+                if error:
+                    future.set_exception(RuntimeError("BIQUOTE invocation failed"))
+                else:
+                    future.set_result(None)
+        elif kind == 1 and frame.get("target") == "ReceiveTick":
+            args = frame.get("arguments")
+            if not isinstance(args, list) or len(args) != 1:
+                raise ValueError("Malformed BIQUOTE ReceiveTick event")
+            tick = parse_biquote_tick(args[0])
+            async with self._lock:
+                callbacks = tuple(self._callbacks.get(tick.symbol, {}).values())
+            for callback in callbacks:
+                try:
+                    result = callback(tick)
+                    if asyncio.iscoroutine(result):
+                        await result
+                except Exception:
+                    # One consumer callback must not terminate other consumers.
+                    continue
+        elif kind == 7:
+            raise ConnectionError("BIQUOTE SignalR server closed the connection")
+
+    async def _reader_loop(
+        self, ws: Any, initial_frames: tuple[dict[str, Any], ...] = ()
+    ) -> None:
+        # SignalR permits application frames to follow the handshake response
+        # in the same transport message. Preserve and dispatch them instead of
+        # silently discarding the remainder of that first WebSocket payload.
+        for frame in initial_frames:
+            await self._handle_frame(frame)
         async for payload in ws:
             for frame in parse_signalr_frames(payload):
-                kind = frame.get("type")
-                if kind == 3:
-                    invocation_id = frame.get("invocationId")
-                    future = self._pending.get(str(invocation_id))
-                    if future is not None and not future.done():
-                        error = frame.get("error")
-                        if error:
-                            future.set_exception(RuntimeError("BIQUOTE invocation failed"))
-                        else:
-                            future.set_result(None)
-                elif kind == 1 and frame.get("target") == "ReceiveTick":
-                    args = frame.get("arguments")
-                    if not isinstance(args, list) or len(args) != 1:
-                        raise ValueError("Malformed BIQUOTE ReceiveTick event")
-                    tick = parse_biquote_tick(args[0])
-                    async with self._lock:
-                        callbacks = tuple(self._callbacks.get(tick.symbol, {}).values())
-                    for callback in callbacks:
-                        try:
-                            result = callback(tick)
-                            if asyncio.iscoroutine(result):
-                                await result
-                        except Exception:
-                            # One consumer callback must not terminate other consumers.
-                            continue
-                elif kind == 7:
-                    raise ConnectionError("BIQUOTE SignalR server closed the connection")
+                await self._handle_frame(frame)
 
     async def _run(self) -> None:
         attempt = 0
@@ -360,9 +371,13 @@ class BiquoteSignalRAdapter:
                     replies = parse_signalr_frames(handshake)
                     if not replies or replies[0].get("error"):
                         raise ConnectionError("BIQUOTE SignalR handshake rejected")
+                    post_handshake_frames = tuple(replies[1:])
                     self._ws = ws
                     self._wire_symbols.clear()
-                    self._reader = asyncio.create_task(self._reader_loop(ws), name="biquote-signalr-reader")
+                    self._reader = asyncio.create_task(
+                        self._reader_loop(ws, post_handshake_frames),
+                        name="biquote-signalr-reader",
+                    )
                     self._connected.set()
                     await self._sync_subscriptions()
                     attempt = 0
