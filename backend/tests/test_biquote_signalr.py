@@ -268,3 +268,34 @@ async def test_close_interrupts_pending_activation_wait_without_waiting_for_time
 
     with pytest.raises(RuntimeError, match="closed while waiting"):
         await asyncio.wait_for(pending, timeout=0.2)
+
+
+@pytest.mark.asyncio
+async def test_close_cancels_a_blocked_connect_and_releases_pending_acquire():
+    import asyncio
+    from app.providers.biquote_signalr import BiquoteSignalRAdapter
+
+    entered_connect = asyncio.Event()
+    never_connects = asyncio.Event()
+
+    class _BlockedConnect:
+        async def __aenter__(self):
+            entered_connect.set()
+            await never_connects.wait()
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return None
+
+    adapter = BiquoteSignalRAdapter(
+        connect=lambda *args, **kwargs: _BlockedConnect(),
+        connect_timeout=30,
+    )
+    pending_acquire = asyncio.create_task(
+        adapter.acquire("EURUSD", lambda tick: None)
+    )
+    await asyncio.wait_for(entered_connect.wait(), timeout=0.5)
+
+    await asyncio.wait_for(adapter.close(), timeout=0.5)
+
+    with pytest.raises(RuntimeError, match="closed"):
+        await asyncio.wait_for(pending_acquire, timeout=0.5)
