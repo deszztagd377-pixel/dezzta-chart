@@ -17,6 +17,7 @@ import { toCandlestickSeriesData } from '../utils/candlestickSeriesData';
 import { buildChartOptions } from '../utils/chartOptions';
 import { getMeasurableChartSize } from '../utils/chartViewport';
 import { getBucketIdentityForTimeframe } from '../utils/ohlcvBucketPolicy';
+import { canRequestOhlcvStream } from '../services/ohlcvStreamPolicy';
 
 interface CandlestickChartProps {
   /** Whether the chart tab is active; inactive tabs must release live streams. */
@@ -24,6 +25,8 @@ interface CandlestickChartProps {
   timeframe: Timeframe;
   showGrid: boolean;
   selectedContract: FuturesContractDto | null;
+  pairEnabled: boolean;
+  secondTimeframesEnabled: boolean;
   marketDataApiBaseUrl: string;
 }
 
@@ -34,6 +37,8 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
   timeframe,
   showGrid,
   selectedContract,
+  pairEnabled,
+  secondTimeframesEnabled,
   marketDataApiBaseUrl,
 }) => {
   const { user, getIdToken } = useAuth();
@@ -300,6 +305,21 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
       return snapshot.source === 'backend' && snapshot.bars.length > 0;
     };
 
+    // Selection alone is not consent to consume market-data resources. The
+    // pair switch and global seconds switch are enforced before lease acquire.
+    if (!canRequestOhlcvStream(timeframe, pairEnabled, secondTimeframesEnabled)) {
+      const detail = !pairEnabled
+        ? 'Pair market data is OFF. No live subscription is requested.'
+        : 'Second-based timeframe streaming is OFF. No live subscription is requested.';
+      setSeriesDataRef.current(demoCandles);
+      lastRenderedRevisionRef.current = null;
+      lastRenderedTimestampRef.current = null;
+      setMarketDataStatus('unavailable');
+      setMarketDataDetail(detail);
+      resetSelectedSeries('unavailable', detail);
+      return;
+    }
+
     // A canonical ID must come from the validated instrument catalog. Never
     // derive it from raw_symbol or provider instrument identifiers.
     if (!selectedContract.canonical_instrument_id) {
@@ -413,6 +433,8 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
     isActive,
     marketDataApiBaseUrl,
     selectedContract,
+    pairEnabled,
+    secondTimeframesEnabled,
     timeframe,
     user,
     getIdToken,
