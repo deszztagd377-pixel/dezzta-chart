@@ -44,3 +44,6 @@ jobs:
 
       - name: Build application
         run: npm run build
+
+      - name: Verify production build security
+        run: npm run check:build-security
