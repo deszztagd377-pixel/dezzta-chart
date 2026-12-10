@@ -455,3 +455,11 @@ test("Service Binding origin redirects are rejected without exposing Location", 
   assert.equal(response.headers.has("Location"), false);
   assert.deepEqual(await response.json(), { error: "origin_redirect_rejected" });
 });
+
+
+test("public WSS entrypoint stays inaccessible until the Stage 6 release route is explicitly configured", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../public-wss/wrangler.jsonc", import.meta.url), "utf8"));
+  assert.equal(manifest.workers_dev, false, "workers.dev must not expose WSS before Stage 6");
+  assert.equal(manifest.preview_urls, false, "preview URLs must remain disabled");
+  assert.equal(manifest.routes, undefined, "no public custom route is configured before Stage 6");
+});
