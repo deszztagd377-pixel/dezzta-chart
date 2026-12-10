@@ -1,6 +1,7 @@
 {
   "name": "dezzta-chart",
   "version": "1.0.0",
+  "type": "module",
   "description": "DEZZTA CHART - A mobile-first financial charting application",
   "scripts": {
     "dev": "vite",
