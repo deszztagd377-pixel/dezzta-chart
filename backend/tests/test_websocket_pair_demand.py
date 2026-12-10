@@ -6,6 +6,7 @@ import pytest
 
 from app.websocket_pair_demand import (
     PairDemandIdentity,
+    PairDemandLease,
     PairDemandUnavailable,
     RedisPairDemandRegistry,
 )
@@ -16,12 +17,15 @@ class FakeRedis:
         self.now_ms = 1_000_000
         self.members: dict[str, int] = {}
         self.fail = False
+        self.invalid_result = False
 
     async def eval(self, script, numkeys, key, *args):
         assert numkeys == 1
         assert key == "dezzta:{guard-ws}:pair-demand:v1"
         if self.fail:
             raise OSError("redis unavailable")
+        if self.invalid_result:
+            return True
         if "pair-demand:acquire:v1" in script:
             member, _digest, ttl_ms = args
             self._purge()
@@ -85,8 +89,7 @@ def test_distinct_pairs_are_counted_independently():
 
 def test_timeframe_is_not_part_of_upstream_pair_identity():
     async def run():
-        redis = FakeRedis()
-        registry = RedisPairDemandRegistry(redis)
+        registry = RedisPairDemandRegistry(FakeRedis())
         first = await registry.acquire(identity())
         second = await registry.acquire(identity())
         assert first.pair_digest == second.pair_digest
@@ -128,6 +131,21 @@ def test_redis_failure_is_never_reported_as_zero_demand_or_success():
             await registry.active_pair_count()
         with pytest.raises(PairDemandUnavailable):
             await registry.acquire(identity())
+    asyncio.run(run())
+
+
+def test_invalid_redis_results_fail_closed():
+    async def run():
+        redis = FakeRedis()
+        registry = RedisPairDemandRegistry(redis)
+        redis.invalid_result = True
+        with pytest.raises(PairDemandUnavailable):
+            await registry.acquire(identity())
+        lease = PairDemandLease("0" * 32, "0" * 64, "0" * 32 + "|" + "0" * 64)
+        with pytest.raises(PairDemandUnavailable):
+            await registry.renew(lease)
+        with pytest.raises(PairDemandUnavailable):
+            await registry.release(lease)
     asyncio.run(run())
 
 
