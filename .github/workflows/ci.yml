@@ -11,6 +11,11 @@ on:
       - main
   workflow_dispatch:
 
+# Cancel superseded runs for the same PR or branch to avoid wasting CI minutes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 # CI only reads repository contents; do not grant write permissions by default.
 permissions:
   contents: read
