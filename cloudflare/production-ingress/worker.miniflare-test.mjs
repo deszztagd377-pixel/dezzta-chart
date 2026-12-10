@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ORIGIN = "https://api-origin.example.net";
 const EDGE = "https://dezzta-chart-edge.workers.dev";
@@ -357,6 +357,16 @@ test("production ingress proxies a real workerd WebSocket handshake and bidirect
 });
 
 
+test("public WSS entrypoint re-exports the canonical production ingress", async () => {
+  const [publicEntry, canonical] = await Promise.all([
+    import(pathToFileURL(PUBLIC_WSS_WORKER_PATH).href),
+    import(pathToFileURL(WORKER_PATH).href),
+  ]);
+  assert.equal(publicEntry.default, canonical.default);
+  assert.equal(publicEntry.validateIngressRequest, canonical.validateIngressRequest);
+});
+
+
 test("production ingress uses a real workerd Service Binding for HTTP contracts and bidirectional WSS", {
   timeout: 30_000,
 }, async () => {
@@ -364,7 +374,7 @@ test("production ingress uses a real workerd Service Binding for HTTP contracts 
     workers: [
       {
         name: "production-ingress",
-        modules: [{ type: "ESModule", path: PUBLIC_WSS_WORKER_PATH }],
+        modules: [{ type: "ESModule", path: WORKER_PATH }],
         rootPath: BRANCH_ROOT,
         compatibilityDate: "2026-12-01",
         serviceBindings: {
