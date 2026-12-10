@@ -334,3 +334,28 @@ test("invalid Service Binding cannot bypass the missing-origin fail-closed respo
   assert.equal(result.ok, false);
   assert.equal(result.response.status, 503);
 });
+
+
+test("a malformed configured Service Binding fails closed instead of falling back to a public origin URL", async () => {
+  const originalFetch = globalThis.fetch;
+  let publicOriginCalls = 0;
+  globalThis.fetch = async () => {
+    publicOriginCalls += 1;
+    return new Response("unexpected public-origin fallback", { status: 200 });
+  };
+  try {
+    const env = {
+      PRODUCTION_ORIGIN: { fetch: "not-a-function" },
+      PRODUCTION_ORIGIN_URL: "https://legacy-public-origin.example.net",
+    };
+    const validation = validateIngressRequest(request("/health"), env);
+    assert.equal(validation.ok, false);
+    assert.equal(validation.response.status, 503);
+    const response = await worker.fetch(request("/health"), env);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: "production_origin_unavailable" });
+    assert.equal(publicOriginCalls, 0, "malformed binding must not trigger public-origin fallback");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
