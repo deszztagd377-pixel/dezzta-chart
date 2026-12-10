@@ -42,6 +42,9 @@ jobs:
       - name: Run unit tests
         run: npm test
 
+      - name: Test production source-map guard
+        run: npm run test:build-security
+
       - name: Build application
         run: npm run build
 
