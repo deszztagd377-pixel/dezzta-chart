@@ -359,3 +359,29 @@ test("a malformed configured Service Binding fails closed instead of falling bac
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("a configured Service Binding that becomes unavailable never falls back to the legacy public origin", async () => {
+  const originalFetch = globalThis.fetch;
+  let publicOriginCalls = 0;
+  globalThis.fetch = async () => {
+    publicOriginCalls += 1;
+    return new Response("unexpected public-origin fallback", { status: 200 });
+  };
+  try {
+    const env = {
+      PRODUCTION_ORIGIN: {
+        async fetch() {
+          throw new Error("service binding unavailable");
+        },
+      },
+      PRODUCTION_ORIGIN_URL: "https://legacy-public-origin.example.net",
+    };
+    const response = await worker.fetch(request("/health"), env);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "origin_unavailable" });
+    assert.equal(publicOriginCalls, 0, "runtime binding failure must not trigger public-origin fallback");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
