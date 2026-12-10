@@ -101,14 +101,27 @@ async function readBoundedControlBody(request) {
   return { ok: true, body };
 }
 
+function readProductionServiceBinding(env) {
+  const configured = env !== null && typeof env === "object" &&
+    Object.prototype.hasOwnProperty.call(env, "PRODUCTION_ORIGIN");
+  if (!configured) return { configured: false, valid: false, binding: null };
+  const binding = env.PRODUCTION_ORIGIN;
+  const valid = binding !== null &&
+    typeof binding === "object" &&
+    typeof binding.fetch === "function";
+  return { configured: true, valid, binding: valid ? binding : null };
+}
+
 export function validateIngressRequest(request, env) {
   // Prefer a Cloudflare Service Binding when configured. This permits a
   // same-account Worker origin without a public origin hostname or tunnel.
-  // The binding is deployment configuration, never client-controlled input.
-  const serviceBinding = env?.PRODUCTION_ORIGIN;
-  const hasServiceBinding = serviceBinding !== null &&
-    typeof serviceBinding === "object" &&
-    typeof serviceBinding.fetch === "function";
+  // A present but malformed binding is a deployment error: never silently
+  // fall back to a public URL origin in that state.
+  const service = readProductionServiceBinding(env);
+  if (service.configured && !service.valid) {
+    return { ok: false, response: json({ error: "production_origin_unavailable" }, 503) };
+  }
+  const hasServiceBinding = service.valid;
   const origin = hasServiceBinding
     ? new URL("https://dezzta-chart-origin.internal")
     : configuredOrigin(env?.PRODUCTION_ORIGIN_URL);
@@ -176,10 +189,8 @@ const worker = {
           upstreamRequest.headers.delete(name);
         }
       }
-      const serviceBinding = env?.PRODUCTION_ORIGIN;
-      const upstreamResponse = serviceBinding !== null &&
-        typeof serviceBinding === "object" &&
-        typeof serviceBinding.fetch === "function"
+      const serviceBinding = readProductionServiceBinding(env).binding;
+      const upstreamResponse = serviceBinding
         ? await serviceBinding.fetch(upstreamRequest)
         : await fetch(upstreamRequest, { redirect: "manual" });
       const websocketRequest = validation.target.pathname === "/ws/market-data";
