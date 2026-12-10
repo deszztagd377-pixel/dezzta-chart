@@ -119,6 +119,12 @@ jobs:
           node --test cloudflare/production-ingress/worker.node-test.mjs
           node --test cloudflare/production-ingress/wrangler.node-test.mjs
 
+      - name: Test fail-closed production WSS origin entrypoint
+        run: |
+          node --check cloudflare/origin/worker.mjs
+          node --test cloudflare/origin/worker.node-test.mjs
+          node -e 'JSON.parse(require("node:fs").readFileSync("cloudflare/origin/wrangler.jsonc", "utf8")); console.log("Origin Wrangler configuration syntax: PASS")'
+
       - name: Test public WSS Worker entrypoint and manifest
         run: |
           node --check cloudflare/public-wss/worker.mjs
