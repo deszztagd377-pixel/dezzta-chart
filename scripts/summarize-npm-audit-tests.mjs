@@ -25,9 +25,11 @@ async function runAudit(report) {
   return runAuditContent(JSON.stringify(report));
 }
 
+const cleanCounts = { total: 0, critical: 0, high: 0, moderate: 0, low: 0, info: 0 };
+
 test('accepts a valid audit report with zero vulnerabilities', async () => {
   const result = await runAudit({
-    metadata: { vulnerabilities: { total: 0, critical: 0, high: 0, moderate: 0, low: 0 } },
+    metadata: { vulnerabilities: cleanCounts },
     vulnerabilities: {}
   });
   assert.equal(result.status, 0, result.stderr);
@@ -36,7 +38,7 @@ test('accepts a valid audit report with zero vulnerabilities', async () => {
 
 test('fails when any dependency vulnerability is reported', async () => {
   const result = await runAudit({
-    metadata: { vulnerabilities: { total: 1, critical: 0, high: 1, moderate: 0, low: 0 } },
+    metadata: { vulnerabilities: { ...cleanCounts, total: 1, high: 1 } },
     vulnerabilities: {
       example: {
         severity: 'high',
@@ -61,4 +63,31 @@ test('fails closed when the audit report contains malformed JSON', async () => {
   const result = await runAuditContent('{"metadata":{"vulnerabilities":');
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Unable to read npm audit report/);
+});
+
+test('fails closed when a severity count is not a non-negative integer', async () => {
+  const result = await runAudit({
+    metadata: { vulnerabilities: { ...cleanCounts, high: '0' } },
+    vulnerabilities: {}
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /no valid vulnerability summary/);
+});
+
+test('fails closed when the vulnerabilities collection has the wrong shape', async () => {
+  const result = await runAudit({
+    metadata: { vulnerabilities: cleanCounts },
+    vulnerabilities: []
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /invalid vulnerabilities collection/);
+});
+
+test('fails closed when an individual vulnerability entry is malformed', async () => {
+  const result = await runAudit({
+    metadata: { vulnerabilities: { ...cleanCounts, total: 1, low: 1 } },
+    vulnerabilities: { example: { via: 'not-an-array' } }
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /invalid vulnerability entry/);
 });
