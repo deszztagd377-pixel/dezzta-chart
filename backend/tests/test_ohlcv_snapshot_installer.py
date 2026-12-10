@@ -92,3 +92,55 @@ def test_file_snapshot_installer_rejects_wrong_store_type(tmp_path):
 
     with pytest.raises(TypeError, match="SQLiteOhlcvReplicaStore"):
         installer(object())
+
+
+def test_installer_pins_opened_snapshot_before_path_is_replaced(tmp_path, monkeypatch):
+    snapshot, metadata, trusted_keys = _signed_snapshot(tmp_path)
+    replica = SQLiteOhlcvReplicaStore(
+        str(tmp_path / "replica-pinned.sqlite3"),
+        trusted_snapshot_keys=trusted_keys,
+        require_authenticated_snapshots=True,
+    )
+    installer = build_file_snapshot_installer(
+        snapshot, expected_source_id=metadata["source_id"],
+    )
+    original_install = replica.install_global_snapshot
+    observed = {}
+
+    def replace_source_then_install(staged_path, *, expected_source_id):
+        staged = __import__("pathlib").Path(staged_path)
+        observed["staged_path"] = staged
+        assert staged != snapshot
+        assert staged.is_file()
+        snapshot.unlink()
+        snapshot.symlink_to(tmp_path / "replacement.snapshot.jsonl")
+        return original_install(
+            str(staged), expected_source_id=expected_source_id,
+        )
+
+    monkeypatch.setattr(replica, "install_global_snapshot", replace_source_then_install)
+    installed = installer(replica)
+
+    assert installed["status"] == "installed"
+    assert installed["sha256"] == metadata["sha256"]
+    assert observed["staged_path"] != snapshot
+    assert snapshot.is_symlink()
+    assert not observed["staged_path"].exists()
+    checkpoint = replica.checkpoint()
+    assert checkpoint["source_id"] == metadata["source_id"]
+    assert checkpoint["applied_cursor"] == metadata["high_water"]
+
+
+def test_installer_rejects_symlink_swap_before_open(tmp_path):
+    snapshot, metadata, _ = _signed_snapshot(tmp_path)
+    installer = build_file_snapshot_installer(
+        snapshot, expected_source_id=metadata["source_id"],
+    )
+    snapshot.unlink()
+    replacement = tmp_path / "replacement.snapshot.jsonl"
+    replacement.write_text("not an authenticated snapshot", encoding="utf-8")
+    snapshot.symlink_to(replacement)
+    replica = SQLiteOhlcvReplicaStore(str(tmp_path / "replica-symlink.sqlite3"))
+
+    with pytest.raises(ValueError, match="regular non-symlink"):
+        installer(replica)
