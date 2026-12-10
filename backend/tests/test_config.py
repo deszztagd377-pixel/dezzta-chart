@@ -420,6 +420,43 @@ def test_second_based_websocket_timeframes_are_disabled_by_default():
     )
 
 
+def test_30_second_websocket_timeframe_is_available_only_after_explicit_allowlist():
+    disabled = make_settings()
+    assert not websocket_timeframe_allowed(
+        "30s",
+        second_timeframes_enabled=disabled.websocket_live_second_timeframes_enabled,
+        allowed_second_timeframes=disabled.websocket_live_second_timeframes,
+    )
+
+    enabled = make_settings(
+        websocket_live_second_timeframes_enabled=True,
+        websocket_live_second_timeframes=("30s",),
+    )
+    assert websocket_timeframe_allowed(
+        "30s",
+        second_timeframes_enabled=enabled.websocket_live_second_timeframes_enabled,
+        allowed_second_timeframes=enabled.websocket_live_second_timeframes,
+    )
+    assert not websocket_timeframe_allowed(
+        "15s",
+        second_timeframes_enabled=enabled.websocket_live_second_timeframes_enabled,
+        allowed_second_timeframes=enabled.websocket_live_second_timeframes,
+    )
+
+
+def test_30_second_websocket_environment_allowlist_is_opt_in(monkeypatch):
+    monkeypatch.setenv("WEBSOCKET_LIVE_SECOND_TIMEFRAMES_ENABLED", "true")
+    monkeypatch.setenv("WEBSOCKET_LIVE_SECOND_TIMEFRAMES", "30s")
+    settings = Settings.from_environment()
+    assert settings.websocket_live_second_timeframes_enabled is True
+    assert settings.websocket_live_second_timeframes == ("30s",)
+    assert websocket_timeframe_allowed(
+        "30s",
+        second_timeframes_enabled=settings.websocket_live_second_timeframes_enabled,
+        allowed_second_timeframes=settings.websocket_live_second_timeframes,
+    )
+
+
 def test_second_based_websocket_timeframe_requires_explicit_enable_and_allowlist():
     settings = make_settings(
         websocket_live_second_timeframes_enabled=True,
