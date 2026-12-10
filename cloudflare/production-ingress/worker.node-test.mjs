@@ -385,3 +385,24 @@ test("a configured Service Binding that becomes unavailable never falls back to 
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("Service Binding WebSocket origin must return both status 101 and a WebSocket object", async () => {
+  for (const invalidHandshake of [
+    new Response(JSON.stringify({ status: "not-a-websocket" }), { status: 200 }),
+    { status: 101, webSocket: null },
+  ]) {
+    const env = {
+      PRODUCTION_ORIGIN: {
+        async fetch() {
+          return invalidHandshake;
+        },
+      },
+    };
+    const response = await worker.fetch(request("/ws/market-data", {
+      headers: { Upgrade: "websocket" },
+    }), env);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "origin_websocket_handshake_failed" });
+  }
+});
