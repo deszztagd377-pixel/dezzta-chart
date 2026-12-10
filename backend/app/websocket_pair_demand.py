@@ -157,11 +157,13 @@ class RedisPairDemandRegistry:
         lease_id = uuid4().hex
         member = f"{lease_id}|{digest}"
         try:
-            await self._redis.eval(
+            result = await self._redis.eval(
                 _ACQUIRE_SCRIPT, 1, self.key, member, digest, self._ttl_ms,
             )
         except Exception as exc:
             raise PairDemandUnavailable("Pair demand acquisition was not confirmed") from exc
+        if type(result) is not int or result < 0:
+            raise PairDemandUnavailable("Redis returned an invalid active pair count")
         return PairDemandLease(lease_id, digest, member)
 
     async def renew(self, lease: PairDemandLease) -> bool:
@@ -172,6 +174,8 @@ class RedisPairDemandRegistry:
             )
         except Exception as exc:
             raise PairDemandUnavailable("Pair demand renewal was not confirmed") from exc
+        if type(result) is not int or result not in (0, 1):
+            raise PairDemandUnavailable("Redis returned an invalid renewal result")
         return result == 1
 
     async def release(self, lease: PairDemandLease) -> bool:
@@ -182,6 +186,8 @@ class RedisPairDemandRegistry:
             )
         except Exception as exc:
             raise PairDemandUnavailable("Pair demand release was not confirmed") from exc
+        if type(result) is not int or result not in (0, 1):
+            raise PairDemandUnavailable("Redis returned an invalid release result")
         return result == 1
 
     async def active_pair_count(self) -> int:
