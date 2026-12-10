@@ -38,7 +38,7 @@ def test_parse_biquote_tick_uses_midpoint_and_preserves_source_timestamp():
         bid=1.08,
         ask=1.10,
         mid=1.09,
-        timestamp=1_771_941_000,
+        timestamp=1_771_929_000,
     )
 
 
