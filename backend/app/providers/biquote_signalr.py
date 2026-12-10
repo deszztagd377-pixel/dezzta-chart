@@ -10,6 +10,7 @@ import asyncio
 import json
 import math
 import re
+from datetime import datetime, timezone
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
@@ -69,11 +70,19 @@ def parse_biquote_tick(value: Any) -> BiquoteTick:
     if bid > ask:
         raise ValueError("ReceiveTick bid cannot exceed ask")
     raw_timestamp = value.get("timestamp")
-    if isinstance(raw_timestamp, bool) or not isinstance(raw_timestamp, (int, float)):
-        raise ValueError("ReceiveTick timestamp must be a Unix timestamp")
-    timestamp = int(raw_timestamp)
-    if timestamp <= 0 or float(timestamp) != float(raw_timestamp):
-        raise ValueError("ReceiveTick timestamp must be a positive whole second")
+    if not isinstance(raw_timestamp, str) or not raw_timestamp.strip():
+        raise ValueError("ReceiveTick timestamp must be an ISO 8601 UTC string")
+    try:
+        parsed_timestamp = datetime.fromisoformat(raw_timestamp.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("ReceiveTick timestamp is not valid ISO 8601") from exc
+    if parsed_timestamp.tzinfo is None or parsed_timestamp.utcoffset() != timezone.utc.utcoffset(parsed_timestamp):
+        raise ValueError("ReceiveTick timestamp must include a UTC timezone")
+    if parsed_timestamp.microsecond:
+        raise ValueError("ReceiveTick timestamp must have whole-second precision")
+    timestamp = int(parsed_timestamp.timestamp())
+    if timestamp <= 0:
+        raise ValueError("ReceiveTick timestamp must be positive")
     mid = (bid + ask) / 2.0
     return BiquoteTick(symbol=symbol, bid=bid, ask=ask, mid=mid, timestamp=timestamp)
 
@@ -135,6 +144,7 @@ class BiquoteSignalRAdapter:
         self._reader: asyncio.Task[None] | None = None
         self._connected = asyncio.Event()
         self._changed = asyncio.Event()
+        self._wire_changed = asyncio.Event()
         self._closed = False
         self.last_error: str | None = None
 
@@ -169,15 +179,26 @@ class BiquoteSignalRAdapter:
                 if not consumers:
                     self._callbacks.pop(symbol, None)
                     self._ready.pop(symbol, None)
+            symbol_still_demanded = symbol in self._callbacks
             self._changed.set()
             idle = not self._callbacks
-        if idle and self._worker is not None:
-            try:
-                await asyncio.wait_for(asyncio.shield(self._worker), timeout=10.0)
-            except asyncio.TimeoutError:
-                # Do not pretend the upstream close was confirmed.
-                self.last_error = "upstream_close_unconfirmed"
-                raise RuntimeError("BIQUOTE upstream shutdown was not confirmed")
+        if not symbol_still_demanded and self._worker is not None:
+            if idle:
+                try:
+                    await asyncio.wait_for(asyncio.shield(self._worker), timeout=10.0)
+                except asyncio.TimeoutError:
+                    self.last_error = "upstream_close_unconfirmed"
+                    raise RuntimeError("BIQUOTE upstream shutdown was not confirmed")
+            else:
+                try:
+                    while symbol in self._wire_symbols:
+                        self._wire_changed.clear()
+                        if symbol not in self._wire_symbols:
+                            break
+                        await asyncio.wait_for(self._wire_changed.wait(), timeout=10.0)
+                except asyncio.TimeoutError as exc:
+                    self.last_error = "symbol_unsubscribe_unconfirmed"
+                    raise RuntimeError("BIQUOTE symbol unsubscribe was not confirmed") from exc
 
     async def close(self) -> None:
         self._closed = True
@@ -230,6 +251,7 @@ class BiquoteSignalRAdapter:
                     event = self._ready.get(symbol)
                     if event is not None:
                         event.set()
+            self._wire_changed.set()
 
     async def _reader_loop(self, ws: Any) -> None:
         async for payload in ws:
