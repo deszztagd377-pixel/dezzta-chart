@@ -68,7 +68,7 @@ class ProviderCandidate:
         return tuple(blockers)
 
 
-# Facts below summarize official public documentation reviewed on 2026-11-16.
+# Existing entries summarize official public documentation reviewed on 2026-11-16; OKX and Biquote were rechecked on 2026-12-10.
 # "Candidate" does not mean production approval. Limits and terms can change.
 _CANDIDATES = (
     ProviderCandidate(
@@ -148,6 +148,61 @@ _CANDIDATES = (
         documented_limit="Public endpoints; REST limits are IP/pair dependent",
         official_docs_url="https://support.kraken.com/articles/360000919986-public-endpoint-examples-you-can-try-them-directly-in-a-web-browser-",
         caveat="Exchange-specific feed, not a consolidated crypto market; review terms before redistribution.",
+    ),
+    ProviderCandidate(
+        provider_id="okx_public_market_data",
+        asset_classes=(
+            "crypto_spot_exchange_specific",
+            "crypto_futures_exchange_specific",
+            "crypto_swap_exchange_specific",
+        ),
+        data_families=("trades", "quotes", "order_book", "ohlcv", "instrument_reference"),
+        freshness=FreshnessClass.REAL_TIME,
+        cost_class=CostClass.UNVERIFIED,
+        rights_status=RightsStatus.RESTRICTED,
+        authentication="no_api_key_for_public_market_data_channels",
+        documented_limit=(
+            "Public market-data channels; candle1s is documented on the Business WebSocket; "
+            "port 8443 was discontinued for public Internet on 2026-10-31, so use port 443; "
+            "connection and subscription limits apply."
+        ),
+        official_docs_url="https://www.okx.com/docs-v5/en/",
+        caveat=(
+            "The OKX API Agreement restricts Market Data to personal, non-commercial use "
+            "and prohibits third-party display or redistribution without prior written consent. "
+            "Do not enable this source in a public APK until written permission covers the app."
+        ),
+    ),
+    ProviderCandidate(
+        provider_id="biquote_public_market_data",
+        asset_classes=(
+            "forex",
+            "crypto_mixed_source",
+            "metals",
+            "energy",
+            "index_cfds",
+            "selected_stock_cfds",
+        ),
+        data_families=("bid_ask_quotes", "sampled_ticks", "ohlcv_1m_plus", "instrument_reference"),
+        freshness=FreshnessClass.REAL_TIME,
+        cost_class=CostClass.UNVERIFIED,
+        rights_status=RightsStatus.RESTRICTED,
+        authentication="none_for_public_read_and_signalr",
+        documented_limit=(
+            "Public docs state no API key and currently free access; REST limit is 15,000 "
+            "requests/minute/IP. SignalR is currently not metered, but limits may change. "
+            "Ticks are sampled, timestamps have whole-second precision, there are no sequence "
+            "numbers, and older updates may be dropped under load. Native OHLC intervals start at 1m."
+        ),
+        official_docs_url="https://api.biquote.io/docs/",
+        caveat=(
+            "Current terms permit use inside a product but prohibit reselling or redistributing "
+            "the raw feed or exposing it through a public API; keep the integration display-only "
+            "and direct-to-client unless written terms approve another topology. For FX/CFD, "
+            "volume is zero and tickVolume counts quote updates, not exchange-traded volume. "
+            "This is not a consolidated execution tape or full order book. Perpetual $0 pricing "
+            "is not guaranteed by the current documentation."
+        ),
     ),
     ProviderCandidate(
         provider_id="fred",
