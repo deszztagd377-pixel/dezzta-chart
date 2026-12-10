@@ -11,10 +11,16 @@ on:
       - main
   workflow_dispatch:
 
+# CI only reads repository contents; do not grant write permissions by default.
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Test and Build
     runs-on: ubuntu-latest
+    # Bound runner time to prevent an indefinitely stuck job consuming CI minutes.
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
