@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ORIGIN = "https://api-origin.example.net";
 const EDGE = "https://dezzta-chart-edge.workers.dev";
 const BRANCH_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const WORKER_PATH = fileURLToPath(new URL("./worker.mjs", import.meta.url));
+const PUBLIC_WSS_WORKER_PATH = fileURLToPath(new URL("../public-wss/worker.mjs", import.meta.url));
 const ORIGIN_WORKER_PATH = fileURLToPath(new URL("./worker.websocket-origin-fixture.mjs", import.meta.url));
 
 async function createRuntime({
@@ -350,6 +351,173 @@ test("production ingress proxies a real workerd WebSocket handshake and bidirect
     }
     if (client && (client.readyState === 1 || client.readyState === 2)) {
       try { client.close(1000, "workerd proxy test complete"); } catch { /* already closing */ }
+    }
+    await miniflare.dispose();
+  }
+});
+
+
+test("public WSS entrypoint re-exports the canonical production ingress", async () => {
+  const [publicEntry, canonical] = await Promise.all([
+    import(pathToFileURL(PUBLIC_WSS_WORKER_PATH).href),
+    import(pathToFileURL(WORKER_PATH).href),
+  ]);
+  assert.equal(publicEntry.default, canonical.default);
+  assert.equal(publicEntry.validateIngressRequest, canonical.validateIngressRequest);
+});
+
+
+test("production ingress uses a real workerd Service Binding for HTTP contracts and bidirectional WSS", {
+  timeout: 30_000,
+}, async () => {
+  const miniflare = new Miniflare(convertV4MiniflareOptions({
+    workers: [
+      {
+        name: "production-ingress",
+        modules: [{ type: "ESModule", path: WORKER_PATH }],
+        rootPath: BRANCH_ROOT,
+        compatibilityDate: "2026-12-01",
+        serviceBindings: {
+          PRODUCTION_ORIGIN: "websocket-origin",
+        },
+      },
+      {
+        name: "websocket-origin",
+        modules: [{ type: "ESModule", path: ORIGIN_WORKER_PATH }],
+        rootPath: BRANCH_ROOT,
+        compatibilityDate: "2026-12-01",
+      },
+    ],
+  }));
+  await miniflare.ready;
+
+  let client;
+  try {
+    const health = await miniflare.dispatchFetch(`${EDGE}/health`);
+    assert.equal(health.status, 200);
+    assert.deepEqual(await health.json(), {
+      status: "ok",
+      service: "service-binding-origin-fixture",
+    });
+
+    const ticket = await miniflare.dispatchFetch(
+      `${EDGE}/v1/auth/websocket-ticket?client=android`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer service-binding-firebase-token",
+          Origin: "https://chart-client.example.net",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          canonicalInstrumentId: "00000000-0000-4000-8000-000000000001",
+          series: {
+            provider: "synthetic",
+            dataset: "DEMO",
+            rawSymbol: "WSS",
+            timeframe: "1m",
+          },
+        }),
+      },
+    );
+    assert.equal(ticket.status, 200);
+    assert.deepEqual(await ticket.json(), {
+      ticket: "service-binding-single-use-ticket-fixture",
+      expiresIn: 90,
+      purpose: "market-data",
+    });
+
+    const ownerRead = await miniflare.dispatchFetch(
+      `${EDGE}/v1/owner/websocket/server`,
+      {
+        headers: { Authorization: "Bearer service-binding-owner-token" },
+      },
+    );
+    assert.equal(ownerRead.status, 200);
+    assert.deepEqual(await ownerRead.json(), {
+      schema_version: 1,
+      enabled: false,
+      revision: 1,
+      updatedAtMs: 1000,
+      scope: "shared",
+    });
+
+    const ownerWrite = await miniflare.dispatchFetch(
+      `${EDGE}/v1/owner/websocket/server`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer service-binding-owner-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ enabled: false }),
+      },
+    );
+    assert.equal(ownerWrite.status, 200);
+    assert.deepEqual(await ownerWrite.json(), {
+      schema_version: 1,
+      enabled: false,
+      revision: 2,
+      updatedAtMs: 1000,
+      scope: "shared",
+    });
+
+    const response = await miniflare.dispatchFetch(
+      `${EDGE}/ws/market-data?seriesKey=synthetic%3ADEMO%3AWSS%3A1m`,
+      {
+        method: "GET",
+        headers: {
+          Upgrade: "websocket",
+          Authorization: "Bearer proxy-transport-test",
+          Origin: "https://chart-client.example.net",
+        },
+      },
+    );
+    assert.equal(response.status, 101);
+    assert.ok(response.webSocket);
+    client = response.webSocket;
+    client.accept();
+
+    const reply = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Timed out waiting for Service Binding WebSocket echo.")), 5_000);
+      client.addEventListener("message", (event) => {
+        clearTimeout(timer);
+        resolve(String(event.data));
+      }, { once: true });
+      client.addEventListener("error", () => {
+        clearTimeout(timer);
+        reject(new Error("Service Binding WebSocket emitted an error."));
+      }, { once: true });
+      client.addEventListener("close", (event) => {
+        clearTimeout(timer);
+        reject(new Error(`Service Binding WebSocket closed before echo (code ${event.code}).`));
+      }, { once: true });
+    });
+    client.send("service-binding-bidirectional-probe");
+    assert.deepEqual(JSON.parse(await reply), {
+      type: "echo",
+      data: "service-binding-bidirectional-probe",
+    });
+
+    const upstreamClose = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Timed out waiting for Service Binding close propagation.")), 5_000);
+      client.addEventListener("close", (event) => {
+        clearTimeout(timer);
+        resolve({ code: event.code, reason: event.reason });
+      }, { once: true });
+      client.addEventListener("error", () => {
+        clearTimeout(timer);
+        reject(new Error("Service Binding WebSocket errored before close propagation."));
+      }, { once: true });
+    });
+    client.send("__close_origin__");
+    assert.deepEqual(await upstreamClose, {
+      code: 1012,
+      reason: "origin restart",
+    });
+  } finally {
+    if (client && (client.readyState === 1 || client.readyState === 2)) {
+      try { client.close(1000, "Service Binding test complete"); } catch { /* already closing */ }
     }
     await miniflare.dispose();
   }

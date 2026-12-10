@@ -87,6 +87,8 @@ function renderChart(
   contract: FuturesContractDto = selectedContract,
   timeframe: Timeframe = '1m',
   isActive = true,
+  pairEnabled = true,
+  secondTimeframesEnabled = true,
 ) {
   if (!root) throw new Error('React root is not initialized.');
   act(() => {
@@ -96,6 +98,8 @@ function renderChart(
         timeframe={timeframe}
         showGrid
         selectedContract={contract}
+        pairEnabled={pairEnabled}
+        secondTimeframesEnabled={secondTimeframesEnabled}
         marketDataApiBaseUrl="https://market-data.example.test"
       />,
     );
@@ -275,6 +279,47 @@ describe('CandlestickChart WebSocket browser lifecycle integration', () => {
     renderChart(selectedContract, '1m', true);
     expect(mocks.acquireSupervisor).toHaveBeenCalledTimes(2);
     expect(stopHandles[1]).not.toHaveBeenCalled();
+  });
+
+  it('stops a pair stream but retains its last verified candles as a static snapshot', () => {
+    const verifiedBars = [
+      { timestamp: 1_800_000_000, open: 100, high: 102, low: 99, close: 101, volume: 10 },
+    ];
+    renderChart();
+    act(() => {
+      marketDataSeriesStore.publishSnapshot({
+        identity: marketDataIdentity,
+        status: 'ready',
+        bars: verifiedBars,
+        detail: 'Verified test snapshot.',
+      });
+    });
+
+    renderChart(selectedContract, '1m', true, false, true);
+
+    expect(stopHandles[0]).toHaveBeenCalledOnce();
+    expect(marketDataSeriesStore.getSnapshot(marketDataIdentity).bars).toEqual(verifiedBars);
+    expect(marketDataSeriesStore.getSnapshot(marketDataIdentity).status).toBe('ready');
+    expect(container.textContent).toContain('Last verified candles remain visible without live updates');
+  });
+
+  it('does not request a stream until the selected pair is explicitly ON', () => {
+    renderChart(selectedContract, '1m', true, false, true);
+    expect(mocks.acquireSupervisor).not.toHaveBeenCalled();
+
+    renderChart(selectedContract, '1m', true, true, true);
+    expect(mocks.acquireSupervisor).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases a seconds stream when the global seconds switch is turned OFF', () => {
+    renderChart(selectedContract, '1s', true, true, true);
+    expect(mocks.acquireSupervisor).toHaveBeenCalledTimes(1);
+    expect(stopHandles[0]).not.toHaveBeenCalled();
+
+    renderChart(selectedContract, '1s', true, true, false);
+    expect(stopHandles[0]).toHaveBeenCalledOnce();
+    expect(mocks.acquireSupervisor).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Second-based timeframe streaming is OFF');
   });
 
   it('does not create a supervisor when initially inactive', () => {

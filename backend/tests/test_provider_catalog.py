@@ -106,3 +106,42 @@ def test_missing_source_scope_or_quota_fails_closed():
     assert "quota_or_usage_limit_not_documented" in candidate.activation_blockers
     assert "asset_scope_missing" in candidate.activation_blockers
     assert "data_family_scope_missing" in candidate.activation_blockers
+
+def test_okx_market_data_is_blocked_for_third_party_display_without_written_consent():
+    item = get_provider_candidate("okx_public_market_data")
+    assert item is not None
+    assert item.asset_classes == (
+        "crypto_spot_exchange_specific",
+        "crypto_futures_exchange_specific",
+        "crypto_swap_exchange_specific",
+    )
+    assert item.freshness is FreshnessClass.REAL_TIME
+    assert item.rights_status is RightsStatus.RESTRICTED
+    assert not item.eligible_for_zero_cost_baseline
+    assert "display_and_redistribution_rights_not_approved" in item.activation_blockers
+    assert "prior written consent" in item.caveat
+
+
+def test_biquote_candidate_is_display_only_and_not_a_trade_volume_feed():
+    item = get_provider_candidate("biquote_public_market_data")
+    assert item is not None
+    assert item.freshness is FreshnessClass.REAL_TIME
+    assert item.cost_class is CostClass.UNVERIFIED
+    assert item.rights_status is RightsStatus.RESTRICTED
+    assert not item.eligible_for_zero_cost_baseline
+    assert "no sequence numbers" in item.documented_limit
+    assert "tickVolume counts quote updates" in item.caveat
+    assert "public API" in item.caveat
+
+def test_api_co_id_is_free_idx_reference_only_and_not_a_wss_source():
+    item = get_provider_candidate("api_co_id_idx_reference")
+    assert item is not None
+    assert item.asset_classes == ("idx_equities",)
+    assert item.freshness is FreshnessClass.DAILY_REFERENCE
+    assert item.cost_class is CostClass.RECURRING_FREE
+    assert item.rights_status is RightsStatus.UNKNOWN
+    assert not item.eligible_for_zero_cost_baseline
+    assert "500 successful hits/month" in item.documented_limit
+    assert "30 requests/minute" in item.documented_limit
+    assert "not a documented WebSocket feed" in item.caveat
+    assert "server-side" in item.caveat

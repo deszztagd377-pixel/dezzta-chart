@@ -3,7 +3,7 @@
   "name": "dezzta-chart-public-wss",
   "main": "worker.mjs",
   "compatibility_date": "2026-12-01",
-  "workers_dev": true,
+  "workers_dev": false,
   "preview_urls": false,
   "observability": {
     "enabled": false
@@ -11,5 +11,11 @@
   "limits": {
     "cpu_ms": 10,
     "subrequests": 1
-  }
+  },
+  "services": [
+    {
+      "binding": "PRODUCTION_ORIGIN",
+      "service": "dezzta-chart-wss-origin"
+    }
+  ]
 }
