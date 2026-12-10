@@ -12,7 +12,7 @@ import math
 import re
 from datetime import datetime, timezone
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable
+from typing import Any, Callable
 
 import websockets
 
@@ -348,6 +348,9 @@ class BiquoteSignalRAdapter:
                 raise
             except Exception as exc:
                 self.last_error = type(exc).__name__
+                # Consume stale state changes from the failed connection before
+                # checking demand. Any later acquire/release sets the event again.
+                self._changed.clear()
                 async with self._lock:
                     active = bool(self._callbacks)
                 if not active:
