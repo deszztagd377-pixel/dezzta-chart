@@ -49,6 +49,9 @@ jobs:
       - name: Run unit tests
         run: npm test
 
+      - name: Test dependency audit enforcement
+        run: npm run test:dependency-audit
+
       - name: Test production source-map guard
         run: npm run test:build-security
 
