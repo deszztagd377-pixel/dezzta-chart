@@ -7,7 +7,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "check:build-security": "node scripts/assert-no-production-sourcemaps.mjs"
+    "check:build-security": "node scripts/assert-no-production-sourcemaps.mjs",
+    "test:build-security": "node --test scripts/assert-no-production-sourcemaps.test.mjs"
   },
   "dependencies": {
     "lightweight-charts": "^5.0.0",
