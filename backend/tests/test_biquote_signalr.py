@@ -251,3 +251,20 @@ async def test_multiple_asset_symbols_are_multiplexed_and_released_independently
         [["AAPL"]],
         [["EURUSD"]],
     ]
+
+@pytest.mark.asyncio
+async def test_close_interrupts_pending_activation_wait_without_waiting_for_timeout():
+    import asyncio
+    from app.providers.biquote_signalr import BiquoteSignalRAdapter
+
+    adapter = BiquoteSignalRAdapter(connect_timeout=30)
+    never_ready = asyncio.Event()
+    pending = asyncio.create_task(
+        adapter._wait_for_event_or_close(never_ready, timeout=30)
+    )
+    await asyncio.sleep(0)
+
+    await adapter.close()
+
+    with pytest.raises(RuntimeError, match="closed while waiting"):
+        await asyncio.wait_for(pending, timeout=0.2)
