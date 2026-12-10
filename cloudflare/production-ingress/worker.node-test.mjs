@@ -406,3 +406,21 @@ test("Service Binding WebSocket origin must return both status 101 and a WebSock
     assert.deepEqual(await response.json(), { error: "origin_websocket_handshake_failed" });
   }
 });
+
+
+test("Service Binding origin redirects are rejected without exposing Location", async () => {
+  const env = {
+    PRODUCTION_ORIGIN: {
+      async fetch() {
+        return new Response(null, {
+          status: 307,
+          headers: { Location: "https://redirect-target.example.net/private" },
+        });
+      },
+    },
+  };
+  const response = await worker.fetch(request("/health"), env);
+  assert.equal(response.status, 502);
+  assert.equal(response.headers.has("Location"), false);
+  assert.deepEqual(await response.json(), { error: "origin_redirect_rejected" });
+});
