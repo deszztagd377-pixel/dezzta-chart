@@ -39,6 +39,11 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Report dependency vulnerabilities
+        run: |
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
+          node scripts/summarize-npm-audit.mjs "$RUNNER_TEMP/npm-audit.json"
+
       - name: Run unit tests
         run: npm test
 
