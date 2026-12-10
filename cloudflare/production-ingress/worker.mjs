@@ -165,7 +165,11 @@ const worker = {
           redirect: "manual",
         });
       } else {
-        upstreamRequest = new Request(validation.target.toString(), request);
+        upstreamRequest = new Request(validation.target.toString(), {
+          method: request.method,
+          headers: request.headers,
+          redirect: "manual",
+        });
       }
       for (const name of [...upstreamRequest.headers.keys()]) {
         if (!UPSTREAM_HEADER_ALLOWLIST.has(name.toLowerCase())) {
@@ -176,7 +180,7 @@ const worker = {
       const upstreamResponse = serviceBinding !== null &&
         typeof serviceBinding === "object" &&
         typeof serviceBinding.fetch === "function"
-        ? await serviceBinding.fetch(upstreamRequest, { redirect: "manual" })
+        ? await serviceBinding.fetch(upstreamRequest)
         : await fetch(upstreamRequest, { redirect: "manual" });
       const websocketRequest = validation.target.pathname === "/ws/market-data";
       // Never report a live socket unless the upstream completed RFC 6455 (101 + WebSocket).
