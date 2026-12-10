@@ -84,7 +84,7 @@ class _FakeSignalRSocket:
             }) + "\x1e")
 
     async def recv(self):
-        return "{}\x1e"
+        return getattr(self, "handshake_payload", "{}\x1e")
 
     def __aiter__(self):
         return self
@@ -299,3 +299,43 @@ async def test_close_cancels_a_blocked_connect_and_releases_pending_acquire():
 
     with pytest.raises(RuntimeError, match="closed"):
         await asyncio.wait_for(pending_acquire, timeout=0.5)
+
+
+@pytest.mark.asyncio
+async def test_frames_after_signalr_handshake_in_same_payload_are_not_dropped():
+    import asyncio
+    from app.providers.biquote_signalr import BiquoteSignalRAdapter
+
+    socket = _FakeSignalRSocket()
+    socket.handshake_payload = (
+        "{}\x1e"
+        + json.dumps({
+            "type": 1,
+            "target": "ReceiveTick",
+            "arguments": [{
+                "symbol": "EURUSD",
+                "bid": 1.08,
+                "ask": 1.10,
+                "timestamp": "2026-02-24T10:30:00Z",
+            }],
+        })
+        + "\x1e"
+    )
+    adapter = BiquoteSignalRAdapter(
+        connect=lambda *args, **kwargs: socket,
+        connect_timeout=1,
+        invoke_timeout=1,
+    )
+    received = []
+    subscription = await adapter.acquire("EURUSD", received.append)
+
+    for _ in range(20):
+        if received:
+            break
+        await asyncio.sleep(0)
+
+    assert len(received) == 1
+    assert received[0].symbol == "EURUSD"
+    assert received[0].mid == pytest.approx(1.09)
+
+    await subscription.release()
