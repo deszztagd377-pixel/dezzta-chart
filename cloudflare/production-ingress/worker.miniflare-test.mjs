@@ -7,6 +7,7 @@ const ORIGIN = "https://api-origin.example.net";
 const EDGE = "https://dezzta-chart-edge.workers.dev";
 const BRANCH_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const WORKER_PATH = fileURLToPath(new URL("./worker.mjs", import.meta.url));
+const PUBLIC_WSS_WORKER_PATH = fileURLToPath(new URL("../public-wss/worker.mjs", import.meta.url));
 const ORIGIN_WORKER_PATH = fileURLToPath(new URL("./worker.websocket-origin-fixture.mjs", import.meta.url));
 
 async function createRuntime({
@@ -363,7 +364,7 @@ test("production ingress uses a real workerd Service Binding for HTTP contracts 
     workers: [
       {
         name: "production-ingress",
-        modules: [{ type: "ESModule", path: WORKER_PATH }],
+        modules: [{ type: "ESModule", path: PUBLIC_WSS_WORKER_PATH }],
         rootPath: BRANCH_ROOT,
         compatibilityDate: "2026-12-01",
         serviceBindings: {
