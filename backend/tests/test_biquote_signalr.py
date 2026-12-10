@@ -248,5 +248,6 @@ async def test_multiple_asset_symbols_are_multiplexed_and_released_independently
     unsubscribe_calls = _invocations(socket, "Unsubscribe")
     assert [call["arguments"] for call in unsubscribe_calls] == [
         [["BTCUSD"]],
-        [["AAPL", "EURUSD"]],
+        [["AAPL"]],
+        [["EURUSD"]],
     ]
