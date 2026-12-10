@@ -50,6 +50,8 @@ def test_parse_biquote_tick_uses_midpoint_and_preserves_source_timestamp():
     {"symbol": "EURUSD", "bid": float("nan"), "ask": 1.1, "timestamp": 1_765_000_000},
     {"symbol": "EURUSD", "bid": 1.0, "ask": 1.1, "timestamp": True},
     {"symbol": "EURUSD", "bid": 1.0, "ask": 1.1, "timestamp": "2026-02-24T10:30:00"},
+    {"symbol": "EURUSD", "bid": 1.0, "ask": 1.1, "timestamp": "2026-02-24T11:30:00+01:00"},
+    {"symbol": "EURUSD", "bid": 1.0, "ask": 1.1, "timestamp": "2026-02-24T10:30:00.500Z"},
     {"symbol": "EURUSD", "bid": 1.0, "ask": 1.1, "timestamp": "not-a-date"},
     {"symbol": "bad symbol", "bid": 1.0, "ask": 1.1, "timestamp": 1_765_000_000},
 ])
