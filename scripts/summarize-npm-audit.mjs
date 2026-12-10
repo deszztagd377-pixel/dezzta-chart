@@ -32,8 +32,8 @@ for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
     ? 'available'
     : item.fixAvailable === false
       ? 'not available'
-      : item.fixAvailable
-        ? 'available (may require version change)'
+      : item.fixAvailable && typeof item.fixAvailable === 'object'
+        ? `${item.fixAvailable.name ?? name}@${item.fixAvailable.version ?? 'unspecified'} (major change=${Boolean(item.fixAvailable.isSemVerMajor)})`
         : 'unknown';
   console.log(
     `- ${name}: severity=${item.severity}; direct=${item.isDirect}; range=${item.range}; fix=${fix}; via=${via.join(', ') || 'not specified'}`
