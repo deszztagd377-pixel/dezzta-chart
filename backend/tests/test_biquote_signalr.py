@@ -149,6 +149,32 @@ async def test_shared_symbol_lease_subscribes_once_and_closes_after_final_releas
 
 
 @pytest.mark.asyncio
+async def test_subscription_release_can_retry_after_unconfirmed_failure():
+    from app.providers.biquote_signalr import BiquoteSubscription
+
+    class _ReleaseOnceFails:
+        def __init__(self):
+            self.calls = 0
+
+        async def _release(self, symbol, token):
+            self.calls += 1
+            assert symbol == "EURUSD"
+            assert token == 7
+            if self.calls == 1:
+                raise RuntimeError("upstream shutdown was not confirmed")
+
+    adapter = _ReleaseOnceFails()
+    subscription = BiquoteSubscription(adapter, "EURUSD", 7)
+
+    with pytest.raises(RuntimeError, match="not confirmed"):
+        await subscription.release()
+
+    await subscription.release()
+    await subscription.release()
+    assert adapter.calls == 2
+
+
+@pytest.mark.asyncio
 async def test_close_is_idempotent_and_prevents_new_leases():
     from app.providers.biquote_signalr import BiquoteSignalRAdapter
 
