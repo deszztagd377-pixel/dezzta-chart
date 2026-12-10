@@ -56,3 +56,110 @@ def test_parse_biquote_tick_uses_midpoint_and_preserves_source_timestamp():
 def test_parse_biquote_tick_fails_closed(payload):
     with pytest.raises((TypeError, ValueError)):
         parse_biquote_tick(payload)
+
+
+class _FakeSignalRSocket:
+    def __init__(self):
+        import asyncio
+        self.queue = asyncio.Queue()
+        self.sent = []
+        self.closed = asyncio.Event()
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        self.closed.set()
+        await self.queue.put(None)
+
+    async def send(self, payload):
+        self.sent.append(payload)
+        frame = parse_signalr_frames(payload)[0]
+        if frame.get("type") == 1:
+            await self.queue.put(json.dumps({
+                "type": 3,
+                "invocationId": frame["invocationId"],
+            }) + "\\x1e")
+
+    async def recv(self):
+        return "{}\\x1e"
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        payload = await self.queue.get()
+        if payload is None:
+            raise StopAsyncIteration
+        return payload
+
+    async def emit_tick(self, payload):
+        await self.queue.put(json.dumps({
+            "type": 1,
+            "target": "ReceiveTick",
+            "arguments": [payload],
+        }) + "\\x1e")
+
+
+def _invocations(socket, target):
+    return [
+        frame
+        for payload in socket.sent
+        for frame in parse_signalr_frames(payload)
+        if frame.get("type") == 1 and frame.get("target") == target
+    ]
+
+
+@pytest.mark.asyncio
+async def test_shared_symbol_lease_subscribes_once_and_closes_after_final_release():
+    import asyncio
+    from app.providers.biquote_signalr import BiquoteSignalRAdapter
+
+    socket = _FakeSignalRSocket()
+    adapter = BiquoteSignalRAdapter(
+        connect=lambda *args, **kwargs: socket,
+        connect_timeout=1,
+        invoke_timeout=1,
+    )
+    received = []
+    first = await adapter.acquire("EURUSD", received.append)
+    second = await adapter.acquire("EURUSD", received.append)
+
+    assert len(_invocations(socket, "Subscribe")) == 1
+    await socket.emit_tick({
+        "symbol": "EURUSD",
+        "bid": 1.08,
+        "ask": 1.10,
+        "timestamp": "2026-02-24T10:30:00Z",
+    })
+    for _ in range(10):
+        if received:
+            break
+        await asyncio.sleep(0)
+    assert len(received) == 2
+
+    await first.release()
+    assert not _invocations(socket, "Unsubscribe")
+    await second.release()
+    await asyncio.wait_for(socket.closed.wait(), timeout=1)
+    assert len(_invocations(socket, "Unsubscribe")) == 1
+    assert _invocations(socket, "Unsubscribe")[0]["arguments"] == [["EURUSD"]]
+
+
+@pytest.mark.asyncio
+async def test_close_is_idempotent_and_prevents_new_leases():
+    from app.providers.biquote_signalr import BiquoteSignalRAdapter
+
+    socket = _FakeSignalRSocket()
+    adapter = BiquoteSignalRAdapter(
+        connect=lambda *args, **kwargs: socket,
+        connect_timeout=1,
+        invoke_timeout=1,
+    )
+    subscription = await adapter.acquire("EURUSD", lambda tick: None)
+    await adapter.close()
+    await adapter.close()
+    with pytest.raises(RuntimeError, match="closed"):
+        await adapter.acquire("BTCUSD", lambda tick: None)
+    assert socket.closed.is_set()
+    await subscription.release()
