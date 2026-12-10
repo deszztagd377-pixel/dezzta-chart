@@ -15,13 +15,13 @@ try {
 }
 
 const counts = report.metadata?.vulnerabilities;
-if (!counts) {
-  console.error('npm audit report has no vulnerability summary.');
+if (!counts || !Number.isInteger(counts.total) || counts.total < 0) {
+  console.error('npm audit report has no valid vulnerability summary.');
   process.exit(1);
 }
 
 console.log(
-  `Dependency audit: ${counts.total} total; ${counts.critical} critical; ${counts.high} high; ${counts.moderate} moderate; ${counts.low} low.`
+  `Dependency audit: ${counts.total} total; ${counts.critical ?? 0} critical; ${counts.high ?? 0} high; ${counts.moderate ?? 0} moderate; ${counts.low ?? 0} low.`
 );
 
 for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
@@ -39,3 +39,10 @@ for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
     `- ${name}: severity=${item.severity}; direct=${item.isDirect}; range=${item.range}; fix=${fix}; via=${via.join(', ') || 'not specified'}`
   );
 }
+
+if (counts.total > 0) {
+  console.error(`Dependency audit failed: ${counts.total} known vulnerability/vulnerabilities must be resolved before this CI check can pass.`);
+  process.exit(1);
+}
+
+console.log('Dependency audit passed: no known vulnerabilities reported.');
