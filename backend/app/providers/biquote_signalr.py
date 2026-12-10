@@ -211,6 +211,11 @@ class BiquoteSignalRAdapter:
 
     async def _release(self, symbol: str, token: int) -> None:
         async with self._lock:
+            # Closing the adapter closes the shared transport itself, which
+            # releases every upstream symbol even if no Unsubscribe frame can
+            # be sent (for example, while the handshake is still pending).
+            if self._closed:
+                return
             consumers = self._callbacks.get(symbol)
             if consumers is not None:
                 consumers.pop(token, None)
@@ -246,9 +251,19 @@ class BiquoteSignalRAdapter:
             self._ready.clear()
             self._changed.set()
         worker = self._worker
+        if worker is not None and not worker.done():
+            # A worker may be blocked before a socket is established (DNS,
+            # TCP/TLS, or SignalR handshake). Waiting for its normal reconnect
+            # timeout can leave close() hanging after all demand is gone.
+            # Cancellation unwinds the websockets context manager and closes
+            # an established transport; no provider subscription survives it.
+            worker.cancel()
         if worker is not None:
             try:
                 await asyncio.wait_for(asyncio.shield(worker), timeout=10.0)
+            except asyncio.CancelledError:
+                if not worker.cancelled():
+                    raise
             except asyncio.TimeoutError as exc:
                 self.last_error = "upstream_close_unconfirmed"
                 raise RuntimeError("BIQUOTE upstream shutdown was not confirmed") from exc
