@@ -82,7 +82,7 @@ class _FakeSignalRSocket:
             }) + "\x1e")
 
     async def recv(self):
-        return "{}\\x1e"
+        return "{}\x1e"
 
     def __aiter__(self):
         return self
