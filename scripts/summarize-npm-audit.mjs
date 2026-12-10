@@ -14,17 +14,47 @@ try {
   process.exit(1);
 }
 
+const isRecord = (value) =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+if (!isRecord(report)) {
+  console.error('npm audit report must be a JSON object.');
+  process.exit(1);
+}
+
 const counts = report.metadata?.vulnerabilities;
-if (!counts || !Number.isInteger(counts.total) || counts.total < 0) {
+const countFields = ['total', 'critical', 'high', 'moderate', 'low', 'info'];
+if (
+  !isRecord(counts) ||
+  !Number.isInteger(counts.total) ||
+  counts.total < 0 ||
+  countFields.slice(1).some((field) =>
+    counts[field] !== undefined &&
+    (!Number.isInteger(counts[field]) || counts[field] < 0)
+  )
+) {
   console.error('npm audit report has no valid vulnerability summary.');
   process.exit(1);
 }
 
+const vulnerabilities = report.vulnerabilities ?? {};
+if (!isRecord(vulnerabilities)) {
+  console.error('npm audit report has an invalid vulnerabilities collection.');
+  process.exit(1);
+}
+
+for (const [name, item] of Object.entries(vulnerabilities)) {
+  if (!isRecord(item) || (item.via !== undefined && !Array.isArray(item.via))) {
+    console.error(`npm audit report contains an invalid vulnerability entry: ${name}.`);
+    process.exit(1);
+  }
+}
+
 console.log(
-  `Dependency audit: ${counts.total} total; ${counts.critical ?? 0} critical; ${counts.high ?? 0} high; ${counts.moderate ?? 0} moderate; ${counts.low ?? 0} low.`
+  `Dependency audit: ${counts.total} total; ${counts.critical ?? 0} critical; ${counts.high ?? 0} high; ${counts.moderate ?? 0} moderate; ${counts.low ?? 0} low; ${counts.info ?? 0} info.`
 );
 
-for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+for (const [name, item] of Object.entries(vulnerabilities)) {
   const via = (item.via ?? []).map((entry) =>
     typeof entry === 'string' ? entry : entry.name ?? entry.title ?? 'advisory'
   );
