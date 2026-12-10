@@ -79,7 +79,7 @@ class _FakeSignalRSocket:
             await self.queue.put(json.dumps({
                 "type": 3,
                 "invocationId": frame["invocationId"],
-            }) + "\\x1e")
+            }) + "\x1e")
 
     async def recv(self):
         return "{}\\x1e"
@@ -98,7 +98,7 @@ class _FakeSignalRSocket:
             "type": 1,
             "target": "ReceiveTick",
             "arguments": [payload],
-        }) + "\\x1e")
+        }) + "\x1e")
 
 
 def _invocations(socket, target):
