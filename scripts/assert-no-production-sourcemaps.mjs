@@ -23,10 +23,16 @@ try {
   const files = await walk(outputDir);
   const maps = files.filter((file) => file.endsWith('.map'));
   const references = [];
+  const sourceMapMarkers = [
+    '//# sourceMappingURL=',
+    '//@ sourceMappingURL=',
+    '/*# sourceMappingURL=',
+    '/*@ sourceMappingURL='
+  ];
 
-  for (const file of files.filter((item) => /\\.(?:js|css)$/i.test(item))) {
+  for (const file of files.filter((item) => item.endsWith('.js') || item.endsWith('.css'))) {
     const content = await readFile(file, 'utf8');
-    if (/\\/\\/[#@] sourceMappingURL=|/\\*[#@] sourceMappingURL=/i.test(content)) {
+    if (sourceMapMarkers.some((marker) => content.includes(marker))) {
       references.push(path.relative(outputDir, file));
     }
   }
