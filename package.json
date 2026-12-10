@@ -1,13 +1,16 @@
-
 {
   "name": "dezzta-chart",
   "version": "1.0.0",
+  "type": "module",
   "description": "DEZZTA CHART - A mobile-first financial charting application",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:build-security": "node scripts/assert-no-production-sourcemaps.mjs",
+    "test:build-security": "node --test scripts/check-production-sourcemaps-tests.mjs",
+    "test:dependency-audit": "node --test scripts/summarize-npm-audit-tests.mjs"
   },
   "dependencies": {
     "lightweight-charts": "^5.0.0",
@@ -18,9 +21,9 @@
   "devDependencies": {
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
-    "@vitejs/plugin-react": "^4.2.1",
+    "@vitejs/plugin-react": "^6.3.1",
     "typescript": "^5.2.2",
-    "vite": "^4.4.5",
-    "vitest": "^0.34.6"
+    "vite": "^8.4.2",
+    "vitest": "^4.1.12"
   }
 }
