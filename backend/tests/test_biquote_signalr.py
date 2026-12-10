@@ -31,14 +31,14 @@ def test_parse_biquote_tick_uses_midpoint_and_preserves_source_timestamp():
         "symbol": "EURUSD",
         "bid": 1.08,
         "ask": 1.10,
-        "timestamp": 1_765_000_000,
+        "timestamp": "2026-02-24T10:30:00Z",
     })
     assert tick == BiquoteTick(
         symbol="EURUSD",
         bid=1.08,
         ask=1.10,
         mid=1.09,
-        timestamp=1_765_000_000,
+        timestamp=1_771_941_000,
     )
 
 
@@ -49,6 +49,8 @@ def test_parse_biquote_tick_uses_midpoint_and_preserves_source_timestamp():
     {"symbol": "EURUSD", "bid": 1.2, "ask": 1.1, "timestamp": 1_765_000_000},
     {"symbol": "EURUSD", "bid": float("nan"), "ask": 1.1, "timestamp": 1_765_000_000},
     {"symbol": "EURUSD", "bid": 1.0, "ask": 1.1, "timestamp": True},
+    {"symbol": "EURUSD", "bid": 1.0, "ask": 1.1, "timestamp": "2026-02-24T10:30:00"},
+    {"symbol": "EURUSD", "bid": 1.0, "ask": 1.1, "timestamp": "not-a-date"},
     {"symbol": "bad symbol", "bid": 1.0, "ask": 1.1, "timestamp": 1_765_000_000},
 ])
 def test_parse_biquote_tick_fails_closed(payload):
