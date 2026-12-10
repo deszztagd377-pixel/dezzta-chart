@@ -281,6 +281,28 @@ describe('CandlestickChart WebSocket browser lifecycle integration', () => {
     expect(stopHandles[1]).not.toHaveBeenCalled();
   });
 
+  it('stops a pair stream but retains its last verified candles as a static snapshot', () => {
+    const verifiedBars = [
+      { timestamp: 1_800_000_000, open: 100, high: 102, low: 99, close: 101, volume: 10 },
+    ];
+    renderChart();
+    act(() => {
+      marketDataSeriesStore.publishSnapshot({
+        identity: marketDataIdentity,
+        status: 'ready',
+        bars: verifiedBars,
+        detail: 'Verified test snapshot.',
+      });
+    });
+
+    renderChart(selectedContract, '1m', true, false, true);
+
+    expect(stopHandles[0]).toHaveBeenCalledOnce();
+    expect(marketDataSeriesStore.getSnapshot(marketDataIdentity).bars).toEqual(verifiedBars);
+    expect(marketDataSeriesStore.getSnapshot(marketDataIdentity).status).toBe('ready');
+    expect(container.textContent).toContain('Last verified candles remain visible without live updates');
+  });
+
   it('does not request a stream until the selected pair is explicitly ON', () => {
     renderChart(selectedContract, '1m', true, false, true);
     expect(mocks.acquireSupervisor).not.toHaveBeenCalled();

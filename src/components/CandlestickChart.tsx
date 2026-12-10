@@ -311,12 +311,18 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
       const detail = !pairEnabled
         ? 'Pair market data is OFF. No live subscription is requested.'
         : 'Second-based timeframe streaming is OFF. No live subscription is requested.';
-      setSeriesDataRef.current(demoCandles);
-      lastRenderedRevisionRef.current = null;
-      lastRenderedTimestampRef.current = null;
-      setMarketDataStatus('unavailable');
-      setMarketDataDetail(detail);
-      resetSelectedSeries('unavailable', detail);
+      if (hasRetainedBackendBars()) {
+        // Stop transport but keep the last verified candles as a static snapshot.
+        setMarketDataStatus('degraded');
+        setMarketDataDetail(`${detail} Last verified candles remain visible without live updates.`);
+      } else {
+        setSeriesDataRef.current(demoCandles);
+        lastRenderedRevisionRef.current = null;
+        lastRenderedTimestampRef.current = null;
+        setMarketDataStatus('unavailable');
+        setMarketDataDetail(detail);
+        resetSelectedSeries('unavailable', detail);
+      }
       return;
     }
 
