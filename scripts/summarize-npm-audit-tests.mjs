@@ -8,17 +8,21 @@ import { fileURLToPath } from 'node:url';
 
 const checker = fileURLToPath(new URL('./summarize-npm-audit.mjs', import.meta.url));
 
-async function runAudit(report) {
+async function runAuditContent(content) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'dezzta-audit-check-'));
   try {
     const reportPath = path.join(root, 'audit.json');
-    await writeFile(reportPath, JSON.stringify(report));
+    await writeFile(reportPath, content);
     return spawnSync(process.execPath, [checker, reportPath], {
       encoding: 'utf8'
     });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+}
+
+async function runAudit(report) {
+  return runAuditContent(JSON.stringify(report));
 }
 
 test('accepts a valid audit report with zero vulnerabilities', async () => {
@@ -51,4 +55,10 @@ test('fails closed when the report has no valid vulnerability summary', async ()
   const result = await runAudit({ metadata: {}, vulnerabilities: {} });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /no valid vulnerability summary/);
+});
+
+test('fails closed when the audit report contains malformed JSON', async () => {
+  const result = await runAuditContent('{"metadata":{"vulnerabilities":');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Unable to read npm audit report/);
 });
