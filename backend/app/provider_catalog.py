@@ -241,6 +241,33 @@ _CANDIDATES = (
         caveat="Not live market prices; dataset-specific attribution and reuse terms still need review.",
     ),
     ProviderCandidate(
+        provider_id="api_co_id_idx_reference",
+        asset_classes=("idx_equities",),
+        data_families=(
+            "daily_ohlcv",
+            "instrument_reference",
+            "market_calendar",
+            "news_reference",
+        ),
+        freshness=FreshnessClass.DAILY_REFERENCE,
+        cost_class=CostClass.RECURRING_FREE,
+        rights_status=RightsStatus.UNKNOWN,
+        authentication="x-api-co-id header; key must remain server-side",
+        documented_limit=(
+            "The published Free tier is Rp0/month with 500 successful hits/month "
+            "and 30 requests/minute; it includes 12 reference endpoints and daily "
+            "historical data. Intraday quote endpoints start on Starter; order book "
+            "and live-trade endpoints start on Trader."
+        ),
+        official_docs_url="https://api.co.id/api-saham-indonesia/",
+        caveat=(
+            "The reviewed product is REST, not a documented WebSocket feed. Do not "
+            "use it as a real-time WSS source or call paid intraday/order-book/live-trade "
+            "endpoints under the zero-cost policy. Keep the API key server-side; "
+            "public display and redistribution rights for DEZZTA CHART remain unverified."
+        ),
+    ),
+    ProviderCandidate(
         provider_id="databento",
         asset_classes=("exchange_market_data",),
         data_families=("trades", "quotes", "order_book", "ohlcv", "instrument_definitions"),
