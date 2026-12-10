@@ -165,3 +165,62 @@ async def test_close_is_idempotent_and_prevents_new_leases():
         await adapter.acquire("BTCUSD", lambda tick: None)
     assert socket.closed.is_set()
     await subscription.release()
+
+
+
+@pytest.mark.asyncio
+async def test_multiple_asset_symbols_are_multiplexed_and_released_independently():
+    """Forex, crypto and equity tickers share one socket but own separate leases."""
+    import asyncio
+    from app.providers.biquote_signalr import BiquoteSignalRAdapter
+
+    socket = _FakeSignalRSocket()
+    adapter = BiquoteSignalRAdapter(
+        connect=lambda *args, **kwargs: socket,
+        connect_timeout=1,
+        invoke_timeout=1,
+    )
+    forex_ticks = []
+    crypto_ticks = []
+    equity_ticks = []
+
+    forex = await adapter.acquire("EURUSD", forex_ticks.append)
+    crypto = await adapter.acquire("BTCUSD", crypto_ticks.append)
+    equity = await adapter.acquire("AAPL", equity_ticks.append)
+
+    subscribe_calls = _invocations(socket, "Subscribe")
+    assert [call["arguments"] for call in subscribe_calls] == [
+        [["EURUSD"]],
+        [["BTCUSD"]],
+        [["AAPL"]],
+    ]
+
+    await socket.emit_tick({
+        "symbol": "BTCUSD",
+        "bid": 64000.0,
+        "ask": 64001.0,
+        "timestamp": "2026-02-24T10:30:00Z",
+    })
+    for _ in range(10):
+        if crypto_ticks:
+            break
+        await asyncio.sleep(0)
+    assert len(crypto_ticks) == 1
+    assert forex_ticks == []
+    assert equity_ticks == []
+
+    await crypto.release()
+    assert socket.closed.is_set() is False
+    unsubscribe_calls = _invocations(socket, "Unsubscribe")
+    assert len(unsubscribe_calls) == 1
+    assert unsubscribe_calls[0]["arguments"] == [["BTCUSD"]]
+
+    await equity.release()
+    assert socket.closed.is_set() is False
+    await forex.release()
+    await asyncio.wait_for(socket.closed.wait(), timeout=1)
+    unsubscribe_calls = _invocations(socket, "Unsubscribe")
+    assert [call["arguments"] for call in unsubscribe_calls] == [
+        [["BTCUSD"]],
+        [["AAPL", "EURUSD"]],
+    ]
