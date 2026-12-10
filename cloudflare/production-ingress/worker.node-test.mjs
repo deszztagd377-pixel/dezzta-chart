@@ -306,6 +306,37 @@ test("Cloudflare Service Binding can provide the production origin without a pub
   assert.equal(captured.upstream.redirect, "manual");
 });
 
+
+test("Cloudflare Service Binding preserves bounded POST body and authorization for ticket issuance", async () => {
+  let captured;
+  const env = {
+    PRODUCTION_ORIGIN: {
+      async fetch(upstream) {
+        captured = upstream;
+        return new Response(JSON.stringify({ purpose: "market-data", issued: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    },
+  };
+  const response = await worker.fetch(request("/v1/auth/websocket-ticket?client=android", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer firebase-id-token-placeholder",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ seriesKey: "provider:dataset:symbol:1m" }),
+  }), env);
+  assert.equal(response.status, 200);
+  assert.equal(captured.url, "https://dezzta-chart-origin.internal/v1/auth/websocket-ticket?client=android");
+  assert.equal(captured.method, "POST");
+  assert.equal(captured.redirect, "manual");
+  assert.equal(captured.headers.get("Authorization"), "Bearer firebase-id-token-placeholder");
+  assert.deepEqual(await captured.json(), { seriesKey: "provider:dataset:symbol:1m" });
+  assert.deepEqual(await response.json(), { purpose: "market-data", issued: true });
+});
+
 test("Cloudflare Service Binding preserves the real WebSocket 101 handshake", async () => {
   const handshake = { status: 101, webSocket: { readyState: 1 }, marker: "service-binding-handshake" };
   let captured;
