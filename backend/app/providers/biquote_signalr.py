@@ -95,12 +95,16 @@ class BiquoteSubscription:
         self.symbol = symbol
         self._token = token
         self._released = False
+        self._release_lock = asyncio.Lock()
 
     async def release(self) -> None:
-        if self._released:
-            return
-        self._released = True
-        await self._adapter._release(self.symbol, self._token)
+        # Mark the handle released only after upstream release is confirmed.
+        # If unsubscribe/close times out, a later call must be able to retry.
+        async with self._release_lock:
+            if self._released:
+                return
+            await self._adapter._release(self.symbol, self._token)
+            self._released = True
 
 
 class BiquoteSignalRAdapter:
