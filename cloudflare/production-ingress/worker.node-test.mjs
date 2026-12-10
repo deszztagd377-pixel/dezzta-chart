@@ -227,7 +227,7 @@ test("WebSocket upstream handshake response is passed through without replacing 
     for (const name of ["Connection", "Sec-WebSocket-Key", "Sec-WebSocket-Version", "Sec-WebSocket-Extensions"]) {
       assert.equal(captured.upstream.headers.has(name), false, name);
     }
-    assert.equal(captured.options.redirect, "manual");
+    assert.equal(captured.upstream.redirect, "manual");
   } finally { globalThis.fetch = originalFetch; }
 });
 test("unavailable origin returns a bounded 502 without exposing internal details", async () => {
@@ -303,7 +303,7 @@ test("Cloudflare Service Binding can provide the production origin without a pub
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { status: "origin-ok" });
   assert.equal(captured.upstream.url, "https://dezzta-chart-origin.internal/health");
-  assert.equal(captured.options.redirect, "manual");
+  assert.equal(captured.upstream.redirect, "manual");
 });
 
 test("Cloudflare Service Binding preserves the real WebSocket 101 handshake", async () => {
@@ -324,7 +324,7 @@ test("Cloudflare Service Binding preserves the real WebSocket 101 handshake", as
   assert.equal(captured.upstream.url, "https://dezzta-chart-origin.internal/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m");
   assert.equal(captured.upstream.headers.get("Upgrade"), "websocket");
   assert.equal(captured.upstream.headers.get("Authorization"), "Bearer short-lived-ticket");
-  assert.equal(captured.options.redirect, "manual");
+  assert.equal(captured.upstream.redirect, "manual");
 });
 
 test("invalid Service Binding cannot bypass the missing-origin fail-closed response", () => {
