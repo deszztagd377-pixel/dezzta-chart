@@ -463,3 +463,55 @@ test("public WSS entrypoint stays inaccessible until the Stage 6 release route i
   assert.equal(manifest.preview_urls, false, "preview URLs must remain disabled");
   assert.equal(manifest.routes, undefined, "no public custom route is configured before Stage 6");
 });
+
+
+test("Cloudflare Service Binding forwards owner-control GET and POST with the verified bearer header", async () => {
+  const captured = [];
+  const env = {
+    PRODUCTION_ORIGIN: {
+      async fetch(upstream) {
+        const body = upstream.method === "POST" ? await upstream.clone().json() : null;
+        captured.push({ url: upstream.url, method: upstream.method, authorization: upstream.headers.get("Authorization"), body });
+        return new Response(JSON.stringify({
+          schema_version: 1,
+          enabled: false,
+          revision: captured.length,
+          updatedAtMs: 1000 + captured.length,
+          scope: "shared",
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      },
+    },
+  };
+
+  const read = await worker.fetch(request("/v1/owner/websocket/server", {
+    headers: { Authorization: "Bearer owner-id-token-placeholder" },
+  }), env);
+  assert.equal(read.status, 200);
+  assert.equal((await read.json()).scope, "shared");
+
+  const write = await worker.fetch(request("/v1/owner/websocket/server", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer owner-id-token-placeholder",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ enabled: false }),
+  }), env);
+  assert.equal(write.status, 200);
+  assert.equal((await write.json()).enabled, false);
+
+  assert.deepEqual(captured, [
+    {
+      url: "https://dezzta-chart-origin.internal/v1/owner/websocket/server",
+      method: "GET",
+      authorization: "Bearer owner-id-token-placeholder",
+      body: null,
+    },
+    {
+      url: "https://dezzta-chart-origin.internal/v1/owner/websocket/server",
+      method: "POST",
+      authorization: "Bearer owner-id-token-placeholder",
+      body: { enabled: false },
+    },
+  ]);
+});
