@@ -156,18 +156,27 @@ class BiquoteSignalRAdapter:
         if not callable(on_tick):
             raise TypeError("on_tick must be callable")
         async with self._lock:
+            if self._closed:
+                raise RuntimeError("BIQUOTE adapter is closed")
             self._next_token += 1
             token = self._next_token
             self._callbacks.setdefault(symbol, {})[token] = on_tick
-            self._ready.setdefault(symbol, asyncio.Event()).clear()
+            ready_event = self._ready.setdefault(symbol, asyncio.Event())
+            ready_event.clear()
             if self._worker is None or self._worker.done():
                 self._worker = asyncio.create_task(self._run(), name="biquote-signalr")
             self._changed.set()
         try:
             await asyncio.wait_for(self._connected.wait(), timeout=self._connect_timeout)
-            await asyncio.wait_for(self._ready[symbol].wait(), timeout=self._connect_timeout)
-        except Exception:
-            await self._release(symbol, token)
+            await asyncio.wait_for(ready_event.wait(), timeout=self._connect_timeout)
+            async with self._lock:
+                if self._closed or token not in self._callbacks.get(symbol, {}):
+                    raise RuntimeError("BIQUOTE subscription was closed before activation")
+        except BaseException:
+            try:
+                await asyncio.shield(self._release(symbol, token))
+            except BaseException:
+                pass
             raise
         return BiquoteSubscription(self, symbol, token)
 
@@ -345,7 +354,13 @@ class BiquoteSignalRAdapter:
                     break
                 delay = self._reconnect_delays[min(attempt, len(self._reconnect_delays) - 1)]
                 attempt += 1
-                await asyncio.sleep(delay)
+                # Wake immediately when the final lease is released or a new
+                # demand arrives; never keep an idle reconnect timer alive.
+                try:
+                    await asyncio.wait_for(self._changed.wait(), timeout=delay)
+                except asyncio.TimeoutError:
+                    pass
+                self._changed.clear()
             finally:
                 self._connected.clear()
                 self._ws = None
