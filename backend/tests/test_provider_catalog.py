@@ -133,3 +133,15 @@ def test_biquote_candidate_is_display_only_and_not_a_trade_volume_feed():
     assert "tickVolume counts quote updates" in item.caveat
     assert "public API" in item.caveat
 
+def test_api_co_id_is_free_idx_reference_only_and_not_a_wss_source():
+    item = get_provider_candidate("api_co_id_idx_reference")
+    assert item is not None
+    assert item.asset_classes == ("idx_equities",)
+    assert item.freshness is FreshnessClass.DAILY_REFERENCE
+    assert item.cost_class is CostClass.RECURRING_FREE
+    assert item.rights_status is RightsStatus.UNKNOWN
+    assert not item.eligible_for_zero_cost_baseline
+    assert "500 successful hits/month" in item.documented_limit
+    assert "30 requests/minute" in item.documented_limit
+    assert "not a documented WebSocket feed" in item.caveat
+    assert "server-side" in item.caveat
