@@ -150,6 +150,7 @@ describe('connectBiquoteQuoteStream', () => {
     const socket = new MockWebSocket();
     const onQuote = vi.fn();
     const onStatus = vi.fn();
+    let socketUrl = '';
     const stream = connectBiquoteQuoteStream({
       baseUrl: 'https://market.example.test',
       identity,
@@ -157,10 +158,14 @@ describe('connectBiquoteQuoteStream', () => {
       getRenewalTicket: async () => ticket,
       onQuote,
       onStatus,
-      webSocketFactory: () => socket as unknown as WebSocket,
+      webSocketFactory: (url) => {
+        socketUrl = url;
+        return socket as unknown as WebSocket;
+      },
     });
 
     socket.open();
+    expect(socketUrl).toBe(`wss://market.example.test/ws/biquote-quotes?canonicalInstrumentId=${identity.canonicalInstrumentId}`);
     expect(JSON.parse(socket.sent[0])).toEqual({
       type: 'auth',
       ticket,
