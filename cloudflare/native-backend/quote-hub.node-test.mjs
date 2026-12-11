@@ -2,6 +2,62 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { BiquoteQuoteHub, parseBiquoteTick, parseSignalRFrames } from "./quote-hub.mjs";
 
+test("single-symbol upstream rejects a second raw symbol instead of sharing it", async () => {
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  const canonicalId = "11111111-1111-4111-8111-111111111111";
+  const identity = {
+    provider: "biquote",
+    dataset: "INDICATIVE",
+    venue: "native",
+    canonicalInstrumentId: canonicalId,
+  };
+  hub.quoteIdentity = identity;
+  hub.upstream = { readyState: 1 };
+  hub.upstreamKey = JSON.stringify([canonicalId, "EURUSD"]);
+  await assert.rejects(
+    hub.ensureUpstream("GBPUSD", identity),
+    /another quote identity; multiplexing is not enabled/,
+  );
+});
+
+test("single-symbol upstream rejects a different canonical identity on the same raw symbol", async () => {
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  const firstId = "11111111-1111-4111-8111-111111111111";
+  const secondId = "22222222-2222-4222-8222-222222222222";
+  const identity = {
+    provider: "biquote",
+    dataset: "INDICATIVE",
+    venue: "native",
+    canonicalInstrumentId: secondId,
+  };
+  hub.quoteIdentity = identity;
+  hub.upstream = { readyState: 1 };
+  hub.upstreamKey = JSON.stringify([firstId, "EURUSD"]);
+  await assert.rejects(
+    hub.ensureUpstream("EURUSD", identity),
+    /another quote identity; multiplexing is not enabled/,
+  );
+});
+
+test("single-symbol startup rejects concurrent requests for a different identity", async () => {
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  const firstId = "11111111-1111-4111-8111-111111111111";
+  const secondId = "22222222-2222-4222-8222-222222222222";
+  const identity = {
+    provider: "biquote",
+    dataset: "INDICATIVE",
+    venue: "native",
+    canonicalInstrumentId: secondId,
+  };
+  hub.quoteIdentity = identity;
+  hub.starting = Promise.resolve();
+  hub.startingKey = JSON.stringify([firstId, "EURUSD"]);
+  await assert.rejects(
+    hub.ensureUpstream("EURUSD", identity),
+    /startup is already bound to another quote identity/,
+  );
+});
+
 test("SignalR parser preserves record-separated frames", () => {
   const frames = parseSignalRFrames('{"type":3,"invocationId":"1"}\u001e{"type":7}\u001e');
   assert.deepEqual(frames, [
