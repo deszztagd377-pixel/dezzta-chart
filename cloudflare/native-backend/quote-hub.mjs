@@ -95,6 +95,7 @@ export class BiquoteQuoteHub {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/internal/stop" && request.method === "POST") {
+      await this.closeAuthorizedSockets(1012, "WebSocket server is disabled");
       await this.stopUpstream("server_master_off", 1012);
       return json({ stopped: true });
     }
@@ -116,12 +117,13 @@ export class BiquoteQuoteHub {
       canonicalId,
       authorized: false,
       connectedAtMs: Date.now(),
+      origin: request.headers.get("Origin") || "native",
     });
     await this.ctx.storage.setAlarm(Date.now() + AUTH_TIMEOUT_MS);
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  async consumeTicket(ticket, canonicalId, venue) {
+  async consumeTicket(ticket, canonicalId, venue, origin) {
     if (typeof ticket !== "string" || !/^[0-9a-f]{64}$/.test(ticket)) return null;
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket));
     const ticketHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
@@ -130,13 +132,14 @@ export class BiquoteQuoteHub {
       "UPDATE websocket_tickets SET consumed_at_ms = ? " +
       "WHERE ticket_hash = ? AND canonical_id = ? AND purpose = 'biquote-quote' " +
       "AND expires_at_ms > ? AND consumed_at_ms IS NULL " +
+      "AND origin = ? " +
       "AND EXISTS (SELECT 1 FROM instrument_entitlements e " +
       "JOIN instruments i ON i.canonical_id = e.canonical_id " +
       "WHERE e.subject_id = websocket_tickets.subject_id " +
       "AND e.canonical_id = websocket_tickets.canonical_id " +
       "AND e.status = 'active' AND i.is_active = 1 AND lower(i.venue) = ?) " +
       "RETURNING subject_id, canonical_id",
-    ).bind(now, ticketHash, canonicalId, now, venue).first();
+    ).bind(now, ticketHash, canonicalId, now, origin, venue).first();
     if (!consumed) return null;
 
     const mapping = await this.env.DB.prepare(
@@ -212,6 +215,7 @@ export class BiquoteQuoteHub {
           payload.ticket,
           attachment.canonicalId,
           payload.quoteIdentity.venue,
+          attachment.origin || "native",
         );
       } catch {
         socket.close(1013, "Quote ticket protection unavailable");
@@ -277,6 +281,7 @@ export class BiquoteQuoteHub {
           payload.ticket,
           attachment.canonicalId,
           attachment.quoteIdentity?.venue,
+          attachment.origin || "native",
         );
       } catch {
         socket.close(1013, "Quote ticket protection unavailable");
@@ -304,12 +309,23 @@ export class BiquoteQuoteHub {
     this.starting = this.startUpstream(symbol);
     try {
       await this.starting;
+    } catch (error) {
+      await this.stopUpstream("provider_start_failed", 1013);
+      throw error;
     } finally {
       this.starting = null;
     }
   }
 
   async startUpstream(symbol) {
+    const canonicalId = this.quoteIdentity?.canonicalInstrumentId;
+    if (!canonicalId) throw new Error("Canonical quote identity is unavailable");
+    const claim = await this.env.DB.prepare(
+      "INSERT INTO active_quote_hubs (id, canonical_id, updated_at_ms) VALUES (1, ?, ?) " +
+      "ON CONFLICT(id) DO UPDATE SET updated_at_ms = excluded.updated_at_ms " +
+      "WHERE active_quote_hubs.canonical_id = excluded.canonical_id RETURNING canonical_id",
+    ).bind(canonicalId, Date.now()).first();
+    if (!claim) throw new Error("Another BIQUOTE quote hub is already active");
     const response = await fetch(HUB_URL, {
       headers: { Upgrade: "websocket" },
       redirect: "error",
