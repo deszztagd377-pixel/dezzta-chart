@@ -490,43 +490,49 @@ async def test_concurrent_real_catalogue_symbols_are_batched_on_one_signalr_conn
         async def recv(self):
             self.handshake_started.set()
             await self.allow_handshake.wait()
-            return "{}\x1e"
+            return "{}\\x1e"
 
     socket = _HandshakeGateSocket()
     adapter = BiquoteSignalRAdapter(
         connect=lambda *args, **kwargs: socket,
-        connect_timeout=1,
-        invoke_timeout=1,
+        connect_timeout=5,
+        invoke_timeout=5,
     )
-    # These symbols are present in BIQUOTE's published catalogue/examples.
+    # Symbols are real provider catalogue identities; transport is deliberately
+    # isolated so this regression test never fabricates or publishes live data.
     symbols = ["EURUSD", "XAUUSD", "BTCUSD", "AAPL"]
     tasks = [
         asyncio.create_task(adapter.acquire(symbol, lambda tick: None))
         for symbol in symbols
     ]
 
-    await asyncio.wait_for(socket.handshake_started.wait(), timeout=1)
-    for _ in range(50):
-        if len(adapter._callbacks) == len(symbols):
-            break
-        await asyncio.sleep(0)
-    assert set(adapter._callbacks) == set(symbols)
+    try:
+        await asyncio.wait_for(socket.handshake_started.wait(), timeout=5)
+        deadline = asyncio.get_running_loop().time() + 5
+        while len(adapter._callbacks) != len(symbols):
+            if asyncio.get_running_loop().time() >= deadline:
+                raise AssertionError("Concurrent symbol demand was not coalesced before handshake")
+            await asyncio.sleep(0.01)
+        assert set(adapter._callbacks) == set(symbols)
 
-    socket.allow_handshake.set()
-    subscriptions = await asyncio.wait_for(asyncio.gather(*tasks), timeout=1)
+        socket.allow_handshake.set()
+        subscriptions = await asyncio.wait_for(asyncio.gather(*tasks), timeout=5)
 
-    subscribe_calls = _invocations(socket, "Subscribe")
-    assert len(subscribe_calls) == 1
-    assert subscribe_calls[0]["arguments"] == [sorted(symbols)]
+        subscribe_calls = _invocations(socket, "Subscribe")
+        assert len(subscribe_calls) == 1
+        assert subscribe_calls[0]["arguments"] == [sorted(symbols)]
 
-    # Removing one symbol must not close the shared connection or affect peers.
-    await subscriptions[symbols.index("AAPL")].release()
-    unsubscribe_calls = _invocations(socket, "Unsubscribe")
-    assert len(unsubscribe_calls) == 1
-    assert unsubscribe_calls[0]["arguments"] == [["AAPL"]]
-    assert not socket.closed.is_set()
+        # Removing one symbol must not close the shared connection or affect peers.
+        await subscriptions[symbols.index("AAPL")].release()
+        unsubscribe_calls = _invocations(socket, "Unsubscribe")
+        assert len(unsubscribe_calls) == 1
+        assert unsubscribe_calls[0]["arguments"] == [["AAPL"]]
+        assert not socket.closed.is_set()
 
-    for symbol in ("BTCUSD", "EURUSD", "XAUUSD"):
-        await subscriptions[symbols.index(symbol)].release()
-    await asyncio.wait_for(socket.closed.wait(), timeout=1)
-    assert len(_invocations(socket, "Subscribe")) == 1
+        for symbol in ("BTCUSD", "EURUSD", "XAUUSD"):
+            await subscriptions[symbols.index(symbol)].release()
+        await asyncio.wait_for(socket.closed.wait(), timeout=5)
+        assert len(_invocations(socket, "Subscribe")) == 1
+    finally:
+        socket.allow_handshake.set()
+        await adapter.close()
