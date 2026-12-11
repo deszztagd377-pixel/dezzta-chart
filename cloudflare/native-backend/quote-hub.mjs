@@ -77,6 +77,7 @@ export class BiquoteQuoteHub {
     this.rawSymbol = null;
     this.quoteIdentity = null;
     this.stopping = false;
+    this.generation = 0;
 
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS latest_quotes (" +
@@ -176,6 +177,9 @@ export class BiquoteQuoteHub {
         socket.close(1012, "WebSocket server is disabled");
         await this.stopUpstream("server_master_off", 1012);
         return;
+      }
+      if (this.upstream?.readyState === 1) {
+        try { this.upstream.send(JSON.stringify({ type: 6 }) + SIGNALR_RECORD_SEPARATOR); } catch {}
       }
       socket.send(JSON.stringify({ type: "market_data.quote.pong", version: 1 }));
       return;
@@ -318,6 +322,7 @@ export class BiquoteQuoteHub {
   }
 
   async startUpstream(symbol) {
+    const generation = this.generation;
     const canonicalId = this.quoteIdentity?.canonicalInstrumentId;
     if (!canonicalId) throw new Error("Canonical quote identity is unavailable");
     const claim = await this.env.DB.prepare(
@@ -334,6 +339,10 @@ export class BiquoteQuoteHub {
       throw new Error("BIQUOTE SignalR WebSocket handshake failed");
     }
     const socket = response.webSocket;
+    if (generation !== this.generation || !(await this.serverEnabled()) || this.env.BIQUOTE_SOURCE_APPROVED !== "true") {
+      try { socket.close(1012, "Quote server disabled during provider connect"); } catch {}
+      throw new Error("BIQUOTE quote server was disabled during provider connect");
+    }
     socket.accept();
     this.upstream = socket;
     this.frameQueue = [];
@@ -357,6 +366,9 @@ export class BiquoteQuoteHub {
     socket.send(JSON.stringify({ protocol: "json", version: 1 }) + SIGNALR_RECORD_SEPARATOR);
     const handshake = await this.waitForFrame(frame => Object.keys(frame).length === 0, 10_000);
     if (!handshake) throw new Error("BIQUOTE SignalR handshake was rejected");
+    if (generation !== this.generation || !(await this.serverEnabled()) || this.env.BIQUOTE_SOURCE_APPROVED !== "true") {
+      throw new Error("BIQUOTE quote server was disabled during provider handshake");
+    }
     socket.send(JSON.stringify({
       type: 1,
       invocationId: "1",
@@ -370,10 +382,6 @@ export class BiquoteQuoteHub {
     if (!acknowledgement || acknowledgement.error) {
       throw new Error("BIQUOTE symbol subscription was rejected");
     }
-    await this.env.DB.prepare(
-      "INSERT INTO active_quote_hubs (canonical_id, updated_at_ms) VALUES (?, ?) " +
-      "ON CONFLICT(canonical_id) DO UPDATE SET updated_at_ms = excluded.updated_at_ms",
-    ).bind(this.quoteIdentity.canonicalInstrumentId, Date.now()).run();
   }
 
   receiveUpstream(data) {
@@ -477,6 +485,7 @@ export class BiquoteQuoteHub {
   }
 
   async stopUpstream(reason, code = 1000) {
+    this.generation += 1;
     this.stopping = true;
     const socket = this.upstream;
     this.upstream = null;
