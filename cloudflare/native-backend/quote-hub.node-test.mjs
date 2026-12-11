@@ -63,6 +63,24 @@ test("ticket remains unconsumed when no active provider mapping exists", async (
   assert.match(calls[0].sql, /^\s*SELECT p\.raw_symbol/);
 });
 
+test("ticket remains unconsumed when the active provider symbol is malformed", async () => {
+  const calls = [];
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  hub.env = { DB: { prepare(sql) {
+    const call = { sql, args: null };
+    calls.push(call);
+    return { bind(...args) { call.args = args; return this; },
+      async first() { return { rawSymbol: "EUR/USD" }; } };
+  } } };
+
+  const result = await hub.consumeTicket("b".repeat(64),
+    "11111111-1111-4111-8111-111111111111", "forex", "native");
+
+  assert.equal(result, null);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].sql, /^\\s*SELECT p\\.raw_symbol/);
+});
+
 test("ticket consumption is conditional on the exact active provider mapping", async () => {
   const calls = [];
   const hub = Object.create(BiquoteQuoteHub.prototype);
