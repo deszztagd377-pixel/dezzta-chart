@@ -17,7 +17,9 @@ def tls_test_material():
     ca_path = os.environ.get("REDIS_TLS_TEST_CA", "")
     wrong_ca_path = os.environ.get("REDIS_TLS_TEST_WRONG_CA", "")
     if not url or not ca_path or not wrong_ca_path:
-        pytest.skip("The isolated Redis TLS CI fixture is not configured.")
+        if os.environ.get("CI", "").lower() == "true":
+            pytest.fail("The required isolated Redis TLS CI fixture is not configured.")
+        pytest.skip("The isolated Redis TLS CI fixture is not configured outside CI.")
     return url, ca_path, wrong_ca_path
 
 
