@@ -15,7 +15,7 @@ from uuid import UUID
 
 from app.instrument_identity import CanonicalInstrument
 
-_SCHEMA_VERSION = 5
+_SCHEMA_VERSION = 6
 _SQLITE_MAX_INTEGER = 9_223_372_036_854_775_807
 
 
