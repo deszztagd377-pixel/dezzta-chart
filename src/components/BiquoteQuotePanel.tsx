@@ -131,10 +131,12 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
     };
 
     const scheduleRetry = (reason: string) => {
-      if (!active || retryTimer || /server is disabled|instrument access denied|origin not allowed/i.test(reason)) {
+      if (!active || retryTimer || /instrument access denied|origin not allowed/i.test(reason)) {
         return;
       }
-      const delay = Math.min(30_000, 1_000 * (2 ** Math.min(retryAttempt, 5)));
+      const delay = /server is disabled/i.test(reason)
+        ? 10_000
+        : Math.min(30_000, 1_000 * (2 ** Math.min(retryAttempt, 5)));
       retryAttempt += 1;
       setStatus('connecting');
       retryTimer = setTimeout(() => {
