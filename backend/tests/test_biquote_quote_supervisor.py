@@ -17,8 +17,8 @@ class FakeOwner:
         if not enabled:
             self.pairs.clear()
 
-    async def set_pair(self, pair_id, key, timeframes):
-        self.pairs[pair_id] = (key, tuple(timeframes))
+    async def set_pair(self, pair_id, key, timeframes, *, quote_enabled=False):
+        self.pairs[pair_id] = (key, tuple(timeframes), quote_enabled)
 
     async def remove_pair(self, pair_id):
         self.pairs.pop(pair_id, None)
@@ -65,11 +65,12 @@ async def test_supervisor_maps_distributed_canonical_demands_to_quote_pairs():
         f"biquote:biquote:fx:indicative:{ID_A}",
         f"biquote:biquote:fx:indicative:{ID_B}",
     }
-    for key, timeframes in owner.pairs.values():
+    for key, timeframes, quote_enabled in owner.pairs.values():
         assert key.source == "biquote"
         assert key.instrument in {ID_A, ID_B}
         assert key.channel == "quote"
-        assert timeframes == ("1m",)
+        assert timeframes == ()
+        assert quote_enabled is True
 
 
 @pytest.mark.asyncio

@@ -93,7 +93,7 @@ class BiquoteQuoteDemandSupervisor:
         # Add/update desired pairs first. A failed acquire leaves the old
         # active set intact so the next poll can retry without losing ownership.
         for pair_id, key in desired.items():
-            await self._owner.set_pair(pair_id, key, ("1m",))
+            await self._owner.set_pair(pair_id, key, (), quote_enabled=True)
 
         for pair_id in tuple(self._active):
             if pair_id not in desired:

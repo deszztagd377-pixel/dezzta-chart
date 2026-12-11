@@ -1,7 +1,8 @@
-"""Server/Pair/Seconds demand owner for the BIQUOTE indicative quote source.
+"""Server/Pair/Seconds demand owner for BIQUOTE indicative quote delivery.
 
-This layer owns no fake data and does not create OHLCV bars. It reconciles
-explicit pair/timeframe intent into reference-counted provider leases.
+Quote demand is independent of candle timeframe selection: one live bid/ask
+subscription serves the quote panel and any chart aggregations. No OHLCV bars
+or traded volume are synthesized here.
 """
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ _TIMEFRAME = re.compile(r"^[1-9][0-9]*(?:s|m|h|d|w|M)$")
 class _PairDemand:
     key: ProviderDemandKey | None = None
     timeframes: frozenset[str] = frozenset()
+    quote_enabled: bool = False
     lease: DemandLease | None = None
     generation: int = 0
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -28,9 +30,9 @@ class _PairDemand:
 class BiquoteQuoteDemandOwner:
     """Reconcile Server Master, Pair ON/OFF and Seconds ON/OFF into BIQUOTE leases.
 
-    A pair holds one quote lease regardless of how many eligible chart
-    timeframes consume it. Disabling seconds releases the upstream lease only
-    when that pair has no remaining non-second timeframe demand.
+    Quote-only demand remains active independently of Seconds OFF because the
+    quote stream is not a seconds candle. Timeframe demand follows the seconds
+    switch as before.
     """
 
     def __init__(
@@ -77,7 +79,11 @@ class BiquoteQuoteDemandOwner:
         return frozenset(values)
 
     def _has_eligible_demand(self, pair: _PairDemand) -> bool:
-        if not self._server_master_enabled or pair.key is None or not pair.timeframes:
+        if not self._server_master_enabled or pair.key is None:
+            return False
+        if pair.quote_enabled:
+            return True
+        if not pair.timeframes:
             return False
         if self._seconds_enabled:
             return True
@@ -93,8 +99,6 @@ class BiquoteQuoteDemandOwner:
                     lease = pair.lease
 
                 if lease is not None and (not desired or lease.key != key):
-                    # Keep the recorded lease until the coordinator confirms
-                    # the final upstream release. A failure is retryable.
                     await self._coordinator.release(lease)
                     async with self._state_lock:
                         if pair.lease == lease:
@@ -114,8 +118,6 @@ class BiquoteQuoteDemandOwner:
                         if still_desired:
                             pair.lease = acquired
                             continue
-                    # Desired state changed while the provider was connecting.
-                    # Compensate before returning; never leave a stale ON lease.
                     await self._coordinator.release(acquired)
                     continue
 
@@ -125,14 +127,7 @@ class BiquoteQuoteDemandOwner:
                 return
 
     async def _reconcile_changed_pairs(self, pairs: tuple[tuple[str, _PairDemand], ...]) -> None:
-        """Reconcile idle pairs without blocking on an in-flight provider connect.
-
-        A pair reconciliation already holding its lock will observe the bumped
-        generation after its current await and compensate any stale acquire.
-        Waiting here for that same lock would deadlock control-plane changes
-        against a slow upstream connect (Server Master OFF must be able to
-        invalidate that pending ON operation).
-        """
+        """Invalidate in-flight operations without waiting for slow connects."""
         failures: list[BaseException] = []
         for pair_id, pair in pairs:
             if pair.lock.locked():
@@ -173,21 +168,26 @@ class BiquoteQuoteDemandOwner:
         pair_id: str,
         key: ProviderDemandKey | None,
         timeframes: Iterable[str] = (),
+        *,
+        quote_enabled: bool = False,
     ) -> None:
         self._validate_pair_id(pair_id)
+        if not isinstance(quote_enabled, bool):
+            raise TypeError("quote_enabled must be a boolean")
         if key is not None and (
             not isinstance(key, ProviderDemandKey) or key.source != "biquote"
         ):
             raise ValueError("Pair demand requires a BIQUOTE ProviderDemandKey")
         validated_timeframes = self._validate_timeframes(timeframes)
-        if key is None and validated_timeframes:
-            raise ValueError("timeframes cannot be enabled without a provider identity")
+        if key is None and (validated_timeframes or quote_enabled):
+            raise ValueError("demand cannot be enabled without a provider identity")
         async with self._state_lock:
             if self._closed:
                 raise RuntimeError("BIQUOTE demand owner is closed")
             pair = self._pairs.setdefault(pair_id, _PairDemand())
             pair.key = key
             pair.timeframes = validated_timeframes
+            pair.quote_enabled = quote_enabled
             pair.generation += 1
         await self._reconcile_changed_pairs(((pair_id, pair),))
 
@@ -199,6 +199,7 @@ class BiquoteQuoteDemandOwner:
                 return
             pair.key = None
             pair.timeframes = frozenset()
+            pair.quote_enabled = False
             pair.generation += 1
         await self._reconcile_changed_pairs(((pair_id, pair),))
         async with self._state_lock:
