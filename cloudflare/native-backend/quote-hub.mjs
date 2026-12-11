@@ -327,7 +327,7 @@ export class BiquoteQuoteHub {
     if (!canonicalId || !validQuoteIdentity(quoteIdentity, canonicalId)) {
       throw new Error("Canonical quote identity is unavailable or invalid");
     }
-    const requestKey = JSON.stringify([canonicalId, symbol]);
+    const requestKey = JSON.stringify([canonicalId, quoteIdentity.venue, symbol]);
     if (this.upstream && this.upstream.readyState === 1) {
       if (this.upstreamKey !== requestKey) {
         throw new Error("Active BIQUOTE connection is bound to another quote identity; multiplexing is not enabled");
