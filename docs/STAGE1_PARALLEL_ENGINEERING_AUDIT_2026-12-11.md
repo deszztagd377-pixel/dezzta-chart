@@ -108,3 +108,29 @@ The exact-head APK build passed packaging/signature/checksum checks and the temp
 ### Governance unchanged
 
 The six-stage roadmap is unchanged. Stage 1 remains provisional 30/40; Gate 10 remains 0/10 locked; criteria 8, 20, 25, 30, 31, 34, 35, 36, 38 and 39 remain open. No stage score is increased by CI success alone. Stage 2–6 are not declared complete. Scanner remains deferred and unscored. Deadline remains 24 December 2026.
+
+
+## Latest execution checkpoint — 11 December 2026, 15:30 UTC
+
+Current source HEAD: `ea2d7fb65891637dec77cbaebfd4a8b82b4d9054`.
+
+### Regression failure and correction
+
+- Automated Tests run [48812387357](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48812387357) exposed one failing regression test: `test_concurrent_real_catalogue_symbols_are_batched_on_one_signalr_connection`; 1,815 other backend tests passed.
+- The failure was in the test transport fixture, not evidence of a provider outage: its handshake response used the literal text `\\x1e` rather than the SignalR record-separator control character. The fixture now returns `"{}" + chr(0x1e)` so the handshake parser receives the actual frame delimiter.
+- Correction commit: `ea2d7fb65891637dec77cbaebfd4a8b82b4d9054`.
+- Exact-head Automated Tests run [48813559058](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48813559058): backend test step reached SUCCESS; the overall workflow was still running dependency audit and final enforcement steps at the time of this checkpoint. Do not label the full workflow successful until terminal status is SUCCESS.
+
+### Android retry and dependency resolution
+
+- Exact-head APK run [48813559080](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48813559080) initially failed during Gradle dependency resolution: multiple existing Android Gradle Plugin transitive artifacts (including Google AutoValue, Error Prone, Dagger, Gson, SLF4J and Kotlin stdlib) could not be found at the configured Google Maven / Maven Central endpoints.
+- No dependency versions or repository URLs were changed based on this single failure. The failed APK job was re-run to distinguish transient repository/network resolution from a deterministic configuration defect. At checkpoint time the rerun was still executing `assembleDebug`.
+- Previous exact-head APK artifact is not carried forward as proof for this new commit. A fresh artifact and SHA-256 are required from a successful run on this exact source HEAD.
+
+### Architecture and storage review
+
+- The Cloudflare route still resolves each canonical instrument to a separate Durable Object, while D1 `active_quote_hubs` enforces a single global canonical instrument lease. This is an explicit blocker for Cloudflare multi-symbol fanout; no capacity claim or production activation is made.
+- The existing FastAPI SignalR adapter already batches demanded symbols and has independent per-symbol leases. It remains intact; the Cloudflare implementation must not replace it until parity and load tests pass.
+- The Android workflow still installs SQLite 7.0.3 only as a temporary compatibility spike, restores package manifests before Gradle assembly, and does not execute database operations. No durable SQLite repository or local OHLCV persistence has been integrated.
+- PR #66 remains OPEN and DRAFT. No merge, deployment, D1 seeding, secret change, provider activation or public WSS cutover occurred.
+- Six-stage roadmap unchanged; Stage 1 provisional 30/40 and Gate 10 0/10 remain unchanged. Scanner remains deferred and unscored.
