@@ -1120,3 +1120,79 @@ def test_redis_websocket_instance_heartbeat_is_atomic_with_current_server_revisi
             await redis.aclose()
 
     asyncio.run(exercise())
+
+def test_redis_biquote_quote_ticket_is_purpose_and_identity_bound():
+    from app.biquote_ticket_identity import BIQUOTE_QUOTE_TICKET_PURPOSE
+
+    redis = FakeRedis()
+    guard = make_guard(redis)
+    identity = {
+        "provider": "biquote",
+        "dataset": "INDICATIVE",
+        "venue": "fx",
+        "canonicalInstrumentId": "b1b3c0d2-6f5d-4f4e-a4b8-2e6f0c3b2a11",
+    }
+    ticket = asyncio.run(
+        guard.issue_websocket_ticket(
+            "verified-account",
+            origin="https://chart.example.test",
+            purpose=BIQUOTE_QUOTE_TICKET_PURPOSE,
+            quote_identity=identity,
+        )
+    )
+    payload = json.loads(next(iter(redis.ticket_values.values())))
+    assert payload["purpose"] == BIQUOTE_QUOTE_TICKET_PURPOSE
+    assert payload["quoteIdentity"] == identity
+    assert "seriesIdentity" not in payload
+
+    assert asyncio.run(
+        guard.consume_websocket_ticket(
+            ticket,
+            purpose=BIQUOTE_QUOTE_TICKET_PURPOSE,
+            origin="https://chart.example.test",
+            expected_quote_identity=identity,
+        )
+    ) == "verified-account"
+
+
+def test_redis_biquote_quote_ticket_rejects_identity_and_purpose_mismatch():
+    from app.biquote_ticket_identity import BIQUOTE_QUOTE_TICKET_PURPOSE
+
+    redis = FakeRedis()
+    guard = make_guard(redis)
+    identity = {
+        "provider": "biquote",
+        "dataset": "INDICATIVE",
+        "venue": "fx",
+        "canonicalInstrumentId": "b1b3c0d2-6f5d-4f4e-a4b8-2e6f0c3b2a11",
+    }
+    ticket = asyncio.run(
+        guard.issue_websocket_ticket(
+            "verified-account",
+            purpose=BIQUOTE_QUOTE_TICKET_PURPOSE,
+            quote_identity=identity,
+        )
+    )
+
+    assert asyncio.run(guard.consume_websocket_ticket(ticket)) is None
+    assert asyncio.run(
+        guard.consume_websocket_ticket(
+            ticket,
+            purpose=BIQUOTE_QUOTE_TICKET_PURPOSE,
+            expected_quote_identity=identity,
+        )
+    ) is None
+
+
+def test_redis_biquote_quote_ticket_requires_quote_identity():
+    from app.biquote_ticket_identity import BIQUOTE_QUOTE_TICKET_PURPOSE
+
+    guard = make_guard(FakeRedis())
+    with pytest.raises(ValueError, match="quote identity"):
+        asyncio.run(
+            guard.issue_websocket_ticket(
+                "verified-account",
+                purpose=BIQUOTE_QUOTE_TICKET_PURPOSE,
+            )
+        )
+
