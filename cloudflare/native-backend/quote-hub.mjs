@@ -141,7 +141,8 @@ export class BiquoteQuoteHub {
       "AND p.valid_from_ns <= ? AND (p.valid_to_ns IS NULL OR p.valid_to_ns > ?) " +
       "AND i.is_active = 1 AND lower(i.venue) = ? LIMIT 1",
     ).bind(canonicalId, validAtNs, validAtNs, venue).first();
-    if (!mapping || typeof mapping.rawSymbol !== "string") return null;
+    if (!mapping || typeof mapping.rawSymbol !== "string" ||
+        !/^[A-Z0-9][A-Z0-9._-]{0,31}$/.test(mapping.rawSymbol)) return null;
 
     const consumed = await this.env.DB.prepare(
       "UPDATE websocket_tickets SET consumed_at_ms = ? " +
