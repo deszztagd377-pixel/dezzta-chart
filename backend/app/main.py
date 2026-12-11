@@ -586,8 +586,19 @@ def create_app(
         }
 
         async def biquote_source_runner() -> None:
+            run_task = asyncio.create_task(
+                biquote_source_lifecycle.run(),
+                name="dezzta-biquote-source-lifecycle",
+            )
             try:
-                await biquote_source_lifecycle.run()
+                while not run_task.done():
+                    if biquote_source_lifecycle.status.get("ownership_acquired"):
+                        biquote_source_status.update({
+                            "state": "running",
+                            "last_error_code": None,
+                        })
+                    await asyncio.sleep(0.25)
+                await run_task
                 biquote_source_status.update({"state": "stopped", "last_error_code": None})
             except Exception as exc:
                 biquote_source_status.update({
