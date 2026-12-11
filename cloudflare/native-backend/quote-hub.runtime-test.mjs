@@ -1,11 +1,13 @@
 import { env, exports } from "cloudflare:workers";
 import { applyD1Migrations, reset } from "cloudflare:test";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const CANONICAL_ID = "11111111-1111-4111-8111-111111111111";
 const sockets = new Set();
 
-beforeAll(async () => {
+// reset() clears the isolated D1 database after every test. Apply the schema
+// after each reset rather than once in beforeAll, or later tests see no tables.
+beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
 });
 
