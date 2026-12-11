@@ -4,6 +4,7 @@ import pytest
 from uuid import UUID
 
 from app.entitlements import SQLiteInstrumentEntitlementStore
+from app.instrument_registry import ProviderSymbolMapping
 from app.instrument_registry import SQLiteInstrumentRegistry
 from scripts.bootstrap_biquote_instruments import bootstrap_instruments
 
@@ -128,3 +129,55 @@ def test_bootstrap_requires_an_explicit_verified_subject_before_fetching(tmp_pat
             catalog_fetcher=should_not_fetch,
             now_ns=100,
         )
+
+
+
+def test_bootstrap_rolls_back_new_identity_when_symbol_mapping_conflicts(tmp_path):
+    database = str(tmp_path / "registry.sqlite3")
+    bootstrap_instruments(
+        database_path=database,
+        subject="verified-firebase-uid",
+        symbols=("EURUSD",),
+        catalog_fetcher=_catalog,
+        now_ns=100,
+    )
+
+    registry = SQLiteInstrumentRegistry(database)
+    eurusd = registry.list_instruments(
+        asset_class="fx",
+        venue="FX",
+        symbol="EURUSD",
+        active_only=True,
+    )[0]
+    registry.add_provider_symbol_mapping(
+        ProviderSymbolMapping(
+            provider="biquote",
+            dataset="INDICATIVE",
+            raw_symbol="GBPUSD",
+            valid_from_ns=200,
+            valid_to_ns=None,
+            canonical_id=eurusd.canonical_id,
+        )
+    )
+
+    catalog = _catalog() + [{
+        "name": "GBPUSD",
+        "description": "Pound vs US Dollar",
+        "type": "Forex",
+        "exchange": "Forex",
+    }]
+    with pytest.raises(RuntimeError, match="overlaps an existing validity window"):
+        bootstrap_instruments(
+            database_path=database,
+            subject="verified-firebase-uid",
+            symbols=("GBPUSD",),
+            catalog_fetcher=lambda: catalog,
+            now_ns=100,
+        )
+
+    assert registry.list_instruments(
+        asset_class="fx",
+        venue="FX",
+        symbol="GBPUSD",
+        active_only=False,
+    ) == []
