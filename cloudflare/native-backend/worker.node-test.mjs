@@ -52,6 +52,7 @@ test("ready passes only when every required D1 table exists", async () => {
     service: "dezzta-chart-native-backend",
     storage: "d1",
     schema: "native-v1",
+    firebaseVerifierConfigured: false,
     liveProvider: false,
     websocket: "not_enabled",
   });
@@ -78,6 +79,50 @@ test("instrument catalogue returns only persisted active canonical metadata", as
     instruments: [{ canonicalId: "canon-eurusd", symbol: "EURUSD" }],
     quotesIncluded: false,
   });
+});
+
+test("ticket issuance requires a Firebase bearer token", async () => {
+  const response = await worker.fetch(request("/v1/auth/websocket-ticket", { method: "POST" }), {
+    DB: makeDb(),
+  });
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: "authentication_required" });
+});
+
+test("ticket issuance fails closed when Firebase verifier secrets are absent", async () => {
+  const response = await worker.fetch(request("/v1/auth/websocket-ticket", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + "a".repeat(512),
+      "Content-Type": "application/json",
+    },
+  }), { DB: makeDb() });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "identity_service_unavailable" });
+});
+
+test("invalid Firebase token is rejected before any entitlement lookup", async () => {
+  const db = makeDb();
+  let entitlementQueries = 0;
+  db.prepare = sql => ({
+    bind() { return this; },
+    async first() { entitlementQueries += 1; return null; },
+    async all() { return { results: [] }; },
+  });
+  const response = await worker.fetch(request("/v1/auth/websocket-ticket", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + "not-a-jwt",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ canonicalId: "canon-eurusd" }),
+  }), {
+    DB: db,
+    FIREBASE_PROJECT_ID: "dezzta-test",
+    FIREBASE_WEB_API_KEY: "AIzaSyDUMMYDUMMYDUMMYDUMMYDUMMYDUMMYDUMMY",
+  });
+  assert.equal(response.status, 401);
+  assert.equal(entitlementQueries, 0);
 });
 
 test("quote WebSocket never falls back to synthetic data or unauthenticated streams", async () => {
