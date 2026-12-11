@@ -101,7 +101,7 @@ test("ticket issuance fails closed when Firebase verifier secrets are absent", a
       Authorization: "Bearer " + "a".repeat(512),
       "Content-Type": "application/json",
     },
-  }), { DB: makeDb() });
+  }), { DB: makeDb(), BIQUOTE_SOURCE_APPROVED: "true" });
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "identity_service_unavailable" });
 });
