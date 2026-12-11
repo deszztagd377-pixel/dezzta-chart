@@ -27,7 +27,7 @@ test("health is explicit and never claims live provider readiness", async () => 
   assert.deepEqual(await response.json(), {
     status: "ok",
     service: "dezzta-chart-native-backend",
-    build: "native-d1-foundation-2026-12-11",
+    build: "native-d1-durable-quote-hub-2026-12-11",
     backend: "cloudflare-workers",
     dataPlane: "not_ready",
   });
