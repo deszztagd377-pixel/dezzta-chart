@@ -343,6 +343,65 @@ def test_release_with_retry_rejects_invalid_retry_policy():
     run(scenario())
 
 
+
+def test_blocked_start_and_stop_for_one_key_do_not_block_another_key():
+    async def scenario():
+        class OneKeyBlockingAdapter(InMemoryOfflineProviderAdapter):
+            def __init__(self):
+                super().__init__()
+                self.blocked_key = key("EDU-SYNTH-BLOCKED")
+                self.start_started = asyncio.Event()
+                self.allow_start = asyncio.Event()
+                self.stop_started = asyncio.Event()
+                self.allow_stop = asyncio.Event()
+
+            async def start(self, demand_key):
+                if demand_key == self.blocked_key:
+                    self.start_started.set()
+                    await self.allow_start.wait()
+                await super().start(demand_key)
+
+            async def stop(self, demand_key):
+                if demand_key == self.blocked_key:
+                    self.stop_started.set()
+                    await self.allow_stop.wait()
+                await super().stop(demand_key)
+
+        adapter = OneKeyBlockingAdapter()
+        coordinator = ProviderDemandCoordinator(adapter)
+        blocked_acquire = asyncio.create_task(
+            coordinator.acquire("panel-a", adapter.blocked_key)
+        )
+        await adapter.start_started.wait()
+
+        independent_key = key("EDU-SYNTH-INDEPENDENT")
+        independent_lease = await asyncio.wait_for(
+            coordinator.acquire("panel-b", independent_key), timeout=0.1
+        )
+        assert coordinator.subscriber_count(independent_key) == 1
+        assert await coordinator.release(independent_lease) is True
+
+        adapter.allow_start.set()
+        blocked_lease = await blocked_acquire
+        blocked_release = asyncio.create_task(coordinator.release(blocked_lease))
+        await adapter.stop_started.wait()
+
+        # A blocked stop for one instrument must not serialize other pairs.
+        second_independent = await asyncio.wait_for(
+            coordinator.acquire("panel-c", independent_key), timeout=0.1
+        )
+        assert await coordinator.release(second_independent) is True
+
+        adapter.allow_stop.set()
+        assert await blocked_release is True
+        assert coordinator.active_lease_count == 0
+        assert coordinator.active_keys == ()
+        assert adapter.active == set()
+
+    run(scenario())
+
+
+
 def test_concurrent_acquires_start_exactly_once():
     async def scenario():
         adapter = InMemoryOfflineProviderAdapter()
