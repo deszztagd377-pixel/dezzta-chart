@@ -13,7 +13,7 @@ The standalone `QuoteSubscriptionRegistry` correctly models consumer reference c
 
 ## Interim runtime hardening — 12 December 2026
 
-Until the full multiplexed runtime is implemented, the current single-symbol DO now binds the active upstream connection to an immutable `(canonicalInstrumentId, rawSymbol)` key. It rejects a different identity both while an upstream startup is pending and after the upstream is active. Tick validation, snapshot persistence and downstream fanout use the pinned active-upstream identity rather than mutable state from the latest authentication attempt. Regression tests cover conflicting raw symbols, conflicting canonical IDs, concurrent startup conflicts, and tick routing isolation.
+Until the full multiplexed runtime is implemented, the current single-symbol DO now binds the active upstream connection to an immutable `(canonicalInstrumentId, venue, rawSymbol)` key. It rejects a different identity both while an upstream startup is pending and after the upstream is active. Tick validation, snapshot persistence and downstream fanout use the pinned active-upstream identity rather than mutable state from the latest authentication attempt. Regression tests cover conflicting raw symbols, conflicting canonical IDs, concurrent startup conflicts, and tick routing isolation.
 
 This is deliberately fail-closed compatibility protection. It does not implement the multiplexed registry, multiple wire subscriptions, reference-counted provider I/O, or multi-symbol acceptance.
 
