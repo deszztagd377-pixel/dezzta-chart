@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from uuid import UUID
 
 from app.entitlements import SQLiteInstrumentEntitlementStore
 from app.instrument_registry import SQLiteInstrumentRegistry
@@ -58,6 +59,7 @@ def test_bootstrap_registers_real_catalog_identity_mapping_and_entitlement(tmp_p
     )
     assert len(instruments) == 1
     instrument = instruments[0]
+    assert str(UUID(result[0]["canonicalInstrumentId"])) == instrument.canonical_id
     assert instrument.instrument_type == "fx_pair"
     assert instrument.base_currency == "EUR"
     assert instrument.quote_currency == "USD"
