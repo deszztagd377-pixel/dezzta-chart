@@ -164,6 +164,9 @@ jobs:
       - name: Scan frontend source for server credentials before bundling
         run: node scripts/check-frontend-bundle-secrets.mjs src
 
+      - name: Type-check frontend
+        run: npm run typecheck
+
       - name: Build frontend
         run: npm run build
 
