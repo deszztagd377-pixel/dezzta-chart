@@ -222,7 +222,6 @@ jobs:
           mkdir -p "$tls_dir"
           redis_data_volume=dezzta-redis-tls-ci-data
           docker volume create "$redis_data_volume" >/dev/null
-          trap 'docker rm -f dezzta-redis-tls-ci >/dev/null 2>&1 || true; docker volume rm -f "$redis_data_volume" >/dev/null 2>&1 || true' EXIT
 
           # Ephemeral test-only CA and a server certificate for DNS:localhost.
           openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 2 \
@@ -280,10 +279,11 @@ jobs:
             exit 1
           fi
 
-          export REDIS_TLS_TEST_URL="rediss://dezzta_tls:${redis_password}@localhost:6380/0"
-          export REDIS_TLS_TEST_CA="$tls_dir/ca.crt"
-          export REDIS_TLS_TEST_WRONG_CA="$tls_dir/wrong-ca.crt"
-          python -m pytest -q tests/test_shared_guard_tls_integration.py
+          {
+            printf 'REDIS_TLS_TEST_URL=rediss://dezzta_tls:%s@localhost:6380/0\\n' "$redis_password"
+            printf 'REDIS_TLS_TEST_CA=%s\\n' "$tls_dir/ca.crt"
+            printf 'REDIS_TLS_TEST_WRONG_CA=%s\\n' "$tls_dir/wrong-ca.crt"
+          } >> "$GITHUB_ENV"
 
           # Prove durable Redis AOF survives a real container restart while TLS-only
           # transport and the persisted ACL remain active. appendfsync=always means
@@ -352,12 +352,20 @@ jobs:
           retention-days: 14
 
       - name: Run backend tests
+        if: always()
         working-directory: backend
         env:
           REDIS_TEST_URL: redis://localhost:6379/0
         run: python -m pytest -vv -ra --durations=20 --timeout=120 --timeout-method=signal -o faulthandler_timeout=120
 
+      - name: Cleanup isolated Redis TLS fixture
+        if: always()
+        run: |
+          docker rm -f dezzta-redis-tls-ci >/dev/null 2>&1 || true
+          docker volume rm -f dezzta-redis-tls-ci-data >/dev/null 2>&1 || true
+
       - name: Run bounded synthetic SQLite outbox benchmark
+        if: always()
         working-directory: backend
         env:
           GITHUB_SHA: ${{ github.sha }}
@@ -375,6 +383,7 @@ jobs:
           retention-days: 14
 
       - name: Run same-host SQLite metrics collector benchmark
+        if: always()
         working-directory: backend
         env:
           GITHUB_SHA: ${{ github.sha }}
@@ -392,14 +401,18 @@ jobs:
           retention-days: 14
 
       - name: Audit backend dependencies
+        if: always()
         run: |
           python -m pip install pip-audit
           pip-audit -r backend/requirements-dev.txt
 
       - name: Build backend container image
+        id: backend_image_build
+        if: always()
         run: docker build -f backend/Dockerfile -t dezzta-chart-backend:ci backend
 
       - name: Smoke test backend container with shared Redis guard and persistent volume
+        if: always() && steps.backend_image_build.outcome == 'success'
         env:
           REDIS_TEST_URL: redis://127.0.0.1:6379/15
         run: |
@@ -589,6 +602,7 @@ jobs:
           echo "Container health, persisted Redis ACL authentication, AOF data across restart, API fail-closed outage response, backend reconnection, non-root UID/GID, mounted-volume ownership, SQLite integrity and restart persistence, and HTTP rate-limit rejection passed."
 
       - name: Scan backend container image
+        if: always() && steps.backend_image_build.outcome == 'success'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: dezzta-chart-backend:ci
