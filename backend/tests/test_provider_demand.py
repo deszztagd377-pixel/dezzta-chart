@@ -472,3 +472,85 @@ def test_concurrent_final_releases_stop_shared_upstream_once():
 
     run(scenario())
 
+
+
+def test_cancelled_acquire_finishes_start_then_reconciles_upstream_stop():
+    async def scenario():
+        class BlockingStartAdapter(InMemoryOfflineProviderAdapter):
+            def __init__(self):
+                super().__init__()
+                self.start_started = asyncio.Event()
+                self.allow_start = asyncio.Event()
+                self.start_finished = asyncio.Event()
+
+            async def start(self, demand_key):
+                self.start_started.set()
+                await self.allow_start.wait()
+                await super().start(demand_key)
+                self.start_finished.set()
+
+        adapter = BlockingStartAdapter()
+        coordinator = ProviderDemandCoordinator(adapter)
+        acquire_task = asyncio.create_task(coordinator.acquire("panel-a", key()))
+        await adapter.start_started.wait()
+        acquire_task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await acquire_task
+
+        assert coordinator.active_lease_count == 0
+        assert coordinator.pending_release_count == 1
+        with pytest.raises(RuntimeError, match="startup cleanup is pending"):
+            await coordinator.acquire("panel-b", key())
+
+        adapter.allow_start.set()
+        await adapter.start_finished.wait()
+        assert await coordinator.retry_pending_releases() == 1
+        assert adapter.start_calls == [key()]
+        assert adapter.stop_calls == [key()]
+        assert adapter.active == set()
+        assert coordinator.pending_release_count == 0
+        assert coordinator.active_lease_count == 0
+
+    run(scenario())
+
+
+def test_cancelled_acquire_retains_failed_compensating_stop_for_retry():
+    async def scenario():
+        class BlockingStartAdapter(InMemoryOfflineProviderAdapter):
+            def __init__(self):
+                super().__init__()
+                self.start_started = asyncio.Event()
+                self.allow_start = asyncio.Event()
+                self.start_finished = asyncio.Event()
+
+            async def start(self, demand_key):
+                self.start_started.set()
+                await self.allow_start.wait()
+                await super().start(demand_key)
+                self.start_finished.set()
+
+        adapter = BlockingStartAdapter()
+        coordinator = ProviderDemandCoordinator(adapter)
+        acquire_task = asyncio.create_task(coordinator.acquire("panel-a", key()))
+        await adapter.start_started.wait()
+        acquire_task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await acquire_task
+        adapter.allow_start.set()
+        await adapter.start_finished.wait()
+
+        adapter.stop_error = RuntimeError("temporary compensating stop failure")
+        assert await coordinator.retry_pending_releases() == 0
+        assert coordinator.pending_release_count == 1
+        assert coordinator.active_lease_count == 0
+        assert adapter.active == {key()}
+        with pytest.raises(RuntimeError, match="startup cleanup is pending"):
+            await coordinator.acquire("panel-b", key())
+
+        adapter.stop_error = None
+        assert await coordinator.retry_pending_releases() == 1
+        assert coordinator.pending_release_count == 0
+        assert adapter.active == set()
+        assert adapter.stop_calls == [key()]
+
+    run(scenario())

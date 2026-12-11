@@ -71,6 +71,12 @@ class ProviderDemandCoordinator:
         self._lease_ids_by_key: dict[ProviderDemandKey, set[str]] = {}
         self._lease_by_owner: dict[tuple[str, ProviderDemandKey], str] = {}
         self._pending_release_ids: set[str] = set()
+        # A caller can be cancelled after an adapter has begun opening an
+        # upstream connection. Keep that startup task visible until it either
+        # fails or its compensating stop is confirmed.
+        self._orphaned_start_tasks: dict[
+            ProviderDemandKey, tuple[str, asyncio.Task[None]]
+        ] = {}
 
     @staticmethod
     def _validate_subscriber(subscriber_id: str) -> None:
@@ -92,10 +98,22 @@ class ProviderDemandCoordinator:
             if existing_id is not None:
                 return self._leases_by_id[existing_id]
 
+            if key in self._orphaned_start_tasks:
+                raise RuntimeError("provider startup cleanup is pending for this key")
+
             current = self._lease_ids_by_key.get(key)
             if not current:
-                # Do not publish ownership until upstream startup succeeds.
-                await self._adapter.start(key)
+                # Shield startup from caller cancellation. If the caller goes
+                # away mid-connect, retain the task and reconcile it to a stop
+                # before allowing a new owner to acquire this upstream key.
+                start_task = asyncio.create_task(
+                    self._adapter.start(key), name="provider-demand-start"
+                )
+                try:
+                    await asyncio.shield(start_task)
+                except asyncio.CancelledError:
+                    self._orphaned_start_tasks[key] = ("start", start_task)
+                    raise
 
             lease = DemandLease(uuid4().hex, subscriber_id, key)
             self._leases_by_id[lease.lease_id] = lease
@@ -182,9 +200,10 @@ class ProviderDemandCoordinator:
         return False
 
     async def retry_pending_releases(self) -> int:
-        """Retry disconnected owners' retained leases; return successful releases."""
+        """Retry retained releases and compensate for cancelled upstream starts."""
         async with self._lock:
             pending_ids = tuple(sorted(self._pending_release_ids))
+            orphaned_starts = tuple(self._orphaned_start_tasks.items())
         recovered = 0
         for lease_id in pending_ids:
             try:
@@ -193,11 +212,58 @@ class ProviderDemandCoordinator:
             except Exception:
                 # Keep the lease queued; a later worker tick can retry it.
                 continue
+
+        for key, (phase, task) in orphaned_starts:
+            # Do not block a reconciliation tick on a still-connecting socket.
+            if not task.done():
+                continue
+            if phase == "start":
+                try:
+                    task.result()
+                except BaseException:
+                    # Startup failed, so no successful upstream needs stopping.
+                    async with self._lock:
+                        if self._orphaned_start_tasks.get(key) == (phase, task):
+                            self._orphaned_start_tasks.pop(key, None)
+                    continue
+                cleanup_task = asyncio.create_task(
+                    self._adapter.stop(key), name="provider-demand-cancelled-start-stop"
+                )
+                async with self._lock:
+                    if self._orphaned_start_tasks.get(key) != (phase, task):
+                        cleanup_task.cancel()
+                        continue
+                    self._orphaned_start_tasks[key] = ("stop", cleanup_task)
+                task = cleanup_task
+            elif task.cancelled() or task.exception() is not None:
+                # A previous compensating stop failed or was cancelled. Retry
+                # it, but keep the key unavailable until stop is confirmed.
+                cleanup_task = asyncio.create_task(
+                    self._adapter.stop(key), name="provider-demand-cancelled-start-stop-retry"
+                )
+                async with self._lock:
+                    if self._orphaned_start_tasks.get(key) != (phase, task):
+                        cleanup_task.cancel()
+                        continue
+                    self._orphaned_start_tasks[key] = ("stop", cleanup_task)
+                task = cleanup_task
+
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                continue
+            async with self._lock:
+                current = self._orphaned_start_tasks.get(key)
+                if current is not None and current[1] is task:
+                    self._orphaned_start_tasks.pop(key, None)
+                    recovered += 1
         return recovered
 
     @property
     def pending_release_count(self) -> int:
-        return len(self._pending_release_ids)
+        return len(self._pending_release_ids) + len(self._orphaned_start_tasks)
 
     def subscriber_count(self, key: ProviderDemandKey) -> int:
         return len(self._lease_ids_by_key.get(key, ()))
