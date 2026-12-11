@@ -66,8 +66,8 @@ async def test_supervisor_maps_distributed_canonical_demands_to_quote_pairs():
 
     assert count == 2
     assert set(owner.pairs) == {
-        f"biquote:biquote:fx:indicative:{ID_A}",
-        f"biquote:biquote:fx:indicative:{ID_B}",
+        f"biquote:biquote:fx:INDICATIVE:{ID_A}",
+        f"biquote:biquote:fx:INDICATIVE:{ID_B}",
     }
     for key, timeframes, quote_enabled in owner.pairs.values():
         assert key.source == "biquote"
