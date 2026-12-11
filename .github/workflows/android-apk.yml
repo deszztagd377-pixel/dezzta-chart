@@ -63,7 +63,10 @@ jobs:
           EOF
           npx cap add android
           npx cap sync android
-          grep -F '@capacitor-community/sqlite' android/app/src/main/assets/capacitor.plugins.json
+          test -s android/app/src/main/assets/capacitor.plugins.json
+          cat android/app/src/main/assets/capacitor.plugins.json
+          grep -F 'com.getcapacitor.community.database.sqlite.CapacitorSQLitePlugin' android/app/src/main/assets/capacitor.plugins.json
+          grep -F "implementation project(':capacitor-community-sqlite')" android/app/capacitor.build.gradle
       - name: Install Android SDK platform and build tools
         run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
       - name: Assemble debug APK
