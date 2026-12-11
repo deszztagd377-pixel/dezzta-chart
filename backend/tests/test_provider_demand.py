@@ -514,6 +514,63 @@ def test_cancelled_acquire_finishes_start_then_reconciles_upstream_stop():
     run(scenario())
 
 
+
+def test_cancelled_acquire_does_not_block_reconciliation_on_stalled_compensating_stop():
+    async def scenario():
+        class BlockingStartStopAdapter(InMemoryOfflineProviderAdapter):
+            def __init__(self):
+                super().__init__()
+                self.start_started = asyncio.Event()
+                self.allow_start = asyncio.Event()
+                self.stop_started = asyncio.Event()
+                self.allow_stop = asyncio.Event()
+                self.stop_finished = asyncio.Event()
+
+            async def start(self, demand_key):
+                self.start_started.set()
+                await self.allow_start.wait()
+                await super().start(demand_key)
+
+            async def stop(self, demand_key):
+                self.stop_started.set()
+                await self.allow_stop.wait()
+                await super().stop(demand_key)
+                self.stop_finished.set()
+
+        adapter = BlockingStartStopAdapter()
+        coordinator = ProviderDemandCoordinator(adapter)
+        acquire_task = asyncio.create_task(coordinator.acquire("panel-a", key()))
+        await adapter.start_started.wait()
+        acquire_task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await acquire_task
+
+        adapter.allow_start.set()
+        # First tick observes completed startup and schedules compensating stop.
+        for _ in range(10):
+            await coordinator.retry_pending_releases()
+            if adapter.stop_started.is_set():
+                break
+            await asyncio.sleep(0)
+        assert adapter.stop_started.is_set()
+
+        # A stalled network stop must not pin the recovery worker.
+        assert await asyncio.wait_for(coordinator.retry_pending_releases(), timeout=0.1) == 0
+        assert coordinator.pending_release_count == 1
+        assert coordinator.active_lease_count == 0
+        with pytest.raises(RuntimeError, match="startup cleanup is pending"):
+            await coordinator.acquire("panel-b", key())
+
+        adapter.allow_stop.set()
+        await adapter.stop_finished.wait()
+        assert await coordinator.retry_pending_releases() == 1
+        assert coordinator.pending_release_count == 0
+        assert adapter.active == set()
+
+    run(scenario())
+
+
+
 def test_cancelled_acquire_retains_failed_compensating_stop_for_retry():
     async def scenario():
         class BlockingStartAdapter(InMemoryOfflineProviderAdapter):

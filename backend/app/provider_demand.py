@@ -214,9 +214,11 @@ class ProviderDemandCoordinator:
                 continue
 
         for key, (phase, task) in orphaned_starts:
-            # Do not block a reconciliation tick on a still-connecting socket.
+            # Reconciliation is a polling worker: never await a potentially
+            # stalled network start/stop operation in this loop.
             if not task.done():
                 continue
+
             if phase == "start":
                 try:
                     task.result()
@@ -226,6 +228,7 @@ class ProviderDemandCoordinator:
                         if self._orphaned_start_tasks.get(key) == (phase, task):
                             self._orphaned_start_tasks.pop(key, None)
                     continue
+
                 cleanup_task = asyncio.create_task(
                     self._adapter.stop(key), name="provider-demand-cancelled-start-stop"
                 )
@@ -234,10 +237,16 @@ class ProviderDemandCoordinator:
                         cleanup_task.cancel()
                         continue
                     self._orphaned_start_tasks[key] = ("stop", cleanup_task)
-                task = cleanup_task
-            elif task.cancelled() or task.exception() is not None:
-                # A previous compensating stop failed or was cancelled. Retry
-                # it, but keep the key unavailable until stop is confirmed.
+                # Let the adapter finish independently. The next recovery
+                # tick observes its result without blocking this worker.
+                continue
+
+            if phase != "stop":
+                continue
+
+            if task.cancelled() or task.exception() is not None:
+                # A previous compensating stop failed. Retry asynchronously,
+                # retaining the key lockout until a later tick confirms success.
                 cleanup_task = asyncio.create_task(
                     self._adapter.stop(key), name="provider-demand-cancelled-start-stop-retry"
                 )
@@ -246,13 +255,12 @@ class ProviderDemandCoordinator:
                         cleanup_task.cancel()
                         continue
                     self._orphaned_start_tasks[key] = ("stop", cleanup_task)
-                task = cleanup_task
+                continue
 
+            # Only a completed, successful stop releases the orphaned key.
             try:
-                await asyncio.shield(task)
-            except asyncio.CancelledError:
-                raise
-            except Exception:
+                task.result()
+            except BaseException:
                 continue
             async with self._lock:
                 current = self._orphaned_start_tasks.get(key)
