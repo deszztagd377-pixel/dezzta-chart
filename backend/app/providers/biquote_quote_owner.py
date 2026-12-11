@@ -124,6 +124,26 @@ class BiquoteQuoteDemandOwner:
                         continue
                 return
 
+    async def _reconcile_changed_pairs(self, pairs: tuple[tuple[str, _PairDemand], ...]) -> None:
+        """Reconcile idle pairs without blocking on an in-flight provider connect.
+
+        A pair reconciliation already holding its lock will observe the bumped
+        generation after its current await and compensate any stale acquire.
+        Waiting here for that same lock would deadlock control-plane changes
+        against a slow upstream connect (Server Master OFF must be able to
+        invalidate that pending ON operation).
+        """
+        failures: list[BaseException] = []
+        for pair_id, pair in pairs:
+            if pair.lock.locked():
+                continue
+            try:
+                await self._reconcile(pair_id, pair)
+            except BaseException as exc:
+                failures.append(exc)
+        if failures:
+            raise RuntimeError("BIQUOTE demand reconciliation was not fully confirmed") from failures[0]
+
     async def set_server_master(self, enabled: bool) -> None:
         if not isinstance(enabled, bool):
             raise TypeError("enabled must be a boolean")
@@ -134,13 +154,7 @@ class BiquoteQuoteDemandOwner:
             pairs = tuple(self._pairs.items())
             for _, pair in pairs:
                 pair.generation += 1
-        results = await asyncio.gather(
-            *(self._reconcile(pair_id, pair) for pair_id, pair in pairs),
-            return_exceptions=True,
-        )
-        failures = [result for result in results if isinstance(result, BaseException)]
-        if failures:
-            raise RuntimeError("BIQUOTE Server Master reconciliation was not fully confirmed") from failures[0]
+        await self._reconcile_changed_pairs(pairs)
 
     async def set_seconds_enabled(self, enabled: bool) -> None:
         if not isinstance(enabled, bool):
@@ -152,13 +166,7 @@ class BiquoteQuoteDemandOwner:
             pairs = tuple(self._pairs.items())
             for _, pair in pairs:
                 pair.generation += 1
-        results = await asyncio.gather(
-            *(self._reconcile(pair_id, pair) for pair_id, pair in pairs),
-            return_exceptions=True,
-        )
-        failures = [result for result in results if isinstance(result, BaseException)]
-        if failures:
-            raise RuntimeError("BIQUOTE Seconds reconciliation was not fully confirmed") from failures[0]
+        await self._reconcile_changed_pairs(pairs)
 
     async def set_pair(
         self,
