@@ -74,5 +74,6 @@ VALUES (1, 0, 1, 0, 'system-default-off');
 CREATE TABLE IF NOT EXISTS active_quote_hubs (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   canonical_id TEXT NOT NULL UNIQUE REFERENCES instruments(canonical_id),
-  updated_at_ms INTEGER NOT NULL
+  updated_at_ms INTEGER NOT NULL,
+  lease_token TEXT NOT NULL DEFAULT ''
 );
