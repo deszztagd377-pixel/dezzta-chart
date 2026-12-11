@@ -194,7 +194,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
       <div className="biquote-panel__header">
         <div className="biquote-panel__title">
           <span>BIQUOTE FX</span>
-          <span className={\`biquote-panel__status biquote-panel__status--\${status}\`}>
+          <span className={`biquote-panel__status biquote-panel__status--${status}`}>
             {STATUS_LABELS[statusKey]}
           </span>
         </div>
@@ -243,7 +243,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
       <div className="biquote-panel__footer">
         <span>
           {quote
-            ? \`Provider time: \${new Date(quote.providerTimestampSeconds * 1000).toLocaleTimeString()}\`
+            ? `Provider time: ${new Date(quote.providerTimestampSeconds * 1000).toLocaleTimeString()}`
             : user ? 'Menunggu quote dari upstream BIQUOTE.' : 'Login diperlukan untuk quote terautentikasi.'}
         </span>
         <span>Volume transaksi: tidak tersedia</span>

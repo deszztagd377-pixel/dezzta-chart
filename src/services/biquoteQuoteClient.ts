@@ -81,7 +81,7 @@ export async function fetchBiquoteInstruments(options: RequestOptions): Promise<
   if (!options.idToken.trim()) throw new Error('Firebase identity token is required.');
   const response = await (options.fetchImpl ?? fetch)(apiUrl(options.baseUrl, '/v1/biquote/instruments'), {
     method: 'GET',
-    headers: { Authorization: \`Bearer \${options.idToken}\`, Accept: 'application/json' },
+    headers: { Authorization: `Bearer ${options.idToken}`, Accept: 'application/json' },
     cache: 'no-store',
     credentials: 'omit',
     redirect: 'error',
@@ -102,7 +102,7 @@ export async function fetchBiquoteInstruments(options: RequestOptions): Promise<
   const seen = new Set<string>();
   return (payload as { instruments: unknown[] }).instruments.map((item, index) => {
     if (typeof item !== 'object' || item === null || Array.isArray(item)) {
-      throw new Error(\`BIQUOTE instrument \${index} is invalid.\`);
+      throw new Error(`BIQUOTE instrument ${index} is invalid.`);
     }
     const value = item as Record<string, unknown>;
     if (
@@ -113,7 +113,7 @@ export async function fetchBiquoteInstruments(options: RequestOptions): Promise<
       (value.baseCurrency !== null && typeof value.baseCurrency !== 'string') ||
       (value.quoteCurrency !== null && typeof value.quoteCurrency !== 'string') ||
       seen.has(value.canonicalInstrumentId)
-    ) throw new Error(\`BIQUOTE instrument \${index} failed validation.\`);
+    ) throw new Error(`BIQUOTE instrument ${index} failed validation.`);
     seen.add(value.canonicalInstrumentId);
     return {
       canonicalInstrumentId: value.canonicalInstrumentId,
@@ -135,7 +135,7 @@ export async function requestBiquoteQuoteTicket(
   const response = await (options.fetchImpl ?? fetch)(apiUrl(options.baseUrl, '/v1/auth/websocket-ticket'), {
     method: 'POST',
     headers: {
-      Authorization: \`Bearer \${options.idToken}\`,
+      Authorization: `Bearer ${options.idToken}`,
       'Content-Type': 'application/json',
       Accept: 'application/json',
     },
@@ -313,7 +313,7 @@ export function connectBiquoteQuoteStream(options: ConnectBiquoteQuoteOptions): 
     clearTimers();
     options.onStatus?.('closed');
     if (event.code !== 1000 && event.code !== 1001) {
-      options.onError?.(new Error(event.reason || \`BIQUOTE quote socket closed (\${event.code}).\`));
+      options.onError?.(new Error(event.reason || `BIQUOTE quote socket closed (${event.code}).`));
     }
   });
 
