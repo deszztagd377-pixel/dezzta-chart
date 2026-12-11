@@ -162,28 +162,68 @@ async function checkSchema(db) {
   };
 }
 
-async function issueBiquoteTicket(request, env) {
-  if (!validDbBinding(env?.DB)) return json({ error: "identity_service_unavailable" }, 503);
+async function authenticateRequest(request, env) {
   const authorization = request.headers.get("authorization") || "";
   const match = /^Bearer ([A-Za-z0-9._-]{100,8192})$/.exec(authorization);
-  if (!match) return json({ error: "authentication_required" }, 401);
-
-  let principal;
+  if (!match) return { response: json({ error: "authentication_required" }, 401) };
   try {
-    principal = await verifyFirebaseIdToken(match[1], env);
+    return { principal: await verifyFirebaseIdToken(match[1], env) };
   } catch (error) {
     const code = error instanceof Error ? error.message : "identity_verification_failed";
     if (code === "firebase_verifier_not_configured" ||
         code === "firebase_signing_keys_unavailable" ||
         code === "firebase_account_status_unavailable") {
-      return json({ error: "identity_service_unavailable" }, 503);
+      return { response: json({ error: "identity_service_unavailable" }, 503) };
     }
-    return json({ error: "invalid_identity" }, 401);
+    return { response: json({ error: "invalid_identity" }, 401) };
   }
+}
+
+async function listAuthorizedBiquoteInstruments(request, env) {
+  if (!validDbBinding(env?.DB)) return json({ error: "catalogue_unavailable" }, 503);
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  const nowNs = (BigInt(Date.now()) * 1_000_000n).toString();
+  try {
+    const result = await env.DB.prepare(
+      "SELECT i.canonical_id AS canonicalInstrumentId, i.symbol, i.name, " +
+      "lower(i.venue) AS venue, i.base_currency AS baseCurrency, " +
+      "i.quote_currency AS quoteCurrency " +
+      "FROM instruments i JOIN provider_symbol_mappings p " +
+      "ON p.canonical_id = i.canonical_id " +
+      "JOIN instrument_entitlements e ON e.canonical_id = i.canonical_id " +
+      "WHERE i.is_active = 1 AND p.provider = 'biquote' AND p.dataset = 'INDICATIVE' " +
+      "AND p.valid_from_ns <= ? AND (p.valid_to_ns IS NULL OR p.valid_to_ns > ?) " +
+      "AND e.subject_id = ? AND e.status = 'active' " +
+      "ORDER BY i.symbol, i.canonical_id LIMIT ?",
+    ).bind(nowNs, nowNs, authentication.principal.subject, CATALOG_LIMIT).all();
+    return json({
+      provider: "biquote",
+      dataset: "INDICATIVE",
+      quoteType: "indicative",
+      instruments: result.results,
+    });
+  } catch {
+    return json({ error: "catalogue_unavailable" }, 503);
+  }
+}
+
+async function issueBiquoteTicket(request, env) {
+  if (!validDbBinding(env?.DB)) return json({ error: "identity_service_unavailable" }, 503);
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
 
   const body = await readSmallJson(request);
-  if (!body || typeof body.canonicalId !== "string" ||
-      body.canonicalId.length < 1 || body.canonicalId.length > 64) {
+  const quote = body?.quote;
+  const identityKeys = quote && typeof quote === "object" && !Array.isArray(quote)
+    ? Object.keys(quote).sort().join(",")
+    : "";
+  if (body?.purpose !== "biquote-quote" ||
+      identityKeys !== "canonicalInstrumentId,dataset,provider,venue" ||
+      quote.provider !== "biquote" || quote.dataset !== "INDICATIVE" ||
+      typeof quote.venue !== "string" || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(quote.venue) ||
+      typeof quote.canonicalInstrumentId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(quote.canonicalInstrumentId)) {
     return json({ error: "invalid_ticket_request" }, 400);
   }
 
@@ -192,20 +232,22 @@ async function issueBiquoteTicket(request, env) {
   let instrument;
   try {
     instrument = await env.DB.prepare(
-      "SELECT i.canonical_id AS canonicalId, p.raw_symbol AS rawSymbol " +
+      "SELECT i.canonical_id AS canonicalInstrumentId, lower(i.venue) AS venue " +
       "FROM instruments i JOIN provider_symbol_mappings p " +
       "ON p.canonical_id = i.canonical_id " +
-      "WHERE i.canonical_id = ? AND i.is_active = 1 " +
+      "WHERE i.canonical_id = ? AND lower(i.venue) = ? AND i.is_active = 1 " +
       "AND p.provider = 'biquote' AND p.dataset = 'INDICATIVE' " +
       "AND p.valid_from_ns <= ? AND (p.valid_to_ns IS NULL OR p.valid_to_ns > ?) " +
       "AND EXISTS (SELECT 1 FROM instrument_entitlements e " +
       "WHERE e.subject_id = ? AND e.canonical_id = i.canonical_id AND e.status = 'active') " +
       "LIMIT 1",
-    ).bind(body.canonicalId, nowNs, nowNs, principal.subject).first();
+    ).bind(quote.canonicalInstrumentId, quote.venue, nowNs, nowNs, authentication.principal.subject).first();
   } catch {
     return json({ error: "entitlement_store_unavailable" }, 503);
   }
-  if (!instrument) return json({ error: "instrument_not_entitled" }, 403);
+  if (!instrument || instrument.venue !== quote.venue) {
+    return json({ error: "instrument_not_entitled" }, 403);
+  }
 
   const ticketBytes = crypto.getRandomValues(new Uint8Array(32));
   const ticket = Array.from(ticketBytes, byte => byte.toString(16).padStart(2, "0")).join("");
@@ -216,20 +258,22 @@ async function issueBiquoteTicket(request, env) {
     await env.DB.prepare(
       "INSERT INTO websocket_tickets " +
       "(ticket_hash, subject_id, canonical_id, purpose, expires_at_ms, consumed_at_ms, created_at_ms) " +
-      "VALUES (?, ?, ?, 'biquote-indicative-quotes', ?, NULL, ?)",
-    ).bind(ticketHash, principal.subject, instrument.canonicalId, expiresAtMs, nowMs).run();
+      "VALUES (?, ?, ?, 'biquote-quote', ?, NULL, ?)",
+    ).bind(ticketHash, authentication.principal.subject, instrument.canonicalInstrumentId, expiresAtMs, nowMs).run();
   } catch {
     return json({ error: "ticket_store_unavailable" }, 503);
   }
 
   return json({
     ticket,
-    purpose: "biquote-indicative-quotes",
-    provider: "biquote",
-    dataset: "INDICATIVE",
-    canonicalId: instrument.canonicalId,
-    symbol: instrument.rawSymbol,
-    expiresAtMs,
+    purpose: "biquote-quote",
+    expiresIn: 90,
+    quoteIdentity: {
+      provider: "biquote",
+      dataset: "INDICATIVE",
+      venue: instrument.venue,
+      canonicalInstrumentId: instrument.canonicalInstrumentId,
+    },
   });
 }
 
@@ -272,27 +316,7 @@ export default {
     }
 
     if (url.pathname === "/v1/biquote/instruments" && request.method === "GET") {
-      if (!validDbBinding(env?.DB)) {
-        return json({ error: "catalogue_unavailable" }, 503);
-      }
-      try {
-        const result = await env.DB.prepare(
-          "SELECT canonical_id AS canonicalId, asset_class AS assetClass, " +
-          "instrument_type AS instrumentType, symbol, name, venue, " +
-          "base_currency AS baseCurrency, quote_currency AS quoteCurrency " +
-          "FROM instruments WHERE is_active = 1 " +
-          "ORDER BY asset_class, symbol LIMIT ?",
-        ).bind(CATALOG_LIMIT).all();
-        return json({
-          provider: "canonical-registry",
-          dataset: "catalogue-metadata",
-          count: result.results.length,
-          instruments: result.results,
-          quotesIncluded: false,
-        });
-      } catch {
-        return json({ error: "catalogue_unavailable" }, 503);
-      }
+      return listAuthorizedBiquoteInstruments(request, env);
     }
 
     if (url.pathname === "/v1/auth/websocket-ticket" && request.method === "POST") {
@@ -316,4 +340,4 @@ export default {
   },
 };
 
-export { checkSchema, verifyFirebaseIdToken };
+export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, issueBiquoteTicket };
