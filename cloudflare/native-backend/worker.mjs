@@ -300,7 +300,7 @@ async function ownerServerControl(request, env) {
       ).first();
       if (!row) return json({ error: "server_control_state_missing" }, 503);
       return json({ schema_version: 1, enabled: row.enabled === 1, revision: row.revision,
-        updatedAtMs: row.updatedAtMs, scope: "shared" });
+        updatedAtMs: row.updatedAtMs, scope: "shared", storage: "d1" });
     } catch {
       return json({ error: "server_control_unavailable" }, 503);
     }
@@ -392,7 +392,7 @@ async function handleRequest(request, env) {
       if (!authConfigured) return json({ status: "not_ready", reason: "firebase_verifier_not_configured" }, 503);
       if (!ownerConfigured) return json({ status: "not_ready", reason: "owner_control_not_configured" }, 503);
       return json({ status: "ready", service: SERVICE, storage: "d1", schema: "native-v1",
-        firebaseVerifierConfigured: true, ownerControlConfigured: true,
+        firebaseVerifierConfigured: true, ownerControlConfigured: true, storage: "d1",
         websocket: "durable-object", liveProvider: env.BIQUOTE_SOURCE_APPROVED === "true" });
     } catch {
       return json({ status: "not_ready", reason: "d1_unavailable" }, 503);
