@@ -11,7 +11,7 @@ This checkpoint updates evidence only. It preserves the six existing project sta
 - Exact-head Automated Tests run [#48901154671](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48901154671): PENDING at checkpoint; no success claimed.
 - Exact-head Android debug APK run [#48901154759](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48901154759): PENDING at checkpoint; no APK success claimed.
 - Prior-head runs [#48900751272](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48900751272) and [#48900751291](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48900751291) were still running when superseded by the new commits; their results are not evidence for the current HEAD.
-- PR #66: 111 commits, 33 changed files, 105? ahead/behind not refreshed in this checkpoint; no merge, deployment, ingress cutover, production D1 seed, or provider activation.
+- PR #66: 112 commits, 33 changed files; ahead/behind comparison was not refreshed in this checkpoint. No merge, deployment, ingress cutover, production D1 seed, or provider activation.
 - Stage 1 remains **30/40 provisional**; Gate 10 **0/10 locked**; open criteria **8, 20, 25, 30, 31, 34, 35, 36, 38, 39**. Stage 2–6 remain governed by the existing sequential gates. No stage is marked complete.
 - Standalone-first Android remains mandatory. SQLite 7.0.3 is still only a temporary plugin compatibility candidate; no durable OHLCV repository or physical-device persistence acceptance is claimed.
 - BIQUOTE source approval and Server Master remain OFF. Scanner implementation remains deferred until WebSocket acceptance reaches 100%.
