@@ -21,6 +21,15 @@ def _production_settings():
 class GuardWithoutRedis:
     redis_client = None
 
+    async def ensure_websocket_server_state(self, *, default_enabled=False):
+        return None
+
+    async def get_websocket_server_state(self):
+        return {"enabled": False, "scope": "shared", "revision": 0}
+
+    async def set_websocket_server_enabled(self, enabled):
+        return {"enabled": enabled, "scope": "shared", "revision": 1}
+
 
 def test_production_biquote_source_requires_explicit_terms_approval():
     with pytest.raises(ValueError, match="BIQUOTE quote source is blocked"):
