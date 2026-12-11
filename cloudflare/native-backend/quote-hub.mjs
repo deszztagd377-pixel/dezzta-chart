@@ -78,6 +78,7 @@ export class BiquoteQuoteHub {
     this.quoteIdentity = null;
     this.stopping = false;
     this.generation = 0;
+    this.leaseToken = null;
 
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS latest_quotes (" +
@@ -325,12 +326,15 @@ export class BiquoteQuoteHub {
     const generation = this.generation;
     const canonicalId = this.quoteIdentity?.canonicalInstrumentId;
     if (!canonicalId) throw new Error("Canonical quote identity is unavailable");
+    const leaseToken = crypto.randomUUID();
     const claim = await this.env.DB.prepare(
-      "INSERT INTO active_quote_hubs (id, canonical_id, updated_at_ms) VALUES (1, ?, ?) " +
-      "ON CONFLICT(id) DO UPDATE SET updated_at_ms = excluded.updated_at_ms " +
-      "WHERE active_quote_hubs.canonical_id = excluded.canonical_id RETURNING canonical_id",
-    ).bind(canonicalId, Date.now()).first();
+      "INSERT INTO active_quote_hubs (id, canonical_id, updated_at_ms, lease_token) VALUES (1, ?, ?, ?) " +
+      "ON CONFLICT(id) DO UPDATE SET updated_at_ms = excluded.updated_at_ms, " +
+      "lease_token = excluded.lease_token " +
+      "WHERE active_quote_hubs.canonical_id = excluded.canonical_id RETURNING canonical_id, lease_token",
+    ).bind(canonicalId, Date.now(), leaseToken).first();
     if (!claim) throw new Error("Another BIQUOTE quote hub is already active");
+    this.leaseToken = claim.lease_token;
     const response = await fetch(HUB_URL, {
       headers: { Upgrade: "websocket" },
       redirect: "error",
@@ -476,11 +480,14 @@ export class BiquoteQuoteHub {
   }
 
   async clearActiveHub() {
-    if (!this.quoteIdentity?.canonicalInstrumentId) return;
+    const canonicalId = this.quoteIdentity?.canonicalInstrumentId;
+    const leaseToken = this.leaseToken;
+    if (!canonicalId || !leaseToken) return;
     try {
       await this.env.DB.prepare(
-        "DELETE FROM active_quote_hubs WHERE canonical_id = ?",
-      ).bind(this.quoteIdentity.canonicalInstrumentId).run();
+        "DELETE FROM active_quote_hubs WHERE canonical_id = ? AND lease_token = ?",
+      ).bind(canonicalId, leaseToken).run();
+      if (this.leaseToken === leaseToken) this.leaseToken = null;
     } catch {}
   }
 
