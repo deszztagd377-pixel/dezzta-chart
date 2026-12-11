@@ -1,9 +1,13 @@
 import { env, exports } from "cloudflare:workers";
-import { reset } from "cloudflare:test";
-import { afterEach, describe, expect, it } from "vitest";
+import { applyD1Migrations, reset } from "cloudflare:test";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 const CANONICAL_ID = "11111111-1111-4111-8111-111111111111";
 const sockets = new Set();
+
+beforeAll(async () => {
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+});
 
 function nextMessage(socket, timeoutMs = 3_000) {
   return new Promise((resolve, reject) => {
