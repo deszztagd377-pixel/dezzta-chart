@@ -26,7 +26,6 @@ concurrency:
 
 jobs:
   live-feed-smoke:
-    if: github.event_name == 'workflow_dispatch'
     name: Real BIQUOTE SignalR tick verification
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -45,8 +44,8 @@ jobs:
 
       - name: Validate smoke parameters
         env:
-          SYMBOL: ${{ inputs.symbol }}
-          TIMEOUT_SECONDS: ${{ inputs.timeout_seconds }}
+          SYMBOL: ${{ inputs.symbol || 'EURUSD' }}
+          TIMEOUT_SECONDS: ${{ inputs.timeout_seconds || '60' }}
         run: |
           python - <<'PY'
           import os, re
