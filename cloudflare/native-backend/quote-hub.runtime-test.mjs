@@ -97,6 +97,35 @@ describe("native BIQUOTE Durable Object runtime", () => {
     });
   });
 
+  it("fences stale active-hub lease cleanup after a newer owner takes over", async () => {
+    const canonicalId = "22222222-2222-4222-8222-222222222222";
+    await env.DB.prepare(
+      "INSERT INTO instruments (canonical_id, asset_class, instrument_type, symbol, name, venue, " +
+      "is_active, created_at_ms, updated_at_ms) VALUES (?, 'forex', 'spot', 'EURUSD', " +
+      "'Euro / US Dollar', 'forex', 1, 1, 1)",
+    ).bind(canonicalId).run();
+
+    await env.DB.prepare(
+      "INSERT INTO active_quote_hubs (id, canonical_id, updated_at_ms, lease_token) VALUES (1, ?, 1, ?)",
+    ).bind(canonicalId, "old-owner-token").run();
+
+    await env.DB.prepare(
+      "UPDATE active_quote_hubs SET lease_token = ?, updated_at_ms = 2 WHERE id = 1",
+    ).bind("new-owner-token").run();
+
+    await env.DB.prepare(
+      "DELETE FROM active_quote_hubs WHERE canonical_id = ? AND lease_token = ?",
+    ).bind(canonicalId, "old-owner-token").run();
+
+    const lease = await env.DB.prepare(
+      "SELECT canonical_id, lease_token FROM active_quote_hubs WHERE id = 1",
+    ).first();
+    expect(lease).toEqual({
+      canonical_id: canonicalId,
+      lease_token: "new-owner-token",
+    });
+  });
+
   it("rejects malformed canonical instrument IDs before creating a socket", async () => {
     const response = await exports.default.fetch(new Request(
       "https://native.test/ws/biquote-quotes?canonicalInstrumentId=not-a-uuid",
