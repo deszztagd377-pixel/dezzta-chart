@@ -415,7 +415,10 @@ def create_app(
     # socket owns one lease; multiple timeframes/consumers for the same
     # canonical provider+venue+dataset+instrument count as one active pair.
     pair_demand_registry = (
-        RedisPairDemandRegistry(shared_guard.redis_client)
+        RedisPairDemandRegistry(
+            shared_guard.redis_client,
+            ttl_ms=max(15_000, min(120_000, config.websocket_lease_seconds * 1000)),
+        )
         if shared_guard is not None else None
     )
     ohlcv_store = SQLiteOhlcvStore(config.instrument_registry_db_path)
