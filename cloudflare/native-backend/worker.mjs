@@ -171,6 +171,7 @@ async function checkSchema(db) {
   ];
   const missingColumns = [];
   for (const [table, column] of requiredColumns) {
+    if (!names.has(table)) continue;
     try {
       await db.prepare(`SELECT ${column} FROM ${table} LIMIT 0`).all();
     } catch {
@@ -414,7 +415,13 @@ async function handleRequest(request, env) {
     if (!env?.QUOTE_HUB) return json({ status: "not_ready", reason: "durable_object_binding_missing" }, 503);
     try {
       const schema = await checkSchema(env.DB);
-      if (!schema.ready) return json({ status: "not_ready", reason: "d1_schema_incomplete", tables: schema.tables }, 503);
+      if (!schema.ready) return json({
+        status: "not_ready",
+        reason: "d1_schema_incomplete",
+        tables: schema.tables,
+        missingTables: schema.missingTables,
+        missingColumns: schema.missingColumns,
+      }, 503);
       const authConfigured = typeof env.FIREBASE_PROJECT_ID === "string" &&
         env.FIREBASE_PROJECT_ID.trim().length > 0 &&
         typeof env.FIREBASE_WEB_API_KEY === "string" &&
