@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Header from './components/Header';
 import BottomNav, { type NavItem } from './components/BottomNav';
 import CandlestickChart from './components/CandlestickChart';
+import BiquoteQuotePanel from './components/BiquoteQuotePanel';
 import InstrumentCatalogPanel from './components/InstrumentCatalogPanel';
 import SettingsPanel from './components/SettingsPanel';
 import TimeframeSelector from './components/TimeframeSelector';
@@ -64,15 +65,21 @@ const App: React.FC = () => {
           className={`content-panel ${isChartActive ? 'is-active' : 'is-inactive'}`}
           aria-hidden={!isChartActive}
         >
-          <CandlestickChart
-            isActive={isChartActive}
-            timeframe={timeframe}
-            showGrid={showGrid}
-            selectedContract={selectedContract}
-            pairEnabled={selectedContractEnabled}
-            secondTimeframesEnabled={secondTimeframesEnabled}
-            marketDataApiBaseUrl={marketDataApiBaseUrl}
-          />
+          <div className="chart-workspace">
+            <CandlestickChart
+              isActive={isChartActive}
+              timeframe={timeframe}
+              showGrid={showGrid}
+              selectedContract={selectedContract}
+              pairEnabled={selectedContractEnabled}
+              secondTimeframesEnabled={secondTimeframesEnabled}
+              marketDataApiBaseUrl={marketDataApiBaseUrl}
+            />
+            <BiquoteQuotePanel
+              apiBaseUrl={marketDataApiBaseUrl}
+              isActive={isChartActive}
+            />
+          </div>
         </section>
 
         {activeItem === 'watchlist' && (

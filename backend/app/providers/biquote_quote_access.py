@@ -70,4 +70,65 @@ def resolve_biquote_quote_access(
     )
 
 
-__all__ = ("BiquoteQuoteAccessDenied", "resolve_biquote_quote_access")
+def list_authorized_biquote_instruments(
+    instrument_registry: Any,
+    instrument_entitlements: Any,
+    *,
+    subject: str,
+    now_ns: int | None = None,
+) -> list[dict[str, str | None]]:
+    """Return only entitled canonical FX instruments with one active BIQUOTE mapping.
+
+    Provider raw symbols are deliberately not returned to the browser. The
+    server resolves them again when a quote demand is activated.
+    """
+    if not isinstance(subject, str) or not subject.strip() or len(subject) > 256:
+        raise ValueError("A verified account subject is required.")
+    timestamp = time.time_ns() if now_ns is None else now_ns
+    if type(timestamp) is not int or timestamp <= 0:
+        raise ValueError("now_ns must be a positive integer")
+    instruments = instrument_registry.list_instruments(
+        asset_class="fx",
+        active_only=True,
+        limit=1000,
+    )
+    results: list[dict[str, str | None]] = []
+    for instrument in instruments:
+        canonical_id = instrument.canonical_id
+        if not instrument_entitlements.has_access(
+            subject=subject,
+            canonical_instrument_id=canonical_id,
+        ):
+            continue
+        identity = {
+            "provider": "biquote",
+            "dataset": "INDICATIVE",
+            "venue": instrument.venue.lower(),
+            "canonicalInstrumentId": canonical_id,
+        }
+        try:
+            resolve_biquote_quote_access(
+                instrument_registry,
+                identity,
+                now_ns=timestamp,
+            )
+        except BiquoteQuoteAccessDenied:
+            continue
+        results.append({
+            "canonicalInstrumentId": canonical_id,
+            "symbol": instrument.symbol,
+            "name": instrument.name,
+            "venue": instrument.venue.lower(),
+            "baseCurrency": instrument.base_currency,
+            "quoteCurrency": instrument.quote_currency,
+        })
+    return sorted(results, key=lambda item: (
+        str(item["symbol"]), str(item["canonicalInstrumentId"])
+    ))
+
+
+__all__ = (
+    "BiquoteQuoteAccessDenied",
+    "list_authorized_biquote_instruments",
+    "resolve_biquote_quote_access",
+)

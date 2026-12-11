@@ -140,6 +140,11 @@ def create_biquote_quote_router(
                 return
             pair_lease = await pair_demand_registry.acquire(pair_identity)
             stream = gateway.stream(canonical_id).__aiter__()
+            await websocket.send_json({
+                "type": "market_data.quote.authenticated",
+                "version": 1,
+                "canonicalInstrumentId": canonical_id,
+            })
             loop = asyncio.get_running_loop()
             ttl = float(lease_seconds)
             next_renewal = loop.time() + max(1.0, ttl / 3)

@@ -91,7 +91,11 @@ from app.websocket_pair_demand import (
 )
 from app.ohlcv_ticket_identity import normalize_ohlcv_ticket_identity
 from app.biquote_ticket_identity import BIQUOTE_QUOTE_TICKET_PURPOSE
-from app.providers.biquote_quote_access import BiquoteQuoteAccessDenied, resolve_biquote_quote_access
+from app.providers.biquote_quote_access import (
+    BiquoteQuoteAccessDenied,
+    list_authorized_biquote_instruments,
+    resolve_biquote_quote_access,
+)
 from app.providers.biquote_quote_supervisor import BiquoteQuoteDemandSupervisor
 from app.providers.biquote_source_lifecycle import BiquoteSourceLifecycle
 from app.providers.biquote_quote_websocket import create_biquote_quote_router
@@ -1746,6 +1750,34 @@ def create_app(
             ) from exc
         return await owner_websocket_server_state()
 
+    @application.get("/v1/biquote/instruments", tags=["market-data"])
+    async def list_biquote_instruments(
+        principal: VerifiedPrincipal = Depends(require_verified_principal),
+    ) -> dict[str, object]:
+        if biquote_quote_runtime_factory is None:
+            raise HTTPException(
+                status_code=503,
+                detail="BIQUOTE quote streaming is not configured on this application.",
+            )
+        try:
+            instruments = await asyncio.to_thread(
+                list_authorized_biquote_instruments,
+                application.state.instrument_registry,
+                application.state.instrument_entitlements,
+                subject=principal.subject,
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="BIQUOTE instrument catalog is temporarily unavailable.",
+            ) from exc
+        return {
+            "provider": "biquote",
+            "dataset": "INDICATIVE",
+            "quoteType": "indicative",
+            "instruments": instruments,
+        }
+
     @application.post("/v1/auth/websocket-ticket", tags=["authentication"])
     async def issue_websocket_ticket(
         request: Request,
@@ -1763,12 +1795,6 @@ def create_app(
                 raise HTTPException(
                     status_code=503,
                     detail="BIQUOTE quote streaming is not configured on this application.",
-                )
-            quote_status = getattr(application.state, "biquote_quote_status", {})
-            if quote_status.get("state") in {"degraded", "shutdown_unconfirmed", "stopped"}:
-                raise HTTPException(
-                    status_code=503,
-                    detail="BIQUOTE quote source is not ready.",
                 )
             try:
                 quote_identity, _, _ = await asyncio.to_thread(

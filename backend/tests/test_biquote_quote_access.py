@@ -14,6 +14,11 @@ class Instrument:
     asset_class: str = "fx"
     instrument_type: str = "fx_pair"
     venue: str = "FX"
+    canonical_id: str = "b1b3c0d2-6f5d-4f4e-a4b8-2e6f0c3b2a11"
+    symbol: str = "EURUSD"
+    name: str = "Euro / US Dollar"
+    base_currency: str = "EUR"
+    quote_currency: str = "USD"
 
 
 @dataclass
@@ -35,6 +40,9 @@ class Registry:
 
     def list_provider_symbol_mappings(self, canonical_id):
         return self.mappings
+
+    def list_instruments(self, **kwargs):
+        return [self.instrument]
 
 
 IDENTITY = {
@@ -90,3 +98,20 @@ def test_rejects_invalid_provider_symbol():
             IDENTITY,
             now_ns=10,
         )
+
+
+def test_instrument_catalog_filters_entitlements_and_never_exposes_provider_symbol():
+    from app.providers.biquote_quote_access import list_authorized_biquote_instruments
+
+    class Entitlements:
+        def has_access(self, *, subject, canonical_instrument_id):
+            return subject == "account-a"
+
+    items = list_authorized_biquote_instruments(
+        Registry(), Entitlements(), subject="account-a", now_ns=10
+    )
+    assert len(items) == 1
+    assert items[0]["canonicalInstrumentId"] == "b1b3c0d2-6f5d-4f4e-a4b8-2e6f0c3b2a11"
+    assert items[0]["symbol"] == "EURUSD"
+    assert "rawSymbol" not in items[0]
+    assert "providerSymbol" not in items[0]

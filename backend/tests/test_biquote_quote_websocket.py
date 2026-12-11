@@ -140,6 +140,8 @@ def test_authenticated_quote_socket_delivers_real_quote_contract_and_releases_le
                 "ticket": "single-use-ticket",
                 "quoteIdentity": IDENTITY,
             })
+            authenticated = socket.receive_json()
+            assert authenticated["type"] == "market_data.quote.authenticated"
             event = socket.receive_json()
             assert event["type"] == "market_data.quote.tick"
             assert event["quoteType"] == "indicative"
