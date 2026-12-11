@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseBiquoteTick, parseSignalRFrames } from "./quote-hub.mjs";
+import { BiquoteQuoteHub, parseBiquoteTick, parseSignalRFrames } from "./quote-hub.mjs";
 
 test("SignalR parser preserves record-separated frames", () => {
   const frames = parseSignalRFrames('{"type":3,"invocationId":"1"}\u001e{"type":7}\u001e');
@@ -43,4 +43,52 @@ test("BIQUOTE tick parser rejects crossed, zero, non-finite, and non-UTC data", 
   assert.throws(() => parseBiquoteTick({ ...valid, ask: Infinity }), /failed validation/);
   assert.throws(() => parseBiquoteTick({ ...valid, timestamp: "2026-12-11T12:00:00+07:00" }), /failed validation/);
   assert.throws(() => parseBiquoteTick({ ...valid, timestamp: "not-a-time" }), /failed validation/);
+});
+
+
+test("ticket remains unconsumed when no active provider mapping exists", async () => {
+  const calls = [];
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  hub.env = { DB: { prepare(sql) {
+    calls.push({ sql, args: null });
+    return { bind(...args) { calls[calls.length - 1].args = args; return this; },
+      async first() { return null; } };
+  } } };
+
+  const result = await hub.consumeTicket("a".repeat(64),
+    "11111111-1111-4111-8111-111111111111", "forex", "native");
+
+  assert.equal(result, null);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].sql, /^\s*SELECT p\.raw_symbol/);
+});
+
+test("ticket consumption is conditional on the exact active provider mapping", async () => {
+  const calls = [];
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  hub.env = { DB: { prepare(sql) {
+    const call = { sql, args: null };
+    calls.push(call);
+    return { bind(...args) { call.args = args; return this; },
+      async first() {
+        if (sql.includes("SELECT p.raw_symbol")) return { rawSymbol: "EURUSD.PRO" };
+        if (sql.includes("UPDATE websocket_tickets")) return {
+          subject_id: "subject-1",
+          canonical_id: "11111111-1111-4111-8111-111111111111",
+        };
+        return null;
+      } };
+  } } };
+
+  const result = await hub.consumeTicket("a".repeat(64),
+    "11111111-1111-4111-8111-111111111111", "forex", "native");
+
+  assert.deepEqual(result, {
+    subjectId: "subject-1",
+    canonicalId: "11111111-1111-4111-8111-111111111111",
+    rawSymbol: "EURUSD.PRO",
+  });
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].sql, /p\.raw_symbol = \?/);
+  assert.equal(calls[1].args[6], "EURUSD.PRO");
 });
