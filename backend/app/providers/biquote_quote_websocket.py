@@ -25,6 +25,7 @@ def create_biquote_quote_router(
     shared_guard: Any,
     allowed_origins: tuple[str, ...] | list[str],
     production: bool,
+    active_connections: set[WebSocket] | None = None,
     lease_seconds: int = 45,
 ) -> APIRouter:
     """Create a quote-only socket route using canonical registry identities."""
@@ -77,6 +78,8 @@ def create_biquote_quote_router(
         receive_task = None
         next_event_task = None
         await websocket.accept()
+        if active_connections is not None:
+            active_connections.add(websocket)
         try:
             try:
                 auth = await asyncio.wait_for(websocket.receive_json(), timeout=5.0)
@@ -249,6 +252,8 @@ def create_biquote_quote_router(
             except Exception:
                 pass
         finally:
+            if active_connections is not None:
+                active_connections.discard(websocket)
             for task in (receive_task, next_event_task):
                 if task is not None and not task.done():
                     task.cancel()

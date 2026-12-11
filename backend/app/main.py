@@ -334,6 +334,9 @@ def create_app(
         raise TypeError("biquote_quote_runtime_factory must be callable when provided.")
     if type(biquote_quote_source_approved) is not bool:
         raise TypeError("biquote_quote_source_approved must be a boolean.")
+    if biquote_quote_source_approved and biquote_quote_runtime_factory is None:
+        from app.providers.biquote_runtime import create_biquote_quote_runtime
+        biquote_quote_runtime_factory = create_biquote_quote_runtime
     if replica_runtime_factory is not None and publisher_runtime_factory is not None:
         raise ValueError("Source publisher and gateway replica runtimes must use separate app roles.")
     config = settings or Settings.from_environment()
@@ -916,6 +919,7 @@ def create_app(
                     shared_guard=shared_guard,
                     allowed_origins=config.cors_allowed_origins,
                     production=config.app_env.strip().lower() == "production",
+                    active_connections=websocket_connections,
                     lease_seconds=config.websocket_lease_seconds,
                 ))
                 biquote_source_status.update({"state": "starting", "last_error_code": None})
