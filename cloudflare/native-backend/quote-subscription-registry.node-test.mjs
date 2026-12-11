@@ -60,6 +60,19 @@ test("rejects conflicting mapping changes while a canonical identity is demanded
   );
 });
 
+test("rejects a raw provider symbol that would cross venue boundaries", () => {
+  const registry = new QuoteSubscriptionRegistry();
+  registry.acquire("a", A, "EURUSD", identity(A, "forex"));
+  assert.throws(
+    () => registry.acquire("b", B, "EURUSD", identity(B, "crypto")),
+    /ambiguous across venues/,
+  );
+  assert.deepEqual(
+    registry.identitiesForRawSymbol("EURUSD").map(value => value.canonicalInstrumentId),
+    [A],
+  );
+});
+
 test("consumer tokens are idempotent only for the same identity", () => {
   const registry = new QuoteSubscriptionRegistry();
   registry.acquire("a", A, "EURUSD", identity(A));
