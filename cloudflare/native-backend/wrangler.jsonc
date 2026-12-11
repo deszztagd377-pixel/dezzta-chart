@@ -18,6 +18,23 @@
       "head_sampling_rate": 0.1
     }
   },
+  "vars": {
+    "BIQUOTE_SOURCE_APPROVED": "false"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "QUOTE_HUB",
+        "class_name": "BiquoteQuoteHub"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["BiquoteQuoteHub"]
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",
