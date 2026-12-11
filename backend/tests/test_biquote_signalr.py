@@ -490,7 +490,7 @@ async def test_concurrent_real_catalogue_symbols_are_batched_on_one_signalr_conn
         async def recv(self):
             self.handshake_started.set()
             await self.allow_handshake.wait()
-            return "{}\\x1e"
+            return "{}" + chr(0x1e)
 
     socket = _HandshakeGateSocket()
     adapter = BiquoteSignalRAdapter(
