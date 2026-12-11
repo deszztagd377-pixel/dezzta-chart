@@ -273,8 +273,19 @@ class ProviderDemandCoordinator:
                         cleanup_task.cancel()
                         continue
                     self._orphaned_start_tasks[key] = ("stop", cleanup_task)
-                # Let the adapter finish independently. The next recovery
-                # tick observes its result without blocking this worker.
+                # Give immediately-completing adapters one scheduling turn,
+                # but never wait for a network operation to finish.
+                await asyncio.sleep(0)
+                if not cleanup_task.done():
+                    continue
+                if cleanup_task.cancelled() or cleanup_task.exception() is not None:
+                    continue
+                cleanup_task.result()
+                async with self._lock:
+                    current = self._orphaned_start_tasks.get(key)
+                    if current is not None and current[1] is cleanup_task:
+                        self._orphaned_start_tasks.pop(key, None)
+                        recovered += 1
                 continue
 
             if phase != "stop":
@@ -291,6 +302,19 @@ class ProviderDemandCoordinator:
                         cleanup_task.cancel()
                         continue
                     self._orphaned_start_tasks[key] = ("stop", cleanup_task)
+                # Fast failures/successes settle in this tick; stalled network
+                # operations remain detached for the next reconciliation pass.
+                await asyncio.sleep(0)
+                if not cleanup_task.done():
+                    continue
+                if cleanup_task.cancelled() or cleanup_task.exception() is not None:
+                    continue
+                cleanup_task.result()
+                async with self._lock:
+                    current = self._orphaned_start_tasks.get(key)
+                    if current is not None and current[1] is cleanup_task:
+                        self._orphaned_start_tasks.pop(key, None)
+                        recovered += 1
                 continue
 
             # Only a completed, successful stop releases the orphaned key.
