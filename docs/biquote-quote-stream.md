@@ -49,3 +49,7 @@ The implementation and unit tests establish the application path, but they do no
 - The browser displays the provider timestamp and indicative quote values without any traded-volume label.
 
 Do not expose a public raw BIQUOTE feed or republish its data outside the permitted application display.
+
+## Chart fallback policy
+
+Synthetic OHLC fixtures are disabled by default and cannot be enabled in production. They are available only in development when \`VITE_ENABLE_DEMO_MARKET_DATA=true\` is explicitly set. Without validated backend bars, the candlestick chart stays empty and reports that no verified data is available. The BIQUOTE panel never substitutes sample prices for an upstream quote.

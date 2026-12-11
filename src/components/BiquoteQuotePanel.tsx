@@ -31,6 +31,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
   const [selectedId, setSelectedId] = useState('');
   const [pairEnabled, setPairEnabled] = useState(false);
   const [quote, setQuote] = useState<BiquoteQuoteEvent | null>(null);
+  const [midHistory, setMidHistory] = useState<number[]>([]);
   const [status, setStatus] = useState<BiquoteQuoteStatus | 'loading' | 'unavailable'>('unavailable');
   const [error, setError] = useState<string | null>(null);
 
@@ -79,6 +80,18 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
     };
   }, [apiBaseUrl, getIdToken, isActive, user]);
 
+  const tracePoints = useMemo(() => {
+    if (midHistory.length < 2) return '';
+    const minimum = Math.min(...midHistory);
+    const maximum = Math.max(...midHistory);
+    const range = maximum - minimum || Math.max(Math.abs(maximum) * 0.000001, 0.000001);
+    return midHistory.map((value, index) => {
+      const x = (index / (midHistory.length - 1)) * 600;
+      const y = 52 - ((value - minimum) / range) * 44;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+  }, [midHistory]);
+
   const identity = useMemo<BiquoteQuoteIdentity | null>(() => {
     if (!selectedInstrument) return null;
     return {
@@ -92,7 +105,10 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
   useEffect(() => {
     if (!pairEnabled || !isActive || !user || !identity || !apiBaseUrl.trim()) {
       setQuote(null);
-      if (!pairEnabled) setStatus(instruments.length ? 'closed' : 'unavailable');
+      if (!pairEnabled) {
+        setMidHistory([]);
+        setStatus(instruments.length ? 'closed' : 'unavailable');
+      }
       else if (!isActive || !user || !identity) setStatus('unavailable');
       return;
     }
@@ -102,6 +118,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
     let retryAttempt = 0;
     let connecting = false;
     setQuote(null);
+    setMidHistory([]);
     setError(null);
     setStatus('connecting');
 
@@ -145,6 +162,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
             if (active) {
               retryAttempt = 0;
               setQuote(event);
+              setMidHistory((current) => [...current, Number(event.mid)].slice(-80));
             }
           },
           onStatus: (nextStatus) => {
@@ -182,6 +200,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
   const handleInstrumentChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
     setPairEnabled(false);
     setQuote(null);
+    setMidHistory([]);
     setError(null);
     setSelectedId(event.target.value);
   };
@@ -238,6 +257,15 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
           <span>MID</span>
           <strong>{isLive && quote ? quote.mid : '—'}</strong>
         </div>
+      </div>
+
+      <div className="biquote-panel__trace" aria-label="Indicative mid quote trace">
+        <span>MID TRACE · RECEIVED QUOTE TICKS</span>
+        <svg viewBox="0 0 600 60" preserveAspectRatio="none" role="img" aria-label="Session indicative mid-price trace">
+          {midHistory.length > 1
+            ? <polyline points={tracePoints} fill="none" stroke="#67d7a6" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+            : <text x="8" y="34" fill="#8191a5" fontSize="12">Menunggu sampel quote aktual</text>}
+        </svg>
       </div>
 
       <div className="biquote-panel__footer">
