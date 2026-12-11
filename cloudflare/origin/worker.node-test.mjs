@@ -14,10 +14,10 @@ test("health and readiness report 503 when the FastAPI Service Binding is absent
     assert.equal(response.status, 503);
     assert.deepEqual(await response.json(), {
       service: "dezzta-chart-wss-origin",
-      build: "origin-fastapi-service-binding-2026-12-11",
+      build: "origin-fastapi-url-or-binding-2026-12-11",
       status: "not_ready",
       productionMarketData: false,
-      reason: "fastapi_service_binding_not_configured",
+      reason: "fastapi_backend_target_not_configured",
     });
   }
 });
@@ -134,4 +134,96 @@ test("origin rejects redirects and unexpected protocol upgrades from FastAPI", a
   );
   assert.equal(upgrade.status, 502);
   assert.deepEqual(await upgrade.json(), { error: "unexpected_backend_protocol_upgrade" });
+});
+
+
+test("fixed HTTPS backend URL forwards requests to the configured Tunnel hostname", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (request, init) => {
+    captured = { request, init };
+    return Response.json({ status: "ok", service: "dezzta-chart-backend" });
+  };
+  try {
+    const response = await worker.fetch(
+      new Request(base + "/health"),
+      { FASTAPI_BACKEND_URL: "https://api.example.com" },
+    );
+    assert.equal(captured.request.url, "https://api.example.com/health");
+    assert.equal(captured.init.redirect, "manual");
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { status: "ok", service: "dezzta-chart-backend" });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("HTTPS backend URL preserves ticket route, query, bearer and request body", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (request, init) => {
+    captured = { request, init, body: await request.text() };
+    return Response.json({ ticket: "single-use-ticket" });
+  };
+  try {
+    const response = await worker.fetch(
+      new Request(base + "/v1/auth/websocket-ticket?client=android", {
+        method: "POST",
+        headers: { authorization: "Bearer test-token", "content-type": "application/json" },
+        body: JSON.stringify({ series: "canonical-series" }),
+      }),
+      { FASTAPI_BACKEND_URL: "https://api.example.com" },
+    );
+    assert.equal(captured.request.url, "https://api.example.com/v1/auth/websocket-ticket?client=android");
+    assert.equal(captured.request.headers.get("authorization"), "Bearer test-token");
+    assert.deepEqual(JSON.parse(captured.body), { series: "canonical-series" });
+    assert.equal(captured.init.redirect, "manual");
+    assert.equal(response.status, 200);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("backend URL rejects insecure, local, private, Workers and malformed targets", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; return Response.json({ status: "ok" }); };
+  try {
+    for (const value of [
+      "http://api.example.com", "https://localhost", "https://127.0.0.1",
+      "https://10.0.0.5", "https://192.168.1.4", "https://172.16.0.2",
+      "https://backend.local", "https://worker.example.workers.dev",
+      "https://user:pass@api.example.com", "https://api.example.com/path",
+      "https://api.example.com?x=1", "https://api.example.com:8443",
+    ]) {
+      const response = await worker.fetch(new Request(base + "/health"), { FASTAPI_BACKEND_URL: value });
+      assert.equal(response.status, 503, value);
+    }
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("HTTPS backend redirects are not followed and are rejected", async () => {
+  const originalFetch = globalThis.fetch;
+  let options;
+  globalThis.fetch = async (_request, init) => {
+    options = init;
+    return new Response(null, { status: 302, headers: { location: "https://elsewhere.example/" } });
+  };
+  try {
+    const response = await worker.fetch(new Request(base + "/health"), { FASTAPI_BACKEND_URL: "https://api.example.com" });
+    assert.equal(options.redirect, "manual");
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "fastapi_redirect_rejected" });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Service Binding takes precedence over the HTTPS URL fallback", async () => {
+  const originalFetch = globalThis.fetch;
+  let externalCalls = 0;
+  globalThis.fetch = async () => { externalCalls += 1; return Response.json({ status: "external" }); };
+  try {
+    const response = await worker.fetch(new Request(base + "/health"), {
+      ...binding(async () => Response.json({ status: "binding" })),
+      FASTAPI_BACKEND_URL: "https://api.example.com",
+    });
+    assert.deepEqual(await response.json(), { status: "binding" });
+    assert.equal(externalCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
 });

@@ -1,5 +1,5 @@
 const SERVICE = "dezzta-chart-wss-origin";
-const BUILD = "origin-fastapi-service-binding-2026-12-11";
+const BUILD = "origin-fastapi-url-or-binding-2026-12-11";
 const ROUTES = new Map([
   ["/health", new Set(["GET"])],
   ["/ready", new Set(["GET"])],
@@ -81,27 +81,55 @@ function backendBinding(env) {
     typeof binding.fetch === "function" ? binding : null;
 }
 
+function configuredBackendUrl(value) {
+  if (typeof value !== "string" || value.length === 0 || value.length > 512) return null;
+  let origin;
+  try { origin = new URL(value); } catch { return null; }
+  const hostname = origin.hostname.toLowerCase().replace(/\.$/, "");
+  if (
+    origin.protocol !== "https:" || origin.port !== "" || !hostname ||
+    origin.username || origin.password || origin.search || origin.hash ||
+    (origin.pathname !== "/" && origin.pathname !== "") ||
+    hostname === "localhost" || hostname.endsWith(".localhost") ||
+    hostname.endsWith(".local") || hostname.endsWith(".workers.dev") ||
+    hostname.startsWith("127.") || hostname === "0.0.0.0" ||
+    hostname.startsWith("10.") || hostname.startsWith("192.168.") ||
+    /^172\.(1[6-9]|2[0-9]|3[01])\./.test(hostname) ||
+    hostname.includes(":") || hostname.startsWith("[") ||
+    /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname) || !hostname.includes(".")
+  ) return null;
+  return origin;
+}
+
 export default {
   async fetch(request, env) {
     const validation = validateRequest(request);
     if (!validation.ok) return validation.response;
 
     const backend = backendBinding(env);
-    if (!backend) {
+    const backendUrl = backend ? null : configuredBackendUrl(env?.FASTAPI_BACKEND_URL);
+    if (!backend && !backendUrl) {
       return json({
         service: SERVICE,
         build: BUILD,
         status: "not_ready",
         productionMarketData: false,
-        reason: "fastapi_service_binding_not_configured",
+        reason: "fastapi_backend_target_not_configured",
       }, 503);
     }
 
     let upstream;
     try {
-      // Keep the original Request intact so Cloudflare can carry the
-      // WebSocket upgrade through the Service Binding.
-      upstream = await backend.fetch(request);
+      if (backend) {
+        // Prefer a same-account Service Binding when the backend is a Worker.
+        upstream = await backend.fetch(request);
+      } else {
+        // The production FastAPI container is reached through its fixed
+        // HTTPS Cloudflare Tunnel hostname; clients cannot select the host.
+        const incoming = new URL(request.url);
+        const target = new URL(incoming.pathname + incoming.search, backendUrl.origin);
+        upstream = await fetch(new Request(target, request), { redirect: "manual" });
+      }
     } catch {
       return json({ error: "fastapi_backend_unavailable" }, 502);
     }
