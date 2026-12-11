@@ -337,6 +337,12 @@ jobs:
             -h localhost -p 6380 DEL "$provider_claim_key" | grep -Fxq 1
           echo "PASS: Redis AOF data, TLS-only listener, and ACL survived container restart."
 
+          # GITHUB_ENV applies only to later steps. Export the same verified
+          # fixture values in this shell so the benchmark in this step can use them.
+          export REDIS_TLS_TEST_URL="rediss://dezzta_tls:${redis_password}@localhost:6380/0"
+          export REDIS_TLS_TEST_CA="$tls_dir/ca.crt"
+          export REDIS_TLS_TEST_WRONG_CA="$tls_dir/wrong-ca.crt"
+
           # Measure the actual durable ACK receipt + token-checked Redis lease path
           # over the same TLS/ACL fixture; all generated identifiers are synthetic.
           python scripts/benchmark_ohlcv_ack.py --acks-per-consumer 250 --consumers 4 > ack-benchmark.json
