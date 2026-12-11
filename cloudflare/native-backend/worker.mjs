@@ -150,16 +150,38 @@ async function readSmallJson(request, maximumBytes = 4096) {
 }
 
 async function checkSchema(db) {
+  const requiredTables = [
+    "instruments",
+    "provider_symbol_mappings",
+    "instrument_entitlements",
+    "websocket_tickets",
+    "websocket_server_control",
+    "active_quote_hubs",
+  ];
   const rows = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' " +
     "AND name IN ('instruments', 'provider_symbol_mappings', " +
     "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs') ORDER BY name",
   ).all();
   const names = new Set((rows.results || []).map(row => row.name));
+  const missingTables = requiredTables.filter(name => !names.has(name));
+  const requiredColumns = [
+    ["websocket_tickets", "origin"],
+    ["active_quote_hubs", "lease_token"],
+  ];
+  const missingColumns = [];
+  for (const [table, column] of requiredColumns) {
+    try {
+      await db.prepare(`SELECT ${column} FROM ${table} LIMIT 0`).all();
+    } catch {
+      missingColumns.push(`${table}.${column}`);
+    }
+  }
   return {
-    ready: ["instruments", "provider_symbol_mappings",
-      "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs"].every(name => names.has(name)),
+    ready: missingTables.length === 0 && missingColumns.length === 0,
     tables: [...names].sort(),
+    missingTables,
+    missingColumns,
   };
 }
 
