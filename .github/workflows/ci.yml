@@ -412,7 +412,7 @@ jobs:
         run: docker build -f backend/Dockerfile -t dezzta-chart-backend:ci backend
 
       - name: Smoke test backend container with shared Redis guard and persistent volume
-        if: always() && steps.backend_image_build.outcome == 'success'
+        if: always()
         env:
           REDIS_TEST_URL: redis://127.0.0.1:6379/15
         run: |
@@ -602,7 +602,7 @@ jobs:
           echo "Container health, persisted Redis ACL authentication, AOF data across restart, API fail-closed outage response, backend reconnection, non-root UID/GID, mounted-volume ownership, SQLite integrity and restart persistence, and HTTP rate-limit rejection passed."
 
       - name: Scan backend container image
-        if: always() && steps.backend_image_build.outcome == 'success'
+        if: always()
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: dezzta-chart-backend:ci
