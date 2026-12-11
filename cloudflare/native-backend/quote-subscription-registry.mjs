@@ -74,6 +74,14 @@ export class QuoteSubscriptionRegistry {
     this.consumers.set(consumerId, { canonicalId, rawSymbol });
 
     let canonicals = this.byRawSymbol.get(rawSymbol);
+    if (canonicals) {
+      for (const activeCanonicalId of canonicals) {
+        const activeIdentity = this.byCanonicalId.get(activeCanonicalId)?.identity;
+        if (activeIdentity && activeIdentity.venue !== quoteIdentity.venue) {
+          throw new Error("raw provider symbol is ambiguous across venues");
+        }
+      }
+    }
     const firstWireDemand = !canonicals;
     if (!canonicals) {
       canonicals = new Set();
