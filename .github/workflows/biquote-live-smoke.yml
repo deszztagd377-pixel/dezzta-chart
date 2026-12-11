@@ -1,6 +1,9 @@
 name: DEZZTA CHART - BIQUOTE Live Feed Smoke
 
 on:
+  pull_request:
+    branches:
+      - work/biquote-signalr-adapter
   workflow_dispatch:
     inputs:
       symbol:
@@ -23,6 +26,7 @@ concurrency:
 
 jobs:
   live-feed-smoke:
+    if: github.event_name == 'workflow_dispatch'
     name: Real BIQUOTE SignalR tick verification
     runs-on: ubuntu-latest
     timeout-minutes: 5
