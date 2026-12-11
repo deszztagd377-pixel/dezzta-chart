@@ -53,15 +53,17 @@ jobs:
           if not 5 <= timeout <= 120:
               raise SystemExit("timeout_seconds must be between 5 and 120")
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write(f"BIQUOTE_SYMBOL={symbol}\\n")
-              env.write(f"BIQUOTE_TIMEOUT={timeout}\\n")
+              env.write(f"BIQUOTE_SYMBOL={symbol}\n")
+              env.write(f"BIQUOTE_TIMEOUT={timeout}\n")
           PY
 
       - name: Receive one real upstream tick
         working-directory: backend
         env:
           PYTHONPATH: .
-        run: python scripts/probe_biquote_live.py --symbol "$BIQUOTE_SYMBOL" --timeout "$BIQUOTE_TIMEOUT" | tee "$RUNNER_TEMP/biquote-live-smoke.json"
+        run: |
+          set -o pipefail
+          python scripts/probe_biquote_live.py --symbol "$BIQUOTE_SYMBOL" --timeout "$BIQUOTE_TIMEOUT" | tee "$RUNNER_TEMP/biquote-live-smoke.json"
 
       - name: Upload redacted live-feed evidence
         if: always()
