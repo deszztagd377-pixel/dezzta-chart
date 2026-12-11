@@ -5,10 +5,7 @@ export default defineConfig({
   plugins: [
     cloudflareTest({
       wrangler: {
-        configPath: "./cloudflare/native-backend/wrangler.jsonc",
-      },
-      miniflare: {
-        compatibilityDate: "2026-12-06",
+        configPath: "./cloudflare/native-backend/wrangler.test.jsonc",
       },
     }),
   ],
