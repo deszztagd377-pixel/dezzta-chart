@@ -6,7 +6,7 @@ function request(path, { method = "GET", headers = {} } = {}) {
   return new Request("https://native-backend.example.workers.dev" + path, { method, headers });
 }
 
-function makeDb(tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets"]) {
+function makeDb(tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs"]) {
   return {
     prepare(sql) {
       return {
@@ -35,7 +35,8 @@ test("health is explicit and never claims live provider readiness", async () => 
 
 test("ready fails closed without D1 or a complete schema", async () => {
   assert.equal((await worker.fetch(request("/ready"), {})).status, 503);
-  const incomplete = await worker.fetch(request("/ready"), { DB: makeDb(["instruments"]) });
+  const namespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
+  const incomplete = await worker.fetch(request("/ready"), { DB: makeDb(["instruments"]), QUOTE_HUB: namespace });
   assert.equal(incomplete.status, 503);
   assert.deepEqual(await incomplete.json(), {
     status: "not_ready",
@@ -44,17 +45,25 @@ test("ready fails closed without D1 or a complete schema", async () => {
   });
 });
 
-test("ready passes only when every required D1 table exists", async () => {
-  const response = await worker.fetch(request("/ready"), { DB: makeDb() });
-  assert.equal(response.status, 200);
+test("ready fails closed until Firebase and owner bindings are configured", async () => {
+  const namespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
+  const response = await worker.fetch(request("/ready"), {
+    DB: makeDb(),
+    QUOTE_HUB: namespace,
+  });
+  assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), {
-    status: "ready",
-    service: "dezzta-chart-native-backend",
-    storage: "d1",
-    schema: "native-v1",
-    firebaseVerifierConfigured: false,
-    liveProvider: false,
-    websocket: "not_enabled",
+    status: "not_ready",
+    reason: "firebase_verifier_not_configured",
+  });
+});
+
+test("ready fails closed when the Durable Object binding is missing", async () => {
+  const response = await worker.fetch(request("/ready"), { DB: makeDb() });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    status: "not_ready",
+    reason: "durable_object_binding_missing",
   });
 });
 
@@ -116,18 +125,27 @@ test("invalid Firebase token is rejected before any entitlement lookup", async (
   assert.equal(entitlementQueries, 0);
 });
 
-test("quote WebSocket never falls back to synthetic data or unauthenticated streams", async () => {
+test("quote WebSocket requires a canonical identity and configured Durable Object", async () => {
   const noUpgrade = await worker.fetch(request("/ws/biquote-quotes"), {});
   assert.equal(noUpgrade.status, 426);
-  const upgrade = await worker.fetch(request("/ws/biquote-quotes", {
+  const noIdentity = await worker.fetch(request("/ws/biquote-quotes", {
     headers: { Upgrade: "websocket" },
   }), {});
-  assert.equal(upgrade.status, 503);
-  assert.deepEqual(await upgrade.json(), {
-    error: "quote_stream_not_configured",
-    providerConnected: false,
-    syntheticFallback: false,
-  });
+  assert.equal(noIdentity.status, 400);
+  const noBinding = await worker.fetch(request(
+    "/ws/biquote-quotes?canonicalInstrumentId=123e4567-e89b-42d3-a456-426614174000",
+    { headers: { Upgrade: "websocket" } },
+  ), {});
+  assert.equal(noBinding.status, 503);
+  assert.deepEqual(await noBinding.json(), { error: "quote_hub_unavailable" });
+});
+
+test("browser requests are rejected unless their exact origin is allowlisted", async () => {
+  const response = await worker.fetch(request("/health", {
+    headers: { Origin: "https://untrusted.example" },
+  }), {});
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: "origin_not_allowed" });
 });
 
 test("unknown routes and methods are rejected", async () => {
@@ -138,6 +156,6 @@ test("unknown routes and methods are rejected", async () => {
 test("schema readiness checks exact required table set", async () => {
   assert.deepEqual(await checkSchema(makeDb()), {
     ready: true,
-    tables: ["instrument_entitlements", "instruments", "provider_symbol_mappings", "websocket_tickets"],
+    tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "provider_symbol_mappings", "websocket_server_control", "websocket_tickets"],
   });
 });
