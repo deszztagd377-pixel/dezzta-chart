@@ -8,7 +8,7 @@ active canonical identities into upstream BIQUOTE subscriptions.
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, Callable
 
 from app.provider_demand import ProviderDemandKey
 from app.providers.biquote_quote_owner import BiquoteQuoteDemandOwner
@@ -24,6 +24,8 @@ class BiquoteQuoteDemandSupervisor:
         registry: RedisPairDemandRegistry,
         *,
         poll_interval_seconds: float = 1.0,
+        server_master_state: Callable[[], Any] | None = None,
+        production: bool = False,
     ) -> None:
         if owner is None or not callable(getattr(owner, "set_pair", None)):
             raise TypeError("owner must provide BIQUOTE pair-demand operations")
@@ -37,6 +39,12 @@ class BiquoteQuoteDemandSupervisor:
             raise ValueError("poll_interval_seconds must be between 0.1 and 30 seconds")
         self._owner = owner
         self._registry = registry
+        if server_master_state is not None and not callable(server_master_state):
+            raise TypeError("server_master_state must be callable")
+        if type(production) is not bool:
+            raise TypeError("production must be a boolean")
+        self._server_master_state = server_master_state
+        self._production = production
         self._poll_interval = float(poll_interval_seconds)
         self._active: dict[str, ProviderDemandKey] = {}
         self._stop = asyncio.Event()
@@ -111,9 +119,26 @@ class BiquoteQuoteDemandSupervisor:
             raise RuntimeError("BIQUOTE demand supervisor is already running")
         self._task = asyncio.current_task()
         try:
-            await self._owner.set_server_master(True)
+            # Server Master is authoritative; OFF never opens the upstream.
+            await self._owner.set_server_master(False)
             while not self._stop.is_set():
-                await self.reconcile_once()
+                enabled = False
+                if self._server_master_state is not None:
+                    try:
+                        state = self._server_master_state()
+                        if asyncio.iscoroutine(state):
+                            state = await state
+                        enabled = (
+                            isinstance(state, dict)
+                            and state.get("enabled") is True
+                            and (not self._production or state.get("scope") == "shared")
+                        )
+                    except Exception as exc:
+                        self.last_error_code = type(exc).__name__[:64]
+                        enabled = False
+                await self._owner.set_server_master(enabled)
+                if enabled:
+                    await self.reconcile_once()
                 try:
                     await asyncio.wait_for(self._stop.wait(), timeout=self._poll_interval)
                 except asyncio.TimeoutError:

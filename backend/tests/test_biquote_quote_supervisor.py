@@ -125,3 +125,60 @@ async def test_supervisor_close_drains_owner_and_is_idempotent():
 
     assert owner.closed is True
     assert owner.pairs == {}
+
+
+@pytest.mark.asyncio
+async def test_supervisor_obeys_shared_server_master_and_stops_quote_demand_on_off():
+    owner = FakeOwner()
+    registry = FakeRegistry((identity(ID_A),))
+    desired = {"enabled": False, "scope": "shared"}
+
+    async def read_server_state():
+        return dict(desired)
+
+    supervisor = BiquoteQuoteDemandSupervisor(
+        owner, registry, poll_interval_seconds=0.01,
+        server_master_state=read_server_state, production=True,
+    )
+    task = asyncio.create_task(supervisor.run())
+    await asyncio.sleep(0.03)
+    assert owner.server_master is False
+    assert owner.pairs == {}
+
+    desired["enabled"] = True
+    for _ in range(50):
+        if owner.pairs:
+            break
+        await asyncio.sleep(0.01)
+    assert owner.server_master is True
+    assert len(owner.pairs) == 1
+
+    desired["enabled"] = False
+    for _ in range(50):
+        if not owner.pairs:
+            break
+        await asyncio.sleep(0.01)
+    assert owner.server_master is False
+    assert owner.pairs == {}
+
+    await supervisor.stop()
+    await task
+
+
+@pytest.mark.asyncio
+async def test_supervisor_fails_closed_when_server_master_read_fails():
+    owner = FakeOwner()
+
+    async def unavailable():
+        raise ConnectionError("redis unavailable")
+
+    supervisor = BiquoteQuoteDemandSupervisor(
+        owner, FakeRegistry((identity(ID_A),)), poll_interval_seconds=0.01,
+        server_master_state=unavailable, production=True,
+    )
+    task = asyncio.create_task(supervisor.run())
+    await asyncio.sleep(0.03)
+    assert owner.server_master is False
+    assert owner.pairs == {}
+    await supervisor.stop()
+    await task

@@ -90,6 +90,11 @@ from app.websocket_pair_demand import (
     RedisPairDemandRegistry,
 )
 from app.ohlcv_ticket_identity import normalize_ohlcv_ticket_identity
+from app.biquote_ticket_identity import BIQUOTE_QUOTE_TICKET_PURPOSE
+from app.providers.biquote_quote_access import BiquoteQuoteAccessDenied, resolve_biquote_quote_access
+from app.providers.biquote_quote_supervisor import BiquoteQuoteDemandSupervisor
+from app.providers.biquote_source_lifecycle import BiquoteSourceLifecycle
+from app.providers.biquote_quote_websocket import create_biquote_quote_router
 from app.websocket_tickets import InMemoryWebSocketTicketStore, WEBSOCKET_TICKET_PURPOSE, WEBSOCKET_TICKET_TTL_SECONDS
 from app.session_calendar_runtime import (
     build_provider_session_bar_validator,
@@ -318,11 +323,17 @@ def create_app(
     shared_guard=None,
     replica_runtime_factory=None,
     publisher_runtime_factory=None,
+    biquote_quote_runtime_factory=None,
+    biquote_quote_source_approved: bool = False,
 ) -> FastAPI:
     if replica_runtime_factory is not None and not callable(replica_runtime_factory):
         raise TypeError("replica_runtime_factory must be callable when provided.")
     if publisher_runtime_factory is not None and not callable(publisher_runtime_factory):
         raise TypeError("publisher_runtime_factory must be callable when provided.")
+    if biquote_quote_runtime_factory is not None and not callable(biquote_quote_runtime_factory):
+        raise TypeError("biquote_quote_runtime_factory must be callable when provided.")
+    if type(biquote_quote_source_approved) is not bool:
+        raise TypeError("biquote_quote_source_approved must be a boolean.")
     if replica_runtime_factory is not None and publisher_runtime_factory is not None:
         raise ValueError("Source publisher and gateway replica runtimes must use separate app roles.")
     config = settings or Settings.from_environment()
@@ -341,6 +352,13 @@ def create_app(
         publisher_runtime_factory=publisher_runtime_factory,
         replica_runtime_factory=replica_runtime_factory,
     )
+    if config.app_env.strip().lower() == "production" and (
+        biquote_quote_runtime_factory is not None and not biquote_quote_source_approved
+    ):
+        raise ValueError(
+            "Production BIQUOTE quote source is blocked until zero-cost use and "
+            "application display rights are explicitly approved."
+        )
     websocket_server_instance_id = uuid4().hex
     request_metrics = RequestMetrics()
     websocket_metrics = WebSocketMetrics()
@@ -426,6 +444,12 @@ def create_app(
         )
         if callable(getattr(pair_demand_redis_client, "eval", None)) else None
     )
+    if biquote_quote_runtime_factory is not None and (
+        pair_demand_registry is None or shared_guard is None
+    ):
+        raise ValueError(
+            "BIQUOTE quote runtime requires shared Redis ticket, capacity and pair-demand protection."
+        )
     ohlcv_store = SQLiteOhlcvStore(config.instrument_registry_db_path)
     publisher_wakeup = asyncio.Event()
     publisher_event_loop = None
@@ -549,6 +573,36 @@ def create_app(
         provider_lease_heartbeat_task = None
         provider_lease_heartbeat_stop = asyncio.Event()
         provider_lease_heartbeat_wakeup = asyncio.Event()
+        biquote_runtime = None
+        biquote_source_lifecycle = None
+        biquote_source_task = None
+        biquote_source_status = {
+            "enabled": biquote_quote_runtime_factory is not None,
+            "state": "disabled" if biquote_quote_runtime_factory is None else "not_started",
+            "last_error_code": None,
+        }
+
+        async def biquote_source_runner() -> None:
+            try:
+                await biquote_source_lifecycle.run()
+                biquote_source_status.update({"state": "stopped", "last_error_code": None})
+            except Exception as exc:
+                biquote_source_status.update({
+                    "state": "degraded",
+                    "last_error_code": type(exc).__name__[:64],
+                })
+                try:
+                    if biquote_runtime is not None:
+                        await biquote_runtime.close()
+                except Exception as close_exc:
+                    biquote_source_status.update({
+                        "state": "shutdown_unconfirmed",
+                        "last_error_code": type(close_exc).__name__[:64],
+                    })
+                logging.getLogger("dezzta.biquote.source").error(
+                    "BIQUOTE source lifecycle stopped safely (%s).",
+                    type(exc).__name__,
+                )
 
         async def provider_lease_heartbeat_loop() -> None:
             """Renew the upstream-owner lease independently of the control poller."""
@@ -820,6 +874,55 @@ def create_app(
             await websocket_server_control.ensure_websocket_server_state(
                 default_enabled=config.app_env.strip().lower() != "production"
             )
+            if biquote_quote_runtime_factory is not None:
+                biquote_runtime = biquote_quote_runtime_factory(
+                    shared_guard.redis_client,
+                    instrument_registry,
+                )
+                if inspect.isawaitable(biquote_runtime):
+                    biquote_runtime = await biquote_runtime
+                if (
+                    biquote_runtime is None
+                    or not callable(getattr(biquote_runtime, "close", None))
+                    or not callable(getattr(getattr(biquote_runtime, "owner", None), "set_pair", None))
+                    or not callable(getattr(getattr(biquote_runtime, "gateway", None), "stream", None))
+                ):
+                    raise RuntimeError("BIQUOTE runtime factory returned an incompatible runtime.")
+                biquote_supervisor = BiquoteQuoteDemandSupervisor(
+                    biquote_runtime.owner,
+                    pair_demand_registry,
+                    server_master_state=websocket_server_control.get_websocket_server_state,
+                    production=config.app_env.strip().lower() == "production",
+                )
+                biquote_lease = RedisProviderOwnershipLease(
+                    shared_guard.redis_client,
+                    owner_name="production-biquote-quote-source",
+                    heartbeat_interval_ms=45_000,
+                )
+                biquote_source_lifecycle = BiquoteSourceLifecycle(
+                    biquote_lease,
+                    biquote_supervisor,
+                    biquote_runtime,
+                )
+                application.state.biquote_quote_runtime = biquote_runtime
+                application.state.biquote_quote_status = biquote_source_status
+                application.include_router(create_biquote_quote_router(
+                    gateway=biquote_runtime.gateway,
+                    ticket_store=websocket_ticket_store,
+                    server_control=websocket_server_control,
+                    pair_demand_registry=pair_demand_registry,
+                    instrument_registry=instrument_registry,
+                    instrument_entitlements=instrument_entitlements,
+                    shared_guard=shared_guard,
+                    allowed_origins=config.cors_allowed_origins,
+                    production=config.app_env.strip().lower() == "production",
+                    lease_seconds=config.websocket_lease_seconds,
+                ))
+                biquote_source_status.update({"state": "starting", "last_error_code": None})
+                biquote_source_task = asyncio.create_task(
+                    biquote_source_runner(),
+                    name="dezzta-biquote-source-owner",
+                )
             websocket_control_task = asyncio.create_task(
                 websocket_server_control_loop(),
                 name="dezzta-websocket-server-control",
@@ -1162,6 +1265,19 @@ def create_app(
                     logging.getLogger("dezzta.websocket_control").exception(
                         "WebSocket control supervisor did not stop cleanly."
                     )
+            if biquote_source_lifecycle is not None:
+                try:
+                    await biquote_source_lifecycle.stop()
+                    if biquote_source_task is not None:
+                        await asyncio.wait_for(asyncio.shield(biquote_source_task), timeout=15.0)
+                except Exception as exc:
+                    biquote_source_status.update({
+                        "state": "shutdown_unconfirmed",
+                        "last_error_code": type(exc).__name__[:64],
+                    })
+                    logging.getLogger("dezzta.biquote.source").error(
+                        "BIQUOTE shutdown remains unconfirmed; exclusive source claim is retained."
+                    )
             if demand_recovery_task is not None:
                 try:
                     await asyncio.wait_for(demand_recovery_task, timeout=2.0)
@@ -1362,6 +1478,11 @@ def create_app(
     application.state.websocket_connections = websocket_connections
     application.state.ohlcv_ack_redis_client = ack_redis_client
     application.state.websocket_ticket_store = websocket_ticket_store
+    application.state.biquote_quote_status = {
+        "enabled": biquote_quote_runtime_factory is not None,
+        "state": "disabled" if biquote_quote_runtime_factory is None else "not_started",
+        "last_error_code": None,
+    }
     application.state.shared_guard_enabled = shared_guard is not None
     application.state.request_metrics = request_metrics
     application.state.websocket_metrics = websocket_metrics
@@ -1622,6 +1743,66 @@ def create_app(
         issuer = getattr(application.state.websocket_ticket_store, "issue_websocket_ticket", None)
         if not callable(issuer):
             raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.")
+        if isinstance(payload, dict) and payload.get("purpose") == BIQUOTE_QUOTE_TICKET_PURPOSE:
+            if biquote_quote_runtime_factory is None:
+                raise HTTPException(
+                    status_code=503,
+                    detail="BIQUOTE quote streaming is not configured on this application.",
+                )
+            quote_status = getattr(application.state, "biquote_quote_status", {})
+            if quote_status.get("state") in {"degraded", "shutdown_unconfirmed", "stopped"}:
+                raise HTTPException(
+                    status_code=503,
+                    detail="BIQUOTE quote source is not ready.",
+                )
+            try:
+                quote_identity, _, _ = await asyncio.to_thread(
+                    resolve_biquote_quote_access,
+                    application.state.instrument_registry,
+                    payload.get("quote"),
+                )
+            except (BiquoteQuoteAccessDenied, ValueError):
+                raise HTTPException(
+                    status_code=422,
+                    detail="Canonical BIQUOTE quote identity or active provider mapping is invalid.",
+                ) from None
+
+            def quote_ticket_is_authorized() -> bool:
+                instrument = application.state.instrument_registry.get_instrument(
+                    quote_identity["canonicalInstrumentId"]
+                )
+                if instrument is None or not instrument.is_active:
+                    return False
+                return application.state.instrument_entitlements.has_access(
+                    subject=principal.subject,
+                    canonical_instrument_id=quote_identity["canonicalInstrumentId"],
+                )
+
+            try:
+                authorized = await asyncio.to_thread(quote_ticket_is_authorized)
+            except Exception:
+                authorized = False
+            if not authorized:
+                raise HTTPException(status_code=403, detail="Instrument access denied.")
+            try:
+                ticket = await issuer(
+                    principal.subject,
+                    origin=origin,
+                    purpose=BIQUOTE_QUOTE_TICKET_PURPOSE,
+                    quote_identity=quote_identity,
+                )
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=503,
+                    detail="WebSocket ticket protection is temporarily unavailable.",
+                ) from exc
+            return {
+                "ticket": ticket,
+                "expiresIn": WEBSOCKET_TICKET_TTL_SECONDS,
+                "purpose": BIQUOTE_QUOTE_TICKET_PURPOSE,
+                "quoteIdentity": quote_identity,
+            }
+
         series_identity = None
         try:
             if payload is None:
