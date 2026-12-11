@@ -155,7 +155,7 @@ def bootstrap_instruments(
                 quote_currency=quote_currency,
                 is_active=True,
             )
-            instrument_created = registry.register_instrument(instrument)
+            instrument_created = False
 
         existing_mapping = registry.resolve_provider_symbol_mapping(
             provider="biquote",
@@ -170,7 +170,8 @@ def bootstrap_instruments(
                 )
             mapping_created = False
         else:
-            mapping_created = registry.add_provider_symbol_mapping(
+            instrument_created, mapping_created = registry.register_instrument_with_symbol_mapping(
+                instrument,
                 ProviderSymbolMapping(
                     provider="biquote",
                     dataset="INDICATIVE",
@@ -178,7 +179,7 @@ def bootstrap_instruments(
                     valid_from_ns=timestamp,
                     valid_to_ns=None,
                     canonical_id=instrument.canonical_id,
-                )
+                ),
             )
 
         entitlement = entitlements.grant(
