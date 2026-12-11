@@ -1,3 +1,23 @@
+
+
+# CURRENT AUTHORITATIVE CHECKPOINT — 11 December 2026 (PR #66)
+
+This checkpoint records the latest verified repository evidence; it does not replace or rename the six-stage roadmap below.
+
+- Deadline: **24 December 2026**.
+- Active engineering branch: `work/cloudflare-native-backend`; PR [#66](https://github.com/deszztagd377-pixel/dezzta-chart/pull/66) is OPEN, DRAFT, mergeable, and unmerged.
+- Exact source HEAD: `6f32a1f34e2330da25feacd03b68944f42b2df1a`.
+- Exact-head Automated Tests [48809231687](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48809231687): terminal SUCCESS. The Standalone branch condition intentionally skips the five container-image steps; no container pass is claimed.
+- Exact-head Android debug build [48809215660](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48809215660): terminal SUCCESS. Artifact [16537100097](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48809215660/artifacts/16537100097), archive SHA-256 `a24e6cf4ab9d28ebf38651f1a1eafacdc61521f7682ac18eba1686719b0a9c5c`; debug-only, no physical-device acceptance.
+- Native D1 runtime migration reset issue is fixed and exact-head tests pass.
+- Official BIQUOTE docs confirm array-based Subscribe/Unsubscribe and GetSubscriptions. They do not publish a maximum concurrent-symbol or connection limit. Tick sequence numbers are absent and updates may be dropped under load; reconnect requires resubscribe and history backfill. Do not claim 150+ simultaneous streams until measured and provider limits are confirmed.
+- Cloudflare native hub remains one-symbol-per-DO with a global singleton lease. It is not accepted for multi-symbol capacity. BIQUOTE approval remains OFF; no production D1 catalogue seeding, production WSS cutover, secrets mutation, Vercel deployment or merge.
+- Standalone-first APK remains the architecture. SQLite 7.0.3 has passed temporary plugin discovery/Gradle build compatibility only; no durable DB runtime or physical-device acceptance.
+- Stage 1 remains 30/40 provisional; Gate 10 remains 0/10 locked; criteria 8, 20, 25, 30, 31, 34, 35, 36, 38 and 39 remain open. The six stages and their order remain unchanged. Scanner implementation remains deferred and unscored.
+
+Next ordered work within the existing Stage 1 boundary: (1) Cloudflare multi-symbol registry/fanout with per-instrument authorization and lifecycle tests; (2) Android SQLite runtime persistence proof without prematurely committing an unaccepted plugin; (3) reconcile all red Stage 1 criteria against owner evidence. Do not merge or deploy on the strength of CI alone.
+
+---
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 130 (29 November 2026)
 
 Detailed six-lane evidence: [Batch 130 parallel A–F dossier](WORK_CYCLE_2026-11-29_BATCH130_PARALLEL_A_F_AUDIT.md), [Stage 1 acceptance matrix](STAGE_1_ACCEPTANCE_MATRIX.md).
