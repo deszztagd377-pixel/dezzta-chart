@@ -6,6 +6,7 @@ quote ticks only; it does not synthesize OHLCV bars or traded volume.
 from __future__ import annotations
 
 import inspect
+import time
 from asyncio import Lock
 from typing import Any, Callable
 
@@ -19,6 +20,53 @@ from app.providers.biquote_signalr import (
 
 SymbolResolver = Callable[[ProviderDemandKey], str]
 TickSink = Callable[[ProviderDemandKey, BiquoteTick], Any]
+
+
+
+def registry_symbol_resolver(
+    registry: Any,
+    *,
+    provider_id: str = "biquote",
+    now_ns: Callable[[], int] = time.time_ns,
+) -> SymbolResolver:
+    """Resolve exactly one currently valid registry mapping for a canonical ID.
+
+    ProviderDemandKey.instrument must contain the canonical instrument UUID,
+    not a client-supplied raw symbol. Ambiguous, missing, expired, or mismatched
+    mappings fail closed.
+    """
+    if registry is None or not callable(getattr(registry, "list_provider_mappings", None)):
+        raise TypeError("registry must provide list_provider_mappings(canonical_id)")
+    if not isinstance(provider_id, str) or not provider_id or provider_id != provider_id.strip():
+        raise ValueError("provider_id must be a canonical non-empty string")
+    if not callable(now_ns):
+        raise TypeError("now_ns must be callable")
+
+    def resolve(key: ProviderDemandKey) -> str:
+        if not isinstance(key, ProviderDemandKey):
+            raise TypeError("key must be a ProviderDemandKey")
+        if key.source != provider_id:
+            raise ValueError("demand key belongs to another provider")
+        timestamp_ns = now_ns()
+        if type(timestamp_ns) is not int or timestamp_ns <= 0:
+            raise ValueError("current mapping timestamp must be a positive integer")
+        mappings = registry.list_provider_mappings(key.instrument)
+        active = [
+            mapping
+            for mapping in mappings
+            if mapping.provider == provider_id
+            and mapping.dataset == key.dataset.upper()
+            and mapping.valid_from_ns <= timestamp_ns
+            and (mapping.valid_to_ns is None or timestamp_ns < mapping.valid_to_ns)
+        ]
+        if len(active) != 1:
+            raise ValueError("provider mapping is missing, expired, or ambiguous")
+        symbol = active[0].raw_symbol
+        if not isinstance(symbol, str) or not symbol:
+            raise ValueError("provider mapping has no valid raw symbol")
+        return symbol
+
+    return resolve
 
 
 class BiquoteDemandAdapter:
@@ -97,4 +145,4 @@ class BiquoteDemandAdapter:
         self._subscriptions.clear()
 
 
-__all__ = ("BiquoteDemandAdapter",)
+__all__ = ("BiquoteDemandAdapter", "registry_symbol_resolver")

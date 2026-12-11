@@ -1,5 +1,3 @@
-import asyncio
-
 import pytest
 
 from app.provider_demand import ProviderDemandKey
@@ -126,3 +124,91 @@ async def test_shared_transport_close_is_explicit_and_confirmed():
     await adapter.start(demand_key())
     await adapter.close()
     assert signalr.close_calls == 1
+
+def test_registry_symbol_resolver_uses_one_current_canonical_mapping():
+    from types import SimpleNamespace
+
+    from app.providers.biquote_demand import registry_symbol_resolver
+
+    canonical_id = "b1b3c0d2-6f5d-4f4e-a4b8-2e6f0c3b2a11"
+    registry = type("Registry", (), {
+        "list_provider_mappings": lambda self, value: [
+            SimpleNamespace(
+                provider="biquote",
+                dataset="INDICATIVE",
+                valid_from_ns=100,
+                valid_to_ns=300,
+                raw_symbol="EURUSD",
+            )
+        ]
+    })()
+    resolver = registry_symbol_resolver(registry, now_ns=lambda: 200)
+    key = ProviderDemandKey(
+        source="biquote",
+        venue="fx",
+        dataset="indicative",
+        instrument=canonical_id,
+        symbology="canonical_id",
+        channel="quote",
+    )
+    assert resolver(key) == "EURUSD"
+
+
+@pytest.mark.parametrize("now_ns", [99, 300])
+def test_registry_symbol_resolver_rejects_expired_or_not_yet_valid_mapping(now_ns):
+    from types import SimpleNamespace
+
+    from app.providers.biquote_demand import registry_symbol_resolver
+
+    canonical_id = "b1b3c0d2-6f5d-4f4e-a4b8-2e6f0c3b2a11"
+    registry = type("Registry", (), {
+        "list_provider_mappings": lambda self, value: [
+            SimpleNamespace(
+                provider="biquote",
+                dataset="INDICATIVE",
+                valid_from_ns=100,
+                valid_to_ns=300,
+                raw_symbol="EURUSD",
+            )
+        ]
+    })()
+    resolver = registry_symbol_resolver(registry, now_ns=lambda: now_ns)
+    key = ProviderDemandKey(
+        source="biquote",
+        venue="fx",
+        dataset="indicative",
+        instrument=canonical_id,
+        symbology="canonical_id",
+        channel="quote",
+    )
+    with pytest.raises(ValueError, match="missing, expired, or ambiguous"):
+        resolver(key)
+
+
+def test_registry_symbol_resolver_rejects_ambiguous_current_mapping():
+    from types import SimpleNamespace
+
+    from app.providers.biquote_demand import registry_symbol_resolver
+
+    canonical_id = "b1b3c0d2-6f5d-4f4e-a4b8-2e6f0c3b2a11"
+    mapping = SimpleNamespace(
+        provider="biquote",
+        dataset="INDICATIVE",
+        valid_from_ns=100,
+        valid_to_ns=None,
+        raw_symbol="EURUSD",
+    )
+    registry = type("Registry", (), {
+        "list_provider_mappings": lambda self, value: [mapping, mapping]
+    })()
+    resolver = registry_symbol_resolver(registry, now_ns=lambda: 200)
+    key = ProviderDemandKey(
+        source="biquote",
+        venue="fx",
+        dataset="indicative",
+        instrument=canonical_id,
+        symbology="canonical_id",
+        channel="quote",
+    )
+    with pytest.raises(ValueError, match="missing, expired, or ambiguous"):
+        resolver(key)
