@@ -134,6 +134,13 @@ def bootstrap_instruments(
             raise RuntimeError(f"Canonical registry contains duplicate identities for {symbol}.")
         if matches:
             instrument = matches[0]
+            # Canonical identities are immutable. Never grant an entitlement
+            # to an inactive identity that the active catalogue will hide.
+            if not instrument.is_active:
+                raise RuntimeError(
+                    f"Existing canonical identity for {symbol} is inactive; "
+                    "operator review is required and automatic reactivation is forbidden."
+                )
             if (
                 instrument.instrument_type != "fx_pair"
                 or instrument.base_currency != base_currency
