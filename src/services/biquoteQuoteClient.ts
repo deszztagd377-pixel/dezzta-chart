@@ -79,7 +79,7 @@ function assertIdentity(value: BiquoteQuoteIdentity): void {
 
 export async function fetchBiquoteInstruments(options: RequestOptions): Promise<BiquoteInstrument[]> {
   if (!options.idToken.trim()) throw new Error('Firebase identity token is required.');
-  const response = await (options.fetchImpl ?? fetch)(apiUrl(options.baseUrl, '/v1/biquote/instruments'), {
+  const response = await (options.fetchImpl ?? fetch)(apiUrl(options.baseUrl, '/v1/biquote/instruments').toString(), {
     method: 'GET',
     headers: { Authorization: `Bearer ${options.idToken}`, Accept: 'application/json' },
     cache: 'no-store',
@@ -132,7 +132,7 @@ export async function requestBiquoteQuoteTicket(
 ): Promise<string> {
   assertIdentity(identity);
   if (!options.idToken.trim()) throw new Error('Firebase identity token is required.');
-  const response = await (options.fetchImpl ?? fetch)(apiUrl(options.baseUrl, '/v1/auth/websocket-ticket'), {
+  const response = await (options.fetchImpl ?? fetch)(apiUrl(options.baseUrl, '/v1/auth/websocket-ticket').toString(), {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${options.idToken}`,
