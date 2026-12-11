@@ -4,6 +4,7 @@ import pytest
 
 from app.providers.biquote_signalr import (
     BiquoteTick,
+    _parse_handshake_response,
     parse_biquote_tick,
     parse_signalr_frames,
 )
@@ -15,6 +16,29 @@ def test_parse_signalr_json_records():
         {"type": 6},
         {"type": 1, "target": "ReceiveTick", "arguments": []},
     ]
+
+
+
+
+def test_signalr_handshake_requires_empty_success_response_and_preserves_following_frames():
+    tick_frame = {
+        "type": 1,
+        "target": "ReceiveTick",
+        "arguments": [{
+            "symbol": "EURUSD",
+            "bid": 1.08,
+            "ask": 1.10,
+            "timestamp": "2026-02-24T10:30:00Z",
+        }],
+    }
+    assert _parse_handshake_response("{}\x1e" + json.dumps(tick_frame) + "\x1e") == (tick_frame,)
+
+    with pytest.raises(ConnectionError, match="handshake rejected"):
+        _parse_handshake_response(json.dumps(tick_frame) + "\x1e")
+    with pytest.raises(ConnectionError, match="handshake rejected"):
+        _parse_handshake_response('{"error":"unsupported protocol"}\x1e')
+    with pytest.raises(ConnectionError, match="handshake rejected"):
+        _parse_handshake_response("")
 
 
 def test_parse_signalr_rejects_non_object_and_invalid_json():

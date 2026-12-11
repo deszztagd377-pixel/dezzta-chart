@@ -48,6 +48,17 @@ def parse_signalr_frames(payload: str) -> list[dict[str, Any]]:
     return frames
 
 
+def _parse_handshake_response(payload: str) -> tuple[dict[str, Any], ...]:
+    """Validate the SignalR handshake response and preserve coalesced frames."""
+    replies = parse_signalr_frames(payload)
+    if not replies or replies[0] != {}:
+        # The JSON protocol handshake response is exactly an empty object on
+        # success. Treating an arbitrary application frame as the response
+        # would silently discard it and falsely mark the connection ready.
+        raise ConnectionError("BIQUOTE SignalR handshake rejected")
+    return tuple(replies[1:])
+
+
 def parse_biquote_tick(value: Any) -> BiquoteTick:
     """Validate the documented ReceiveTick payload without fabricating fields."""
     if not isinstance(value, dict):
@@ -368,10 +379,7 @@ class BiquoteSignalRAdapter:
                         + _SIGNALR_RECORD_SEPARATOR
                     )
                     handshake = await asyncio.wait_for(ws.recv(), timeout=self._connect_timeout)
-                    replies = parse_signalr_frames(handshake)
-                    if not replies or replies[0].get("error"):
-                        raise ConnectionError("BIQUOTE SignalR handshake rejected")
-                    post_handshake_frames = tuple(replies[1:])
+                    post_handshake_frames = _parse_handshake_response(handshake)
                     self._ws = ws
                     self._wire_symbols.clear()
                     self._reader = asyncio.create_task(
