@@ -42,6 +42,8 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
   marketDataApiBaseUrl,
 }) => {
   const { user, getIdToken } = useAuth();
+  const demoFallbackEnabled = import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEMO_MARKET_DATA === 'true';
+  const fallbackCandles = demoFallbackEnabled ? demoCandles : [];
   const panelOwnerId = useId();
   const marketDataIdentity = useMemo(() => {
     if (!selectedContract) return null;
@@ -69,8 +71,12 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
 
   const [isChartReady, setIsChartReady] = useState(false);
   const [chartError, setChartError] = useState<string | null>(null);
-  const [marketDataStatus, setMarketDataStatus] = useState<MarketDataStatus>('demo');
-  const [marketDataDetail, setMarketDataDetail] = useState<string | null>(null);
+  const [marketDataStatus, setMarketDataStatus] = useState<MarketDataStatus>(demoFallbackEnabled ? 'demo' : 'unavailable');
+  const [marketDataDetail, setMarketDataDetail] = useState<string | null>(
+    demoFallbackEnabled
+      ? 'Development-only sample OHLC candles are enabled.'
+      : 'No verified backend bars are available. Synthetic candles are disabled.',
+  );
   const [streamLifecycle, setStreamLifecycle] = useState(() => getOhlcvStreamLifecycle(
     typeof navigator === 'undefined' || navigator.onLine,
     typeof document === 'undefined' ? 'visible' : document.visibilityState,
@@ -118,9 +124,11 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
     let isActive = true;
 
     try {
-      const validationErrors = getDemoCandleValidationErrors(demoCandles);
-      if (validationErrors.length > 0) {
-        throw new Error(`Invalid demo candle fixture: ${validationErrors.join(' ')}`);
+      if (demoFallbackEnabled) {
+        const validationErrors = getDemoCandleValidationErrors(demoCandles);
+        if (validationErrors.length > 0) {
+          throw new Error(`Invalid demo candle fixture: ${validationErrors.join(' ')}`);
+        }
       }
 
       const activeChart = createChart(container, chartOptions);
@@ -140,7 +148,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
       updateSeriesRef.current = (data) => candleSeries.update(data);
       lastRenderedRevisionRef.current = null;
       lastRenderedTimestampRef.current = null;
-      candleSeries.setData(demoCandles);
+      candleSeries.setData(fallbackCandles);
       activeChart.timeScale().fitContent();
 
       const updateChartSize = () => {
@@ -228,7 +236,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
         setMarketDataStatus('degraded');
         setMarketDataDetail('Revalidating the stream. Last verified candles remain visible until the new snapshot arrives.');
       } else {
-        setSeriesDataRef.current?.(demoCandles);
+        setSeriesDataRef.current?.(fallbackCandles);
         lastRenderedRevisionRef.current = null;
         lastRenderedTimestampRef.current = null;
         setMarketDataStatus('loading');
@@ -242,7 +250,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
         setMarketDataStatus('degraded');
         setMarketDataDetail(snapshot.detail ?? 'The stream is unavailable. Last verified candles remain visible.');
       } else {
-        setSeriesDataRef.current?.(demoCandles);
+        setSeriesDataRef.current?.(fallbackCandles);
         lastRenderedRevisionRef.current = null;
         lastRenderedTimestampRef.current = null;
         setMarketDataStatus(snapshot.status);
@@ -284,10 +292,20 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
     if (!isChartReady || !setSeriesDataRef.current) return;
 
     if (!selectedContract) {
-      setSeriesDataRef.current(demoCandles);
-      setMarketDataStatus('demo');
-      setMarketDataDetail('Offline sample candles. No contract is selected.');
-      resetMarketDataSnapshot(null, 'demo', 'Offline sample candles are excluded from indicator calculations.');
+      const status = demoFallbackEnabled ? 'demo' : 'unavailable';
+      const detail = demoFallbackEnabled
+        ? 'Development-only sample candles. No contract is selected.'
+        : 'No contract is selected. Synthetic OHLC candles are disabled.';
+      setSeriesDataRef.current(fallbackCandles);
+      setMarketDataStatus(status);
+      setMarketDataDetail(detail);
+      resetMarketDataSnapshot(
+        null,
+        status,
+        demoFallbackEnabled
+          ? 'Development sample candles are excluded from indicator calculations.'
+          : 'No verified backend OHLCV series is selected.',
+      );
       return;
     }
 
@@ -316,7 +334,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
         setMarketDataStatus('degraded');
         setMarketDataDetail(`${detail} Last verified candles remain visible without live updates.`);
       } else {
-        setSeriesDataRef.current(demoCandles);
+        setSeriesDataRef.current(fallbackCandles);
         lastRenderedRevisionRef.current = null;
         lastRenderedTimestampRef.current = null;
         setMarketDataStatus('unavailable');
@@ -329,7 +347,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
     // A canonical ID must come from the validated instrument catalog. Never
     // derive it from raw_symbol or provider instrument identifiers.
     if (!selectedContract.canonical_instrument_id) {
-      setSeriesDataRef.current(demoCandles);
+      setSeriesDataRef.current(fallbackCandles);
       setMarketDataStatus('unavailable');
       setMarketDataDetail('This contract has no active canonical registry mapping; authenticated streaming is disabled.');
       resetSelectedSeries('unavailable', 'No active canonical instrument mapping exists.');
@@ -337,7 +355,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
     }
 
     if (!user) {
-      setSeriesDataRef.current(demoCandles);
+      setSeriesDataRef.current(fallbackCandles);
       setMarketDataStatus('unavailable');
       setMarketDataDetail('Sign in with Firebase to request authenticated backend data.');
       resetSelectedSeries('unavailable', 'Firebase sign-in is required.');
@@ -354,7 +372,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
         setMarketDataStatus('degraded');
         setMarketDataDetail(`${detail} Last verified candles are retained; reconnect will request a fresh snapshot and backfill.`);
       } else {
-        setSeriesDataRef.current(demoCandles);
+        setSeriesDataRef.current(fallbackCandles);
         lastRenderedRevisionRef.current = null;
         lastRenderedTimestampRef.current = null;
         setMarketDataStatus('unavailable');
@@ -368,7 +386,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
     // atomic snapshot/watermark handoff are re-established after a pause.
     const retainedBars = hasRetainedBackendBars();
     if (!retainedBars) {
-      setSeriesDataRef.current(demoCandles);
+      setSeriesDataRef.current(fallbackCandles);
       resetSelectedSeries('loading', 'Waiting for an authenticated WebSocket snapshot.');
     }
     setMarketDataStatus(retainedBars ? 'degraded' : 'loading');
@@ -450,18 +468,18 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
 
   const selectedSymbol = selectedContract?.raw_symbol;
   const badgeText = !selectedSymbol
-    ? 'DEMO DATA · SAMPLE OHLC'
+    ? demoFallbackEnabled ? 'DEMO DATA · SAMPLE OHLC' : 'NO VERIFIED DATA · SELECT INSTRUMENT'
     : marketDataStatus === 'loading'
-      ? `DEMO · REQUESTING ${selectedSymbol}`
+      ? demoFallbackEnabled ? `DEMO · REQUESTING ${selectedSymbol}` : `WAITING FOR VERIFIED DATA · ${selectedSymbol}`
       : marketDataStatus === 'ready'
         ? `BACKEND DATA · ${selectedSymbol} · READY`
         : marketDataStatus === 'degraded'
           ? `BACKEND DATA · ${selectedSymbol} · DEGRADED`
           : marketDataStatus === 'unavailable'
-            ? `NO VERIFIED BARS · DEMO (${selectedSymbol})`
+            ? demoFallbackEnabled ? `NO VERIFIED BARS · DEMO (${selectedSymbol})` : `NO VERIFIED BARS · ${selectedSymbol}`
             : marketDataStatus === 'error'
-              ? `API ERROR · DEMO (${selectedSymbol})`
-              : 'DEMO DATA · SAMPLE OHLC';
+              ? demoFallbackEnabled ? `API ERROR · DEMO (${selectedSymbol})` : `API ERROR · ${selectedSymbol}`
+              : demoFallbackEnabled ? 'DEMO DATA · SAMPLE OHLC' : 'NO VERIFIED MARKET DATA';
 
   const isBackendData = marketDataStatus === 'ready' || marketDataStatus === 'degraded';
 
@@ -471,7 +489,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
       role="region"
       aria-label={selectedSymbol
         ? `Chart for ${selectedSymbol}; data status ${marketDataStatus}`
-        : 'Chart area showing sample OHLC data'}
+        : demoFallbackEnabled ? 'Chart area showing development sample OHLC data' : 'Chart area waiting for verified market data; synthetic OHLC is disabled'}
       style={{
         width: '100%',
         height: '100%',
@@ -480,7 +498,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
       }}
     >
       <div
-        aria-label={isBackendData ? 'Validated backend OHLCV data' : 'Sample data, not live market data'}
+        aria-label={isBackendData ? 'Validated backend OHLCV data' : demoFallbackEnabled ? 'Development sample data, not live market data' : 'No verified market data; synthetic OHLC disabled'}
         style={{
           position: 'absolute',
           top: 10,
@@ -488,10 +506,10 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
           zIndex: 2,
           maxWidth: 'calc(100% - 20px)',
           padding: '6px 8px',
-          border: `1px solid ${isBackendData ? '#245c4c' : '#66502b'}`,
+          border: `1px solid ${isBackendData ? '#245c4c' : demoFallbackEnabled ? '#66502b' : '#374151'}`,
           borderRadius: 5,
-          background: isBackendData ? 'rgba(14, 37, 31, 0.94)' : 'rgba(25, 22, 17, 0.94)',
-          color: isBackendData ? '#8ee0bc' : '#e7bd73',
+          background: isBackendData ? 'rgba(14, 37, 31, 0.94)' : demoFallbackEnabled ? 'rgba(25, 22, 17, 0.94)' : 'rgba(17, 24, 39, 0.94)',
+          color: isBackendData ? '#8ee0bc' : demoFallbackEnabled ? '#e7bd73' : '#aab6c5',
           fontSize: 9,
           fontWeight: 700,
           letterSpacing: '0.4px',

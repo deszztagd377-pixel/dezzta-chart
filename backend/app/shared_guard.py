@@ -13,6 +13,7 @@ from pathlib import Path
 
 from app.websocket_tickets import WEBSOCKET_TICKET_PURPOSE, WEBSOCKET_TICKET_TTL_SECONDS
 from app.ohlcv_ticket_identity import normalize_ohlcv_ticket_identity
+from app.biquote_ticket_identity import BIQUOTE_QUOTE_TICKET_PURPOSE, normalize_biquote_quote_ticket_identity
 from typing import Any
 
 HTTP_LIMIT_SCRIPT = """
@@ -536,7 +537,7 @@ class RedisSharedGuard:
         digest = self._digest(account_subject)
         return f"dezzta:{{guard-ws}}:account:{digest}"
 
-    async def issue_websocket_ticket(self, account_subject: str, *, origin: str | None = None, series_identity: dict[str, object] | None = None) -> str:
+    async def issue_websocket_ticket(self, account_subject: str, *, origin: str | None = None, series_identity: dict[str, object] | None = None, purpose: str = WEBSOCKET_TICKET_PURPOSE, quote_identity: dict[str, object] | None = None) -> str:
         if not isinstance(account_subject, str) or not account_subject.strip() or len(account_subject) > 128:
             raise ValueError("A verified account subject is required.")
         if origin is not None and (
@@ -544,19 +545,32 @@ class RedisSharedGuard:
             or any(character.isspace() for character in origin)
         ):
             raise ValueError("A valid exact WebSocket origin is required.")
-        normalized_identity = normalize_ohlcv_ticket_identity(series_identity) if series_identity is not None else None
+        if purpose not in {WEBSOCKET_TICKET_PURPOSE, BIQUOTE_QUOTE_TICKET_PURPOSE}:
+            raise ValueError("Unsupported WebSocket ticket purpose.")
+        if series_identity is not None and quote_identity is not None:
+            raise ValueError("A ticket cannot bind both OHLCV and quote identities.")
+        if purpose == BIQUOTE_QUOTE_TICKET_PURPOSE:
+            if quote_identity is None or series_identity is not None:
+                raise ValueError("A BIQUOTE quote ticket requires quote identity only.")
+            normalized_identity = normalize_biquote_quote_ticket_identity(quote_identity)
+            identity_field = "quoteIdentity"
+        else:
+            if quote_identity is not None:
+                raise ValueError("Quote identity requires the BIQUOTE quote purpose.")
+            normalized_identity = normalize_ohlcv_ticket_identity(series_identity) if series_identity is not None else None
+            identity_field = "seriesIdentity"
         for _ in range(3):
             ticket = secrets.token_urlsafe(32)
             key = f"dezzta:{{guard-ws}}:ticket:{self._digest(ticket)}"
-            ticket_payload: dict[str, object] = {"subject": account_subject, "purpose": WEBSOCKET_TICKET_PURPOSE, "origin": origin}
+            ticket_payload: dict[str, object] = {"subject": account_subject, "purpose": purpose, "origin": origin}
             if normalized_identity is not None:
-                ticket_payload["seriesIdentity"] = normalized_identity
+                ticket_payload[identity_field] = normalized_identity
             value = json.dumps(ticket_payload, separators=(",", ":"), sort_keys=True)
             if await self._redis.set(key, value, ex=WEBSOCKET_TICKET_TTL_SECONDS, nx=True):
                 return ticket
         raise RuntimeError("A unique WebSocket ticket could not be created.")
 
-    async def consume_websocket_ticket(self, ticket: str, *, purpose: str = WEBSOCKET_TICKET_PURPOSE, origin: str | None = None, expected_series_identity: dict[str, object] | None = None) -> str | None:
+    async def consume_websocket_ticket(self, ticket: str, *, purpose: str = WEBSOCKET_TICKET_PURPOSE, origin: str | None = None, expected_series_identity: dict[str, object] | None = None, expected_quote_identity: dict[str, object] | None = None) -> str | None:
         if not isinstance(ticket, str) or not 40 <= len(ticket) <= 128 or not ticket.isascii():
             return None
         if origin is not None and (
@@ -574,11 +588,22 @@ class RedisSharedGuard:
             return None
         subject = payload.get("subject") if isinstance(payload, dict) else None
         stored_purpose = payload.get("purpose") if isinstance(payload, dict) else None
-        expected_identity = normalize_ohlcv_ticket_identity(expected_series_identity) if expected_series_identity is not None else None
+        if expected_series_identity is not None and expected_quote_identity is not None:
+            return None
+        if purpose == BIQUOTE_QUOTE_TICKET_PURPOSE:
+            if expected_quote_identity is None or expected_series_identity is not None:
+                return None
+            expected_identity = normalize_biquote_quote_ticket_identity(expected_quote_identity)
+            stored_identity = payload.get("quoteIdentity")
+        else:
+            if expected_quote_identity is not None:
+                return None
+            expected_identity = normalize_ohlcv_ticket_identity(expected_series_identity) if expected_series_identity is not None else None
+            stored_identity = payload.get("seriesIdentity")
         if (
             not isinstance(subject, str) or not subject.strip() or len(subject) > 128
             or stored_purpose != purpose or payload.get("origin") != origin
-            or payload.get("seriesIdentity") != expected_identity
+            or stored_identity != expected_identity
         ):
             return None
         return subject

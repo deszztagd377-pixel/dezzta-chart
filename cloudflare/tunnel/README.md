@@ -44,6 +44,52 @@ The backend container publishes no host port. The only public ingress is the hos
 
 Cloudflare Tunnel supports WebSockets. The backend route is `/ws/market-data`; the public client URL will be `wss://api.<your-owned-domain>/ws/market-data`.
 
+## Origin Worker to FastAPI target
+
+The production request path is:
+
+```text
+production-ingress Worker
+  -- Service Binding PRODUCTION_ORIGIN -->
+origin Worker
+  -- fixed HTTPS backend target -->
+named Cloudflare Tunnel hostname
+  --> cloudflared sidecar
+  --> FastAPI container
+```
+
+The ingress-to-origin Service Binding is declared in
+`cloudflare/production-ingress/wrangler.jsonc`; its target service name must
+match `cloudflare/origin/wrangler.jsonc`. The origin Worker does not infer a
+backend hostname. Once the named Tunnel hostname is active, configure the
+origin Worker's `FASTAPI_BACKEND_URL` setting using Wrangler's protected
+secret prompt:
+
+```sh
+npx wrangler secret put FASTAPI_BACKEND_URL --config cloudflare/origin/wrangler.jsonc
+```
+
+Enter only the fixed origin, for example
+`https://api.<your-owned-domain>` (no path, query, credentials, or custom
+port). Do not put a Firebase token, Tunnel token, or Redis credential in this
+setting. The origin Worker accepts only an HTTPS DNS hostname and rejects
+local/private targets, redirects, and client-controlled upstream hosts. If
+this setting is absent or invalid, the origin deliberately returns 503.
+
+After the secret is configured and the Tunnel health check succeeds, an
+authorized deployment operator may deploy the origin and then ingress:
+
+```sh
+npx wrangler deploy --config cloudflare/origin/wrangler.jsonc
+npx wrangler deploy --config cloudflare/production-ingress/wrangler.jsonc
+```
+
+These commands are a runbook only; CI does not deploy either Worker. A
+successful deployment is not production acceptance: verify the real
+`/health`, `/ready`, authenticated ticket exchange, and two-way WSS session
+through the public ingress. `/ready` remains 503 until the backend's live
+publisher or gateway runtime is configured and healthy.
+
 ## Host preparation
 
 From the repository root:

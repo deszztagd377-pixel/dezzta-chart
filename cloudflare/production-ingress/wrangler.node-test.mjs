@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 const configPath = new URL("./wrangler.jsonc", import.meta.url);
 const workerPath = fileURLToPath(new URL("./worker.mjs", import.meta.url));
 const config = JSON.parse(readFileSync(configPath, "utf8"));
+const originConfig = JSON.parse(readFileSync(new URL("../origin/wrangler.jsonc", import.meta.url), "utf8"));
 
 test("production ingress manifest targets the real proxy Worker", () => {
   assert.equal(config.name, "dezzta-chart-production-ingress");
@@ -13,6 +14,9 @@ test("production ingress manifest targets the real proxy Worker", () => {
   assert.equal(existsSync(workerPath), true);
   assert.equal(config.compatibility_date, "2026-12-01");
   assert.deepEqual(config.limits, { cpu_ms: 10, subrequests: 1 });
+  assert.deepEqual(config.services, [
+    { binding: "PRODUCTION_ORIGIN", service: "dezzta-chart-wss-origin" },
+  ]);
 });
 
 test("production ingress keeps workers.dev and preview URLs disabled by default", () => {
@@ -26,4 +30,11 @@ test("production ingress disables billable observability until separately approv
   assert.equal(config.vars, undefined);
   assert.equal(config.secrets, undefined);
   assert.equal(config.durable_objects, undefined);
+});
+
+
+test("production ingress Service Binding points at the configured origin Worker", () => {
+  const originBinding = config.services?.find(item => item.binding === "PRODUCTION_ORIGIN");
+  assert.ok(originBinding, "PRODUCTION_ORIGIN Service Binding must be declared");
+  assert.equal(originBinding.service, originConfig.name);
 });

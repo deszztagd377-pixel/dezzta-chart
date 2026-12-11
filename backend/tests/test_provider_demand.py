@@ -207,6 +207,50 @@ def test_release_with_retry_preserves_lease_after_exhaustion():
     run(scenario())
 
 
+
+def test_pending_release_reconciliation_does_not_block_on_stalled_stop():
+    async def scenario():
+        class BlockingStopAdapter(InMemoryOfflineProviderAdapter):
+            def __init__(self):
+                super().__init__()
+                self.stop_started = asyncio.Event()
+                self.allow_stop = asyncio.Event()
+                self.stop_finished = asyncio.Event()
+
+            async def stop(self, demand_key):
+                self.stop_started.set()
+                await self.allow_stop.wait()
+                await super().stop(demand_key)
+                self.stop_finished.set()
+
+        adapter = BlockingStopAdapter()
+        coordinator = ProviderDemandCoordinator(adapter)
+        lease = await coordinator.acquire("panel-a", key())
+        release_task = asyncio.create_task(
+            coordinator.release_with_retry(lease, attempts=1, initial_delay=0)
+        )
+        await adapter.stop_started.wait()
+        release_task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await release_task
+
+        # Recovery schedules the retry but does not wait on a stalled adapter.
+        assert await asyncio.wait_for(coordinator.retry_pending_releases(), timeout=0.1) == 0
+        assert coordinator.pending_release_count == 1
+        assert coordinator.active_lease_count == 1
+        independent = await asyncio.wait_for(
+            coordinator.acquire("panel-b", key("EDU-SYNTH-OTHER")), timeout=0.1
+        )
+        assert await coordinator.release(independent) is True
+
+        adapter.allow_stop.set()
+        await adapter.stop_finished.wait()
+        assert await coordinator.retry_pending_releases() == 1
+        assert coordinator.pending_release_count == 0
+        assert coordinator.active_lease_count == 0
+        assert adapter.active == set()
+
+
 def test_cancelled_retry_backoff_is_queued_for_reconciliation():
     async def scenario():
         class FailFirstStopAdapter(InMemoryOfflineProviderAdapter):
@@ -343,6 +387,65 @@ def test_release_with_retry_rejects_invalid_retry_policy():
     run(scenario())
 
 
+
+def test_blocked_start_and_stop_for_one_key_do_not_block_another_key():
+    async def scenario():
+        class OneKeyBlockingAdapter(InMemoryOfflineProviderAdapter):
+            def __init__(self):
+                super().__init__()
+                self.blocked_key = key("EDU-SYNTH-BLOCKED")
+                self.start_started = asyncio.Event()
+                self.allow_start = asyncio.Event()
+                self.stop_started = asyncio.Event()
+                self.allow_stop = asyncio.Event()
+
+            async def start(self, demand_key):
+                if demand_key == self.blocked_key:
+                    self.start_started.set()
+                    await self.allow_start.wait()
+                await super().start(demand_key)
+
+            async def stop(self, demand_key):
+                if demand_key == self.blocked_key:
+                    self.stop_started.set()
+                    await self.allow_stop.wait()
+                await super().stop(demand_key)
+
+        adapter = OneKeyBlockingAdapter()
+        coordinator = ProviderDemandCoordinator(adapter)
+        blocked_acquire = asyncio.create_task(
+            coordinator.acquire("panel-a", adapter.blocked_key)
+        )
+        await adapter.start_started.wait()
+
+        independent_key = key("EDU-SYNTH-INDEPENDENT")
+        independent_lease = await asyncio.wait_for(
+            coordinator.acquire("panel-b", independent_key), timeout=0.1
+        )
+        assert coordinator.subscriber_count(independent_key) == 1
+        assert await coordinator.release(independent_lease) is True
+
+        adapter.allow_start.set()
+        blocked_lease = await blocked_acquire
+        blocked_release = asyncio.create_task(coordinator.release(blocked_lease))
+        await adapter.stop_started.wait()
+
+        # A blocked stop for one instrument must not serialize other pairs.
+        second_independent = await asyncio.wait_for(
+            coordinator.acquire("panel-c", independent_key), timeout=0.1
+        )
+        assert await coordinator.release(second_independent) is True
+
+        adapter.allow_stop.set()
+        assert await blocked_release is True
+        assert coordinator.active_lease_count == 0
+        assert coordinator.active_keys == ()
+        assert adapter.active == set()
+
+    run(scenario())
+
+
+
 def test_concurrent_acquires_start_exactly_once():
     async def scenario():
         adapter = InMemoryOfflineProviderAdapter()
@@ -472,3 +575,142 @@ def test_concurrent_final_releases_stop_shared_upstream_once():
 
     run(scenario())
 
+
+
+def test_cancelled_acquire_finishes_start_then_reconciles_upstream_stop():
+    async def scenario():
+        class BlockingStartAdapter(InMemoryOfflineProviderAdapter):
+            def __init__(self):
+                super().__init__()
+                self.start_started = asyncio.Event()
+                self.allow_start = asyncio.Event()
+                self.start_finished = asyncio.Event()
+
+            async def start(self, demand_key):
+                self.start_started.set()
+                await self.allow_start.wait()
+                await super().start(demand_key)
+                self.start_finished.set()
+
+        adapter = BlockingStartAdapter()
+        coordinator = ProviderDemandCoordinator(adapter)
+        acquire_task = asyncio.create_task(coordinator.acquire("panel-a", key()))
+        await adapter.start_started.wait()
+        acquire_task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await acquire_task
+
+        assert coordinator.active_lease_count == 0
+        assert coordinator.pending_release_count == 1
+        with pytest.raises(RuntimeError, match="startup cleanup is pending"):
+            await coordinator.acquire("panel-b", key())
+
+        adapter.allow_start.set()
+        await adapter.start_finished.wait()
+        assert await coordinator.retry_pending_releases() == 1
+        assert adapter.start_calls == [key()]
+        assert adapter.stop_calls == [key()]
+        assert adapter.active == set()
+        assert coordinator.pending_release_count == 0
+        assert coordinator.active_lease_count == 0
+
+    run(scenario())
+
+
+
+def test_cancelled_acquire_does_not_block_reconciliation_on_stalled_compensating_stop():
+    async def scenario():
+        class BlockingStartStopAdapter(InMemoryOfflineProviderAdapter):
+            def __init__(self):
+                super().__init__()
+                self.start_started = asyncio.Event()
+                self.allow_start = asyncio.Event()
+                self.stop_started = asyncio.Event()
+                self.allow_stop = asyncio.Event()
+                self.stop_finished = asyncio.Event()
+
+            async def start(self, demand_key):
+                self.start_started.set()
+                await self.allow_start.wait()
+                await super().start(demand_key)
+
+            async def stop(self, demand_key):
+                self.stop_started.set()
+                await self.allow_stop.wait()
+                await super().stop(demand_key)
+                self.stop_finished.set()
+
+        adapter = BlockingStartStopAdapter()
+        coordinator = ProviderDemandCoordinator(adapter)
+        acquire_task = asyncio.create_task(coordinator.acquire("panel-a", key()))
+        await adapter.start_started.wait()
+        acquire_task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await acquire_task
+
+        adapter.allow_start.set()
+        # First tick observes completed startup and schedules compensating stop.
+        for _ in range(10):
+            await coordinator.retry_pending_releases()
+            if adapter.stop_started.is_set():
+                break
+            await asyncio.sleep(0)
+        assert adapter.stop_started.is_set()
+
+        # A stalled network stop must not pin the recovery worker.
+        assert await asyncio.wait_for(coordinator.retry_pending_releases(), timeout=0.1) == 0
+        assert coordinator.pending_release_count == 1
+        assert coordinator.active_lease_count == 0
+        with pytest.raises(RuntimeError, match="startup cleanup is pending"):
+            await coordinator.acquire("panel-b", key())
+
+        adapter.allow_stop.set()
+        await adapter.stop_finished.wait()
+        assert await coordinator.retry_pending_releases() == 1
+        assert coordinator.pending_release_count == 0
+        assert adapter.active == set()
+
+    run(scenario())
+
+
+
+def test_cancelled_acquire_retains_failed_compensating_stop_for_retry():
+    async def scenario():
+        class BlockingStartAdapter(InMemoryOfflineProviderAdapter):
+            def __init__(self):
+                super().__init__()
+                self.start_started = asyncio.Event()
+                self.allow_start = asyncio.Event()
+                self.start_finished = asyncio.Event()
+
+            async def start(self, demand_key):
+                self.start_started.set()
+                await self.allow_start.wait()
+                await super().start(demand_key)
+                self.start_finished.set()
+
+        adapter = BlockingStartAdapter()
+        coordinator = ProviderDemandCoordinator(adapter)
+        acquire_task = asyncio.create_task(coordinator.acquire("panel-a", key()))
+        await adapter.start_started.wait()
+        acquire_task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await acquire_task
+        adapter.allow_start.set()
+        await adapter.start_finished.wait()
+
+        adapter.stop_error = RuntimeError("temporary compensating stop failure")
+        assert await coordinator.retry_pending_releases() == 0
+        assert coordinator.pending_release_count == 1
+        assert coordinator.active_lease_count == 0
+        assert adapter.active == {key()}
+        with pytest.raises(RuntimeError, match="startup cleanup is pending"):
+            await coordinator.acquire("panel-b", key())
+
+        adapter.stop_error = None
+        assert await coordinator.retry_pending_releases() == 1
+        assert coordinator.pending_release_count == 0
+        assert adapter.active == set()
+        assert adapter.stop_calls == [key()]
+
+    run(scenario())

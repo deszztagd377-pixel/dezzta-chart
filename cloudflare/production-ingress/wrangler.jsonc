@@ -11,5 +11,11 @@
   "limits": {
     "cpu_ms": 10,
     "subrequests": 1
-  }
+  },
+  "services": [
+    {
+      "binding": "PRODUCTION_ORIGIN",
+      "service": "dezzta-chart-wss-origin"
+    }
+  ]
 }
