@@ -65,8 +65,37 @@ jobs:
         env:
           PYTHONPATH: .
         run: |
-          set -o pipefail
-          python scripts/probe_biquote_live.py --symbol "$BIQUOTE_SYMBOL" --timeout "$BIQUOTE_TIMEOUT" | tee "$RUNNER_TEMP/biquote-live-smoke.json"
+          set -euo pipefail
+          python scripts/probe_biquote_live.py --symbol "$BIQUOTE_SYMBOL" --timeout "$BIQUOTE_TIMEOUT" > "$RUNNER_TEMP/biquote-live-smoke-raw.json"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          raw_path = Path(os.environ["RUNNER_TEMP"]) / "biquote-live-smoke-raw.json"
+          artifact_path = Path(os.environ["RUNNER_TEMP"]) / "biquote-live-smoke.json"
+          payload = json.loads(raw_path.read_text(encoding="utf-8"))
+          allowed = {
+              "status",
+              "transport",
+              "symbol",
+              "providerTimestamp",
+              "receivedAt",
+              "providerQuoteAgeSeconds",
+              "isFreshWithinFiveMinutes",
+          }
+          if not isinstance(payload, dict) or payload.get("status") not in {
+              "tick_received", "stale_tick_received"
+          }:
+              raise SystemExit("Live BIQUOTE probe did not return a valid tick result")
+          redacted = {key: payload[key] for key in allowed if key in payload}
+          redacted["quoteValuesRedacted"] = True
+          artifact_path.write_text(
+              json.dumps(redacted, separators=(",", ":"), sort_keys=True) + "\\n",
+              encoding="utf-8",
+          )
+          raw_path.unlink()
+          PY
 
       - name: Upload redacted live-feed evidence
         if: always()
