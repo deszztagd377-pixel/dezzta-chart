@@ -1,6 +1,9 @@
 name: DEZZTA CHART - Android APK Build (zero-cost CI)
 # Manual dispatch builds a traceable APK; preview publication is opt-in and versioned.
 on:
+  push:
+    branches:
+      - 'work/biquote-live-timestamp-guard'
   workflow_dispatch:
     inputs:
       publish_preview_release:
