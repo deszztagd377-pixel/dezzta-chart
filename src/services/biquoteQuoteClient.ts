@@ -231,6 +231,7 @@ export function connectBiquoteQuoteStream(options: ConnectBiquoteQuoteOptions): 
     throw new Error('A short-lived BIQUOTE quote ticket is required.');
   }
   const url = apiUrl(options.baseUrl, '/ws/biquote-quotes');
+  url.searchParams.set('canonicalInstrumentId', options.identity.canonicalInstrumentId);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   const socket = (options.webSocketFactory ?? ((value: string) => new WebSocket(value)))(url.toString());
   let closed = false;
