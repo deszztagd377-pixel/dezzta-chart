@@ -130,6 +130,19 @@ export class BiquoteQuoteHub {
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket));
     const ticketHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
     const now = Date.now();
+    const validAtNs = (BigInt(now) * 1_000_000n).toString();
+    // Resolve the active provider mapping before consuming the one-time ticket.
+    // The matching EXISTS in the UPDATE closes the mapping-change race between
+    // this read and the atomic ticket consumption.
+    const mapping = await this.env.DB.prepare(
+      "SELECT p.raw_symbol AS rawSymbol FROM provider_symbol_mappings p " +
+      "JOIN instruments i ON i.canonical_id = p.canonical_id " +
+      "WHERE p.canonical_id = ? AND p.provider = 'biquote' AND p.dataset = 'INDICATIVE' " +
+      "AND p.valid_from_ns <= ? AND (p.valid_to_ns IS NULL OR p.valid_to_ns > ?) " +
+      "AND i.is_active = 1 AND lower(i.venue) = ? LIMIT 1",
+    ).bind(canonicalId, validAtNs, validAtNs, venue).first();
+    if (!mapping || typeof mapping.rawSymbol !== "string") return null;
+
     const consumed = await this.env.DB.prepare(
       "UPDATE websocket_tickets SET consumed_at_ms = ? " +
       "WHERE ticket_hash = ? AND canonical_id = ? AND purpose = 'biquote-quote' " +
@@ -140,19 +153,17 @@ export class BiquoteQuoteHub {
       "WHERE e.subject_id = websocket_tickets.subject_id " +
       "AND e.canonical_id = websocket_tickets.canonical_id " +
       "AND e.status = 'active' AND i.is_active = 1 AND lower(i.venue) = ?) " +
-      "RETURNING subject_id, canonical_id",
-    ).bind(now, ticketHash, canonicalId, now, origin, venue).first();
-    if (!consumed) return null;
-
-    const mapping = await this.env.DB.prepare(
-      "SELECT p.raw_symbol AS rawSymbol FROM provider_symbol_mappings p " +
+      "AND EXISTS (SELECT 1 FROM provider_symbol_mappings p " +
       "JOIN instruments i ON i.canonical_id = p.canonical_id " +
-      "WHERE p.canonical_id = ? AND p.provider = 'biquote' AND p.dataset = 'INDICATIVE' " +
-      "AND p.valid_from_ns <= ? AND (p.valid_to_ns IS NULL OR p.valid_to_ns > ?) " +
-      "AND i.is_active = 1 AND lower(i.venue) = ? LIMIT 1",
-    ).bind(canonicalId, (BigInt(now) * 1_000_000n).toString(),
-      (BigInt(now) * 1_000_000n).toString(), venue).first();
-    if (!mapping || typeof mapping.rawSymbol !== "string") return null;
+      "WHERE p.canonical_id = websocket_tickets.canonical_id " +
+      "AND p.provider = 'biquote' AND p.dataset = 'INDICATIVE' " +
+      "AND p.raw_symbol = ? AND p.valid_from_ns <= ? " +
+      "AND (p.valid_to_ns IS NULL OR p.valid_to_ns > ?) " +
+      "AND i.is_active = 1 AND lower(i.venue) = ?) " +
+      "RETURNING subject_id, canonical_id",
+    ).bind(now, ticketHash, canonicalId, now, origin, venue,
+      mapping.rawSymbol, validAtNs, validAtNs, venue).first();
+    if (!consumed) return null;
     return { subjectId: consumed.subject_id, canonicalId, rawSymbol: mapping.rawSymbol };
   }
 
