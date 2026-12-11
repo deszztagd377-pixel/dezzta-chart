@@ -1,3 +1,4 @@
+import { BiquoteQuoteHub } from "./quote-hub.mjs";
 const SERVICE = "dezzta-chart-native-backend";
 const BUILD = "native-d1-foundation-2026-12-11";
 const CATALOG_LIMIT = 500;
@@ -152,12 +153,12 @@ async function checkSchema(db) {
   const rows = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' " +
     "AND name IN ('instruments', 'provider_symbol_mappings', " +
-    "'instrument_entitlements', 'websocket_tickets') ORDER BY name",
+    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs') ORDER BY name",
   ).all();
   const names = new Set((rows.results || []).map(row => row.name));
   return {
     ready: ["instruments", "provider_symbol_mappings",
-      "instrument_entitlements", "websocket_tickets"].every(name => names.has(name)),
+      "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs"].every(name => names.has(name)),
     tables: [...names].sort(),
   };
 }
@@ -257,9 +258,9 @@ async function issueBiquoteTicket(request, env) {
   try {
     await env.DB.prepare(
       "INSERT INTO websocket_tickets " +
-      "(ticket_hash, subject_id, canonical_id, purpose, expires_at_ms, consumed_at_ms, created_at_ms) " +
-      "VALUES (?, ?, ?, 'biquote-quote', ?, NULL, ?)",
-    ).bind(ticketHash, authentication.principal.subject, instrument.canonicalInstrumentId, expiresAtMs, nowMs).run();
+      "(ticket_hash, subject_id, canonical_id, purpose, origin, expires_at_ms, consumed_at_ms, created_at_ms) " +
+      "VALUES (?, ?, ?, 'biquote-quote', ?, ?, NULL, ?)",
+    ).bind(ticketHash, authentication.principal.subject, instrument.canonicalInstrumentId, request.headers.get("Origin") || "native", expiresAtMs, nowMs).run();
   } catch {
     return json({ error: "ticket_store_unavailable" }, 503);
   }
@@ -277,67 +278,156 @@ async function issueBiquoteTicket(request, env) {
   });
 }
 
+
+async function ownerServerControl(request, env) {
+  if (!validDbBinding(env?.DB)) return json({ error: "server_control_unavailable" }, 503);
+  if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
+    return json({ error: "owner_control_not_configured" }, 503);
+  }
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
+    return json({ error: "owner_access_required" }, 403);
+  }
+  if (request.method === "GET") {
+    try {
+      const row = await env.DB.prepare(
+        "SELECT enabled, revision, updated_at_ms AS updatedAtMs FROM websocket_server_control WHERE id = 1",
+      ).first();
+      if (!row) return json({ error: "server_control_state_missing" }, 503);
+      return json({ schema_version: 1, enabled: row.enabled === 1, revision: row.revision,
+        updatedAtMs: row.updatedAtMs, scope: "shared" });
+    } catch {
+      return json({ error: "server_control_unavailable" }, 503);
+    }
+  }
+  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  const body = await readSmallJson(request, 1024);
+  if (!body || Object.keys(body).length !== 1 || typeof body.enabled !== "boolean") {
+    return json({ error: "invalid_server_control_request" }, 400);
+  }
+  const nowMs = Date.now();
+  let row;
+  try {
+    row = await env.DB.prepare(
+      "UPDATE websocket_server_control SET enabled = ?, revision = revision + 1, " +
+      "updated_at_ms = ?, updated_by = ? WHERE id = 1 " +
+      "RETURNING enabled, revision, updated_at_ms AS updatedAtMs",
+    ).bind(body.enabled ? 1 : 0, nowMs, authentication.principal.subject).first();
+  } catch {
+    return json({ error: "server_control_unavailable" }, 503);
+  }
+  if (!row) return json({ error: "server_control_state_missing" }, 503);
+  if (!body.enabled) {
+    let hubs;
+    try {
+      hubs = await env.DB.prepare("SELECT canonical_id AS canonicalId FROM active_quote_hubs").all();
+    } catch {
+      return json({ error: "server_disabled_stop_unconfirmed" }, 503);
+    }
+    const namespace = env.QUOTE_HUB;
+    if ((hubs.results || []).length && !namespace) {
+      return json({ error: "server_disabled_stop_unconfirmed" }, 503);
+    }
+    const stopped = await Promise.all((hubs.results || []).map(async hub => {
+      try {
+        const stub = namespace.get(namespace.idFromName(hub.canonicalId));
+        const response = await stub.fetch("https://quote-hub.internal/internal/stop", { method: "POST" });
+        return response.ok;
+      } catch {
+        return false;
+      }
+    }));
+    if (stopped.some(value => value !== true)) {
+      return json({ error: "server_disabled_stop_unconfirmed" }, 503);
+    }
+  }
+  return json({ schema_version: 1, enabled: row.enabled === 1, revision: row.revision,
+    updatedAtMs: row.updatedAtMs, scope: "shared" });
+}
+
+function allowedOrigins(env) {
+  return typeof env?.CORS_ALLOWED_ORIGINS === "string"
+    ? env.CORS_ALLOWED_ORIGINS.split(",").map(value => value.trim()).filter(Boolean)
+    : [];
+}
+
+function withCors(response, request, env) {
+  if (response.status === 101) return response;
+  const origin = request.headers.get("Origin");
+  if (!origin) return response;
+  if (!allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", origin);
+  headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept");
+  headers.set("Access-Control-Max-Age", "600");
+  headers.append("Vary", "Origin");
+  return new Response(response.body, { status: response.status, headers });
+}
+
+async function handleRequest(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204 });
+  const url = new URL(request.url);
+  if (url.pathname === "/health" && request.method === "GET") {
+    return json({ status: "ok", service: SERVICE, build: BUILD,
+      backend: "cloudflare-workers", dataPlane: "not_ready" });
+  }
+  if (url.pathname === "/ready" && request.method === "GET") {
+    if (!validDbBinding(env?.DB)) return json({ status: "not_ready", reason: "d1_binding_missing" }, 503);
+    if (!env?.QUOTE_HUB) return json({ status: "not_ready", reason: "durable_object_binding_missing" }, 503);
+    try {
+      const schema = await checkSchema(env.DB);
+      if (!schema.ready) return json({ status: "not_ready", reason: "d1_schema_incomplete", tables: schema.tables }, 503);
+      const authConfigured = typeof env.FIREBASE_PROJECT_ID === "string" &&
+        typeof env.FIREBASE_WEB_API_KEY === "string";
+      const ownerConfigured = typeof env.WEBSOCKET_OWNER_UID === "string" &&
+        env.WEBSOCKET_OWNER_UID.trim().length > 0;
+      if (!authConfigured) return json({ status: "not_ready", reason: "firebase_verifier_not_configured" }, 503);
+      if (!ownerConfigured) return json({ status: "not_ready", reason: "owner_control_not_configured" }, 503);
+      return json({ status: "ready", service: SERVICE, storage: "d1", schema: "native-v1",
+        firebaseVerifierConfigured: true, ownerControlConfigured: true,
+        websocket: "durable-object", liveProvider: env.BIQUOTE_SOURCE_APPROVED === "true" });
+    } catch {
+      return json({ status: "not_ready", reason: "d1_unavailable" }, 503);
+    }
+  }
+  if (url.pathname === "/v1/biquote/instruments" && request.method === "GET") {
+    return listAuthorizedBiquoteInstruments(request, env);
+  }
+  if (url.pathname === "/v1/auth/websocket-ticket" && request.method === "POST") {
+    return issueBiquoteTicket(request, env);
+  }
+  if (url.pathname === "/v1/owner/websocket/server" &&
+      (request.method === "GET" || request.method === "POST")) {
+    return ownerServerControl(request, env);
+  }
+  if (url.pathname === "/ws/biquote-quotes") {
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      return json({ error: "websocket_upgrade_required" }, 426);
+    }
+    const canonicalId = url.searchParams.get("canonicalInstrumentId");
+    if (typeof canonicalId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(canonicalId) ||
+        [...url.searchParams.keys()].some(key => key !== "canonicalInstrumentId")) {
+      return json({ error: "canonical_instrument_required" }, 400);
+    }
+    const origin = request.headers.get("Origin");
+    if (origin && !allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
+    if (!env?.QUOTE_HUB) return json({ error: "quote_hub_unavailable" }, 503);
+    const stub = env.QUOTE_HUB.get(env.QUOTE_HUB.idFromName(canonicalId));
+    const target = new URL("https://quote-hub.internal/connect");
+    target.searchParams.set("canonicalInstrumentId", canonicalId);
+    return stub.fetch(new Request(target.toString(), request));
+  }
+  return json({ error: "not_found" }, 404);
+}
+
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url);
-    if (url.pathname === "/health" && request.method === "GET") {
-      return json({
-        status: "ok",
-        service: SERVICE,
-        build: BUILD,
-        backend: "cloudflare-workers",
-        dataPlane: "not_ready",
-      });
-    }
-
-    if (url.pathname === "/ready" && request.method === "GET") {
-      if (!validDbBinding(env?.DB)) {
-        return json({ status: "not_ready", reason: "d1_binding_missing" }, 503);
-      }
-      try {
-        const schema = await checkSchema(env.DB);
-        if (!schema.ready) {
-          return json({ status: "not_ready", reason: "d1_schema_incomplete", tables: schema.tables }, 503);
-        }
-        const authConfigured = typeof env.FIREBASE_PROJECT_ID === "string" &&
-          typeof env.FIREBASE_WEB_API_KEY === "string";
-        return json({
-          status: "ready",
-          service: SERVICE,
-          storage: "d1",
-          schema: "native-v1",
-          firebaseVerifierConfigured: authConfigured,
-          liveProvider: false,
-          websocket: "not_enabled",
-        });
-      } catch {
-        return json({ status: "not_ready", reason: "d1_unavailable" }, 503);
-      }
-    }
-
-    if (url.pathname === "/v1/biquote/instruments" && request.method === "GET") {
-      return listAuthorizedBiquoteInstruments(request, env);
-    }
-
-    if (url.pathname === "/v1/auth/websocket-ticket" && request.method === "POST") {
-      return issueBiquoteTicket(request, env);
-    }
-
-    if (url.pathname === "/ws/biquote-quotes") {
-      if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
-        return json({ error: "websocket_upgrade_required" }, 426);
-      }
-      // Ticket issuance is real and entitlement-bound; the stream remains
-      // closed until the provider-backed Durable Object is wired and tested.
-      return json({
-        error: "quote_stream_not_configured",
-        providerConnected: false,
-        syntheticFallback: false,
-      }, 503);
-    }
-
-    return json({ error: "not_found" }, 404);
+    const response = await handleRequest(request, env);
+    return withCors(response, request, env);
   },
 };
 
-export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, issueBiquoteTicket };
+export { BiquoteQuoteHub };
