@@ -212,3 +212,31 @@ def test_registry_symbol_resolver_rejects_ambiguous_current_mapping():
     )
     with pytest.raises(ValueError, match="missing, expired, or ambiguous"):
         resolver(key)
+
+
+@pytest.mark.asyncio
+async def test_provider_demand_coordinator_controls_biquote_final_consumer_shutdown():
+    from app.provider_demand import ProviderDemandCoordinator
+
+    signalr = FakeSignalR()
+    demand_adapter = BiquoteDemandAdapter(
+        signalr,
+        symbol_for_key=lambda key: key.instrument,
+        on_tick=lambda key, tick: None,
+    )
+    coordinator = ProviderDemandCoordinator(demand_adapter)
+    key = demand_key()
+
+    first = await coordinator.acquire("chart-a", key)
+    second = await coordinator.acquire("chart-b", key)
+    assert list(signalr.subscriptions) == ["EURUSD"]
+    assert coordinator.subscriber_count(key) == 2
+
+    assert await coordinator.release(first) is True
+    assert signalr.subscriptions["EURUSD"].release_calls == 0
+    assert coordinator.subscriber_count(key) == 1
+
+    assert await coordinator.release(second) is True
+    assert signalr.subscriptions["EURUSD"].release_calls == 1
+    assert coordinator.active_lease_count == 0
+    assert coordinator.active_keys == ()
