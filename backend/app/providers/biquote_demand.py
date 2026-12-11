@@ -50,7 +50,12 @@ def registry_symbol_resolver(
         timestamp_ns = now_ns()
         if type(timestamp_ns) is not int or timestamp_ns <= 0:
             raise ValueError("current mapping timestamp must be a positive integer")
-        mappings = registry.list_provider_mappings(key.instrument)
+        list_mappings = getattr(registry, "list_provider_symbol_mappings", None)
+        if not callable(list_mappings):
+            list_mappings = getattr(registry, "list_provider_mappings", None)
+        if not callable(list_mappings):
+            raise TypeError("registry does not provide provider symbol mappings")
+        mappings = list_mappings(key.instrument)
         active = [
             mapping
             for mapping in mappings

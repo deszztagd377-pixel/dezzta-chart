@@ -60,6 +60,51 @@ class ProviderInstrumentMapping:
     series_type: str = "contract"
 
 
+@dataclass(frozen=True, slots=True)
+class ProviderSymbolMapping:
+    """Provider mapping for feeds whose catalogue exposes symbols, not numeric IDs."""
+
+    provider: str
+    dataset: str
+    raw_symbol: str
+    valid_from_ns: int
+    valid_to_ns: int | None
+    canonical_id: str
+
+
+def _normalize_symbol_mapping(mapping: ProviderSymbolMapping) -> ProviderSymbolMapping:
+    if not isinstance(mapping, ProviderSymbolMapping):
+        raise TypeError("mapping must be ProviderSymbolMapping.")
+    for name in ("provider", "dataset", "raw_symbol", "canonical_id"):
+        value = getattr(mapping, name)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{name} is required.")
+    if (
+        not isinstance(mapping.valid_from_ns, int)
+        or isinstance(mapping.valid_from_ns, bool)
+        or not 0 <= mapping.valid_from_ns < _SQLITE_MAX_INTEGER
+    ):
+        raise ValueError("valid_from_ns must be a non-negative SQLite-range integer.")
+    if mapping.valid_to_ns is not None and (
+        not isinstance(mapping.valid_to_ns, int)
+        or isinstance(mapping.valid_to_ns, bool)
+        or not mapping.valid_from_ns < mapping.valid_to_ns <= _SQLITE_MAX_INTEGER
+    ):
+        raise ValueError("valid_to_ns must be greater than valid_from_ns.")
+    try:
+        canonical_id = str(UUID(mapping.canonical_id.strip()))
+    except (ValueError, AttributeError):
+        raise ValueError("canonical_id must be a valid UUID.") from None
+    return ProviderSymbolMapping(
+        provider=mapping.provider.strip().lower(),
+        dataset=mapping.dataset.strip().upper(),
+        raw_symbol=mapping.raw_symbol.strip().upper(),
+        valid_from_ns=mapping.valid_from_ns,
+        valid_to_ns=mapping.valid_to_ns,
+        canonical_id=canonical_id,
+    )
+
+
 def _normalize_mapping(
     mapping: ProviderInstrumentMapping,
 ) -> ProviderInstrumentMapping:
@@ -252,8 +297,80 @@ class SQLiteInstrumentRegistry:
                 version = 4
             if version == 4:
                 self._migrate_v4_to_v5(connection)
+                version = 5
+            if version == 5:
+                self._migrate_v5_to_v6(connection)
         finally:
             connection.close()
+
+    @staticmethod
+    def _migrate_v5_to_v6(connection: sqlite3.Connection) -> None:
+        """Add symbol-native mappings without inventing provider numeric IDs."""
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            connection.execute(
+                """
+                CREATE TABLE provider_symbol_mappings (
+                    provider TEXT NOT NULL CHECK (length(provider) > 0),
+                    dataset TEXT NOT NULL CHECK (length(dataset) > 0),
+                    raw_symbol TEXT NOT NULL CHECK (length(raw_symbol) > 0),
+                    valid_from_ns INTEGER NOT NULL CHECK (valid_from_ns >= 0),
+                    valid_to_ns INTEGER,
+                    canonical_id TEXT NOT NULL,
+                    PRIMARY KEY (provider, dataset, raw_symbol, valid_from_ns),
+                    FOREIGN KEY (canonical_id) REFERENCES canonical_instruments(canonical_id)
+                        ON UPDATE RESTRICT ON DELETE RESTRICT,
+                    CHECK (valid_to_ns IS NULL OR valid_to_ns > valid_from_ns)
+                )
+                """
+            )
+            connection.execute(
+                """
+                CREATE INDEX idx_provider_symbol_mapping_canonical
+                ON provider_symbol_mappings(canonical_id, provider, dataset, raw_symbol)
+                """
+            )
+            connection.execute(
+                """
+                CREATE TRIGGER prevent_provider_symbol_mapping_overlap_insert
+                BEFORE INSERT ON provider_symbol_mappings
+                WHEN EXISTS (
+                    SELECT 1 FROM provider_symbol_mappings AS existing
+                    WHERE existing.provider = NEW.provider
+                      AND existing.dataset = NEW.dataset
+                      AND existing.raw_symbol = NEW.raw_symbol
+                      AND NEW.valid_from_ns < COALESCE(existing.valid_to_ns, 9223372036854775807)
+                      AND COALESCE(NEW.valid_to_ns, 9223372036854775807) > existing.valid_from_ns
+                )
+                BEGIN
+                    SELECT RAISE(ABORT, 'overlapping_provider_symbol_mapping');
+                END
+                """
+            )
+            connection.execute(
+                """
+                CREATE TRIGGER prevent_provider_symbol_mapping_overlap_update
+                BEFORE UPDATE ON provider_symbol_mappings
+                WHEN EXISTS (
+                    SELECT 1 FROM provider_symbol_mappings AS existing
+                    WHERE existing.rowid != OLD.rowid
+                      AND existing.provider = NEW.provider
+                      AND existing.dataset = NEW.dataset
+                      AND existing.raw_symbol = NEW.raw_symbol
+                      AND NEW.valid_from_ns < COALESCE(existing.valid_to_ns, 9223372036854775807)
+                      AND COALESCE(NEW.valid_to_ns, 9223372036854775807) > existing.valid_from_ns
+                )
+                BEGIN
+                    SELECT RAISE(ABORT, 'overlapping_provider_symbol_mapping');
+                END
+                """
+            )
+            connection.execute("PRAGMA user_version = 6")
+            connection.commit()
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
 
     @staticmethod
     def _migrate_v1_to_v2(connection: sqlite3.Connection) -> None:
@@ -1366,6 +1483,131 @@ class SQLiteInstrumentRegistry:
                 mapping
                 for row in rows
                 if (mapping := self._mapping_from_row(row)) is not None
+            ]
+        finally:
+            connection.close()
+
+    @staticmethod
+    def _symbol_mapping_from_row(row: sqlite3.Row | None) -> ProviderSymbolMapping | None:
+        if row is None:
+            return None
+        return ProviderSymbolMapping(
+            provider=row["provider"],
+            dataset=row["dataset"],
+            raw_symbol=row["raw_symbol"],
+            valid_from_ns=row["valid_from_ns"],
+            valid_to_ns=row["valid_to_ns"],
+            canonical_id=row["canonical_id"],
+        )
+
+    def add_provider_symbol_mapping(self, mapping: ProviderSymbolMapping) -> bool:
+        """Add a validity-bounded symbol mapping without synthetic provider IDs."""
+        normalized = _normalize_symbol_mapping(mapping)
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            if connection.execute(
+                "SELECT 1 FROM canonical_instruments WHERE canonical_id = ?",
+                (normalized.canonical_id,),
+            ).fetchone() is None:
+                raise UnknownCanonicalInstrument(
+                    "Provider symbol mapping references an unregistered canonical instrument."
+                )
+            exact = connection.execute(
+                """
+                SELECT 1 FROM provider_symbol_mappings
+                WHERE provider = ? AND dataset = ? AND raw_symbol = ?
+                  AND valid_from_ns = ? AND valid_to_ns IS ? AND canonical_id = ?
+                """,
+                (
+                    normalized.provider, normalized.dataset, normalized.raw_symbol,
+                    normalized.valid_from_ns, normalized.valid_to_ns, normalized.canonical_id,
+                ),
+            ).fetchone()
+            if exact is not None:
+                connection.commit()
+                return False
+            try:
+                connection.execute(
+                    """
+                    INSERT INTO provider_symbol_mappings (
+                        provider, dataset, raw_symbol, valid_from_ns, valid_to_ns, canonical_id
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        normalized.provider, normalized.dataset, normalized.raw_symbol,
+                        normalized.valid_from_ns, normalized.valid_to_ns, normalized.canonical_id,
+                    ),
+                )
+            except sqlite3.IntegrityError as exc:
+                if "overlapping_provider_symbol_mapping" in str(exc) or "UNIQUE constraint" in str(exc):
+                    raise InstrumentMappingConflict(
+                        "Provider symbol mapping overlaps an existing validity window."
+                    ) from exc
+                raise
+            connection.commit()
+            return True
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def resolve_provider_symbol_mapping(
+        self, *, provider: str, dataset: str, raw_symbol: str, timestamp_ns: int
+    ) -> ProviderSymbolMapping | None:
+        if (
+            not isinstance(timestamp_ns, int) or isinstance(timestamp_ns, bool)
+            or not 0 <= timestamp_ns <= _SQLITE_MAX_INTEGER
+        ):
+            raise ValueError("timestamp_ns must be a non-negative SQLite-range integer.")
+        for name, value in (("provider", provider), ("dataset", dataset), ("raw_symbol", raw_symbol)):
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} is required.")
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                """
+                SELECT * FROM provider_symbol_mappings
+                WHERE provider = ? AND dataset = ? AND raw_symbol = ?
+                  AND valid_from_ns <= ?
+                  AND (valid_to_ns IS NULL OR ? < valid_to_ns)
+                ORDER BY valid_from_ns DESC LIMIT 2
+                """,
+                (
+                    provider.strip().lower(), dataset.strip().upper(),
+                    raw_symbol.strip().upper(), timestamp_ns, timestamp_ns,
+                ),
+            ).fetchall()
+            if len(rows) > 1:
+                raise InstrumentRegistryError(
+                    "Registry invariant violated: multiple provider symbol mappings resolve at one timestamp."
+                )
+            return self._symbol_mapping_from_row(rows[0] if rows else None)
+        finally:
+            connection.close()
+
+    def list_provider_symbol_mappings(
+        self, canonical_id: str
+    ) -> list[ProviderSymbolMapping]:
+        try:
+            normalized_id = str(UUID(canonical_id))
+        except (ValueError, TypeError, AttributeError):
+            raise ValueError("canonical_id must be a valid UUID.") from None
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                """
+                SELECT * FROM provider_symbol_mappings
+                WHERE canonical_id = ?
+                ORDER BY provider, dataset, raw_symbol, valid_from_ns
+                """,
+                (normalized_id,),
+            ).fetchall()
+            return [
+                mapping for row in rows
+                if (mapping := self._symbol_mapping_from_row(row)) is not None
             ]
         finally:
             connection.close()
