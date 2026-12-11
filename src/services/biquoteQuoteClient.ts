@@ -46,6 +46,20 @@ interface RequestOptions {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DECIMAL = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
 const NS = /^[1-9][0-9]{0,19}$/;
+const QUOTE_EVENT_FIELDS = new Set([
+  'type',
+  'version',
+  'provider',
+  'dataset',
+  'venue',
+  'canonicalInstrumentId',
+  'quoteType',
+  'bid',
+  'ask',
+  'mid',
+  'providerTimestampSeconds',
+  'receivedAtNs',
+]);
 
 function apiUrl(baseUrl: string, path: string): URL {
   let url: URL;
@@ -188,6 +202,8 @@ function parseQuoteEvent(payload: unknown, identity: BiquoteQuoteIdentity): Biqu
     throw new Error('Unsupported BIQUOTE quote event type.');
   }
   if (
+    Object.keys(value).some((field) => !QUOTE_EVENT_FIELDS.has(field)) ||
+    Object.keys(value).length !== QUOTE_EVENT_FIELDS.size ||
     value.version !== 1 || value.provider !== 'biquote' || value.dataset !== 'INDICATIVE' ||
     value.quoteType !== 'indicative' ||
     value.canonicalInstrumentId !== identity.canonicalInstrumentId ||

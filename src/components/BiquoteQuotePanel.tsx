@@ -206,7 +206,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
   };
 
   const statusKey = status;
-  const isLive = status === 'live' && quote !== null;
+  const isLive = quote !== null && (status === 'live' || status === 'connected');
 
   return (
     <section className="biquote-panel" aria-label="BIQUOTE indicative FX quotes">

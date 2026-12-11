@@ -90,8 +90,9 @@ async def test_quote_relay_persists_latest_and_publishes_to_canonical_channel():
     }
     assert await relay.latest(CANONICAL_ID) == event
     assert "symbol" not in event
-    with pytest.raises(RuntimeError, match="quote contract"):
-        relay.validate_event({**event, "symbol": "EURUSD"}, CANONICAL_ID)
+    for forbidden_field in ("symbol", "rawSymbol", "volume", "last"):
+        with pytest.raises(RuntimeError, match="quote contract"):
+            relay.validate_event({**event, forbidden_field: "forbidden"}, CANONICAL_ID)
 
 
 @pytest.mark.asyncio

@@ -162,16 +162,29 @@ class BiquoteQuoteRelay:
     def validate_event(cls, event: Any, canonical_instrument_id: str) -> dict[str, Any]:
         """Validate a quote event from either Redis snapshot or Pub/Sub."""
         canonical_id = cls._canonical_id(canonical_instrument_id)
+        allowed_fields = {
+            "type",
+            "version",
+            "provider",
+            "dataset",
+            "venue",
+            "canonicalInstrumentId",
+            "quoteType",
+            "bid",
+            "ask",
+            "mid",
+            "providerTimestampSeconds",
+            "receivedAtNs",
+        }
         if (
             not isinstance(event, dict)
+            or set(event) != allowed_fields
             or event.get("type") != "market_data.quote.tick"
             or type(event.get("version")) is not int
             or event.get("version") != 1
             or event.get("provider") != "biquote"
             or event.get("canonicalInstrumentId") != canonical_id
             or event.get("quoteType") != "indicative"
-            or "symbol" in event
-            or "rawSymbol" in event
             or not isinstance(event.get("dataset"), str)
             or not event["dataset"]
             or not isinstance(event.get("venue"), str)
