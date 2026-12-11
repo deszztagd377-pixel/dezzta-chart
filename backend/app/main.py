@@ -83,6 +83,12 @@ from app.ohlcv_replica_bridge import (
 from app.symbology import InstrumentResolver
 from app.shared_guard import RedisSharedGuard
 from app.websocket_server_control import InMemoryWebSocketServerControl
+from app.websocket_pair_demand import (
+    PairDemandIdentity,
+    PairDemandLease,
+    PairDemandUnavailable,
+    RedisPairDemandRegistry,
+)
 from app.ohlcv_ticket_identity import normalize_ohlcv_ticket_identity
 from app.websocket_tickets import InMemoryWebSocketTicketStore, WEBSOCKET_TICKET_PURPOSE, WEBSOCKET_TICKET_TTL_SECONDS
 from app.session_calendar_runtime import (
@@ -405,6 +411,13 @@ def create_app(
     # explicitly named offline-fixture WebSocket series. It performs no I/O.
     offline_provider_adapter = InMemoryOfflineProviderAdapter()
     provider_demand_coordinator = ProviderDemandCoordinator(offline_provider_adapter)
+    # Pair demand is a shared control-plane lease. A validated, authenticated
+    # socket owns one lease; multiple timeframes/consumers for the same
+    # canonical provider+venue+dataset+instrument count as one active pair.
+    pair_demand_registry = (
+        RedisPairDemandRegistry(shared_guard.redis_client)
+        if shared_guard is not None else None
+    )
     ohlcv_store = SQLiteOhlcvStore(config.instrument_registry_db_path)
     publisher_wakeup = asyncio.Event()
     publisher_event_loop = None
@@ -1305,6 +1318,7 @@ def create_app(
     application.state.ohlcv_stream_hub = stream_hub
     application.state.offline_provider_adapter = offline_provider_adapter
     application.state.provider_demand_coordinator = provider_demand_coordinator
+    application.state.pair_demand_registry = pair_demand_registry
     application.state.ohlcv_store = ohlcv_store
     application.state.ohlcv_consumer_receipt_store = ack_receipt_store
     application.state.ohlcv_replica_store = None
@@ -2163,6 +2177,7 @@ def create_app(
         principal = None
         ack_consumer_id = None
         lease_refresh_task = None
+        pair_demand_lease: PairDemandLease | None = None
         try:
             await websocket.accept()
             websocket_connections.add(websocket)
@@ -2349,6 +2364,18 @@ def create_app(
                         return False
                     connection_lease_deadline = candidate_deadline
                     next_connection_lease_refresh = candidate_next_refresh
+                    if pair_demand_lease is not None:
+                        if pair_demand_registry is None:
+                            await websocket.close(code=1013, reason="Pair demand protection unavailable")
+                            return False
+                        try:
+                            pair_renewed = await pair_demand_registry.renew(pair_demand_lease)
+                        except PairDemandUnavailable:
+                            await websocket.close(code=1013, reason="Pair demand renewal unavailable")
+                            return False
+                        if not pair_renewed:
+                            await websocket.close(code=1013, reason="Pair demand lease expired")
+                            return False
                     return True
 
             async def send_with_connection_lease(payload: dict[str, object]) -> None:
@@ -2576,6 +2603,28 @@ def create_app(
                     authorized = False
                 if not authorized:
                     await websocket.close(code=4403, reason="Instrument access denied")
+                    return
+
+                if pair_demand_registry is not None:
+                    try:
+                        canonical_instrument = await asyncio.to_thread(
+                            instrument_registry.get_instrument, canonical_id
+                        )
+                        if canonical_instrument is None or not canonical_instrument.is_active:
+                            raise ValueError("canonical instrument is no longer active")
+                        pair_demand_lease = await pair_demand_registry.acquire(
+                            PairDemandIdentity(
+                                provider=provider_id,
+                                venue=canonical_instrument.venue.lower(),
+                                dataset=dataset,
+                                canonical_instrument_id=canonical_id,
+                            )
+                        )
+                    except Exception:
+                        await websocket.close(code=1013, reason="Pair demand protection unavailable")
+                        return
+                elif config.app_env.strip().lower() == "production":
+                    await websocket.close(code=1013, reason="Shared pair demand protection is required")
                     return
 
                 if ack_protocol_enabled:
@@ -3113,6 +3162,13 @@ def create_app(
                     except Exception:
                         logging.getLogger("dezzta.websocket_ack").warning(
                             "ACK consumer lease release was not confirmed; Redis TTL expiry is the fallback."
+                        )
+                if pair_demand_lease is not None and pair_demand_registry is not None:
+                    try:
+                        await pair_demand_registry.release(pair_demand_lease)
+                    except Exception:
+                        logging.getLogger("dezzta.pair_demand").warning(
+                            "Pair demand lease release was not confirmed; Redis expiry is the fallback."
                         )
                 if demand_lease is not None:
                     try:
