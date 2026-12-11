@@ -40,6 +40,15 @@ multi-symbol reference counting, entitlement isolation, subscribe/unsubscribe
 acknowledgements, reconnect recovery, lease cleanup and Server Master OFF
 drain, all covered by actual Durable Object runtime tests.
 
+A standalone `QuoteSubscriptionRegistry` module now establishes and tests the
+canonical-to-provider-symbol demand index: duplicate consumer leases are
+idempotent only for the same identity, shared raw symbols fan out only within
+one venue, and the final consumer release identifies the exact wire symbol
+eligible for unsubscribe. This is a tested foundation only; it is **not yet
+integrated into `BiquoteQuoteHub`**, does not alter runtime routing, and does
+not close the multi-symbol acceptance blocker. CI runs its Node regression
+suite alongside the native Durable Object contract checks.
+
 Provider limits for concurrent symbols, subscription rates, upstream
 connections and reconnect behavior must be verified from authoritative
 provider terms/support before selecting a hub shard size. No capacity number
