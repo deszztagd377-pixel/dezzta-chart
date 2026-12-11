@@ -280,9 +280,9 @@ jobs:
           fi
 
           {
-            printf 'REDIS_TLS_TEST_URL=rediss://dezzta_tls:%s@localhost:6380/0\\n' "$redis_password"
-            printf 'REDIS_TLS_TEST_CA=%s\\n' "$tls_dir/ca.crt"
-            printf 'REDIS_TLS_TEST_WRONG_CA=%s\\n' "$tls_dir/wrong-ca.crt"
+            printf 'REDIS_TLS_TEST_URL=rediss://dezzta_tls:%s@localhost:6380/0\n' "$redis_password"
+            printf 'REDIS_TLS_TEST_CA=%s\n' "$tls_dir/ca.crt"
+            printf 'REDIS_TLS_TEST_WRONG_CA=%s\n' "$tls_dir/wrong-ca.crt"
           } >> "$GITHUB_ENV"
 
           # Prove durable Redis AOF survives a real container restart while TLS-only
