@@ -6,13 +6,19 @@ function request(path, { method = "GET", headers = {} } = {}) {
   return new Request("https://native-backend.example.workers.dev" + path, { method, headers });
 }
 
-function makeDb(tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs"]) {
+function makeDb(
+  tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs"],
+  missingColumns = [],
+) {
   return {
     prepare(sql) {
       return {
         bind() { return this; },
         async all() {
           if (sql.includes("sqlite_master")) return { results: tables.map(name => ({ name })) };
+          if (missingColumns.some(column => sql.includes(column))) {
+            throw new Error("no such column");
+          }
           return { results: [] };
         },
         async first() {
@@ -46,6 +52,24 @@ test("ready fails closed without D1 or a complete schema", async () => {
     status: "not_ready",
     reason: "d1_schema_incomplete",
     tables: ["instruments"],
+    missingTables: ["provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs"],
+    missingColumns: [],
+  });
+});
+
+test("ready fails closed when the active quote-hub lease migration is missing", async () => {
+  const namespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
+  const response = await worker.fetch(request("/ready"), {
+    DB: makeDb(undefined, ["lease_token"]),
+    QUOTE_HUB: namespace,
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    status: "not_ready",
+    reason: "d1_schema_incomplete",
+    tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "provider_symbol_mappings", "websocket_server_control", "websocket_tickets"],
+    missingTables: [],
+    missingColumns: ["active_quote_hubs.lease_token"],
   });
 });
 
@@ -167,5 +191,7 @@ test("schema readiness checks exact required table set", async () => {
   assert.deepEqual(await checkSchema(makeDb()), {
     ready: true,
     tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "provider_symbol_mappings", "websocket_server_control", "websocket_tickets"],
+    missingTables: [],
+    missingColumns: [],
   });
 });
