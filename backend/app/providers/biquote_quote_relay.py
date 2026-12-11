@@ -172,8 +172,6 @@ class BiquoteQuoteRelay:
             or event.get("quoteType") != "indicative"
             or "symbol" in event
             or "rawSymbol" in event
-            or not isinstance(event.get("symbol"), str)
-            or not re.fullmatch(r"^[A-Z0-9][A-Z0-9._-]{0,31}$", event["symbol"])
             or not isinstance(event.get("dataset"), str)
             or not event["dataset"]
             or not isinstance(event.get("venue"), str)
