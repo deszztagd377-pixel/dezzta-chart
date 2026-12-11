@@ -72,6 +72,55 @@ test("SignalR parser rejects malformed and non-object frames", () => {
   assert.throws(() => parseSignalRFrames(new Uint8Array()), /text/);
 });
 
+test("tick routing remains pinned to the active upstream identity", async () => {
+  const firstId = "11111111-1111-4111-8111-111111111111";
+  const secondId = "22222222-2222-4222-8222-222222222222";
+  const firstIdentity = {
+    provider: "biquote",
+    dataset: "INDICATIVE",
+    venue: "forex",
+    canonicalInstrumentId: firstId,
+  };
+  const sentFirst = [];
+  const sentSecond = [];
+  const firstSocket = {
+    deserializeAttachment: () => ({ authorized: true, canonicalId: firstId }),
+    send: value => sentFirst.push(JSON.parse(value)),
+  };
+  const secondSocket = {
+    deserializeAttachment: () => ({ authorized: true, canonicalId: secondId }),
+    send: value => sentSecond.push(JSON.parse(value)),
+  };
+  const stored = [];
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  hub.rawSymbol = "GBPUSD";
+  hub.quoteIdentity = {
+    provider: "biquote",
+    dataset: "INDICATIVE",
+    venue: "forex",
+    canonicalInstrumentId: secondId,
+  };
+  hub.upstreamRawSymbol = "EURUSD";
+  hub.upstreamQuoteIdentity = firstIdentity;
+  hub.ctx = {
+    getWebSockets: () => [firstSocket, secondSocket],
+    storage: { sql: { exec: (...args) => stored.push(args) } },
+  };
+
+  await hub.publishTick({ arguments: [{
+    symbol: "EURUSD",
+    bid: 1.08,
+    ask: 1.0801,
+    timestamp: "2026-12-11T12:00:00Z",
+  }] });
+
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0][1], firstId);
+  assert.equal(sentFirst.length, 1);
+  assert.equal(sentFirst[0].canonicalInstrumentId, firstId);
+  assert.equal(sentSecond.length, 0);
+});
+
 test("BIQUOTE tick parser validates real bid ask and UTC provider timestamp", () => {
   assert.deepEqual(parseBiquoteTick({
     symbol: "EURUSD",
