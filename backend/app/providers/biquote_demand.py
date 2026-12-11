@@ -35,8 +35,11 @@ def registry_symbol_resolver(
     not a client-supplied raw symbol. Ambiguous, missing, expired, or mismatched
     mappings fail closed.
     """
-    if registry is None or not callable(getattr(registry, "list_provider_mappings", None)):
-        raise TypeError("registry must provide list_provider_mappings(canonical_id)")
+    if registry is None or not any(
+        callable(getattr(registry, method, None))
+        for method in ("list_provider_symbol_mappings", "list_provider_mappings")
+    ):
+        raise TypeError("registry must provide provider symbol mappings for a canonical ID")
     if not isinstance(provider_id, str) or not provider_id or provider_id != provider_id.strip():
         raise ValueError("provider_id must be a canonical non-empty string")
     if not callable(now_ns):

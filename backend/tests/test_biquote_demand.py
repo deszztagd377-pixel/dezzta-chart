@@ -125,6 +125,43 @@ async def test_shared_transport_close_is_explicit_and_confirmed():
     await adapter.close()
     assert signalr.close_calls == 1
 
+
+def test_registry_symbol_resolver_prefers_symbol_native_biquote_mapping(tmp_path):
+    from app.instrument_identity import CanonicalInstrument
+    from app.instrument_registry import ProviderSymbolMapping, SQLiteInstrumentRegistry
+    from app.providers.biquote_demand import registry_symbol_resolver
+
+    canonical_id = "b1b3c0d2-6f5d-4f4e-a4b8-2e6f0c3b2a11"
+    registry = SQLiteInstrumentRegistry(str(tmp_path / "biquote-symbols.sqlite3"))
+    registry.register_instrument(CanonicalInstrument(
+        canonical_id=canonical_id,
+        asset_class="fx",
+        instrument_type="fx_pair",
+        symbol="EURUSD",
+        venue="FX",
+        base_currency="EUR",
+        quote_currency="USD",
+    ))
+    registry.add_provider_symbol_mapping(ProviderSymbolMapping(
+        provider="biquote",
+        dataset="indicative",
+        raw_symbol="EURUSD",
+        valid_from_ns=100,
+        valid_to_ns=None,
+        canonical_id=canonical_id,
+    ))
+    resolver = registry_symbol_resolver(registry, now_ns=lambda: 200)
+    key = ProviderDemandKey(
+        source="biquote",
+        venue="fx",
+        dataset="indicative",
+        instrument=canonical_id,
+        symbology="canonical_id",
+        channel="quote",
+    )
+    assert resolver(key) == "EURUSD"
+
+
 def test_registry_symbol_resolver_uses_one_current_canonical_mapping():
     from types import SimpleNamespace
 
