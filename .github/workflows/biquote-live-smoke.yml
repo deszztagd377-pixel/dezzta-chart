@@ -1,0 +1,73 @@
+name: DEZZTA CHART - BIQUOTE Live Feed Smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      symbol:
+        description: Canonical BIQUOTE symbol to subscribe to
+        required: true
+        default: EURUSD
+        type: string
+      timeout_seconds:
+        description: Maximum seconds to wait for a real provider tick (5-120)
+        required: true
+        default: "60"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: biquote-live-smoke-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  live-feed-smoke:
+    name: Real BIQUOTE SignalR tick verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout selected commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Validate smoke parameters
+        env:
+          SYMBOL: ${{ inputs.symbol }}
+          TIMEOUT_SECONDS: ${{ inputs.timeout_seconds }}
+        run: |
+          python - <<'PY'
+          import os, re
+          symbol = os.environ["SYMBOL"].strip().upper()
+          timeout = int(os.environ["TIMEOUT_SECONDS"])
+          if not re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{0,31}", symbol):
+              raise SystemExit("Invalid canonical symbol")
+          if not 5 <= timeout <= 120:
+              raise SystemExit("timeout_seconds must be between 5 and 120")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"BIQUOTE_SYMBOL={symbol}\\n")
+              env.write(f"BIQUOTE_TIMEOUT={timeout}\\n")
+          PY
+
+      - name: Receive one real upstream tick
+        working-directory: backend
+        env:
+          PYTHONPATH: .
+        run: python scripts/probe_biquote_live.py --symbol "$BIQUOTE_SYMBOL" --timeout "$BIQUOTE_TIMEOUT" | tee "$RUNNER_TEMP/biquote-live-smoke.json"
+
+      - name: Upload redacted live-feed evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: biquote-live-smoke-${{ github.run_id }}
+          path: ${{ runner.temp }}/biquote-live-smoke.json
+          if-no-files-found: warn
+          retention-days: 7
