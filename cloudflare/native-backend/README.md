@@ -49,6 +49,12 @@ integrated into `BiquoteQuoteHub`**, does not alter runtime routing, and does
 not close the multi-symbol acceptance blocker. CI runs its Node regression
 suite alongside the native Durable Object contract checks.
 
+The current implementation remains one-canonical-instrument-per-DO. The selected
+multiplexed runtime direction and its explicit acceptance gates are recorded in
+[ADR — BIQUOTE multiplexed Durable Object hub](../../docs/ADR_BIQUOTE_MULTIPLEXED_HUB.md).
+This ADR is an implementation decision only; it does not indicate runtime parity
+or provider approval.
+
 Provider limits for concurrent symbols, subscription rates, upstream
 connections and reconnect behavior must be verified from authoritative
 provider terms/support before selecting a hub shard size. No capacity number
