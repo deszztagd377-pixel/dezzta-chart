@@ -238,8 +238,10 @@ def test_pending_release_reconciliation_does_not_block_on_stalled_stop():
         assert await asyncio.wait_for(coordinator.retry_pending_releases(), timeout=0.1) == 0
         assert coordinator.pending_release_count == 1
         assert coordinator.active_lease_count == 1
-        with pytest.raises(RuntimeError):
-            await coordinator.acquire("panel-b", key())
+        independent = await asyncio.wait_for(
+            coordinator.acquire("panel-b", key("EDU-SYNTH-OTHER")), timeout=0.1
+        )
+        assert await coordinator.release(independent) is True
 
         adapter.allow_stop.set()
         await adapter.stop_finished.wait()
