@@ -227,3 +227,40 @@ test("Service Binding takes precedence over the HTTPS URL fallback", async () =>
     assert.equal(externalCalls, 0);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("HTTPS backend URL forwards the WebSocket upgrade to FastAPI", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  const socket = {};
+  globalThis.fetch = async (request, init) => {
+    captured = { request, init };
+    return { status: 101, webSocket: socket };
+  };
+  try {
+    const response = await worker.fetch(
+      new Request(base + "/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m", {
+        headers: { Upgrade: "websocket" },
+      }),
+      { FASTAPI_BACKEND_URL: "https://api.example.com" },
+    );
+    assert.equal(captured.request.url, "https://api.example.com/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m");
+    assert.equal(captured.request.headers.get("Upgrade"), "websocket");
+    assert.equal(captured.init.redirect, "manual");
+    assert.equal(response.status, 101);
+    assert.equal(response.webSocket, socket);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("HTTPS backend transport failure is returned as a sanitized 502", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("private tunnel detail"); };
+  try {
+    const response = await worker.fetch(
+      new Request(base + "/health"),
+      { FASTAPI_BACKEND_URL: "https://api.example.com" },
+    );
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "fastapi_backend_unavailable" });
+  } finally { globalThis.fetch = originalFetch; }
+});
