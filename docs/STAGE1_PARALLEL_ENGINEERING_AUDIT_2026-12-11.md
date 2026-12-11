@@ -73,3 +73,38 @@ The existing six-stage project structure is unchanged. Stage 1 remains active at
 6. Reconcile every Stage 1 red criterion against its acceptance matrix. Do not advance or mark any stage complete until its required evidence exists.
 
 Cost and safety controls remain unchanged: no paid resources, no deployment, no provider activation, no production data seeding, no main-branch mutation, and no stage skipping.
+
+
+## Exact-head verification and provider protocol update — 11 December 2026, 15:10 UTC
+
+Source HEAD: `6f32a1f34e2330da25feacd03b68944f42b2df1a`.
+
+### CI evidence
+
+- Automated Tests PR run [48809231687](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48809231687): terminal SUCCESS. The job completed its native Durable Object runtime tests, frontend tests/typecheck/build, isolated workerd and FastAPI WebSocket contract tests, Redis TLS CA/hostname tests, backend tests, dependency audit and secret scan. Five backend-container build/smoke/scan/report steps are intentionally skipped by the Standalone branch condition; they are not counted as passed.
+- Android APK run [48809215660](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48809215660): terminal SUCCESS. It built the exact source SHA, verified package identity `com.dezzta.chart`, verified APK signature and checksum, and wrote source provenance.
+- APK artifact [16537100097](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48809215660/artifacts/16537100097), archive SHA-256 `a24e6cf4ab9d28ebf38651f1a1eafacdc61521f7682ac18eba1686719b0a9c5c`. The APK file SHA-256 recorded in the workflow log is `5819087d6e22afd54b2228d56fbf2b855057d1f56cc4094cf47655fec6020be4`. This remains a debug artifact, not a release-signed or physical-device-accepted APK. Artifact retention expires 18 December 2026.
+- The native D1 migration reset defect is resolved: the exact-head runtime tests now pass. This closes that test defect only; it does not close Stage 1 criteria or production acceptance.
+
+### Authoritative BIQUOTE protocol facts
+
+Official documentation checked 11 December 2026:
+- SignalR `Subscribe(string[] symbols)`, `Unsubscribe(string[] symbols)`, and `GetSubscriptions()` are documented. A single upstream connection can therefore request multiple symbols; the current Cloudflare one-symbol-per-DO design is narrower than the provider protocol. <https://api.biquote.io/docs/>
+- The provider says the SignalR stream is currently not metered, but its documentation does **not** publish a maximum symbols-per-connection, maximum simultaneous connections, message-rate ceiling, or service-level guarantee. “Not metered” is not a capacity guarantee. <https://api.biquote.io/docs/> <https://api.biquote.io/terms.html>
+- Provider documentation says tick updates are sampled, can be several seconds apart for quiet symbols, have no sequence numbers, and older updates may be dropped under load. Reconnect requires resubscription and history backfill. This must be reflected in stale/gap state; a socket reconnect alone is not proof of a gap-free feed. <https://api.biquote.io/docs/>
+- Provider documentation lists roughly 1,700 catalogue instruments but about 280 with quotes at any time. Neither number is a contractual maximum for concurrent subscriptions. <https://api.biquote.io/docs/>
+- FX/CFD tick `last` and `volume` are documented as zero; use bid/ask/mid for the indicative quote path and do not manufacture traded volume or footprint prints. <https://api.biquote.io/docs/>
+
+### Engineering consequence / next implementation boundary
+
+The provider protocol supports batched symbol subscriptions, so the next Cloudflare design must replace the global one-canonical-ID lease with a bounded multiplexed subscription registry. Each canonical instrument still needs independent ticket consumption, entitlement, raw-symbol mapping, subscriber membership, tick routing, and cleanup. The implementation must handle duplicate demand, acknowledged subscribe/unsubscribe, reconnect resubscription, gap/backfill markers, stale-symbol eviction, Server Master OFF drain, D1 lease fencing, DO restart/hibernation and concurrent updates.
+
+Do not assign a 150-symbol production capacity number yet. First implement and test the bounded registry and deterministic fanout, then measure Cloudflare CPU/storage/socket lifecycle under load. Obtain a provider support/terms confirmation for operational caps before enabling production streams. BIQUOTE source approval remains OFF; no D1 catalogue or entitlement rows were seeded; no production ingress or endpoint cutover occurred.
+
+### Standalone APK boundary
+
+The exact-head APK build passed packaging/signature/checksum checks and the temporary SQLite plugin discovery/Gradle registration check. It still does not execute SQLite database operations. The plugin is not a committed runtime dependency; app-private DB creation, schema migration, transaction rollback, indexed reads, process-death persistence, corruption recovery, key handling and physical-device performance remain open. Do not count the debug APK build as local-history storage acceptance.
+
+### Governance unchanged
+
+The six-stage roadmap is unchanged. Stage 1 remains provisional 30/40; Gate 10 remains 0/10 locked; criteria 8, 20, 25, 30, 31, 34, 35, 36, 38 and 39 remain open. No stage score is increased by CI success alone. Stage 2–6 are not declared complete. Scanner remains deferred and unscored. Deadline remains 24 December 2026.
