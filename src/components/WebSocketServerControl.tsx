@@ -125,7 +125,7 @@ const WebSocketServerControl: React.FC<WebSocketServerControlProps> = ({ apiBase
           <div className="websocket-server-control__state" aria-live="polite">
             <span>Perintah tersimpan</span>
             <strong>{loading ? 'Memuat…' : state ? (state.enabled ? 'ON diminta' : 'OFF diminta') : 'Tidak tersedia'}</strong>
-            {state && <small>Desired state · revisi {state.revision} · {state.scope === 'shared' ? 'Shared Redis' : 'Process-local (non-production)'}</small>}
+            {state && <small>Desired state · revisi {state.revision} · {state.storage === 'd1' ? 'Cloudflare D1' : state.scope === 'shared' ? 'Shared Redis' : 'Process-local (non-production)'}</small>}
           </div>
           {state?.effectiveState && (
             <div className="websocket-server-control__effective" aria-live="polite">
