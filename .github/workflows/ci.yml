@@ -122,6 +122,12 @@ jobs:
           node --test cloudflare/production-ingress/worker.node-test.mjs
           node --test cloudflare/production-ingress/wrangler.node-test.mjs
 
+      - name: Test Cloudflare-native BIQUOTE Durable Object contracts
+        run: |
+          node --check cloudflare/native-backend/quote-hub.mjs
+          node --test cloudflare/native-backend/quote-hub.node-test.mjs
+          node --check cloudflare/native-backend/worker.mjs
+
       - name: Test Cloudflare-native D1 backend foundation
         run: |
           node --check cloudflare/native-backend/worker.mjs
