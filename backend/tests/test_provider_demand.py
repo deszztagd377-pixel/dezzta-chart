@@ -207,6 +207,48 @@ def test_release_with_retry_preserves_lease_after_exhaustion():
     run(scenario())
 
 
+
+def test_pending_release_reconciliation_does_not_block_on_stalled_stop():
+    async def scenario():
+        class BlockingStopAdapter(InMemoryOfflineProviderAdapter):
+            def __init__(self):
+                super().__init__()
+                self.stop_started = asyncio.Event()
+                self.allow_stop = asyncio.Event()
+                self.stop_finished = asyncio.Event()
+
+            async def stop(self, demand_key):
+                self.stop_started.set()
+                await self.allow_stop.wait()
+                await super().stop(demand_key)
+                self.stop_finished.set()
+
+        adapter = BlockingStopAdapter()
+        coordinator = ProviderDemandCoordinator(adapter)
+        lease = await coordinator.acquire("panel-a", key())
+        release_task = asyncio.create_task(
+            coordinator.release_with_retry(lease, attempts=1, initial_delay=0)
+        )
+        await adapter.stop_started.wait()
+        release_task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await release_task
+
+        # Recovery schedules the retry but does not wait on a stalled adapter.
+        assert await asyncio.wait_for(coordinator.retry_pending_releases(), timeout=0.1) == 0
+        assert coordinator.pending_release_count == 1
+        assert coordinator.active_lease_count == 1
+        with pytest.raises(RuntimeError):
+            await coordinator.acquire("panel-b", key())
+
+        adapter.allow_stop.set()
+        await adapter.stop_finished.wait()
+        assert await coordinator.retry_pending_releases() == 1
+        assert coordinator.pending_release_count == 0
+        assert coordinator.active_lease_count == 0
+        assert adapter.active == set()
+
+
 def test_cancelled_retry_backoff_is_queued_for_reconciliation():
     async def scenario():
         class FailFirstStopAdapter(InMemoryOfflineProviderAdapter):
