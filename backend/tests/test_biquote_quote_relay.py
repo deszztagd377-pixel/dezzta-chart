@@ -130,3 +130,16 @@ def test_quote_relay_rejects_non_uuid_canonical_instrument():
     relay = BiquoteQuoteRelay(FakeRedis())
     with pytest.raises(ValueError, match="canonical instrument UUID"):
         relay.channel_for("EURUSD")
+
+
+@pytest.mark.asyncio
+async def test_quote_relay_rejects_non_indicative_demand_key_before_redis_publish():
+    redis = FakeRedis()
+    relay = BiquoteQuoteRelay(redis)
+    tick = BiquoteTick("EURUSD", 1.081, 1.083, 1.082, 1_800_000_000)
+
+    with pytest.raises(ValueError, match="canonical BIQUOTE indicative quote"):
+        await relay.publish(key(dataset="OHLCV"), tick)
+
+    assert redis.values == {}
+    assert redis.publications == []

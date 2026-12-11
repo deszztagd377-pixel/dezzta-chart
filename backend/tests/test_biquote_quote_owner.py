@@ -168,3 +168,18 @@ def test_invalid_or_unsupported_second_timeframes_fail_closed():
         BiquoteQuoteDemandOwner._validate_timeframes(("2s",))
     with pytest.raises(ValueError):
         BiquoteQuoteDemandOwner._validate_timeframes(("0m",))
+
+
+@pytest.mark.asyncio
+async def test_quote_owner_rejects_non_indicative_or_noncanonical_demand_keys():
+    owner = BiquoteQuoteDemandOwner(ProviderDemandCoordinator(FakeAdapter()))
+    invalid = ProviderDemandKey(
+        source="biquote",
+        venue="fx",
+        dataset="OHLCV",
+        instrument=CANONICAL_ID,
+        symbology="canonical_id",
+        channel="quote",
+    )
+    with pytest.raises(ValueError, match="canonical BIQUOTE indicative quote"):
+        await owner.set_pair("invalid-pair", invalid, (), quote_enabled=True)
