@@ -335,6 +335,10 @@ export class BiquoteQuoteHub {
     ).bind(canonicalId, Date.now(), leaseToken).first();
     if (!claim) throw new Error("Another BIQUOTE quote hub is already active");
     this.leaseToken = claim.lease_token;
+    await this.ctx.storage.put("activeHubLease", {
+      canonicalId,
+      leaseToken: claim.lease_token,
+    });
     const response = await fetch(HUB_URL, {
       headers: { Upgrade: "websocket" },
       redirect: "error",
@@ -480,14 +484,23 @@ export class BiquoteQuoteHub {
   }
 
   async clearActiveHub() {
-    const canonicalId = this.quoteIdentity?.canonicalInstrumentId;
-    const leaseToken = this.leaseToken;
+    let persistedLease;
+    try {
+      persistedLease = await this.ctx.storage.get("activeHubLease");
+    } catch {
+      return;
+    }
+    const canonicalId = this.quoteIdentity?.canonicalInstrumentId || persistedLease?.canonicalId;
+    const leaseToken = this.leaseToken || persistedLease?.leaseToken;
     if (!canonicalId || !leaseToken) return;
     try {
       await this.env.DB.prepare(
         "DELETE FROM active_quote_hubs WHERE canonical_id = ? AND lease_token = ?",
       ).bind(canonicalId, leaseToken).run();
       if (this.leaseToken === leaseToken) this.leaseToken = null;
+      if (persistedLease?.leaseToken === leaseToken) {
+        await this.ctx.storage.delete("activeHubLease");
+      }
     } catch {}
   }
 
