@@ -115,6 +115,54 @@ async def test_pair_state_change_during_slow_connect_compensates_stale_lease():
     assert adapter.active == set()
     assert owner.status["activePairLeaseCount"] == 0
 
+
+@pytest.mark.asyncio
+async def test_pair_off_during_slow_connect_compensates_stale_lease():
+    class DelayedAdapter(FakeAdapter):
+        def __init__(self):
+            super().__init__()
+            self.started_event = asyncio.Event()
+            self.allow_start = asyncio.Event()
+        async def start(self, demand_key):
+            self.started_event.set()
+            await self.allow_start.wait()
+            await super().start(demand_key)
+
+    adapter = DelayedAdapter()
+    owner = BiquoteQuoteDemandOwner(ProviderDemandCoordinator(adapter))
+    await owner.set_server_master(True)
+    starting = asyncio.create_task(owner.set_pair("pair-1", key(), ("1m",)))
+    await adapter.started_event.wait()
+    await owner.set_pair("pair-1", key(), ())
+    adapter.allow_start.set()
+    await starting
+    assert adapter.active == set()
+    assert owner.status["activePairLeaseCount"] == 0
+
+
+@pytest.mark.asyncio
+async def test_seconds_off_during_slow_connect_compensates_second_only_lease():
+    class DelayedAdapter(FakeAdapter):
+        def __init__(self):
+            super().__init__()
+            self.started_event = asyncio.Event()
+            self.allow_start = asyncio.Event()
+        async def start(self, demand_key):
+            self.started_event.set()
+            await self.allow_start.wait()
+            await super().start(demand_key)
+
+    adapter = DelayedAdapter()
+    owner = BiquoteQuoteDemandOwner(ProviderDemandCoordinator(adapter), seconds_enabled=True)
+    await owner.set_server_master(True)
+    starting = asyncio.create_task(owner.set_pair("seconds-pair", key(), ("1s",)))
+    await adapter.started_event.wait()
+    await owner.set_seconds_enabled(False)
+    adapter.allow_start.set()
+    await starting
+    assert adapter.active == set()
+    assert owner.status["activePairLeaseCount"] == 0
+
 def test_invalid_or_unsupported_second_timeframes_fail_closed():
     with pytest.raises(ValueError):
         BiquoteQuoteDemandOwner._validate_timeframes(("2s",))

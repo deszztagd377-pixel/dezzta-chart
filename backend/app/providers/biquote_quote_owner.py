@@ -139,7 +139,7 @@ class BiquoteQuoteDemandOwner:
                 continue
             try:
                 await self._reconcile(pair_id, pair)
-            except BaseException as exc:
+            except Exception as exc:
                 failures.append(exc)
         if failures:
             raise RuntimeError("BIQUOTE demand reconciliation was not fully confirmed") from failures[0]
@@ -189,7 +189,7 @@ class BiquoteQuoteDemandOwner:
             pair.key = key
             pair.timeframes = validated_timeframes
             pair.generation += 1
-        await self._reconcile(pair_id, pair)
+        await self._reconcile_changed_pairs(((pair_id, pair),))
 
     async def remove_pair(self, pair_id: str) -> None:
         self._validate_pair_id(pair_id)
@@ -200,7 +200,7 @@ class BiquoteQuoteDemandOwner:
             pair.key = None
             pair.timeframes = frozenset()
             pair.generation += 1
-        await self._reconcile(pair_id, pair)
+        await self._reconcile_changed_pairs(((pair_id, pair),))
         async with self._state_lock:
             if pair.lease is None and self._pairs.get(pair_id) is pair:
                 self._pairs.pop(pair_id, None)
