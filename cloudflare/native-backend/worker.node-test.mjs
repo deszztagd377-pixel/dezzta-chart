@@ -15,6 +15,10 @@ function makeDb(tables = ["instruments", "provider_symbol_mappings", "instrument
           if (sql.includes("sqlite_master")) return { results: tables.map(name => ({ name })) };
           return { results: [] };
         },
+        async first() {
+          if (sql.includes("websocket_server_control")) return { enabled: 1 };
+          return null;
+        },
       };
     },
     async batch() { return []; },
@@ -76,7 +80,7 @@ test("instrument catalogue requires Firebase authentication", async () => {
 test("instrument catalogue fails closed when Firebase verifier is not configured", async () => {
   const response = await worker.fetch(request("/v1/biquote/instruments", {
     headers: { Authorization: "Bearer " + "a".repeat(512) },
-  }), { DB: makeDb() });
+  }), { DB: makeDb(), BIQUOTE_SOURCE_APPROVED: "true" });
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "identity_service_unavailable" });
 });
@@ -84,6 +88,7 @@ test("instrument catalogue fails closed when Firebase verifier is not configured
 test("ticket issuance requires a Firebase bearer token", async () => {
   const response = await worker.fetch(request("/v1/auth/websocket-ticket", { method: "POST" }), {
     DB: makeDb(),
+    BIQUOTE_SOURCE_APPROVED: "true",
   });
   assert.equal(response.status, 401);
   assert.deepEqual(await response.json(), { error: "authentication_required" });
@@ -106,7 +111,11 @@ test("invalid Firebase token is rejected before any entitlement lookup", async (
   let entitlementQueries = 0;
   db.prepare = sql => ({
     bind() { return this; },
-    async first() { entitlementQueries += 1; return null; },
+    async first() {
+      if (sql.includes("websocket_server_control")) return { enabled: 1 };
+      entitlementQueries += 1;
+      return null;
+    },
     async all() { return { results: [] }; },
   });
   const response = await worker.fetch(request("/v1/auth/websocket-ticket", {
@@ -120,6 +129,7 @@ test("invalid Firebase token is rejected before any entitlement lookup", async (
     DB: db,
     FIREBASE_PROJECT_ID: "dezzta-test",
     FIREBASE_WEB_API_KEY: "AIzaSyDUMMYDUMMYDUMMYDUMMYDUMMYDUMMYDUMMY",
+    BIQUOTE_SOURCE_APPROVED: "true",
   });
   assert.equal(response.status, 401);
   assert.equal(entitlementQueries, 0);
