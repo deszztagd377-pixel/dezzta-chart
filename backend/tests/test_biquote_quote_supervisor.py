@@ -141,7 +141,7 @@ async def test_supervisor_obeys_shared_server_master_and_stops_quote_demand_on_o
         return dict(desired)
 
     supervisor = BiquoteQuoteDemandSupervisor(
-        owner, registry, poll_interval_seconds=0.01,
+        owner, registry, poll_interval_seconds=0.1,
         server_master_state=read_server_state, production=True,
     )
     task = asyncio.create_task(supervisor.run())
@@ -177,7 +177,7 @@ async def test_supervisor_fails_closed_when_server_master_read_fails():
         raise ConnectionError("redis unavailable")
 
     supervisor = BiquoteQuoteDemandSupervisor(
-        owner, FakeRegistry((identity(ID_A),)), poll_interval_seconds=0.01,
+        owner, FakeRegistry((identity(ID_A),)), poll_interval_seconds=0.1,
         server_master_state=unavailable, production=True,
     )
     task = asyncio.create_task(supervisor.run())
