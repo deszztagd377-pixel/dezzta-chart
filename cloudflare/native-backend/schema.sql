@@ -72,6 +72,7 @@ INSERT OR IGNORE INTO websocket_server_control
 VALUES (1, 0, 1, 0, 'system-default-off');
 
 CREATE TABLE IF NOT EXISTS active_quote_hubs (
-  canonical_id TEXT PRIMARY KEY NOT NULL REFERENCES instruments(canonical_id),
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  canonical_id TEXT NOT NULL UNIQUE REFERENCES instruments(canonical_id),
   updated_at_ms INTEGER NOT NULL
 );
