@@ -67,6 +67,18 @@ export class QuoteSubscriptionRegistry {
       throw new Error("canonical instrument has conflicting active provider mapping");
     }
 
+    // Validate every cross-index invariant before mutating any map or set.
+    // A rejected acquire must be atomic from the caller's perspective.
+    const canonicals = this.byRawSymbol.get(rawSymbol);
+    if (canonicals) {
+      for (const activeCanonicalId of canonicals) {
+        const activeIdentity = this.byCanonicalId.get(activeCanonicalId)?.identity;
+        if (!activeIdentity || activeIdentity.venue !== quoteIdentity.venue) {
+          throw new Error("raw provider symbol is ambiguous across venues");
+        }
+      }
+    }
+
     let canonical = existingCanonical;
     if (!canonical) {
       canonical = { rawSymbol, identity: quoteIdentity, consumers: new Set() };
@@ -75,21 +87,12 @@ export class QuoteSubscriptionRegistry {
     canonical.consumers.add(consumerId);
     this.consumers.set(consumerId, { canonicalId, rawSymbol });
 
-    let canonicals = this.byRawSymbol.get(rawSymbol);
-    if (canonicals) {
-      for (const activeCanonicalId of canonicals) {
-        const activeIdentity = this.byCanonicalId.get(activeCanonicalId)?.identity;
-        if (activeIdentity && activeIdentity.venue !== quoteIdentity.venue) {
-          throw new Error("raw provider symbol is ambiguous across venues");
-        }
-      }
-    }
     const firstWireDemand = !canonicals;
     if (!canonicals) {
-      canonicals = new Set();
-      this.byRawSymbol.set(rawSymbol, canonicals);
+      this.byRawSymbol.set(rawSymbol, new Set([canonicalId]));
+    } else {
+      canonicals.add(canonicalId);
     }
-    canonicals.add(canonicalId);
     return this.#result(rawSymbol, canonicalId, firstWireDemand);
   }
 
