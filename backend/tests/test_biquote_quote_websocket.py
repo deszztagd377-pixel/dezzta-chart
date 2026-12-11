@@ -127,7 +127,7 @@ def test_authenticated_quote_socket_delivers_real_quote_contract_and_releases_le
         shared_guard=shared_guard,
         allowed_origins=("https://chart.example",),
         production=True,
-        lease_seconds=45,
+        lease_seconds=1,
     ))
 
     with TestClient(app) as client:

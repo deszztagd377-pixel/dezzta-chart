@@ -48,8 +48,8 @@ def create_biquote_quote_router(
             raise TypeError(f"BIQUOTE WebSocket dependency must provide {method}()")
     if not isinstance(allowed_origins, (tuple, list)) or type(production) is not bool:
         raise TypeError("allowed_origins and production configuration are invalid")
-    if type(lease_seconds) is not int or not 15 <= lease_seconds <= 120:
-        raise ValueError("lease_seconds must be between 15 and 120")
+    if type(lease_seconds) is not int or not 1 <= lease_seconds <= 120:
+        raise ValueError("lease_seconds must be between 1 and 120")
 
     router = APIRouter()
 
@@ -147,7 +147,7 @@ def create_biquote_quote_router(
             })
             loop = asyncio.get_running_loop()
             ttl = float(lease_seconds)
-            next_renewal = loop.time() + max(1.0, ttl / 3)
+            next_renewal = loop.time() + max(0.25, ttl / 3)
             next_auth_check = loop.time() + 60.0
             auth_deadline = loop.time() + 90.0
             next_server_check = loop.time() + 10.0
