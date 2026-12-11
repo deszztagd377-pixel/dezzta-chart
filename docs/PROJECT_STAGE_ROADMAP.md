@@ -1,22 +1,22 @@
 # CURRENT AUTHORITATIVE CHECKPOINT — 12 December 2026 (PR #66)
 
-This checkpoint updates evidence only. It preserves the six existing project stages and does not add, rename, skip, or waive any stage.
+This checkpoint records work and CI evidence only. The six existing project stages, order, gates and acceptance criteria remain unchanged.
 
 - Deadline: **24 December 2026**.
-- Active engineering branch: `work/cloudflare-native-backend`; PR [#66](https://github.com/deszztagd377-pixel/dezzta-chart/pull/66) is OPEN, DRAFT, mergeable and unmerged.
-- Exact branch HEAD: `9bd7811d6c037b94f539b812feac84d3f1d58885`.
-- New runtime guard: provider mapping is resolved before one-time ticket consumption and its exact raw symbol is rechecked atomically in the UPDATE. The mapping result is now also rejected unless it matches the provider raw-symbol grammar; malformed mapping cannot consume a ticket.
-- New regression test: malformed provider raw symbol leaves the one-time ticket unconsumed.
-- Existing ADR `docs/ADR_BIQUOTE_MULTIPLEXED_HUB.md` selects a single provider-scoped multiplexed hub as the intended Stage 2 implementation direction. It is architecture only: the deployed source remains one canonical instrument per DO and one-symbol upstream subscription. No runtime parity or 150+ capacity is claimed.
-- Exact-head Automated Tests run [#48901154671](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48901154671): PENDING at checkpoint; no success claimed.
-- Exact-head Android debug APK run [#48901154759](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48901154759): PENDING at checkpoint; no APK success claimed.
-- Prior-head runs [#48900751272](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48900751272) and [#48900751291](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48900751291) were still running when superseded by the new commits; their results are not evidence for the current HEAD.
-- PR #66: 112 commits, 33 changed files; ahead/behind comparison was not refreshed in this checkpoint. No merge, deployment, ingress cutover, production D1 seed, or provider activation.
-- Stage 1 remains **30/40 provisional**; Gate 10 **0/10 locked**; open criteria **8, 20, 25, 30, 31, 34, 35, 36, 38, 39**. Stage 2–6 remain governed by the existing sequential gates. No stage is marked complete.
-- Standalone-first Android remains mandatory. SQLite 7.0.3 is still only a temporary plugin compatibility candidate; no durable OHLCV repository or physical-device persistence acceptance is claimed.
-- BIQUOTE source approval and Server Master remain OFF. Scanner implementation remains deferred until WebSocket acceptance reaches 100%.
+- PR #66: OPEN, DRAFT, mergeable, unmerged. Branch `work/cloudflare-native-backend`; base `work/biquote-live-timestamp-guard`.
+- Exact PR HEAD: `165242f9f2c2f81b16c02de1370ef4a000133f26`; 118 commits; compare is 118 ahead / 0 behind.
+- Ticket-consumption hardening: active provider mapping is resolved before consuming the one-time ticket; exact raw symbol is rechecked atomically; malformed raw symbols fail closed.
+- Single-symbol runtime isolation hardening: the upstream connection is pinned to an immutable canonical-ID/raw-symbol key. A different identity is rejected while startup is pending or while the upstream is active. Tick validation, persistence and fanout use the pinned active-upstream identity, not mutable latest-auth state. This is an interim fail-closed guard, not multiplexing.
+- Regression tests added for malformed mapping ticket preservation; conflicting raw symbol; conflicting canonical identity on the same symbol; concurrent startup identity conflict; and tick routing pinned to the active upstream identity.
+- Automated Tests exact-head run [#48901712378](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48901712378): PENDING at checkpoint; no terminal success claimed.
+- Android debug APK exact-head run [#48901712329](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48901712329): PENDING at checkpoint; no terminal success claimed.
+- Earlier push runs [#48901557551](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48901557551) and [#48901557562](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48901557562) were cancelled as newer commits superseded them; they are not passes or failures for the current HEAD.
+- Stage 1 remains **30/40 provisional**; Gate 10 **0/10 locked**; open criteria **8, 20, 25, 30, 31, 34, 35, 36, 38, 39**. Stage 2–6 remain gated under the existing roadmap. No stage is skipped or marked complete.
+- Standalone-first Android remains mandatory. `MarketDataSeriesStore` is an in-memory React snapshot cache; no durable OHLCV repository is integrated. SQLite 7.0.3 remains a compatibility candidate only. APK build success alone is not physical-device acceptance.
+- BIQUOTE source approval and Server Master remain OFF; production D1 catalogue/mappings/entitlements remain unseeded. No production ingress cutover, deployment, secret mutation, paid resource, APK release or PR merge.
+- Scanner implementation remains deferred until WebSocket acceptance reaches 100%.
 
-Next work remains within the existing roadmap: complete the Cloudflare multi-symbol runtime and acceptance tests; complete app-local durable SQLite integration and device validation; close every red Stage 1 criterion with evidence; then advance the existing stages strictly in order. No stage is skipped.
+Next implementation work stays within existing Stage 1/2 gates: implement the actual multiplexed DO runtime and D1 hub lease migration; continue the standalone durable repository implementation and device validation; close every red criterion with evidence. No stage is added or skipped.
 
 
 ---
