@@ -13,7 +13,7 @@ test("single-symbol upstream rejects a second raw symbol instead of sharing it",
   };
   hub.quoteIdentity = identity;
   hub.upstream = { readyState: 1 };
-  hub.upstreamKey = JSON.stringify([canonicalId, "EURUSD"]);
+  hub.upstreamKey = JSON.stringify([canonicalId, "native", "EURUSD"]);
   await assert.rejects(
     hub.ensureUpstream("GBPUSD", identity),
     /another quote identity; multiplexing is not enabled/,
@@ -32,7 +32,25 @@ test("single-symbol upstream rejects a different canonical identity on the same 
   };
   hub.quoteIdentity = identity;
   hub.upstream = { readyState: 1 };
-  hub.upstreamKey = JSON.stringify([firstId, "EURUSD"]);
+  hub.upstreamKey = JSON.stringify([firstId, "forex", "EURUSD"]);
+  await assert.rejects(
+    hub.ensureUpstream("EURUSD", identity),
+    /another quote identity; multiplexing is not enabled/,
+  );
+});
+
+test("single-symbol upstream rejects a venue change for the same canonical symbol", async () => {
+  const canonicalId = "11111111-1111-4111-8111-111111111111";
+  const identity = {
+    provider: "biquote",
+    dataset: "INDICATIVE",
+    venue: "crypto",
+    canonicalInstrumentId: canonicalId,
+  };
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  hub.quoteIdentity = identity;
+  hub.upstream = { readyState: 1 };
+  hub.upstreamKey = JSON.stringify([canonicalId, "forex", "EURUSD"]);
   await assert.rejects(
     hub.ensureUpstream("EURUSD", identity),
     /another quote identity; multiplexing is not enabled/,
