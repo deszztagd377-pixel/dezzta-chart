@@ -49,6 +49,8 @@ integrated into `BiquoteQuoteHub`**, does not alter runtime routing, and does
 not close the multi-symbol acceptance blocker. CI runs its Node regression
 suite alongside the native Durable Object contract checks.
 
+The runtime now also fails closed if a second authenticated consumer requests a different raw symbol or canonical identity while the current one-symbol upstream is active or starting. The active upstream's raw symbol and canonical quote identity are pinned separately from the latest downstream authentication attempt, so a conflicting socket cannot retarget tick validation or snapshot fanout. This is a safety guard only: it deliberately rejects the second identity until the multiplexed registry and provider subscription lifecycle are integrated.
+
 The current implementation remains one-canonical-instrument-per-DO. The selected
 multiplexed runtime direction and its explicit acceptance gates are recorded in
 [ADR — BIQUOTE multiplexed Durable Object hub](../../docs/ADR_BIQUOTE_MULTIPLEXED_HUB.md).
