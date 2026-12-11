@@ -1,6 +1,6 @@
 import { BiquoteQuoteHub } from "./quote-hub.mjs";
 const SERVICE = "dezzta-chart-native-backend";
-const BUILD = "native-d1-foundation-2026-12-11";
+const BUILD = "native-d1-durable-quote-hub-2026-12-11";
 const CATALOG_LIMIT = 500;
 const TICKET_TTL_MS = 90_000;
 const FIREBASE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
@@ -164,6 +164,10 @@ async function checkSchema(db) {
 }
 
 async function authenticateRequest(request, env) {
+  const origin = request.headers.get("Origin");
+  if (origin && !allowedOrigins(env).includes(origin)) {
+    return { response: json({ error: "origin_not_allowed" }, 403) };
+  }
   const authorization = request.headers.get("authorization") || "";
   const match = /^Bearer ([A-Za-z0-9._-]{100,8192})$/.exec(authorization);
   if (!match) return { response: json({ error: "authentication_required" }, 401) };
@@ -380,7 +384,9 @@ async function handleRequest(request, env) {
       const schema = await checkSchema(env.DB);
       if (!schema.ready) return json({ status: "not_ready", reason: "d1_schema_incomplete", tables: schema.tables }, 503);
       const authConfigured = typeof env.FIREBASE_PROJECT_ID === "string" &&
-        typeof env.FIREBASE_WEB_API_KEY === "string";
+        env.FIREBASE_PROJECT_ID.trim().length > 0 &&
+        typeof env.FIREBASE_WEB_API_KEY === "string" &&
+        env.FIREBASE_WEB_API_KEY.trim().length >= 20;
       const ownerConfigured = typeof env.WEBSOCKET_OWNER_UID === "string" &&
         env.WEBSOCKET_OWNER_UID.trim().length > 0;
       if (!authConfigured) return json({ status: "not_ready", reason: "firebase_verifier_not_configured" }, 503);
