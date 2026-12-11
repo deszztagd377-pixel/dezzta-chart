@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { parseBiquoteTick, parseSignalRFrames } from "./quote-hub.mjs";
 
 test("SignalR parser preserves record-separated frames", () => {
-  const frames = parseSignalRFrames('{"type":3,"invocationId":"1"}\u001e{"type":7}\\u001e');
+  const frames = parseSignalRFrames('{"type":3,"invocationId":"1"}\u001e{"type":7}\u001e');
   assert.deepEqual(frames, [
     { type: 3, invocationId: "1" },
     { type: 7 },
@@ -12,7 +12,7 @@ test("SignalR parser preserves record-separated frames", () => {
 
 test("SignalR parser rejects malformed and non-object frames", () => {
   assert.throws(() => parseSignalRFrames("{"), SyntaxError);
-  assert.throws(() => parseSignalRFrames('"text"\\u001e'), /JSON object/);
+  assert.throws(() => parseSignalRFrames('"text"\u001e'), /JSON object/);
   assert.throws(() => parseSignalRFrames(new Uint8Array()), /text/);
 });
 
