@@ -414,12 +414,17 @@ def create_app(
     # Pair demand is a shared control-plane lease. A validated, authenticated
     # socket owns one lease; multiple timeframes/consumers for the same
     # canonical provider+venue+dataset+instrument count as one active pair.
+    # Pair-demand protection requires the Redis scripting capability used
+    # by its atomic lease operations. Test doubles and degraded guards may not
+    # expose it; keep the registry unavailable in that case so production
+    # subscriptions fail closed at the existing admission check below.
+    pair_demand_redis_client = getattr(shared_guard, "redis_client", None)
     pair_demand_registry = (
         RedisPairDemandRegistry(
-            shared_guard.redis_client,
+            pair_demand_redis_client,
             ttl_ms=max(15_000, min(120_000, config.websocket_lease_seconds * 1000)),
         )
-        if shared_guard is not None else None
+        if callable(getattr(pair_demand_redis_client, "eval", None)) else None
     )
     ohlcv_store = SQLiteOhlcvStore(config.instrument_registry_db_path)
     publisher_wakeup = asyncio.Event()
