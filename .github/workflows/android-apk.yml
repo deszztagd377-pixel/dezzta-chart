@@ -50,7 +50,7 @@ jobs:
       - name: Build the web application
         run: npm run build
       - name: Install pinned Capacitor 7 Android tooling without changing project manifests
-        run: npm install --no-save --package-lock=false @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
+        run: npm install --no-save --package-lock=true --legacy-peer-deps --no-audit @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
       - name: Generate temporary Capacitor Android wrapper
         run: |
           cat > capacitor.config.json <<'EOF'
