@@ -103,7 +103,7 @@ class BiquoteQuoteRelay:
             or key.channel != "quote"
             or key.symbology != "canonical_id"
         ):
-            raise ValueError("Only BIQUOTE indicative quote demand keys with canonical identity can be relayed")
+            raise ValueError("Only canonical BIQUOTE indicative quote demand keys can be relayed")
         canonical_id = self._canonical_id(key.instrument)
         if not isinstance(tick, BiquoteTick):
             raise TypeError("tick must be a validated BiquoteTick")
