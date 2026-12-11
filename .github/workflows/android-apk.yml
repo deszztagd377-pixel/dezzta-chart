@@ -62,11 +62,13 @@ jobs:
           }
           EOF
           npx cap add android
+          node -e "const fs=require('node:fs'); const p=JSON.parse(fs.readFileSync('package.json','utf8')); p.dependencies={...p.dependencies,'@capacitor-community/sqlite':'7.0.3'}; fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\\n');"
           npx cap sync android
           test -s android/app/src/main/assets/capacitor.plugins.json
           cat android/app/src/main/assets/capacitor.plugins.json
           grep -F 'com.getcapacitor.community.database.sqlite.CapacitorSQLitePlugin' android/app/src/main/assets/capacitor.plugins.json
           grep -F "implementation project(':capacitor-community-sqlite')" android/app/capacitor.build.gradle
+          git checkout -- package.json package-lock.json
       - name: Install Android SDK platform and build tools
         run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
       - name: Assemble debug APK
