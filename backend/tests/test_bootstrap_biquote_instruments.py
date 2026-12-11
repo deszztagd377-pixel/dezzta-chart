@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import pytest
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from app.entitlements import SQLiteInstrumentEntitlementStore
+from app.instrument_identity import CanonicalInstrument
 from app.instrument_registry import ProviderSymbolMapping
 from app.instrument_registry import SQLiteInstrumentRegistry
 from scripts.bootstrap_biquote_instruments import bootstrap_instruments
@@ -181,3 +182,42 @@ def test_bootstrap_rolls_back_new_identity_when_symbol_mapping_conflicts(tmp_pat
         symbol="GBPUSD",
         active_only=False,
     ) == []
+
+
+
+def test_bootstrap_rejects_inactive_canonical_identity_without_granting_access(tmp_path):
+    database = str(tmp_path / "registry.sqlite3")
+    inactive = CanonicalInstrument(
+        canonical_id=str(uuid4()),
+        asset_class="fx",
+        instrument_type="fx_pair",
+        symbol="EURUSD",
+        venue="FX",
+        name="Euro vs US Dollar",
+        base_currency="EUR",
+        quote_currency="USD",
+        is_active=False,
+    )
+    registry = SQLiteInstrumentRegistry(database)
+    registry.register_instrument(inactive)
+
+    with pytest.raises(RuntimeError, match="identity.*inactive"):
+        bootstrap_instruments(
+            database_path=database,
+            subject="verified-firebase-uid",
+            symbols=("EURUSD",),
+            catalog_fetcher=_catalog,
+            now_ns=100,
+        )
+
+    entitlements = SQLiteInstrumentEntitlementStore(database)
+    assert not entitlements.has_access(
+        subject="verified-firebase-uid",
+        canonical_instrument_id=inactive.canonical_id,
+    )
+    assert registry.resolve_provider_symbol_mapping(
+        provider="biquote",
+        dataset="INDICATIVE",
+        raw_symbol="EURUSD",
+        timestamp_ns=100,
+    ) is None
