@@ -175,9 +175,13 @@ class BiquoteQuoteDemandOwner:
         if not isinstance(quote_enabled, bool):
             raise TypeError("quote_enabled must be a boolean")
         if key is not None and (
-            not isinstance(key, ProviderDemandKey) or key.source != "biquote"
+            not isinstance(key, ProviderDemandKey)
+            or key.source != "biquote"
+            or key.dataset != "INDICATIVE"
+            or key.channel != "quote"
+            or key.symbology != "canonical_id"
         ):
-            raise ValueError("Pair demand requires a BIQUOTE ProviderDemandKey")
+            raise ValueError("Pair demand requires a canonical BIQUOTE indicative quote ProviderDemandKey")
         validated_timeframes = self._validate_timeframes(timeframes)
         if key is None and (validated_timeframes or quote_enabled):
             raise ValueError("demand cannot be enabled without a provider identity")

@@ -11,7 +11,7 @@ CANONICAL_ID = "b1b3c0d2-6f5d-4f4e-a4b8-2e6f0c3b2a11"
 
 def key():
     return ProviderDemandKey(
-        source="biquote", venue="fx", dataset="indicative",
+        source="biquote", venue="fx", dataset="INDICATIVE",
         instrument=CANONICAL_ID, symbology="canonical_id", channel="quote",
     )
 

@@ -14,7 +14,7 @@ def key(**overrides):
     values = {
         "source": "biquote",
         "venue": "fx",
-        "dataset": "indicative",
+        "dataset": "INDICATIVE",
         "instrument": CANONICAL_ID,
         "symbology": "canonical_id",
         "channel": "quote",
@@ -78,7 +78,7 @@ async def test_quote_relay_persists_latest_and_publishes_to_canonical_channel():
         "type": "market_data.quote.tick",
         "version": 1,
         "provider": "biquote",
-        "dataset": "indicative",
+        "dataset": "INDICATIVE",
         "venue": "fx",
         "canonicalInstrumentId": CANONICAL_ID,
         "quoteType": "indicative",

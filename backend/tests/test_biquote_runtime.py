@@ -45,7 +45,7 @@ async def test_runtime_composes_registry_to_signalr_to_redis_and_drains_on_close
         symbol="EURUSD", venue="FX", base_currency="EUR", quote_currency="USD",
     ))
     registry.add_provider_symbol_mapping(ProviderSymbolMapping(
-        provider="biquote", dataset="indicative", raw_symbol="EURUSD",
+        provider="biquote", dataset="INDICATIVE", raw_symbol="EURUSD",
         valid_from_ns=1, valid_to_ns=None, canonical_id=CANONICAL_ID,
     ))
     redis, signalr = FakeRedis(), FakeSignalR()
@@ -58,7 +58,7 @@ async def test_runtime_composes_registry_to_signalr_to_redis_and_drains_on_close
     await runtime.owner.set_server_master(True)
     from app.provider_demand import ProviderDemandKey
     key = ProviderDemandKey(
-        source="biquote", venue="fx", dataset="indicative",
+        source="biquote", venue="fx", dataset="INDICATIVE",
         instrument=CANONICAL_ID, symbology="canonical_id", channel="quote",
     )
     await runtime.owner.set_pair("chart-pair-1", key, ("1m",))

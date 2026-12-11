@@ -9,7 +9,7 @@ def demand_key(instrument="EURUSD"):
     return ProviderDemandKey(
         source="biquote",
         venue="fx",
-        dataset="indicative",
+        dataset="INDICATIVE",
         instrument=instrument,
         symbology="raw_symbol",
         channel="quote",
@@ -103,7 +103,7 @@ async def test_demand_adapter_rejects_unmapped_provider_identity():
     wrong_provider = ProviderDemandKey(
         source="other",
         venue="fx",
-        dataset="indicative",
+        dataset="INDICATIVE",
         instrument="EURUSD",
         symbology="raw_symbol",
         channel="quote",
@@ -144,7 +144,7 @@ def test_registry_symbol_resolver_prefers_symbol_native_biquote_mapping(tmp_path
     ))
     registry.add_provider_symbol_mapping(ProviderSymbolMapping(
         provider="biquote",
-        dataset="indicative",
+        dataset="INDICATIVE",
         raw_symbol="EURUSD",
         valid_from_ns=100,
         valid_to_ns=None,
@@ -154,7 +154,7 @@ def test_registry_symbol_resolver_prefers_symbol_native_biquote_mapping(tmp_path
     key = ProviderDemandKey(
         source="biquote",
         venue="fx",
-        dataset="indicative",
+        dataset="INDICATIVE",
         instrument=canonical_id,
         symbology="canonical_id",
         channel="quote",
@@ -183,7 +183,7 @@ def test_registry_symbol_resolver_uses_one_current_canonical_mapping():
     key = ProviderDemandKey(
         source="biquote",
         venue="fx",
-        dataset="indicative",
+        dataset="INDICATIVE",
         instrument=canonical_id,
         symbology="canonical_id",
         channel="quote",
@@ -213,7 +213,7 @@ def test_registry_symbol_resolver_rejects_expired_or_not_yet_valid_mapping(now_n
     key = ProviderDemandKey(
         source="biquote",
         venue="fx",
-        dataset="indicative",
+        dataset="INDICATIVE",
         instrument=canonical_id,
         symbology="canonical_id",
         channel="quote",
@@ -242,7 +242,7 @@ def test_registry_symbol_resolver_rejects_ambiguous_current_mapping():
     key = ProviderDemandKey(
         source="biquote",
         venue="fx",
-        dataset="indicative",
+        dataset="INDICATIVE",
         instrument=canonical_id,
         symbology="canonical_id",
         channel="quote",

@@ -96,8 +96,14 @@ class BiquoteQuoteRelay:
         return text
 
     def build_event(self, key: ProviderDemandKey, tick: BiquoteTick) -> dict[str, Any]:
-        if not isinstance(key, ProviderDemandKey) or key.source != "biquote":
-            raise ValueError("Only BIQUOTE demand keys can be relayed")
+        if (
+            not isinstance(key, ProviderDemandKey)
+            or key.source != "biquote"
+            or key.dataset != "INDICATIVE"
+            or key.channel != "quote"
+            or key.symbology != "canonical_id"
+        ):
+            raise ValueError("Only canonical BIQUOTE indicative quote demand keys can be relayed")
         canonical_id = self._canonical_id(key.instrument)
         if not isinstance(tick, BiquoteTick):
             raise TypeError("tick must be a validated BiquoteTick")
@@ -118,7 +124,7 @@ class BiquoteQuoteRelay:
             "type": "market_data.quote.tick",
             "version": 1,
             "provider": "biquote",
-            "dataset": key.dataset,
+            "dataset": "INDICATIVE",
             "venue": key.venue,
             "canonicalInstrumentId": canonical_id,
             "quoteType": "indicative",
@@ -185,8 +191,7 @@ class BiquoteQuoteRelay:
             or event.get("provider") != "biquote"
             or event.get("canonicalInstrumentId") != canonical_id
             or event.get("quoteType") != "indicative"
-            or not isinstance(event.get("dataset"), str)
-            or not event["dataset"]
+            or event.get("dataset") != "INDICATIVE"
             or not isinstance(event.get("venue"), str)
             or not event["venue"]
             or type(event.get("providerTimestampSeconds")) is not int

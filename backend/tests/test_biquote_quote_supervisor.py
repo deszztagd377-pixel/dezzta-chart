@@ -43,7 +43,7 @@ class FakeRegistry:
         return self.identities
 
 
-def identity(canonical_id, *, provider="biquote", venue="fx", dataset="indicative"):
+def identity(canonical_id, *, provider="biquote", venue="fx", dataset="INDICATIVE"):
     return PairDemandIdentity(
         provider=provider,
         venue=venue,
