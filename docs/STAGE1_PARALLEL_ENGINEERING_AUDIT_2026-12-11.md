@@ -134,3 +134,28 @@ Current source HEAD: `ea2d7fb65891637dec77cbaebfd4a8b82b4d9054`.
 - The Android workflow still installs SQLite 7.0.3 only as a temporary compatibility spike, restores package manifests before Gradle assembly, and does not execute database operations. No durable SQLite repository or local OHLCV persistence has been integrated.
 - PR #66 remains OPEN and DRAFT. No merge, deployment, D1 seeding, secret change, provider activation or public WSS cutover occurred.
 - Six-stage roadmap unchanged; Stage 1 provisional 30/40 and Gate 10 0/10 remain unchanged. Scanner remains deferred and unscored.
+
+
+## Cloudflare Durable Object outbound-WebSocket lifecycle — 11 December 2026
+
+Official Cloudflare documentation reviewed for the native quote hub:
+
+- Hibernation is available for WebSockets accepted by the Durable Object. Outbound WebSockets are not hibernatable.
+- An active outbound WebSocket prevents Durable Object eviction for at most 15 minutes per connection. After that interval, the connection may remain open, but normal eviction rules resume.
+- A Durable Object shutdown terminates its accepted client WebSocket connections. Cloudflare does not provide a reliable shutdown hook; state must be persisted incrementally and restart behavior must be designed explicitly.
+
+Sources:
+- https://developers.cloudflare.com/durable-objects/best-practices/websockets/
+- https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/
+- https://developers.cloudflare.com/changelog/post/2026-06-19-outbound-connections-keep-dos-alive/
+
+Engineering consequences for this project:
+
+1. Do not assume the upstream BIQUOTE SignalR connection can hibernate with the Durable Object.
+2. A long-lived upstream connection can keep a DO non-hibernateable and billable; the 15-minute outbound-connection protection is not a guarantee of indefinite in-memory execution.
+3. On DO shutdown, client WebSockets may be terminated. Clients must reconnect, reauthenticate with fresh single-use tickets, and restore subscriptions from durable state.
+4. The new lease fencing token protects conditional cleanup, but it does not by itself recover an abandoned lease after an unannounced shutdown. A bounded lease-expiry/renewal design and restart tests are still required.
+5. Add tests for abrupt DO restart, client reconnect, provider resubscribe, per-symbol gap/backfill state, stale lease takeover, and ensuring a stale owner cannot delete a renewed lease.
+6. Do not implement periodic timers merely to force the DO to stay awake. Use explicit lifecycle, alarm, and lease semantics with measured cost.
+
+This finding is an architecture constraint, not a production acceptance claim. It does not change the six-stage order or Stage 1 score.
