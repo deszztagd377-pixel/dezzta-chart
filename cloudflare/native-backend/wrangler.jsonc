@@ -22,7 +22,7 @@
     {
       "binding": "DB",
       "database_name": "dezzta-chart-native",
-      "database_id": "REPLACE_AFTER_D1_PROVISIONING",
+      "database_id": "9938dbbf-05dc-4492-a8ea-712ba6764717",
       "migrations_dir": "migrations"
     }
   ]
