@@ -50,8 +50,8 @@ jobs:
         run: npm test
       - name: Build the web application
         run: npm run build
-      - name: Install pinned Capacitor 7 Android tooling without changing project manifests
-        run: npm install --no-save --package-lock=true --legacy-peer-deps --no-audit @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
+      - name: Install pinned Capacitor 7 tooling and SQLite 7 compatibility candidate
+        run: npm install --no-save --package-lock=true --legacy-peer-deps --no-audit @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3 @capacitor-community/sqlite@7.0.3
       - name: Generate temporary Capacitor Android wrapper
         run: |
           cat > capacitor.config.json <<'EOF'
@@ -63,6 +63,7 @@ jobs:
           EOF
           npx cap add android
           npx cap sync android
+          grep -F '@capacitor-community/sqlite' android/app/src/main/assets/capacitor.plugins.json
       - name: Install Android SDK platform and build tools
         run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
       - name: Assemble debug APK
