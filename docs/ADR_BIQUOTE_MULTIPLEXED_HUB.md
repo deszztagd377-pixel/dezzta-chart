@@ -11,6 +11,12 @@ The current Worker routes each canonical instrument to a separately named Durabl
 
 The standalone `QuoteSubscriptionRegistry` correctly models consumer reference counts and canonical fanout for a raw provider symbol, but it is not connected to the Durable Object lifecycle. It cannot be treated as runtime acceptance.
 
+## Interim runtime hardening — 12 December 2026
+
+Until the full multiplexed runtime is implemented, the current single-symbol DO now binds the active upstream connection to an immutable `(canonicalInstrumentId, rawSymbol)` key. It rejects a different identity both while an upstream startup is pending and after the upstream is active. Tick validation, snapshot persistence and downstream fanout use the pinned active-upstream identity rather than mutable state from the latest authentication attempt. Regression tests cover conflicting raw symbols, conflicting canonical IDs, concurrent startup conflicts, and tick routing isolation.
+
+This is deliberately fail-closed compatibility protection. It does not implement the multiplexed registry, multiple wire subscriptions, reference-counted provider I/O, or multi-symbol acceptance.
+
 ## Decision
 
 Use one stable, provider-scoped Durable Object identity for the BIQUOTE INDICATIVE stream as the initial multiplexing boundary. All canonical instrument sockets route to this object. The object owns one upstream SignalR connection and a bounded set of raw-symbol demands.
