@@ -72,6 +72,10 @@ export class BiquoteQuoteHub {
     this.env = env;
     this.upstream = null;
     this.starting = null;
+    this.startingKey = null;
+    this.upstreamKey = null;
+    this.upstreamRawSymbol = null;
+    this.upstreamQuoteIdentity = null;
     this.frameQueue = [];
     this.frameWaiters = [];
     this.rawSymbol = null;
@@ -251,8 +255,6 @@ export class BiquoteQuoteHub {
         authenticatedAtMs: Date.now(),
       };
       socket.serializeAttachment(nextAttachment);
-      this.rawSymbol = ticket.rawSymbol;
-      this.quoteIdentity = payload.quoteIdentity;
       socket.send(JSON.stringify({
         type: "market_data.quote.authenticated",
         version: 1,
@@ -272,7 +274,7 @@ export class BiquoteQuoteHub {
         }
       }
       try {
-        await this.ensureUpstream(ticket.rawSymbol);
+        await this.ensureUpstream(ticket.rawSymbol, payload.quoteIdentity);
       } catch {
         socket.send(JSON.stringify({
           type: "market_data.quote.error",
@@ -320,10 +322,26 @@ export class BiquoteQuoteHub {
     socket.close(1008, "Unsupported quote socket message");
   }
 
-  async ensureUpstream(symbol) {
-    if (this.upstream && this.upstream.readyState === 1) return;
-    if (this.starting) return this.starting;
-    this.starting = this.startUpstream(symbol);
+  async ensureUpstream(symbol, quoteIdentity = this.quoteIdentity) {
+    const canonicalId = quoteIdentity?.canonicalInstrumentId;
+    if (!canonicalId || !validQuoteIdentity(quoteIdentity, canonicalId)) {
+      throw new Error("Canonical quote identity is unavailable or invalid");
+    }
+    const requestKey = JSON.stringify([canonicalId, symbol]);
+    if (this.upstream && this.upstream.readyState === 1) {
+      if (this.upstreamKey !== requestKey) {
+        throw new Error("Active BIQUOTE connection is bound to another quote identity; multiplexing is not enabled");
+      }
+      return;
+    }
+    if (this.starting) {
+      if (this.startingKey !== requestKey) {
+        throw new Error("BIQUOTE connection startup is already bound to another quote identity");
+      }
+      return this.starting;
+    }
+    this.startingKey = requestKey;
+    this.starting = this.startUpstream(symbol, quoteIdentity, requestKey);
     try {
       await this.starting;
     } catch (error) {
@@ -331,12 +349,13 @@ export class BiquoteQuoteHub {
       throw error;
     } finally {
       this.starting = null;
+      this.startingKey = null;
     }
   }
 
-  async startUpstream(symbol) {
+  async startUpstream(symbol, quoteIdentity, requestKey) {
     const generation = this.generation;
-    const canonicalId = this.quoteIdentity?.canonicalInstrumentId;
+    const canonicalId = quoteIdentity?.canonicalInstrumentId;
     if (!canonicalId) throw new Error("Canonical quote identity is unavailable");
     const leaseToken = crypto.randomUUID();
     const claim = await this.env.DB.prepare(
@@ -371,6 +390,9 @@ export class BiquoteQuoteHub {
     socket.addEventListener("close", () => {
       if (this.upstream === socket && !this.stopping) {
         this.upstream = null;
+        this.upstreamKey = null;
+        this.upstreamRawSymbol = null;
+        this.upstreamQuoteIdentity = null;
         this.closeAuthorizedSockets(1013, "BIQUOTE provider disconnected");
         this.clearActiveHub();
       }
@@ -378,6 +400,9 @@ export class BiquoteQuoteHub {
     socket.addEventListener("error", () => {
       if (this.upstream === socket && !this.stopping) {
         this.upstream = null;
+        this.upstreamKey = null;
+        this.upstreamRawSymbol = null;
+        this.upstreamQuoteIdentity = null;
         this.closeAuthorizedSockets(1013, "BIQUOTE provider transport failed");
         this.clearActiveHub();
       }
@@ -402,6 +427,9 @@ export class BiquoteQuoteHub {
     if (!acknowledgement || acknowledgement.error) {
       throw new Error("BIQUOTE symbol subscription was rejected");
     }
+    this.upstreamKey = requestKey;
+    this.upstreamRawSymbol = symbol;
+    this.upstreamQuoteIdentity = quoteIdentity;
   }
 
   receiveUpstream(data) {
@@ -447,15 +475,15 @@ export class BiquoteQuoteHub {
       const args = frame.arguments;
       if (!Array.isArray(args) || args.length !== 1) throw new Error("invalid_receive_tick");
       const tick = parseBiquoteTick(args[0]);
-      if (tick.symbol !== this.rawSymbol || !this.quoteIdentity) return;
+      if (tick.symbol !== this.upstreamRawSymbol || !this.upstreamQuoteIdentity) return;
       const receivedAtNs = (BigInt(Date.now()) * 1_000_000n).toString();
       const event = {
         type: "market_data.quote.tick",
         version: 1,
         provider: "biquote",
         dataset: "INDICATIVE",
-        venue: this.quoteIdentity.venue,
-        canonicalInstrumentId: this.quoteIdentity.canonicalInstrumentId,
+        venue: this.upstreamQuoteIdentity.venue,
+        canonicalInstrumentId: this.upstreamQuoteIdentity.canonicalInstrumentId,
         quoteType: "indicative",
         bid: tick.bid,
         ask: tick.ask,
@@ -469,7 +497,7 @@ export class BiquoteQuoteHub {
         "VALUES (?, ?, ?, ?) ON CONFLICT(canonical_id) DO UPDATE SET " +
         "payload = excluded.payload, provider_timestamp_seconds = excluded.provider_timestamp_seconds, " +
         "received_at_ns = excluded.received_at_ns",
-        this.quoteIdentity.canonicalInstrumentId,
+        this.upstreamQuoteIdentity.canonicalInstrumentId,
         JSON.stringify(event),
         tick.providerTimestampSeconds,
         receivedAtNs,
@@ -477,7 +505,7 @@ export class BiquoteQuoteHub {
       for (const socket of this.ctx.getWebSockets()) {
         const attachment = socket.deserializeAttachment();
         if (attachment?.authorized === true &&
-            attachment.canonicalId === this.quoteIdentity.canonicalInstrumentId) {
+            attachment.canonicalId === this.upstreamQuoteIdentity.canonicalInstrumentId) {
           try { socket.send(JSON.stringify(event)); } catch {}
         }
       }
@@ -502,7 +530,7 @@ export class BiquoteQuoteHub {
     } catch {
       return;
     }
-    const canonicalId = this.quoteIdentity?.canonicalInstrumentId || persistedLease?.canonicalId;
+    const canonicalId = persistedLease?.canonicalId || this.upstreamQuoteIdentity?.canonicalInstrumentId || this.quoteIdentity?.canonicalInstrumentId;
     const leaseToken = this.leaseToken || persistedLease?.leaseToken;
     if (!canonicalId || !leaseToken) return;
     try {
@@ -521,6 +549,9 @@ export class BiquoteQuoteHub {
     this.stopping = true;
     const socket = this.upstream;
     this.upstream = null;
+    this.upstreamKey = null;
+    this.upstreamRawSymbol = null;
+    this.upstreamQuoteIdentity = null;
     if (socket) {
       try { socket.close(code, reason); } catch {}
     }
