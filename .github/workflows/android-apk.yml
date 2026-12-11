@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - 'work/biquote-live-timestamp-guard'
+      - 'work/cloudflare-native-backend'
   workflow_dispatch:
     inputs:
       publish_preview_release:
