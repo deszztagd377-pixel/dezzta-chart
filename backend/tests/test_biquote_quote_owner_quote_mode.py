@@ -1,24 +1,22 @@
 import pytest
 
-from app.provider_demand import ProviderDemandKey
+from app.provider_demand import ProviderDemandCoordinator, ProviderDemandKey
 from app.providers.biquote_quote_owner import BiquoteQuoteDemandOwner
 
 
-class FakeCoordinator:
+class FakeAdapter:
     def __init__(self):
-        self.active = {}
-        self.acquired = []
-        self.released = []
+        self.active = set()
+        self.started = []
+        self.stopped = []
 
-    async def acquire(self, lease_id, key):
-        lease = type("Lease", (), {"lease_id": lease_id, "key": key})()
-        self.active[lease_id] = lease
-        self.acquired.append(lease)
-        return lease
+    async def start(self, key):
+        self.active.add(key)
+        self.started.append(key)
 
-    async def release(self, lease):
-        self.active.pop(lease.lease_id, None)
-        self.released.append(lease)
+    async def stop(self, key):
+        self.active.remove(key)
+        self.stopped.append(key)
 
 
 def quote_key():
@@ -33,37 +31,48 @@ def quote_key():
 
 
 @pytest.mark.asyncio
-async def test_quote_only_demand_does_not_depend_on_seconds_toggle():
-    coordinator = FakeCoordinator()
-    owner = BiquoteQuoteDemandOwner(coordinator, server_master_enabled=True, seconds_enabled=False)
+async def test_quote_only_demand_survives_seconds_off_and_releases_on_pair_off():
+    adapter = FakeAdapter()
+    owner = BiquoteQuoteDemandOwner(
+        ProviderDemandCoordinator(adapter),
+        server_master_enabled=True,
+        seconds_enabled=False,
+    )
 
     await owner.set_pair("pair-a", quote_key(), (), quote_enabled=True)
-    assert len(coordinator.active) == 1
+    assert adapter.active == {quote_key()}
 
     await owner.set_seconds_enabled(True)
-    assert len(coordinator.active) == 1
+    assert adapter.active == {quote_key()}
 
     await owner.set_seconds_enabled(False)
-    assert len(coordinator.active) == 1
+    assert adapter.active == {quote_key()}
 
     await owner.set_pair("pair-a", None, ())
-    assert coordinator.active == {}
+    assert adapter.active == set()
 
 
 @pytest.mark.asyncio
 async def test_seconds_only_timeframe_demand_is_released_when_seconds_disabled():
-    coordinator = FakeCoordinator()
-    owner = BiquoteQuoteDemandOwner(coordinator, server_master_enabled=True, seconds_enabled=True)
+    adapter = FakeAdapter()
+    owner = BiquoteQuoteDemandOwner(
+        ProviderDemandCoordinator(adapter),
+        server_master_enabled=True,
+        seconds_enabled=True,
+    )
 
     await owner.set_pair("pair-seconds", quote_key(), ("1s",))
-    assert len(coordinator.active) == 1
+    assert adapter.active == {quote_key()}
 
     await owner.set_seconds_enabled(False)
-    assert coordinator.active == {}
+    assert adapter.active == set()
 
 
 @pytest.mark.asyncio
 async def test_quote_demand_requires_provider_identity():
-    owner = BiquoteQuoteDemandOwner(FakeCoordinator(), server_master_enabled=True)
+    owner = BiquoteQuoteDemandOwner(
+        ProviderDemandCoordinator(FakeAdapter()),
+        server_master_enabled=True,
+    )
     with pytest.raises(ValueError, match="provider identity"):
         await owner.set_pair("pair-a", None, (), quote_enabled=True)
