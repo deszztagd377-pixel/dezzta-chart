@@ -114,7 +114,7 @@ const WebSocketServerControl: React.FC<WebSocketServerControlProps> = ({ apiBase
         <span className="websocket-server-control__scope">GLOBAL GATEWAY</span>
       </div>
       <p className="websocket-server-control__description">
-        Sakelar ini mengatur gateway WebSocket secara global. Sakelar ini terpisah dari koneksi per akun dan izin timeframe detik.
+        Sakelar ini mengatur gateway WebSocket secara global. Status bersama tersimpan di Cloudflare D1 dan terpisah dari koneksi per akun serta izin timeframe detik.
       </p>
       {authStatus !== 'signed-in' || !user ? (
         <p className="websocket-server-control__message" role="status">
@@ -160,7 +160,7 @@ const WebSocketServerControl: React.FC<WebSocketServerControlProps> = ({ apiBase
         </>
       )}
       <p className="websocket-server-control__footnote">
-        ON/OFF di atas adalah desired state yang tersimpan di Redis, bukan bukti bahwa semua replika atau provider sudah selesai menerapkannya. Interval polling replika dikonfigurasi 10 detik, tetapi pengamatan aktual dapat lebih lama bila loop sedang menangani lifecycle provider; penghentian provider juga dapat memerlukan waktu tambahan. OFF menolak tiket/koneksi baru dan memulai drain, tetapi tidak mematikan proses ASGI, Worker Cloudflare, Redis, atau biaya dasar hosting.
+        ON/OFF di atas adalah desired state yang tersimpan di Cloudflare D1, bukan bukti bahwa semua replika atau provider sudah selesai menerapkannya. Interval polling replika dikonfigurasi 10 detik, tetapi pengamatan aktual dapat lebih lama bila loop sedang menangani lifecycle provider; penghentian provider juga dapat memerlukan waktu tambahan. OFF menolak tiket/koneksi baru dan memulai drain, tetapi tidak mematikan proses ASGI, Worker Cloudflare, Redis, atau biaya dasar hosting.
       </p>
     </section>
   );
