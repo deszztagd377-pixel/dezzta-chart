@@ -1,4 +1,5 @@
 import { env, exports } from "cloudflare:workers";
+import { BiquoteQuoteHub } from "./quote-hub.mjs";
 import { applyD1Migrations, reset } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -124,6 +125,44 @@ describe("native BIQUOTE Durable Object runtime", () => {
       canonical_id: canonicalId,
       lease_token: "new-owner-token",
     });
+  });
+
+  it("restores a persisted lease token after Durable Object hibernation before cleanup", async () => {
+    const calls = [];
+    let deletedStorageKey = false;
+    const hub = Object.create(BiquoteQuoteHub.prototype);
+    hub.quoteIdentity = null;
+    hub.leaseToken = null;
+    hub.ctx = {
+      storage: {
+        get: async key => key === "activeHubLease"
+          ? { canonicalId: CANONICAL_ID, leaseToken: "persisted-owner-token" }
+          : undefined,
+        delete: async key => {
+          expect(key).toBe("activeHubLease");
+          deletedStorageKey = true;
+        },
+      },
+    };
+    hub.env = {
+      DB: {
+        prepare: sql => ({
+          bind: (...args) => ({
+            run: async () => {
+              calls.push({ sql, args });
+              return { success: true };
+            },
+          }),
+        }),
+      },
+    };
+
+    await hub.clearActiveHub();
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].sql).toContain("canonical_id = ? AND lease_token = ?");
+    expect(calls[0].args).toEqual([CANONICAL_ID, "persisted-owner-token"]);
+    expect(deletedStorageKey).toBe(true);
   });
 
   it("rejects malformed canonical instrument IDs before creating a socket", async () => {
