@@ -91,7 +91,7 @@ jobs:
           redacted = {key: payload[key] for key in allowed if key in payload}
           redacted["quoteValuesRedacted"] = True
           artifact_path.write_text(
-              json.dumps(redacted, separators=(",", ":"), sort_keys=True) + "\\n",
+              json.dumps(redacted, separators=(",", ":"), sort_keys=True) + "\n",
               encoding="utf-8",
           )
           raw_path.unlink()
