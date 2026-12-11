@@ -58,19 +58,33 @@ test("rejects conflicting mapping changes while a canonical identity is demanded
     () => registry.acquire("b", A, "EURUSD", identity(A, "crypto")),
     /conflicting active provider mapping/,
   );
+  assert.equal(registry.consumerCount, 1);
+  assert.equal(registry.canonicalInstrumentCount, 1);
+  assert.equal(registry.rawSymbolCount, 1);
+  assert.deepEqual(registry.snapshot(), [
+    { consumerId: "a", canonicalId: A, rawSymbol: "EURUSD" },
+  ]);
 });
 
-test("rejects a raw provider symbol that would cross venue boundaries", () => {
+test("rejects a raw provider symbol that would cross venue boundaries without partial mutation", () => {
   const registry = new QuoteSubscriptionRegistry();
   registry.acquire("a", A, "EURUSD", identity(A, "forex"));
+  const before = registry.snapshot();
+
   assert.throws(
     () => registry.acquire("b", B, "EURUSD", identity(B, "crypto")),
     /ambiguous across venues/,
   );
+
+  assert.equal(registry.consumerCount, 1);
+  assert.equal(registry.canonicalInstrumentCount, 1);
+  assert.equal(registry.rawSymbolCount, 1);
+  assert.deepEqual(registry.snapshot(), before);
   assert.deepEqual(
     registry.identitiesForRawSymbol("EURUSD").map(value => value.canonicalInstrumentId),
     [A],
   );
+  assert.equal(registry.hasRawSymbol("EURUSD"), true);
 });
 
 test("consumer tokens are idempotent only for the same identity", () => {
