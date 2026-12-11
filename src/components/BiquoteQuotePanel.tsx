@@ -19,6 +19,7 @@ const STATUS_LABELS: Record<BiquoteQuoteStatus | 'loading' | 'unavailable', stri
   connecting: 'MENGHUBUNGKAN',
   connected: 'TERAUTENTIKASI',
   live: 'LIVE QUOTE',
+  snapshot: 'KUTIPAN TERAKHIR',
   closed: 'TERPUTUS',
   error: 'GANGGUAN',
   loading: 'MEMUAT INSTRUMEN',
@@ -170,7 +171,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
           onStatus: (nextStatus) => {
             if (active) {
               if (nextStatus === 'live') retryAttempt = 0;
-              if (nextStatus === 'connected' || nextStatus === 'live') setError(null);
+              if (nextStatus === 'connected' || nextStatus === 'live' || nextStatus === 'snapshot') setError(null);
               setStatus(nextStatus);
             }
           },
@@ -209,7 +210,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
   };
 
   const statusKey = status;
-  const isLive = quote !== null && (status === 'live' || status === 'connected');
+  const hasQuote = quote !== null;
 
   return (
     <section className="biquote-panel" aria-label="BIQUOTE indicative FX quotes">
@@ -250,15 +251,15 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
       <div className="biquote-panel__prices" aria-live="polite">
         <div>
           <span>BID</span>
-          <strong>{isLive && quote ? quote.bid : '—'}</strong>
+          <strong>{hasQuote && quote ? quote.bid : '—'}</strong>
         </div>
         <div>
           <span>ASK</span>
-          <strong>{isLive && quote ? quote.ask : '—'}</strong>
+          <strong>{hasQuote && quote ? quote.ask : '—'}</strong>
         </div>
         <div>
           <span>MID</span>
-          <strong>{isLive && quote ? quote.mid : '—'}</strong>
+          <strong>{hasQuote && quote ? quote.mid : '—'}</strong>
         </div>
       </div>
 
@@ -274,7 +275,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
       <div className="biquote-panel__footer">
         <span>
           {quote
-            ? `Provider time: ${new Date(quote.providerTimestampSeconds * 1000).toLocaleTimeString()}`
+            ? `${quote.deliveryMode === 'snapshot' ? 'Last cached quote' : 'Provider time'}: ${new Date(quote.providerTimestampSeconds * 1000).toLocaleTimeString()}`
             : user ? 'Menunggu quote dari upstream BIQUOTE.' : 'Login diperlukan untuk quote terautentikasi.'}
         </span>
         <span>Volume transaksi: tidak tersedia</span>

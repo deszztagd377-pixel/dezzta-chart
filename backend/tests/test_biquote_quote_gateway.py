@@ -63,8 +63,10 @@ async def test_gateway_sends_snapshot_then_only_newer_pubsub_events_and_closes_r
     relay = make_relay(redis)
     gateway = BiquoteQuoteGateway(relay, heartbeat_seconds=1)
     stream = gateway.stream(CANONICAL_ID)
-    assert await anext(stream) == old
-    assert await anext(stream) == new
+    snapshot = await anext(stream)
+    live = await anext(stream)
+    assert snapshot == {**old, "deliveryMode": "snapshot"}
+    assert live == {**new, "deliveryMode": "live"}
     await stream.aclose()
     assert redis.pubsub_instance.closed is True
 

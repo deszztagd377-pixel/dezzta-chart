@@ -649,3 +649,38 @@ def test_shared_control_outage_fails_closed_and_stops_the_provider(monkeypatch):
         )
         time.sleep(0.04)
         assert provider.stop_calls == 1
+
+
+def test_biquote_source_shutdown_confirmation_requires_full_signalr_drain():
+    from types import SimpleNamespace
+
+    owner_status = {
+        "serverMasterEnabled": False,
+        "activePairLeaseCount": 0,
+        "reconciliationInProgressCount": 0,
+    }
+    signalr_status = {
+        "connected": False,
+        "workerRunning": False,
+        "activeSymbolCount": 0,
+        "wireSymbolCount": 0,
+    }
+    runtime = SimpleNamespace(
+        owner=SimpleNamespace(status=owner_status),
+        signalr=SimpleNamespace(status=signalr_status),
+    )
+
+    assert main_module._biquote_source_shutdown_confirmed(None) is True
+    assert main_module._biquote_source_shutdown_confirmed(runtime) is True
+
+    owner_status["activePairLeaseCount"] = 1
+    assert main_module._biquote_source_shutdown_confirmed(runtime) is False
+    owner_status["activePairLeaseCount"] = 0
+    owner_status["reconciliationInProgressCount"] = 1
+    assert main_module._biquote_source_shutdown_confirmed(runtime) is False
+    owner_status["reconciliationInProgressCount"] = 0
+    signalr_status["workerRunning"] = True
+    assert main_module._biquote_source_shutdown_confirmed(runtime) is False
+    signalr_status["workerRunning"] = False
+    signalr_status["wireSymbolCount"] = 1
+    assert main_module._biquote_source_shutdown_confirmed(runtime) is False

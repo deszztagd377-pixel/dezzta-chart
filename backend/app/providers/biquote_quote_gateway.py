@@ -33,7 +33,7 @@ class BiquoteQuoteGateway:
             snapshot = await self._relay.latest(canonical_id)
             if snapshot is not None:
                 last_received_ns = int(snapshot["receivedAtNs"])
-                yield snapshot
+                yield {**snapshot, "deliveryMode": "snapshot"}
 
             while True:
                 message = await pubsub.get_message(
@@ -63,7 +63,7 @@ class BiquoteQuoteGateway:
                 if received_ns <= last_received_ns:
                     continue
                 last_received_ns = received_ns
-                yield event
+                yield {**event, "deliveryMode": "live"}
         finally:
             close = getattr(pubsub, "aclose", None) or getattr(pubsub, "close", None)
             if callable(close):

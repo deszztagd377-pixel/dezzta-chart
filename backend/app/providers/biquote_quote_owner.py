@@ -234,6 +234,7 @@ class BiquoteQuoteDemandOwner:
             "closed": self._closed,
             "pairCount": len(self._pairs),
             "activePairLeaseCount": sum(pair.lease is not None for pair in self._pairs.values()),
+            "reconciliationInProgressCount": sum(pair.lock.locked() for pair in self._pairs.values()),
         }
 
 

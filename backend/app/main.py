@@ -134,6 +134,25 @@ def _websocket_server_control_allows_provider_start(
     return not production or state.get("scope") == "shared"
 
 
+def _biquote_source_shutdown_confirmed(runtime: object | None) -> bool:
+    """Require confirmed local owner, demand and SignalR transport drain."""
+    if runtime is None:
+        return True
+    owner_status = getattr(getattr(runtime, "owner", None), "status", None)
+    signalr_status = getattr(getattr(runtime, "signalr", None), "status", None)
+    return (
+        isinstance(owner_status, dict)
+        and owner_status.get("serverMasterEnabled") is False
+        and owner_status.get("activePairLeaseCount") == 0
+        and owner_status.get("reconciliationInProgressCount") == 0
+        and isinstance(signalr_status, dict)
+        and signalr_status.get("connected") is False
+        and signalr_status.get("workerRunning") is False
+        and signalr_status.get("activeSymbolCount") == 0
+        and signalr_status.get("wireSymbolCount") == 0
+    )
+
+
 def _production_websocket_gateway_readiness(
     app_env: str,
     replica_runtime_factory: object | None,
@@ -864,6 +883,7 @@ def create_app(
                         and isinstance(provider_status, dict)
                         and provider_status.get("state") == "disconnected"
                         and provider_status.get("detail") != "source_stop_unconfirmed"
+                        and _biquote_source_shutdown_confirmed(biquote_runtime)
                         and not websocket_connections
                     )
                     try:

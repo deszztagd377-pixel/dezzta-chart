@@ -33,7 +33,7 @@ The socket emits \`market_data.quote.tick\` with:
 - \`quoteType: indicative\`
 - \`canonicalInstrumentId\`, \`venue\`, and \`symbol\`
 - Decimal-string \`bid\`, \`ask\`, and \`mid\`
-- Provider timestamp in seconds and local receive timestamp in nanoseconds
+- Provider timestamp in seconds, local receive timestamp in nanoseconds, and `deliveryMode` (`snapshot` or `live`) so a cached reconnect quote is never mislabeled as a fresh upstream tick
 
 The quote event is not OHLCV. It does not contain traded \`last\`, traded \`volume\`, order-book depth, or a fabricated provider numeric ID. The FX panel displays bid/ask/mid directly; it does not convert quote ticks into synthetic candles.
 

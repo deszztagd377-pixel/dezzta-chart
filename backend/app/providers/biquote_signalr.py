@@ -164,6 +164,17 @@ class BiquoteSignalRAdapter:
         self._closed = False
         self.last_error: str | None = None
 
+    @property
+    def status(self) -> dict[str, object]:
+        """Expose shutdown evidence for Server Master acknowledgements."""
+        return {
+            "connected": self._connected.is_set(),
+            "workerRunning": self._worker is not None and not self._worker.done(),
+            "activeSymbolCount": len(self._callbacks),
+            "wireSymbolCount": len(self._wire_symbols),
+            "closed": self._closed,
+        }
+
     async def _wait_for_event_or_close(
         self, event: asyncio.Event, timeout: float
     ) -> None:

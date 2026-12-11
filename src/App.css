@@ -110,6 +110,10 @@ body {
   font-weight: 800;
 }
 
+.biquote-panel__status--snapshot {
+  color: #d7b46b;
+}
+
 .biquote-panel__status--live {
   color: #67d7a6;
 }

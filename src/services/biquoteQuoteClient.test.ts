@@ -41,6 +41,7 @@ const quoteEvent = {
   mid: '1.08005',
   providerTimestampSeconds: 1_800_000_000,
   receivedAtNs: '1800000000000000000',
+  deliveryMode: 'live',
 };
 
 class MockWebSocket extends EventTarget {

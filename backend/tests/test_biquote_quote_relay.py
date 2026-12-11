@@ -111,7 +111,7 @@ async def test_quote_relay_rejects_non_biquote_identity_and_inconsistent_prices(
     relay = BiquoteQuoteRelay(FakeRedis())
     tick = BiquoteTick("EURUSD", 1.08, 1.10, 1.09, 1_800_000_000)
 
-    with pytest.raises(ValueError, match="Only BIQUOTE"):
+    with pytest.raises(ValueError, match="canonical BIQUOTE indicative quote"):
         relay.build_event(key(source="databento"), tick)
     with pytest.raises(ValueError, match="bid/ask/mid"):
         relay.build_event(key(), BiquoteTick("EURUSD", 1.10, 1.08, 1.09, 1_800_000_000))

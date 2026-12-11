@@ -108,6 +108,7 @@ class Gateway:
             "mid": "1.08005",
             "providerTimestampSeconds": 1_800_000_000,
             "receivedAtNs": "1800000000000000000",
+            "deliveryMode": "live",
         }
         await asyncio.sleep(10)
 
@@ -146,6 +147,7 @@ def test_authenticated_quote_socket_delivers_real_quote_contract_and_releases_le
             assert event["quoteType"] == "indicative"
             assert event["bid"] == "1.08000"
             assert event["ask"] == "1.08010"
+            assert event["deliveryMode"] == "live"
             assert "volume" not in event
 
     assert len(pair_registry.acquired) == 1

@@ -28,6 +28,7 @@ export interface BiquoteQuoteEvent {
   mid: string;
   providerTimestampSeconds: number;
   receivedAtNs: string;
+  deliveryMode: 'snapshot' | 'live';
 }
 
 export type BiquoteQuoteStatus = 'connecting' | 'connected' | 'live' | 'closed' | 'error';
@@ -59,6 +60,7 @@ const QUOTE_EVENT_FIELDS = new Set([
   'mid',
   'providerTimestampSeconds',
   'receivedAtNs',
+  'deliveryMode',
 ]);
 
 function apiUrl(baseUrl: string, path: string): URL {
@@ -217,6 +219,7 @@ function parseQuoteEvent(payload: unknown, identity: BiquoteQuoteIdentity): Biqu
     !Number.isSafeInteger(value.providerTimestampSeconds) ||
     Number(value.providerTimestampSeconds) <= 0 ||
     typeof value.receivedAtNs !== 'string' || !NS.test(value.receivedAtNs) ||
+    (value.deliveryMode !== 'snapshot' && value.deliveryMode !== 'live') ||
     'volume' in value || 'last' in value || 'symbol' in value || 'rawSymbol' in value
   ) throw new Error('BIQUOTE indicative quote payload failed validation.');
   return value as unknown as BiquoteQuoteEvent;
@@ -307,7 +310,7 @@ export function connectBiquoteQuoteStream(options: ConnectBiquoteQuoteOptions): 
       if (quote) {
         authenticated = true;
         if (authTimeout) clearTimeout(authTimeout);
-        options.onStatus?.('live');
+        options.onStatus?.(quote.deliveryMode === 'snapshot' ? 'snapshot' : 'live');
         options.onQuote(quote);
       } else if (!authenticated) {
         authenticated = true;
