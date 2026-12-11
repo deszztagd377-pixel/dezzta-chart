@@ -122,7 +122,7 @@ def test_store_can_share_registry_database_without_changing_registry_schema_vers
     assert store.load_bars() == []
     import sqlite3
     with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 6
 
 
 def test_pipeline_can_be_restored_from_persisted_store(tmp_path):
