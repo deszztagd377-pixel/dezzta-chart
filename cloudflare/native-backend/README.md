@@ -51,7 +51,7 @@ is assumed. See
 The D1 database is provisioned in APAC and its schema has been applied and
 read back. Tables separate canonical instrument identity, provider symbol
 mappings, entitlements, one-time WebSocket tickets, shared Server Master state,
-and the single active quote-hub lease. The catalogue and entitlement tables
+and the single active quote-hub lease with an owner fencing token. Migration `0004_active_quote_hub_lease_fencing.sql` adds that token after `0003_ticket_origin.sql`; the bootstrap `schema.sql` includes the final shape. The catalogue and entitlement tables
 remain empty until an approved real-provider bootstrap is performed.
 
 ## Deliberate fail-closed defaults
