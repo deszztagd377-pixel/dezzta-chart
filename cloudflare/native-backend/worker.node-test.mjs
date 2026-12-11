@@ -58,27 +58,18 @@ test("ready passes only when every required D1 table exists", async () => {
   });
 });
 
-test("instrument catalogue returns only persisted active canonical metadata", async () => {
-  const db = makeDb();
-  db.prepare = sql => ({
-    bind(limit) {
-      assert.equal(limit, 500);
-      return this;
-    },
-    async all() {
-      assert.match(sql, /WHERE is_active = 1/);
-      return { results: [{ canonicalId: "canon-eurusd", symbol: "EURUSD" }] };
-    },
-  });
-  const response = await worker.fetch(request("/v1/biquote/instruments"), { DB: db });
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), {
-    provider: "canonical-registry",
-    dataset: "catalogue-metadata",
-    count: 1,
-    instruments: [{ canonicalId: "canon-eurusd", symbol: "EURUSD" }],
-    quotesIncluded: false,
-  });
+test("instrument catalogue requires Firebase authentication", async () => {
+  const response = await worker.fetch(request("/v1/biquote/instruments"), { DB: makeDb() });
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: "authentication_required" });
+});
+
+test("instrument catalogue fails closed when Firebase verifier is not configured", async () => {
+  const response = await worker.fetch(request("/v1/biquote/instruments", {
+    headers: { Authorization: "Bearer " + "a".repeat(512) },
+  }), { DB: makeDb() });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "identity_service_unavailable" });
 });
 
 test("ticket issuance requires a Firebase bearer token", async () => {
