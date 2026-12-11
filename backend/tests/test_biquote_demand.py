@@ -1,0 +1,128 @@
+import asyncio
+
+import pytest
+
+from app.provider_demand import ProviderDemandKey
+from app.providers.biquote_demand import BiquoteDemandAdapter
+from app.providers.biquote_signalr import BiquoteTick
+
+
+def demand_key(instrument="EURUSD"):
+    return ProviderDemandKey(
+        source="biquote",
+        venue="fx",
+        dataset="indicative",
+        instrument=instrument,
+        symbology="raw_symbol",
+        channel="quote",
+    )
+
+
+class FakeSubscription:
+    def __init__(self, symbol):
+        self.symbol = symbol
+        self.release_calls = 0
+        self.fail_release = False
+
+    async def release(self):
+        self.release_calls += 1
+        if self.fail_release:
+            raise RuntimeError("unsubscribe was not confirmed")
+
+
+class FakeSignalR:
+    def __init__(self):
+        self.subscriptions = {}
+        self.callbacks = {}
+        self.close_calls = 0
+
+    async def acquire(self, symbol, on_tick):
+        subscription = FakeSubscription(symbol)
+        self.subscriptions[symbol] = subscription
+        self.callbacks[symbol] = on_tick
+        return subscription
+
+    async def close(self):
+        self.close_calls += 1
+
+
+@pytest.mark.asyncio
+async def test_demand_adapter_resolves_symbol_routes_ticks_and_is_idempotent():
+    signalr = FakeSignalR()
+    received = []
+
+    async def on_tick(key, tick):
+        received.append((key, tick))
+
+    adapter = BiquoteDemandAdapter(
+        signalr,
+        symbol_for_key=lambda key: key.instrument,
+        on_tick=on_tick,
+    )
+    key = demand_key()
+    await adapter.start(key)
+    await adapter.start(key)
+
+    assert list(signalr.subscriptions) == ["EURUSD"]
+    tick = BiquoteTick("EURUSD", 1.08, 1.10, 1.09, 1_771_929_000)
+    await signalr.callbacks["EURUSD"](tick)
+    assert received == [(key, tick)]
+
+    await adapter.stop(key)
+    assert signalr.subscriptions["EURUSD"].release_calls == 1
+    await adapter.stop(key)
+    assert signalr.subscriptions["EURUSD"].release_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_failed_unsubscribe_retains_subscription_for_retry():
+    signalr = FakeSignalR()
+    adapter = BiquoteDemandAdapter(
+        signalr,
+        symbol_for_key=lambda key: key.instrument,
+        on_tick=lambda key, tick: None,
+    )
+    key = demand_key()
+    await adapter.start(key)
+    signalr.subscriptions["EURUSD"].fail_release = True
+
+    with pytest.raises(RuntimeError, match="not confirmed"):
+        await adapter.stop(key)
+
+    signalr.subscriptions["EURUSD"].fail_release = False
+    await adapter.stop(key)
+    assert signalr.subscriptions["EURUSD"].release_calls == 2
+
+
+@pytest.mark.asyncio
+async def test_demand_adapter_rejects_unmapped_provider_identity():
+    signalr = FakeSignalR()
+    adapter = BiquoteDemandAdapter(
+        signalr,
+        symbol_for_key=lambda key: key.instrument,
+        on_tick=lambda key, tick: None,
+    )
+    wrong_provider = ProviderDemandKey(
+        source="other",
+        venue="fx",
+        dataset="indicative",
+        instrument="EURUSD",
+        symbology="raw_symbol",
+        channel="quote",
+    )
+    with pytest.raises(ValueError, match="another provider"):
+        await adapter.start(wrong_provider)
+    assert signalr.subscriptions == {}
+
+
+@pytest.mark.asyncio
+async def test_shared_transport_close_is_explicit_and_confirmed():
+    signalr = FakeSignalR()
+    adapter = BiquoteDemandAdapter(
+        signalr,
+        symbol_for_key=lambda key: key.instrument,
+        on_tick=lambda key, tick: None,
+    )
+    await adapter.start(demand_key())
+    await adapter.close()
+    assert signalr.close_calls == 1
