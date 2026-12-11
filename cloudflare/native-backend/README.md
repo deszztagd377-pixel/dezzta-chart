@@ -24,6 +24,28 @@ ingress/origin Workers and does not redirect browser or Android traffic.
   provider connection is opened only while an authorized consumer is active;
   Pair OFF releases demand and Server Master OFF closes the active hub.
 
+## Known capacity limitation — do not treat as multi-symbol production-ready
+
+The current Cloudflare Durable Object implementation is one canonical
+instrument per DO instance, and the D1 active-hub lease is a global singleton
+for one canonical instrument. It subscribes upstream with a one-symbol array.
+Consequently this implementation does **not** establish support for 150+
+simultaneous live instruments. A 150+ catalogue and 150+ concurrent streams
+are separate capacity requirements.
+
+The existing FastAPI BIQUOTE adapter has a separate one-connection,
+multi-symbol subscription manager. Do not replace that adapter with this
+narrower Cloudflare implementation until the Cloudflare design has equivalent
+multi-symbol reference counting, entitlement isolation, subscribe/unsubscribe
+acknowledgements, reconnect recovery, lease cleanup and Server Master OFF
+drain, all covered by actual Durable Object runtime tests.
+
+Provider limits for concurrent symbols, subscription rates, upstream
+connections and reconnect behavior must be verified from authoritative
+provider terms/support before selecting a hub shard size. No capacity number
+is assumed. See
+[the Stage 1 parallel engineering audit](STAGE1_PARALLEL_ENGINEERING_AUDIT_2026-12-11.md).
+
 ## D1 state
 
 The D1 database is provisioned in APAC and its schema has been applied and
