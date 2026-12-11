@@ -10,7 +10,11 @@ import asyncio
 import json
 from datetime import datetime, timezone
 
-from app.providers.biquote_signalr import BiquoteSignalRAdapter, BiquoteTick
+from app.providers.biquote_signalr import (
+    BiquoteSignalRAdapter,
+    BiquoteTick,
+    provider_quote_age_seconds,
+)
 
 
 async def probe(symbol: str, timeout_seconds: float) -> dict[str, object]:
@@ -27,9 +31,10 @@ async def probe(symbol: str, timeout_seconds: float) -> dict[str, object]:
         tick = await asyncio.wait_for(received.get(), timeout=timeout_seconds)
         received_at = datetime.now(timezone.utc)
         provider_time = datetime.fromtimestamp(tick.timestamp, timezone.utc)
-        age_seconds = max(0.0, (received_at - provider_time).total_seconds())
+        age_seconds = provider_quote_age_seconds(tick.timestamp, received_at)
+        is_fresh = -5.0 <= age_seconds <= 300.0
         return {
-            "status": "tick_received",
+            "status": "tick_received" if is_fresh else "stale_tick_received",
             "transport": "BIQUOTE SignalR",
             "symbol": tick.symbol,
             "bid": tick.bid,
@@ -38,12 +43,14 @@ async def probe(symbol: str, timeout_seconds: float) -> dict[str, object]:
             "providerTimestamp": provider_time.isoformat(),
             "receivedAt": received_at.isoformat(),
             "providerQuoteAgeSeconds": round(age_seconds, 3),
-            "isFreshWithinFiveMinutes": age_seconds <= 300,
+            "isFreshWithinFiveMinutes": is_fresh,
         }
     finally:
-        if subscription is not None:
-            await subscription.release()
-        await adapter.close()
+        try:
+            if subscription is not None:
+                await subscription.release()
+        finally:
+            await adapter.close()
 
 
 def main() -> int:

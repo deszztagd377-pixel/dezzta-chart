@@ -1,4 +1,5 @@
 import asyncio
+import threading
 from dataclasses import dataclass
 
 from fastapi import FastAPI
@@ -63,6 +64,7 @@ class PairRegistry:
     def __init__(self):
         self.acquired = []
         self.released = []
+        self.released_event = threading.Event()
 
     async def acquire(self, identity):
         self.acquired.append(identity)
@@ -73,6 +75,7 @@ class PairRegistry:
 
     async def release(self, lease):
         self.released.append(lease)
+        self.released_event.set()
         return True
 
 
@@ -150,6 +153,7 @@ def test_authenticated_quote_socket_delivers_real_quote_contract_and_releases_le
             assert event["deliveryMode"] == "live"
             assert "volume" not in event
 
+    assert pair_registry.released_event.wait(timeout=2), "pair lease cleanup did not finish"
     assert len(pair_registry.acquired) == 1
     assert pair_registry.released == ["pair-lease"]
     assert len(shared_guard.acquired) == 1

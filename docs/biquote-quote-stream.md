@@ -14,6 +14,23 @@ When enabled, the app creates the real `BiquoteQuoteRuntime` using the shared Re
 
 If source shutdown cannot be confirmed, the ownership claim is deliberately retained. This prevents another replica from starting a duplicate upstream session. Manual operational recovery may be required after an unclean host failure.
 
+## Operator catalogue bootstrap
+
+A new production SQLite registry is empty by default. The quote catalogue endpoint intentionally returns no instruments until a trusted operator registers canonical identities, active BIQUOTE symbol mappings, and per-account entitlements.
+
+The operator-only bootstrap command fetches BIQUOTE's public Forex catalogue over HTTPS, filters to six-letter Forex pairs, persists canonical UUIDs and `INDICATIVE` mappings, and grants access only to the Firebase UID explicitly supplied by the operator. It does not start SignalR, expose an entitlement endpoint, or create sample prices.
+
+Run it from the `backend` directory after the persistent volume is mounted:
+
+```bash
+PYTHONPATH=. python scripts/bootstrap_biquote_instruments.py \
+  --subject FIREBASE_UID \
+  --symbols EURUSD \
+  --database /data/dezzta-chart.sqlite3
+```
+
+The Firebase UID must come from the authenticated account's verified identity. Do not pass an ID token, password, or service-account key to this command. The command is idempotent for the same registry, subject, and symbol. It defaults to EURUSD and accepts only symbols present in BIQUOTE's recent Forex catalogue. Run it as a trusted operator, never from a public request handler.
+
 ## Real upstream smoke test
 
 The repository includes a one-shot probe that uses the same `BiquoteSignalRAdapter` as the application. It opens a real WSS connection, subscribes to one provider symbol, waits for a real `ReceiveTick`, prints the provider timestamp and receive timestamp, then releases the subscription and closes the socket. It does not use fixtures, generated values, or a polling loop.

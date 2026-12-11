@@ -4,14 +4,18 @@ const SERIES_KEY_PATTERN = /^[A-Za-z0-9._:-]+$/;
 const ROUTES = new Map([
   ["/health", new Set(["GET"])],
   ["/v1/auth/websocket-ticket", new Set(["POST"])],
+  ["/v1/biquote/instruments", new Set(["GET"])],
   ["/v1/owner/websocket/server", new Set(["GET", "POST"])],
   ["/ws/market-data", new Set(["GET"])],
+  ["/ws/biquote-quotes", new Set(["GET"])],
 ]);
 const ROUTE_QUERY_KEYS = new Map([
   ["/health", new Set()],
   ["/v1/auth/websocket-ticket", new Set(["client"])],
+  ["/v1/biquote/instruments", new Set()],
   ["/v1/owner/websocket/server", new Set()],
   ["/ws/market-data", new Set(["seriesKey"])],
+  ["/ws/biquote-quotes", new Set()],
 ]);
 const CREDENTIAL_QUERY_KEYS = new Set([
   "accesstoken",
@@ -154,10 +158,12 @@ export function validateIngressRequest(request, env) {
       return { ok: false, response: json({ error: "invalid_series_key" }, 400) };
     }
   }
-  if (incoming.pathname === "/ws/market-data" && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+  const websocketRoute = incoming.pathname === "/ws/market-data" ||
+    incoming.pathname === "/ws/biquote-quotes";
+  if (websocketRoute && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return { ok: false, response: json({ error: "websocket_upgrade_required" }, 426) };
   }
-  if (incoming.pathname !== "/ws/market-data" && request.headers.has("Upgrade")) {
+  if (!websocketRoute && request.headers.has("Upgrade")) {
     return { ok: false, response: json({ error: "unexpected_protocol_upgrade" }, 400) };
   }
   return { ok: true, target: new URL(incoming.pathname + incoming.search, origin) };
@@ -195,7 +201,8 @@ const worker = {
         typeof serviceBinding.fetch === "function"
         ? await serviceBinding.fetch(upstreamRequest)
         : await fetch(upstreamRequest, { redirect: "manual" });
-      const websocketRequest = validation.target.pathname === "/ws/market-data";
+      const websocketRequest = validation.target.pathname === "/ws/market-data" ||
+        validation.target.pathname === "/ws/biquote-quotes";
       // Never report a live socket unless the upstream completed RFC 6455 (101 + WebSocket).
 
       // A WebSocket route is successful only when the origin completes RFC 6455
