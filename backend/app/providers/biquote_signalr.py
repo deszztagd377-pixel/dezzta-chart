@@ -450,6 +450,18 @@ class BiquoteSignalRAdapter:
                     if not future.done():
                         future.set_exception(ConnectionError("BIQUOTE connection reset"))
         self._connected.clear()
+        # An acquire can arrive after the idle check but while the socket
+        # context is closing. In that window it sees this task as active and
+        # does not start another worker. Reconcile demand after teardown so
+        # that such a lease cannot be stranded until its activation timeout.
+        current_task = asyncio.current_task()
+        async with self._lock:
+            if self._worker is current_task:
+                self._worker = None
+                if self._callbacks and not self._closed:
+                    self._worker = asyncio.create_task(
+                        self._run(), name="biquote-signalr"
+                    )
 
 
 __all__ = (

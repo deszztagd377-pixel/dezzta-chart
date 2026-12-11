@@ -397,3 +397,50 @@ async def test_frames_after_signalr_handshake_in_same_payload_are_not_dropped():
     assert received[0].mid == pytest.approx(1.09)
 
     await subscription.release()
+
+
+
+@pytest.mark.asyncio
+async def test_acquire_during_final_socket_close_restarts_worker_for_new_demand():
+    import asyncio
+    from app.providers.biquote_signalr import BiquoteSignalRAdapter
+
+    close_entered = asyncio.Event()
+    allow_close = asyncio.Event()
+    sockets = []
+
+    class _BlockingCloseSocket(_FakeSignalRSocket):
+        async def __aexit__(self, exc_type, exc, tb):
+            close_entered.set()
+            await allow_close.wait()
+            await super().__aexit__(exc_type, exc, tb)
+
+    def connect(*args, **kwargs):
+        socket = _BlockingCloseSocket() if not sockets else _FakeSignalRSocket()
+        sockets.append(socket)
+        return socket
+
+    adapter = BiquoteSignalRAdapter(
+        connect=connect,
+        connect_timeout=1,
+        invoke_timeout=1,
+    )
+    first = await adapter.acquire("EURUSD", lambda tick: None)
+    release_first = asyncio.create_task(first.release())
+    await asyncio.wait_for(close_entered.wait(), timeout=1)
+
+    # The old worker has completed its idle decision but is still closing its
+    # socket. The new lease must be picked up by a replacement worker.
+    acquire_second = asyncio.create_task(
+        adapter.acquire("BTCUSD", lambda tick: None)
+    )
+    await asyncio.sleep(0)
+    allow_close.set()
+
+    second = await asyncio.wait_for(acquire_second, timeout=1)
+    await asyncio.wait_for(release_first, timeout=1)
+    assert len(sockets) == 2
+    assert _invocations(sockets[1], "Subscribe")[0]["arguments"] == [["BTCUSD"]]
+
+    await second.release()
+    await asyncio.wait_for(sockets[1].closed.wait(), timeout=1)
