@@ -240,3 +240,56 @@ async def test_provider_demand_coordinator_controls_biquote_final_consumer_shutd
     assert signalr.subscriptions["EURUSD"].release_calls == 1
     assert coordinator.active_lease_count == 0
     assert coordinator.active_keys == ()
+
+
+
+@pytest.mark.asyncio
+async def test_start_is_rejected_after_shared_transport_close():
+    signalr = FakeSignalR()
+    adapter = BiquoteDemandAdapter(
+        signalr,
+        symbol_for_key=lambda key: key.instrument,
+        on_tick=lambda key, tick: None,
+    )
+
+    await adapter.close()
+
+    with pytest.raises(RuntimeError, match="adapter is closed"):
+        await adapter.start(demand_key())
+    assert signalr.close_calls == 1
+    assert signalr.subscriptions == {}
+
+
+@pytest.mark.asyncio
+async def test_close_racing_signalr_start_releases_late_subscription():
+    import asyncio
+
+    class DelayedSignalR(FakeSignalR):
+        def __init__(self):
+            super().__init__()
+            self.acquire_started = asyncio.Event()
+            self.allow_acquire = asyncio.Event()
+
+        async def acquire(self, symbol, on_tick):
+            self.acquire_started.set()
+            await self.allow_acquire.wait()
+            return await super().acquire(symbol, on_tick)
+
+    signalr = DelayedSignalR()
+    adapter = BiquoteDemandAdapter(
+        signalr,
+        symbol_for_key=lambda key: key.instrument,
+        on_tick=lambda key, tick: None,
+    )
+    start_task = asyncio.create_task(adapter.start(demand_key()))
+    await signalr.acquire_started.wait()
+
+    await adapter.close()
+    signalr.allow_acquire.set()
+
+    with pytest.raises(RuntimeError, match="closed during startup"):
+        await start_task
+
+    subscription = signalr.subscriptions["EURUSD"]
+    assert subscription.release_calls == 1
+    assert signalr.close_calls == 1

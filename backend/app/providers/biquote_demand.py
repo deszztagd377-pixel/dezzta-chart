@@ -99,6 +99,8 @@ class BiquoteDemandAdapter:
         self._provider_id = provider_id
         self._subscriptions: dict[ProviderDemandKey, BiquoteSubscription] = {}
         self._locks: dict[ProviderDemandKey, Lock] = {}
+        self._close_lock = Lock()
+        self._closed = False
 
     def _lock_for(self, key: ProviderDemandKey) -> Lock:
         return self._locks.setdefault(key, Lock())
@@ -109,6 +111,8 @@ class BiquoteDemandAdapter:
         if key.source != self._provider_id:
             raise ValueError("demand key belongs to another provider")
         async with self._lock_for(key):
+            if self._closed:
+                raise RuntimeError("BIQUOTE demand adapter is closed")
             if key in self._subscriptions:
                 return
             symbol = self._symbol_for_key(key)
@@ -121,6 +125,11 @@ class BiquoteDemandAdapter:
                     await result
 
             subscription = await self._signalr.acquire(symbol, dispatch)
+            # Application shutdown can race a slow SignalR handshake. Never
+            # publish a newly acquired lease after close() has started.
+            if self._closed:
+                await subscription.release()
+                raise RuntimeError("BIQUOTE demand adapter closed during startup")
             self._subscriptions[key] = subscription
 
     async def stop(self, key: ProviderDemandKey) -> None:
@@ -137,12 +146,20 @@ class BiquoteDemandAdapter:
                 self._subscriptions.pop(key, None)
 
     async def close(self) -> None:
-        """Close the shared upstream transport after application-wide drain."""
-        close = getattr(self._signalr, "close", None)
-        if not callable(close):
-            raise RuntimeError("BIQUOTE adapter does not support confirmed close")
-        await close()
-        self._subscriptions.clear()
+        """Close the shared upstream transport after application-wide drain.
+
+        Close is idempotent and serialized. The closed flag is set before the
+        first await so concurrent or late starts fail closed. If transport
+        shutdown is not confirmed, retain subscription bookkeeping for a
+        subsequent close attempt.
+        """
+        async with self._close_lock:
+            self._closed = True
+            close = getattr(self._signalr, "close", None)
+            if not callable(close):
+                raise RuntimeError("BIQUOTE adapter does not support confirmed close")
+            await close()
+            self._subscriptions.clear()
 
 
 __all__ = ("BiquoteDemandAdapter", "registry_symbol_resolver")
