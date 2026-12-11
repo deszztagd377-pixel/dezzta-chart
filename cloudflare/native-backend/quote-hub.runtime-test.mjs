@@ -127,7 +127,7 @@ describe("native BIQUOTE Durable Object runtime", () => {
     });
   });
 
-  it("restores a persisted lease token after Durable Object hibernation before cleanup", async () => {
+  it("cleans up a persisted lease token when in-memory lease state is empty", async () => {
     const calls = [];
     let deletedStorageKey = false;
     const hub = Object.create(BiquoteQuoteHub.prototype);
