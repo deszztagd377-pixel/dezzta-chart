@@ -1,10 +1,10 @@
 """HTTP and WebSocket entry point for DEZZTA CHART.
 
 Live and historical market-data ingestion are disconnected by default.
-Provider source factories must be injected explicitly after their permanent
-zero-cost terms and application display rights have been reviewed; environment
-credentials and feature flags do not auto-wire a provider. Authenticated
-WebSocket clients can subscribe when validated OHLCV bars are available.
+Provider source factories are injected explicitly. BIQUOTE quote streaming is
+opt-in only through a dedicated terms-approval environment switch; credentials
+never auto-enable it. Authenticated WebSocket clients can subscribe to validated
+OHLCV bars or separately authorized indicative quote events.
 """
 import asyncio
 import hashlib
@@ -3399,4 +3399,8 @@ def create_app(
     return application
 
 
-app = create_app()
+app = create_app(
+    biquote_quote_source_approved=os.getenv(
+        "BIQUOTE_QUOTE_SOURCE_APPROVED", ""
+    ).strip().lower() in {"1", "true", "yes", "on"},
+)

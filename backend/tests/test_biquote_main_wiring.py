@@ -36,6 +36,5 @@ def test_production_biquote_source_requires_shared_redis_protection_after_approv
         main_module.create_app(
             _production_settings(),
             shared_guard=GuardWithoutRedis(),
-            biquote_quote_runtime_factory=lambda redis, registry: object(),
             biquote_quote_source_approved=True,
         )
