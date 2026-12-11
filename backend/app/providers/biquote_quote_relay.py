@@ -157,32 +157,45 @@ class BiquoteQuoteRelay:
             event = json.loads(raw)
         except json.JSONDecodeError as exc:
             raise RuntimeError("Redis quote snapshot is malformed") from exc
+        return self.validate_event(event, canonical_id)
+
+    @classmethod
+    def validate_event(cls, event: Any, canonical_instrument_id: str) -> dict[str, Any]:
+        """Validate a quote event from either Redis snapshot or Pub/Sub."""
+        canonical_id = cls._canonical_id(canonical_instrument_id)
         if (
             not isinstance(event, dict)
             or event.get("type") != "market_data.quote.tick"
+            or type(event.get("version")) is not int
             or event.get("version") != 1
             or event.get("provider") != "biquote"
             or event.get("canonicalInstrumentId") != canonical_id
             or event.get("quoteType") != "indicative"
             or not isinstance(event.get("symbol"), str)
+            or not re.fullmatch(r"^[A-Z0-9][A-Z0-9._-]{0,31}$", event["symbol"])
             or not isinstance(event.get("dataset"), str)
+            or not event["dataset"]
             or not isinstance(event.get("venue"), str)
-            or not isinstance(event.get("providerTimestampSeconds"), int)
+            or not event["venue"]
+            or type(event.get("providerTimestampSeconds")) is not int
+            or event["providerTimestampSeconds"] <= 0
             or not isinstance(event.get("receivedAtNs"), str)
+            or not event["receivedAtNs"].isdigit()
+            or int(event["receivedAtNs"]) <= 0
         ):
-            raise RuntimeError("Redis quote snapshot does not match the quote contract")
+            raise RuntimeError("Redis quote event does not match the quote contract")
         for field in ("bid", "ask", "mid"):
             value = event.get(field)
             if not isinstance(value, str):
-                raise RuntimeError("Redis quote snapshot contains an invalid price")
+                raise RuntimeError("Redis quote event contains an invalid price")
             try:
                 parsed = Decimal(value)
             except InvalidOperation as exc:
-                raise RuntimeError("Redis quote snapshot contains an invalid price") from exc
+                raise RuntimeError("Redis quote event contains an invalid price") from exc
             if not parsed.is_finite() or parsed <= 0:
-                raise RuntimeError("Redis quote snapshot contains an invalid price")
+                raise RuntimeError("Redis quote event contains an invalid price")
         if not Decimal(event["bid"]) <= Decimal(event["mid"]) <= Decimal(event["ask"]):
-            raise RuntimeError("Redis quote snapshot has inconsistent bid/ask/mid")
+            raise RuntimeError("Redis quote event has inconsistent bid/ask/mid")
         return event
 
     async def subscribe(self, canonical_instrument_id: str) -> Any:
