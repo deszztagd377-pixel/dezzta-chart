@@ -26,7 +26,7 @@ test("one wire subscription is shared by multiple consumers of one canonical ins
 test("one raw provider symbol can fan out to multiple canonical identities", () => {
   const registry = new QuoteSubscriptionRegistry();
   registry.acquire("socket-a", A, "EURUSD", identity(A));
-  const second = registry.acquire("socket-b", B, "EURUSD", identity(B, "fx"));
+  const second = registry.acquire("socket-b", B, "EURUSD", identity(B, "forex"));
   assert.equal(second.addedSymbol, false);
   assert.deepEqual(
     registry.identitiesForRawSymbol("EURUSD").map(value => value.canonicalInstrumentId),
@@ -51,7 +51,7 @@ test("rejects conflicting mapping changes while a canonical identity is demanded
   const registry = new QuoteSubscriptionRegistry();
   registry.acquire("a", A, "EURUSD", identity(A));
   assert.throws(
-    () => registry.acquire("b", A, "EURUSD.pro", identity(A)),
+    () => registry.acquire("b", A, "EURUSD.PRO", identity(A)),
     /conflicting active provider mapping/,
   );
   assert.throws(
