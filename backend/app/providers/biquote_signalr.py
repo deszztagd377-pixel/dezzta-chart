@@ -394,21 +394,27 @@ class BiquoteSignalRAdapter:
                             idle = not self._callbacks
                         if idle:
                             break
-                        changed = asyncio.create_task(self._changed.wait())
-                        done, _ = await asyncio.wait(
-                            {self._reader, changed},
-                            return_when=asyncio.FIRST_COMPLETED,
+                        changed = asyncio.create_task(
+                            self._changed.wait(),
+                            name="biquote-signalr-change-wait",
                         )
-                        if self._reader in done:
-                            changed.cancel()
+                        try:
+                            done, _ = await asyncio.wait(
+                                {self._reader, changed},
+                                return_when=asyncio.FIRST_COMPLETED,
+                            )
+                            if self._reader in done:
+                                self._reader.result()
+                                raise ConnectionError("BIQUOTE SignalR reader stopped")
+                            changed.result()
+                            self._changed.clear()
+                            await self._sync_subscriptions()
+                        finally:
+                            # Cancellation/reader failure must not orphan a
+                            # waiter on the shared change event across reconnects.
+                            if not changed.done():
+                                changed.cancel()
                             await asyncio.gather(changed, return_exceptions=True)
-                            self._reader.result()
-                            raise ConnectionError("BIQUOTE SignalR reader stopped")
-                        changed.result()
-                        self._changed.clear()
-                        await self._sync_subscriptions()
-                        changed.cancel()
-                        await asyncio.gather(changed, return_exceptions=True)
                     if self._wire_symbols:
                         await self._sync_subscriptions()
                     break

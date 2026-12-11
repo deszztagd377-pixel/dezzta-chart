@@ -219,6 +219,40 @@ async def test_close_is_idempotent_and_prevents_new_leases():
 
 
 @pytest.mark.asyncio
+async def test_close_cleans_up_reader_change_waiter_task():
+    import asyncio
+    from app.providers.biquote_signalr import BiquoteSignalRAdapter
+
+    socket = _FakeSignalRSocket()
+    adapter = BiquoteSignalRAdapter(
+        connect=lambda *args, **kwargs: socket,
+        connect_timeout=1,
+        invoke_timeout=1,
+    )
+    subscription = await adapter.acquire("EURUSD", lambda tick: None)
+
+    for _ in range(20):
+        waiters = [
+            task for task in asyncio.all_tasks()
+            if task.get_name() == "biquote-signalr-change-wait" and not task.done()
+        ]
+        if waiters:
+            break
+        await asyncio.sleep(0)
+
+    assert len(waiters) == 1
+    await adapter.close()
+    await asyncio.sleep(0)
+
+    assert not any(
+        task.get_name() == "biquote-signalr-change-wait" and not task.done()
+        for task in asyncio.all_tasks()
+    )
+    assert socket.closed.is_set()
+    await subscription.release()
+
+
+@pytest.mark.asyncio
 async def test_multiple_asset_symbols_are_multiplexed_and_released_independently():
     """Forex, crypto and equity tickers share one socket but own separate leases."""
     import asyncio
