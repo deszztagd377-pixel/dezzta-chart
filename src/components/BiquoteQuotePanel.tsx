@@ -170,6 +170,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
           onStatus: (nextStatus) => {
             if (active) {
               if (nextStatus === 'live') retryAttempt = 0;
+              if (nextStatus === 'connected' || nextStatus === 'live') setError(null);
               setStatus(nextStatus);
             }
           },
