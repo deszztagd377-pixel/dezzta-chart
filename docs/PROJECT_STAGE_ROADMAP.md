@@ -1,21 +1,23 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — 12 December 2026 (PR #66)
 
-
-# CURRENT AUTHORITATIVE CHECKPOINT — 11 December 2026 (PR #66)
-
-This checkpoint records the latest verified repository evidence; it does not replace or rename the six-stage roadmap below.
+This checkpoint updates evidence only. It preserves the six existing project stages and does not add, rename, skip, or waive any stage.
 
 - Deadline: **24 December 2026**.
-- Active engineering branch: `work/cloudflare-native-backend`; PR [#66](https://github.com/deszztagd377-pixel/dezzta-chart/pull/66) is OPEN, DRAFT, mergeable, and unmerged.
-- Exact source HEAD: `6f32a1f34e2330da25feacd03b68944f42b2df1a`.
-- Exact-head Automated Tests [48809231687](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48809231687): terminal SUCCESS. The Standalone branch condition intentionally skips the five container-image steps; no container pass is claimed.
-- Exact-head Android debug build [48809215660](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48809215660): terminal SUCCESS. Artifact [16537100097](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48809215660/artifacts/16537100097), archive SHA-256 `a24e6cf4ab9d28ebf38651f1a1eafacdc61521f7682ac18eba1686719b0a9c5c`; debug-only, no physical-device acceptance.
-- Native D1 runtime migration reset issue is fixed and exact-head tests pass.
-- Official BIQUOTE docs confirm array-based Subscribe/Unsubscribe and GetSubscriptions. They do not publish a maximum concurrent-symbol or connection limit. Tick sequence numbers are absent and updates may be dropped under load; reconnect requires resubscribe and history backfill. Do not claim 150+ simultaneous streams until measured and provider limits are confirmed.
-- Cloudflare native hub remains one-symbol-per-DO with a global singleton lease. It is not accepted for multi-symbol capacity. BIQUOTE approval remains OFF; no production D1 catalogue seeding, production WSS cutover, secrets mutation, Vercel deployment or merge.
-- Standalone-first APK remains the architecture. SQLite 7.0.3 has passed temporary plugin discovery/Gradle build compatibility only; no durable DB runtime or physical-device acceptance.
-- Stage 1 remains 30/40 provisional; Gate 10 remains 0/10 locked; criteria 8, 20, 25, 30, 31, 34, 35, 36, 38 and 39 remain open. The six stages and their order remain unchanged. Scanner implementation remains deferred and unscored.
+- Active engineering branch: `work/cloudflare-native-backend`; PR [#66](https://github.com/deszztagd377-pixel/dezzta-chart/pull/66) is OPEN, DRAFT, mergeable and unmerged.
+- Exact branch HEAD: `9bd7811d6c037b94f539b812feac84d3f1d58885`.
+- New runtime guard: provider mapping is resolved before one-time ticket consumption and its exact raw symbol is rechecked atomically in the UPDATE. The mapping result is now also rejected unless it matches the provider raw-symbol grammar; malformed mapping cannot consume a ticket.
+- New regression test: malformed provider raw symbol leaves the one-time ticket unconsumed.
+- Existing ADR `docs/ADR_BIQUOTE_MULTIPLEXED_HUB.md` selects a single provider-scoped multiplexed hub as the intended Stage 2 implementation direction. It is architecture only: the deployed source remains one canonical instrument per DO and one-symbol upstream subscription. No runtime parity or 150+ capacity is claimed.
+- Exact-head Automated Tests run [#48901154671](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48901154671): PENDING at checkpoint; no success claimed.
+- Exact-head Android debug APK run [#48901154759](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48901154759): PENDING at checkpoint; no APK success claimed.
+- Prior-head runs [#48900751272](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48900751272) and [#48900751291](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48900751291) were still running when superseded by the new commits; their results are not evidence for the current HEAD.
+- PR #66: 111 commits, 33 changed files, 105? ahead/behind not refreshed in this checkpoint; no merge, deployment, ingress cutover, production D1 seed, or provider activation.
+- Stage 1 remains **30/40 provisional**; Gate 10 **0/10 locked**; open criteria **8, 20, 25, 30, 31, 34, 35, 36, 38, 39**. Stage 2–6 remain governed by the existing sequential gates. No stage is marked complete.
+- Standalone-first Android remains mandatory. SQLite 7.0.3 is still only a temporary plugin compatibility candidate; no durable OHLCV repository or physical-device persistence acceptance is claimed.
+- BIQUOTE source approval and Server Master remain OFF. Scanner implementation remains deferred until WebSocket acceptance reaches 100%.
 
-Next ordered work within the existing Stage 1 boundary: (1) Cloudflare multi-symbol registry/fanout with per-instrument authorization and lifecycle tests; (2) Android SQLite runtime persistence proof without prematurely committing an unaccepted plugin; (3) reconcile all red Stage 1 criteria against owner evidence. Do not merge or deploy on the strength of CI alone.
+Next work remains within the existing roadmap: complete the Cloudflare multi-symbol runtime and acceptance tests; complete app-local durable SQLite integration and device validation; close every red Stage 1 criterion with evidence; then advance the existing stages strictly in order. No stage is skipped.
+
 
 ---
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 130 (29 November 2026)
