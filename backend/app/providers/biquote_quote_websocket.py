@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from typing import Any
 from uuid import uuid4
@@ -140,6 +141,7 @@ def create_biquote_quote_router(
             ttl = float(lease_seconds)
             next_renewal = loop.time() + max(1.0, ttl / 3)
             next_auth_check = loop.time() + 60.0
+            auth_deadline = loop.time() + 90.0
             next_server_check = loop.time() + 10.0
             receive_task = asyncio.create_task(websocket.receive_text())
 
@@ -148,7 +150,7 @@ def create_biquote_quote_router(
                     next_event_task = asyncio.create_task(anext(stream))
                 timeout = max(
                     0.0,
-                    min(next_renewal, next_auth_check, next_server_check) - loop.time(),
+                    min(next_renewal, next_auth_check, next_server_check, auth_deadline) - loop.time(),
                 )
                 done, _ = await asyncio.wait(
                     {receive_task, next_event_task},
@@ -161,10 +163,42 @@ def create_biquote_quote_router(
                         message = receive_task.result()
                     except WebSocketDisconnect:
                         break
-                    if message != "ping":
-                        await websocket.close(code=1008, reason="Unsupported quote socket message")
-                        break
-                    await websocket.send_json({"type": "market_data.quote.pong", "version": 1})
+                    if message == "ping":
+                        await websocket.send_json({"type": "market_data.quote.pong", "version": 1})
+                    else:
+                        try:
+                            control = json.loads(message)
+                        except (TypeError, ValueError):
+                            control = None
+                        if (
+                            not isinstance(control, dict)
+                            or control.get("type") != "auth.renew"
+                            or not isinstance(control.get("ticket"), str)
+                        ):
+                            await websocket.close(code=1008, reason="Unsupported quote socket message")
+                            break
+                        renewed_subject = await ticket_store.consume_websocket_ticket(
+                            control["ticket"],
+                            purpose=BIQUOTE_QUOTE_TICKET_PURPOSE,
+                            origin=origin,
+                            expected_quote_identity=identity,
+                        )
+                        if renewed_subject != subject:
+                            await websocket.close(code=4401, reason="Quote authentication renewal rejected")
+                            break
+                        authorized = await asyncio.to_thread(
+                            instrument_entitlements.has_access,
+                            subject=subject,
+                            canonical_instrument_id=canonical_id,
+                        )
+                        if not authorized:
+                            await websocket.close(code=4403, reason="Instrument access revoked")
+                            break
+                        auth_deadline = loop.time() + 90.0
+                        await websocket.send_json({
+                            "type": "market_data.quote.auth.renewed",
+                            "version": 1,
+                        })
                     receive_task = asyncio.create_task(websocket.receive_text())
                 if next_event_task in done:
                     try:
@@ -181,6 +215,9 @@ def create_biquote_quote_router(
                         await websocket.close(code=1013, reason="Quote demand lease expired")
                         break
                     next_renewal = loop.time() + max(1.0, ttl / 3)
+                if now >= auth_deadline:
+                    await websocket.close(code=4401, reason="Quote authentication renewal timed out")
+                    break
                 if now >= next_auth_check:
                     authorized = await asyncio.to_thread(
                         instrument_entitlements.has_access,

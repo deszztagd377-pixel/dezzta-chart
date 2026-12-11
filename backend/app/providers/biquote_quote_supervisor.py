@@ -47,6 +47,7 @@ class BiquoteQuoteDemandSupervisor:
         self._production = production
         self._poll_interval = float(poll_interval_seconds)
         self._active: dict[str, ProviderDemandKey] = {}
+        self._last_server_master_enabled: bool | None = None
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._closed = False
@@ -101,7 +102,8 @@ class BiquoteQuoteDemandSupervisor:
         # Add/update desired pairs first. A failed acquire leaves the old
         # active set intact so the next poll can retry without losing ownership.
         for pair_id, key in desired.items():
-            await self._owner.set_pair(pair_id, key, (), quote_enabled=True)
+            if self._active.get(pair_id) != key:
+                await self._owner.set_pair(pair_id, key, (), quote_enabled=True)
 
         for pair_id in tuple(self._active):
             if pair_id not in desired:
@@ -120,7 +122,9 @@ class BiquoteQuoteDemandSupervisor:
         self._task = asyncio.current_task()
         try:
             # Server Master is authoritative; OFF never opens the upstream.
+            self._last_server_master_enabled = None
             await self._owner.set_server_master(False)
+            self._last_server_master_enabled = False
             while not self._stop.is_set():
                 enabled = False
                 if self._server_master_state is not None:
@@ -136,7 +140,9 @@ class BiquoteQuoteDemandSupervisor:
                     except Exception as exc:
                         self.last_error_code = type(exc).__name__[:64]
                         enabled = False
-                await self._owner.set_server_master(enabled)
+                if enabled != self._last_server_master_enabled:
+                    await self._owner.set_server_master(enabled)
+                    self._last_server_master_enabled = enabled
                 if enabled:
                     await self.reconcile_once()
                 try:
@@ -150,7 +156,9 @@ class BiquoteQuoteDemandSupervisor:
             raise
         finally:
             self._task = None
-            await self._owner.set_server_master(False)
+            if self._last_server_master_enabled is not False:
+                await self._owner.set_server_master(False)
+            self._last_server_master_enabled = False
 
     async def stop(self) -> None:
         self._stop.set()

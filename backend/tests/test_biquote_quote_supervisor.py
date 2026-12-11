@@ -11,13 +11,17 @@ class FakeOwner:
         self.server_master = False
         self.pairs = {}
         self.closed = False
+        self.set_pair_calls = 0
+        self.server_master_calls = 0
 
     async def set_server_master(self, enabled):
+        self.server_master_calls += 1
         self.server_master = enabled
         if not enabled:
             self.pairs.clear()
 
     async def set_pair(self, pair_id, key, timeframes, *, quote_enabled=False):
+        self.set_pair_calls += 1
         self.pairs[pair_id] = (key, tuple(timeframes), quote_enabled)
 
     async def remove_pair(self, pair_id):
@@ -182,3 +186,18 @@ async def test_supervisor_fails_closed_when_server_master_read_fails():
     assert owner.pairs == {}
     await supervisor.stop()
     await task
+
+
+@pytest.mark.asyncio
+async def test_supervisor_does_not_reissue_unchanged_demand_on_each_poll():
+    owner = FakeOwner()
+    registry = FakeRegistry((identity(ID_A),))
+    supervisor = BiquoteQuoteDemandSupervisor(owner, registry)
+
+    await supervisor.reconcile_once()
+    first_count = owner.set_pair_calls
+    await supervisor.reconcile_once()
+    await supervisor.reconcile_once()
+
+    assert first_count == 1
+    assert owner.set_pair_calls == first_count
