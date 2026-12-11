@@ -77,6 +77,7 @@ test("consumer tokens are idempotent only for the same identity", () => {
   const registry = new QuoteSubscriptionRegistry();
   registry.acquire("a", A, "EURUSD", identity(A));
   assert.equal(registry.acquire("a", A, "EURUSD", identity(A)).consumerCount, 1);
+  assert.throws(() => registry.acquire("a", A, "EURUSD", identity(A, "crypto")), /already bound/);
   assert.throws(() => registry.acquire("a", B, "GBPUSD", identity(B)), /already bound/);
 });
 
