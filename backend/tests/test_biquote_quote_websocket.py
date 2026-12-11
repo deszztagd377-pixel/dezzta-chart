@@ -102,7 +102,6 @@ class Gateway:
             "dataset": "INDICATIVE",
             "venue": "fx",
             "canonicalInstrumentId": CANONICAL_ID,
-            "symbol": "EURUSD",
             "quoteType": "indicative",
             "bid": "1.08000",
             "ask": "1.08010",

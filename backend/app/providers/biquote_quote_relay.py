@@ -121,7 +121,6 @@ class BiquoteQuoteRelay:
             "dataset": key.dataset,
             "venue": key.venue,
             "canonicalInstrumentId": canonical_id,
-            "symbol": tick.symbol,
             "quoteType": "indicative",
             "bid": bid,
             "ask": ask,
@@ -171,6 +170,8 @@ class BiquoteQuoteRelay:
             or event.get("provider") != "biquote"
             or event.get("canonicalInstrumentId") != canonical_id
             or event.get("quoteType") != "indicative"
+            or "symbol" in event
+            or "rawSymbol" in event
             or not isinstance(event.get("symbol"), str)
             or not re.fullmatch(r"^[A-Z0-9][A-Z0-9._-]{0,31}$", event["symbol"])
             or not isinstance(event.get("dataset"), str)

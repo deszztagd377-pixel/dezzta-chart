@@ -86,7 +86,6 @@ async def test_registered_biquote_symbol_flows_through_signalr_into_real_redis_q
     assert event["provider"] == "biquote"
     assert event["quoteType"] == "indicative"
     assert event["canonicalInstrumentId"] == CANONICAL_ID
-    assert event["symbol"] == "EURUSD"
     assert event["bid"] == "1.081"
     assert event["ask"] == "1.083"
     assert event["mid"] == "1.082"

@@ -41,7 +41,7 @@ def make_event(received_ns):
     return {
         "type":"market_data.quote.tick", "version":1, "provider":"biquote",
         "dataset":"indicative", "venue":"fx",
-        "canonicalInstrumentId":CANONICAL_ID, "symbol":"EURUSD",
+        "canonicalInstrumentId":CANONICAL_ID,
         "quoteType":"indicative", "bid":"1.081", "ask":"1.083", "mid":"1.082",
         "providerTimestampSeconds":1_800_000_000, "receivedAtNs":str(received_ns),
     }

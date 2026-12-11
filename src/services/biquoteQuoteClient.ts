@@ -22,7 +22,6 @@ export interface BiquoteQuoteEvent {
   dataset: 'INDICATIVE';
   venue: string;
   canonicalInstrumentId: string;
-  symbol: string;
   quoteType: 'indicative';
   bid: string;
   ask: string;
@@ -193,7 +192,6 @@ function parseQuoteEvent(payload: unknown, identity: BiquoteQuoteIdentity): Biqu
     value.quoteType !== 'indicative' ||
     value.canonicalInstrumentId !== identity.canonicalInstrumentId ||
     value.venue !== identity.venue ||
-    typeof value.symbol !== 'string' || !/^[A-Z0-9._-]{1,32}$/.test(value.symbol) ||
     typeof value.bid !== 'string' || !DECIMAL.test(value.bid) ||
     typeof value.ask !== 'string' || !DECIMAL.test(value.ask) ||
     typeof value.mid !== 'string' || !DECIMAL.test(value.mid) ||
@@ -203,7 +201,7 @@ function parseQuoteEvent(payload: unknown, identity: BiquoteQuoteIdentity): Biqu
     !Number.isSafeInteger(value.providerTimestampSeconds) ||
     Number(value.providerTimestampSeconds) <= 0 ||
     typeof value.receivedAtNs !== 'string' || !NS.test(value.receivedAtNs) ||
-    'volume' in value || 'last' in value
+    'volume' in value || 'last' in value || 'symbol' in value || 'rawSymbol' in value
   ) throw new Error('BIQUOTE indicative quote payload failed validation.');
   return value as unknown as BiquoteQuoteEvent;
 }

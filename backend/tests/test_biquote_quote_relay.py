@@ -81,7 +81,6 @@ async def test_quote_relay_persists_latest_and_publishes_to_canonical_channel():
         "dataset": "indicative",
         "venue": "fx",
         "canonicalInstrumentId": CANONICAL_ID,
-        "symbol": "EURUSD",
         "quoteType": "indicative",
         "bid": "1.081",
         "ask": "1.083",
@@ -90,6 +89,9 @@ async def test_quote_relay_persists_latest_and_publishes_to_canonical_channel():
         "receivedAtNs": "1800000000000000000",
     }
     assert await relay.latest(CANONICAL_ID) == event
+    assert "symbol" not in event
+    with pytest.raises(RuntimeError, match="quote contract"):
+        relay.validate_event({**event, "symbol": "EURUSD"}, CANONICAL_ID)
 
 
 @pytest.mark.asyncio

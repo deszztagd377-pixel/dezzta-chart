@@ -35,7 +35,6 @@ const quoteEvent = {
   dataset: 'INDICATIVE',
   venue: 'fx',
   canonicalInstrumentId: identity.canonicalInstrumentId,
-  symbol: 'EURUSD',
   quoteType: 'indicative',
   bid: '1.08000',
   ask: '1.08010',
