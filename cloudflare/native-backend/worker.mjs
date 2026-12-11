@@ -215,6 +215,13 @@ async function listAuthorizedBiquoteInstruments(request, env) {
 
 async function issueBiquoteTicket(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "identity_service_unavailable" }, 503);
+  if (env.BIQUOTE_SOURCE_APPROVED !== "true") return json({ error: "quote_source_not_approved" }, 503);
+  try {
+    const server = await env.DB.prepare("SELECT enabled FROM websocket_server_control WHERE id = 1").first();
+    if (server?.enabled !== 1) return json({ error: "websocket_server_disabled" }, 503);
+  } catch {
+    return json({ error: "server_control_unavailable" }, 503);
+  }
   const authentication = await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
 
@@ -310,6 +317,9 @@ async function ownerServerControl(request, env) {
   if (!body || Object.keys(body).length !== 1 || typeof body.enabled !== "boolean") {
     return json({ error: "invalid_server_control_request" }, 400);
   }
+  if (body.enabled && env.BIQUOTE_SOURCE_APPROVED !== "true") {
+    return json({ error: "quote_source_not_approved" }, 409);
+  }
   const nowMs = Date.now();
   let row;
   try {
@@ -389,8 +399,10 @@ async function handleRequest(request, env) {
         env.FIREBASE_WEB_API_KEY.trim().length >= 20;
       const ownerConfigured = typeof env.WEBSOCKET_OWNER_UID === "string" &&
         env.WEBSOCKET_OWNER_UID.trim().length > 0;
+      const corsConfigured = allowedOrigins(env).length > 0;
       if (!authConfigured) return json({ status: "not_ready", reason: "firebase_verifier_not_configured" }, 503);
       if (!ownerConfigured) return json({ status: "not_ready", reason: "owner_control_not_configured" }, 503);
+      if (!corsConfigured) return json({ status: "not_ready", reason: "cors_origin_not_configured" }, 503);
       return json({ status: "ready", service: SERVICE, storage: "d1", schema: "native-v1",
         firebaseVerifierConfigured: true, ownerControlConfigured: true, storage: "d1",
         websocket: "durable-object", liveProvider: env.BIQUOTE_SOURCE_APPROVED === "true" });
