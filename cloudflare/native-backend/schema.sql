@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS websocket_tickets (
   ticket_hash TEXT PRIMARY KEY NOT NULL,
   subject_id TEXT NOT NULL,
   canonical_id TEXT NOT NULL REFERENCES instruments(canonical_id),
-  purpose TEXT NOT NULL CHECK (purpose = 'biquote-indicative-quotes'),
+  purpose TEXT NOT NULL CHECK (purpose = 'biquote-quote'),
   expires_at_ms INTEGER NOT NULL,
   consumed_at_ms INTEGER,
   created_at_ms INTEGER NOT NULL
