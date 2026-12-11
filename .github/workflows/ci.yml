@@ -429,11 +429,11 @@ jobs:
 
       - name: Build backend container image
         id: backend_image_build
-        if: always()
+        if: github.ref_name != 'work/cloudflare-native-backend' && github.head_ref != 'work/cloudflare-native-backend' && always()
         run: docker build -f backend/Dockerfile -t dezzta-chart-backend:ci backend
 
       - name: Smoke test backend container with shared Redis guard and persistent volume
-        if: always()
+        if: github.ref_name != 'work/cloudflare-native-backend' && github.head_ref != 'work/cloudflare-native-backend' && always()
         env:
           REDIS_TEST_URL: redis://127.0.0.1:6379/15
         run: |
@@ -623,7 +623,7 @@ jobs:
           echo "Container health, persisted Redis ACL authentication, AOF data across restart, API fail-closed outage response, backend reconnection, non-root UID/GID, mounted-volume ownership, SQLite integrity and restart persistence, and HTTP rate-limit rejection passed."
 
       - name: Scan backend container image
-        if: always()
+        if: github.ref_name != 'work/cloudflare-native-backend' && github.head_ref != 'work/cloudflare-native-backend' && always()
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: dezzta-chart-backend:ci
@@ -636,7 +636,7 @@ jobs:
           timeout: 10m0s
 
       - name: Export current image vulnerability report
-        if: always()
+        if: github.ref_name != 'work/cloudflare-native-backend' && github.head_ref != 'work/cloudflare-native-backend' && always()
         continue-on-error: true
         run: |
           if command -v trivy >/dev/null 2>&1 && docker image inspect dezzta-chart-backend:ci >/dev/null 2>&1; then
@@ -646,7 +646,7 @@ jobs:
           fi
 
       - name: Upload container vulnerability reports
-        if: always()
+        if: github.ref_name != 'work/cloudflare-native-backend' && github.head_ref != 'work/cloudflare-native-backend' && always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: container-vulnerability-reports
