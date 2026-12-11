@@ -19,7 +19,12 @@ test("only explicitly exposed API routes and methods are accepted", () => {
     }).response.status, 503, `non-default HTTPS port ${port} must be rejected`);
   }
   assert.equal(validateIngressRequest(request("/v1/auth/websocket-ticket", { method: "POST" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/biquote/instruments"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/ws/market-data", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/ws/biquote-quotes", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/biquote/instruments", { method: "POST" }), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/v1/biquote/instruments?debug=true"), ENV).response.status, 400);
+  assert.equal(validateIngressRequest(request("/ws/biquote-quotes?ticket=secret", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/admin"), ENV).response.status, 404);
   assert.equal(validateIngressRequest(request("/health", { method: "POST" }), ENV).response.status, 405);
   assert.equal(validateIngressRequest(request("/health?debug=true"), ENV).response.status, 400);
@@ -199,6 +204,53 @@ test("credential-bearing query parameters are rejected before upstream forwardin
   assert.equal(validateIngressRequest(request("/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m", {
     headers: { Upgrade: "websocket" },
   }), ENV).ok, true);
+});
+
+test("BIQUOTE instrument catalog is forwarded with bearer auth through the production ingress", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (upstream) => {
+    captured = upstream;
+    return Response.json({
+      provider: "biquote",
+      dataset: "INDICATIVE",
+      quoteType: "indicative",
+      instruments: [],
+    });
+  };
+  try {
+    const response = await worker.fetch(request("/v1/biquote/instruments", {
+      headers: { Authorization: "Bearer firebase-id-token" },
+    }), ENV);
+    assert.equal(response.status, 200);
+    assert.equal(captured.url, "https://api-origin.example.net/v1/biquote/instruments");
+    assert.equal(captured.headers.get("Authorization"), "Bearer firebase-id-token");
+    assert.deepEqual((await response.json()).instruments, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("BIQUOTE quote WebSocket route forwards and preserves the actual 101 handshake", async () => {
+  const originalFetch = globalThis.fetch;
+  const socket = {};
+  let captured;
+  globalThis.fetch = async (upstream) => {
+    captured = upstream;
+    return { status: 101, webSocket: socket };
+  };
+  try {
+    const response = await worker.fetch(request("/ws/biquote-quotes", {
+      headers: { Upgrade: "websocket", Authorization: "Bearer short-lived-ticket" },
+    }), ENV);
+    assert.equal(response.status, 101);
+    assert.equal(response.webSocket, socket);
+    assert.equal(captured.url, "https://api-origin.example.net/ws/biquote-quotes");
+    assert.equal(captured.headers.get("Upgrade"), "websocket");
+    assert.equal(captured.headers.get("Authorization"), "Bearer short-lived-ticket");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("WebSocket upstream handshake response is passed through without replacing it", async () => {
