@@ -448,4 +448,4 @@ export default {
   },
 };
 
-export { BiquoteQuoteHub };
+export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, issueBiquoteTicket, BiquoteQuoteHub };
