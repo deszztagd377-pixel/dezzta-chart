@@ -215,7 +215,7 @@ export function connectBiquoteQuoteStream(options: ConnectBiquoteQuoteOptions): 
   }
   const url = apiUrl(options.baseUrl, '/ws/biquote-quotes');
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-  const socket = (options.webSocketFactory ?? ((value) => new WebSocket(value)))(url.toString());
+  const socket = (options.webSocketFactory ?? ((value: string) => new WebSocket(value)))(url.toString());
   let closed = false;
   let authenticated = false;
   let authTimeout: ReturnType<typeof setTimeout> | undefined;

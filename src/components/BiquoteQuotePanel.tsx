@@ -98,6 +98,9 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
     }
     let active = true;
     let connection: ReturnType<typeof connectBiquoteQuoteStream> | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let retryAttempt = 0;
+    let connecting = false;
     setQuote(null);
     setError(null);
     setStatus('connecting');
@@ -110,7 +113,22 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
       );
     };
 
-    void (async () => {
+    const scheduleRetry = (reason: string) => {
+      if (!active || retryTimer || /server is disabled|instrument access denied|origin not allowed/i.test(reason)) {
+        return;
+      }
+      const delay = Math.min(30_000, 1_000 * (2 ** Math.min(retryAttempt, 5)));
+      retryAttempt += 1;
+      setStatus('connecting');
+      retryTimer = setTimeout(() => {
+        retryTimer = undefined;
+        void connect();
+      }, delay);
+    };
+
+    const connect = async (): Promise<void> => {
+      if (!active || connecting) return;
+      connecting = true;
       try {
         const token = await getIdToken();
         const ticket = await requestBiquoteQuoteTicket(
@@ -124,24 +142,39 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
           ticket,
           getRenewalTicket: getFreshTicket,
           onQuote: (event) => {
-            if (active) setQuote(event);
+            if (active) {
+              retryAttempt = 0;
+              setQuote(event);
+            }
           },
           onStatus: (nextStatus) => {
-            if (active) setStatus(nextStatus);
+            if (active) {
+              if (nextStatus === 'live') retryAttempt = 0;
+              setStatus(nextStatus);
+            }
           },
           onError: (reason) => {
-            if (active) setError(reason.message);
+            if (!active) return;
+            setError(reason.message);
+            scheduleRetry(reason.message);
           },
         });
       } catch (reason) {
         if (!active) return;
+        const message = reason instanceof Error ? reason.message : 'Koneksi quote BIQUOTE gagal.';
+        setError(message);
         setStatus('error');
-        setError(reason instanceof Error ? reason.message : 'Koneksi quote BIQUOTE gagal.');
+        scheduleRetry(message);
+      } finally {
+        connecting = false;
       }
-    })();
+    };
+
+    void connect();
 
     return () => {
       active = false;
+      if (retryTimer) clearTimeout(retryTimer);
       connection?.close();
     };
   }, [apiBaseUrl, getIdToken, identity, instruments.length, isActive, pairEnabled, user]);
