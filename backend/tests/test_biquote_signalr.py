@@ -473,3 +473,60 @@ def test_provider_quote_age_reports_stale_quote_as_positive_age():
 def test_provider_quote_age_requires_timezone_aware_receive_time():
     with pytest.raises(ValueError, match="timezone-aware"):
         provider_quote_age_seconds(1_797_000_000, datetime(2026, 12, 11, 12, 0, 0))
+
+
+@pytest.mark.asyncio
+async def test_concurrent_real_catalogue_symbols_are_batched_on_one_signalr_connection():
+    """Coalesced demand uses the provider's documented string[] Subscribe contract."""
+    import asyncio
+    from app.providers.biquote_signalr import BiquoteSignalRAdapter
+
+    class _HandshakeGateSocket(_FakeSignalRSocket):
+        def __init__(self):
+            super().__init__()
+            self.handshake_started = asyncio.Event()
+            self.allow_handshake = asyncio.Event()
+
+        async def recv(self):
+            self.handshake_started.set()
+            await self.allow_handshake.wait()
+            return "{}\\x1e"
+
+    socket = _HandshakeGateSocket()
+    adapter = BiquoteSignalRAdapter(
+        connect=lambda *args, **kwargs: socket,
+        connect_timeout=1,
+        invoke_timeout=1,
+    )
+    # These symbols are present in BIQUOTE's published catalogue/examples.
+    symbols = ["EURUSD", "XAUUSD", "BTCUSD", "AAPL"]
+    tasks = [
+        asyncio.create_task(adapter.acquire(symbol, lambda tick: None))
+        for symbol in symbols
+    ]
+
+    await asyncio.wait_for(socket.handshake_started.wait(), timeout=1)
+    for _ in range(50):
+        if len(adapter._callbacks) == len(symbols):
+            break
+        await asyncio.sleep(0)
+    assert set(adapter._callbacks) == set(symbols)
+
+    socket.allow_handshake.set()
+    subscriptions = await asyncio.wait_for(asyncio.gather(*tasks), timeout=1)
+
+    subscribe_calls = _invocations(socket, "Subscribe")
+    assert len(subscribe_calls) == 1
+    assert subscribe_calls[0]["arguments"] == [sorted(symbols)]
+
+    # Removing one symbol must not close the shared connection or affect peers.
+    await subscriptions[symbols.index("AAPL")].release()
+    unsubscribe_calls = _invocations(socket, "Unsubscribe")
+    assert len(unsubscribe_calls) == 1
+    assert unsubscribe_calls[0]["arguments"] == [["AAPL"]]
+    assert not socket.closed.is_set()
+
+    for symbol in ("BTCUSD", "EURUSD", "XAUUSD"):
+        await subscriptions[symbols.index(symbol)].release()
+    await asyncio.wait_for(socket.closed.wait(), timeout=1)
+    assert len(_invocations(socket, "Subscribe")) == 1
