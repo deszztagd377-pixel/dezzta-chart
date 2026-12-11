@@ -51,8 +51,10 @@ export class QuoteSubscriptionRegistry {
     const quoteIdentity = validateIdentity(identity, canonicalId);
     const existingConsumer = this.consumers.get(consumerId);
     if (existingConsumer) {
+      const existingIdentity = this.byCanonicalId.get(existingConsumer.canonicalId)?.identity;
       if (existingConsumer.canonicalId === canonicalId &&
-          existingConsumer.rawSymbol === rawSymbol) {
+          existingConsumer.rawSymbol === rawSymbol &&
+          JSON.stringify(existingIdentity) === JSON.stringify(quoteIdentity)) {
         return this.#result(rawSymbol, canonicalId, false);
       }
       throw new Error("consumer ID is already bound to another quote identity");
