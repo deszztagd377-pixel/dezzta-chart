@@ -245,7 +245,7 @@ test("OHLCV activation requires a real active mapping and at least one active en
     async batch() { return []; },
   };
   assert.equal(await hasActiveOhlcvCatalogue({ DB: db }), true);
-  assert.match(capturedSql, /JOIN ohlcv_provider_mappings/);
+  assert.match(capturedSql, /FROM ohlcv_provider_mappings/);
   assert.match(capturedSql, /JOIN instrument_entitlements/);
   assert.match(capturedSql, /i\.is_active=1 AND e\.status='active'/);
 });
