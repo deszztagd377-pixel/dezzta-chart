@@ -2,6 +2,7 @@
 
 interface ImportMetaEnv {
   readonly VITE_MARKET_DATA_API_BASE_URL?: string;
+  readonly VITE_BIQUOTE_API_BASE_URL?: string;
   readonly VITE_ENABLE_DEMO_MARKET_DATA?: string;
   readonly VITE_FIREBASE_API_KEY?: string;
   readonly VITE_FIREBASE_AUTH_DOMAIN?: string;

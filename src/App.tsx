@@ -30,6 +30,8 @@ const App: React.FC = () => {
   // Selecting a pair never starts market-data traffic; explicit pair ON is required.
   const [selectedContractEnabled, setSelectedContractEnabled] = useState(false);
   const marketDataApiBaseUrl = import.meta.env.VITE_MARKET_DATA_API_BASE_URL ?? '';
+  // BIQUOTE is served by the Cloudflare-native quote Worker, not the OHLCV API.
+  const biquoteApiBaseUrl = import.meta.env.VITE_BIQUOTE_API_BASE_URL ?? '';
 
   useEffect(() => {
     writeBooleanPreference(() => window.localStorage, SHOW_GRID_STORAGE_KEY, showGrid);
@@ -76,7 +78,7 @@ const App: React.FC = () => {
               marketDataApiBaseUrl={marketDataApiBaseUrl}
             />
             <BiquoteQuotePanel
-              apiBaseUrl={marketDataApiBaseUrl}
+              apiBaseUrl={biquoteApiBaseUrl}
               isActive={isChartActive}
             />
           </div>

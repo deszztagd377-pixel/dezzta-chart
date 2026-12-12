@@ -93,9 +93,13 @@ BIQUOTE provider or turning Server Master ON:
    secret storage. Never put server values in Vite variables or Git.
 3. Set `CORS_ALLOWED_ORIGINS` to the exact stable Vercel app origin(s); verify
    preflight, REST catalogue, ticket issuance, and browser WSS origin handling.
-4. Set `VITE_MARKET_DATA_API_BASE_URL` to this Worker origin in Vercel Preview
-   and the Android build configuration. Verify the same authenticated client
-   contract on browser and Android while the provider remains disabled.
+4. Configure two distinct frontend endpoints in Vercel Preview and Android:
+   `VITE_MARKET_DATA_API_BASE_URL` must target the OHLCV FastAPI backend
+   (`/ws/market-data`), while `VITE_BIQUOTE_API_BASE_URL` must target this
+   Cloudflare-native Worker (`/ws/biquote-quotes`). Do not point both variables
+   at the same Worker: the native BIQUOTE Worker does not implement the OHLCV
+   route. Verify the authenticated BIQUOTE client contract on browser and
+   Android while the provider remains disabled.
 5. Bootstrap only an owner-approved, real BIQUOTE catalogue, provider symbol
    mappings and explicit entitlements into production D1 while Server Master
    remains OFF. Validate canonical identity uniqueness, venue mapping,
