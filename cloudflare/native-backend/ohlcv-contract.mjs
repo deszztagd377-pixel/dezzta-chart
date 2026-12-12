@@ -40,11 +40,18 @@ function timestamp(value, name, { nullable = false } = {}) {
 }
 
 export function normalizeOhlcvSeriesIdentity(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value) ||
-      Object.keys(value).sort().join(",") !== [...OHLCV_SERIES_FIELDS].sort().join(",")) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new TypeError("Exact OHLCV series identity fields are required");
   }
-  const out = { ...value };
+  const keys = Object.keys(value).sort();
+  const expected = [...OHLCV_SERIES_FIELDS].sort();
+  const hasSeriesKey = Object.hasOwn(value, "seriesKey");
+  if (keys.filter(key => key !== "seriesKey").join(",") !== expected.join(",") ||
+      (hasSeriesKey && (typeof value.seriesKey !== "string" ||
+        !/^[A-Za-z0-9._:-]{1,128}$/.test(value.seriesKey)))) {
+    throw new TypeError("Exact OHLCV series identity fields are required");
+  }
+  const out = Object.fromEntries(OHLCV_SERIES_FIELDS.map(key => [key, value[key]]));
   if (typeof out.provider !== "string" || !/^[a-z0-9._-]{1,32}$/.test(out.provider)) throw new TypeError("Invalid provider");
   if (typeof out.dataset !== "string" || !/^[A-Za-z0-9._-]{1,64}$/.test(out.dataset)) throw new TypeError("Invalid dataset");
   for (const field of ["publisherId", "instrumentId"]) {
