@@ -257,4 +257,38 @@ describe('SQLite OHLCV repository', () => {
     expect(await repository.loadSeries(identity)).toBeNull();
     expect(await repository.getHighWaterCursor(identity)).toBeUndefined();
   });
+
+  it('restores the committed series after repository reinitialization against the same SQLite file', async () => {
+    const { repository, database } = createRepository();
+    await repository.persistSnapshot(identity, makeSnapshot());
+    await repository.persistUpdate(identity, makeUpdate());
+    await repository.persistCommittedCursor(identity, 'stream-a', '11');
+
+    const reopened = createRepository(5, database).repository;
+    await reopened.initialize();
+    const restored = await reopened.loadSeries(identity);
+    expect(restored?.snapshot.bars.map((bar) => bar.close)).toEqual(['6000.750', '6001.000']);
+    expect(restored?.highWaterCursor).toBe('11');
+    expect(restored?.snapshot.provenance?.dataStatus).toBe('stale');
+    expect(restored?.snapshot.provenance?.providerConnected).toBe(false);
+  });
+
+  it('rolls back a failed snapshot replacement without destroying the previous committed series', async () => {
+    const { repository, database } = createRepository();
+    await repository.persistSnapshot(identity, makeSnapshot());
+    const firstBar = makeBar(8, '6001.000');
+    const duplicateTimestampBars = [
+      firstBar,
+      { ...makeBar(9, '6001.250'), tsStartNs: firstBar.tsStartNs },
+    ];
+    await expect(repository.persistSnapshot(identity, makeSnapshot(duplicateTimestampBars)))
+      .rejects.toThrow();
+
+    const restored = await repository.loadSeries(identity);
+    expect(restored?.snapshot.bars).toHaveLength(1);
+    expect(restored?.snapshot.bars[0].close).toBe('6000.750');
+    expect(database.exec('SELECT COUNT(*) FROM ohlcv_series')[0].values[0][0]).toBe(1);
+    expect(database.exec('SELECT COUNT(*) FROM ohlcv_bars')[0].values[0][0]).toBe(1);
+  });
+
 });
