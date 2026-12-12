@@ -16,7 +16,10 @@ function makeDb(
         bind() { return this; },
         async all() {
           if (sql.includes("sqlite_master")) return { results: tables.map(name => ({ name })) };
-          if (missingColumns.some(column => sql.includes(column))) {
+          if (missingColumns.some(column => {
+            const [table, name] = column.split(".");
+            return sql.includes(`SELECT ${name} FROM ${table} LIMIT 0`);
+          })) {
             throw new Error("no such column");
           }
           return { results: [] };
@@ -60,7 +63,7 @@ test("ready fails closed without D1 or a complete schema", async () => {
 test("ready fails closed when the active quote-hub lease migration is missing", async () => {
   const namespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
   const response = await worker.fetch(request("/ready"), {
-    DB: makeDb(undefined, ["lease_token"]),
+    DB: makeDb(undefined, ["active_quote_hubs.lease_token", "provider_hub_leases.hub_key", "provider_hub_leases.lease_token", "provider_hub_leases.updated_at_ms"]),
     QUOTE_HUB: namespace,
   });
   assert.equal(response.status, 503);
