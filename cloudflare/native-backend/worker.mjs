@@ -607,7 +607,7 @@ async function handleRequest(request, env) {
     return listAuthorizedBiquoteInstruments(request, env);
   }
   if (url.pathname === "/v1/auth/websocket-ticket" && request.method === "POST") {
-    const body = await readSmallJson(request, 4096);
+    const body = await readSmallJson(request.clone(), 4096);
     if (body?.purpose === "biquote-quote") return issueBiquoteTicket(request, env);
     return issueOhlcvTicket(request, env);
   }
