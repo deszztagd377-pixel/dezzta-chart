@@ -136,7 +136,7 @@ describe("native BIQUOTE Durable Object runtime", () => {
     hub.ctx = {
       storage: {
         get: async key => key === "activeHubLease"
-          ? { canonicalId: CANONICAL_ID, leaseToken: "persisted-owner-token" }
+          ? { hubKey: "biquote:indicative:global", leaseToken: "persisted-owner-token" }
           : undefined,
         delete: async key => {
           expect(key).toBe("activeHubLease");
@@ -160,8 +160,8 @@ describe("native BIQUOTE Durable Object runtime", () => {
     await hub.clearActiveHub();
 
     expect(calls).toHaveLength(1);
-    expect(calls[0].sql).toContain("canonical_id = ? AND lease_token = ?");
-    expect(calls[0].args).toEqual([CANONICAL_ID, "persisted-owner-token"]);
+    expect(calls[0].sql).toContain("hub_key = ? AND lease_token = ?");
+    expect(calls[0].args).toEqual(["biquote:indicative:global", "persisted-owner-token"]);
     expect(deletedStorageKey).toBe(true);
   });
 
