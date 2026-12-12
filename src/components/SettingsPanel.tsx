@@ -70,10 +70,10 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
     <section className="settings-panel__section" aria-labelledby="data-title">
       <div className="settings-panel__section-heading">
         <h3 id="data-title">Data status</h3>
-        <span className="settings-panel__status">DEMO</span>
+        <span className="settings-panel__status">NOT CONNECTED</span>
       </div>
       <p className="settings-panel__note">
-        The current chart uses a fixed sample dataset. It is not live, delayed, or exchange-sourced market data. This status remains visible to avoid confusion.
+        No verified live market-data series is currently selected in this settings view. Production sample candles are disabled. Select a verified instrument and explicitly enable MARKET DATA before requesting a backend snapshot. Data is not labelled live until its source and OHLCV validation succeed.
       </p>
     </section>
 
