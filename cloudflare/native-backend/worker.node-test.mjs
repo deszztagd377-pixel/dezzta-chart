@@ -193,7 +193,7 @@ test("unknown routes and methods are rejected", async () => {
 test("schema readiness checks exact required table set", async () => {
   assert.deepEqual(await checkSchema(makeDb()), {
     ready: true,
-    tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "provider_hub_leases", "provider_symbol_mappings", "websocket_server_control", "websocket_tickets"],
+    tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "provider_hub_leases", "provider_symbol_mappings", "websocket_server_control", "websocket_tickets", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control"],
     missingTables: [],
     missingColumns: [],
   });
