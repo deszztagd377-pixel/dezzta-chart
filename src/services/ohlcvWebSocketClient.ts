@@ -544,7 +544,9 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
         // server confirms the cumulative receipt. Without ACK mode, wait for
         // the local cursor transaction before declaring replay complete.
         const cursorResult = (!consumerAckEnabled || !pendingConsumerAck)
-          ? options.onCursor?.(value.cursor, currentGenerationId ?? undefined)
+          ? currentGenerationId
+            ? options.onCursor?.(value.cursor, currentGenerationId)
+            : options.onCursor?.(value.cursor)
           : undefined;
         const finishReplay = () => {
           replayExpectedCount = null;

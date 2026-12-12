@@ -532,7 +532,7 @@ describe('connectOhlcvStream', () => {
     });
     expect(connection.state).toBe('authenticated');
     expect(onUpdate).toHaveBeenCalledOnce();
-    expect(onCursor).toHaveBeenLastCalledWith('9007199254740993124', 'stream-replay');
+    expect(onCursor).toHaveBeenLastCalledWith('9007199254740993124');
 
     socket.message({
       type: 'market_data.ohlcv.replay_complete',
@@ -541,7 +541,7 @@ describe('connectOhlcvStream', () => {
       count: 1,
     });
     expect(connection.state).toBe('subscribed');
-    expect(onCursor).toHaveBeenLastCalledWith('9007199254740993124');
+    expect(onCursor).toHaveBeenLastCalledWith('9007199254740993124', 'stream-replay');
 
     socket.message({
       ...update,
