@@ -120,16 +120,18 @@ BIQUOTE provider or turning Server Master ON:
    `VITE_FIREBASE_APP_ID`. These are client identifiers, not provider secrets.
 2. Configure the matching Worker secrets `FIREBASE_PROJECT_ID`,
    `FIREBASE_WEB_API_KEY`, and `WEBSOCKET_OWNER_UID` through Cloudflare
-   secret storage. Never put server values in Vite variables or Git.
+   secret storage. Configure `OHLCV_INGEST_SECRET` separately only after a
+   real provider adapter and its approved credentials are ready. Never put
+   server values in Vite variables or Git.
 3. Set `CORS_ALLOWED_ORIGINS` to the exact stable Vercel app origin(s); verify
    preflight, REST catalogue, ticket issuance, and browser WSS origin handling.
-4. Configure two distinct frontend endpoints in Vercel Preview and Android:
-   `VITE_MARKET_DATA_API_BASE_URL` must target the OHLCV FastAPI backend
-   (`/ws/market-data`), while `VITE_BIQUOTE_API_BASE_URL` must target this
-   Cloudflare-native Worker (`/ws/biquote-quotes`). Do not point both variables
-   at the same Worker: the native BIQUOTE Worker does not implement the OHLCV
-   route. Verify the authenticated BIQUOTE client contract on browser and
-   Android while the provider remains disabled.
+4. Configure the two frontend endpoints independently in Vercel and
+   Android: `VITE_MARKET_DATA_API_BASE_URL` must target the public OHLCV
+   ingress (`/ws/market-data`), and `VITE_BIQUOTE_API_BASE_URL` must target
+   the BIQUOTE ingress (`/ws/biquote-quotes`). They may share a public origin
+   only after both routes are explicitly published and tested. Do not use an
+   internal Worker hostname or the retired FastAPI target for OHLCV. Verify
+   authenticated ticket issuance and WebSocket handshakes for each route.
 5. Bootstrap only an owner-approved, real BIQUOTE catalogue, provider symbol
    mappings and explicit entitlements into production D1 while Server Master
    remains OFF. Validate canonical identity uniqueness, venue mapping,
