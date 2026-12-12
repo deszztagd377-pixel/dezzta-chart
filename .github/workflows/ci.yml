@@ -122,6 +122,11 @@ jobs:
           node --test cloudflare/production-ingress/worker.node-test.mjs
           node --test cloudflare/production-ingress/wrangler.node-test.mjs
 
+      - name: Test independent Cloudflare-native OHLCV v1 contract
+        run: |
+          node --check cloudflare/native-backend/ohlcv-contract.mjs
+          node --test cloudflare/native-backend/ohlcv-contract.node-test.mjs
+
       - name: Test Cloudflare-native BIQUOTE Durable Object contracts
         run: |
           node --check cloudflare/native-backend/quote-subscription-registry.mjs
