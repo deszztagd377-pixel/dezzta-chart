@@ -8,6 +8,8 @@ function request(path, { method = "GET", headers = {}, body } = {}) {
 }
 test("only explicitly exposed API routes and methods are accepted", () => {
   assert.equal(validateIngressRequest(request("/health"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/ready"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/ready?debug=true"), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/health"), {
     ...ENV,
     PRODUCTION_ORIGIN_URL: "https://api-origin.example.net:443",
@@ -577,4 +579,11 @@ test("Cloudflare Service Binding forwards owner-control GET and POST with the ve
       body: { enabled: false },
     },
   ]);
+});
+
+
+test("readiness endpoint is exposed only as GET and does not accept query parameters", () => {
+  assert.equal(validateIngressRequest(request("/ready"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/ready", { method: "POST" }), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/ready?token=secret"), ENV).response.status, 400);
 });
