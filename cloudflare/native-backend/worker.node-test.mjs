@@ -49,7 +49,7 @@ test("health is explicit and never claims live provider readiness", async () => 
 test("ready fails closed without D1 or a complete schema", async () => {
   assert.equal((await worker.fetch(request("/ready"), {})).status, 503);
   const namespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
-  const incomplete = await worker.fetch(request("/ready"), { DB: makeDb(["instruments"]), QUOTE_HUB: namespace });
+  const incomplete = await worker.fetch(request("/ready"), { DB: makeDb(["instruments"]), QUOTE_HUB: namespace, OHLCV_HUB: namespace });
   assert.equal(incomplete.status, 503);
   assert.deepEqual(await incomplete.json(), {
     status: "not_ready",
@@ -65,12 +65,13 @@ test("ready fails closed when the active quote-hub lease migration is missing", 
   const response = await worker.fetch(request("/ready"), {
     DB: makeDb(undefined, ["active_quote_hubs.lease_token", "provider_hub_leases.hub_key", "provider_hub_leases.lease_token", "provider_hub_leases.updated_at_ms"]),
     QUOTE_HUB: namespace,
+    OHLCV_HUB: namespace,
   });
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), {
     status: "not_ready",
     reason: "d1_schema_incomplete",
-    tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "provider_hub_leases", "provider_symbol_mappings", "websocket_server_control", "websocket_tickets", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control"],
+    tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_hub_leases", "provider_symbol_mappings", "websocket_server_control", "websocket_tickets"],
     missingTables: [],
     missingColumns: ["active_quote_hubs.lease_token", "provider_hub_leases.hub_key", "provider_hub_leases.lease_token", "provider_hub_leases.updated_at_ms"],
   });
@@ -81,6 +82,7 @@ test("ready fails closed until Firebase and owner bindings are configured", asyn
   const response = await worker.fetch(request("/ready"), {
     DB: makeDb(),
     QUOTE_HUB: namespace,
+    OHLCV_HUB: namespace,
   });
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), {
@@ -193,7 +195,7 @@ test("unknown routes and methods are rejected", async () => {
 test("schema readiness checks exact required table set", async () => {
   assert.deepEqual(await checkSchema(makeDb()), {
     ready: true,
-    tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "provider_hub_leases", "provider_symbol_mappings", "websocket_server_control", "websocket_tickets", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control"],
+    tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_hub_leases", "provider_symbol_mappings", "websocket_server_control", "websocket_tickets"],
     missingTables: [],
     missingColumns: [],
   });
