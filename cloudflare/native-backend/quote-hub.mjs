@@ -485,6 +485,11 @@ export class BiquoteQuoteHub {
 
   async startUpstream() {
     const generation = this.generation;
+    if (this.upstream) {
+      try { this.upstream.close(1012, "Replacing disconnected BIQUOTE provider socket"); } catch {}
+      this.upstream = null;
+    }
+    this.subscribedSymbols.clear();
     const leaseToken = crypto.randomUUID();
     const claim = await this.env.DB.prepare(
       "INSERT INTO provider_hub_leases (hub_key, lease_token, updated_at_ms) VALUES (?, ?, ?) " +
