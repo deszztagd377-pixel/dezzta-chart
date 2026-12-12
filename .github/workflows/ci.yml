@@ -224,6 +224,9 @@ jobs:
       - name: Test immutable Android preview release publisher
         run: node --test scripts/android-release.node-test.mjs
 
+      - name: Test least-privilege SQLite lockfile workflow permissions
+        run: node --test scripts/sqlite-lock-sync-workflow.node-test.mjs
+
 
       - name: Scan production frontend bundle for server credentials
         run: node scripts/check-frontend-bundle-secrets.mjs dist
