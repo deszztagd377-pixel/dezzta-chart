@@ -480,7 +480,7 @@ async function getOhlcvSnapshot(request, env) {
 
 async function ingestOhlcv(request, env) {
   const secret = env.OHLCV_INGEST_SECRET;
-  if (env.OHLCV_SOURCE_APPROVED !== "true" || typeof secret !== "string" || secret.length < 32) {
+  if (env.OHLCV_SOURCE_APPROVED !== "true" || env.OHLCV_PROVIDER_TERMS_VERIFIED !== "true" || typeof secret !== "string" || secret.length < 32) {
     return json({ error: "ohlcv_ingest_not_configured" }, 503);
   }
   const authorization = request.headers.get("authorization") || "";
