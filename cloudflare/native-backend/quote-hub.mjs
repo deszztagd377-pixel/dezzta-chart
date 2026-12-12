@@ -497,6 +497,14 @@ export class BiquoteQuoteHub {
     if (generation !== this.generation || !(await this.serverEnabled()) || this.env.BIQUOTE_SOURCE_APPROVED !== "true") {
       throw new Error("BIQUOTE quote server was disabled during provider handshake");
     }
+    // Rebuild the provider's wire subscriptions from live socket attachments
+    // after a Durable Object restart. SignalR state is never assumed durable.
+    const demandedSymbols = [...new Set(this.registry.snapshot().map(item => item.rawSymbol))].sort();
+    if (demandedSymbols.length) {
+      await this.invokeSubscription("Subscribe", demandedSymbols);
+      for (const symbol of demandedSymbols) this.subscribedSymbols.add(symbol);
+    }
+    this.subscriptionUncertain = false;
   }
 
   receiveUpstream(data) {
