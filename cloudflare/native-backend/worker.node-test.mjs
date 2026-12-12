@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { checkSchema, hasActiveOhlcvCatalogue, ohlcvControlPayload } from "./worker.mjs";
+import { generateKeyPairSync, sign as signBytes } from "node:crypto";
+import worker, { checkSchema, hasActiveOhlcvCatalogue, ohlcvControlPayload, verifyFirebaseIdToken } from "./worker.mjs";
 
 function request(path, { method = "GET", headers = {} } = {}) {
   return new Request("https://native-backend.example.workers.dev" + path, { method, headers });
@@ -267,4 +268,112 @@ test("OHLCV owner control response always matches the frontend schema for GET an
     scope: "ohlcv",
     storage: "d1",
   });
+});
+
+
+const FIREBASE_TEST_PROJECT = "dezzta-test";
+const FIREBASE_TEST_API_KEY = "AIzaSyDUMMYDUMMYDUMMYDUMMYDUMMYDUMMYDUMMY";
+const FIREBASE_JWKS_TEST_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
+const { publicKey: firebaseTestPublicKey, privateKey: firebaseTestPrivateKey } =
+  generateKeyPairSync("rsa", { modulusLength: 2048, publicExponent: 0x10001 });
+const firebaseTestJwk = {
+  ...firebaseTestPublicKey.export({ format: "jwk" }),
+  kid: "dezzta-test-key",
+  alg: "RS256",
+  use: "sig",
+};
+
+function base64UrlJson(value) {
+  return Buffer.from(JSON.stringify(value)).toString("base64url");
+}
+
+function makeSignedFirebaseToken(overrides = {}, signingKey = firebaseTestPrivateKey) {
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64UrlJson({ alg: "RS256", kid: "dezzta-test-key", typ: "JWT" });
+  const claims = base64UrlJson({
+    aud: FIREBASE_TEST_PROJECT,
+    iss: `https://securetoken.google.com/${FIREBASE_TEST_PROJECT}`,
+    sub: "firebase-user-123",
+    iat: now,
+    auth_time: now - 30,
+    exp: now + 300,
+    ...overrides,
+  });
+  const signingInput = header + "." + claims;
+  const signature = signBytes("RSA-SHA256", Buffer.from(signingInput), signingKey).toString("base64url");
+  return signingInput + "." + signature;
+}
+
+function makeFirebaseLookupFetch(user, calls = []) {
+  return async (input, init = {}) => {
+    const url = String(input);
+    calls.push({ url, method: init.method || "GET" });
+    if (url === FIREBASE_JWKS_TEST_URL) {
+      return new Response(JSON.stringify({ keys: [firebaseTestJwk] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (url.startsWith("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=")) {
+      assert.equal(init.method, "POST");
+      const body = JSON.parse(init.body);
+      assert.equal(typeof body.idToken, "string");
+      return new Response(JSON.stringify({ users: [user] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    throw new Error("Unexpected Firebase verifier fetch target");
+  };
+}
+
+const firebaseVerifierEnv = {
+  FIREBASE_PROJECT_ID: FIREBASE_TEST_PROJECT,
+  FIREBASE_WEB_API_KEY: FIREBASE_TEST_API_KEY,
+};
+
+test("Firebase verifier accepts a correctly signed token and confirms the active account", async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const token = makeSignedFirebaseToken();
+  const calls = [];
+  const principal = await verifyFirebaseIdToken(token, firebaseVerifierEnv,
+    makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false, validSince: String(now - 60) }, calls));
+  assert.deepEqual(principal, { subject: "firebase-user-123", authTime: now - 30 });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].url, FIREBASE_JWKS_TEST_URL);
+  assert.match(calls[1].url, /^https:\/\/identitytoolkit\.googleapis\.com\/v1\/accounts:lookup\?key=/);
+});
+
+test("Firebase verifier rejects a disabled account after signature verification", async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const token = makeSignedFirebaseToken();
+  await assert.rejects(
+    () => verifyFirebaseIdToken(token, firebaseVerifierEnv,
+      makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: true, validSince: String(now - 60) })),
+    /firebase_user_disabled_revoked_or_missing/,
+  );
+});
+
+test("Firebase verifier rejects a token whose auth_time predates validSince revocation state", async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const token = makeSignedFirebaseToken();
+  await assert.rejects(
+    () => verifyFirebaseIdToken(token, firebaseVerifierEnv,
+      makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false, validSince: String(now - 10) })),
+    /firebase_user_disabled_revoked_or_missing/,
+  );
+});
+
+test("Firebase verifier rejects a bad RS256 signature before account lookup", async () => {
+  const { privateKey: attackerPrivateKey } =
+    generateKeyPairSync("rsa", { modulusLength: 2048, publicExponent: 0x10001 });
+  const token = makeSignedFirebaseToken({}, attackerPrivateKey);
+  const calls = [];
+  await assert.rejects(
+    () => verifyFirebaseIdToken(token, firebaseVerifierEnv,
+      makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false, validSince: String(Math.floor(Date.now() / 1000) - 60) }, calls)),
+    /firebase_signature_invalid/,
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, FIREBASE_JWKS_TEST_URL);
 });
