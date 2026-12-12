@@ -333,12 +333,14 @@ export class OhlcvHub {
     }
     if (requestedCursor === null) {
       this.sendSnapshot(socket, next, highWater);
+      await this.refreshAuthAlarm();
       return;
     }
     const floor = high?.minCursor ? Number(high.minCursor) - 1 : highWater;
     if (requestedCursor < floor) {
       safeSend(socket, { type: "market_data.ohlcv.resnapshot_required", version: 1, reason: "replay_cursor_expired", snapshotCursor: String(highWater) });
       this.sendSnapshot(socket, next, highWater);
+      await this.refreshAuthAlarm();
       return;
     }
     const events = this.rows(
@@ -348,6 +350,7 @@ export class OhlcvHub {
     if (events.length > MAX_REPLAY_EVENTS) {
       safeSend(socket, { type: "market_data.ohlcv.resnapshot_required", version: 1, reason: "replay_window_exceeded", snapshotCursor: String(highWater) });
       this.sendSnapshot(socket, next, highWater);
+      await this.refreshAuthAlarm();
       return;
     }
     safeSend(socket, { type: "market_data.ohlcv.replay_started", version: 1, streamId, count: events.length,
