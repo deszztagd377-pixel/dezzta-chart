@@ -629,6 +629,7 @@ export class BiquoteQuoteHub {
     this.upstreamQuoteIdentity = null;
     this.subscribedSymbols.clear();
     this.subscriptionUncertain = false;
+    this.registry.restore([]);
     if (socket) {
       try { socket.close(code, reason); } catch {}
     }
