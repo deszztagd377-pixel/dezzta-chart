@@ -1,79 +1,71 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BiquoteQuoteHub, parseBiquoteTick, parseSignalRFrames } from "./quote-hub.mjs";
+import { QuoteSubscriptionRegistry } from "./quote-subscription-registry.mjs";
 
-test("single-symbol upstream rejects a second raw symbol instead of sharing it", async () => {
+test("global hub accepts distinct symbols over one upstream and tracks independent wire subscriptions", async () => {
   const hub = Object.create(BiquoteQuoteHub.prototype);
-  const canonicalId = "11111111-1111-4111-8111-111111111111";
-  const identity = {
-    provider: "biquote",
-    dataset: "INDICATIVE",
-    venue: "native",
-    canonicalInstrumentId: canonicalId,
-  };
-  hub.quoteIdentity = identity;
+  const registry = new QuoteSubscriptionRegistry();
+  const calls = [];
+  hub.registry = registry;
+  hub.subscriptionQueue = Promise.resolve();
+  hub.subscriptionUncertain = false;
   hub.upstream = { readyState: 1 };
-  hub.upstreamKey = JSON.stringify([canonicalId, "native", "EURUSD"]);
-  await assert.rejects(
-    hub.ensureUpstream("GBPUSD", identity),
-    /another quote identity; multiplexing is not enabled/,
-  );
+  hub.subscribedSymbols = new Set();
+  hub.enqueueSubscriptionOperation = BiquoteQuoteHub.prototype.enqueueSubscriptionOperation;
+  hub.invokeSubscription = async (target, symbols) => { calls.push({ target, symbols }); };
+  hub.startUpstream = async () => { throw new Error("unexpected reconnect"); };
+
+  const A = "11111111-1111-4111-8111-111111111111";
+  const B = "22222222-2222-4222-8222-222222222222";
+  const identity = id => ({ provider: "biquote", dataset: "INDICATIVE", venue: "forex", canonicalInstrumentId: id });
+  await hub.ensureUpstream("EURUSD", identity(A), "consumer-a", A);
+  await hub.ensureUpstream("GBPUSD", identity(B), "consumer-b", B);
+  assert.deepEqual(calls, [
+    { target: "Subscribe", symbols: ["EURUSD"] },
+    { target: "Subscribe", symbols: ["GBPUSD"] },
+  ]);
+  assert.equal(registry.rawSymbolCount, 2);
+  assert.equal(hub.subscribedSymbols.size, 2);
 });
 
-test("single-symbol upstream rejects a different canonical identity on the same raw symbol", async () => {
+test("global hub shares one wire subscription for same raw symbol across canonical identities", async () => {
   const hub = Object.create(BiquoteQuoteHub.prototype);
-  const firstId = "11111111-1111-4111-8111-111111111111";
-  const secondId = "22222222-2222-4222-8222-222222222222";
-  const identity = {
-    provider: "biquote",
-    dataset: "INDICATIVE",
-    venue: "native",
-    canonicalInstrumentId: secondId,
-  };
-  hub.quoteIdentity = identity;
+  hub.registry = new QuoteSubscriptionRegistry();
+  hub.subscriptionQueue = Promise.resolve();
+  hub.subscriptionUncertain = false;
   hub.upstream = { readyState: 1 };
-  hub.upstreamKey = JSON.stringify([firstId, "forex", "EURUSD"]);
-  await assert.rejects(
-    hub.ensureUpstream("EURUSD", identity),
-    /another quote identity; multiplexing is not enabled/,
-  );
+  hub.subscribedSymbols = new Set();
+  hub.enqueueSubscriptionOperation = BiquoteQuoteHub.prototype.enqueueSubscriptionOperation;
+  const calls = [];
+  hub.invokeSubscription = async (target, symbols) => { calls.push({ target, symbols }); };
+  hub.startUpstream = async () => { throw new Error("unexpected reconnect"); };
+  const A = "11111111-1111-4111-8111-111111111111";
+  const B = "22222222-2222-4222-8222-222222222222";
+  const identity = id => ({ provider: "biquote", dataset: "INDICATIVE", venue: "forex", canonicalInstrumentId: id });
+  await hub.ensureUpstream("EURUSD", identity(A), "consumer-a", A);
+  await hub.ensureUpstream("EURUSD", identity(B), "consumer-b", B);
+  assert.deepEqual(calls, [{ target: "Subscribe", symbols: ["EURUSD"] }]);
+  assert.deepEqual(hub.registry.identitiesForRawSymbol("EURUSD").map(x => x.canonicalInstrumentId), [A, B]);
 });
 
-test("single-symbol upstream rejects a venue change for the same canonical symbol", async () => {
-  const canonicalId = "11111111-1111-4111-8111-111111111111";
-  const identity = {
-    provider: "biquote",
-    dataset: "INDICATIVE",
-    venue: "crypto",
-    canonicalInstrumentId: canonicalId,
-  };
+test("global hub releases the last consumer with an acknowledged unsubscribe", async () => {
   const hub = Object.create(BiquoteQuoteHub.prototype);
-  hub.quoteIdentity = identity;
-  hub.upstream = { readyState: 1 };
-  hub.upstreamKey = JSON.stringify([canonicalId, "forex", "EURUSD"]);
-  await assert.rejects(
-    hub.ensureUpstream("EURUSD", identity),
-    /another quote identity; multiplexing is not enabled/,
-  );
-});
-
-test("single-symbol startup rejects concurrent requests for a different identity", async () => {
-  const hub = Object.create(BiquoteQuoteHub.prototype);
-  const firstId = "11111111-1111-4111-8111-111111111111";
-  const secondId = "22222222-2222-4222-8222-222222222222";
-  const identity = {
-    provider: "biquote",
-    dataset: "INDICATIVE",
-    venue: "native",
-    canonicalInstrumentId: secondId,
-  };
-  hub.quoteIdentity = identity;
-  hub.starting = Promise.resolve();
-  hub.startingKey = JSON.stringify([firstId, "EURUSD"]);
-  await assert.rejects(
-    hub.ensureUpstream("EURUSD", identity),
-    /startup is already bound to another quote identity/,
-  );
+  const registry = new QuoteSubscriptionRegistry();
+  registry.acquire("consumer-a", "11111111-1111-4111-8111-111111111111", "EURUSD", {
+    provider: "biquote", dataset: "INDICATIVE", venue: "forex",
+    canonicalInstrumentId: "11111111-1111-4111-8111-111111111111",
+  });
+  hub.registry = registry;
+  hub.subscriptionQueue = Promise.resolve();
+  hub.subscribedSymbols = new Set(["EURUSD"]);
+  hub.enqueueSubscriptionOperation = BiquoteQuoteHub.prototype.enqueueSubscriptionOperation;
+  const calls = [];
+  hub.invokeSubscription = async (target, symbols) => { calls.push({ target, symbols }); };
+  hub.stopUpstream = async () => {};
+  await hub.releaseConsumer("consumer-a");
+  assert.deepEqual(calls, [{ target: "Unsubscribe", symbols: ["EURUSD"] }]);
+  assert.equal(registry.consumerCount, 0);
 });
 
 test("SignalR parser preserves record-separated frames", () => {
@@ -90,7 +82,7 @@ test("SignalR parser rejects malformed and non-object frames", () => {
   assert.throws(() => parseSignalRFrames(new Uint8Array()), /text/);
 });
 
-test("tick routing remains pinned to the active upstream identity", async () => {
+test("tick routing fans out only to canonical identities demanding the matching raw symbol", async () => {
   const firstId = "11111111-1111-4111-8111-111111111111";
   const secondId = "22222222-2222-4222-8222-222222222222";
   const firstIdentity = {
@@ -102,24 +94,21 @@ test("tick routing remains pinned to the active upstream identity", async () => 
   const sentFirst = [];
   const sentSecond = [];
   const firstSocket = {
-    deserializeAttachment: () => ({ authorized: true, canonicalId: firstId }),
+    deserializeAttachment: () => ({ authorized: true, canonicalId: firstId, rawSymbol: "EURUSD" }),
     send: value => sentFirst.push(JSON.parse(value)),
   };
   const secondSocket = {
-    deserializeAttachment: () => ({ authorized: true, canonicalId: secondId }),
+    deserializeAttachment: () => ({ authorized: true, canonicalId: secondId, rawSymbol: "EURUSD" }),
     send: value => sentSecond.push(JSON.parse(value)),
   };
   const stored = [];
   const hub = Object.create(BiquoteQuoteHub.prototype);
-  hub.rawSymbol = "GBPUSD";
-  hub.quoteIdentity = {
-    provider: "biquote",
-    dataset: "INDICATIVE",
-    venue: "forex",
-    canonicalInstrumentId: secondId,
-  };
-  hub.upstreamRawSymbol = "EURUSD";
-  hub.upstreamQuoteIdentity = firstIdentity;
+  hub.registry = new QuoteSubscriptionRegistry();
+  hub.registry.acquire("consumer-first", firstId, "EURUSD", firstIdentity);
+  hub.registry.acquire("consumer-second", secondId, "EURUSD", {
+    provider: "biquote", dataset: "INDICATIVE", venue: "forex", canonicalInstrumentId: secondId,
+  });
+
   hub.ctx = {
     getWebSockets: () => [firstSocket, secondSocket],
     storage: { sql: { exec: (...args) => stored.push(args) } },
