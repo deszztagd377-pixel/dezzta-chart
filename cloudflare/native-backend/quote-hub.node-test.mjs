@@ -385,3 +385,44 @@ test("ticket consumption is conditional on the exact active provider mapping", a
   assert.match(calls[1].sql, /p\.raw_symbol = \?/);
   assert.equal(calls[1].args[6], "EURUSD.PRO");
 });
+
+test("auth renewal rejects a changed active provider symbol and closes the stale socket", async () => {
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  hub.env = { BIQUOTE_SOURCE_APPROVED: "true" };
+  hub.serverEnabled = async () => true;
+  hub.consumeTicket = async () => ({
+    subjectId: "subject-1",
+    canonicalId: "11111111-1111-4111-8111-111111111111",
+    rawSymbol: "EURUSD.PRO",
+  });
+  const closed = [];
+  const serialized = [];
+  const sent = [];
+  const attachment = {
+    authorized: true,
+    canonicalId: "11111111-1111-4111-8111-111111111111",
+    subjectId: "subject-1",
+    rawSymbol: "EURUSD",
+    quoteIdentity: { provider: "biquote", dataset: "INDICATIVE", venue: "forex",
+      canonicalInstrumentId: "11111111-1111-4111-8111-111111111111" },
+    origin: "native",
+  };
+  const socket = {
+    deserializeAttachment: () => attachment,
+    close: (code, reason) => closed.push({ code, reason }),
+    serializeAttachment: value => serialized.push(value),
+    send: value => sent.push(value),
+  };
+
+  await hub.webSocketMessage(socket, JSON.stringify({
+    type: "auth.renew",
+    ticket: "renewal-ticket",
+  }));
+
+  assert.deepEqual(closed, [{
+    code: 4401,
+    reason: "Quote mapping changed; reconnect required",
+  }]);
+  assert.equal(serialized.length, 0);
+  assert.equal(sent.length, 0);
+});

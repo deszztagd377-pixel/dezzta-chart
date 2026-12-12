@@ -351,6 +351,14 @@ export class BiquoteQuoteHub {
         socket.close(4401, "Quote authentication renewal rejected");
         return;
       }
+      // A renewed ticket is resolved against the currently active provider
+      // mapping. If that mapping changed, this socket's existing subscription
+      // and registry demand are stale; force a fresh authenticated handshake
+      // rather than silently retaining the old raw symbol.
+      if (renewed.rawSymbol !== attachment.rawSymbol) {
+        socket.close(4401, "Quote mapping changed; reconnect required");
+        return;
+      }
       socket.serializeAttachment({ ...attachment, authenticatedAtMs: Date.now() });
       socket.send(JSON.stringify({
         type: "market_data.quote.auth.renewed",
