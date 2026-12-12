@@ -689,4 +689,4 @@ export default {
   },
 };
 
-export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, issueBiquoteTicket, issueOhlcvTicket, OhlcvHub, BiquoteQuoteHub };
+export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, issueBiquoteTicket, issueOhlcvTicket, ohlcvControlPayload, OhlcvHub, BiquoteQuoteHub };
