@@ -391,6 +391,17 @@ async function issueOhlcvTicket(request, env) {
   return json({ ticket, expiresIn: 90, purpose: "market-data" });
 }
 
+function ohlcvControlPayload(row) {
+  return {
+    schema_version: 1,
+    enabled: row.enabled === 1,
+    revision: row.revision,
+    updatedAtMs: row.updatedAtMs,
+    scope: "ohlcv",
+    storage: "d1",
+  };
+}
+
 async function ownerOhlcvControl(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "ohlcv_server_control_unavailable" }, 503);
   if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
@@ -402,8 +413,7 @@ async function ownerOhlcvControl(request, env) {
   if (request.method === "GET") {
     const row = await env.DB.prepare("SELECT enabled,revision,updated_at_ms AS updatedAtMs FROM ohlcv_server_control WHERE id=1").first();
     if (!row) return json({ error: "ohlcv_server_control_state_missing" }, 503);
-    return json({ schema_version: 1, enabled: row.enabled === 1, revision: row.revision,
-      updatedAtMs: row.updatedAtMs, scope: "ohlcv", storage: "d1" });
+    return json(ohlcvControlPayload(row));
   }
   const body = await readSmallJson(request, 1024);
   if (!body || Object.keys(body).length !== 1 || typeof body.enabled !== "boolean") {
@@ -434,8 +444,7 @@ async function ownerOhlcvControl(request, env) {
       return json({ error: "ohlcv_server_disabled_stop_unconfirmed" }, 503);
     }
   }
-  return json({ schema_version: 1, enabled: row.enabled === 1, revision: row.revision,
-    updatedAtMs: row.updatedAtMs, scope: "ohlcv", storage: "d1" });
+  return json(ohlcvControlPayload(row));
 }
 
 async function getOhlcvSnapshot(request, env) {
