@@ -450,6 +450,12 @@ async function getOhlcvSnapshot(request, env) {
       (url.searchParams.has("seriesKey") && !/^[A-Za-z0-9._:-]{1,128}$/.test(url.searchParams.get("seriesKey") || ""))) {
     return json({ error: "invalid_ohlcv_query" }, 400);
   }
+  const limitRaw = url.searchParams.get("limit");
+  if (limitRaw !== null && (!/^[1-9][0-9]{0,3}$/.test(limitRaw) || Number(limitRaw) > 5000)) {
+    return json({ error: "invalid_ohlcv_query" }, 400);
+  }
+  const control = await env.DB.prepare("SELECT enabled FROM ohlcv_server_control WHERE id=1").first();
+  if (control?.enabled !== 1) return json({ error: "ohlcv_server_disabled" }, 503);
   const validAtNs = (BigInt(Date.now()) * 1_000_000n).toString();
   const mappings = await env.DB.prepare(
     "SELECT m.canonical_id AS canonicalInstrumentId FROM ohlcv_provider_mappings m " +
@@ -465,7 +471,7 @@ async function getOhlcvSnapshot(request, env) {
   const stub = env.OHLCV_HUB.get(env.OHLCV_HUB.idFromName("ohlcv:global:v1"));
   const response = await stub.fetch("https://ohlcv-hub.internal/internal/snapshot", {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ series: identity, limit: Math.min(Number(url.searchParams.get("limit")) || 5000, 5000) }),
+    body: JSON.stringify({ series: identity, limit: limitRaw === null ? 5000 : Number(limitRaw) }),
   });
   return response;
 }
