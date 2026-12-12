@@ -157,6 +157,7 @@ async function checkSchema(db) {
     "websocket_tickets",
     "websocket_server_control",
     "active_quote_hubs",
+    "provider_hub_leases",
   ];
   const rows = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' " +
@@ -356,26 +357,13 @@ async function ownerServerControl(request, env) {
   }
   if (!row) return json({ error: "server_control_state_missing" }, 503);
   if (!body.enabled) {
-    let hubs;
-    try {
-      hubs = await env.DB.prepare("SELECT canonical_id AS canonicalId FROM active_quote_hubs").all();
-    } catch {
-      return json({ error: "server_disabled_stop_unconfirmed" }, 503);
-    }
     const namespace = env.QUOTE_HUB;
-    if ((hubs.results || []).length && !namespace) {
-      return json({ error: "server_disabled_stop_unconfirmed" }, 503);
-    }
-    const stopped = await Promise.all((hubs.results || []).map(async hub => {
-      try {
-        const stub = namespace.get(namespace.idFromName(hub.canonicalId));
-        const response = await stub.fetch("https://quote-hub.internal/internal/stop", { method: "POST" });
-        return response.ok;
-      } catch {
-        return false;
-      }
-    }));
-    if (stopped.some(value => value !== true)) {
+    if (!namespace) return json({ error: "server_disabled_stop_unconfirmed" }, 503);
+    try {
+      const stub = namespace.get(namespace.idFromName("biquote:indicative:global"));
+      const response = await stub.fetch("https://quote-hub.internal/internal/stop", { method: "POST" });
+      if (!response.ok) return json({ error: "server_disabled_stop_unconfirmed" }, 503);
+    } catch {
       return json({ error: "server_disabled_stop_unconfirmed" }, 503);
     }
   }
@@ -462,7 +450,7 @@ async function handleRequest(request, env) {
     const origin = request.headers.get("Origin");
     if (origin && !allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
     if (!env?.QUOTE_HUB) return json({ error: "quote_hub_unavailable" }, 503);
-    const stub = env.QUOTE_HUB.get(env.QUOTE_HUB.idFromName(canonicalId));
+    const stub = env.QUOTE_HUB.get(env.QUOTE_HUB.idFromName("biquote:indicative:global"));
     const target = new URL("https://quote-hub.internal/connect");
     target.searchParams.set("canonicalInstrumentId", canonicalId);
     return stub.fetch(new Request(target.toString(), request));
