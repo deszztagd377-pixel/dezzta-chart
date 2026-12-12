@@ -1,3 +1,46 @@
+# AUTHORITATIVE LIVE CHECKPOINT — Batch 288 (12 December 2026)
+
+**Branch:** `work/cloudflare-native-backend`  
+**PR:** #66 OPEN, DRAFT, unmerged.  
+**Branch HEAD at audit:** `0fb29ff2c8feff9fe13c16c1579ae4ce2a90e542`.  
+**Runtime/code-test baseline:** `0f35f10aabb16daf463118cfb94dc85523d53aa8`; Batch 284 added Firebase verifier tests, and Batch 284/288 documentation commits did not change runtime code.
+
+## Exact-HEAD CI and APK artifact
+
+All three workflows were re-read from GitHub and are terminal SUCCESS on exact branch HEAD `0fb29ff2c8feff9fe13c16c1579ae4ce2a90e542`:
+
+- Automated Tests PR run [48984186459](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48984186459) — job and all executed steps SUCCESS.
+- Automated Tests push run [48984182649](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48984182649) — job and all executed steps SUCCESS.
+- Android Debug APK run [48984182621](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48984182621) — job and all executed steps SUCCESS.
+
+The Automated Tests runs include Gitleaks/history scan, dependency audits, ingress/origin contract tests, D1 and Durable Object tests, local workerd/ASGI/WebSocket contract tests, backend/frontend tests and build. Explicitly synthetic Worker and benchmark steps remain synthetic evidence, not production traffic proof.
+
+The exact-head Android artifact is `dezzta-chart-android-debug-apk`, artifact ID `16621320376`, size 14,873,667 bytes, SHA-256 `ebabc28daa8a2f1597aa66b8b6b545bad96c5dbc524ea5caa26c3ad1c41bc781`, expires 19 December 2026. It is a CI debug APK only—not a final release and not proof of installation/runtime on the user's Android device. Preview release publish was not executed.
+
+## Cloudflare live read
+
+Read-only architecture reads at 14:31 UTC confirm Public WSS → Origin → Native Backend Service Bindings. Native Backend is connected to D1 and the `BiquoteQuoteHub` and `OhlcvHub` Durable Object namespaces. All three Workers have `workers.dev` disabled; preview URLs are disabled. No public TLS/WSS handshake can be performed while the hostname remains disabled. This is consistent with the existing Stage 6 activation boundary.
+
+Native Backend live observability remains a configuration-drift item: prior settings read showed `redact_query_string:false` and 100% sampling, while the checked-in manifest sets query redaction true and trace sampling 10%. Persistence is false. Public WSS and Origin have logs/traces disabled in the latest architecture read; Native Backend reports logs/traces enabled. Do not enable persistence or change production settings without a cost/security review.
+
+Account-wide ZERO COST remains UNVERIFIED. The Cloudflare connection lacks `billing:read`; prior subscription, spend-policy and billing-usage reads returned 403. The observability free-tier limit is not proof of account-wide free status or absence of other billable products. No billing, deployment, DNS, secret, provider, D1, Server Master or Worker setting mutation was performed in this batch.
+
+## Acceptance and stage status
+
+- Stage 1: **IN PROGRESS**, provisional 30/40 inherited; no score awarded by this batch.
+- Gate 10: **0/10 LOCKED**.
+- Stages 2–6: remain gated; none is declared SUCCESS.
+- WSS production acceptance: **NOT COMPLETE**. External TLS/WSS HTTP 101, authorized live data-plane proof, Android physical installation/runtime, lifecycle/revocation, multi-client soak and measured quota headroom remain unproven.
+- Server Master implementation remains owner-confirmed successful; both live controls remain OFF. Do not reimplement.
+- Public hostname remains OFF until the authorized Stage 6 test window.
+- No final APK release, PR merge, stage transition or account-wide ZERO COST claim.
+
+## Next execution boundary
+
+Preserve exact-head CI green. Continue only with neutral app transport, authentication, security, lifecycle and release-integrity checks. Do not activate public ingress early or change live observability settings without verified billing access and an explicit safe change plan. Keep the six-stage deadline target visible, but never mark a stage successful without its own acceptance evidence.
+
+---
+
 # AUTHORITATIVE LIVE CHECKPOINT — Batch 284 (12 December 2026)
 
 **Active branch / PR:** `work/cloudflare-native-backend`; PR #66 OPEN, DRAFT, unmerged.  
