@@ -120,7 +120,7 @@ export class BiquoteQuoteHub {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/internal/stop" && request.method === "POST") {
-      await this.closeAuthorizedSockets(1012, "WebSocket server is disabled");
+      await this.closeAllSockets(1012, "WebSocket server is disabled");
       await this.stopUpstream("server_master_off", 1012);
       return json({ stopped: true });
     }
@@ -645,6 +645,12 @@ export class BiquoteQuoteHub {
       }
     } catch {
       // Malformed upstream data is discarded; no quote is fabricated.
+    }
+  }
+
+  async closeAllSockets(code, reason) {
+    for (const socket of this.ctx.getWebSockets()) {
+      try { socket.close(code, reason); } catch {}
     }
   }
 
