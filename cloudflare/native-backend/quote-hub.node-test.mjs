@@ -101,6 +101,85 @@ test("provider subscription reconciliation rejects malformed provider state", as
   );
 });
 
+test("existing restored consumer re-subscribes when upstream wire state is empty", async () => {
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  const A = "11111111-1111-4111-8111-111111111111";
+  const identity = { provider: "biquote", dataset: "INDICATIVE", venue: "forex", canonicalInstrumentId: A };
+  hub.registry = new QuoteSubscriptionRegistry();
+  hub.registry.acquire("consumer-a", A, "EURUSD", identity);
+  hub.env = { BIQUOTE_SOURCE_APPROVED: "true" };
+  hub.serverEnabled = async () => true;
+  hub.subscriptionQueue = Promise.resolve();
+  hub.upstream = { readyState: 1 };
+  hub.subscribedSymbols = new Set();
+  hub.enqueueSubscriptionOperation = BiquoteQuoteHub.prototype.enqueueSubscriptionOperation;
+  const calls = [];
+  hub.invokeSubscription = async (target, symbols) => { calls.push({ target, symbols }); };
+  await hub.ensureUpstream("EURUSD", identity, "consumer-a", A);
+  assert.deepEqual(calls, [{ target: "Subscribe", symbols: ["EURUSD"] }]);
+  assert.deepEqual([...hub.subscribedSymbols], ["EURUSD"]);
+});
+
+test("provider demand restoration rebuilds a sorted unique wire subscription set from socket attachments", async () => {
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  const A = "11111111-1111-4111-8111-111111111111";
+  const B = "22222222-2222-4222-8222-222222222222";
+  const identity = id => ({ provider: "biquote", dataset: "INDICATIVE", venue: "forex", canonicalInstrumentId: id });
+  hub.registry = new QuoteSubscriptionRegistry();
+  hub.registry.restore([
+    { consumerId: "consumer-a", canonicalId: A, rawSymbol: "GBPUSD", identity: identity(A) },
+    { consumerId: "consumer-b", canonicalId: B, rawSymbol: "EURUSD", identity: identity(B) },
+    { consumerId: "consumer-c", canonicalId: B, rawSymbol: "EURUSD", identity: identity(B) },
+  ]);
+  hub.subscribedSymbols = new Set();
+  hub.subscriptionUncertain = true;
+  const calls = [];
+  hub.invokeSubscription = async (target, symbols) => { calls.push({ target, symbols }); };
+  const restored = await hub.restoreProviderDemand();
+  assert.deepEqual(restored, ["EURUSD", "GBPUSD"]);
+  assert.deepEqual(calls, [{ target: "Subscribe", symbols: ["EURUSD", "GBPUSD"] }]);
+  assert.deepEqual([...hub.subscribedSymbols].sort(), ["EURUSD", "GBPUSD"]);
+  assert.equal(hub.subscriptionUncertain, false);
+});
+
+test("concurrent new consumers serialize provider subscription transitions", async () => {
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  hub.registry = new QuoteSubscriptionRegistry();
+  hub.env = { BIQUOTE_SOURCE_APPROVED: "true" };
+  hub.serverEnabled = async () => true;
+  hub.subscriptionQueue = Promise.resolve();
+  hub.upstream = { readyState: 1 };
+  hub.subscribedSymbols = new Set();
+  hub.enqueueSubscriptionOperation = BiquoteQuoteHub.prototype.enqueueSubscriptionOperation;
+  hub.startUpstream = async () => { throw new Error("unexpected reconnect"); };
+  let releaseFirst;
+  const firstGate = new Promise(resolve => { releaseFirst = resolve; });
+  const active = new Set();
+  const maxActive = { value: 0 };
+  const calls = [];
+  hub.invokeSubscription = async (target, symbols) => {
+    calls.push({ target, symbols });
+    active.add(symbols[0]);
+    maxActive.value = Math.max(maxActive.value, active.size);
+    if (symbols[0] === "EURUSD") await firstGate;
+    active.delete(symbols[0]);
+  };
+  const A = "11111111-1111-4111-8111-111111111111";
+  const B = "22222222-2222-4222-8222-222222222222";
+  const identity = id => ({ provider: "biquote", dataset: "INDICATIVE", venue: "forex", canonicalInstrumentId: id });
+  const first = hub.ensureUpstream("EURUSD", identity(A), "consumer-a", A);
+  const second = hub.ensureUpstream("GBPUSD", identity(B), "consumer-b", B);
+  await Promise.resolve();
+  assert.deepEqual(calls, [{ target: "Subscribe", symbols: ["EURUSD"] }]);
+  releaseFirst();
+  await Promise.all([first, second]);
+  assert.deepEqual(calls, [
+    { target: "Subscribe", symbols: ["EURUSD"] },
+    { target: "Subscribe", symbols: ["GBPUSD"] },
+  ]);
+  assert.equal(maxActive.value, 1);
+});
+
 test("SignalR parser preserves record-separated frames", () => {
   const frames = parseSignalRFrames('{"type":3,"invocationId":"1"}\u001e{"type":7}\u001e');
   assert.deepEqual(frames, [
