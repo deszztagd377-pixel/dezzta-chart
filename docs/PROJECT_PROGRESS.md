@@ -1,3 +1,19 @@
+# LIVE CONFIGURATION CORRECTION — Batch 279 addendum (12 December 2026)
+
+Detailed evidence: [Batch 279 live WSS reconciliation](STAGE_STATUS_2026-12-12_BATCH279_FULL_ACCESS_LIVE_WSS_RECONCILIATION.md).
+
+- Public WSS `workers.dev` subdomain was found enabled despite the committed Stage 6 privacy gate. It has now been set to `enabled=false`, `previews_enabled=false`; a fresh read and live architecture inspection confirmed the hostname is disabled.
+- The Public WSS → Origin Service Binding remains installed. No Worker deployment or deletion was performed.
+- Live D1 read-only checks: BIQUOTE and OHLCV Server Master are both OFF; instrument catalogue, OHLCV provider mappings, and entitlements are empty.
+- Native Worker still lacks `WEBSOCKET_OWNER_UID`; secret inventory is empty; source approval and OHLCV terms verification remain false.
+- **Stage 1:** 30/40 provisional. **Gate 10:** 0/10 LOCKED. No Stage 2 transition.
+- **Next:** remain in Stage 1. Preserve public WSS privacy until Stage 6; keep providers OFF. Only continue neutral security, documentation, and non-execution educational work until the app's intended data use and age-appropriate boundaries are settled.
+- ZERO COST: no paid resource, deployment, secret, provider activation, or billing change was performed. Account-wide billing remains unverified.
+
+No stage score or production acceptance point is awarded by this correction.
+
+---
+
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 279 (12 December 2026)
 
 Detailed evidence: [Batch 279 full-access live WSS reconciliation](STAGE_STATUS_2026-12-12_BATCH279_FULL_ACCESS_LIVE_WSS_RECONCILIATION.md).
