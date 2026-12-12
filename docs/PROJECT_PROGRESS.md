@@ -1,3 +1,20 @@
+# AUTHORITATIVE LIVE CHECKPOINT — Batch 282 (12 December 2026)
+
+**Active branch / PR:** `work/cloudflare-native-backend`; PR #66 OPEN, DRAFT, unmerged.
+**Current branch HEAD before this checkpoint update:** `14b6a8c5225c5f073f314cca32f78eab72a330f5`.
+**Latest verified APK CI on that HEAD:** Android Debug APK run #48982303171 — SUCCESS. Build, package identity/signature/checksum verification and provenance/artifact steps completed. This is a CI debug artifact, not final release or physical-device acceptance.
+**Automated Tests on that HEAD:** PR run #48982308200 and push run #48982303223 were both IN_PROGRESS at the latest poll. Do not inherit SUCCESS from an older SHA.
+**Latest reports:** [Batch 281 CI and transport audit](STAGE1_BATCH281_MULTIWORK_CI_TRANSPORT_AUDIT_2026-12-12.md); [Batch 280 WSS reconciliation](STAGE1_BATCH280_MULTIWORK_WSS_RECONCILIATION_2026-12-12.md).
+**Source audit:** Public ingress and origin source require an actual RFC 6455 upgrade (101 + WebSocket object), reject redirects and credential query parameters, and fail closed when origin/backend prerequisites are absent. Native backend has bearer validation, Origin allowlisting, short-lived hashed tickets and owner UID checks. These are source/test findings only; no external handshake or live stream has been proven.
+**Repository metadata:** PR body and older checkpoint sections previously carried stale source SHAs. This top checkpoint supersedes those historical references; the actual PR head must always be read from GitHub before work.
+**Cloudflare controls:** Public `workers.dev` remains OFF pending authorized Stage 6 testing. Both Server Master controls remain OFF; their implementation is already owner-confirmed successful and is not a missing task. No DNS, secret, deployment, provider approval, D1 seed, billing or paid-resource mutation was made.
+**ZERO COST:** no deployment or paid resource was used in this batch. Account-wide billing and product entitlements remain unverified; do not claim they are proven.
+**Stage 1:** IN PROGRESS; provisional 30/40 unchanged. **Gate 10:** 0/10 LOCKED. Stages 2–6 remain gated. No WSS 100% production-acceptance claim.
+**Unproven acceptance:** public TLS/WSS HTTP 101, approved production data delivery, Android physical installation and runtime delivery, app lifecycle/revocation, multi-client soak and measured quota headroom.
+**Next:** complete exact-HEAD Automated Tests for `14b6a8c...`; then reconcile checkpoint references and continue ordered, neutral transport/auth/lifecycle validation. No stage transition or release until its acceptance evidence exists.
+
+---
+
 # AUTHORITATIVE LIVE CHECKPOINT — Batch 280 (12 December 2026)
 
 Detailed evidence: [Batch 280 multi-work WSS reconciliation](STAGE1_BATCH280_MULTIWORK_WSS_RECONCILIATION_2026-12-12.md).
