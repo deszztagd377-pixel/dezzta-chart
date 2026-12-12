@@ -8,6 +8,8 @@ test("global hub accepts distinct symbols over one upstream and tracks independe
   const registry = new QuoteSubscriptionRegistry();
   const calls = [];
   hub.registry = registry;
+  hub.env = { BIQUOTE_SOURCE_APPROVED: "true" };
+  hub.serverEnabled = async () => true;
   hub.subscriptionQueue = Promise.resolve();
   hub.subscriptionUncertain = false;
   hub.upstream = { readyState: 1 };
@@ -32,6 +34,8 @@ test("global hub accepts distinct symbols over one upstream and tracks independe
 test("global hub shares one wire subscription for same raw symbol across canonical identities", async () => {
   const hub = Object.create(BiquoteQuoteHub.prototype);
   hub.registry = new QuoteSubscriptionRegistry();
+  hub.env = { BIQUOTE_SOURCE_APPROVED: "true" };
+  hub.serverEnabled = async () => true;
   hub.subscriptionQueue = Promise.resolve();
   hub.subscriptionUncertain = false;
   hub.upstream = { readyState: 1 };
