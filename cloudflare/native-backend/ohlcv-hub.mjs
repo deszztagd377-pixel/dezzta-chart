@@ -173,8 +173,9 @@ export class OhlcvHub {
       if (!(await this.serverEnabled()) || !(await this.isEntitled(a.subjectId, a.identity))) {
         safeClose(socket, 1012, "OHLCV service disabled or entitlement revoked"); return;
       }
-      if (a.subscribed && !this.renewAckLease(a)) {
-        safeClose(socket, 1013, "OHLCV ACK lease lost"); return;
+      if (a.subscribed) {
+        if (!this.renewAckLease(a)) { safeClose(socket, 1013, "OHLCV ACK lease lost"); return; }
+        socket.serializeAttachment({ ...a, ackLeaseExpiresAtMs: Date.now() + ACK_LEASE_MS });
       }
       safeSend(socket, { type: "market_data.pong", version: 1 });
       return;
@@ -265,21 +266,26 @@ export class OhlcvHub {
     const next = { ...a, subscribed: true, seriesKey, series: makeSeries(a.identity, resolved.seriesKey), streamId,
       sequence: 0, ackLeaseId: lease.leaseId, fencingToken: lease.fencingToken, ackLeaseExpiresAtMs: lease.expiresAtMs };
     socket.serializeAttachment(next);
-    this.ctx.acceptWebSocket(socket, [seriesKey]);
+    // The socket was accepted once in fetch(); hibernation attachments carry its series identity.
 
     const high = this.one("SELECT COALESCE(MAX(cursor),0) AS highWater, COALESCE(MIN(cursor),0) AS minCursor FROM ohlcv_outbox");
     const highWater = Number(high?.highWater ?? 0);
+    if (!Number.isSafeInteger(highWater) || highWater < 0) { safeClose(socket, 1013, "OHLCV global cursor exceeded the safe integer range"); return; }
     const requestedCursor = request.cursor === undefined ? null : (() => {
-      try { return cursor(request.cursor); } catch { return -1n; }
+      try {
+        const value = cursor(request.cursor);
+        const numeric = Number(value);
+        return Number.isSafeInteger(numeric) ? numeric : -1;
+      } catch { return -1; }
     })();
-    if (requestedCursor === -1n || (requestedCursor !== null && requestedCursor > BigInt(highWater))) {
+    if (requestedCursor === -1 || (requestedCursor !== null && requestedCursor > highWater)) {
       safeClose(socket, 4400, "Invalid OHLCV replay cursor"); return;
     }
     if (requestedCursor === null) {
       this.sendSnapshot(socket, next, highWater);
       return;
     }
-    const floor = high?.minCursor ? BigInt(high.minCursor) - 1n : BigInt(highWater);
+    const floor = high?.minCursor ? Number(high.minCursor) - 1 : highWater;
     if (requestedCursor < floor) {
       safeSend(socket, { type: "market_data.ohlcv.resnapshot_required", version: 1, reason: "replay_cursor_expired", snapshotCursor: String(highWater) });
       this.sendSnapshot(socket, next, highWater);
@@ -287,7 +293,7 @@ export class OhlcvHub {
     }
     const events = this.rows(
       "SELECT cursor,event_id AS eventId,series_json AS seriesJson,bar_json AS barJson FROM ohlcv_outbox WHERE cursor>? AND cursor<=? AND series_key=? ORDER BY cursor LIMIT ?",
-      Number(requestedCursor), highWater, seriesKey, MAX_REPLAY_EVENTS + 1,
+      requestedCursor, highWater, seriesKey, MAX_REPLAY_EVENTS + 1,
     );
     if (events.length > MAX_REPLAY_EVENTS) {
       safeSend(socket, { type: "market_data.ohlcv.resnapshot_required", version: 1, reason: "replay_window_exceeded", snapshotCursor: String(highWater) });
@@ -351,13 +357,8 @@ export class OhlcvHub {
       isFinal: bar.completeness === "complete", series, bar,
     };
     event.digest = undefined;
-    const digestPayload = canonicalJson(event);
     // The digest covers every field except digest itself, matching the frontend verifier.
-    delete event.digest;
-    event.digest = undefined;
-    delete event.digest;
-    event.digest = "pending";
-    const digestInput = canonicalJson(Object.fromEntries(Object.entries(event).filter(([key]) => key !== "digest")));
+    const digestInput = canonicalJson(event);
     // sendUpdate is synchronous after SHA-256 has been prepared by the caller.
     // A synchronous deterministic digest is used here to keep replay/live handoff atomic.
     const digest = eventDigestHex(digestInput);
@@ -493,7 +494,14 @@ export class OhlcvHub {
 function eventDigestHex(canonicalJsonValue) {
   // Small synchronous SHA-256 implementation avoids an await between durable cursor read and socket send.
   const bytes = new TextEncoder().encode(canonicalJsonValue);
-  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2de92c6f,0x4a7484fe,0x81c2c78f,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
   const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
   const bitLen = bytes.length * 8, total = Math.ceil((bytes.length + 9) / 64) * 64;
   const data = new Uint8Array(total); data.set(bytes); data[bytes.length] = 0x80;
