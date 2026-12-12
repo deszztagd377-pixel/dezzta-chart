@@ -372,6 +372,9 @@ export class BiquoteQuoteHub {
   async ensureUpstream(symbol, quoteIdentity = this.quoteIdentity, consumerId, canonicalId) {
     return this.enqueueSubscriptionOperation(async () => {
       const id = canonicalId || quoteIdentity?.canonicalInstrumentId;
+      if (this.env.BIQUOTE_SOURCE_APPROVED !== "true" || !(await this.serverEnabled())) {
+        throw new Error("BIQUOTE provider activation or Server Master is disabled");
+      }
       if (!id || !validQuoteIdentity(quoteIdentity, id) ||
           typeof consumerId !== "string" || !consumerId) {
         throw new Error("Canonical quote identity or consumer ID is unavailable");
@@ -396,6 +399,10 @@ export class BiquoteQuoteHub {
 
   async invokeSubscription(target, symbols) {
     if (!Array.isArray(symbols) || symbols.length === 0) return;
+    if (target === "Subscribe" &&
+        (this.env.BIQUOTE_SOURCE_APPROVED !== "true" || !(await this.serverEnabled()))) {
+      throw new Error("BIQUOTE provider activation or Server Master is disabled");
+    }
     if (!this.upstream || this.upstream.readyState !== 1) {
       throw new Error("BIQUOTE provider connection is not ready");
     }
