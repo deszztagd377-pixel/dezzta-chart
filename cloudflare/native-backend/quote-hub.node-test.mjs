@@ -68,6 +68,35 @@ test("global hub releases the last consumer with an acknowledged unsubscribe", a
   assert.equal(registry.consumerCount, 0);
 });
 
+test("provider subscription reconciliation removes extras and restores missing demanded symbols", async () => {
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  const calls = [];
+  const responses = [
+    ["EURUSD", "STALE"],
+    ["EURUSD"],
+  ];
+  hub.invokeHubMethod = async (target, args) => {
+    calls.push({ target, args });
+    if (target === "GetSubscriptions") return responses.shift();
+    return undefined;
+  };
+  await hub.reconcileProviderSubscriptions(new Set(["EURUSD"]));
+  assert.deepEqual(calls, [
+    { target: "GetSubscriptions", args: [] },
+    { target: "Unsubscribe", args: [["STALE"]] },
+    { target: "GetSubscriptions", args: [] },
+  ]);
+});
+
+test("provider subscription reconciliation rejects malformed provider state", async () => {
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  hub.invokeHubMethod = async () => ({ symbols: ["EURUSD"] });
+  await assert.rejects(
+    hub.reconcileProviderSubscriptions(new Set(["EURUSD"])),
+    /invalid subscription list/,
+  );
+});
+
 test("SignalR parser preserves record-separated frames", () => {
   const frames = parseSignalRFrames('{"type":3,"invocationId":"1"}\u001e{"type":7}\u001e');
   assert.deepEqual(frames, [
