@@ -387,9 +387,8 @@ export class BiquoteQuoteHub {
         }
       } catch (error) {
         this.registry.release(consumerId);
-        if (this.registry.consumerCount === 0) {
-          await this.stopUpstream("provider_start_or_subscribe_failed", 1013);
-        }
+        await this.closeAuthorizedSockets(1013, "BIQUOTE subscription state could not be confirmed");
+        await this.stopUpstream("provider_start_or_subscribe_failed", 1013);
         throw error;
       }
     });
@@ -426,6 +425,7 @@ export class BiquoteQuoteHub {
           this.subscribedSymbols.delete(released.rawSymbol);
         } catch (error) {
           this.subscriptionUncertain = true;
+          await this.closeAuthorizedSockets(1013, "BIQUOTE unsubscribe state could not be confirmed");
           await this.stopUpstream("provider_unsubscribe_uncertain", 1013);
           throw error;
         }
