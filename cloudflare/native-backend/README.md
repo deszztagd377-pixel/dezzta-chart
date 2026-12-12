@@ -78,24 +78,48 @@ performed. Do not seed fixtures or sample quotes into production D1.
 - No secrets are committed to GitHub.
 - No provider activation or paid capacity has been provisioned.
 
-## Required owner configuration and Stage 6 acceptance
+## Pre-Stage-6 completion gate (BIQUOTE remains OFF)
 
-1. Configure Worker secrets `FIREBASE_PROJECT_ID`, `FIREBASE_WEB_API_KEY`
-   and `WEBSOCKET_OWNER_UID` through Cloudflare secret storage.
-2. Set `CORS_ALLOWED_ORIGINS` to the exact Vercel origin(s); do not use a
-   wildcard.
-3. Keep BIQUOTE disabled and Server Master OFF throughout build and preflight.
-4. Bootstrap only the approved real BIQUOTE instrument catalogue, symbol
-   mappings and user entitlements into production D1. Never seed fixtures.
-5. Connect browser and Android clients to the Worker only after the preview
-   build, identity flow, catalogue, and authenticated socket contract pass.
-6. In Stage 6, run the real provider acceptance suite while the owner is
-   present. Approve BIQUOTE source and turn Server Master ON only for that
-   controlled verification window; verify ticks and fan-out, then turn it OFF
-   and prove sockets, upstream and lease are drained.
-7. Promote the frontend only after the Stage 6 evidence is complete.
+The following are part of the 99% engineering/configuration completion and must
+be finished before the APK reaches Stage 6. They do not require enabling the
+BIQUOTE provider or turning Server Master ON:
+
+1. Configure the public Firebase client settings in the Vercel Preview and
+   Android build environments: `VITE_FIREBASE_API_KEY`,
+   `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, and
+   `VITE_FIREBASE_APP_ID`. These are client identifiers, not provider secrets.
+2. Configure the matching Worker secrets `FIREBASE_PROJECT_ID`,
+   `FIREBASE_WEB_API_KEY`, and `WEBSOCKET_OWNER_UID` through Cloudflare
+   secret storage. Never put server values in Vite variables or Git.
+3. Set `CORS_ALLOWED_ORIGINS` to the exact stable Vercel app origin(s); verify
+   preflight, REST catalogue, ticket issuance, and browser WSS origin handling.
+4. Set `VITE_MARKET_DATA_API_BASE_URL` to this Worker origin in Vercel Preview
+   and the Android build configuration. Verify the same authenticated client
+   contract on browser and Android while the provider remains disabled.
+5. Bootstrap only an owner-approved, real BIQUOTE catalogue, provider symbol
+   mappings and explicit entitlements into production D1 while Server Master
+   remains OFF. Validate canonical identity uniqueness, venue mapping,
+   validity windows and entitlement isolation. Never seed fixtures or sample
+   quotes into production.
+6. Complete all local/runtime regression tests, frontend tests, Android build,
+   security scans, and preview integration checks. Record evidence against
+   each acceptance item; do not infer readiness from a green build alone.
+
+## Stage-6 activation window (the remaining operational 1%)
+
+Only after the pre-Stage-6 gate is complete and the owner is present:
+
+1. Enable BIQUOTE source approval and turn Server Master ON for a controlled
+   verification window.
+2. Verify real SignalR handshake, multi-symbol Subscribe ACK,
+   `GetSubscriptions` parity, real `ReceiveTick` delivery for distinct
+   symbols, same-symbol fan-out, reconnect/recovery, final-consumer
+   Unsubscribe, and sustained-load behavior.
+3. Turn Server Master OFF; verify downstream sockets close, provider upstream
+   stops, and the provider lease is removed. Keep BIQUOTE disabled afterwards
+   until the approved release cutover.
+4. Promote the frontend only after the Stage 6 evidence is complete.
 
 A successful Worker deployment, Vercel Preview deployment, CI run, or
-`/health` response is not production WSS acceptance. Free-plan limits are
-enforced; Server Master OFF prevents idle upstream usage but does not guarantee
-unlimited free capacity.
+`/health` response is not production WSS acceptance.
+
