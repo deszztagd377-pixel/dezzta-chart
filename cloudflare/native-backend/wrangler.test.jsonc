@@ -20,13 +20,19 @@
     }
   },
   "vars": {
-    "BIQUOTE_SOURCE_APPROVED": "false"
+    "BIQUOTE_SOURCE_APPROVED": "false",
+    "OHLCV_SOURCE_APPROVED": "false",
+    "OHLCV_PROVIDER_TERMS_VERIFIED": "false"
   },
   "durable_objects": {
     "bindings": [
       {
         "name": "QUOTE_HUB",
         "class_name": "BiquoteQuoteHub"
+      },
+      {
+        "name": "OHLCV_HUB",
+        "class_name": "OhlcvHub"
       }
     ]
   },
@@ -35,6 +41,12 @@
       "tag": "v1",
       "new_sqlite_classes": [
         "BiquoteQuoteHub"
+      ]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": [
+        "OhlcvHub"
       ]
     }
   ],
