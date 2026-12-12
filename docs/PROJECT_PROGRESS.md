@@ -1,3 +1,66 @@
+# AUTHORITATIVE LIVE CHECKPOINT — Batch 292 (12 December 2026)
+
+**Branch:** `work/cloudflare-native-backend`  
+**Verified branch HEAD:** `5ef9a78dcc99c6678df0895f695a6a3d4b662e42`  
+**PR:** #66 OPEN, DRAFT, unmerged.  
+**Scope:** neutral WebSocket transport, ingress/origin security, CI and release-integrity evidence only. No trading-data feed or market-analysis implementation is included in this checkpoint.
+
+## Exact-HEAD CI closure
+
+GitHub run metadata and job steps were re-read. All three workflows are terminal SUCCESS on the exact branch HEAD above:
+
+- Automated Tests push run [48987721530](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48987721530) — SUCCESS; 53 executed main steps and all post-job cleanup steps completed successfully.
+- Automated Tests PR run [48987728887](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48987728887) — SUCCESS; 53 executed main steps and all post-job cleanup steps completed successfully.
+- Android Debug APK run [48987721428](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48987721428) — SUCCESS; APK assembly, identity/signature/checksum verification, provenance manifest and artifact upload completed. The optional preview-publish job was SKIPPED as designed.
+
+The Automated Tests include secret-history scanning, dependency audits, ingress/origin contract tests, D1 and Durable Object tests, local workerd/ASGI/WebSocket contract tests, frontend/backend tests, container build/smoke test and vulnerability scanning. Synthetic Worker and benchmark steps remain synthetic evidence, not production traffic proof. The APK is a CI debug artifact, not a final release and not proof of physical-device installation/runtime.
+
+## Neutral WebSocket transport source/test audit
+
+The following files were read at this exact HEAD:
+
+- `cloudflare/production-ingress/worker.mjs` and `worker.node-test.mjs`
+- `cloudflare/origin/worker.mjs` and `worker.node-test.mjs`
+- `cloudflare/public-wss/worker.mjs`, its test and Wrangler manifest
+
+Verified source/test properties:
+
+- The public WSS entrypoint delegates to the canonical production ingress implementation.
+- Ingress and Origin require a real upstream WebSocket upgrade: HTTP status 101 plus a non-null WebSocket object. Ordinary HTTP responses and incomplete handshakes fail closed with 502.
+- HTTP redirects and unexpected protocol upgrades are rejected; redirect Location details are not exposed.
+- Service Binding handshake forwarding is explicitly tested, including preservation of the actual 101 response.
+- Malformed or unavailable Service Bindings fail closed and do not silently fall back to a legacy public origin URL.
+- Route/method/query allowlists, credential-in-query rejection, spoofed proxy-header stripping, bounded control request bodies and private ingress manifest settings have contract tests.
+- The relevant tests passed in both exact-HEAD Automated Tests workflows.
+
+This is strong source/isolated-runtime contract evidence. It does not prove an external client can reach a public hostname, nor does it prove a live public TLS handshake.
+
+## Cloudflare zero-cost and public-endpoint boundary
+
+Read-only Cloudflare checks on this continuation:
+
+- DNS Zones API returned zero zones.
+- Billing spend policies, subscriptions and billing usage returned HTTP 403 because the connected Cloudflare authorization does not include `billing:read`.
+- Account-wide plan, spend policies and current billable usage therefore remain **UNVERIFIED**. Do not interpret the observability free-tier quota as proof that every Cloudflare product is free.
+- No DNS zone, public route, custom domain or public WSS hostname was created or activated.
+- No deployment, billing mutation, paid-resource mutation, secret change, Server Master change or production observability change was performed.
+
+## Acceptance and stage status
+
+- Stage 1 remains **IN PROGRESS**; inherited provisional score 30/40, not re-scored by this batch.
+- Gate 10 remains **0/10 LOCKED**.
+- Stages 2–6 remain gated; no new stage or gate is introduced.
+- WSS production acceptance remains **NOT COMPLETE**. External TLS/WSS HTTP 101, authorized live transport proof, physical Android installation/runtime, lifecycle/revocation, multi-client soak and measured quota headroom remain unproven.
+- Server Master implementation remains owner-confirmed successful; do not reimplement it.
+- Public hostname remains subject to the existing Stage 6 activation window.
+- No PR merge, stage transition or final APK release is claimed.
+
+## Next execution boundary
+
+Preserve the exact-HEAD green results. Continue only with neutral transport, authentication, security, lifecycle and release-integrity checks. Account-wide ZERO COST cannot be certified until read-only billing access is available. Do not activate public ingress early or change live settings without the existing authorization and cost review.
+
+---
+
 # AUTHORITATIVE LIVE CHECKPOINT — Batch 289 (12 December 2026)
 
 **Branch:** `work/cloudflare-native-backend`  
