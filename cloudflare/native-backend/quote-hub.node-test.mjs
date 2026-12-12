@@ -180,6 +180,22 @@ test("concurrent new consumers serialize provider subscription transitions", asy
   assert.equal(maxActive.value, 1);
 });
 
+test("Server Master shutdown closes authorized and unauthenticated downstream sockets", async () => {
+  const closed = [];
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  hub.ctx = {
+    getWebSockets: () => [
+      { close: (code, reason) => closed.push({ socket: "authorized", code, reason }) },
+      { close: (code, reason) => closed.push({ socket: "pending-auth", code, reason }) },
+    ],
+  };
+  await hub.closeAllSockets(1012, "WebSocket server is disabled");
+  assert.deepEqual(closed, [
+    { socket: "authorized", code: 1012, reason: "WebSocket server is disabled" },
+    { socket: "pending-auth", code: 1012, reason: "WebSocket server is disabled" },
+  ]);
+});
+
 test("SignalR parser preserves record-separated frames", () => {
   const frames = parseSignalRFrames('{"type":3,"invocationId":"1"}\u001e{"type":7}\u001e');
   assert.deepEqual(frames, [
