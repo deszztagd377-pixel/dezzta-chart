@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { checkSchema, ohlcvControlPayload } from "./worker.mjs";
+import worker, { checkSchema, hasActiveOhlcvCatalogue, ohlcvControlPayload } from "./worker.mjs";
 
 function request(path, { method = "GET", headers = {} } = {}) {
   return new Request("https://native-backend.example.workers.dev" + path, { method, headers });
