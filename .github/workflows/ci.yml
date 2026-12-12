@@ -143,6 +143,26 @@ jobs:
           node --test cloudflare/native-backend/worker.node-test.mjs
           node -e 'JSON.parse(require("node:fs").readFileSync("cloudflare/native-backend/wrangler.jsonc", "utf8")); console.log("Native backend Wrangler configuration syntax: PASS")'
           test -s cloudflare/native-backend/migrations/0001_initial.sql
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+
+          root = Path("cloudflare/native-backend/migrations")
+          db = sqlite3.connect(":memory:")
+          db.execute("PRAGMA foreign_keys = ON")
+          migrations = sorted(root.glob("*.sql"))
+          assert len(migrations) == 6, f"Expected six ordered D1 migrations, found {len(migrations)}"
+          for migration in migrations:
+              db.executescript(migration.read_text(encoding="utf-8"))
+          tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+          required = {"ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control"}
+          assert required <= tables, f"Missing OHLCV D1 tables: {sorted(required - tables)}"
+          control = db.execute("SELECT enabled, revision FROM ohlcv_server_control WHERE id=1").fetchone()
+          assert control == (0, 1), f"OHLCV Server Master must migrate OFF by default: {control}"
+          db.execute("PRAGMA foreign_key_check")
+          assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+          print(f"D1 migration chain PASS: {len(migrations)} migrations; OHLCV control default OFF")
+          PY
 
       - name: Test fail-closed production WSS origin entrypoint
         run: |
