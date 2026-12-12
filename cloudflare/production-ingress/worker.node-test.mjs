@@ -587,3 +587,13 @@ test("readiness endpoint is exposed only as GET and does not accept query parame
   assert.equal(validateIngressRequest(request("/ready", { method: "POST" }), ENV).response.status, 405);
   assert.equal(validateIngressRequest(request("/ready?token=secret"), ENV).response.status, 400);
 });
+
+
+test("production ingress manifest targets the deployed public WSS Worker and private origin binding", () => {
+  const manifest = readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8");
+  assert.match(manifest, /"name"\s*:\s*"dezzta-chart-public-wss"/);
+  assert.match(manifest, /"workers_dev"\s*:\s*false/);
+  assert.match(manifest, /"preview_urls"\s*:\s*false/);
+  assert.match(manifest, /"name"\s*:\s*"PRODUCTION_ORIGIN"\s*,\s*"service"\s*:\s*"dezzta-chart-wss-origin"/);
+  assert.doesNotMatch(manifest, /"name"\s*:\s*"dezzta-chart-production-ingress"/);
+});
