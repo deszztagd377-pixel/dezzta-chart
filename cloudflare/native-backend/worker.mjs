@@ -422,9 +422,17 @@ async function ownerOhlcvControl(request, env) {
   if (!row) return json({ error: "ohlcv_server_control_state_missing" }, 503);
   if (!body.enabled) {
     if (!env.OHLCV_HUB) return json({ error: "ohlcv_server_disabled_stop_unconfirmed" }, 503);
-    const stub = env.OHLCV_HUB.get(env.OHLCV_HUB.idFromName("ohlcv:global:v1"));
-    const stopped = await stub.fetch("https://ohlcv-hub.internal/internal/stop", { method: "POST" });
-    if (!stopped.ok) return json({ error: "ohlcv_server_disabled_stop_unconfirmed" }, 503);
+    try {
+      const stub = env.OHLCV_HUB.get(env.OHLCV_HUB.idFromName("ohlcv:global:v1"));
+      const stopped = await stub.fetch("https://ohlcv-hub.internal/internal/stop", { method: "POST" });
+      if (!stopped.ok) return json({ error: "ohlcv_server_disabled_stop_unconfirmed" }, 503);
+      const drain = await stopped.json();
+      if (drain?.stopped !== true || drain.remaining !== 0) {
+        return json({ error: "ohlcv_server_disabled_drain_incomplete" }, 503);
+      }
+    } catch {
+      return json({ error: "ohlcv_server_disabled_stop_unconfirmed" }, 503);
+    }
   }
   return json({ schema_version: 1, enabled: row.enabled === 1, revision: row.revision,
     updatedAtMs: row.updatedAtMs, scope: "ohlcv" });
