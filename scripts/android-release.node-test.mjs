@@ -78,15 +78,15 @@ test('rejects invalid repository, commit SHA and empty APK before network', asyn
 test('Android workflow uses valid expressions and opt-in release publication', async () => {
   const { readFile } = await import('node:fs/promises');
   const workflow = await readFile(new URL('../.github/workflows/android-apk.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /group: android-apk-\\$\\{\\{ github\\.ref \\}\\}/);
-  assert.match(workflow, /permissions:\\n  contents: read/);
-  assert.match(workflow, /publish-preview-release:[\\s\\S]*?permissions:\\n      contents: write/);
+  assert.match(workflow, /group: android-apk-\$\{\{ github\.ref \}\}/);
+  assert.match(workflow, /permissions:\n  contents: read/);
+  assert.match(workflow, /publish-preview-release:[\s\S]*?permissions:\n      contents: write/);
   assert.match(workflow, /needs: build-debug-apk/);
-  assert.match(workflow, /gh run download "\\$GITHUB_RUN_ID"/);
-  assert.match(workflow, /GITHUB_REPOSITORY: \\$\\{\\{ github\\.repository \\}\\}/);
-  assert.match(workflow, /GITHUB_TOKEN: \\$\\{\\{ github\\.token \\}\\}/);
-  assert.match(workflow, /GITHUB_SHA: \\$\\{\\{ github\\.sha \\}\\}/);
-  assert.match(workflow, /inputs\\.publish_preview_release == true/);
-  assert.doesNotMatch(workflow, /\\$\\{ github\\./);
+  assert.match(workflow, /gh run download "\$GITHUB_RUN_ID"/);
+  assert.match(workflow, /GITHUB_REPOSITORY: \$\{\{ github\.repository \}\}/);
+  assert.match(workflow, /GITHUB_TOKEN: \$\{\{ github\.token \}\}/);
+  assert.match(workflow, /GITHUB_SHA: \$\{\{ github\.sha \}\}/);
+  assert.match(workflow, /inputs\.publish_preview_release == true/);
+  assert.doesNotMatch(workflow, /\$\{ github\./);
   assert.doesNotMatch(workflow.slice(0, workflow.indexOf("publish-preview-release:")), /contents: write/);
 });
