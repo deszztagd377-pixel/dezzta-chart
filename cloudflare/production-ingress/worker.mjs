@@ -45,10 +45,27 @@ function json(payload, status) {
     "x-content-type-options": "nosniff",
   }});
 }
-const SERVICE_ORIGIN = "https://production-origin.internal";
+function configuredOrigin(value) {
+  if (typeof value !== "string" || value.length === 0 || value.length > 512) return null;
+  let origin;
+  try { origin = new URL(value); } catch { return null; }
+  const hostname = origin.hostname.toLowerCase().replace(/\.$/, "");
+  if (origin.protocol !== "https:" || origin.port !== "" || !hostname || hostname.endsWith(".") || origin.username || origin.password ||
+      origin.search || origin.hash || (origin.pathname !== "/" && origin.pathname !== "") ||
+      hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local") ||
+      hostname.endsWith(".workers.dev") || hostname.startsWith("127.") || hostname === "0.0.0.0" ||
+      hostname.startsWith("10.") || hostname.startsWith("192.168.") ||
+      /^172\.(1[6-9]|2[0-9]|3[01])\./.test(hostname) || hostname.includes(":") || hostname.startsWith("[") ||
+      /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname) || !hostname.includes(".")) return null;
+  return origin;
+}
 
-function hasProductionOriginBinding(env) {
-  return typeof env?.PRODUCTION_ORIGIN?.fetch === "function";
+function readProductionServiceBinding(env) {
+  const configured = env !== null && typeof env === "object" && Object.prototype.hasOwnProperty.call(env, "PRODUCTION_ORIGIN");
+  if (!configured) return { configured: false, valid: false, binding: null };
+  const binding = env.PRODUCTION_ORIGIN;
+  const valid = binding !== null && typeof binding === "object" && typeof binding.fetch === "function";
+  return { configured: true, valid, binding: valid ? binding : null };
 }
 async function readBoundedControlBody(request) {
   const declaredLength = request.headers.get("content-length");
@@ -88,13 +105,17 @@ async function readBoundedControlBody(request) {
 }
 
 export function validateIngressRequest(request, env) {
-  if (!hasProductionOriginBinding(env)) {
+  const service = readProductionServiceBinding(env);
+  if (service.configured && !service.valid) {
     return { ok: false, response: json({ error: "production_origin_unavailable" }, 503) };
   }
+  const hasServiceBinding = service.valid;
+  const origin = hasServiceBinding ? new URL("https://dezzta-chart-origin.internal") : configuredOrigin(env?.PRODUCTION_ORIGIN_URL);
+  if (!origin) return { ok: false, response: json({ error: "production_origin_unavailable" }, 503) };
   let incoming;
   try { incoming = new URL(request.url); }
   catch { return { ok: false, response: json({ error: "invalid_request_url" }, 400) }; }
-  if (incoming.hostname === "production-origin.internal") {
+  if (!hasServiceBinding && incoming.origin === origin.origin) {
     return { ok: false, response: json({ error: "ingress_loop_blocked" }, 508) };
   }
   const methods = ROUTES.get(incoming.pathname);
@@ -127,7 +148,7 @@ export function validateIngressRequest(request, env) {
   if (incoming.pathname !== "/ws/market-data" && request.headers.has("Upgrade")) {
     return { ok: false, response: json({ error: "unexpected_protocol_upgrade" }, 400) };
   }
-  return { ok: true, target: new URL(incoming.pathname + incoming.search, SERVICE_ORIGIN) };
+  return { ok: true, target: new URL(incoming.pathname + incoming.search, origin) };
 }
 const worker = {
   async fetch(request, env) {
@@ -154,7 +175,10 @@ const worker = {
       }
       // Use the configured Cloudflare service binding. This avoids a public
       // workers.dev origin URL and keeps origin traffic inside the account.
-      const upstreamResponse = await env.PRODUCTION_ORIGIN.fetch(upstreamRequest);
+      const service = readProductionServiceBinding(env);
+      const upstreamResponse = service.valid
+        ? await service.binding.fetch(upstreamRequest)
+        : await fetch(upstreamRequest, { redirect: "manual" });
       const websocketRequest = validation.target.pathname === "/ws/market-data";
       // Never report a live socket unless the upstream completed RFC 6455 (101 + WebSocket).
 
