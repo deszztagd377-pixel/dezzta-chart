@@ -145,21 +145,22 @@ describe('AuthProvider React DOM lifecycle', () => {
     expect(container.innerHTML).toBe('');
   });
 
-  it('keeps the first StrictMode effect subscription inert after its cleanup', () => {
+  it('keeps Firebase idle through StrictMode mount and subscribes once after explicit request', () => {
     if (!root) throw new Error('React root is not initialized.');
     act(() => {
       root?.render(<StrictMode><AuthProvider><Probe /></AuthProvider></StrictMode>);
     });
+
+    expect(read('status')).toBe('not-requested');
+    expect(observers).toHaveLength(0);
+    expect(firebaseMocks.getFirebaseAuth).not.toHaveBeenCalled();
+
     act(() => initializeAuth?.());
 
-    expect(observers).toHaveLength(2);
-    expect(observers[0].unsubscribe).toHaveBeenCalledOnce();
-
-    act(() => observers[0].onUser({ uid: 'stale-user' } as User));
     expect(read('status')).toBe('loading');
-    expect(read('user')).toBe('none');
+    expect(observers).toHaveLength(1);
 
-    act(() => observers[1].onUser({ uid: 'current-user' } as User));
+    act(() => observers[0].onUser({ uid: 'current-user' } as User));
     expect(read('status')).toBe('signed-in');
     expect(read('user')).toBe('current-user');
   });
