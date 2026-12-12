@@ -1,6 +1,8 @@
 import { BiquoteQuoteHub } from "./quote-hub.mjs";
+import { OhlcvHub } from "./ohlcv-hub.mjs";
+import { normalizeOhlcvSeriesIdentity } from "./ohlcv-contract.mjs";
 const SERVICE = "dezzta-chart-native-backend";
-const BUILD = "native-d1-durable-quote-hub-2026-12-11";
+const BUILD = "native-d1-durable-quote-and-ohlcv-hubs-2026-12-12";
 const CATALOG_LIMIT = 500;
 const TICKET_TTL_MS = 90_000;
 const FIREBASE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
@@ -158,11 +160,14 @@ async function checkSchema(db) {
     "websocket_server_control",
     "active_quote_hubs",
     "provider_hub_leases",
+    "ohlcv_provider_mappings",
+    "ohlcv_websocket_tickets",
+    "ohlcv_server_control",
   ];
   const rows = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' " +
     "AND name IN ('instruments', 'provider_symbol_mappings', " +
-    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases') ORDER BY name",
+    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control') ORDER BY name",
   ).all();
   const names = new Set((rows.results || []).map(row => row.name));
   const missingTables = requiredTables.filter(name => !names.has(name));
@@ -172,6 +177,10 @@ async function checkSchema(db) {
     ["provider_hub_leases", "hub_key"],
     ["provider_hub_leases", "lease_token"],
     ["provider_hub_leases", "updated_at_ms"],
+    ["ohlcv_provider_mappings", "publisher_id"],
+    ["ohlcv_provider_mappings", "instrument_id"],
+    ["ohlcv_provider_mappings", "bucket_policy"],
+    ["ohlcv_websocket_tickets", "series_identity_json"],
   ];
   const missingColumns = [];
   for (const [table, column] of requiredColumns) {
@@ -317,6 +326,165 @@ async function issueBiquoteTicket(request, env) {
 }
 
 
+
+function constantTimeEqual(left, right) {
+  if (typeof left !== "string" || typeof right !== "string" || left.length !== right.length) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i++) diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return diff === 0;
+}
+
+async function resolveOhlcvAccess(env, subject, identity) {
+  if (!validDbBinding(env?.DB)) return null;
+  const validAtNs = (BigInt(Date.now()) * 1_000_000n).toString();
+  const row = await env.DB.prepare(
+    "SELECT m.canonical_id AS canonicalInstrumentId FROM ohlcv_provider_mappings m " +
+    "JOIN instruments i ON i.canonical_id=m.canonical_id " +
+    "JOIN instrument_entitlements e ON e.canonical_id=i.canonical_id " +
+    "WHERE m.provider=? AND m.dataset=? AND m.publisher_id=? AND m.instrument_id=? " +
+    "AND m.raw_symbol=? AND m.series_type=? AND m.canonical_id=? AND m.bucket_policy=? " +
+    "AND m.calendar_id=? AND m.calendar_version=? AND m.valid_from_ns<=? " +
+    "AND (m.valid_to_ns IS NULL OR m.valid_to_ns>?) AND i.is_active=1 " +
+    "AND e.subject_id=? AND e.status='active' LIMIT 1",
+  ).bind(identity.provider, identity.dataset, identity.publisherId, identity.instrumentId,
+    identity.rawSymbol, identity.seriesType, identity.canonicalInstrumentId, identity.bucketPolicy,
+    identity.calendarId, identity.calendarVersion, validAtNs, validAtNs, subject).first();
+  return row?.canonicalInstrumentId === identity.canonicalInstrumentId ? row : null;
+}
+
+async function issueOhlcvTicket(request, env) {
+  if (!validDbBinding(env?.DB)) return json({ error: "ohlcv_ticket_store_unavailable" }, 503);
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  const body = await readSmallJson(request, 4096);
+  let identity;
+  try {
+    if (!body || typeof body.canonicalInstrumentId !== "string" || !body.series || body.purpose !== undefined) {
+      throw new TypeError("Canonical OHLCV series identity is required");
+    }
+    identity = normalizeOhlcvSeriesIdentity({ ...body.series, canonicalInstrumentId: body.canonicalInstrumentId });
+  } catch {
+    return json({ error: "invalid_ohlcv_series_identity" }, 422);
+  }
+  const origin = request.headers.get("Origin") || "native";
+  if (origin !== "native" && !allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
+  try {
+    if (!(await resolveOhlcvAccess(env, authentication.principal.subject, identity))) {
+      return json({ error: "instrument_not_entitled_or_mapping_inactive" }, 403);
+    }
+  } catch {
+    return json({ error: "ohlcv_entitlement_store_unavailable" }, 503);
+  }
+  const ticket = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
+  const ticketHash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket))),
+    byte => byte.toString(16).padStart(2, "0")).join("");
+  const now = Date.now();
+  try {
+    await env.DB.prepare(
+      "INSERT INTO ohlcv_websocket_tickets(ticket_hash,subject_id,canonical_id,purpose,origin,series_identity_json,expires_at_ms,consumed_at_ms,created_at_ms) " +
+      "VALUES(?,?,?,'market-data',?,?,?,NULL,?)",
+    ).bind(ticketHash, authentication.principal.subject, identity.canonicalInstrumentId, origin,
+      JSON.stringify(Object.fromEntries(Object.entries(identity).sort(([a],[b])=>a.localeCompare(b)))), now + TICKET_TTL_MS, now).run();
+  } catch {
+    return json({ error: "ohlcv_ticket_store_unavailable" }, 503);
+  }
+  return json({ ticket, expiresIn: 90, purpose: "market-data" });
+}
+
+async function ownerOhlcvControl(request, env) {
+  if (!validDbBinding(env?.DB)) return json({ error: "ohlcv_server_control_unavailable" }, 503);
+  if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
+    return json({ error: "owner_control_not_configured" }, 503);
+  }
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) return json({ error: "owner_access_required" }, 403);
+  if (request.method === "GET") {
+    const row = await env.DB.prepare("SELECT enabled,revision,updated_at_ms AS updatedAtMs FROM ohlcv_server_control WHERE id=1").first();
+    if (!row) return json({ error: "ohlcv_server_control_state_missing" }, 503);
+    return json({ schema_version: 1, enabled: row.enabled === 1, revision: row.revision,
+      updatedAtMs: row.updatedAtMs, scope: "ohlcv", storage: "d1" });
+  }
+  const body = await readSmallJson(request, 1024);
+  if (!body || Object.keys(body).length !== 1 || typeof body.enabled !== "boolean") {
+    return json({ error: "invalid_ohlcv_server_control_request" }, 400);
+  }
+  if (body.enabled && (env.OHLCV_SOURCE_APPROVED !== "true" ||
+      env.OHLCV_PROVIDER_TERMS_VERIFIED !== "true" ||
+      typeof env.OHLCV_INGEST_SECRET !== "string" || env.OHLCV_INGEST_SECRET.length < 32)) {
+    return json({ error: "ohlcv_provider_approval_terms_or_ingest_secret_missing" }, 409);
+  }
+  const now = Date.now();
+  const row = await env.DB.prepare(
+    "UPDATE ohlcv_server_control SET enabled=?,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1 " +
+    "RETURNING enabled,revision,updated_at_ms AS updatedAtMs",
+  ).bind(body.enabled ? 1 : 0, now, authentication.principal.subject).first();
+  if (!row) return json({ error: "ohlcv_server_control_state_missing" }, 503);
+  if (!body.enabled) {
+    if (!env.OHLCV_HUB) return json({ error: "ohlcv_server_disabled_stop_unconfirmed" }, 503);
+    const stub = env.OHLCV_HUB.get(env.OHLCV_HUB.idFromName("ohlcv:global:v1"));
+    const stopped = await stub.fetch("https://ohlcv-hub.internal/internal/stop", { method: "POST" });
+    if (!stopped.ok) return json({ error: "ohlcv_server_disabled_stop_unconfirmed" }, 503);
+  }
+  return json({ schema_version: 1, enabled: row.enabled === 1, revision: row.revision,
+    updatedAtMs: row.updatedAtMs, scope: "ohlcv" });
+}
+
+async function getOhlcvSnapshot(request, env) {
+  if (!validDbBinding(env?.DB) || !env?.OHLCV_HUB) return json({ error: "ohlcv_data_plane_unavailable" }, 503);
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  const url = new URL(request.url);
+  const provider = url.searchParams.get("provider") || "databento";
+  const dataset = url.searchParams.get("dataset");
+  const publisherId = Number(url.searchParams.get("publisher_id"));
+  const instrumentId = Number(url.searchParams.get("instrument_id"));
+  const rawSymbol = url.searchParams.get("raw_symbol");
+  const timeframe = url.searchParams.get("timeframe");
+  const bucketPolicy = url.searchParams.get("bucket_policy") || (["1d","1w","1M","3M"].includes(timeframe) ? "UTC_LEGACY" : "UTC_FIXED_V1");
+  const calendarId = url.searchParams.get("calendar_id") || "";
+  const calendarVersion = url.searchParams.get("calendar_version") || "";
+  if ([...url.searchParams.keys()].some(key => !["provider","dataset","publisher_id","instrument_id","raw_symbol","timeframe","bucket_policy","calendar_id","calendar_version","limit"].includes(key)) ||
+      !Number.isSafeInteger(publisherId) || publisherId <= 0 || !Number.isSafeInteger(instrumentId) || instrumentId <= 0 ||
+      typeof dataset !== "string" || typeof rawSymbol !== "string" || typeof timeframe !== "string") {
+    return json({ error: "invalid_ohlcv_query" }, 400);
+  }
+  const validAtNs = (BigInt(Date.now()) * 1_000_000n).toString();
+  const mappings = await env.DB.prepare(
+    "SELECT m.canonical_id AS canonicalInstrumentId FROM ohlcv_provider_mappings m " +
+    "JOIN instruments i ON i.canonical_id=m.canonical_id JOIN instrument_entitlements e ON e.canonical_id=i.canonical_id " +
+    "WHERE m.provider=? AND m.dataset=? AND m.publisher_id=? AND m.instrument_id=? AND m.raw_symbol=? " +
+    "AND m.bucket_policy=? AND m.calendar_id=? AND m.calendar_version=? AND m.valid_from_ns<=? " +
+    "AND (m.valid_to_ns IS NULL OR m.valid_to_ns>?) AND i.is_active=1 AND e.subject_id=? AND e.status='active' LIMIT 2",
+  ).bind(provider,dataset,publisherId,instrumentId,rawSymbol,bucketPolicy,calendarId,calendarVersion,
+    validAtNs,validAtNs,authentication.principal.subject).all();
+  if (!Array.isArray(mappings.results) || mappings.results.length !== 1) return json({ error: "instrument_not_entitled_or_mapping_ambiguous" }, 403);
+  const identity = normalizeOhlcvSeriesIdentity({ provider,dataset,publisherId,instrumentId,seriesType:"contract",
+    rawSymbol,timeframe,bucketPolicy,calendarId,calendarVersion,canonicalInstrumentId:mappings.results[0].canonicalInstrumentId });
+  const stub = env.OHLCV_HUB.get(env.OHLCV_HUB.idFromName("ohlcv:global:v1"));
+  const response = await stub.fetch("https://ohlcv-hub.internal/internal/snapshot", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ series: identity, limit: Math.min(Number(url.searchParams.get("limit")) || 5000, 5000) }),
+  });
+  return response;
+}
+
+async function ingestOhlcv(request, env) {
+  const secret = env.OHLCV_INGEST_SECRET;
+  if (env.OHLCV_SOURCE_APPROVED !== "true" || typeof secret !== "string" || secret.length < 32) {
+    return json({ error: "ohlcv_ingest_not_configured" }, 503);
+  }
+  const authorization = request.headers.get("authorization") || "";
+  if (!constantTimeEqual(authorization, "Bearer " + secret)) return json({ error: "ingest_authentication_failed" }, 401);
+  if (!env.OHLCV_HUB) return json({ error: "ohlcv_data_plane_unavailable" }, 503);
+  const body = await readSmallJson(request, 16_384);
+  if (!body) return json({ error: "invalid_ohlcv_ingest_body" }, 400);
+  const stub = env.OHLCV_HUB.get(env.OHLCV_HUB.idFromName("ohlcv:global:v1"));
+  return stub.fetch("https://ohlcv-hub.internal/internal/ingest", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+}
+
 async function ownerServerControl(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "server_control_unavailable" }, 503);
   if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
@@ -403,7 +571,7 @@ async function handleRequest(request, env) {
   }
   if (url.pathname === "/ready" && request.method === "GET") {
     if (!validDbBinding(env?.DB)) return json({ status: "not_ready", reason: "d1_binding_missing" }, 503);
-    if (!env?.QUOTE_HUB) return json({ status: "not_ready", reason: "durable_object_binding_missing" }, 503);
+    if (!env?.QUOTE_HUB || !env?.OHLCV_HUB) return json({ status: "not_ready", reason: "durable_object_binding_missing" }, 503);
     try {
       const schema = await checkSchema(env.DB);
       if (!schema.ready) return json({
@@ -423,22 +591,48 @@ async function handleRequest(request, env) {
       if (!authConfigured) return json({ status: "not_ready", reason: "firebase_verifier_not_configured" }, 503);
       if (!ownerConfigured) return json({ status: "not_ready", reason: "owner_control_not_configured" }, 503);
       if (!corsConfigured) return json({ status: "not_ready", reason: "cors_origin_not_configured" }, 503);
-      return json({ status: "ready", service: SERVICE, storage: "d1", schema: "native-v1",
-        firebaseVerifierConfigured: true, ownerControlConfigured: true, storage: "d1",
-        websocket: "durable-object", liveProvider: env.BIQUOTE_SOURCE_APPROVED === "true" });
+      const ohlcvControl = await env.DB.prepare("SELECT enabled FROM ohlcv_server_control WHERE id=1").first();
+      return json({ status: "ready", service: SERVICE, storage: "d1", schema: "native-v2",
+        firebaseVerifierConfigured: true, ownerControlConfigured: true,
+        websocket: "durable-object", biquoteSourceApproved: env.BIQUOTE_SOURCE_APPROVED === "true",
+        ohlcv: { serverEnabled: ohlcvControl?.enabled === 1,
+          sourceApproved: env.OHLCV_SOURCE_APPROVED === "true",
+          providerTermsVerified: env.OHLCV_PROVIDER_TERMS_VERIFIED === "true" } });
     } catch {
       return json({ status: "not_ready", reason: "d1_unavailable" }, 503);
     }
   }
+  if (url.pathname === "/v1/ohlcv" && request.method === "GET") return getOhlcvSnapshot(request, env);
   if (url.pathname === "/v1/biquote/instruments" && request.method === "GET") {
     return listAuthorizedBiquoteInstruments(request, env);
   }
   if (url.pathname === "/v1/auth/websocket-ticket" && request.method === "POST") {
-    return issueBiquoteTicket(request, env);
+    const body = await readSmallJson(request, 4096);
+    if (body?.purpose === "biquote-quote") return issueBiquoteTicket(request, env);
+    return issueOhlcvTicket(request, env);
   }
+  if (url.pathname === "/v1/owner/ohlcv/server" && (request.method === "GET" || request.method === "POST")) {
+    return ownerOhlcvControl(request, env);
+  }
+  if (url.pathname === "/internal/ohlcv/ingest" && request.method === "POST") return ingestOhlcv(request, env);
   if (url.pathname === "/v1/owner/websocket/server" &&
       (request.method === "GET" || request.method === "POST")) {
     return ownerServerControl(request, env);
+  }
+
+  if (url.pathname === "/ws/market-data") {
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ error: "websocket_upgrade_required" }, 426);
+    if ([...url.searchParams.keys()].some(key => key !== "seriesKey") ||
+        (url.searchParams.has("seriesKey") && !/^[A-Za-z0-9._:-]{1,128}$/.test(url.searchParams.get("seriesKey") || ""))) {
+      return json({ error: "invalid_ohlcv_query" }, 400);
+    }
+    const origin = request.headers.get("Origin");
+    if (origin && !allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
+    if (!env?.OHLCV_HUB || !validDbBinding(env?.DB)) return json({ error: "ohlcv_data_plane_unavailable" }, 503);
+    const control = await env.DB.prepare("SELECT enabled FROM ohlcv_server_control WHERE id=1").first();
+    if (control?.enabled !== 1) return json({ error: "ohlcv_server_disabled" }, 503);
+    const stub = env.OHLCV_HUB.get(env.OHLCV_HUB.idFromName("ohlcv:global:v1"));
+    return stub.fetch(new Request("https://ohlcv-hub.internal/connect", request));
   }
   if (url.pathname === "/ws/biquote-quotes") {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
@@ -468,4 +662,4 @@ export default {
   },
 };
 
-export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, issueBiquoteTicket, BiquoteQuoteHub };
+export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, issueBiquoteTicket, issueOhlcvTicket, OhlcvHub, BiquoteQuoteHub };
