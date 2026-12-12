@@ -3,6 +3,7 @@ const MAX_SERIES_KEY_LENGTH = 128;
 const SERIES_KEY_PATTERN = /^[A-Za-z0-9._:-]+$/;
 const ROUTES = new Map([
   ["/health", new Set(["GET"])],
+  ["/ready", new Set(["GET"])],
   ["/v1/auth/websocket-ticket", new Set(["POST"])],
   ["/v1/ohlcv", new Set(["GET"])],
   ["/v1/biquote/instruments", new Set(["GET"])],
@@ -13,6 +14,7 @@ const ROUTES = new Map([
 ]);
 const ROUTE_QUERY_KEYS = new Map([
   ["/health", new Set()],
+  ["/ready", new Set()],
   ["/v1/auth/websocket-ticket", new Set(["client"])],
   ["/v1/ohlcv", new Set(["provider","dataset","publisher_id","instrument_id","raw_symbol","timeframe","bucket_policy","calendar_id","calendar_version","limit","seriesKey"])],
   ["/v1/biquote/instruments", new Set()],
