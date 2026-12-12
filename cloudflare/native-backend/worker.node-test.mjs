@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { checkSchema } from "./worker.mjs";
+import worker, { checkSchema, ohlcvControlPayload } from "./worker.mjs";
 
 function request(path, { method = "GET", headers = {} } = {}) {
   return new Request("https://native-backend.example.workers.dev" + path, { method, headers });
@@ -232,4 +232,23 @@ test("OHLCV WebSocket rejects duplicate seriesKey query parameters before touchi
   }), {});
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { error: "invalid_ohlcv_query" });
+});
+
+test("OHLCV owner control response always matches the frontend schema for GET and mutation results", () => {
+  assert.deepEqual(ohlcvControlPayload({ enabled: 1, revision: 7, updatedAtMs: 1797050000000 }), {
+    schema_version: 1,
+    enabled: true,
+    revision: 7,
+    updatedAtMs: 1797050000000,
+    scope: "ohlcv",
+    storage: "d1",
+  });
+  assert.deepEqual(ohlcvControlPayload({ enabled: 0, revision: 8, updatedAtMs: 1797050001000 }), {
+    schema_version: 1,
+    enabled: false,
+    revision: 8,
+    updatedAtMs: 1797050001000,
+    scope: "ohlcv",
+    storage: "d1",
+  });
 });
