@@ -3,7 +3,7 @@
   "name": "dezzta-chart-native-backend",
   "main": "worker.mjs",
   "compatibility_date": "2026-12-11",
-  "workers_dev": true,
+  "workers_dev": false,
   "preview_urls": false,
   "observability": {
     "enabled": true,
