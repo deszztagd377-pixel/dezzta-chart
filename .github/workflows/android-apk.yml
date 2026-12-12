@@ -49,6 +49,13 @@ jobs:
       - name: Run frontend unit tests before packaging
         run: npm test
       - name: Build the web application
+        env:
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+          VITE_MARKET_DATA_API_BASE_URL: ${{ vars.VITE_MARKET_DATA_API_BASE_URL }}
+          VITE_BIQUOTE_API_BASE_URL: ${{ vars.VITE_BIQUOTE_API_BASE_URL }}
         run: npm run build
       - name: Install pinned Capacitor 7 Android tooling
         run: npm install --no-save --package-lock=true --legacy-peer-deps --no-audit @capacitor/cli@7.4.3 @capacitor/android@7.4.3
