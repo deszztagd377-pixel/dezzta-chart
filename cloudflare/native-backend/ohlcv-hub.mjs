@@ -131,6 +131,7 @@ export class OhlcvHub {
       return json({ stopped: true, closed: this.ctx.getWebSockets().length });
     }
     if (url.pathname === "/internal/ingest" && request.method === "POST") return this.ingest(request);
+    if (url.pathname === "/internal/snapshot" && request.method === "POST") return this.snapshot(request);
     if (url.pathname !== "/connect" || request.method !== "GET") return json({ error: "not_found" }, 404);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ error: "websocket_upgrade_required" }, 426);
     if (!(await this.serverEnabled())) return json({ error: "ohlcv_server_disabled" }, 503);
@@ -413,6 +414,30 @@ export class OhlcvHub {
     this.sql.exec("DELETE FROM ohlcv_ack_pending WHERE stream_id=? AND sequence<=?", a.streamId, message.sequence);
     safeSend(socket, { type: "market_data.acknowledged", version: 1, accepted: true, duplicate: false,
       sequence: message.sequence, committedCursor: String(pending.cursor), receiptVersion: version });
+  }
+
+
+  async snapshot(request) {
+    let body;
+    try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+    let identity;
+    try { identity = normalizeOhlcvSeriesIdentity(body?.series); }
+    catch { return json({ error: "invalid_series_identity" }, 400); }
+    const seriesKey = await sha256(canonicalJson(identity));
+    const rows = this.rows("SELECT payload FROM ohlcv_bars WHERE series_key=? ORDER BY CAST(ts_start_ns AS INTEGER) DESC LIMIT ?",
+      seriesKey, Math.min(Number.isSafeInteger(body?.limit) ? body.limit : MAX_SNAPSHOT_BARS, MAX_SNAPSHOT_BARS));
+    const bars = rows.reverse().map(row => JSON.parse(row.payload));
+    const high = this.one("SELECT COALESCE(MAX(cursor),0) AS highWater FROM ohlcv_outbox");
+    const lastIngest = this.one("SELECT int_value AS value FROM ohlcv_state WHERE state_key='last_ingest_at_ms'")?.value ?? 0;
+    const fresh = lastIngest > 0 && Date.now() - lastIngest <= 30_000;
+    const feedState = fresh ? "live" : bars.length ? "degraded" : "unavailable";
+    return json({
+      type: "market_data.ohlcv.snapshot", version: 1, state: bars.length ? (fresh ? "ready" : "degraded") : "unavailable",
+      feedState, timestampUnit: "nanoseconds", priceRepresentation: "decimal-string",
+      count: bars.length, truncated: false, bars,
+      detail: bars.length ? (fresh ? null : "Persisted real bars exist, but live provider freshness is not confirmed.") : "No real OHLCV bars are available; provider ingestion is not connected.",
+      cursor: String(high?.highWater ?? 0),
+    });
   }
 
   async ingest(request) {
