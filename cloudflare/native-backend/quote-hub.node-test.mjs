@@ -175,7 +175,7 @@ test("ticket remains unconsumed when no active provider mapping exists", async (
   hub.env = { DB: { prepare(sql) {
     calls.push({ sql, args: null });
     return { bind(...args) { calls[calls.length - 1].args = args; return this; },
-      async first() { return null; } };
+      async all() { return { results: [] }; } };
   } } };
 
   const result = await hub.consumeTicket("a".repeat(64),
@@ -193,7 +193,7 @@ test("ticket remains unconsumed when the active provider symbol is malformed", a
     const call = { sql, args: null };
     calls.push(call);
     return { bind(...args) { call.args = args; return this; },
-      async first() { return { rawSymbol: "EUR/USD" }; } };
+      async all() { return { results: [{ rawSymbol: "EUR/USD" }] }; } };
   } } };
 
   const result = await hub.consumeTicket("b".repeat(64),
@@ -204,6 +204,33 @@ test("ticket remains unconsumed when the active provider symbol is malformed", a
   assert.match(calls[0].sql, /^\s*SELECT p\.raw_symbol/);
 });
 
+test("ticket remains unconsumed when overlapping active mappings are ambiguous", async () => {
+  const calls = [];
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  hub.env = { DB: { prepare(sql) {
+    const call = { sql, args: null };
+    calls.push(call);
+    return {
+      bind(...args) { call.args = args; return this; },
+      async all() {
+        return { results: [
+          { rawSymbol: "EURUSD" },
+          { rawSymbol: "EURUSD.PRO" },
+        ] };
+      },
+      async first() { return null; },
+    };
+  } } };
+
+  const result = await hub.consumeTicket("c".repeat(64),
+    "11111111-1111-4111-8111-111111111111", "forex", "native");
+
+  assert.equal(result, null);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].sql, /SELECT DISTINCT p\.raw_symbol/);
+  assert.match(calls[0].sql, /LIMIT 2/);
+});
+
 test("ticket consumption is conditional on the exact active provider mapping", async () => {
   const calls = [];
   const hub = Object.create(BiquoteQuoteHub.prototype);
@@ -211,8 +238,11 @@ test("ticket consumption is conditional on the exact active provider mapping", a
     const call = { sql, args: null };
     calls.push(call);
     return { bind(...args) { call.args = args; return this; },
+      async all() {
+        if (sql.includes("SELECT DISTINCT p.raw_symbol")) return { results: [{ rawSymbol: "EURUSD.PRO" }] };
+        return { results: [] };
+      },
       async first() {
-        if (sql.includes("SELECT p.raw_symbol")) return { rawSymbol: "EURUSD.PRO" };
         if (sql.includes("UPDATE websocket_tickets")) return {
           subject_id: "subject-1",
           canonical_id: "11111111-1111-4111-8111-111111111111",
