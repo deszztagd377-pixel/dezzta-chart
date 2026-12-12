@@ -160,7 +160,7 @@ const WebSocketServerControl: React.FC<WebSocketServerControlProps> = ({ apiBase
         </>
       )}
       <p className="websocket-server-control__footnote">
-        ON/OFF di atas adalah desired state yang tersimpan di Cloudflare D1, bukan bukti bahwa semua replika atau provider sudah selesai menerapkannya. Interval polling replika dikonfigurasi 10 detik, tetapi pengamatan aktual dapat lebih lama bila loop sedang menangani lifecycle provider; penghentian provider juga dapat memerlukan waktu tambahan. OFF menolak tiket/koneksi baru dan memulai drain, tetapi tidak mematikan proses ASGI, Worker Cloudflare, Redis, atau biaya dasar hosting.
+        ON/OFF di atas adalah desired state yang tersimpan di Cloudflare D1. GET membaca status tersimpan; API saat ini belum menyediakan health-check upstream independen. OFF meminta Durable Object menutup socket klien dan menghentikan koneksi provider; respons sukses mengonfirmasi handler stop selesai, bukan bukti terpisah bahwa peer provider sudah menutup koneksi jaringan atau bahwa seluruh pemakaian Cloudflare berhenti. Sakelar ini tidak menonaktifkan deployment Worker maupun biaya dasar akun.
       </p>
     </section>
   );
