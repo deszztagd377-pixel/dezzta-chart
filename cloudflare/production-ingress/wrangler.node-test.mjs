@@ -9,7 +9,7 @@ const config = JSON.parse(readFileSync(configPath, "utf8"));
 const originConfig = JSON.parse(readFileSync(new URL("../origin/wrangler.jsonc", import.meta.url), "utf8"));
 
 test("production ingress manifest targets the real proxy Worker", () => {
-  assert.equal(config.name, "dezzta-chart-production-ingress");
+  assert.equal(config.name, "dezzta-chart-public-wss");
   assert.equal(config.main, "worker.mjs");
   assert.equal(existsSync(workerPath), true);
   assert.equal(config.compatibility_date, "2026-12-01");

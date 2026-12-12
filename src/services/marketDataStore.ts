@@ -56,7 +56,7 @@ export type MarketDataStatus =
 export interface MarketDataSnapshot {
   readonly identity: Readonly<MarketSeriesIdentity> | null;
   readonly status: MarketDataStatus;
-  readonly source: 'backend' | 'demo' | 'none';
+  readonly source: 'backend' | 'cache' | 'demo' | 'none';
   readonly bars: readonly Readonly<ChartData>[];
   readonly detail: string | null;
   readonly revision: number;

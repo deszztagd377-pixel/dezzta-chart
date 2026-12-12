@@ -1,3 +1,25 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — 12 December 2026 (PR #66)
+
+This checkpoint records work and CI evidence only. The six existing project stages, order, gates and acceptance criteria remain unchanged.
+
+- Deadline: **24 December 2026**.
+- PR #66: OPEN, DRAFT, mergeable, unmerged. Branch `work/cloudflare-native-backend`; base `work/biquote-live-timestamp-guard`.
+- Exact PR HEAD: `165242f9f2c2f81b16c02de1370ef4a000133f26`; 118 commits; compare is 118 ahead / 0 behind.
+- Ticket-consumption hardening: active provider mapping is resolved before consuming the one-time ticket; exact raw symbol is rechecked atomically; malformed raw symbols fail closed.
+- Single-symbol runtime isolation hardening: the upstream connection is pinned to an immutable canonical-ID/raw-symbol key. A different identity is rejected while startup is pending or while the upstream is active. Tick validation, persistence and fanout use the pinned active-upstream identity, not mutable latest-auth state. This is an interim fail-closed guard, not multiplexing.
+- Regression tests added for malformed mapping ticket preservation; conflicting raw symbol; conflicting canonical identity on the same symbol; concurrent startup identity conflict; and tick routing pinned to the active upstream identity.
+- Automated Tests exact-head run [#48901712378](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48901712378): PENDING at checkpoint; no terminal success claimed.
+- Android debug APK exact-head run [#48901712329](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48901712329): PENDING at checkpoint; no terminal success claimed.
+- Earlier push runs [#48901557551](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48901557551) and [#48901557562](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48901557562) were cancelled as newer commits superseded them; they are not passes or failures for the current HEAD.
+- Stage 1 remains **30/40 provisional**; Gate 10 **0/10 locked**; open criteria **8, 20, 25, 30, 31, 34, 35, 36, 38, 39**. Stage 2–6 remain gated under the existing roadmap. No stage is skipped or marked complete.
+- Standalone-first Android remains mandatory. `MarketDataSeriesStore` is an in-memory React snapshot cache; no durable OHLCV repository is integrated. SQLite 7.0.3 remains a compatibility candidate only. APK build success alone is not physical-device acceptance.
+- BIQUOTE source approval and Server Master remain OFF; production D1 catalogue/mappings/entitlements remain unseeded. No production ingress cutover, deployment, secret mutation, paid resource, APK release or PR merge.
+- Scanner implementation remains deferred until WebSocket acceptance reaches 100%.
+
+Next implementation work stays within existing Stage 1/2 gates: implement the actual multiplexed DO runtime and D1 hub lease migration; continue the standalone durable repository implementation and device validation; close every red criterion with evidence. No stage is added or skipped.
+
+
+---
 # CURRENT AUTHORITATIVE CHECKPOINT — Batch 130 (29 November 2026)
 
 Detailed six-lane evidence: [Batch 130 parallel A–F dossier](WORK_CYCLE_2026-11-29_BATCH130_PARALLEL_A_F_AUDIT.md), [Stage 1 acceptance matrix](STAGE_1_ACCEPTANCE_MATRIX.md).

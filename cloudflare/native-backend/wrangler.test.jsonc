@@ -1,0 +1,61 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
+  "name": "dezzta-chart-native-backend-test",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-06",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true,
+      "persist": false
+    },
+    "traces": {
+      "enabled": true,
+      "persist": false,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "vars": {
+    "BIQUOTE_SOURCE_APPROVED": "false",
+    "OHLCV_SOURCE_APPROVED": "false",
+    "OHLCV_PROVIDER_TERMS_VERIFIED": "false"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "QUOTE_HUB",
+        "class_name": "BiquoteQuoteHub"
+      },
+      {
+        "name": "OHLCV_HUB",
+        "class_name": "OhlcvHub"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "BiquoteQuoteHub"
+      ]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": [
+        "OhlcvHub"
+      ]
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dezzta-chart-native",
+      "database_id": "9938dbbf-05dc-4492-a8ea-712ba6764717",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

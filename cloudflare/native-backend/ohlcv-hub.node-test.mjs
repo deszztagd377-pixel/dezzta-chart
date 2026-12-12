@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { eventDigestHex, isStaleOhlcvRevision, nextOhlcvAlarmAt, withAckLeaseExpiry } from "./ohlcv-hub.mjs";
+
+test("synchronous OHLCV event digest matches standard SHA-256", () => {
+  assert.equal(eventDigestHex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  const canonical = JSON.stringify({ bar: { close: "1.25", open: "1.00" }, sequence: 3, type: "market_data.ohlcv.update" });
+  assert.equal(eventDigestHex(canonical), createHash("sha256").update(canonical, "utf8").digest("hex"));
+});
+
+test("event digest is stable for canonical JSON and changes with any payload field", () => {
+  const left = JSON.stringify({ a: 1, b: 2 });
+  const right = JSON.stringify({ a: 1, b: 3 });
+  assert.equal(eventDigestHex(left), createHash("sha256").update(left).digest("hex"));
+  assert.notEqual(eventDigestHex(left), eventDigestHex(right));
+});
+
+test("OHLCV alarms retain the earliest authenticated ACK lease deadline", () => {
+  const now = 1_000_000;
+  assert.equal(nextOhlcvAlarmAt([], now), null);
+  assert.equal(nextOhlcvAlarmAt([
+    { authorized: true, subscribed: true, ackLeaseExpiresAtMs: now + 300_000 },
+    { authorized: true, subscribed: false },
+  ], now), now + 300_000);
+  assert.equal(nextOhlcvAlarmAt([
+    { authorized: true, subscribed: true, ackLeaseExpiresAtMs: now + 300_000 },
+    { authorized: false, connectedAtMs: now - 1_000 },
+  ], now), now + 4_000);
+  assert.equal(nextOhlcvAlarmAt([
+    { authorized: true, subscribed: true, ackLeaseExpiresAtMs: now - 1_000 },
+  ], now), now + 100);
+});
+
+test("OHLCV alarms do not schedule leases for authenticated but unsubscribed sockets", () => {
+  const now = 5_000;
+  assert.equal(nextOhlcvAlarmAt([{ authorized: true, subscribed: false, ackLeaseExpiresAtMs: now + 1 }], now), null);
+});
+
+test("renewed OHLCV ACK lease deadline is persisted back into the hibernation attachment", () => {
+  const attachment = { authorized: true, subscribed: true, ackLeaseExpiresAtMs: 10_000, sequence: 7 };
+  const renewed = withAckLeaseExpiry(attachment, { expiresAtMs: 20_000 });
+  assert.equal(renewed.ackLeaseExpiresAtMs, 20_000);
+  assert.equal(renewed.sequence, 7);
+  assert.equal(attachment.ackLeaseExpiresAtMs, 10_000, "serialized attachment source is immutable");
+  assert.equal(withAckLeaseExpiry(attachment, null), attachment);
+});
+
+test("OHLCV revision guard rejects older provider events and accepts newer corrections", () => {
+  const previous = { tsEventNs: "2000000000000000000", tsReceivedNs: "2000000000000000100", sequence: 8, sequenceOrigin: "provider" };
+  assert.equal(isStaleOhlcvRevision(previous, {
+    tsEventNs: "1999999999999999999", tsReceivedNs: "2000000000000000200", sequence: 9, sequenceOrigin: "provider",
+  }), true);
+  assert.equal(isStaleOhlcvRevision(previous, {
+    tsEventNs: "2000000000000000000", tsReceivedNs: "2000000000000000099", sequence: 9, sequenceOrigin: "provider",
+  }), true);
+  assert.equal(isStaleOhlcvRevision(previous, {
+    tsEventNs: "2000000000000000000", tsReceivedNs: "2000000000000000200", sequence: 9, sequenceOrigin: "provider",
+  }), false);
+  assert.equal(isStaleOhlcvRevision(previous, {
+    tsEventNs: "2000000000000000001", tsReceivedNs: "2000000000000000200", sequence: 1, sequenceOrigin: "provider",
+  }), false);
+});
+
+test("OHLCV revision guard rejects same-time non-advancing provider sequence", () => {
+  const previous = { tsEventNs: "1000", tsReceivedNs: "1100", sequence: 12, sequenceOrigin: "provider" };
+  assert.equal(isStaleOhlcvRevision(previous, {
+    tsEventNs: "1000", tsReceivedNs: "1100", sequence: 12, sequenceOrigin: "provider",
+  }), true);
+  assert.equal(isStaleOhlcvRevision(previous, {
+    tsEventNs: "1000", tsReceivedNs: "1100", sequence: 11, sequenceOrigin: "provider",
+  }), true);
+});

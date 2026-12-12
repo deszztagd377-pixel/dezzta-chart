@@ -1,3 +1,321 @@
+# AUTHORITATIVE LIVE CHECKPOINT — Batch 293 (12 December 2026)
+
+**Branch:** `work/cloudflare-native-backend`  
+**Verified source/documentation HEAD before this checkpoint:** `e837ac85081bc930b060eb984a30502d443b694b`  
+**PR:** #66 OPEN, DRAFT, unmerged; head `e837ac85081bc930b060eb984a30502d443b694b`; base `work/biquote-live-timestamp-guard`.  
+**Scope:** neutral transport/security, CI artifact verification, Android debug packaging integrity and project checkpoint reconciliation. No trading-data or market-analysis implementation is included.
+
+## Exact-HEAD CI closure — e837ac8
+
+All three relevant workflows were re-read against the exact SHA `e837ac85081bc930b060eb984a30502d443b694b`:
+
+- Automated Tests push run [48988583049](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48988583049) — terminal **SUCCESS**.
+- Automated Tests PR run [48988587415](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48988587415) — terminal **SUCCESS**, 60/60 job steps completed, no failed steps.
+- Android Debug APK run [48988582972](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48988582972) — **SUCCESS**; debug APK artifact uploaded. Optional preview-publication job was **SKIPPED** by its explicit opt-in condition.
+
+The CI results validate repository tests/build only. They do not establish public WSS reachability, a production HTTP 101 handshake, provider/data-plane operation, or Android physical-device lifecycle acceptance.
+
+## Artifact integrity and container scan — direct artifact inspection
+
+Downloaded the exact-run GitHub Actions artifacts and inspected their contents locally:
+
+- Android artifact ID `16623075829`, archive contains `app-debug.apk`, `app-debug.apk.sha256`, and `build-provenance.txt`.
+- Provenance identifies source SHA `e837ac85081bc930b060eb984a30502d443b694b`, source ref `refs/heads/work/cloudflare-native-backend`, run ID `48988582972`, package ID `com.dezzta.chart`, and artifact type `debug`.
+- Recomputed APK SHA-256: `7b9dc79f4b7c6e517db8a6552a33763ec4d006155d843515b22da392fac907df`; it exactly matches the checksum file.
+- Artifact size reported by GitHub: 14,873,676 bytes; expiry: 19 December 2026.
+- This is a CI **debug** APK, not a final release and not proof of installation or runtime on the target phone. The Android workflow generates a temporary Capacitor wrapper during CI; device lifecycle acceptance remains unproven.
+
+Trivy report artifact ID `16623370449` was downloaded and parsed. It identifies image `dezzta-chart-backend:ci`, Alpine 3.24.4, image digest `sha256:475132dfaf3665b69ca13da5eee08d0758d93fc8dfe5b16f376e9d639c7a5bfb`. The report contains two result targets (Alpine OS packages and Python packages): **0 reported vulnerabilities** across both, with 0 reported misconfigurations and 0 reported secrets in those result records. This is limited to that scanned image/report and does not mean the whole application or infrastructure is vulnerability-free.
+
+## Repository governance and access limitation
+
+- PR #66 remains OPEN, DRAFT and unmerged. Its current base is `work/biquote-live-timestamp-guard`; no retarget or merge was performed.
+- A read-only request to the branch-protection endpoint returned HTTP 403 (`Resource not accessible by integration`). Therefore branch-protection state is **UNVERIFIED**. Do not state that protection is disabled or enabled until an authorized read is available.
+- No repository setting, workflow permission, source code, deployment, DNS, secret, billing setting or Cloudflare live control was changed in this batch.
+
+## Cloudflare and production acceptance boundary
+
+Inherited latest live reads remain the governing evidence until rechecked with authorized access:
+
+- The three Workers have internal Service Bindings in the intended chain; their public `workers.dev` endpoints remain disabled and no custom domain/route was recorded.
+- DNS Zones API previously returned zero zones.
+- Billing subscriptions, spend policies and billing usage previously returned HTTP 403 because the connection lacks `billing:read`. Account-wide plan and ZERO COST therefore remain **UNVERIFIED**.
+- Server Master implementation remains owner-confirmed successful; both live controls remain OFF. Do not reimplement or toggle them.
+- No public hostname activation, DNS change, Worker deployment, paid-resource mutation, secret change, or billing mutation was performed.
+
+Production WSS remains **NOT ACCEPTED**. External TLS/WSS HTTP 101, authorized live transport proof, authenticated end-to-end behavior, Android physical-device runtime/lifecycle, revocation, multi-client soak and measured quota headroom remain unproven. Public activation stays within the existing Stage 6 authorization boundary.
+
+## Stage status and next execution boundary
+
+- Stage 1: **IN PROGRESS**; inherited provisional score 30/40, not re-scored by this batch.
+- Gate 10: **0/10 LOCKED**.
+- Stages 2–6: remain gated; no new stage or gate is introduced.
+- Preserve green CI and artifact-integrity evidence. Continue only with neutral transport, authentication, security, lifecycle and release-integrity work.
+- Do not claim WSS 100%, account-wide ZERO COST, Gate 10 completion, Stage 1 completion, or final APK readiness without the missing direct acceptance evidence.
+
+---
+
+# AUTHORITATIVE LIVE CHECKPOINT — Batch 292 (12 December 2026)
+
+**Branch:** `work/cloudflare-native-backend`  
+**Verified branch HEAD:** `5ef9a78dcc99c6678df0895f695a6a3d4b662e42`  
+**PR:** #66 OPEN, DRAFT, unmerged.  
+**Scope:** neutral WebSocket transport, ingress/origin security, CI and release-integrity evidence only. No trading-data feed or market-analysis implementation is included in this checkpoint.
+
+## Exact-HEAD CI closure
+
+GitHub run metadata and job steps were re-read. All three workflows are terminal SUCCESS on the exact branch HEAD above:
+
+- Automated Tests push run [48987721530](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48987721530) — SUCCESS; 53 executed main steps and all post-job cleanup steps completed successfully.
+- Automated Tests PR run [48987728887](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48987728887) — SUCCESS; 53 executed main steps and all post-job cleanup steps completed successfully.
+- Android Debug APK run [48987721428](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48987721428) — SUCCESS; APK assembly, identity/signature/checksum verification, provenance manifest and artifact upload completed. The optional preview-publish job was SKIPPED as designed.
+
+The Automated Tests include secret-history scanning, dependency audits, ingress/origin contract tests, D1 and Durable Object tests, local workerd/ASGI/WebSocket contract tests, frontend/backend tests, container build/smoke test and vulnerability scanning. Synthetic Worker and benchmark steps remain synthetic evidence, not production traffic proof. The APK is a CI debug artifact, not a final release and not proof of physical-device installation/runtime.
+
+## Neutral WebSocket transport source/test audit
+
+The following files were read at this exact HEAD:
+
+- `cloudflare/production-ingress/worker.mjs` and `worker.node-test.mjs`
+- `cloudflare/origin/worker.mjs` and `worker.node-test.mjs`
+- `cloudflare/public-wss/worker.mjs`, its test and Wrangler manifest
+
+Verified source/test properties:
+
+- The public WSS entrypoint delegates to the canonical production ingress implementation.
+- Ingress and Origin require a real upstream WebSocket upgrade: HTTP status 101 plus a non-null WebSocket object. Ordinary HTTP responses and incomplete handshakes fail closed with 502.
+- HTTP redirects and unexpected protocol upgrades are rejected; redirect Location details are not exposed.
+- Service Binding handshake forwarding is explicitly tested, including preservation of the actual 101 response.
+- Malformed or unavailable Service Bindings fail closed and do not silently fall back to a legacy public origin URL.
+- Route/method/query allowlists, credential-in-query rejection, spoofed proxy-header stripping, bounded control request bodies and private ingress manifest settings have contract tests.
+- The relevant tests passed in both exact-HEAD Automated Tests workflows.
+
+This is strong source/isolated-runtime contract evidence. It does not prove an external client can reach a public hostname, nor does it prove a live public TLS handshake.
+
+## Cloudflare zero-cost and public-endpoint boundary
+
+Read-only Cloudflare checks on this continuation:
+
+- DNS Zones API returned zero zones.
+- Billing spend policies, subscriptions and billing usage returned HTTP 403 because the connected Cloudflare authorization does not include `billing:read`.
+- Account-wide plan, spend policies and current billable usage therefore remain **UNVERIFIED**. Do not interpret the observability free-tier quota as proof that every Cloudflare product is free.
+- No DNS zone, public route, custom domain or public WSS hostname was created or activated.
+- No deployment, billing mutation, paid-resource mutation, secret change, Server Master change or production observability change was performed.
+
+## Acceptance and stage status
+
+- Stage 1 remains **IN PROGRESS**; inherited provisional score 30/40, not re-scored by this batch.
+- Gate 10 remains **0/10 LOCKED**.
+- Stages 2–6 remain gated; no new stage or gate is introduced.
+- WSS production acceptance remains **NOT COMPLETE**. External TLS/WSS HTTP 101, authorized live transport proof, physical Android installation/runtime, lifecycle/revocation, multi-client soak and measured quota headroom remain unproven.
+- Server Master implementation remains owner-confirmed successful; do not reimplement it.
+- Public hostname remains subject to the existing Stage 6 activation window.
+- No PR merge, stage transition or final APK release is claimed.
+
+## Next execution boundary
+
+Preserve the exact-HEAD green results. Continue only with neutral transport, authentication, security, lifecycle and release-integrity checks. Account-wide ZERO COST cannot be certified until read-only billing access is available. Do not activate public ingress early or change live settings without the existing authorization and cost review.
+
+---
+
+# AUTHORITATIVE LIVE CHECKPOINT — Batch 289 (12 December 2026)
+
+**Branch:** `work/cloudflare-native-backend`  
+**PR:** #66 OPEN, DRAFT, unmerged.  
+**CI-validated source HEAD before this documentation update:** `d40b2f93f3d51cae2e4b44a56338a0df54211bf4`. The checkpoint itself is a subsequent documentation-only commit; runtime source is unchanged.  
+**Runtime/code-test baseline:** `0f35f10aabb16daf463118cfb94dc85523d53aa8`; Batch 288/289 checkpoint work is documentation-only and adds no runtime code.
+
+## Exact-HEAD CI closure
+
+GitHub run metadata and every job step were re-read. All three workflows are terminal SUCCESS on exact HEAD `d40b2f93f3d51cae2e4b44a56338a0df54211bf4`:
+
+- Automated Tests PR run [48986132505](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48986132505) — SUCCESS; all 58 job steps completed successfully.
+- Automated Tests push run [48986124001](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48986124001) — SUCCESS; all 58 job steps completed successfully.
+- Android Debug APK run [48986124014](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48986124014) — SUCCESS; APK build, identity/signature/checksum and provenance steps completed.
+
+The Automated Tests runs include secret-history scanning, dependency audits, ingress/origin contract tests, D1 and Durable Object tests, local workerd/ASGI/WebSocket contracts, backend/frontend tests, container build/smoke test and vulnerability scanning. Synthetic Worker and benchmark steps remain synthetic evidence, not production traffic proof.
+
+The exact-head Android artifact is `dezzta-chart-android-debug-apk`, artifact ID `16621567258`, size 14,873,670 bytes, SHA-256 `3c8d7c8fe040296366a9d5295e7e4aa7ffb14ece7dd55ca2cc683d5d47f7663c`, expires 19 December 2026. It is a CI debug APK only—not a final release and not proof of installation/runtime on the user's Android device. Preview release publish was not executed.
+
+## Stage and production acceptance status
+
+- Stage 1: **IN PROGRESS**, inherited provisional 30/40; no stage credit awarded by this documentation-only batch.
+- Gate 10: **0/10 LOCKED**.
+- Stages 2–6: remain gated; none is declared SUCCESS.
+- WSS production acceptance: **NOT COMPLETE**. External TLS/WSS HTTP 101, authorized live data-plane proof, physical Android installation/runtime, lifecycle/revocation, multi-client soak and measured quota headroom remain unproven.
+- Server Master implementation remains owner-confirmed successful; both live controls remain OFF. Do not reimplement.
+- Public hostname remains OFF until the authorized Stage 6 test window.
+- Account-wide ZERO COST remains **UNVERIFIED** because the Cloudflare connection lacks `billing:read`; the observability free-tier quota is not proof of account-wide plan/billing status.
+- No deployment, DNS/hostname activation, billing mutation, paid-resource mutation, Server Master change, PR merge, stage transition or final APK release was performed.
+
+## Next execution boundary
+
+Preserve exact-head CI green. Continue only with neutral app transport, authentication, security, lifecycle and release-integrity checks. Keep public ingress disabled until the authorized Stage 6 test window and do not change live observability settings without a verified billing review. Never claim WSS 100%, Gate 10, or Stage 1 completion without the required external and device-level evidence.
+
+---
+
+# AUTHORITATIVE LIVE CHECKPOINT — Batch 288 (12 December 2026)
+
+**Branch:** `work/cloudflare-native-backend`  
+**PR:** #66 OPEN, DRAFT, unmerged.  
+**Branch HEAD at audit:** `0fb29ff2c8feff9fe13c16c1579ae4ce2a90e542`.  
+**Runtime/code-test baseline:** `0f35f10aabb16daf463118cfb94dc85523d53aa8`; Batch 284 added Firebase verifier tests, and Batch 284/288 documentation commits did not change runtime code.
+
+## Exact-HEAD CI and APK artifact
+
+All three workflows were re-read from GitHub and are terminal SUCCESS on exact branch HEAD `0fb29ff2c8feff9fe13c16c1579ae4ce2a90e542`:
+
+- Automated Tests PR run [48984186459](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48984186459) — job and all executed steps SUCCESS.
+- Automated Tests push run [48984182649](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48984182649) — job and all executed steps SUCCESS.
+- Android Debug APK run [48984182621](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48984182621) — job and all executed steps SUCCESS.
+
+The Automated Tests runs include Gitleaks/history scan, dependency audits, ingress/origin contract tests, D1 and Durable Object tests, local workerd/ASGI/WebSocket contract tests, backend/frontend tests and build. Explicitly synthetic Worker and benchmark steps remain synthetic evidence, not production traffic proof.
+
+The exact-head Android artifact is `dezzta-chart-android-debug-apk`, artifact ID `16621320376`, size 14,873,667 bytes, SHA-256 `ebabc28daa8a2f1597aa66b8b6b545bad96c5dbc524ea5caa26c3ad1c41bc781`, expires 19 December 2026. It is a CI debug APK only—not a final release and not proof of installation/runtime on the user's Android device. Preview release publish was not executed.
+
+## Cloudflare live read
+
+Read-only architecture reads at 14:31 UTC confirm Public WSS → Origin → Native Backend Service Bindings. Native Backend is connected to D1 and the `BiquoteQuoteHub` and `OhlcvHub` Durable Object namespaces. All three Workers have `workers.dev` disabled; preview URLs are disabled. No public TLS/WSS handshake can be performed while the hostname remains disabled. This is consistent with the existing Stage 6 activation boundary.
+
+Native Backend live observability remains a configuration-drift item: prior settings read showed `redact_query_string:false` and 100% sampling, while the checked-in manifest sets query redaction true and trace sampling 10%. Persistence is false. Public WSS and Origin have logs/traces disabled in the latest architecture read; Native Backend reports logs/traces enabled. Do not enable persistence or change production settings without a cost/security review.
+
+Account-wide ZERO COST remains UNVERIFIED. The Cloudflare connection lacks `billing:read`; prior subscription, spend-policy and billing-usage reads returned 403. The observability free-tier limit is not proof of account-wide free status or absence of other billable products. No billing, deployment, DNS, secret, provider, D1, Server Master or Worker setting mutation was performed in this batch.
+
+## Acceptance and stage status
+
+- Stage 1: **IN PROGRESS**, provisional 30/40 inherited; no score awarded by this batch.
+- Gate 10: **0/10 LOCKED**.
+- Stages 2–6: remain gated; none is declared SUCCESS.
+- WSS production acceptance: **NOT COMPLETE**. External TLS/WSS HTTP 101, authorized live data-plane proof, Android physical installation/runtime, lifecycle/revocation, multi-client soak and measured quota headroom remain unproven.
+- Server Master implementation remains owner-confirmed successful; both live controls remain OFF. Do not reimplement.
+- Public hostname remains OFF until the authorized Stage 6 test window.
+- No final APK release, PR merge, stage transition or account-wide ZERO COST claim.
+
+## Next execution boundary
+
+Preserve exact-head CI green. Continue only with neutral app transport, authentication, security, lifecycle and release-integrity checks. Do not activate public ingress early or change live observability settings without verified billing access and an explicit safe change plan. Keep the six-stage deadline target visible, but never mark a stage successful without its own acceptance evidence.
+
+---
+
+# AUTHORITATIVE LIVE CHECKPOINT — Batch 284 (12 December 2026)
+
+**Active branch / PR:** `work/cloudflare-native-backend`; PR #66 OPEN, DRAFT, unmerged.  
+**Verified code/test HEAD:** `0f35f10aabb16daf463118cfb94dc85523d53aa8`.
+
+## Exact-HEAD CI closure
+
+All three configured workflows for this HEAD are terminal SUCCESS:
+
+- Automated Tests PR run [48983576317](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48983576317) — 59/59 steps.
+- Automated Tests push run [48983570931](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48983570931) — 59/59 steps.
+- Android Debug APK run [48983570903](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48983570903) — 22/22 steps. Artifact: `dezzta-chart-android-debug-apk`, 14,873,671 bytes, expires 19 December 2026. Debug CI artifact only; not final release or physical-device acceptance.
+
+Batch 284 added four focused Firebase verifier tests to `cloudflare/native-backend/worker.node-test.mjs`: valid RS256 token/account, disabled account, revoked session via `validSince`/ `auth_time`, and invalid signature rejected before account lookup. The updated test file was read back from GitHub. The D1 backend test step and complete backend test step passed in both Automated Tests runs. No production Worker runtime code changed in this batch.
+
+## Read-only Cloudflare live topology and DNS status
+
+Cloudflare API architecture reads at 14:09–14:10 UTC confirmed the deployed `dezzta-chart-public-wss`, `dezzta-chart-wss-origin`, and `dezzta-chart-native-backend` Workers and their Service Binding chain. Native Backend is attached to the existing D1 database and the `BiquoteQuoteHub` and `OhlcvHub` Durable Object namespaces.
+
+The public WSS Worker has `workers.dev` disabled. No public route or custom domain was returned for the Worker. Thus internal Service Binding topology exists, but there is no active public hostname/route to prove external TLS or WSS HTTP 101. DNS/custom-domain activation remains deferred to the authorized Stage 6 test window; DNS alone will not close Gate 10.
+
+The repository manifests keep `workers_dev:false` and `preview_urls:false` for public WSS, Origin and Native Backend. No deployment, DNS change, route/domain activation, secret mutation, provider approval, D1 seed, Server Master change, Vercel deployment, or paid-resource mutation was performed.
+
+## Observability configuration drift / cost guard
+
+Read-only Worker settings show Native Backend observability enabled, with logs and traces `persist:false`; active API settings report 100% sampling and `redact_query_string:false`. The checked-in Native Backend manifest sets `redact_query_string:true` and trace sampling to 10%; logs sampling is not explicitly set in that manifest. This is a deployed-settings/source-manifest discrepancy to reconcile before any authorized deployment. Since persistence is currently false, this read does not establish persisted Cloudflare log/trace ingestion. Cloudflare documentation says persisted observability data contributes to ingestion/storage billing from 1 December 2026; Free stops ingestion at its daily allowance, while Paid continues with overage charges. Do not enable persistence or external destinations without a quota/cost review.
+
+All three deployed Workers report `usage_model: standard`. This is a cost-review flag, not conclusive proof of the account's plan. The Cloudflare API connection lacks `billing:read`: account subscriptions, spend policies and billing usage returned HTTP 403; account entitlements returned an empty list. Therefore account plan, Workers Paid status, spend policies, and current billable usage remain **UNVERIFIED**. Do not claim the whole Cloudflare account is proven ZERO COST. No billing or usage-model mutation was made.
+
+## Stage and acceptance status
+
+- Stage 1: **IN PROGRESS**, inherited provisional 30/40; no new stage credit awarded by Batch 284.
+- Gate 10: **0/10 LOCKED**.
+- Stage 2: not opened; Stages 3–6 remain gated.
+- WSS production acceptance: **NOT COMPLETE**. Missing external proof includes public TLS/WSS HTTP 101, authorized data-plane delivery, physical Android installation/runtime delivery, lifecycle/revocation, multi-client soak, and measured quota headroom.
+- Server Master implementation remains owner-confirmed successful; both live controls remain OFF. Do not reimplement or reclassify as missing.
+- Public `workers.dev` remains OFF until authorized Stage 6 testing.
+
+## Next execution order
+
+1. Preserve this exact-head CI green result; no repeated source/test work unless a regression or new evidence requires it.
+2. Obtain read-only `billing:read` access before claiming account-wide zero-cost status; inspect plan, spend policies, and usage without changing them.
+3. Reconcile observability manifest/deployed settings and confirm persistence/destination behavior before any future deployment.
+4. Keep public DNS/custom domain and Worker hostname activation gated until Stage 6.
+5. Continue neutral transport/auth/lifecycle acceptance only. Do not claim Gate 10 or WSS 100% until external tests and physical-device evidence exist.
+
+**ZERO COST discipline:** no paid service, deployment, billing mutation, or provider activation was performed in Batch 284. Account-wide billing remains unverified. No merge, stage transition, or final APK release is claimed.
+
+---
+
+# AUTHORITATIVE LIVE CHECKPOINT — Batch 282 (12 December 2026)
+
+**Active branch / PR:** `work/cloudflare-native-backend`; PR #66 OPEN, DRAFT, unmerged.
+**Current branch HEAD before this checkpoint update:** `14b6a8c5225c5f073f314cca32f78eab72a330f5`.
+**Latest verified APK CI on that HEAD:** Android Debug APK run #48982303171 — SUCCESS. Build, package identity/signature/checksum verification and provenance/artifact steps completed. This is a CI debug artifact, not final release or physical-device acceptance.
+**Automated Tests on that HEAD:** PR run #48982308200 and push run #48982303223 were both IN_PROGRESS at the latest poll. Do not inherit SUCCESS from an older SHA.
+**Latest reports:** [Batch 281 CI and transport audit](STAGE1_BATCH281_MULTIWORK_CI_TRANSPORT_AUDIT_2026-12-12.md); [Batch 280 WSS reconciliation](STAGE1_BATCH280_MULTIWORK_WSS_RECONCILIATION_2026-12-12.md).
+**Source audit:** Public ingress and origin source require an actual RFC 6455 upgrade (101 + WebSocket object), reject redirects and credential query parameters, and fail closed when origin/backend prerequisites are absent. Native backend has bearer validation, Origin allowlisting, short-lived hashed tickets and owner UID checks. These are source/test findings only; no external handshake or live stream has been proven.
+**Repository metadata:** PR body and older checkpoint sections previously carried stale source SHAs. This top checkpoint supersedes those historical references; the actual PR head must always be read from GitHub before work.
+**Cloudflare controls:** Public `workers.dev` remains OFF pending authorized Stage 6 testing. Both Server Master controls remain OFF; their implementation is already owner-confirmed successful and is not a missing task. No DNS, secret, deployment, provider approval, D1 seed, billing or paid-resource mutation was made.
+**ZERO COST:** no deployment or paid resource was used in this batch. Account-wide billing and product entitlements remain unverified; do not claim they are proven.
+**Stage 1:** IN PROGRESS; provisional 30/40 unchanged. **Gate 10:** 0/10 LOCKED. Stages 2–6 remain gated. No WSS 100% production-acceptance claim.
+**Unproven acceptance:** public TLS/WSS HTTP 101, approved production data delivery, Android physical installation and runtime delivery, app lifecycle/revocation, multi-client soak and measured quota headroom.
+**Next:** complete exact-HEAD Automated Tests for `14b6a8c...`; then reconcile checkpoint references and continue ordered, neutral transport/auth/lifecycle validation. No stage transition or release until its acceptance evidence exists.
+
+---
+
+# AUTHORITATIVE LIVE CHECKPOINT — Batch 280 (12 December 2026)
+
+Detailed evidence: [Batch 280 multi-work WSS reconciliation](STAGE1_BATCH280_MULTIWORK_WSS_RECONCILIATION_2026-12-12.md).
+
+- **Active branch / source HEAD:** `work/cloudflare-native-backend` / `68275723f91584d49dd0579eae6aaf959b2d1760`; PR #66 remains OPEN, DRAFT and unmerged.
+- **Exact-HEAD CI:** Automated Tests runs 48980137244 and 48980131778 SUCCESS; Android Debug APK run 48980131765 SUCCESS. CI/build is not production WSS or physical-device acceptance.
+- **Live topology:** Public WSS → Origin → Native Backend Service Bindings are installed; Native Backend is connected to D1 and both Durable Object namespaces. Public WSS `workers.dev` hostname remains disabled; no custom domain is configured.
+- **DNS finding:** a custom domain is not required for `workers.dev`; hostname is deliberately held OFF until the controlled Stage 6 APK test. DNS is not the current blocker.
+- **Source finding:** Public ingress and Origin enforce real RFC 6455 upgrade (101 + WebSocket object). Native Backend implements `/ws/market-data` to `OhlcvHub`, but this does not prove external handshake or live data.
+- **Remaining blockers:** owner UID absent; provider approval and terms flags false; ingest sender/receiver secret pairing not configured; D1 instrument/mapping/entitlement rows empty in the prior live read; public handshake, real provider frames, APK delivery/lifecycle and multi-client soak remain unverified.
+- **BIQUOTE:** adapter code handles indicative bid/ask quotes; it does not provide OHLCV/traded volume. Source approval remains OFF.
+- **Server Master:** implementation remains owner-confirmed successful; do not repeat or mark missing. Current live controls remain OFF.
+- **Stage 1:** 30/40 provisional, unchanged. **Gate 10:** 0/10 LOCKED. No Stage 2 transition.
+- **ZERO COST:** no deployment, paid resource, DNS purchase, secret, provider approval, data seed, Server Master or billing mutation. Account-wide billing remains unverified.
+
+No WSS 100% production-acceptance claim and no stage score/point awarded by this batch.
+
+---
+
+# LIVE CONFIGURATION CORRECTION — Batch 279 addendum (12 December 2026)
+
+Detailed evidence: [Batch 279 live WSS reconciliation](STAGE_STATUS_2026-12-12_BATCH279_FULL_ACCESS_LIVE_WSS_RECONCILIATION.md).
+
+- Public WSS `workers.dev` subdomain was found enabled despite the committed Stage 6 privacy gate. It has now been set to `enabled=false`, `previews_enabled=false`; a fresh read and live architecture inspection confirmed the hostname is disabled.
+- The Public WSS → Origin Service Binding remains installed. No Worker deployment or deletion was performed.
+- Live D1 read-only checks: BIQUOTE and OHLCV Server Master are both OFF; instrument catalogue, OHLCV provider mappings, and entitlements are empty.
+- Native Worker still lacks `WEBSOCKET_OWNER_UID`; secret inventory is empty; source approval and OHLCV terms verification remain false.
+- **Stage 1:** 30/40 provisional. **Gate 10:** 0/10 LOCKED. No Stage 2 transition.
+- **Next:** remain in Stage 1. Preserve public WSS privacy until Stage 6; keep providers OFF. Only continue neutral security, documentation, and non-execution educational work until the app's intended data use and age-appropriate boundaries are settled.
+- ZERO COST: no paid resource, deployment, secret, provider activation, or billing change was performed. Account-wide billing remains unverified.
+
+No stage score or production acceptance point is awarded by this correction.
+
+---
+
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 279 (12 December 2026)
+
+Detailed evidence: [Batch 279 full-access live WSS reconciliation](STAGE_STATUS_2026-12-12_BATCH279_FULL_ACCESS_LIVE_WSS_RECONCILIATION.md).
+
+- **Active branch / source HEAD:** `work/cloudflare-native-backend` / `d429b5baf4ab35a8c02821ad63f82f7a0bb42b15`; PR #66 remains OPEN, DRAFT and unmerged.
+- **Exact-head CI:** Automated Tests PR run 48940522556 SUCCESS; Automated Tests push run 48940519565 SUCCESS; Android debug APK build run 48940519557 SUCCESS. These do not prove production WSS or physical-device acceptance.
+- **Live Cloudflare wiring:** public ingress → origin → Native Backend Service Bindings are installed; Native Backend is connected to D1 and the BIQUOTE/OHLCV Durable Object namespaces. The public WSS handshake/HTTP 101 remains externally unverified.
+- **Live identity/provider blockers:** `WEBSOCKET_OWNER_UID` is absent; the Native Backend secret list is empty; BIQUOTE and OHLCV source approval and OHLCV provider-terms verification remain false. Do not generate an ingest secret until the sender/producer counterpart is identified.
+- **Server Master:** toggle implementation was already reported successful by the owner; do not repeat or reclassify it as missing.
+- **Stage 1:** 30/40 provisional, unchanged. **Gate 10:** 0/10 LOCKED. Stages 2–6 remain gated. No Stage 2 transition is claimed.
+- **ZERO COST:** no billing or deployment mutation in this audit. Account-wide billing balance/product entitlements remain unverified; Worker `usage_model=standard` alone does not establish plan or billing status.
+- **Next work:** remain in Stage 1; resolve owner identity safely, audit the real provider sender/rights, verify public WSS HTTP 101, then Firebase revocation, Android lifecycle and measured multi-client quota acceptance.
+
+No score or acceptance point is awarded by this documentation update.
+
+---
+
 
 
 ---

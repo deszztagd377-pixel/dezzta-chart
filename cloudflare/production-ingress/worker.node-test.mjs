@@ -8,6 +8,8 @@ function request(path, { method = "GET", headers = {}, body } = {}) {
 }
 test("only explicitly exposed API routes and methods are accepted", () => {
   assert.equal(validateIngressRequest(request("/health"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/ready"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/ready?debug=true"), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/health"), {
     ...ENV,
     PRODUCTION_ORIGIN_URL: "https://api-origin.example.net:443",
@@ -19,6 +21,10 @@ test("only explicitly exposed API routes and methods are accepted", () => {
     }).response.status, 503, `non-default HTTPS port ${port} must be rejected`);
   }
   assert.equal(validateIngressRequest(request("/v1/auth/websocket-ticket", { method: "POST" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/ohlcv?provider=databento&dataset=GLBX.MDP3&publisher_id=1&instrument_id=42&raw_symbol=ESZ6&timeframe=1m&bucket_policy=UTC_FIXED_V1"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/ohlcv?provider=databento&dataset=GLBX.MDP3&publisher_id=1&instrument_id=42&raw_symbol=ESZ6&timeframe=1m&bucket_policy=UTC_FIXED_V1&seriesKey=chart.ESZ6.1m"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/ohlcv/server"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/ohlcv/server", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: false }) }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/biquote/instruments"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/ws/market-data", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/ws/biquote-quotes", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
@@ -49,6 +55,13 @@ test("WebSocket seriesKey follows the frontend 1..128 character contract before 
     assert.equal(result.response.status, 400, JSON.stringify(seriesKey));
     assert.deepEqual(await result.response.json(), { error: "invalid_series_key" });
   }
+});
+
+test("OHLCV owner control route is exposed only for GET and POST without query parameters", () => {
+  assert.equal(validateIngressRequest(request("/v1/owner/ohlcv/server"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/ohlcv/server", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: false }) }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/ohlcv/server", { method: "DELETE" }), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/v1/owner/ohlcv/server?ticket=secret"), ENV).response.status, 400);
 });
 
 test("owner server control route is exposed only for GET and POST without query parameters", () => {
@@ -566,4 +579,21 @@ test("Cloudflare Service Binding forwards owner-control GET and POST with the ve
       body: { enabled: false },
     },
   ]);
+});
+
+
+test("readiness endpoint is exposed only as GET and does not accept query parameters", () => {
+  assert.equal(validateIngressRequest(request("/ready"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/ready", { method: "POST" }), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/ready?token=secret"), ENV).response.status, 400);
+});
+
+
+test("production ingress manifest targets the deployed public WSS Worker and private origin binding", () => {
+  const manifest = readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8");
+  assert.match(manifest, /"name"\s*:\s*"dezzta-chart-public-wss"/);
+  assert.match(manifest, /"workers_dev"\s*:\s*false/);
+  assert.match(manifest, /"preview_urls"\s*:\s*false/);
+  assert.match(manifest, /"binding"\s*:\s*"PRODUCTION_ORIGIN"\s*,\s*"service"\s*:\s*"dezzta-chart-wss-origin"/);
+  assert.doesNotMatch(manifest, /"name"\s*:\s*"dezzta-chart-production-ingress"/);
 });

@@ -83,6 +83,7 @@ class SharedGuard:
     def __init__(self):
         self.acquired = []
         self.released = []
+        self.released_event = threading.Event()
 
     async def acquire_websocket(self, connection_id, subject):
         self.acquired.append((connection_id, subject))
@@ -93,6 +94,7 @@ class SharedGuard:
 
     async def release_websocket(self, connection_id, subject):
         self.released.append((connection_id, subject))
+        self.released_event.set()
 
 
 class Gateway:
@@ -130,7 +132,8 @@ def test_authenticated_quote_socket_delivers_real_quote_contract_and_releases_le
         shared_guard=shared_guard,
         allowed_origins=("https://chart.example",),
         production=True,
-        lease_seconds=1,
+        # Keep lease renewal outside this contract/teardown test; dedicated tests cover renewal.
+        lease_seconds=60,
     ))
 
     with TestClient(app) as client:
@@ -153,7 +156,14 @@ def test_authenticated_quote_socket_delivers_real_quote_contract_and_releases_le
             assert event["deliveryMode"] == "live"
             assert "volume" not in event
 
-    assert pair_registry.released_event.wait(timeout=2), "pair lease cleanup did not finish"
+            # Close explicitly and wait for both release paths before the
+            # TestClient lifespan shuts down its AnyIO portal. Otherwise
+            # teardown can cancel the ASGI task while its finally block is
+            # still releasing leases, producing a teardown-only CancelledError.
+            socket.close()
+            assert pair_registry.released_event.wait(timeout=2), "pair lease cleanup did not finish"
+            assert shared_guard.released_event.wait(timeout=2), "shared connection lease cleanup did not finish"
+
     assert len(pair_registry.acquired) == 1
     assert pair_registry.released == ["pair-lease"]
     assert len(shared_guard.acquired) == 1

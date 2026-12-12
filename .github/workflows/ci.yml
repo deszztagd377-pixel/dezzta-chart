@@ -13,6 +13,7 @@ on:
       - 'work/batch265-websocket-owner-api-wiring'
       - 'work/batch266-server-master-active-off-e2e'
       - 'work/biquote-live-timestamp-guard'
+      - 'work/cloudflare-native-backend'
       - 'fix/zero-cost-default-provider-off'
   pull_request:
     branches:
@@ -20,6 +21,7 @@ on:
       - 'phase-2/market-data-foundation'
       - 'work/batch134-websocket-evidence-reconciliation'
       - 'work/batch263-provider-stop-confirmation'
+      - 'work/biquote-live-timestamp-guard'
       - 'fix/zero-cost-default-provider-off'
   workflow_dispatch:
 
@@ -120,6 +122,49 @@ jobs:
           node --test cloudflare/production-ingress/worker.node-test.mjs
           node --test cloudflare/production-ingress/wrangler.node-test.mjs
 
+      - name: Test independent Cloudflare-native OHLCV v1 contract and Durable Object
+        run: |
+          node --check cloudflare/native-backend/ohlcv-contract.mjs
+          node --check cloudflare/native-backend/ohlcv-hub.mjs
+          node --check cloudflare/native-backend/worker.mjs
+          node --test cloudflare/native-backend/ohlcv-contract.node-test.mjs cloudflare/native-backend/ohlcv-hub.node-test.mjs
+
+      - name: Test Cloudflare-native BIQUOTE Durable Object contracts
+        run: |
+          node --check cloudflare/native-backend/quote-subscription-registry.mjs
+          node --test cloudflare/native-backend/quote-subscription-registry.node-test.mjs
+          node --check cloudflare/native-backend/quote-hub.mjs
+          node --test cloudflare/native-backend/quote-hub.node-test.mjs
+          node --check cloudflare/native-backend/worker.mjs
+
+      - name: Test Cloudflare-native D1 backend foundation
+        run: |
+          node --check cloudflare/native-backend/worker.mjs
+          node --test cloudflare/native-backend/worker.node-test.mjs
+          node -e 'const c=JSON.parse(require("node:fs").readFileSync("cloudflare/native-backend/wrangler.jsonc", "utf8")); if(c.workers_dev!==false || c.preview_urls!==false || c.vars.OHLCV_SOURCE_APPROVED!=="false" || c.vars.OHLCV_PROVIDER_TERMS_VERIFIED!=="false") process.exit(1); console.log("Native backend private ingress and provider OFF defaults: PASS")'
+          test -s cloudflare/native-backend/migrations/0001_initial.sql
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+
+          root = Path("cloudflare/native-backend/migrations")
+          db = sqlite3.connect(":memory:")
+          db.execute("PRAGMA foreign_keys = ON")
+          migrations = sorted(root.glob("*.sql"))
+          assert len(migrations) == 6, f"Expected six ordered D1 migrations, found {len(migrations)}"
+          for migration in migrations:
+              db.executescript(migration.read_text(encoding="utf-8"))
+          tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+          required = {"ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control"}
+          assert required <= tables, f"Missing OHLCV D1 tables: {sorted(required - tables)}"
+          control = db.execute("SELECT enabled, revision FROM ohlcv_server_control WHERE id=1").fetchone()
+          assert control == (0, 1), f"OHLCV Server Master must migrate OFF by default: {control}"
+          violations = list(db.execute("PRAGMA foreign_key_check"))
+          assert not violations, f"D1 foreign-key violations: {violations}"
+          assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+          print(f"D1 migration chain PASS: {len(migrations)} migrations; OHLCV control default OFF")
+          PY
+
       - name: Test fail-closed production WSS origin entrypoint
         run: |
           node --check cloudflare/origin/worker.mjs
@@ -179,6 +224,9 @@ jobs:
       - name: Test immutable Android preview release publisher
         run: node --test scripts/android-release.node-test.mjs
 
+      - name: Test least-privilege SQLite lockfile workflow permissions
+        run: node --test scripts/sqlite-lock-sync-workflow.node-test.mjs
+
 
       - name: Scan production frontend bundle for server credentials
         run: node scripts/check-frontend-bundle-secrets.mjs dist
@@ -200,6 +248,7 @@ jobs:
         run: node test-local.mjs
 
       - name: Setup Python
+        if: always()
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
@@ -207,14 +256,17 @@ jobs:
           cache-dependency-path: backend/requirements-dev.txt
 
       - name: Test isolated FastAPI WebSocket POC
+        if: always()
         run: |
           python -m pip install -r poc/vercel_ws/requirements.txt
           python -m unittest discover -s poc/vercel_ws -p 'test_*.py' -v
 
       - name: Install backend dependencies
+        if: always()
         run: python -m pip install -r backend/requirements-dev.txt
 
       - name: Start isolated Redis TLS fixture and test CA/hostname enforcement
+        if: always()
         working-directory: backend
         run: |
           set -euo pipefail

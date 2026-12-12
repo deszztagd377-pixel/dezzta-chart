@@ -1,0 +1,201 @@
+import { env, exports } from "cloudflare:workers";
+import { BiquoteQuoteHub } from "./quote-hub.mjs";
+import { applyD1Migrations, reset } from "cloudflare:test";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+const CANONICAL_ID = "11111111-1111-4111-8111-111111111111";
+const sockets = new Set();
+
+// reset() clears the isolated D1 database after every test. Apply the schema
+// after each reset rather than once in beforeAll, or later tests see no tables.
+beforeEach(async () => {
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+});
+
+function nextMessage(socket, timeoutMs = 3_000) {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      socket.removeEventListener("message", onMessage);
+      socket.removeEventListener("close", onClose);
+      socket.removeEventListener("error", onError);
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error("Timed out waiting for native quote-hub message"));
+    }, timeoutMs);
+    const onMessage = event => {
+      cleanup();
+      try { resolve(JSON.parse(String(event.data))); }
+      catch (error) { reject(error); }
+    };
+    const onClose = event => {
+      cleanup();
+      reject(new Error(`Quote socket closed before message (code ${event.code})`));
+    };
+    const onError = () => {
+      cleanup();
+      reject(new Error("Native quote-hub socket errored"));
+    };
+    socket.addEventListener("message", onMessage, { once: true });
+    socket.addEventListener("close", onClose, { once: true });
+    socket.addEventListener("error", onError, { once: true });
+  });
+}
+
+afterEach(async () => {
+  for (const socket of sockets) {
+    try { socket.close(1000, "native quote-hub test cleanup"); } catch {}
+  }
+  sockets.clear();
+  await reset();
+});
+
+describe("native BIQUOTE Durable Object runtime", () => {
+  it("routes an actual Durable Object WebSocket and rejects provider auth while source approval is OFF", async () => {
+    expect(env.BIQUOTE_SOURCE_APPROVED).toBe("false");
+
+    const response = await exports.default.fetch(new Request(
+      `https://native.test/ws/biquote-quotes?canonicalInstrumentId=${CANONICAL_ID}`,
+      { headers: { Upgrade: "websocket" } },
+    ), env);
+
+    expect(response.status).toBe(101);
+    expect(response.webSocket).toBeDefined();
+    const socket = response.webSocket;
+    socket.accept();
+    sockets.add(socket);
+
+    const messagePromise = nextMessage(socket);
+    socket.send(JSON.stringify({
+      type: "auth",
+      ticket: "a".repeat(64),
+      quoteIdentity: {
+        provider: "biquote",
+        dataset: "INDICATIVE",
+        venue: "forex",
+        canonicalInstrumentId: CANONICAL_ID,
+      },
+    }));
+
+    await expect(messagePromise).resolves.toMatchObject({
+      type: "market_data.quote.error",
+      version: 1,
+      code: "provider_not_approved",
+      retryable: false,
+    });
+  });
+
+  it("keeps the shared Server Master default OFF in the real local D1 binding", async () => {
+    const row = await env.DB.prepare(
+      "SELECT enabled, revision, updated_by FROM websocket_server_control WHERE id = 1",
+    ).first();
+
+    expect(row).toEqual({
+      enabled: 0,
+      revision: 1,
+      updated_by: "system-default-off",
+    });
+  });
+
+  it("fences stale active-hub lease cleanup after a newer owner takes over", async () => {
+    const canonicalId = "22222222-2222-4222-8222-222222222222";
+    await env.DB.prepare(
+      "INSERT INTO instruments (canonical_id, asset_class, instrument_type, symbol, name, venue, " +
+      "is_active, created_at_ms, updated_at_ms) VALUES (?, 'forex', 'spot', 'EURUSD', " +
+      "'Euro / US Dollar', 'forex', 1, 1, 1)",
+    ).bind(canonicalId).run();
+
+    await env.DB.prepare(
+      "INSERT INTO active_quote_hubs (id, canonical_id, updated_at_ms, lease_token) VALUES (1, ?, 1, ?)",
+    ).bind(canonicalId, "old-owner-token").run();
+
+    await env.DB.prepare(
+      "UPDATE active_quote_hubs SET lease_token = ?, updated_at_ms = 2 WHERE id = 1",
+    ).bind("new-owner-token").run();
+
+    await env.DB.prepare(
+      "DELETE FROM active_quote_hubs WHERE canonical_id = ? AND lease_token = ?",
+    ).bind(canonicalId, "old-owner-token").run();
+
+    const lease = await env.DB.prepare(
+      "SELECT canonical_id, lease_token FROM active_quote_hubs WHERE id = 1",
+    ).first();
+    expect(lease).toEqual({
+      canonical_id: canonicalId,
+      lease_token: "new-owner-token",
+    });
+  });
+
+  it("fences stale provider-scoped global hub lease cleanup", async () => {
+    await env.DB.prepare(
+      "INSERT INTO provider_hub_leases (hub_key, lease_token, updated_at_ms) VALUES (?, ?, ?)",
+    ).bind("biquote:indicative:global", "old-owner-token", 1).run();
+
+    await env.DB.prepare(
+      "UPDATE provider_hub_leases SET lease_token = ?, updated_at_ms = ? WHERE hub_key = ?",
+    ).bind("new-owner-token", 2, "biquote:indicative:global").run();
+
+    await env.DB.prepare(
+      "DELETE FROM provider_hub_leases WHERE hub_key = ? AND lease_token = ?",
+    ).bind("biquote:indicative:global", "old-owner-token").run();
+
+    const lease = await env.DB.prepare(
+      "SELECT hub_key, lease_token FROM provider_hub_leases WHERE hub_key = ?",
+    ).bind("biquote:indicative:global").first();
+    expect(lease).toEqual({
+      hub_key: "biquote:indicative:global",
+      lease_token: "new-owner-token",
+    });
+  });
+
+  it("cleans up a persisted lease token when in-memory lease state is empty", async () => {
+    const calls = [];
+    let deletedStorageKey = false;
+    const hub = Object.create(BiquoteQuoteHub.prototype);
+    hub.quoteIdentity = null;
+    hub.leaseToken = null;
+    hub.ctx = {
+      storage: {
+        get: async key => key === "activeHubLease"
+          ? { hubKey: "biquote:indicative:global", leaseToken: "persisted-owner-token" }
+          : undefined,
+        delete: async key => {
+          expect(key).toBe("activeHubLease");
+          deletedStorageKey = true;
+        },
+      },
+    };
+    hub.env = {
+      DB: {
+        prepare: sql => ({
+          bind: (...args) => ({
+            run: async () => {
+              calls.push({ sql, args });
+              return { success: true };
+            },
+          }),
+        }),
+      },
+    };
+
+    await hub.clearActiveHub();
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].sql).toContain("hub_key = ? AND lease_token = ?");
+    expect(calls[0].args).toEqual(["biquote:indicative:global", "persisted-owner-token"]);
+    expect(deletedStorageKey).toBe(true);
+  });
+
+  it("rejects malformed canonical instrument IDs before creating a socket", async () => {
+    const response = await exports.default.fetch(new Request(
+      "https://native.test/ws/biquote-quotes?canonicalInstrumentId=not-a-uuid",
+      { headers: { Upgrade: "websocket" } },
+    ), env);
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({
+      error: "canonical_instrument_required",
+    });
+  });
+});

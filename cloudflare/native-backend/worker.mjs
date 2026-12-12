@@ -1,0 +1,712 @@
+import { BiquoteQuoteHub } from "./quote-hub.mjs";
+import { OhlcvHub } from "./ohlcv-hub.mjs";
+import { normalizeOhlcvSeriesIdentity } from "./ohlcv-contract.mjs";
+const SERVICE = "dezzta-chart-native-backend";
+const BUILD = "native-d1-durable-quote-and-ohlcv-hubs-2026-12-12";
+const CATALOG_LIMIT = 500;
+const TICKET_TTL_MS = 90_000;
+const FIREBASE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
+
+function json(payload, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
+
+function validDbBinding(value) {
+  return value !== null && typeof value === "object" &&
+    typeof value.prepare === "function" &&
+    typeof value.batch === "function";
+}
+
+function decodeBase64Url(value) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value)) {
+    throw new TypeError("Invalid base64url segment");
+  }
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, character => character.charCodeAt(0));
+}
+
+function decodeJsonSegment(value) {
+  return JSON.parse(new TextDecoder().decode(decodeBase64Url(value)));
+}
+
+async function verifyFirebaseIdToken(token, env, fetchImpl = fetch) {
+  const projectId = env?.FIREBASE_PROJECT_ID;
+  const apiKey = env?.FIREBASE_WEB_API_KEY;
+  if (typeof projectId !== "string" || !/^[a-z0-9-]{3,64}$/.test(projectId) ||
+      typeof apiKey !== "string" || apiKey.length < 20 || apiKey.length > 256) {
+    throw new Error("firebase_verifier_not_configured");
+  }
+
+  const parts = token.split(".");
+  if (parts.length !== 3 || parts.some(part => part.length > 8192)) {
+    throw new Error("invalid_identity_token");
+  }
+  const header = decodeJsonSegment(parts[0]);
+  const claims = decodeJsonSegment(parts[1]);
+  if (header?.alg !== "RS256" || typeof header.kid !== "string" ||
+      claims?.aud !== projectId ||
+      claims?.iss !== `https://securetoken.google.com/${projectId}` ||
+      typeof claims.sub !== "string" || claims.sub.length < 1 || claims.sub.length > 128 ||
+      !Number.isSafeInteger(claims.exp) || !Number.isSafeInteger(claims.iat) ||
+      !Number.isSafeInteger(claims.auth_time)) {
+    throw new Error("invalid_identity_claims");
+  }
+
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (claims.exp <= nowSeconds || claims.iat > nowSeconds + 60 ||
+      claims.auth_time > nowSeconds + 60 || claims.auth_time > claims.iat + 60) {
+    throw new Error("identity_token_expired_or_not_yet_valid");
+  }
+
+  const jwksResponse = await fetchImpl(FIREBASE_JWKS_URL, {
+    headers: { Accept: "application/json" },
+    redirect: "error",
+  });
+  if (!jwksResponse.ok) throw new Error("firebase_signing_keys_unavailable");
+  const jwks = await jwksResponse.json();
+  const jwk = Array.isArray(jwks.keys) ? jwks.keys.find(key =>
+    key.kid === header.kid && key.kty === "RSA" && key.alg === "RS256"
+  ) : null;
+  if (!jwk) throw new Error("firebase_signing_key_not_found");
+
+  const publicKey = await crypto.subtle.importKey(
+    "jwk",
+    jwk,
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["verify"],
+  );
+  const signedBytes = new TextEncoder().encode(parts[0] + "." + parts[1]);
+  const signature = decodeBase64Url(parts[2]);
+  const signatureValid = await crypto.subtle.verify(
+    "RSASSA-PKCS1-v1_5",
+    publicKey,
+    signature,
+    signedBytes,
+  );
+  if (!signatureValid) throw new Error("firebase_signature_invalid");
+
+  // Firebase's account lookup is required to enforce disabled-user and
+  // refresh-token revocation semantics, not just JWT signature and expiry.
+  const lookupResponse = await fetchImpl(
+    `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idToken: token }),
+      redirect: "error",
+    },
+  );
+  if (!lookupResponse.ok) throw new Error("firebase_account_status_unavailable");
+  const lookup = await lookupResponse.json();
+  const user = Array.isArray(lookup.users) && lookup.users.length === 1
+    ? lookup.users[0]
+    : null;
+  const validSince = user && typeof user.validSince === "string"
+    ? Number(user.validSince)
+    : NaN;
+  if (!user || user.localId !== claims.sub || user.disabled === true ||
+      !Number.isSafeInteger(validSince) || claims.auth_time < validSince) {
+    throw new Error("firebase_user_disabled_revoked_or_missing");
+  }
+
+  return { subject: claims.sub, authTime: claims.auth_time };
+}
+
+async function readSmallJson(request, maximumBytes = 4096) {
+  const declared = request.headers.get("content-length");
+  if (declared !== null && (!/^(0|[1-9][0-9]*)$/.test(declared) ||
+      Number(declared) > maximumBytes)) return null;
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maximumBytes) {
+      try { await reader.cancel("body limit"); } catch {}
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try { return JSON.parse(new TextDecoder().decode(bytes)); }
+  catch { return null; }
+}
+
+async function checkSchema(db) {
+  const requiredTables = [
+    "instruments",
+    "provider_symbol_mappings",
+    "instrument_entitlements",
+    "websocket_tickets",
+    "websocket_server_control",
+    "active_quote_hubs",
+    "provider_hub_leases",
+    "ohlcv_provider_mappings",
+    "ohlcv_websocket_tickets",
+    "ohlcv_server_control",
+  ];
+  const rows = await db.prepare(
+    "SELECT name FROM sqlite_master WHERE type = 'table' " +
+    "AND name IN ('instruments', 'provider_symbol_mappings', " +
+    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control') ORDER BY name",
+  ).all();
+  const names = new Set((rows.results || []).map(row => row.name));
+  const missingTables = requiredTables.filter(name => !names.has(name));
+  const requiredColumns = [
+    ["websocket_tickets", "origin"],
+    ["active_quote_hubs", "lease_token"],
+    ["provider_hub_leases", "hub_key"],
+    ["provider_hub_leases", "lease_token"],
+    ["provider_hub_leases", "updated_at_ms"],
+    ["ohlcv_provider_mappings", "publisher_id"],
+    ["ohlcv_provider_mappings", "instrument_id"],
+    ["ohlcv_provider_mappings", "bucket_policy"],
+    ["ohlcv_websocket_tickets", "series_identity_json"],
+  ];
+  const missingColumns = [];
+  for (const [table, column] of requiredColumns) {
+    if (!names.has(table)) continue;
+    try {
+      await db.prepare(`SELECT ${column} FROM ${table} LIMIT 0`).all();
+    } catch {
+      missingColumns.push(`${table}.${column}`);
+    }
+  }
+  return {
+    ready: missingTables.length === 0 && missingColumns.length === 0,
+    tables: [...names].sort(),
+    missingTables,
+    missingColumns,
+  };
+}
+
+async function authenticateRequest(request, env) {
+  const origin = request.headers.get("Origin");
+  if (origin && !allowedOrigins(env).includes(origin)) {
+    return { response: json({ error: "origin_not_allowed" }, 403) };
+  }
+  const authorization = request.headers.get("authorization") || "";
+  const match = /^Bearer ([A-Za-z0-9._-]{100,8192})$/.exec(authorization);
+  if (!match) return { response: json({ error: "authentication_required" }, 401) };
+  try {
+    return { principal: await verifyFirebaseIdToken(match[1], env) };
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "identity_verification_failed";
+    if (code === "firebase_verifier_not_configured" ||
+        code === "firebase_signing_keys_unavailable" ||
+        code === "firebase_account_status_unavailable") {
+      return { response: json({ error: "identity_service_unavailable" }, 503) };
+    }
+    return { response: json({ error: "invalid_identity" }, 401) };
+  }
+}
+
+async function listAuthorizedBiquoteInstruments(request, env) {
+  if (!validDbBinding(env?.DB)) return json({ error: "catalogue_unavailable" }, 503);
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  const nowNs = (BigInt(Date.now()) * 1_000_000n).toString();
+  try {
+    const result = await env.DB.prepare(
+      "SELECT i.canonical_id AS canonicalInstrumentId, i.symbol, i.name, " +
+      "lower(i.venue) AS venue, i.base_currency AS baseCurrency, " +
+      "i.quote_currency AS quoteCurrency " +
+      "FROM instruments i JOIN provider_symbol_mappings p " +
+      "ON p.canonical_id = i.canonical_id " +
+      "JOIN instrument_entitlements e ON e.canonical_id = i.canonical_id " +
+      "WHERE i.is_active = 1 AND p.provider = 'biquote' AND p.dataset = 'INDICATIVE' " +
+      "AND p.valid_from_ns <= ? AND (p.valid_to_ns IS NULL OR p.valid_to_ns > ?) " +
+      "AND e.subject_id = ? AND e.status = 'active' " +
+      "ORDER BY i.symbol, i.canonical_id LIMIT ?",
+    ).bind(nowNs, nowNs, authentication.principal.subject, CATALOG_LIMIT).all();
+    return json({
+      provider: "biquote",
+      dataset: "INDICATIVE",
+      quoteType: "indicative",
+      instruments: result.results,
+    });
+  } catch {
+    return json({ error: "catalogue_unavailable" }, 503);
+  }
+}
+
+async function issueBiquoteTicket(request, env) {
+  if (!validDbBinding(env?.DB)) return json({ error: "identity_service_unavailable" }, 503);
+  if (env.BIQUOTE_SOURCE_APPROVED !== "true") return json({ error: "quote_source_not_approved" }, 503);
+  try {
+    const server = await env.DB.prepare("SELECT enabled FROM websocket_server_control WHERE id = 1").first();
+    if (server?.enabled !== 1) return json({ error: "websocket_server_disabled" }, 503);
+  } catch {
+    return json({ error: "server_control_unavailable" }, 503);
+  }
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+
+  const body = await readSmallJson(request);
+  const quote = body?.quote;
+  const identityKeys = quote && typeof quote === "object" && !Array.isArray(quote)
+    ? Object.keys(quote).sort().join(",")
+    : "";
+  if (body?.purpose !== "biquote-quote" ||
+      identityKeys !== "canonicalInstrumentId,dataset,provider,venue" ||
+      quote.provider !== "biquote" || quote.dataset !== "INDICATIVE" ||
+      typeof quote.venue !== "string" || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(quote.venue) ||
+      typeof quote.canonicalInstrumentId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(quote.canonicalInstrumentId)) {
+    return json({ error: "invalid_ticket_request" }, 400);
+  }
+
+  const nowMs = Date.now();
+  const nowNs = (BigInt(nowMs) * 1_000_000n).toString();
+  let instrument;
+  try {
+    instrument = await env.DB.prepare(
+      "SELECT i.canonical_id AS canonicalInstrumentId, lower(i.venue) AS venue " +
+      "FROM instruments i JOIN provider_symbol_mappings p " +
+      "ON p.canonical_id = i.canonical_id " +
+      "WHERE i.canonical_id = ? AND lower(i.venue) = ? AND i.is_active = 1 " +
+      "AND p.provider = 'biquote' AND p.dataset = 'INDICATIVE' " +
+      "AND p.valid_from_ns <= ? AND (p.valid_to_ns IS NULL OR p.valid_to_ns > ?) " +
+      "AND EXISTS (SELECT 1 FROM instrument_entitlements e " +
+      "WHERE e.subject_id = ? AND e.canonical_id = i.canonical_id AND e.status = 'active') " +
+      "LIMIT 1",
+    ).bind(quote.canonicalInstrumentId, quote.venue, nowNs, nowNs, authentication.principal.subject).first();
+  } catch {
+    return json({ error: "entitlement_store_unavailable" }, 503);
+  }
+  if (!instrument || instrument.venue !== quote.venue) {
+    return json({ error: "instrument_not_entitled" }, 403);
+  }
+
+  const ticketBytes = crypto.getRandomValues(new Uint8Array(32));
+  const ticket = Array.from(ticketBytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket));
+  const ticketHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const expiresAtMs = nowMs + TICKET_TTL_MS;
+  try {
+    await env.DB.prepare(
+      "INSERT INTO websocket_tickets " +
+      "(ticket_hash, subject_id, canonical_id, purpose, origin, expires_at_ms, consumed_at_ms, created_at_ms) " +
+      "VALUES (?, ?, ?, 'biquote-quote', ?, ?, NULL, ?)",
+    ).bind(ticketHash, authentication.principal.subject, instrument.canonicalInstrumentId, request.headers.get("Origin") || "native", expiresAtMs, nowMs).run();
+  } catch {
+    return json({ error: "ticket_store_unavailable" }, 503);
+  }
+
+  return json({
+    ticket,
+    purpose: "biquote-quote",
+    expiresIn: 90,
+    quoteIdentity: {
+      provider: "biquote",
+      dataset: "INDICATIVE",
+      venue: instrument.venue,
+      canonicalInstrumentId: instrument.canonicalInstrumentId,
+    },
+  });
+}
+
+
+
+function constantTimeEqual(left, right) {
+  if (typeof left !== "string" || typeof right !== "string" || left.length !== right.length) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i++) diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return diff === 0;
+}
+
+async function resolveOhlcvAccess(env, subject, identity) {
+  if (!validDbBinding(env?.DB)) return null;
+  const validAtNs = (BigInt(Date.now()) * 1_000_000n).toString();
+  const row = await env.DB.prepare(
+    "SELECT m.canonical_id AS canonicalInstrumentId FROM ohlcv_provider_mappings m " +
+    "JOIN instruments i ON i.canonical_id=m.canonical_id " +
+    "JOIN instrument_entitlements e ON e.canonical_id=i.canonical_id " +
+    "WHERE m.provider=? AND m.dataset=? AND m.publisher_id=? AND m.instrument_id=? " +
+    "AND m.raw_symbol=? AND m.series_type=? AND m.canonical_id=? AND m.bucket_policy=? " +
+    "AND m.calendar_id=? AND m.calendar_version=? AND m.valid_from_ns<=? " +
+    "AND (m.valid_to_ns IS NULL OR m.valid_to_ns>?) AND i.is_active=1 " +
+    "AND e.subject_id=? AND e.status='active' LIMIT 1",
+  ).bind(identity.provider, identity.dataset, identity.publisherId, identity.instrumentId,
+    identity.rawSymbol, identity.seriesType, identity.canonicalInstrumentId, identity.bucketPolicy,
+    identity.calendarId, identity.calendarVersion, validAtNs, validAtNs, subject).first();
+  return row?.canonicalInstrumentId === identity.canonicalInstrumentId ? row : null;
+}
+
+async function issueOhlcvTicket(request, env) {
+  if (!validDbBinding(env?.DB)) return json({ error: "ohlcv_ticket_store_unavailable" }, 503);
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  const body = await readSmallJson(request, 4096);
+  let identity;
+  try {
+    if (!body || Object.keys(body).sort().join(",") !== "canonicalInstrumentId,series" || typeof body.canonicalInstrumentId !== "string" || !body.series) {
+      throw new TypeError("Canonical OHLCV series identity is required");
+    }
+    identity = normalizeOhlcvSeriesIdentity({ ...body.series, canonicalInstrumentId: body.canonicalInstrumentId });
+  } catch {
+    return json({ error: "invalid_ohlcv_series_identity" }, 422);
+  }
+  const origin = request.headers.get("Origin") || "native";
+  if (origin !== "native" && !allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
+  try {
+    if (!(await resolveOhlcvAccess(env, authentication.principal.subject, identity))) {
+      return json({ error: "instrument_not_entitled_or_mapping_inactive" }, 403);
+    }
+  } catch {
+    return json({ error: "ohlcv_entitlement_store_unavailable" }, 503);
+  }
+  const ticket = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
+  const ticketHash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket))),
+    byte => byte.toString(16).padStart(2, "0")).join("");
+  const now = Date.now();
+  try {
+    await env.DB.prepare(
+      "INSERT INTO ohlcv_websocket_tickets(ticket_hash,subject_id,canonical_id,purpose,origin,series_identity_json,expires_at_ms,consumed_at_ms,created_at_ms) " +
+      "VALUES(?,?,?,'market-data',?,?,?,NULL,?)",
+    ).bind(ticketHash, authentication.principal.subject, identity.canonicalInstrumentId, origin,
+      JSON.stringify(Object.fromEntries(Object.entries(identity).sort(([a],[b])=>a.localeCompare(b)))), now + TICKET_TTL_MS, now).run();
+  } catch {
+    return json({ error: "ohlcv_ticket_store_unavailable" }, 503);
+  }
+  return json({ ticket, expiresIn: 90, purpose: "market-data" });
+}
+
+function ohlcvControlPayload(row) {
+  return {
+    schema_version: 1,
+    enabled: row.enabled === 1,
+    revision: row.revision,
+    updatedAtMs: row.updatedAtMs,
+    scope: "ohlcv",
+    storage: "d1",
+  };
+}
+
+async function hasActiveOhlcvCatalogue(env) {
+  if (!validDbBinding(env?.DB)) return false;
+  const nowNs = (BigInt(Date.now()) * 1_000_000n).toString();
+  const row = await env.DB.prepare(
+    "SELECT COUNT(DISTINCT m.canonical_id) AS active_instruments " +
+    "FROM ohlcv_provider_mappings m " +
+    "JOIN instruments i ON i.canonical_id=m.canonical_id " +
+    "JOIN instrument_entitlements e ON e.canonical_id=i.canonical_id " +
+    "WHERE m.valid_from_ns<=? AND (m.valid_to_ns IS NULL OR m.valid_to_ns>?) " +
+    "AND i.is_active=1 AND e.status='active'",
+  ).bind(nowNs, nowNs).first();
+  return Number.isSafeInteger(row?.active_instruments) && row.active_instruments > 0;
+}
+
+async function ownerOhlcvControl(request, env) {
+  if (!validDbBinding(env?.DB)) return json({ error: "ohlcv_server_control_unavailable" }, 503);
+  if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
+    return json({ error: "owner_control_not_configured" }, 503);
+  }
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) return json({ error: "owner_access_required" }, 403);
+  if (request.method === "GET") {
+    const row = await env.DB.prepare("SELECT enabled,revision,updated_at_ms AS updatedAtMs FROM ohlcv_server_control WHERE id=1").first();
+    if (!row) return json({ error: "ohlcv_server_control_state_missing" }, 503);
+    return json(ohlcvControlPayload(row));
+  }
+  const body = await readSmallJson(request, 1024);
+  if (!body || Object.keys(body).length !== 1 || typeof body.enabled !== "boolean") {
+    return json({ error: "invalid_ohlcv_server_control_request" }, 400);
+  }
+  if (body.enabled && (env.OHLCV_SOURCE_APPROVED !== "true" ||
+      env.OHLCV_PROVIDER_TERMS_VERIFIED !== "true" ||
+      typeof env.OHLCV_INGEST_SECRET !== "string" || env.OHLCV_INGEST_SECRET.length < 32)) {
+    return json({ error: "ohlcv_provider_approval_terms_or_ingest_secret_missing" }, 409);
+  }
+  if (body.enabled) {
+    let catalogueReady = false;
+    try { catalogueReady = await hasActiveOhlcvCatalogue(env); }
+    catch { return json({ error: "ohlcv_catalogue_readiness_unavailable" }, 503); }
+    if (!catalogueReady) return json({ error: "ohlcv_catalogue_not_bootstrapped" }, 409);
+  }
+  const now = Date.now();
+  const row = await env.DB.prepare(
+    "UPDATE ohlcv_server_control SET enabled=?,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1 " +
+    "RETURNING enabled,revision,updated_at_ms AS updatedAtMs",
+  ).bind(body.enabled ? 1 : 0, now, authentication.principal.subject).first();
+  if (!row) return json({ error: "ohlcv_server_control_state_missing" }, 503);
+  if (!body.enabled) {
+    if (!env.OHLCV_HUB) return json({ error: "ohlcv_server_disabled_stop_unconfirmed" }, 503);
+    try {
+      const stub = env.OHLCV_HUB.get(env.OHLCV_HUB.idFromName("ohlcv:global:v1"));
+      const stopped = await stub.fetch("https://ohlcv-hub.internal/internal/stop", { method: "POST" });
+      if (!stopped.ok) return json({ error: "ohlcv_server_disabled_stop_unconfirmed" }, 503);
+      const drain = await stopped.json();
+      if (drain?.stopped !== true || drain.remaining !== 0) {
+        return json({ error: "ohlcv_server_disabled_drain_incomplete" }, 503);
+      }
+    } catch {
+      return json({ error: "ohlcv_server_disabled_stop_unconfirmed" }, 503);
+    }
+  }
+  return json(ohlcvControlPayload(row));
+}
+
+async function getOhlcvSnapshot(request, env) {
+  if (!validDbBinding(env?.DB) || !env?.OHLCV_HUB) return json({ error: "ohlcv_data_plane_unavailable" }, 503);
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  const url = new URL(request.url);
+  const queryKeys = [...url.searchParams.keys()];
+  if (new Set(queryKeys).size !== queryKeys.length) return json({ error: "invalid_ohlcv_query" }, 400);
+  const provider = url.searchParams.get("provider") || "databento";
+  const dataset = url.searchParams.get("dataset");
+  const publisherId = Number(url.searchParams.get("publisher_id"));
+  const instrumentId = Number(url.searchParams.get("instrument_id"));
+  const rawSymbol = url.searchParams.get("raw_symbol");
+  const timeframe = url.searchParams.get("timeframe");
+  const bucketPolicy = url.searchParams.get("bucket_policy") || (["1d","1w","1M","3M"].includes(timeframe) ? "UTC_LEGACY" : "UTC_FIXED_V1");
+  const calendarId = url.searchParams.get("calendar_id") || "";
+  const calendarVersion = url.searchParams.get("calendar_version") || "";
+  if ([...url.searchParams.keys()].some(key => !["provider","dataset","publisher_id","instrument_id","raw_symbol","timeframe","bucket_policy","calendar_id","calendar_version","limit","seriesKey"].includes(key)) ||
+      !Number.isSafeInteger(publisherId) || publisherId <= 0 || !Number.isSafeInteger(instrumentId) || instrumentId <= 0 ||
+      typeof dataset !== "string" || typeof rawSymbol !== "string" || typeof timeframe !== "string" ||
+      (url.searchParams.has("seriesKey") && !/^[A-Za-z0-9._:-]{1,128}$/.test(url.searchParams.get("seriesKey") || ""))) {
+    return json({ error: "invalid_ohlcv_query" }, 400);
+  }
+  const limitRaw = url.searchParams.get("limit");
+  if (limitRaw !== null && (!/^[1-9][0-9]{0,3}$/.test(limitRaw) || Number(limitRaw) > 5000)) {
+    return json({ error: "invalid_ohlcv_query" }, 400);
+  }
+  const control = await env.DB.prepare("SELECT enabled FROM ohlcv_server_control WHERE id=1").first();
+  if (control?.enabled !== 1) return json({ error: "ohlcv_server_disabled" }, 503);
+  const validAtNs = (BigInt(Date.now()) * 1_000_000n).toString();
+  const mappings = await env.DB.prepare(
+    "SELECT m.canonical_id AS canonicalInstrumentId FROM ohlcv_provider_mappings m " +
+    "JOIN instruments i ON i.canonical_id=m.canonical_id JOIN instrument_entitlements e ON e.canonical_id=i.canonical_id " +
+    "WHERE m.provider=? AND m.dataset=? AND m.publisher_id=? AND m.instrument_id=? AND m.raw_symbol=? " +
+    "AND m.bucket_policy=? AND m.calendar_id=? AND m.calendar_version=? AND m.valid_from_ns<=? " +
+    "AND (m.valid_to_ns IS NULL OR m.valid_to_ns>?) AND i.is_active=1 AND e.subject_id=? AND e.status='active' LIMIT 2",
+  ).bind(provider,dataset,publisherId,instrumentId,rawSymbol,bucketPolicy,calendarId,calendarVersion,
+    validAtNs,validAtNs,authentication.principal.subject).all();
+  if (!Array.isArray(mappings.results) || mappings.results.length !== 1) return json({ error: "instrument_not_entitled_or_mapping_ambiguous" }, 403);
+  const identity = normalizeOhlcvSeriesIdentity({ provider,dataset,publisherId,instrumentId,seriesType:"contract",
+    rawSymbol,timeframe,bucketPolicy,calendarId,calendarVersion,canonicalInstrumentId:mappings.results[0].canonicalInstrumentId });
+  const stub = env.OHLCV_HUB.get(env.OHLCV_HUB.idFromName("ohlcv:global:v1"));
+  const response = await stub.fetch("https://ohlcv-hub.internal/internal/snapshot", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ series: identity, limit: limitRaw === null ? 5000 : Number(limitRaw) }),
+  });
+  return response;
+}
+
+async function ingestOhlcv(request, env) {
+  const secret = env.OHLCV_INGEST_SECRET;
+  if (env.OHLCV_SOURCE_APPROVED !== "true" || env.OHLCV_PROVIDER_TERMS_VERIFIED !== "true" || typeof secret !== "string" || secret.length < 32) {
+    return json({ error: "ohlcv_ingest_not_configured" }, 503);
+  }
+  const authorization = request.headers.get("authorization") || "";
+  if (!constantTimeEqual(authorization, "Bearer " + secret)) return json({ error: "ingest_authentication_failed" }, 401);
+  if (!env.OHLCV_HUB) return json({ error: "ohlcv_data_plane_unavailable" }, 503);
+  const body = await readSmallJson(request, 16_384);
+  if (!body || Object.keys(body).sort().join(",") !== "bar,series") return json({ error: "invalid_ohlcv_ingest_body" }, 400);
+  const stub = env.OHLCV_HUB.get(env.OHLCV_HUB.idFromName("ohlcv:global:v1"));
+  return stub.fetch("https://ohlcv-hub.internal/internal/ingest", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+}
+
+async function ownerServerControl(request, env) {
+  if (!validDbBinding(env?.DB)) return json({ error: "server_control_unavailable" }, 503);
+  if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
+    return json({ error: "owner_control_not_configured" }, 503);
+  }
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
+    return json({ error: "owner_access_required" }, 403);
+  }
+  if (request.method === "GET") {
+    try {
+      const row = await env.DB.prepare(
+        "SELECT enabled, revision, updated_at_ms AS updatedAtMs FROM websocket_server_control WHERE id = 1",
+      ).first();
+      if (!row) return json({ error: "server_control_state_missing" }, 503);
+      return json({ schema_version: 1, enabled: row.enabled === 1, revision: row.revision,
+        updatedAtMs: row.updatedAtMs, scope: "shared", storage: "d1" });
+    } catch {
+      return json({ error: "server_control_unavailable" }, 503);
+    }
+  }
+  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  const body = await readSmallJson(request, 1024);
+  if (!body || Object.keys(body).length !== 1 || typeof body.enabled !== "boolean") {
+    return json({ error: "invalid_server_control_request" }, 400);
+  }
+  if (body.enabled && env.BIQUOTE_SOURCE_APPROVED !== "true") {
+    return json({ error: "quote_source_not_approved" }, 409);
+  }
+  const nowMs = Date.now();
+  let row;
+  try {
+    row = await env.DB.prepare(
+      "UPDATE websocket_server_control SET enabled = ?, revision = revision + 1, " +
+      "updated_at_ms = ?, updated_by = ? WHERE id = 1 " +
+      "RETURNING enabled, revision, updated_at_ms AS updatedAtMs",
+    ).bind(body.enabled ? 1 : 0, nowMs, authentication.principal.subject).first();
+  } catch {
+    return json({ error: "server_control_unavailable" }, 503);
+  }
+  if (!row) return json({ error: "server_control_state_missing" }, 503);
+  if (!body.enabled) {
+    const namespace = env.QUOTE_HUB;
+    if (!namespace) return json({ error: "server_disabled_stop_unconfirmed" }, 503);
+    try {
+      const stub = namespace.get(namespace.idFromName("biquote:indicative:global"));
+      const response = await stub.fetch("https://quote-hub.internal/internal/stop", { method: "POST" });
+      if (!response.ok) return json({ error: "server_disabled_stop_unconfirmed" }, 503);
+    } catch {
+      return json({ error: "server_disabled_stop_unconfirmed" }, 503);
+    }
+  }
+  return json({ schema_version: 1, enabled: row.enabled === 1, revision: row.revision,
+    updatedAtMs: row.updatedAtMs, scope: "shared" });
+}
+
+function allowedOrigins(env) {
+  return typeof env?.CORS_ALLOWED_ORIGINS === "string"
+    ? env.CORS_ALLOWED_ORIGINS.split(",").map(value => value.trim()).filter(Boolean)
+    : [];
+}
+
+function withCors(response, request, env) {
+  if (response.status === 101) return response;
+  const origin = request.headers.get("Origin");
+  if (!origin) return response;
+  if (!allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", origin);
+  headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept");
+  headers.set("Access-Control-Max-Age", "600");
+  headers.append("Vary", "Origin");
+  return new Response(response.body, { status: response.status, headers });
+}
+
+async function handleRequest(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204 });
+  const url = new URL(request.url);
+  if (url.pathname === "/health" && request.method === "GET") {
+    return json({ status: "ok", service: SERVICE, build: BUILD,
+      backend: "cloudflare-workers", dataPlane: "not_ready" });
+  }
+  if (url.pathname === "/ready" && request.method === "GET") {
+    if (!validDbBinding(env?.DB)) return json({ status: "not_ready", reason: "d1_binding_missing" }, 503);
+    if (!env?.QUOTE_HUB || !env?.OHLCV_HUB) return json({ status: "not_ready", reason: "durable_object_binding_missing" }, 503);
+    try {
+      const schema = await checkSchema(env.DB);
+      if (!schema.ready) return json({
+        status: "not_ready",
+        reason: "d1_schema_incomplete",
+        tables: schema.tables,
+        missingTables: schema.missingTables,
+        missingColumns: schema.missingColumns,
+      }, 503);
+      const authConfigured = typeof env.FIREBASE_PROJECT_ID === "string" &&
+        env.FIREBASE_PROJECT_ID.trim().length > 0 &&
+        typeof env.FIREBASE_WEB_API_KEY === "string" &&
+        env.FIREBASE_WEB_API_KEY.trim().length >= 20;
+      const ownerConfigured = typeof env.WEBSOCKET_OWNER_UID === "string" &&
+        env.WEBSOCKET_OWNER_UID.trim().length > 0;
+      const corsConfigured = allowedOrigins(env).length > 0;
+      if (!authConfigured) return json({ status: "not_ready", reason: "firebase_verifier_not_configured" }, 503);
+      if (!ownerConfigured) return json({ status: "not_ready", reason: "owner_control_not_configured" }, 503);
+      if (!corsConfigured) return json({ status: "not_ready", reason: "cors_origin_not_configured" }, 503);
+      const ohlcvControl = await env.DB.prepare("SELECT enabled FROM ohlcv_server_control WHERE id=1").first();
+      return json({ status: "ready", service: SERVICE, storage: "d1", schema: "native-v2",
+        firebaseVerifierConfigured: true, ownerControlConfigured: true,
+        websocket: "durable-object", biquoteSourceApproved: env.BIQUOTE_SOURCE_APPROVED === "true",
+        ohlcv: { serverEnabled: ohlcvControl?.enabled === 1,
+          sourceApproved: env.OHLCV_SOURCE_APPROVED === "true",
+          providerTermsVerified: env.OHLCV_PROVIDER_TERMS_VERIFIED === "true" } });
+    } catch {
+      return json({ status: "not_ready", reason: "d1_unavailable" }, 503);
+    }
+  }
+  if (url.pathname === "/v1/ohlcv" && request.method === "GET") return getOhlcvSnapshot(request, env);
+  if (url.pathname === "/v1/biquote/instruments" && request.method === "GET") {
+    return listAuthorizedBiquoteInstruments(request, env);
+  }
+  if (url.pathname === "/v1/auth/websocket-ticket" && request.method === "POST") {
+    const body = await readSmallJson(request.clone(), 4096);
+    if (body?.purpose === "biquote-quote") return issueBiquoteTicket(request, env);
+    return issueOhlcvTicket(request, env);
+  }
+  if (url.pathname === "/v1/owner/ohlcv/server" && (request.method === "GET" || request.method === "POST")) {
+    return ownerOhlcvControl(request, env);
+  }
+  if (url.pathname === "/internal/ohlcv/ingest" && request.method === "POST") return ingestOhlcv(request, env);
+  if (url.pathname === "/v1/owner/websocket/server" &&
+      (request.method === "GET" || request.method === "POST")) {
+    return ownerServerControl(request, env);
+  }
+
+  if (url.pathname === "/ws/market-data") {
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ error: "websocket_upgrade_required" }, 426);
+    const wsQueryKeys = [...url.searchParams.keys()];
+    if (new Set(wsQueryKeys).size !== wsQueryKeys.length || wsQueryKeys.some(key => key !== "seriesKey") ||
+        (url.searchParams.has("seriesKey") && !/^[A-Za-z0-9._:-]{1,128}$/.test(url.searchParams.get("seriesKey") || ""))) {
+      return json({ error: "invalid_ohlcv_query" }, 400);
+    }
+    const origin = request.headers.get("Origin");
+    if (origin && !allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
+    if (!env?.OHLCV_HUB || !validDbBinding(env?.DB)) return json({ error: "ohlcv_data_plane_unavailable" }, 503);
+    const control = await env.DB.prepare("SELECT enabled FROM ohlcv_server_control WHERE id=1").first();
+    if (control?.enabled !== 1) return json({ error: "ohlcv_server_disabled" }, 503);
+    const stub = env.OHLCV_HUB.get(env.OHLCV_HUB.idFromName("ohlcv:global:v1"));
+    return stub.fetch(new Request("https://ohlcv-hub.internal/connect", request));
+  }
+  if (url.pathname === "/ws/biquote-quotes") {
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      return json({ error: "websocket_upgrade_required" }, 426);
+    }
+    const canonicalId = url.searchParams.get("canonicalInstrumentId");
+    if (typeof canonicalId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(canonicalId) ||
+        [...url.searchParams.keys()].some(key => key !== "canonicalInstrumentId")) {
+      return json({ error: "canonical_instrument_required" }, 400);
+    }
+    const origin = request.headers.get("Origin");
+    if (origin && !allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
+    if (!env?.QUOTE_HUB) return json({ error: "quote_hub_unavailable" }, 503);
+    const stub = env.QUOTE_HUB.get(env.QUOTE_HUB.idFromName("biquote:indicative:global"));
+    const target = new URL("https://quote-hub.internal/connect");
+    target.searchParams.set("canonicalInstrumentId", canonicalId);
+    return stub.fetch(new Request(target.toString(), request));
+  }
+  return json({ error: "not_found" }, 404);
+}
+
+export default {
+  async fetch(request, env) {
+    const response = await handleRequest(request, env);
+    return withCors(response, request, env);
+  },
+};
+
+export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, issueBiquoteTicket, issueOhlcvTicket, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub };

@@ -17,7 +17,7 @@ import {
 } from 'firebase/auth';
 import { createGoogleProvider, getFirebaseAuth, isFirebaseConfigured } from '../services/firebase';
 
-type AuthStatus = 'unconfigured' | 'loading' | 'signed-out' | 'signed-in' | 'error';
+type AuthStatus = 'not-requested' | 'unconfigured' | 'loading' | 'signed-out' | 'signed-in' | 'error';
 
 interface AuthContextValue {
   user: User | null;
@@ -29,6 +29,7 @@ interface AuthContextValue {
   signOutUser(): Promise<void>;
   getIdToken(): Promise<string>;
   clearError(): void;
+  initializeAuth(): void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -143,17 +144,33 @@ export function startFirebaseAuthObserver(
 export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [status, setStatus] = useState<AuthStatus>(
-    isFirebaseConfigured() ? 'loading' : 'unconfigured',
+    isFirebaseConfigured() ? 'not-requested' : 'unconfigured',
   );
+  const [authRequested, setAuthRequested] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => startFirebaseAuthObserver({
-    onUser: setUser,
-    onStatus: setStatus,
-    onError: setError,
-  }), []);
+  // Keep local chart launch independent from Firebase initialization. The auth
+  // observer starts only when an account-bound capability is explicitly opened.
+  useEffect(() => {
+    if (!authRequested) return;
+    return startFirebaseAuthObserver({
+      onUser: setUser,
+      onStatus: setStatus,
+      onError: setError,
+    });
+  }, [authRequested]);
+
+  const initializeAuth = useCallback(() => {
+    if (!isFirebaseConfigured()) {
+      setStatus('unconfigured');
+      return;
+    }
+    setStatus((current) => current === 'not-requested' ? 'loading' : current);
+    setAuthRequested(true);
+  }, []);
 
   const runAuthAction = useCallback(async (action: (auth: Auth) => Promise<unknown>) => {
+    initializeAuth();
     const resolution = resolveFirebaseAuth();
     if (resolution.error) {
       setError(resolution.error);
@@ -172,7 +189,7 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
       setError(readableAuthError(reason));
       setStatus('error');
     }
-  }, []);
+  }, [initializeAuth]);
 
   const signInEmail = useCallback((email: string, password: string) =>
     runAuthAction((auth) => signInWithEmailAndPassword(auth, email.trim(), password)), [runAuthAction]);
@@ -182,16 +199,17 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
     runAuthAction((auth) => signInWithRedirect(auth, createGoogleProvider())), [runAuthAction]);
   const signOutUser = useCallback(() => runAuthAction((auth) => signOut(auth)), [runAuthAction]);
   const getIdToken = useCallback(async () => {
+    initializeAuth();
     const resolution = resolveFirebaseAuth();
     if (resolution.error) throw new Error(resolution.error);
     if (!resolution.auth?.currentUser) throw new Error('Pengguna belum login ke Firebase.');
     return resolution.auth.currentUser.getIdToken();
-  }, []);
+  }, [initializeAuth]);
   const clearError = useCallback(() => setError(null), []);
 
   const value = useMemo(() => ({
-    user, status, error, signInEmail, registerEmail, signInGoogle, signOutUser, getIdToken, clearError,
-  }), [user, status, error, signInEmail, registerEmail, signInGoogle, signOutUser, getIdToken, clearError]);
+    user, status, error, signInEmail, registerEmail, signInGoogle, signOutUser, getIdToken, clearError, initializeAuth,
+  }), [user, status, error, signInEmail, registerEmail, signInGoogle, signOutUser, getIdToken, clearError, initializeAuth]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

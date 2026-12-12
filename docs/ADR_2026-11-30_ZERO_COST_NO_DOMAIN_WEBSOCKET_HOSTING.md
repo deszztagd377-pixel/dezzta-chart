@@ -285,3 +285,46 @@ Local Miniflare/workerd tests remain valuable but do not satisfy the public endp
 ### 8.5 Updated schedule assessment
 
 The 24 December 2026 target is 23 calendar days away as of this evidence refresh. Completing all six stages by that date is not currently a schedule-backed commitment: the production hosting topology, Firebase owner-identity acceptance, durable production state, ten outstanding Stage 1 criteria, Gate 10, and Stages 2–6 remain sequential dependencies. The schedule must be re-estimated from measured work after the Cloudflare candidate has a complete local runtime proof. Do not shorten acceptance criteria to fit the date.
+
+
+---
+
+## 9. Zero-cost implementation audit — 12 December 2026
+
+This addendum records a source-level portability audit. It does not authorize production deployment or change any production resource.
+
+### 9.1 Zero-cost policy is absolute
+
+- No paid Cloudflare plan, paid overage, paid database/cache, paid hosting, domain purchase, or paid provider subscription is allowed.
+- All candidate services must remain within their published Free quotas. Configure hard spending limits where the platform supports them; never enable automatic paid upgrades.
+- A Free tier is not an availability/SLA guarantee. Quota exhaustion, platform eviction, account restrictions, and provider terms must be included in the failure model.
+- Real market data is accepted only when the source explicitly permits the intended use at zero cost. A synthetic fixture, demo feed, or undocumented free trial is not a production data source.
+
+### 9.2 Actual backend portability findings
+
+The current FastAPI application is not a thin HTTP/WebSocket handler. The inspected `backend/app/main.py` imports and wires filesystem-backed SQLite stores, Redis-backed ownership/ACK/replay services, Firebase Admin identity verification, cryptographic operations, provider supervisors and multiple background services. `backend/requirements.txt` currently includes `firebase-admin`, `redis`, `cryptography`, `websockets`, and `uvicorn[standard]` alongside FastAPI.
+
+The isolated `cloudflare/python-asgi-proof` demonstrates a real local-workerd ASGI WebSocket handshake, bidirectional text/binary frames, disconnect and reconnect behavior. It intentionally imports none of the production services. It therefore proves the adapter's basic transport behavior only; it does not prove that the monolithic backend or its dependencies can run in Python Workers unchanged.
+
+### 9.3 Selected zero-cost direction
+
+Do not try to deploy the existing Docker/FastAPI/Redis/SQLite stack onto a platform that does not provide its required runtime semantics. Do not keep the origin Worker pointed at an empty target. The next engineering candidate is a Cloudflare-native, separately implemented OHLCV service using:
+
+- Workers Free for HTTP/WSS ingress, subject to its 100,000 requests/day and 10 ms CPU/invocation limits;
+- SQLite-backed Durable Objects for long-lived WebSocket ownership, hibernation, per-series coordination and durable per-object state, subject to Free-plan request, storage, SQL-write and duration quotas;
+- D1 only for relational metadata that needs shared lookup, avoiding a hot write path where Durable Object SQLite is more appropriate;
+- Web Crypto/JWKS-based Firebase token verification only after issuer, audience, signature, expiry and revocation semantics are demonstrated against the actual Firebase project;
+- provider adapters that remain OFF until a real source has documented zero-cost rights and passes live acceptance.
+
+This is a port of the production contract and state model, not a claim that Python dependencies are portable. The Cloudflare-native OHLCV candidate must implement the existing `/ws/market-data` contract and its authentication, entitlement, snapshot/replay/ACK, sequence, reconnect and OFF/drain semantics. It must not reuse the BIQUOTE `/ws/biquote-quotes` route or conflate the two data products.
+
+### 9.4 Required proof before production ON
+
+1. Exact-source local workerd tests for every HTTP route and the real OHLCV WebSocket contract, not an echo-only fixture.
+2. Firebase-issued token verification and revocation/disabled-user tests using the owner's real project configuration; no fixed subject or bypass.
+3. Durable Object eviction/restart, hibernation, multi-client fan-out, per-series isolation, replay, ACK, duplicate suppression and lease recovery tests.
+4. A quota model derived from actual event/message/write cadence, plus load tests that stay within the Free limits with explicit headroom. No unverified concurrency claim.
+5. A permitted zero-cost real provider with verified symbol mapping, reconnect behavior and actual frames. If none exists, live data acceptance remains blocked; do not substitute fabricated frames.
+6. Public endpoint handshake, browser acceptance and Android lifecycle acceptance on the selected free hostname, plus OFF/drain verification and rollback.
+
+Until all six gates pass, report the service as engineering-in-progress and keep provider approval and Server Master OFF. A local workerd pass, CI green, Worker deployment, or `/health` response is not a production WSS acceptance.

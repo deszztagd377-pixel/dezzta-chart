@@ -1,0 +1,79 @@
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS instruments (
+  canonical_id TEXT PRIMARY KEY NOT NULL,
+  asset_class TEXT NOT NULL,
+  instrument_type TEXT NOT NULL,
+  symbol TEXT NOT NULL,
+  name TEXT NOT NULL,
+  venue TEXT NOT NULL,
+  base_currency TEXT,
+  quote_currency TEXT,
+  is_active INTEGER NOT NULL CHECK (is_active IN (0, 1)),
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS instruments_canonical_identity
+  ON instruments(asset_class, venue, symbol);
+
+CREATE TABLE IF NOT EXISTS provider_symbol_mappings (
+  provider TEXT NOT NULL,
+  dataset TEXT NOT NULL,
+  raw_symbol TEXT NOT NULL,
+  canonical_id TEXT NOT NULL REFERENCES instruments(canonical_id),
+  valid_from_ns TEXT NOT NULL,
+  valid_to_ns TEXT,
+  created_at_ms INTEGER NOT NULL,
+  PRIMARY KEY(provider, dataset, raw_symbol, valid_from_ns),
+  CHECK(valid_to_ns IS NULL OR valid_to_ns > valid_from_ns)
+);
+
+CREATE INDEX IF NOT EXISTS provider_symbol_mapping_lookup
+  ON provider_symbol_mappings(provider, dataset, raw_symbol, valid_from_ns DESC);
+
+CREATE TABLE IF NOT EXISTS instrument_entitlements (
+  subject_id TEXT NOT NULL,
+  canonical_id TEXT NOT NULL REFERENCES instruments(canonical_id),
+  status TEXT NOT NULL CHECK (status IN ('active', 'revoked')),
+  granted_at_ms INTEGER NOT NULL,
+  revoked_at_ms INTEGER,
+  PRIMARY KEY(subject_id, canonical_id),
+  CHECK((status = 'active' AND revoked_at_ms IS NULL) OR
+        (status = 'revoked' AND revoked_at_ms IS NOT NULL))
+);
+
+CREATE INDEX IF NOT EXISTS instrument_entitlements_subject_status
+  ON instrument_entitlements(subject_id, status, canonical_id);
+
+CREATE TABLE IF NOT EXISTS websocket_tickets (
+  ticket_hash TEXT PRIMARY KEY NOT NULL,
+  subject_id TEXT NOT NULL,
+  canonical_id TEXT NOT NULL REFERENCES instruments(canonical_id),
+  purpose TEXT NOT NULL CHECK (purpose = 'biquote-quote'),
+  origin TEXT NOT NULL,
+  expires_at_ms INTEGER NOT NULL,
+  consumed_at_ms INTEGER,
+  created_at_ms INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS websocket_tickets_expiry
+  ON websocket_tickets(expires_at_ms, consumed_at_ms);
+
+CREATE TABLE IF NOT EXISTS websocket_server_control (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+  revision INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  updated_by TEXT NOT NULL
+);
+INSERT OR IGNORE INTO websocket_server_control
+  (id, enabled, revision, updated_at_ms, updated_by)
+VALUES (1, 0, 1, 0, 'system-default-off');
+
+CREATE TABLE IF NOT EXISTS active_quote_hubs (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  canonical_id TEXT NOT NULL UNIQUE REFERENCES instruments(canonical_id),
+  updated_at_ms INTEGER NOT NULL,
+  lease_token TEXT NOT NULL DEFAULT ''
+);

@@ -70,6 +70,14 @@ const makeSnapshot = (identity: typeof es, streamId: string) => ({
   streamId,
   watermark: 7,
   cursor: '100',
+  provenance: {
+    mode: 'provider',
+    dataStatus: 'live',
+    provider: 'databento',
+    dataset: 'GLBX.MDP3',
+    asOfNs: '1793577600999000000',
+    providerConnected: true,
+  },
 });
 
 const makeOptions = (identity: typeof es, socket: FakeSocket, onStatus?: (status: string) => void) => ({

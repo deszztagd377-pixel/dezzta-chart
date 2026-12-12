@@ -14,7 +14,7 @@ test("health and readiness report 503 when the FastAPI Service Binding is absent
     assert.equal(response.status, 503);
     assert.deepEqual(await response.json(), {
       service: "dezzta-chart-wss-origin",
-      build: "origin-fastapi-url-or-binding-2026-12-11",
+      build: "origin-native-ohclv-wss-service-binding-2026-12-12",
       status: "not_ready",
       productionMarketData: false,
       reason: "fastapi_backend_target_not_configured",
@@ -145,6 +145,8 @@ test("origin route and query policy rejects unexpected inputs before backend acc
     ["/health?debug=true", "GET", {}, 400, "query_parameter_not_allowed"],
     ["/ws/market-data?ticket=secret", "GET", { Upgrade: "websocket" }, 400, "credentials_in_query_not_allowed"],
     ["/ws/market-data", "GET", {}, 426, "websocket_upgrade_required"],
+    ["/v1/ohlcv?debug=true", "GET", {}, 400, "query_parameter_not_allowed"],
+    ["/v1/owner/ohlcv/server?debug=true", "GET", {}, 400, "query_parameter_not_allowed"],
     ["/v1/biquote/instruments?debug=true", "GET", {}, 400, "query_parameter_not_allowed"],
     ["/v1/biquote/instruments", "POST", {}, 405, "method_not_allowed"],
     ["/ws/biquote-quotes?ticket=secret", "GET", { Upgrade: "websocket" }, 400, "credentials_in_query_not_allowed"],
@@ -155,6 +157,27 @@ test("origin route and query policy rejects unexpected inputs before backend acc
     assert.equal(response.status, status, path);
     assert.deepEqual(await response.json(), { error }, path);
   }
+});
+
+test("origin forwards OHLCV REST and owner-control routes to the native backend binding", async () => {
+  const captured = [];
+  const response = await worker.fetch(new Request(base + "/v1/ohlcv?provider=databento&dataset=GLBX.MDP3&publisher_id=1&instrument_id=42&raw_symbol=ESZ6&timeframe=1m&bucket_policy=UTC_FIXED_V1"), binding(async request => {
+    captured.push({ url: request.url, method: request.method });
+    return Response.json({ type: "market_data.ohlcv.snapshot", count: 0, bars: [] });
+  }));
+  assert.equal(response.status, 200);
+  assert.equal(captured[0].method, "GET");
+  assert.match(captured[0].url, /\/v1\/ohlcv\?/);
+
+  const control = await worker.fetch(new Request(base + "/v1/owner/ohlcv/server", {
+    method: "GET", headers: { Authorization: "Bearer owner-token" },
+  }), binding(async request => {
+    captured.push({ url: request.url, method: request.method, authorization: request.headers.get("authorization") });
+    return Response.json({ scope: "ohlcv", enabled: false });
+  }));
+  assert.equal(control.status, 200);
+  assert.equal(captured[1].method, "GET");
+  assert.equal(captured[1].authorization, "Bearer owner-token");
 });
 
 test("origin rejects redirects and unexpected protocol upgrades from FastAPI", async () => {
@@ -305,4 +328,15 @@ test("HTTPS backend transport failure is returned as a sanitized 502", async () 
     assert.equal(response.status, 502);
     assert.deepEqual(await response.json(), { error: "fastapi_backend_unavailable" });
   } finally { globalThis.fetch = originalFetch; }
+});
+
+test("OHLCV snapshot route preserves the frontend seriesKey query to the backend", async () => {
+  const path = "/v1/ohlcv?provider=databento&dataset=GLBX.MDP3&publisher_id=1&instrument_id=42&raw_symbol=ESZ6&timeframe=1m&seriesKey=chart.ESZ6.1m";
+  let seen;
+  const response = await worker.fetch(new Request(base + path), binding(async request => {
+    seen = request.url;
+    return Response.json({ state: "unavailable", bars: [] });
+  }));
+  assert.equal(response.status, 200);
+  assert.equal(seen, base + path);
 });
