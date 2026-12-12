@@ -7,7 +7,7 @@ function request(path, { method = "GET", headers = {} } = {}) {
 }
 
 function makeDb(
-  tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases"],
+  tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control"],
   missingColumns = [],
 ) {
   return {
@@ -40,7 +40,7 @@ test("health is explicit and never claims live provider readiness", async () => 
   assert.deepEqual(await response.json(), {
     status: "ok",
     service: "dezzta-chart-native-backend",
-    build: "native-d1-durable-quote-hub-2026-12-11",
+    build: "native-d1-durable-quote-and-ohlcv-hubs-2026-12-12",
     backend: "cloudflare-workers",
     dataPlane: "not_ready",
   });
@@ -55,7 +55,7 @@ test("ready fails closed without D1 or a complete schema", async () => {
     status: "not_ready",
     reason: "d1_schema_incomplete",
     tables: ["instruments"],
-    missingTables: ["provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases"],
+    missingTables: ["provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control"],
     missingColumns: [],
   });
 });
@@ -70,7 +70,7 @@ test("ready fails closed when the active quote-hub lease migration is missing", 
   assert.deepEqual(await response.json(), {
     status: "not_ready",
     reason: "d1_schema_incomplete",
-    tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "provider_hub_leases", "provider_symbol_mappings", "websocket_server_control", "websocket_tickets"],
+    tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "provider_hub_leases", "provider_symbol_mappings", "websocket_server_control", "websocket_tickets", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control"],
     missingTables: [],
     missingColumns: ["active_quote_hubs.lease_token", "provider_hub_leases.hub_key", "provider_hub_leases.lease_token", "provider_hub_leases.updated_at_ms"],
   });
@@ -197,4 +197,29 @@ test("schema readiness checks exact required table set", async () => {
     missingTables: [],
     missingColumns: [],
   });
+});
+
+test("OHLCV WebSocket remains OFF by default and never falls through to BIQUOTE", async () => {
+  const requestNoUpgrade = await worker.fetch(request("/ws/market-data"), {
+    DB: makeDb(), OHLCV_HUB: { idFromName() { return "ohlcv"; }, get() { throw new Error("must not connect while OFF"); } },
+  });
+  assert.equal(requestNoUpgrade.status, 426);
+  const requestUpgrade = await worker.fetch(request("/ws/market-data", {
+    headers: { Upgrade: "websocket" },
+  }), {
+    DB: { ...makeDb(), prepare(sql) { return { bind() { return this; }, async all() { return { results: [] }; }, async first() { return sql.includes("ohlcv_server_control") ? { enabled: 0 } : null; } }; } },
+    OHLCV_HUB: { idFromName() { return "ohlcv"; }, get() { throw new Error("must not connect while OFF"); } },
+  });
+  assert.equal(requestUpgrade.status, 503);
+  assert.deepEqual(await requestUpgrade.json(), { error: "ohlcv_server_disabled" });
+});
+
+test("OHLCV ticket route fails closed without Firebase authentication", async () => {
+  const response = await worker.fetch(request("/v1/auth/websocket-ticket", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ canonicalInstrumentId: "11111111-1111-4111-8111-111111111111", series: {} }),
+  }), { DB: makeDb() });
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: "authentication_required" });
 });
