@@ -14,6 +14,22 @@ const MAX_SNAPSHOT_BARS = 5_000;
 const MAX_BAR_ROWS = 100_000;
 const MAX_I64 = 9223372036854775807n;
 
+function compareUnsignedDecimalStrings(left, right) {
+  if (left.length !== right.length) return left.length < right.length ? -1 : 1;
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+export function isStaleOhlcvRevision(previous, next) {
+  if (!previous || !next) return false;
+  const eventOrder = compareUnsignedDecimalStrings(next.tsEventNs, previous.tsEventNs);
+  if (eventOrder < 0) return true;
+  if (eventOrder > 0) return false;
+  const receiveOrder = compareUnsignedDecimalStrings(next.tsReceivedNs, previous.tsReceivedNs);
+  if (receiveOrder < 0) return true;
+  if (receiveOrder > 0) return false;
+  return next.sequenceOrigin === previous.sequenceOrigin && next.sequence <= previous.sequence;
+}
+
 export function withAckLeaseExpiry(attachment, lease) {
   if (!attachment || typeof attachment !== "object" || !lease || !Number.isFinite(lease.expiresAtMs)) return attachment;
   return { ...attachment, ackLeaseExpiresAtMs: lease.expiresAtMs };
@@ -534,6 +550,12 @@ export class OhlcvHub {
     if (!this.reserveDailyRows(5)) return json({ error: "zero_cost_daily_quota_reached" }, 429);
     const previous = this.one("SELECT payload FROM ohlcv_bars WHERE series_key=? AND ts_start_ns=?", seriesKey, bar.tsStartNs);
     if (previous?.payload === barJson) return json({ accepted: true, duplicate: true });
+    if (previous) {
+      let previousBar;
+      try { previousBar = JSON.parse(previous.payload); }
+      catch { return json({ error: "stored_ohlcv_bar_corrupt" }, 503); }
+      if (isStaleOhlcvRevision(previousBar, bar)) return json({ error: "stale_ohlcv_revision" }, 409);
+    }
     const eventId = crypto.randomUUID();
     const seriesJson = canonicalJson(identity);
     this.sql.exec("INSERT INTO ohlcv_outbox(event_id,series_key,series_json,bar_json,created_at_ms) VALUES(?,?,?,?,?)",
