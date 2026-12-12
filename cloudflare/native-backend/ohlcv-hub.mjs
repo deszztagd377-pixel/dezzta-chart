@@ -182,8 +182,19 @@ export class OhlcvHub {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/internal/stop" && request.method === "POST") {
-      for (const socket of this.ctx.getWebSockets()) safeClose(socket, 1012, "OHLCV Server Master is OFF");
-      return json({ stopped: true, closed: this.ctx.getWebSockets().length });
+      const sockets = this.ctx.getWebSockets();
+      for (const socket of sockets) {
+        const a = socket.deserializeAttachment();
+        safeClose(socket, 1012, "OHLCV Server Master is OFF");
+        if (a?.subscribed && a.ackLeaseId) {
+          this.sql.exec("DELETE FROM ohlcv_ack_leases WHERE subject_id=? AND series_key=? AND lease_id=? AND fencing_token=?",
+            a.subjectId, a.seriesKey, a.ackLeaseId, a.fencingToken);
+          this.sql.exec("DELETE FROM ohlcv_ack_pending WHERE stream_id=?", a.streamId);
+        }
+      }
+      const remaining = this.ctx.getWebSockets().filter(socket => socket.readyState !== 3).length;
+      await this.refreshAuthAlarm();
+      return json({ stopped: remaining === 0, closeRequested: sockets.length, remaining }, remaining === 0 ? 200 : 503);
     }
     if (url.pathname === "/internal/ingest" && request.method === "POST") return this.ingest(request);
     if (url.pathname === "/internal/snapshot" && request.method === "POST") return this.snapshot(request);
