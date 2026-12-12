@@ -444,9 +444,10 @@ async function getOhlcvSnapshot(request, env) {
   const bucketPolicy = url.searchParams.get("bucket_policy") || (["1d","1w","1M","3M"].includes(timeframe) ? "UTC_LEGACY" : "UTC_FIXED_V1");
   const calendarId = url.searchParams.get("calendar_id") || "";
   const calendarVersion = url.searchParams.get("calendar_version") || "";
-  if ([...url.searchParams.keys()].some(key => !["provider","dataset","publisher_id","instrument_id","raw_symbol","timeframe","bucket_policy","calendar_id","calendar_version","limit"].includes(key)) ||
+  if ([...url.searchParams.keys()].some(key => !["provider","dataset","publisher_id","instrument_id","raw_symbol","timeframe","bucket_policy","calendar_id","calendar_version","limit","seriesKey"].includes(key)) ||
       !Number.isSafeInteger(publisherId) || publisherId <= 0 || !Number.isSafeInteger(instrumentId) || instrumentId <= 0 ||
-      typeof dataset !== "string" || typeof rawSymbol !== "string" || typeof timeframe !== "string") {
+      typeof dataset !== "string" || typeof rawSymbol !== "string" || typeof timeframe !== "string" ||
+      (url.searchParams.has("seriesKey") && !/^[A-Za-z0-9._:-]{1,128}$/.test(url.searchParams.get("seriesKey") || ""))) {
     return json({ error: "invalid_ohlcv_query" }, 400);
   }
   const validAtNs = (BigInt(Date.now()) * 1_000_000n).toString();
