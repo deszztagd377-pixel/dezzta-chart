@@ -26,6 +26,10 @@ test("OHLCV protocol v1 keeps the established global outbox cursor scope", () =>
 test("series identity requires the exact v1 field set and normalizes only canonical UUID case", () => {
   const normalized = normalizeOhlcvSeriesIdentity(identity);
   assert.equal(normalized.canonicalInstrumentId, identity.canonicalInstrumentId);
+  const withClientSeriesKey = normalizeOhlcvSeriesIdentity({ ...identity, seriesKey: "chart:ESZ6:1m" });
+  assert.equal(withClientSeriesKey.canonicalInstrumentId, identity.canonicalInstrumentId);
+  assert.equal(Object.hasOwn(withClientSeriesKey, "seriesKey"), false);
+  assert.throws(() => normalizeOhlcvSeriesIdentity({ ...identity, seriesKey: "bad key" }), /Exact OHLCV/);
   assert.throws(() => normalizeOhlcvSeriesIdentity({ ...identity, extra: true }), /Exact OHLCV/);
   assert.throws(() => normalizeOhlcvSeriesIdentity({ ...identity, publisherId: true }), /publisherId/);
   assert.throws(() => normalizeOhlcvSeriesIdentity({ ...identity, provider: "Databento" }), /provider/);
