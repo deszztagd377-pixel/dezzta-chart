@@ -1,6 +1,6 @@
 {
   "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
-  "name": "dezzta-chart-production-ingress",
+  "name": "dezzta-chart-public-wss",
   "main": "worker.mjs",
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
