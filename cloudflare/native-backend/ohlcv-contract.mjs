@@ -8,7 +8,7 @@ export const OHLCV_SERIES_FIELDS = Object.freeze([
   "canonicalInstrumentId",
 ]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const DECIMAL = /^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$/;
+const DECIMAL = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
 const MAX_I64 = 9223372036854775807n;
 const TIMEFRAMES = new Set(["1s","5s","15s","30s","45s","1m","3m","5m","15m","30m","45m","1h","2h","4h","1d","1w","1M","3M"]);
 const BUCKETS = new Set(["UTC_LEGACY","UTC_FIXED_V1","CME_SESSION_V1"]);
@@ -23,7 +23,7 @@ function decimalParts(value, name) {
   const negative = value.startsWith("-");
   const raw = negative ? value.slice(1) : value;
   const [whole, fraction = ""] = raw.split(".");
-  return { negative, whole: whole.replace(/^0+(?=\\d)/, ""), fraction };
+  return { negative, whole: whole.replace(/^0+(?=\d)/, ""), fraction };
 }
 function compareDecimal(a, b) {
   const scale = Math.max(a.fraction.length, b.fraction.length);
