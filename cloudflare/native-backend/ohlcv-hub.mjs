@@ -604,6 +604,7 @@ export class OhlcvHub {
     await this.refreshAuthAlarm();
   }
   async webSocketError(socket) {
+    safeClose(socket, 1011, "OHLCV WebSocket internal error");
     const a = socket.deserializeAttachment();
     if (a?.subscribed && a.ackLeaseId) {
       this.sql.exec("DELETE FROM ohlcv_ack_leases WHERE subject_id=? AND series_key=? AND lease_id=? AND fencing_token=?",
