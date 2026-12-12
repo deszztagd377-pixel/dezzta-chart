@@ -376,15 +376,12 @@ export class BiquoteQuoteHub {
           typeof consumerId !== "string" || !consumerId) {
         throw new Error("Canonical quote identity or consumer ID is unavailable");
       }
-      if (this.subscriptionUncertain) {
-        throw new Error("BIQUOTE subscription state is uncertain; provider reconciliation is required");
-      }
       const acquired = this.registry.acquire(consumerId, id, symbol, quoteIdentity);
       try {
         if (!this.upstream || this.upstream.readyState !== 1) {
           await this.startUpstream();
         }
-        if (acquired.addedSymbol) {
+        if (acquired.addedSymbol && !this.subscribedSymbols.has(symbol)) {
           await this.invokeSubscription("Subscribe", [symbol]);
           this.subscribedSymbols.add(symbol);
         }
