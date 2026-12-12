@@ -121,11 +121,12 @@ test("tick routing fans out only to canonical identities demanding the matching 
     timestamp: "2026-12-11T12:00:00Z",
   }] });
 
-  assert.equal(stored.length, 1);
-  assert.equal(stored[0][1], firstId);
+  assert.equal(stored.length, 2);
+  assert.deepEqual(stored.map(call => call[1]).sort(), [firstId, secondId].sort());
   assert.equal(sentFirst.length, 1);
   assert.equal(sentFirst[0].canonicalInstrumentId, firstId);
-  assert.equal(sentSecond.length, 0);
+  assert.equal(sentSecond.length, 1);
+  assert.equal(sentSecond[0].canonicalInstrumentId, secondId);
 });
 
 test("BIQUOTE tick parser validates real bid ask and UTC provider timestamp", () => {
