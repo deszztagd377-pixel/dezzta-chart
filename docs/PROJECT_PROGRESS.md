@@ -1,3 +1,60 @@
+# AUTHORITATIVE LIVE CHECKPOINT — Batch 293 (12 December 2026)
+
+**Branch:** `work/cloudflare-native-backend`  
+**Verified source/documentation HEAD before this checkpoint:** `e837ac85081bc930b060eb984a30502d443b694b`  
+**PR:** #66 OPEN, DRAFT, unmerged; head `e837ac85081bc930b060eb984a30502d443b694b`; base `work/biquote-live-timestamp-guard`.  
+**Scope:** neutral transport/security, CI artifact verification, Android debug packaging integrity and project checkpoint reconciliation. No trading-data or market-analysis implementation is included.
+
+## Exact-HEAD CI closure — e837ac8
+
+All three relevant workflows were re-read against the exact SHA `e837ac85081bc930b060eb984a30502d443b694b`:
+
+- Automated Tests push run [48988583049](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48988583049) — terminal **SUCCESS**.
+- Automated Tests PR run [48988587415](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48988587415) — terminal **SUCCESS**, 60/60 job steps completed, no failed steps.
+- Android Debug APK run [48988582972](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48988582972) — **SUCCESS**; debug APK artifact uploaded. Optional preview-publication job was **SKIPPED** by its explicit opt-in condition.
+
+The CI results validate repository tests/build only. They do not establish public WSS reachability, a production HTTP 101 handshake, provider/data-plane operation, or Android physical-device lifecycle acceptance.
+
+## Artifact integrity and container scan — direct artifact inspection
+
+Downloaded the exact-run GitHub Actions artifacts and inspected their contents locally:
+
+- Android artifact ID `16623075829`, archive contains `app-debug.apk`, `app-debug.apk.sha256`, and `build-provenance.txt`.
+- Provenance identifies source SHA `e837ac85081bc930b060eb984a30502d443b694b`, source ref `refs/heads/work/cloudflare-native-backend`, run ID `48988582972`, package ID `com.dezzta.chart`, and artifact type `debug`.
+- Recomputed APK SHA-256: `7b9dc79f4b7c6e517db8a6552a33763ec4d006155d843515b22da392fac907df`; it exactly matches the checksum file.
+- Artifact size reported by GitHub: 14,873,676 bytes; expiry: 19 December 2026.
+- This is a CI **debug** APK, not a final release and not proof of installation or runtime on the target phone. The Android workflow generates a temporary Capacitor wrapper during CI; device lifecycle acceptance remains unproven.
+
+Trivy report artifact ID `16623370449` was downloaded and parsed. It identifies image `dezzta-chart-backend:ci`, Alpine 3.24.4, image digest `sha256:475132dfaf3665b69ca13da5eee08d0758d93fc8dfe5b16f376e9d639c7a5bfb`. The report contains two result targets (Alpine OS packages and Python packages): **0 reported vulnerabilities** across both, with 0 reported misconfigurations and 0 reported secrets in those result records. This is limited to that scanned image/report and does not mean the whole application or infrastructure is vulnerability-free.
+
+## Repository governance and access limitation
+
+- PR #66 remains OPEN, DRAFT and unmerged. Its current base is `work/biquote-live-timestamp-guard`; no retarget or merge was performed.
+- A read-only request to the branch-protection endpoint returned HTTP 403 (`Resource not accessible by integration`). Therefore branch-protection state is **UNVERIFIED**. Do not state that protection is disabled or enabled until an authorized read is available.
+- No repository setting, workflow permission, source code, deployment, DNS, secret, billing setting or Cloudflare live control was changed in this batch.
+
+## Cloudflare and production acceptance boundary
+
+Inherited latest live reads remain the governing evidence until rechecked with authorized access:
+
+- The three Workers have internal Service Bindings in the intended chain; their public `workers.dev` endpoints remain disabled and no custom domain/route was recorded.
+- DNS Zones API previously returned zero zones.
+- Billing subscriptions, spend policies and billing usage previously returned HTTP 403 because the connection lacks `billing:read`. Account-wide plan and ZERO COST therefore remain **UNVERIFIED**.
+- Server Master implementation remains owner-confirmed successful; both live controls remain OFF. Do not reimplement or toggle them.
+- No public hostname activation, DNS change, Worker deployment, paid-resource mutation, secret change, or billing mutation was performed.
+
+Production WSS remains **NOT ACCEPTED**. External TLS/WSS HTTP 101, authorized live transport proof, authenticated end-to-end behavior, Android physical-device runtime/lifecycle, revocation, multi-client soak and measured quota headroom remain unproven. Public activation stays within the existing Stage 6 authorization boundary.
+
+## Stage status and next execution boundary
+
+- Stage 1: **IN PROGRESS**; inherited provisional score 30/40, not re-scored by this batch.
+- Gate 10: **0/10 LOCKED**.
+- Stages 2–6: remain gated; no new stage or gate is introduced.
+- Preserve green CI and artifact-integrity evidence. Continue only with neutral transport, authentication, security, lifecycle and release-integrity work.
+- Do not claim WSS 100%, account-wide ZERO COST, Gate 10 completion, Stage 1 completion, or final APK readiness without the missing direct acceptance evidence.
+
+---
+
 # AUTHORITATIVE LIVE CHECKPOINT — Batch 292 (12 December 2026)
 
 **Branch:** `work/cloudflare-native-backend`  
