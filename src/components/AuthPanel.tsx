@@ -1,9 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import './AuthPanel.css';
 
 const AuthPanel: React.FC = () => {
-  const { user, status, error, signInGoogle, signOutUser, clearError } = useAuth();
+  const { user, status, error, signInGoogle, signOutUser, clearError, initializeAuth } = useAuth();
+
+  useEffect(() => {
+    initializeAuth();
+  }, [initializeAuth]);
   const [busy, setBusy] = useState(false);
 
   const perform = async (action: () => Promise<void>) => {
@@ -11,15 +15,17 @@ const AuthPanel: React.FC = () => {
     try { await action(); } finally { setBusy(false); }
   };
 
-  const statusLabel = status === 'signed-in'
-    ? 'SIGNED IN'
-    : status === 'loading'
-      ? 'CHECKING'
-      : status === 'unconfigured'
-        ? 'NOT CONFIGURED'
-        : status === 'error'
-          ? 'AUTH ERROR'
-          : 'SIGNED OUT';
+  const statusLabel = status === 'not-requested'
+    ? 'LOCAL MODE'
+    : status === 'signed-in'
+      ? 'SIGNED IN'
+      : status === 'loading'
+        ? 'CHECKING'
+        : status === 'unconfigured'
+          ? 'NOT CONFIGURED'
+          : status === 'error'
+            ? 'AUTH ERROR'
+            : 'SIGNED OUT';
   const statusClass = status === 'signed-in'
     ? 'auth-panel__state is-online'
     : 'auth-panel__state';
