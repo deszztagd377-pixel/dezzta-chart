@@ -1,3 +1,22 @@
+# AUTHORITATIVE LIVE CHECKPOINT — Batch 280 (12 December 2026)
+
+Detailed evidence: [Batch 280 multi-work WSS reconciliation](STAGE1_BATCH280_MULTIWORK_WSS_RECONCILIATION_2026-12-12.md).
+
+- **Active branch / source HEAD:** `work/cloudflare-native-backend` / `68275723f91584d49dd0579eae6aaf959b2d1760`; PR #66 remains OPEN, DRAFT and unmerged.
+- **Exact-HEAD CI:** Automated Tests runs 48980137244 and 48980131778 SUCCESS; Android Debug APK run 48980131765 SUCCESS. CI/build is not production WSS or physical-device acceptance.
+- **Live topology:** Public WSS → Origin → Native Backend Service Bindings are installed; Native Backend is connected to D1 and both Durable Object namespaces. Public WSS `workers.dev` hostname remains disabled; no custom domain is configured.
+- **DNS finding:** a custom domain is not required for `workers.dev`; hostname is deliberately held OFF until the controlled Stage 6 APK test. DNS is not the current blocker.
+- **Source finding:** Public ingress and Origin enforce real RFC 6455 upgrade (101 + WebSocket object). Native Backend implements `/ws/market-data` to `OhlcvHub`, but this does not prove external handshake or live data.
+- **Remaining blockers:** owner UID absent; provider approval and terms flags false; ingest sender/receiver secret pairing not configured; D1 instrument/mapping/entitlement rows empty in the prior live read; public handshake, real provider frames, APK delivery/lifecycle and multi-client soak remain unverified.
+- **BIQUOTE:** adapter code handles indicative bid/ask quotes; it does not provide OHLCV/traded volume. Source approval remains OFF.
+- **Server Master:** implementation remains owner-confirmed successful; do not repeat or mark missing. Current live controls remain OFF.
+- **Stage 1:** 30/40 provisional, unchanged. **Gate 10:** 0/10 LOCKED. No Stage 2 transition.
+- **ZERO COST:** no deployment, paid resource, DNS purchase, secret, provider approval, data seed, Server Master or billing mutation. Account-wide billing remains unverified.
+
+No WSS 100% production-acceptance claim and no stage score/point awarded by this batch.
+
+---
+
 # LIVE CONFIGURATION CORRECTION — Batch 279 addendum (12 December 2026)
 
 Detailed evidence: [Batch 279 live WSS reconciliation](STAGE_STATUS_2026-12-12_BATCH279_FULL_ACCESS_LIVE_WSS_RECONCILIATION.md).
