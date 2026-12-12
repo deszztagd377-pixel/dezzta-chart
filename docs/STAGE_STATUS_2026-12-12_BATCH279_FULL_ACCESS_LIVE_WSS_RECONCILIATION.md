@@ -77,3 +77,28 @@ No secret was generated or installed one-sided. An ingest credential must be pro
 **Next work remains in Stage 1:** owner-identity and provider-ingest path audit, followed by public WSS handshake and client lifecycle acceptance. Stage 2 is not the next active stage until Stage 1 acceptance and Gate 10 prerequisites are satisfied.
 
 No paid resource, secret, provider approval, data seed, Server Master state, deployment, or billing configuration was changed by Batch 279.
+
+
+## 8. Stage-boundary correction after live audit — 12 December 2026, 13:31 UTC
+
+A subsequent live configuration check found the public ingress `workers.dev` subdomain enabled even though the committed public WSS manifest and its test explicitly require the public hostname to remain private until the Stage 6 release route is configured.
+
+Corrective action performed:
+- Set the public ingress Worker subdomain to `enabled=false` and `previews_enabled=false` through the Cloudflare subdomain settings API.
+- Re-read the subdomain setting; Cloudflare returned both values as `false`.
+- Re-ran the live Worker architecture inspection; the public `workers.dev` hostname is now disabled.
+- The Public WSS → Origin Service Binding remains installed. The Worker deployment and internal binding were not deleted or redeployed.
+
+This is a reversible access-boundary correction, not a WSS production acceptance result. Public HTTP 101 is intentionally not available at this stage; it must be tested only after the Stage 6 public-release route is explicitly configured.
+
+## 9. Additional live D1 state — read-only, 12 December 2026
+
+- BIQUOTE Server Master: OFF (enabled = 0).
+- OHLCV Server Master: OFF (enabled = 0).
+- Canonical instrument catalogue: 0 rows.
+- OHLCV provider mappings: 0 rows.
+- Instrument entitlements: 0 rows.
+
+The Server Master controls being OFF is the current safe state; it does not mean the already-implemented ON/OFF toggle is missing. Empty catalogue/mapping/entitlement tables are independent blockers to real OHLCV activation.
+
+No provider, secret, D1 row, Server Master state, paid resource, or Worker deployment was activated or created. The public hostname was disabled to restore the existing Stage 6 release boundary.
