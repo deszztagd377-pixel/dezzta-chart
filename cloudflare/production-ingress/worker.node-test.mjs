@@ -594,6 +594,6 @@ test("production ingress manifest targets the deployed public WSS Worker and pri
   assert.match(manifest, /"name"\s*:\s*"dezzta-chart-public-wss"/);
   assert.match(manifest, /"workers_dev"\s*:\s*false/);
   assert.match(manifest, /"preview_urls"\s*:\s*false/);
-  assert.match(manifest, /"name"\s*:\s*"PRODUCTION_ORIGIN"\s*,\s*"service"\s*:\s*"dezzta-chart-wss-origin"/);
+  assert.match(manifest, /"binding"\s*:\s*"PRODUCTION_ORIGIN"\s*,\s*"service"\s*:\s*"dezzta-chart-wss-origin"/);
   assert.doesNotMatch(manifest, /"name"\s*:\s*"dezzta-chart-production-ingress"/);
 });
