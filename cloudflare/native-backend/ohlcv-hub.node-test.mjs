@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { eventDigestHex } from "./ohlcv-hub.mjs";
+import { eventDigestHex, nextOhlcvAlarmAt } from "./ohlcv-hub.mjs";
 
 test("synchronous OHLCV event digest matches standard SHA-256", () => {
   assert.equal(eventDigestHex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
@@ -14,4 +14,25 @@ test("event digest is stable for canonical JSON and changes with any payload fie
   const right = JSON.stringify({ a: 1, b: 3 });
   assert.equal(eventDigestHex(left), createHash("sha256").update(left).digest("hex"));
   assert.notEqual(eventDigestHex(left), eventDigestHex(right));
+});
+
+test("OHLCV alarms retain the earliest authenticated ACK lease deadline", () => {
+  const now = 1_000_000;
+  assert.equal(nextOhlcvAlarmAt([], now), null);
+  assert.equal(nextOhlcvAlarmAt([
+    { authorized: true, subscribed: true, ackLeaseExpiresAtMs: now + 300_000 },
+    { authorized: true, subscribed: false },
+  ], now), now + 300_000);
+  assert.equal(nextOhlcvAlarmAt([
+    { authorized: true, subscribed: true, ackLeaseExpiresAtMs: now + 300_000 },
+    { authorized: false, connectedAtMs: now - 1_000 },
+  ], now), now + 4_000);
+  assert.equal(nextOhlcvAlarmAt([
+    { authorized: true, subscribed: true, ackLeaseExpiresAtMs: now - 1_000 },
+  ], now), now + 100);
+});
+
+test("OHLCV alarms do not schedule leases for authenticated but unsubscribed sockets", () => {
+  const now = 5_000;
+  assert.equal(nextOhlcvAlarmAt([{ authorized: true, subscribed: false, ackLeaseExpiresAtMs: now + 1 }], now), null);
 });
