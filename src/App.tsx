@@ -16,6 +16,8 @@ import {
 } from './utils/preferences';
 import './App.css';
 
+const PUBLIC_WSS_API_BASE_URL = 'https://dezzta-chart-public-wss.deszztagd377.workers.dev';
+
 const App: React.FC = () => {
   const [timeframe, setTimeframe] = useState<Timeframe>('1d');
   const [activeItem, setActiveItem] = useState<NavItem>('chart');
@@ -29,9 +31,14 @@ const App: React.FC = () => {
   const [selectedContract, setSelectedContract] = useState<FuturesContractDto | null>(null);
   // Selecting a pair never starts market-data traffic; explicit pair ON is required.
   const [selectedContractEnabled, setSelectedContractEnabled] = useState(false);
-  const marketDataApiBaseUrl = import.meta.env.VITE_MARKET_DATA_API_BASE_URL ?? '';
-  // BIQUOTE is served by the Cloudflare-native quote Worker, not the OHLCV API.
-  const biquoteApiBaseUrl = import.meta.env.VITE_BIQUOTE_API_BASE_URL ?? '';
+
+  // Both protocols are exposed by the same audited public ingress, while their
+  // API contracts remain independently configurable for future endpoint changes.
+  // Build-time values override the stable workers.dev fallback when supplied.
+  const marketDataApiBaseUrl =
+    import.meta.env.VITE_MARKET_DATA_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
+  const biquoteApiBaseUrl =
+    import.meta.env.VITE_BIQUOTE_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
 
   useEffect(() => {
     writeBooleanPreference(() => window.localStorage, SHOW_GRID_STORAGE_KEY, showGrid);
