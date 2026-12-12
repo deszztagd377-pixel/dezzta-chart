@@ -71,6 +71,14 @@ const snapshot = {
   detail: null,
   streamId: 'stream-a',
   watermark: 7,
+  provenance: {
+    mode: 'provider',
+    dataStatus: 'live',
+    provider: 'databento',
+    dataset: 'GLBX.MDP3',
+    asOfNs: '1793577601000000000',
+    providerConnected: true,
+  },
 };
 const update = {
   type: 'market_data.ohlcv.update',
@@ -83,12 +91,20 @@ const update = {
   isFinal: true,
   series: identity,
   bar: { ...bar, sequence: 8, close: '6001.000' },
+  provenance: {
+    mode: 'provider',
+    dataStatus: 'live',
+    provider: 'databento',
+    dataset: 'GLBX.MDP3',
+    asOfNs: '1793577601000000000',
+    providerConnected: true,
+  },
 };
 const ackUpdate = {
   ...update,
   cursor: '8',
   generationId: 'stream-a',
-  digest: '28d8b04abd0a25acd1c4dcd177d64d14ef959675a456dc277c30e6376afa535f',
+  digest: '8a3112984e5b4b618f26025f71ee51af94045b6c401640464bd4ea89fe0d396f',
 };
 
 function setup() {

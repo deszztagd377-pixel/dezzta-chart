@@ -178,6 +178,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
   let consumerAckResponseTimer: ReturnType<typeof setTimeout> | null = null;
   let consumerAckInFlightSequence: number | null = null;
   let consumerAckInFlightGenerationId: string | null = null;
+  let currentGenerationId: string | null = null;
   let lastConsumerAckSequence = 0;
   let timer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
     fail(new Error('OHLCV WebSocket handshake timed out.'));
@@ -464,6 +465,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
         replayEndCursor = null;
         replayEndSequence = null;
         expectedResnapshotCursor = value.snapshotCursor;
+        currentGenerationId = null;
         options.onResnapshotRequired?.(value.snapshotCursor);
         return;
       }
@@ -512,6 +514,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
           },
           resolvedFromSequence,
         );
+        currentGenerationId = value.streamId;
         replayExpectedCount = value.count as number;
         replayReceivedCount = 0;
         replayEndCursor = value.throughCursor;
@@ -536,21 +539,31 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
           throw new Error('OHLCV replay completion does not match the replayed event sequence.');
         }
         // In ACK mode, replay is not a durable client checkpoint until the
-        // server confirms the cumulative receipt. Persisting this watermark
-        // early could skip events if the socket closes before receipt commit.
-        if (!consumerAckEnabled || !pendingConsumerAck) options.onCursor?.(value.cursor);
-        replayExpectedCount = null;
-        replayEndCursor = null;
-        replayEndSequence = null;
-        clearTimer();
-        setState('subscribed');
-        startHeartbeat();
-        scheduleTicketRenewal();
-        if (pendingConsumerAck && consumerAckInFlightSequence === null) {
-          if (consumerAckTimer !== null) clearTimeout(consumerAckTimer);
-          consumerAckTimer = null;
-          flushConsumerAck();
+        // server confirms the cumulative receipt. Without ACK mode, wait for
+        // the local cursor transaction before declaring replay complete.
+        const cursorResult = (!consumerAckEnabled || !pendingConsumerAck)
+          ? options.onCursor?.(value.cursor, currentGenerationId ?? undefined)
+          : undefined;
+        const finishReplay = () => {
+          replayExpectedCount = null;
+          replayEndCursor = null;
+          replayEndSequence = null;
+          clearTimer();
+          setState('subscribed');
+          startHeartbeat();
+          scheduleTicketRenewal();
+          if (pendingConsumerAck && consumerAckInFlightSequence === null) {
+            if (consumerAckTimer !== null) clearTimeout(consumerAckTimer);
+            consumerAckTimer = null;
+            flushConsumerAck();
+          }
+        };
+        if (cursorResult && typeof (cursorResult as PromiseLike<void>).then === 'function') {
+          return Promise.resolve(cursorResult).then(finishReplay).catch((error) => {
+            fail(error instanceof Error ? error : new Error('Replay cursor persistence failed.'));
+          });
         }
+        finishReplay();
         return;
       }
 
@@ -562,6 +575,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
         }
         expectedResnapshotCursor = null;
         const candles = toChartCandles(parsed.snapshot, options.identity);
+        currentGenerationId = parsed.snapshot.generationId ?? null;
         guard = new OhlcvStreamSequenceGuard(
           parsed.streamId,
           {

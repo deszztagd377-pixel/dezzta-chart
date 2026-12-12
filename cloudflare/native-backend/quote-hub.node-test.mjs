@@ -169,7 +169,11 @@ test("concurrent new consumers serialize provider subscription transitions", asy
   const identity = id => ({ provider: "biquote", dataset: "INDICATIVE", venue: "forex", canonicalInstrumentId: id });
   const first = hub.ensureUpstream("EURUSD", identity(A), "consumer-a", A);
   const second = hub.ensureUpstream("GBPUSD", identity(B), "consumer-b", B);
-  await Promise.resolve();
+  // The serialized operation runs in the promise queue. Wait for its first
+  // invocation rather than relying on a single microtask turn.
+  for (let attempt = 0; attempt < 20 && calls.length === 0; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
   assert.deepEqual(calls, [{ target: "Subscribe", symbols: ["EURUSD"] }]);
   releaseFirst();
   await Promise.all([first, second]);

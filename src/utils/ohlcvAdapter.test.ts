@@ -87,6 +87,25 @@ describe('parseOhlcvSnapshot', () => {
     }))).toThrow(/durable metadata/i);
   });
 
+  it('accepts provider provenance without a durable replay checkpoint for stale local cache', () => {
+    const provenance = {
+      mode: 'provider',
+      dataStatus: 'stale',
+      provider: 'databento',
+      dataset: 'GLBX.MDP3',
+      asOfNs: '1793577601000000000',
+      providerConnected: false,
+    };
+    const cached = parseOhlcvSnapshot(makeSnapshot({
+      state: 'degraded',
+      feedState: 'disconnected',
+      provenance,
+    }));
+    expect(cached.provenance?.dataStatus).toBe('stale');
+    expect(cached.generationId).toBeUndefined();
+    expect(cached.highWaterCursor).toBeUndefined();
+  });
+
   it('rejects unsupported message versions', () => {
     expect(() => parseOhlcvSnapshot(makeSnapshot({ version: 2 }))).toThrow(/version/);
   });
