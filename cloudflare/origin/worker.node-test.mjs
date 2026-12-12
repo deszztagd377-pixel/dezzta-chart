@@ -329,3 +329,14 @@ test("HTTPS backend transport failure is returned as a sanitized 502", async () 
     assert.deepEqual(await response.json(), { error: "fastapi_backend_unavailable" });
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test("OHLCV snapshot route preserves the frontend seriesKey query to the backend", async () => {
+  const path = "/v1/ohlcv?provider=databento&dataset=GLBX.MDP3&publisher_id=1&instrument_id=42&raw_symbol=ESZ6&timeframe=1m&seriesKey=chart.ESZ6.1m";
+  let seen;
+  const response = await worker.fetch(new Request(base + path), binding(async request => {
+    seen = request.url;
+    return Response.json({ state: "unavailable", bars: [] });
+  }));
+  assert.equal(response.status, 200);
+  assert.equal(seen, base + path);
+});
