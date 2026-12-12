@@ -158,6 +158,7 @@ async function checkSchema(db) {
     "websocket_server_control",
     "active_quote_hubs",
     "provider_hub_leases",
+    "provider_hub_leases",
   ];
   const rows = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' " +
@@ -169,6 +170,9 @@ async function checkSchema(db) {
   const requiredColumns = [
     ["websocket_tickets", "origin"],
     ["active_quote_hubs", "lease_token"],
+    ["provider_hub_leases", "hub_key"],
+    ["provider_hub_leases", "lease_token"],
+    ["provider_hub_leases", "updated_at_ms"],
   ];
   const missingColumns = [];
   for (const [table, column] of requiredColumns) {
