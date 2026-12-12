@@ -2,7 +2,11 @@ import { normalizeOhlcvSeriesIdentity, validateOhlcvBarV1 } from "./ohlcv-contra
 
 const AUTH_TIMEOUT_MS = 5_000;
 const TICKET_TTL_MS = 90_000;
-const ACK_LEASE_MS = 60_000;
+const ACK_LEASE_MS = 300_000;
+const ACK_LEASE_RENEW_WINDOW_MS = 120_000;
+const MAX_ACTIVE_SOCKETS = 100;
+const MAX_CONSUMERS_PER_SERIES = 10;
+const MAX_DAILY_ESTIMATED_SQL_WRITES = 60_000;
 const MAX_REPLAY_EVENTS = 4_096;
 const MAX_PENDING_ACKS = 256;
 const MAX_OUTBOX_EVENTS = 100_000;
@@ -70,10 +74,29 @@ export class OhlcvHub {
     this.sql.exec("CREATE TABLE IF NOT EXISTS ohlcv_ack_leases (subject_id TEXT NOT NULL, series_key TEXT NOT NULL, lease_id TEXT NOT NULL, fencing_token INTEGER NOT NULL, expires_at_ms INTEGER NOT NULL, PRIMARY KEY(subject_id,series_key))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS ohlcv_ack_receipts (subject_id TEXT NOT NULL, series_key TEXT NOT NULL, committed_cursor INTEGER NOT NULL, event_id TEXT NOT NULL, event_digest TEXT NOT NULL, stream_id TEXT NOT NULL, sequence INTEGER NOT NULL, receipt_version INTEGER NOT NULL, fencing_token INTEGER NOT NULL, updated_at_ms INTEGER NOT NULL, PRIMARY KEY(subject_id,series_key))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS ohlcv_ack_pending (stream_id TEXT NOT NULL, sequence INTEGER NOT NULL, subject_id TEXT NOT NULL, series_key TEXT NOT NULL, cursor INTEGER NOT NULL, event_id TEXT NOT NULL, event_digest TEXT NOT NULL, PRIMARY KEY(stream_id,sequence))");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS ohlcv_daily_usage (day_utc TEXT PRIMARY KEY NOT NULL, estimated_rows INTEGER NOT NULL, exhausted INTEGER NOT NULL DEFAULT 0)");
   }
 
   rows(statement, ...args) { return this.sql.exec(statement, ...args).toArray(); }
   one(statement, ...args) { return this.rows(statement, ...args)[0] ?? null; }
+
+
+  reserveDailyRows(estimatedRows) {
+    if (!Number.isSafeInteger(estimatedRows) || estimatedRows < 1) return false;
+    const day = new Date().toISOString().slice(0, 10);
+    const current = this.one("SELECT estimated_rows AS estimatedRows,exhausted FROM ohlcv_daily_usage WHERE day_utc=?", day);
+    if (current?.exhausted === 1) return false;
+    const result = this.one(
+      "INSERT INTO ohlcv_daily_usage(day_utc,estimated_rows,exhausted) VALUES(?,?,0) " +
+      "ON CONFLICT(day_utc) DO UPDATE SET estimated_rows=estimated_rows+excluded.estimated_rows " +
+      "WHERE exhausted=0 AND estimated_rows+excluded.estimated_rows<=? RETURNING estimated_rows AS estimatedRows",
+      day, estimatedRows, MAX_DAILY_ESTIMATED_SQL_WRITES,
+    );
+    if (result) return true;
+    this.sql.exec("UPDATE ohlcv_daily_usage SET exhausted=1 WHERE day_utc=?", day);
+    for (const socket of this.ctx.getWebSockets()) safeClose(socket, 1013, "Zero-cost daily OHLCV quota guard reached; retry after UTC reset");
+    return false;
+  }
 
   async serverEnabled() {
     if (!this.env?.DB) return false;
@@ -135,6 +158,7 @@ export class OhlcvHub {
     if (url.pathname !== "/connect" || request.method !== "GET") return json({ error: "not_found" }, 404);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ error: "websocket_upgrade_required" }, 426);
     if (!(await this.serverEnabled())) return json({ error: "ohlcv_server_disabled" }, 503);
+    if (this.ctx.getWebSockets().length >= MAX_ACTIVE_SOCKETS) return json({ error: "ohlcv_connection_capacity_reached" }, 503);
     const origin = request.headers.get("Origin") || "native";
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
@@ -225,6 +249,7 @@ export class OhlcvHub {
     const now = Date.now();
     const lease = this.one("SELECT lease_id AS leaseId, fencing_token AS fencingToken, expires_at_ms AS expiresAtMs FROM ohlcv_ack_leases WHERE subject_id=? AND series_key=?", subjectId, seriesKey);
     if (lease && lease.expiresAtMs > now) return null;
+    if (!this.reserveDailyRows(3)) return null;
     const previous = this.one("SELECT fencing_token AS fencingToken FROM ohlcv_ack_fences WHERE subject_id=? AND series_key=?", subjectId, seriesKey);
     const fence = (previous?.fencingToken ?? 0) + 1;
     if (!Number.isSafeInteger(fence) || fence <= 0) throw new Error("OHLCV ACK fence exhausted");
@@ -236,6 +261,10 @@ export class OhlcvHub {
 
   renewAckLease(a) {
     const now = Date.now();
+    const existing = this.one("SELECT expires_at_ms AS expiresAtMs FROM ohlcv_ack_leases WHERE subject_id=? AND series_key=? AND lease_id=? AND fencing_token=?", a.subjectId, a.seriesKey, a.ackLeaseId, a.fencingToken);
+    if (!existing || existing.expiresAtMs <= now) return false;
+    if (existing.expiresAtMs > now + ACK_LEASE_RENEW_WINDOW_MS) return true;
+    if (!this.reserveDailyRows(2)) return false;
     const result = this.sql.exec(
       "UPDATE ohlcv_ack_leases SET expires_at_ms=? WHERE subject_id=? AND series_key=? AND lease_id=? AND fencing_token=? AND expires_at_ms>?",
       now + ACK_LEASE_MS, a.subjectId, a.seriesKey, a.ackLeaseId, a.fencingToken, now,
@@ -256,6 +285,11 @@ export class OhlcvHub {
       if (canonicalJson(resolved.identity) !== canonicalJson(a.identity)) throw new TypeError("Ticket and subscription series differ");
       seriesKey = await sha256(canonicalJson(resolved.identity));
     } catch { safeClose(socket, 4403, "OHLCV ticket is bound to another series"); return; }
+    const activeForSeries = this.ctx.getWebSockets().filter(peer => {
+      const peerState = peer.deserializeAttachment();
+      return peerState?.subscribed === true && peerState.seriesKey === seriesKey;
+    }).length;
+    if (activeForSeries >= MAX_CONSUMERS_PER_SERIES) { safeClose(socket, 1013, "OHLCV free-tier per-series consumer cap reached"); return; }
     if (!(await this.serverEnabled()) || !(await this.isEntitled(a.subjectId, a.identity))) {
       safeClose(socket, 4403, "OHLCV entitlement or Server Master is unavailable"); return;
     }
@@ -279,8 +313,11 @@ export class OhlcvHub {
         return Number.isSafeInteger(numeric) ? numeric : -1;
       } catch { return -1; }
     })();
-    if (requestedCursor === -1 || (requestedCursor !== null && requestedCursor > highWater)) {
-      safeClose(socket, 4400, "Invalid OHLCV replay cursor"); return;
+    if (requestedCursor === -1) { safeClose(socket, 4400, "Invalid OHLCV replay cursor"); return; }
+    if (requestedCursor !== null && requestedCursor > highWater) {
+      safeSend(socket, { type: "market_data.ohlcv.resnapshot_required", version: 1, reason: "cursor_ahead_of_durable_high_water", snapshotCursor: String(highWater) });
+      this.sendSnapshot(socket, next, highWater);
+      return;
     }
     if (requestedCursor === null) {
       this.sendSnapshot(socket, next, highWater);
@@ -315,6 +352,7 @@ export class OhlcvHub {
   }
 
   sendSnapshot(socket, a, highWater) {
+    const total = this.one("SELECT COUNT(*) AS count FROM ohlcv_bars WHERE series_key=?", a.seriesKey)?.count ?? 0;
     const rows = this.rows("SELECT payload FROM ohlcv_bars WHERE series_key=? ORDER BY CAST(ts_start_ns AS INTEGER) DESC LIMIT ?", a.seriesKey, MAX_SNAPSHOT_BARS);
     const bars = rows.reverse().map(row => JSON.parse(row.payload));
     safeSend(socket, {
@@ -322,7 +360,7 @@ export class OhlcvHub {
       state: bars.length ? "degraded" : "unavailable",
       feedState: bars.length ? "degraded" : "unavailable",
       timestampUnit: "nanoseconds", priceRepresentation: "decimal-string",
-      count: bars.length, truncated: false, bars, detail: bars.length ? "Persisted OHLCV bars are available; live provider freshness is not yet confirmed." : "No real OHLCV bars are available; provider ingest is not connected.",
+      count: bars.length, truncated: total > bars.length, bars, detail: bars.length ? "Persisted OHLCV bars are available; live provider freshness is not yet confirmed." : "No real OHLCV bars are available; provider ingest is not connected.",
       streamId: a.streamId, watermark: 0, cursor: String(highWater), generationId: a.streamId,
     });
   }
@@ -368,6 +406,7 @@ export class OhlcvHub {
     if ((pending?.count ?? 0) >= MAX_PENDING_ACKS) {
       safeClose(socket, 1013, "OHLCV consumer is too slow; reconnect for a fresh snapshot"); return false;
     }
+    if (!this.reserveDailyRows(2)) { safeClose(socket, 1013, "Zero-cost daily OHLCV quota guard reached"); return false; }
     try {
       safeSend(socket, event);
       this.sql.exec("INSERT INTO ohlcv_ack_pending(stream_id,sequence,subject_id,series_key,cursor,event_id,event_digest) VALUES(?,?,?,?,?,?,?)",
@@ -405,6 +444,8 @@ export class OhlcvHub {
         !this.renewAckLease(a)) {
       safeClose(socket, 1013, "OHLCV ACK fencing lease lost"); return;
     }
+    const pendingCount = this.one("SELECT COUNT(*) AS count FROM ohlcv_ack_pending WHERE stream_id=? AND sequence<=?", a.streamId, message.sequence)?.count ?? 0;
+    if (!this.reserveDailyRows(2 + pendingCount)) { safeClose(socket, 1013, "Zero-cost daily OHLCV quota guard reached"); return; }
     const version = (receipt?.receiptVersion ?? 0) + 1;
     this.sql.exec(
       "INSERT INTO ohlcv_ack_receipts(subject_id,series_key,committed_cursor,event_id,event_digest,stream_id,sequence,receipt_version,fencing_token,updated_at_ms) VALUES(?,?,?,?,?,?,?,?,?,?) " +
@@ -424,8 +465,11 @@ export class OhlcvHub {
     try { identity = normalizeOhlcvSeriesIdentity(body?.series); }
     catch { return json({ error: "invalid_series_identity" }, 400); }
     const seriesKey = await sha256(canonicalJson(identity));
+    const requestedLimit = Number.isSafeInteger(body?.limit) && body.limit > 0 ? body.limit : MAX_SNAPSHOT_BARS;
+    const limit = Math.min(requestedLimit, MAX_SNAPSHOT_BARS);
+    const total = this.one("SELECT COUNT(*) AS count FROM ohlcv_bars WHERE series_key=?", seriesKey)?.count ?? 0;
     const rows = this.rows("SELECT payload FROM ohlcv_bars WHERE series_key=? ORDER BY CAST(ts_start_ns AS INTEGER) DESC LIMIT ?",
-      seriesKey, Math.min(Number.isSafeInteger(body?.limit) ? body.limit : MAX_SNAPSHOT_BARS, MAX_SNAPSHOT_BARS));
+      seriesKey, limit);
     const bars = rows.reverse().map(row => JSON.parse(row.payload));
     const high = this.one("SELECT COALESCE(MAX(cursor),0) AS highWater FROM ohlcv_outbox");
     const lastIngest = this.one("SELECT int_value AS value FROM ohlcv_state WHERE state_key='last_ingest_at_ms'")?.value ?? 0;
@@ -434,7 +478,7 @@ export class OhlcvHub {
     return json({
       type: "market_data.ohlcv.snapshot", version: 1, state: bars.length ? (fresh ? "ready" : "degraded") : "unavailable",
       feedState, timestampUnit: "nanoseconds", priceRepresentation: "decimal-string",
-      count: bars.length, truncated: false, bars,
+      count: bars.length, truncated: total > bars.length, bars,
       detail: bars.length ? (fresh ? null : "Persisted real bars exist, but live provider freshness is not confirmed.") : "No real OHLCV bars are available; provider ingestion is not connected.",
       cursor: String(high?.highWater ?? 0),
     });
@@ -461,6 +505,7 @@ export class OhlcvHub {
     }
     if (!authorized) return json({ error: "provider_mapping_inactive" }, 403);
     const barJson = canonicalJson(bar);
+    if (!this.reserveDailyRows(5)) return json({ error: "zero_cost_daily_quota_reached" }, 429);
     const previous = this.one("SELECT payload FROM ohlcv_bars WHERE series_key=? AND ts_start_ns=?", seriesKey, bar.tsStartNs);
     if (previous?.payload === barJson) return json({ accepted: true, duplicate: true });
     const eventId = crypto.randomUUID();
@@ -477,10 +522,10 @@ export class OhlcvHub {
     const min = this.one("SELECT COALESCE(MIN(cursor),0) AS minCursor FROM ohlcv_outbox");
     this.sql.exec("UPDATE ohlcv_state SET int_value=? WHERE state_key='retention_floor'", min.minCursor ? min.minCursor - 1 : durableCursor);
     this.sql.exec("DELETE FROM ohlcv_bars WHERE rowid IN (SELECT rowid FROM ohlcv_bars ORDER BY updated_cursor DESC LIMIT -1 OFFSET ?)", MAX_BAR_ROWS);
-    const sockets = this.ctx.getWebSockets(seriesKey);
+    const sockets = this.ctx.getWebSockets();
     for (const socket of sockets) {
       const attachment = socket.deserializeAttachment();
-      if (!attachment?.authorized || !attachment.subscribed) continue;
+      if (!attachment?.authorized || !attachment.subscribed || attachment.seriesKey !== seriesKey) continue;
       const nextSequence = attachment.sequence + 1;
       const row = { cursor: durableCursor, eventId, seriesJson: attachment.series ? canonicalJson(attachment.identity) : seriesJson, barJson };
       this.sendUpdate(socket, attachment, row, nextSequence);
@@ -501,7 +546,9 @@ export class OhlcvHub {
     return row?.canonicalId === identity.canonicalInstrumentId;
   }
 
-  async webSocketClose(socket) {
+  async webSocketClose(socket, code, reason) {
+    if (code >= 1000 && code < 5000 && ![1004,1005,1006,1015].includes(code)) { try { socket.close(code, reason); } catch {} }
+    else { try { socket.close(); } catch {} }
     const a = socket.deserializeAttachment();
     if (a?.subscribed && a.ackLeaseId) {
       this.sql.exec("DELETE FROM ohlcv_ack_leases WHERE subject_id=? AND series_key=? AND lease_id=? AND fencing_token=?",
@@ -516,7 +563,7 @@ export class OhlcvHub {
   }
 }
 
-function eventDigestHex(canonicalJsonValue) {
+export function eventDigestHex(canonicalJsonValue) {
   // Small synchronous SHA-256 implementation avoids an await between durable cursor read and socket send.
   const bytes = new TextEncoder().encode(canonicalJsonValue);
   const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
