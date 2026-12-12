@@ -202,6 +202,76 @@ describe('connectOhlcvStream', () => {
     expect(connection.state).toBe('closed');
   });
 
+  it('waits for asynchronous SQLite persistence before durable ACK and replay completion', async () => {
+    const socket = new FakeSocket();
+    let finishPersistence!: () => void;
+    const persistence = new Promise<void>((resolve) => { finishPersistence = resolve; });
+    const onUpdate = vi.fn(() => persistence);
+    const onCursor = vi.fn();
+    const onError = vi.fn();
+    const connection = connectOhlcvStream({
+      baseUrl: 'https://market.example.test',
+      identity,
+      canonicalInstrumentId: '11111111-1111-4111-8111-111111111111',
+      ticket: 'ws-ticket-abcdefghijklmnopqrstuvwxyz1234567890',
+      getRenewalTicket: async () => 'renewed-ticket-abcdefghijklmnopqrstuvwxyz1234567890',
+      resumeCursor: '7',
+      consumerAckBatchIntervalMs: 1_000,
+      webSocketFactory: () => socket as unknown as WebSocket,
+      onSnapshot: vi.fn(),
+      onUpdate,
+      onCursor,
+      onError,
+    });
+
+    socket.readyState = 1;
+    socket.emit('open', new Event('open'));
+    socket.message({ type: 'market_data.status', version: 1, consumerAckProtocolVersion: 1 });
+    socket.message(snapshot);
+    socket.message({
+      type: 'market_data.ohlcv.replay_started',
+      version: 1,
+      streamId: 'stream-a',
+      fromCursor: '7',
+      throughCursor: '8',
+      fromSequence: 7,
+      throughSequence: 8,
+      count: 1,
+    });
+    socket.message(ackUpdate);
+    socket.message({
+      type: 'market_data.ohlcv.replay_complete',
+      version: 1,
+      cursor: '8',
+      throughSequence: 8,
+      count: 1,
+    });
+
+    expect(onUpdate).toHaveBeenCalledOnce();
+    expect(socket.sent.map((value) => JSON.parse(value))
+      .some((value) => value.type === 'market_data.ack')).toBe(false);
+    expect(connection.state).toBe('subscribed');
+
+    finishPersistence();
+    await vi.waitFor(() => {
+      expect(socket.sent.map((value) => JSON.parse(value))
+        .some((value) => value.type === 'market_data.ack')).toBe(true);
+    });
+
+    socket.message({
+      type: 'market_data.acknowledged',
+      version: 1,
+      accepted: true,
+      duplicate: false,
+      sequence: 8,
+      committedCursor: '8',
+      receiptVersion: 1,
+    });
+    expect(onCursor).toHaveBeenCalledWith('8', 'stream-a');
+    expect(onError).not.toHaveBeenCalled();
+    connection.close();
+  });
+
   it('coalesces durable ACKs and confirms the highest contiguous applied event', () => {
     vi.useFakeTimers();
     const { socket, onError, connection } = setup();
@@ -323,7 +393,7 @@ describe('connectOhlcvStream', () => {
     });
 
     expect(onCursor).toHaveBeenCalledTimes(1);
-    expect(onCursor).toHaveBeenCalledWith('8');
+    expect(onCursor).toHaveBeenCalledWith('8', 'stream-a');
     expect(onError).not.toHaveBeenCalled();
     connection.close();
   });

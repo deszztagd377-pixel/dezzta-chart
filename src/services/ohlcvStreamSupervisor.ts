@@ -9,6 +9,7 @@ import {
   resetMarketDataSnapshot,
 } from './marketDataStore';
 import { marketDataSeriesStore } from './marketDataSeriesStore';
+import { sqliteOhlcvRepository } from './sqliteOhlcvRepository';
 import { requestOhlcvWebSocketTicket } from './ohlcvWebSocketTicket';
 import {
   connectOhlcvStream,
@@ -31,6 +32,10 @@ export interface OhlcvStreamSupervisorOptions
   seriesScoped?: boolean;
   /** Retains the last verified keyed snapshot when an intentional client lease stops. */
   preserveLastSnapshotOnStop?: boolean;
+  /** Persist provider-provenanced snapshots and updates before durable ACKs are sent. */
+  persistLocalHistory?: boolean;
+  /** Read the last locally committed cursor before each reconnect. */
+  getResumeCursor?: () => Promise<string | undefined>;
   /** Bounds Firebase token acquisition for initial connect and ticket renewal. */
   identityTokenTimeoutMs?: number;
   requestWebSocketTicket?: (baseUrl: string, idToken: string, identity: MarketSeriesIdentity, canonicalInstrumentId: string) => Promise<string>;
@@ -192,6 +197,18 @@ export function startOhlcvStreamSupervisor(
     let reconnectAfterAttempt = false;
     setStatus('connecting');
     try {
+      if (options.persistLocalHistory && options.getResumeCursor) {
+        try {
+          const persistedCursor = await options.getResumeCursor();
+          if (persistedCursor &&
+              (!resumeCursor || BigInt(persistedCursor) > BigInt(resumeCursor))) {
+            resumeCursor = persistedCursor;
+          }
+        } catch (error) {
+          reportError(error instanceof Error ? error : new Error('Unable to read the local OHLCV resume cursor.'));
+        }
+      }
+      if (stopped) return;
       const token = await getFreshIdToken();
       if (stopped) return;
       if (typeof token !== 'string' || token.trim().length === 0) {
@@ -222,8 +239,18 @@ export function startOhlcvStreamSupervisor(
         ticket,
         getRenewalTicket: getTicket,
         resumeCursor,
-        onCursor: (cursor) => {
-          resumeCursor = cursor;
+        onCursor: (cursor, generationId) => {
+          const commitCursor = () => {
+            resumeCursor = cursor;
+          };
+          if (options.persistLocalHistory && generationId) {
+            return sqliteOhlcvRepository.persistCommittedCursor(
+              options.identity,
+              generationId,
+              cursor,
+            ).then(commitCursor);
+          }
+          commitCursor();
         },
         onResnapshotRequired: () => {
           // A failed replay/live handoff must not retry from the same stale
@@ -233,41 +260,61 @@ export function startOhlcvStreamSupervisor(
         },
         onSnapshot: (snapshot, candles) => {
           if (stopped) return;
-          if (snapshot.state === 'unavailable' || candles.length === 0) {
-            resetMarketDataStores(
-              options.identity,
-              'unavailable',
-              snapshot.detail ?? 'The authenticated stream has no validated bars yet.',
-              seriesScoped,
-            );
-          } else {
-            publishMarketDataStores({
-              identity: options.identity,
-              status: snapshot.state,
-              bars: candles,
-              detail: snapshot.detail,
-            }, seriesScoped);
+          const publish = () => {
+            if (snapshot.provenance?.mode !== 'provider') {
+              resetMarketDataStores(
+                options.identity,
+                'unavailable',
+                'Snapshot has no verified provider provenance. Synthetic or unverified OHLCV is excluded.',
+                seriesScoped,
+              );
+            } else if (snapshot.state === 'unavailable' || candles.length === 0) {
+              resetMarketDataStores(
+                options.identity,
+                'unavailable',
+                snapshot.detail ?? 'The authenticated stream has no validated bars yet.',
+                seriesScoped,
+              );
+            } else {
+              publishMarketDataStores({
+                identity: options.identity,
+                status: snapshot.state,
+                bars: candles,
+                detail: snapshot.detail,
+              }, seriesScoped);
+            }
+            attempt = 0;
+            setStatus('subscribed');
+          };
+          if (options.persistLocalHistory) {
+            return sqliteOhlcvRepository.persistSnapshot(options.identity, snapshot).then(publish);
           }
-          attempt = 0;
-          setStatus('subscribed');
+          publish();
         },
-        onUpdate: (_event, candle) => {
+        onUpdate: (event, candle) => {
           if (stopped) return;
-          const current = seriesScoped
-            ? marketDataSeriesStore.peekSnapshot(options.identity)
-            : getMarketDataSnapshot();
-          if (current.source === 'backend' && isSameMarketSeriesIdentity(current.identity, options.identity)) {
-            publishMarketDataUpdates({ identity: options.identity, bar: candle }, seriesScoped);
-          } else {
-            // A valid stream may produce its first bar after an empty snapshot.
-            // Seed the store with that validated event rather than rejecting it.
-            publishMarketDataStores({
-              identity: options.identity,
-              status: 'degraded',
-              bars: [candle],
-              detail: 'Streaming bars received; awaiting a complete snapshot window.',
-            }, seriesScoped);
+          const publish = () => {
+            if (event.provenance?.mode !== 'provider') {
+              throw new Error('OHLCV update has no verified provider provenance; refusing to publish or acknowledge it.');
+            }
+            const current = seriesScoped
+              ? marketDataSeriesStore.peekSnapshot(options.identity)
+              : getMarketDataSnapshot();
+            if (current.source === 'backend' && isSameMarketSeriesIdentity(current.identity, options.identity)) {
+              publishMarketDataUpdates({ identity: options.identity, bar: candle }, seriesScoped);
+            } else {
+              publishMarketDataStores({
+                identity: options.identity,
+                status: 'degraded',
+                bars: [candle],
+                detail: 'Provider-provenanced streaming bars received; awaiting a complete snapshot window.',
+              }, seriesScoped);
+            }
+          };
+          if (options.persistLocalHistory) {
+            return sqliteOhlcvRepository.persistUpdate(options.identity, event).then(publish);
           }
+          publish();
         },
         onStatus: (status) => {
           if (stopped) return;
@@ -355,7 +402,8 @@ export function startOhlcvStreamSupervisor(
   const retainedSnapshot = seriesScoped && options.preserveLastSnapshotOnStop
     ? marketDataSeriesStore.peekSnapshot(options.identity)
     : null;
-  const hasRetainedBackendBars = retainedSnapshot?.source === 'backend' && retainedSnapshot.bars.length > 0;
+  const hasRetainedBackendBars = (retainedSnapshot?.source === 'backend' || retainedSnapshot?.source === 'cache') &&
+    retainedSnapshot.bars.length > 0;
   if (!hasRetainedBackendBars) {
     resetMarketDataStores(options.identity, 'loading', 'Authenticating the OHLCV stream.', seriesScoped);
   }

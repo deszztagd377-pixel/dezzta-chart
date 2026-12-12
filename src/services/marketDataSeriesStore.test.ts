@@ -129,6 +129,31 @@ describe('keyed market-data series store', () => {
     }).bars).toHaveLength(0);
   });
 
+  it('keeps validated local SQLite cache snapshots stale and ineligible for live incremental updates', () => {
+    const store = new MarketDataSeriesStore();
+    store.publishSnapshot({
+      identity: nq,
+      status: 'degraded',
+      source: 'cache',
+      bars,
+      detail: 'Local SQLite cache; stale until refreshed.',
+    });
+
+    expect(store.getSnapshot(nq).source).toBe('cache');
+    expect(store.getSnapshot(nq).status).toBe('degraded');
+    expect(store.getSnapshot(nq).bars).toEqual(bars);
+    expect(() => store.publishUpdate({
+      identity: nq,
+      bar: { ...bars[1], close: 102.5, high: 103, volume: 15 },
+    })).toThrow(/active backend snapshot/);
+    expect(() => store.publishSnapshot({
+      identity: nq,
+      status: 'ready',
+      source: 'cache',
+      bars,
+    })).toThrow(/must be non-empty and marked degraded/);
+  });
+
   it('does not expose mutable snapshot, bar, or identity references', () => {
     const store = new MarketDataSeriesStore();
     store.publishSnapshot({ identity: nq, status: 'ready', bars });

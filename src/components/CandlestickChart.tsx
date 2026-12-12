@@ -18,6 +18,7 @@ import { buildChartOptions } from '../utils/chartOptions';
 import { getMeasurableChartSize } from '../utils/chartViewport';
 import { getBucketIdentityForTimeframe } from '../utils/ohlcvBucketPolicy';
 import { canRequestOhlcvStream } from '../services/ohlcvStreamPolicy';
+import { sqliteOhlcvRepository } from '../services/sqliteOhlcvRepository';
 
 interface CandlestickChartProps {
   /** Whether the chart tab is active; inactive tabs must release live streams. */
@@ -222,6 +223,32 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
     });
   }, [showGrid]);
 
+  useEffect(() => {
+    if (!isChartReady || !marketDataIdentity) return;
+    let active = true;
+    void sqliteOhlcvRepository.loadSeries(marketDataIdentity).then((cached) => {
+      if (!active || !cached) return;
+      const current = marketDataSeriesStore.peekSnapshot(marketDataIdentity);
+      // A live backend snapshot always outranks a cache read that finishes late.
+      if (current.source === 'backend' && current.bars.length > 0) return;
+      const savedAt = cached.updatedAtMs > 0
+        ? new Date(cached.updatedAtMs).toISOString()
+        : 'unknown time';
+      marketDataSeriesStore.publishSnapshot({
+        identity: marketDataIdentity,
+        status: 'degraded',
+        source: 'cache',
+        bars: cached.candles,
+        detail: `Local SQLite cache · ${cached.snapshot.provenance?.provider ?? 'provider'} · saved ${savedAt}. Cached candles are stale until refreshed.`,
+      });
+    }).catch((error) => {
+      if (active) console.warn('DEZZTA local OHLCV cache read failed:', error);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isChartReady, marketDataIdentity]);
+
   // Each chart reads only its canonical series key. The keyed external store
   // prevents another panel's selection or updates from replacing this snapshot.
   useEffect(() => {
@@ -230,9 +257,10 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
     const snapshot = marketDataSnapshot;
     if (!isSameMarketSeriesIdentity(snapshot.identity, marketDataIdentity)) return;
 
-    const hasRetainedBackendBars = snapshot.source === 'backend' && snapshot.bars.length > 0;
+    const hasRetainedValidatedBars = (snapshot.source === 'backend' || snapshot.source === 'cache') &&
+      snapshot.bars.length > 0;
     if (snapshot.status === 'loading') {
-      if (hasRetainedBackendBars) {
+      if (hasRetainedValidatedBars) {
         setMarketDataStatus('degraded');
         setMarketDataDetail('Revalidating the stream. Last verified candles remain visible until the new snapshot arrives.');
       } else {
@@ -246,7 +274,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
     }
 
     if (snapshot.status === 'unavailable' || snapshot.status === 'error') {
-      if (hasRetainedBackendBars) {
+      if (hasRetainedValidatedBars) {
         setMarketDataStatus('degraded');
         setMarketDataDetail(snapshot.detail ?? 'The stream is unavailable. Last verified candles remain visible.');
       } else {
@@ -259,7 +287,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
       return;
     }
 
-    if (snapshot.source !== 'backend' ||
+    if ((snapshot.source !== 'backend' && snapshot.source !== 'cache') ||
         (snapshot.status !== 'ready' && snapshot.status !== 'degraded')) return;
     const candles = toCandlestickSeriesData(snapshot.bars);
     if (candles.length === 0) return;
@@ -318,9 +346,9 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
     ) => {
       marketDataSeriesStore.reset(identity, status, detail);
     };
-    const hasRetainedBackendBars = () => {
+    const hasRetainedValidatedBars = () => {
       const snapshot = marketDataSeriesStore.peekSnapshot(identity);
-      return snapshot.source === 'backend' && snapshot.bars.length > 0;
+      return (snapshot.source === 'backend' || snapshot.source === 'cache') && snapshot.bars.length > 0;
     };
 
     // Selection alone is not consent to consume market-data resources. The
@@ -329,7 +357,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
       const detail = !pairEnabled
         ? 'Pair market data is OFF. No live subscription is requested.'
         : 'Second-based timeframe streaming is OFF. No live subscription is requested.';
-      if (hasRetainedBackendBars()) {
+      if (hasRetainedValidatedBars()) {
         // Stop transport but keep the last verified candles as a static snapshot.
         setMarketDataStatus('degraded');
         setMarketDataDetail(`${detail} Last verified candles remain visible without live updates.`);
@@ -347,18 +375,28 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
     // A canonical ID must come from the validated instrument catalog. Never
     // derive it from raw_symbol or provider instrument identifiers.
     if (!selectedContract.canonical_instrument_id) {
-      setSeriesDataRef.current(fallbackCandles);
-      setMarketDataStatus('unavailable');
-      setMarketDataDetail('This contract has no active canonical registry mapping; authenticated streaming is disabled.');
-      resetSelectedSeries('unavailable', 'No active canonical instrument mapping exists.');
+      if (hasRetainedValidatedBars()) {
+        setMarketDataStatus('degraded');
+        setMarketDataDetail('No active canonical mapping is available for live streaming. Validated local SQLite candles remain visible as stale data.');
+      } else {
+        setSeriesDataRef.current(fallbackCandles);
+        setMarketDataStatus('unavailable');
+        setMarketDataDetail('This contract has no active canonical registry mapping; authenticated streaming is disabled.');
+        resetSelectedSeries('unavailable', 'No active canonical instrument mapping exists.');
+      }
       return;
     }
 
     if (!user) {
-      setSeriesDataRef.current(fallbackCandles);
-      setMarketDataStatus('unavailable');
-      setMarketDataDetail('Sign in with Firebase to request authenticated backend data.');
-      resetSelectedSeries('unavailable', 'Firebase sign-in is required.');
+      if (hasRetainedValidatedBars()) {
+        setMarketDataStatus('degraded');
+        setMarketDataDetail('Firebase sign-in is required for live updates. Validated local SQLite candles remain visible as stale data.');
+      } else {
+        setSeriesDataRef.current(fallbackCandles);
+        setMarketDataStatus('unavailable');
+        setMarketDataDetail('Sign in with Firebase to request authenticated backend data.');
+        resetSelectedSeries('unavailable', 'Firebase sign-in is required.');
+      }
       return;
     }
 
@@ -368,7 +406,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
         : streamLifecycle.reason === 'offline'
           ? 'Device is offline. Authenticated market-data streaming is paused until connectivity returns.'
           : 'Chart is in the background. Streaming is paused until the app becomes visible again.';
-      if (hasRetainedBackendBars()) {
+      if (hasRetainedValidatedBars()) {
         setMarketDataStatus('degraded');
         setMarketDataDetail(`${detail} Last verified candles are retained; reconnect will request a fresh snapshot and backfill.`);
       } else {
@@ -384,7 +422,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
 
     // Keep the last verified series visible while authentication and the
     // atomic snapshot/watermark handoff are re-established after a pause.
-    const retainedBars = hasRetainedBackendBars();
+    const retainedBars = hasRetainedValidatedBars();
     if (!retainedBars) {
       setSeriesDataRef.current(fallbackCandles);
       resetSelectedSeries('loading', 'Waiting for an authenticated WebSocket snapshot.');
@@ -401,10 +439,12 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
       identity,
       canonicalInstrumentId: selectedContract.canonical_instrument_id,
       preserveLastSnapshotOnStop: true,
+      persistLocalHistory: true,
+      getResumeCursor: () => sqliteOhlcvRepository.getHighWaterCursor(identity),
       getIdToken,
       onStatus: (status) => {
         if (status === 'connecting' || status === 'reconnecting') {
-          const retained = hasRetainedBackendBars();
+          const retained = hasRetainedValidatedBars();
           setMarketDataStatus(retained ? 'degraded' : 'loading');
           setMarketDataDetail(retained
             ? 'Stream reconnecting; last verified candles remain visible while a fresh snapshot is requested.'
@@ -412,7 +452,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
               ? 'Stream interrupted; requesting a fresh token and snapshot.'
               : 'Connecting to authenticated market-data WebSocket.');
         } else if (status === 'authenticated') {
-          const retained = hasRetainedBackendBars();
+          const retained = hasRetainedValidatedBars();
           setMarketDataStatus(retained ? 'degraded' : 'loading');
           setMarketDataDetail(retained
             ? 'Firebase identity verified; last verified candles remain visible until the fresh snapshot arrives.'
@@ -427,7 +467,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
             : snapshot.status === 'degraded' ? 'degraded' : 'ready');
           setMarketDataDetail(snapshot.detail ?? `Authenticated WebSocket · ${identity.rawSymbol} · ${timeframe}`);
         } else if (status === 'stopped') {
-          const retained = hasRetainedBackendBars();
+          const retained = hasRetainedValidatedBars();
           setMarketDataStatus(retained ? 'degraded' : 'unavailable');
           setMarketDataDetail(retained
             ? 'Authenticated market-data stream stopped. Last verified candles remain visible.'
@@ -435,7 +475,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
         }
       },
       onError: (error) => {
-        const retained = hasRetainedBackendBars();
+        const retained = hasRetainedValidatedBars();
         setMarketDataStatus(retained ? 'degraded' : 'error');
         setMarketDataDetail(retained
           ? `${error.message} Last verified candles remain visible while the stream is unavailable.`
@@ -467,7 +507,10 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
   ]);
 
   const selectedSymbol = selectedContract?.raw_symbol;
-  const badgeText = !selectedSymbol
+  const isLocalCacheData = marketDataSnapshot.source === 'cache' && marketDataSnapshot.bars.length > 0;
+  const badgeText = isLocalCacheData && selectedSymbol
+    ? `LOCAL SQLITE CACHE · ${selectedSymbol} · STALE`
+    : !selectedSymbol
     ? demoFallbackEnabled ? 'DEMO DATA · SAMPLE OHLC' : 'NO VERIFIED DATA · SELECT INSTRUMENT'
     : marketDataStatus === 'loading'
       ? demoFallbackEnabled ? `DEMO · REQUESTING ${selectedSymbol}` : `WAITING FOR VERIFIED DATA · ${selectedSymbol}`
@@ -481,7 +524,8 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
               ? demoFallbackEnabled ? `API ERROR · DEMO (${selectedSymbol})` : `API ERROR · ${selectedSymbol}`
               : demoFallbackEnabled ? 'DEMO DATA · SAMPLE OHLC' : 'NO VERIFIED MARKET DATA';
 
-  const isBackendData = marketDataStatus === 'ready' || marketDataStatus === 'degraded';
+  const isBackendData = marketDataSnapshot.source === 'backend' &&
+    (marketDataStatus === 'ready' || marketDataStatus === 'degraded');
 
   return (
     <div
@@ -498,7 +542,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
       }}
     >
       <div
-        aria-label={isBackendData ? 'Validated backend OHLCV data' : demoFallbackEnabled ? 'Development sample data, not live market data' : 'No verified market data; synthetic OHLC disabled'}
+        aria-label={isBackendData ? 'Validated provider backend OHLCV data' : isLocalCacheData ? 'Stale local SQLite OHLCV cache, not live market data' : demoFallbackEnabled ? 'Development sample data, not live market data' : 'No verified market data; synthetic OHLC disabled'}
         style={{
           position: 'absolute',
           top: 10,
@@ -506,10 +550,10 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
           zIndex: 2,
           maxWidth: 'calc(100% - 20px)',
           padding: '6px 8px',
-          border: `1px solid ${isBackendData ? '#245c4c' : demoFallbackEnabled ? '#66502b' : '#374151'}`,
+          border: `1px solid ${isBackendData ? '#245c4c' : isLocalCacheData ? '#66502b' : demoFallbackEnabled ? '#66502b' : '#374151'}`,
           borderRadius: 5,
-          background: isBackendData ? 'rgba(14, 37, 31, 0.94)' : demoFallbackEnabled ? 'rgba(25, 22, 17, 0.94)' : 'rgba(17, 24, 39, 0.94)',
-          color: isBackendData ? '#8ee0bc' : demoFallbackEnabled ? '#e7bd73' : '#aab6c5',
+          background: isBackendData ? 'rgba(14, 37, 31, 0.94)' : isLocalCacheData || demoFallbackEnabled ? 'rgba(25, 22, 17, 0.94)' : 'rgba(17, 24, 39, 0.94)',
+          color: isBackendData ? '#8ee0bc' : isLocalCacheData || demoFallbackEnabled ? '#e7bd73' : '#aab6c5',
           fontSize: 9,
           fontWeight: 700,
           letterSpacing: '0.4px',

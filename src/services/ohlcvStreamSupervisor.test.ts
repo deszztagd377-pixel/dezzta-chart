@@ -44,7 +44,13 @@ class FakeSocket {
     for (const listener of this.listeners.get(type) ?? []) listener(event);
   }
   message(value: unknown) {
-    this.emit('message', new MessageEvent('message', { data: JSON.stringify(value) }));
+    const candidate = value && typeof value === 'object'
+      ? value as Record<string, unknown>
+      : null;
+    const normalized = candidate?.type === 'market_data.ohlcv.update' && !candidate.provenance
+      ? { ...candidate, provenance: providerProvenance }
+      : value;
+    this.emit('message', new MessageEvent('message', { data: JSON.stringify(normalized) }));
   }
 }
 
@@ -65,11 +71,20 @@ const bar = {
   tsEventNs: '1793577600999000000', tsReceivedNs: '1793577601000000000',
   sequence: 7, sequenceOrigin: 'local', origin: 'provider', completeness: 'complete',
 };
+const providerProvenance = {
+  mode: 'provider',
+  dataStatus: 'live',
+  provider: 'databento',
+  dataset: 'GLBX.MDP3',
+  asOfNs: '1793577600999000000',
+  providerConnected: true,
+};
 const snapshot = {
   type: 'market_data.ohlcv.snapshot', version: 1, state: 'ready', feedState: 'live',
   timestampUnit: 'nanoseconds', priceRepresentation: 'decimal-string',
   count: 1, truncated: false, bars: [bar], detail: null,
   streamId: 'stream-a', watermark: 7, cursor: '100',
+  provenance: providerProvenance,
 };
 
 beforeEach(() => {
