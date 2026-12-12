@@ -2,7 +2,7 @@
 
 **Branch:** `work/cloudflare-native-backend`  
 **PR:** #66 OPEN, DRAFT, unmerged.  
-**Verified branch HEAD:** `d40b2f93f3d51cae2e4b44a56338a0df54211bf4`.  
+**CI-validated source HEAD before this documentation update:** `d40b2f93f3d51cae2e4b44a56338a0df54211bf4`. The checkpoint itself is a subsequent documentation-only commit; runtime source is unchanged.  
 **Runtime/code-test baseline:** `0f35f10aabb16daf463118cfb94dc85523d53aa8`; Batch 288/289 checkpoint work is documentation-only and adds no runtime code.
 
 ## Exact-HEAD CI closure
