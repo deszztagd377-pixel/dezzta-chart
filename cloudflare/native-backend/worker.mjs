@@ -435,6 +435,8 @@ async function getOhlcvSnapshot(request, env) {
   const authentication = await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
   const url = new URL(request.url);
+  const queryKeys = [...url.searchParams.keys()];
+  if (new Set(queryKeys).size !== queryKeys.length) return json({ error: "invalid_ohlcv_query" }, 400);
   const provider = url.searchParams.get("provider") || "databento";
   const dataset = url.searchParams.get("dataset");
   const publisherId = Number(url.searchParams.get("publisher_id"));
@@ -629,7 +631,8 @@ async function handleRequest(request, env) {
 
   if (url.pathname === "/ws/market-data") {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ error: "websocket_upgrade_required" }, 426);
-    if ([...url.searchParams.keys()].some(key => key !== "seriesKey") ||
+    const wsQueryKeys = [...url.searchParams.keys()];
+    if (new Set(wsQueryKeys).size !== wsQueryKeys.length || wsQueryKeys.some(key => key !== "seriesKey") ||
         (url.searchParams.has("seriesKey") && !/^[A-Za-z0-9._:-]{1,128}$/.test(url.searchParams.get("seriesKey") || ""))) {
       return json({ error: "invalid_ohlcv_query" }, 400);
     }
