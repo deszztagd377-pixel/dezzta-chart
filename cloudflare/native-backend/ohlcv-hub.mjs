@@ -14,6 +14,17 @@ const MAX_SNAPSHOT_BARS = 5_000;
 const MAX_BAR_ROWS = 100_000;
 const MAX_I64 = 9223372036854775807n;
 
+export function nextOhlcvAlarmAt(attachments, now = Date.now()) {
+  const deadlines = [];
+  for (const attachment of attachments) {
+    if (!attachment || typeof attachment !== "object") continue;
+    if (attachment.authorized !== true) deadlines.push((attachment.connectedAtMs ?? now) + AUTH_TIMEOUT_MS);
+    else if (attachment.subscribed === true && Number.isFinite(attachment.ackLeaseExpiresAtMs)) deadlines.push(attachment.ackLeaseExpiresAtMs);
+  }
+  if (!deadlines.length) return null;
+  return Math.max(now + 100, Math.min(...deadlines));
+}
+
 function json(value, status = 200) {
   return new Response(JSON.stringify(value), {
     status,
@@ -169,10 +180,10 @@ export class OhlcvHub {
   }
 
   async refreshAuthAlarm() {
-    const pending = this.ctx.getWebSockets().filter(socket => socket.deserializeAttachment()?.authorized !== true);
-    if (!pending.length) { await this.ctx.storage.deleteAlarm(); return; }
-    const earliest = Math.min(...pending.map(socket => (socket.deserializeAttachment()?.connectedAtMs ?? Date.now()) + AUTH_TIMEOUT_MS));
-    await this.ctx.storage.setAlarm(Math.max(Date.now() + 100, earliest));
+    const attachments = this.ctx.getWebSockets().map(socket => socket.deserializeAttachment());
+    const nextAlarm = nextOhlcvAlarmAt(attachments);
+    if (nextAlarm === null) { await this.ctx.storage.deleteAlarm(); return; }
+    await this.ctx.storage.setAlarm(nextAlarm);
   }
 
   async alarm() {
@@ -317,6 +328,7 @@ export class OhlcvHub {
     if (requestedCursor !== null && requestedCursor > highWater) {
       safeSend(socket, { type: "market_data.ohlcv.resnapshot_required", version: 1, reason: "cursor_ahead_of_durable_high_water", snapshotCursor: String(highWater) });
       this.sendSnapshot(socket, next, highWater);
+      await this.refreshAuthAlarm();
       return;
     }
     if (requestedCursor === null) {
@@ -349,6 +361,7 @@ export class OhlcvHub {
     socket.serializeAttachment(afterReplay);
     safeSend(socket, { type: "market_data.ohlcv.replay_complete", version: 1, count: events.length,
       cursor: String(highWater), throughSequence: sequence });
+    await this.refreshAuthAlarm();
   }
 
   sendSnapshot(socket, a, highWater) {
@@ -546,9 +559,7 @@ export class OhlcvHub {
     return row?.canonicalId === identity.canonicalInstrumentId;
   }
 
-  async webSocketClose(socket, code, reason) {
-    if (code >= 1000 && code < 5000 && ![1004,1005,1006,1015].includes(code)) { try { socket.close(code, reason); } catch {} }
-    else { try { socket.close(); } catch {} }
+  async webSocketClose(socket) {
     const a = socket.deserializeAttachment();
     if (a?.subscribed && a.ackLeaseId) {
       this.sql.exec("DELETE FROM ohlcv_ack_leases WHERE subject_id=? AND series_key=? AND lease_id=? AND fencing_token=?",
@@ -558,8 +569,13 @@ export class OhlcvHub {
     await this.refreshAuthAlarm();
   }
   async webSocketError(socket) {
-    safeClose(socket, 1011, "OHLCV WebSocket internal error");
-    await this.webSocketClose(socket);
+    const a = socket.deserializeAttachment();
+    if (a?.subscribed && a.ackLeaseId) {
+      this.sql.exec("DELETE FROM ohlcv_ack_leases WHERE subject_id=? AND series_key=? AND lease_id=? AND fencing_token=?",
+        a.subjectId, a.seriesKey, a.ackLeaseId, a.fencingToken);
+      this.sql.exec("DELETE FROM ohlcv_ack_pending WHERE stream_id=?", a.streamId);
+    }
+    await this.refreshAuthAlarm();
   }
 }
 
