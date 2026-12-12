@@ -234,6 +234,22 @@ test("OHLCV WebSocket rejects duplicate seriesKey query parameters before touchi
   assert.deepEqual(await response.json(), { error: "invalid_ohlcv_query" });
 });
 
+test("OHLCV activation requires a real active mapping and at least one active entitlement", async () => {
+  assert.equal(await hasActiveOhlcvCatalogue(makeDb()), false);
+  let capturedSql = "";
+  const db = {
+    prepare(sql) {
+      capturedSql = sql;
+      return { bind(...values) { this.values = values; return this; }, async first() { return { active_instruments: 1 }; } };
+    },
+    async batch() { return []; },
+  };
+  assert.equal(await hasActiveOhlcvCatalogue({ DB: db }), true);
+  assert.match(capturedSql, /JOIN ohlcv_provider_mappings/);
+  assert.match(capturedSql, /JOIN instrument_entitlements/);
+  assert.match(capturedSql, /i\.is_active=1 AND e\.status='active'/);
+});
+
 test("OHLCV owner control response always matches the frontend schema for GET and mutation results", () => {
   assert.deepEqual(ohlcvControlPayload({ enabled: 1, revision: 7, updatedAtMs: 1797050000000 }), {
     schema_version: 1,
