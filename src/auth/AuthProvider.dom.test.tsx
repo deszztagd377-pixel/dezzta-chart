@@ -41,9 +41,11 @@ type Observer = {
 let container: HTMLDivElement;
 let root: Root | null;
 let observers: Observer[];
+let initializeAuth: (() => void) | null;
 
 function Probe() {
-  const { user, status, error } = useAuth();
+  const { user, status, error, initializeAuth: requestAuth } = useAuth();
+  initializeAuth = requestAuth;
   return (
     <section>
       <output data-testid="status">{status}</output>
@@ -70,6 +72,7 @@ beforeEach(() => {
     .IS_REACT_ACT_ENVIRONMENT = true;
   vi.resetAllMocks();
   observers = [];
+  initializeAuth = null;
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -102,6 +105,7 @@ afterEach(() => {
 describe('AuthProvider React DOM lifecycle', () => {
   it('mounts, publishes signed-out and signed-in transitions, and renders the current user', () => {
     renderProvider();
+    act(() => initializeAuth?.());
     expect(read('status')).toBe('loading');
     expect(observers).toHaveLength(1);
 
@@ -117,6 +121,7 @@ describe('AuthProvider React DOM lifecycle', () => {
 
   it('renders a safe error state when the Firebase observer reports an error', () => {
     renderProvider();
+    act(() => initializeAuth?.());
 
     act(() => observers[0].onError({ code: 'auth/network-request-failed' }));
 
@@ -127,6 +132,7 @@ describe('AuthProvider React DOM lifecycle', () => {
 
   it('unsubscribes on unmount and ignores callbacks queued after cleanup', () => {
     renderProvider();
+    act(() => initializeAuth?.());
     const lateCallback = observers[0].onUser;
 
     act(() => {
@@ -144,6 +150,7 @@ describe('AuthProvider React DOM lifecycle', () => {
     act(() => {
       root?.render(<StrictMode><AuthProvider><Probe /></AuthProvider></StrictMode>);
     });
+    act(() => initializeAuth?.());
 
     expect(observers).toHaveLength(2);
     expect(observers[0].unsubscribe).toHaveBeenCalledOnce();
@@ -163,6 +170,7 @@ describe('AuthProvider React DOM lifecycle', () => {
     });
 
     renderProvider();
+    act(() => initializeAuth?.());
 
     expect(read('status')).toBe('error');
     expect(read('error')).toBe(
@@ -188,6 +196,7 @@ describe('AuthProvider React DOM lifecycle', () => {
     });
 
     renderProvider();
+    act(() => initializeAuth?.());
 
     expect(read('status')).toBe('error');
     expect(read('error')).toBe('Koneksi jaringan bermasalah.');
