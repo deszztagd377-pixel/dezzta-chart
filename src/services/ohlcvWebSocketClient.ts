@@ -514,7 +514,9 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
           },
           resolvedFromSequence,
         );
-        currentGenerationId = value.streamId;
+        // Production generations equal the stream ID. Synthetic stream IDs
+        // are namespaced separately and use the fixed synthetic-v1 generation.
+        currentGenerationId = value.streamId.startsWith('synthetic:') ? null : value.streamId;
         replayExpectedCount = value.count as number;
         replayReceivedCount = 0;
         replayEndCursor = value.throughCursor;

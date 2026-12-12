@@ -380,7 +380,8 @@ describe('OHLCV stream supervisor', () => {
       series: identity,
       bar: { ...bar, sequence: 8, close: '6001.000' },
       generationId: 'stream-a',
-      digest: 'fb47ebf8b5a8503c007772f11cff072839a4b6e42078c03a02493933786f887b',
+      digest: '322bc87e3b93dd652413e35a57512dac366183b5f9b88128218451fdff79d046',
+      provenance: providerProvenance,
       replayed: true,
     });
     expect(getMarketDataSnapshot().bars[0].close).toBe(6001);

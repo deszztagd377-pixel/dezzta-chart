@@ -91,20 +91,12 @@ const update = {
   isFinal: true,
   series: identity,
   bar: { ...bar, sequence: 8, close: '6001.000' },
-  provenance: {
-    mode: 'provider',
-    dataStatus: 'live',
-    provider: 'databento',
-    dataset: 'GLBX.MDP3',
-    asOfNs: '1793577601000000000',
-    providerConnected: true,
-  },
 };
 const ackUpdate = {
   ...update,
   cursor: '8',
   generationId: 'stream-a',
-  digest: '8a3112984e5b4b618f26025f71ee51af94045b6c401640464bd4ea89fe0d396f',
+  digest: '28d8b04abd0a25acd1c4dcd177d64d14ef959675a456dc277c30e6376afa535f',
 };
 
 function setup() {
@@ -243,7 +235,6 @@ describe('connectOhlcvStream', () => {
     socket.readyState = 1;
     socket.emit('open', new Event('open'));
     socket.message({ type: 'market_data.status', version: 1, consumerAckProtocolVersion: 1 });
-    socket.message(snapshot);
     socket.message({
       type: 'market_data.ohlcv.replay_started',
       version: 1,
@@ -266,13 +257,14 @@ describe('connectOhlcvStream', () => {
     expect(onUpdate).toHaveBeenCalledOnce();
     expect(socket.sent.map((value) => JSON.parse(value))
       .some((value) => value.type === 'market_data.ack')).toBe(false);
-    expect(connection.state).toBe('subscribed');
+    expect(connection.state).toBe('authenticated');
 
     finishPersistence();
     await vi.waitFor(() => {
       expect(socket.sent.map((value) => JSON.parse(value))
         .some((value) => value.type === 'market_data.ack')).toBe(true);
     });
+    expect(connection.state).toBe('subscribed');
 
     socket.message({
       type: 'market_data.acknowledged',
@@ -540,7 +532,7 @@ describe('connectOhlcvStream', () => {
     });
     expect(connection.state).toBe('authenticated');
     expect(onUpdate).toHaveBeenCalledOnce();
-    expect(onCursor).toHaveBeenLastCalledWith('9007199254740993124');
+    expect(onCursor).toHaveBeenLastCalledWith('9007199254740993124', 'stream-replay');
 
     socket.message({
       type: 'market_data.ohlcv.replay_complete',
