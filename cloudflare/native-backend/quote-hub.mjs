@@ -384,7 +384,10 @@ export class BiquoteQuoteHub {
         if (!this.upstream || this.upstream.readyState !== 1) {
           await this.startUpstream();
         }
-        if (acquired.addedSymbol && !this.subscribedSymbols.has(symbol)) {
+        // Wire state, not registry mutation, is authoritative here. A restored
+        // consumer can already exist in the registry while a newly reconnected
+        // upstream has no corresponding subscription yet.
+        if (!this.subscribedSymbols.has(symbol)) {
           await this.invokeSubscription("Subscribe", [symbol]);
           this.subscribedSymbols.add(symbol);
         }
@@ -545,14 +548,19 @@ export class BiquoteQuoteHub {
     if (generation !== this.generation || !(await this.serverEnabled()) || this.env.BIQUOTE_SOURCE_APPROVED !== "true") {
       throw new Error("BIQUOTE quote server was disabled during provider handshake");
     }
-    // Rebuild the provider's wire subscriptions from live socket attachments
-    // after a Durable Object restart. SignalR state is never assumed durable.
+    await this.restoreProviderDemand();
+  }
+
+  async restoreProviderDemand() {
+    // Durable Object restart recovery: socket attachments are the durable
+    // source of authorized demand; provider subscriptions are reconstructed.
     const demandedSymbols = [...new Set(this.registry.snapshot().map(item => item.rawSymbol))].sort();
     if (demandedSymbols.length) {
       await this.invokeSubscription("Subscribe", demandedSymbols);
       for (const symbol of demandedSymbols) this.subscribedSymbols.add(symbol);
     }
     this.subscriptionUncertain = false;
+    return demandedSymbols;
   }
 
   receiveUpstream(data) {
