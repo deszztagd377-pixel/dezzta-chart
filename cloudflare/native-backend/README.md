@@ -78,6 +78,32 @@ performed. Do not seed fixtures or sample quotes into production D1.
 - No secrets are committed to GitHub.
 - No provider activation or paid capacity has been provisioned.
 
+## Separate OHLCV WebSocket deployment path
+
+The chart's OHLCV stream is a separate service contract from the BIQUOTE quote
+hub:
+
+- The frontend OHLCV client connects to `/ws/market-data` and uses
+  `VITE_MARKET_DATA_API_BASE_URL`.
+- The Cloudflare-native Worker in this directory exposes
+  `/ws/biquote-quotes` only and is configured through
+  `VITE_BIQUOTE_API_BASE_URL`. It is not an OHLCV backend.
+- The deployed public ingress Worker `dezzta-chart-public-wss` is configured
+  with a Service Binding to `dezzta-chart-wss-origin`, but both ingress
+  Workers are intentionally private (`workers_dev=false`, no routes).
+- The deployed origin Worker has no `FASTAPI_BACKEND` Service Binding and no
+  `FASTAPI_BACKEND_URL` target configured. Its source returns 503 when that
+  target is absent. Therefore the public OHLCV WSS path is not live or
+  end-to-end verified.
+- Do not point `VITE_MARKET_DATA_API_BASE_URL` at the BIQUOTE Worker. The two
+  routes have different owners, auth/data contracts and deployment targets.
+
+Before Stage 6, the OHLCV backend target must be selected and deployed with
+real persistent storage, its origin binding/URL configured, and its public
+ingress tested through an authenticated browser and Android client. Keep the
+ingress private until that target is ready. Do not substitute the synthetic
+proof Worker or a fabricated data source.
+
 ## Pre-Stage-6 completion gate (BIQUOTE remains OFF)
 
 The following are part of the 99% engineering/configuration completion and must
