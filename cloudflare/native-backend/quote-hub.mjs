@@ -138,14 +138,19 @@ export class BiquoteQuoteHub {
     // Resolve the active provider mapping before consuming the one-time ticket.
     // The matching EXISTS in the UPDATE closes the mapping-change race between
     // this read and the atomic ticket consumption.
-    const mapping = await this.env.DB.prepare(
-      "SELECT p.raw_symbol AS rawSymbol FROM provider_symbol_mappings p " +
+    const mappingResult = await this.env.DB.prepare(
+      "SELECT DISTINCT p.raw_symbol AS rawSymbol FROM provider_symbol_mappings p " +
       "JOIN instruments i ON i.canonical_id = p.canonical_id " +
       "WHERE p.canonical_id = ? AND p.provider = 'biquote' AND p.dataset = 'INDICATIVE' " +
       "AND p.valid_from_ns <= ? AND (p.valid_to_ns IS NULL OR p.valid_to_ns > ?) " +
-      "AND i.is_active = 1 AND lower(i.venue) = ? LIMIT 1",
-    ).bind(canonicalId, validAtNs, validAtNs, venue).first();
-    if (!mapping || typeof mapping.rawSymbol !== "string" ||
+      "AND i.is_active = 1 AND lower(i.venue) = ? LIMIT 2",
+    ).bind(canonicalId, validAtNs, validAtNs, venue).all();
+    // Overlapping active mappings are an integrity ambiguity. Never pick an
+    // arbitrary row and consume a one-time ticket against uncertain routing.
+    const mappings = mappingResult?.results;
+    if (!Array.isArray(mappings) || mappings.length !== 1) return null;
+    const mapping = mappings[0];
+    if (typeof mapping.rawSymbol !== "string" ||
         !/^[A-Z0-9][A-Z0-9._-]{0,31}$/.test(mapping.rawSymbol)) return null;
 
     const consumed = await this.env.DB.prepare(
