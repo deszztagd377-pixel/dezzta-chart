@@ -14,7 +14,7 @@ const ROUTES = new Map([
 const ROUTE_QUERY_KEYS = new Map([
   ["/health", new Set()],
   ["/v1/auth/websocket-ticket", new Set(["client"])],
-  ["/v1/ohlcv", new Set(["provider","dataset","publisher_id","instrument_id","raw_symbol","timeframe","bucket_policy","calendar_id","calendar_version","limit"])],
+  ["/v1/ohlcv", new Set(["provider","dataset","publisher_id","instrument_id","raw_symbol","timeframe","bucket_policy","calendar_id","calendar_version","limit","seriesKey"])],
   ["/v1/biquote/instruments", new Set()],
   ["/v1/owner/websocket/server", new Set()],
   ["/v1/owner/ohlcv/server", new Set()],
