@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign as signBytes } from "node:crypto";
 import worker, { checkSchema, hasActiveOhlcvCatalogue, ohlcvControlPayload, verifyFirebaseIdToken } from "./worker.mjs";
@@ -376,4 +377,16 @@ test("Firebase verifier rejects a bad RS256 signature before account lookup", as
   );
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, FIREBASE_JWKS_TEST_URL);
+});
+
+
+test("production Wrangler manifest keeps observability redacted and non-persistent", () => {
+  const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
+  assert.equal(manifest.observability?.enabled, true);
+  assert.equal(manifest.observability?.redact_query_string, true);
+  assert.equal(manifest.observability?.logs?.enabled, true);
+  assert.equal(manifest.observability?.logs?.persist, false);
+  assert.equal(manifest.observability?.traces?.enabled, true);
+  assert.equal(manifest.observability?.traces?.persist, false);
+  assert.equal(manifest.observability?.traces?.head_sampling_rate, 0.1);
 });
