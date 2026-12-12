@@ -85,24 +85,28 @@ hub:
 
 - The frontend OHLCV client connects to `/ws/market-data` and uses
   `VITE_MARKET_DATA_API_BASE_URL`.
-- The Cloudflare-native Worker in this directory exposes
-  `/ws/biquote-quotes` only and is configured through
-  `VITE_BIQUOTE_API_BASE_URL`. It is not an OHLCV backend.
-- The deployed public ingress Worker `dezzta-chart-public-wss` is configured
-  with a Service Binding to `dezzta-chart-wss-origin`, but both ingress
-  Workers are intentionally private (`workers_dev=false`, no routes).
-- The deployed origin Worker has no `FASTAPI_BACKEND` Service Binding and no
-  `FASTAPI_BACKEND_URL` target configured. Its source returns 503 when that
-  target is absent. Therefore the public OHLCV WSS path is not live or
-  end-to-end verified.
-- Do not point `VITE_MARKET_DATA_API_BASE_URL` at the BIQUOTE Worker. The two
-  routes have different owners, auth/data contracts and deployment targets.
+- The deployed Cloudflare-native Worker exposes both `/ws/market-data` and
+  `/ws/biquote-quotes`; OHLCV uses `OhlcvHub` and D1 control/ticket/mapping
+  tables. Keep the two frontend client contracts separate.
+- The deployed origin Worker `dezzta-chart-wss-origin` has a production
+  Service Binding named `FASTAPI_BACKEND` targeting
+  `dezzta-chart-native-backend`. It forwards REST and WebSocket requests and
+  rejects failed WebSocket handshakes.
+- The deployed public ingress Worker `dezzta-chart-public-wss` has a
+  production Service Binding named `PRODUCTION_ORIGIN` targeting the origin.
+  Its `workers.dev` endpoint is disabled and no public route/custom domain is
+  currently enabled. The chain is deployed but intentionally not publicly
+  reachable.
+- The OHLCV data plane supports authenticated ticket issuance, owner control,
+  `/v1/ohlcv` snapshot reads, `/ws/market-data`, and a private
+  `/internal/ohlcv/ingest` endpoint. That endpoint is an ingest interface, not
+  a provider adapter. No real upstream provider has been approved or connected,
+  so live OHLCV delivery is not yet end-to-end verified.
 
-Before Stage 6, the OHLCV backend target must be selected and deployed with
-real persistent storage, its origin binding/URL configured, and its public
-ingress tested through an authenticated browser and Android client. Keep the
-ingress private until that target is ready. Do not substitute the synthetic
-proof Worker or a fabricated data source.
+Do not point the OHLCV client at the BIQUOTE-only route. Do not enable public
+ingress until Firebase secrets, exact CORS origins, an approved real data
+source, provider rights, ingest authentication, and populated production
+catalogue/entitlements are verified.
 
 ## Pre-Stage-6 completion gate (BIQUOTE remains OFF)
 
