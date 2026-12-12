@@ -527,7 +527,7 @@ export class OhlcvHub {
   }
 
   async ingest(request) {
-    if (this.env.OHLCV_SOURCE_APPROVED !== "true" || !(await this.serverEnabled())) return json({ error: "ohlcv_source_not_approved_or_disabled" }, 409);
+    if (this.env.OHLCV_SOURCE_APPROVED !== "true" || this.env.OHLCV_PROVIDER_TERMS_VERIFIED !== "true" || !(await this.serverEnabled())) return json({ error: "ohlcv_source_terms_not_approved_or_disabled" }, 409);
     let body;
     try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
     let identity, bar;
