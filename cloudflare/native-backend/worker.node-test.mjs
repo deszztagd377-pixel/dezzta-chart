@@ -225,3 +225,11 @@ test("OHLCV ticket route fails closed without Firebase authentication", async ()
   assert.equal(response.status, 401);
   assert.deepEqual(await response.json(), { error: "authentication_required" });
 });
+
+test("OHLCV WebSocket rejects duplicate seriesKey query parameters before touching storage", async () => {
+  const response = await worker.fetch(request("/ws/market-data?seriesKey=a&seriesKey=b", {
+    headers: { Upgrade: "websocket" },
+  }), {});
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "invalid_ohlcv_query" });
+});
