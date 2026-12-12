@@ -127,6 +127,28 @@ describe("native BIQUOTE Durable Object runtime", () => {
     });
   });
 
+  it("fences stale provider-scoped global hub lease cleanup", async () => {
+    await env.DB.prepare(
+      "INSERT INTO provider_hub_leases (hub_key, lease_token, updated_at_ms) VALUES (?, ?, ?)",
+    ).bind("biquote:indicative:global", "old-owner-token", 1).run();
+
+    await env.DB.prepare(
+      "UPDATE provider_hub_leases SET lease_token = ?, updated_at_ms = ? WHERE hub_key = ?",
+    ).bind("new-owner-token", 2, "biquote:indicative:global").run();
+
+    await env.DB.prepare(
+      "DELETE FROM provider_hub_leases WHERE hub_key = ? AND lease_token = ?",
+    ).bind("biquote:indicative:global", "old-owner-token").run();
+
+    const lease = await env.DB.prepare(
+      "SELECT hub_key, lease_token FROM provider_hub_leases WHERE hub_key = ?",
+    ).bind("biquote:indicative:global").first();
+    expect(lease).toEqual({
+      hub_key: "biquote:indicative:global",
+      lease_token: "new-owner-token",
+    });
+  });
+
   it("cleans up a persisted lease token when in-memory lease state is empty", async () => {
     const calls = [];
     let deletedStorageKey = false;
