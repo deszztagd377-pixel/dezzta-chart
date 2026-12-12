@@ -13,7 +13,7 @@ on:
         required: true
         default: false
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: android-apk-${{ github.ref }}
   # Keep active APK builds running; replace stale pending builds with the newest commit.
@@ -137,8 +137,23 @@ jobs:
             android/app/build/outputs/apk/debug/build-provenance.txt
           if-no-files-found: error
           retention-days: 7
+
+  publish-preview-release:
+    name: Publish opt-in preview with scoped write permission
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_preview_release == true
+    needs: build-debug-apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout exact source commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download APK artifact from this workflow run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --name dezzta-chart-android-debug-apk --dir android/app/build/outputs/apk/debug
       - name: Publish immutable, versioned GitHub preview release
-        if: github.event_name == 'workflow_dispatch' && inputs.publish_preview_release == true
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_TOKEN: ${{ github.token }}
