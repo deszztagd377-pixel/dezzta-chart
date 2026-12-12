@@ -1,3 +1,39 @@
+# AUTHORITATIVE LIVE CHECKPOINT — Batch 289 (12 December 2026)
+
+**Branch:** `work/cloudflare-native-backend`  
+**PR:** #66 OPEN, DRAFT, unmerged.  
+**Verified branch HEAD:** `d40b2f93f3d51cae2e4b44a56338a0df54211bf4`.  
+**Runtime/code-test baseline:** `0f35f10aabb16daf463118cfb94dc85523d53aa8`; Batch 288/289 checkpoint work is documentation-only and adds no runtime code.
+
+## Exact-HEAD CI closure
+
+GitHub run metadata and every job step were re-read. All three workflows are terminal SUCCESS on exact HEAD `d40b2f93f3d51cae2e4b44a56338a0df54211bf4`:
+
+- Automated Tests PR run [48986132505](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48986132505) — SUCCESS; all 58 job steps completed successfully.
+- Automated Tests push run [48986124001](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48986124001) — SUCCESS; all 58 job steps completed successfully.
+- Android Debug APK run [48986124014](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/48986124014) — SUCCESS; APK build, identity/signature/checksum and provenance steps completed.
+
+The Automated Tests runs include secret-history scanning, dependency audits, ingress/origin contract tests, D1 and Durable Object tests, local workerd/ASGI/WebSocket contracts, backend/frontend tests, container build/smoke test and vulnerability scanning. Synthetic Worker and benchmark steps remain synthetic evidence, not production traffic proof.
+
+The exact-head Android artifact is `dezzta-chart-android-debug-apk`, artifact ID `16621567258`, size 14,873,670 bytes, SHA-256 `3c8d7c8fe040296366a9d5295e7e4aa7ffb14ece7dd55ca2cc683d5d47f7663c`, expires 19 December 2026. It is a CI debug APK only—not a final release and not proof of installation/runtime on the user's Android device. Preview release publish was not executed.
+
+## Stage and production acceptance status
+
+- Stage 1: **IN PROGRESS**, inherited provisional 30/40; no stage credit awarded by this documentation-only batch.
+- Gate 10: **0/10 LOCKED**.
+- Stages 2–6: remain gated; none is declared SUCCESS.
+- WSS production acceptance: **NOT COMPLETE**. External TLS/WSS HTTP 101, authorized live data-plane proof, physical Android installation/runtime, lifecycle/revocation, multi-client soak and measured quota headroom remain unproven.
+- Server Master implementation remains owner-confirmed successful; both live controls remain OFF. Do not reimplement.
+- Public hostname remains OFF until the authorized Stage 6 test window.
+- Account-wide ZERO COST remains **UNVERIFIED** because the Cloudflare connection lacks `billing:read`; the observability free-tier quota is not proof of account-wide plan/billing status.
+- No deployment, DNS/hostname activation, billing mutation, paid-resource mutation, Server Master change, PR merge, stage transition or final APK release was performed.
+
+## Next execution boundary
+
+Preserve exact-head CI green. Continue only with neutral app transport, authentication, security, lifecycle and release-integrity checks. Keep public ingress disabled until the authorized Stage 6 test window and do not change live observability settings without a verified billing review. Never claim WSS 100%, Gate 10, or Stage 1 completion without the required external and device-level evidence.
+
+---
+
 # AUTHORITATIVE LIVE CHECKPOINT — Batch 288 (12 December 2026)
 
 **Branch:** `work/cloudflare-native-backend`  
