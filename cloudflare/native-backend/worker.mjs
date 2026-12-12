@@ -359,7 +359,7 @@ async function issueOhlcvTicket(request, env) {
   const body = await readSmallJson(request, 4096);
   let identity;
   try {
-    if (!body || typeof body.canonicalInstrumentId !== "string" || !body.series || body.purpose !== undefined) {
+    if (!body || Object.keys(body).sort().join(",") !== "canonicalInstrumentId,series" || typeof body.canonicalInstrumentId !== "string" || !body.series) {
       throw new TypeError("Canonical OHLCV series identity is required");
     }
     identity = normalizeOhlcvSeriesIdentity({ ...body.series, canonicalInstrumentId: body.canonicalInstrumentId });
@@ -495,7 +495,7 @@ async function ingestOhlcv(request, env) {
   if (!constantTimeEqual(authorization, "Bearer " + secret)) return json({ error: "ingest_authentication_failed" }, 401);
   if (!env.OHLCV_HUB) return json({ error: "ohlcv_data_plane_unavailable" }, 503);
   const body = await readSmallJson(request, 16_384);
-  if (!body) return json({ error: "invalid_ohlcv_ingest_body" }, 400);
+  if (!body || Object.keys(body).sort().join(",") !== "bar,series") return json({ error: "invalid_ohlcv_ingest_body" }, 400);
   const stub = env.OHLCV_HUB.get(env.OHLCV_HUB.idFromName("ohlcv:global:v1"));
   return stub.fetch("https://ohlcv-hub.internal/internal/ingest", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
