@@ -183,7 +183,7 @@ test("ticket remains unconsumed when no active provider mapping exists", async (
 
   assert.equal(result, null);
   assert.equal(calls.length, 1);
-  assert.match(calls[0].sql, /^\s*SELECT p\.raw_symbol/);
+  assert.match(calls[0].sql, /^\s*SELECT DISTINCT p\.raw_symbol/);
 });
 
 test("ticket remains unconsumed when the active provider symbol is malformed", async () => {
@@ -201,7 +201,7 @@ test("ticket remains unconsumed when the active provider symbol is malformed", a
 
   assert.equal(result, null);
   assert.equal(calls.length, 1);
-  assert.match(calls[0].sql, /^\s*SELECT p\.raw_symbol/);
+  assert.match(calls[0].sql, /^\s*SELECT DISTINCT p\.raw_symbol/);
 });
 
 test("ticket remains unconsumed when overlapping active mappings are ambiguous", async () => {
