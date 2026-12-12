@@ -201,7 +201,7 @@ test("ticket remains unconsumed when the active provider symbol is malformed", a
 
   assert.equal(result, null);
   assert.equal(calls.length, 1);
-  assert.match(calls[0].sql, /^\\s*SELECT p\\.raw_symbol/);
+  assert.match(calls[0].sql, /^\s*SELECT p\.raw_symbol/);
 });
 
 test("ticket consumption is conditional on the exact active provider mapping", async () => {
