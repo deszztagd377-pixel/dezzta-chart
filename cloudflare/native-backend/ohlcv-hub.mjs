@@ -14,6 +14,11 @@ const MAX_SNAPSHOT_BARS = 5_000;
 const MAX_BAR_ROWS = 100_000;
 const MAX_I64 = 9223372036854775807n;
 
+export function withAckLeaseExpiry(attachment, lease) {
+  if (!attachment || typeof attachment !== "object" || !lease || !Number.isFinite(lease.expiresAtMs)) return attachment;
+  return { ...attachment, ackLeaseExpiresAtMs: lease.expiresAtMs };
+}
+
 export function nextOhlcvAlarmAt(attachments, now = Date.now()) {
   const deadlines = [];
   for (const attachment of attachments) {
@@ -222,7 +227,7 @@ export class OhlcvHub {
       await this.subscribe(socket, a, payload); return;
     }
     if (payload.type === "market_data.ack") {
-      this.acknowledge(socket, a, payload); return;
+      await this.acknowledge(socket, a, payload); return;
     }
     if (payload.type === "auth.renew") {
       await this.renewAuthentication(socket, a, payload); return;
@@ -432,7 +437,7 @@ export class OhlcvHub {
     } catch { safeClose(socket, 1013, "OHLCV downstream send failed"); return false; }
   }
 
-  acknowledge(socket, a, message) {
+  async acknowledge(socket, a, message) {
     if (!a.subscribed || Object.keys(message).sort().join(",") !== "eventDigest,sequence,type,version" ||
         message.type !== "market_data.ack" || message.version !== 1 ||
         !Number.isSafeInteger(message.sequence) || message.sequence < 1 ||
@@ -460,6 +465,10 @@ export class OhlcvHub {
         !this.renewAckLease(a)) {
       safeClose(socket, 1013, "OHLCV ACK fencing lease lost"); return;
     }
+    const renewedLease = this.one("SELECT expires_at_ms AS expiresAtMs FROM ohlcv_ack_leases WHERE subject_id=? AND series_key=? AND lease_id=? AND fencing_token=?",
+      a.subjectId, a.seriesKey, a.ackLeaseId, a.fencingToken);
+    if (!renewedLease) { safeClose(socket, 1013, "OHLCV ACK lease disappeared after renewal"); return; }
+    socket.serializeAttachment(withAckLeaseExpiry(a, renewedLease));
     const pendingCount = this.one("SELECT COUNT(*) AS count FROM ohlcv_ack_pending WHERE stream_id=? AND sequence<=?", a.streamId, message.sequence)?.count ?? 0;
     if (!this.reserveDailyRows(2 + pendingCount)) { safeClose(socket, 1013, "Zero-cost daily OHLCV quota guard reached"); return; }
     const version = (receipt?.receiptVersion ?? 0) + 1;
@@ -471,6 +480,7 @@ export class OhlcvHub {
     this.sql.exec("DELETE FROM ohlcv_ack_pending WHERE stream_id=? AND sequence<=?", a.streamId, message.sequence);
     safeSend(socket, { type: "market_data.acknowledged", version: 1, accepted: true, duplicate: false,
       sequence: message.sequence, committedCursor: String(pending.cursor), receiptVersion: version });
+    await this.refreshAuthAlarm();
   }
 
 
