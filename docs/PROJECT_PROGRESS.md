@@ -1,3 +1,20 @@
+# CURRENT AUTHORITATIVE CHECKPOINT — Batch 279 (12 December 2026)
+
+Detailed evidence: [Batch 279 full-access live WSS reconciliation](STAGE_STATUS_2026-12-12_BATCH279_FULL_ACCESS_LIVE_WSS_RECONCILIATION.md).
+
+- **Active branch / source HEAD:** `work/cloudflare-native-backend` / `d429b5baf4ab35a8c02821ad63f82f7a0bb42b15`; PR #66 remains OPEN, DRAFT and unmerged.
+- **Exact-head CI:** Automated Tests PR run 48940522556 SUCCESS; Automated Tests push run 48940519565 SUCCESS; Android debug APK build run 48940519557 SUCCESS. These do not prove production WSS or physical-device acceptance.
+- **Live Cloudflare wiring:** public ingress → origin → Native Backend Service Bindings are installed; Native Backend is connected to D1 and the BIQUOTE/OHLCV Durable Object namespaces. The public WSS handshake/HTTP 101 remains externally unverified.
+- **Live identity/provider blockers:** `WEBSOCKET_OWNER_UID` is absent; the Native Backend secret list is empty; BIQUOTE and OHLCV source approval and OHLCV provider-terms verification remain false. Do not generate an ingest secret until the sender/producer counterpart is identified.
+- **Server Master:** toggle implementation was already reported successful by the owner; do not repeat or reclassify it as missing.
+- **Stage 1:** 30/40 provisional, unchanged. **Gate 10:** 0/10 LOCKED. Stages 2–6 remain gated. No Stage 2 transition is claimed.
+- **ZERO COST:** no billing or deployment mutation in this audit. Account-wide billing balance/product entitlements remain unverified; Worker `usage_model=standard` alone does not establish plan or billing status.
+- **Next work:** remain in Stage 1; resolve owner identity safely, audit the real provider sender/rights, verify public WSS HTTP 101, then Firebase revocation, Android lifecycle and measured multi-client quota acceptance.
+
+No score or acceptance point is awarded by this documentation update.
+
+---
+
 
 
 ---
