@@ -435,7 +435,7 @@ async function ownerOhlcvControl(request, env) {
     }
   }
   return json({ schema_version: 1, enabled: row.enabled === 1, revision: row.revision,
-    updatedAtMs: row.updatedAtMs, scope: "ohlcv" });
+    updatedAtMs: row.updatedAtMs, scope: "ohlcv", storage: "d1" });
 }
 
 async function getOhlcvSnapshot(request, env) {
