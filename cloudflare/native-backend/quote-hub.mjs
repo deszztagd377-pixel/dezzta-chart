@@ -1,3 +1,4 @@
+import { QuoteSubscriptionRegistry } from "./quote-subscription-registry.mjs";
 const SIGNALR_RECORD_SEPARATOR = "\u001e";
 const HUB_URL = "https://biquote.io/hubs/tick";
 const AUTH_TIMEOUT_MS = 8_000;
@@ -83,19 +84,37 @@ export class BiquoteQuoteHub {
     this.stopping = false;
     this.generation = 0;
     this.leaseToken = null;
+    this.hubKey = "biquote:indicative:global";
+    this.registry = new QuoteSubscriptionRegistry();
+    this.subscriptionQueue = Promise.resolve();
+    this.nextInvocationId = 1;
+    this.subscribedSymbols = new Set();
+    this.subscriptionUncertain = false;
 
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS latest_quotes (" +
       "canonical_id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL, " +
       "provider_timestamp_seconds INTEGER NOT NULL, received_at_ns TEXT NOT NULL)",
     );
+    const restored = [];
     for (const socket of this.ctx.getWebSockets()) {
       const attachment = socket.deserializeAttachment();
       if (attachment?.authorized === true) {
-        this.rawSymbol = attachment.rawSymbol;
-        this.quoteIdentity = attachment.quoteIdentity;
+        const consumerId = typeof attachment.consumerId === "string"
+          ? attachment.consumerId
+          : crypto.randomUUID();
+        if (consumerId !== attachment.consumerId) {
+          socket.serializeAttachment({ ...attachment, consumerId });
+        }
+        restored.push({
+          consumerId,
+          canonicalId: attachment.canonicalId,
+          rawSymbol: attachment.rawSymbol,
+          identity: attachment.quoteIdentity,
+        });
       }
     }
+    this.registry.restore(restored);
   }
 
   async fetch(request) {
@@ -200,6 +219,17 @@ export class BiquoteQuoteHub {
         await this.stopUpstream("server_master_off", 1012);
         return;
       }
+      try {
+        await this.ensureUpstream(
+          attachment.rawSymbol,
+          attachment.quoteIdentity,
+          attachment.consumerId,
+          attachment.canonicalId,
+        );
+      } catch {
+        socket.close(1013, "BIQUOTE provider reconnect failed");
+        return;
+      }
       if (this.upstream?.readyState === 1) {
         try { this.upstream.send(JSON.stringify({ type: 6 }) + SIGNALR_RECORD_SEPARATOR); } catch {}
       }
@@ -257,6 +287,7 @@ export class BiquoteQuoteHub {
         subjectId: ticket.subjectId,
         rawSymbol: ticket.rawSymbol,
         quoteIdentity: payload.quoteIdentity,
+        consumerId: crypto.randomUUID(),
         authenticatedAtMs: Date.now(),
       };
       socket.serializeAttachment(nextAttachment);
@@ -279,7 +310,12 @@ export class BiquoteQuoteHub {
         }
       }
       try {
-        await this.ensureUpstream(ticket.rawSymbol, payload.quoteIdentity);
+        await this.ensureUpstream(
+          ticket.rawSymbol,
+          payload.quoteIdentity,
+          nextAttachment.consumerId,
+          attachment.canonicalId,
+        );
       } catch {
         socket.send(JSON.stringify({
           type: "market_data.quote.error",
@@ -327,52 +363,95 @@ export class BiquoteQuoteHub {
     socket.close(1008, "Unsupported quote socket message");
   }
 
-  async ensureUpstream(symbol, quoteIdentity = this.quoteIdentity) {
-    const canonicalId = quoteIdentity?.canonicalInstrumentId;
-    if (!canonicalId || !validQuoteIdentity(quoteIdentity, canonicalId)) {
-      throw new Error("Canonical quote identity is unavailable or invalid");
-    }
-    const requestKey = JSON.stringify([canonicalId, quoteIdentity.venue, symbol]);
-    if (this.upstream && this.upstream.readyState === 1) {
-      if (this.upstreamKey !== requestKey) {
-        throw new Error("Active BIQUOTE connection is bound to another quote identity; multiplexing is not enabled");
+  async enqueueSubscriptionOperation(operation) {
+    const pending = this.subscriptionQueue.then(operation, operation);
+    this.subscriptionQueue = pending.catch(() => {});
+    return pending;
+  }
+
+  async ensureUpstream(symbol, quoteIdentity = this.quoteIdentity, consumerId, canonicalId) {
+    return this.enqueueSubscriptionOperation(async () => {
+      const id = canonicalId || quoteIdentity?.canonicalInstrumentId;
+      if (!id || !validQuoteIdentity(quoteIdentity, id) ||
+          typeof consumerId !== "string" || !consumerId) {
+        throw new Error("Canonical quote identity or consumer ID is unavailable");
       }
-      return;
-    }
-    if (this.starting) {
-      if (this.startingKey !== requestKey) {
-        throw new Error("BIQUOTE connection startup is already bound to another quote identity");
+      if (this.subscriptionUncertain) {
+        throw new Error("BIQUOTE subscription state is uncertain; provider reconciliation is required");
       }
-      return this.starting;
+      const acquired = this.registry.acquire(consumerId, id, symbol, quoteIdentity);
+      try {
+        if (!this.upstream || this.upstream.readyState !== 1) {
+          await this.startUpstream();
+        }
+        if (acquired.addedSymbol) {
+          await this.invokeSubscription("Subscribe", [symbol]);
+          this.subscribedSymbols.add(symbol);
+        }
+      } catch (error) {
+        this.registry.release(consumerId);
+        if (this.registry.consumerCount === 0) {
+          await this.stopUpstream("provider_start_or_subscribe_failed", 1013);
+        }
+        throw error;
+      }
+    });
+  }
+
+  async invokeSubscription(target, symbols) {
+    if (!Array.isArray(symbols) || symbols.length === 0) return;
+    if (!this.upstream || this.upstream.readyState !== 1) {
+      throw new Error("BIQUOTE provider connection is not ready");
     }
-    this.startingKey = requestKey;
-    this.starting = this.startUpstream(symbol, quoteIdentity, requestKey);
-    try {
-      await this.starting;
-    } catch (error) {
-      await this.stopUpstream("provider_start_failed", 1013);
-      throw error;
-    } finally {
-      this.starting = null;
-      this.startingKey = null;
+    const invocationId = String(this.nextInvocationId++);
+    this.upstream.send(JSON.stringify({
+      type: 1,
+      invocationId,
+      target,
+      arguments: [symbols],
+    }) + SIGNALR_RECORD_SEPARATOR);
+    const acknowledgement = await this.waitForFrame(
+      frame => frame.type === 3 && String(frame.invocationId) === invocationId,
+      10_000,
+    );
+    if (!acknowledgement || acknowledgement.error) {
+      throw new Error(`BIQUOTE ${target} acknowledgement failed`);
     }
   }
 
-  async startUpstream(symbol, quoteIdentity, requestKey) {
+  async releaseConsumer(consumerId) {
+    return this.enqueueSubscriptionOperation(async () => {
+      const released = this.registry.release(consumerId);
+      if (!released.released) return released;
+      if (released.removedSymbol && this.subscribedSymbols.has(released.rawSymbol)) {
+        try {
+          await this.invokeSubscription("Unsubscribe", [released.rawSymbol]);
+          this.subscribedSymbols.delete(released.rawSymbol);
+        } catch (error) {
+          this.subscriptionUncertain = true;
+          await this.stopUpstream("provider_unsubscribe_uncertain", 1013);
+          throw error;
+        }
+      }
+      if (this.registry.consumerCount === 0) {
+        await this.stopUpstream("no_active_quote_consumers", 1000);
+      }
+      return released;
+    });
+  }
+
+  async startUpstream() {
     const generation = this.generation;
-    const canonicalId = quoteIdentity?.canonicalInstrumentId;
-    if (!canonicalId) throw new Error("Canonical quote identity is unavailable");
     const leaseToken = crypto.randomUUID();
     const claim = await this.env.DB.prepare(
-      "INSERT INTO active_quote_hubs (id, canonical_id, updated_at_ms, lease_token) VALUES (1, ?, ?, ?) " +
-      "ON CONFLICT(id) DO UPDATE SET updated_at_ms = excluded.updated_at_ms, " +
-      "lease_token = excluded.lease_token " +
-      "WHERE active_quote_hubs.canonical_id = excluded.canonical_id RETURNING canonical_id, lease_token",
-    ).bind(canonicalId, Date.now(), leaseToken).first();
-    if (!claim) throw new Error("Another BIQUOTE quote hub is already active");
+      "INSERT INTO provider_hub_leases (hub_key, lease_token, updated_at_ms) VALUES (?, ?, ?) " +
+      "ON CONFLICT(hub_key) DO UPDATE SET lease_token = excluded.lease_token, " +
+      "updated_at_ms = excluded.updated_at_ms RETURNING hub_key, lease_token",
+    ).bind(this.hubKey, leaseToken, Date.now()).first();
+    if (!claim) throw new Error("BIQUOTE global hub lease could not be acquired");
     this.leaseToken = claim.lease_token;
     await this.ctx.storage.put("activeHubLease", {
-      canonicalId,
+      hubKey: this.hubKey,
       leaseToken: claim.lease_token,
     });
     const response = await fetch(HUB_URL, {
@@ -391,25 +470,24 @@ export class BiquoteQuoteHub {
     this.upstream = socket;
     this.frameQueue = [];
     this.frameWaiters = [];
+    this.nextInvocationId = 1;
     socket.addEventListener("message", event => this.receiveUpstream(event.data));
     socket.addEventListener("close", () => {
       if (this.upstream === socket && !this.stopping) {
         this.upstream = null;
-        this.upstreamKey = null;
-        this.upstreamRawSymbol = null;
-        this.upstreamQuoteIdentity = null;
-        this.closeAuthorizedSockets(1013, "BIQUOTE provider disconnected");
-        this.clearActiveHub();
+        this.subscribedSymbols.clear();
+        this.subscriptionUncertain = true;
+        void this.closeAuthorizedSockets(1013, "BIQUOTE provider disconnected");
+        void this.clearActiveHub();
       }
     });
     socket.addEventListener("error", () => {
       if (this.upstream === socket && !this.stopping) {
         this.upstream = null;
-        this.upstreamKey = null;
-        this.upstreamRawSymbol = null;
-        this.upstreamQuoteIdentity = null;
-        this.closeAuthorizedSockets(1013, "BIQUOTE provider transport failed");
-        this.clearActiveHub();
+        this.subscribedSymbols.clear();
+        this.subscriptionUncertain = true;
+        void this.closeAuthorizedSockets(1013, "BIQUOTE provider transport failed");
+        void this.clearActiveHub();
       }
     });
 
@@ -419,22 +497,6 @@ export class BiquoteQuoteHub {
     if (generation !== this.generation || !(await this.serverEnabled()) || this.env.BIQUOTE_SOURCE_APPROVED !== "true") {
       throw new Error("BIQUOTE quote server was disabled during provider handshake");
     }
-    socket.send(JSON.stringify({
-      type: 1,
-      invocationId: "1",
-      target: "Subscribe",
-      arguments: [[symbol]],
-    }) + SIGNALR_RECORD_SEPARATOR);
-    const acknowledgement = await this.waitForFrame(
-      frame => frame.type === 3 && String(frame.invocationId) === "1",
-      10_000,
-    );
-    if (!acknowledgement || acknowledgement.error) {
-      throw new Error("BIQUOTE symbol subscription was rejected");
-    }
-    this.upstreamKey = requestKey;
-    this.upstreamRawSymbol = symbol;
-    this.upstreamQuoteIdentity = quoteIdentity;
   }
 
   receiveUpstream(data) {
@@ -480,38 +542,41 @@ export class BiquoteQuoteHub {
       const args = frame.arguments;
       if (!Array.isArray(args) || args.length !== 1) throw new Error("invalid_receive_tick");
       const tick = parseBiquoteTick(args[0]);
-      if (tick.symbol !== this.upstreamRawSymbol || !this.upstreamQuoteIdentity) return;
+      if (!this.registry.hasRawSymbol(tick.symbol)) return;
       const receivedAtNs = (BigInt(Date.now()) * 1_000_000n).toString();
-      const event = {
-        type: "market_data.quote.tick",
-        version: 1,
-        provider: "biquote",
-        dataset: "INDICATIVE",
-        venue: this.upstreamQuoteIdentity.venue,
-        canonicalInstrumentId: this.upstreamQuoteIdentity.canonicalInstrumentId,
-        quoteType: "indicative",
-        bid: tick.bid,
-        ask: tick.ask,
-        mid: tick.mid,
-        providerTimestampSeconds: tick.providerTimestampSeconds,
-        receivedAtNs,
-        deliveryMode: "live",
-      };
-      this.ctx.storage.sql.exec(
-        "INSERT INTO latest_quotes (canonical_id, payload, provider_timestamp_seconds, received_at_ns) " +
-        "VALUES (?, ?, ?, ?) ON CONFLICT(canonical_id) DO UPDATE SET " +
-        "payload = excluded.payload, provider_timestamp_seconds = excluded.provider_timestamp_seconds, " +
-        "received_at_ns = excluded.received_at_ns",
-        this.upstreamQuoteIdentity.canonicalInstrumentId,
-        JSON.stringify(event),
-        tick.providerTimestampSeconds,
-        receivedAtNs,
-      );
-      for (const socket of this.ctx.getWebSockets()) {
-        const attachment = socket.deserializeAttachment();
-        if (attachment?.authorized === true &&
-            attachment.canonicalId === this.upstreamQuoteIdentity.canonicalInstrumentId) {
-          try { socket.send(JSON.stringify(event)); } catch {}
+      for (const identity of this.registry.identitiesForRawSymbol(tick.symbol)) {
+        const event = {
+          type: "market_data.quote.tick",
+          version: 1,
+          provider: "biquote",
+          dataset: "INDICATIVE",
+          venue: identity.venue,
+          canonicalInstrumentId: identity.canonicalInstrumentId,
+          quoteType: "indicative",
+          bid: tick.bid,
+          ask: tick.ask,
+          mid: tick.mid,
+          providerTimestampSeconds: tick.providerTimestampSeconds,
+          receivedAtNs,
+          deliveryMode: "live",
+        };
+        this.ctx.storage.sql.exec(
+          "INSERT INTO latest_quotes (canonical_id, payload, provider_timestamp_seconds, received_at_ns) " +
+          "VALUES (?, ?, ?, ?) ON CONFLICT(canonical_id) DO UPDATE SET " +
+          "payload = excluded.payload, provider_timestamp_seconds = excluded.provider_timestamp_seconds, " +
+          "received_at_ns = excluded.received_at_ns",
+          identity.canonicalInstrumentId,
+          JSON.stringify(event),
+          tick.providerTimestampSeconds,
+          receivedAtNs,
+        );
+        for (const socket of this.ctx.getWebSockets()) {
+          const attachment = socket.deserializeAttachment();
+          if (attachment?.authorized === true &&
+              attachment.canonicalId === identity.canonicalInstrumentId &&
+              attachment.rawSymbol === tick.symbol) {
+            try { socket.send(JSON.stringify(event)); } catch {}
+          }
         }
       }
     } catch {
@@ -535,13 +600,13 @@ export class BiquoteQuoteHub {
     } catch {
       return;
     }
-    const canonicalId = persistedLease?.canonicalId || this.upstreamQuoteIdentity?.canonicalInstrumentId || this.quoteIdentity?.canonicalInstrumentId;
+    const hubKey = persistedLease?.hubKey || this.hubKey;
     const leaseToken = this.leaseToken || persistedLease?.leaseToken;
-    if (!canonicalId || !leaseToken) return;
+    if (!hubKey || !leaseToken) return;
     try {
       await this.env.DB.prepare(
-        "DELETE FROM active_quote_hubs WHERE canonical_id = ? AND lease_token = ?",
-      ).bind(canonicalId, leaseToken).run();
+        "DELETE FROM provider_hub_leases WHERE hub_key = ? AND lease_token = ?",
+      ).bind(hubKey, leaseToken).run();
       if (this.leaseToken === leaseToken) this.leaseToken = null;
       if (persistedLease?.leaseToken === leaseToken) {
         await this.ctx.storage.delete("activeHubLease");
@@ -557,6 +622,8 @@ export class BiquoteQuoteHub {
     this.upstreamKey = null;
     this.upstreamRawSymbol = null;
     this.upstreamQuoteIdentity = null;
+    this.subscribedSymbols.clear();
+    this.subscriptionUncertain = false;
     if (socket) {
       try { socket.close(code, reason); } catch {}
     }
@@ -601,19 +668,19 @@ export class BiquoteQuoteHub {
     } else {
       try { socket.close(); } catch {}
     }
-    const active = this.ctx.getWebSockets().some(item =>
-      item !== socket && item.deserializeAttachment()?.authorized === true
-    );
-    if (!active) await this.stopUpstream("no_active_quote_consumers", 1000);
+    const attachment = socket.deserializeAttachment();
+    if (attachment?.authorized === true && attachment.consumerId) {
+      try { await this.releaseConsumer(attachment.consumerId); } catch {}
+    }
     await this.refreshAuthAlarm();
   }
 
   async webSocketError(socket) {
     try { socket.close(1011, "Quote socket error"); } catch {}
-    const active = this.ctx.getWebSockets().some(item =>
-      item !== socket && item.deserializeAttachment()?.authorized === true
-    );
-    if (!active) await this.stopUpstream("no_active_quote_consumers", 1000);
+    const attachment = socket.deserializeAttachment();
+    if (attachment?.authorized === true && attachment.consumerId) {
+      try { await this.releaseConsumer(attachment.consumerId); } catch {}
+    }
     await this.refreshAuthAlarm();
   }
 }
