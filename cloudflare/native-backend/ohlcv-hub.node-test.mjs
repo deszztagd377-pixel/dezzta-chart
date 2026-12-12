@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { eventDigestHex, nextOhlcvAlarmAt } from "./ohlcv-hub.mjs";
+import { eventDigestHex, nextOhlcvAlarmAt, withAckLeaseExpiry } from "./ohlcv-hub.mjs";
 
 test("synchronous OHLCV event digest matches standard SHA-256", () => {
   assert.equal(eventDigestHex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
@@ -35,4 +35,13 @@ test("OHLCV alarms retain the earliest authenticated ACK lease deadline", () => 
 test("OHLCV alarms do not schedule leases for authenticated but unsubscribed sockets", () => {
   const now = 5_000;
   assert.equal(nextOhlcvAlarmAt([{ authorized: true, subscribed: false, ackLeaseExpiresAtMs: now + 1 }], now), null);
+});
+
+test("renewed OHLCV ACK lease deadline is persisted back into the hibernation attachment", () => {
+  const attachment = { authorized: true, subscribed: true, ackLeaseExpiresAtMs: 10_000, sequence: 7 };
+  const renewed = withAckLeaseExpiry(attachment, { expiresAtMs: 20_000 });
+  assert.equal(renewed.ackLeaseExpiresAtMs, 20_000);
+  assert.equal(renewed.sequence, 7);
+  assert.equal(attachment.ackLeaseExpiresAtMs, 10_000, "serialized attachment source is immutable");
+  assert.equal(withAckLeaseExpiry(attachment, null), attachment);
 });
