@@ -98,3 +98,25 @@ If no provider satisfies those conditions, the honest production state is `sourc
 Engineering CI/container acceptance has passed on commit `f508a4121ebc60b45c56565dbbb8a3733520be8f`. This is not public WSS or real provider acceptance. PR head is `9690cddcffb634d32868fe301650b034ff1c60b1`; its pull-request CI is still running at the time this ADR is written.
 
 Production WSS is **not 100% accepted**. No production route, secret, provider, paid resource, or Server Master state is changed by this ADR. The only honest final state today is engineering target defined, production activation blocked on implementation and the real-source rights/credentials gates above.
+
+## Delivery target — 24 December 2026
+
+24 December 2026 is the engineering target for completing the OHLCV WSS implementation and its non-production acceptance evidence. It is a target date, not permission to weaken gates or claim production readiness without evidence.
+
+### Work completed in this tranche
+- Added `cloudflare/native-backend/ohlcv-contract.mjs`, an independent OHLCV protocol-v1 validator. It does not import or reuse BIQUOTE quote contracts.
+- The validator enforces the exact eleven-field series identity used by the existing FastAPI ticket contract, supported timeframe/bucket identity, exact canonical UUID, plain decimal-string OHLCV values, OHLC range invariants, non-negative volume, provenance/completeness enums, and signed-64-bit nanosecond timestamps.
+- Explicitly retains protocol v1 cursor scope `global-outbox-filtered-by-exact-series`; it does not reinterpret or allocate cursors.
+- Added isolated Node contract tests and wired them into required GitHub Actions CI.
+
+### Remaining delivery gates before 24 December
+1. Implement and wire a separate OHLCV Durable Object data plane and Worker route; this validator alone is not a WebSocket server.
+2. Preserve the existing snapshot/replay/live boundary, event shape, ACK ledger, durable receipts and fencing semantics. No per-series cursor migration under protocol v1.
+3. Implement ticket issue/consume, Firebase revocation, exact Origin/series binding, entitlement rechecks, and separate owner-only OFF control.
+4. Add real workerd/Miniflare runtime tests for DO persistence, hibernation/restart, replay gaps, cursor monotonicity, fan-out, slow-consumer overflow, ACK idempotency/fencing, ticket replay, entitlement revocation and OFF/drain.
+5. Verify a real OHLCV provider SDK/session and current real-time/delayed access, redistribution and persistence rights at zero monetary cost. Until verified, ingest remains disabled and production data must remain empty.
+6. Obtain exact-head CI success, then non-production public WSS handshake, real data, browser and Android lifecycle evidence, measured free-quota headroom, rollback and OFF/drain proof.
+
+ZERO COST FOR ALL remains absolute. No paid domain, paid host, paid database/cache, paid tunnel, paid plan, paid overage or paid data subscription may be introduced. If any free quota or provider-rights condition cannot be proven, that gate remains blocked rather than silently upgraded or bypassed.
+
+Current tranche status: contract primitives and CI wiring added; CI verification pending. The separate OHLCV Worker/DO, production auth/control wiring, approved real provider and end-to-end WSS acceptance are still incomplete. WSS is not 100% accepted.
