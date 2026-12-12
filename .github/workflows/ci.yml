@@ -159,7 +159,8 @@ jobs:
           assert required <= tables, f"Missing OHLCV D1 tables: {sorted(required - tables)}"
           control = db.execute("SELECT enabled, revision FROM ohlcv_server_control WHERE id=1").fetchone()
           assert control == (0, 1), f"OHLCV Server Master must migrate OFF by default: {control}"
-          db.execute("PRAGMA foreign_key_check")
+          violations = list(db.execute("PRAGMA foreign_key_check"))
+          assert not violations, f"D1 foreign-key violations: {violations}"
           assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
           print(f"D1 migration chain PASS: {len(migrations)} migrations; OHLCV control default OFF")
           PY
