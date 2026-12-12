@@ -7,7 +7,7 @@ function request(path, { method = "GET", headers = {} } = {}) {
 }
 
 function makeDb(
-  tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs"],
+  tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases"],
   missingColumns = [],
 ) {
   return {
@@ -52,7 +52,7 @@ test("ready fails closed without D1 or a complete schema", async () => {
     status: "not_ready",
     reason: "d1_schema_incomplete",
     tables: ["instruments"],
-    missingTables: ["provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs"],
+    missingTables: ["provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases"],
     missingColumns: [],
   });
 });
@@ -67,9 +67,9 @@ test("ready fails closed when the active quote-hub lease migration is missing", 
   assert.deepEqual(await response.json(), {
     status: "not_ready",
     reason: "d1_schema_incomplete",
-    tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "provider_symbol_mappings", "websocket_server_control", "websocket_tickets"],
+    tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "provider_hub_leases", "provider_symbol_mappings", "websocket_server_control", "websocket_tickets"],
     missingTables: [],
-    missingColumns: ["active_quote_hubs.lease_token"],
+    missingColumns: ["active_quote_hubs.lease_token", "provider_hub_leases.hub_key", "provider_hub_leases.lease_token", "provider_hub_leases.updated_at_ms"],
   });
 });
 
@@ -190,7 +190,7 @@ test("unknown routes and methods are rejected", async () => {
 test("schema readiness checks exact required table set", async () => {
   assert.deepEqual(await checkSchema(makeDb()), {
     ready: true,
-    tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "provider_symbol_mappings", "websocket_server_control", "websocket_tickets"],
+    tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "provider_hub_leases", "provider_symbol_mappings", "websocket_server_control", "websocket_tickets"],
     missingTables: [],
     missingColumns: [],
   });
