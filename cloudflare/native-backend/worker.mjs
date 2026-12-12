@@ -402,6 +402,20 @@ function ohlcvControlPayload(row) {
   };
 }
 
+async function hasActiveOhlcvCatalogue(env) {
+  if (!validDbBinding(env?.DB)) return false;
+  const nowNs = (BigInt(Date.now()) * 1_000_000n).toString();
+  const row = await env.DB.prepare(
+    "SELECT COUNT(DISTINCT m.canonical_id) AS active_instruments " +
+    "FROM ohlcv_provider_mappings m " +
+    "JOIN instruments i ON i.canonical_id=m.canonical_id " +
+    "JOIN instrument_entitlements e ON e.canonical_id=i.canonical_id " +
+    "WHERE m.valid_from_ns<=? AND (m.valid_to_ns IS NULL OR m.valid_to_ns>?) " +
+    "AND i.is_active=1 AND e.status='active'",
+  ).bind(nowNs, nowNs).first();
+  return Number.isSafeInteger(row?.active_instruments) && row.active_instruments > 0;
+}
+
 async function ownerOhlcvControl(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "ohlcv_server_control_unavailable" }, 503);
   if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
@@ -423,6 +437,12 @@ async function ownerOhlcvControl(request, env) {
       env.OHLCV_PROVIDER_TERMS_VERIFIED !== "true" ||
       typeof env.OHLCV_INGEST_SECRET !== "string" || env.OHLCV_INGEST_SECRET.length < 32)) {
     return json({ error: "ohlcv_provider_approval_terms_or_ingest_secret_missing" }, 409);
+  }
+  if (body.enabled) {
+    let catalogueReady = false;
+    try { catalogueReady = await hasActiveOhlcvCatalogue(env); }
+    catch { return json({ error: "ohlcv_catalogue_readiness_unavailable" }, 503); }
+    if (!catalogueReady) return json({ error: "ohlcv_catalogue_not_bootstrapped" }, 409);
   }
   const now = Date.now();
   const row = await env.DB.prepare(
@@ -689,4 +709,4 @@ export default {
   },
 };
 
-export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, issueBiquoteTicket, issueOhlcvTicket, ohlcvControlPayload, OhlcvHub, BiquoteQuoteHub };
+export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, issueBiquoteTicket, issueOhlcvTicket, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub };
