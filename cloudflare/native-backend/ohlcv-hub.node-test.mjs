@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { eventDigestHex, nextOhlcvAlarmAt, withAckLeaseExpiry } from "./ohlcv-hub.mjs";
+import { eventDigestHex, isStaleOhlcvRevision, nextOhlcvAlarmAt, withAckLeaseExpiry } from "./ohlcv-hub.mjs";
 
 test("synchronous OHLCV event digest matches standard SHA-256", () => {
   assert.equal(eventDigestHex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
@@ -44,4 +44,30 @@ test("renewed OHLCV ACK lease deadline is persisted back into the hibernation at
   assert.equal(renewed.sequence, 7);
   assert.equal(attachment.ackLeaseExpiresAtMs, 10_000, "serialized attachment source is immutable");
   assert.equal(withAckLeaseExpiry(attachment, null), attachment);
+});
+
+test("OHLCV revision guard rejects older provider events and accepts newer corrections", () => {
+  const previous = { tsEventNs: "2000000000000000000", tsReceivedNs: "2000000000000000100", sequence: 8, sequenceOrigin: "provider" };
+  assert.equal(isStaleOhlcvRevision(previous, {
+    tsEventNs: "1999999999999999999", tsReceivedNs: "2000000000000000200", sequence: 9, sequenceOrigin: "provider",
+  }), true);
+  assert.equal(isStaleOhlcvRevision(previous, {
+    tsEventNs: "2000000000000000000", tsReceivedNs: "2000000000000000099", sequence: 9, sequenceOrigin: "provider",
+  }), true);
+  assert.equal(isStaleOhlcvRevision(previous, {
+    tsEventNs: "2000000000000000000", tsReceivedNs: "2000000000000000200", sequence: 9, sequenceOrigin: "provider",
+  }), false);
+  assert.equal(isStaleOhlcvRevision(previous, {
+    tsEventNs: "2000000000000000001", tsReceivedNs: "2000000000000000200", sequence: 1, sequenceOrigin: "provider",
+  }), false);
+});
+
+test("OHLCV revision guard rejects same-time non-advancing provider sequence", () => {
+  const previous = { tsEventNs: "1000", tsReceivedNs: "1100", sequence: 12, sequenceOrigin: "provider" };
+  assert.equal(isStaleOhlcvRevision(previous, {
+    tsEventNs: "1000", tsReceivedNs: "1100", sequence: 12, sequenceOrigin: "provider",
+  }), true);
+  assert.equal(isStaleOhlcvRevision(previous, {
+    tsEventNs: "1000", tsReceivedNs: "1100", sequence: 11, sequenceOrigin: "provider",
+  }), true);
 });
