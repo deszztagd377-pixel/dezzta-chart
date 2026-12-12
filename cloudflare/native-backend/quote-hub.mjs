@@ -397,12 +397,7 @@ export class BiquoteQuoteHub {
     });
   }
 
-  async invokeSubscription(target, symbols) {
-    if (!Array.isArray(symbols) || symbols.length === 0) return;
-    if (target === "Subscribe" &&
-        (this.env.BIQUOTE_SOURCE_APPROVED !== "true" || !(await this.serverEnabled()))) {
-      throw new Error("BIQUOTE provider activation or Server Master is disabled");
-    }
+  async invokeHubMethod(target, args = []) {
     if (!this.upstream || this.upstream.readyState !== 1) {
       throw new Error("BIQUOTE provider connection is not ready");
     }
@@ -411,7 +406,7 @@ export class BiquoteQuoteHub {
       type: 1,
       invocationId,
       target,
-      arguments: [symbols],
+      arguments: args,
     }) + SIGNALR_RECORD_SEPARATOR);
     const acknowledgement = await this.waitForFrame(
       frame => frame.type === 3 && String(frame.invocationId) === invocationId,
@@ -419,6 +414,50 @@ export class BiquoteQuoteHub {
     );
     if (!acknowledgement || acknowledgement.error) {
       throw new Error(`BIQUOTE ${target} acknowledgement failed`);
+    }
+    return acknowledgement.result;
+  }
+
+  async invokeSubscription(target, symbols) {
+    if (!Array.isArray(symbols) || symbols.length === 0) return;
+    if (!["Subscribe", "Unsubscribe"].includes(target)) {
+      throw new TypeError("Unsupported BIQUOTE subscription operation");
+    }
+    if (target === "Subscribe" &&
+        (this.env.BIQUOTE_SOURCE_APPROVED !== "true" || !(await this.serverEnabled()))) {
+      throw new Error("BIQUOTE provider activation or Server Master is disabled");
+    }
+    const expected = new Set(this.subscribedSymbols);
+    for (const symbol of symbols) {
+      if (target === "Subscribe") expected.add(symbol);
+      else expected.delete(symbol);
+    }
+    await this.invokeHubMethod(target, [symbols]);
+    await this.reconcileProviderSubscriptions(expected);
+  }
+
+  async reconcileProviderSubscriptions(expectedSymbols) {
+    const expected = [...expectedSymbols].sort();
+    let actual = await this.invokeHubMethod("GetSubscriptions", []);
+    const validate = value => {
+      if (!Array.isArray(value) ||
+          value.some(symbol => typeof symbol !== "string" ||
+            !/^[A-Z0-9][A-Z0-9._-]{0,31}$/.test(symbol)) ||
+          new Set(value).size !== value.length) {
+        throw new Error("BIQUOTE GetSubscriptions returned an invalid subscription list");
+      }
+      return [...value].sort();
+    };
+    actual = validate(actual);
+    const expectedSet = new Set(expected);
+    const actualSet = new Set(actual);
+    const extras = actual.filter(symbol => !expectedSet.has(symbol));
+    const missing = expected.filter(symbol => !actualSet.has(symbol));
+    if (extras.length) await this.invokeHubMethod("Unsubscribe", [extras]);
+    if (missing.length) await this.invokeHubMethod("Subscribe", [missing]);
+    actual = validate(await this.invokeHubMethod("GetSubscriptions", []));
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+      throw new Error("BIQUOTE provider subscriptions did not reconcile to active demand");
     }
   }
 
