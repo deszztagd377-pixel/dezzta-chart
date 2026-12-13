@@ -320,3 +320,73 @@ test("Binance Spot upstream subscribes to the real order-flow stream set", () =>
   assert.throws(() => buildBinanceSpotStreams(["BTCUSDT", "ETHUSDT"]), /invalid_spot_symbol_set/);
   assert.throws(() => buildBinanceSpotStreams(["bad symbol"]), /invalid_spot_symbol_set/);
 });
+
+
+test("switching the selected pair stops the previous upstream before starting only the new pair", async () => {
+  const stored = new Map();
+  const ctx = makeContext(stored);
+  const env = {
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
+    BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT,ETHUSDT",
+    DB: {
+      prepare(sql) {
+        return {
+          args: [],
+          bind(...args) { this.args = args; return this; },
+          async first() {
+            if (sql.includes("spot_market_data_control")) return { enabled: 1 };
+            const symbol = this.args[0];
+            const assets = symbol === "ETHUSDT"
+              ? { baseAsset: "ETH", quoteAsset: "USDT" }
+              : { baseAsset: "BTC", quoteAsset: "USDT" };
+            return {
+              canonicalInstrumentId: symbol === "ETHUSDT"
+                ? "223e4567-e89b-42d3-a456-426614174000"
+                : "123e4567-e89b-42d3-a456-426614174000",
+              symbol,
+              ...assets,
+            };
+          },
+        };
+      },
+    },
+  };
+  const upstream = new BinanceSpotUpstream(ctx, env, async () =>
+    new Response(JSON.stringify({ accepted: true }), { status: 200 }),
+  );
+  upstream.running = true;
+  upstream.socket = { readyState: 1, close() {} };
+  upstream.symbols = ["BTCUSDT"];
+  upstream.identities.set("BTCUSDT", {
+    provider: "binance_spot", dataset: "SPOT", marketType: "spot",
+    symbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT",
+    canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+  });
+
+  const stopped = [];
+  const connected = [];
+  upstream.stop = async () => {
+    stopped.push([...upstream.symbols]);
+    upstream.running = false;
+    upstream.socket = null;
+    upstream.symbols = [];
+    upstream.identities.clear();
+    return true;
+  };
+  upstream.connect = async () => {
+    connected.push([...upstream.symbols]);
+    return true;
+  };
+
+  const result = await upstream.start(["ETHUSDT"]);
+  assert.deepEqual(result, { ok: true });
+  assert.deepEqual(stopped, [["BTCUSDT"]]);
+  assert.deepEqual(connected, [["ETHUSDT"]]);
+  assert.deepEqual(upstream.symbols, ["ETHUSDT"]);
+  assert.deepEqual(stored.get("binanceSpotUpstreamConfig"), {
+    enabled: true,
+    symbols: ["ETHUSDT"],
+  });
+});
