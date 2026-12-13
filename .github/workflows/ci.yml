@@ -179,7 +179,7 @@ jobs:
         run: |
           node --check cloudflare/native-backend/worker.mjs
           node --test cloudflare/native-backend/worker.node-test.mjs
-          node -e 'const c=JSON.parse(require("node:fs").readFileSync("cloudflare/native-backend/wrangler.jsonc", "utf8")); if(c.workers_dev!==false || c.preview_urls!==false || c.vars.BIQUOTE_SOURCE_APPROVED!=="true" || c.vars.OHLCV_SOURCE_APPROVED!=="false" || c.vars.OHLCV_PROVIDER_TERMS_VERIFIED!=="false" || c.vars.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED!=="false" || !c.durable_objects.bindings.some(b=>b.name==="SPOT_HUB" && b.class_name==="SpotMarketHub")) process.exit(1); console.log("Native backend private ingress; BIQUOTE terms approval ON; OHLCV provider approvals OFF: PASS")'
+          node -e 'const c=JSON.parse(require("node:fs").readFileSync("cloudflare/native-backend/wrangler.jsonc", "utf8")); if(c.workers_dev!==false || c.preview_urls!==false || c.vars.BIQUOTE_SOURCE_APPROVED!=="true" || c.vars.OHLCV_SOURCE_APPROVED!=="false" || c.vars.OHLCV_PROVIDER_TERMS_VERIFIED!=="false" || c.vars.BINANCE_SPOT_SOURCE_APPROVED!=="false" || c.vars.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED!=="false" || c.vars.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED!=="false" || !c.durable_objects.bindings.some(b=>b.name==="SPOT_HUB" && b.class_name==="SpotMarketHub")) process.exit(1); console.log("Native backend private ingress; Spot source, terms and zero-cost gates OFF: PASS")'
           test -s cloudflare/native-backend/migrations/0001_initial.sql
           python - <<'PY'
           import sqlite3
@@ -189,7 +189,7 @@ jobs:
           db = sqlite3.connect(":memory:")
           db.execute("PRAGMA foreign_keys = ON")
           migrations = sorted(root.glob("*.sql"))
-          assert len(migrations) == 8, f"Expected eight ordered D1 migrations, found {len(migrations)}"
+          assert len(migrations) == 9, f"Expected nine ordered D1 migrations, found {len(migrations)}"
           for migration in migrations:
               db.executescript(migration.read_text(encoding="utf-8"))
           tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
