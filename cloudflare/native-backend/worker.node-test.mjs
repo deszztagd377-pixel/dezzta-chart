@@ -27,7 +27,7 @@ function makeDb(
           return { results: [] };
         },
         async first() {
-          if (sql.includes("websocket_server_control")) return { enabled: 1 };
+          if (sql.includes("websocket_server_control") || sql.includes("ohlcv_server_control")) return { enabled: 1 };
           return null;
         },
       };
@@ -251,6 +251,34 @@ test("OHLCV WebSocket remains OFF by default and never falls through to BIQUOTE"
   });
   assert.equal(requestUpgrade.status, 503);
   assert.deepEqual(await requestUpgrade.json(), { error: "ohlcv_server_disabled" });
+});
+
+test("OHLCV ticket issuance is blocked while Server Master is OFF and performs no ticket write", async () => {
+  let ticketWrites = 0;
+  const db = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async first() {
+          if (sql.includes("ohlcv_server_control")) return { enabled: 0 };
+          return null;
+        },
+        async run() { ticketWrites += 1; return {}; },
+      };
+    },
+    async batch() { return []; },
+  };
+  const response = await worker.fetch(request("/v1/auth/websocket-ticket", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      canonicalInstrumentId: "11111111-1111-4111-8111-111111111111",
+      series: {},
+    }),
+  }), { DB: db });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "ohlcv_server_disabled" });
+  assert.equal(ticketWrites, 0);
 });
 
 test("OHLCV ticket route fails closed without Firebase authentication", async () => {
