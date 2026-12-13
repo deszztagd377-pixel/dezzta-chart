@@ -132,6 +132,6 @@ test("OHLCV ingest reserves its full row-write estimate after validation and rep
     body: JSON.stringify({ series, bar }),
   }));
   assert.equal(response.status, 200);
-  assert.deepEqual(reservations, [7], "reserve one quota-ledger row plus six ingest-path row writes");
+  assert.deepEqual(reservations, [7], "reserve one quota-ledger row plus six ingest mutation statements");
   assert.equal(statements.filter(({ statement }) => /^(INSERT|UPDATE|DELETE)/.test(statement.trim())).length, 6);
 });
