@@ -40,10 +40,6 @@
       {
         "name": "SPOT_HUB",
         "class_name": "SpotMarketHub"
-      },
-      {
-        "name": "SPOT_UPSTREAM",
-        "class_name": "BinanceSpotUpstream"
       }
     ]
   },
@@ -64,12 +60,6 @@
       "tag": "v3",
       "new_sqlite_classes": [
         "SpotMarketHub"
-      ]
-    },
-    {
-      "tag": "v4",
-      "new_sqlite_classes": [
-        "BinanceSpotUpstream"
       ]
     }
   ],
