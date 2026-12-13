@@ -46,13 +46,13 @@ export function normalizeSpotInstrumentIdentity(value, { allowedSymbols } = {}) 
 }
 
 export function createSpotProviderMapping(identity, {
+  allowedSymbols,
   validFromNs,
   createdAtMs,
 } = {}) {
-  const normalized = normalizeSpotInstrumentIdentity(identity, {
-    allowedSymbols: new Set([identity?.symbol]),
-  });
-  if (typeof validFromNs !== "string" || !/^(0|[1-9][0-9]{0,18})$/.test(validFromNs)) {
+  const normalized = normalizeSpotInstrumentIdentity(identity, { allowedSymbols });
+  if (typeof validFromNs !== "string" || !/^(0|[1-9][0-9]{0,18})$/.test(validFromNs) ||
+      BigInt(validFromNs) > 9223372036854775807n) {
     throw new TypeError("Spot mapping validFromNs must be an integer nanosecond string");
   }
   if (!Number.isSafeInteger(createdAtMs) || createdAtMs < 0) {
