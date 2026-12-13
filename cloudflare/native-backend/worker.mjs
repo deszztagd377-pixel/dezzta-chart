@@ -746,9 +746,13 @@ async function ownerSpotUpstreamControl(request, env) {
   if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
     return json({ error: "owner_access_required" }, 403);
   }
-  const stub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
   if (request.method === "GET") {
-    return stub.fetch("https://spot-hub.internal/internal/upstream/health");
+    return json({
+      status: "per_instrument_on_demand",
+      scope: "canonical-instrument",
+      activation: "authenticated-websocket-handshake",
+      legacySharedUpstream: "not-used-by-user-subscriptions",
+    });
   }
   const body = await readSmallJson(request, 2048);
   if (!body || Object.keys(body).sort().join(",") !== "enabled,symbols" ||
@@ -756,35 +760,13 @@ async function ownerSpotUpstreamControl(request, env) {
     return json({ error: "invalid_spot_upstream_control_request" }, 400);
   }
   if (!body.enabled) {
-    const response = await stub.fetch("https://spot-hub.internal/internal/upstream/stop", { method: "POST" });
-    if (!response.ok) return json({ error: "spot_upstream_stop_failed" }, 503);
-    const result = await response.json().catch(() => null);
-    if (result?.status !== "stopped" || result?.confirmed !== true) {
-      return json({ error: "spot_upstream_stop_unconfirmed" }, 503);
-    }
-    return json(result);
+    return json({
+      status: "per_instrument_on_demand",
+      stopped: true,
+      detail: "User feeds are stopped automatically when their final subscriber disconnects.",
+    });
   }
-  if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
-      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
-      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
-    return json({ error: "spot_source_terms_or_zero_cost_billing_not_verified" }, 409);
-  }
-  let control;
-  try {
-    control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first();
-  } catch {
-    return json({ error: "spot_control_unavailable" }, 503);
-  }
-  if (control?.enabled !== 1) return json({ error: "spot_market_data_disabled" }, 409);
-  const response = await stub.fetch("https://spot-hub.internal/internal/upstream/start", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ symbols: body.symbols }),
-  });
-  return new Response(response.body, {
-    status: response.status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-  });
+  return json({ error: "per_instrument_activation_required" }, 409);
 }
 
 async function ownerServerControl(request, env) {
