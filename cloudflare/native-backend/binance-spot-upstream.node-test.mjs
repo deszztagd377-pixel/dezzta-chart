@@ -247,3 +247,63 @@ test("upstream stops when its hard per-minute message budget is exceeded", () =>
   assert.equal(closeCode, 1013);
   assert.equal(upstream.metrics.lastError, "upstream_free_tier_message_budget_cap");
 });
+
+
+test("depth synchronization reuses an ahead-of-stream snapshot until a later event bridges it", async () => {
+  const tasks = [];
+  const published = [];
+  const ctx = {
+    storage: { async setAlarm() {}, async deleteAlarm() {} },
+    waitUntil(promise) { tasks.push(promise); },
+  };
+  const identity = {
+    provider: "binance_spot", dataset: "SPOT", marketType: "spot",
+    symbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT",
+    canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+  };
+  const upstream = new BinanceSpotUpstream(ctx, {}, async envelope => {
+    published.push(envelope);
+    return new Response(JSON.stringify({ accepted: true }), { status: 200 });
+  });
+  upstream.symbols = ["BTCUSDT"];
+  upstream.identities.set("BTCUSDT", identity);
+
+  let snapshotRequests = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    snapshotRequests += 1;
+    return new Response(JSON.stringify({
+      lastUpdateId: 105,
+      bids: [["100", "1"]],
+      asks: [["101", "1"]],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+
+  const frame = (first, final) => JSON.stringify({
+    stream: "btcusdt@depth@100ms",
+    data: {
+      e: "depthUpdate", E: 1_800_000_000_000, s: "BTCUSDT",
+      U: first, u: final, b: [["100", String(final)]], a: [],
+    },
+  });
+
+  try {
+    await upstream.handleDepthFrame(frame(101, 101), "BTCUSDT");
+    await Promise.all([...tasks]);
+    const state = upstream.depthStates.get("BTCUSDT");
+    assert.equal(state.status, "syncing");
+    assert.equal(state.snapshot.lastUpdateId, 105);
+    assert.equal(snapshotRequests, 1);
+    assert.equal(published.length, 0);
+
+    await upstream.handleDepthFrame(frame(106, 106), "BTCUSDT");
+    await Promise.all([...tasks]);
+    assert.equal(state.status, "ready");
+    assert.equal(state.book.updateId, 106);
+    assert.equal(snapshotRequests, 1);
+    assert.equal(published.length, 1);
+    assert.equal(published[0].event.finalUpdateId, 106);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
