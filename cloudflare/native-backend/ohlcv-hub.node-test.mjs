@@ -14,6 +14,29 @@ test("activeSockets excludes CLOSED sockets but retains CLOSING sockets", async 
   assert.deepEqual(hub.activeSockets(), [open, closing]);
 });
 
+test("alarm ignores CLOSED sockets and removes the alarm when no live sockets remain", async () => {
+  const { OhlcvHub } = await import("./ohlcv-hub.mjs");
+  let deleted = 0;
+  let scheduled = 0;
+  const closedSocket = {
+    readyState: 3,
+    deserializeAttachment() { throw new Error("CLOSED attachment must not be read by alarm"); },
+  };
+  const hub = Object.create(OhlcvHub.prototype);
+  hub.ctx = {
+    getWebSockets: () => [closedSocket],
+    storage: {
+      async deleteAlarm() { deleted += 1; },
+      async setAlarm() { scheduled += 1; },
+    },
+  };
+
+  await hub.alarm();
+
+  assert.equal(deleted, 1);
+  assert.equal(scheduled, 0);
+});
+
 test("OHLCV internal stop skips CLOSED sockets before reading attachments", async () => {
   const { OhlcvHub } = await import("./ohlcv-hub.mjs");
   const closedSocket = {
