@@ -99,3 +99,13 @@ test("depth bootstrap preserves arrival order instead of sorting away a sequence
   assert.equal(result.status, "resync_required");
   assert.equal(result.reason, "initial_sequence_gap");
 });
+
+test("accepts the documented Spot bookTicker payload without an event type", () => {
+  const parsed = parseBinanceSpotMessage({
+    u: 400900217, s: "BTCUSDT", b: "25.35190000", B: "31.21000000",
+    a: "25.36520000", A: "40.66000000",
+  }, { allowedSymbols });
+  assert.equal(parsed.type, "book_ticker");
+  assert.equal(parsed.updateId, 400900217);
+  assert.equal(parsed.eventTimeMs, null);
+});
