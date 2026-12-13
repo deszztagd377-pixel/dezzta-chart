@@ -1,3 +1,48 @@
+# AUTHORITATIVE LIVE CHECKPOINT — Batch 296 (13 December 2026)
+
+**Branch:** `work/cloudflare-native-backend`  
+**Verified source/test HEAD before this documentation update:** `cacd74b34313d25b8135778c7d37df480768534e`  
+**PR:** #66 OPEN, DRAFT, unmerged.
+
+## Exact-HEAD CI closure — cacd74b
+
+All three required workflows were re-read against the exact source/test HEAD `cacd74b34313d25b8135778c7d37df480768534e` and are terminal SUCCESS:
+
+- Android Debug APK push run [49076713446](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/49076713446) — SUCCESS.
+- Automated Tests push run [49076713439](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/49076713439) — SUCCESS; Test and Build job completed.
+- Automated Tests PR run [49076718782](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/49076718782) — SUCCESS; Test and Build job completed.
+
+The APK result is a CI debug artifact, not the Stage-6 release APK and not proof of physical-device installation or lifecycle acceptance. CI success does not establish live provider ingestion or public WSS acceptance.
+
+## Binance / OHLCV source audit
+
+Read-only repository audit of the exact branch HEAD found:
+
+- No Binance-specific source file, package dependency, provider adapter, or integration test exists in the repository.
+- `backend/app/databento_ohlcv.py` is a pure Databento record normalizer. It is not a Binance adapter and is not wired as a Cloudflare-native upstream provider.
+- `cloudflare/native-backend/ohlcv-hub.mjs` implements the authenticated ingest/data-plane interface. `/internal/ohlcv/ingest` validates and persists already-normalized provider-origin bars; it does not fetch from Binance or any other upstream.
+- The Cloudflare OHLCV protocol currently enforces `seriesType: "contract"` and its identity includes provider-specific dataset, publisher and instrument IDs. A Spot symbol cannot be inserted by inventing or reusing contract identity values. Any future Spot educational-chart support requires an explicit, versioned identity/mapping design and tests; do not silently relabel Spot symbols as contracts.
+- The official Binance JS connector is a separate Node.js SDK with a Node.js 22.12+ prerequisite. Cloudflare Workers supports a subset of Node.js APIs; compatibility-date defaults do not prove every SDK transport/runtime behavior works. Do not add the SDK or a dependency merely because it is official.
+- No Binance API key, secret, account endpoint, order endpoint, Futures endpoint, or trading execution path is required or approved for the neutral chart-data scope.
+
+## Approval and cost controls retained
+
+- `OHLCV_SOURCE_APPROVED=false`.
+- `OHLCV_PROVIDER_TERMS_VERIFIED=false`.
+- OHLCV Server Master remains OFF; no provider adapter/session is active.
+- The ingest endpoint remains an interface only. Do not set either approval flag true because a provider was selected or an SDK exists.
+- Automatic account-wide daily Usage Guard remains NOT IMPLEMENTED / NOT ACCEPTED. The Durable Object's estimated SQL-write guard is not an account-wide Workers/DO/D1 billing meter.
+- Cloudflare account-wide ZERO COST remains UNVERIFIED because the connected authorization lacks Billing Read.
+- No source code, production setting, secret, D1 data, DNS, deployment, billing setting, provider activation, Server Master state, PR merge, stage transition, or APK release was changed in this audit.
+
+## Next engineering boundary
+
+Continue only with evidence-based neutral transport, authentication, lifecycle, data-contract and cost-safety work. Before any upstream source integration, define and test a provider-specific mapping that matches the canonical protocol without fabricated identities, verify applicable data-use terms, confirm runtime compatibility and request limits, and keep all approval flags and Server Master OFF until every prerequisite is independently evidenced.
+
+**Stage 1 remains IN PROGRESS. Gate 10 remains LOCKED. Stages 2–6 remain gated. Production WSS and final APK release are not accepted.**
+
+---
+
 # AUTHORITATIVE LIVE CHECKPOINT — Batch 295 (13 December 2026)
 
 **Branch:** `work/cloudflare-native-backend`  
