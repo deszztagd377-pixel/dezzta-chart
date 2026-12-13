@@ -255,7 +255,18 @@ const report = {
 const output = process.env.LIVE_BENCHMARK_OUTPUT || "binance-spot-live-benchmark.json";
 writeFileSync(output, JSON.stringify(report, null, 2) + "\n");
 console.log(JSON.stringify(report, null, 2));
-if (frames < 5 || trades === 0 || bookTickers === 0 || depthEvents === 0 || depthSyncStatus !== "ready") {
-  console.error("LIVE BENCHMARK FAILED: live feed, book ticker, or synchronized depth proof is incomplete.");
+if (
+  frames < 100 ||
+  trades === 0 ||
+  bookTickers === 0 ||
+  depthEvents === 0 ||
+  depthSyncStatus !== "ready" ||
+  depthUpdatesApplied === 0 ||
+  !depthBook ||
+  depthBook.bids.length === 0 ||
+  depthBook.asks.length === 0 ||
+  connectionError !== null
+) {
+  console.error("LIVE BENCHMARK FAILED: minimum live traffic, applied depth updates, visible two-sided book, or clean connection proof is incomplete.");
   process.exitCode = 1;
 }
