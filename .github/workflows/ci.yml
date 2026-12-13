@@ -173,13 +173,15 @@ jobs:
 
       - name: Benchmark real Binance Spot public WebSocket stream
         id: binance_spot_live_benchmark
-        if: vars.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED == 'true'
+        if: vars.BINANCE_SPOT_SOURCE_APPROVED == 'true' && vars.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED == 'true'
         continue-on-error: true
         timeout-minutes: 1
         env:
           LIVE_BENCHMARK_DURATION_MS: "20000"
           LIVE_BENCHMARK_OUTPUT: benchmark-results/binance-spot-live-benchmark.json
-        run: node cloudflare/native-backend/benchmark-binance-spot-live.mjs
+        run: |
+          mkdir -p benchmark-results
+          node cloudflare/native-backend/benchmark-binance-spot-live.mjs
 
       - name: Upload real Binance Spot live benchmark report
         if: always()
