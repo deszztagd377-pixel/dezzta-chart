@@ -189,3 +189,8 @@ remain explicitly false pending provider-terms and source review.
 
 This is a data-model foundation only. No public provider socket, private ingest,
 Durable Object consumer, or Android subscription is enabled by these files.
+
+The Spot foundation has dedicated CI coverage for the identity allow-list, migration
+SQL constraints, SQLite foreign-key integrity, schema mirror parity, and the
+approval/control defaults remaining OFF. The SQLite migration test executes
+against an in-memory database; it does not contact Binance or Cloudflare.
