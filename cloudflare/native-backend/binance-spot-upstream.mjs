@@ -315,7 +315,7 @@ export class BinanceSpotUpstream {
   async synchronizeDepth(symbol, state) {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const response = await fetch(
-        "https://api.binance.com/api/v3/depth?symbol=" + encodeURIComponent(symbol) + "&limit=1000",
+        "https://data-api.binance.vision/api/v3/depth?symbol=" + encodeURIComponent(symbol) + "&limit=1000",
         { method: "GET", redirect: "error", headers: { accept: "application/json" } },
       );
       if (!response.ok) throw new Error("binance_depth_snapshot_http_" + response.status);
