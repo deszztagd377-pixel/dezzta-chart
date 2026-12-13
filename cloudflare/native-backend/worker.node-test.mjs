@@ -445,6 +445,9 @@ test("Firebase verifier rejects a bad RS256 signature before account lookup", as
 
 test("production Wrangler manifest keeps observability redacted and non-persistent", () => {
   const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
+  assert.equal(manifest.vars?.BIQUOTE_SOURCE_APPROVED, "true");
+  assert.equal(manifest.vars?.OHLCV_SOURCE_APPROVED, "false");
+  assert.equal(manifest.vars?.OHLCV_PROVIDER_TERMS_VERIFIED, "false");
   assert.equal(manifest.observability?.enabled, true);
   assert.equal(manifest.observability?.redact_query_string, true);
   assert.equal(manifest.observability?.logs?.enabled, true);
