@@ -13,9 +13,15 @@ const LABELS: Record<PanelStatus, string> = {
 
 function eventSummary(event: SpotMarketEvent): string {
   const value = event as Record<string, unknown>;
-  if (event.type === 'trade') return `TRADE · ${String(value.takerSide ?? 'unknown').toUpperCase()} · ${String(value.price)} · qty ${String(value.quantity)}`;
+  if (event.type === 'trade') return `${value.aggregate === true ? 'AGG TRADE' : 'TRADE'} · ${String(value.takerSide ?? 'unknown').toUpperCase()} · ${String(value.price)} · qty ${String(value.quantity)}`;
   if (event.type === 'book_ticker') return `BOOK TICKER · BID ${String(value.bidPrice)} × ${String(value.bidQuantity)} · ASK ${String(value.askPrice)} × ${String(value.askQuantity)}`;
-  if (event.type === 'depth_update') return `DEPTH · UPDATE ${String(value.finalUpdateId)} · bids ${Array.isArray(value.bids) ? value.bids.length : 0} · asks ${Array.isArray(value.asks) ? value.asks.length : 0}`;
+  if (event.type === 'depth_update') {
+    const bids = Array.isArray(value.bids) ? value.bids as unknown[][] : [];
+    const asks = Array.isArray(value.asks) ? value.asks as unknown[][] : [];
+    const bestBid = bids[0];
+    const bestAsk = asks[0];
+    return `DEPTH ${value.snapshot === true ? 'SNAPSHOT' : 'UPDATE'} · ID ${String(value.finalUpdateId)} · BID ${bestBid ? String(bestBid[0]) + ' × ' + String(bestBid[1]) : '—'} · ASK ${bestAsk ? String(bestAsk[0]) + ' × ' + String(bestAsk[1]) : '—'}`;
+  }
   return `KLINE · ${String(value.interval)} · O ${String(value.open)} H ${String(value.high)} L ${String(value.low)} C ${String(value.close)} · ${value.closed === true ? 'CLOSED' : 'OPEN'}`;
 }
 
