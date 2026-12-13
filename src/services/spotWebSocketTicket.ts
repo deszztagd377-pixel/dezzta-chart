@@ -1,0 +1,63 @@
+const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export const SPOT_WEBSOCKET_TICKET_TIMEOUT_MS = 10_000;
+
+export async function requestSpotWebSocketTicket(
+  baseUrl: string,
+  idToken: string,
+  symbol: string,
+  canonicalInstrumentId: string,
+): Promise<string> {
+  if (typeof idToken !== "string" || !idToken.trim()) throw new Error("Firebase identity token is required.");
+  if (typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol) ||
+      typeof canonicalInstrumentId !== "string" || !CANONICAL_UUID.test(canonicalInstrumentId)) {
+    throw new Error("A validated Spot symbol and canonical instrument ID are required.");
+  }
+  let endpoint: URL;
+  try { endpoint = new URL(baseUrl); } catch { throw new Error("Market-data backend URL is invalid."); }
+  if (!["http:", "https:"].includes(endpoint.protocol) || endpoint.username || endpoint.password) {
+    throw new Error("Market-data backend URL must use HTTP(S) without embedded credentials.");
+  }
+  if (import.meta.env.PROD && endpoint.protocol !== "https:") {
+    throw new Error("Production Spot ticket requests must use HTTPS.");
+  }
+  endpoint.pathname = "/v1/auth/spot-websocket-ticket";
+  endpoint.search = "";
+  endpoint.hash = "";
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), SPOT_WEBSOCKET_TICKET_TIMEOUT_MS);
+  try {
+    let response: Response;
+    try {
+      response = await fetch(endpoint.toString(), {
+        method: "POST",
+        headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ symbol, canonicalInstrumentId }),
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+        signal: controller.signal,
+      });
+    } catch {
+      if (controller.signal.aborted) throw new Error("Spot WebSocket ticket request timed out.");
+      throw new Error("Spot WebSocket ticket service is temporarily unavailable.");
+    }
+    if (response.status === 401) {
+      const error = new Error("Firebase authentication was rejected for Spot WebSocket.") as Error & { status?: number };
+      error.status = 401;
+      throw error;
+    }
+    if (!response.ok) throw new Error("Spot WebSocket ticket service is temporarily unavailable.");
+    const payload: unknown = await response.json().catch(() => null);
+    if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+      throw new Error("Spot WebSocket ticket response is invalid.");
+    }
+    const value = payload as Record<string, unknown>;
+    if (typeof value.ticket !== "string" || !/^[a-f0-9]{64}$/.test(value.ticket) ||
+        value.purpose !== "binance-spot-market-data" || value.expiresIn !== 90 || value.symbol !== symbol) {
+      throw new Error("Spot WebSocket ticket response failed validation.");
+    }
+    return value.ticket;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
