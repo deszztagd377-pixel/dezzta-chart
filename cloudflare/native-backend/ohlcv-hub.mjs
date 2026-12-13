@@ -114,7 +114,9 @@ export class OhlcvHub {
 
 
   reserveDailyRows(estimatedRows) {
-    if (!Number.isSafeInteger(estimatedRows) || estimatedRows < 1) return false;
+    // Reject a single reservation larger than the entire daily safety budget before
+    // the INSERT path: SQLite's UPSERT WHERE clause only constrains conflicts.
+    if (!Number.isSafeInteger(estimatedRows) || estimatedRows < 1 || estimatedRows > MAX_DAILY_ESTIMATED_SQL_WRITES) return false;
     const day = new Date().toISOString().slice(0, 10);
     const current = this.one("SELECT estimated_rows AS estimatedRows,exhausted FROM ohlcv_daily_usage WHERE day_utc=?", day);
     if (current?.exhausted === 1) return false;
