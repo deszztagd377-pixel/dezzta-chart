@@ -270,6 +270,30 @@ test("BIQUOTE quote WebSocket route forwards and preserves the actual 101 handsh
   }
 });
 
+
+test("Spot WebSocket ticket subprotocol is forwarded without a credential query string", async () => {
+  const originalFetch = globalThis.fetch;
+  const socket = {};
+  let captured;
+  globalThis.fetch = async (upstream) => {
+    captured = upstream;
+    return { status: 101, webSocket: socket };
+  };
+  try {
+    const response = await worker.fetch(request("/ws/spot-market-data", {
+      headers: {
+        Upgrade: "websocket",
+        "Sec-WebSocket-Protocol": "dezzta.spot.v1, dezzta.spot-ticket." + "a".repeat(64),
+      },
+    }), ENV);
+    assert.equal(response.status, 101);
+    assert.equal(response.webSocket, socket);
+    assert.equal(captured.url, "https://api-origin.example.net/ws/spot-market-data");
+    assert.equal(captured.headers.get("Sec-WebSocket-Protocol"),
+      "dezzta.spot.v1, dezzta.spot-ticket." + "a".repeat(64));
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("WebSocket upstream handshake response is passed through without replacing it", async () => {
   const originalFetch = globalThis.fetch;
   const handshake = { status: 101, webSocket: { readyState: 1 }, marker: "origin-handshake" }; let captured;
