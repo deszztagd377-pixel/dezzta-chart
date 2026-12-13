@@ -71,3 +71,22 @@ export function createSpotProviderMapping(identity, {
     createdAtMs,
   });
 }
+
+const SPOT_EVENT_TYPES = new Set(["trade", "kline", "book_ticker", "depth_update"]);
+
+export function bindSpotMarketEventToInstrument(event, identity, { allowedSymbols } = {}) {
+  const normalized = normalizeSpotInstrumentIdentity(identity, { allowedSymbols });
+  if (!event || typeof event !== "object" || Array.isArray(event) ||
+      event.provider !== SPOT_PROVIDER ||
+      !SPOT_EVENT_TYPES.has(event.type) ||
+      event.symbol !== normalized.symbol) {
+    throw new TypeError("Market event does not match the canonical Spot instrument");
+  }
+  return Object.freeze({
+    ...event,
+    provider: SPOT_PROVIDER,
+    dataset: SPOT_DATASET,
+    marketType: "spot",
+    canonicalInstrumentId: normalized.canonicalInstrumentId,
+  });
+}
