@@ -568,7 +568,8 @@ export class OhlcvHub {
       catch { return json({ error: "stored_ohlcv_bar_corrupt" }, 503); }
       if (isStaleOhlcvRevision(previousBar, bar)) return json({ error: "stale_ohlcv_revision" }, 409);
     }
-    // One quota-ledger write plus up to six ingest-path row writes.
+    // Reserve one quota-ledger row plus six ingest mutation statements.
+    // This is a steady-state estimate, not an account-wide meter: retention deletes can touch multiple rows.
     // Reserve only after duplicate/stale checks so rejected replays do not consume budget.
     if (!this.reserveDailyRows(7)) return json({ error: "zero_cost_daily_quota_reached" }, 429);
     const eventId = crypto.randomUUID();
