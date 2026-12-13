@@ -382,3 +382,19 @@ test("OHLCV snapshot route preserves the frontend seriesKey query to the backend
   assert.equal(response.status, 200);
   assert.equal(seen, base + path);
 });
+
+test("owner-only Spot upstream control route forwards authenticated requests to native backend", async () => {
+  const response = await worker.fetch(new Request(base + "/v1/owner/spot/upstream", {
+    method: "POST",
+    headers: { authorization: "Bearer firebase-owner-id-token", "content-type": "application/json" },
+    body: JSON.stringify({ enabled: false, symbols: [] }),
+  }), binding(async request => {
+    assert.equal(request.url, base + "/v1/owner/spot/upstream");
+    assert.equal(request.method, "POST");
+    assert.equal(request.headers.get("authorization"), "Bearer firebase-owner-id-token");
+    assert.deepEqual(await request.json(), { enabled: false, symbols: [] });
+    return Response.json({ status: "stopped", confirmed: true });
+  }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: "stopped", confirmed: true });
+});
