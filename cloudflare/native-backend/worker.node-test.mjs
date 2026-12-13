@@ -760,7 +760,7 @@ test("Spot downstream handshake requires explicit zero-cost billing verification
   assert.deepEqual(await response.json(), { error: "spot_market_data_disabled_or_zero_cost_gate_missing" });
 });
 
-test("Spot downstream handshake refuses a stopped upstream instead of reporting a false live subscription", async () => {
+test("Spot downstream handshake routes to the canonical-instrument shard for on-demand activation", async () => {
   const canonicalId = "123e4567-e89b-42d3-a456-426614174000";
   const db = {
     prepare(sql) {
@@ -778,12 +778,12 @@ test("Spot downstream handshake refuses a stopped upstream instead of reporting 
     },
     async batch() { return []; },
   };
-  let calls = 0;
+  const routed = [];
   const namespace = {
-    idFromName() { return "spot"; },
-    get() { return { fetch: async () => {
-      calls += 1;
-      return Response.json({ status: "stopped", connected: false, symbols: [] });
+    idFromName(name) { routed.push({ kind: "id", name }); return name; },
+    get(id) { return { fetch: async request => {
+      routed.push({ kind: "fetch", id, url: request.url, symbol: request.headers.get("x-spot-symbol") });
+      return Response.json({ error: "test_upstream_activation_rejected" }, 503);
     } }; },
   };
   const response = await connectSpotWebSocket(new Request("https://api.example.test/ws/spot-market-data", {
@@ -799,6 +799,7 @@ test("Spot downstream handshake refuses a stopped upstream instead of reporting 
     BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
   });
   assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), { error: "spot_upstream_not_running_for_symbol" });
-  assert.equal(calls, 1);
+  assert.equal(routed[0].name, "binance-spot:instrument:" + canonicalId);
+  assert.equal(routed[1].url, "https://spot-hub.internal/connect");
+  assert.equal(routed[1].symbol, "BTCUSDT");
 });
