@@ -120,9 +120,20 @@ export class BiquoteQuoteHub {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/internal/stop" && request.method === "POST") {
-      await this.closeAllSockets(1012, "WebSocket server is disabled");
-      await this.stopUpstream("server_master_off", 1012);
-      return json({ stopped: true });
+      const downstream = await this.closeAllSockets(1012, "WebSocket server is disabled");
+      const upstream = await this.stopUpstream("server_master_off", 1012);
+      const stopped = downstream.failed === 0 && upstream.leaseCleanup?.confirmed === true &&
+        upstream.upstreamCloseFailed !== true;
+      return json({
+        stopped,
+        downstreamCloseRequests: downstream.requested,
+        downstreamCloseFailures: downstream.failed,
+        upstreamWasPresent: upstream.upstreamWasPresent,
+        upstreamCloseRequested: upstream.upstreamCloseRequested,
+        upstreamCloseFailed: upstream.upstreamCloseFailed,
+        upstreamStateCleared: true,
+        leaseCleanup: upstream.leaseCleanup,
+      }, stopped ? 200 : 503);
     }
     if (url.pathname !== "/connect" || request.method !== "GET") {
       return json({ error: "not_found" }, 404);
@@ -660,9 +671,17 @@ export class BiquoteQuoteHub {
   }
 
   async closeAllSockets(code, reason) {
+    let requested = 0;
+    let failed = 0;
     for (const socket of this.ctx.getWebSockets()) {
-      try { socket.close(code, reason); } catch {}
+      try {
+        socket.close(code, reason);
+        requested += 1;
+      } catch {
+        failed += 1;
+      }
     }
+    return { requested, failed };
   }
 
   async closeAuthorizedSockets(code, reason) {
@@ -679,20 +698,47 @@ export class BiquoteQuoteHub {
     try {
       persistedLease = await this.ctx.storage.get("activeHubLease");
     } catch {
-      return;
+      return { confirmed: false, reason: "lease_storage_read_failed" };
+    }
+
+    const persistedToken = persistedLease?.leaseToken;
+    if (persistedToken && this.leaseToken && persistedToken !== this.leaseToken) {
+      return { confirmed: false, reason: "lease_token_mismatch" };
     }
     const hubKey = persistedLease?.hubKey || this.hubKey;
-    const leaseToken = this.leaseToken || persistedLease?.leaseToken;
-    if (!hubKey || !leaseToken) return;
+    const leaseToken = persistedToken || this.leaseToken;
+    if (!hubKey && !leaseToken && !persistedLease) {
+      return { confirmed: true, leasePresent: false };
+    }
+    if (typeof hubKey !== "string" || !hubKey ||
+        typeof leaseToken !== "string" || !leaseToken) {
+      return { confirmed: false, reason: "lease_identity_incomplete" };
+    }
+
     try {
       await this.env.DB.prepare(
         "DELETE FROM provider_hub_leases WHERE hub_key = ? AND lease_token = ?",
       ).bind(hubKey, leaseToken).run();
-      if (this.leaseToken === leaseToken) this.leaseToken = null;
+      const remaining = await this.env.DB.prepare(
+        "SELECT lease_token FROM provider_hub_leases WHERE hub_key = ? AND lease_token = ? LIMIT 1",
+      ).bind(hubKey, leaseToken).first();
+      if (remaining) {
+        return { confirmed: false, reason: "database_lease_still_present" };
+      }
+
       if (persistedLease?.leaseToken === leaseToken) {
         await this.ctx.storage.delete("activeHubLease");
+        const remainingStoredLease = await this.ctx.storage.get("activeHubLease");
+        if (remainingStoredLease) {
+          return { confirmed: false, reason: "durable_object_lease_still_present" };
+        }
       }
-    } catch {}
+      if (this.leaseToken === leaseToken) this.leaseToken = null;
+      if (this.hubKey === hubKey) this.hubKey = null;
+      return { confirmed: true, leasePresent: true };
+    } catch {
+      return { confirmed: false, reason: "lease_cleanup_failed" };
+    }
   }
 
   async stopUpstream(reason, code = 1000) {
@@ -706,16 +752,23 @@ export class BiquoteQuoteHub {
     this.subscribedSymbols.clear();
     this.subscriptionUncertain = false;
     this.registry.restore([]);
+    let upstreamCloseFailed = false;
     if (socket) {
-      try { socket.close(code, reason); } catch {}
+      try { socket.close(code, reason); } catch { upstreamCloseFailed = true; }
     }
     for (const waiter of this.frameWaiters) {
       clearTimeout(waiter.timer);
       waiter.reject(new Error(reason));
     }
     this.frameWaiters = [];
-    await this.clearActiveHub();
+    const leaseCleanup = await this.clearActiveHub();
     this.stopping = false;
+    return {
+      upstreamWasPresent: Boolean(socket),
+      upstreamCloseRequested: Boolean(socket) && !upstreamCloseFailed,
+      upstreamCloseFailed,
+      leaseCleanup,
+    };
   }
 
   async refreshAuthAlarm() {
