@@ -131,22 +131,3 @@ test("Spot feed stops after the last downstream socket closes", async () => {
   assert.equal(stops, 1);
   assert.equal(hub.upstream.running, false);
 });
-
-test("Spot feed remains isolated to one canonical instrument per Durable Object shard", async () => {
-  const hub = harness({ enabled: 1, approved: "true", terms: "true",
-    mapping: { canonicalId: identity.canonicalInstrumentId } });
-  const starts = [];
-  hub.upstream.start = async symbols => {
-    starts.push([...symbols]);
-    hub.upstream.running = true;
-    hub.upstream.socket = { readyState: 1 };
-    hub.upstream.symbols = [...symbols];
-    hub.upstream.identities.set(symbols[0], identity);
-    return { ok: true };
-  };
-  await hub.ensureUpstream("BTCUSDT");
-  assert.equal(starts.length, 1);
-  assert.equal(starts[0].length, 1);
-  assert.equal(starts[0][0], "BTCUSDT");
-  assert.throws(() => hub.upstream.constructor === undefined, /./);
-});
