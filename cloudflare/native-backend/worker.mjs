@@ -1,5 +1,6 @@
 import { BiquoteQuoteHub } from "./quote-hub.mjs";
 import { OhlcvHub } from "./ohlcv-hub.mjs";
+import { SpotMarketHub } from "./spot-market-hub.mjs";
 import { normalizeOhlcvSeriesIdentity } from "./ohlcv-contract.mjs";
 const SERVICE = "dezzta-chart-native-backend";
 const BUILD = "native-d1-durable-quote-and-ohlcv-hubs-2026-12-12";
@@ -169,11 +170,13 @@ async function checkSchema(db) {
     "ohlcv_provider_mappings",
     "ohlcv_websocket_tickets",
     "ohlcv_server_control",
+    "spot_provider_mappings",
+    "spot_market_data_control",
   ];
   const rows = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' " +
     "AND name IN ('instruments', 'provider_symbol_mappings', " +
-    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control') ORDER BY name",
+    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control', 'spot_provider_mappings', 'spot_market_data_control') ORDER BY name",
   ).all();
   const names = new Set((rows.results || []).map(row => row.name));
   const missingTables = requiredTables.filter(name => !names.has(name));
@@ -187,6 +190,8 @@ async function checkSchema(db) {
     ["ohlcv_provider_mappings", "instrument_id"],
     ["ohlcv_provider_mappings", "bucket_policy"],
     ["ohlcv_websocket_tickets", "series_identity_json"],
+    ["spot_provider_mappings", "market_type"],
+    ["spot_market_data_control", "updated_by"],
   ];
   const missingColumns = [];
   for (const [table, column] of requiredColumns) {
@@ -543,6 +548,34 @@ async function ingestOhlcv(request, env) {
   });
 }
 
+async function ingestSpot(request, env) {
+  const secret = env.SPOT_INGEST_SECRET;
+  if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
+      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
+      typeof secret !== "string" || secret.length < 32) {
+    return json({ error: "spot_ingest_not_configured" }, 503);
+  }
+  const authorization = request.headers.get("authorization") || "";
+  if (!constantTimeEqual(authorization, "Bearer " + secret)) {
+    return json({ error: "spot_ingest_authentication_failed" }, 401);
+  }
+  if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_HUB)) {
+    return json({ error: "spot_data_plane_unavailable" }, 503);
+  }
+  let control;
+  try { control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(); }
+  catch { return json({ error: "spot_control_unavailable" }, 503); }
+  if (control?.enabled !== 1) return json({ error: "spot_market_data_disabled" }, 503);
+  const body = await readSmallJson(request, 32_768);
+  if (!body || Object.keys(body).sort().join(",") !== "event,identity") {
+    return json({ error: "invalid_spot_ingest_body" }, 400);
+  }
+  const stub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
+  return stub.fetch("https://spot-hub.internal/internal/ingest", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+}
+
 async function ownerServerControl(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "server_control_unavailable" }, 503);
   if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
@@ -640,7 +673,8 @@ async function handleRequest(request, env) {
   if (url.pathname === "/ready" && request.method === "GET") {
     if (!validDbBinding(env?.DB)) return json({ status: "not_ready", reason: "d1_binding_missing" }, 503);
     if (!validDurableObjectNamespace(env?.QUOTE_HUB) ||
-        !validDurableObjectNamespace(env?.OHLCV_HUB)) {
+        !validDurableObjectNamespace(env?.OHLCV_HUB) ||
+        !validDurableObjectNamespace(env?.SPOT_HUB)) {
       return json({ status: "not_ready", reason: "durable_object_binding_missing" }, 503);
     }
     try {
@@ -666,6 +700,9 @@ async function handleRequest(request, env) {
       return json({ status: "ready", service: SERVICE, storage: "d1", schema: "native-v2",
         firebaseVerifierConfigured: true, ownerControlConfigured: true,
         websocket: "durable-object", biquoteSourceApproved: env.BIQUOTE_SOURCE_APPROVED === "true",
+        spot: { ingestEnabled: (await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first())?.enabled === 1,
+          sourceApproved: env.BINANCE_SPOT_SOURCE_APPROVED === "true",
+          providerTermsVerified: env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED === "true" },
         ohlcv: { serverEnabled: ohlcvControl?.enabled === 1,
           sourceApproved: env.OHLCV_SOURCE_APPROVED === "true",
           providerTermsVerified: env.OHLCV_PROVIDER_TERMS_VERIFIED === "true" } });
@@ -686,6 +723,7 @@ async function handleRequest(request, env) {
     return ownerOhlcvControl(request, env);
   }
   if (url.pathname === "/internal/ohlcv/ingest" && request.method === "POST") return ingestOhlcv(request, env);
+  if (url.pathname === "/internal/spot/ingest" && request.method === "POST") return ingestSpot(request, env);
   if (url.pathname === "/v1/owner/websocket/server" &&
       (request.method === "GET" || request.method === "POST")) {
     return ownerServerControl(request, env);
@@ -736,4 +774,4 @@ export default {
   },
 };
 
-export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, issueBiquoteTicket, issueOhlcvTicket, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub };
+export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, issueBiquoteTicket, issueOhlcvTicket, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub, SpotMarketHub };
