@@ -47,6 +47,7 @@ test("Binance Spot upstream refuses to start while D1 control is OFF", async () 
   const upstream = new BinanceSpotUpstream(makeContext(), {
     BINANCE_SPOT_SOURCE_APPROVED: "true",
     BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
     BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT",
     DB: { prepare: () => ({ first: async () => ({ enabled: 0 }) }) },
     SPOT_HUB: {},
@@ -60,6 +61,7 @@ test("Binance Spot upstream rejects symbols outside the explicit allow-list", as
   const upstream = new BinanceSpotUpstream(makeContext(), {
     BINANCE_SPOT_SOURCE_APPROVED: "true",
     BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
     BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT",
     DB: { prepare: () => ({ first: async () => ({ enabled: 1 }) }) },
     SPOT_HUB: {},
