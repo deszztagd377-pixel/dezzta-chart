@@ -24,6 +24,7 @@ export default defineConfig({
     include: [
       "cloudflare/native-backend/quote-hub.runtime-test.mjs",
       "cloudflare/native-backend/ohlcv-hub.runtime-test.mjs",
+      "cloudflare/native-backend/spot-market-hub.runtime-test.mjs",
     ],
     testTimeout: 15_000,
     hookTimeout: 15_000,
