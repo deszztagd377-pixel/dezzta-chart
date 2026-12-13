@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SpotMarketHub } from "./spot-market-hub.mjs";
+import { SpotMarketHub, normalizeBinanceRestKlineSnapshot } from "./spot-market-hub.mjs";
 
 function harness({ enabled = 0, approved = "false", terms = "false", zeroCost = "true", mapping = null } = {}) {
   const tables = new Map();
@@ -130,4 +130,33 @@ test("Spot feed stops after the last downstream socket closes", async () => {
   await hub.webSocketClose();
   assert.equal(stops, 1);
   assert.equal(hub.upstream.running, false);
+});
+
+
+test("Binance REST latest candle is normalized as a real initial kline snapshot", () => {
+  const row = [
+    1_700_000_040_000, "100", "102", "99", "101", "12.5",
+    1_700_000_099_999, "1262.5", 123, "5", "505", "0",
+  ];
+  const candle = normalizeBinanceRestKlineSnapshot(row, "BTCUSDT", 1_700_000_050_000);
+  assert.equal(candle.type, "kline");
+  assert.equal(candle.symbol, "BTCUSDT");
+  assert.equal(candle.interval, "1m");
+  assert.equal(candle.open, "100");
+  assert.equal(candle.high, "102");
+  assert.equal(candle.low, "99");
+  assert.equal(candle.close, "101");
+  assert.equal(candle.baseVolume, "12.5");
+  assert.equal(candle.closed, false);
+  assert.equal(candle.stream, "rest_snapshot");
+  assert.equal(candle.receivedAtMs, 1_700_000_050_000);
+});
+
+test("Binance REST candle snapshot rejects invalid OHLC and malformed rows", () => {
+  const row = [
+    1_700_000_040_000, "100", "98", "99", "101", "12.5",
+    1_700_000_099_999, "1262.5", 123, "5", "505", "0",
+  ];
+  assert.throws(() => normalizeBinanceRestKlineSnapshot(row, "BTCUSDT", 1_700_000_050_000));
+  assert.throws(() => normalizeBinanceRestKlineSnapshot([], "BTCUSDT", 1_700_000_050_000));
 });
