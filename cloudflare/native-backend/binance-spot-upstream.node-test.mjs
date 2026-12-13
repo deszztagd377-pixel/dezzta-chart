@@ -23,9 +23,24 @@ test("Binance Spot upstream is inert when source approval is missing", async () 
     body: JSON.stringify({ symbols: ["BTCUSDT"] }),
   }));
   assert.equal(response.status, 409);
-  assert.deepEqual(await response.json(), { error: "spot_source_approval_or_terms_missing" });
+  assert.deepEqual(await response.json(), { error: "spot_source_terms_or_zero_cost_billing_not_verified" });
   assert.equal(upstream.running, false);
   assert.equal(upstream.socket, null);
+});
+
+
+test("Binance Spot upstream refuses activation without verified zero-cost billing", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "false",
+    BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT",
+    DB: { prepare: () => ({ first: async () => ({ enabled: 1 }) }) },
+    SPOT_HUB: {},
+  });
+  const result = await upstream.start(["BTCUSDT"]);
+  assert.deepEqual(result, { ok: false, status: 409, error: "spot_source_terms_or_zero_cost_billing_not_verified" });
+  assert.equal(upstream.running, false);
 });
 
 test("Binance Spot upstream refuses to start while D1 control is OFF", async () => {
