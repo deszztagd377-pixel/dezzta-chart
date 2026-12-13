@@ -55,6 +55,8 @@ export class SpotMarketHub {
     this.env = env;
     this.eventsByInstrument = new Map();
     this.pendingSocketEvents = new WeakMap();
+    this.pendingConnects = 0;
+    this.upstreamStartPromise = null;
     this.mappingCache = new Map();
     this.controlCache = { enabled: false, expiresAtMs: 0 };
     this.upstream = new BinanceSpotUpstream(ctx, env, envelope => this.ingest(new Request("https://spot-hub.internal/internal/ingest", {
@@ -196,7 +198,8 @@ export class SpotMarketHub {
     const response = await fetch(
       "https://data-api.binance.vision/api/v3/klines?symbol=" +
         encodeURIComponent(symbol) + "&interval=1m&limit=1",
-      { method: "GET", redirect: "error", headers: { accept: "application/json" } },
+      { method: "GET", redirect: "error", headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(5_000) },
     );
     if (!response.ok) throw new Error("binance_kline_snapshot_http_" + response.status);
     const text = await response.text();
@@ -215,7 +218,22 @@ export class SpotMarketHub {
         this.upstream.symbols.length === 1 && this.upstream.symbols[0] === symbol) {
       return { ok: true, reused: true };
     }
-    return this.upstream.start([symbol]);
+    if (this.upstreamStartPromise) {
+      const result = await this.upstreamStartPromise;
+      if (!result.ok) return result;
+      if (this.upstream.running && this.upstream.socket?.readyState === 1 &&
+          this.upstream.symbols.length === 1 && this.upstream.symbols[0] === symbol) {
+        return { ok: true, reused: true };
+      }
+      return { ok: false, status: 409, error: "spot_upstream_start_identity_conflict" };
+    }
+    const startPromise = this.upstream.start([symbol]);
+    this.upstreamStartPromise = startPromise;
+    try {
+      return await startPromise;
+    } finally {
+      if (this.upstreamStartPromise === startPromise) this.upstreamStartPromise = null;
+    }
   }
 
   async connect(request) {
@@ -241,10 +259,13 @@ export class SpotMarketHub {
       const attachment = socket.deserializeAttachment();
       return attachment?.symbol === symbol && attachment?.canonicalId === canonicalId;
     });
-    if (sockets.length >= MAX_CLIENTS_TOTAL || sameSymbol.length >= MAX_CLIENTS_PER_SYMBOL) {
+    if (sockets.length + this.pendingConnects >= MAX_CLIENTS_TOTAL ||
+        sameSymbol.length + this.pendingConnects >= MAX_CLIENTS_PER_SYMBOL) {
       return json({ error: "spot_subscriber_capacity_reached" }, 429);
     }
 
+    this.pendingConnects += 1;
+    try {
     // This Durable Object is sharded by canonical instrument ID. Its single
     // upstream is therefore scoped to one instrument and is started only when
     // the first authorized downstream subscriber opens that instrument.
@@ -312,6 +333,13 @@ export class SpotMarketHub {
     this.pendingSocketEvents.delete(server);
     server.serializeAttachment({ ...attachment, initializing: false });
     return new Response(null, { status: 101, webSocket: client, headers: { "sec-websocket-protocol": "dezzta.spot.v1" } });
+    } finally {
+      this.pendingConnects = Math.max(0, this.pendingConnects - 1);
+      const active = this.ctx.getWebSockets().some(socket => socket.readyState === 1);
+      if (!active && this.pendingConnects === 0 && this.upstream.running) {
+        await this.upstream.stop();
+      }
+    }
   }
 
   broadcast(symbol, canonicalId, message) {
@@ -349,17 +377,17 @@ export class SpotMarketHub {
 
   async webSocketClose() {
     const active = this.ctx.getWebSockets().some(socket => socket.readyState === 1);
-    if (!active && this.upstream.running) await this.upstream.stop();
+    if (!active && this.pendingConnects === 0 && this.upstream.running) await this.upstream.stop();
   }
   async webSocketError(socket) {
     try { socket.close(1011, "socket_error"); } catch {}
     const active = this.ctx.getWebSockets().some(item => item !== socket && item.readyState === 1);
-    if (!active && this.upstream.running) await this.upstream.stop();
+    if (!active && this.pendingConnects === 0 && this.upstream.running) await this.upstream.stop();
   }
 
   async alarm() {
     const active = this.ctx.getWebSockets().some(socket => socket.readyState === 1);
-    if (!active) {
+    if (!active && this.pendingConnects === 0) {
       if (this.upstream.running) await this.upstream.stop();
       return;
     }
