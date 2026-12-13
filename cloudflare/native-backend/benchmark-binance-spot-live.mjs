@@ -1,16 +1,25 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
+import {
+  applyBinanceSpotDepthUpdate,
+  createBinanceSpotDepthBook,
+  parseBinanceSpotMessage,
+} from "./binance-spot-adapter.mjs";
 
 const SYMBOL = (process.env.LIVE_BENCHMARK_SYMBOL || "BTCUSDT").toUpperCase();
-const DURATION_MS = Number(process.env.LIVE_BENCHMARK_DURATION_MS || 20_000);
+const DURATION_MS = Number(process.env.LIVE_BENCHMARK_DURATION_MS || 15_000);
+const MAX_DEPTH_BUFFER = 2_000;
 assert.match(SYMBOL, /^[A-Z0-9]{5,24}$/);
 assert.ok(Number.isSafeInteger(DURATION_MS) && DURATION_MS >= 10_000 && DURATION_MS <= 60_000);
 assert.equal(typeof WebSocket, "function", "Node.js native WebSocket API is required");
 
-const streams = [`${SYMBOL.toLowerCase()}@trade`, `${SYMBOL.toLowerCase()}@bookTicker`];
-const url = "wss://stream.binance.com:443/stream?streams=" + streams.join("/");
-const receivedAt = [];
+const streams = [
+  `${SYMBOL.toLowerCase()}@trade`,
+  `${SYMBOL.toLowerCase()}@bookTicker`,
+  `${SYMBOL.toLowerCase()}@depth@100ms`,
+];
+const url = "wss://data-stream.binance.vision/stream?streams=" + streams.join("/");
 const interarrivalMs = [];
 const exchangeEventAgeMs = [];
 const eventTypes = {};
@@ -18,9 +27,18 @@ let lastReceived = null;
 let frames = 0;
 let trades = 0;
 let bookTickers = 0;
+let depthEvents = 0;
 let bytes = 0;
 let closeReason = null;
 let connectionError = null;
+let depthSyncStatus = "waiting_for_stream";
+let depthSyncError = null;
+let depthSnapshotAttempts = 0;
+let depthSequenceGaps = 0;
+let depthBook = null;
+let depthBuffer = [];
+let depthSyncPromise = null;
+let depthUpdatesApplied = 0;
 const startedAtIso = new Date().toISOString();
 const started = performance.now();
 
@@ -37,6 +55,60 @@ const stats = values => ({
   max_ms: values.length ? Number(Math.max(...values).toFixed(3)) : null,
 });
 
+async function synchronizeDepth() {
+  if (depthSyncPromise) return depthSyncPromise;
+  depthSyncStatus = "syncing";
+  depthSyncPromise = (async () => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      depthSnapshotAttempts += 1;
+      const response = await fetch(
+        `https://api.binance.com/api/v3/depth?symbol=${encodeURIComponent(SYMBOL)}&limit=1000`,
+        { redirect: "error", headers: { accept: "application/json" } },
+      );
+      if (!response.ok) throw new Error(`depth_snapshot_http_${response.status}`);
+      const text = await response.text();
+      if (Buffer.byteLength(text) > 1_000_000) throw new Error("depth_snapshot_too_large");
+      const snapshot = JSON.parse(text);
+      const buffered = depthBuffer.splice(0);
+      const initial = createBinanceSpotDepthBook(snapshot, buffered, { symbol: SYMBOL });
+      if (initial.status !== "ready") {
+        depthSequenceGaps += initial.status === "resync_required" ? 1 : 0;
+        continue;
+      }
+      let current = initial;
+      let resync = false;
+      while (depthBuffer.length) {
+        const batch = depthBuffer.splice(0);
+        for (let index = 0; index < batch.length; index += 1) {
+          const next = applyBinanceSpotDepthUpdate(current, batch[index]);
+          if (next.status !== "ready") {
+            depthBuffer.unshift(...batch.slice(index));
+            depthSequenceGaps += 1;
+            resync = true;
+            break;
+          }
+          current = next;
+          depthUpdatesApplied += 1;
+        }
+        if (resync) break;
+      }
+      if (!resync) {
+        depthBook = current;
+        depthSyncStatus = "ready";
+        depthSyncError = null;
+        return;
+      }
+    }
+    depthSyncStatus = "resync_required";
+  })().catch(error => {
+    depthSyncStatus = "error";
+    depthSyncError = error instanceof Error ? error.message : "unknown_depth_sync_error";
+  }).finally(() => {
+    depthSyncPromise = null;
+  });
+  return depthSyncPromise;
+}
+
 const ws = new WebSocket(url);
 const finished = new Promise((resolve, reject) => {
   const timeout = setTimeout(() => {
@@ -46,7 +118,7 @@ const finished = new Promise((resolve, reject) => {
   }, DURATION_MS);
 
   ws.addEventListener("open", () => {
-    receivedAt.push(performance.now());
+    void synchronizeDepth();
   }, { once: true });
 
   ws.addEventListener("message", async event => {
@@ -63,10 +135,37 @@ const finished = new Promise((resolve, reject) => {
       if (lastReceived !== null) interarrivalMs.push(now - lastReceived);
       lastReceived = now;
       frames += 1;
-      eventTypes[payload.e || (payload.u !== undefined ? "bookTicker" : "unknown")] =
-        (eventTypes[payload.e || (payload.u !== undefined ? "bookTicker" : "unknown")] || 0) + 1;
+      const type = payload.e || (payload.u !== undefined ? "bookTicker" : "unknown");
+      eventTypes[type] = (eventTypes[type] || 0) + 1;
       if (payload.e === "trade") trades += 1;
-      if (payload.e === "bookTicker" || (payload.e === undefined && payload.u !== undefined)) bookTickers += 1;
+      if (payload.e === "bookTicker" || (payload.e === undefined && payload.u !== undefined && payload.b !== undefined)) bookTickers += 1;
+      if (payload.e === "depthUpdate") {
+        const parsed = parseBinanceSpotMessage(frame, { allowedSymbols: new Set([SYMBOL]) });
+        depthEvents += 1;
+        if (depthBuffer.length >= MAX_DEPTH_BUFFER) {
+          depthBuffer.length = 0;
+          depthBook = null;
+          depthSyncStatus = "buffer_overflow";
+          depthSyncError = "depth_buffer_limit_exceeded";
+          depthSequenceGaps += 1;
+          void synchronizeDepth();
+        } else if (depthSyncStatus !== "ready" || !depthBook) {
+          depthBuffer.push(parsed);
+          void synchronizeDepth();
+        } else {
+          const next = applyBinanceSpotDepthUpdate(depthBook, parsed);
+          if (next.status === "ready") {
+            depthBook = next;
+            depthUpdatesApplied += 1;
+          } else {
+            depthSequenceGaps += 1;
+            depthBook = null;
+            depthSyncStatus = "syncing";
+            depthBuffer.push(parsed);
+            void synchronizeDepth();
+          }
+        }
+      }
       const eventTime = payload.T ?? payload.E;
       if (Number.isSafeInteger(eventTime)) exchangeEventAgeMs.push(Date.now() - eventTime);
     } catch (error) {
@@ -88,14 +187,16 @@ const finished = new Promise((resolve, reject) => {
 });
 
 try { await finished; } catch (error) { connectionError = error instanceof Error ? error.message : "unknown_connection_error"; }
+if (depthSyncPromise) await depthSyncPromise;
 const elapsedMs = performance.now() - started;
 if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
   try { ws.close(); } catch {}
 }
 const report = {
-  benchmark: "binance_spot_live_public_websocket",
-  data_source: "live_binance_spot_public_stream",
-  source_endpoint: "wss://stream.binance.com:443",
+  benchmark: "binance_spot_live_public_websocket_and_depth",
+  data_source: "live_binance_spot_public_market_data",
+  websocket_endpoint: "wss://data-stream.binance.vision",
+  rest_snapshot_endpoint: "https://api.binance.com/api/v3/depth",
   symbol: SYMBOL,
   streams,
   started_at_utc: startedAtIso,
@@ -103,6 +204,17 @@ const report = {
   frames_received: frames,
   trade_events: trades,
   book_ticker_events: bookTickers,
+  depth_update_events: depthEvents,
+  depth_sync: {
+    status: depthSyncStatus,
+    snapshot_attempts: depthSnapshotAttempts,
+    sequence_gaps: depthSequenceGaps,
+    updates_applied: depthUpdatesApplied,
+    last_update_id: depthBook?.updateId ?? null,
+    visible_bid_levels: depthBook?.bids?.length ?? 0,
+    visible_ask_levels: depthBook?.asks?.length ?? 0,
+    error: depthSyncError,
+  },
   bytes_received: bytes,
   throughput_frames_per_second: Number((frames / (elapsedMs / 1000)).toFixed(3)),
   interarrival_latency: stats(interarrivalMs),
@@ -113,19 +225,20 @@ const report = {
   event_types: eventTypes,
   close_reason: closeReason,
   connection_error: connectionError,
-  execution_environment: "GitHub Actions runner; direct public Binance Spot WebSocket",
+  execution_environment: "GitHub Actions runner; direct Binance public market-data endpoints",
   cloudflare_ingest_and_downstream: "not_measured_no_production_deployment",
   android_physical_device: "not_measured",
   caveats: [
-    "This is a real external Binance market-data feed measurement, not a synthetic fixture.",
-    "It measures the CI runner's direct connection to Binance, not Cloudflare Durable Object or Android delivery latency.",
-    "A successful result does not prove the application's full live path.",
+    "This is a real public Binance Spot feed and REST snapshot measurement, not a synthetic fixture.",
+    "It measures the CI runner's direct connection, not Cloudflare Durable Object or Android delivery latency.",
+    "Exchange timestamp minus local receive time is clock-difference telemetry, not true one-way network latency.",
+    "A successful result does not prove the application's complete production path.",
   ],
 };
 const output = process.env.LIVE_BENCHMARK_OUTPUT || "binance-spot-live-benchmark.json";
 writeFileSync(output, JSON.stringify(report, null, 2) + "\n");
 console.log(JSON.stringify(report, null, 2));
-if (frames < 5 || trades === 0) {
-  console.error("LIVE BENCHMARK FAILED: insufficient real Binance Spot trade frames.");
+if (frames < 5 || trades === 0 || bookTickers === 0 || depthEvents === 0 || depthSyncStatus !== "ready") {
+  console.error("LIVE BENCHMARK FAILED: live feed, book ticker, or synchronized depth proof is incomplete.");
   process.exitCode = 1;
 }
