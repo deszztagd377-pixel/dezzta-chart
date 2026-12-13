@@ -392,6 +392,7 @@ export class SpotMarketHub {
     this.shutdownInProgress = true;
     this.controlCache = { enabled: false, expiresAtMs: Number.POSITIVE_INFINITY };
     const sockets = this.ctx.getWebSockets();
+    const downstreamCloseRequests = sockets.filter(socket => socket.readyState === 1).length;
     let downstreamCloseFailures = 0;
     for (const socket of sockets) {
       if (socket.readyState !== 1) continue;
@@ -410,7 +411,7 @@ export class SpotMarketHub {
       status: upstreamCloseConfirmed && downstreamCloseFailures === 0 ? "stopped" : "stop_unconfirmed",
       confirmed: upstreamCloseConfirmed && downstreamCloseFailures === 0,
       upstreamCloseConfirmed,
-      downstreamCloseRequests: sockets.filter(socket => socket.readyState === 1).length,
+      downstreamCloseRequests,
       downstreamCloseFailures,
     }, upstreamCloseConfirmed && downstreamCloseFailures === 0 ? 200 : 503);
   }
