@@ -1,5 +1,6 @@
 import { bindSpotMarketEventToInstrument, normalizeSpotInstrumentIdentity } from "./spot-instrument-contract.mjs";
 import { BinanceSpotUpstream } from "./binance-spot-upstream.mjs";
+import { parseBinanceSpotMessage } from "./binance-spot-adapter.mjs";
 
 const MAX_EVENTS_PER_SYMBOL = 30;
 const MAX_EVENT_BYTES = 32_768;
@@ -15,6 +16,27 @@ const json = (value, status = 200) => new Response(JSON.stringify(value), {
 const canonical = value => JSON.stringify(Object.fromEntries(
   Object.entries(value).sort(([left], [right]) => left.localeCompare(right)),
 ));
+
+const MAX_KLINE_SNAPSHOT_BYTES = 16_384;
+
+export function normalizeBinanceRestKlineSnapshot(row, symbol, nowMs = Date.now()) {
+  if (!Array.isArray(row) || row.length < 12 ||
+      typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol)) {
+    throw new TypeError("Invalid Binance REST kline snapshot");
+  }
+  const event = parseBinanceSpotMessage({
+    e: "kline",
+    E: nowMs,
+    s: symbol,
+    k: {
+      s: symbol, i: "1m", t: row[0], T: row[6],
+      o: row[1], h: row[2], l: row[3], c: row[4],
+      v: row[5], n: row[8], q: row[7],
+      V: row[9], Q: row[10], x: Number(row[6]) < nowMs,
+    },
+  }, { allowedSymbols: new Set([symbol]) });
+  return Object.freeze({ ...event, stream: "rest_snapshot", receivedAtMs: nowMs });
+}
 
 export class SpotMarketHub {
   constructor(ctx, env) {
@@ -157,6 +179,25 @@ export class SpotMarketHub {
     });
   }
 
+
+  async fetchLatestKlineSnapshot(symbol) {
+    const response = await fetch(
+      "https://data-api.binance.vision/api/v3/klines?symbol=" +
+        encodeURIComponent(symbol) + "&interval=1m&limit=1",
+      { method: "GET", redirect: "error", headers: { accept: "application/json" } },
+    );
+    if (!response.ok) throw new Error("binance_kline_snapshot_http_" + response.status);
+    const text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > MAX_KLINE_SNAPSHOT_BYTES) {
+      throw new TypeError("Binance kline snapshot exceeds byte limit");
+    }
+    const rows = JSON.parse(text);
+    if (!Array.isArray(rows) || rows.length !== 1) {
+      throw new TypeError("Binance kline snapshot is unavailable");
+    }
+    return normalizeBinanceRestKlineSnapshot(rows[0], symbol);
+  }
+
   async ensureUpstream(symbol) {
     if (this.upstream.running && this.upstream.socket?.readyState === 1 &&
         this.upstream.symbols.length === 1 && this.upstream.symbols[0] === symbol) {
@@ -204,6 +245,16 @@ export class SpotMarketHub {
       return json({ error: "spot_upstream_identity_mismatch" }, 403);
     }
 
+    let restCandle;
+    try {
+      restCandle = await this.fetchLatestKlineSnapshot(symbol);
+    } catch {
+      if (this.ctx.getWebSockets().every(socket => socket.readyState !== 1)) {
+        await this.upstream.stop();
+      }
+      return json({ error: "spot_initial_candle_snapshot_unavailable" }, 503);
+    }
+
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
@@ -214,9 +265,26 @@ export class SpotMarketHub {
       dataset: "SPOT", marketType: "spot", symbol,
     }));
 
-    const snapshot = (this.eventsByInstrument.get(symbol + ":" + canonicalId) || [])
+    const recent = (this.eventsByInstrument.get(symbol + ":" + canonicalId) || [])
       .slice(-MAX_INITIAL_SNAPSHOT_EVENTS);
-    for (const row of snapshot) {
+    const streamCandle = recent
+      .map(row => row.event)
+      .filter(event => event.type === "kline")
+      .sort((left, right) => left.openTimeMs - right.openTimeMs ||
+        left.receivedAtMs - right.receivedAtMs)
+      .at(-1);
+    const initialCandle = streamCandle &&
+      (streamCandle.openTimeMs > restCandle.openTimeMs ||
+       (streamCandle.openTimeMs === restCandle.openTimeMs &&
+        streamCandle.receivedAtMs > restCandle.receivedAtMs))
+      ? streamCandle : restCandle;
+    server.send(JSON.stringify({
+      type: "market_data", provider: "binance_spot",
+      dataset: "SPOT", marketType: "spot", symbol,
+      event: initialCandle,
+    }));
+    for (const row of recent) {
+      if (row.event.type === "kline") continue;
       server.send(JSON.stringify({
         type: "market_data", provider: "binance_spot",
         dataset: "SPOT", marketType: "spot", symbol,
