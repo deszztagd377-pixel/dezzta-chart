@@ -295,7 +295,7 @@ export class BinanceSpotUpstream {
     }
     let state = this.depthStates.get(symbol);
     if (!state) {
-      state = { status: "syncing", buffer: [], book: null, syncPromise: null };
+      state = { status: "syncing", buffer: [], book: null, snapshot: null, snapshotRetryAfterMs: 0, syncPromise: null };
       this.depthStates.set(symbol, state);
     }
     if (state.status !== "ready") {
