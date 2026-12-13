@@ -71,7 +71,7 @@ export class SpotMarketHub {
       "INSERT INTO spot_market_events(symbol,event_id,event_type,provider_sequence,event_time_ms,received_at_ms,payload_json) VALUES(?,?,?,?,?,?,?) ON CONFLICT(symbol,event_id) DO UPDATE SET event_type=excluded.event_type,provider_sequence=excluded.provider_sequence,event_time_ms=excluded.event_time_ms,received_at_ms=excluded.received_at_ms,payload_json=excluded.payload_json",
       identity.symbol, eventId, event.type,
       event.finalUpdateId ?? event.updateId ?? event.tradeId ?? null,
-      event.eventTimeMs ?? event.openTimeMs, event.receivedAtMs, payload,
+      event.eventTimeMs ?? event.openTimeMs ?? event.receivedAtMs, event.receivedAtMs, payload,
     );
     this.sql.exec(
       "INSERT INTO spot_market_state(symbol,last_event_id,last_event_type,last_event_at_ms) VALUES(?,?,?,?) ON CONFLICT(symbol) DO UPDATE SET last_event_id=excluded.last_event_id,last_event_type=excluded.last_event_type,last_event_at_ms=excluded.last_event_at_ms",
