@@ -188,6 +188,30 @@ describe('connectBiquoteQuoteStream', () => {
     stream.close();
   });
 
+  it('clears transport timers and closes the socket even when diagnostic callbacks throw', () => {
+    vi.useFakeTimers();
+    const socket = new MockWebSocket();
+    const onError = vi.fn(() => { throw new Error('diagnostic callback failed'); });
+    const onStatus = vi.fn(() => { throw new Error('status callback failed'); });
+    const stream = connectBiquoteQuoteStream({
+      baseUrl: 'https://market.example.test',
+      identity,
+      ticket,
+      getRenewalTicket: async () => ticket,
+      onQuote: vi.fn(),
+      onError,
+      onStatus,
+      webSocketFactory: () => socket as unknown as WebSocket,
+    });
+
+    expect(() => socket.open()).not.toThrow();
+    expect(() => socket.message({ type: 'unsupported.quote.event' })).not.toThrow();
+    expect(onError).toHaveBeenCalledOnce();
+    expect(socket.close).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(() => stream.close()).not.toThrow();
+  });
+
   it('rejects a quote event for another canonical instrument', () => {
     const socket = new MockWebSocket();
     const onQuote = vi.fn();
