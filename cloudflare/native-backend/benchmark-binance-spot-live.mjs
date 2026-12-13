@@ -17,6 +17,7 @@ assert.equal(typeof WebSocket, "function", "Node.js native WebSocket API is requ
 const streams = [
   `${SYMBOL.toLowerCase()}@aggTrade`,
   `${SYMBOL.toLowerCase()}@bookTicker`,
+  `${SYMBOL.toLowerCase()}@kline_1m`,
   `${SYMBOL.toLowerCase()}@depth@100ms`,
 ];
 const url = "wss://data-stream.binance.vision/stream?streams=" + streams.join("/");
@@ -27,6 +28,7 @@ let lastReceived = null;
 let frames = 0;
 let trades = 0;
 let bookTickers = 0;
+let klines = 0;
 let depthEvents = 0;
 let bytes = 0;
 let closeReason = null;
@@ -160,6 +162,7 @@ const finished = new Promise((resolve, reject) => {
       eventTypes[type] = (eventTypes[type] || 0) + 1;
       if (payload.e === "trade" || payload.e === "aggTrade") trades += 1;
       if (payload.e === "bookTicker" || (payload.e === undefined && payload.u !== undefined && payload.b !== undefined)) bookTickers += 1;
+      if (payload.e === "kline") klines += 1;
       if (payload.e === "depthUpdate") {
         const parsed = parseBinanceSpotMessage(frame, { allowedSymbols: new Set([SYMBOL]) });
         depthEvents += 1;
@@ -225,6 +228,7 @@ const report = {
   frames_received: frames,
   trade_events: trades,
   book_ticker_events: bookTickers,
+  kline_events: klines,
   depth_update_events: depthEvents,
   depth_sync: {
     status: depthSyncStatus,
