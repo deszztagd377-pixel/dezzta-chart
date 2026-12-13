@@ -169,6 +169,24 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Benchmark real Binance Spot public WebSocket stream
+        id: binance_spot_live_benchmark
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          LIVE_BENCHMARK_DURATION_MS: "20000"
+          LIVE_BENCHMARK_OUTPUT: benchmark-results/binance-spot-live-benchmark.json
+        run: node cloudflare/native-backend/benchmark-binance-spot-live.mjs
+
+      - name: Upload real Binance Spot live benchmark report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binance-spot-live-public-feed-benchmark
+          path: benchmark-results/binance-spot-live-benchmark.json
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Test Cloudflare-native BIQUOTE Durable Object contracts
         run: |
           node --check cloudflare/native-backend/quote-subscription-registry.mjs
@@ -181,7 +199,7 @@ jobs:
         run: |
           node --check cloudflare/native-backend/worker.mjs
           node --test cloudflare/native-backend/worker.node-test.mjs
-          node -e 'const c=JSON.parse(require("node:fs").readFileSync("cloudflare/native-backend/wrangler.jsonc", "utf8")); if(c.workers_dev!==false || c.preview_urls!==false || c.vars.BIQUOTE_SOURCE_APPROVED!=="true" || c.vars.OHLCV_SOURCE_APPROVED!=="false" || c.vars.OHLCV_PROVIDER_TERMS_VERIFIED!=="false") process.exit(1); console.log("Native backend private ingress; BIQUOTE terms approval ON; OHLCV provider approvals OFF: PASS")'
+          node -e 'const c=JSON.parse(require("node:fs").readFileSync("cloudflare/native-backend/wrangler.jsonc", "utf8")); if(c.workers_dev!==false || c.preview_urls!==false || c.vars.BIQUOTE_SOURCE_APPROVED!=="true" || c.vars.OHLCV_SOURCE_APPROVED!=="false" || c.vars.OHLCV_PROVIDER_TERMS_VERIFIED!=="false" || c.vars.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED!=="false" || !c.durable_objects.bindings.some(b=>b.name==="SPOT_UPSTREAM" && b.class_name==="BinanceSpotUpstream")) process.exit(1); console.log("Native backend private ingress; BIQUOTE terms approval ON; OHLCV provider approvals OFF: PASS")'
           test -s cloudflare/native-backend/migrations/0001_initial.sql
           python - <<'PY'
           import sqlite3
