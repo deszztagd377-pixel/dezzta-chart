@@ -177,7 +177,7 @@ jobs:
         timeout-minutes: 1
         continue-on-error: true
         env:
-          LIVE_BENCHMARK_DURATION_MS: "15000"
+          LIVE_BENCHMARK_DURATION_MS: "60000"
           LIVE_BENCHMARK_OUTPUT: benchmark-results/binance-spot-live-benchmark.json
         run: |
           mkdir -p benchmark-results
