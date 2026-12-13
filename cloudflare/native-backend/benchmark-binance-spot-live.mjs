@@ -117,10 +117,6 @@ const finished = new Promise((resolve, reject) => {
     resolve();
   }, DURATION_MS);
 
-  ws.addEventListener("open", () => {
-    void synchronizeDepth();
-  }, { once: true });
-
   ws.addEventListener("message", async event => {
     try {
       let raw;
