@@ -172,11 +172,12 @@ async function checkSchema(db) {
     "ohlcv_server_control",
     "spot_provider_mappings",
     "spot_market_data_control",
+    "spot_websocket_tickets",
   ];
   const rows = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' " +
     "AND name IN ('instruments', 'provider_symbol_mappings', " +
-    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control', 'spot_provider_mappings', 'spot_market_data_control') ORDER BY name",
+    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control', 'spot_provider_mappings', 'spot_market_data_control', 'spot_websocket_tickets') ORDER BY name",
   ).all();
   const names = new Set((rows.results || []).map(row => row.name));
   const missingTables = requiredTables.filter(name => !names.has(name));
@@ -192,6 +193,7 @@ async function checkSchema(db) {
     ["ohlcv_websocket_tickets", "series_identity_json"],
     ["spot_provider_mappings", "market_type"],
     ["spot_market_data_control", "updated_by"],
+    ["spot_websocket_tickets", "raw_symbol"],
   ];
   const missingColumns = [];
   for (const [table, column] of requiredColumns) {
@@ -548,6 +550,91 @@ async function ingestOhlcv(request, env) {
   });
 }
 
+
+async function issueSpotWebSocketTicket(request, env) {
+  if (!validDbBinding(env?.DB)) return json({ error: "spot_ticket_store_unavailable" }, 503);
+  if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" || env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true") {
+    return json({ error: "spot_source_not_approved" }, 503);
+  }
+  let control;
+  try { control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(); }
+  catch { return json({ error: "spot_control_unavailable" }, 503); }
+  if (control?.enabled !== 1) return json({ error: "spot_market_data_disabled" }, 503);
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  const body = await readSmallJson(request, 2048);
+  if (!body || Object.keys(body).sort().join(",") !== "canonicalInstrumentId,symbol" ||
+      typeof body.symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(body.symbol) ||
+      typeof body.canonicalInstrumentId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.canonicalInstrumentId)) {
+    return json({ error: "invalid_spot_ticket_request" }, 400);
+  }
+  const origin = request.headers.get("Origin") || "native";
+  if (origin !== "native" && !allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
+  const nowMs = Date.now();
+  const nowNs = (BigInt(nowMs) * 1_000_000n).toString();
+  let mapping;
+  try {
+    mapping = await env.DB.prepare(
+      "SELECT m.canonical_id AS canonicalInstrumentId FROM spot_provider_mappings m " +
+      "JOIN instruments i ON i.canonical_id=m.canonical_id " +
+      "JOIN instrument_entitlements e ON e.canonical_id=i.canonical_id " +
+      "WHERE m.provider='binance_spot' AND m.dataset='SPOT' AND m.market_type='spot' " +
+      "AND m.raw_symbol=? AND m.canonical_id=? AND m.valid_from_ns<=? " +
+      "AND (m.valid_to_ns IS NULL OR m.valid_to_ns>?) AND i.is_active=1 " +
+      "AND e.subject_id=? AND e.status='active' LIMIT 1",
+    ).bind(body.symbol, body.canonicalInstrumentId, nowNs, nowNs, authentication.principal.subject).first();
+  } catch { return json({ error: "spot_entitlement_store_unavailable" }, 503); }
+  if (mapping?.canonicalInstrumentId !== body.canonicalInstrumentId) {
+    return json({ error: "spot_instrument_not_entitled_or_mapping_inactive" }, 403);
+  }
+  const ticket = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
+  const ticketHash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket))),
+    byte => byte.toString(16).padStart(2, "0")).join("");
+  try {
+    await env.DB.prepare(
+      "INSERT INTO spot_websocket_tickets(ticket_hash,subject_id,canonical_id,raw_symbol,origin,expires_at_ms,consumed_at_ms,created_at_ms) " +
+      "VALUES(?,?,?,?,?,?,NULL,?)",
+    ).bind(ticketHash, authentication.principal.subject, body.canonicalInstrumentId, body.symbol, origin, nowMs + TICKET_TTL_MS, nowMs).run();
+  } catch { return json({ error: "spot_ticket_store_unavailable" }, 503); }
+  return json({ ticket, expiresIn: 90, purpose: "binance-spot-market-data", symbol: body.symbol });
+}
+
+async function connectSpotWebSocket(request, env) {
+  if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ error: "websocket_upgrade_required" }, 426);
+  if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_HUB)) return json({ error: "spot_data_plane_unavailable" }, 503);
+  const origin = request.headers.get("Origin") || "native";
+  if (origin !== "native" && !allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
+  const keys = [...new URL(request.url).searchParams.keys()];
+  const url = new URL(request.url);
+  const ticket = url.searchParams.get("ticket");
+  if (keys.length !== 1 || keys[0] !== "ticket" || typeof ticket !== "string" || !/^[a-f0-9]{64}$/.test(ticket)) {
+    return json({ error: "single_use_spot_ticket_required" }, 401);
+  }
+  let control;
+  try { control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(); }
+  catch { return json({ error: "spot_control_unavailable" }, 503); }
+  if (control?.enabled !== 1 || env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
+      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true") return json({ error: "spot_market_data_disabled" }, 503);
+  const ticketHash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket))),
+    byte => byte.toString(16).padStart(2, "0")).join("");
+  let row;
+  try {
+    row = await env.DB.prepare(
+      "UPDATE spot_websocket_tickets SET consumed_at_ms=? WHERE ticket_hash=? AND origin=? " +
+      "AND consumed_at_ms IS NULL AND expires_at_ms>? RETURNING subject_id AS subject,canonical_id AS canonicalId,raw_symbol AS symbol",
+    ).bind(Date.now(), ticketHash, origin, Date.now()).first();
+  } catch { return json({ error: "spot_ticket_store_unavailable" }, 503); }
+  if (!row) return json({ error: "spot_ticket_invalid_expired_or_consumed" }, 401);
+  const stub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
+  const headers = new Headers(request.headers);
+  headers.set("x-spot-subject", row.subject);
+  headers.set("x-spot-canonical-id", row.canonicalId);
+  headers.set("x-spot-symbol", row.symbol);
+  const target = new URL("https://spot-hub.internal/connect");
+  return stub.fetch(new Request(target.toString(), { method: "GET", headers, redirect: "error" }));
+}
+
 async function ingestSpot(request, env) {
   const secret = env.SPOT_INGEST_SECRET;
   if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
@@ -714,6 +801,7 @@ async function handleRequest(request, env) {
   if (url.pathname === "/v1/biquote/instruments" && request.method === "GET") {
     return listAuthorizedBiquoteInstruments(request, env);
   }
+  if (url.pathname === "/v1/auth/spot-websocket-ticket" && request.method === "POST") return issueSpotWebSocketTicket(request, env);
   if (url.pathname === "/v1/auth/websocket-ticket" && request.method === "POST") {
     const body = await readSmallJson(request.clone(), 4096);
     if (body?.purpose === "biquote-quote") return issueBiquoteTicket(request, env);
@@ -729,6 +817,7 @@ async function handleRequest(request, env) {
     return ownerServerControl(request, env);
   }
 
+  if (url.pathname === "/ws/spot-market-data") return connectSpotWebSocket(request, env);
   if (url.pathname === "/ws/market-data") {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ error: "websocket_upgrade_required" }, 426);
     const wsQueryKeys = [...url.searchParams.keys()];
@@ -774,4 +863,4 @@ export default {
   },
 };
 
-export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, issueBiquoteTicket, issueOhlcvTicket, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub, SpotMarketHub };
+export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, issueBiquoteTicket, issueOhlcvTicket, issueSpotWebSocketTicket, connectSpotWebSocket, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub, SpotMarketHub };
