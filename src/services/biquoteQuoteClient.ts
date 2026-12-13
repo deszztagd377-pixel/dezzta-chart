@@ -248,10 +248,16 @@ export function connectBiquoteQuoteStream(options: ConnectBiquoteQuoteOptions): 
     heartbeatTimer = undefined;
     renewalTimer = undefined;
   };
+  const notifyStatus = (status: BiquoteQuoteStatus) => {
+    try { options.onStatus?.(status); } catch { /* UI callbacks must not interrupt transport cleanup. */ }
+  };
+  const notifyError = (error: Error) => {
+    try { options.onError?.(error); } catch { /* Diagnostic callbacks must not interrupt transport cleanup. */ }
+  };
   const fail = (error: Error) => {
     if (closed) return;
-    options.onError?.(error);
-    options.onStatus?.('error');
+    notifyError(error);
+    notifyStatus('error');
     close();
   };
   const close = () => {
@@ -259,12 +265,12 @@ export function connectBiquoteQuoteStream(options: ConnectBiquoteQuoteOptions): 
     closed = true;
     clearTimers();
     if (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN) {
-      socket.close(1000, 'Client stopped quote stream');
+      try { socket.close(1000, 'Client stopped quote stream'); } catch { /* Timers are already cleared. */ }
     }
-    options.onStatus?.('closed');
+    notifyStatus('closed');
   };
 
-  options.onStatus?.('connecting');
+  notifyStatus('connecting');
   socket.addEventListener('open', () => {
     if (closed) return;
     socket.send(JSON.stringify({
@@ -302,7 +308,7 @@ export function connectBiquoteQuoteStream(options: ConnectBiquoteQuoteOptions): 
           }
           authenticated = true;
           if (authTimeout) clearTimeout(authTimeout);
-          options.onStatus?.('connected');
+          notifyStatus('connected');
           return;
         }
         if (type === 'market_data.quote.pong') return;
@@ -311,12 +317,12 @@ export function connectBiquoteQuoteStream(options: ConnectBiquoteQuoteOptions): 
       if (quote) {
         authenticated = true;
         if (authTimeout) clearTimeout(authTimeout);
-        options.onStatus?.(quote.deliveryMode === 'snapshot' ? 'snapshot' : 'live');
+        notifyStatus(quote.deliveryMode === 'snapshot' ? 'snapshot' : 'live');
         options.onQuote(quote);
       } else if (!authenticated) {
         authenticated = true;
         if (authTimeout) clearTimeout(authTimeout);
-        options.onStatus?.('connected');
+        notifyStatus('connected');
       }
     } catch (error) {
       fail(error instanceof Error ? error : new Error('Invalid BIQUOTE quote event.'));
@@ -329,9 +335,9 @@ export function connectBiquoteQuoteStream(options: ConnectBiquoteQuoteOptions): 
     if (closed) return;
     closed = true;
     clearTimers();
-    options.onStatus?.('closed');
+    notifyStatus('closed');
     if (event.code !== 1000 && event.code !== 1001) {
-      options.onError?.(new Error(event.reason || `BIQUOTE quote socket closed (${event.code}).`));
+      notifyError(new Error(event.reason || `BIQUOTE quote socket closed (${event.code}).`));
     }
   });
 
