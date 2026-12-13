@@ -21,9 +21,8 @@ test("Spot market-data control is inserted OFF and has no seeded instruments", (
 
 test("schema.sql contains the exact standalone Spot migration", () => {
   const marker = "-- Binance Spot identity/mapping foundation. No seed rows and no provider ingest.";
-  const index = schema.lastIndexOf(marker);
-  assert.notEqual(index, -1);
-  assert.equal(schema.slice(index).trim(), migration.trim());
+  assert.ok(schema.includes(marker));
+  assert.ok(schema.includes(migration.trim()), "schema.sql must contain the exact standalone Spot migration before later additive migrations");
 });
 
 test("Binance Spot approval and terms gates remain explicitly disabled", () => {
