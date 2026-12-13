@@ -5,6 +5,7 @@ const ROTATE_AFTER_MS = 14 * 60_000;
 const MIN_RECONNECT_MS = 1_000;
 const MAX_RECONNECT_MS = 30_000;
 const MAX_FRAME_BYTES = 256 * 1024;
+const MAX_PENDING_EVENTS = 256;
 const json = (value, status = 200) => new Response(JSON.stringify(value), {
   status,
   headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
@@ -22,6 +23,8 @@ export class BinanceSpotUpstream {
     this.socket = null;
     this.running = false;
     this.reconnectDelayMs = MIN_RECONNECT_MS;
+    this.pendingEvents = 0;
+    this.eventQueue = Promise.resolve();
     this.connectedAtMs = null;
     this.symbols = [];
     this.identities = new Map();
