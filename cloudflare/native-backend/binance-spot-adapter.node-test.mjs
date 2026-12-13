@@ -1,4 +1,5 @@
 import test from "node:test";
+import { createBinanceSpotIngestEnvelope } from "./binance-spot-adapter.mjs";
 import assert from "node:assert/strict";
 import {
   parseBinanceSpotMessage, createBinanceSpotDepthBook, applyBinanceSpotDepthUpdate,
@@ -121,4 +122,23 @@ test("rejects non-boolean trade maker and kline closed flags", () => {
       n: 1, V: "0.5", Q: "50", x: "false",
     },
   }, { allowedSymbols }), /closed flag/);
+});
+
+test("parsed Binance Spot frames become canonical private-ingest envelopes", () => {
+  const identity = {
+    provider: "binance_spot", dataset: "SPOT", marketType: "spot",
+    symbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT",
+    canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+  };
+  const envelope = createBinanceSpotIngestEnvelope({
+    e: "trade", s: "BTCUSDT", t: 17, p: "100.25", q: "0.5",
+    T: 1797076850000, m: false,
+  }, { allowedSymbols, identity });
+  assert.equal(envelope.identity.marketType, "spot");
+  assert.equal(envelope.event.canonicalInstrumentId, identity.canonicalInstrumentId);
+  assert.equal(envelope.event.takerSide, "buy");
+  assert.equal(envelope.event.dataset, "SPOT");
+  assert.throws(() => createBinanceSpotIngestEnvelope({
+    e: "trade", s: "ETHUSDT", t: 18, p: "100", q: "1", T: 1797076850000, m: false,
+  }, { allowedSymbols, identity }), /allow-list/);
 });
