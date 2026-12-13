@@ -20,6 +20,16 @@ const canonical = value => JSON.stringify(Object.fromEntries(
 
 const MAX_KLINE_SNAPSHOT_BYTES = 16_384;
 
+export function sendInitialSpotMessages(server, messages) {
+  const sent = new Set();
+  for (const message of messages) {
+    const payload = JSON.stringify(message);
+    if (sent.has(payload)) continue;
+    sent.add(payload);
+    server.send(payload);
+  }
+}
+
 export function normalizeBinanceRestKlineSnapshot(row, symbol, nowMs = Date.now()) {
   if (!Array.isArray(row) || row.length < 12 ||
       typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol)) {
@@ -282,7 +292,11 @@ export class SpotMarketHub {
        (streamCandle.openTimeMs === restCandle.openTimeMs &&
         streamCandle.receivedAtMs > restCandle.receivedAtMs))
       ? streamCandle : restCandle;
-    const initialMessages = [];
+    const initialMessages = [{
+      type: "market_data", provider: "binance_spot",
+      dataset: "SPOT", marketType: "spot", symbol,
+      event: initialCandle,
+    }];
     for (const row of recent) {
       if (row.event.type === "kline") continue;
       initialMessages.push({
@@ -291,24 +305,10 @@ export class SpotMarketHub {
         event: row.event,
       });
     }
-    const sent = new Set();
-    const sendInitial = message => {
-      const payload = JSON.stringify(message);
-      if (sent.has(payload)) return;
-      sent.add(payload);
-      server.send(payload);
-    };
     // The initial candle and bounded recent cache are sent before live queued
     // frames, so an upstream event cannot overtake the REST snapshot.
-    const candleMessage = {
-      type: "market_data", provider: "binance_spot",
-      dataset: "SPOT", marketType: "spot", symbol,
-      event: initialCandle,
-    };
-    sendInitial(candleMessage);
-    for (const message of initialMessages) sendInitial(message);
     const pending = this.pendingSocketEvents.get(server) || [];
-    for (const message of pending) sendInitial(message);
+    sendInitialSpotMessages(server, [...initialMessages, ...pending]);
     this.pendingSocketEvents.delete(server);
     server.serializeAttachment({ ...attachment, initializing: false });
     return new Response(null, { status: 101, webSocket: client, headers: { "sec-websocket-protocol": "dezzta.spot.v1" } });
