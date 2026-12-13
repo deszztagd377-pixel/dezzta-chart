@@ -205,3 +205,41 @@ test("initial Spot snapshot delivery deduplicates a candle repeated in the buffe
   assert.equal(sent.length, 1);
   assert.deepEqual(sent[0], candle);
 });
+
+
+test("concurrent first subscribers share exactly one upstream startup", async () => {
+  const hub = harness();
+  let resolveStart;
+  const startGate = new Promise(resolve => { resolveStart = resolve; });
+  const starts = [];
+  hub.upstream.start = symbols => {
+    starts.push([...symbols]);
+    return startGate;
+  };
+  const first = hub.ensureUpstream("BTCUSDT");
+  const second = hub.ensureUpstream("BTCUSDT");
+  await Promise.resolve();
+  assert.deepEqual(starts, [["BTCUSDT"]]);
+  hub.upstream.running = true;
+  hub.upstream.socket = { readyState: 1 };
+  hub.upstream.symbols = ["BTCUSDT"];
+  hub.upstream.identities.set("BTCUSDT", identity);
+  resolveStart({ ok: true });
+  assert.deepEqual(await Promise.all([first, second]), [
+    { ok: true },
+    { ok: true, reused: true },
+  ]);
+  assert.equal(starts.length, 1);
+});
+
+test("last-subscriber close does not stop an upstream while a new subscriber is connecting", async () => {
+  const hub = harness();
+  let stops = 0;
+  hub.pendingConnects = 1;
+  hub.upstream.running = true;
+  hub.upstream.stop = async () => { stops += 1; hub.upstream.running = false; return true; };
+  hub.ctx.getWebSockets = () => [];
+  await hub.webSocketClose();
+  assert.equal(stops, 0);
+  assert.equal(hub.upstream.running, true);
+});
