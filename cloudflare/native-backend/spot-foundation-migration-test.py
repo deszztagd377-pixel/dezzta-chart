@@ -3,6 +3,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent
 migration = (root / "migrations" / "0007_spot_market_data_foundation.sql").read_text()
+ticket_migration = (root / "migrations" / "0008_spot_websocket_tickets.sql").read_text()
 schema = sqlite3.connect(":memory:")
 schema.execute("PRAGMA foreign_keys = ON")
 schema.execute("""
@@ -21,6 +22,7 @@ CREATE TABLE instruments (
 )
 """)
 schema.executescript(migration)
+schema.executescript(ticket_migration)
 
 control = schema.execute(
     "SELECT enabled, revision, updated_by FROM spot_market_data_control WHERE id=1"
@@ -28,6 +30,7 @@ control = schema.execute(
 assert control == (0, 1, "system-default-off"), control
 assert schema.execute("SELECT COUNT(*) FROM spot_provider_mappings").fetchone()[0] == 0
 assert schema.execute("SELECT COUNT(*) FROM instruments").fetchone()[0] == 0
+assert schema.execute("SELECT COUNT(*) FROM spot_websocket_tickets").fetchone()[0] == 0
 
 canonical_id = "11111111-1111-4111-8111-111111111111"
 schema.execute(
@@ -42,6 +45,28 @@ schema.execute(
     (canonical_id,),
 )
 assert schema.execute("SELECT COUNT(*) FROM spot_provider_mappings").fetchone()[0] == 1
+
+
+schema.execute(
+    "INSERT INTO spot_websocket_tickets "
+    "(ticket_hash,subject_id,canonical_id,raw_symbol,origin,expires_at_ms,consumed_at_ms,created_at_ms) "
+    "VALUES (?, 'user-1', ?, 'BTCUSDT', 'native', 2000, NULL, 1000)",
+    ("a" * 64, canonical_id),
+)
+consumed = schema.execute(
+    "UPDATE spot_websocket_tickets SET consumed_at_ms=1500 "
+    "WHERE ticket_hash=? AND consumed_at_ms IS NULL AND expires_at_ms>? "
+    "RETURNING subject_id,canonical_id,raw_symbol",
+    ("a" * 64, 1200),
+).fetchone()
+assert consumed == ("user-1", canonical_id, "BTCUSDT"), consumed
+replay = schema.execute(
+    "UPDATE spot_websocket_tickets SET consumed_at_ms=1600 "
+    "WHERE ticket_hash=? AND consumed_at_ms IS NULL AND expires_at_ms>? "
+    "RETURNING subject_id",
+    ("a" * 64, 1200),
+).fetchone()
+assert replay is None, replay
 
 invalid_rows = [
     ("other_provider", "SPOT", "spot", "BTCUSDT", "BTC", "USDT"),
