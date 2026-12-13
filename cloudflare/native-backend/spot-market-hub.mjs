@@ -8,6 +8,7 @@ const MAX_CLIENTS_TOTAL = 20;
 const MAX_CLIENTS_PER_SYMBOL = 5;
 const MAX_SOCKET_BUFFERED_BYTES = 262_144;
 const MAX_INITIAL_SNAPSHOT_EVENTS = 10;
+const MAX_PENDING_SOCKET_EVENTS = 256;
 
 const json = (value, status = 200) => new Response(JSON.stringify(value), {
   status,
@@ -43,6 +44,7 @@ export class SpotMarketHub {
     this.ctx = ctx;
     this.env = env;
     this.eventsByInstrument = new Map();
+    this.pendingSocketEvents = new WeakMap();
     this.mappingCache = new Map();
     this.controlCache = { enabled: false, expiresAtMs: 0 };
     this.upstream = new BinanceSpotUpstream(ctx, env, envelope => this.ingest(new Request("https://spot-hub.internal/internal/ingest", {
@@ -258,7 +260,9 @@ export class SpotMarketHub {
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
-    server.serializeAttachment({ symbol, canonicalId, subject });
+    const attachment = { symbol, canonicalId, subject, initializing: true };
+    server.serializeAttachment(attachment);
+    this.pendingSocketEvents.set(server, []);
     this.ctx.acceptWebSocket(server);
     server.send(JSON.stringify({
       type: "subscribed", provider: "binance_spot",
@@ -283,14 +287,35 @@ export class SpotMarketHub {
       dataset: "SPOT", marketType: "spot", symbol,
       event: initialCandle,
     }));
+    const initialMessages = [];
     for (const row of recent) {
       if (row.event.type === "kline") continue;
-      server.send(JSON.stringify({
+      initialMessages.push({
         type: "market_data", provider: "binance_spot",
         dataset: "SPOT", marketType: "spot", symbol,
         event: row.event,
-      }));
+      });
     }
+    const sent = new Set();
+    const sendInitial = message => {
+      const payload = JSON.stringify(message);
+      if (sent.has(payload)) return;
+      sent.add(payload);
+      server.send(payload);
+    };
+    // The initial candle and bounded recent cache are sent before live queued
+    // frames, so an upstream event cannot overtake the REST snapshot.
+    const candleMessage = {
+      type: "market_data", provider: "binance_spot",
+      dataset: "SPOT", marketType: "spot", symbol,
+      event: initialCandle,
+    };
+    sendInitial(candleMessage);
+    for (const message of initialMessages) sendInitial(message);
+    const pending = this.pendingSocketEvents.get(server) || [];
+    for (const message of pending) sendInitial(message);
+    this.pendingSocketEvents.delete(server);
+    server.serializeAttachment({ ...attachment, initializing: false });
     return new Response(null, { status: 101, webSocket: client, headers: { "sec-websocket-protocol": "dezzta.spot.v1" } });
   }
 
@@ -301,6 +326,17 @@ export class SpotMarketHub {
         const attachment = socket.deserializeAttachment();
         if (attachment?.symbol !== symbol || attachment?.canonicalId !== canonicalId ||
             socket.readyState !== 1) continue;
+        if (attachment.initializing === true) {
+          const pending = this.pendingSocketEvents.get(socket) || [];
+          if (pending.length >= MAX_PENDING_SOCKET_EVENTS) {
+            socket.close(1013, "initial_snapshot_backpressure");
+            this.pendingSocketEvents.delete(socket);
+            continue;
+          }
+          pending.push(message);
+          this.pendingSocketEvents.set(socket, pending);
+          continue;
+        }
         if (socket.bufferedAmount > MAX_SOCKET_BUFFERED_BYTES) {
           socket.close(1013, "slow_consumer");
           continue;
