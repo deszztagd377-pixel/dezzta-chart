@@ -475,7 +475,9 @@ test("upstream stops and rejects activation when restart state cannot persist", 
       },
     },
   };
-  const upstream = new BinanceSpotUpstream(ctx, env);
+  const upstream = new BinanceSpotUpstream(ctx, env, async () =>
+    new Response(JSON.stringify({ accepted: true }), { status: 200 }),
+  );
   upstream.connect = async () => true;
   const result = await upstream.start(["BTCUSDT"]);
   assert.deepEqual(result, { ok: false, status: 503, error: "spot_upstream_persistence_failed" });
