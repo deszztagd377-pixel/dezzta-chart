@@ -55,6 +55,7 @@ export class SpotMarketHub {
   async ingest(request) {
     if (this.env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
         this.env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
+        this.env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true" ||
         !(await this.enabled())) {
       return json({ error: "spot_source_unapproved_or_disabled" }, 409);
     }
@@ -169,7 +170,8 @@ export class SpotMarketHub {
         typeof subject !== "string" || subject.length < 1 || subject.length > 128) {
       return json({ error: "verified_spot_subscription_required" }, 401);
     }
-    if (!(await this.enabled())) return json({ error: "spot_market_data_disabled" }, 503);
+    if (this.env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true" ||
+        !(await this.enabled())) return json({ error: "spot_market_data_disabled_or_zero_cost_gate_missing" }, 503);
 
     const sockets = this.ctx.getWebSockets().filter(socket => socket.readyState === 1);
     const sameSymbol = sockets.filter(socket => {
