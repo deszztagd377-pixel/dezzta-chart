@@ -20,6 +20,7 @@ let trades = 0;
 let bookTickers = 0;
 let bytes = 0;
 let closeReason = null;
+let connectionError = null;
 const startedAtIso = new Date().toISOString();
 const started = performance.now();
 
@@ -86,14 +87,11 @@ const finished = new Promise((resolve, reject) => {
   }, { once: true });
 });
 
-await finished;
+try { await finished; } catch (error) { connectionError = error instanceof Error ? error.message : "unknown_connection_error"; }
 const elapsedMs = performance.now() - started;
 if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
   try { ws.close(); } catch {}
 }
-assert.ok(frames >= 5, `Insufficient live frames received from Binance: ${frames}`);
-assert.ok(trades > 0, "No live trade events were received");
-
 const report = {
   benchmark: "binance_spot_live_public_websocket",
   data_source: "live_binance_spot_public_stream",
@@ -114,6 +112,7 @@ const report = {
   },
   event_types: eventTypes,
   close_reason: closeReason,
+  connection_error: connectionError,
   execution_environment: "GitHub Actions runner; direct public Binance Spot WebSocket",
   cloudflare_ingest_and_downstream: "not_measured_no_production_deployment",
   android_physical_device: "not_measured",
@@ -126,3 +125,7 @@ const report = {
 const output = process.env.LIVE_BENCHMARK_OUTPUT || "binance-spot-live-benchmark.json";
 writeFileSync(output, JSON.stringify(report, null, 2) + "\n");
 console.log(JSON.stringify(report, null, 2));
+if (frames < 5 || trades === 0) {
+  console.error("LIVE BENCHMARK FAILED: insufficient real Binance Spot trade frames.");
+  process.exitCode = 1;
+}
