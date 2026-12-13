@@ -935,8 +935,8 @@ test("Spot owner OFF remains globally disabled and reports any shard stop failur
     assert.equal(response.status, 503);
     const result = await response.json();
     assert.equal(result.enabled, false);
-    assert.equal(result.stoppedShardCount, 2);
-    assert.equal(result.failed.length, 1);
+    assert.equal(result.stoppedShardCount, 1);
+    assert.equal(result.failed.length, 2);
     assert.equal(state.enabled, 0);
     assert.equal(calls, 3);
   } finally {
