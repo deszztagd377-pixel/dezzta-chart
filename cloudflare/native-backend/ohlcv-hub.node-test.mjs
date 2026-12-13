@@ -3,6 +3,66 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { eventDigestHex, isStaleOhlcvRevision, nextOhlcvAlarmAt, withAckLeaseExpiry } from "./ohlcv-hub.mjs";
 
+test("OHLCV internal stop closes all sockets, clears ACK leases and confirms zero remaining", async () => {
+  const { OhlcvHub } = await import("./ohlcv-hub.mjs");
+  const statements = [];
+  const closed = [];
+  let alarmDeleted = false;
+  const sockets = [
+    {
+      readyState: 1,
+      deserializeAttachment: () => ({
+        authorized: true, subscribed: true, ackLeaseId: "lease-1",
+        subjectId: "subject-1", seriesKey: "series-1", fencingToken: 9, streamId: "stream-1",
+      }),
+      close(code, reason) { closed.push({ code, reason }); this.readyState = 3; },
+    },
+    {
+      readyState: 1,
+      deserializeAttachment: () => ({ authorized: false, subscribed: false }),
+      close(code, reason) { closed.push({ code, reason }); this.readyState = 3; },
+    },
+  ];
+  const hub = Object.create(OhlcvHub.prototype);
+  hub.ctx = {
+    getWebSockets: () => sockets,
+    storage: { async deleteAlarm() { alarmDeleted = true; } },
+  };
+  hub.sql = { exec(statement, ...args) { statements.push({ statement, args }); } };
+
+  const response = await hub.fetch(new Request("https://internal.test/internal/stop", { method: "POST" }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { stopped: true, closeRequested: 2, remaining: 0 });
+  assert.deepEqual(closed, [
+    { code: 1012, reason: "OHLCV Server Master is OFF" },
+    { code: 1012, reason: "OHLCV Server Master is OFF" },
+  ]);
+  assert.deepEqual(statements, [
+    { statement: "DELETE FROM ohlcv_ack_leases WHERE subject_id=? AND series_key=? AND lease_id=? AND fencing_token=?", args: ["subject-1", "series-1", "lease-1", 9] },
+    { statement: "DELETE FROM ohlcv_ack_pending WHERE stream_id=?", args: ["stream-1"] },
+  ]);
+  assert.equal(alarmDeleted, true);
+});
+
+test("OHLCV internal stop returns 503 when a socket has not completed closing", async () => {
+  const { OhlcvHub } = await import("./ohlcv-hub.mjs");
+  const socket = {
+    readyState: 1,
+    deserializeAttachment: () => ({ authorized: true, subscribed: false }),
+    close() { /* Simulate a close request whose peer has not completed the close. */ },
+  };
+  const hub = Object.create(OhlcvHub.prototype);
+  hub.ctx = {
+    getWebSockets: () => [socket],
+    storage: { async deleteAlarm() {} },
+  };
+  hub.sql = { exec() {} };
+
+  const response = await hub.fetch(new Request("https://internal.test/internal/stop", { method: "POST" }));
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { stopped: false, closeRequested: 1, remaining: 1 });
+});
+
 test("synchronous OHLCV event digest matches standard SHA-256", () => {
   assert.equal(eventDigestHex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
   const canonical = JSON.stringify({ bar: { close: "1.25", open: "1.00" }, sequence: 3, type: "market_data.ohlcv.update" });
