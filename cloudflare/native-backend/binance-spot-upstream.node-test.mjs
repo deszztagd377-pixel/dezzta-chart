@@ -112,3 +112,65 @@ test("upstream event queue serializes frame processing and releases capacity", a
   assert.deepEqual(order, ["start:one", "end:one", "start:two", "end:two"]);
   assert.equal(upstream.pendingEvents, 0);
 });
+
+test("live depth synchronization publishes an initial snapshot and recovers sequence gaps", async () => {
+  const tasks = [];
+  const published = [];
+  const ctx = {
+    storage: { async setAlarm() {}, async deleteAlarm() {} },
+    waitUntil(promise) { tasks.push(promise); },
+  };
+  const identity = {
+    provider: "binance_spot", dataset: "SPOT", marketType: "spot",
+    symbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT",
+    canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+  };
+  const upstream = new BinanceSpotUpstream(ctx, {
+    SPOT_HUB: {
+      idFromName() { return "spot-hub"; },
+      get() { return { fetch: async (_url, init) => {
+        published.push(JSON.parse(init.body));
+        return new Response(JSON.stringify({ accepted: true }), { status: 200 });
+      } }; },
+    },
+  });
+  upstream.symbols = ["BTCUSDT"];
+  upstream.identities.set("BTCUSDT", identity);
+
+  let snapshotId = 100;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    lastUpdateId: snapshotId,
+    bids: [["100", "1"], ["99", "2"]],
+    asks: [["101", "1"], ["102", "2"]],
+  }), { status: 200, headers: { "content-type": "application/json" } });
+
+  const frame = (first, final) => JSON.stringify({
+    stream: "btcusdt@depth@100ms",
+    data: {
+      e: "depthUpdate", E: 1_800_000_000_000, s: "BTCUSDT",
+      U: first, u: final, b: [["100", "3"]], a: [],
+    },
+  });
+
+  try {
+    await upstream.handleDepthFrame(frame(101, 101), "BTCUSDT");
+    await Promise.all([...tasks]);
+    const state = upstream.depthStates.get("BTCUSDT");
+    assert.equal(state.status, "ready");
+    assert.equal(state.book.updateId, 101);
+    assert.equal(published.length, 1);
+    assert.equal(published[0].event.snapshot, true);
+    assert.equal(published[0].event.finalUpdateId, 101);
+
+    snapshotId = 102;
+    await upstream.handleDepthFrame(frame(103, 103), "BTCUSDT");
+    await Promise.all([...tasks]);
+    assert.equal(state.status, "ready");
+    assert.equal(state.book.updateId, 103);
+    assert.equal(published.at(-1).event.finalUpdateId, 103);
+    assert.equal(published.at(-1).event.bids[0][1], "3");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
