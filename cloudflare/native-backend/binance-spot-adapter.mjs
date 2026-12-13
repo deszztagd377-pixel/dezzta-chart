@@ -58,6 +58,7 @@ export function parseBinanceSpotMessage(input, {
 
   if (event === "trade") {
     const s = symbol(payload.s, allowedSymbols);
+    if (typeof payload.m !== "boolean") throw new TypeError("Invalid trade maker flag");
     return Object.freeze({
       type: "trade", provider: "binance_spot", symbol: s,
       tradeId: uint(payload.t, "trade id"),
@@ -74,6 +75,7 @@ export function parseBinanceSpotMessage(input, {
   if (event === "kline") {
     const k = object(payload.k, "kline");
     const s = symbol(k.s, allowedSymbols);
+    if (typeof k.x !== "boolean") throw new TypeError("Invalid kline closed flag");
     if (typeof k.i !== "string" || !/^(1s|[1-9][0-9]*[mhdwM])$/.test(k.i)) throw new TypeError("Invalid kline interval");
     const open = decimal(k.o, "kline open", { positive: true });
     const high = decimal(k.h, "kline high", { positive: true });
