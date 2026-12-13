@@ -141,6 +141,7 @@ export class BinanceSpotUpstream {
       this.depthStates.clear();
       return { ok: false, status: 502, error: "binance_spot_websocket_handshake_failed" };
     }
+    await this.ctx.storage.put("binanceSpotUpstreamConfig", { enabled: true, symbols: [...symbols] });
     return { ok: true };
   }
 
@@ -393,7 +394,15 @@ export class BinanceSpotUpstream {
   }
 
   async alarm() {
-    if (!this.running) return;
+    if (!this.running) {
+      let config = null;
+      try { config = await this.ctx.storage.get("binanceSpotUpstreamConfig"); } catch {}
+      if (config?.enabled === true && Array.isArray(config.symbols) && config.symbols.length > 0) {
+        const restarted = await this.start(config.symbols);
+        if (!restarted.ok && this.running) await this.scheduleReconnect();
+      }
+      return;
+    }
     if (this.socket?.readyState === 1) {
       const socket = this.socket;
       this.socket = null;
@@ -406,6 +415,7 @@ export class BinanceSpotUpstream {
   async stop() {
     this.running = false;
     await this.ctx.storage.deleteAlarm();
+    try { await this.ctx.storage.delete("binanceSpotUpstreamConfig"); } catch {}
     const socket = this.socket;
     this.socket = null;
     if (socket) {
