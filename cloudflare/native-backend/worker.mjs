@@ -592,6 +592,7 @@ async function issueSpotWebSocketTicket(request, env) {
   const ticketHash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket))),
     byte => byte.toString(16).padStart(2, "0")).join("");
   try {
+    await env.DB.prepare("DELETE FROM spot_websocket_tickets WHERE expires_at_ms < ?").bind(nowMs - 86_400_000).run();
     await env.DB.prepare(
       "INSERT INTO spot_websocket_tickets(ticket_hash,subject_id,canonical_id,raw_symbol,origin,expires_at_ms,consumed_at_ms,created_at_ms) " +
       "VALUES(?,?,?,?,?,?,NULL,?)",
@@ -626,6 +627,19 @@ async function connectSpotWebSocket(request, env) {
     ).bind(Date.now(), ticketHash, origin, Date.now()).first();
   } catch { return json({ error: "spot_ticket_store_unavailable" }, 503); }
   if (!row) return json({ error: "spot_ticket_invalid_expired_or_consumed" }, 401);
+  // Re-check current entitlement/mapping after single-use consumption, not only at issuance.
+  const nowNs = (BigInt(Date.now()) * 1_000_000n).toString();
+  let stillAuthorized;
+  try {
+    stillAuthorized = await env.DB.prepare(
+      "SELECT 1 AS allowed FROM spot_provider_mappings m JOIN instruments i ON i.canonical_id=m.canonical_id " +
+      "JOIN instrument_entitlements e ON e.canonical_id=i.canonical_id " +
+      "WHERE m.provider='binance_spot' AND m.dataset='SPOT' AND m.market_type='spot' " +
+      "AND m.raw_symbol=? AND m.canonical_id=? AND m.valid_from_ns<=? AND (m.valid_to_ns IS NULL OR m.valid_to_ns>?) " +
+      "AND i.is_active=1 AND e.subject_id=? AND e.status='active' LIMIT 1",
+    ).bind(row.symbol, row.canonicalId, nowNs, nowNs, row.subject).first();
+  } catch { return json({ error: "spot_entitlement_store_unavailable" }, 503); }
+  if (!stillAuthorized) return json({ error: "spot_entitlement_revoked" }, 403);
   const stub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
   const headers = new Headers(request.headers);
   headers.set("x-spot-subject", row.subject);
