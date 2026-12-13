@@ -826,6 +826,20 @@ async function ownerSpotUpstreamControl(request, env) {
 
   const stopped = [];
   const failed = [];
+  // Also stop the pre-sharding legacy object so an upgrade cannot leave an
+  // older shared upstream alive outside the new per-instrument registry.
+  try {
+    const legacy = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
+    const response = await legacy.fetch("https://spot-hub.internal/internal/upstream/stop", { method: "POST" });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.status !== "stopped" || result?.confirmed !== true) {
+      failed.push({ scope: "legacy-shared-upstream", reason: "stop_unconfirmed" });
+    } else {
+      stopped.push("legacy-shared-upstream");
+    }
+  } catch {
+    failed.push({ scope: "legacy-shared-upstream", reason: "stop_request_failed" });
+  }
   for (const row of rows) {
     const stub = spotInstrumentHub(env, row.canonicalId);
     if (!stub) {
