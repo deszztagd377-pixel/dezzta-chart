@@ -39,7 +39,7 @@ export class SpotMarketHub {
     if (url.pathname === "/internal/snapshot" && request.method === "POST") return this.snapshot(request);
     if (url.pathname === "/connect" && request.method === "GET") return this.connect(request);
     if (url.pathname === "/internal/health" && request.method === "GET") {
-      return json({ status: "ready", scope: "spot-ingest-store", downstreamWebSocket: "enabled" });
+      return json({ status: "ready", scope: "spot-ingest-store", downstreamWebSocket: "implemented-not-activated" });
     }
     return json({ error: "not_found" }, 404);
   }
