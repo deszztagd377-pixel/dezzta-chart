@@ -38,6 +38,8 @@ let depthSequenceGaps = 0;
 let depthBook = null;
 let depthBuffer = [];
 let depthSyncPromise = null;
+let depthSnapshot = null;
+let depthSnapshotRetryAfterMs = 0;
 let depthUpdatesApplied = 0;
 const startedAtIso = new Date().toISOString();
 const started = performance.now();
@@ -59,7 +61,10 @@ async function synchronizeDepth() {
   if (depthSyncPromise) return depthSyncPromise;
   depthSyncStatus = "syncing";
   depthSyncPromise = (async () => {
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    // Reuse one snapshot while the ordered stream catches up to its update ID.
+    // Repeated REST snapshots can continually leap ahead of the buffered events.
+    if (depthSnapshotRetryAfterMs > Date.now()) return;
+    if (!depthSnapshot) {
       depthSnapshotAttempts += 1;
       const response = await fetch(
         `https://data-api.binance.vision/api/v3/depth?symbol=${encodeURIComponent(SYMBOL)}&limit=1000`,
@@ -68,42 +73,54 @@ async function synchronizeDepth() {
       if (!response.ok) throw new Error(`depth_snapshot_http_${response.status}`);
       const text = await response.text();
       if (Buffer.byteLength(text) > 1_000_000) throw new Error("depth_snapshot_too_large");
-      const snapshot = JSON.parse(text);
-      // Retain arrival-ordered events until the snapshot is bridged. The REST
-      // snapshot may be ahead of the current buffer while the public stream continues.
-      const buffered = [...depthBuffer];
-      const initial = createBinanceSpotDepthBook(snapshot, buffered, { symbol: SYMBOL });
-      if (initial.status !== "ready") {
-        depthSequenceGaps += initial.status === "resync_required" ? 1 : 0;
-        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 100));
-        continue;
-      }
-      depthBuffer = depthBuffer.filter(event => event.finalUpdateId > initial.updateId);
-      let current = initial;
-      let resync = false;
-      while (depthBuffer.length) {
-        const batch = depthBuffer.splice(0);
-        for (let index = 0; index < batch.length; index += 1) {
-          const next = applyBinanceSpotDepthUpdate(current, batch[index]);
-          if (next.status !== "ready") {
-            depthBuffer.unshift(...batch.slice(index));
-            depthSequenceGaps += 1;
-            resync = true;
-            break;
-          }
-          current = next;
-          depthUpdatesApplied += 1;
-        }
-        if (resync) break;
-      }
-      if (!resync) {
-        depthBook = current;
-        depthSyncStatus = "ready";
-        depthSyncError = null;
-        return;
-      }
+      depthSnapshot = JSON.parse(text);
     }
-    depthSyncStatus = "resync_required";
+
+    const buffered = [...depthBuffer];
+    const initial = createBinanceSpotDepthBook(depthSnapshot, buffered, { symbol: SYMBOL });
+    if (initial.status === "syncing") {
+      // Keep this snapshot and wait for another depth frame to arrive.
+      depthSyncStatus = "syncing";
+      return;
+    }
+    if (initial.status !== "ready") {
+      depthSequenceGaps += 1;
+      depthSnapshot = null;
+      depthSnapshotRetryAfterMs = Date.now() + 500;
+      depthSyncStatus = "syncing";
+      return;
+    }
+
+    depthBuffer = depthBuffer.filter(event => event.finalUpdateId > initial.updateId);
+    let current = initial;
+    let resync = false;
+    while (depthBuffer.length) {
+      const batch = depthBuffer.splice(0);
+      for (let index = 0; index < batch.length; index += 1) {
+        const next = applyBinanceSpotDepthUpdate(current, batch[index]);
+        if (next.status !== "ready") {
+          depthBuffer.unshift(...batch.slice(index));
+          depthSequenceGaps += 1;
+          resync = true;
+          break;
+        }
+        current = next;
+        depthUpdatesApplied += 1;
+      }
+      if (resync) break;
+    }
+    if (resync) {
+      depthBook = null;
+      depthSnapshot = null;
+      depthSnapshotRetryAfterMs = Date.now() + 500;
+      depthSyncStatus = "syncing";
+      return;
+    }
+    depthBook = current;
+    depthSyncStatus = "ready";
+    depthSyncError = null;
+    depthSnapshot = null;
+    depthSnapshotRetryAfterMs = 0;
   })().catch(error => {
     depthSyncStatus = "error";
     depthSyncError = error instanceof Error ? error.message : "unknown_depth_sync_error";
