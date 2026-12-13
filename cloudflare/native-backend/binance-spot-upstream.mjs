@@ -127,11 +127,17 @@ export class BinanceSpotUpstream {
 
     this.symbols = [...symbols];
     this.identities = identities;
+    this.depthStates = new Map();
+    this.pendingEvents = 0;
+    this.eventQueue = Promise.resolve();
     this.running = true;
     this.reconnectDelayMs = MIN_RECONNECT_MS;
     const connected = await this.connect();
     if (!connected) {
       this.running = false;
+      this.symbols = [];
+      this.identities.clear();
+      this.depthStates.clear();
       return { ok: false, status: 502, error: "binance_spot_websocket_handshake_failed" };
     }
     return { ok: true };
@@ -161,6 +167,9 @@ export class BinanceSpotUpstream {
     }
 
     const socket = response.webSocket;
+    this.depthStates = new Map(this.symbols.map(symbol => [
+      symbol, { status: "syncing", buffer: [], book: null, syncPromise: null },
+    ]));
     socket.accept();
     this.socket = socket;
     this.connectedAtMs = Date.now();
