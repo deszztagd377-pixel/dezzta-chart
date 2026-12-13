@@ -555,8 +555,10 @@ async function ingestOhlcv(request, env) {
 
 async function listAuthorizedSpotInstruments(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "spot_catalogue_unavailable" }, 503);
-  if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" || env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true") {
-    return json({ error: "spot_source_not_approved" }, 503);
+  if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
+      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
+      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
+    return json({ error: "spot_source_terms_or_zero_cost_billing_not_verified" }, 503);
   }
   const control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first().catch(() => null);
   if (control?.enabled !== 1) return json({ error: "spot_market_data_disabled" }, 503);
@@ -648,7 +650,10 @@ async function connectSpotWebSocket(request, env) {
   try { control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(); }
   catch { return json({ error: "spot_control_unavailable" }, 503); }
   if (control?.enabled !== 1 || env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
-      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true") return json({ error: "spot_market_data_disabled" }, 503);
+      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
+      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
+    return json({ error: "spot_market_data_disabled_or_zero_cost_gate_missing" }, 503);
+  }
   const ticketHash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket))),
     byte => byte.toString(16).padStart(2, "0")).join("");
   let row;
@@ -686,6 +691,7 @@ async function ingestSpot(request, env) {
   const secret = env.SPOT_INGEST_SECRET;
   if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
       env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
+      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true" ||
       typeof secret !== "string" || secret.length < 32) {
     return json({ error: "spot_ingest_not_configured" }, 503);
   }
