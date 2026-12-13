@@ -175,8 +175,8 @@ export function createBinanceSpotDepthBook(snapshot, bufferedEvents, { symbol: e
   const asks = new Map(levels(snapshot.asks, "snapshot asks"));
   if (!Array.isArray(bufferedEvents)) throw new TypeError("Buffered depth events must be an array");
 
-  const events = bufferedEvents.filter(event => event?.symbol === expectedSymbol)
-    .sort((a, b) => a.firstUpdateId - b.firstUpdateId || a.finalUpdateId - b.finalUpdateId);
+  // Preserve provider arrival order. Sorting can hide a real stream-ordering defect.
+  const events = bufferedEvents.filter(event => event?.symbol === expectedSymbol);
   let updateId = lastUpdateId;
   let synchronized = false;
   for (const event of events) {
