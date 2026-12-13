@@ -175,6 +175,7 @@ jobs:
         id: binance_spot_live_benchmark
         if: always()
         timeout-minutes: 1
+        continue-on-error: true
         env:
           LIVE_BENCHMARK_DURATION_MS: "15000"
           LIVE_BENCHMARK_OUTPUT: benchmark-results/binance-spot-live-benchmark.json
@@ -762,6 +763,7 @@ jobs:
         env:
           GITLEAKS_OUTCOME: ${{ steps.gitleaks_scan.outcome }}
           AUDIT_OUTCOME: ${{ steps.frontend_dependency_audit.outcome }}
+          LIVE_BENCHMARK_OUTCOME: ${{ steps.binance_spot_live_benchmark.outcome }}
         run: |
           failed=0
           if [ "$GITLEAKS_OUTCOME" != "success" ]; then
@@ -770,6 +772,10 @@ jobs:
           fi
           if [ "$AUDIT_OUTCOME" != "success" ]; then
             echo "::error::Frontend dependency audit did not pass; inspect the audit step. No vulnerability was suppressed."
+            failed=1
+          fi
+          if [ "$LIVE_BENCHMARK_OUTCOME" != "success" ]; then
+            echo "::error::Live Binance public feed benchmark failed; inspect its uploaded report and depth synchronization state."
             failed=1
           fi
           exit "$failed"
