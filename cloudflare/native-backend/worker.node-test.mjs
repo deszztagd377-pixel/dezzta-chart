@@ -234,7 +234,7 @@ test("unknown routes and methods are rejected", async () => {
 test("schema readiness checks exact required table set", async () => {
   assert.deepEqual(await checkSchema(makeDb()), {
     ready: true,
-    tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_hub_leases", "provider_symbol_mappings", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
+    tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_hub_leases", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
     missingTables: [],
     missingColumns: [],
   });
@@ -767,12 +767,12 @@ test("Spot downstream handshake routes to the canonical-instrument shard for on-
       return {
         bind() { return this; },
         async first() {
-          if (sql.includes("spot_market_data_control")) return { enabled: 1 };
+          if (sql.includes("INSERT INTO spot_instrument_shards")) return { canonical_id: canonicalId };
           if (sql.includes("UPDATE spot_websocket_tickets")) return {
             subject: "owner", canonicalId, symbol: "BTCUSDT",
           };
           if (sql.includes("SELECT 1 AS allowed")) return { allowed: 1 };
-          if (sql.includes("INSERT INTO spot_instrument_shards")) return { canonical_id: canonicalId };
+          if (sql.includes("spot_market_data_control")) return { enabled: 1 };
           return null;
         },
       };
@@ -875,7 +875,8 @@ test("Spot owner OFF persists global disable before stopping every registered sh
     assert.equal(operations[0], "global-off");
     assert.equal(operations[1], "registry-read");
     assert.equal(stopped.length, 3);
-    assert.ok(stopped.every(item => item.url === "https://spot-hub.internal/internal/stop-all" && item.method === "POST"));
+    assert.equal(stopped[0].url, "https://spot-hub.internal/internal/upstream/stop");
+    assert.ok(stopped.slice(1).every(item => item.url === "https://spot-hub.internal/internal/stop-all" && item.method === "POST"));
   } finally {
     globalThis.fetch = originalFetch;
   }
