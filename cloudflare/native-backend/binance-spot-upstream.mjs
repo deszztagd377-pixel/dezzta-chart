@@ -167,7 +167,18 @@ export class BinanceSpotUpstream {
       this.depthStates.clear();
       return { ok: false, status: 502, error: "binance_spot_websocket_handshake_failed" };
     }
-    await this.ctx.storage.put("binanceSpotUpstreamConfig", { enabled: true, symbols: [...symbols] });
+    try {
+      await this.ctx.storage.put("binanceSpotUpstreamConfig", { enabled: true, symbols: [...symbols] });
+    } catch {
+      const cleanupConfirmed = await this.stop();
+      return {
+        ok: false,
+        status: 503,
+        error: cleanupConfirmed
+          ? "spot_upstream_persistence_failed"
+          : "spot_upstream_persistence_and_cleanup_failed",
+      };
+    }
     return { ok: true };
   }
 
