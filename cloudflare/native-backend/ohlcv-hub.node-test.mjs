@@ -14,17 +14,21 @@ test("activeSockets excludes CLOSED sockets but retains CLOSING sockets", async 
   assert.deepEqual(hub.activeSockets(), [open, closing]);
 });
 
-test("alarm ignores CLOSED sockets and removes the alarm when no live sockets remain", async () => {
+test("alarm ignores CLOSING and CLOSED sockets and removes the alarm when no OPEN sockets remain", async () => {
   const { OhlcvHub } = await import("./ohlcv-hub.mjs");
   let deleted = 0;
   let scheduled = 0;
+  const closingSocket = {
+    readyState: 2,
+    deserializeAttachment() { throw new Error("CLOSING attachment must not be read by alarm"); },
+  };
   const closedSocket = {
     readyState: 3,
     deserializeAttachment() { throw new Error("CLOSED attachment must not be read by alarm"); },
   };
   const hub = Object.create(OhlcvHub.prototype);
   hub.ctx = {
-    getWebSockets: () => [closedSocket],
+    getWebSockets: () => [closingSocket, closedSocket],
     storage: {
       async deleteAlarm() { deleted += 1; },
       async setAlarm() { scheduled += 1; },
@@ -51,7 +55,7 @@ test("OHLCV internal stop skips CLOSED sockets before reading attachments", asyn
   let alarmDeleted = false;
   const hub = Object.create(OhlcvHub.prototype);
   hub.ctx = {
-    getWebSockets: () => [closedSocket, liveSocket],
+    getWebSockets: () => [closingSocket, closedSocket, liveSocket],
     storage: { async deleteAlarm() { alarmDeleted = true; } },
   };
   hub.sql = { exec() {} };
@@ -59,7 +63,7 @@ test("OHLCV internal stop skips CLOSED sockets before reading attachments", asyn
   const response = await hub.fetch(new Request("https://internal.test/internal/stop", { method: "POST" }));
 
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { stopped: true, closeRequested: 1, remaining: 0 });
+  assert.deepEqual(await response.json(), { stopped: true, closeRequested: 1, remaining: 0, closing: 0 });
   assert.equal(alarmDeleted, true);
 });
 
@@ -92,7 +96,7 @@ test("OHLCV internal stop closes all sockets, clears ACK leases and confirms zer
 
   const response = await hub.fetch(new Request("https://internal.test/internal/stop", { method: "POST" }));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { stopped: true, closeRequested: 2, remaining: 0 });
+  assert.deepEqual(await response.json(), { stopped: true, closeRequested: 2, remaining: 0, closing: 0 });
   assert.deepEqual(closed, [
     { code: 1012, reason: "OHLCV Server Master is OFF" },
     { code: 1012, reason: "OHLCV Server Master is OFF" },
@@ -102,6 +106,25 @@ test("OHLCV internal stop closes all sockets, clears ACK leases and confirms zer
     { statement: "DELETE FROM ohlcv_ack_pending WHERE stream_id=?", args: ["stream-1"] },
   ]);
   assert.equal(alarmDeleted, true);
+});
+
+test("OHLCV internal stop treats CLOSING sockets as drained and reports the pending close handshake", async () => {
+  const { OhlcvHub } = await import("./ohlcv-hub.mjs");
+  const socket = {
+    readyState: 1,
+    deserializeAttachment: () => ({ authorized: false, subscribed: false }),
+    close() { this.readyState = 2; },
+  };
+  const hub = Object.create(OhlcvHub.prototype);
+  hub.ctx = {
+    getWebSockets: () => [socket],
+    storage: { async deleteAlarm() {} },
+  };
+  hub.sql = { exec() {} };
+
+  const response = await hub.fetch(new Request("https://internal.test/internal/stop", { method: "POST" }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { stopped: true, closeRequested: 1, remaining: 0, closing: 1 });
 });
 
 test("OHLCV internal stop returns 503 when a socket has not completed closing", async () => {
@@ -120,7 +143,7 @@ test("OHLCV internal stop returns 503 when a socket has not completed closing", 
 
   const response = await hub.fetch(new Request("https://internal.test/internal/stop", { method: "POST" }));
   assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), { stopped: false, closeRequested: 1, remaining: 1 });
+  assert.deepEqual(await response.json(), { stopped: false, closeRequested: 1, remaining: 1, closing: 0 });
 });
 
 test("refreshAuthAlarm ignores closed sockets and deletes the alarm when no live sockets remain", async () => {
@@ -151,6 +174,10 @@ test("refreshAuthAlarm schedules from live sockets without deserializing closed 
   const expiresAtMs = Date.now() + 60_000;
   let deleted = 0;
   const scheduled = [];
+  const closingSocket = {
+    readyState: 2,
+    deserializeAttachment() { throw new Error("closing socket attachment must not be read"); },
+  };
   const closedSocket = {
     readyState: 3,
     deserializeAttachment() { throw new Error("closed socket attachment must not be read"); },

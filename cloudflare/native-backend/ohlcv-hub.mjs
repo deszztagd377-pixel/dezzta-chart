@@ -85,7 +85,13 @@ function makeSeries(identity, seriesKey) {
 }
 function nowNs() { return (BigInt(Date.now()) * 1_000_000n).toString(); }
 function safeSend(socket, value) {
-  socket.send(typeof value === "string" ? value : JSON.stringify(value));
+  if (socket.readyState !== 1) return false;
+  try {
+    socket.send(typeof value === "string" ? value : JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
 }
 function safeClose(socket, code, reason) {
   try { socket.close(code, reason.slice(0, 120)); } catch {}
@@ -199,9 +205,13 @@ export class OhlcvHub {
           this.sql.exec("DELETE FROM ohlcv_ack_pending WHERE stream_id=?", a.streamId);
         }
       }
-      const remaining = this.activeSockets().length;
+      // close() starts the WebSocket closing handshake; CLOSING sockets are no longer
+      // data-plane connections, but may remain in getWebSockets() until the peer replies.
+      const afterClose = this.activeSockets();
+      const remaining = afterClose.filter(socket => socket.readyState < 2).length;
+      const closing = afterClose.filter(socket => socket.readyState === 2).length;
       await this.refreshAuthAlarm();
-      return json({ stopped: remaining === 0, closeRequested: sockets.length, remaining }, remaining === 0 ? 200 : 503);
+      return json({ stopped: remaining === 0, closeRequested: sockets.length, remaining, closing }, remaining === 0 ? 200 : 503);
     }
     if (url.pathname === "/internal/ingest" && request.method === "POST") return this.ingest(request);
     if (url.pathname === "/internal/snapshot" && request.method === "POST") return this.snapshot(request);
@@ -219,8 +229,10 @@ export class OhlcvHub {
   }
 
   async refreshAuthAlarm() {
-    // Closed sockets must not keep authentication/ACK alarms alive after Server Master OFF.
-    const attachments = this.activeSockets().map(socket => socket.deserializeAttachment());
+    // Only OPEN/CONNECTING sockets need auth/ACK alarms; CLOSING sockets are already draining.
+    const attachments = this.activeSockets()
+      .filter(socket => socket.readyState < 2)
+      .map(socket => socket.deserializeAttachment());
     const nextAlarm = nextOhlcvAlarmAt(attachments);
     if (nextAlarm === null) { await this.ctx.storage.deleteAlarm(); return; }
     await this.ctx.storage.setAlarm(nextAlarm);
@@ -228,7 +240,7 @@ export class OhlcvHub {
 
   async alarm() {
     const now = Date.now();
-    for (const socket of this.activeSockets()) {
+    for (const socket of this.activeSockets().filter(socket => socket.readyState < 2)) {
       const a = socket.deserializeAttachment();
       if (a?.authorized !== true && now - (a?.connectedAtMs ?? now) >= AUTH_TIMEOUT_MS) safeClose(socket, 4401, "OHLCV authentication timeout");
       if (a?.authorized === true && a.subscribed === true && a.ackLeaseExpiresAtMs <= now) safeClose(socket, 1013, "OHLCV ACK lease expired; reconnect for a fresh snapshot");
@@ -237,6 +249,7 @@ export class OhlcvHub {
   }
 
   async webSocketMessage(socket, message) {
+    if (socket.readyState !== 1) return;
     const a = socket.deserializeAttachment();
     if (!a || typeof message !== "string" || message.length > 16_384) {
       safeClose(socket, 4400, "Invalid OHLCV control frame"); return;
@@ -442,6 +455,7 @@ export class OhlcvHub {
   }
 
   sendUpdate(socket, a, row, sequence) {
+    if (socket.readyState !== 1) return false;
     const eventId = row.eventId;
     const bar = typeof row.barJson === "string" ? JSON.parse(row.barJson) : row.bar;
     const series = typeof row.seriesJson === "string" ? JSON.parse(row.seriesJson) : a.series;
@@ -464,7 +478,7 @@ export class OhlcvHub {
     }
     if (!this.reserveDailyRows(2)) { safeClose(socket, 1013, "Zero-cost daily OHLCV quota guard reached"); return false; }
     try {
-      safeSend(socket, event);
+      if (!safeSend(socket, event)) return false;
       this.sql.exec("INSERT INTO ohlcv_ack_pending(stream_id,sequence,subject_id,series_key,cursor,event_id,event_digest) VALUES(?,?,?,?,?,?,?)",
         a.streamId, sequence, a.subjectId, a.seriesKey, Number(row.cursor), eventId, digest);
       socket.serializeAttachment({ ...a, sequence });
@@ -592,7 +606,7 @@ export class OhlcvHub {
     const min = this.one("SELECT COALESCE(MIN(cursor),0) AS minCursor FROM ohlcv_outbox");
     this.sql.exec("UPDATE ohlcv_state SET int_value=? WHERE state_key='retention_floor'", min.minCursor ? min.minCursor - 1 : durableCursor);
     this.sql.exec("DELETE FROM ohlcv_bars WHERE rowid IN (SELECT rowid FROM ohlcv_bars ORDER BY updated_cursor DESC LIMIT -1 OFFSET ?)", MAX_BAR_ROWS);
-    const sockets = this.activeSockets();
+    const sockets = this.activeSockets().filter(socket => socket.readyState === 1);
     for (const socket of sockets) {
       const attachment = socket.deserializeAttachment();
       if (!attachment?.authorized || !attachment.subscribed || attachment.seriesKey !== seriesKey) continue;

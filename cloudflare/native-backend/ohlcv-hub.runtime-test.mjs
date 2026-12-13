@@ -173,7 +173,7 @@ describe("native OHLCV Durable Object runtime", () => {
     const response = await connectOhlcvSocket();
     expect(response.status).toBe(503);
     await expect(response.json()).resolves.toEqual({ error: "ohlcv_server_disabled" });
-    expect(response.webSocket).toBeUndefined();
+    expect(response.webSocket).toBeNull();
   });
 
   it("authenticates two real runtime sockets, sends snapshots, rejects ticket replay, and drains on OFF", async () => {
