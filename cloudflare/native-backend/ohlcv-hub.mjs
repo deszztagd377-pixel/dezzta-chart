@@ -560,7 +560,6 @@ export class OhlcvHub {
     }
     if (!authorized) return json({ error: "provider_mapping_inactive" }, 403);
     const barJson = canonicalJson(bar);
-    if (!this.reserveDailyRows(5)) return json({ error: "zero_cost_daily_quota_reached" }, 429);
     const previous = this.one("SELECT payload FROM ohlcv_bars WHERE series_key=? AND ts_start_ns=?", seriesKey, bar.tsStartNs);
     if (previous?.payload === barJson) return json({ accepted: true, duplicate: true });
     if (previous) {
@@ -569,6 +568,9 @@ export class OhlcvHub {
       catch { return json({ error: "stored_ohlcv_bar_corrupt" }, 503); }
       if (isStaleOhlcvRevision(previousBar, bar)) return json({ error: "stale_ohlcv_revision" }, 409);
     }
+    // One quota-ledger write plus up to six ingest-path row writes.
+    // Reserve only after duplicate/stale checks so rejected replays do not consume budget.
+    if (!this.reserveDailyRows(7)) return json({ error: "zero_cost_daily_quota_reached" }, 429);
     const eventId = crypto.randomUUID();
     const seriesJson = canonicalJson(identity);
     this.sql.exec("INSERT INTO ohlcv_outbox(event_id,series_key,series_json,bar_json,created_at_ms) VALUES(?,?,?,?,?)",
