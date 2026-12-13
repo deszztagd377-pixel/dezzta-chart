@@ -140,6 +140,8 @@ jobs:
           python cloudflare/native-backend/spot-foundation-migration-test.py
           node --check cloudflare/native-backend/spot-market-hub.mjs
           node --test cloudflare/native-backend/spot-market-hub.node-test.mjs
+          node --check cloudflare/native-backend/binance-spot-upstream.mjs
+          node --test cloudflare/native-backend/binance-spot-upstream.node-test.mjs
           node --check cloudflare/native-backend/worker.mjs
 
       - name: Benchmark Binance Spot adapter, depth sequence engine and subscriber fanout (synthetic)
@@ -171,6 +173,7 @@ jobs:
 
       - name: Benchmark real Binance Spot public WebSocket stream
         id: binance_spot_live_benchmark
+        if: vars.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED == 'true'
         continue-on-error: true
         timeout-minutes: 1
         env:
