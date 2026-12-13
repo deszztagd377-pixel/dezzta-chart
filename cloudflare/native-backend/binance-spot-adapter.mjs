@@ -1,0 +1,234 @@
+// Read-only Binance Spot market-data parsing and deterministic depth-book primitives.
+// No network, credentials, trading endpoints, storage, or Cloudflare bindings.
+const DECIMAL = /^(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$/;
+const UINT = /^(0|[1-9][0-9]*)$/;
+const MAX_SAFE_ID = BigInt(Number.MAX_SAFE_INTEGER);
+
+function object(value, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError(`Invalid ${label}`);
+  return value;
+}
+function decimal(value, label, { positive = false } = {}) {
+  if (typeof value !== "string" || value.length > 80 || !DECIMAL.test(value) ||
+      (positive && /^0(?:\\.0+)?$/.test(value))) throw new TypeError(`Invalid ${label}`);
+  return value;
+}
+function uint(value, label) {
+  const text = typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? String(value) : value;
+  if (typeof text !== "string" || !UINT.test(text) || BigInt(text) > MAX_SAFE_ID) {
+    throw new TypeError(`Invalid ${label}`);
+  }
+  return Number(text);
+}
+function symbol(value, allowedSymbols) {
+  if (typeof value !== "string" || !/^[A-Z0-9]{5,24}$/.test(value) ||
+      !(allowedSymbols instanceof Set) || !allowedSymbols.has(value)) {
+    throw new TypeError("Unknown or disallowed Binance Spot symbol");
+  }
+  return value;
+}
+function timestamp(value, label) {
+  const result = uint(value, label);
+  if (result < 1_000_000_000_000 || result > 9_999_999_999_999) {
+    throw new TypeError(`Invalid ${label}`);
+  }
+  return result;
+}
+
+export function parseBinanceSpotMessage(input, {
+  allowedSymbols,
+  maxBytes = 256 * 1024,
+} = {}) {
+  if (!(allowedSymbols instanceof Set) || allowedSymbols.size === 0) {
+    throw new TypeError("An explicit Spot symbol allow-list is required");
+  }
+  let message = input;
+  if (typeof input === "string") {
+    if (new TextEncoder().encode(input).byteLength > maxBytes) throw new TypeError("Binance frame exceeds byte limit");
+    message = JSON.parse(input);
+  } else if (input instanceof Uint8Array) {
+    if (input.byteLength > maxBytes) throw new TypeError("Binance frame exceeds byte limit");
+    message = JSON.parse(new TextDecoder().decode(input));
+  }
+  object(message, "Binance message");
+  const stream = typeof message.stream === "string" ? message.stream : null;
+  const payload = message.data === undefined ? message : object(message.data, "combined stream data");
+  const event = payload.e;
+  const receivedAtMs = Date.now();
+
+  if (event === "trade") {
+    const s = symbol(payload.s, allowedSymbols);
+    return Object.freeze({
+      type: "trade", provider: "binance_spot", symbol: s,
+      tradeId: uint(payload.t, "trade id"),
+      price: decimal(payload.p, "trade price", { positive: true }),
+      quantity: decimal(payload.q, "trade quantity", { positive: true }),
+      eventTimeMs: timestamp(payload.T, "trade time"),
+      buyerIsMaker: payload.m === true,
+      takerSide: payload.m === true ? "sell" : "buy",
+      stream,
+      receivedAtMs,
+    });
+  }
+
+  if (event === "kline") {
+    const k = object(payload.k, "kline");
+    const s = symbol(k.s, allowedSymbols);
+    if (typeof k.i !== "string" || !/^(1s|[1-9][0-9]*[mhdwM])$/.test(k.i)) throw new TypeError("Invalid kline interval");
+    const open = decimal(k.o, "kline open", { positive: true });
+    const high = decimal(k.h, "kline high", { positive: true });
+    const low = decimal(k.l, "kline low", { positive: true });
+    const close = decimal(k.c, "kline close", { positive: true });
+    const volume = decimal(k.v, "kline volume");
+    const compare = (a, b) => {
+      const [aw, af = ""] = a.split(".");
+      const [bw, bf = ""] = b.split(".");
+      const scale = Math.max(af.length, bf.length);
+      const ai = BigInt(aw + af.padEnd(scale, "0"));
+      const bi = BigInt(bw + bf.padEnd(scale, "0"));
+      return ai < bi ? -1 : ai > bi ? 1 : 0;
+    };
+    if (compare(high, low) < 0 || compare(high, open) < 0 || compare(high, close) < 0 ||
+        compare(low, open) > 0 || compare(low, close) > 0) throw new TypeError("Invalid kline OHLC range");
+    return Object.freeze({
+      type: "kline", provider: "binance_spot", symbol: s, interval: k.i,
+      openTimeMs: timestamp(k.t, "kline open time"),
+      closeTimeMs: timestamp(k.T, "kline close time"),
+      open, high, low, close, baseVolume: volume,
+      quoteVolume: decimal(k.q, "kline quote volume"),
+      tradeCount: uint(k.n, "kline trade count"),
+      takerBuyBaseVolume: decimal(k.V, "taker buy base volume"),
+      takerBuyQuoteVolume: decimal(k.Q, "taker buy quote volume"),
+      closed: k.x === true,
+      eventTimeMs: timestamp(payload.E, "kline event time"),
+      stream, receivedAtMs,
+    });
+  }
+
+  if (event === "bookTicker") {
+    const s = symbol(payload.s, allowedSymbols);
+    return Object.freeze({
+      type: "book_ticker", provider: "binance_spot", symbol: s,
+      updateId: uint(payload.u, "book ticker update id"),
+      bidPrice: decimal(payload.b, "best bid price", { positive: true }),
+      bidQuantity: decimal(payload.B, "best bid quantity"),
+      askPrice: decimal(payload.a, "best ask price", { positive: true }),
+      askQuantity: decimal(payload.A, "best ask quantity"),
+      eventTimeMs: payload.E === undefined ? null : timestamp(payload.E, "book ticker event time"),
+      stream, receivedAtMs,
+    });
+  }
+
+  if (event === "depthUpdate") {
+    const s = symbol(payload.s, allowedSymbols);
+    return Object.freeze({
+      type: "depth_update", provider: "binance_spot", symbol: s,
+      firstUpdateId: uint(payload.U, "depth first update id"),
+      finalUpdateId: uint(payload.u, "depth final update id"),
+      eventTimeMs: timestamp(payload.E, "depth event time"),
+      bids: levels(payload.b, "depth bids"),
+      asks: levels(payload.a, "depth asks"),
+      stream, receivedAtMs,
+    });
+  }
+  throw new TypeError("Unsupported Binance Spot event type");
+}
+
+function levels(value, label) {
+  if (!Array.isArray(value) || value.length > 5000) throw new TypeError(`Invalid ${label}`);
+  return value.map((level, index) => {
+    if (!Array.isArray(level) || level.length !== 2) throw new TypeError(`Invalid ${label} level ${index}`);
+    return Object.freeze([
+      decimal(level[0], `${label} price`, { positive: true }),
+      decimal(level[1], `${label} quantity`),
+    ]);
+  });
+}
+
+function compareDecimalStrings(left, right) {
+  const [lw, lf = ""] = left.split(".");
+  const [rw, rf = ""] = right.split(".");
+  const scale = Math.max(lf.length, rf.length);
+  const a = BigInt(lw + lf.padEnd(scale, "0"));
+  const b = BigInt(rw + rf.padEnd(scale, "0"));
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+function applyLevels(target, updates) {
+  for (const [price, quantity] of updates) {
+    if (/^0(?:\\.0+)?$/.test(quantity)) target.delete(price);
+    else target.set(price, quantity);
+  }
+}
+function sortedLevels(map, descending) {
+  return [...map.entries()].sort(([a], [b]) =>
+    compareDecimalStrings(a, b) * (descending ? -1 : 1)
+  ).map(([price, quantity]) => Object.freeze([price, quantity]));
+}
+
+export function createBinanceSpotDepthBook(snapshot, bufferedEvents, { symbol: expectedSymbol } = {}) {
+  object(snapshot, "depth snapshot");
+  if (typeof expectedSymbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(expectedSymbol)) {
+    throw new TypeError("Expected Spot symbol is required");
+  }
+  const lastUpdateId = uint(snapshot.lastUpdateId, "snapshot lastUpdateId");
+  const bids = new Map(levels(snapshot.bids, "snapshot bids"));
+  const asks = new Map(levels(snapshot.asks, "snapshot asks"));
+  if (!Array.isArray(bufferedEvents)) throw new TypeError("Buffered depth events must be an array");
+
+  const events = bufferedEvents.filter(event => event?.symbol === expectedSymbol)
+    .sort((a, b) => a.firstUpdateId - b.firstUpdateId || a.finalUpdateId - b.finalUpdateId);
+  let updateId = lastUpdateId;
+  let synchronized = false;
+  for (const event of events) {
+    validateDepthEvent(event, expectedSymbol);
+    if (event.finalUpdateId <= updateId) continue;
+    if (!synchronized) {
+      if (!(event.firstUpdateId <= updateId + 1 && event.finalUpdateId >= updateId + 1)) {
+        if (event.firstUpdateId > updateId + 1) {
+          return Object.freeze({ status: "resync_required", reason: "initial_sequence_gap", updateId });
+        }
+        continue;
+      }
+      synchronized = true;
+    } else if (event.firstUpdateId > updateId + 1) {
+      return Object.freeze({ status: "resync_required", reason: "sequence_gap", updateId });
+    }
+    applyLevels(bids, event.bids);
+    applyLevels(asks, event.asks);
+    updateId = event.finalUpdateId;
+  }
+  if (!synchronized) return Object.freeze({ status: "syncing", updateId });
+  return Object.freeze({
+    status: "ready", symbol: expectedSymbol, updateId,
+    bids: sortedLevels(bids, true), asks: sortedLevels(asks, false),
+    partialDepth: true,
+  });
+}
+
+export function applyBinanceSpotDepthUpdate(book, event) {
+  object(book, "depth book");
+  validateDepthEvent(event, book.symbol);
+  if (book.status !== "ready") return Object.freeze({ status: "resync_required", reason: "book_not_ready" });
+  if (event.finalUpdateId <= book.updateId) return book;
+  if (event.firstUpdateId > book.updateId + 1) {
+    return Object.freeze({ status: "resync_required", reason: "sequence_gap", updateId: book.updateId });
+  }
+  const bids = new Map(book.bids);
+  const asks = new Map(book.asks);
+  applyLevels(bids, event.bids);
+  applyLevels(asks, event.asks);
+  return Object.freeze({
+    status: "ready", symbol: book.symbol, updateId: event.finalUpdateId,
+    bids: sortedLevels(bids, true), asks: sortedLevels(asks, false),
+    partialDepth: true,
+  });
+}
+
+function validateDepthEvent(event, expectedSymbol) {
+  object(event, "depth event");
+  if (event.type !== "depth_update" || event.provider !== "binance_spot" ||
+      event.symbol !== expectedSymbol || !Number.isSafeInteger(event.firstUpdateId) ||
+      !Number.isSafeInteger(event.finalUpdateId) || event.firstUpdateId < 0 ||
+      event.finalUpdateId < event.firstUpdateId || !Array.isArray(event.bids) ||
+      !Array.isArray(event.asks)) throw new TypeError("Invalid Binance Spot depth event");
+}
