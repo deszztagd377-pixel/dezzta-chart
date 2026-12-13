@@ -4,8 +4,9 @@ import { connectSpotWebSocket } from "./spotWebSocketClient";
 class FakeSocket {
   readyState = 0;
   url: string;
+  protocols: string[];
   listeners = new Map<string, Array<(event: any) => void>>();
-  constructor(url: string) { this.url = url; }
+  constructor(url: string, protocols: string[] = []) { this.url = url; this.protocols = protocols; }
   addEventListener(type: string, listener: (event: any) => void) {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
   }
@@ -25,12 +26,13 @@ describe("Spot downstream WebSocket client", () => {
       ticket: "a".repeat(64),
       onEvent,
       onStatus,
-      webSocketFactory: (url) => { socket = new FakeSocket(url); return socket as unknown as WebSocket; },
+      webSocketFactory: (url, protocols) => { socket = new FakeSocket(url, protocols); return socket as unknown as WebSocket; },
     });
     const url = new URL(socket.url);
     expect(url.protocol).toBe("wss:");
     expect(url.pathname).toBe("/ws/spot-market-data");
-    expect(url.searchParams.get("ticket")).toBe("a".repeat(64));
+    expect(url.search).toBe("");
+    expect(socket.protocols).toEqual(["dezzta.spot.v1", `dezzta.spot-ticket.${"a".repeat(64)}`]);
     socket.readyState = 1;
     socket.emit("message", { data: JSON.stringify({
       type: "subscribed", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol: "BTCUSDT",
@@ -52,7 +54,7 @@ describe("Spot downstream WebSocket client", () => {
     const connection = connectSpotWebSocket({
       baseUrl: "https://market.example.test", symbol: "BTCUSDT", ticket: "b".repeat(64),
       onEvent: vi.fn(), onError,
-      webSocketFactory: (url) => { socket = new FakeSocket(url); return socket as unknown as WebSocket; },
+      webSocketFactory: (url, protocols) => { socket = new FakeSocket(url, protocols); return socket as unknown as WebSocket; },
     });
     socket.readyState = 1;
     socket.emit("message", { data: JSON.stringify({
