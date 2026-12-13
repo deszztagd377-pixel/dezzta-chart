@@ -22,7 +22,7 @@ function harness({ enabled = 0, approved = "false", terms = "false", zeroCost = 
       return {toArray:()=>[]};
     },
   };
-  const ctx={storage:{sql}};
+  const ctx={storage:{sql},getWebSockets(){return [];},waitUntil(promise){return promise;}};
   const env={BINANCE_SPOT_SOURCE_APPROVED:approved,BINANCE_SPOT_PROVIDER_TERMS_VERIFIED:terms,BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED:zeroCost,BINANCE_SPOT_ALLOWED_SYMBOLS:"BTCUSDT",
     DB:{prepare:()=>({first:async()=>({enabled}),bind:()=>({first:async()=>mapping})})}};
   return new SpotMarketHub(ctx,env);
@@ -69,4 +69,35 @@ test("Spot downstream WebSocket refuses connection without zero-cost billing ver
     "x-spot-symbol":"BTCUSDT","x-spot-canonical-id":identity.canonicalInstrumentId,"x-spot-subject":"owner",
   }}));
   assert.equal(response.status,503);
+});
+
+test("Spot hub stores recent events in bounded memory and deduplicates without SQL writes", async()=>{
+  const hub=harness({enabled:1,approved:"true",terms:"true",mapping:{canonicalId:identity.canonicalInstrumentId}});
+  const ingest=()=>hub.fetch(new Request("https://spot.internal/internal/ingest",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identity,event})}));
+  const first=await ingest();
+  assert.equal(first.status,200);
+  assert.equal((await first.json()).duplicate,false);
+  const second=await ingest();
+  assert.equal(second.status,200);
+  assert.equal((await second.json()).duplicate,true);
+  const cached=hub.eventsByInstrument.get("BTCUSDT:"+identity.canonicalInstrumentId);
+  assert.equal(cached.length,1);
+  assert.equal(cached[0].event.tradeId,1);
+  assert.equal(hub.sql,undefined,"live market events must not write a Durable Object SQL row per tick");
+});
+
+test("co-located upstream control endpoint stays fail-closed when approvals are OFF", async()=>{
+  const hub=harness();
+  const response=await hub.fetch(new Request("https://spot.internal/internal/upstream/start",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({symbols:["BTCUSDT"]})}));
+  assert.equal(response.status,409);
+  assert.deepEqual(await response.json(),{error:"spot_source_terms_or_zero_cost_billing_not_verified"});
+});
+
+test("co-located upstream health endpoint reports the single shared DO state", async()=>{
+  const hub=harness();
+  const response=await hub.fetch(new Request("https://spot.internal/internal/upstream/health"));
+  assert.equal(response.status,200);
+  const value=await response.json();
+  assert.equal(value.status,"stopped");
+  assert.equal(value.connected,false);
 });
