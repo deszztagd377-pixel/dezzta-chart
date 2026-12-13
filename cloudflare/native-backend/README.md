@@ -195,3 +195,15 @@ The Spot foundation has dedicated CI coverage for the identity allow-list, migra
 SQL constraints, SQLite foreign-key integrity, schema mirror parity, and the
 approval/control defaults remaining OFF. The SQLite migration test executes
 against an in-memory database; it does not contact Binance or Cloudflare.
+
+## Binance Spot live data path — code implemented, production OFF
+
+The Spot upstream and downstream now share the single `SPOT_HUB` Durable Object instance. The owner-only `/v1/owner/spot/upstream` route starts, stops and reports the read-only upstream. The helper uses Binance's public market-data-only WSS and REST hosts; it does not use API keys, signed requests, user-data streams, account endpoints or order endpoints.
+
+The upstream currently subscribes to one selected high-frequency symbol using `aggTrade`, `depth@100ms` and `kline_1m`. It buffers diff-depth events, obtains a REST snapshot, requires the first update to bridge the snapshot ID, and restarts synchronization on sequence gaps. Best bid/ask is derived from the synchronized depth book. Recent events are kept in a bounded in-memory ring instead of writing every market tick to Durable Object SQL.
+
+The Free-tier-oriented hard limits are one high-frequency symbol and 1,200 upstream messages/minute. The upstream stops when the message cap is exceeded. The same Durable Object owns the upstream and downstream sockets to avoid a second continuously active 128 MB Durable Object. This is a quota-planning design, not proof of account-level zero cost.
+
+`benchmark-binance-spot-live.mjs` measures real public Binance WSS trade/bookTicker/depth events and REST depth snapshot synchronization from the GitHub Actions runner. It does **not** measure the Cloudflare-to-Android end-to-end path. The CI run must complete on the exact latest commit and the artifact must be inspected before claiming a live benchmark pass.
+
+Production remains fail-closed: source approval, provider-terms verification, zero-cost billing verification and D1 Spot control are all OFF. Migration `0008` remains unapplied to production, no deployment was performed, and no Android physical-device live test has been claimed. Keep the public ingress and Spot activation disabled until the account's Free plan and usage budget are independently verified and Stage 6 is authorized.
