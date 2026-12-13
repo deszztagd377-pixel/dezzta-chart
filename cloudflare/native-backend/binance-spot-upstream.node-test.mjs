@@ -79,3 +79,36 @@ test("Binance Spot upstream health reports a stopped state without opening a soc
   assert.equal(health.status, "stopped");
   assert.equal(health.connected, false);
 });
+
+test("upstream event queue enforces its hard pending-event cap", () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  let closeCode = null;
+  upstream.pendingEvents = 256;
+  const accepted = upstream.enqueueMessage("{}", {
+    close(code) { closeCode = code; },
+  });
+  assert.equal(accepted, false);
+  assert.equal(closeCode, 1013);
+  assert.equal(upstream.pendingEvents, 256);
+  assert.equal(upstream.metrics.upstreamErrors, 1);
+});
+
+test("upstream event queue serializes frame processing and releases capacity", async () => {
+  const pending = [];
+  const ctx = {
+    storage: { async setAlarm() {}, async deleteAlarm() {} },
+    waitUntil(promise) { pending.push(promise); },
+  };
+  const upstream = new BinanceSpotUpstream(ctx, {});
+  const order = [];
+  upstream.handleMessage = async value => {
+    order.push("start:" + value);
+    await Promise.resolve();
+    order.push("end:" + value);
+  };
+  assert.equal(upstream.enqueueMessage("one"), true);
+  assert.equal(upstream.enqueueMessage("two"), true);
+  await Promise.all(pending);
+  assert.deepEqual(order, ["start:one", "end:one", "start:two", "end:two"]);
+  assert.equal(upstream.pendingEvents, 0);
+});
