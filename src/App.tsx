@@ -3,6 +3,7 @@ import Header from './components/Header';
 import BottomNav, { type NavItem } from './components/BottomNav';
 import CandlestickChart from './components/CandlestickChart';
 import BiquoteQuotePanel from './components/BiquoteQuotePanel';
+import SpotMarketDataPanel from './components/SpotMarketDataPanel';
 import InstrumentCatalogPanel from './components/InstrumentCatalogPanel';
 import SettingsPanel from './components/SettingsPanel';
 import TimeframeSelector from './components/TimeframeSelector';
@@ -88,6 +89,7 @@ const App: React.FC = () => {
               apiBaseUrl={biquoteApiBaseUrl}
               isActive={isChartActive}
             />
+            <SpotMarketDataPanel apiBaseUrl={marketDataApiBaseUrl} isActive={isChartActive} />
           </div>
         </section>
 
