@@ -551,6 +551,32 @@ async function ingestOhlcv(request, env) {
 }
 
 
+
+async function listAuthorizedSpotInstruments(request, env) {
+  if (!validDbBinding(env?.DB)) return json({ error: "spot_catalogue_unavailable" }, 503);
+  if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" || env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true") {
+    return json({ error: "spot_source_not_approved" }, 503);
+  }
+  const control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first().catch(() => null);
+  if (control?.enabled !== 1) return json({ error: "spot_market_data_disabled" }, 503);
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  const nowNs = (BigInt(Date.now()) * 1_000_000n).toString();
+  try {
+    const result = await env.DB.prepare(
+      "SELECT i.canonical_id AS canonicalInstrumentId, i.symbol, m.raw_symbol AS rawSymbol, " +
+      "m.base_asset AS baseAsset, m.quote_asset AS quoteAsset, lower(i.venue) AS venue " +
+      "FROM spot_provider_mappings m JOIN instruments i ON i.canonical_id=m.canonical_id " +
+      "JOIN instrument_entitlements e ON e.canonical_id=i.canonical_id " +
+      "WHERE m.provider='binance_spot' AND m.dataset='SPOT' AND m.market_type='spot' " +
+      "AND m.valid_from_ns<=? AND (m.valid_to_ns IS NULL OR m.valid_to_ns>?) " +
+      "AND i.is_active=1 AND e.subject_id=? AND e.status='active' " +
+      "ORDER BY m.raw_symbol,m.canonical_id LIMIT 100",
+    ).bind(nowNs, nowNs, authentication.principal.subject).all();
+    return json({ provider: "binance_spot", dataset: "SPOT", marketType: "spot", instruments: result.results || [] });
+  } catch { return json({ error: "spot_catalogue_unavailable" }, 503); }
+}
+
 async function issueSpotWebSocketTicket(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "spot_ticket_store_unavailable" }, 503);
   if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" || env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true") {
@@ -815,6 +841,7 @@ async function handleRequest(request, env) {
   if (url.pathname === "/v1/biquote/instruments" && request.method === "GET") {
     return listAuthorizedBiquoteInstruments(request, env);
   }
+  if (url.pathname === "/v1/spot/instruments" && request.method === "GET") return listAuthorizedSpotInstruments(request, env);
   if (url.pathname === "/v1/auth/spot-websocket-ticket" && request.method === "POST") return issueSpotWebSocketTicket(request, env);
   if (url.pathname === "/v1/auth/websocket-ticket" && request.method === "POST") {
     const body = await readSmallJson(request.clone(), 4096);
@@ -877,4 +904,4 @@ export default {
   },
 };
 
-export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, issueBiquoteTicket, issueOhlcvTicket, issueSpotWebSocketTicket, connectSpotWebSocket, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub, SpotMarketHub };
+export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, listAuthorizedSpotInstruments, issueBiquoteTicket, issueOhlcvTicket, issueSpotWebSocketTicket, connectSpotWebSocket, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub, SpotMarketHub };
