@@ -61,6 +61,7 @@ test("requires exact fields and a canonical UUID", () => {
 
 test("creates a versioned mapping record without accepting caller-selected provider IDs", () => {
   const mapping = createSpotProviderMapping(identity, {
+    allowedSymbols,
     validFromNs: "1797076800000000000",
     createdAtMs: 1797076800000,
   });
@@ -73,9 +74,15 @@ test("creates a versioned mapping record without accepting caller-selected provi
 
 test("rejects malformed mapping timestamps and creation times", () => {
   assert.throws(() => createSpotProviderMapping(identity, {
-    validFromNs: "1e9", createdAtMs: 1,
+    validFromNs: "1797076800000000000", createdAtMs: 1,
+  }), /allow-list/);
+  assert.throws(() => createSpotProviderMapping(identity, {
+    allowedSymbols, validFromNs: "1e9", createdAtMs: 1,
   }), /nanosecond string/);
   assert.throws(() => createSpotProviderMapping(identity, {
-    validFromNs: "1000", createdAtMs: -1,
+    allowedSymbols, validFromNs: "9999999999999999999", createdAtMs: 1,
+  }), /nanosecond string/);
+  assert.throws(() => createSpotProviderMapping(identity, {
+    allowedSymbols, validFromNs: "1000", createdAtMs: -1,
   }), /safe integer/);
 });
