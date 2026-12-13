@@ -261,7 +261,7 @@ test("tick routing fans out only to canonical identities demanding the matching 
   assert.equal(sentSecond[0].canonicalInstrumentId, secondId);
 });
 
-test("stale and duplicate BIQUOTE ticks are neither persisted nor fanned out", async () => {
+test("older BIQUOTE ticks are neither persisted nor fanned out", async () => {
   const canonicalId = "11111111-1111-4111-8111-111111111111";
   const identity = {
     provider: "biquote",
@@ -293,6 +293,41 @@ test("stale and duplicate BIQUOTE ticks are neither persisted nor fanned out", a
   assert.equal(calls.length, 1);
   assert.match(calls[0][0], /WHERE excluded\.provider_timestamp_seconds > latest_quotes\.provider_timestamp_seconds/);
   assert.equal(sent.length, 0);
+});
+
+test("BIQUOTE ticks with equal second-resolution timestamps remain eligible", async () => {
+  const canonicalId = "11111111-1111-4111-8111-111111111111";
+  const identity = {
+    provider: "biquote",
+    dataset: "INDICATIVE",
+    venue: "forex",
+    canonicalInstrumentId: canonicalId,
+  };
+  const sent = [];
+  const socket = {
+    deserializeAttachment: () => ({ authorized: true, canonicalId, rawSymbol: "EURUSD" }),
+    send: value => sent.push(JSON.parse(value)),
+  };
+  const calls = [];
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  hub.registry = new QuoteSubscriptionRegistry();
+  hub.registry.acquire("consumer", canonicalId, "EURUSD", identity);
+  hub.ctx = {
+    getWebSockets: () => [socket],
+    storage: { sql: { exec: (...args) => {
+      calls.push(args);
+      return { rowsWritten: 1 };
+    } } },
+  };
+
+  await hub.publishTick({ arguments: [{
+    symbol: "EURUSD", bid: 1.08, ask: 1.0801, timestamp: "2026-12-11T12:00:00Z",
+  }] });
+
+  assert.equal(calls.length, 1);
+  assert.match(calls[0][0], /WHERE excluded\\.provider_timestamp_seconds >= latest_quotes\\.provider_timestamp_seconds/);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].providerTimestampSeconds, Date.parse("2026-12-11T12:00:00Z") / 1000);
 });
 
 test("BIQUOTE tick parser validates real bid ask and UTC provider timestamp", () => {
