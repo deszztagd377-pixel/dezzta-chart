@@ -396,6 +396,105 @@ const firebaseVerifierEnv = {
   FIREBASE_WEB_API_KEY: FIREBASE_TEST_API_KEY,
 };
 
+test("only the configured Firebase owner can read or change shared WebSocket Server Master", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  const state = { enabled: 0, revision: 7, updatedAtMs: 1797050000000 };
+  const writes = [];
+  const db = {
+    prepare(sql) {
+      let bindings = [];
+      return {
+        bind(...values) { bindings = values; return this; },
+        async first() {
+          if (sql.includes("SELECT enabled, revision, updated_at_ms")) {
+            return { enabled: state.enabled, revision: state.revision, updatedAtMs: state.updatedAtMs };
+          }
+          if (sql.includes("UPDATE websocket_server_control")) {
+            writes.push({ sql, bindings });
+            state.enabled = bindings[0];
+            state.revision += 1;
+            state.updatedAtMs = bindings[1];
+            return { enabled: state.enabled, revision: state.revision, updatedAtMs: state.updatedAtMs };
+          }
+          return null;
+        },
+        async all() { return { results: [] }; },
+      };
+    },
+    async batch() { return []; },
+  };
+  const stopCalls = [];
+  const namespace = {
+    idFromName(name) { assert.equal(name, "biquote:indicative:global"); return "quote-hub-id"; },
+    get(id) {
+      assert.equal(id, "quote-hub-id");
+      return { async fetch(url, init) {
+        stopCalls.push({ url: String(url), method: init?.method });
+        return new Response("stopped", { status: 200 });
+      } };
+    },
+  };
+  const env = {
+    DB: db,
+    QUOTE_HUB: namespace,
+    BIQUOTE_SOURCE_APPROVED: "true",
+    WEBSOCKET_OWNER_UID: "firebase-user-123",
+    ...firebaseVerifierEnv,
+  };
+
+  try {
+    globalThis.fetch = makeFirebaseLookupFetch({
+      localId: "not-the-owner", disabled: false,
+      validSince: String(Math.floor(Date.now() / 1000) - 60),
+    });
+    const nonOwnerToken = makeSignedFirebaseToken({ sub: "not-the-owner" });
+    const forbidden = await worker.fetch(request("/v1/owner/websocket/server", {
+      headers: { Authorization: "Bearer " + nonOwnerToken },
+    }), env);
+    assert.equal(forbidden.status, 403);
+    assert.deepEqual(await forbidden.json(), { error: "owner_access_required" });
+    assert.equal(writes.length, 0);
+
+    globalThis.fetch = makeFirebaseLookupFetch({
+      localId: "firebase-user-123", disabled: false,
+      validSince: String(Math.floor(Date.now() / 1000) - 60),
+    });
+    const ownerToken = makeSignedFirebaseToken();
+    const read = await worker.fetch(request("/v1/owner/websocket/server", {
+      headers: { Authorization: "Bearer " + ownerToken },
+    }), env);
+    assert.equal(read.status, 200);
+    assert.equal((await read.json()).enabled, false);
+
+    const turnOn = await worker.fetch(request("/v1/owner/websocket/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + ownerToken, "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: true }),
+    }), env);
+    assert.equal(turnOn.status, 200);
+    assert.equal((await turnOn.json()).enabled, true);
+    assert.equal(state.enabled, 1);
+    assert.equal(writes.length, 1);
+
+    const turnOff = await worker.fetch(request("/v1/owner/websocket/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + ownerToken, "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    }), env);
+    assert.equal(turnOff.status, 200);
+    assert.equal((await turnOff.json()).enabled, false);
+    assert.equal(state.enabled, 0);
+    assert.equal(writes.length, 2);
+    assert.deepEqual(stopCalls, [{
+      url: "https://quote-hub.internal/internal/stop",
+      method: "POST",
+    }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Firebase verifier accepts a correctly signed token and confirms the active account", async () => {
   const now = Math.floor(Date.now() / 1000);
   const token = makeSignedFirebaseToken();
