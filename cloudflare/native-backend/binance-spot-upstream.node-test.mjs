@@ -450,3 +450,36 @@ test("internal stop endpoint does not report success when cleanup or socket clos
   assert.equal(closeResponse.status, 503);
   assert.deepEqual(await closeResponse.json(), { status: "stop_unconfirmed", confirmed: false });
 });
+
+
+test("upstream stops and rejects activation when restart state cannot persist", async () => {
+  const ctx = makeContext();
+  ctx.storage.put = async () => { throw new Error("storage write failed"); };
+  const env = {
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
+    BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT",
+    DB: {
+      prepare(sql) {
+        return {
+          bind() { return this; },
+          async first() {
+            if (sql.includes("spot_market_data_control")) return { enabled: 1 };
+            return {
+              canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+              symbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT",
+            };
+          },
+        };
+      },
+    },
+  };
+  const upstream = new BinanceSpotUpstream(ctx, env);
+  upstream.connect = async () => true;
+  const result = await upstream.start(["BTCUSDT"]);
+  assert.deepEqual(result, { ok: false, status: 503, error: "spot_upstream_persistence_failed" });
+  assert.equal(upstream.running, false);
+  assert.equal(upstream.socket, null);
+  assert.deepEqual(upstream.symbols, []);
+});
