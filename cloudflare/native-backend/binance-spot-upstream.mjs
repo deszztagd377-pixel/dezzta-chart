@@ -18,7 +18,10 @@ export function buildBinanceSpotStreams(symbols) {
     return [`${lower}@aggTrade`, `${lower}@bookTicker`, `${lower}@kline_1m`, `${lower}@depth@100ms`];
   });
 }
-const MAX_FRAMES_PER_MINUTE_PER_INSTRUMENT = 10_000;
+// One live four-stream BTCUSDT sample produced 12,018 frames in 60.008s.
+// This is an internal overload fuse, not a Cloudflare quota or zero-cost guarantee.
+// Keep margin above the observed sample; production headroom still requires DO-path measurement.
+const MAX_FRAMES_PER_MINUTE_PER_INSTRUMENT = 20_000;
 const ROTATE_AFTER_MS = 14 * 60_000;
 const MIN_RECONNECT_MS = 1_000;
 const MAX_RECONNECT_MS = 30_000;
