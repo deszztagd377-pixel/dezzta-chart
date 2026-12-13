@@ -160,3 +160,19 @@ Only after the pre-Stage-6 gate is complete and the owner is present:
 A successful Worker deployment, Vercel Preview deployment, CI run, or
 `/health` response is not production WSS acceptance.
 
+
+## Binance Spot adapter foundation (read-only; not connected)
+
+The branch now contains `binance-spot-adapter.mjs`, a pure parser for Spot
+trade, kline, book-ticker and diff-depth messages, plus deterministic
+snapshot/diff order-book primitives. It requires an explicit symbol allow-list,
+preserves decimal strings, derives taker side from the buyer-is-maker flag,
+keeps provider arrival order, and returns a resynchronization state on a
+sequence gap. Its fixture tests are wired into the main CI workflow.
+
+This component is not yet wired to a network socket, private ingest route,
+Durable Object, D1 mapping, or Android client. It does not establish a live
+Binance connection. Existing OHLCV contract identity remains derivatives-
+oriented (`seriesType=contract`); do not map Binance Spot into that contract.
+A separate canonical Spot identity and provider-approval/terms gate are still
+required before any ingest path can be enabled.
