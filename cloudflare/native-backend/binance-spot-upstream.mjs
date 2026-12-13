@@ -275,11 +275,13 @@ export class BinanceSpotUpstream {
       }
       state.buffer.push(event);
       if (!state.syncPromise) {
-        state.syncPromise = this.synchronizeDepth(symbol, state).finally(() => {
-          state.syncPromise = null;
-        });
+        state.syncPromise = this.synchronizeDepth(symbol, state).catch(error => {
+          state.status = "syncing";
+          this.noteError("depth_sync_failed:" + (error instanceof Error ? error.message : "unknown"));
+          try { this.socket?.close(1013, "depth_sync_failed"); } catch {}
+        }).finally(() => { state.syncPromise = null; });
+        this.ctx.waitUntil(state.syncPromise);
       }
-      await state.syncPromise;
       return;
     }
     const next = applyBinanceSpotDepthUpdate(state.book, event);
@@ -288,11 +290,13 @@ export class BinanceSpotUpstream {
       state.book = null;
       state.buffer = [event];
       if (!state.syncPromise) {
-        state.syncPromise = this.synchronizeDepth(symbol, state).finally(() => {
-          state.syncPromise = null;
-        });
+        state.syncPromise = this.synchronizeDepth(symbol, state).catch(error => {
+          state.status = "syncing";
+          this.noteError("depth_resync_failed:" + (error instanceof Error ? error.message : "unknown"));
+          try { this.socket?.close(1013, "depth_resync_failed"); } catch {}
+        }).finally(() => { state.syncPromise = null; });
+        this.ctx.waitUntil(state.syncPromise);
       }
-      await state.syncPromise;
       return;
     }
     state.book = next;
@@ -318,18 +322,21 @@ export class BinanceSpotUpstream {
       state.status = "publishing";
       state.book = book;
       await this.publishDepthSnapshot(symbol, book, Date.now());
-      const queued = state.buffer.splice(0);
       let current = book;
       let resync = false;
-      for (let index = 0; index < queued.length; index += 1) {
-        const next = applyBinanceSpotDepthUpdate(current, queued[index]);
-        if (next.status !== "ready") {
-          state.buffer.unshift(...queued.slice(index));
-          resync = true;
-          break;
+      while (state.buffer.length > 0) {
+        const queued = state.buffer.splice(0);
+        for (let index = 0; index < queued.length; index += 1) {
+          const next = applyBinanceSpotDepthUpdate(current, queued[index]);
+          if (next.status !== "ready") {
+            state.buffer.unshift(...queued.slice(index));
+            resync = true;
+            break;
+          }
+          current = next;
+          await this.publishDepthSnapshot(symbol, current, queued[index].eventTimeMs);
         }
-        current = next;
-        await this.publishDepthSnapshot(symbol, current, queued[index].eventTimeMs);
+        if (resync) break;
       }
       if (!resync) {
         state.book = current;
