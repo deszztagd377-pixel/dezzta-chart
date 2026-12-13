@@ -179,7 +179,7 @@ export class BinanceSpotUpstream {
 
     const socket = response.webSocket;
     this.depthStates = new Map(this.symbols.map(symbol => [
-      symbol, { status: "syncing", buffer: [], book: null, syncPromise: null },
+      symbol, { status: "syncing", buffer: [], book: null, snapshot: null, snapshotRetryAfterMs: 0, syncPromise: null },
     ]));
     socket.accept();
     this.socket = socket;
@@ -336,7 +336,11 @@ export class BinanceSpotUpstream {
   }
 
   async synchronizeDepth(symbol, state) {
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    // Keep one REST snapshot while waiting for the first depth event that bridges it.
+    // Re-fetching on every short buffer window chases the live stream and can prevent
+    // synchronization indefinitely even when the feed itself has no sequence gap.
+    if (state.snapshotRetryAfterMs > Date.now()) return;
+    if (!state.snapshot) {
       const response = await fetch(
         "https://data-api.binance.vision/api/v3/depth?symbol=" + encodeURIComponent(symbol) + "&limit=1000",
         { method: "GET", redirect: "error", headers: { accept: "application/json" } },
@@ -346,49 +350,57 @@ export class BinanceSpotUpstream {
       if (new TextEncoder().encode(text).byteLength > 1_000_000) {
         throw new TypeError("Binance depth snapshot exceeds byte limit");
       }
-      const snapshot = JSON.parse(text);
-      // Keep the arrival-ordered buffer intact until a REST snapshot is bridged.
-      // A snapshot can be newer than every currently buffered event; consuming the
-      // buffer here would make the next synchronization attempt permanently blind.
-      const buffered = [...state.buffer];
-      const book = createBinanceSpotDepthBook(snapshot, buffered, { symbol });
-      if (book.status !== "ready") {
-        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 100));
-        continue;
-      }
-      // The bootstrap builder has incorporated every event through this update ID.
-      // Preserve only newer events, including any appended while the snapshot was fetched.
-      state.buffer = state.buffer.filter(event => event.finalUpdateId > book.updateId);
+      state.snapshot = JSON.parse(text);
+    }
 
-      state.status = "publishing";
-      state.book = book;
-      await this.publishDepthSnapshot(symbol, book, Date.now());
-      let current = book;
-      let resync = false;
-      while (state.buffer.length > 0) {
-        const queued = state.buffer.splice(0);
-        for (let index = 0; index < queued.length; index += 1) {
-          const next = applyBinanceSpotDepthUpdate(current, queued[index]);
-          if (next.status !== "ready") {
-            state.buffer.unshift(...queued.slice(index));
-            resync = true;
-            break;
-          }
-          current = next;
-          await this.publishDepthSnapshot(symbol, current, queued[index].eventTimeMs);
+    const buffered = [...state.buffer];
+    const book = createBinanceSpotDepthBook(state.snapshot, buffered, { symbol });
+    if (book.status === "syncing") {
+      // Snapshot is valid but no buffered event bridges it yet. Retain it and wait
+      // for the next ordered depth frame instead of fetching another snapshot.
+      state.status = "syncing";
+      return;
+    }
+    if (book.status !== "ready") {
+      // The buffered sequence cannot bridge this snapshot. Throttle a fresh
+      // snapshot so a burst of depth frames cannot turn into a REST request storm.
+      state.snapshot = null;
+      state.snapshotRetryAfterMs = Date.now() + 500;
+      state.status = "syncing";
+      return;
+    }
+
+    state.buffer = state.buffer.filter(event => event.finalUpdateId > book.updateId);
+    state.status = "publishing";
+    state.book = book;
+    await this.publishDepthSnapshot(symbol, book, Date.now());
+    let current = book;
+    let resync = false;
+    while (state.buffer.length > 0) {
+      const queued = state.buffer.splice(0);
+      for (let index = 0; index < queued.length; index += 1) {
+        const next = applyBinanceSpotDepthUpdate(current, queued[index]);
+        if (next.status !== "ready") {
+          state.buffer.unshift(...queued.slice(index));
+          resync = true;
+          break;
         }
-        if (resync) break;
+        current = next;
+        await this.publishDepthSnapshot(symbol, current, queued[index].eventTimeMs);
       }
-      if (!resync) {
-        state.book = current;
-        state.status = "ready";
-        return;
-      }
+      if (resync) break;
+    }
+    if (resync) {
       state.status = "syncing";
       state.book = null;
+      state.snapshot = null;
+      state.snapshotRetryAfterMs = Date.now() + 500;
+      return;
     }
-    state.status = "syncing";
-    throw new Error("binance_depth_sequence_sync_failed_after_retries");
+    state.book = current;
+    state.status = "ready";
+    state.snapshot = null;
+    state.snapshotRetryAfterMs = 0;
   }
 
   async publishDepthSnapshot(symbol, book, eventTimeMs) {
