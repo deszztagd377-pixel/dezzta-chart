@@ -87,3 +87,15 @@ test("depth updates are numerically sorted without floating-point conversion", (
   }, [depthEvent(101, 101)], { symbol: "BTCUSDT" });
   assert.deepEqual(book.bids.map(([price]) => price), ["10.01", "9.9"]);
 });
+
+test("depth bootstrap preserves arrival order instead of sorting away a sequence gap", () => {
+  const outOfOrder = [
+    depthEvent(102, 103, [["98", "1"]]),
+    depthEvent(100, 101, [["99", "1"]]),
+  ];
+  const result = createBinanceSpotDepthBook({
+    lastUpdateId: 100, bids: [], asks: [],
+  }, outOfOrder, { symbol: "BTCUSDT" });
+  assert.equal(result.status, "resync_required");
+  assert.equal(result.reason, "initial_sequence_gap");
+});
