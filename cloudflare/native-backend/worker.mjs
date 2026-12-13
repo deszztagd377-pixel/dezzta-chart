@@ -580,16 +580,15 @@ async function listAuthorizedSpotInstruments(request, env) {
   } catch { return json({ error: "spot_catalogue_unavailable" }, 503); }
 }
 
-async function spotUpstreamHealth(env) {
-  if (!validDurableObjectNamespace(env?.SPOT_HUB)) return null;
-  try {
-    const stub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
-    const response = await stub.fetch("https://spot-hub.internal/internal/upstream/health");
-    if (!response.ok) return null;
-    return await response.json();
-  } catch {
+function spotInstrumentHub(env, canonicalId) {
+  if (!validDurableObjectNamespace(env?.SPOT_HUB) ||
+      typeof canonicalId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(canonicalId)) {
     return null;
   }
+  return env.SPOT_HUB.get(env.SPOT_HUB.idFromName(
+    "binance-spot:instrument:" + canonicalId.toLowerCase(),
+  ));
 }
 
 async function issueSpotWebSocketTicket(request, env) {
@@ -696,12 +695,8 @@ async function connectSpotWebSocket(request, env) {
     ).bind(row.symbol, row.canonicalId, nowNs, nowNs, row.subject).first();
   } catch { return json({ error: "spot_entitlement_store_unavailable" }, 503); }
   if (!stillAuthorized) return json({ error: "spot_entitlement_revoked" }, 403);
-  const upstream = await spotUpstreamHealth(env);
-  if (upstream?.status !== "running" || upstream.connected !== true ||
-      !Array.isArray(upstream.symbols) || !upstream.symbols.includes(row.symbol)) {
-    return json({ error: "spot_upstream_not_running_for_symbol" }, 503);
-  }
-  const stub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
+  const stub = spotInstrumentHub(env, row.canonicalId);
+  if (!stub) return json({ error: "spot_instrument_hub_unavailable" }, 503);
   const headers = new Headers(request.headers);
   headers.set("x-spot-subject", row.subject);
   headers.set("x-spot-canonical-id", row.canonicalId);
@@ -734,7 +729,9 @@ async function ingestSpot(request, env) {
   if (!body || Object.keys(body).sort().join(",") !== "event,identity") {
     return json({ error: "invalid_spot_ingest_body" }, 400);
   }
-  const stub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
+  const canonicalId = body.identity?.canonicalInstrumentId;
+  const stub = spotInstrumentHub(env, canonicalId);
+  if (!stub) return json({ error: "invalid_spot_instrument_identity" }, 400);
   return stub.fetch("https://spot-hub.internal/internal/ingest", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
   });
