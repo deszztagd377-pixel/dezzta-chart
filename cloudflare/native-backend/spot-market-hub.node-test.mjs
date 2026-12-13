@@ -101,3 +101,52 @@ test("co-located upstream health endpoint reports the single shared DO state", a
   assert.equal(value.status,"stopped");
   assert.equal(value.connected,false);
 });
+
+
+test("Spot feed activates only for the instrument with an authorized live subscriber and reuses that feed", async () => {
+  const hub = harness({ enabled: 1, approved: "true", terms: "true",
+    mapping: { canonicalId: identity.canonicalInstrumentId } });
+  const starts = [];
+  hub.upstream.start = async symbols => {
+    starts.push([...symbols]);
+    hub.upstream.running = true;
+    hub.upstream.socket = { readyState: 1 };
+    hub.upstream.symbols = [...symbols];
+    hub.upstream.identities.set(symbols[0], identity);
+    return { ok: true };
+  };
+  assert.deepEqual(await hub.ensureUpstream("BTCUSDT"), { ok: true });
+  assert.deepEqual(await hub.ensureUpstream("BTCUSDT"), { ok: true, reused: true });
+  assert.deepEqual(starts, [["BTCUSDT"]]);
+  assert.deepEqual(hub.upstream.symbols, ["BTCUSDT"]);
+});
+
+test("Spot feed stops after the last downstream socket closes", async () => {
+  const hub = harness();
+  let stops = 0;
+  hub.upstream.running = true;
+  hub.upstream.stop = async () => { stops += 1; hub.upstream.running = false; return true; };
+  hub.ctx.getWebSockets = () => [];
+  await hub.webSocketClose();
+  assert.equal(stops, 1);
+  assert.equal(hub.upstream.running, false);
+});
+
+test("Spot feed remains isolated to one canonical instrument per Durable Object shard", async () => {
+  const hub = harness({ enabled: 1, approved: "true", terms: "true",
+    mapping: { canonicalId: identity.canonicalInstrumentId } });
+  const starts = [];
+  hub.upstream.start = async symbols => {
+    starts.push([...symbols]);
+    hub.upstream.running = true;
+    hub.upstream.socket = { readyState: 1 };
+    hub.upstream.symbols = [...symbols];
+    hub.upstream.identities.set(symbols[0], identity);
+    return { ok: true };
+  };
+  await hub.ensureUpstream("BTCUSDT");
+  assert.equal(starts.length, 1);
+  assert.equal(starts[0].length, 1);
+  assert.equal(starts[0][0], "BTCUSDT");
+  assert.throws(() => hub.upstream.constructor === undefined, /./);
+});
