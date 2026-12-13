@@ -157,6 +157,14 @@ export class SpotMarketHub {
     });
   }
 
+  async ensureUpstream(symbol) {
+    if (this.upstream.running && this.upstream.socket?.readyState === 1 &&
+        this.upstream.symbols.length === 1 && this.upstream.symbols[0] === symbol) {
+      return { ok: true, reused: true };
+    }
+    return this.upstream.start([symbol]);
+  }
+
   async connect(request) {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return json({ error: "websocket_upgrade_required" }, 426);
@@ -187,12 +195,13 @@ export class SpotMarketHub {
     // This Durable Object is sharded by canonical instrument ID. Its single
     // upstream is therefore scoped to one instrument and is started only when
     // the first authorized downstream subscriber opens that instrument.
-    if (!this.upstream.running || this.upstream.socket?.readyState !== 1 ||
-        this.upstream.symbols.length !== 1 || this.upstream.symbols[0] !== symbol) {
-      const started = await this.upstream.start([symbol]);
-      if (!started.ok) {
-        return json({ error: started.error }, started.status || 503);
+    const started = await this.ensureUpstream(symbol);
+    if (!started.ok) return json({ error: started.error }, started.status || 503);
+    if (this.upstream.identities.get(symbol)?.canonicalInstrumentId !== canonicalId) {
+      if (this.ctx.getWebSockets().every(socket => socket.readyState !== 1)) {
+        await this.upstream.stop();
       }
+      return json({ error: "spot_upstream_identity_mismatch" }, 403);
     }
 
     const pair = new WebSocketPair();
