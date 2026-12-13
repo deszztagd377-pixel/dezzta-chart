@@ -57,12 +57,15 @@ export function parseBinanceSpotMessage(input, {
   const event = payload.e;
   const receivedAtMs = Date.now();
 
-  if (event === "trade") {
+  if (event === "trade" || event === "aggTrade") {
     const s = symbol(payload.s, allowedSymbols);
     if (typeof payload.m !== "boolean") throw new TypeError("Invalid trade maker flag");
     return Object.freeze({
       type: "trade", provider: "binance_spot", symbol: s,
-      tradeId: uint(payload.t, "trade id"),
+      tradeId: uint(event === "aggTrade" ? payload.a : payload.t, "trade id"),
+      firstTradeId: event === "aggTrade" ? uint(payload.f, "first aggregate trade id") : uint(payload.t, "trade id"),
+      lastTradeId: event === "aggTrade" ? uint(payload.l, "last aggregate trade id") : uint(payload.t, "trade id"),
+      aggregate: event === "aggTrade",
       price: decimal(payload.p, "trade price", { positive: true }),
       quantity: decimal(payload.q, "trade quantity", { positive: true }),
       eventTimeMs: timestamp(payload.T, "trade time"),
