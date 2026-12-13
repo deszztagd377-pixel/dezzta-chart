@@ -582,8 +582,10 @@ async function listAuthorizedSpotInstruments(request, env) {
 
 async function issueSpotWebSocketTicket(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "spot_ticket_store_unavailable" }, 503);
-  if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" || env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true") {
-    return json({ error: "spot_source_not_approved" }, 503);
+  if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
+      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
+      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
+    return json({ error: "spot_source_terms_or_zero_cost_billing_not_verified" }, 503);
   }
   let control;
   try { control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(); }
