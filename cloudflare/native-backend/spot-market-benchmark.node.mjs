@@ -73,6 +73,7 @@ const env = {
   },
   BINANCE_SPOT_SOURCE_APPROVED: "true",
   BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+  BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
   BINANCE_SPOT_ALLOWED_SYMBOLS: SYMBOL,
 };
 const hub = new SpotMarketHub(ctx, env);
