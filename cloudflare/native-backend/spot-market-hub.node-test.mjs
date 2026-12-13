@@ -23,7 +23,7 @@ function harness({ enabled = 0, approved = "false", terms = "false", mapping = n
     },
   };
   const ctx={storage:{sql}};
-  const env={BINANCE_SPOT_SOURCE_APPROVED:approved,BINANCE_SPOT_PROVIDER_TERMS_VERIFIED:terms,
+  const env={BINANCE_SPOT_SOURCE_APPROVED:approved,BINANCE_SPOT_PROVIDER_TERMS_VERIFIED:terms,BINANCE_SPOT_ALLOWED_SYMBOLS:"BTCUSDT",
     DB:{prepare:()=>({first:async()=>({enabled}),bind:()=>({first:async()=>mapping})})}};
   return new SpotMarketHub(ctx,env);
 }
