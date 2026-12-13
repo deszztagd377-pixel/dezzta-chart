@@ -754,3 +754,46 @@ test("Spot downstream handshake requires explicit zero-cost billing verification
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "spot_market_data_disabled_or_zero_cost_gate_missing" });
 });
+
+test("Spot downstream handshake refuses a stopped upstream instead of reporting a false live subscription", async () => {
+  const canonicalId = "123e4567-e89b-42d3-a456-426614174000";
+  const db = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async first() {
+          if (sql.includes("spot_market_data_control")) return { enabled: 1 };
+          if (sql.includes("UPDATE spot_websocket_tickets")) return {
+            subject: "owner", canonicalId, symbol: "BTCUSDT",
+          };
+          if (sql.includes("SELECT 1 AS allowed")) return { allowed: 1 };
+          return null;
+        },
+      };
+    },
+    async batch() { return []; },
+  };
+  let calls = 0;
+  const namespace = {
+    idFromName() { return "spot"; },
+    get() { return { fetch: async () => {
+      calls += 1;
+      return Response.json({ status: "stopped", connected: false, symbols: [] });
+    } }; },
+  };
+  const response = await connectSpotWebSocket(new Request("https://api.example.test/ws/spot-market-data", {
+    headers: {
+      Upgrade: "websocket",
+      "sec-websocket-protocol": "dezzta.spot.v1, dezzta.spot-ticket." + "a".repeat(64),
+    },
+  }), {
+    DB: db,
+    SPOT_HUB: namespace,
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "spot_upstream_not_running_for_symbol" });
+  assert.equal(calls, 1);
+});
