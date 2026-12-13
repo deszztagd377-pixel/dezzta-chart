@@ -129,6 +129,11 @@ jobs:
           node --check cloudflare/native-backend/worker.mjs
           node --test cloudflare/native-backend/ohlcv-contract.node-test.mjs cloudflare/native-backend/ohlcv-hub.node-test.mjs
 
+      - name: Test Binance Spot read-only adapter and order-book sequence engine
+        run: |
+          node --check cloudflare/native-backend/binance-spot-adapter.mjs
+          node --test cloudflare/native-backend/binance-spot-adapter.node-test.mjs
+
       - name: Test Cloudflare-native BIQUOTE Durable Object contracts
         run: |
           node --check cloudflare/native-backend/quote-subscription-registry.mjs
