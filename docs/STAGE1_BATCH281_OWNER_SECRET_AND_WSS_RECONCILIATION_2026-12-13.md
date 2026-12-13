@@ -7,7 +7,7 @@ PR #66: OPEN, DRAFT, unmerged.
 
 ## Scope
 
-Read-only reconciliation of the current repository head, exact-head GitHub Actions results, and live Cloudflare Native Backend script settings. No Worker source, production setting, secret value, D1 row, provider approval, Server Master state, hostname, deployment, or billing setting was changed.
+Read-only reconciliation of the current repository head, exact-head GitHub Actions results, live Cloudflare Native Backend script settings, and the deployed-path Worker source. No Worker source, production setting, secret value, D1 row, provider approval, Server Master state, hostname, deployment, or billing setting was changed.
 
 ## Exact-head CI
 
@@ -31,15 +31,20 @@ A fresh Cloudflare API read of Worker `dezzta-chart-native-backend` returned:
 
 This updates the older Batch 279/280 observation that the owner secret was absent. The current secret binding is present. Its secret value was not read or exposed.
 
-## Source-level readiness boundary
+## Deployed-path readiness interpretation
 
-The inspected FastAPI `/ready` handler reports ready only when either:
-- the gateway replica worker is running; or
-- the source publisher runtime is running and its provider reports connected and live.
+The live Service Binding chain terminates at the Cloudflare Native Backend Worker. Its `GET /ready` implementation checks:
+- D1 binding and required schema;
+- both Durable Object bindings;
+- Firebase verifier configuration;
+- non-empty owner UID secret binding;
+- configured CORS origin.
 
-When neither runtime factory is configured, it returns HTTP 503 with `production_market_data_runtime_not_configured`.
+If these checks pass, that Worker returns `status=ready`. The response separately reports whether OHLCV Server Master is enabled and whether provider approval/terms flags are true. Those provider flags and the Server Master state are not conditions for the infrastructure `/ready` response.
 
-Therefore, installing the owner UID secret closes the missing-secret configuration item only. It does not make the market-data runtime ready, authorize a provider, or establish a live WSS session.
+Important distinction: `backend/app/main.py` contains a separate FastAPI `/ready` handler that requires a running source publisher/provider or gateway replica. That is not the deployed Native Backend Worker implementation reached by the current Cloudflare Service Binding chain. It must not be used to describe the live Worker readiness result.
+
+The source inspection establishes the deployed Worker readiness contract, but no live `/ready` request was sent because the Native Backend workers.dev hostname is disabled and the public route remains withheld. Therefore live runtime readiness is still unobserved.
 
 ## Public activation boundary
 
