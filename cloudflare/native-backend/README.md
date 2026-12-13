@@ -180,8 +180,9 @@ required before any ingest path can be enabled.
 ## Separate Binance Spot identity and OFF-by-default control
 
 `spot-instrument-contract.mjs` defines a separate `binance_spot / SPOT / spot`
-identity with an explicit symbol allow-list and canonical instrument UUID. It
-cannot be normalized as the existing OHLCV `seriesType=contract` identity.
+identity with an explicit symbol allow-list and canonical instrument UUID. Parsed
+trade, kline, book-ticker and depth events can be bound only to the matching
+canonical Spot instrument. It cannot be normalized as the existing OHLCV `seriesType=contract` identity.
 Migration `0007_spot_market_data_foundation.sql` adds a dedicated Spot mapping
 table and a singleton control initialized to OFF; it seeds no instruments and
 does not create an ingest route. Both Binance approval variables in Wrangler
