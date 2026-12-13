@@ -67,9 +67,13 @@ export class BinanceSpotUpstream {
   }
 
   async start(symbols) {
+    if (this.running && this.socket?.readyState === 1 &&
+        JSON.stringify(this.symbols) === JSON.stringify(symbols)) return { ok: true };
+    if (this.running) await this.stop();
     if (this.env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
-        this.env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true") {
-      return { ok: false, status: 409, error: "spot_source_approval_or_terms_missing" };
+        this.env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
+        this.env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
+      return { ok: false, status: 409, error: "spot_source_terms_or_zero_cost_billing_not_verified" };
     }
     if (!this.env.DB || !this.env.SPOT_HUB) {
       return { ok: false, status: 503, error: "spot_upstream_bindings_unavailable" };
