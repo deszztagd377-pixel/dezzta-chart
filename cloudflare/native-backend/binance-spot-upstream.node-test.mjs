@@ -216,3 +216,31 @@ test("upstream alarm restores a previously enabled symbol set after DO restart",
   await upstream.alarm();
   assert.deepEqual(restored, ["BTCUSDT"]);
 });
+
+test("upstream enforces one high-frequency symbol per free-tier stream instance", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  const response = await upstream.fetch(new Request("https://internal/internal/start", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ symbols: ["BTCUSDT", "ETHUSDT"] }),
+  }));
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "invalid_spot_symbol_set" });
+});
+
+test("upstream stops when its hard per-minute message budget is exceeded", () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  upstream.running = true;
+  upstream.messageWindowStartMs = Date.now();
+  upstream.messageWindowCount = 1_200;
+  let stopped = false;
+  let closeCode = null;
+  upstream.stop = async () => { stopped = true; upstream.running = false; return true; };
+  const accepted = upstream.acceptIncomingMessage("{}", {
+    close(code) { closeCode = code; },
+  });
+  assert.equal(accepted, false);
+  assert.equal(stopped, true);
+  assert.equal(closeCode, 1013);
+  assert.equal(upstream.metrics.lastError, "upstream_free_tier_message_budget_cap");
+});
