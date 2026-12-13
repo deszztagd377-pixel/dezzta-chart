@@ -630,11 +630,8 @@ async function issueSpotWebSocketTicket(request, env) {
   if (mapping?.canonicalInstrumentId !== body.canonicalInstrumentId) {
     return json({ error: "spot_instrument_not_entitled_or_mapping_inactive" }, 403);
   }
-  const upstream = await spotUpstreamHealth(env);
-  if (upstream?.status !== "running" || upstream.connected !== true ||
-      !Array.isArray(upstream.symbols) || !upstream.symbols.includes(body.symbol)) {
-    return json({ error: "spot_upstream_not_running_for_symbol" }, 503);
-  }
+  // The feed is intentionally not started at ticket issuance. The authenticated
+  // WebSocket handshake activates the canonical-instrument shard on demand.
   const ticket = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
   const ticketHash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket))),
     byte => byte.toString(16).padStart(2, "0")).join("");
