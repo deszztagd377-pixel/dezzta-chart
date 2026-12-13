@@ -214,7 +214,10 @@ export class OhlcvHub {
   }
 
   async refreshAuthAlarm() {
-    const attachments = this.ctx.getWebSockets().map(socket => socket.deserializeAttachment());
+    // Closed sockets must not keep authentication/ACK alarms alive after Server Master OFF.
+    const attachments = this.ctx.getWebSockets()
+      .filter(socket => socket.readyState !== 3)
+      .map(socket => socket.deserializeAttachment());
     const nextAlarm = nextOhlcvAlarmAt(attachments);
     if (nextAlarm === null) { await this.ctx.storage.deleteAlarm(); return; }
     await this.ctx.storage.setAlarm(nextAlarm);
