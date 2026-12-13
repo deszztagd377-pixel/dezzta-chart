@@ -202,6 +202,42 @@ describe("native BIQUOTE Durable Object runtime", () => {
     expect(storedLease).toBeUndefined();
   });
 
+
+  it("does not clear Durable Object lease storage while the D1 lease remains", async () => {
+    let storageDeleteCalls = 0;
+    const hub = Object.create(BiquoteQuoteHub.prototype);
+    hub.hubKey = "biquote:indicative:global";
+    hub.leaseToken = "lease-still-present";
+    hub.ctx = {
+      storage: {
+        async get() {
+          return { hubKey: "biquote:indicative:global", leaseToken: "lease-still-present" };
+        },
+        async delete() { storageDeleteCalls += 1; },
+      },
+    };
+    hub.env = {
+      DB: {
+        prepare(sql) {
+          return {
+            bind() { return this; },
+            async run() { return { success: true }; },
+            async first() {
+              expect(sql).toContain("SELECT lease_token FROM provider_hub_leases");
+              return { lease_token: "lease-still-present" };
+            },
+          };
+        },
+      },
+    };
+
+    await expect(hub.clearActiveHub()).resolves.toEqual({
+      confirmed: false,
+      reason: "database_lease_still_present",
+    });
+    expect(storageDeleteCalls).toBe(0);
+    expect(hub.leaseToken).toBe("lease-still-present");
+  });
   it("rejects malformed canonical instrument IDs before creating a socket", async () => {
     const response = await exports.default.fetch(new Request(
       "https://native.test/ws/biquote-quotes?canonicalInstrumentId=not-a-uuid",
