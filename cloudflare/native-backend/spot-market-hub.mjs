@@ -158,6 +158,9 @@ export class SpotMarketHub {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return json({ error: "websocket_upgrade_required" }, 426);
     }
+    if (request.headers.get("sec-websocket-protocol") !== "dezzta.spot.v1") {
+      return json({ error: "spot_websocket_protocol_required" }, 400);
+    }
     const symbol = request.headers.get("x-spot-symbol");
     const canonicalId = request.headers.get("x-spot-canonical-id");
     const subject = request.headers.get("x-spot-subject");
@@ -200,7 +203,7 @@ export class SpotMarketHub {
         event: JSON.parse(row.payload),
       }));
     }
-    return new Response(null, { status: 101, webSocket: client });
+    return new Response(null, { status: 101, webSocket: client, headers: { "sec-websocket-protocol": "dezzta.spot.v1" } });
   }
 
   broadcast(symbol, canonicalId, message) {
