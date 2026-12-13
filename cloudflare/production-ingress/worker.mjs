@@ -7,10 +7,13 @@ const ROUTES = new Map([
   ["/v1/auth/websocket-ticket", new Set(["POST"])],
   ["/v1/ohlcv", new Set(["GET"])],
   ["/v1/biquote/instruments", new Set(["GET"])],
+  ["/v1/spot/instruments", new Set(["GET"])],
+  ["/v1/auth/spot-websocket-ticket", new Set(["POST"])],
   ["/v1/owner/websocket/server", new Set(["GET", "POST"])],
   ["/v1/owner/ohlcv/server", new Set(["GET", "POST"])],
   ["/ws/market-data", new Set(["GET"])],
   ["/ws/biquote-quotes", new Set(["GET"])],
+  ["/ws/spot-market-data", new Set(["GET"])],
 ]);
 const ROUTE_QUERY_KEYS = new Map([
   ["/health", new Set()],
@@ -18,10 +21,13 @@ const ROUTE_QUERY_KEYS = new Map([
   ["/v1/auth/websocket-ticket", new Set(["client"])],
   ["/v1/ohlcv", new Set(["provider","dataset","publisher_id","instrument_id","raw_symbol","timeframe","bucket_policy","calendar_id","calendar_version","limit","seriesKey"])],
   ["/v1/biquote/instruments", new Set()],
+  ["/v1/spot/instruments", new Set()],
+  ["/v1/auth/spot-websocket-ticket", new Set()],
   ["/v1/owner/websocket/server", new Set()],
   ["/v1/owner/ohlcv/server", new Set()],
   ["/ws/market-data", new Set(["seriesKey"])],
   ["/ws/biquote-quotes", new Set()],
+  ["/ws/spot-market-data", new Set()],
 ]);
 const CREDENTIAL_QUERY_KEYS = new Set([
   "accesstoken",
@@ -165,7 +171,7 @@ export function validateIngressRequest(request, env) {
     }
   }
   const websocketRoute = incoming.pathname === "/ws/market-data" ||
-    incoming.pathname === "/ws/biquote-quotes";
+    incoming.pathname === "/ws/biquote-quotes" || incoming.pathname === "/ws/spot-market-data";
   if (websocketRoute && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return { ok: false, response: json({ error: "websocket_upgrade_required" }, 426) };
   }
@@ -208,7 +214,7 @@ const worker = {
         ? await serviceBinding.fetch(upstreamRequest)
         : await fetch(upstreamRequest, { redirect: "manual" });
       const websocketRequest = validation.target.pathname === "/ws/market-data" ||
-        validation.target.pathname === "/ws/biquote-quotes";
+        validation.target.pathname === "/ws/biquote-quotes" || validation.target.pathname === "/ws/spot-market-data";
       // Never report a live socket unless the upstream completed RFC 6455 (101 + WebSocket).
 
       // A WebSocket route is successful only when the origin completes RFC 6455
