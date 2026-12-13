@@ -495,3 +495,64 @@ test("auth renewal rejects a changed active provider symbol and closes the stale
   assert.equal(serialized.length, 0);
   assert.equal(sent.length, 0);
 });
+
+
+test("Server Master shutdown confirms D1 and Durable Object lease deletion", async () => {
+  let storedLease = { hubKey: "biquote:indicative:global", leaseToken: "lease-token-1" };
+  let databaseLease = true;
+  const calls = [];
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  hub.hubKey = "biquote:indicative:global";
+  hub.leaseToken = "lease-token-1";
+  hub.ctx = {
+    storage: {
+      async get(key) { assert.equal(key, "activeHubLease"); return storedLease; },
+      async delete(key) { assert.equal(key, "activeHubLease"); storedLease = undefined; },
+    },
+  };
+  hub.env = { DB: { prepare(sql) {
+    calls.push(sql);
+    return {
+      bind(...values) { this.values = values; return this; },
+      async run() { if (sql.startsWith("DELETE")) databaseLease = false; return {}; },
+      async first() { return databaseLease ? { lease_token: "lease-token-1" } : null; },
+    };
+  } } };
+
+  const result = await hub.clearActiveHub();
+  assert.deepEqual(result, { confirmed: true, leasePresent: true });
+  assert.equal(databaseLease, false);
+  assert.equal(storedLease, undefined);
+  assert.equal(hub.leaseToken, null);
+  assert.equal(hub.hubKey, null);
+  assert.equal(calls.length, 2);
+});
+
+test("Server Master shutdown reports lease cleanup failure instead of swallowing it", async () => {
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  hub.hubKey = "biquote:indicative:global";
+  hub.leaseToken = "lease-token-2";
+  hub.ctx = {
+    storage: { async get() { return { hubKey: "biquote:indicative:global", leaseToken: "lease-token-2" }; } },
+  };
+  hub.env = { DB: { prepare() {
+    return { bind() { return this; }, async run() { throw new Error("D1 unavailable"); } };
+  } } };
+
+  const result = await hub.clearActiveHub();
+  assert.deepEqual(result, { confirmed: false, reason: "lease_cleanup_failed" });
+  assert.equal(hub.leaseToken, "lease-token-2");
+});
+
+test("Server Master shutdown fails closed when in-memory and persisted lease tokens disagree", async () => {
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  hub.hubKey = "biquote:indicative:global";
+  hub.leaseToken = "memory-token";
+  hub.ctx = {
+    storage: { async get() { return { hubKey: "biquote:indicative:global", leaseToken: "persisted-token" }; } },
+  };
+  hub.env = { DB: { prepare() { throw new Error("must not delete an ambiguous lease"); } } };
+
+  const result = await hub.clearActiveHub();
+  assert.deepEqual(result, { confirmed: false, reason: "lease_token_mismatch" });
+});
