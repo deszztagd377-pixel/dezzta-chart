@@ -174,7 +174,7 @@ jobs:
       - name: Benchmark real Binance Spot public WebSocket stream and depth synchronization
         id: binance_spot_live_benchmark
         if: always()
-        timeout-minutes: 1
+        timeout-minutes: 3
         continue-on-error: true
         env:
           LIVE_BENCHMARK_DURATION_MS: "60000"
