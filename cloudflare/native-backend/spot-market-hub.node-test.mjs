@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { SpotMarketHub } from "./spot-market-hub.mjs";
 
-function harness({ enabled = 0, approved = "false", terms = "false", mapping = null } = {}) {
+function harness({ enabled = 0, approved = "false", terms = "false", zeroCost = "true", mapping = null } = {}) {
   const tables = new Map();
   const sql = {
     exec(statement, ...args) {
@@ -23,7 +23,7 @@ function harness({ enabled = 0, approved = "false", terms = "false", mapping = n
     },
   };
   const ctx={storage:{sql}};
-  const env={BINANCE_SPOT_SOURCE_APPROVED:approved,BINANCE_SPOT_PROVIDER_TERMS_VERIFIED:terms,BINANCE_SPOT_ALLOWED_SYMBOLS:"BTCUSDT",
+  const env={BINANCE_SPOT_SOURCE_APPROVED:approved,BINANCE_SPOT_PROVIDER_TERMS_VERIFIED:terms,BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED:zeroCost,BINANCE_SPOT_ALLOWED_SYMBOLS:"BTCUSDT",
     DB:{prepare:()=>({first:async()=>({enabled}),bind:()=>({first:async()=>mapping})})}};
   return new SpotMarketHub(ctx,env);
 }
@@ -53,4 +53,20 @@ test("Spot downstream endpoint rejects non-WebSocket requests", async()=>{
   const hub=harness();
   const response=await hub.fetch(new Request("https://spot.internal/connect"));
   assert.equal(response.status,426);
+});
+
+test("Spot ingest remains disabled unless zero-cost billing verification is explicit", async()=>{
+  const hub=harness({enabled:1,approved:"true",terms:"true",zeroCost:"false",mapping:{canonicalId:identity.canonicalInstrumentId}});
+  const response=await hub.fetch(new Request("https://spot.internal/internal/ingest",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identity,event})}));
+  assert.equal(response.status,409);
+  assert.deepEqual(await response.json(),{error:"spot_source_unapproved_or_disabled"});
+});
+
+test("Spot downstream WebSocket refuses connection without zero-cost billing verification", async()=>{
+  const hub=harness({enabled:1,approved:"true",terms:"true",zeroCost:"false",mapping:{canonicalId:identity.canonicalInstrumentId}});
+  const response=await hub.fetch(new Request("https://spot.internal/connect",{method:"GET",headers:{
+    Upgrade:"websocket","sec-websocket-protocol":"dezzta.spot.v1",
+    "x-spot-symbol":"BTCUSDT","x-spot-canonical-id":identity.canonicalInstrumentId,"x-spot-subject":"owner",
+  }}));
+  assert.equal(response.status,503);
 });
