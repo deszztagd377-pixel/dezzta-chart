@@ -632,11 +632,16 @@ async function connectSpotWebSocket(request, env) {
   if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_HUB)) return json({ error: "spot_data_plane_unavailable" }, 503);
   const origin = request.headers.get("Origin") || "native";
   if (origin !== "native" && !allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
-  const keys = [...new URL(request.url).searchParams.keys()];
-  const url = new URL(request.url);
-  const ticket = url.searchParams.get("ticket");
-  if (keys.length !== 1 || keys[0] !== "ticket" || typeof ticket !== "string" || !/^[a-f0-9]{64}$/.test(ticket)) {
-    return json({ error: "single_use_spot_ticket_required" }, 401);
+  const queryKeys = [...new URL(request.url).searchParams.keys()];
+  const offeredProtocols = (request.headers.get("sec-websocket-protocol") || "")
+    .split(",").map(value => value.trim()).filter(Boolean);
+  const ticketProtocols = offeredProtocols.filter(value => value.startsWith("dezzta.spot-ticket."));
+  const ticketProtocol = ticketProtocols[0] || "";
+  const ticket = ticketProtocol.slice("dezzta.spot-ticket.".length);
+  if (queryKeys.length !== 0 || offeredProtocols.length !== 2 ||
+      !offeredProtocols.includes("dezzta.spot.v1") || ticketProtocols.length !== 1 ||
+      !/^[a-f0-9]{64}$/.test(ticket)) {
+    return json({ error: "single_use_spot_ticket_subprotocol_required" }, 401);
   }
   let control;
   try { control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(); }
@@ -671,6 +676,7 @@ async function connectSpotWebSocket(request, env) {
   headers.set("x-spot-subject", row.subject);
   headers.set("x-spot-canonical-id", row.canonicalId);
   headers.set("x-spot-symbol", row.symbol);
+  headers.set("sec-websocket-protocol", "dezzta.spot.v1");
   const target = new URL("https://spot-hub.internal/connect");
   return stub.fetch(new Request(target.toString(), { method: "GET", headers, redirect: "error" }));
 }
