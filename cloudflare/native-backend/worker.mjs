@@ -592,6 +592,16 @@ async function ownerServerControl(request, env) {
       const stub = namespace.get(namespace.idFromName("biquote:indicative:global"));
       const response = await stub.fetch("https://quote-hub.internal/internal/stop", { method: "POST" });
       if (!response.ok) return json({ error: "server_disabled_stop_unconfirmed" }, 503);
+      const stopResult = await response.json().catch(() => null);
+      if (stopResult?.stopped !== true ||
+          stopResult?.leaseCleanup?.confirmed !== true ||
+          stopResult?.upstreamCloseFailed === true ||
+          stopResult?.downstreamCloseFailures !== 0) {
+        return json({
+          error: "server_disabled_stop_unconfirmed",
+          detail: "quote_hub_shutdown_not_confirmed",
+        }, 503);
+      }
     } catch {
       return json({ error: "server_disabled_stop_unconfirmed" }, 503);
     }
