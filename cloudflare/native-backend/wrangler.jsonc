@@ -20,7 +20,7 @@
     }
   },
   "vars": {
-    "BIQUOTE_SOURCE_APPROVED": "false",
+    "BIQUOTE_SOURCE_APPROVED": "true",
     "OHLCV_SOURCE_APPROVED": "false",
     "OHLCV_PROVIDER_TERMS_VERIFIED": "false"
   },
