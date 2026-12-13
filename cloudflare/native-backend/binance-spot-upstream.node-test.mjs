@@ -231,11 +231,24 @@ test("upstream enforces one high-frequency symbol per free-tier stream instance"
   assert.deepEqual(await response.json(), { error: "invalid_spot_symbol_set" });
 });
 
-test("upstream stops when its hard per-minute message budget is exceeded", () => {
+test("upstream accepts the previously measured single-instrument live frame rate", () => {
   const upstream = new BinanceSpotUpstream(makeContext(), {});
   upstream.running = true;
   upstream.messageWindowStartMs = Date.now();
-  upstream.messageWindowCount = 1_200;
+  upstream.messageWindowCount = 5_026;
+  upstream.enqueueMessage = () => true;
+  const accepted = upstream.acceptIncomingMessage("{}", {
+    close() { assert.fail("measured live traffic must not close the socket"); },
+  });
+  assert.equal(accepted, true);
+  assert.equal(upstream.messageWindowCount, 5_027);
+});
+
+test("upstream stops when the per-instrument frame safety cap is exceeded", () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  upstream.running = true;
+  upstream.messageWindowStartMs = Date.now();
+  upstream.messageWindowCount = 10_000;
   let stopped = false;
   let closeCode = null;
   upstream.stop = async () => { stopped = true; upstream.running = false; return true; };
@@ -245,7 +258,7 @@ test("upstream stops when its hard per-minute message budget is exceeded", () =>
   assert.equal(accepted, false);
   assert.equal(stopped, true);
   assert.equal(closeCode, 1013);
-  assert.equal(upstream.metrics.lastError, "upstream_free_tier_message_budget_cap");
+  assert.equal(upstream.metrics.lastError, "upstream_per_instrument_frame_safety_cap");
 });
 
 
