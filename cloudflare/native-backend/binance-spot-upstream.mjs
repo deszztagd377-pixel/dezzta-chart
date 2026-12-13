@@ -25,6 +25,7 @@ export class BinanceSpotUpstream {
     this.reconnectDelayMs = MIN_RECONNECT_MS;
     this.pendingEvents = 0;
     this.eventQueue = Promise.resolve();
+    this.depthStates = new Map();
     this.connectedAtMs = null;
     this.symbols = [];
     this.identities = new Map();
@@ -134,7 +135,7 @@ export class BinanceSpotUpstream {
     if (!this.running || this.socket?.readyState === 1) return Boolean(this.socket);
     const streams = this.symbols.flatMap(symbol => {
       const lower = symbol.toLowerCase();
-      return [`${lower}@trade`, `${lower}@bookTicker`, `${lower}@kline_1m`];
+      return [`${lower}@trade`, `${lower}@bookTicker`, `${lower}@kline_1m`, `${lower}@depth@100ms`];
     });
     const url = "https://stream.binance.com:9443/stream?streams=" + streams.join("/");
     let response;
@@ -161,10 +162,7 @@ export class BinanceSpotUpstream {
     this.metrics.reconnects = Math.max(0, this.metrics.connections - 1);
     this.reconnectDelayMs = MIN_RECONNECT_MS;
     socket.addEventListener("message", event => {
-      this.ctx.waitUntil(this.handleMessage(event.data).catch(error => {
-        this.metrics.rejectedEvents += 1;
-        this.noteError("frame_processing_failed:" + (error instanceof Error ? error.message : "unknown"));
-      }));
+      this.enqueueMessage(event.data, socket);
     });
     socket.addEventListener("error", () => {
       this.metrics.upstreamErrors += 1;
@@ -179,6 +177,23 @@ export class BinanceSpotUpstream {
       }
     });
     await this.ctx.storage.setAlarm(Date.now() + ROTATE_AFTER_MS);
+    return true;
+  }
+
+  enqueueMessage(data, socket = this.socket) {
+    if (this.pendingEvents >= MAX_PENDING_EVENTS) {
+      this.metrics.upstreamErrors += 1;
+      this.noteError("upstream_ingest_backpressure_limit");
+      try { socket?.close(1013, "ingest_backpressure"); } catch {}
+      return false;
+    }
+    this.pendingEvents += 1;
+    const task = this.eventQueue.then(() => this.handleMessage(data)).catch(error => {
+      this.metrics.rejectedEvents += 1;
+      this.noteError("frame_processing_failed:" + (error instanceof Error ? error.message : "unknown"));
+    }).finally(() => { this.pendingEvents = Math.max(0, this.pendingEvents - 1); });
+    this.eventQueue = task.catch(() => {});
+    this.ctx.waitUntil(task);
     return true;
   }
 
@@ -259,6 +274,7 @@ export class BinanceSpotUpstream {
     }
     this.symbols = [];
     this.identities.clear();
+    this.depthStates.clear();
     return true;
   }
 }
