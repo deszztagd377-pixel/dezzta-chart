@@ -138,6 +138,9 @@ jobs:
           node --check cloudflare/native-backend/spot-foundation.node-test.mjs
           node --test cloudflare/native-backend/spot-foundation.node-test.mjs
           python cloudflare/native-backend/spot-foundation-migration-test.py
+          node --check cloudflare/native-backend/spot-market-hub.mjs
+          node --test cloudflare/native-backend/spot-market-hub.node-test.mjs
+          node --check cloudflare/native-backend/worker.mjs
 
       - name: Test Cloudflare-native BIQUOTE Durable Object contracts
         run: |
