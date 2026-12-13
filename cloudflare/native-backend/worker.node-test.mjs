@@ -709,6 +709,10 @@ test("production Wrangler manifest keeps observability redacted and non-persiste
   assert.equal(manifest.vars?.BIQUOTE_SOURCE_APPROVED, "true");
   assert.equal(manifest.vars?.OHLCV_SOURCE_APPROVED, "false");
   assert.equal(manifest.vars?.OHLCV_PROVIDER_TERMS_VERIFIED, "false");
+  assert.ok(manifest.durable_objects?.bindings?.some(binding =>
+    binding.name === "SPOT_UPSTREAM" && binding.class_name === "BinanceSpotUpstream"));
+  assert.ok(manifest.migrations?.some(migration =>
+    migration.tag === "v4" && migration.new_sqlite_classes?.includes("BinanceSpotUpstream")));
   assert.equal(manifest.observability?.enabled, true);
   assert.equal(manifest.observability?.redact_query_string, true);
   assert.equal(manifest.observability?.logs?.enabled, true);
