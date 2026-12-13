@@ -172,7 +172,7 @@ test("invalid Firebase token is rejected before any entitlement lookup", async (
       Authorization: "Bearer " + "not-a-jwt",
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ canonicalId: "canon-eurusd" }),
+    body: JSON.stringify({ purpose: "biquote-quote", canonicalId: "canon-eurusd" }),
   }), {
     DB: db,
     FIREBASE_PROJECT_ID: "dezzta-test",
