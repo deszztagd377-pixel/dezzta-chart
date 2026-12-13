@@ -21,7 +21,6 @@ export class BinanceSpotUpstream {
     this.env = env;
     this.socket = null;
     this.running = false;
-    this.rotating = false;
     this.reconnectDelayMs = MIN_RECONNECT_MS;
     this.connectedAtMs = null;
     this.symbols = [];
@@ -47,7 +46,7 @@ export class BinanceSpotUpstream {
     if (url.pathname === "/internal/start" && request.method === "POST") {
       let body;
       try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
-      if (!body || Object.keys(body).join(",") !== "symbols" ||
+      if (!body || Object.keys(body).sort().join(",") !== "symbols" ||
           !Array.isArray(body.symbols) || body.symbols.length < 1 ||
           body.symbols.length > MAX_SYMBOLS ||
           body.symbols.some(symbol => typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol)) ||
@@ -165,8 +164,10 @@ export class BinanceSpotUpstream {
       this.noteError("upstream_socket_error");
     });
     socket.addEventListener("close", () => {
-      if (this.socket === socket) this.socket = null;
-      if (this.running) this.scheduleReconnect();
+      if (this.socket === socket) {
+        this.socket = null;
+        if (this.running) this.scheduleReconnect();
+      }
     });
     await this.ctx.storage.setAlarm(Date.now() + ROTATE_AFTER_MS);
     return true;
@@ -226,10 +227,9 @@ export class BinanceSpotUpstream {
   async alarm() {
     if (!this.running) return;
     if (this.socket?.readyState === 1) {
-      this.rotating = true;
-      try { this.socket.close(1000, "scheduled_provider_rotation"); } catch {}
+      const socket = this.socket;
       this.socket = null;
-      this.rotating = false;
+      try { socket.close(1000, "scheduled_provider_rotation"); } catch {}
     }
     await this.connect();
     if (!this.socket && this.running) await this.scheduleReconnect();
