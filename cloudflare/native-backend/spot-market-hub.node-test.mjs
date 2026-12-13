@@ -43,10 +43,10 @@ test("Spot ingest requires an active canonical mapping", async()=>{
   assert.equal(response.status,403);
 });
 
-test("Spot hub reports downstream WebSocket as not enabled", async()=>{
+test("Spot hub reports downstream WebSocket implementation without activation", async()=>{
   const hub=harness();
   const response=await hub.fetch(new Request("https://spot.internal/internal/health"));
-  assert.deepEqual(await response.json(),{status:"ready",scope:"spot-ingest-store",downstreamWebSocket:"enabled"});
+  assert.deepEqual(await response.json(),{status:"ready",scope:"spot-ingest-store",downstreamWebSocket:"implemented-not-activated"});
 });
 
 test("Spot downstream endpoint rejects non-WebSocket requests", async()=>{
