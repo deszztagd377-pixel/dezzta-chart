@@ -184,6 +184,17 @@ export class SpotMarketHub {
       return json({ error: "spot_subscriber_capacity_reached" }, 429);
     }
 
+    // This Durable Object is sharded by canonical instrument ID. Its single
+    // upstream is therefore scoped to one instrument and is started only when
+    // the first authorized downstream subscriber opens that instrument.
+    if (!this.upstream.running || this.upstream.socket?.readyState !== 1 ||
+        this.upstream.symbols.length !== 1 || this.upstream.symbols[0] !== symbol) {
+      const started = await this.upstream.start([symbol]);
+      if (!started.ok) {
+        return json({ error: started.error }, started.status || 503);
+      }
+    }
+
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
@@ -228,10 +239,24 @@ export class SpotMarketHub {
     try { socket.close(1008, "client_messages_not_supported"); } catch {}
   }
 
-  webSocketClose() {}
-  webSocketError(socket) { try { socket.close(1011, "socket_error"); } catch {} }
+  async webSocketClose() {
+    const active = this.ctx.getWebSockets().some(socket => socket.readyState === 1);
+    if (!active && this.upstream.running) await this.upstream.stop();
+  }
+  async webSocketError(socket) {
+    try { socket.close(1011, "socket_error"); } catch {}
+    const active = this.ctx.getWebSockets().some(item => item !== socket && item.readyState === 1);
+    if (!active && this.upstream.running) await this.upstream.stop();
+  }
 
-  async alarm() { await this.upstream.alarm(); }
+  async alarm() {
+    const active = this.ctx.getWebSockets().some(socket => socket.readyState === 1);
+    if (!active) {
+      if (this.upstream.running) await this.upstream.stop();
+      return;
+    }
+    await this.upstream.alarm();
+  }
 
   async snapshot(request) {
     if (!(await this.enabled())) return json({ error: "spot_market_data_disabled" }, 503);
