@@ -472,17 +472,23 @@ export class BinanceSpotUpstream {
 
   async stop() {
     this.running = false;
-    await this.ctx.storage.deleteAlarm();
-    try { await this.ctx.storage.delete("binanceSpotUpstreamConfig"); } catch {}
+    let cleanupConfirmed = true;
+    try { await this.ctx.storage.deleteAlarm(); }
+    catch { cleanupConfirmed = false; }
+    try { await this.ctx.storage.delete("binanceSpotUpstreamConfig"); }
+    catch { cleanupConfirmed = false; }
     const socket = this.socket;
     this.socket = null;
-    if (socket) {
-      try { socket.close(1000, "upstream_stopped"); } catch {}
+    let closeRequestConfirmed = true;
+    if (socket && socket.readyState < 2) {
+      try { socket.close(1000, "upstream_stopped"); }
+      catch { closeRequestConfirmed = false; }
     }
     this.symbols = [];
     this.identities.clear();
     this.depthStates.clear();
     this.messageWindowCount = 0;
-    return true;
+    return cleanupConfirmed && closeRequestConfirmed &&
+      this.running === false && this.socket === null && this.symbols.length === 0;
   }
 }
