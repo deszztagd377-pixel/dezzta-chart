@@ -1,0 +1,161 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { useAuth } from '../auth/AuthProvider';
+import { connectSpotWebSocket, type SpotMarketEvent, type SpotStreamStatus } from '../services/spotWebSocketClient';
+import { requestSpotWebSocketTicket } from '../services/spotWebSocketTicket';
+import { fetchSpotInstruments, type SpotInstrument } from '../services/spotMarketDataClient';
+import './SpotMarketDataPanel.css';
+
+type PanelStatus = SpotStreamStatus | 'loading' | 'unavailable' | 'error';
+const LABELS: Record<PanelStatus, string> = {
+  connecting: 'CONNECTING', subscribed: 'SUBSCRIBED', closed: 'CLOSED',
+  loading: 'LOADING CATALOGUE', unavailable: 'UNAVAILABLE', error: 'ERROR',
+};
+
+function eventSummary(event: SpotMarketEvent): string {
+  const value = event as Record<string, unknown>;
+  if (event.type === 'trade') return `TRADE · ${String(value.takerSide ?? 'unknown').toUpperCase()} · ${String(value.price)} · qty ${String(value.quantity)}`;
+  if (event.type === 'book_ticker') return `BOOK TICKER · BID ${String(value.bidPrice)} × ${String(value.bidQuantity)} · ASK ${String(value.askPrice)} × ${String(value.askQuantity)}`;
+  if (event.type === 'depth_update') return `DEPTH · UPDATE ${String(value.finalUpdateId)} · bids ${Array.isArray(value.bids) ? value.bids.length : 0} · asks ${Array.isArray(value.asks) ? value.asks.length : 0}`;
+  return `KLINE · ${String(value.interval)} · O ${String(value.open)} H ${String(value.high)} L ${String(value.low)} C ${String(value.close)} · ${value.closed === true ? 'CLOSED' : 'OPEN'}`;
+}
+
+const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({ apiBaseUrl, isActive }) => {
+  const { user, getIdToken } = useAuth();
+  const [instruments, setInstruments] = useState<SpotInstrument[]>([]);
+  const [selectedId, setSelectedId] = useState('');
+  const [enabled, setEnabled] = useState(false);
+  const [status, setStatus] = useState<PanelStatus>('unavailable');
+  const [events, setEvents] = useState<SpotMarketEvent[]>([]);
+  const [error, setError] = useState('');
+  const selected = useMemo(
+    () => instruments.find((item) => item.canonicalInstrumentId === selectedId) ?? null,
+    [instruments, selectedId],
+  );
+
+  useEffect(() => {
+    if (!isActive || !user || !apiBaseUrl.trim()) {
+      setInstruments([]);
+      setSelectedId('');
+      setEnabled(false);
+      setStatus('unavailable');
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+    setStatus('loading');
+    setError('');
+    void getIdToken().then((idToken) => fetchSpotInstruments({
+      baseUrl: apiBaseUrl, idToken, signal: controller.signal,
+    })).then((items) => {
+      if (!active) return;
+      setInstruments(items);
+      setSelectedId((current) => items.some((item) => item.canonicalInstrumentId === current)
+        ? current : items[0]?.canonicalInstrumentId ?? '');
+      setStatus(items.length ? 'closed' : 'unavailable');
+      if (!items.length) setError('Tidak ada instrumen Spot yang sudah dipetakan dan diizinkan untuk akun ini.');
+    }).catch((reason: unknown) => {
+      if (!active || controller.signal.aborted) return;
+      setInstruments([]);
+      setSelectedId('');
+      setStatus('unavailable');
+      setError(reason instanceof Error ? reason.message : 'Katalog Spot tidak tersedia.');
+    });
+    return () => { active = false; controller.abort(); };
+  }, [apiBaseUrl, getIdToken, isActive, user]);
+
+  useEffect(() => {
+    if (!enabled || !isActive || !user || !selected) {
+      setEvents([]);
+      if (!enabled) setStatus(instruments.length ? 'closed' : 'unavailable');
+      return;
+    }
+    let active = true;
+    let connection: ReturnType<typeof connectSpotWebSocket> | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+    let connecting = false;
+    const scheduleRetry = () => {
+      if (!active || retryTimer) return;
+      const delay = Math.min(30_000, 1_000 * (2 ** Math.min(attempt, 5)));
+      attempt += 1;
+      retryTimer = setTimeout(() => { retryTimer = null; void connect(); }, delay);
+    };
+    const connect = async () => {
+      if (!active || connecting) return;
+      connecting = true;
+      setStatus('connecting');
+      setError('');
+      try {
+        const idToken = await user.getIdToken();
+        const ticket = await requestSpotWebSocketTicket(apiBaseUrl, idToken, selected.rawSymbol, selected.canonicalInstrumentId);
+        if (!active) return;
+        connection = connectSpotWebSocket({
+          baseUrl: apiBaseUrl,
+          symbol: selected.rawSymbol,
+          ticket,
+          onEvent: (event) => {
+            if (!active) return;
+            attempt = 0;
+            setEvents((current) => [event, ...current].slice(0, 30));
+          },
+          onStatus: (next) => {
+            if (!active) return;
+            setStatus(next);
+            if (next === 'subscribed') attempt = 0;
+          },
+          onError: (reason) => { if (active) setError(reason.message); },
+          onClose: () => { if (active) scheduleRetry(); },
+        });
+      } catch (reason) {
+        if (!active) return;
+        setStatus('error');
+        setError(reason instanceof Error ? reason.message : 'Koneksi Spot WebSocket gagal.');
+      } finally { connecting = false; }
+    };
+    void connect();
+    return () => {
+      active = false;
+      if (retryTimer) clearTimeout(retryTimer);
+      connection?.close();
+    };
+  }, [apiBaseUrl, enabled, isActive, selected, user, instruments.length]);
+
+  return (
+    <section className="spot-market-panel" aria-label="Binance Spot educational market data">
+      <header className="spot-market-panel__header">
+        <div>
+          <strong>BINANCE SPOT · MARKET DATA</strong>
+          <span>READ-ONLY · EDUCATIONAL ORDER FLOW</span>
+        </div>
+        <span className={`spot-market-panel__status spot-market-panel__status--${status}`}>{LABELS[status]}</span>
+      </header>
+      <div className="spot-market-panel__controls">
+        <select aria-label="Pilih instrumen Spot" value={selectedId} disabled={!instruments.length || enabled}
+          onChange={(event) => { setEnabled(false); setSelectedId(event.target.value); setEvents([]); }}>
+          {!instruments.length && <option value="">Tidak ada instrumen Spot berizin</option>}
+          {instruments.map((item) => <option key={item.canonicalInstrumentId} value={item.canonicalInstrumentId}>
+            {item.rawSymbol} · {item.venue.toUpperCase()}
+          </option>)}
+        </select>
+        <button type="button" disabled={!selected || !user || !isActive}
+          className={enabled ? 'is-enabled' : ''} onClick={() => setEnabled((value) => !value)}>
+          {enabled ? 'STREAM OFF' : 'STREAM ON'}
+        </button>
+      </div>
+      {error && <p className="spot-market-panel__message" role="status">{error}</p>}
+      <div className="spot-market-panel__events" aria-live="polite">
+        {events.length === 0 ? (
+          <p>Belum ada event Spot terverifikasi. Stream hanya dimulai setelah diaktifkan dan server menyetujui akses.</p>
+        ) : events.map((event, index) => (
+          <div className="spot-market-panel__event" key={`${event.type}:${String((event as Record<string, unknown>).tradeId ?? (event as Record<string, unknown>).finalUpdateId ?? (event as Record<string, unknown>).updateId ?? index)}:${index}`}>
+            <span>{eventSummary(event)}</span>
+            <small>{event.symbol}</small>
+          </div>
+        ))}
+      </div>
+      <footer>Data publik Spot untuk pembelajaran. Tidak ada order, eksekusi, atau sinyal transaksi.</footer>
+    </section>
+  );
+};
+
+export default SpotMarketDataPanel;
