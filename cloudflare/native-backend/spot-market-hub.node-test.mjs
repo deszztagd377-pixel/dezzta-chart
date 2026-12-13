@@ -243,3 +243,47 @@ test("last-subscriber close does not stop an upstream while a new subscriber is 
   assert.equal(stops, 0);
   assert.equal(hub.upstream.running, true);
 });
+
+
+test("owner stop-all closes every downstream socket and confirms upstream shutdown", async () => {
+  const hub = harness();
+  let stops = 0;
+  const closed = [];
+  const sockets = [1, 2].map(id => ({
+    readyState: 1,
+    close(code, reason) { closed.push({ id, code, reason }); },
+  }));
+  hub.ctx.getWebSockets = () => sockets;
+  hub.upstream.stop = async () => { stops += 1; hub.upstream.running = false; return true; };
+  const response = await hub.fetch(new Request("https://spot.internal/internal/stop-all", { method: "POST" }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    status: "stopped",
+    confirmed: true,
+    upstreamCloseConfirmed: true,
+    downstreamCloseRequests: 2,
+    downstreamCloseFailures: 0,
+  });
+  assert.equal(hub.shutdownInProgress, true);
+  assert.equal(stops, 1);
+  assert.equal(closed.length, 2);
+});
+
+test("owner stop-all waits for an in-flight upstream start before closing it", async () => {
+  const hub = harness();
+  let resolveStart;
+  let stops = 0;
+  const startGate = new Promise(resolve => { resolveStart = resolve; });
+  hub.upstream.start = () => startGate;
+  hub.upstream.stop = async () => { stops += 1; return true; };
+  const starting = hub.ensureUpstream("BTCUSDT");
+  await Promise.resolve();
+  const stopping = hub.stopAll();
+  await Promise.resolve();
+  assert.equal(stops, 0);
+  resolveStart({ ok: true });
+  await starting;
+  const response = await stopping;
+  assert.equal(response.status, 200);
+  assert.equal(stops, 1);
+});
