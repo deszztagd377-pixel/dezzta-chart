@@ -1,3 +1,52 @@
+# AUTHORITATIVE LIVE CHECKPOINT — Batch 294 (13 December 2026)
+
+**Branch:** `work/cloudflare-native-backend`  
+**Source/test HEAD:** `a4dbefde91584701f57689ad3f9d4299147c9a4e`  
+**PR:** #66 OPEN, DRAFT, unmerged.  
+**Scope:** neutral Server Master shutdown correctness and lease-cleanup verification. No provider activation, trading logic, public endpoint activation, production deployment, billing mutation, or live Server Master toggle.
+
+## Exact source changes
+
+The following source/test changes were committed in Batch 294:
+
+- `quote-hub.mjs`: `clearActiveHub()` now returns explicit cleanup status instead of silently swallowing storage/D1 failures. It verifies the matching D1 lease is absent after deletion and verifies the Durable Object `activeHubLease` record is absent after deletion.
+- Lease-token mismatch between in-memory and persisted lease now fails closed and does not attempt to delete an ambiguous lease.
+- `stopUpstream()` returns explicit local upstream-close request/failure state and lease-cleanup status.
+- `/internal/stop` returns a structured result and HTTP 503 when downstream close requests fail, the local upstream close request fails, or lease cleanup is unconfirmed.
+- `worker.mjs`: owner Server Master OFF now parses and validates the shutdown result. HTTP 200 alone is no longer accepted as proof. An unconfirmed result returns `server_disabled_stop_unconfirmed` with HTTP 503. The persisted Server Master state is set OFF before requesting shutdown, preserving fail-closed behavior.
+- `quote-hub.node-test.mjs`: tests successful D1 + Durable Object lease deletion, D1 deletion failure and mismatched lease tokens.
+- `worker.node-test.mjs`: tests that HTTP 200 without confirmed lease cleanup is rejected by the owner endpoint.
+
+**Important limit:** WebSocket `close()` is a close request, not proof that the remote peer completed a close handshake. The API reports close requests and local state; it does not claim peer-side closure was independently observed.
+
+## Exact-HEAD CI
+
+At exact source/test HEAD `a4dbefde91584701f57689ad3f9d4299147c9a4e`, the following push workflows were created and were **PENDING** at checkpoint capture:
+
+- Automated Tests run [49076426517](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/49076426517).
+- Android Debug APK run [49076426494](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/49076426494).
+
+No CI success is claimed until both runs are terminal and read back against the exact SHA. The APK workflow is debug packaging only, not a final release or proof of physical-device installation.
+
+## Configuration flags — do not conflate provider gates
+
+- `BIQUOTE_SOURCE_APPROVED=true` in the production manifest.
+- `OHLCV_SOURCE_APPROVED=false`.
+- `OHLCV_PROVIDER_TERMS_VERIFIED=false`.
+- Test manifest deliberately keeps provider approval flags false for fail-closed tests.
+
+The two OHLCV flags remain false because their provider approval and terms verification have not been evidenced. Do not change either to true without the required proof.
+
+## Cost, live controls and acceptance
+
+- This batch made no production deployment, provider activation, DNS/hostname activation, billing change, secret mutation, or Server Master toggle.
+- WebSocket Server Master and OHLCV Server Master live D1 controls remain OFF per the last read; no live state change was made in this batch.
+- Account-wide Cloudflare ZERO COST remains UNVERIFIED by API because the connected Cloudflare authorization lacks Billing Read. The user-reported Workers Free dashboard status is not a substitute for account-wide billing evidence.
+- Automatic daily Usage Guard remains NOT IMPLEMENTED. Manual owner Server Master and an independent quota guard are separate controls.
+- Stage 1 remains IN PROGRESS; Gate 10 remains LOCKED; no WSS 100%, stage completion, PR merge or final APK release is claimed.
+
+---
+
 # AUTHORITATIVE LIVE CHECKPOINT — Batch 293 (12 December 2026)
 
 **Branch:** `work/cloudflare-native-backend`  
