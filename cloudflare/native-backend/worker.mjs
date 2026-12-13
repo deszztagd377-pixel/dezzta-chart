@@ -580,6 +580,18 @@ async function listAuthorizedSpotInstruments(request, env) {
   } catch { return json({ error: "spot_catalogue_unavailable" }, 503); }
 }
 
+async function spotUpstreamHealth(env) {
+  if (!validDurableObjectNamespace(env?.SPOT_HUB)) return null;
+  try {
+    const stub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
+    const response = await stub.fetch("https://spot-hub.internal/internal/upstream/health");
+    if (!response.ok) return null;
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
 async function issueSpotWebSocketTicket(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "spot_ticket_store_unavailable" }, 503);
   if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
@@ -618,6 +630,11 @@ async function issueSpotWebSocketTicket(request, env) {
   } catch { return json({ error: "spot_entitlement_store_unavailable" }, 503); }
   if (mapping?.canonicalInstrumentId !== body.canonicalInstrumentId) {
     return json({ error: "spot_instrument_not_entitled_or_mapping_inactive" }, 403);
+  }
+  const upstream = await spotUpstreamHealth(env);
+  if (upstream?.status !== "running" || upstream.connected !== true ||
+      !Array.isArray(upstream.symbols) || !upstream.symbols.includes(body.symbol)) {
+    return json({ error: "spot_upstream_not_running_for_symbol" }, 503);
   }
   const ticket = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
   const ticketHash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket))),
@@ -679,6 +696,11 @@ async function connectSpotWebSocket(request, env) {
     ).bind(row.symbol, row.canonicalId, nowNs, nowNs, row.subject).first();
   } catch { return json({ error: "spot_entitlement_store_unavailable" }, 503); }
   if (!stillAuthorized) return json({ error: "spot_entitlement_revoked" }, 403);
+  const upstream = await spotUpstreamHealth(env);
+  if (upstream?.status !== "running" || upstream.connected !== true ||
+      !Array.isArray(upstream.symbols) || !upstream.symbols.includes(row.symbol)) {
+    return json({ error: "spot_upstream_not_running_for_symbol" }, 503);
+  }
   const stub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
   const headers = new Headers(request.headers);
   headers.set("x-spot-subject", row.subject);
