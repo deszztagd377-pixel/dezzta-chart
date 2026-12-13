@@ -9,7 +9,7 @@ function request(path, { method = "GET", headers = {}, body } = {}) {
 }
 
 function makeDb(
-  tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control"],
+  tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets"],
   missingColumns = [],
 ) {
   return {
@@ -51,13 +51,13 @@ test("health is explicit and never claims live provider readiness", async () => 
 test("ready fails closed without D1 or a complete schema", async () => {
   assert.equal((await worker.fetch(request("/ready"), {})).status, 503);
   const namespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
-  const incomplete = await worker.fetch(request("/ready"), { DB: makeDb(["instruments"]), QUOTE_HUB: namespace, OHLCV_HUB: namespace });
+  const incomplete = await worker.fetch(request("/ready"), { DB: makeDb(["instruments"]), QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace });
   assert.equal(incomplete.status, 503);
   assert.deepEqual(await incomplete.json(), {
     status: "not_ready",
     reason: "d1_schema_incomplete",
     tables: ["instruments"],
-    missingTables: ["provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control"],
+    missingTables: ["provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets"],
     missingColumns: [],
   });
 });
@@ -68,12 +68,13 @@ test("ready fails closed when the active quote-hub lease migration is missing", 
     DB: makeDb(undefined, ["active_quote_hubs.lease_token", "provider_hub_leases.hub_key", "provider_hub_leases.lease_token", "provider_hub_leases.updated_at_ms"]),
     QUOTE_HUB: namespace,
     OHLCV_HUB: namespace,
+    SPOT_HUB: namespace,
   });
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), {
     status: "not_ready",
     reason: "d1_schema_incomplete",
-    tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_hub_leases", "provider_symbol_mappings", "websocket_server_control", "websocket_tickets"],
+    tables: ["active_quote_hubs", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_hub_leases", "provider_symbol_mappings", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
     missingTables: [],
     missingColumns: ["active_quote_hubs.lease_token", "provider_hub_leases.hub_key", "provider_hub_leases.lease_token", "provider_hub_leases.updated_at_ms"],
   });
@@ -85,6 +86,7 @@ test("ready fails closed until Firebase and owner bindings are configured", asyn
     DB: makeDb(),
     QUOTE_HUB: namespace,
     OHLCV_HUB: namespace,
+    SPOT_HUB: namespace,
   });
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), {
@@ -105,9 +107,9 @@ test("ready fails closed when the Durable Object binding is missing", async () =
 test("ready rejects malformed Durable Object namespace bindings", async () => {
   const validNamespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
   const malformedBindings = [
-    { QUOTE_HUB: {}, OHLCV_HUB: validNamespace },
-    { QUOTE_HUB: validNamespace, OHLCV_HUB: { idFromName() {} } },
-    { QUOTE_HUB: { get() {} }, OHLCV_HUB: validNamespace },
+    { QUOTE_HUB: {}, OHLCV_HUB: validNamespace, SPOT_HUB: validNamespace },
+    { QUOTE_HUB: validNamespace, OHLCV_HUB: { idFromName() {} }, SPOT_HUB: validNamespace },
+    { QUOTE_HUB: { get() {} }, OHLCV_HUB: validNamespace, SPOT_HUB: validNamespace },
   ];
   for (const bindings of malformedBindings) {
     const response = await worker.fetch(request("/ready"), { DB: makeDb(), ...bindings });
