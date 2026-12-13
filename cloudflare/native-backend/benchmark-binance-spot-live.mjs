@@ -15,7 +15,7 @@ assert.ok(Number.isSafeInteger(DURATION_MS) && DURATION_MS >= 10_000 && DURATION
 assert.equal(typeof WebSocket, "function", "Node.js native WebSocket API is required");
 
 const streams = [
-  `${SYMBOL.toLowerCase()}@trade`,
+  `${SYMBOL.toLowerCase()}@aggTrade`,
   `${SYMBOL.toLowerCase()}@bookTicker`,
   `${SYMBOL.toLowerCase()}@depth@100ms`,
 ];
@@ -133,7 +133,7 @@ const finished = new Promise((resolve, reject) => {
       frames += 1;
       const type = payload.e || (payload.u !== undefined ? "bookTicker" : "unknown");
       eventTypes[type] = (eventTypes[type] || 0) + 1;
-      if (payload.e === "trade") trades += 1;
+      if (payload.e === "trade" || payload.e === "aggTrade") trades += 1;
       if (payload.e === "bookTicker" || (payload.e === undefined && payload.u !== undefined && payload.b !== undefined)) bookTickers += 1;
       if (payload.e === "depthUpdate") {
         const parsed = parseBinanceSpotMessage(frame, { allowedSymbols: new Set([SYMBOL]) });
