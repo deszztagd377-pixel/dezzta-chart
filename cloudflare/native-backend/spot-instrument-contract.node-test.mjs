@@ -86,3 +86,24 @@ test("rejects malformed mapping timestamps and creation times", () => {
     allowedSymbols, validFromNs: "1000", createdAtMs: -1,
   }), /safe integer/);
 });
+
+test("binds parsed Spot market events only to the matching canonical Spot instrument", async () => {
+  const { bindSpotMarketEventToInstrument } = await import("./spot-instrument-contract.mjs");
+  const parsed = {
+    type: "trade", provider: "binance_spot", symbol: "BTCUSDT",
+    tradeId: 17, price: "100.0", quantity: "0.5",
+  };
+  const bound = bindSpotMarketEventToInstrument(parsed, identity, { allowedSymbols });
+  assert.equal(bound.dataset, "SPOT");
+  assert.equal(bound.marketType, "spot");
+  assert.equal(bound.canonicalInstrumentId, identity.canonicalInstrumentId);
+  assert.throws(() => bindSpotMarketEventToInstrument({
+    ...parsed, symbol: "ETHUSDT",
+  }, identity, { allowedSymbols }), /does not match/);
+  assert.throws(() => bindSpotMarketEventToInstrument({
+    ...parsed, provider: "databento",
+  }, identity, { allowedSymbols }), /does not match/);
+  assert.throws(() => bindSpotMarketEventToInstrument({
+    ...parsed, type: "contract",
+  }, identity, { allowedSymbols }), /does not match/);
+});
