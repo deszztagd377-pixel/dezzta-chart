@@ -18,7 +18,7 @@ export function buildBinanceSpotStreams(symbols) {
     return [`${lower}@aggTrade`, `${lower}@bookTicker`, `${lower}@kline_1m`, `${lower}@depth@100ms`];
   });
 }
-const MAX_MESSAGES_PER_MINUTE = 1_200;
+const MAX_FRAMES_PER_MINUTE_PER_INSTRUMENT = 10_000;
 const ROTATE_AFTER_MS = 14 * 60_000;
 const MIN_RECONNECT_MS = 1_000;
 const MAX_RECONNECT_MS = 30_000;
@@ -221,11 +221,11 @@ export class BinanceSpotUpstream {
       this.messageWindowCount = 0;
     }
     this.messageWindowCount += 1;
-    if (this.messageWindowCount > MAX_MESSAGES_PER_MINUTE) {
+    if (this.messageWindowCount > MAX_FRAMES_PER_MINUTE_PER_INSTRUMENT) {
       this.metrics.upstreamErrors += 1;
-      this.noteError("upstream_free_tier_message_budget_cap");
+      this.noteError("upstream_per_instrument_frame_safety_cap");
       this.ctx.waitUntil(this.stop());
-      try { socket?.close(1013, "free_tier_message_budget_cap"); } catch {}
+      try { socket?.close(1013, "per_instrument_frame_safety_cap"); } catch {}
       return false;
     }
     return this.enqueueMessage(data, socket);
