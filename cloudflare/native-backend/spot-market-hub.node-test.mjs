@@ -160,3 +160,34 @@ test("Binance REST candle snapshot rejects invalid OHLC and malformed rows", () 
   assert.throws(() => normalizeBinanceRestKlineSnapshot(row, "BTCUSDT", 1_700_000_050_000));
   assert.throws(() => normalizeBinanceRestKlineSnapshot([], "BTCUSDT", 1_700_000_050_000));
 });
+
+
+test("Spot live events are buffered until the initial candle snapshot is sent", () => {
+  const hub = harness();
+  const sent = [];
+  const attachment = {
+    symbol: "BTCUSDT",
+    canonicalId: identity.canonicalInstrumentId,
+    subject: "user-1",
+    initializing: true,
+  };
+  const socket = {
+    readyState: 1,
+    bufferedAmount: 0,
+    deserializeAttachment() { return attachment; },
+    send(payload) { sent.push(JSON.parse(payload)); },
+    close() { assert.fail("socket should not close"); },
+  };
+  hub.ctx.getWebSockets = () => [socket];
+  hub.pendingSocketEvents.set(socket, []);
+  const queuedMessage = {
+    type: "market_data", provider: "binance_spot", dataset: "SPOT",
+    marketType: "spot", symbol: "BTCUSDT", event,
+  };
+  hub.broadcast("BTCUSDT", identity.canonicalInstrumentId, queuedMessage);
+  assert.equal(sent.length, 0);
+  assert.deepEqual(hub.pendingSocketEvents.get(socket), [queuedMessage]);
+  attachment.initializing = false;
+  hub.broadcast("BTCUSDT", identity.canonicalInstrumentId, queuedMessage);
+  assert.equal(sent.length, 1);
+});
