@@ -86,7 +86,7 @@ export class BinanceSpotUpstream {
         this.env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
       return { ok: false, status: 409, error: "spot_source_terms_or_zero_cost_billing_not_verified" };
     }
-    if (!this.env.DB || typeof this.ingestEnvelope !== "function") {
+    if (!this.env.DB) {
       return { ok: false, status: 503, error: "spot_upstream_bindings_unavailable" };
     }
     let control;
@@ -127,6 +127,10 @@ export class BinanceSpotUpstream {
       }
     } catch {
       return { ok: false, status: 503, error: "spot_mapping_lookup_failed" };
+    }
+
+    if (typeof this.ingestEnvelope !== "function") {
+      return { ok: false, status: 503, error: "spot_upstream_bindings_unavailable" };
     }
 
     this.symbols = [...symbols];
