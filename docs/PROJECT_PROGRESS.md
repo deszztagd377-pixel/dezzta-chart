@@ -1,3 +1,37 @@
+# AUTHORITATIVE LIVE CHECKPOINT — Batch 295 (13 December 2026)
+
+**Branch:** `work/cloudflare-native-backend`  
+**Source/test HEAD:** `3cceb8bc48ef2a9031da7df83e3423585ab6459e`  
+**PR:** #66 OPEN, DRAFT, unmerged.
+
+## Batch 294 test-fixture correction
+
+The first Automated Tests PR run on predecessor source/test HEAD `a4dbefde91584701f57689ad3f9d4299147c9a4e` exposed one runtime-test fixture that still expected the old one-query cleanup behavior. The production change deliberately adds a second D1 read to verify that the lease row is absent, and re-reads Durable Object storage after deletion. The old fixture did not model either verification step.
+
+Updated `quote-hub.runtime-test.mjs` to:
+- model the persisted Durable Object lease being removed;
+- model the D1 lease disappearing after DELETE;
+- assert the D1 DELETE and verification SELECT;
+- assert the returned cleanup result is explicitly confirmed.
+
+This is a test-fixture correction aligned with the new acceptance contract; it does not weaken or bypass the failed check.
+
+## Exact-HEAD CI — 3cceb8b
+
+The following workflows were created for exact HEAD `3cceb8bc48ef2a9031da7df83e3423585ab6459e` and were **PENDING** at checkpoint capture:
+
+- Automated Tests push run [49076626493](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/49076626493).
+- Automated Tests PR run [49076629500](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/49076629500).
+- Android Debug APK run [49076626467](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/49076626467).
+
+The predecessor push Automated Tests run [49076426517](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/49076426517) was cancelled and is not a pass. The predecessor PR run [49076432150](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/49076432150) had a failure in the Durable Object runtime test because of the outdated fixture described above. No passing CI result is claimed for the new HEAD until all required runs are terminal and re-read.
+
+## Acceptance boundary
+
+No production deployment, DNS/hostname activation, secret or billing mutation, provider activation, Server Master toggle, PR merge, stage transition, or final APK release was performed. The two OHLCV approval/terms flags remain false. Automatic daily Usage Guard remains not implemented. Stage 1 and Gate 10 remain open.
+
+---
+
 # AUTHORITATIVE LIVE CHECKPOINT — Batch 294 (13 December 2026)
 
 **Branch:** `work/cloudflare-native-backend`  
