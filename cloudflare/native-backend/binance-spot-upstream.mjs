@@ -85,8 +85,11 @@ export class BinanceSpotUpstream {
       return started.ok ? json({ status: "running", symbols: this.symbols }) : json({ error: started.error }, started.status);
     }
     if (url.pathname === "/internal/stop" && request.method === "POST") {
-      await this.stop();
-      return json({ status: "stopped", confirmed: this.socket === null });
+      const confirmed = await this.stop();
+      return json(
+        { status: confirmed ? "stopped" : "stop_unconfirmed", confirmed },
+        confirmed ? 200 : 503,
+      );
     }
     return json({ error: "not_found" }, 404);
   }
