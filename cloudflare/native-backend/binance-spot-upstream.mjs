@@ -23,9 +23,10 @@ const json = (value, status = 200) => new Response(JSON.stringify(value), {
  * It remains inert unless source approval, terms verification and the D1 control are ON.
  */
 export class BinanceSpotUpstream {
-  constructor(ctx, env) {
+  constructor(ctx, env, ingestEnvelope) {
     this.ctx = ctx;
     this.env = env;
+    this.ingestEnvelope = ingestEnvelope;
     this.socket = null;
     this.running = false;
     this.reconnectDelayMs = MIN_RECONNECT_MS;
@@ -82,7 +83,7 @@ export class BinanceSpotUpstream {
         this.env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
       return { ok: false, status: 409, error: "spot_source_terms_or_zero_cost_billing_not_verified" };
     }
-    if (!this.env.DB || !this.env.SPOT_HUB) {
+    if (!this.env.DB || typeof this.ingestEnvelope !== "function") {
       return { ok: false, status: 503, error: "spot_upstream_bindings_unavailable" };
     }
     let control;
@@ -246,12 +247,7 @@ export class BinanceSpotUpstream {
       identity: this.identities.get(symbol),
       maxBytes: MAX_FRAME_BYTES,
     });
-    const stub = this.env.SPOT_HUB.get(this.env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
-    const response = await stub.fetch("https://spot-hub.internal/internal/ingest", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(envelope),
-    });
+    const response = await this.ingestEnvelope(envelope);
     if (!response.ok) {
       this.metrics.downstreamIngestErrors += 1;
       throw new Error("spot_hub_ingest_rejected:" + response.status);
@@ -375,12 +371,7 @@ export class BinanceSpotUpstream {
       asks: book.asks.slice(0, 50),
       snapshot: true,
     }, identity, { allowedSymbols: new Set(this.symbols) });
-    const stub = this.env.SPOT_HUB.get(this.env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
-    const response = await stub.fetch("https://spot-hub.internal/internal/ingest", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ identity, event }),
-    });
+    const response = await this.ingestEnvelope({ identity, event });
     if (!response.ok) {
       this.metrics.downstreamIngestErrors += 1;
       throw new Error("spot_depth_snapshot_ingest_rejected:" + response.status);
