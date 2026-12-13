@@ -7,6 +7,17 @@ import {
 import { bindSpotMarketEventToInstrument } from "./spot-instrument-contract.mjs";
 
 const MAX_SYMBOLS = 1;
+
+export function buildBinanceSpotStreams(symbols) {
+  if (!Array.isArray(symbols) || symbols.length < 1 || symbols.length > MAX_SYMBOLS ||
+      symbols.some(symbol => typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol))) {
+    throw new Error("invalid_spot_symbol_set");
+  }
+  return symbols.flatMap(symbol => {
+    const lower = symbol.toLowerCase();
+    return [`${lower}@aggTrade`, `${lower}@bookTicker`, `${lower}@kline_1m`, `${lower}@depth@100ms`];
+  });
+}
 const MAX_MESSAGES_PER_MINUTE = 1_200;
 const ROTATE_AFTER_MS = 14 * 60_000;
 const MIN_RECONNECT_MS = 1_000;
@@ -156,10 +167,7 @@ export class BinanceSpotUpstream {
 
   async connect() {
     if (!this.running || this.socket?.readyState === 1) return Boolean(this.socket);
-    const streams = this.symbols.flatMap(symbol => {
-      const lower = symbol.toLowerCase();
-      return [`${lower}@aggTrade`, `${lower}@kline_1m`, `${lower}@depth@100ms`];
-    });
+    const streams = buildBinanceSpotStreams(this.symbols);
     const url = "https://data-stream.binance.vision/stream?streams=" + streams.join("/");
     let response;
     try {
