@@ -46,7 +46,18 @@ export async function requestSpotWebSocketTicket(
       error.status = 401;
       throw error;
     }
-    if (!response.ok) throw new Error("Spot WebSocket ticket service is temporarily unavailable.");
+    if (!response.ok) {
+      const failure: unknown = await response.json().catch(() => null);
+      const code = typeof failure === "object" && failure !== null && !Array.isArray(failure)
+        ? String((failure as Record<string, unknown>).error ?? "") : "";
+      if (code === "spot_upstream_not_running_for_symbol") {
+        throw new Error("Spot upstream is not running for this symbol. An owner must start the approved read-only stream first.");
+      }
+      if (code === "spot_source_terms_or_zero_cost_billing_not_verified") {
+        throw new Error("Spot live data is disabled until source, provider-terms and zero-cost billing gates are verified.");
+      }
+      throw new Error("Spot WebSocket ticket service is temporarily unavailable.");
+    }
     const payload: unknown = await response.json().catch(() => null);
     if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
       throw new Error("Spot WebSocket ticket response is invalid.");
