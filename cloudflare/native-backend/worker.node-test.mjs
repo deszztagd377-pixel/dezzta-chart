@@ -869,12 +869,12 @@ test("Spot owner OFF persists global disable before stopping every registered sh
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {
       status: "stopped", confirmed: true, enabled: false, revision: 8,
-      knownShardCount: 2, stoppedShardCount: 2, stopped: shardIds,
+      knownShardCount: 2, stoppedShardCount: 3, stopped: ["legacy-shared-upstream", ...shardIds],
     });
     assert.equal(state.enabled, 0);
     assert.equal(operations[0], "global-off");
     assert.equal(operations[1], "registry-read");
-    assert.equal(stopped.length, 2);
+    assert.equal(stopped.length, 3);
     assert.ok(stopped.every(item => item.url === "https://spot-hub.internal/internal/stop-all" && item.method === "POST"));
   } finally {
     globalThis.fetch = originalFetch;
@@ -916,7 +916,7 @@ test("Spot owner OFF remains globally disabled and reports any shard stop failur
     idFromName(name) { return name; },
     get() { return { async fetch() {
       calls += 1;
-      return new Response(JSON.stringify(calls === 1
+      return new Response(JSON.stringify(calls <= 2
         ? { status: "stopped", confirmed: true, upstreamCloseConfirmed: true, downstreamCloseFailures: 0 }
         : { status: "stop_unconfirmed", confirmed: false, upstreamCloseConfirmed: false, downstreamCloseFailures: 0 }),
       { status: calls === 1 ? 200 : 503, headers: { "content-type": "application/json" } });
@@ -934,10 +934,10 @@ test("Spot owner OFF remains globally disabled and reports any shard stop failur
     assert.equal(response.status, 503);
     const result = await response.json();
     assert.equal(result.enabled, false);
-    assert.equal(result.stoppedShardCount, 1);
+    assert.equal(result.stoppedShardCount, 2);
     assert.equal(result.failed.length, 1);
     assert.equal(state.enabled, 0);
-    assert.equal(calls, 2);
+    assert.equal(calls, 3);
   } finally {
     globalThis.fetch = originalFetch;
   }
