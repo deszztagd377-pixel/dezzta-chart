@@ -1,4 +1,10 @@
-import { createBinanceSpotIngestEnvelope } from "./binance-spot-adapter.mjs";
+import {
+  applyBinanceSpotDepthUpdate,
+  createBinanceSpotDepthBook,
+  createBinanceSpotIngestEnvelope,
+  parseBinanceSpotMessage,
+} from "./binance-spot-adapter.mjs";
+import { bindSpotMarketEventToInstrument } from "./spot-instrument-contract.mjs";
 
 const MAX_SYMBOLS = 10;
 const ROTATE_AFTER_MS = 14 * 60_000;
@@ -218,6 +224,13 @@ export class BinanceSpotUpstream {
     if (typeof symbol !== "string" || !this.identities.has(symbol)) {
       throw new TypeError("Unmapped Binance Spot event symbol");
     }
+    if (payload?.e === "depthUpdate") {
+      await this.handleDepthFrame(frame, symbol);
+      this.metrics.receivedFrames += 1;
+      this.metrics.acceptedEvents += 1;
+      this.metrics.lastEventAtMs = Date.now();
+      return;
+    }
     const allowlist = new Set(this.symbols);
     const envelope = createBinanceSpotIngestEnvelope(frame, {
       allowedSymbols: allowlist,
@@ -239,6 +252,125 @@ export class BinanceSpotUpstream {
     this.metrics.receivedFrames += 1;
     this.metrics.acceptedEvents += 1;
     this.metrics.lastEventAtMs = Date.now();
+  }
+
+  async handleDepthFrame(frame, symbol) {
+    const event = parseBinanceSpotMessage(frame, {
+      allowedSymbols: new Set(this.symbols), maxBytes: MAX_FRAME_BYTES,
+    });
+    if (event.type !== "depth_update" || event.symbol !== symbol) {
+      throw new TypeError("Invalid Binance Spot depth update");
+    }
+    let state = this.depthStates.get(symbol);
+    if (!state) {
+      state = { status: "syncing", buffer: [], book: null, syncPromise: null };
+      this.depthStates.set(symbol, state);
+    }
+    if (state.status !== "ready") {
+      if (state.buffer.length >= 2_000) {
+        state.buffer.length = 0;
+        state.status = "syncing";
+        try { this.socket?.close(1013, "depth_sync_buffer_overflow"); } catch {}
+        throw new Error("spot_depth_sync_buffer_overflow");
+      }
+      state.buffer.push(event);
+      if (!state.syncPromise) {
+        state.syncPromise = this.synchronizeDepth(symbol, state).finally(() => {
+          state.syncPromise = null;
+        });
+      }
+      await state.syncPromise;
+      return;
+    }
+    const next = applyBinanceSpotDepthUpdate(state.book, event);
+    if (next.status !== "ready") {
+      state.status = "syncing";
+      state.book = null;
+      state.buffer = [event];
+      if (!state.syncPromise) {
+        state.syncPromise = this.synchronizeDepth(symbol, state).finally(() => {
+          state.syncPromise = null;
+        });
+      }
+      await state.syncPromise;
+      return;
+    }
+    state.book = next;
+    await this.publishDepthSnapshot(symbol, next, event.eventTimeMs);
+  }
+
+  async synchronizeDepth(symbol, state) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const response = await fetch(
+        "https://api.binance.com/api/v3/depth?symbol=" + encodeURIComponent(symbol) + "&limit=1000",
+        { method: "GET", redirect: "error", headers: { accept: "application/json" } },
+      );
+      if (!response.ok) throw new Error("binance_depth_snapshot_http_" + response.status);
+      const text = await response.text();
+      if (new TextEncoder().encode(text).byteLength > 1_000_000) {
+        throw new TypeError("Binance depth snapshot exceeds byte limit");
+      }
+      const snapshot = JSON.parse(text);
+      const buffered = state.buffer.splice(0);
+      const book = createBinanceSpotDepthBook(snapshot, buffered, { symbol });
+      if (book.status !== "ready") continue;
+
+      state.status = "publishing";
+      state.book = book;
+      await this.publishDepthSnapshot(symbol, book, Date.now());
+      const queued = state.buffer.splice(0);
+      let current = book;
+      let resync = false;
+      for (let index = 0; index < queued.length; index += 1) {
+        const next = applyBinanceSpotDepthUpdate(current, queued[index]);
+        if (next.status !== "ready") {
+          state.buffer.unshift(...queued.slice(index));
+          resync = true;
+          break;
+        }
+        current = next;
+        await this.publishDepthSnapshot(symbol, current, queued[index].eventTimeMs);
+      }
+      if (!resync) {
+        state.book = current;
+        state.status = "ready";
+        return;
+      }
+      state.status = "syncing";
+      state.book = null;
+    }
+    state.status = "syncing";
+    throw new Error("binance_depth_sequence_sync_failed_after_retries");
+  }
+
+  async publishDepthSnapshot(symbol, book, eventTimeMs) {
+    const identity = this.identities.get(symbol);
+    if (!identity || book.status !== "ready") throw new Error("spot_depth_identity_or_book_missing");
+    const receivedAtMs = Date.now();
+    const event = bindSpotMarketEventToInstrument({
+      type: "depth_update",
+      provider: "binance_spot",
+      symbol,
+      firstUpdateId: book.updateId,
+      finalUpdateId: book.updateId,
+      eventTimeMs: Number.isSafeInteger(eventTimeMs) ? eventTimeMs : receivedAtMs,
+      receivedAtMs,
+      bids: book.bids.slice(0, 50),
+      asks: book.asks.slice(0, 50),
+      snapshot: true,
+    }, identity, { allowedSymbols: new Set(this.symbols) });
+    const stub = this.env.SPOT_HUB.get(this.env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
+    const response = await stub.fetch("https://spot-hub.internal/internal/ingest", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ identity, event }),
+    });
+    if (!response.ok) {
+      this.metrics.downstreamIngestErrors += 1;
+      throw new Error("spot_depth_snapshot_ingest_rejected:" + response.status);
+    }
+    const result = await response.json();
+    if (result?.accepted !== true) throw new Error("spot_depth_snapshot_not_accepted");
   }
 
   noteError(message) {
