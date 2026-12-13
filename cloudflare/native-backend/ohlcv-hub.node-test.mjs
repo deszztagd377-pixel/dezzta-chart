@@ -71,3 +71,21 @@ test("OHLCV revision guard rejects same-time non-advancing provider sequence", (
     tsEventNs: "1000", tsReceivedNs: "1100", sequence: 11, sequenceOrigin: "provider",
   }), true);
 });
+
+test("OHLCV daily quota guard rejects a single reservation larger than the entire daily budget", async () => {
+  const { OhlcvHub } = await import("./ohlcv-hub.mjs");
+  const hub = Object.create(OhlcvHub.prototype);
+  const statements = [];
+  hub.ctx = { getWebSockets: () => [] };
+  hub.sql = {
+    exec(statement, ...args) {
+      statements.push({ statement, args });
+      return { toArray: () => [] };
+    },
+  };
+  assert.equal(hub.reserveDailyRows(60_001), false);
+  assert.equal(statements.length, 0, "oversized first reservation must not create an over-budget row");
+  assert.equal(hub.reserveDailyRows(0), false);
+  assert.equal(hub.reserveDailyRows(Number.MAX_SAFE_INTEGER + 1), false);
+  assert.equal(statements.length, 0, "invalid reservations must not touch durable quota state");
+});
