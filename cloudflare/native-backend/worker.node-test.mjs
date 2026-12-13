@@ -710,9 +710,10 @@ test("production Wrangler manifest keeps observability redacted and non-persiste
   assert.equal(manifest.vars?.OHLCV_SOURCE_APPROVED, "false");
   assert.equal(manifest.vars?.OHLCV_PROVIDER_TERMS_VERIFIED, "false");
   assert.ok(manifest.durable_objects?.bindings?.some(binding =>
-    binding.name === "SPOT_UPSTREAM" && binding.class_name === "BinanceSpotUpstream"));
-  assert.ok(manifest.migrations?.some(migration =>
-    migration.tag === "v4" && migration.new_sqlite_classes?.includes("BinanceSpotUpstream")));
+    binding.name === "SPOT_HUB" && binding.class_name === "SpotMarketHub"));
+  const spotHubSource = readFileSync(new URL("./spot-market-hub.mjs", import.meta.url), "utf8");
+  assert.match(spotHubSource, /import\s*\{\s*BinanceSpotUpstream\s*\}\s*from\s*"\.\/binance-spot-upstream\.mjs"/);
+  assert.match(spotHubSource, /new BinanceSpotUpstream\(/);
   assert.equal(manifest.observability?.enabled, true);
   assert.equal(manifest.observability?.redact_query_string, true);
   assert.equal(manifest.observability?.logs?.enabled, true);
