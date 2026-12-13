@@ -136,6 +136,9 @@ test("live depth synchronization publishes an initial snapshot and recovers sequ
         return new Response(JSON.stringify({ accepted: true }), { status: 200 });
       } }; },
     },
+  }, async envelope => {
+    published.push(envelope);
+    return new Response(JSON.stringify({ accepted: true }), { status: 200 });
   });
   upstream.symbols = ["BTCUSDT"];
   upstream.identities.set("BTCUSDT", identity);
