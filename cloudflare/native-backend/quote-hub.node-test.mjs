@@ -291,7 +291,7 @@ test("older BIQUOTE ticks are neither persisted nor fanned out", async () => {
   }] });
 
   assert.equal(calls.length, 1);
-  assert.match(calls[0][0], /WHERE excluded\.provider_timestamp_seconds > latest_quotes\.provider_timestamp_seconds/);
+  assert.match(calls[0][0], /WHERE excluded\.provider_timestamp_seconds >= latest_quotes\.provider_timestamp_seconds/);
   assert.equal(sent.length, 0);
 });
 
@@ -325,7 +325,7 @@ test("BIQUOTE ticks with equal second-resolution timestamps remain eligible", as
   }] });
 
   assert.equal(calls.length, 1);
-  assert.match(calls[0][0], /WHERE excluded\\.provider_timestamp_seconds >= latest_quotes\\.provider_timestamp_seconds/);
+  assert.match(calls[0][0], /WHERE excluded\.provider_timestamp_seconds >= latest_quotes\.provider_timestamp_seconds/);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].providerTimestampSeconds, Date.parse("2026-12-11T12:00:00Z") / 1000);
 });
