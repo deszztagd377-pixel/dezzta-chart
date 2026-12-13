@@ -136,8 +136,8 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
         <span className={`spot-market-panel__status spot-market-panel__status--${status}`}>{LABELS[status]}</span>
       </header>
       <div className="spot-market-panel__controls">
-        <select aria-label="Pilih instrumen Spot" value={selectedId} disabled={!instruments.length || enabled}
-          onChange={(event) => { setEnabled(false); setSelectedId(event.target.value); setEvents([]); }}>
+        <select aria-label="Pilih instrumen Spot" value={selectedId} disabled={!instruments.length}
+          onChange={(event) => { setSelectedId(event.target.value); setEvents([]); }}>
           {!instruments.length && <option value="">Tidak ada instrumen Spot berizin</option>}
           {instruments.map((item) => <option key={item.canonicalInstrumentId} value={item.canonicalInstrumentId}>
             {item.rawSymbol} · {item.venue.toUpperCase()}
