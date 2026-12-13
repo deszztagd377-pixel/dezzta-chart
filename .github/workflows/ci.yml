@@ -14,12 +14,14 @@ on:
       - 'work/batch266-server-master-active-off-e2e'
       - 'work/biquote-live-timestamp-guard'
       - 'work/cloudflare-native-backend'
+      - 'work/spot-bookticker-feed-2026-12-13'
       - 'fix/zero-cost-default-provider-off'
   pull_request:
     branches:
       - main
       - 'phase-2/market-data-foundation'
       - 'work/batch134-websocket-evidence-reconciliation'
+      - 'work/cloudflare-native-backend'
       - 'work/batch263-provider-stop-confirmation'
       - 'work/biquote-live-timestamp-guard'
       - 'fix/zero-cost-default-provider-off'
