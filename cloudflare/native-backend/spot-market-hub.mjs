@@ -4,6 +4,8 @@ const MAX_EVENTS_PER_SYMBOL = 2_000;
 const MAX_EVENT_BYTES = 32_768;
 const MAX_CLIENTS_TOTAL = 20;
 const MAX_CLIENTS_PER_SYMBOL = 5;
+const MAX_SOCKET_BUFFERED_BYTES = 262_144;
+const MAX_INITIAL_SNAPSHOT_EVENTS = 10;
 const json = (value, status = 200) => new Response(JSON.stringify(value), {
   status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
 });
@@ -109,7 +111,37 @@ export class SpotMarketHub {
     this.ctx.acceptWebSocket(server);
     server.send(JSON.stringify({ type: "subscribed", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol }));
     const snapshot = this.sql.exec(
-      "SELECT payload_json AS payload FROM spot_market_events WHERE symbol=? ORDER BY received_at_ms DESC,rowid DESC LIMIT 50",
+      "SELECT payload_json AS payload FROM spot_market_events WHERE symbol=? ORDER BY received_at_ms DESC,rowid DESC LIMIT ?",
+      symbol, MAX_INITIAL_SNAPSHOT_EVENTS,
+    ).toArray().reverse();
+    for (const row of snapshot) server.send(JSON.stringify({ type: "market_data", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol, event: JSON.parse(row.payload) }));
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  broadcast(symbol, message) {
+    const payload = JSON.stringify(message);
+    for (const socket of this.ctx.getWebSockets()) {
+      try {
+        if (socket.deserializeAttachment()?.symbol !== symbol || socket.readyState !== 1) continue;
+        if (socket.bufferedAmount > MAX_SOCKET_BUFFERED_BYTES) {
+          socket.close(1013, "slow_consumer");
+          continue;
+        }
+        socket.send(payload);
+      } catch {
+        try { socket.close(1011, "delivery_failed"); } catch {}
+      }
+    }
+  }
+
+  webSocketMessage(socket) {
+    try { socket.close(1008, "client_messages_not_supported"); } catch {}
+  }
+
+  webSocketClose() {}
+  webSocketError(socket) { try { socket.close(1011, "socket_error"); } catch {} }
+
+  async snapshot(request) {
       symbol,
     ).toArray().reverse();
     for (const row of snapshot) server.send(JSON.stringify({ type: "market_data", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol, event: JSON.parse(row.payload) }));
