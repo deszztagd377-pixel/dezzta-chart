@@ -164,11 +164,11 @@ jobs:
           db = sqlite3.connect(":memory:")
           db.execute("PRAGMA foreign_keys = ON")
           migrations = sorted(root.glob("*.sql"))
-          assert len(migrations) == 7, f"Expected seven ordered D1 migrations, found {len(migrations)}"
+          assert len(migrations) == 8, f"Expected eight ordered D1 migrations, found {len(migrations)}"
           for migration in migrations:
               db.executescript(migration.read_text(encoding="utf-8"))
           tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-          required = {"ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control"}
+          required = {"ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets"}
           assert required <= tables, f"Missing market-data D1 tables: {sorted(required - tables)}"
           ohlcv_control = db.execute("SELECT enabled, revision FROM ohlcv_server_control WHERE id=1").fetchone()
           assert ohlcv_control == (0, 1), f"OHLCV Server Master must migrate OFF by default: {ohlcv_control}"
