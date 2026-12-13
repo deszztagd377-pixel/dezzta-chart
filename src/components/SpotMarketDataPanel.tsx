@@ -122,7 +122,9 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
         const statusCode = typeof reason === 'object' && reason !== null &&
           'status' in reason ? Number((reason as { status?: unknown }).status) : 0;
         const transientStatus = [408, 425, 429, 500, 502, 503, 504].includes(statusCode);
-        if (statusCode === 0 || transientStatus) scheduleRetry();
+        const explicitlyRetryable = typeof reason === 'object' && reason !== null &&
+          'retryable' in reason ? (reason as { retryable?: unknown }).retryable === true : undefined;
+        if (explicitlyRetryable ?? (statusCode === 0 || transientStatus)) scheduleRetry();
       } finally { connecting = false; }
     };
     void connect();
