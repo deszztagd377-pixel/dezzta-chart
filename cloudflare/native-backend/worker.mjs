@@ -174,11 +174,12 @@ async function checkSchema(db) {
     "spot_provider_mappings",
     "spot_market_data_control",
     "spot_websocket_tickets",
+    "spot_instrument_shards",
   ];
   const rows = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' " +
     "AND name IN ('instruments', 'provider_symbol_mappings', " +
-    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control', 'spot_provider_mappings', 'spot_market_data_control', 'spot_websocket_tickets') ORDER BY name",
+    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control', 'spot_provider_mappings', 'spot_market_data_control', 'spot_websocket_tickets', 'spot_instrument_shards') ORDER BY name",
   ).all();
   const names = new Set((rows.results || []).map(row => row.name));
   const missingTables = requiredTables.filter(name => !names.has(name));
@@ -195,6 +196,7 @@ async function checkSchema(db) {
     ["spot_provider_mappings", "market_type"],
     ["spot_market_data_control", "updated_by"],
     ["spot_websocket_tickets", "raw_symbol"],
+    ["spot_instrument_shards", "last_seen_at_ms"],
   ];
   const missingColumns = [];
   for (const [table, column] of requiredColumns) {
@@ -692,6 +694,22 @@ async function connectSpotWebSocket(request, env) {
     ).bind(row.symbol, row.canonicalId, nowNs, nowNs, row.subject).first();
   } catch { return json({ error: "spot_entitlement_store_unavailable" }, 503); }
   if (!stillAuthorized) return json({ error: "spot_entitlement_revoked" }, 403);
+  // Register the canonical shard atomically with the global ON control. The
+  // owner OFF path flips this control before enumerating the persistent registry.
+  let registered;
+  try {
+    registered = await env.DB.prepare(
+      "INSERT INTO spot_instrument_shards(canonical_id,raw_symbol,first_seen_at_ms,last_seen_at_ms) " +
+      "SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM spot_market_data_control WHERE id=1 AND enabled=1) " +
+      "ON CONFLICT(canonical_id) DO UPDATE SET raw_symbol=excluded.raw_symbol,last_seen_at_ms=excluded.last_seen_at_ms " +
+      "RETURNING canonical_id",
+    ).bind(row.canonicalId, row.symbol, Date.now(), Date.now()).first();
+  } catch {
+    return json({ error: "spot_shard_registry_unavailable" }, 503);
+  }
+  if (registered?.canonical_id !== row.canonicalId) {
+    return json({ error: "spot_market_data_disabled" }, 503);
+  }
   const stub = spotInstrumentHub(env, row.canonicalId);
   if (!stub) return json({ error: "spot_instrument_hub_unavailable" }, 503);
   const headers = new Headers(request.headers);
@@ -747,33 +765,109 @@ async function ownerSpotUpstreamControl(request, env) {
     return json({ error: "owner_access_required" }, 403);
   }
   if (request.method === "GET") {
+    let control;
+    let knownShards;
+    try {
+      control = await env.DB.prepare(
+        "SELECT enabled,revision,updated_at_ms AS updatedAtMs FROM spot_market_data_control WHERE id=1",
+      ).first();
+      knownShards = await env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM spot_instrument_shards",
+      ).first();
+    } catch {
+      return json({ error: "spot_upstream_control_state_unavailable" }, 503);
+    }
+    if (!control) return json({ error: "spot_control_state_missing" }, 503);
     return json({
-      status: "per_instrument_on_demand",
-      scope: "canonical-instrument",
-      activation: "authenticated-websocket-handshake",
-      legacySharedUpstream: "not-used-by-user-subscriptions",
+      status: control.enabled === 1 ? "enabled" : "disabled",
+      enabled: control.enabled === 1,
+      revision: control.revision,
+      updatedAtMs: control.updatedAtMs,
+      scope: "all-known-canonical-instrument-shards",
+      knownShardCount: knownShards?.count ?? null,
     });
   }
+  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const body = await readSmallJson(request, 2048);
   if (!body || Object.keys(body).sort().join(",") !== "enabled,symbols" ||
-      typeof body.enabled !== "boolean" || !Array.isArray(body.symbols)) {
+      typeof body.enabled !== "boolean" || !Array.isArray(body.symbols) ||
+      body.symbols.length !== 0) {
     return json({ error: "invalid_spot_upstream_control_request" }, 400);
   }
-  if (!body.enabled) {
-    const legacyStub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
-    const response = await legacyStub.fetch("https://spot-hub.internal/internal/upstream/stop", { method: "POST" });
-    if (!response.ok) return json({ error: "legacy_spot_upstream_stop_failed" }, 503);
-    const result = await response.json().catch(() => null);
-    if (result?.status !== "stopped" || result?.confirmed !== true) {
-      return json({ error: "legacy_spot_upstream_stop_unconfirmed" }, 503);
-    }
-    return json({
-      status: "per_instrument_on_demand",
-      legacySharedUpstream: result,
-      detail: "Per-instrument user feeds stop when their final subscriber disconnects.",
-    });
+  if (body.enabled) {
+    return json({ error: "per_instrument_activation_required" }, 409);
   }
-  return json({ error: "per_instrument_activation_required" }, 409);
+
+  // Fail closed first. Once this atomic D1 update succeeds, ticket issuance,
+  // new handshakes, and ingest entrypoints reject further activation.
+  let control;
+  try {
+    control = await env.DB.prepare(
+      "UPDATE spot_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? " +
+      "WHERE id=1 RETURNING enabled,revision,updated_at_ms AS updatedAtMs",
+    ).bind(Date.now(), authentication.principal.subject).first();
+  } catch {
+    return json({ error: "spot_global_disable_persistence_failed" }, 503);
+  }
+  if (!control || control.enabled !== 0) {
+    return json({ error: "spot_global_disable_unconfirmed" }, 503);
+  }
+
+  let shards;
+  try {
+    shards = await env.DB.prepare(
+      "SELECT canonical_id AS canonicalId FROM spot_instrument_shards ORDER BY canonical_id LIMIT 500",
+    ).all();
+  } catch {
+    return json({ error: "spot_shard_registry_unavailable", enabled: false, revision: control.revision }, 503);
+  }
+  const rows = Array.isArray(shards?.results) ? shards.results : [];
+  if (rows.length >= 500) {
+    return json({ error: "spot_shard_registry_capacity_exceeded", enabled: false, revision: control.revision }, 503);
+  }
+
+  const stopped = [];
+  const failed = [];
+  for (const row of rows) {
+    const stub = spotInstrumentHub(env, row.canonicalId);
+    if (!stub) {
+      failed.push({ canonicalInstrumentId: row.canonicalId, reason: "invalid_shard_identity" });
+      continue;
+    }
+    try {
+      const response = await stub.fetch("https://spot-hub.internal/internal/stop-all", { method: "POST" });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.status !== "stopped" || result?.confirmed !== true ||
+          result?.upstreamCloseConfirmed !== true || result?.downstreamCloseFailures !== 0) {
+        failed.push({ canonicalInstrumentId: row.canonicalId, reason: "stop_unconfirmed" });
+      } else {
+        stopped.push(row.canonicalId);
+      }
+    } catch {
+      failed.push({ canonicalInstrumentId: row.canonicalId, reason: "stop_request_failed" });
+    }
+  }
+
+  // Keep the global control OFF even if one shard cannot confirm shutdown.
+  if (failed.length > 0) {
+    return json({
+      error: "spot_global_stop_unconfirmed",
+      enabled: false,
+      revision: control.revision,
+      knownShardCount: rows.length,
+      stoppedShardCount: stopped.length,
+      failed,
+    }, 503);
+  }
+  return json({
+    status: "stopped",
+    confirmed: true,
+    enabled: false,
+    revision: control.revision,
+    knownShardCount: rows.length,
+    stoppedShardCount: stopped.length,
+    stopped,
+  });
 }
 
 async function ownerServerControl(request, env) {
