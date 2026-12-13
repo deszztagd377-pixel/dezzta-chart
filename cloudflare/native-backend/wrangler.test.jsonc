@@ -22,7 +22,10 @@
   "vars": {
     "BIQUOTE_SOURCE_APPROVED": "false",
     "OHLCV_SOURCE_APPROVED": "false",
-    "OHLCV_PROVIDER_TERMS_VERIFIED": "false"
+    "OHLCV_PROVIDER_TERMS_VERIFIED": "false",
+    "BINANCE_SPOT_SOURCE_APPROVED": "false",
+    "BINANCE_SPOT_PROVIDER_TERMS_VERIFIED": "false",
+    "BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED": "false"
   },
   "durable_objects": {
     "bindings": [
@@ -33,6 +36,14 @@
       {
         "name": "OHLCV_HUB",
         "class_name": "OhlcvHub"
+      },
+      {
+        "name": "SPOT_HUB",
+        "class_name": "SpotMarketHub"
+      },
+      {
+        "name": "SPOT_UPSTREAM",
+        "class_name": "BinanceSpotUpstream"
       }
     ]
   },
@@ -47,6 +58,18 @@
       "tag": "v2",
       "new_sqlite_classes": [
         "OhlcvHub"
+      ]
+    },
+    {
+      "tag": "v3",
+      "new_sqlite_classes": [
+        "SpotMarketHub"
+      ]
+    },
+    {
+      "tag": "v4",
+      "new_sqlite_classes": [
+        "BinanceSpotUpstream"
       ]
     }
   ],
