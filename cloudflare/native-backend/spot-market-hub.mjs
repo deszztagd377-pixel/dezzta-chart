@@ -16,8 +16,8 @@ export class SpotMarketHub {
     this.ctx = ctx;
     this.env = env;
     this.sql = ctx.storage.sql;
-    this.sql.exec("CREATE TABLE IF NOT EXISTS spot_market_events (symbol TEXT NOT NULL, event_id TEXT NOT NULL, event_type TEXT NOT NULL, provider_sequence INTEGER, event_time_ms INTEGER NOT NULL, received_at_ms INTEGER NOT NULL, payload_json TEXT NOT NULL, PRIMARY KEY(symbol,event_id))");
-    this.sql.exec("CREATE INDEX IF NOT EXISTS spot_market_events_recent ON spot_market_events(symbol,received_at_ms DESC)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS spot_market_events (symbol TEXT NOT NULL, canonical_id TEXT NOT NULL, event_id TEXT NOT NULL, event_type TEXT NOT NULL, provider_sequence INTEGER, event_time_ms INTEGER NOT NULL, received_at_ms INTEGER NOT NULL, payload_json TEXT NOT NULL, PRIMARY KEY(symbol,canonical_id,event_id))");
+    this.sql.exec("CREATE INDEX IF NOT EXISTS spot_market_events_recent ON spot_market_events(symbol,canonical_id,received_at_ms DESC)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS spot_market_state (symbol TEXT PRIMARY KEY NOT NULL, last_event_id TEXT NOT NULL, last_event_type TEXT NOT NULL, last_event_at_ms INTEGER NOT NULL)");
   }
 
@@ -67,11 +67,11 @@ export class SpotMarketHub {
       : event.type === "book_ticker" ? String(event.updateId)
       : String(event.openTimeMs);
     const payload = canonical(event);
-    const existing = this.sql.exec("SELECT payload_json AS payload FROM spot_market_events WHERE symbol=? AND event_id=?", identity.symbol, eventId).toArray()[0];
+    const existing = this.sql.exec("SELECT payload_json AS payload FROM spot_market_events WHERE symbol=? AND canonical_id=? AND event_id=?", identity.symbol, identity.canonicalInstrumentId, eventId).toArray()[0];
     if (existing?.payload === payload) return json({ accepted: true, duplicate: true, symbol: identity.symbol });
     this.sql.exec(
-      "INSERT INTO spot_market_events(symbol,event_id,event_type,provider_sequence,event_time_ms,received_at_ms,payload_json) VALUES(?,?,?,?,?,?,?) ON CONFLICT(symbol,event_id) DO UPDATE SET event_type=excluded.event_type,provider_sequence=excluded.provider_sequence,event_time_ms=excluded.event_time_ms,received_at_ms=excluded.received_at_ms,payload_json=excluded.payload_json",
-      identity.symbol, eventId, event.type,
+      "INSERT INTO spot_market_events(symbol,canonical_id,event_id,event_type,provider_sequence,event_time_ms,received_at_ms,payload_json) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(symbol,canonical_id,event_id) DO UPDATE SET event_type=excluded.event_type,provider_sequence=excluded.provider_sequence,event_time_ms=excluded.event_time_ms,received_at_ms=excluded.received_at_ms,payload_json=excluded.payload_json",
+      identity.symbol, identity.canonicalInstrumentId, eventId, event.type,
       event.finalUpdateId ?? event.updateId ?? event.tradeId ?? null,
       event.eventTimeMs ?? event.openTimeMs ?? event.receivedAtMs, event.receivedAtMs, payload,
     );
@@ -79,10 +79,10 @@ export class SpotMarketHub {
       "INSERT INTO spot_market_state(symbol,last_event_id,last_event_type,last_event_at_ms) VALUES(?,?,?,?) ON CONFLICT(symbol) DO UPDATE SET last_event_id=excluded.last_event_id,last_event_type=excluded.last_event_type,last_event_at_ms=excluded.last_event_at_ms",
       identity.symbol, eventId, event.type, event.receivedAtMs,
     );
-    this.broadcast(identity.symbol, { type: "market_data", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol: identity.symbol, event });
+    this.broadcast(identity.symbol, identity.canonicalInstrumentId, { type: "market_data", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol: identity.symbol, event });
     this.sql.exec(
-      "DELETE FROM spot_market_events WHERE symbol=? AND rowid NOT IN (SELECT rowid FROM spot_market_events WHERE symbol=? ORDER BY received_at_ms DESC,rowid DESC LIMIT ?)",
-      identity.symbol, identity.symbol, MAX_EVENTS_PER_SYMBOL,
+      "DELETE FROM spot_market_events WHERE symbol=? AND canonical_id=? AND rowid NOT IN (SELECT rowid FROM spot_market_events WHERE symbol=? AND canonical_id=? ORDER BY received_at_ms DESC,rowid DESC LIMIT ?)",
+      identity.symbol, identity.canonicalInstrumentId, identity.symbol, identity.canonicalInstrumentId, MAX_EVENTS_PER_SYMBOL,
     );
     return json({ accepted: true, duplicate: false, symbol: identity.symbol, eventType: event.type, eventId });
   }
@@ -111,18 +111,18 @@ export class SpotMarketHub {
     this.ctx.acceptWebSocket(server);
     server.send(JSON.stringify({ type: "subscribed", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol }));
     const snapshot = this.sql.exec(
-      "SELECT payload_json AS payload FROM spot_market_events WHERE symbol=? ORDER BY received_at_ms DESC,rowid DESC LIMIT ?",
-      symbol, MAX_INITIAL_SNAPSHOT_EVENTS,
+      "SELECT payload_json AS payload FROM spot_market_events WHERE symbol=? AND canonical_id=? ORDER BY received_at_ms DESC,rowid DESC LIMIT ?",
+      symbol, canonicalId, MAX_INITIAL_SNAPSHOT_EVENTS,
     ).toArray().reverse();
     for (const row of snapshot) server.send(JSON.stringify({ type: "market_data", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol, event: JSON.parse(row.payload) }));
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  broadcast(symbol, message) {
+  broadcast(symbol, canonicalId, message) {
     const payload = JSON.stringify(message);
     for (const socket of this.ctx.getWebSockets()) {
       try {
-        if (socket.deserializeAttachment()?.symbol !== symbol || socket.readyState !== 1) continue;
+        if (socket.deserializeAttachment()?.symbol !== symbol || socket.deserializeAttachment()?.canonicalId !== canonicalId || socket.readyState !== 1) continue;
         if (socket.bufferedAmount > MAX_SOCKET_BUFFERED_BYTES) {
           socket.close(1013, "slow_consumer");
           continue;
@@ -171,11 +171,12 @@ export class SpotMarketHub {
     let body;
     try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
     const symbol = body?.symbol;
+    const canonicalId = body?.canonicalInstrumentId;
     const limit = Number.isSafeInteger(body?.limit) ? Math.max(1, Math.min(body.limit, 100)) : 50;
-    if (typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol)) return json({ error: "invalid_symbol" }, 400);
+    if (typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol) || typeof canonicalId !== "string" || !/^[0-9a-f-]{36}$/i.test(canonicalId)) return json({ error: "invalid_symbol_or_canonical_id" }, 400);
     const rows = this.sql.exec(
-      "SELECT event_type AS type,event_id AS eventId,event_time_ms AS eventTimeMs,received_at_ms AS receivedAtMs,payload_json AS payload FROM spot_market_events WHERE symbol=? ORDER BY received_at_ms DESC,rowid DESC LIMIT ?",
-      symbol, limit,
+      "SELECT event_type AS type,event_id AS eventId,event_time_ms AS eventTimeMs,received_at_ms AS receivedAtMs,payload_json AS payload FROM spot_market_events WHERE symbol=? AND canonical_id=? ORDER BY received_at_ms DESC,rowid DESC LIMIT ?",
+      symbol, canonicalId, limit,
     ).toArray();
     return json({ provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol, count: rows.length, events: rows.reverse().map(row => JSON.parse(row.payload)) });
   }
