@@ -55,7 +55,7 @@ test("OHLCV internal stop skips CLOSED sockets before reading attachments", asyn
   let alarmDeleted = false;
   const hub = Object.create(OhlcvHub.prototype);
   hub.ctx = {
-    getWebSockets: () => [closingSocket, closedSocket, liveSocket],
+    getWebSockets: () => [closedSocket, liveSocket],
     storage: { async deleteAlarm() { alarmDeleted = true; } },
   };
   hub.sql = { exec() {} };
@@ -192,7 +192,7 @@ test("refreshAuthAlarm schedules from live sockets without deserializing closed 
   };
   const hub = Object.create(OhlcvHub.prototype);
   hub.ctx = {
-    getWebSockets: () => [closedSocket, liveSocket],
+    getWebSockets: () => [closingSocket, closedSocket, liveSocket],
     storage: {
       async deleteAlarm() { deleted += 1; },
       async setAlarm(timestamp) { scheduled.push(timestamp); },
