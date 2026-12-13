@@ -6,7 +6,8 @@ import {
 } from "./binance-spot-adapter.mjs";
 import { bindSpotMarketEventToInstrument } from "./spot-instrument-contract.mjs";
 
-const MAX_SYMBOLS = 10;
+const MAX_SYMBOLS = 1;
+const MAX_MESSAGES_PER_MINUTE = 1_200;
 const ROTATE_AFTER_MS = 14 * 60_000;
 const MIN_RECONNECT_MS = 1_000;
 const MAX_RECONNECT_MS = 30_000;
@@ -32,6 +33,8 @@ export class BinanceSpotUpstream {
     this.reconnectDelayMs = MIN_RECONNECT_MS;
     this.pendingEvents = 0;
     this.eventQueue = Promise.resolve();
+    this.messageWindowStartMs = 0;
+    this.messageWindowCount = 0;
     this.depthStates = new Map();
     this.connectedAtMs = null;
     this.symbols = [];
@@ -131,6 +134,8 @@ export class BinanceSpotUpstream {
     this.depthStates = new Map();
     this.pendingEvents = 0;
     this.eventQueue = Promise.resolve();
+    this.messageWindowStartMs = Date.now();
+    this.messageWindowCount = 0;
     this.running = true;
     this.reconnectDelayMs = MIN_RECONNECT_MS;
     const connected = await this.connect();
@@ -149,7 +154,7 @@ export class BinanceSpotUpstream {
     if (!this.running || this.socket?.readyState === 1) return Boolean(this.socket);
     const streams = this.symbols.flatMap(symbol => {
       const lower = symbol.toLowerCase();
-      return [`${lower}@aggTrade`, `${lower}@bookTicker`, `${lower}@kline_1m`, `${lower}@depth@100ms`];
+      return [`${lower}@aggTrade`, `${lower}@kline_1m`, `${lower}@depth@100ms`];
     });
     const url = "https://data-stream.binance.vision/stream?streams=" + streams.join("/");
     let response;
@@ -179,7 +184,7 @@ export class BinanceSpotUpstream {
     this.metrics.reconnects = Math.max(0, this.metrics.connections - 1);
     this.reconnectDelayMs = MIN_RECONNECT_MS;
     socket.addEventListener("message", event => {
-      this.enqueueMessage(event.data, socket);
+      this.acceptIncomingMessage(event.data, socket);
     });
     socket.addEventListener("error", () => {
       this.metrics.upstreamErrors += 1;
@@ -195,6 +200,23 @@ export class BinanceSpotUpstream {
     });
     await this.ctx.storage.setAlarm(Date.now() + ROTATE_AFTER_MS);
     return true;
+  }
+
+  acceptIncomingMessage(data, socket = this.socket) {
+    const now = Date.now();
+    if (now - this.messageWindowStartMs >= 60_000) {
+      this.messageWindowStartMs = now;
+      this.messageWindowCount = 0;
+    }
+    this.messageWindowCount += 1;
+    if (this.messageWindowCount > MAX_MESSAGES_PER_MINUTE) {
+      this.metrics.upstreamErrors += 1;
+      this.noteError("upstream_free_tier_message_budget_cap");
+      this.ctx.waitUntil(this.stop());
+      try { socket?.close(1013, "free_tier_message_budget_cap"); } catch {}
+      return false;
+    }
+    return this.enqueueMessage(data, socket);
   }
 
   enqueueMessage(data, socket = this.socket) {
@@ -424,6 +446,7 @@ export class BinanceSpotUpstream {
     this.symbols = [];
     this.identities.clear();
     this.depthStates.clear();
+    this.messageWindowCount = 0;
     return true;
   }
 }
