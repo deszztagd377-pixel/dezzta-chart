@@ -320,11 +320,3 @@ test("Binance Spot upstream subscribes to the real order-flow stream set", () =>
   assert.throws(() => buildBinanceSpotStreams(["BTCUSDT", "ETHUSDT"]), /invalid_spot_symbol_set/);
   assert.throws(() => buildBinanceSpotStreams(["bad symbol"]), /invalid_spot_symbol_set/);
 });
-
-
-test("Binance Spot upstream subscribes to the complete real order-flow stream set", () => {
-  assert.deepEqual(buildBinanceSpotStreams(["BTCUSDT"]), ["btcusdt@aggTrade", "btcusdt@bookTicker", "btcusdt@kline_1m", "btcusdt@depth@100ms"]);
-  assert.throws(() => buildBinanceSpotStreams([]), /invalid_spot_symbol_set/);
-  assert.throws(() => buildBinanceSpotStreams(["BTCUSDT", "ETHUSDT"]), /invalid_spot_symbol_set/);
-  assert.throws(() => buildBinanceSpotStreams(["bad symbol"]), /invalid_spot_symbol_set/);
-});
