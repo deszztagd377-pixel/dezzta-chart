@@ -142,3 +142,18 @@ test("parsed Binance Spot frames become canonical private-ingest envelopes", () 
     e: "trade", s: "ETHUSDT", t: 18, p: "100", q: "1", T: 1797076850000, m: false,
   }, { allowedSymbols, identity }), /disallowed/);
 });
+
+test("Binance Spot adapter normalizes aggregate trade frames for lower-volume flow", () => {
+  const frame = { stream: "btcusdt@aggTrade", data: {
+    e: "aggTrade", E: 1_800_000_000_000, s: "BTCUSDT", a: 77,
+    p: "100.25", q: "2.5", f: 100, l: 104, T: 1_800_000_000_001, m: true,
+  } };
+  const event = parseBinanceSpotMessage(frame, { allowedSymbols: new Set(["BTCUSDT"]) });
+  assert.equal(event.type, "trade");
+  assert.equal(event.tradeId, 77);
+  assert.equal(event.firstTradeId, 100);
+  assert.equal(event.lastTradeId, 104);
+  assert.equal(event.aggregate, true);
+  assert.equal(event.takerSide, "sell");
+  assert.equal(event.quantity, "2.5");
+});
