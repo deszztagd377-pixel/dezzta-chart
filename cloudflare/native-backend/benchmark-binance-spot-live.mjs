@@ -68,7 +68,11 @@ async function synchronizeDepth() {
       depthSnapshotAttempts += 1;
       const response = await fetch(
         `https://data-api.binance.vision/api/v3/depth?symbol=${encodeURIComponent(SYMBOL)}&limit=1000`,
-        { redirect: "error", headers: { accept: "application/json" } },
+        {
+          redirect: "error",
+          headers: { accept: "application/json" },
+          signal: AbortSignal.timeout(5_000),
+        },
       );
       if (!response.ok) throw new Error(`depth_snapshot_http_${response.status}`);
       const text = await response.text();
