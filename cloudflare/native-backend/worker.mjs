@@ -789,9 +789,7 @@ async function ownerSpotUpstreamControl(request, env) {
   }
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const body = await readSmallJson(request, 2048);
-  if (!body || Object.keys(body).sort().join(",") !== "enabled,symbols" ||
-      typeof body.enabled !== "boolean" || !Array.isArray(body.symbols) ||
-      body.symbols.length !== 0) {
+  if (!body || Object.keys(body).join(",") !== "enabled" || typeof body.enabled !== "boolean") {
     return json({ error: "invalid_spot_upstream_control_request" }, 400);
   }
   if (body.enabled) {
