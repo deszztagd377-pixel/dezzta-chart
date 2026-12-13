@@ -574,7 +574,7 @@ async function listAuthorizedSpotInstruments(request, env) {
       "WHERE m.provider='binance_spot' AND m.dataset='SPOT' AND m.market_type='spot' " +
       "AND m.valid_from_ns<=? AND (m.valid_to_ns IS NULL OR m.valid_to_ns>?) " +
       "AND i.is_active=1 AND e.subject_id=? AND e.status='active' " +
-      "ORDER BY m.raw_symbol,m.canonical_id LIMIT 100",
+      "ORDER BY m.raw_symbol,m.canonical_id LIMIT 150",
     ).bind(nowNs, nowNs, authentication.principal.subject).all();
     return json({ provider: "binance_spot", dataset: "SPOT", marketType: "spot", instruments: result.results || [] });
   } catch { return json({ error: "spot_catalogue_unavailable" }, 503); }
