@@ -3,6 +3,43 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { eventDigestHex, isStaleOhlcvRevision, nextOhlcvAlarmAt, withAckLeaseExpiry } from "./ohlcv-hub.mjs";
 
+test("activeSockets excludes CLOSED sockets but retains CLOSING sockets", async () => {
+  const { OhlcvHub } = await import("./ohlcv-hub.mjs");
+  const open = { readyState: 1 };
+  const closing = { readyState: 2 };
+  const closed = { readyState: 3, deserializeAttachment() { throw new Error("CLOSED attachment must not be read"); } };
+  const hub = Object.create(OhlcvHub.prototype);
+  hub.ctx = { getWebSockets: () => [open, closing, closed] };
+
+  assert.deepEqual(hub.activeSockets(), [open, closing]);
+});
+
+test("OHLCV internal stop skips CLOSED sockets before reading attachments", async () => {
+  const { OhlcvHub } = await import("./ohlcv-hub.mjs");
+  const closedSocket = {
+    readyState: 3,
+    deserializeAttachment() { throw new Error("CLOSED attachment must not be read"); },
+  };
+  const liveSocket = {
+    readyState: 1,
+    deserializeAttachment: () => ({ authorized: false, subscribed: false }),
+    close() { this.readyState = 3; },
+  };
+  let alarmDeleted = false;
+  const hub = Object.create(OhlcvHub.prototype);
+  hub.ctx = {
+    getWebSockets: () => [closedSocket, liveSocket],
+    storage: { async deleteAlarm() { alarmDeleted = true; } },
+  };
+  hub.sql = { exec() {} };
+
+  const response = await hub.fetch(new Request("https://internal.test/internal/stop", { method: "POST" }));
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { stopped: true, closeRequested: 1, remaining: 0 });
+  assert.equal(alarmDeleted, true);
+});
+
 test("OHLCV internal stop closes all sockets, clears ACK leases and confirms zero remaining", async () => {
   const { OhlcvHub } = await import("./ohlcv-hub.mjs");
   const statements = [];
