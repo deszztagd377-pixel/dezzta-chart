@@ -149,7 +149,7 @@ export class BinanceSpotUpstream {
       const lower = symbol.toLowerCase();
       return [`${lower}@trade`, `${lower}@bookTicker`, `${lower}@kline_1m`, `${lower}@depth@100ms`];
     });
-    const url = "https://stream.binance.com:9443/stream?streams=" + streams.join("/");
+    const url = "https://data-stream.binance.vision/stream?streams=" + streams.join("/");
     let response;
     try {
       response = await fetch(url, {
