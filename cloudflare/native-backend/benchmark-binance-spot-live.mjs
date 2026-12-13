@@ -62,7 +62,7 @@ async function synchronizeDepth() {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       depthSnapshotAttempts += 1;
       const response = await fetch(
-        `https://api.binance.com/api/v3/depth?symbol=${encodeURIComponent(SYMBOL)}&limit=1000`,
+        `https://data-api.binance.vision/api/v3/depth?symbol=${encodeURIComponent(SYMBOL)}&limit=1000`,
         { redirect: "error", headers: { accept: "application/json" } },
       );
       if (!response.ok) throw new Error(`depth_snapshot_http_${response.status}`);
@@ -196,7 +196,7 @@ const report = {
   benchmark: "binance_spot_live_public_websocket_and_depth",
   data_source: "live_binance_spot_public_market_data",
   websocket_endpoint: "wss://data-stream.binance.vision",
-  rest_snapshot_endpoint: "https://api.binance.com/api/v3/depth",
+  rest_snapshot_endpoint: "https://data-api.binance.vision/api/v3/depth",
   symbol: SYMBOL,
   streams,
   started_at_utc: startedAtIso,
