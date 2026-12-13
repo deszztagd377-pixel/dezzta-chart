@@ -145,3 +145,30 @@ D. Cloudflare ingest: private authenticated route, independent provider approval
 E. Assurance: Binance fixture suite, gap/reconnect chaos tests, quota model and end-to-end acceptance evidence.
 
 No implementation is considered connected until the real-provider integration test demonstrates a Binance event flowing through the Cloudflare ingest and out through the authenticated DEZZTA CHART downstream WebSocket.
+
+## 11. Implementation update — 2026-12-13 (supersedes the earlier shard sketch)
+
+The first implementation pass exposed a Free-tier cost issue: a separate always-on upstream Durable Object plus a high-frequency downstream hub could consume two continuously active 128 MB Durable Object allocations. The implementation has therefore been consolidated into **one `SpotMarketHub` Durable Object instance**. It owns the outbound provider socket, depth synchronizer, bounded event cache and authenticated downstream sockets. The upstream adapter is a helper owned by that same object, not a second Durable Object binding.
+
+The current live upstream subscription set is deliberately limited to one high-frequency symbol at a time:
+- `<symbol>@aggTrade` — aggregated taker-side trade flow; includes aggregate ID and underlying first/last trade IDs.
+- `<symbol>@depth@100ms` — diff-depth updates, synchronized against a REST snapshot and resynchronized on a sequence gap.
+- `<symbol>@kline_1m` — candle context.
+- Best bid/ask and spread are derived from the synchronized depth book; a separate bookTicker stream is not required in the production upstream subscription.
+
+The separate live benchmark also subscribes to bookTicker as an independent public-feed cross-check. That benchmark measures the CI runner's direct public Binance connection and depth snapshot synchronization; it does not measure Cloudflare or Android delivery.
+
+Hard Free-tier-oriented caps now enforced in code:
+- one high-frequency symbol per upstream instance;
+- 1,200 provider messages per rolling minute; exceeding the cap stops the upstream and clears its active configuration rather than retrying indefinitely;
+- 256 pending application events, bounded frame size, bounded depth synchronization buffer and 14-minute upstream connection rotation;
+- 30 in-memory recent events per canonical instrument; no per-tick Durable Object SQL write;
+- one-second D1 control cache and 30-second mapping cache, with downstream entitlement revalidation on ticket/connection.
+
+### Quota envelope (planning model, not account billing proof)
+
+Cloudflare's published Durable Objects Free allocation is 13,000 GB-s/day and 100,000 requests/day. A single 128 MB DO continuously active for 24 hours is approximately `0.125 GB × 86,400 s = 10,800 GB-s/day`, leaving 2,200 GB-s/day before any other DO activity. The 1,200/minute inbound provider-message cap is 1,728,000 messages/day; at the documented 20:1 incoming-WebSocket-message billing ratio, this is approximately 86,400 request units/day, leaving about 13,600 for other DO requests. These margins are narrow and must be monitored. They are not proof that the user's account is on Workers Free or that other account usage is zero.
+
+Cloudflare documentation also states that outbound Durable Object WebSockets do not hibernate and keep the object alive for up to 15 minutes per connection. The 14-minute rotation is intended to avoid relying on a single connection beyond that lifecycle window. The account's actual Workers plan, usage model, spending controls and current usage still require dashboard/API verification before setting `BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED=true`.
+
+The old ten-symbol high-frequency fan-out sketch is not the approved Free-tier configuration. A future all-pairs scanner must use a separately measured lower-frequency market-wide feed and only promote a very small shortlist into high-frequency depth mode. Do not raise the symbol or message caps based on synthetic benchmark results.
