@@ -173,7 +173,9 @@ export class BinanceSpotUpstream {
     socket.addEventListener("close", () => {
       if (this.socket === socket) {
         this.socket = null;
-        if (this.running) this.scheduleReconnect();
+        if (this.running) this.ctx.waitUntil(this.scheduleReconnect().catch(error => {
+          this.noteError("reconnect_alarm_failed:" + (error instanceof Error ? error.message : "unknown"));
+        }));
       }
     });
     await this.ctx.storage.setAlarm(Date.now() + ROTATE_AFTER_MS);
@@ -193,6 +195,10 @@ export class BinanceSpotUpstream {
     }
     const decoded = JSON.parse(frame);
     const payload = decoded?.data ?? decoded;
+    if (payload?.e === "serverShutdown") {
+      try { this.socket?.close(1001, "binance_server_shutdown"); } catch {}
+      return;
+    }
     const symbol = payload?.s ?? payload?.k?.s;
     if (typeof symbol !== "string" || !this.identities.has(symbol)) {
       throw new TypeError("Unmapped Binance Spot event symbol");
@@ -228,7 +234,8 @@ export class BinanceSpotUpstream {
     if (!this.running) return;
     const delay = this.reconnectDelayMs;
     this.reconnectDelayMs = Math.min(MAX_RECONNECT_MS, this.reconnectDelayMs * 2);
-    await this.ctx.storage.setAlarm(Date.now() + delay);
+    const jitter = Math.floor(Math.random() * Math.max(1, delay * 0.25));
+    await this.ctx.storage.setAlarm(Date.now() + delay + jitter);
   }
 
   async alarm() {
