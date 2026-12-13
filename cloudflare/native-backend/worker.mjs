@@ -701,8 +701,7 @@ async function ingestSpot(request, env) {
   if (!constantTimeEqual(authorization, "Bearer " + secret)) {
     return json({ error: "spot_ingest_authentication_failed" }, 401);
   }
-  if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_HUB) ||
-        !validDurableObjectNamespace(env?.SPOT_UPSTREAM)) {
+  if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_HUB)) {
     return json({ error: "spot_data_plane_unavailable" }, 503);
   }
   let control;
@@ -720,7 +719,7 @@ async function ingestSpot(request, env) {
 }
 
 async function ownerSpotUpstreamControl(request, env) {
-  if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_UPSTREAM)) {
+  if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_HUB)) {
     return json({ error: "spot_upstream_control_unavailable" }, 503);
   }
   if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
@@ -731,9 +730,9 @@ async function ownerSpotUpstreamControl(request, env) {
   if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
     return json({ error: "owner_access_required" }, 403);
   }
-  const stub = env.SPOT_UPSTREAM.get(env.SPOT_UPSTREAM.idFromName("binance-spot:upstream:v1"));
+  const stub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
   if (request.method === "GET") {
-    return stub.fetch("https://spot-upstream.internal/internal/health");
+    return stub.fetch("https://spot-hub.internal/internal/upstream/health");
   }
   const body = await readSmallJson(request, 2048);
   if (!body || Object.keys(body).sort().join(",") !== "enabled,symbols" ||
@@ -741,7 +740,7 @@ async function ownerSpotUpstreamControl(request, env) {
     return json({ error: "invalid_spot_upstream_control_request" }, 400);
   }
   if (!body.enabled) {
-    const response = await stub.fetch("https://spot-upstream.internal/internal/stop", { method: "POST" });
+    const response = await stub.fetch("https://spot-hub.internal/internal/upstream/stop", { method: "POST" });
     if (!response.ok) return json({ error: "spot_upstream_stop_failed" }, 503);
     const result = await response.json().catch(() => null);
     if (result?.status !== "stopped" || result?.confirmed !== true) {
@@ -761,7 +760,7 @@ async function ownerSpotUpstreamControl(request, env) {
     return json({ error: "spot_control_unavailable" }, 503);
   }
   if (control?.enabled !== 1) return json({ error: "spot_market_data_disabled" }, 409);
-  const response = await stub.fetch("https://spot-upstream.internal/internal/start", {
+  const response = await stub.fetch("https://spot-hub.internal/internal/upstream/start", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ symbols: body.symbols }),
