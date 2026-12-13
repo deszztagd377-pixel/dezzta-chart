@@ -1,0 +1,138 @@
+export type SpotStreamStatus = "connecting" | "subscribed" | "closed";
+export interface SpotMarketEvent {
+  type: "trade" | "kline" | "book_ticker" | "depth_update";
+  provider: "binance_spot";
+  symbol: string;
+  [key: string]: unknown;
+}
+export interface SpotWebSocketOptions {
+  baseUrl: string;
+  symbol: string;
+  ticket: string;
+  onEvent: (event: SpotMarketEvent) => void;
+  onStatus?: (status: SpotStreamStatus) => void;
+  onError?: (error: Error) => void;
+  onClose?: (code: number, reason: string) => void;
+  webSocketFactory?: (url: string) => WebSocket;
+  timeoutMs?: number;
+  maxMessageBytes?: number;
+}
+export interface SpotWebSocketConnection {
+  close(): void;
+  readonly state: SpotStreamStatus;
+}
+
+function buildUrl(baseUrl: string, ticket: string): string {
+  let base: URL;
+  try { base = new URL(baseUrl); } catch { throw new Error("Market-data backend URL is invalid."); }
+  if (!["http:", "https:"].includes(base.protocol) || base.username || base.password) {
+    throw new Error("Market-data backend URL must use HTTP(S) without embedded credentials.");
+  }
+  if (import.meta.env.PROD && base.protocol !== "https:") throw new Error("Production Spot streams require WSS.");
+  if (!/^[a-f0-9]{64}$/.test(ticket)) throw new Error("A single-use Spot WebSocket ticket is required.");
+  base.protocol = base.protocol === "https:" ? "wss:" : "ws:";
+  base.pathname = "/ws/spot-market-data";
+  base.search = "";
+  base.searchParams.set("ticket", ticket);
+  base.hash = "";
+  return base.toString();
+}
+
+function parseServerMessage(raw: unknown, expectedSymbol: string): { subscribed: boolean; event?: SpotMarketEvent } {
+  if (typeof raw !== "string" || new TextEncoder().encode(raw).byteLength > 64 * 1024) {
+    throw new Error("Spot WebSocket message is not a bounded text frame.");
+  }
+  let value: unknown;
+  try { value = JSON.parse(raw); } catch { throw new Error("Spot WebSocket sent invalid JSON."); }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("Spot WebSocket message must be an object.");
+  const message = value as Record<string, unknown>;
+  if (message.type === "subscribed") {
+    if (message.provider !== "binance_spot" || message.dataset !== "SPOT" ||
+        message.marketType !== "spot" || message.symbol !== expectedSymbol) {
+      throw new Error("Spot WebSocket subscription identity mismatch.");
+    }
+    return { subscribed: true };
+  }
+  if (message.type !== "market_data" || message.provider !== "binance_spot" ||
+      message.dataset !== "SPOT" || message.marketType !== "spot" ||
+      message.symbol !== expectedSymbol || typeof message.event !== "object" ||
+      message.event === null || Array.isArray(message.event)) {
+    throw new Error("Spot WebSocket market-data envelope is invalid.");
+  }
+  const event = message.event as Record<string, unknown>;
+  if (event.provider !== "binance_spot" || event.symbol !== expectedSymbol ||
+      !["trade", "kline", "book_ticker", "depth_update"].includes(String(event.type))) {
+    throw new Error("Spot WebSocket event identity or type is invalid.");
+  }
+  return { subscribed: false, event: event as SpotMarketEvent };
+}
+
+export function connectSpotWebSocket(options: SpotWebSocketOptions): SpotWebSocketConnection {
+  if (!/^[A-Z0-9]{5,24}$/.test(options.symbol)) throw new Error("Spot symbol is invalid.");
+  const timeoutMs = options.timeoutMs ?? 10_000;
+  const maxMessageBytes = options.maxMessageBytes ?? 64 * 1024;
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 1000 || timeoutMs > 30_000 ||
+      !Number.isSafeInteger(maxMessageBytes) || maxMessageBytes < 1024 || maxMessageBytes > 256 * 1024) {
+    throw new Error("Spot WebSocket limits are outside safe bounds.");
+  }
+  const socket = (options.webSocketFactory ?? ((url) => new WebSocket(url)))(buildUrl(options.baseUrl, options.ticket));
+  let state: SpotStreamStatus = "connecting";
+  let subscribed = false;
+  let closedNotified = false;
+  const notifyStatus = (next: SpotStreamStatus) => { state = next; try { options.onStatus?.(next); } catch {} };
+  const notifyClose = (code: number, reason: string) => {
+    if (closedNotified) return;
+    closedNotified = true;
+    try { options.onClose?.(code, reason); } catch {}
+  };
+  const timer = setTimeout(() => fail(new Error("Spot WebSocket subscription timed out.")), timeoutMs);
+  const cleanup = () => clearTimeout(timer);
+  const fail = (error: Error) => {
+    cleanup();
+    try { options.onError?.(error); } catch {}
+    if (socket.readyState === 0 || socket.readyState === 1) {
+      try { socket.close(1008, "Spot protocol validation failed"); } catch {}
+    }
+    if (state !== "closed") notifyStatus("closed");
+    if (socket.readyState === 3) notifyClose(1008, "Spot stream closed");
+  };
+  socket.addEventListener("open", () => {
+    if (state === "closed") return;
+  });
+  socket.addEventListener("message", (message) => {
+    if (state === "closed") return;
+    try {
+      const raw = message.data;
+      if (typeof raw === "string" && new TextEncoder().encode(raw).byteLength > maxMessageBytes) {
+        throw new Error("Spot WebSocket frame exceeds the configured byte limit.");
+      }
+      const parsed = parseServerMessage(raw, options.symbol);
+      if (parsed.subscribed) {
+        subscribed = true;
+        cleanup();
+        notifyStatus("subscribed");
+      } else if (parsed.event) {
+        if (!subscribed) throw new Error("Spot market data arrived before subscription acknowledgement.");
+        options.onEvent(parsed.event);
+      }
+    } catch (error) {
+      fail(error instanceof Error ? error : new Error("Spot WebSocket protocol error."));
+    }
+  });
+  socket.addEventListener("error", () => fail(new Error("Spot WebSocket transport error.")));
+  socket.addEventListener("close", (event) => {
+    cleanup();
+    if (state !== "closed") notifyStatus("closed");
+    notifyClose(event.code, event.reason);
+  });
+  return {
+    close() {
+      cleanup();
+      if (socket.readyState === 0 || socket.readyState === 1) {
+        try { socket.close(1000, "client_closed"); } catch {}
+      }
+      if (state !== "closed") notifyStatus("closed");
+    },
+    get state() { return state; },
+  };
+}
