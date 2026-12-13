@@ -1,0 +1,30 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { requestSpotWebSocketTicket } from "./spotWebSocketTicket";
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("Spot WebSocket ticket client", () => {
+  it("requests a short-lived ticket over authenticated HTTPS", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      ticket: "c".repeat(64), expiresIn: 90, purpose: "binance-spot-market-data", symbol: "BTCUSDT",
+    }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const ticket = await requestSpotWebSocketTicket(
+      "https://market.example.test/api", "firebase-id-token", "BTCUSDT",
+      "123e4567-e89b-42d3-a456-426614174000",
+    );
+    expect(ticket).toBe("c".repeat(64));
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(new URL(url).pathname).toBe("/v1/auth/spot-websocket-ticket");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer firebase-id-token");
+  });
+
+  it("rejects an invalid canonical instrument before network access", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(requestSpotWebSocketTicket("https://market.example.test", "token", "BTCUSDT", "bad"))
+      .rejects.toThrow("validated Spot symbol");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
