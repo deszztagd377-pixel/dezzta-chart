@@ -1,6 +1,6 @@
 // Read-only Binance Spot market-data parsing and deterministic depth-book primitives.
 // No network, credentials, trading endpoints, storage, or Cloudflare bindings.
-const DECIMAL = /^(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$/;
+const DECIMAL = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
 const UINT = /^(0|[1-9][0-9]*)$/;
 const MAX_SAFE_ID = BigInt(Number.MAX_SAFE_INTEGER);
 
@@ -10,7 +10,7 @@ function object(value, label) {
 }
 function decimal(value, label, { positive = false } = {}) {
   if (typeof value !== "string" || value.length > 80 || !DECIMAL.test(value) ||
-      (positive && /^0(?:\\.0+)?$/.test(value))) throw new TypeError(`Invalid ${label}`);
+      (positive && /^0(?:\.0+)?$/.test(value))) throw new TypeError(`Invalid ${label}`);
   return value;
 }
 function uint(value, label) {
@@ -160,7 +160,7 @@ function compareDecimalStrings(left, right) {
 }
 function applyLevels(target, updates) {
   for (const [price, quantity] of updates) {
-    if (/^0(?:\\.0+)?$/.test(quantity)) target.delete(price);
+    if (/^0(?:\.0+)?$/.test(quantity)) target.delete(price);
     else target.set(price, quantity);
   }
 }
