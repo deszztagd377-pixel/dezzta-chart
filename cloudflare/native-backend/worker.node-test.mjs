@@ -68,7 +68,7 @@ test("ready fails closed when the active quote-hub lease migration is missing", 
     DB: makeDb(undefined, ["active_quote_hubs.lease_token", "provider_hub_leases.hub_key", "provider_hub_leases.lease_token", "provider_hub_leases.updated_at_ms"]),
     QUOTE_HUB: namespace,
     OHLCV_HUB: namespace,
-    SPOT_HUB: namespace,
+    SPOT_HUB: namespace, SPOT_UPSTREAM: namespace,
   });
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), {
@@ -86,7 +86,7 @@ test("ready fails closed until Firebase and owner bindings are configured", asyn
     DB: makeDb(),
     QUOTE_HUB: namespace,
     OHLCV_HUB: namespace,
-    SPOT_HUB: namespace,
+    SPOT_HUB: namespace, SPOT_UPSTREAM: namespace,
   });
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), {
@@ -107,9 +107,9 @@ test("ready fails closed when the Durable Object binding is missing", async () =
 test("ready rejects malformed Durable Object namespace bindings", async () => {
   const validNamespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
   const malformedBindings = [
-    { QUOTE_HUB: {}, OHLCV_HUB: validNamespace, SPOT_HUB: validNamespace },
-    { QUOTE_HUB: validNamespace, OHLCV_HUB: { idFromName() {} }, SPOT_HUB: validNamespace },
-    { QUOTE_HUB: { get() {} }, OHLCV_HUB: validNamespace, SPOT_HUB: validNamespace },
+    { QUOTE_HUB: {}, OHLCV_HUB: validNamespace, SPOT_HUB: validNamespace, SPOT_UPSTREAM: validNamespace },
+    { QUOTE_HUB: validNamespace, OHLCV_HUB: { idFromName() {} }, SPOT_HUB: validNamespace, SPOT_UPSTREAM: validNamespace },
+    { QUOTE_HUB: { get() {} }, OHLCV_HUB: validNamespace, SPOT_HUB: validNamespace, SPOT_UPSTREAM: validNamespace },
   ];
   for (const bindings of malformedBindings) {
     const response = await worker.fetch(request("/ready"), { DB: makeDb(), ...bindings });
