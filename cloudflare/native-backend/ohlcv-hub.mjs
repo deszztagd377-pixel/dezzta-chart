@@ -113,6 +113,11 @@ export class OhlcvHub {
   one(statement, ...args) { return this.rows(statement, ...args)[0] ?? null; }
 
 
+  activeSockets() {
+    // Cloudflare may retain CLOSED sockets in getWebSockets(); never inspect their attachments.
+    return this.ctx.getWebSockets().filter(socket => socket.readyState !== 3);
+  }
+
   reserveDailyRows(estimatedRows) {
     // Reject a single reservation larger than the entire daily safety budget before
     // the INSERT path: SQLite's UPSERT WHERE clause only constrains conflicts.
@@ -128,7 +133,7 @@ export class OhlcvHub {
     );
     if (result) return true;
     this.sql.exec("UPDATE ohlcv_daily_usage SET exhausted=1 WHERE day_utc=?", day);
-    for (const socket of this.ctx.getWebSockets()) safeClose(socket, 1013, "Zero-cost daily OHLCV quota guard reached; retry after UTC reset");
+    for (const socket of this.activeSockets()) safeClose(socket, 1013, "Zero-cost daily OHLCV quota guard reached; retry after UTC reset");
     return false;
   }
 
@@ -184,7 +189,7 @@ export class OhlcvHub {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/internal/stop" && request.method === "POST") {
-      const sockets = this.ctx.getWebSockets();
+      const sockets = this.activeSockets();
       for (const socket of sockets) {
         const a = socket.deserializeAttachment();
         safeClose(socket, 1012, "OHLCV Server Master is OFF");
@@ -194,7 +199,7 @@ export class OhlcvHub {
           this.sql.exec("DELETE FROM ohlcv_ack_pending WHERE stream_id=?", a.streamId);
         }
       }
-      const remaining = this.ctx.getWebSockets().filter(socket => socket.readyState !== 3).length;
+      const remaining = this.activeSockets().length;
       await this.refreshAuthAlarm();
       return json({ stopped: remaining === 0, closeRequested: sockets.length, remaining }, remaining === 0 ? 200 : 503);
     }
@@ -203,7 +208,7 @@ export class OhlcvHub {
     if (url.pathname !== "/connect" || request.method !== "GET") return json({ error: "not_found" }, 404);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ error: "websocket_upgrade_required" }, 426);
     if (!(await this.serverEnabled())) return json({ error: "ohlcv_server_disabled" }, 503);
-    if (this.ctx.getWebSockets().length >= MAX_ACTIVE_SOCKETS) return json({ error: "ohlcv_connection_capacity_reached" }, 503);
+    if (this.activeSockets().length >= MAX_ACTIVE_SOCKETS) return json({ error: "ohlcv_connection_capacity_reached" }, 503);
     const origin = request.headers.get("Origin") || "native";
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
@@ -215,9 +220,7 @@ export class OhlcvHub {
 
   async refreshAuthAlarm() {
     // Closed sockets must not keep authentication/ACK alarms alive after Server Master OFF.
-    const attachments = this.ctx.getWebSockets()
-      .filter(socket => socket.readyState !== 3)
-      .map(socket => socket.deserializeAttachment());
+    const attachments = this.activeSockets().map(socket => socket.deserializeAttachment());
     const nextAlarm = nextOhlcvAlarmAt(attachments);
     if (nextAlarm === null) { await this.ctx.storage.deleteAlarm(); return; }
     await this.ctx.storage.setAlarm(nextAlarm);
@@ -225,7 +228,7 @@ export class OhlcvHub {
 
   async alarm() {
     const now = Date.now();
-    for (const socket of this.ctx.getWebSockets()) {
+    for (const socket of this.activeSockets()) {
       const a = socket.deserializeAttachment();
       if (a?.authorized !== true && now - (a?.connectedAtMs ?? now) >= AUTH_TIMEOUT_MS) safeClose(socket, 4401, "OHLCV authentication timeout");
       if (a?.authorized === true && a.subscribed === true && a.ackLeaseExpiresAtMs <= now) safeClose(socket, 1013, "OHLCV ACK lease expired; reconnect for a fresh snapshot");
@@ -333,7 +336,7 @@ export class OhlcvHub {
       if (canonicalJson(resolved.identity) !== canonicalJson(a.identity)) throw new TypeError("Ticket and subscription series differ");
       seriesKey = await sha256(canonicalJson(resolved.identity));
     } catch { safeClose(socket, 4403, "OHLCV ticket is bound to another series"); return; }
-    const activeForSeries = this.ctx.getWebSockets().filter(peer => {
+    const activeForSeries = this.activeSockets().filter(peer => {
       const peerState = peer.deserializeAttachment();
       return peerState?.subscribed === true && peerState.seriesKey === seriesKey;
     }).length;
@@ -589,7 +592,7 @@ export class OhlcvHub {
     const min = this.one("SELECT COALESCE(MIN(cursor),0) AS minCursor FROM ohlcv_outbox");
     this.sql.exec("UPDATE ohlcv_state SET int_value=? WHERE state_key='retention_floor'", min.minCursor ? min.minCursor - 1 : durableCursor);
     this.sql.exec("DELETE FROM ohlcv_bars WHERE rowid IN (SELECT rowid FROM ohlcv_bars ORDER BY updated_cursor DESC LIMIT -1 OFFSET ?)", MAX_BAR_ROWS);
-    const sockets = this.ctx.getWebSockets();
+    const sockets = this.activeSockets();
     for (const socket of sockets) {
       const attachment = socket.deserializeAttachment();
       if (!attachment?.authorized || !attachment.subscribed || attachment.seriesKey !== seriesKey) continue;
