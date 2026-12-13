@@ -26,6 +26,10 @@ test("only explicitly exposed API routes and methods are accepted", () => {
   assert.equal(validateIngressRequest(request("/v1/owner/ohlcv/server"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/owner/ohlcv/server", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: false }) }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/biquote/instruments"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/spot/instruments"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/auth/spot-websocket-ticket", { method: "POST" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/ws/spot-market-data", { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1, dezzta.spot-ticket." + "a".repeat(64) } }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/ws/spot-market-data?ticket=secret", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/ws/market-data", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/ws/biquote-quotes", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/biquote/instruments", { method: "POST" }), ENV).response.status, 405);
