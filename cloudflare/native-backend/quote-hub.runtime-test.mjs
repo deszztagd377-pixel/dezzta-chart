@@ -149,20 +149,25 @@ describe("native BIQUOTE Durable Object runtime", () => {
     });
   });
 
-  it("cleans up a persisted lease token when in-memory lease state is empty", async () => {
+  it("cleans up and verifies a persisted lease token when in-memory lease state is empty", async () => {
     const calls = [];
+    let storedLease = {
+      hubKey: "biquote:indicative:global",
+      leaseToken: "persisted-owner-token",
+    };
     let deletedStorageKey = false;
+    let databaseLeasePresent = true;
     const hub = Object.create(BiquoteQuoteHub.prototype);
     hub.quoteIdentity = null;
+    hub.hubKey = null;
     hub.leaseToken = null;
     hub.ctx = {
       storage: {
-        get: async key => key === "activeHubLease"
-          ? { hubKey: "biquote:indicative:global", leaseToken: "persisted-owner-token" }
-          : undefined,
+        get: async key => key === "activeHubLease" ? storedLease : undefined,
         delete: async key => {
           expect(key).toBe("activeHubLease");
           deletedStorageKey = true;
+          storedLease = undefined;
         },
       },
     };
@@ -172,19 +177,29 @@ describe("native BIQUOTE Durable Object runtime", () => {
           bind: (...args) => ({
             run: async () => {
               calls.push({ sql, args });
+              databaseLeasePresent = false;
               return { success: true };
+            },
+            first: async () => {
+              calls.push({ sql, args });
+              return databaseLeasePresent ? { lease_token: "persisted-owner-token" } : null;
             },
           }),
         }),
       },
     };
 
-    await hub.clearActiveHub();
+    const result = await hub.clearActiveHub();
 
-    expect(calls).toHaveLength(1);
+    expect(result).toEqual({ confirmed: true, leasePresent: true });
+    expect(calls).toHaveLength(2);
+    expect(calls[0].sql).toContain("DELETE FROM provider_hub_leases");
     expect(calls[0].sql).toContain("hub_key = ? AND lease_token = ?");
     expect(calls[0].args).toEqual(["biquote:indicative:global", "persisted-owner-token"]);
+    expect(calls[1].sql).toContain("SELECT lease_token FROM provider_hub_leases");
+    expect(calls[1].args).toEqual(["biquote:indicative:global", "persisted-owner-token"]);
     expect(deletedStorageKey).toBe(true);
+    expect(storedLease).toBeUndefined();
   });
 
   it("rejects malformed canonical instrument IDs before creating a socket", async () => {
