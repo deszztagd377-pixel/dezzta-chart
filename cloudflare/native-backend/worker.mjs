@@ -1,9 +1,10 @@
 import { BiquoteQuoteHub } from "./quote-hub.mjs";
 import { OhlcvHub } from "./ohlcv-hub.mjs";
 import { SpotMarketHub } from "./spot-market-hub.mjs";
+import { BinanceSpotUpstream } from "./binance-spot-upstream.mjs";
 import { normalizeOhlcvSeriesIdentity } from "./ohlcv-contract.mjs";
 const SERVICE = "dezzta-chart-native-backend";
-const BUILD = "native-d1-durable-quote-and-ohlcv-hubs-2026-12-12";
+const BUILD = "native-d1-durable-spot-upstream-2026-12-13";
 const CATALOG_LIMIT = 500;
 const TICKET_TTL_MS = 90_000;
 const FIREBASE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
@@ -692,7 +693,8 @@ async function ingestSpot(request, env) {
   if (!constantTimeEqual(authorization, "Bearer " + secret)) {
     return json({ error: "spot_ingest_authentication_failed" }, 401);
   }
-  if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_HUB)) {
+  if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_HUB) ||
+        !validDurableObjectNamespace(env?.SPOT_UPSTREAM)) {
     return json({ error: "spot_data_plane_unavailable" }, 503);
   }
   let control;
@@ -706,6 +708,59 @@ async function ingestSpot(request, env) {
   const stub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
   return stub.fetch("https://spot-hub.internal/internal/ingest", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+}
+
+async function ownerSpotUpstreamControl(request, env) {
+  if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_UPSTREAM)) {
+    return json({ error: "spot_upstream_control_unavailable" }, 503);
+  }
+  if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
+    return json({ error: "owner_control_not_configured" }, 503);
+  }
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
+    return json({ error: "owner_access_required" }, 403);
+  }
+  const stub = env.SPOT_UPSTREAM.get(env.SPOT_UPSTREAM.idFromName("binance-spot:upstream:v1"));
+  if (request.method === "GET") {
+    return stub.fetch("https://spot-upstream.internal/internal/health");
+  }
+  const body = await readSmallJson(request, 2048);
+  if (!body || Object.keys(body).sort().join(",") !== "enabled,symbols" ||
+      typeof body.enabled !== "boolean" || !Array.isArray(body.symbols)) {
+    return json({ error: "invalid_spot_upstream_control_request" }, 400);
+  }
+  if (!body.enabled) {
+    const response = await stub.fetch("https://spot-upstream.internal/internal/stop", { method: "POST" });
+    if (!response.ok) return json({ error: "spot_upstream_stop_failed" }, 503);
+    const result = await response.json().catch(() => null);
+    if (result?.status !== "stopped" || result?.confirmed !== true) {
+      return json({ error: "spot_upstream_stop_unconfirmed" }, 503);
+    }
+    return json(result);
+  }
+  if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
+      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
+      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
+    return json({ error: "spot_source_terms_or_zero_cost_billing_not_verified" }, 409);
+  }
+  let control;
+  try {
+    control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first();
+  } catch {
+    return json({ error: "spot_control_unavailable" }, 503);
+  }
+  if (control?.enabled !== 1) return json({ error: "spot_market_data_disabled" }, 409);
+  const response = await stub.fetch("https://spot-upstream.internal/internal/start", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ symbols: body.symbols }),
+  });
+  return new Response(response.body, {
+    status: response.status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 }
 
@@ -859,6 +914,10 @@ async function handleRequest(request, env) {
   }
   if (url.pathname === "/internal/ohlcv/ingest" && request.method === "POST") return ingestOhlcv(request, env);
   if (url.pathname === "/internal/spot/ingest" && request.method === "POST") return ingestSpot(request, env);
+  if (url.pathname === "/v1/owner/spot/upstream" &&
+      (request.method === "GET" || request.method === "POST")) {
+    return ownerSpotUpstreamControl(request, env);
+  }
   if (url.pathname === "/v1/owner/websocket/server" &&
       (request.method === "GET" || request.method === "POST")) {
     return ownerServerControl(request, env);
@@ -910,4 +969,4 @@ export default {
   },
 };
 
-export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, listAuthorizedSpotInstruments, issueBiquoteTicket, issueOhlcvTicket, issueSpotWebSocketTicket, connectSpotWebSocket, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub, SpotMarketHub };
+export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, listAuthorizedSpotInstruments, issueBiquoteTicket, issueOhlcvTicket, issueSpotWebSocketTicket, connectSpotWebSocket, ownerSpotUpstreamControl, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub, SpotMarketHub, BinanceSpotUpstream };
