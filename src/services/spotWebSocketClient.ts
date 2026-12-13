@@ -13,7 +13,7 @@ export interface SpotWebSocketOptions {
   onStatus?: (status: SpotStreamStatus) => void;
   onError?: (error: Error) => void;
   onClose?: (code: number, reason: string) => void;
-  webSocketFactory?: (url: string) => WebSocket;
+  webSocketFactory?: (url: string, protocols: string[]) => WebSocket;
   timeoutMs?: number;
   maxMessageBytes?: number;
 }
@@ -22,18 +22,16 @@ export interface SpotWebSocketConnection {
   readonly state: SpotStreamStatus;
 }
 
-function buildUrl(baseUrl: string, ticket: string): string {
+function buildUrl(baseUrl: string): string {
   let base: URL;
   try { base = new URL(baseUrl); } catch { throw new Error("Market-data backend URL is invalid."); }
   if (!["http:", "https:"].includes(base.protocol) || base.username || base.password) {
     throw new Error("Market-data backend URL must use HTTP(S) without embedded credentials.");
   }
   if (import.meta.env.PROD && base.protocol !== "https:") throw new Error("Production Spot streams require WSS.");
-  if (!/^[a-f0-9]{64}$/.test(ticket)) throw new Error("A single-use Spot WebSocket ticket is required.");
   base.protocol = base.protocol === "https:" ? "wss:" : "ws:";
   base.pathname = "/ws/spot-market-data";
   base.search = "";
-  base.searchParams.set("ticket", ticket);
   base.hash = "";
   return base.toString();
 }
@@ -75,7 +73,9 @@ export function connectSpotWebSocket(options: SpotWebSocketOptions): SpotWebSock
       !Number.isSafeInteger(maxMessageBytes) || maxMessageBytes < 1024 || maxMessageBytes > 256 * 1024) {
     throw new Error("Spot WebSocket limits are outside safe bounds.");
   }
-  const socket = (options.webSocketFactory ?? ((url) => new WebSocket(url)))(buildUrl(options.baseUrl, options.ticket));
+  if (!/^[a-f0-9]{64}$/.test(options.ticket)) throw new Error("A single-use Spot WebSocket ticket is required.");
+  const protocols = ["dezzta.spot.v1", `dezzta.spot-ticket.${options.ticket}`];
+  const socket = (options.webSocketFactory ?? ((url, offered) => new WebSocket(url, offered)))(buildUrl(options.baseUrl), protocols);
   let state: SpotStreamStatus = "connecting";
   let subscribed = false;
   let closedNotified = false;
