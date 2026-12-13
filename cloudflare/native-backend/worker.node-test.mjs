@@ -51,7 +51,7 @@ test("health is explicit and never claims live provider readiness", async () => 
 test("ready fails closed without D1 or a complete schema", async () => {
   assert.equal((await worker.fetch(request("/ready"), {})).status, 503);
   const namespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
-  const incomplete = await worker.fetch(request("/ready"), { DB: makeDb(["instruments"]), QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace });
+  const incomplete = await worker.fetch(request("/ready"), { DB: makeDb(["instruments"]), QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace, SPOT_UPSTREAM: namespace });
   assert.equal(incomplete.status, 503);
   assert.deepEqual(await incomplete.json(), {
     status: "not_ready",
