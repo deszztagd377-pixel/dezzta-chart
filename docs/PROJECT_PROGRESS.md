@@ -1,3 +1,49 @@
+# AUTHORITATIVE LIVE CHECKPOINT — Batch 297 (13 December 2026)
+
+**Verified source/test HEAD:** `2193a41a9ce17973f2f8ca66e5a801b47e4f6147`  
+**Branch:** `work/cloudflare-native-backend`  
+**PR:** #66 OPEN, DRAFT, unmerged; base `work/biquote-live-timestamp-guard`.
+
+## Exact-HEAD CI closure — 2193a41
+
+All three required workflows were re-read against the exact source/test HEAD:
+
+- Automated Tests push run [49081833945](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/49081833945): terminal **SUCCESS**, Test and Build job 60/60 completed steps successful.
+- Automated Tests PR run [49081837418](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/49081837418): terminal **SUCCESS**, Test and Build job 60/60 completed steps successful.
+- Android Debug APK push run [49081833952](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/49081833952): terminal **SUCCESS**. Artifact size 14,873,563 bytes; SHA-256 `ad84f535b3e3080bb283207e16852a7f631b22d471048663c1f7d40002b21f37`; expiry 20 December 2026. This is a CI debug APK only, not a Stage-6 release APK or proof of physical-device installation.
+
+The Automated Tests runs completed frontend tests/type-check/build, secret scans, Cloudflare ingress/DO/D1 contract tests, synthetic workerd proof, Durable Object hibernation/alarms/per-series isolation, isolated Python ASGI/WebSocket tests, backend tests, bounded synthetic ACK/outbox/metrics benchmarks, backend dependency audit, container build/smoke test and image scan. The benchmark data is synthetic/local and is not production load evidence.
+
+## WebSocket source and lifecycle audit
+
+- `OhlcvHub.activeSockets()` is the sole direct `getWebSockets()` access. Lifecycle paths use it to exclude CLOSED sockets before attachment reads while retaining CLOSING sockets.
+- Regression tests cover CLOSED-socket filtering, internal stop, alarm handling and authentication/ACK alarm refresh.
+- Owner OHLCV control authenticates Firebase identity and checks the configured owner UID. Enabling is fail-closed unless provider approval, provider terms, ingest secret and active catalogue are present.
+- Disabling persists OFF first, requests global Durable Object shutdown, and returns an error unless drain reports `stopped=true` and `remaining=0`.
+- Public ingress and origin source reject credential query parameters and redirects, require a real upstream WebSocket handshake (HTTP 101 plus a WebSocket object), and reject unexpected upgrades.
+- Current configured capacity is bounded (15 active sockets per OHLCV Durable Object and 10 consumers per series); these are implementation limits, not proof of multi-user production soak or account-wide capacity.
+
+## Acceptance status — not 100% production-ready
+
+The exact-HEAD CI is green, but WebSocket Production acceptance remains **INCOMPLETE**. The following are still unproven or blocked:
+
+1. No externally reachable production WSS/TLS endpoint or live HTTP 101 handshake has been accepted. Public `workers.dev` and public route activation remain intentionally disabled.
+2. No real provider ingestion/data delivery has been accepted. OHLCV approval and provider-terms flags remain false; provider mappings, instrument catalogue and entitlement rows were empty at the last live D1 read.
+3. No physical Android installation/reconnect/background/foreground lifecycle acceptance or multi-client production soak has been completed.
+4. Account-wide Cloudflare billing/usage remains unverified because Billing Read authorization returned 403. Worker `usage_model: standard` does not establish a Free plan or zero-cost guarantee.
+5. The DO estimated SQL-write guard is not an account-wide Workers/DO/D1 usage meter. It must not be represented as a global billing cap.
+
+## Controls and next gates
+
+- BIQUOTE and OHLCV Server Master live controls remain OFF; no provider or stream is active.
+- `OHLCV_SOURCE_APPROVED=false` and `OHLCV_PROVIDER_TERMS_VERIFIED=false`.
+- No deployment, DNS/public-hostname activation, secret creation, D1 seed, billing mutation, PR merge, stage transition or final APK release was performed.
+- Stage 1 remains IN PROGRESS; Gate 10 remains LOCKED. Stages 2–6 remain gated.
+- Continue with read-only cost/topology verification and remaining acceptance evidence. Do not enable public ingress or provider flow until zero-cost, terms, catalogue, authentication, origin, quota and owner-control prerequisites are independently verified.
+- This checkpoint is documentation-only. The documentation commit creates a new repository HEAD and its own CI must be checked separately; the three CI results above apply to source/test HEAD `2193a41a` only.
+
+---
+
 # AUTHORITATIVE LIVE CHECKPOINT — Batch 296 (13 December 2026)
 
 **Branch:** `work/cloudflare-native-backend`  
