@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { connectSpotWebSocket, type SpotMarketEvent, type SpotStreamStatus } from '../services/spotWebSocketClient';
 import { requestSpotWebSocketTicket } from '../services/spotWebSocketTicket';
+import { ensureSpotUpstream } from '../services/spotUpstreamControl';
 import { fetchSpotInstruments, type SpotInstrument } from '../services/spotMarketDataClient';
 import './SpotMarketDataPanel.css';
 
@@ -93,6 +94,7 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
       setError('');
       try {
         const idToken = await user.getIdToken();
+        await ensureSpotUpstream(apiBaseUrl, idToken, selected.rawSymbol);
         const ticket = await requestSpotWebSocketTicket(apiBaseUrl, idToken, selected.rawSymbol, selected.canonicalInstrumentId);
         if (!active) return;
         connection = connectSpotWebSocket({
