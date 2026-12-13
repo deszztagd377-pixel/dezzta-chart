@@ -1,0 +1,73 @@
+// Independent canonical identity contract for Binance Spot instruments.
+// Deliberately separate from OHLCV derivatives series (seriesType=contract).
+export const SPOT_PROTOCOL_VERSION = 1;
+export const SPOT_PROVIDER = "binance_spot";
+export const SPOT_DATASET = "SPOT";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SYMBOL = /^[A-Z0-9]{5,24}$/;
+const CURRENCY = /^[A-Z0-9]{2,16}$/;
+
+export function normalizeSpotInstrumentIdentity(value, { allowedSymbols } = {}) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError("Spot instrument identity is required");
+  }
+  const expected = ["provider", "dataset", "marketType", "symbol", "baseAsset", "quoteAsset", "canonicalInstrumentId"];
+  const keys = Object.keys(value).sort();
+  if (keys.join(",") !== [...expected].sort().join(",")) {
+    throw new TypeError("Exact Spot instrument identity fields are required");
+  }
+  if (value.provider !== SPOT_PROVIDER || value.dataset !== SPOT_DATASET || value.marketType !== "spot") {
+    throw new TypeError("Unsupported provider, dataset, or market type");
+  }
+  if (typeof value.symbol !== "string" || !SYMBOL.test(value.symbol) ||
+      !(allowedSymbols instanceof Set) || !allowedSymbols.has(value.symbol)) {
+    throw new TypeError("Spot symbol is not in the explicit allow-list");
+  }
+  if (typeof value.baseAsset !== "string" || !CURRENCY.test(value.baseAsset) ||
+      typeof value.quoteAsset !== "string" || !CURRENCY.test(value.quoteAsset) ||
+      value.baseAsset === value.quoteAsset) {
+    throw new TypeError("Invalid Spot base/quote asset identity");
+  }
+  if (value.symbol !== value.baseAsset + value.quoteAsset) {
+    throw new TypeError("Spot symbol does not match base/quote assets");
+  }
+  if (typeof value.canonicalInstrumentId !== "string" || !UUID.test(value.canonicalInstrumentId)) {
+    throw new TypeError("Invalid canonical Spot instrument ID");
+  }
+  return Object.freeze({
+    provider: SPOT_PROVIDER,
+    dataset: SPOT_DATASET,
+    marketType: "spot",
+    symbol: value.symbol,
+    baseAsset: value.baseAsset,
+    quoteAsset: value.quoteAsset,
+    canonicalInstrumentId: value.canonicalInstrumentId.toLowerCase(),
+  });
+}
+
+export function createSpotProviderMapping(identity, {
+  validFromNs,
+  createdAtMs,
+} = {}) {
+  const normalized = normalizeSpotInstrumentIdentity(identity, {
+    allowedSymbols: new Set([identity?.symbol]),
+  });
+  if (typeof validFromNs !== "string" || !/^(0|[1-9][0-9]{0,18})$/.test(validFromNs)) {
+    throw new TypeError("Spot mapping validFromNs must be an integer nanosecond string");
+  }
+  if (!Number.isSafeInteger(createdAtMs) || createdAtMs < 0) {
+    throw new TypeError("Spot mapping createdAtMs must be a non-negative safe integer");
+  }
+  return Object.freeze({
+    provider: normalized.provider,
+    dataset: normalized.dataset,
+    marketType: normalized.marketType,
+    symbol: normalized.symbol,
+    baseAsset: normalized.baseAsset,
+    quoteAsset: normalized.quoteAsset,
+    canonicalInstrumentId: normalized.canonicalInstrumentId,
+    validFromNs,
+    validToNs: null,
+    createdAtMs,
+  });
+}
