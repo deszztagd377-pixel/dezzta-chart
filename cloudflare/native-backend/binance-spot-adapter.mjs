@@ -1,3 +1,4 @@
+import { bindSpotMarketEventToInstrument, normalizeSpotInstrumentIdentity } from "./spot-instrument-contract.mjs";
 // Read-only Binance Spot market-data parsing and deterministic depth-book primitives.
 // No network, credentials, trading endpoints, storage, or Cloudflare bindings.
 const DECIMAL = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
@@ -236,4 +237,16 @@ function validateDepthEvent(event, expectedSymbol) {
       !Number.isSafeInteger(event.finalUpdateId) || event.firstUpdateId < 0 ||
       event.finalUpdateId < event.firstUpdateId || !Array.isArray(event.bids) ||
       !Array.isArray(event.asks)) throw new TypeError("Invalid Binance Spot depth event");
+}
+
+/**
+ * Converts one parsed Binance Spot frame into the exact private-ingest envelope.
+ * The caller must POST this envelope to the authenticated internal Spot ingest route;
+ * this helper performs no network access and never enables a provider or server control.
+ */
+export function createBinanceSpotIngestEnvelope(input, { allowedSymbols, identity, maxBytes } = {}) {
+  const parsed = parseBinanceSpotMessage(input, { allowedSymbols, maxBytes });
+  const normalized = normalizeSpotInstrumentIdentity(identity, { allowedSymbols });
+  const boundEvent = bindSpotMarketEventToInstrument(parsed, normalized, { allowedSymbols });
+  return Object.freeze({ identity: normalized, event: boundEvent });
 }
