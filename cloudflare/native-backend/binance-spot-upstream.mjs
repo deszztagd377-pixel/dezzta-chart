@@ -347,9 +347,18 @@ export class BinanceSpotUpstream {
         throw new TypeError("Binance depth snapshot exceeds byte limit");
       }
       const snapshot = JSON.parse(text);
-      const buffered = state.buffer.splice(0);
+      // Keep the arrival-ordered buffer intact until a REST snapshot is bridged.
+      // A snapshot can be newer than every currently buffered event; consuming the
+      // buffer here would make the next synchronization attempt permanently blind.
+      const buffered = [...state.buffer];
       const book = createBinanceSpotDepthBook(snapshot, buffered, { symbol });
-      if (book.status !== "ready") continue;
+      if (book.status !== "ready") {
+        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 100));
+        continue;
+      }
+      // The bootstrap builder has incorporated every event through this update ID.
+      // Preserve only newer events, including any appended while the snapshot was fetched.
+      state.buffer = state.buffer.filter(event => event.finalUpdateId > book.updateId);
 
       state.status = "publishing";
       state.book = book;
