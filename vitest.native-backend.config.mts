@@ -21,7 +21,10 @@ export default defineConfig({
     }),
   ],
   test: {
-    include: ["cloudflare/native-backend/quote-hub.runtime-test.mjs"],
+    include: [
+      "cloudflare/native-backend/quote-hub.runtime-test.mjs",
+      "cloudflare/native-backend/ohlcv-hub.runtime-test.mjs",
+    ],
     testTimeout: 15_000,
     hookTimeout: 15_000,
     fileParallelism: false,
