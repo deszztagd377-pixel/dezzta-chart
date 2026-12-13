@@ -1,4 +1,5 @@
 import { bindSpotMarketEventToInstrument, normalizeSpotInstrumentIdentity } from "./spot-instrument-contract.mjs";
+import { BinanceSpotUpstream } from "./binance-spot-upstream.mjs";
 
 const MAX_EVENTS_PER_SYMBOL = 2_000;
 const MAX_EVENT_BYTES = 32_768;
@@ -20,6 +21,9 @@ export class SpotMarketHub {
     this.ctx = ctx;
     this.env = env;
     this.sql = ctx.storage.sql;
+    this.upstream = new BinanceSpotUpstream(ctx, env, envelope => this.ingest(new Request("https://spot-hub.internal/internal/ingest", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(envelope),
+    })));
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS spot_market_events (" +
       "symbol TEXT NOT NULL, canonical_id TEXT NOT NULL, event_id TEXT NOT NULL, " +
@@ -35,6 +39,15 @@ export class SpotMarketHub {
 
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/internal/upstream/health" && request.method === "GET") {
+      return this.upstream.fetch(new Request("https://spot-upstream.internal/internal/health"));
+    }
+    if (url.pathname === "/internal/upstream/start" && request.method === "POST") {
+      return this.upstream.fetch(new Request("https://spot-upstream.internal/internal/start", request));
+    }
+    if (url.pathname === "/internal/upstream/stop" && request.method === "POST") {
+      return this.upstream.fetch(new Request("https://spot-upstream.internal/internal/stop", request));
+    }
     if (url.pathname === "/internal/ingest" && request.method === "POST") return this.ingest(request);
     if (url.pathname === "/internal/snapshot" && request.method === "POST") return this.snapshot(request);
     if (url.pathname === "/connect" && request.method === "GET") return this.connect(request);
@@ -232,6 +245,8 @@ export class SpotMarketHub {
 
   webSocketClose() {}
   webSocketError(socket) { try { socket.close(1011, "socket_error"); } catch {} }
+
+  async alarm() { await this.upstream.alarm(); }
 
   async snapshot(request) {
     if (!(await this.enabled())) return json({ error: "spot_market_data_disabled" }, 503);
