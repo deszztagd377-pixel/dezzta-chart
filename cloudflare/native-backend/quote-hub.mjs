@@ -637,7 +637,7 @@ export class BiquoteQuoteHub {
           "VALUES (?, ?, ?, ?) ON CONFLICT(canonical_id) DO UPDATE SET " +
           "payload = excluded.payload, provider_timestamp_seconds = excluded.provider_timestamp_seconds, " +
           "received_at_ns = excluded.received_at_ns " +
-          "WHERE excluded.provider_timestamp_seconds > latest_quotes.provider_timestamp_seconds",
+          "WHERE excluded.provider_timestamp_seconds >= latest_quotes.provider_timestamp_seconds",
           identity.canonicalInstrumentId,
           JSON.stringify(event),
           tick.providerTimestampSeconds,
