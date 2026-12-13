@@ -159,7 +159,19 @@ export class BinanceSpotUpstream {
     this.messageWindowCount = 0;
     this.running = true;
     this.reconnectDelayMs = MIN_RECONNECT_MS;
-    const connected = await this.connect();
+    let connected = false;
+    try {
+      connected = await this.connect();
+    } catch {
+      const cleanupConfirmed = await this.stop();
+      return {
+        ok: false,
+        status: 503,
+        error: cleanupConfirmed
+          ? "spot_upstream_connect_setup_failed"
+          : "spot_upstream_connect_setup_and_cleanup_failed",
+      };
+    }
     if (!connected) {
       this.running = false;
       this.symbols = [];
