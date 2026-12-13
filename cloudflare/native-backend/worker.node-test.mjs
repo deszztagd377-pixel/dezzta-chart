@@ -396,6 +396,130 @@ const firebaseVerifierEnv = {
   FIREBASE_WEB_API_KEY: FIREBASE_TEST_API_KEY,
 };
 
+test("OHLCV owner control is owner-only and OFF requires a confirmed global drain", async () => {
+  const originalFetch = globalThis.fetch;
+  const state = { enabled: 1, revision: 4, updatedAtMs: 1797050000000 };
+  const writes = [];
+  const db = {
+    prepare(sql) {
+      let bindings = [];
+      return {
+        bind(...values) { bindings = values; return this; },
+        async first() {
+          if (sql.includes("SELECT enabled,revision,updated_at_ms AS updatedAtMs FROM ohlcv_server_control")) {
+            return { enabled: state.enabled, revision: state.revision, updatedAtMs: state.updatedAtMs };
+          }
+          if (sql.includes("UPDATE ohlcv_server_control")) {
+            writes.push({ sql, bindings });
+            state.enabled = bindings[0];
+            state.revision += 1;
+            state.updatedAtMs = bindings[1];
+            return { enabled: state.enabled, revision: state.revision, updatedAtMs: state.updatedAtMs };
+          }
+          return null;
+        },
+        async all() { return { results: [] }; },
+      };
+    },
+    async batch() { return []; },
+  };
+  const stopCalls = [];
+  let drainResult = { stopped: true, remaining: 0 };
+  const namespace = {
+    idFromName(name) {
+      assert.equal(name, "ohlcv:global:v1");
+      return "ohlcv-global-id";
+    },
+    get(id) {
+      assert.equal(id, "ohlcv-global-id");
+      return { async fetch(url, init) {
+        stopCalls.push({ url: String(url), method: init?.method });
+        return new Response(JSON.stringify(drainResult), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      } };
+    },
+  };
+  const env = {
+    DB: db,
+    OHLCV_HUB: namespace,
+    WEBSOCKET_OWNER_UID: "firebase-user-123",
+    ...firebaseVerifierEnv,
+  };
+
+  try {
+    globalThis.fetch = makeFirebaseLookupFetch({
+      localId: "not-the-owner", disabled: false,
+      validSince: String(Math.floor(Date.now() / 1000) - 60),
+    });
+    const nonOwnerToken = makeSignedFirebaseToken({ sub: "not-the-owner" });
+    const forbidden = await worker.fetch(request("/v1/owner/ohlcv/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + nonOwnerToken, "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    }), env);
+    assert.equal(forbidden.status, 403);
+    assert.deepEqual(await forbidden.json(), { error: "owner_access_required" });
+    assert.equal(writes.length, 0);
+    assert.equal(stopCalls.length, 0);
+
+    globalThis.fetch = makeFirebaseLookupFetch({
+      localId: "firebase-user-123", disabled: false,
+      validSince: String(Math.floor(Date.now() / 1000) - 60),
+    });
+    const ownerToken = makeSignedFirebaseToken();
+    const deniedOn = await worker.fetch(request("/v1/owner/ohlcv/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + ownerToken, "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: true }),
+    }), env);
+    assert.equal(deniedOn.status, 409);
+    assert.deepEqual(await deniedOn.json(), {
+      error: "ohlcv_provider_approval_terms_or_ingest_secret_missing",
+    });
+    assert.equal(writes.length, 0);
+    assert.equal(state.enabled, 1);
+
+    const turnOff = await worker.fetch(request("/v1/owner/ohlcv/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + ownerToken, "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    }), env);
+    assert.equal(turnOff.status, 200);
+    assert.deepEqual(await turnOff.json(), {
+      schema_version: 1,
+      enabled: false,
+      revision: 5,
+      updatedAtMs: state.updatedAtMs,
+      scope: "ohlcv",
+      storage: "d1",
+    });
+    assert.equal(state.enabled, 0);
+    assert.equal(writes.length, 1);
+    assert.deepEqual(stopCalls, [{
+      url: "https://ohlcv-hub.internal/internal/stop",
+      method: "POST",
+    }]);
+
+    drainResult = { stopped: false, remaining: 1 };
+    const unconfirmedOff = await worker.fetch(request("/v1/owner/ohlcv/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + ownerToken, "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    }), env);
+    assert.equal(unconfirmedOff.status, 503);
+    assert.deepEqual(await unconfirmedOff.json(), {
+      error: "ohlcv_server_disabled_drain_incomplete",
+    });
+    assert.equal(state.enabled, 0);
+    assert.equal(writes.length, 2);
+    assert.equal(stopCalls.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("only the configured Firebase owner can read or change shared WebSocket Server Master", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
