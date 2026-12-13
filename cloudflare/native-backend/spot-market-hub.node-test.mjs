@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SpotMarketHub, normalizeBinanceRestKlineSnapshot } from "./spot-market-hub.mjs";
+import { SpotMarketHub, normalizeBinanceRestKlineSnapshot, sendInitialSpotMessages } from "./spot-market-hub.mjs";
 
 function harness({ enabled = 0, approved = "false", terms = "false", zeroCost = "true", mapping = null } = {}) {
   const tables = new Map();
@@ -190,4 +190,18 @@ test("Spot live events are buffered until the initial candle snapshot is sent", 
   attachment.initializing = false;
   hub.broadcast("BTCUSDT", identity.canonicalInstrumentId, queuedMessage);
   assert.equal(sent.length, 1);
+});
+
+
+test("initial Spot snapshot delivery deduplicates a candle repeated in the buffered live queue", () => {
+  const sent = [];
+  const server = { send(payload) { sent.push(JSON.parse(payload)); } };
+  const candle = {
+    type: "market_data", provider: "binance_spot", dataset: "SPOT",
+    marketType: "spot", symbol: "BTCUSDT",
+    event: { type: "kline", openTimeMs: 1_700_000_040_000, close: "101" },
+  };
+  sendInitialSpotMessages(server, [candle, candle]);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0], candle);
 });
