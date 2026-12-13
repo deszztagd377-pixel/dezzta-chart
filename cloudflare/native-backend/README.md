@@ -114,7 +114,8 @@ The following are part of the 99% engineering/configuration completion and must
 be finished before the APK reaches Stage 6. They do not require enabling the
 BIQUOTE provider or turning Server Master ON:
 
-1. BIQUOTE source approval is already enabled in Wrangler from the supplied Terms of Use. Keep the D1 Server Master OFF during pre-Stage-6 work; source approval is not the same as activating the live provider connection.\n2. Configure the public Firebase client settings in the Vercel Preview and
+1. BIQUOTE source approval is already enabled in Wrangler from the supplied Terms of Use. Keep the D1 Server Master OFF during pre-Stage-6 work; source approval is not the same as activating the live provider connection.
+2. Configure the public Firebase client settings in the Vercel Preview and
    Android build environments: `VITE_FIREBASE_API_KEY`,
    `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, and
    `VITE_FIREBASE_APP_ID`. These are client identifiers, not provider secrets.
