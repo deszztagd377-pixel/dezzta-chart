@@ -140,5 +140,5 @@ test("parsed Binance Spot frames become canonical private-ingest envelopes", () 
   assert.equal(envelope.event.dataset, "SPOT");
   assert.throws(() => createBinanceSpotIngestEnvelope({
     e: "trade", s: "ETHUSDT", t: 18, p: "100", q: "1", T: 1797076850000, m: false,
-  }, { allowedSymbols, identity }), /allow-list/);
+  }, { allowedSymbols, identity }), /disallowed/);
 });
