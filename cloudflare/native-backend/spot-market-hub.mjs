@@ -282,11 +282,6 @@ export class SpotMarketHub {
        (streamCandle.openTimeMs === restCandle.openTimeMs &&
         streamCandle.receivedAtMs > restCandle.receivedAtMs))
       ? streamCandle : restCandle;
-    server.send(JSON.stringify({
-      type: "market_data", provider: "binance_spot",
-      dataset: "SPOT", marketType: "spot", symbol,
-      event: initialCandle,
-    }));
     const initialMessages = [];
     for (const row of recent) {
       if (row.event.type === "kline") continue;
