@@ -24,6 +24,12 @@ function validDbBinding(value) {
     typeof value.batch === "function";
 }
 
+function validDurableObjectNamespace(value) {
+  return value !== null && typeof value === "object" &&
+    typeof value.idFromName === "function" &&
+    typeof value.get === "function";
+}
+
 function decodeBase64Url(value) {
   if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value)) {
     throw new TypeError("Invalid base64url segment");
@@ -617,7 +623,10 @@ async function handleRequest(request, env) {
   }
   if (url.pathname === "/ready" && request.method === "GET") {
     if (!validDbBinding(env?.DB)) return json({ status: "not_ready", reason: "d1_binding_missing" }, 503);
-    if (!env?.QUOTE_HUB || !env?.OHLCV_HUB) return json({ status: "not_ready", reason: "durable_object_binding_missing" }, 503);
+    if (!validDurableObjectNamespace(env?.QUOTE_HUB) ||
+        !validDurableObjectNamespace(env?.OHLCV_HUB)) {
+      return json({ status: "not_ready", reason: "durable_object_binding_missing" }, 503);
+    }
     try {
       const schema = await checkSchema(env.DB);
       if (!schema.ready) return json({
@@ -675,7 +684,9 @@ async function handleRequest(request, env) {
     }
     const origin = request.headers.get("Origin");
     if (origin && !allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
-    if (!env?.OHLCV_HUB || !validDbBinding(env?.DB)) return json({ error: "ohlcv_data_plane_unavailable" }, 503);
+    if (!validDurableObjectNamespace(env?.OHLCV_HUB) || !validDbBinding(env?.DB)) {
+      return json({ error: "ohlcv_data_plane_unavailable" }, 503);
+    }
     const control = await env.DB.prepare("SELECT enabled FROM ohlcv_server_control WHERE id=1").first();
     if (control?.enabled !== 1) return json({ error: "ohlcv_server_disabled" }, 503);
     const stub = env.OHLCV_HUB.get(env.OHLCV_HUB.idFromName("ohlcv:global:v1"));
@@ -693,7 +704,7 @@ async function handleRequest(request, env) {
     }
     const origin = request.headers.get("Origin");
     if (origin && !allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
-    if (!env?.QUOTE_HUB) return json({ error: "quote_hub_unavailable" }, 503);
+    if (!validDurableObjectNamespace(env?.QUOTE_HUB)) return json({ error: "quote_hub_unavailable" }, 503);
     const stub = env.QUOTE_HUB.get(env.QUOTE_HUB.idFromName("biquote:indicative:global"));
     const target = new URL("https://quote-hub.internal/connect");
     target.searchParams.set("canonicalInstrumentId", canonicalId);
