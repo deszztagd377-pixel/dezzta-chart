@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign as signBytes } from "node:crypto";
 import worker, { checkSchema, hasActiveOhlcvCatalogue, ohlcvControlPayload, verifyFirebaseIdToken } from "./worker.mjs";
 
-function request(path, { method = "GET", headers = {} } = {}) {
-  return new Request("https://native-backend.example.workers.dev" + path, { method, headers });
+function request(path, { method = "GET", headers = {}, body } = {}) {
+  return new Request("https://native-backend.example.workers.dev" + path, { method, headers, body });
 }
 
 function makeDb(
