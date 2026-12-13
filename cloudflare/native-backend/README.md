@@ -66,12 +66,12 @@ The D1 database is provisioned in APAC and its schema has been applied and
 read back. Tables separate canonical instrument identity, provider symbol
 mappings, entitlements, one-time WebSocket tickets, shared Server Master state,
 and provider hub lease fencing. The production catalogue, mappings and
-entitlements remain empty until an approved real-provider bootstrap is
+entitlements remain empty until an owner-approved BIQUOTE bootstrap is
 performed. Do not seed fixtures or sample quotes into production D1.
 
 ## Deliberate fail-closed defaults
 
-- `BIQUOTE_SOURCE_APPROVED=false` in Wrangler configuration.
+- `BIQUOTE_SOURCE_APPROVED=true` in Wrangler configuration, based on the BIQUOTE Terms of Use supplied for this project (last updated 30 September 2026). DEZZTA CHART uses BIQUOTE internally; it does not sell, redistribute, sublicense, bulk-export, or expose the raw feed through a public API. Provider data rights remain limited to the rights BIQUOTE itself holds.
 - Server Master starts OFF.
 - No synthetic quote fallback.
 - No production frontend or Android endpoint cutover.
@@ -108,36 +108,36 @@ ingress until Firebase secrets, exact CORS origins, an approved real data
 source, provider rights, ingest authentication, and populated production
 catalogue/entitlements are verified.
 
-## Pre-Stage-6 completion gate (BIQUOTE remains OFF)
+## Pre-Stage-6 completion gate (BIQUOTE Server Master remains OFF)
 
 The following are part of the 99% engineering/configuration completion and must
 be finished before the APK reaches Stage 6. They do not require enabling the
 BIQUOTE provider or turning Server Master ON:
 
-1. Configure the public Firebase client settings in the Vercel Preview and
+1. BIQUOTE source approval is already enabled in Wrangler from the supplied Terms of Use. Keep the D1 Server Master OFF during pre-Stage-6 work; source approval is not the same as activating the live provider connection.\n2. Configure the public Firebase client settings in the Vercel Preview and
    Android build environments: `VITE_FIREBASE_API_KEY`,
    `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, and
    `VITE_FIREBASE_APP_ID`. These are client identifiers, not provider secrets.
-2. Configure the matching Worker secrets `FIREBASE_PROJECT_ID`,
+3. Configure the matching Worker secrets `FIREBASE_PROJECT_ID`,
    `FIREBASE_WEB_API_KEY`, and `WEBSOCKET_OWNER_UID` through Cloudflare
    secret storage. Configure `OHLCV_INGEST_SECRET` separately only after a
    real provider adapter and its approved credentials are ready. Never put
    server values in Vite variables or Git.
-3. Set `CORS_ALLOWED_ORIGINS` to the exact stable Vercel app origin(s); verify
+4. Set `CORS_ALLOWED_ORIGINS` to the exact stable Vercel app origin(s); verify
    preflight, REST catalogue, ticket issuance, and browser WSS origin handling.
-4. Configure the two frontend endpoints independently in Vercel and
+5. Configure the two frontend endpoints independently in Vercel and
    Android: `VITE_MARKET_DATA_API_BASE_URL` must target the public OHLCV
    ingress (`/ws/market-data`), and `VITE_BIQUOTE_API_BASE_URL` must target
    the BIQUOTE ingress (`/ws/biquote-quotes`). They may share a public origin
    only after both routes are explicitly published and tested. Do not use an
    internal Worker hostname or the retired FastAPI target for OHLCV. Verify
    authenticated ticket issuance and WebSocket handshakes for each route.
-5. Bootstrap only an owner-approved, real BIQUOTE catalogue, provider symbol
+6. Bootstrap only an owner-approved, real BIQUOTE catalogue, provider symbol
    mappings and explicit entitlements into production D1 while Server Master
    remains OFF. Validate canonical identity uniqueness, venue mapping,
    validity windows and entitlement isolation. Never seed fixtures or sample
    quotes into production.
-6. Complete all local/runtime regression tests, frontend tests, Android build,
+7. Complete all local/runtime regression tests, frontend tests, Android build,
    security scans, and preview integration checks. Record evidence against
    each acceptance item; do not infer readiness from a green build alone.
 
@@ -145,7 +145,7 @@ BIQUOTE provider or turning Server Master ON:
 
 Only after the pre-Stage-6 gate is complete and the owner is present:
 
-1. Enable BIQUOTE source approval and turn Server Master ON for a controlled
+1. Keep the terms-based BIQUOTE source approval enabled and turn Server Master ON only for a controlled
    verification window.
 2. Verify real SignalR handshake, multi-symbol Subscribe ACK,
    `GetSubscriptions` parity, real `ReceiveTick` delivery for distinct
