@@ -2,6 +2,8 @@ import { bindSpotMarketEventToInstrument, normalizeSpotInstrumentIdentity } from
 
 const MAX_EVENTS_PER_SYMBOL = 2_000;
 const MAX_EVENT_BYTES = 32_768;
+const MAX_CLIENTS_TOTAL = 20;
+const MAX_CLIENTS_PER_SYMBOL = 5;
 const json = (value, status = 200) => new Response(JSON.stringify(value), {
   status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
 });
@@ -21,6 +23,7 @@ export class SpotMarketHub {
     const url = new URL(request.url);
     if (url.pathname === "/internal/ingest" && request.method === "POST") return this.ingest(request);
     if (url.pathname === "/internal/snapshot" && request.method === "POST") return this.snapshot(request);
+    if (url.pathname === "/connect" && request.method === "GET") return this.connect(request);
     if (url.pathname === "/internal/health" && request.method === "GET") {
       return json({ status: "ready", scope: "spot-ingest-store", downstreamWebSocket: "not-enabled" });
     }
@@ -74,12 +77,62 @@ export class SpotMarketHub {
       "INSERT INTO spot_market_state(symbol,last_event_id,last_event_type,last_event_at_ms) VALUES(?,?,?,?) ON CONFLICT(symbol) DO UPDATE SET last_event_id=excluded.last_event_id,last_event_type=excluded.last_event_type,last_event_at_ms=excluded.last_event_at_ms",
       identity.symbol, eventId, event.type, event.receivedAtMs,
     );
+    this.broadcast(identity.symbol, { type: "market_data", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol: identity.symbol, event });
     this.sql.exec(
       "DELETE FROM spot_market_events WHERE symbol=? AND rowid NOT IN (SELECT rowid FROM spot_market_events WHERE symbol=? ORDER BY received_at_ms DESC,rowid DESC LIMIT ?)",
       identity.symbol, identity.symbol, MAX_EVENTS_PER_SYMBOL,
     );
     return json({ accepted: true, duplicate: false, symbol: identity.symbol, eventType: event.type, eventId });
   }
+
+
+  async connect(request) {
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ error: "websocket_upgrade_required" }, 426);
+    const symbol = request.headers.get("x-spot-symbol");
+    const canonicalId = request.headers.get("x-spot-canonical-id");
+    const subject = request.headers.get("x-spot-subject");
+    if (typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol) ||
+        typeof canonicalId !== "string" || !/^[0-9a-f-]{36}$/i.test(canonicalId) ||
+        typeof subject !== "string" || subject.length < 1 || subject.length > 128) {
+      return json({ error: "verified_spot_subscription_required" }, 401);
+    }
+    if (!(await this.enabled())) return json({ error: "spot_market_data_disabled" }, 503);
+    const sockets = this.ctx.getWebSockets();
+    const sameSymbol = sockets.filter(socket => socket.deserializeAttachment()?.symbol === symbol);
+    if (sockets.length >= MAX_CLIENTS_TOTAL || sameSymbol.length >= MAX_CLIENTS_PER_SYMBOL) {
+      return json({ error: "spot_subscriber_capacity_reached" }, 429);
+    }
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    server.serializeAttachment({ symbol, canonicalId, subject });
+    this.ctx.acceptWebSocket(server);
+    server.send(JSON.stringify({ type: "subscribed", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol }));
+    const snapshot = this.sql.exec(
+      "SELECT payload_json AS payload FROM spot_market_events WHERE symbol=? ORDER BY received_at_ms DESC,rowid DESC LIMIT 50",
+      symbol,
+    ).toArray().reverse();
+    for (const row of snapshot) server.send(JSON.stringify({ type: "market_data", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol, event: JSON.parse(row.payload) }));
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  broadcast(symbol, message) {
+    const payload = JSON.stringify(message);
+    for (const socket of this.ctx.getWebSockets()) {
+      try {
+        if (socket.deserializeAttachment()?.symbol === symbol && socket.readyState === 1) socket.send(payload);
+      } catch {
+        try { socket.close(1011, "delivery_failed"); } catch {}
+      }
+    }
+  }
+
+  webSocketMessage(socket) {
+    try { socket.close(1008, "client_messages_not_supported"); } catch {}
+  }
+
+  webSocketClose() {}
+  webSocketError(socket) { try { socket.close(1011, "socket_error"); } catch {} }
 
   async snapshot(request) {
     if (!(await this.enabled())) return json({ error: "spot_market_data_disabled" }, 503);
