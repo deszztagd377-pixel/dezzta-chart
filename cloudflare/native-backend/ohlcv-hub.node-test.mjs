@@ -89,3 +89,49 @@ test("OHLCV daily quota guard rejects a single reservation larger than the entir
   assert.equal(hub.reserveDailyRows(Number.MAX_SAFE_INTEGER + 1), false);
   assert.equal(statements.length, 0, "invalid reservations must not touch durable quota state");
 });
+
+
+test("OHLCV ingest reserves its full row-write estimate after validation and replay checks", async () => {
+  const { OhlcvHub } = await import("./ohlcv-hub.mjs");
+  const hub = Object.create(OhlcvHub.prototype);
+  const reservations = [];
+  const statements = [];
+  const series = {
+    provider: "test", dataset: "test", publisherId: 1, instrumentId: 1,
+    seriesType: "contract", rawSymbol: "TEST", timeframe: "1m",
+    bucketPolicy: "UTC_LEGACY", calendarId: "", calendarVersion: "",
+    canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+  };
+  const bar = {
+    provider: "test", dataset: "test", publisherId: 1, instrumentId: 1,
+    seriesType: "contract", rawSymbol: "TEST", timeframe: "1m",
+    bucketPolicy: "UTC_LEGACY", calendarId: "", calendarVersion: "",
+    tsStartNs: "1000000000", open: "1", high: "2", low: "1", close: "1.5",
+    volume: "10", tsEventNs: "1000000001", tsReceivedNs: "1000000002",
+    tsProviderOutNs: null, sequence: 1, sequenceOrigin: "provider",
+    origin: "provider", completeness: "complete",
+  };
+  hub.env = { OHLCV_SOURCE_APPROVED: "true", OHLCV_PROVIDER_TERMS_VERIFIED: "true" };
+  hub.mappingCache = new Map();
+  hub.ctx = { getWebSockets: () => [] };
+  hub.serverEnabled = async () => true;
+  hub.isIngestMappingActive = async () => true;
+  hub.reserveDailyRows = (rows) => { reservations.push(rows); return true; };
+  hub.sql = {
+    exec(statement, ...args) {
+      statements.push({ statement, args });
+      if (statement.includes("SELECT payload FROM ohlcv_bars")) return { toArray: () => [] };
+      if (statement.includes("SELECT last_insert_rowid()")) return { toArray: () => [{ cursor: 1 }] };
+      if (statement.includes("SELECT COALESCE(MIN(cursor),0)")) return { toArray: () => [{ minCursor: 1 }] };
+      return { toArray: () => [] };
+    },
+  };
+
+  const response = await hub.ingest(new Request("https://internal.test/ingest", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ series, bar }),
+  }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(reservations, [7], "reserve one quota-ledger row plus six ingest-path row writes");
+  assert.equal(statements.filter(({ statement }) => /^(INSERT|UPDATE|DELETE)/.test(statement.trim())).length, 6);
+});
