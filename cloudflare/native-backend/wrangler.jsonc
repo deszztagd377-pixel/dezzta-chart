@@ -35,17 +35,31 @@
       {
         "name": "OHLCV_HUB",
         "class_name": "OhlcvHub"
+      },
+      {
+        "name": "SPOT_HUB",
+        "class_name": "SpotMarketHub"
       }
     ]
   },
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": ["BiquoteQuoteHub"]
+      "new_sqlite_classes": [
+        "BiquoteQuoteHub"
+      ]
     },
     {
       "tag": "v2",
-      "new_sqlite_classes": ["OhlcvHub"]
+      "new_sqlite_classes": [
+        "OhlcvHub"
+      ]
+    },
+    {
+      "tag": "v3",
+      "new_sqlite_classes": [
+        "SpotMarketHub"
+      ]
     }
   ],
   "d1_databases": [
