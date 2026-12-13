@@ -403,3 +403,26 @@ test("switching the selected pair stops the previous upstream before starting on
     symbols: ["ETHUSDT"],
   });
 });
+
+
+test("Binance Spot upstream stop confirms cleanup and reports close failures", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(new Map([
+    ["binanceSpotUpstreamConfig", { enabled: true, symbols: ["BTCUSDT"] }],
+    ["alarm", Date.now() + 10_000],
+  ])), {});
+  let closeCalls = 0;
+  upstream.running = true;
+  upstream.symbols = ["BTCUSDT"];
+  upstream.socket = { readyState: 1, close() { closeCalls += 1; } };
+  assert.equal(await upstream.stop(), true);
+  assert.equal(closeCalls, 1);
+  assert.equal(upstream.running, false);
+  assert.equal(upstream.socket, null);
+  assert.deepEqual(upstream.symbols, []);
+
+  const failingContext = makeContext();
+  failingContext.storage.delete = async () => { throw new Error("storage cleanup failed"); };
+  const failing = new BinanceSpotUpstream(failingContext, {});
+  failing.running = true;
+  assert.equal(await failing.stop(), false);
+});
