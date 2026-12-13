@@ -135,6 +135,8 @@ jobs:
           node --test cloudflare/native-backend/binance-spot-adapter.node-test.mjs
           node --check cloudflare/native-backend/spot-instrument-contract.mjs
           node --test cloudflare/native-backend/spot-instrument-contract.node-test.mjs
+          node --check cloudflare/native-backend/spot-foundation.node-test.mjs
+          node --test cloudflare/native-backend/spot-foundation.node-test.mjs
 
       - name: Test Cloudflare-native BIQUOTE Durable Object contracts
         run: |
