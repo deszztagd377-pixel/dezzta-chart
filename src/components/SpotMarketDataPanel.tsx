@@ -116,12 +116,13 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
         if (!active) return;
         setStatus('error');
         setError(reason instanceof Error ? reason.message : 'Koneksi Spot WebSocket gagal.');
-        // Authentication rejection is terminal until the user re-authenticates.
-        // Network, ticket-service and transient handshake failures use bounded
-        // exponential backoff instead of leaving the selected pair disconnected.
+        // Client-side authorization/configuration rejections are terminal.
+        // Retry only network failures and explicitly transient HTTP statuses so
+        // denied access does not create a repeated ticket-request loop.
         const statusCode = typeof reason === 'object' && reason !== null &&
           'status' in reason ? Number((reason as { status?: unknown }).status) : 0;
-        if (statusCode !== 401) scheduleRetry();
+        const transientStatus = [408, 425, 429, 500, 502, 503, 504].includes(statusCode);
+        if (statusCode === 0 || transientStatus) scheduleRetry();
       } finally { connecting = false; }
     };
     void connect();
