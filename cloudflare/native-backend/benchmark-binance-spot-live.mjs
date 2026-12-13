@@ -69,12 +69,16 @@ async function synchronizeDepth() {
       const text = await response.text();
       if (Buffer.byteLength(text) > 1_000_000) throw new Error("depth_snapshot_too_large");
       const snapshot = JSON.parse(text);
-      const buffered = depthBuffer.splice(0);
+      // Retain arrival-ordered events until the snapshot is bridged. The REST
+      // snapshot may be ahead of the current buffer while the public stream continues.
+      const buffered = [...depthBuffer];
       const initial = createBinanceSpotDepthBook(snapshot, buffered, { symbol: SYMBOL });
       if (initial.status !== "ready") {
         depthSequenceGaps += initial.status === "resync_required" ? 1 : 0;
+        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 100));
         continue;
       }
+      depthBuffer = depthBuffer.filter(event => event.finalUpdateId > initial.updateId);
       let current = initial;
       let resync = false;
       while (depthBuffer.length) {
