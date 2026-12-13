@@ -632,16 +632,19 @@ export class BiquoteQuoteHub {
           receivedAtNs,
           deliveryMode: "live",
         };
-        this.ctx.storage.sql.exec(
+        const write = this.ctx.storage.sql.exec(
           "INSERT INTO latest_quotes (canonical_id, payload, provider_timestamp_seconds, received_at_ns) " +
           "VALUES (?, ?, ?, ?) ON CONFLICT(canonical_id) DO UPDATE SET " +
           "payload = excluded.payload, provider_timestamp_seconds = excluded.provider_timestamp_seconds, " +
-          "received_at_ns = excluded.received_at_ns",
+          "received_at_ns = excluded.received_at_ns " +
+          "WHERE excluded.provider_timestamp_seconds > latest_quotes.provider_timestamp_seconds",
           identity.canonicalInstrumentId,
           JSON.stringify(event),
           tick.providerTimestampSeconds,
           receivedAtNs,
         );
+        // A stale or duplicate provider tick must not overwrite storage or reach live consumers.
+        if (write.rowsWritten === 0) continue;
         for (const socket of this.ctx.getWebSockets()) {
           const attachment = socket.deserializeAttachment();
           if (attachment?.authorized === true &&
