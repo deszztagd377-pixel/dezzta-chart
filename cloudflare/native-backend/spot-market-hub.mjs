@@ -2,7 +2,6 @@ import { bindSpotMarketEventToInstrument, normalizeSpotInstrumentIdentity } from
 
 const MAX_EVENTS_PER_SYMBOL = 2_000;
 const MAX_EVENT_BYTES = 32_768;
-const MAX_ACTIVE_SOCKETS = 0; // Downstream WSS is deliberately not enabled in this integration slice.
 const json = (value, status = 200) => new Response(JSON.stringify(value), {
   status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
 });
@@ -43,7 +42,8 @@ export class SpotMarketHub {
     if (!body || Object.keys(body).sort().join(",") !== "event,identity") return json({ error: "invalid_spot_ingest_body" }, 400);
     let identity, event;
     try {
-      const allowed = new Set([body?.identity?.symbol]);
+      const allowed = new Set((typeof this.env.BINANCE_SPOT_ALLOWED_SYMBOLS === "string" ? this.env.BINANCE_SPOT_ALLOWED_SYMBOLS : "").split(",").map(value => value.trim()).filter(value => /^[A-Z0-9]{5,24}$/.test(value)));
+      if (allowed.size === 0) return json({ error: "spot_symbol_allowlist_not_configured" }, 503);
       identity = normalizeSpotInstrumentIdentity(body.identity, { allowedSymbols: allowed });
       event = bindSpotMarketEventToInstrument(body.event, identity, { allowedSymbols: allowed });
       if (new TextEncoder().encode(JSON.stringify(event)).byteLength > MAX_EVENT_BYTES) throw new TypeError("Spot event exceeds byte limit");
