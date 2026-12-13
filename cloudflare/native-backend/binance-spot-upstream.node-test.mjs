@@ -2,11 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { BinanceSpotUpstream } from "./binance-spot-upstream.mjs";
 
-function makeContext() {
+function makeContext(storageValues = new Map()) {
   return {
     storage: {
-      async setAlarm() {},
-      async deleteAlarm() {},
+      async setAlarm(value) { storageValues.set("alarm", value); },
+      async deleteAlarm() { storageValues.delete("alarm"); },
+      async get(key) { return storageValues.get(key); },
+      async put(key, value) { storageValues.set(key, value); },
+      async delete(key) { storageValues.delete(key); },
     },
     waitUntil(promise) { return promise; },
   };
@@ -173,4 +176,43 @@ test("live depth synchronization publishes an initial snapshot and recovers sequ
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("successful upstream start persists minimal restart configuration", async () => {
+  const stored = new Map();
+  const identity = {
+    canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+    symbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT",
+  };
+  const env = {
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
+    BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT",
+    DB: {
+      prepare(sql) {
+        return {
+          bind() { return this; },
+          async first() {
+            if (sql.includes("spot_market_data_control")) return { enabled: 1 };
+            return identity;
+          },
+        };
+      },
+    },
+  };
+  const upstream = new BinanceSpotUpstream(makeContext(stored), env, async () => new Response(JSON.stringify({ accepted: true })));
+  upstream.connect = async () => true;
+  const result = await upstream.start(["BTCUSDT"]);
+  assert.deepEqual(result, { ok: true });
+  assert.deepEqual(stored.get("binanceSpotUpstreamConfig"), { enabled: true, symbols: ["BTCUSDT"] });
+});
+
+test("upstream alarm restores a previously enabled symbol set after DO restart", async () => {
+  const stored = new Map([["binanceSpotUpstreamConfig", { enabled: true, symbols: ["BTCUSDT"] }]]);
+  const upstream = new BinanceSpotUpstream(makeContext(stored), {});
+  let restored = null;
+  upstream.start = async symbols => { restored = symbols; return { ok: true }; };
+  await upstream.alarm();
+  assert.deepEqual(restored, ["BTCUSDT"]);
 });
