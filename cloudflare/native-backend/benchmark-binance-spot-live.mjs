@@ -267,6 +267,7 @@ if (
   frames < 100 ||
   trades === 0 ||
   bookTickers === 0 ||
+  klines === 0 ||
   depthEvents === 0 ||
   depthSyncStatus !== "ready" ||
   depthUpdatesApplied === 0 ||
