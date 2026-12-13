@@ -109,3 +109,16 @@ test("accepts the documented Spot bookTicker payload without an event type", () 
   assert.equal(parsed.updateId, 400900217);
   assert.equal(parsed.eventTimeMs, null);
 });
+
+test("rejects non-boolean trade maker and kline closed flags", () => {
+  assert.throws(() => parseBinanceSpotMessage({
+    e: "trade", s: "BTCUSDT", t: 1, p: "100", q: "1", T: 1797076850000, m: "true",
+  }, { allowedSymbols }), /maker flag/);
+  assert.throws(() => parseBinanceSpotMessage({
+    e: "kline", E: 1797076850000, k: {
+      s: "BTCUSDT", i: "1m", t: 1797076800000, T: 1797076859999,
+      o: "100", h: "101", l: "99", c: "100", v: "1", q: "100",
+      n: 1, V: "0.5", Q: "50", x: "false",
+    },
+  }, { allowedSymbols }), /closed flag/);
+});
