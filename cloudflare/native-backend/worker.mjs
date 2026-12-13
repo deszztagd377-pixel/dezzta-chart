@@ -360,6 +360,12 @@ async function resolveOhlcvAccess(env, subject, identity) {
 
 async function issueOhlcvTicket(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "ohlcv_ticket_store_unavailable" }, 503);
+  try {
+    const server = await env.DB.prepare("SELECT enabled FROM ohlcv_server_control WHERE id=1").first();
+    if (server?.enabled !== 1) return json({ error: "ohlcv_server_disabled" }, 503);
+  } catch {
+    return json({ error: "ohlcv_server_control_unavailable" }, 503);
+  }
   const authentication = await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
   const body = await readSmallJson(request, 4096);
