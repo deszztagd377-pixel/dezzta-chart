@@ -24,7 +24,8 @@
     "OHLCV_SOURCE_APPROVED": "false",
     "OHLCV_PROVIDER_TERMS_VERIFIED": "false",
     "BINANCE_SPOT_SOURCE_APPROVED": "false",
-    "BINANCE_SPOT_PROVIDER_TERMS_VERIFIED": "false"
+    "BINANCE_SPOT_PROVIDER_TERMS_VERIFIED": "false",
+    "BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED": "false"
   },
   "durable_objects": {
     "bindings": [
