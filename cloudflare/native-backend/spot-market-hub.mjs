@@ -57,6 +57,7 @@ export class SpotMarketHub {
     this.pendingSocketEvents = new WeakMap();
     this.pendingConnects = 0;
     this.upstreamStartPromise = null;
+    this.shutdownInProgress = false;
     this.mappingCache = new Map();
     this.controlCache = { enabled: false, expiresAtMs: 0 };
     this.upstream = new BinanceSpotUpstream(ctx, env, envelope => this.ingest(new Request("https://spot-hub.internal/internal/ingest", {
@@ -75,6 +76,9 @@ export class SpotMarketHub {
     }
     if (url.pathname === "/internal/upstream/stop" && request.method === "POST") {
       return this.upstream.fetch(new Request("https://spot-upstream.internal/internal/stop", request));
+    }
+    if (url.pathname === "/internal/stop-all" && request.method === "POST") {
+      return this.stopAll();
     }
     if (url.pathname === "/internal/ingest" && request.method === "POST") return this.ingest(request);
     if (url.pathname === "/internal/snapshot" && request.method === "POST") return this.snapshot(request);
@@ -264,6 +268,7 @@ export class SpotMarketHub {
       return json({ error: "spot_subscriber_capacity_reached" }, 429);
     }
 
+    if (this.shutdownInProgress) return json({ error: "spot_owner_shutdown_in_progress" }, 503);
     this.pendingConnects += 1;
     try {
     // This Durable Object is sharded by canonical instrument ID. Its single
@@ -271,6 +276,9 @@ export class SpotMarketHub {
     // the first authorized downstream subscriber opens that instrument.
     const started = await this.ensureUpstream(symbol);
     if (!started.ok) return json({ error: started.error }, started.status || 503);
+    if (this.shutdownInProgress || !(await this.enabled())) {
+      return json({ error: "spot_market_data_disabled_during_connect" }, 503);
+    }
     if (this.upstream.identities.get(symbol)?.canonicalInstrumentId !== canonicalId) {
       if (this.ctx.getWebSockets().every(socket => socket.readyState !== 1)) {
         await this.upstream.stop();
@@ -286,6 +294,9 @@ export class SpotMarketHub {
         await this.upstream.stop();
       }
       return json({ error: "spot_initial_candle_snapshot_unavailable" }, 503);
+    }
+    if (this.shutdownInProgress || !(await this.enabled())) {
+      return json({ error: "spot_market_data_disabled_during_connect" }, 503);
     }
 
     const pair = new WebSocketPair();
@@ -373,6 +384,35 @@ export class SpotMarketHub {
 
   webSocketMessage(socket) {
     try { socket.close(1008, "client_messages_not_supported"); } catch {}
+  }
+
+  async stopAll() {
+    // Set the in-memory fence before the first await so in-flight connects
+    // cannot attach a new downstream socket after owner shutdown begins.
+    this.shutdownInProgress = true;
+    this.controlCache = { enabled: false, expiresAtMs: Number.POSITIVE_INFINITY };
+    const sockets = this.ctx.getWebSockets();
+    let downstreamCloseFailures = 0;
+    for (const socket of sockets) {
+      if (socket.readyState !== 1) continue;
+      try { socket.close(1001, "owner_spot_shutdown"); }
+      catch { downstreamCloseFailures += 1; }
+    }
+
+    if (this.upstreamStartPromise) {
+      try { await this.upstreamStartPromise; } catch {}
+    }
+    let upstreamCloseConfirmed = false;
+    try { upstreamCloseConfirmed = (await this.upstream.stop()) === true; }
+    catch { upstreamCloseConfirmed = false; }
+    this.pendingSocketEvents = new WeakMap();
+    return json({
+      status: upstreamCloseConfirmed && downstreamCloseFailures === 0 ? "stopped" : "stop_unconfirmed",
+      confirmed: upstreamCloseConfirmed && downstreamCloseFailures === 0,
+      upstreamCloseConfirmed,
+      downstreamCloseRequests: sockets.filter(socket => socket.readyState === 1).length,
+      downstreamCloseFailures,
+    }, upstreamCloseConfirmed && downstreamCloseFailures === 0 ? 200 : 503);
   }
 
   async webSocketClose() {
