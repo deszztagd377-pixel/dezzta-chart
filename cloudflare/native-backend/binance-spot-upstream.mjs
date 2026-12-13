@@ -149,7 +149,7 @@ export class BinanceSpotUpstream {
     if (!this.running || this.socket?.readyState === 1) return Boolean(this.socket);
     const streams = this.symbols.flatMap(symbol => {
       const lower = symbol.toLowerCase();
-      return [`${lower}@trade`, `${lower}@bookTicker`, `${lower}@kline_1m`, `${lower}@depth@100ms`];
+      return [`${lower}@aggTrade`, `${lower}@bookTicker`, `${lower}@kline_1m`, `${lower}@depth@100ms`];
     });
     const url = "https://data-stream.binance.vision/stream?streams=" + streams.join("/");
     let response;
