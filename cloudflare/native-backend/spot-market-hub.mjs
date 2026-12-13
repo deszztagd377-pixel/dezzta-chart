@@ -25,7 +25,7 @@ export class SpotMarketHub {
     if (url.pathname === "/internal/snapshot" && request.method === "POST") return this.snapshot(request);
     if (url.pathname === "/connect" && request.method === "GET") return this.connect(request);
     if (url.pathname === "/internal/health" && request.method === "GET") {
-      return json({ status: "ready", scope: "spot-ingest-store", downstreamWebSocket: "not-enabled" });
+      return json({ status: "ready", scope: "spot-ingest-store", downstreamWebSocket: "enabled" });
     }
     return json({ error: "not_found" }, 404);
   }
@@ -97,7 +97,7 @@ export class SpotMarketHub {
       return json({ error: "verified_spot_subscription_required" }, 401);
     }
     if (!(await this.enabled())) return json({ error: "spot_market_data_disabled" }, 503);
-    const sockets = this.ctx.getWebSockets();
+    const sockets = this.ctx.getWebSockets().filter(socket => socket.readyState === 1);
     const sameSymbol = sockets.filter(socket => socket.deserializeAttachment()?.symbol === symbol);
     if (sockets.length >= MAX_CLIENTS_TOTAL || sameSymbol.length >= MAX_CLIENTS_PER_SYMBOL) {
       return json({ error: "spot_subscriber_capacity_reached" }, 429);
