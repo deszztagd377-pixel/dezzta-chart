@@ -105,7 +105,10 @@ export function parseBinanceSpotMessage(input, {
     });
   }
 
-  if (event === "bookTicker") {
+  // Spot individual-symbol bookTicker payloads omit the event field `e`.
+  if (event === "bookTicker" || (event === undefined && payload.u !== undefined &&
+      payload.s !== undefined && payload.b !== undefined && payload.B !== undefined &&
+      payload.a !== undefined && payload.A !== undefined)) {
     const s = symbol(payload.s, allowedSymbols);
     return Object.freeze({
       type: "book_ticker", provider: "binance_spot", symbol: s,
