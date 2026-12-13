@@ -102,6 +102,23 @@ test("ready fails closed when the Durable Object binding is missing", async () =
   });
 });
 
+test("ready rejects malformed Durable Object namespace bindings", async () => {
+  const validNamespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
+  const malformedBindings = [
+    { QUOTE_HUB: {}, OHLCV_HUB: validNamespace },
+    { QUOTE_HUB: validNamespace, OHLCV_HUB: { idFromName() {} } },
+    { QUOTE_HUB: { get() {} }, OHLCV_HUB: validNamespace },
+  ];
+  for (const bindings of malformedBindings) {
+    const response = await worker.fetch(request("/ready"), { DB: makeDb(), ...bindings });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), {
+      status: "not_ready",
+      reason: "durable_object_binding_missing",
+    });
+  }
+});
+
 test("instrument catalogue requires Firebase authentication", async () => {
   const response = await worker.fetch(request("/v1/biquote/instruments"), { DB: makeDb() });
   assert.equal(response.status, 401);
@@ -164,6 +181,24 @@ test("invalid Firebase token is rejected before any entitlement lookup", async (
   });
   assert.equal(response.status, 401);
   assert.equal(entitlementQueries, 0);
+});
+
+test("WebSocket routes reject malformed Durable Object namespace bindings without throwing", async () => {
+  const malformedOhlcv = await worker.fetch(request("/ws/market-data", {
+    headers: { Upgrade: "websocket" },
+  }), {
+    DB: { ...makeDb(), prepare(sql) { return { bind() { return this; }, async all() { return { results: [] }; }, async first() { return sql.includes("ohlcv_server_control") ? { enabled: 1 } : null; } }; } },
+    OHLCV_HUB: { idFromName() {} },
+  });
+  assert.equal(malformedOhlcv.status, 503);
+  assert.deepEqual(await malformedOhlcv.json(), { error: "ohlcv_data_plane_unavailable" });
+
+  const malformedQuote = await worker.fetch(request(
+    "/ws/biquote-quotes?canonicalInstrumentId=123e4567-e89b-42d3-a456-426614174000",
+    { headers: { Upgrade: "websocket" } },
+  ), { QUOTE_HUB: { get() {} } });
+  assert.equal(malformedQuote.status, 503);
+  assert.deepEqual(await malformedQuote.json(), { error: "quote_hub_unavailable" });
 });
 
 test("quote WebSocket requires a canonical identity and configured Durable Object", async () => {
