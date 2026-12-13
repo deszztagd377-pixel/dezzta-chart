@@ -760,10 +760,17 @@ async function ownerSpotUpstreamControl(request, env) {
     return json({ error: "invalid_spot_upstream_control_request" }, 400);
   }
   if (!body.enabled) {
+    const legacyStub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
+    const response = await legacyStub.fetch("https://spot-hub.internal/internal/upstream/stop", { method: "POST" });
+    if (!response.ok) return json({ error: "legacy_spot_upstream_stop_failed" }, 503);
+    const result = await response.json().catch(() => null);
+    if (result?.status !== "stopped" || result?.confirmed !== true) {
+      return json({ error: "legacy_spot_upstream_stop_unconfirmed" }, 503);
+    }
     return json({
       status: "per_instrument_on_demand",
-      stopped: true,
-      detail: "User feeds are stopped automatically when their final subscriber disconnects.",
+      legacySharedUpstream: result,
+      detail: "Per-instrument user feeds stop when their final subscriber disconnects.",
     });
   }
   return json({ error: "per_instrument_activation_required" }, 409);
