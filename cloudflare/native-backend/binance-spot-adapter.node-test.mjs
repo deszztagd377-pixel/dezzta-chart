@@ -1,0 +1,89 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  parseBinanceSpotMessage, createBinanceSpotDepthBook, applyBinanceSpotDepthUpdate,
+} from "./binance-spot-adapter.mjs";
+
+const allowedSymbols = new Set(["BTCUSDT"]);
+const depthEvent = (firstUpdateId, finalUpdateId, bids = [], asks = []) => ({
+  type: "depth_update", provider: "binance_spot", symbol: "BTCUSDT",
+  firstUpdateId, finalUpdateId, eventTimeMs: 1797076850000, bids, asks,
+});
+
+test("trade parser preserves maker flag and derives taker side correctly", () => {
+  const parsed = parseBinanceSpotMessage({
+    e: "trade", s: "BTCUSDT", t: 9, p: "100.00", q: "0.25", T: 1797076850000, m: true,
+  }, { allowedSymbols });
+  assert.equal(parsed.buyerIsMaker, true);
+  assert.equal(parsed.takerSide, "sell");
+  assert.equal(parsed.price, "100.00");
+});
+
+test("combined stream unwraps kline and retains volume fields", () => {
+  const parsed = parseBinanceSpotMessage({
+    stream: "btcusdt@kline_1m",
+    data: { e: "kline", E: 1797076850000, k: {
+      s: "BTCUSDT", i: "1m", t: 1797076800000, T: 1797076859999,
+      o: "100", h: "105", l: "99", c: "104", v: "12.5", q: "1300",
+      n: 42, V: "7.5", Q: "780", x: false,
+    } },
+  }, { allowedSymbols });
+  assert.equal(parsed.type, "kline");
+  assert.equal(parsed.baseVolume, "12.5");
+  assert.equal(parsed.takerBuyBaseVolume, "7.5");
+  assert.equal(parsed.closed, false);
+});
+
+test("book ticker validates bid and ask decimal fields", () => {
+  const parsed = parseBinanceSpotMessage({
+    e: "bookTicker", s: "BTCUSDT", u: 100, b: "99.9", B: "2.0", a: "100.1", A: "3.0",
+  }, { allowedSymbols });
+  assert.equal(parsed.bidPrice, "99.9");
+  assert.equal(parsed.askQuantity, "3.0");
+});
+
+test("rejects symbols outside explicit allow-list and malformed numeric payloads", () => {
+  assert.throws(() => parseBinanceSpotMessage({
+    e: "trade", s: "ETHUSDT", t: 1, p: "1", q: "1", T: 1797076850000, m: false,
+  }, { allowedSymbols }), /Unknown or disallowed/);
+  assert.throws(() => parseBinanceSpotMessage({
+    e: "trade", s: "BTCUSDT", t: 1, p: "1e2", q: "1", T: 1797076850000, m: false,
+  }, { allowedSymbols }), /Invalid trade price/);
+});
+
+test("depth bootstrap bridges snapshot id and applies exact decimal levels", () => {
+  const book = createBinanceSpotDepthBook({
+    lastUpdateId: 100, bids: [["99", "2"]], asks: [["101", "3"]],
+  }, [depthEvent(99, 101, [["99", "0"], ["100", "1.25"]], [["101", "0"], ["102", "4"]])],
+  { symbol: "BTCUSDT" });
+  assert.equal(book.status, "ready");
+  assert.equal(book.updateId, 101);
+  assert.deepEqual(book.bids, [["100", "1.25"]]);
+  assert.deepEqual(book.asks, [["102", "4"]]);
+  assert.equal(book.partialDepth, true);
+});
+
+test("depth bootstrap waits when no event bridges snapshot and rejects an initial gap", () => {
+  const snapshot = { lastUpdateId: 100, bids: [], asks: [] };
+  assert.equal(createBinanceSpotDepthBook(snapshot, [], { symbol: "BTCUSDT" }).status, "syncing");
+  assert.equal(createBinanceSpotDepthBook(snapshot, [depthEvent(102, 103)], { symbol: "BTCUSDT" }).reason,
+    "initial_sequence_gap");
+});
+
+test("depth update ignores duplicates and detects missing update ranges", () => {
+  const book = createBinanceSpotDepthBook({
+    lastUpdateId: 100, bids: [["99", "2"]], asks: [["101", "3"]],
+  }, [depthEvent(100, 101)], { symbol: "BTCUSDT" });
+  const duplicate = applyBinanceSpotDepthUpdate(book, depthEvent(100, 101, [["99", "8"]]));
+  assert.equal(duplicate, book);
+  const gap = applyBinanceSpotDepthUpdate(book, depthEvent(103, 104));
+  assert.equal(gap.status, "resync_required");
+  assert.equal(gap.reason, "sequence_gap");
+});
+
+test("depth updates are numerically sorted without floating-point conversion", () => {
+  const book = createBinanceSpotDepthBook({
+    lastUpdateId: 100, bids: [["9.9", "1"], ["10.01", "2"]], asks: [["11", "1"]],
+  }, [depthEvent(101, 101)], { symbol: "BTCUSDT" });
+  assert.deepEqual(book.bids.map(([price]) => price), ["10.01", "9.9"]);
+});
