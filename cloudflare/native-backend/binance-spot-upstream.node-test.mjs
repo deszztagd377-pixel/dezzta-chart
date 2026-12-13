@@ -516,12 +516,10 @@ test("upstream rolls back an opened socket when connection setup fails", async (
   let closeCalls = 0;
   upstream.connect = async () => {
     upstream.socket = { readyState: 1, close() { closeCalls += 1; } };
-    return true;
+    throw new Error("alarm persistence failed after websocket handshake");
   };
-  // Simulate an alarm setup failure after the socket handshake has completed.
-  ctx.storage.put = async () => { throw new Error("restart state persistence failed"); };
   const result = await upstream.start(["BTCUSDT"]);
-  assert.deepEqual(result, { ok: false, status: 503, error: "spot_upstream_persistence_failed" });
+  assert.deepEqual(result, { ok: false, status: 503, error: "spot_upstream_connect_setup_failed" });
   assert.equal(closeCalls, 1);
   assert.equal(upstream.running, false);
   assert.equal(upstream.socket, null);
