@@ -2,7 +2,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign as signBytes } from "node:crypto";
-import worker, { checkSchema, hasActiveOhlcvCatalogue, ohlcvControlPayload, verifyFirebaseIdToken } from "./worker.mjs";
+import worker, { checkSchema, connectSpotWebSocket, hasActiveOhlcvCatalogue, issueSpotWebSocketTicket, ohlcvControlPayload, verifyFirebaseIdToken } from "./worker.mjs";
 
 function request(path, { method = "GET", headers = {}, body } = {}) {
   return new Request("https://native-backend.example.workers.dev" + path, { method, headers, body });
@@ -716,4 +716,41 @@ test("production Wrangler manifest keeps observability redacted and non-persiste
   assert.equal(manifest.observability?.traces?.enabled, true);
   assert.equal(manifest.observability?.traces?.persist, false);
   assert.equal(manifest.observability?.traces?.head_sampling_rate, 0.1);
+});
+
+test("Spot ticket issuance requires explicit zero-cost billing verification", async () => {
+  const response = await issueSpotWebSocketTicket(request("/v1/auth/spot-websocket-ticket", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ symbol: "BTCUSDT", canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000" }),
+  }), {
+    DB: makeDb(),
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "false",
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "spot_source_terms_or_zero_cost_billing_not_verified" });
+});
+
+test("Spot downstream handshake requires explicit zero-cost billing verification", async () => {
+  const db = {
+    prepare() { return { async first() { return { enabled: 1 }; }, bind() { return this; } }; },
+    async batch() { return []; },
+  };
+  const namespace = { idFromName() { return "spot"; }, get() { return { fetch: async () => new Response("unexpected") }; } };
+  const response = await connectSpotWebSocket(request("/ws/spot-market-data", {
+    headers: {
+      Upgrade: "websocket",
+      "Sec-WebSocket-Protocol": "dezzta.spot.v1, dezzta.spot-ticket." + "a".repeat(64),
+    },
+  }), {
+    DB: db,
+    SPOT_HUB: namespace,
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "false",
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "spot_market_data_disabled_or_zero_cost_gate_missing" });
 });
