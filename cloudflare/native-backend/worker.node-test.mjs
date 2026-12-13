@@ -425,13 +425,26 @@ test("only the configured Firebase owner can read or change shared WebSocket Ser
     async batch() { return []; },
   };
   const stopCalls = [];
+  let stopResult = {
+    stopped: true,
+    downstreamCloseRequests: 2,
+    downstreamCloseFailures: 0,
+    upstreamWasPresent: true,
+    upstreamCloseRequested: true,
+    upstreamCloseFailed: false,
+    upstreamStateCleared: true,
+    leaseCleanup: { confirmed: true, leasePresent: true },
+  };
   const namespace = {
     idFromName(name) { assert.equal(name, "biquote:indicative:global"); return "quote-hub-id"; },
     get(id) {
       assert.equal(id, "quote-hub-id");
       return { async fetch(url, init) {
         stopCalls.push({ url: String(url), method: init?.method });
-        return new Response("stopped", { status: 200 });
+        return new Response(JSON.stringify(stopResult), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
       } };
     },
   };
@@ -490,6 +503,29 @@ test("only the configured Firebase owner can read or change shared WebSocket Ser
       url: "https://quote-hub.internal/internal/stop",
       method: "POST",
     }]);
+
+    // An HTTP 200 is not sufficient: failed lease cleanup must remain visible
+    // to the owner and the persisted Server Master must stay OFF.
+    stopResult = {
+      stopped: false,
+      downstreamCloseRequests: 2,
+      downstreamCloseFailures: 0,
+      upstreamCloseFailed: false,
+      leaseCleanup: { confirmed: false, reason: "lease_cleanup_failed" },
+    };
+    const unconfirmedOff = await worker.fetch(request("/v1/owner/websocket/server", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + ownerToken, "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    }), env);
+    assert.equal(unconfirmedOff.status, 503);
+    assert.deepEqual(await unconfirmedOff.json(), {
+      error: "server_disabled_stop_unconfirmed",
+      detail: "quote_hub_shutdown_not_confirmed",
+    });
+    assert.equal(state.enabled, 0);
+    assert.equal(writes.length, 3);
+    assert.equal(stopCalls.length, 2);
   } finally {
     globalThis.fetch = originalFetch;
   }
