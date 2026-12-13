@@ -63,6 +63,61 @@ test("OHLCV internal stop returns 503 when a socket has not completed closing", 
   assert.deepEqual(await response.json(), { stopped: false, closeRequested: 1, remaining: 1 });
 });
 
+test("refreshAuthAlarm ignores closed sockets and deletes the alarm when no live sockets remain", async () => {
+  const { OhlcvHub } = await import("./ohlcv-hub.mjs");
+  let deleted = 0;
+  let scheduled = 0;
+  const closedSocket = {
+    readyState: 3,
+    deserializeAttachment() { throw new Error("closed socket attachment must not be read"); },
+  };
+  const hub = Object.create(OhlcvHub.prototype);
+  hub.ctx = {
+    getWebSockets: () => [closedSocket],
+    storage: {
+      async deleteAlarm() { deleted += 1; },
+      async setAlarm() { scheduled += 1; },
+    },
+  };
+
+  await hub.refreshAuthAlarm();
+
+  assert.equal(deleted, 1);
+  assert.equal(scheduled, 0);
+});
+
+test("refreshAuthAlarm schedules from live sockets without deserializing closed sockets", async () => {
+  const { OhlcvHub } = await import("./ohlcv-hub.mjs");
+  const expiresAtMs = Date.now() + 60_000;
+  let deleted = 0;
+  const scheduled = [];
+  const closedSocket = {
+    readyState: 3,
+    deserializeAttachment() { throw new Error("closed socket attachment must not be read"); },
+  };
+  const liveSocket = {
+    readyState: 1,
+    deserializeAttachment: () => ({
+      authorized: true,
+      subscribed: true,
+      ackLeaseExpiresAtMs: expiresAtMs,
+    }),
+  };
+  const hub = Object.create(OhlcvHub.prototype);
+  hub.ctx = {
+    getWebSockets: () => [closedSocket, liveSocket],
+    storage: {
+      async deleteAlarm() { deleted += 1; },
+      async setAlarm(timestamp) { scheduled.push(timestamp); },
+    },
+  };
+
+  await hub.refreshAuthAlarm();
+
+  assert.equal(deleted, 0);
+  assert.deepEqual(scheduled, [expiresAtMs]);
+});
+
 test("synchronous OHLCV event digest matches standard SHA-256", () => {
   assert.equal(eventDigestHex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
   const canonical = JSON.stringify({ bar: { close: "1.25", open: "1.00" }, sequence: 3, type: "market_data.ohlcv.update" });
