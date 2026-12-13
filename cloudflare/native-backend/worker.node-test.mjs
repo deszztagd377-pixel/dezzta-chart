@@ -783,7 +783,7 @@ test("Spot downstream handshake routes to the canonical-instrument shard for on-
     idFromName(name) { routed.push({ kind: "id", name }); return name; },
     get(id) { return { fetch: async request => {
       routed.push({ kind: "fetch", id, url: request.url, symbol: request.headers.get("x-spot-symbol") });
-      return Response.json({ error: "test_upstream_activation_rejected" }, 503);
+      return new Response(JSON.stringify({ error: "test_upstream_activation_rejected" }), { status: 503, headers: { "content-type": "application/json" } });
     } }; },
   };
   const response = await connectSpotWebSocket(new Request("https://api.example.test/ws/spot-market-data", {
