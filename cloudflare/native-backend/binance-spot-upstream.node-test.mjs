@@ -426,3 +426,27 @@ test("Binance Spot upstream stop confirms cleanup and reports close failures", a
   failing.running = true;
   assert.equal(await failing.stop(), false);
 });
+
+
+test("internal stop endpoint does not report success when cleanup or socket close fails", async () => {
+  const failingStorage = makeContext(new Map([
+    ["binanceSpotUpstreamConfig", { enabled: true, symbols: ["BTCUSDT"] }],
+    ["alarm", Date.now() + 10_000],
+  ]));
+  failingStorage.storage.delete = async () => { throw new Error("storage cleanup failed"); };
+  const cleanupFailure = new BinanceSpotUpstream(failingStorage, {});
+  cleanupFailure.running = true;
+  cleanupFailure.symbols = ["BTCUSDT"];
+  cleanupFailure.socket = { readyState: 1, close() {} };
+  const cleanupResponse = await cleanupFailure.fetch(new Request("https://internal/internal/stop", { method: "POST" }));
+  assert.equal(cleanupResponse.status, 503);
+  assert.deepEqual(await cleanupResponse.json(), { status: "stop_unconfirmed", confirmed: false });
+
+  const closeFailure = new BinanceSpotUpstream(makeContext(), {});
+  closeFailure.running = true;
+  closeFailure.symbols = ["BTCUSDT"];
+  closeFailure.socket = { readyState: 1, close() { throw new Error("socket close rejected"); } };
+  const closeResponse = await closeFailure.fetch(new Request("https://internal/internal/stop", { method: "POST" }));
+  assert.equal(closeResponse.status, 503);
+  assert.deepEqual(await closeResponse.json(), { status: "stop_unconfirmed", confirmed: false });
+});
