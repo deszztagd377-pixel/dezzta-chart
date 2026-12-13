@@ -1,0 +1,59 @@
+export interface SpotInstrument {
+  canonicalInstrumentId: string;
+  symbol: string;
+  rawSymbol: string;
+  baseAsset: string;
+  quoteAsset: string;
+  venue: string;
+}
+
+export async function fetchSpotInstruments(options: {
+  baseUrl: string;
+  idToken: string;
+  signal?: AbortSignal;
+}): Promise<SpotInstrument[]> {
+  if (!options.idToken.trim()) throw new Error("Firebase identity token is required.");
+  let endpoint: URL;
+  try { endpoint = new URL(options.baseUrl); } catch { throw new Error("Market-data backend URL is invalid."); }
+  if (!["http:", "https:"].includes(endpoint.protocol) || endpoint.username || endpoint.password) {
+    throw new Error("Market-data backend URL must use HTTP(S) without embedded credentials.");
+  }
+  endpoint.pathname = "/v1/spot/instruments";
+  endpoint.search = "";
+  endpoint.hash = "";
+  const response = await fetch(endpoint.toString(), {
+    headers: { Authorization: `Bearer ${options.idToken}`, Accept: "application/json" },
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+    signal: options.signal,
+  });
+  if (response.status === 401) throw new Error("Firebase authentication is required for the Spot catalogue.");
+  if (response.status === 503) throw new Error("Spot market data is disabled or its provider approval is incomplete.");
+  if (!response.ok) throw new Error("Spot instrument catalogue is unavailable.");
+  const payload: unknown = await response.json();
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) throw new Error("Spot catalogue response is invalid.");
+  const value = payload as Record<string, unknown>;
+  if (value.provider !== "binance_spot" || value.dataset !== "SPOT" || value.marketType !== "spot" ||
+      !Array.isArray(value.instruments) || value.instruments.length > 100) {
+    throw new Error("Spot catalogue identity or size is invalid.");
+  }
+  return value.instruments.map((item): SpotInstrument => {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) throw new Error("Spot instrument entry is invalid.");
+    const row = item as Record<string, unknown>;
+    if (typeof row.canonicalInstrumentId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.canonicalInstrumentId) ||
+        typeof row.rawSymbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(row.rawSymbol) ||
+        typeof row.baseAsset !== "string" || typeof row.quoteAsset !== "string" ||
+        row.rawSymbol !== row.baseAsset + row.quoteAsset ||
+        typeof row.venue !== "string") throw new Error("Spot instrument failed canonical identity validation.");
+    return {
+      canonicalInstrumentId: row.canonicalInstrumentId,
+      symbol: typeof row.symbol === "string" ? row.symbol : row.rawSymbol,
+      rawSymbol: row.rawSymbol,
+      baseAsset: row.baseAsset,
+      quoteAsset: row.quoteAsset,
+      venue: row.venue,
+    };
+  });
+}
