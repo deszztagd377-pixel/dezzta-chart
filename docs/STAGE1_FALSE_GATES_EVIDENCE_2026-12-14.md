@@ -29,7 +29,16 @@ References:
 - Binance Terms of Use (Indonesia): https://www.binance.com/id/about-legal/terms
 - Binance Public Data maintainer clarification, issue #502, comment dated 7 December 2026: https://github.com/binance/binance-public-data/issues/502#issuecomment-3631020040
 
-The public API Market Data page was reachable, but its substantive terms text was not extractable in this audit. The public maintainer clarification is useful routing information, not a written legal grant for this app's multi-client relay. The current evidence therefore does **not** establish permission to relay/display live data to multiple independent app users. Keep both Binance approval/terms flags false until the exact use is confirmed against the applicable terms or in writing by Binance.
+**Official endpoint/source authenticity is now verified separately from redistribution permission.** Binance's official Developer Docs page "Market Data Only URLs" states that these URLs require no authentication and serve public market data. It explicitly lists `data-api.binance.vision` REST endpoints including `GET /api/v3/depth`, `aggTrades`, and `klines`, and `data-stream.binance.vision` for public WebSocket market streams. The page was last modified 11 December 2026. These are the exact endpoint families used by the real-feed benchmark. This confirms the benchmark is using Binance-documented public Spot market-data endpoints; it does not grant permission for DEZZTA CHART to relay the data to multiple independent users.
+
+The 7 December maintainer reply in issue #502 discusses the separate Binance Vision historical archive dataset and should not be used to override the official Market Data Only endpoint documentation for `data-api.binance.vision`. The official Spot Exchange Terms page itself points to Product Terms of Use but does not, in the text accessible in this audit, settle the app's multi-client relay/display rights.
+
+Additional official references:
+- Binance Market Data Only URLs (REST and WebSocket hosts; last modified 11 December 2026): https://developers.binance.com/en/docs/products/spot/faqs/market_data_only
+- Binance General REST API Information (identifies `data-api.binance.vision` as the base endpoint for public market-data-only APIs): https://developers.binance.com/en/docs/products/spot/rest-api
+- Binance Spot Exchange Terms of Use: https://developers.binance.com/en/docs/products/spot/PROD-TERMS-OF-USE
+
+The public API Market Data page was reachable, but its substantive terms text was not extractable in this audit. The current evidence therefore confirms **source authenticity**, but does **not** establish permission to relay/display live data to multiple independent app users. Keep `BINANCE_SPOT_SOURCE_APPROVED` and `BINANCE_SPOT_PROVIDER_TERMS_VERIFIED` false: the former is defined for the app's intended display/relay model, not merely whether the upstream endpoint is genuine. Obtain a written answer or definitive applicable clause before either flag changes.
 
 This is a rights/terms gate, not a code defect. Do not change the flags to true merely because public endpoints respond or the adapter tests pass.
 
