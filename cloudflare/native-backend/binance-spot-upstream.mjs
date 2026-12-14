@@ -6,6 +6,7 @@ import {
   parseBinanceSpotMessage,
 } from "./binance-spot-adapter.mjs";
 import { bindSpotMarketEventToInstrument } from "./spot-instrument-contract.mjs";
+import { SpotDailyQuotaGuard, SPOT_DAILY_QUOTA_POLICY } from "./spot-daily-quota-guard.mjs";
 
 const MAX_SYMBOLS = 1;
 
@@ -65,6 +66,9 @@ export class BinanceSpotUpstream {
     this.ctx = ctx;
     this.env = env;
     this.ingestEnvelope = ingestEnvelope;
+    this.dailyQuotaGuard = new SpotDailyQuotaGuard(ctx?.storage?.sql);
+    this.framesRemainingInQuotaReservation = 0;
+    this.activeQuotaReservedUntilMs = 0;
     this.socket = null;
     this.running = false;
     this.reconnectDelayMs = MIN_RECONNECT_MS;
@@ -92,6 +96,7 @@ export class BinanceSpotUpstream {
         connected: this.socket?.readyState === 1,
         symbols: this.symbols,
         connectedAtMs: this.connectedAtMs,
+        dailyQuota: this.dailyQuotaGuard.status(),
         metrics: this.metrics,
       });
     }
@@ -179,6 +184,18 @@ export class BinanceSpotUpstream {
     if (typeof this.ingestEnvelope !== "function") {
       return { ok: false, status: 503, error: "spot_upstream_bindings_unavailable" };
     }
+    if (!this.dailyQuotaGuard.available) {
+      return { ok: false, status: 503, error: "spot_daily_quota_guard_unavailable" };
+    }
+    if (!this.dailyQuotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation)) {
+      return { ok: false, status: 429, error: "spot_daily_request_budget_exhausted" };
+    }
+    const activeQuota = this.dailyQuotaGuard.reserveActiveWindow(Date.now());
+    if (!activeQuota.ok) {
+      return { ok: false, status: 429, error: activeQuota.reason };
+    }
+    this.framesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
+    this.activeQuotaReservedUntilMs = activeQuota.untilMs;
 
     this.symbols = [...symbols];
     this.identities = identities;
@@ -278,7 +295,8 @@ export class BinanceSpotUpstream {
         }));
       }
     });
-    await this.ctx.storage.setAlarm(Date.now() + ROTATE_AFTER_MS);
+    const rotationDeadlineMs = Date.now() + ROTATE_AFTER_MS;
+    await this.ctx.storage.setAlarm(Math.min(rotationDeadlineMs, this.activeQuotaReservedUntilMs || rotationDeadlineMs));
     return true;
   }
 
@@ -290,6 +308,17 @@ export class BinanceSpotUpstream {
       this.messageWindowCount = 0;
     }
     this.messageWindowCount += 1;
+    if (this.framesRemainingInQuotaReservation <= 0) {
+      if (!this.dailyQuotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation)) {
+        this.metrics.upstreamErrors += 1;
+        this.noteError("spot_daily_request_budget_exhausted");
+        this.ctx.waitUntil(this.stopForQuotaBudget("spot_daily_request_budget_exhausted"));
+        try { socket?.close(1013, "spot_daily_request_budget_exhausted"); } catch {}
+        return false;
+      }
+      this.framesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
+    }
+    this.framesRemainingInQuotaReservation -= 1;
     if (this.messageWindowCount > MAX_FRAMES_PER_MINUTE_PER_INSTRUMENT) {
       this.metrics.upstreamErrors += 1;
       this.noteError("upstream_per_instrument_frame_safety_cap");
@@ -564,6 +593,22 @@ export class BinanceSpotUpstream {
       }
       return;
     }
+    const nowMs = Date.now();
+    const rotationDeadlineMs = (this.connectedAtMs ?? nowMs) + ROTATE_AFTER_MS;
+    if (nowMs >= this.activeQuotaReservedUntilMs) {
+      const nextQuotaWindow = this.dailyQuotaGuard.reserveActiveWindow(nowMs);
+      if (!nextQuotaWindow.ok) {
+        await this.stopForQuotaBudget(nextQuotaWindow.reason || "spot_daily_active_duration_budget_exhausted");
+        return;
+      }
+      this.activeQuotaReservedUntilMs = nextQuotaWindow.untilMs;
+    }
+    if (this.socket?.readyState === 1 && nowMs < rotationDeadlineMs &&
+        nowMs < this.activeQuotaReservedUntilMs) {
+      await this.ctx.storage.setAlarm(Math.min(rotationDeadlineMs, this.activeQuotaReservedUntilMs));
+      return;
+    }
+
     const previousSocket = this.socket;
     if (previousSocket && previousSocket.readyState !== 3) {
       // Detach the rotating socket so its close callback cannot schedule a
@@ -589,6 +634,19 @@ export class BinanceSpotUpstream {
     if (!connected && this.running) await this.scheduleReconnect();
   }
 
+  async stopForQuotaBudget(reason) {
+    const stopped = await this.stop();
+    try {
+      await this.ctx.storage.put("binanceSpotQuotaStopLatch", {
+        required: true,
+        reason: String(reason).slice(0, 120),
+        stoppedAtMs: Date.now(),
+      });
+    } catch { this.noteError("spot_quota_stop_latch_write_failed"); }
+    if (!stopped) this.noteError("spot_quota_stop_cleanup_unconfirmed");
+    return stopped;
+  }
+
   async stop() {
     this.running = false;
     let cleanupConfirmed = true;
@@ -605,6 +663,8 @@ export class BinanceSpotUpstream {
       this.depthStates.clear();
       this.lastPublishedTopOfBook.clear();
       this.messageWindowCount = 0;
+      this.framesRemainingInQuotaReservation = 0;
+      this.activeQuotaReservedUntilMs = 0;
     } else {
       // Keep the old socket reference and retry cleanup from the DO alarm.
       // The retry path never reconnects while the hub has no downstream clients.
