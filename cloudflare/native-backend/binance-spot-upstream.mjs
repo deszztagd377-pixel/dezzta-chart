@@ -28,6 +28,7 @@ const MAX_RECONNECT_MS = 30_000;
 const MAX_FRAME_BYTES = 256 * 1024;
 
 const SOCKET_CLOSE_CONFIRM_TIMEOUT_MS = 1_000;
+const STOP_RETRY_MS = 5_000;
 
 async function closeWebSocketAndConfirm(socket, code, reason) {
   if (!socket || socket.readyState === 3) return true;
@@ -562,6 +563,11 @@ export class BinanceSpotUpstream {
       this.identities.clear();
       this.depthStates.clear();
       this.messageWindowCount = 0;
+    } else {
+      // Keep the old socket reference and retry cleanup from the DO alarm.
+      // The retry path never reconnects while the hub has no downstream clients.
+      try { await this.ctx.storage.setAlarm(Date.now() + STOP_RETRY_MS); }
+      catch { cleanupConfirmed = false; }
     }
     return cleanupConfirmed && socketClosedConfirmed &&
       this.running === false && this.socket === null && this.symbols.length === 0;
