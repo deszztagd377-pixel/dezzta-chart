@@ -99,11 +99,11 @@ test("BIQUOTE instrument catalog route forwards authenticated GET without query 
 test("BIQUOTE quote WebSocket route requires and preserves a real upstream upgrade", async () => {
   const socket = {};
   const response = await worker.fetch(
-    new Request(base + "/ws/biquote-quotes", {
+    new Request(base + "/ws/biquote-quotes?canonicalInstrumentId=123e4567-e89b-42d3-a456-426614174000", {
       headers: { Upgrade: "websocket", authorization: "Bearer short-lived-ticket" },
     }),
     binding(async request => {
-      assert.equal(request.url, base + "/ws/biquote-quotes");
+      assert.equal(request.url, base + "/ws/biquote-quotes?canonicalInstrumentId=123e4567-e89b-42d3-a456-426614174000");
       assert.equal(request.headers.get("Upgrade"), "websocket");
       assert.equal(request.headers.get("authorization"), "Bearer short-lived-ticket");
       return { status: 101, webSocket: socket };
