@@ -814,10 +814,9 @@ test("Spot owner OFF persists global disable before stopping every registered sh
   });
   const operations = [];
   const state = { enabled: 1, revision: 7 };
-  const shardIds = [
-    "123e4567-e89b-42d3-a456-426614174000",
-    "223e4567-e89b-42d3-a456-426614174000",
-  ];
+  const shardIds = Array.from({ length: 500 }, (_, index) =>
+    `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+  );
   const db = {
     prepare(sql) {
       let bindings = [];
@@ -867,15 +866,21 @@ test("Spot owner OFF persists global disable before stopping every registered sh
       ...firebaseVerifierEnv,
     });
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), {
-      status: "stopped", confirmed: true, enabled: false, revision: 8,
-      knownShardCount: 2, stoppedShardCount: 3, stopped: ["legacy-shared-upstream", ...shardIds],
-      canEnable: false,
-    });
+    const result = await response.json();
+    assert.equal(result.status, "stopped");
+    assert.equal(result.confirmed, true);
+    assert.equal(result.enabled, false);
+    assert.equal(result.revision, 8);
+    assert.equal(result.knownShardCount, 500);
+    assert.equal(result.stoppedShardCount, 501);
+    assert.equal(result.stopped.length, 501);
+    assert.equal(result.stopped[0], "legacy-shared-upstream");
+    assert.deepEqual(result.stopped.slice(1), shardIds);
+    assert.equal(result.canEnable, false);
     assert.equal(state.enabled, 0);
     assert.equal(operations[0], "global-off");
     assert.equal(operations[1], "registry-read");
-    assert.equal(stopped.length, 3);
+    assert.equal(stopped.length, 501);
     assert.equal(stopped[0].url, "https://spot-hub.internal/internal/upstream/stop");
     assert.ok(stopped.slice(1).every(item => item.url === "https://spot-hub.internal/internal/stop-all" && item.method === "POST"));
   } finally {
