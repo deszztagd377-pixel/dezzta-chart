@@ -237,9 +237,9 @@ test("upstream accepts the latest measured four-stream live frame rate", () => {
   upstream.messageWindowStartMs = Date.now();
   upstream.messageWindowCount = 17_795;
   upstream.enqueueMessage = () => true;
-  const accepted = upstream.acceptIncomingMessage("{}", {
-    close() { assert.fail("measured live traffic must not close the socket"); },
-  });
+  const socket = { readyState: 1, close() { assert.fail("measured live traffic must not close the socket"); } };
+  upstream.socket = socket;
+  const accepted = upstream.acceptIncomingMessage("{}", socket);
   assert.equal(accepted, true);
   assert.equal(upstream.messageWindowCount, 17_796);
 });
@@ -251,10 +251,10 @@ test("upstream stops when the per-instrument frame safety cap is exceeded", () =
   upstream.messageWindowCount = 36_000;
   let stopped = false;
   let closeCode = null;
+  const socket = { readyState: 1, close(code) { closeCode = code; } };
+  upstream.socket = socket;
   upstream.stop = async () => { stopped = true; upstream.running = false; return true; };
-  const accepted = upstream.acceptIncomingMessage("{}", {
-    close(code) { closeCode = code; },
-  });
+  const accepted = upstream.acceptIncomingMessage("{}", socket);
   assert.equal(accepted, false);
   assert.equal(stopped, true);
   assert.equal(closeCode, 1013);
