@@ -31,6 +31,7 @@ const MAX_FRAME_BYTES = 256 * 1024;
 
 const SOCKET_CLOSE_CONFIRM_TIMEOUT_MS = 1_000;
 const STOP_RETRY_MS = 5_000;
+const SAFETY_STOP_LATCH_KEY = "binanceSpotManualRestartRequired";
 
 async function closeWebSocketAndConfirm(socket, code, reason) {
   if (!socket || socket.readyState === 3) return true;
@@ -180,6 +181,13 @@ export class BinanceSpotUpstream {
       return { ok: false, status: 503, error: "spot_upstream_bindings_unavailable" };
     }
 
+    // Clear a prior safety latch only after all explicit start preconditions pass.
+    try {
+      await this.ctx.storage.delete(SAFETY_STOP_LATCH_KEY);
+    } catch {
+      return { ok: false, status: 503, error: "spot_restart_latch_unavailable" };
+    }
+
     this.symbols = [...symbols];
     this.identities = identities;
     this.depthStates = new Map();
@@ -293,7 +301,7 @@ export class BinanceSpotUpstream {
     if (this.messageWindowCount > MAX_FRAMES_PER_MINUTE_PER_INSTRUMENT) {
       this.metrics.upstreamErrors += 1;
       this.noteError("upstream_per_instrument_frame_safety_cap");
-      this.ctx.waitUntil(this.stop());
+      this.ctx.waitUntil(this.stopForSafetyCap("upstream_per_instrument_frame_safety_cap"));
       try { socket?.close(1013, "per_instrument_frame_safety_cap"); } catch {}
       return false;
     }
@@ -556,8 +564,22 @@ export class BinanceSpotUpstream {
 
   async alarm() {
     if (!this.running) {
+      let restartLatch;
+      try {
+        restartLatch = await this.ctx.storage.get(SAFETY_STOP_LATCH_KEY);
+      } catch {
+        // Unknown safety state must never be interpreted as permission to reconnect.
+        this.noteError("spot_restart_latch_read_failed");
+        return;
+      }
+      if (restartLatch?.required === true) return;
+
       let config = null;
-      try { config = await this.ctx.storage.get("binanceSpotUpstreamConfig"); } catch {}
+      try { config = await this.ctx.storage.get("binanceSpotUpstreamConfig"); }
+      catch {
+        this.noteError("spot_upstream_config_read_failed");
+        return;
+      }
       if (config?.enabled === true && Array.isArray(config.symbols) && config.symbols.length > 0) {
         const restarted = await this.start(config.symbols);
         if (!restarted.ok && this.running) await this.scheduleReconnect();
@@ -587,6 +609,21 @@ export class BinanceSpotUpstream {
     }
     const connected = await this.connect();
     if (!connected && this.running) await this.scheduleReconnect();
+  }
+
+  async stopForSafetyCap(reason) {
+    try {
+      await this.ctx.storage.put(SAFETY_STOP_LATCH_KEY, {
+        required: true,
+        reason: String(reason).slice(0, 120),
+        stoppedAtMs: Date.now(),
+      });
+    } catch {
+      this.noteError("spot_restart_latch_write_failed");
+    }
+    const stopped = await this.stop();
+    if (!stopped) this.noteError("spot_safety_stop_cleanup_unconfirmed");
+    return stopped;
   }
 
   async stop() {
