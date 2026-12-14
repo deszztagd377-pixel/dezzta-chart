@@ -3,6 +3,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { connectSpotWebSocket, type SpotMarketEvent, type SpotStreamStatus } from '../services/spotWebSocketClient';
 import { requestSpotWebSocketTicket } from '../services/spotWebSocketTicket';
 import { fetchSpotInstruments, type SpotInstrument } from '../services/spotMarketDataClient';
+import { spotMarketDataSeriesStore } from '../services/spotMarketDataSeriesStore';
 import {
   disableSpotGlobalUpstream,
   fetchSpotGlobalControl,
@@ -30,7 +31,12 @@ function eventSummary(event: SpotMarketEvent): string {
   return `KLINE · ${String(value.interval)} · O ${String(value.open)} H ${String(value.high)} L ${String(value.low)} C ${String(value.close)} · ${value.closed === true ? 'CLOSED' : 'OPEN'}`;
 }
 
-const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({ apiBaseUrl, isActive }) => {
+const SpotMarketDataPanel: React.FC<{
+  apiBaseUrl: string;
+  isActive: boolean;
+  chartInstrumentId?: string | null;
+  onOpenChart?: (instrument: SpotInstrument | null) => void;
+}> = ({ apiBaseUrl, isActive, chartInstrumentId = null, onOpenChart }) => {
   const { user, getIdToken } = useAuth();
   const [instruments, setInstruments] = useState<SpotInstrument[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -78,6 +84,7 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
       const state = await disableSpotGlobalUpstream(apiBaseUrl, idToken);
       setGlobalControl(state);
       setEnabled(false);
+      if (selected) spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
       setEvents([]);
       setStatus(instruments.length ? 'closed' : 'unavailable');
     } catch (reason) {
@@ -120,6 +127,7 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
 
   useEffect(() => {
     if (!enabled || !isActive || !user || !selected || globalControl?.enabled === false) {
+      if (selected) spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
       setEvents([]);
       if (!enabled || globalControl?.enabled === false) setStatus(instruments.length ? 'closed' : 'unavailable');
       return;
@@ -148,9 +156,22 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
           baseUrl: apiBaseUrl,
           symbol: selected.rawSymbol,
           ticket,
+          onSnapshot: (history) => {
+            if (!active) return;
+            spotMarketDataSeriesStore.publishSnapshot({
+              canonicalInstrumentId: selected.canonicalInstrumentId,
+              rawSymbol: selected.rawSymbol,
+            }, history);
+          },
           onEvent: (event) => {
             if (!active) return;
             attempt = 0;
+            if (event.type === 'kline') {
+              spotMarketDataSeriesStore.publishUpdate({
+                canonicalInstrumentId: selected.canonicalInstrumentId,
+                rawSymbol: selected.rawSymbol,
+              }, event);
+            }
             setEvents((current) => [event, ...current].slice(0, 30));
           },
           onStatus: (next) => {
@@ -158,8 +179,16 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
             setStatus(next);
             if (next === 'subscribed') attempt = 0;
           },
-          onError: (reason) => { if (active) setError(reason.message); },
-          onClose: () => { if (active) scheduleRetry(); },
+          onError: (reason) => {
+            if (!active) return;
+            spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
+            setError(reason.message);
+          },
+          onClose: () => {
+            if (!active) return;
+            spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
+            scheduleRetry();
+          },
         });
       } catch (reason) {
         if (!active) return;
@@ -202,7 +231,11 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
       {globalError && <p className="spot-market-panel__message" role="status">{globalError}</p>}
       <div className="spot-market-panel__controls">
         <select aria-label="Pilih instrumen Spot" value={selectedId} disabled={!instruments.length}
-          onChange={(event) => { setSelectedId(event.target.value); setEvents([]); }}>
+          onChange={(event) => {
+            if (selected) spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
+            setSelectedId(event.target.value);
+            setEvents([]);
+          }}>
           {!instruments.length && <option value="">Tidak ada instrumen Spot berizin</option>}
           {instruments.map((item) => <option key={item.canonicalInstrumentId} value={item.canonicalInstrumentId}>
             {item.rawSymbol} · {item.venue.toUpperCase()}
@@ -211,6 +244,10 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
         <button type="button" disabled={!selected || !user || !isActive || globalControl?.enabled === false}
           className={enabled ? 'is-enabled' : ''} onClick={() => setEnabled((value) => !value)}>
           {enabled ? 'STREAM OFF' : 'STREAM ON'}
+        </button>
+        <button type="button" disabled={!selected || !onOpenChart}
+          onClick={() => onOpenChart?.(chartInstrumentId === selected?.canonicalInstrumentId ? null : selected)}>
+          {chartInstrumentId === selected?.canonicalInstrumentId ? 'BACK TO FUTURES' : 'OPEN IN MAIN CHART'}
         </button>
       </div>
       {error && <p className="spot-market-panel__message" role="status">{error}</p>}
