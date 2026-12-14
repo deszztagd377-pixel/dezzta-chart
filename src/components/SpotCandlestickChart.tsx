@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { CandlestickSeries, createChart } from 'lightweight-charts';
-import type { IChartApi, UTCTimestamp } from 'lightweight-charts';
+import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import type { SpotInstrument } from '../services/spotMarketDataClient';
 import { useSpotMarketDataSeriesSnapshot } from '../services/spotMarketDataSeriesStore';
 
@@ -17,7 +17,7 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
   const snapshot = useSpotMarketDataSeriesSnapshot(identity);
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
-  const seriesRef = useRef<ReturnType<ReturnType<typeof createChart>['addSeries']> | null>(null);
+  const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -40,7 +40,7 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
       wickUpColor: '#26a69a',
       wickDownColor: '#ef5350',
     });
-    seriesRef.current = series as never;
+    seriesRef.current = series;
     const resize = () => chart.applyOptions({
       width: Math.max(container.clientWidth, 1),
       height: Math.max(container.clientHeight, 220),
@@ -68,7 +68,7 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
       low: Number(candle.low),
       close: Number(candle.close),
     }));
-    (series as { setData(value: typeof data): void }).setData(data);
+    series.setData(data);
     if (data.length) chart.timeScale().fitContent();
   }, [snapshot.candles, snapshot.revision]);
 
