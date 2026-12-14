@@ -36,7 +36,9 @@ test("only explicitly exposed API routes and methods are accepted", () => {
   assert.equal(validateIngressRequest(request("/ws/spot-market-data", { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1, dezzta.spot-ticket." + "a".repeat(64) } }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/ws/spot-market-data?ticket=secret", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/ws/market-data", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
-  assert.equal(validateIngressRequest(request("/ws/biquote-quotes", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/ws/biquote-quotes?canonicalInstrumentId=123e4567-e89b-42d3-a456-426614174000", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/ws/biquote-quotes", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
+  assert.equal(validateIngressRequest(request("/ws/biquote-quotes?canonicalInstrumentId=bad", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/v1/biquote/instruments", { method: "POST" }), ENV).response.status, 405);
   assert.equal(validateIngressRequest(request("/v1/biquote/instruments?debug=true"), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/ws/biquote-quotes?ticket=secret", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
@@ -262,12 +264,12 @@ test("BIQUOTE quote WebSocket route forwards and preserves the actual 101 handsh
     return { status: 101, webSocket: socket };
   };
   try {
-    const response = await worker.fetch(request("/ws/biquote-quotes", {
+    const response = await worker.fetch(request("/ws/biquote-quotes?canonicalInstrumentId=123e4567-e89b-42d3-a456-426614174000", {
       headers: { Upgrade: "websocket", Authorization: "Bearer short-lived-ticket" },
     }), ENV);
     assert.equal(response.status, 101);
     assert.equal(response.webSocket, socket);
-    assert.equal(captured.url, "https://api-origin.example.net/ws/biquote-quotes");
+    assert.equal(captured.url, "https://api-origin.example.net/ws/biquote-quotes?canonicalInstrumentId=123e4567-e89b-42d3-a456-426614174000");
     assert.equal(captured.headers.get("Upgrade"), "websocket");
     assert.equal(captured.headers.get("Authorization"), "Bearer short-lived-ticket");
   } finally {
