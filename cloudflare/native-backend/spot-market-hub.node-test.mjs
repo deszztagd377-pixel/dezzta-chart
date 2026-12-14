@@ -300,6 +300,21 @@ test("concurrent first subscribers share exactly one upstream startup", async ()
   assert.equal(starts.length, 1);
 });
 
+test("Spot hub alarm retries an unconfirmed upstream stop after the last client leaves", async () => {
+  const hub = harness();
+  let stops = 0;
+  let rotations = 0;
+  hub.upstream.running = false;
+  hub.upstream.socket = { readyState: 2 };
+  hub.upstream.symbols = ["BTCUSDT"];
+  hub.upstream.stop = async () => { stops += 1; return false; };
+  hub.upstream.alarm = async () => { rotations += 1; };
+  hub.ctx.getWebSockets = () => [];
+  await hub.alarm();
+  assert.equal(stops, 1);
+  assert.equal(rotations, 0, "a disconnected pair must not rotate or reconnect its upstream");
+});
+
 test("last-subscriber close does not stop an upstream while a new subscriber is connecting", async () => {
   const hub = harness();
   let stops = 0;
