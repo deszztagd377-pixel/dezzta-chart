@@ -44,7 +44,12 @@ This is a rights/terms gate, not a code defect. Do not change the flags to true 
 
 ## 3. Cloudflare zero-cost gate — research and account evidence
 
-Live Worker settings returned `usage_model=standard` for the three deployed Workers. That field alone does not prove the account's subscription tier. It is not valid to label the account free or paid from this field alone.
+Live Worker settings returned `usage_model=standard` for the three deployed Workers. That field alone does not prove the account's subscription tier. Cloudflare's per-script GET Usage Model API is marked deprecated and its response schema makes `usage_model` optional with a default of `standard`; it reports a script's usage model, not the account's subscription/invoice state. Cloudflare's pricing page describes Standard as the usage model available to Workers Paid customers, but that does not turn a per-script default value into account-level billing proof.
+
+Additional reference:
+- Cloudflare GET Worker Script Usage Model API (deprecated; `standard` is the response default): https://developers.cloudflare.com/api/workers/legacy/scripts/usage-model/methods/get/
+
+A second read-only attempt checked the account spend-policy and billable-usage routes. The spend-policy route returned HTTP 403 with an authentication/scope error; the billable-usage and billable-usage-info routes also returned HTTP 403 despite the current OpenAPI listing no explicit token permission for them. An older unpaid-invoice route returned 404 (no route). These results do not expose account plan, invoice, usage, or spend-policy values and do not justify inferring that they are absent. No write endpoint was called.
 
 Cloudflare's current published limits/pricing relevant to the deployed architecture:
 - Workers Free: 100,000 requests per day and 10 ms CPU per invocation.
