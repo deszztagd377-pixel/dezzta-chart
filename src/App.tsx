@@ -4,11 +4,13 @@ import BottomNav, { type NavItem } from './components/BottomNav';
 import CandlestickChart from './components/CandlestickChart';
 import BiquoteQuotePanel from './components/BiquoteQuotePanel';
 import SpotMarketDataPanel from './components/SpotMarketDataPanel';
+import SpotCandlestickChart from './components/SpotCandlestickChart';
 import InstrumentCatalogPanel from './components/InstrumentCatalogPanel';
 import SettingsPanel from './components/SettingsPanel';
 import TimeframeSelector from './components/TimeframeSelector';
 import type { Timeframe } from './types';
 import type { FuturesContractDto } from './types/instrumentCatalogApi';
+import type { SpotInstrument } from './services/spotMarketDataClient';
 import {
   readBooleanPreference,
   writeBooleanPreference,
@@ -32,6 +34,7 @@ const App: React.FC = () => {
   const [selectedContract, setSelectedContract] = useState<FuturesContractDto | null>(null);
   // Selecting a pair never starts market-data traffic; explicit pair ON is required.
   const [selectedContractEnabled, setSelectedContractEnabled] = useState(false);
+  const [selectedSpotChart, setSelectedSpotChart] = useState<SpotInstrument | null>(null);
 
   // Both protocols are exposed by the same audited public ingress, while their
   // API contracts remain independently configurable for future endpoint changes.
@@ -60,8 +63,8 @@ const App: React.FC = () => {
       <Header />
 
       <div
-        className={`timeframe-selector-slot ${isChartActive ? '' : 'is-hidden'}`}
-        aria-hidden={!isChartActive}
+        className={`timeframe-selector-slot ${isChartActive && !selectedSpotChart ? '' : 'is-hidden'}`}
+        aria-hidden={!isChartActive || Boolean(selectedSpotChart)}
       >
         <TimeframeSelector
           selected={timeframe}
@@ -76,20 +79,32 @@ const App: React.FC = () => {
           aria-hidden={!isChartActive}
         >
           <div className="chart-workspace">
-            <CandlestickChart
-              isActive={isChartActive}
-              timeframe={timeframe}
-              showGrid={showGrid}
-              selectedContract={selectedContract}
-              pairEnabled={selectedContractEnabled}
-              secondTimeframesEnabled={secondTimeframesEnabled}
-              marketDataApiBaseUrl={marketDataApiBaseUrl}
-            />
+            {selectedSpotChart ? (
+              <SpotCandlestickChart
+                instrument={selectedSpotChart}
+                onBackToFutures={() => setSelectedSpotChart(null)}
+              />
+            ) : (
+              <CandlestickChart
+                isActive={isChartActive}
+                timeframe={timeframe}
+                showGrid={showGrid}
+                selectedContract={selectedContract}
+                pairEnabled={selectedContractEnabled}
+                secondTimeframesEnabled={secondTimeframesEnabled}
+                marketDataApiBaseUrl={marketDataApiBaseUrl}
+              />
+            )
             <BiquoteQuotePanel
               apiBaseUrl={biquoteApiBaseUrl}
               isActive={isChartActive}
             />
-            <SpotMarketDataPanel apiBaseUrl={marketDataApiBaseUrl} isActive={isChartActive} />
+            <SpotMarketDataPanel
+              apiBaseUrl={marketDataApiBaseUrl}
+              isActive={isChartActive}
+              chartInstrumentId={selectedSpotChart?.canonicalInstrumentId ?? null}
+              onOpenChart={setSelectedSpotChart}
+            />
           </div>
         </section>
 
