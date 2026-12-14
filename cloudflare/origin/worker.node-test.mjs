@@ -192,7 +192,9 @@ test("origin route and query policy rejects unexpected inputs before backend acc
     ["/ws/spot-market-data", "GET", {}, 426, "websocket_upgrade_required"],
     ["/v1/biquote/instruments", "POST", {}, 405, "method_not_allowed"],
     ["/ws/biquote-quotes?ticket=secret", "GET", { Upgrade: "websocket" }, 400, "credentials_in_query_not_allowed"],
-    ["/ws/biquote-quotes", "GET", {}, 426, "websocket_upgrade_required"],
+    ["/ws/biquote-quotes?canonicalInstrumentId=123e4567-e89b-42d3-a456-426614174000", "GET", {}, 426, "websocket_upgrade_required"],
+    ["/ws/biquote-quotes", "GET", { Upgrade: "websocket" }, 400, "invalid_canonical_instrument"],
+    ["/ws/biquote-quotes?canonicalInstrumentId=bad", "GET", { Upgrade: "websocket" }, 400, "invalid_canonical_instrument"],
   ];
   for (const [path, method, headers, status, error] of cases) {
     const response = await worker.fetch(new Request(base + path, { method, headers }), env);
