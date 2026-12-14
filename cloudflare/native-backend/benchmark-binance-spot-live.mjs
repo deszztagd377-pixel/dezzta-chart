@@ -17,7 +17,7 @@ assert.equal(typeof WebSocket, "function", "Node.js native WebSocket API is requ
 
 const streams = [
   `${SYMBOL.toLowerCase()}@aggTrade`,
-remove bookTicker stream  `${SYMBOL.toLowerCase()}@kline_1m`,
+  `${SYMBOL.toLowerCase()}@kline_1m`,
   `${SYMBOL.toLowerCase()}@depth@100ms`,
 ];
 const url = "wss://data-stream.binance.vision/stream?streams=" + streams.join("/");
