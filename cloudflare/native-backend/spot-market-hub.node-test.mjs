@@ -164,7 +164,7 @@ test("initial Spot history requests up to 500 real Binance one-minute candles", 
   const hub = harness();
   const originalFetch = globalThis.fetch;
   const rows = [0, 1, 2].map(index => [
-    1_700_000_040_000 + index * 60_000, "100", "102", "99", String(101 + index), "12.5",
+    1_700_000_040_000 + index * 60_000, "100", String(103 + index), "99", String(101 + index), "12.5",
     1_700_000_099_999 + index * 60_000, "1262.5", 123, "5", "505", "0",
   ]);
   let requestedUrl = "";
