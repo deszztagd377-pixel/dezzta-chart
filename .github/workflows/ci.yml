@@ -23,6 +23,7 @@ on:
       - 'work/batch134-websocket-evidence-reconciliation'
       - 'work/cloudflare-native-backend'
       - 'fix/spot-global-off-bounded-shard-pagination-2026-12-14'
+      - 'fix/spot-upstream-stop-retry-pr71-2026-12-14'
       - 'work/batch263-provider-stop-confirmation'
       - 'work/biquote-live-timestamp-guard'
       - 'fix/zero-cost-default-provider-off'
