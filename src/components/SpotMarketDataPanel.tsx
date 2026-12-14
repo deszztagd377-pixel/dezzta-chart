@@ -4,6 +4,7 @@ import { connectSpotWebSocket, type SpotMarketEvent, type SpotStreamStatus } fro
 import { requestSpotWebSocketTicket } from '../services/spotWebSocketTicket';
 import { fetchSpotInstruments, type SpotInstrument } from '../services/spotMarketDataClient';
 import { spotMarketDataSeriesStore } from '../services/spotMarketDataSeriesStore';
+import { canSpotStream } from '../services/marketStreamEligibility';
 import {
   disableSpotGlobalUpstream,
   enableSpotGlobalUpstream,
@@ -145,10 +146,14 @@ const SpotMarketDataPanel: React.FC<{
   }, [apiBaseUrl, getIdToken, isActive, user]);
 
   useEffect(() => {
-    if (!enabled || !isActive || !user || !selected || globalControl?.enabled === false) {
+    const selectedPairIsOpenInMainChart = canSpotStream(chartInstrumentId, selected?.canonicalInstrumentId);
+    if (!enabled || !isActive || !user || !selected || !selectedPairIsOpenInMainChart || globalControl?.enabled === false) {
       if (selected) spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
       setEvents([]);
-      if (!enabled || globalControl?.enabled === false) setStatus(instruments.length ? 'closed' : 'unavailable');
+      if (!enabled || !selectedPairIsOpenInMainChart || globalControl?.enabled === false) {
+        setStatus(instruments.length ? 'closed' : 'unavailable');
+      }
+      if (!selectedPairIsOpenInMainChart) setEnabled(false);
       return;
     }
     let active = true;
@@ -227,7 +232,7 @@ const SpotMarketDataPanel: React.FC<{
       if (retryTimer) clearTimeout(retryTimer);
       connection?.close();
     };
-  }, [apiBaseUrl, enabled, globalControl?.enabled, isActive, selected, user, instruments.length]);
+  }, [apiBaseUrl, chartInstrumentId, enabled, globalControl?.enabled, isActive, selected, user, instruments.length]);
 
   return (
     <section className="spot-market-panel" aria-label="Binance Spot educational market data">
@@ -261,7 +266,7 @@ const SpotMarketDataPanel: React.FC<{
             {item.rawSymbol} · {item.venue.toUpperCase()}
           </option>)}
         </select>
-        <button type="button" disabled={!selected || !user || !isActive || globalControl?.enabled === false}
+        <button type="button" disabled={!selected || !user || !isActive || !canSpotStream(chartInstrumentId, selected.canonicalInstrumentId) || globalControl?.enabled === false}
           className={enabled ? 'is-enabled' : ''} onClick={() => setEnabled((value) => !value)}>
           {enabled ? 'STREAM OFF' : 'STREAM ON'}
         </button>
