@@ -160,6 +160,59 @@ test("Binance REST candle snapshot rejects invalid OHLC and malformed rows", () 
   assert.throws(() => normalizeBinanceRestKlineSnapshot(row, "BTCUSDT", 1_700_000_050_000));
   assert.throws(() => normalizeBinanceRestKlineSnapshot([], "BTCUSDT", 1_700_000_050_000));
 });
+test("initial Spot history requests up to 500 real Binance one-minute candles", async () => {
+  const hub = harness();
+  const originalFetch = globalThis.fetch;
+  const rows = [0, 1, 2].map(index => [
+    1_700_000_040_000 + index * 60_000, "100", "102", "99", String(101 + index), "12.5",
+    1_700_000_099_999 + index * 60_000, "1262.5", 123, "5", "505", "0",
+  ]);
+  let requestedUrl = "";
+  globalThis.fetch = async (input, init) => {
+    requestedUrl = String(input);
+    assert.equal(init.method, "GET");
+    assert.equal(init.redirect, "error");
+    return { ok: true, status: 200, async text() { return JSON.stringify(rows); } };
+  };
+  try {
+    const candles = await hub.fetchKlineHistorySnapshot("BTCUSDT");
+    assert.match(requestedUrl, /data-api\\.binance\\.vision\\/api\\/v3\\/klines\\?symbol=BTCUSDT&interval=1m&limit=500$/);
+    assert.equal(candles.length, 3);
+    assert.deepEqual(candles.map(candle => candle.openTimeMs), rows.map(row => row[0]));
+    assert.equal(candles[0].stream, "rest_snapshot");
+    assert.equal(candles[2].close, "103");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("initial Spot history rejects non-chronological Binance REST rows", async () => {
+  const hub = harness();
+  const originalFetch = globalThis.fetch;
+  const rows = [
+    [1_700_000_100_000, "100", "102", "99", "101", "12.5", 1_700_000_159_999, "1262.5", 123, "5", "505", "0"],
+    [1_700_000_040_000, "100", "102", "99", "101", "12.5", 1_700_000_099_999, "1262.5", 123, "5", "505", "0"],
+  ];
+  globalThis.fetch = async () => ({ ok: true, status: 200, async text() { return JSON.stringify(rows); } });
+  try {
+    await assert.rejects(() => hub.fetchKlineHistorySnapshot("BTCUSDT"), /strictly chronological/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("initial history deduplicates REST/live candles by candle identity and keeps the newest live event", () => {
+  const sent = [];
+  const server = { send(payload) { sent.push(JSON.parse(payload)); } };
+  const rest = { type: "market_data", provider: "binance_spot", dataset: "SPOT",
+    marketType: "spot", symbol: "BTCUSDT",
+    event: { type: "kline", openTimeMs: 1_700_000_040_000, close: "101", receivedAtMs: 100, stream: "rest_snapshot" } };
+  const live = { ...rest, event: { ...rest.event, close: "102", receivedAtMs: 200, stream: "btcusdt@kline_1m" } };
+  sendInitialSpotMessages(server, [rest, live]);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].event.close, "102");
+  assert.equal(sent[0].event.stream, "btcusdt@kline_1m");
+});
 
 
 test("Spot live events are buffered until the initial candle snapshot is sent", () => {
