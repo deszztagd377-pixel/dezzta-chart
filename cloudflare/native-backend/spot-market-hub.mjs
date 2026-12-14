@@ -333,32 +333,35 @@ export class SpotMarketHub {
     const recent = (this.eventsByInstrument.get(symbol + ":" + canonicalId) || [])
       .slice(-MAX_INITIAL_SNAPSHOT_EVENTS);
     const historyByOpenTime = new Map(restCandles.map(candle => [candle.openTimeMs, candle]));
-    for (const row of recent) {
-      const candle = row.event;
-      if (candle.type !== "kline") continue;
+    const pending = this.pendingSocketEvents.get(server) || [];
+    for (const message of [...recent.map(row => ({ event: row.event })), ...pending]) {
+      const candle = message.event;
+      if (!candle || candle.type !== "kline") continue;
       const previous = historyByOpenTime.get(candle.openTimeMs);
       if (!previous || candle.receivedAtMs > previous.receivedAtMs) {
         historyByOpenTime.set(candle.openTimeMs, candle);
       }
     }
-    const initialMessages = [...historyByOpenTime.values()]
+    const historicalCandles = [...historyByOpenTime.values()]
       .sort((left, right) => left.openTimeMs - right.openTimeMs)
-      .map(event => ({
-        type: "market_data", provider: "binance_spot",
-        dataset: "SPOT", marketType: "spot", symbol, event,
-      }));
+      .slice(-MAX_INITIAL_KLINE_BARS);
+    const initialMessages = [{
+      type: "market_data_snapshot",
+      provider: "binance_spot", dataset: "SPOT", marketType: "spot",
+      symbol, interval: "1m", events: historicalCandles,
+    }];
     for (const row of recent) {
       if (row.event.type === "kline") continue;
       initialMessages.push({
         type: "market_data", provider: "binance_spot",
-        dataset: "SPOT", marketType: "spot", symbol,
-        event: row.event,
+        dataset: "SPOT", marketType: "spot", symbol, event: row.event,
       });
     }
-    // The initial candle and bounded recent cache are sent before live queued
-    // frames, so an upstream event cannot overtake the REST snapshot.
-    const pending = this.pendingSocketEvents.get(server) || [];
-    sendInitialSpotMessages(server, [...initialMessages, ...pending]);
+    for (const message of pending) {
+      if (message.event && message.event.type === "kline") continue;
+      initialMessages.push(message);
+    }
+    sendInitialSpotMessages(server, initialMessages);
     this.pendingSocketEvents.delete(server);
     server.serializeAttachment({ ...attachment, initializing: false });
     return new Response(null, { status: 101, webSocket: client, headers: { "sec-websocket-protocol": "dezzta.spot.v1" } });
