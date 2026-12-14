@@ -386,8 +386,12 @@ test("upstream stops when the persistent daily request reservation is exhausted"
   assert.equal(upstream.metrics.lastError, "spot_daily_request_budget_exhausted");
 });
 
-test("upstream stops when the per-instrument frame safety cap is exceeded", () => {
-  const upstream = new BinanceSpotUpstream(makeContext(), {});
+test("upstream latches per-instrument frame safety stops until explicit restart", async () => {
+  const stored = new Map();
+  const tasks = [];
+  const ctx = makeContext(stored);
+  ctx.waitUntil = promise => tasks.push(promise);
+  const upstream = new BinanceSpotUpstream(ctx, {});
   upstream.running = true;
   upstream.messageWindowStartMs = Date.now();
   upstream.messageWindowCount = 36_000;
@@ -397,9 +401,12 @@ test("upstream stops when the per-instrument frame safety cap is exceeded", () =
   upstream.socket = socket;
   upstream.stop = async () => { stopped = true; upstream.running = false; return true; };
   const accepted = upstream.acceptIncomingMessage("{}", socket);
+  await Promise.all(tasks);
   assert.equal(accepted, false);
   assert.equal(stopped, true);
   assert.equal(closeCode, 1013);
+  assert.equal(stored.get("binanceSpotManualRestartRequired")?.required, true);
+  assert.equal(stored.get("binanceSpotManualRestartRequired")?.reason, "upstream_per_instrument_frame_safety_cap");
   assert.equal(upstream.metrics.lastError, "upstream_per_instrument_frame_safety_cap");
 });
 
