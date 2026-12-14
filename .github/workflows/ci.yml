@@ -18,6 +18,7 @@ on:
   pull_request:
     branches:
       - main
+      - 'work/cloudflare-native-backend'
       - 'phase-2/market-data-foundation'
       - 'work/batch134-websocket-evidence-reconciliation'
       - 'work/batch263-provider-stop-confirmation'
