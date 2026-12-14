@@ -701,9 +701,10 @@ async function connectSpotWebSocket(request, env) {
     registered = await env.DB.prepare(
       "INSERT INTO spot_instrument_shards(canonical_id,raw_symbol,first_seen_at_ms,last_seen_at_ms) " +
       "SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM spot_market_data_control WHERE id=1 AND enabled=1) " +
+      "AND ((SELECT COUNT(*) FROM spot_instrument_shards) < 500 OR EXISTS (SELECT 1 FROM spot_instrument_shards WHERE canonical_id=?)) " +
       "ON CONFLICT(canonical_id) DO UPDATE SET raw_symbol=excluded.raw_symbol,last_seen_at_ms=excluded.last_seen_at_ms " +
       "RETURNING canonical_id",
-    ).bind(row.canonicalId, row.symbol, Date.now(), Date.now()).first();
+    ).bind(row.canonicalId, row.symbol, Date.now(), Date.now(), row.canonicalId).first();
   } catch {
     return json({ error: "spot_shard_registry_unavailable" }, 503);
   }
@@ -851,18 +852,21 @@ async function ownerSpotUpstreamControl(request, env) {
   let shards;
   try {
     shards = await env.DB.prepare(
-      "SELECT canonical_id AS canonicalId FROM spot_instrument_shards ORDER BY canonical_id LIMIT 500",
+      "SELECT canonical_id AS canonicalId FROM spot_instrument_shards ORDER BY canonical_id LIMIT 501",
     ).all();
   } catch {
     return json({ error: "spot_shard_registry_unavailable", enabled: false, revision: control.revision }, 503);
   }
-  const rows = Array.isArray(shards?.results) ? shards.results : [];
-  if (rows.length >= 500) {
-    return json({ error: "spot_shard_registry_capacity_exceeded", enabled: false, revision: control.revision }, 503);
-  }
+  const registryRows = Array.isArray(shards?.results) ? shards.results : [];
+  const registryOverflow = registryRows.length > 500;
+  const rows = registryRows.slice(0, 500);
 
   const stopped = [];
   const failed = [];
+  if (registryOverflow) {
+    // Attempt shutdown for the bounded page before reporting possible legacy overflow.
+    failed.push({ scope: "spot-instrument-shards", reason: "registry_exceeds_500_shards" });
+  }
   // Also stop the pre-sharding legacy object so an upgrade cannot leave an
   // older shared upstream alive outside the new per-instrument registry.
   try {
