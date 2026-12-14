@@ -550,8 +550,9 @@ test("upstream rolls back an opened socket when connection setup fails", async (
   assert.equal(upstream.socket, null);
 });
 
-test("upstream stop does not claim confirmation while the WebSocket remains open after close request", async () => {
-  const upstream = new BinanceSpotUpstream(makeContext(), {});
+test("upstream stop does not claim confirmation and schedules cleanup retry while the WebSocket remains open", async () => {
+  const storageValues = new Map();
+  const upstream = new BinanceSpotUpstream(makeContext(storageValues), {});
   const socket = {
     readyState: 1,
     close() { this.readyState = 2; },
@@ -565,6 +566,7 @@ test("upstream stop does not claim confirmation while the WebSocket remains open
   assert.equal(upstream.socket, socket);
   assert.equal(upstream.running, false);
   assert.deepEqual(upstream.symbols, ["BTCUSDT"]);
+  assert.ok(storageValues.get("alarm") > Date.now(), "an alarm must retry closing the retained socket");
 });
 
 test("upstream stop confirms only after the WebSocket close event", async () => {
