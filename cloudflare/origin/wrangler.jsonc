@@ -8,10 +8,6 @@
   "observability": {
     "enabled": false
   },
-  "limits": {
-    "cpu_ms": 10,
-    "subrequests": 1
-  },
   "services": [
     {
       "binding": "FASTAPI_BACKEND",
