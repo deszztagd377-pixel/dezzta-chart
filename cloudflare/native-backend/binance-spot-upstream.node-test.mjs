@@ -531,7 +531,7 @@ test("upstream rolls back an opened socket when connection setup fails", async (
   );
   let closeCalls = 0;
   upstream.connect = async () => {
-    upstream.socket = { readyState: 1, close() { closeCalls += 1; } };
+    upstream.socket = { readyState: 1, close() { closeCalls += 1; this.readyState = 3; } };
     throw new Error("alarm persistence failed after websocket handshake");
   };
   const result = await upstream.start(["BTCUSDT"]);
@@ -539,4 +539,43 @@ test("upstream rolls back an opened socket when connection setup fails", async (
   assert.equal(closeCalls, 1);
   assert.equal(upstream.running, false);
   assert.equal(upstream.socket, null);
+});
+
+test("upstream stop does not claim confirmation while the WebSocket remains open after close request", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  const socket = {
+    readyState: 1,
+    close() { this.readyState = 2; },
+    addEventListener() {},
+  };
+  upstream.running = true;
+  upstream.socket = socket;
+  upstream.symbols = ["BTCUSDT"];
+  const confirmed = await upstream.stop();
+  assert.equal(confirmed, false);
+  assert.equal(upstream.socket, socket);
+  assert.equal(upstream.running, false);
+  assert.deepEqual(upstream.symbols, ["BTCUSDT"]);
+});
+
+test("upstream stop confirms only after the WebSocket close event", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  const listeners = new Map();
+  const socket = {
+    readyState: 1,
+    addEventListener(type, listener) { listeners.set(type, listener); },
+    close() {
+      this.readyState = 2;
+      queueMicrotask(() => {
+        this.readyState = 3;
+        listeners.get("close")?.();
+      });
+    },
+  };
+  upstream.running = true;
+  upstream.socket = socket;
+  upstream.symbols = ["BTCUSDT"];
+  assert.equal(await upstream.stop(), true);
+  assert.equal(upstream.socket, null);
+  assert.deepEqual(upstream.symbols, []);
 });
