@@ -70,6 +70,29 @@ test("Binance Spot upstream is inert when source approval is missing", async () 
 });
 
 
+test("Binance Spot upstream fails closed when persistent quota storage is unavailable", async () => {
+  const ctx = makeContext();
+  delete ctx.storage.sql;
+  const upstream = new BinanceSpotUpstream(ctx, {
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
+    BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT",
+    DB: {
+      prepare: () => ({
+        first: async () => ({ enabled: 1 }),
+        bind: () => ({ first: async () => ({
+          canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+          symbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT",
+        }) }),
+      }),
+    },
+  }, async () => new Response(JSON.stringify({ accepted: true })));
+  const result = await upstream.start(["BTCUSDT"]);
+  assert.deepEqual(result, { ok: false, status: 503, error: "spot_daily_quota_guard_unavailable" });
+  assert.equal(upstream.running, false);
+});
+
 test("Binance Spot upstream refuses activation without verified zero-cost billing", async () => {
   const upstream = new BinanceSpotUpstream(makeContext(), {
     BINANCE_SPOT_SOURCE_APPROVED: "true",
@@ -262,6 +285,27 @@ test("successful upstream start persists minimal restart configuration", async (
   assert.deepEqual(stored.get("binanceSpotUpstreamConfig"), { enabled: true, symbols: ["BTCUSDT"] });
 });
 
+test("upstream alarm retries failed socket cleanup before honoring a daily quota stop latch", async () => {
+  const stored = new Map([
+    ["binanceSpotManualRestartRequired", { required: true, reason: "quota", stoppedAtMs: 1 }],
+  ]);
+  const upstream = new BinanceSpotUpstream(makeContext(stored), {});
+  upstream.socket = { readyState: 1 };
+  upstream.symbols = ["BTCUSDT"];
+  let cleanupCalls = 0;
+  upstream.stop = async () => {
+    cleanupCalls += 1;
+    upstream.socket = null;
+    upstream.symbols = [];
+    return true;
+  };
+  let startCalls = 0;
+  upstream.start = async () => { startCalls += 1; return { ok: true }; };
+  await upstream.alarm();
+  assert.equal(cleanupCalls, 1);
+  assert.equal(startCalls, 0);
+});
+
 test("upstream alarm restores a previously enabled symbol set after DO restart", async () => {
   const stored = new Map([["binanceSpotUpstreamConfig", { enabled: true, symbols: ["BTCUSDT"] }]]);
   const upstream = new BinanceSpotUpstream(makeContext(stored), {});
@@ -293,6 +337,26 @@ test("upstream accepts the latest measured four-stream live frame rate", () => {
   const accepted = upstream.acceptIncomingMessage("{}", socket);
   assert.equal(accepted, true);
   assert.equal(upstream.messageWindowCount, 17_796);
+});
+
+test("upstream stops when the persistent daily request reservation is exhausted", async () => {
+  const ctx = makeContext();
+  const tasks = [];
+  ctx.waitUntil = promise => tasks.push(promise);
+  const upstream = new BinanceSpotUpstream(ctx, {});
+  upstream.running = true;
+  upstream.socket = { readyState: 1, close() {} };
+  upstream.framesRemainingInQuotaReservation = 0;
+  upstream.dailyQuotaGuard.reserveFrames = () => false;
+  let stopped = false;
+  upstream.stopForQuotaBudget = async reason => {
+    stopped = reason === "spot_daily_request_budget_exhausted";
+    return true;
+  };
+  assert.equal(upstream.acceptIncomingMessage("{}", upstream.socket), false);
+  await Promise.all(tasks);
+  assert.equal(stopped, true);
+  assert.equal(upstream.metrics.lastError, "spot_daily_request_budget_exhausted");
 });
 
 test("upstream stops when the per-instrument frame safety cap is exceeded", () => {
