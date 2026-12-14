@@ -117,12 +117,13 @@ export class BinanceSpotUpstream {
   async start(symbols) {
     if (this.running && this.socket?.readyState === 1 &&
         JSON.stringify(this.symbols) === JSON.stringify(symbols)) return { ok: true };
-    if (this.running) {
+    if (this.running || (this.socket && this.socket.readyState !== 3)) {
       const stopped = await this.stop();
       if (!stopped) {
         return { ok: false, status: 503, error: "spot_upstream_previous_instance_stop_unconfirmed" };
       }
     }
+    if (this.socket?.readyState === 3) this.socket = null;
     if (this.env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
         this.env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
         this.env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
@@ -220,7 +221,15 @@ export class BinanceSpotUpstream {
   }
 
   async connect() {
-    if (!this.running || this.socket?.readyState === 1) return Boolean(this.socket);
+    if (!this.running) return false;
+    if (this.socket) {
+      if (this.socket.readyState === 1) return true;
+      if (this.socket.readyState !== 3) {
+        this.noteError("upstream_previous_socket_not_closed");
+        return false;
+      }
+      this.socket = null;
+    }
     const streams = buildBinanceSpotStreams(this.symbols);
     const url = "https://data-stream.binance.vision/stream?streams=" + streams.join("/");
     let response;
@@ -513,13 +522,29 @@ export class BinanceSpotUpstream {
       }
       return;
     }
-    if (this.socket?.readyState === 1) {
-      const socket = this.socket;
+    const previousSocket = this.socket;
+    if (previousSocket && previousSocket.readyState !== 3) {
+      // Detach the rotating socket so its close callback cannot schedule a
+      // competing reconnect while this alarm owns the rotation.
       this.socket = null;
-      try { socket.close(1000, "scheduled_provider_rotation"); } catch {}
+      const closed = await closeWebSocketAndConfirm(
+        previousSocket, 1000, "scheduled_provider_rotation",
+      );
+      if (!closed) {
+        if (!this.socket) this.socket = previousSocket;
+        this.noteError("scheduled_rotation_close_unconfirmed");
+        if (this.running) await this.scheduleReconnect();
+        return;
+      }
     }
-    await this.connect();
-    if (!this.socket && this.running) await this.scheduleReconnect();
+    if (this.socket?.readyState === 3) this.socket = null;
+    if (this.socket) {
+      this.noteError("scheduled_rotation_previous_socket_not_closed");
+      if (this.running) await this.scheduleReconnect();
+      return;
+    }
+    const connected = await this.connect();
+    if (!connected && this.running) await this.scheduleReconnect();
   }
 
   async stop() {
