@@ -48,6 +48,62 @@ describe("Spot downstream WebSocket client", () => {
     expect(connection.state).toBe("closed");
   });
 
+  it("delivers a bounded, chronological real Spot kline snapshot after subscription acknowledgement", () => {
+    let socket!: FakeSocket;
+    const onSnapshot = vi.fn();
+    const onEvent = vi.fn();
+    const onError = vi.fn();
+    connectSpotWebSocket({
+      baseUrl: "https://market.example.test",
+      symbol: "BTCUSDT",
+      ticket: "c".repeat(64),
+      onEvent,
+      onSnapshot,
+      onError,
+      webSocketFactory: (url, protocols) => { socket = new FakeSocket(url, protocols); return socket as unknown as WebSocket; },
+    });
+    socket.readyState = 1;
+    socket.emit("message", { data: JSON.stringify({
+      type: "subscribed", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol: "BTCUSDT",
+    }) });
+    const events = [0, 1].map((index) => ({
+      type: "kline", provider: "binance_spot", symbol: "BTCUSDT",
+      openTimeMs: 1_700_000_040_000 + index * 60_000,
+      open: "100", high: "102", low: "99", close: "101", baseVolume: "12.5",
+    }));
+    socket.emit("message", { data: JSON.stringify({
+      type: "market_data_snapshot", provider: "binance_spot", dataset: "SPOT",
+      marketType: "spot", symbol: "BTCUSDT", interval: "1m", events,
+    }) });
+    expect(onSnapshot).toHaveBeenCalledOnce();
+    expect(onSnapshot).toHaveBeenCalledWith(events);
+    expect(onEvent).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("rejects an out-of-order Spot history snapshot", () => {
+    let socket!: FakeSocket;
+    const onError = vi.fn();
+    connectSpotWebSocket({
+      baseUrl: "https://market.example.test", symbol: "BTCUSDT", ticket: "d".repeat(64),
+      onEvent: vi.fn(), onError,
+      webSocketFactory: (url, protocols) => { socket = new FakeSocket(url, protocols); return socket as unknown as WebSocket; },
+    });
+    socket.readyState = 1;
+    socket.emit("message", { data: JSON.stringify({
+      type: "subscribed", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol: "BTCUSDT",
+    }) });
+    const event = (openTimeMs: number) => ({
+      type: "kline", provider: "binance_spot", symbol: "BTCUSDT", openTimeMs,
+      open: "100", high: "102", low: "99", close: "101", baseVolume: "12.5",
+    });
+    socket.emit("message", { data: JSON.stringify({
+      type: "market_data_snapshot", provider: "binance_spot", dataset: "SPOT",
+      marketType: "spot", symbol: "BTCUSDT", interval: "1m",
+      events: [event(1_700_000_100_000), event(1_700_000_040_000)],
+    }) });
+    expect(onError).toHaveBeenCalledOnce();
+  });
   it("closes when market data arrives before the subscription acknowledgement", () => {
     let socket!: FakeSocket;
     const onError = vi.fn();
