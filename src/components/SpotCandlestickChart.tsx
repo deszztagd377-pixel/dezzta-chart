@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { CandlestickSeries, createChart } from 'lightweight-charts';
 import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import type { SpotInstrument } from '../services/spotMarketDataClient';
+import './SpotCandlestickChart.css';
 import { useSpotMarketDataSeriesSnapshot } from '../services/spotMarketDataSeriesStore';
 
 interface Props {
