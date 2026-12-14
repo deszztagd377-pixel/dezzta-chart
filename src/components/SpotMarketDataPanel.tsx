@@ -3,6 +3,11 @@ import { useAuth } from '../auth/AuthProvider';
 import { connectSpotWebSocket, type SpotMarketEvent, type SpotStreamStatus } from '../services/spotWebSocketClient';
 import { requestSpotWebSocketTicket } from '../services/spotWebSocketTicket';
 import { fetchSpotInstruments, type SpotInstrument } from '../services/spotMarketDataClient';
+import {
+  disableSpotGlobalUpstream,
+  fetchSpotGlobalControl,
+  type SpotGlobalControlState,
+} from '../services/spotUpstreamControl';
 import './SpotMarketDataPanel.css';
 
 type PanelStatus = SpotStreamStatus | 'loading' | 'unavailable' | 'error';
@@ -33,10 +38,54 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
   const [status, setStatus] = useState<PanelStatus>('unavailable');
   const [events, setEvents] = useState<SpotMarketEvent[]>([]);
   const [error, setError] = useState('');
+  const [globalControl, setGlobalControl] = useState<SpotGlobalControlState | null>(null);
+  const [globalLoading, setGlobalLoading] = useState(false);
+  const [globalBusy, setGlobalBusy] = useState(false);
+  const [globalError, setGlobalError] = useState('');
   const selected = useMemo(
     () => instruments.find((item) => item.canonicalInstrumentId === selectedId) ?? null,
     [instruments, selectedId],
   );
+
+  useEffect(() => {
+    if (!isActive || !user || !apiBaseUrl.trim()) {
+      setGlobalControl(null);
+      setGlobalError('');
+      setGlobalLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+    setGlobalLoading(true);
+    setGlobalError('');
+    void getIdToken().then((idToken) => fetchSpotGlobalControl(apiBaseUrl, idToken, controller.signal))
+      .then((state) => { if (active) setGlobalControl(state); })
+      .catch((reason: unknown) => {
+        if (!active || controller.signal.aborted) return;
+        setGlobalControl(null);
+        setGlobalError(reason instanceof Error ? reason.message : 'Status global Spot tidak tersedia.');
+      })
+      .finally(() => { if (active) setGlobalLoading(false); });
+    return () => { active = false; controller.abort(); };
+  }, [apiBaseUrl, getIdToken, isActive, user]);
+
+  const handleGlobalOff = async () => {
+    if (!user || globalBusy || !globalControl?.enabled) return;
+    setGlobalBusy(true);
+    setGlobalError('');
+    try {
+      const idToken = await user.getIdToken();
+      const state = await disableSpotGlobalUpstream(apiBaseUrl, idToken);
+      setGlobalControl(state);
+      setEnabled(false);
+      setEvents([]);
+      setStatus(instruments.length ? 'closed' : 'unavailable');
+    } catch (reason) {
+      setGlobalError(reason instanceof Error ? reason.message : 'Global Spot shutdown tidak terkonfirmasi.');
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!isActive || !user || !apiBaseUrl.trim()) {
@@ -70,9 +119,9 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
   }, [apiBaseUrl, getIdToken, isActive, user]);
 
   useEffect(() => {
-    if (!enabled || !isActive || !user || !selected) {
+    if (!enabled || !isActive || !user || !selected || globalControl?.enabled === false) {
       setEvents([]);
-      if (!enabled) setStatus(instruments.length ? 'closed' : 'unavailable');
+      if (!enabled || globalControl?.enabled === false) setStatus(instruments.length ? 'closed' : 'unavailable');
       return;
     }
     let active = true;
@@ -116,9 +165,6 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
         if (!active) return;
         setStatus('error');
         setError(reason instanceof Error ? reason.message : 'Koneksi Spot WebSocket gagal.');
-        // Client-side authorization/configuration rejections are terminal.
-        // Retry only network failures and explicitly transient HTTP statuses so
-        // denied access does not create a repeated ticket-request loop.
         const statusCode = typeof reason === 'object' && reason !== null &&
           'status' in reason ? Number((reason as { status?: unknown }).status) : 0;
         const transientStatus = [408, 425, 429, 500, 502, 503, 504].includes(statusCode);
@@ -133,7 +179,7 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
       if (retryTimer) clearTimeout(retryTimer);
       connection?.close();
     };
-  }, [apiBaseUrl, enabled, isActive, selected, user, instruments.length]);
+  }, [apiBaseUrl, enabled, globalControl?.enabled, isActive, selected, user, instruments.length]);
 
   return (
     <section className="spot-market-panel" aria-label="Binance Spot educational market data">
@@ -144,6 +190,16 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
         </div>
         <span className={`spot-market-panel__status spot-market-panel__status--${status}`}>{LABELS[status]}</span>
       </header>
+      <div className="spot-market-panel__controls spot-market-panel__global-controls">
+        <span>GLOBAL: {globalLoading ? 'CHECKING' : globalControl ? (globalControl.enabled ? 'ON' : 'OFF') : 'UNAVAILABLE'}</span>
+        <button type="button" disabled={!globalControl?.enabled || globalBusy || !isActive} onClick={() => void handleGlobalOff()}>
+          {globalBusy ? 'STOPPING…' : 'GLOBAL OFF'}
+        </button>
+        <button type="button" disabled title="Global ON remains blocked until source, provider-terms, zero-cost and per-instrument activation gates are verified.">
+          GLOBAL ON · GATED
+        </button>
+      </div>
+      {globalError && <p className="spot-market-panel__message" role="status">{globalError}</p>}
       <div className="spot-market-panel__controls">
         <select aria-label="Pilih instrumen Spot" value={selectedId} disabled={!instruments.length}
           onChange={(event) => { setSelectedId(event.target.value); setEvents([]); }}>
@@ -152,7 +208,7 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
             {item.rawSymbol} · {item.venue.toUpperCase()}
           </option>)}
         </select>
-        <button type="button" disabled={!selected || !user || !isActive}
+        <button type="button" disabled={!selected || !user || !isActive || globalControl?.enabled === false}
           className={enabled ? 'is-enabled' : ''} onClick={() => setEnabled((value) => !value)}>
           {enabled ? 'STREAM OFF' : 'STREAM ON'}
         </button>
