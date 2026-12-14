@@ -233,6 +233,29 @@ test("upstream alarm restores a previously enabled symbol set after DO restart",
   assert.deepEqual(restored, ["BTCUSDT"]);
 });
 
+test("upstream alarm never restores a safety-stopped feed without explicit restart", async () => {
+  const stored = new Map([
+    ["binanceSpotUpstreamConfig", { enabled: true, symbols: ["BTCUSDT"] }],
+    ["binanceSpotManualRestartRequired", { required: true, reason: "frame_cap", stoppedAtMs: 1 }],
+  ]);
+  const upstream = new BinanceSpotUpstream(makeContext(stored), {});
+  let startCalls = 0;
+  upstream.start = async () => { startCalls += 1; return { ok: true }; };
+  await upstream.alarm();
+  assert.equal(startCalls, 0);
+});
+
+test("upstream alarm fails closed when safety-latch storage cannot be read", async () => {
+  const ctx = makeContext(new Map());
+  ctx.storage.get = async () => { throw new Error("storage unavailable"); };
+  const upstream = new BinanceSpotUpstream(ctx, {});
+  let startCalls = 0;
+  upstream.start = async () => { startCalls += 1; return { ok: true }; };
+  await upstream.alarm();
+  assert.equal(startCalls, 0);
+  assert.equal(upstream.metrics.lastError, "spot_restart_latch_read_failed");
+});
+
 test("upstream enforces one high-frequency symbol per free-tier stream instance", async () => {
   const upstream = new BinanceSpotUpstream(makeContext(), {});
   const response = await upstream.fetch(new Request("https://internal/internal/start", {
@@ -257,8 +280,12 @@ test("upstream accepts the latest measured four-stream live frame rate", () => {
   assert.equal(upstream.messageWindowCount, 17_796);
 });
 
-test("upstream stops when the per-instrument frame safety cap is exceeded", () => {
-  const upstream = new BinanceSpotUpstream(makeContext(), {});
+test("upstream latches a frame-cap safety stop until an explicit restart", async () => {
+  const stored = new Map();
+  const tasks = [];
+  const ctx = makeContext(stored);
+  ctx.waitUntil = promise => tasks.push(promise);
+  const upstream = new BinanceSpotUpstream(ctx, {});
   upstream.running = true;
   upstream.messageWindowStartMs = Date.now();
   upstream.messageWindowCount = 36_000;
@@ -268,9 +295,12 @@ test("upstream stops when the per-instrument frame safety cap is exceeded", () =
   upstream.socket = socket;
   upstream.stop = async () => { stopped = true; upstream.running = false; return true; };
   const accepted = upstream.acceptIncomingMessage("{}", socket);
+  await Promise.all(tasks);
   assert.equal(accepted, false);
   assert.equal(stopped, true);
   assert.equal(closeCode, 1013);
+  assert.equal(stored.get("binanceSpotManualRestartRequired")?.required, true);
+  assert.equal(stored.get("binanceSpotManualRestartRequired")?.reason, "upstream_per_instrument_frame_safety_cap");
   assert.equal(upstream.metrics.lastError, "upstream_per_instrument_frame_safety_cap");
 });
 
