@@ -178,16 +178,17 @@ test("live depth synchronization publishes an initial snapshot and recovers sequ
     await Promise.all([...tasks]);
     assert.equal(state.status, "ready");
     assert.equal(state.book.updateId, 103);
-    assert.equal(published.at(-1).event.type, "depth_update");
-    assert.equal(published.at(-1).event.finalUpdateId, 103);
-    assert.equal(published.filter(item => item.event.type === "book_ticker").length, 1);
+    assert.deepEqual(published.slice(-2).map(item => item.event.type), ["depth_update", "book_ticker"]);
+    assert.equal(published.at(-2).event.finalUpdateId, 103);
+    assert.equal(published.at(-1).event.source, "depth_book_derived");
+    assert.equal(published.filter(item => item.event.type === "book_ticker").length, 2);
 
     await upstream.handleDepthFrame(frame(104, 104, "4"), "BTCUSDT");
     await Promise.all([...tasks]);
     assert.equal(state.book.updateId, 104);
-    assert.equal(published.at(-1).event.type, "book_ticker");
+    assert.deepEqual(published.slice(-2).map(item => item.event.type), ["depth_update", "book_ticker"]);
     assert.equal(published.at(-1).event.bidQuantity, "4");
-    assert.equal(published.filter(item => item.event.type === "book_ticker").length, 2);
+    assert.equal(published.filter(item => item.event.type === "book_ticker").length, 3);
   } finally {
     globalThis.fetch = originalFetch;
   }
