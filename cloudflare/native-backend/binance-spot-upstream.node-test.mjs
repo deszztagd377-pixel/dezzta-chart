@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BinanceSpotUpstream, buildBinanceSpotStreams } from "./binance-spot-upstream.mjs";
+import { SpotDailyQuotaGuard, SPOT_DAILY_QUOTA_POLICY } from "./spot-daily-quota-guard.mjs";
 
 function makeQuotaSql() {
   const rows = new Map();
@@ -52,6 +53,32 @@ function makeContext(storageValues = new Map()) {
     waitUntil(promise) { return promise; },
   };
 }
+
+test("Spot daily quota guard caps request reservations with durable UTC-day accounting", () => {
+  const guard = new SpotDailyQuotaGuard(makeQuotaSql());
+  const now = Date.parse("2026-12-14T12:00:00.000Z");
+  for (let index = 0; index < 800; index += 1) {
+    assert.equal(guard.reserveFrames(1_000, now), true);
+  }
+  assert.equal(guard.reserveFrames(1_000, now), false);
+  assert.equal(guard.status(now).requestUnitsReserved, 40_000);
+  assert.equal(guard.status(now).exhausted, true);
+  assert.equal(guard.reserveFrames(1_000, Date.parse("2026-12-15T00:00:00.000Z")), true);
+});
+
+test("Spot daily quota guard splits active-time reservations at UTC midnight", () => {
+  const guard = new SpotDailyQuotaGuard(makeQuotaSql());
+  const now = Date.parse("2026-12-14T23:58:00.000Z");
+  const first = guard.reserveActiveWindow(now);
+  assert.equal(first.ok, true);
+  assert.equal(first.reservedMs, 120_000);
+  assert.equal(first.untilMs, Date.parse("2026-12-15T00:00:00.000Z"));
+  const second = guard.reserveActiveWindow(first.untilMs);
+  assert.equal(second.ok, true);
+  assert.equal(second.reservedMs, SPOT_DAILY_QUOTA_POLICY.activeReservationWindowMs);
+  assert.equal(guard.status(now).dayUtc, "2026-12-14");
+  assert.equal(guard.status(second.untilMs).dayUtc, "2026-12-15");
+});
 
 test("Binance Spot upstream is inert when source approval is missing", async () => {
   const upstream = new BinanceSpotUpstream(makeContext(), {
