@@ -27,7 +27,7 @@ const QUERY_KEYS = new Map([
   ["/v1/owner/ohlcv/server", new Set()],
   ["/v1/owner/spot/upstream", new Set()],
   ["/ws/market-data", new Set(["seriesKey"])],
-  ["/ws/biquote-quotes", new Set()],
+  ["/ws/biquote-quotes", new Set(["canonicalInstrumentId"])],
   ["/ws/spot-market-data", new Set()],
 ]);
 const CREDENTIAL_QUERY_KEYS = new Set([
@@ -38,6 +38,7 @@ const CREDENTIAL_QUERY_KEYS = new Set([
 ]);
 const MAX_SERIES_KEY_LENGTH = 128;
 const SERIES_KEY_PATTERN = /^[A-Za-z0-9._:-]+$/;
+const CANONICAL_INSTRUMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function json(body, status = 503) {
   return new Response(JSON.stringify(body), {
@@ -82,6 +83,12 @@ function validateRequest(request) {
       !SERIES_KEY_PATTERN.test(seriesKey)
     )) {
       return { ok: false, response: json({ error: "invalid_series_key" }, 400) };
+    }
+  }
+  if (url.pathname === "/ws/biquote-quotes") {
+    const canonicalInstrumentId = url.searchParams.get("canonicalInstrumentId");
+    if (!canonicalInstrumentId || !CANONICAL_INSTRUMENT_ID_PATTERN.test(canonicalInstrumentId)) {
+      return { ok: false, response: json({ error: "invalid_canonical_instrument" }, 400) };
     }
   }
   if (websocketRoute && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
