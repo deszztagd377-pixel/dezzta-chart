@@ -176,7 +176,7 @@ test("initial Spot history requests up to 500 real Binance one-minute candles", 
   };
   try {
     const candles = await hub.fetchKlineHistorySnapshot("BTCUSDT");
-    assert.match(requestedUrl, /data-api\\.binance\\.vision\\/api\\/v3\\/klines\\?symbol=BTCUSDT&interval=1m&limit=500$/);
+    assert.equal(requestedUrl, "https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1m&limit=500");
     assert.equal(candles.length, 3);
     assert.deepEqual(candles.map(candle => candle.openTimeMs), rows.map(row => row[0]));
     assert.equal(candles[0].stream, "rest_snapshot");
