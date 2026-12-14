@@ -235,7 +235,7 @@ test("upstream accepts the latest measured four-stream live frame rate", () => {
   const upstream = new BinanceSpotUpstream(makeContext(), {});
   upstream.running = true;
   upstream.messageWindowStartMs = Date.now();
-  upstream.messageWindowCount = 12_018;
+  upstream.messageWindowCount = 17_795;
   upstream.enqueueMessage = () => true;
   const accepted = upstream.acceptIncomingMessage("{}", {
     close() { assert.fail("measured live traffic must not close the socket"); },
@@ -248,7 +248,7 @@ test("upstream stops when the per-instrument frame safety cap is exceeded", () =
   const upstream = new BinanceSpotUpstream(makeContext(), {});
   upstream.running = true;
   upstream.messageWindowStartMs = Date.now();
-  upstream.messageWindowCount = 20_000;
+  upstream.messageWindowCount = 36_000;
   let stopped = false;
   let closeCode = null;
   upstream.stop = async () => { stopped = true; upstream.running = false; return true; };
