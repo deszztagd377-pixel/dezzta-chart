@@ -197,6 +197,12 @@ export class BinanceSpotUpstream {
     this.framesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
     this.activeQuotaReservedUntilMs = activeQuota.untilMs;
 
+    try {
+      await this.ctx.storage.delete("binanceSpotManualRestartRequired");
+    } catch {
+      return { ok: false, status: 503, error: "spot_restart_latch_unavailable" };
+    }
+
     this.symbols = [...symbols];
     this.identities = identities;
     this.depthStates = new Map();
@@ -585,8 +591,18 @@ export class BinanceSpotUpstream {
 
   async alarm() {
     if (!this.running) {
+      let restartLatch;
+      try { restartLatch = await this.ctx.storage.get("binanceSpotManualRestartRequired"); }
+      catch {
+        this.noteError("spot_restart_latch_read_failed");
+        return;
+      }
+      if (restartLatch?.required === true) return;
       let config = null;
-      try { config = await this.ctx.storage.get("binanceSpotUpstreamConfig"); } catch {}
+      try { config = await this.ctx.storage.get("binanceSpotUpstreamConfig"); } catch {
+        this.noteError("spot_upstream_config_read_failed");
+        return;
+      }
       if (config?.enabled === true && Array.isArray(config.symbols) && config.symbols.length > 0) {
         const restarted = await this.start(config.symbols);
         if (!restarted.ok && this.running) await this.scheduleReconnect();
@@ -635,14 +651,14 @@ export class BinanceSpotUpstream {
   }
 
   async stopForQuotaBudget(reason) {
-    const stopped = await this.stop();
     try {
-      await this.ctx.storage.put("binanceSpotQuotaStopLatch", {
+      await this.ctx.storage.put("binanceSpotManualRestartRequired", {
         required: true,
         reason: String(reason).slice(0, 120),
         stoppedAtMs: Date.now(),
       });
     } catch { this.noteError("spot_quota_stop_latch_write_failed"); }
+    const stopped = await this.stop();
     if (!stopped) this.noteError("spot_quota_stop_cleanup_unconfirmed");
     return stopped;
   }
