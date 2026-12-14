@@ -1,5 +1,6 @@
 export interface SpotGlobalControlState {
   enabled: boolean;
+  canEnable: boolean;
   revision: number;
   updatedAtMs: number;
   knownShardCount: number | null;
@@ -56,7 +57,7 @@ export async function fetchSpotGlobalControl(
     }
     throw new Error(code || "Spot global-control status is unavailable.");
   }
-  if (typeof payload.enabled !== "boolean" ||
+  if (typeof payload.enabled !== "boolean" || typeof payload.canEnable !== "boolean" ||
       !Number.isSafeInteger(payload.revision) || Number(payload.revision) < 0 ||
       !Number.isSafeInteger(payload.updatedAtMs) || Number(payload.updatedAtMs) < 0 ||
       !(payload.knownShardCount === null ||
@@ -65,6 +66,7 @@ export async function fetchSpotGlobalControl(
   }
   return {
     enabled: payload.enabled,
+    canEnable: payload.canEnable,
     revision: Number(payload.revision),
     updatedAtMs: Number(payload.updatedAtMs),
     knownShardCount: payload.knownShardCount === null ? null : Number(payload.knownShardCount),
@@ -99,7 +101,7 @@ export async function disableSpotGlobalUpstream(
   // The backend always stops the legacy shared object in addition to every
   // registered per-instrument shard, hence the extra confirmed stop.
   if (payload.status !== "stopped" || payload.confirmed !== true ||
-      payload.enabled !== false || !Number.isSafeInteger(payload.revision) ||
+      payload.enabled !== false || typeof payload.canEnable !== "boolean" || !Number.isSafeInteger(payload.revision) ||
       !Number.isSafeInteger(payload.knownShardCount) ||
       !Number.isSafeInteger(payload.stoppedShardCount) ||
       Number(payload.stoppedShardCount) !== Number(payload.knownShardCount) + 1) {
@@ -107,8 +109,52 @@ export async function disableSpotGlobalUpstream(
   }
   return {
     enabled: false,
+    canEnable: payload.canEnable,
     revision: Number(payload.revision),
     updatedAtMs: Date.now(),
     knownShardCount: Number(payload.knownShardCount),
+  };
+}
+
+
+export async function enableSpotGlobalUpstream(
+  baseUrl: string,
+  idToken: string,
+): Promise<SpotGlobalControlState> {
+  assertToken(idToken);
+  const response = await fetch(controlUrl(baseUrl).toString(), {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({ enabled: true }),
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+  });
+  const payload = await readPayload(response);
+  if (!response.ok) {
+    const code = typeof payload.error === "string" ? payload.error : "";
+    if (response.status === 403 || code === "owner_access_required") {
+      throw new Error("Global Spot control is restricted to the configured owner account.");
+    }
+    if (response.status === 409 || code === "spot_source_terms_zero_cost_or_symbol_gate_not_approved") {
+      throw new Error("Global Spot ON is blocked: source approval, provider terms, zero-cost verification, and symbol allowlist must all pass.");
+    }
+    throw new Error(code || "Global Spot enable was not confirmed.");
+  }
+  if (payload.status !== "enabled" || payload.enabled !== true || payload.canEnable !== true ||
+      !Number.isSafeInteger(payload.revision) || Number(payload.revision) < 0 ||
+      !Number.isSafeInteger(payload.updatedAtMs) || Number(payload.updatedAtMs) < 0) {
+    throw new Error("Global Spot enable response failed validation.");
+  }
+  return {
+    enabled: true,
+    canEnable: true,
+    revision: Number(payload.revision),
+    updatedAtMs: Number(payload.updatedAtMs),
+    knownShardCount: null,
   };
 }
