@@ -197,10 +197,10 @@ export class SpotMarketHub {
       return json({ error: "spot_provider_mapping_inactive" }, 403);
     }
 
-    const eventId = event.type === "trade" ? String(event.tradeId)
-      : event.type === "depth_update" ? String(event.finalUpdateId)
-      : event.type === "book_ticker" ? String(event.updateId)
-      : String(event.openTimeMs);
+    const eventId = event.type === "trade" ? "trade:" + event.tradeId
+      : event.type === "depth_update" ? "depth_update:" + event.finalUpdateId
+      : event.type === "book_ticker" ? "book_ticker:" + event.updateId
+      : "kline:" + event.openTimeMs;
     const payload = canonical(event);
     const cacheKey = identity.symbol + ":" + identity.canonicalInstrumentId;
     const recent = this.eventsByInstrument.get(cacheKey) || [];
