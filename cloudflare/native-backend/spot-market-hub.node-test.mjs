@@ -43,6 +43,38 @@ test("Spot ingest requires an active canonical mapping", async()=>{
   assert.equal(response.status,403);
 });
 
+test("depth and derived book_ticker events with the same update ID remain distinct", async () => {
+  const hub = harness({
+    enabled: 1, approved: "true", terms: "true",
+    mapping: { canonicalId: identity.canonicalInstrumentId },
+  });
+  const depthEvent = {
+    type: "depth_update", provider: "binance_spot", symbol: "BTCUSDT",
+    firstUpdateId: 42, finalUpdateId: 42, eventTimeMs: 1_700_000_000_000,
+    receivedAtMs: 1_700_000_000_001,
+    bids: [["100", "2"]], asks: [["101", "1"]], snapshot: true,
+  };
+  const bookEvent = {
+    type: "book_ticker", provider: "binance_spot", symbol: "BTCUSDT",
+    updateId: 42, eventTimeMs: 1_700_000_000_000, receivedAtMs: 1_700_000_000_002,
+    bidPrice: "100", bidQuantity: "2", askPrice: "101", askQuantity: "1",
+    spread: "1", source: "depth_book_derived", derivedFrom: "synchronized_depth_book",
+    stream: "depth_book_derived",
+  };
+  const ingest = event => hub.fetch(new Request("https://spot.internal/internal/ingest", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ identity, event }),
+  }));
+  const depthResponse = await ingest(depthEvent);
+  const bookResponse = await ingest(bookEvent);
+  assert.equal(depthResponse.status, 200);
+  assert.equal(bookResponse.status, 200);
+  assert.equal((await depthResponse.json()).eventId, "depth_update:42");
+  assert.equal((await bookResponse.json()).eventId, "book_ticker:42");
+  const recent = hub.eventsByInstrument.get("BTCUSDT:" + identity.canonicalInstrumentId);
+  assert.deepEqual(recent.map(item => item.event.type), ["depth_update", "book_ticker"]);
+});
+
 test("Spot hub reports downstream WebSocket implementation without activation", async()=>{
   const hub=harness();
   const response=await hub.fetch(new Request("https://spot.internal/internal/health"));
