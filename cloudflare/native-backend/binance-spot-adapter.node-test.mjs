@@ -157,3 +157,30 @@ test("Binance Spot adapter normalizes aggregate trade frames for lower-volume fl
   assert.equal(event.takerSide, "sell");
   assert.equal(event.quantity, "2.5");
 });
+
+test("depth bootstrap skips stale buffered events and applies the first bridging update", () => {
+  const book = createBinanceSpotDepthBook({
+    lastUpdateId: 100, bids: [["99", "2"]], asks: [["101", "3"]],
+  }, [
+    depthEvent(98, 100, [["99", "9"]], []),
+    depthEvent(101, 102, [["100", "1.5"]], [["102", "2.5"]]),
+  ], { symbol: "BTCUSDT" });
+  assert.equal(book.status, "ready");
+  assert.equal(book.updateId, 102);
+  assert.deepEqual(book.bids, [["100", "1.5"], ["99", "2"]]);
+  assert.deepEqual(book.asks, [["101", "3"], ["102", "2.5"]]);
+});
+
+test("depth update accepts an overlapping range that covers the next required update ID", () => {
+  const book = createBinanceSpotDepthBook({
+    lastUpdateId: 100, bids: [["99", "2"]], asks: [["101", "3"]],
+  }, [depthEvent(99, 101)], { symbol: "BTCUSDT" });
+  const overlapping = applyBinanceSpotDepthUpdate(
+    book,
+    depthEvent(100, 102, [["99", "0"], ["100", "1.75"]], [["101", "0"], ["102", "2.75"]]),
+  );
+  assert.equal(overlapping.status, "ready");
+  assert.equal(overlapping.updateId, 102);
+  assert.deepEqual(overlapping.bids, [["100", "1.75"]]);
+  assert.deepEqual(overlapping.asks, [["102", "2.75"]]);
+});
