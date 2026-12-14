@@ -96,12 +96,14 @@ export async function disableSpotGlobalUpstream(
     }
     throw new Error(code || "Global Spot shutdown was not confirmed.");
   }
+  // The backend always stops the legacy shared object in addition to every
+  // registered per-instrument shard, hence the extra confirmed stop.
   if (payload.status !== "stopped" || payload.confirmed !== true ||
       payload.enabled !== false || !Number.isSafeInteger(payload.revision) ||
       !Number.isSafeInteger(payload.knownShardCount) ||
       !Number.isSafeInteger(payload.stoppedShardCount) ||
-      Number(payload.stoppedShardCount) !== Number(payload.knownShardCount)) {
-    throw new Error("Global Spot shutdown response did not confirm every known shard.");
+      Number(payload.stoppedShardCount) !== Number(payload.knownShardCount) + 1) {
+    throw new Error("Global Spot shutdown response did not confirm every known shard and the legacy upstream.");
   }
   return {
     enabled: false,
