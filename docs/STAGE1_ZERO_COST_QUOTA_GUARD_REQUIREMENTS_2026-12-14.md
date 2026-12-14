@@ -69,3 +69,24 @@ A guard that counts only upstream frames is a partial safeguard. A per-minute fu
 **Billing certainty: RED — account-level billing data remains unavailable to the connected read-only audit.** No billing write action was attempted.
 
 **Production state: unchanged.** No provider flag, D1 control, secret, hostname, Worker setting, billing configuration, or deployment was changed by this document.
+
+
+## 5. Binance public API access: free authentication is confirmed; redistribution rights are a separate question
+
+Official Binance Spot documentation identifies the market-data-only REST host `data-api.binance.vision` and WebSocket host `data-stream.binance.vision` as public endpoints that do not require authentication or an API key. The documented public endpoints include depth, klines, trades, and public WebSocket streams. This supports the narrow statement that the documented public market-data endpoints are accessible without an API key; it does not establish a paid API subscription requirement.
+
+Official reference:
+- https://github.com/binance/binance-spot-api-docs/blob/master/faqs/market_data_only.md
+
+A separate document in the Binance Public Data repository, `TERMS_AND_CONDITIONS.md`, expressly applies to datasets published through `data.binance.vision` and associated dataset endpoints. It says those datasets are free of charge and grants a CC BY-NC-SA 4.0 non-commercial license, while excluding commercial use and imposing attribution/share-alike conditions. Those terms must not be silently treated as the governing license for the live Spot REST/WebSocket API: the document's stated scope is the Vision datasets. Conversely, the public endpoint/no-key documentation does not itself grant a general redistribution or re-hosting license.
+
+Official reference:
+- https://github.com/binance/binance-public-data/blob/master/TERMS_AND_CONDITIONS.md
+
+Therefore the evidence is split:
+- **Public Spot endpoint access/no API key: GREEN as a documented technical fact.**
+- **No Binance API subscription fee for those documented public endpoints: supported by the public/no-auth access model, subject to Binance rate limits and current terms.**
+- **Rights to relay live Spot data through DEZZTA CHART to downstream app clients: RED / not established by the no-auth documentation or by the separate Vision dataset license.**
+- **Account-wide Cloudflare zero-cost billing: still RED; this is independent of Binance's API access price.**
+
+Do not set `BINANCE_SPOT_SOURCE_APPROVED`, `BINANCE_SPOT_PROVIDER_TERMS_VERIFIED`, or `BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED` to true based solely on the public/no-key documentation. The first two require a verified applicable grant for the intended live-feed display/relay model; the third requires Cloudflare account-level billing and usage evidence.
