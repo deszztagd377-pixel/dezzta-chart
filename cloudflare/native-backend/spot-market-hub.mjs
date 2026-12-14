@@ -474,7 +474,11 @@ export class SpotMarketHub {
   async alarm() {
     const active = this.ctx.getWebSockets().some(socket => socket.readyState === 1);
     if (!active && this.pendingConnects === 0) {
-      if (this.upstream.running) await this.upstream.stop();
+      // A previous stop may have requested closure but not received a close
+      // confirmation yet. Retry whenever upstream state remains to be cleaned.
+      if (this.upstream.running || this.upstream.socket || this.upstream.symbols?.length > 0) {
+        await this.upstream.stop();
+      }
       return;
     }
     await this.upstream.alarm();
