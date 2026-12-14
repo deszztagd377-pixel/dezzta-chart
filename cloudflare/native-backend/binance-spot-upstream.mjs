@@ -26,6 +26,26 @@ const ROTATE_AFTER_MS = 14 * 60_000;
 const MIN_RECONNECT_MS = 1_000;
 const MAX_RECONNECT_MS = 30_000;
 const MAX_FRAME_BYTES = 256 * 1024;
+
+const SOCKET_CLOSE_CONFIRM_TIMEOUT_MS = 1_000;
+
+async function closeWebSocketAndConfirm(socket, code, reason) {
+  if (!socket || socket.readyState === 3) return true;
+  let resolveClosed;
+  const closed = new Promise(resolve => { resolveClosed = resolve; });
+  try {
+    socket.addEventListener?.("close", () => resolveClosed(true), { once: true });
+  } catch {}
+  try {
+    if (socket.readyState < 2) socket.close(code, reason);
+  } catch {
+    return false;
+  }
+  if (socket.readyState === 3) return true;
+  const timedOut = new Promise(resolve => setTimeout(() => resolve(false), SOCKET_CLOSE_CONFIRM_TIMEOUT_MS));
+  const closeEventConfirmed = await Promise.race([closed, timedOut]);
+  return closeEventConfirmed === true || socket.readyState === 3;
+}
 const MAX_PENDING_EVENTS = 256;
 const json = (value, status = 200) => new Response(JSON.stringify(value), {
   status,
@@ -249,6 +269,7 @@ export class BinanceSpotUpstream {
   }
 
   acceptIncomingMessage(data, socket = this.socket) {
+    if (!this.running || !socket || socket !== this.socket) return false;
     const now = Date.now();
     if (now - this.messageWindowStartMs >= 60_000) {
       this.messageWindowStartMs = now;
@@ -509,17 +530,15 @@ export class BinanceSpotUpstream {
     try { await this.ctx.storage.delete("binanceSpotUpstreamConfig"); }
     catch { cleanupConfirmed = false; }
     const socket = this.socket;
-    this.socket = null;
-    let closeRequestConfirmed = true;
-    if (socket && socket.readyState < 2) {
-      try { socket.close(1000, "upstream_stopped"); }
-      catch { closeRequestConfirmed = false; }
+    const socketClosedConfirmed = await closeWebSocketAndConfirm(socket, 1000, "upstream_stopped");
+    if (socketClosedConfirmed && this.socket === socket) this.socket = null;
+    if (socketClosedConfirmed) {
+      this.symbols = [];
+      this.identities.clear();
+      this.depthStates.clear();
+      this.messageWindowCount = 0;
     }
-    this.symbols = [];
-    this.identities.clear();
-    this.depthStates.clear();
-    this.messageWindowCount = 0;
-    return cleanupConfirmed && closeRequestConfirmed &&
+    return cleanupConfirmed && socketClosedConfirmed &&
       this.running === false && this.socket === null && this.symbols.length === 0;
   }
 }
