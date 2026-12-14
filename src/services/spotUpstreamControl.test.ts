@@ -18,10 +18,10 @@ describe("Spot global upstream control", () => {
     expect(init.cache).toBe("no-store");
   });
 
-  it("only sends the global OFF command and validates full shutdown confirmation", async () => {
+  it("only sends the global OFF command and validates all shard stops plus the legacy stop", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       status: "stopped", confirmed: true, enabled: false,
-      revision: 5, knownShardCount: 2, stoppedShardCount: 2,
+      revision: 5, knownShardCount: 2, stoppedShardCount: 3,
     }), { status: 200, headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", fetchMock);
     const result = await disableSpotGlobalUpstream("https://market.example.test", "firebase-token");
@@ -35,10 +35,10 @@ describe("Spot global upstream control", () => {
   it("rejects an incomplete shutdown confirmation", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
       status: "stopped", confirmed: true, enabled: false,
-      revision: 5, knownShardCount: 2, stoppedShardCount: 1,
+      revision: 5, knownShardCount: 2, stoppedShardCount: 2,
     }), { status: 200, headers: { "content-type": "application/json" } })));
     await expect(disableSpotGlobalUpstream("https://market.example.test", "firebase-token"))
-      .rejects.toThrow("did not confirm every known shard");
+      .rejects.toThrow("legacy upstream");
   });
 
   it("does not allow an empty identity token", async () => {
