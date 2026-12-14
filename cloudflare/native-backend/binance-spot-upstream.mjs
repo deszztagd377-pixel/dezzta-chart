@@ -328,7 +328,7 @@ export class BinanceSpotUpstream {
     if (this.messageWindowCount > MAX_FRAMES_PER_MINUTE_PER_INSTRUMENT) {
       this.metrics.upstreamErrors += 1;
       this.noteError("upstream_per_instrument_frame_safety_cap");
-      this.ctx.waitUntil(this.stop());
+      this.ctx.waitUntil(this.stopForQuotaBudget("upstream_per_instrument_frame_safety_cap"));
       try { socket?.close(1013, "per_instrument_frame_safety_cap"); } catch {}
       return false;
     }
