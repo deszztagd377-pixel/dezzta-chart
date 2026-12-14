@@ -15,6 +15,7 @@ on:
       - 'work/biquote-live-timestamp-guard'
       - 'work/cloudflare-native-backend'
       - 'work/spot-bookticker-feed-2026-12-13'
+      - 'fix/spot-upstream-stop-retry-pr71-2026-12-14'
       - 'fix/zero-cost-default-provider-off'
   pull_request:
     branches:
@@ -146,6 +147,8 @@ jobs:
           node --test cloudflare/native-backend/spot-market-hub.node-test.mjs
           node --check cloudflare/native-backend/binance-spot-upstream.mjs
           node --test cloudflare/native-backend/binance-spot-upstream.node-test.mjs
+          node --check cloudflare/native-backend/spot-daily-quota-guard.mjs
+          node --test cloudflare/native-backend/spot-daily-quota-guard.node-test.mjs
           node --check cloudflare/native-backend/worker.mjs
 
       - name: Benchmark real Binance Spot public WebSocket stream and depth synchronization
