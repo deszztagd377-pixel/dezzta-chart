@@ -2,9 +2,47 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { BinanceSpotUpstream, buildBinanceSpotStreams } from "./binance-spot-upstream.mjs";
 
+function makeQuotaSql() {
+  const rows = new Map();
+  return {
+    exec(statement, ...args) {
+      if (statement.startsWith("CREATE TABLE")) return { toArray: () => [] };
+      if (statement.startsWith("SELECT reserved_request_units")) {
+        const row = rows.get(args[0]);
+        return { toArray: () => row ? [{
+          requestUnits: row.requestUnits, activeMs: row.activeMs, exhausted: row.exhausted,
+        }] : [] };
+      }
+      if (statement.startsWith("INSERT INTO spot_daily_usage")) {
+        const day = args[0];
+        const row = rows.get(day) || { requestUnits: 0, activeMs: 0, exhausted: 0 };
+        if (row.exhausted) return { toArray: () => [] };
+        if (statement.includes("reserved_request_units=reserved_request_units+")) {
+          const [, units, limit] = args;
+          if (row.requestUnits + units > limit) return { toArray: () => [] };
+          row.requestUnits += units;
+        } else {
+          const [, activeMs, limit] = args;
+          if (row.activeMs + activeMs > limit) return { toArray: () => [] };
+          row.activeMs += activeMs;
+        }
+        rows.set(day, row);
+        return { toArray: () => [{ reserved: true }] };
+      }
+      if (statement.startsWith("UPDATE spot_daily_usage SET exhausted=1")) {
+        const row = rows.get(args[0]);
+        if (row) row.exhausted = 1;
+        return { toArray: () => [] };
+      }
+      return { toArray: () => [] };
+    },
+  };
+}
+
 function makeContext(storageValues = new Map()) {
   return {
     storage: {
+      sql: makeQuotaSql(),
       async setAlarm(value) { storageValues.set("alarm", value); },
       async deleteAlarm() { storageValues.delete("alarm"); },
       async get(key) { return storageValues.get(key); },
