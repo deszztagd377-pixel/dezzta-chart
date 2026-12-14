@@ -579,3 +579,78 @@ test("upstream stop confirms only after the WebSocket close event", async () => 
   assert.equal(upstream.socket, null);
   assert.deepEqual(upstream.symbols, []);
 });
+
+
+test("upstream connect refuses to open a replacement while the previous socket is closing", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  upstream.running = true;
+  upstream.socket = { readyState: 2 };
+  assert.equal(await upstream.connect(), false);
+  assert.equal(upstream.socket.readyState, 2);
+});
+
+test("upstream start refuses a new connection while a previous socket close is unconfirmed", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  const previous = {
+    readyState: 1,
+    addEventListener() {},
+    close() { this.readyState = 2; },
+  };
+  upstream.socket = previous;
+  const result = await upstream.start(["BTCUSDT"]);
+  assert.deepEqual(result, {
+    ok: false, status: 503, error: "spot_upstream_previous_instance_stop_unconfirmed",
+  });
+  assert.equal(upstream.socket, previous);
+  assert.equal(upstream.running, false);
+});
+
+test("scheduled provider rotation confirms old socket closure before opening the replacement", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  const listeners = new Map();
+  const oldSocket = {
+    readyState: 1,
+    addEventListener(type, listener) { listeners.set(type, listener); },
+    close() {
+      this.readyState = 2;
+      queueMicrotask(() => {
+        this.readyState = 3;
+        listeners.get("close")?.();
+      });
+    },
+  };
+  const replacement = { readyState: 1 };
+  let connectCalls = 0;
+  upstream.running = true;
+  upstream.socket = oldSocket;
+  upstream.connect = async () => {
+    connectCalls += 1;
+    assert.equal(oldSocket.readyState, 3);
+    assert.equal(upstream.socket, null);
+    upstream.socket = replacement;
+    return true;
+  };
+  await upstream.alarm();
+  assert.equal(connectCalls, 1);
+  assert.equal(upstream.socket, replacement);
+});
+
+test("scheduled provider rotation does not open a second socket when old close is unconfirmed", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  const oldSocket = {
+    readyState: 1,
+    addEventListener() {},
+    close() { this.readyState = 2; },
+  };
+  let connectCalls = 0;
+  let reconnectScheduled = 0;
+  upstream.running = true;
+  upstream.socket = oldSocket;
+  upstream.connect = async () => { connectCalls += 1; return true; };
+  upstream.scheduleReconnect = async () => { reconnectScheduled += 1; };
+  await upstream.alarm();
+  assert.equal(connectCalls, 0);
+  assert.equal(upstream.socket, oldSocket);
+  assert.equal(oldSocket.readyState, 2);
+  assert.equal(reconnectScheduled, 1);
+});
