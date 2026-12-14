@@ -4,18 +4,18 @@ Date: 2026-12-14
 
 ## Purpose
 
-Keep the application read-only and prevent multiple independent market streams from running at the same time. The selected instrument is the only instrument allowed to own a live stream. Switching away from that instrument must close the previous stream.
+Keep the application read-only and prevent multiple independent market streams from running at the same time. The frontend prevents this app instance from intentionally running more than one provider stream at a time. Switching the active chart/provider must close the previous stream.
 
 ## Frontend stream ownership
 
 - Main chart stream is controlled by the main pair's explicit stream toggle.
 - BIQUOTE streaming is active only while the chart tab is active, no Spot chart is selected, and the main chart stream is OFF.
 - Binance Spot streaming is allowed only when the Spot instrument selected in the panel is the same canonical instrument currently opened in the main chart.
-- When a panel becomes inactive, its WebSocket effect is cleaned up and its local stream-enabled state is reset.
+- When a panel becomes inactive, its WebSocket effect is cleaned up. BIQUOTE and Spot local toggles are reset when their eligibility is lost; the main-chart stream remains controlled by its explicit toggle.
 - Opening a Spot chart deactivates the BIQUOTE panel and the non-Spot chart. Returning to the non-Spot chart deactivates the Spot stream.
 - Global OFF remains the server-side stop gate; local panel state cannot override it.
 
-The pure eligibility helpers are covered by `src/services/marketStreamEligibility.test.ts`.
+The pure eligibility helpers are covered by `src/services/marketStreamEligibility.test.ts`. This is a frontend single-instance gate, not a server-side global lease across separate devices, tabs, or clients.
 
 ## Binance Spot daily guard
 
@@ -36,7 +36,7 @@ At that measured rate:
 - Five active hours project to approximately 34,389 estimated request units.
 - Continuous 24-hour operation projects to approximately 165,063 estimated request units.
 
-This is an application-level per-shard guard, not an account-wide Cloudflare billing meter. The exact billing classification of messages received on an outbound provider WebSocket still requires reconciliation against account usage. Other account resources can consume the same Free allowances.
+This is an application-level per-shard guard, not an account-wide Cloudflare billing meter. The frontend gate also does not prevent a separate client or tab from opening another shard. The exact billing classification of messages received on an outbound provider WebSocket still requires reconciliation against account usage. Other account resources can consume the same Free allowances.
 
 ## Safety boundary
 
