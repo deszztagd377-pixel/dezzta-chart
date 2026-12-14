@@ -10,6 +10,7 @@ export interface SpotWebSocketOptions {
   symbol: string;
   ticket: string;
   onEvent: (event: SpotMarketEvent) => void;
+  onSnapshot?: (events: SpotMarketEvent[]) => void;
   onStatus?: (status: SpotStreamStatus) => void;
   onError?: (error: Error) => void;
   onClose?: (code: number, reason: string) => void;
@@ -36,8 +37,8 @@ function buildUrl(baseUrl: string): string {
   return base.toString();
 }
 
-function parseServerMessage(raw: unknown, expectedSymbol: string): { subscribed: boolean; event?: SpotMarketEvent } {
-  if (typeof raw !== "string" || new TextEncoder().encode(raw).byteLength > 64 * 1024) {
+function parseServerMessage(raw: unknown, expectedSymbol: string): { subscribed: boolean; event?: SpotMarketEvent; snapshot?: SpotMarketEvent[] } {
+  if (typeof raw !== "string" || new TextEncoder().encode(raw).byteLength > 256 * 1024) {
     throw new Error("Spot WebSocket message is not a bounded text frame.");
   }
   let value: unknown;
@@ -50,6 +51,31 @@ function parseServerMessage(raw: unknown, expectedSymbol: string): { subscribed:
       throw new Error("Spot WebSocket subscription identity mismatch.");
     }
     return { subscribed: true };
+  }
+  if (message.type === "market_data_snapshot") {
+    if (message.provider !== "binance_spot" || message.dataset !== "SPOT" ||
+        message.marketType !== "spot" || message.symbol !== expectedSymbol ||
+        message.interval !== "1m" || !Array.isArray(message.events) ||
+        message.events.length < 1 || message.events.length > 500) {
+      throw new Error("Spot historical snapshot envelope is invalid.");
+    }
+    let previousOpenTime = -1;
+    const snapshot = (message.events as unknown[]).map((value): SpotMarketEvent => {
+      if (typeof value !== "object" || value === null || Array.isArray(value)) {
+        throw new Error("Spot historical candle is invalid.");
+      }
+      const event = value as Record<string, unknown>;
+      if (event.type !== "kline" || event.provider !== "binance_spot" ||
+          event.symbol !== expectedSymbol || !Number.isSafeInteger(event.openTimeMs) ||
+          Number(event.openTimeMs) <= previousOpenTime ||
+          !["open", "high", "low", "close", "baseVolume"].every(key =>
+            typeof event[key] === "string" && /^\\d+(?:\\.\\d+)?$/.test(event[key] as string))) {
+        throw new Error("Spot historical candle identity, order, or OHLC values are invalid.");
+      }
+      previousOpenTime = Number(event.openTimeMs);
+      return event as SpotMarketEvent;
+    });
+    return { subscribed: false, snapshot };
   }
   if (message.type !== "market_data" || message.provider !== "binance_spot" ||
       message.dataset !== "SPOT" || message.marketType !== "spot" ||
@@ -68,7 +94,7 @@ function parseServerMessage(raw: unknown, expectedSymbol: string): { subscribed:
 export function connectSpotWebSocket(options: SpotWebSocketOptions): SpotWebSocketConnection {
   if (!/^[A-Z0-9]{5,24}$/.test(options.symbol)) throw new Error("Spot symbol is invalid.");
   const timeoutMs = options.timeoutMs ?? 10_000;
-  const maxMessageBytes = options.maxMessageBytes ?? 64 * 1024;
+  const maxMessageBytes = options.maxMessageBytes ?? 256 * 1024;
   if (!Number.isFinite(timeoutMs) || timeoutMs < 1000 || timeoutMs > 30_000 ||
       !Number.isSafeInteger(maxMessageBytes) || maxMessageBytes < 1024 || maxMessageBytes > 256 * 1024) {
     throw new Error("Spot WebSocket limits are outside safe bounds.");
@@ -111,6 +137,9 @@ export function connectSpotWebSocket(options: SpotWebSocketOptions): SpotWebSock
         subscribed = true;
         cleanup();
         notifyStatus("subscribed");
+      } else if (parsed.snapshot) {
+        if (!subscribed) throw new Error("Spot historical snapshot arrived before subscription acknowledgement.");
+        options.onSnapshot?.(parsed.snapshot);
       } else if (parsed.event) {
         if (!subscribed) throw new Error("Spot market data arrived before subscription acknowledgement.");
         options.onEvent(parsed.event);
