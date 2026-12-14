@@ -306,10 +306,38 @@ test("successful upstream start persists minimal restart configuration", async (
     },
   };
   const upstream = new BinanceSpotUpstream(makeContext(stored), env, async () => new Response(JSON.stringify({ accepted: true })));
+  upstream.restartBlocked = true;
   upstream.connect = async () => true;
   const result = await upstream.start(["BTCUSDT"]);
   assert.deepEqual(result, { ok: true });
+  assert.equal(upstream.restartBlocked, false);
   assert.deepEqual(stored.get("binanceSpotUpstreamConfig"), { enabled: true, symbols: ["BTCUSDT"] });
+});
+
+test("upstream alarm does not reconnect when quota latch persistence failed in this instance", async () => {
+  const ctx = makeContext();
+  ctx.storage.put = async () => { throw new Error("storage unavailable"); };
+  const upstream = new BinanceSpotUpstream(ctx, {});
+  upstream.running = true;
+  upstream.socket = { readyState: 3 };
+  upstream.stop = async () => { upstream.running = false; upstream.socket = null; upstream.symbols = []; return true; };
+  await upstream.stopForQuotaBudget("quota_test");
+  assert.equal(upstream.restartBlocked, true);
+  let startCalls = 0;
+  upstream.start = async () => { startCalls += 1; return { ok: true }; };
+  await upstream.alarm();
+  assert.equal(startCalls, 0);
+});
+
+test("upstream alarm fails closed when persistent restart-latch state cannot be read", async () => {
+  const ctx = makeContext();
+  ctx.storage.get = async () => { throw new Error("storage unavailable"); };
+  const upstream = new BinanceSpotUpstream(ctx, {});
+  let startCalls = 0;
+  upstream.start = async () => { startCalls += 1; return { ok: true }; };
+  await upstream.alarm();
+  assert.equal(startCalls, 0);
+  assert.equal(upstream.metrics.lastError, "spot_restart_latch_read_failed");
 });
 
 test("upstream alarm retries failed socket cleanup before honoring a daily quota stop latch", async () => {
