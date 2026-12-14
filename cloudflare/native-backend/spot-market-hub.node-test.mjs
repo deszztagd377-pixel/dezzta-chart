@@ -246,6 +246,21 @@ test("Spot live events are buffered until the initial candle snapshot is sent", 
 });
 
 
+test("initial Spot history is delivered as one atomic market_data_snapshot frame", () => {
+  const sent = [];
+  const server = { send(payload) { sent.push(JSON.parse(payload)); } };
+  const history = [
+    { type: "kline", provider: "binance_spot", symbol: "BTCUSDT", openTimeMs: 1_700_000_040_000, open: "100", high: "102", low: "99", close: "101", baseVolume: "12.5" },
+    { type: "kline", provider: "binance_spot", symbol: "BTCUSDT", openTimeMs: 1_700_000_100_000, open: "101", high: "103", low: "100", close: "102", baseVolume: "13.5" },
+  ];
+  sendInitialSpotMessages(server, [{
+    type: "market_data_snapshot", provider: "binance_spot", dataset: "SPOT",
+    marketType: "spot", symbol: "BTCUSDT", interval: "1m", events: history,
+  }]);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].type, "market_data_snapshot");
+  assert.deepEqual(sent[0].events, history);
+});
 test("initial Spot snapshot delivery deduplicates a candle repeated in the buffered live queue", () => {
   const sent = [];
   const server = { send(payload) { sent.push(JSON.parse(payload)); } };
