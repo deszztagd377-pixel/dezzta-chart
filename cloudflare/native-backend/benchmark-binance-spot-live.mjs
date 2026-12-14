@@ -4,6 +4,7 @@ import { performance } from "node:perf_hooks";
 import {
   applyBinanceSpotDepthUpdate,
   createBinanceSpotDepthBook,
+  getBinanceSpotBestBidAsk,
   parseBinanceSpotMessage,
 } from "./binance-spot-adapter.mjs";
 
@@ -16,8 +17,7 @@ assert.equal(typeof WebSocket, "function", "Node.js native WebSocket API is requ
 
 const streams = [
   `${SYMBOL.toLowerCase()}@aggTrade`,
-  `${SYMBOL.toLowerCase()}@bookTicker`,
-  `${SYMBOL.toLowerCase()}@kline_1m`,
+remove bookTicker stream  `${SYMBOL.toLowerCase()}@kline_1m`,
   `${SYMBOL.toLowerCase()}@depth@100ms`,
 ];
 const url = "wss://data-stream.binance.vision/stream?streams=" + streams.join("/");
@@ -27,7 +27,8 @@ const eventTypes = {};
 let lastReceived = null;
 let frames = 0;
 let trades = 0;
-let bookTickers = 0;
+let topOfBookSamples = 0;
+let lastTopOfBook = null;
 let klines = 0;
 let depthEvents = 0;
 let bytes = 0;
@@ -58,6 +59,13 @@ const stats = values => ({
   p99_ms: percentile(values, 0.99),
   max_ms: values.length ? Number(Math.max(...values).toFixed(3)) : null,
 });
+
+function recordTopOfBook() {
+  const top = getBinanceSpotBestBidAsk(depthBook);
+  if (!top) return;
+  topOfBookSamples += 1;
+  lastTopOfBook = top;
+}
 
 async function synchronizeDepth() {
   if (depthSyncPromise) return depthSyncPromise;
@@ -124,6 +132,7 @@ async function synchronizeDepth() {
     }
     depthBook = current;
     depthSyncStatus = "ready";
+    recordTopOfBook();
     depthSyncError = null;
     depthSnapshot = null;
     depthSnapshotRetryAfterMs = 0;
@@ -158,10 +167,9 @@ const finished = new Promise((resolve, reject) => {
       if (lastReceived !== null) interarrivalMs.push(now - lastReceived);
       lastReceived = now;
       frames += 1;
-      const type = payload.e || (payload.u !== undefined ? "bookTicker" : "unknown");
+      const type = payload.e || "unknown";
       eventTypes[type] = (eventTypes[type] || 0) + 1;
       if (payload.e === "trade" || payload.e === "aggTrade") trades += 1;
-      if (payload.e === "bookTicker" || (payload.e === undefined && payload.u !== undefined && payload.b !== undefined)) bookTickers += 1;
       if (payload.e === "kline") klines += 1;
       if (payload.e === "depthUpdate") {
         const parsed = parseBinanceSpotMessage(frame, { allowedSymbols: new Set([SYMBOL]) });
@@ -181,6 +189,7 @@ const finished = new Promise((resolve, reject) => {
           if (next.status === "ready") {
             depthBook = next;
             depthUpdatesApplied += 1;
+            recordTopOfBook();
           } else {
             depthSequenceGaps += 1;
             depthBook = null;
@@ -227,8 +236,22 @@ const report = {
   measured_duration_ms: Number(elapsedMs.toFixed(2)),
   frames_received: frames,
   trade_events: trades,
-  book_ticker_events: bookTickers,
+  book_ticker_stream_enabled: false,
+  book_ticker_events: 0,
   kline_events: klines,
+  depth_derived_top_of_book: {
+    samples: topOfBookSamples,
+    last_update_id: lastTopOfBook?.updateId ?? null,
+    bid_price: lastTopOfBook?.bidPrice ?? null,
+    bid_quantity: lastTopOfBook?.bidQuantity ?? null,
+    ask_price: lastTopOfBook?.askPrice ?? null,
+    ask_quantity: lastTopOfBook?.askQuantity ?? null,
+    spread: lastTopOfBook?.spread ?? null,
+    source: "synchronized_depth_book",
+  },
+  conservative_do_request_units_per_minute_20_to_1: Number(((frames / (elapsedMs / 60_000)) / 20).toFixed(2)),
+  conservative_do_request_units_per_day_24h_20_to_1: Math.ceil((frames / (elapsedMs / 60_000)) / 20 * 1_440),
+  billing_assumption: "Conservative 20:1 incoming WebSocket message ratio; outbound client-frame treatment requires Cloudflare confirmation.",
   depth_update_events: depthEvents,
   depth_sync: {
     status: depthSyncStatus,
@@ -266,7 +289,7 @@ console.log(JSON.stringify(report, null, 2));
 if (
   frames < 100 ||
   trades === 0 ||
-  bookTickers === 0 ||
+  topOfBookSamples === 0 ||
   klines === 0 ||
   depthEvents === 0 ||
   depthSyncStatus !== "ready" ||
@@ -276,6 +299,6 @@ if (
   depthBook.asks.length === 0 ||
   connectionError !== null
 ) {
-  console.error("LIVE BENCHMARK FAILED: minimum live traffic, applied depth updates, visible two-sided book, or clean connection proof is incomplete.");
+  console.error("LIVE BENCHMARK FAILED: minimum real trade/Kline traffic, synchronized depth-derived top-of-book, applied depth updates, or clean connection proof is incomplete.");
   process.exitCode = 1;
 }
