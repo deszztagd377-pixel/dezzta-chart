@@ -19,6 +19,10 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
+  const hasFitContentRef = useRef(false);
+  const identityKey = instrument.canonicalInstrumentId + ':' + instrument.rawSymbol;
+
+  useEffect(() => { hasFitContentRef.current = false; }, [identityKey]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -70,7 +74,10 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
       close: Number(candle.close),
     }));
     series.setData(data);
-    if (data.length) chart.timeScale().fitContent();
+    if (data.length && !hasFitContentRef.current) {
+      chart.timeScale().fitContent();
+      hasFitContentRef.current = true;
+    }
   }, [snapshot.candles, snapshot.revision]);
 
   return (
