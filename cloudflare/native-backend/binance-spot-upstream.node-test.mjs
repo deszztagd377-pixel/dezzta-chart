@@ -429,7 +429,16 @@ test("Binance Spot upstream stop confirms cleanup and reports close failures", a
   let closeCalls = 0;
   upstream.running = true;
   upstream.symbols = ["BTCUSDT"];
-  upstream.socket = { readyState: 1, close() { closeCalls += 1; } };
+  const listeners = new Map();
+  upstream.socket = {
+    readyState: 1,
+    addEventListener(type, listener) { listeners.set(type, listener); },
+    close() {
+      closeCalls += 1;
+      this.readyState = 3;
+      queueMicrotask(() => listeners.get("close")?.());
+    },
+  };
   assert.equal(await upstream.stop(), true);
   assert.equal(closeCalls, 1);
   assert.equal(upstream.running, false);
