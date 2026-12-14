@@ -319,7 +319,8 @@ test("owner stop-all closes every downstream socket and confirms upstream shutdo
   const closed = [];
   const sockets = [1, 2].map(id => ({
     readyState: 1,
-    close(code, reason) { closed.push({ id, code, reason }); },
+    addEventListener() {},
+    close(code, reason) { closed.push({ id, code, reason }); this.readyState = 3; },
   }));
   hub.ctx.getWebSockets = () => sockets;
   hub.upstream.stop = async () => { stops += 1; hub.upstream.running = false; return true; };
@@ -372,4 +373,21 @@ test("owner stop-all permits a later explicit start after global control is re-e
   enabled = 1;
   assert.equal(await hub.enabled(), true);
   assert.equal(reads, 1);
+});
+
+test("owner stop-all reports unconfirmed when downstream sockets remain open after close request", async () => {
+  const hub = harness();
+  hub.ctx.getWebSockets = () => [{
+    readyState: 1,
+    addEventListener() {},
+    close() { this.readyState = 2; },
+  }];
+  hub.upstream.stop = async () => true;
+  const response = await hub.fetch(new Request("https://spot.internal/internal/stop-all", { method: "POST" }));
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.status, "stop_unconfirmed");
+  assert.equal(body.confirmed, false);
+  assert.equal(body.downstreamCloseRequests, 1);
+  assert.equal(body.downstreamCloseFailures, 1);
 });
