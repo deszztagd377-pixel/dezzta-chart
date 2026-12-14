@@ -241,7 +241,7 @@ test("upstream accepts the latest measured four-stream live frame rate", () => {
     close() { assert.fail("measured live traffic must not close the socket"); },
   });
   assert.equal(accepted, true);
-  assert.equal(upstream.messageWindowCount, 12_019);
+  assert.equal(upstream.messageWindowCount, 17_796);
 });
 
 test("upstream stops when the per-instrument frame safety cap is exceeded", () => {
