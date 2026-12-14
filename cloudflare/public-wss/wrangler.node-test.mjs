@@ -19,7 +19,8 @@ test("public WSS manifest remains private until the Stage 6 release route is con
   assert.equal(config.routes, undefined);
 
   assert.deepEqual(config.observability, { enabled: false });
-  assert.deepEqual(config.limits, { cpu_ms: 10, subrequests: 1 });
+  // Workers Free rejects custom CPU limits; omit the limits block entirely.
+  assert.equal(config.limits, undefined);
 
   // Keep the production-origin binding explicit and same-account.
   assert.deepEqual(config.services, [
