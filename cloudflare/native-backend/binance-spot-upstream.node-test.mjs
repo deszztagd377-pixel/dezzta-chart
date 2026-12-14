@@ -194,8 +194,10 @@ test("live depth synchronization publishes an initial snapshot and recovers sequ
   }
 });
 
-test("successful upstream start persists minimal restart configuration", async () => {
-  const stored = new Map();
+test("explicit upstream start clears the safety latch and persists restart configuration", async () => {
+  const stored = new Map([
+    ["binanceSpotManualRestartRequired", { required: true, reason: "frame_cap", stoppedAtMs: 1 }],
+  ]);
   const identity = {
     canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
     symbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT",
@@ -222,6 +224,7 @@ test("successful upstream start persists minimal restart configuration", async (
   const result = await upstream.start(["BTCUSDT"]);
   assert.deepEqual(result, { ok: true });
   assert.deepEqual(stored.get("binanceSpotUpstreamConfig"), { enabled: true, symbols: ["BTCUSDT"] });
+  assert.equal(stored.has("binanceSpotManualRestartRequired"), false);
 });
 
 test("upstream alarm restores a previously enabled symbol set after DO restart", async () => {
