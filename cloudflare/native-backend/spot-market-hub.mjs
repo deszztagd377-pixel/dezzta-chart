@@ -10,6 +10,26 @@ const MAX_SOCKET_BUFFERED_BYTES = 262_144;
 const MAX_INITIAL_SNAPSHOT_EVENTS = 10;
 const MAX_PENDING_SOCKET_EVENTS = 256;
 
+const SOCKET_CLOSE_CONFIRM_TIMEOUT_MS = 1_000;
+
+async function closeWebSocketAndConfirm(socket, code, reason) {
+  if (!socket || socket.readyState === 3) return true;
+  let resolveClosed;
+  const closed = new Promise(resolve => { resolveClosed = resolve; });
+  try {
+    socket.addEventListener?.("close", () => resolveClosed(true), { once: true });
+  } catch {}
+  try {
+    if (socket.readyState < 2) socket.close(code, reason);
+  } catch {
+    return false;
+  }
+  if (socket.readyState === 3) return true;
+  const timedOut = new Promise(resolve => setTimeout(() => resolve(false), SOCKET_CLOSE_CONFIRM_TIMEOUT_MS));
+  const closeEventConfirmed = await Promise.race([closed, timedOut]);
+  return closeEventConfirmed === true || socket.readyState === 3;
+}
+
 const json = (value, status = 200) => new Response(JSON.stringify(value), {
   status,
   headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
@@ -413,13 +433,12 @@ export class SpotMarketHub {
     this.shutdownInProgress = true;
     this.controlCache = { enabled: false, expiresAtMs: Number.POSITIVE_INFINITY };
     const sockets = this.ctx.getWebSockets();
-    const downstreamCloseRequests = sockets.filter(socket => socket.readyState === 1).length;
-    let downstreamCloseFailures = 0;
-    for (const socket of sockets) {
-      if (socket.readyState !== 1) continue;
-      try { socket.close(1001, "owner_spot_shutdown"); }
-      catch { downstreamCloseFailures += 1; }
-    }
+    const downstream = sockets.filter(socket => socket.readyState === 1);
+    const downstreamCloseRequests = downstream.length;
+    const downstreamResults = await Promise.all(downstream.map(socket =>
+      closeWebSocketAndConfirm(socket, 1001, "owner_spot_shutdown"),
+    ));
+    const downstreamCloseFailures = downstreamResults.filter(confirmed => !confirmed).length;
 
     if (this.upstreamStartPromise) {
       try { await this.upstreamStartPromise; } catch {}
