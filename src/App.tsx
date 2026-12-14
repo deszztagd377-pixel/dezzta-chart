@@ -94,10 +94,10 @@ const App: React.FC = () => {
                 secondTimeframesEnabled={secondTimeframesEnabled}
                 marketDataApiBaseUrl={marketDataApiBaseUrl}
               />
-            )
+            )}
             <BiquoteQuotePanel
               apiBaseUrl={biquoteApiBaseUrl}
-              isActive={isChartActive}
+              isActive={isChartActive && !selectedSpotChart}
             />
             <SpotMarketDataPanel
               apiBaseUrl={marketDataApiBaseUrl}
