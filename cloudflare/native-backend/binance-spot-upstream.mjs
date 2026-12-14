@@ -1,6 +1,7 @@
 import {
   applyBinanceSpotDepthUpdate,
   createBinanceSpotDepthBook,
+  getBinanceSpotBestBidAsk,
   createBinanceSpotIngestEnvelope,
   parseBinanceSpotMessage,
 } from "./binance-spot-adapter.mjs";
@@ -15,12 +16,13 @@ export function buildBinanceSpotStreams(symbols) {
   }
   return symbols.flatMap(symbol => {
     const lower = symbol.toLowerCase();
-    return [`${lower}@aggTrade`, `${lower}@bookTicker`, `${lower}@kline_1m`, `${lower}@depth@100ms`];
+    return [`${lower}@aggTrade`, `${lower}@kline_1m`, `${lower}@depth@100ms`];
   });
 }
-// Latest CI live sample: 17,795 frames in 60.008s (one BTCUSDT four-stream run).
-// 36,000 is a 2x-observation overload fuse, NOT a Cloudflare quota or zero-cost guarantee.
-// Production headroom still requires repeated peak-hour sampling through the Durable Object path.
+// Live CI showed bookTicker as the dominant frame source. Production derives
+// best bid/ask from the sequence-synchronized depth book instead of subscribing
+// to the redundant high-volume bookTicker stream. The derived event is source-labelled.
+// The per-minute frame fuse remains an overload guard, not a daily quota guarantee.
 const MAX_FRAMES_PER_MINUTE_PER_INSTRUMENT = 36_000;
 const ROTATE_AFTER_MS = 14 * 60_000;
 const MIN_RECONNECT_MS = 1_000;
@@ -71,6 +73,7 @@ export class BinanceSpotUpstream {
     this.messageWindowStartMs = 0;
     this.messageWindowCount = 0;
     this.depthStates = new Map();
+    this.lastPublishedTopOfBook = new Map();
     this.connectedAtMs = null;
     this.symbols = [];
     this.identities = new Map();
@@ -253,6 +256,7 @@ export class BinanceSpotUpstream {
     this.depthStates = new Map(this.symbols.map(symbol => [
       symbol, { status: "syncing", buffer: [], book: null, snapshot: null, snapshotRetryAfterMs: 0, syncPromise: null },
     ]));
+    this.lastPublishedTopOfBook.clear();
     socket.accept();
     this.socket = socket;
     this.connectedAtMs = Date.now();
@@ -393,6 +397,7 @@ export class BinanceSpotUpstream {
     if (next.status !== "ready") {
       state.status = "syncing";
       state.book = null;
+      this.lastPublishedTopOfBook.delete(symbol);
       state.buffer = [event];
       if (!state.syncPromise) {
         state.syncPromise = this.synchronizeDepth(symbol, state).catch(error => {
@@ -466,6 +471,7 @@ export class BinanceSpotUpstream {
     if (resync) {
       state.status = "syncing";
       state.book = null;
+      this.lastPublishedTopOfBook.delete(symbol);
       state.snapshot = null;
       state.snapshotRetryAfterMs = Date.now() + 500;
       return;
@@ -499,6 +505,41 @@ export class BinanceSpotUpstream {
     }
     const result = await response.json();
     if (result?.accepted !== true) throw new Error("spot_depth_snapshot_not_accepted");
+
+    const top = getBinanceSpotBestBidAsk(book);
+    if (!top) {
+      this.lastPublishedTopOfBook.delete(symbol);
+      return;
+    }
+    const signature = JSON.stringify([
+      top.bidPrice, top.bidQuantity, top.askPrice, top.askQuantity,
+    ]);
+    if (this.lastPublishedTopOfBook.get(symbol) === signature) return;
+
+    const topEvent = bindSpotMarketEventToInstrument({
+      type: "book_ticker",
+      provider: "binance_spot",
+      symbol,
+      updateId: top.updateId,
+      eventTimeMs: Number.isSafeInteger(eventTimeMs) ? eventTimeMs : receivedAtMs,
+      receivedAtMs,
+      bidPrice: top.bidPrice,
+      bidQuantity: top.bidQuantity,
+      askPrice: top.askPrice,
+      askQuantity: top.askQuantity,
+      spread: top.spread,
+      source: "depth_book_derived",
+      derivedFrom: "synchronized_depth_book",
+      stream: "depth_book_derived",
+    }, identity, { allowedSymbols: new Set(this.symbols) });
+    const topResponse = await this.ingestEnvelope({ identity, event: topEvent });
+    if (!topResponse.ok) {
+      this.metrics.downstreamIngestErrors += 1;
+      throw new Error("spot_derived_top_of_book_ingest_rejected:" + topResponse.status);
+    }
+    const topResult = await topResponse.json();
+    if (topResult?.accepted !== true) throw new Error("spot_derived_top_of_book_not_accepted");
+    this.lastPublishedTopOfBook.set(symbol, signature);
   }
 
   noteError(message) {
@@ -562,6 +603,7 @@ export class BinanceSpotUpstream {
       this.symbols = [];
       this.identities.clear();
       this.depthStates.clear();
+      this.lastPublishedTopOfBook.clear();
       this.messageWindowCount = 0;
     } else {
       // Keep the old socket reference and retry cleanup from the DO alarm.
