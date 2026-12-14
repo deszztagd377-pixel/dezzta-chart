@@ -1,6 +1,7 @@
 const MAX_CONTROL_BODY_BYTES = 16 * 1024;
 const MAX_SERIES_KEY_LENGTH = 128;
 const SERIES_KEY_PATTERN = /^[A-Za-z0-9._:-]+$/;
+const CANONICAL_INSTRUMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ROUTES = new Map([
   ["/health", new Set(["GET"])],
   ["/ready", new Set(["GET"])],
@@ -28,7 +29,7 @@ const ROUTE_QUERY_KEYS = new Map([
   ["/v1/owner/ohlcv/server", new Set()],
   ["/v1/owner/spot/upstream", new Set()],
   ["/ws/market-data", new Set(["seriesKey"])],
-  ["/ws/biquote-quotes", new Set()],
+  ["/ws/biquote-quotes", new Set(["canonicalInstrumentId"])],
   ["/ws/spot-market-data", new Set()],
 ]);
 const CREDENTIAL_QUERY_KEYS = new Set([
@@ -170,6 +171,12 @@ export function validateIngressRequest(request, env) {
     if (seriesKeys.length === 1 && (seriesKeys[0].length < 1 ||
         seriesKeys[0].length > MAX_SERIES_KEY_LENGTH || !SERIES_KEY_PATTERN.test(seriesKeys[0]))) {
       return { ok: false, response: json({ error: "invalid_series_key" }, 400) };
+    }
+  }
+  if (incoming.pathname === "/ws/biquote-quotes") {
+    const canonicalInstrumentId = incoming.searchParams.get("canonicalInstrumentId");
+    if (!canonicalInstrumentId || !CANONICAL_INSTRUMENT_ID_PATTERN.test(canonicalInstrumentId)) {
+      return { ok: false, response: json({ error: "invalid_canonical_instrument" }, 400) };
     }
   }
   const websocketRoute = incoming.pathname === "/ws/market-data" ||
