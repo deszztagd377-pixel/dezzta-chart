@@ -405,6 +405,22 @@ test("switching the selected pair stops the previous upstream before starting on
 });
 
 
+test("upstream refuses to replace a running instance when previous stop is unconfirmed", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  upstream.running = true;
+  upstream.stop = async () => false;
+  let connectCalled = false;
+  upstream.connect = async () => { connectCalled = true; return true; };
+
+  const result = await upstream.start(["BTCUSDT"]);
+  assert.deepEqual(result, {
+    ok: false,
+    status: 503,
+    error: "spot_upstream_previous_instance_stop_unconfirmed",
+  });
+  assert.equal(connectCalled, false);
+});
+
 test("Binance Spot upstream stop confirms cleanup and reports close failures", async () => {
   const upstream = new BinanceSpotUpstream(makeContext(new Map([
     ["binanceSpotUpstreamConfig", { enabled: true, symbols: ["BTCUSDT"] }],
