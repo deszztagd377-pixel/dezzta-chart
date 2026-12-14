@@ -97,7 +97,12 @@ export class BinanceSpotUpstream {
   async start(symbols) {
     if (this.running && this.socket?.readyState === 1 &&
         JSON.stringify(this.symbols) === JSON.stringify(symbols)) return { ok: true };
-    if (this.running) await this.stop();
+    if (this.running) {
+      const stopped = await this.stop();
+      if (!stopped) {
+        return { ok: false, status: 503, error: "spot_upstream_previous_instance_stop_unconfirmed" };
+      }
+    }
     if (this.env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
         this.env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
         this.env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
