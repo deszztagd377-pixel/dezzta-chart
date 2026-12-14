@@ -619,7 +619,7 @@ export class BinanceSpotUpstream {
       return;
     }
     const nowMs = Date.now();
-    const rotationDeadlineMs = (this.connectedAtMs ?? nowMs) + ROTATE_AFTER_MS;
+    const rotationDeadlineMs = Number.isFinite(this.connectedAtMs) ? this.connectedAtMs + ROTATE_AFTER_MS : nowMs;
     if (nowMs >= this.activeQuotaReservedUntilMs) {
       const nextQuotaWindow = this.dailyQuotaGuard.reserveActiveWindow(nowMs);
       if (!nextQuotaWindow.ok) {
