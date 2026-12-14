@@ -151,11 +151,11 @@ test("live depth synchronization publishes an initial snapshot and recovers sequ
     asks: [["101", "1"], ["102", "2"]],
   }), { status: 200, headers: { "content-type": "application/json" } });
 
-  const frame = (first, final) => JSON.stringify({
+  const frame = (first, final, quantity = "3") => JSON.stringify({
     stream: "btcusdt@depth@100ms",
     data: {
       e: "depthUpdate", E: 1_800_000_000_000, s: "BTCUSDT",
-      U: first, u: final, b: [["100", "3"]], a: [],
+      U: first, u: final, b: [["100", quantity]], a: [],
     },
   });
 
@@ -165,17 +165,29 @@ test("live depth synchronization publishes an initial snapshot and recovers sequ
     const state = upstream.depthStates.get("BTCUSDT");
     assert.equal(state.status, "ready");
     assert.equal(state.book.updateId, 101);
-    assert.equal(published.length, 1);
+    assert.equal(published.length, 2);
+    assert.equal(published[0].event.type, "depth_update");
     assert.equal(published[0].event.snapshot, true);
     assert.equal(published[0].event.finalUpdateId, 101);
+    assert.equal(published[1].event.type, "book_ticker");
+    assert.equal(published[1].event.source, "depth_book_derived");
+    assert.equal(published[1].event.bidQuantity, "3");
 
     snapshotId = 102;
     await upstream.handleDepthFrame(frame(103, 103), "BTCUSDT");
     await Promise.all([...tasks]);
     assert.equal(state.status, "ready");
     assert.equal(state.book.updateId, 103);
+    assert.equal(published.at(-1).event.type, "depth_update");
     assert.equal(published.at(-1).event.finalUpdateId, 103);
-    assert.equal(published.at(-1).event.bids[0][1], "3");
+    assert.equal(published.filter(item => item.event.type === "book_ticker").length, 1);
+
+    await upstream.handleDepthFrame(frame(104, 104, "4"), "BTCUSDT");
+    await Promise.all([...tasks]);
+    assert.equal(state.book.updateId, 104);
+    assert.equal(published.at(-1).event.type, "book_ticker");
+    assert.equal(published.at(-1).event.bidQuantity, "4");
+    assert.equal(published.filter(item => item.event.type === "book_ticker").length, 2);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -314,8 +326,11 @@ test("depth synchronization reuses an ahead-of-stream snapshot until a later eve
     assert.equal(state.status, "ready");
     assert.equal(state.book.updateId, 106);
     assert.equal(snapshotRequests, 1);
-    assert.equal(published.length, 1);
+    assert.equal(published.length, 2);
+    assert.equal(published[0].event.type, "depth_update");
     assert.equal(published[0].event.finalUpdateId, 106);
+    assert.equal(published[1].event.type, "book_ticker");
+    assert.equal(published[1].event.source, "depth_book_derived");
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -325,7 +340,6 @@ test("depth synchronization reuses an ahead-of-stream snapshot until a later eve
 test("Binance Spot upstream subscribes to the real order-flow stream set", () => {
   assert.deepEqual(buildBinanceSpotStreams(["BTCUSDT"]), [
     "btcusdt@aggTrade",
-    "btcusdt@bookTicker",
     "btcusdt@kline_1m",
     "btcusdt@depth@100ms",
   ]);
