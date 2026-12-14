@@ -69,7 +69,7 @@ function parseServerMessage(raw: unknown, expectedSymbol: string): { subscribed:
           event.symbol !== expectedSymbol || !Number.isSafeInteger(event.openTimeMs) ||
           Number(event.openTimeMs) <= previousOpenTime ||
           !["open", "high", "low", "close", "baseVolume"].every(key =>
-            typeof event[key] === "string" && /^\\d+(?:\\.\\d+)?$/.test(event[key] as string))) {
+            typeof event[key] === "string" && /^\d+(?:\.\d+)?$/.test(event[key] as string))) {
         throw new Error("Spot historical candle identity, order, or OHLC values are invalid.");
       }
       previousOpenTime = Number(event.openTimeMs);
