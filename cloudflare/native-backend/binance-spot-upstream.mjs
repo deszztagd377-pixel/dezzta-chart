@@ -69,6 +69,7 @@ export class BinanceSpotUpstream {
     this.dailyQuotaGuard = new SpotDailyQuotaGuard(ctx?.storage?.sql);
     this.framesRemainingInQuotaReservation = 0;
     this.activeQuotaReservedUntilMs = 0;
+    this.restartBlocked = false;
     this.socket = null;
     this.running = false;
     this.reconnectDelayMs = MIN_RECONNECT_MS;
@@ -203,6 +204,7 @@ export class BinanceSpotUpstream {
       return { ok: false, status: 503, error: "spot_restart_latch_unavailable" };
     }
 
+    this.restartBlocked = false;
     this.symbols = [...symbols];
     this.identities = identities;
     this.depthStates = new Map();
@@ -591,6 +593,7 @@ export class BinanceSpotUpstream {
 
   async alarm() {
     if (!this.running) {
+      if (this.restartBlocked) return;
       // A quota/safety stop can leave a socket whose close was not confirmed.
       // Retry cleanup before honoring the restart latch; never reconnect here.
       if (this.socket || this.symbols.length > 0) {
@@ -657,6 +660,7 @@ export class BinanceSpotUpstream {
   }
 
   async stopForQuotaBudget(reason) {
+    this.restartBlocked = true;
     try {
       await this.ctx.storage.put("binanceSpotManualRestartRequired", {
         required: true,
