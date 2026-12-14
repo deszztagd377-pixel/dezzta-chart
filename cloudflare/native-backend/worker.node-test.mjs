@@ -888,6 +888,87 @@ test("Spot owner OFF persists global disable before stopping every registered sh
   }
 });
 
+test("Spot owner OFF fails closed when the shard registry exceeds the 500-shard bound", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = makeFirebaseLookupFetch({
+    localId: "firebase-user-123", disabled: false,
+    validSince: String(Math.floor(Date.now() / 1000) - 60),
+  });
+  const operations = [];
+  const state = { enabled: 1, revision: 3 };
+  const shardIds = Array.from({ length: 501 }, (_, index) =>
+    `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+  );
+  const db = {
+    prepare(sql) {
+      let bindings = [];
+      return {
+        bind(...values) { bindings = values; return this; },
+        async first() {
+          if (sql.includes("UPDATE spot_market_data_control")) {
+            operations.push("global-off");
+            state.enabled = 0;
+            state.revision += 1;
+            return { enabled: 0, revision: state.revision, updatedAtMs: bindings[0] };
+          }
+          return null;
+        },
+        async all() {
+          if (sql.includes("FROM spot_instrument_shards")) {
+            operations.push("registry-read");
+            return { results: shardIds.map(canonicalId => ({ canonicalId })) };
+          }
+          return { results: [] };
+        },
+      };
+    },
+    async batch() { return []; },
+  };
+  const stopped = [];
+  const namespace = {
+    idFromName(name) { return name; },
+    get(id) {
+      return { async fetch(url, init) {
+        operations.push("stop:" + id);
+        stopped.push({ id, url: String(url), method: init.method });
+        return new Response(JSON.stringify({
+          status: "stopped", confirmed: true, upstreamCloseConfirmed: true,
+          downstreamCloseRequests: 1, downstreamCloseFailures: 0,
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      } };
+    },
+  };
+  try {
+    const response = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + makeSignedFirebaseToken(), "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    }), {
+      DB: db, SPOT_HUB: namespace, WEBSOCKET_OWNER_UID: "firebase-user-123",
+      ...firebaseVerifierEnv,
+    });
+    assert.equal(response.status, 503);
+    const result = await response.json();
+    assert.equal(result.error, "spot_global_stop_unconfirmed");
+    assert.equal(result.enabled, false);
+    assert.equal(result.knownShardCount, 500);
+    assert.equal(result.stoppedShardCount, 501);
+    assert.equal(result.failed.length, 1);
+    assert.deepEqual(result.failed[0], {
+      scope: "spot-instrument-shards", reason: "registry_exceeds_500_shards",
+    });
+    assert.equal(state.enabled, 0);
+    assert.equal(operations[0], "global-off");
+    assert.equal(operations[1], "registry-read");
+    assert.equal(stopped.length, 501);
+    assert.equal(stopped[0].id, "binance-spot:market-data:v1");
+    assert.equal(stopped.at(-1).id, "binance-spot:instrument:" + shardIds[499]);
+    assert.ok(!stopped.some(item => item.id === "binance-spot:instrument:" + shardIds[500]));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Spot owner OFF remains globally disabled and reports any shard stop failure", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = makeFirebaseLookupFetch({
