@@ -591,6 +591,12 @@ export class BinanceSpotUpstream {
 
   async alarm() {
     if (!this.running) {
+      // A quota/safety stop can leave a socket whose close was not confirmed.
+      // Retry cleanup before honoring the restart latch; never reconnect here.
+      if (this.socket || this.symbols.length > 0) {
+        const cleanupConfirmed = await this.stop();
+        if (!cleanupConfirmed) return;
+      }
       let restartLatch;
       try { restartLatch = await this.ctx.storage.get("binanceSpotManualRestartRequired"); }
       catch {
