@@ -105,8 +105,12 @@ test("production ingress fails closed when upstream is unavailable", {
   timeout: 30_000,
 }, async () => {
   const miniflare = await createRuntime({
-    origin: "https://dezzta-origin-unavailable.invalid",
-    outboundService: null,
+    // Keep the test origin syntactically public so ingress validation passes;
+    // simulate only the upstream transport outage at the outbound boundary.
+    origin: ORIGIN,
+    outboundService: async () => {
+      throw new Error("Intentional isolated upstream-unavailable test fixture.");
+    },
   });
   try {
     const response = await miniflare.dispatchFetch(`${EDGE}/health`);
