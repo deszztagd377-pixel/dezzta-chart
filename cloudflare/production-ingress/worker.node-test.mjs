@@ -359,6 +359,31 @@ test("WebSocket route rejects an origin response without a completed 101 handsha
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("WebSocket route preserves safe JSON authorization and gate rejections", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    for (const [status, payload] of [
+      [401, { error: "authentication_required" }],
+      [403, { error: "instrument_not_entitled" }],
+      [429, { error: "upstream_rate_limited" }],
+      [503, { error: "spot_source_unapproved_or_disabled" }],
+    ]) {
+      globalThis.fetch = async () => Response.json(payload, { status });
+      const response = await worker.fetch(request("/ws/spot-market-data", {
+        headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1" },
+      }), ENV);
+      assert.equal(response.status, status);
+      assert.deepEqual(await response.json(), payload);
+    }
+    globalThis.fetch = async () => new Response("not JSON", { status: 503 });
+    const response = await worker.fetch(request("/ws/spot-market-data", {
+      headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1" },
+    }), ENV);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "origin_websocket_handshake_failed" });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("HTTP routes reject origin redirects without exposing the Location header", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(null, {

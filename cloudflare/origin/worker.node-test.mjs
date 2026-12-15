@@ -128,6 +128,24 @@ test("WebSocket route refuses an upstream HTTP response instead of faking an upg
 });
 
 
+test("WebSocket route preserves safe JSON authorization and gate rejections", async () => {
+  for (const [status, payload] of [
+    [401, { error: "authentication_required" }],
+    [403, { error: "instrument_not_entitled" }],
+    [429, { error: "upstream_rate_limited" }],
+    [503, { error: "spot_market_data_disabled_or_zero_cost_gate_missing" }],
+  ]) {
+    const response = await worker.fetch(
+      new Request(base + "/ws/spot-market-data", {
+        headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1" },
+      }),
+      binding(async () => Response.json(payload, { status })),
+    );
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), payload);
+  }
+});
+
 test("Spot catalogue and one-time ticket endpoints forward through origin", async () => {
   const seen = [];
   const catalogue = await worker.fetch(new Request(base + "/v1/spot/instruments", {

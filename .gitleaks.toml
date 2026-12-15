@@ -144,3 +144,176 @@ regexTarget = "line"
 regexes = ['''^\s*- Real Firebase owner-project token, expiry/revocation and entitlement acceptance[.]$''']
 commits = ['''a3b8b6bbc497a1caa82a931629be3dd94820e0b3''']
 paths = ['''^PROJECT_STATUS[.]md$''']
+
+# The historical invalid-ticket smoke-test nonce is generated data, not a
+# credential. Scope this exception to its exact source line and commits only.
+[[allowlists]]
+description = "Exact historical generated invalid-ticket nonce false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^const fakeTicket = "a"[.]repeat\(64\);$''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''', '''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# RFC 6455 Sec-WebSocket-Key used by the public WSS smoke probe is a fixed
+# protocol nonce, not a credential. Match only this exact key substring in the
+# two introducing commits and the one smoke-test file; keep secret scanning on.
+# RFC 6455 Sec-WebSocket-Key in the public WSS smoke probe is a fixed
+# protocol nonce, not a credential. Match only the exact detected nonce value
+# in the two introducing commits and the one smoke-test file.
+[[allowlists]]
+description = "Exact RFC 6455 public WSS probe nonce false positive"
+condition = "AND"
+regexTarget = "match"
+regexes = ['''^MDEyMzQ1Njc4OWFiY2RlZg==$''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''', '''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# Exact lowercase header lines from the two RFC 6455 public probe commits.
+# The detector's generic-api-key match includes the header label; scope to the
+# precise historical source lines, commits and one smoke-test file only.
+[[rules]]
+id = "generic-api-key"
+  [[rules.allowlists]]
+  description = "Exact historical lowercase RFC 6455 Sec-WebSocket-Key probe lines"
+  condition = "AND"
+  regexTarget = "line"
+  regexes = ['''^\s*"sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''', '''^\s*"sec-websocket-key": "dGVzdC1ub3QtYS1yZWFsLWtleQ==",$''']
+  commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''', '''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
+  paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# Exact historical documentation and RFC 6455 probe false positives reported by the
+# full-history scan. Every exception is bound to the introducing commit, exact file,
+# and one matching line. Secret scanning and generic-api-key detection stay enabled.
+[[allowlists]]
+description = "Exact RFC 6455 public WSS probe header line"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\\s*"sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+[[allowlists]]
+description = "Exact historical device-token commit metadata line"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^- Added encrypted device-token persistence: `12e8707d1f8b29aae1770199550cdb4200a6c897`[.]$''']
+commits = ['''a3b8b6bbc497a1caa82a931629be3dd94820e0b3''']
+paths = ['''^docs/PROJECT_PROGRESS_INDICATOR[.]md$''']
+
+[[allowlists]]
+description = "Exact historical Firebase owner-token status prose"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^- Real Firebase owner-project token, expiry/revocation and entitlement acceptance[.]$''']
+commits = ['''a3b8b6bbc497a1caa82a931629be3dd94820e0b3''']
+paths = ['''^PROJECT_STATUS[.]md$''']
+
+[[allowlists]]
+description = "Exact historical CI regex example line"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\\s*regexes = .*Real Firebase owner-project token, expiry/revocation and entitlement acceptance.*$''']
+commits = ['''a6536fb484d7414a459115e35d7ca2fa0f0a62db''']
+paths = ['''^\.github/workflows/ci[.]yml$''']
+
+[[allowlists]]
+description = "Exact historical Batch203 regex example line"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^regexes = .*Real Firebase owner-project token, expiry/revocation and entitlement acceptance.*$''']
+commits = ['''63c7b1260ad25254cc5f931d495a89e320209844''']
+paths = ['''^docs/WORK_CYCLE_2026-12-06_BATCH203_LIVE_WEBSOCKET_SEND_LEASE[.]md$''']
+
+[[allowlists]]
+description = "Exact malformed historical CI negative-control fixture line"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\\s*printf .*Real Firebase owner-project token, expiry/revocation and entitlement acceptance.*if: always\\(\\).*$''']
+commits = ['''af09486f1cfdb107b33e2943ec723b263ee8e3a9''']
+paths = ['''^\.github/workflows/ci[.]yml$''']
+
+# Narrow full-history false-positive handling: these phrases are documentation or
+# fixed RFC 6455 test protocol data. All three dimensions must match (AND):
+# exact phrase on the line, one introducing commit, and one exact source path.
+# Generic secret detection remains enabled for all other lines/commits/paths.
+[[allowlists]]
+description = "Exact historical Firebase entitlement prose false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''Real Firebase owner-project token, expiry/revocation and entitlement acceptance''']
+commits = ['''a3b8b6bbc497a1caa82a931629be3dd94820e0b3''', '''533eecb376a329035236ac66e5e717b49f31a5a1''', '''a6536fb484d7414a459115e35d7ca2fa0f0a62db''', '''63c7b1260ad25254cc5f931d495a89e320209844''', '''af09486f1cfdb107b33e2943ec723b263ee8e3a9''']
+paths = ['''^(PROJECT_STATUS[.]md|[.]github/workflows/ci[.]yml|docs/WORK_CYCLE_2026-12-06_BATCH203_LIVE_WEBSOCKET_SEND_LEASE[.]md)$''']
+
+[[allowlists]]
+description = "Exact historical encrypted device-token metadata prose false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''Added encrypted device-token persistence''']
+commits = ['''a3b8b6bbc497a1caa82a931629be3dd94820e0b3''']
+paths = ['''^docs/PROJECT_PROGRESS_INDICATOR[.]md$''']
+
+[[allowlists]]
+description = "Exact historical RFC 6455 public WSS probe header false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''sec-websocket-key: "MDEyMzQ1Njc4OWFiY2RlZg=="''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# Exact public RFC 6455 test nonce in the live WSS smoke probe is protocol metadata,
+# not a credential. Match only this exact line, introducing commit and file path.
+# Generic API-key detection remains active everywhere else.
+[[allowlists]]
+description = "Exact lowercase RFC 6455 Sec-WebSocket-Key test nonce false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\s*"sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# Rule-scoped exception for one public RFC 6455 Sec-WebSocket-Key nonce.
+# It is bound to the exact historical source line, introducing commit and file.
+# The generic-api-key detector remains active for all other content.
+[[rules]]
+id = "generic-api-key"
+  [[rules.allowlists]]
+  description = "Exact RFC 6455 public WSS probe header line (rule-scoped)"
+  condition = "AND"
+  regexTarget = "line"
+  regexes = ['''^\s*"sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''']
+  commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+  paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# The fixed Sec-WebSocket-Key values below are RFC 6455 handshake test nonces,
+# not credentials. Limit this exception to the two historical commits and this
+# exact smoke-test file; generic-api-key detection remains enabled elsewhere.
+[[allowlists]]
+description = "Exact historical RFC 6455 public WSS smoke-test nonce lines"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''sec-websocket-key.*MDEyMzQ1Njc4OWFiY2RlZg==''', '''sec-websocket-key.*dGVzdC1ub3QtYS1yZWFsLWtleQ==''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''', '''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# Exact RFC 6455 Sec-WebSocket-Key nonce, one commit and line only.
+[[rules]]
+id = "generic-api-key"
+  [[rules.allowlists]]
+  description = "Exact RFC6455 public WSS probe nonce false positive 1"
+  condition = "AND"
+  regexTarget = "line"
+  regexes = ['''^\\s*"sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''']
+  commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+  paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# Exact RFC 6455 Sec-WebSocket-Key nonce, one commit and line only.
+[[rules]]
+id = "generic-api-key"
+  [[rules.allowlists]]
+  description = "Exact RFC6455 public WSS probe nonce false positive 2"
+  condition = "AND"
+  regexTarget = "line"
+  regexes = ['''^\\s*"sec-websocket-key": "dGVzdC1ub3QtYS1yZWFsLWtleQ==",$''']
+  commits = ['''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
+  paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
