@@ -81,3 +81,19 @@ describe("Spot stream background shutdown", () => {
     expect(win.count("offline")).toBe(0);
   });
 });
+
+
+  it("invokes stop once and detaches all listeners when multiple shutdown events race", () => {
+    const doc = makeTarget();
+    const win = makeTarget();
+    const stop = vi.fn();
+    observeSpotStreamBackground(stop, { document: doc, window: win });
+    doc.visibilityState = "hidden";
+    doc.dispatch("visibilitychange");
+    win.dispatch("pagehide");
+    win.dispatch("offline");
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(doc.count("visibilitychange")).toBe(0);
+    expect(win.count("pagehide")).toBe(0);
+    expect(win.count("offline")).toBe(0);
+  });
