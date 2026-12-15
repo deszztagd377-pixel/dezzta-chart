@@ -167,7 +167,10 @@ test("production origin must be HTTPS, DNS-based, public-looking and pathless", 
     "https://api-origin.example.net/path", "https://localhost", "https://backend.local", "https://10.0.0.4",
     "https://192.168.1.2", "https://172.16.0.5", "https://dezzta-chart-edge.workers.dev", "https://127.0.0.1",
     "https://localhost.", "https://backend.local.", "https://foo.localhost.",
-    "https://worker.workers.dev.", "https://api", "https://api-origin.example.net?x=1"]) {
+    "https://worker.workers.dev.", "https://metadata.google.internal", "https://nas.lan",
+    "https://service.test", "https://service.invalid", "https://service.example",
+    "https://service.home.arpa", "https://service.onion", "https://service.alt",
+    "https://local", "https://api", "https://api-origin.example.net?x=1"]) {
     assert.equal(validateIngressRequest(request("/health"), { PRODUCTION_ORIGIN_URL: value }).response.status, 503, String(value));
   }
 });
