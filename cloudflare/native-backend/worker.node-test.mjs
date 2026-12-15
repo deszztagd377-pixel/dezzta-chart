@@ -858,3 +858,19 @@ test("Spot downstream handshake refuses a stopped upstream instead of reporting 
   assert.deepEqual(await response.json(), { error: "spot_upstream_not_running_for_symbol" });
   assert.equal(calls, 1);
 });
+
+test("futures catalog endpoint returns an honest empty state until provider definitions exist", async () => {
+  const response = await worker.fetch(request("/v1/instruments?root=ES"), {});
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    dataset: "GLBX.MDP3",
+    state: "definitions_unavailable",
+    supported_products: [{ root: "ES", product_name: "E-mini S&P 500 Futures" }],
+    contract_count: 0,
+    contracts: [],
+    selection_policy: "No contract is auto-selected; expiry and rollover policy require explicit validation.",
+    requested_root: "ES",
+  });
+  const invalidRoot = await worker.fetch(request("/v1/instruments?root=CL"), {});
+  assert.equal(invalidRoot.status, 404);
+});
