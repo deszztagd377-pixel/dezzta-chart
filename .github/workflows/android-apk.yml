@@ -5,6 +5,7 @@ on:
     branches:
       - 'work/biquote-live-timestamp-guard'
       - 'work/cloudflare-native-backend'
+      - 'fix/spot-stop-prevents-stale-config-restart-2026-12-15'
   workflow_dispatch:
     inputs:
       publish_preview_release:
