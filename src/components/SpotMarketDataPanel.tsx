@@ -146,6 +146,11 @@ const SpotMarketDataPanel: React.FC<{
   }, [apiBaseUrl, getIdToken, isActive, user]);
 
   useEffect(() => {
+    if (enabled && document.visibilityState !== 'visible') {
+      setEnabled(false);
+      setStatus('closed');
+      return;
+    }
     if (!enabled || !isActive || !user || !selected || globalControl?.enabled === false) {
       if (selected) spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
       setEvents([]);
