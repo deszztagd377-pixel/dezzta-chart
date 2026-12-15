@@ -51,6 +51,40 @@ test("only explicitly exposed API routes and methods are accepted", () => {
     headers: { Upgrade: "websocket" },
   }), ENV).response.status, 400);
 });
+test("CORS preflight is forwarded through the production service binding", async () => {
+  let captured;
+  const env = { PRODUCTION_ORIGIN: { async fetch(upstream) {
+    captured = upstream;
+    return new Response(null, { status: 204, headers: {
+      "access-control-allow-origin": "https://dezzta-chart.vercel.app",
+      "access-control-allow-methods": "GET, POST, OPTIONS",
+      "access-control-allow-headers": "Authorization, Content-Type, Accept",
+    } });
+  } } };
+  const response = await worker.fetch(request("/v1/auth/websocket-ticket", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://dezzta-chart.vercel.app",
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "authorization,content-type",
+    },
+  }), env);
+  assert.equal(response.status, 204);
+  assert.equal(captured.method, "OPTIONS");
+  assert.equal(captured.headers.get("access-control-request-method"), "POST");
+  assert.equal(captured.headers.get("access-control-request-headers"), "authorization,content-type");
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://dezzta-chart.vercel.app");
+});
+
+test("CORS preflight rejects a method not exposed by the requested route", () => {
+  const result = validateIngressRequest(request("/health", {
+    method: "OPTIONS",
+    headers: { "Access-Control-Request-Method": "POST" },
+  }), ENV);
+  assert.equal(result.ok, false);
+  assert.equal(result.response.status, 405);
+});
+
 test("WebSocket seriesKey follows the frontend 1..128 character contract before origin forwarding", async () => {
   const ws = (seriesKey) => request(`/ws/market-data?seriesKey=${encodeURIComponent(seriesKey)}`, {
     headers: { Upgrade: "websocket" },
