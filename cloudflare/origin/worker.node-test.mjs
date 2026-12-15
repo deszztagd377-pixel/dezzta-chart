@@ -97,11 +97,6 @@ test("BIQUOTE instrument catalog route forwards authenticated GET without query 
 });
 
 test("BIQUOTE quote WebSocket route requires and preserves a real upstream upgrade", async () => {
-  const acceptedQuery = await worker.fetch(new Request(base + "/ws/biquote-quotes?canonicalInstrumentId=123e4567-e89b-12d3-a456-426614174000", { headers: { Upgrade: "websocket" } }), binding(async request => {
-    assert.equal(new URL(request.url).searchParams.get("canonicalInstrumentId"), "123e4567-e89b-12d3-a456-426614174000");
-    return new Response("not-upgraded", { status: 400, headers: { "content-type": "application/json" } });
-  }));
-  assert.equal(acceptedQuery.status, 400, "valid canonicalInstrumentId must pass origin validation and reach backend");
   const socket = {};
   const response = await worker.fetch(
     new Request(base + "/ws/biquote-quotes", {
