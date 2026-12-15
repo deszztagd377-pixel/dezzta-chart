@@ -12,9 +12,9 @@ const ROUTES = new Map([
   ["/v1/owner/websocket/server", new Set(["GET", "POST", "OPTIONS"])],
   ["/v1/owner/ohlcv/server", new Set(["GET", "POST", "OPTIONS"])],
   ["/v1/owner/spot/upstream", new Set(["GET", "POST", "OPTIONS"])],
-  ["/ws/market-data", new Set(["GET", "OPTIONS"])],
-  ["/ws/biquote-quotes", new Set(["GET", "OPTIONS"])],
-  ["/ws/spot-market-data", new Set(["GET", "OPTIONS"])],
+  ["/ws/market-data", new Set(["GET"])],
+  ["/ws/biquote-quotes", new Set(["GET"])],
+  ["/ws/spot-market-data", new Set(["GET"])],
 ]);
 const QUERY_KEYS = new Map([
   ["/health", new Set()],
@@ -29,7 +29,7 @@ const QUERY_KEYS = new Map([
   ["/v1/owner/ohlcv/server", new Set()],
   ["/v1/owner/spot/upstream", new Set()],
   ["/ws/market-data", new Set(["seriesKey"])],
-  ["/ws/biquote-quotes", new Set(["canonicalInstrumentId"])],
+  ["/ws/biquote-quotes", new Set()],
   ["/ws/spot-market-data", new Set()],
 ]);
 const CREDENTIAL_QUERY_KEYS = new Set([
