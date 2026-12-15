@@ -388,7 +388,8 @@ export class SpotMarketHub {
     } finally {
       this.pendingConnects = Math.max(0, this.pendingConnects - 1);
       const active = this.ctx.getWebSockets().some(socket => socket.readyState === 1);
-      if (!active && this.pendingConnects === 0 && this.upstream.running) {
+      if (!active && this.pendingConnects === 0 &&
+          (this.upstream.running || this.upstream.socket || this.upstream.symbols?.length > 0)) {
         await this.upstream.stop();
       }
     }
