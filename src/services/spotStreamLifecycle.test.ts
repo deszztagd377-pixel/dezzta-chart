@@ -52,6 +52,15 @@ describe("Spot stream background shutdown", () => {
     expect(stop).toHaveBeenCalledTimes(1);
   });
 
+  it("stops when the browser reports an offline transition", () => {
+    const doc = makeTarget();
+    const win = makeTarget();
+    const stop = vi.fn();
+    observeSpotStreamBackground(stop, { document: doc, window: win });
+    win.dispatch("offline");
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
   it("does not stop when the document remains visible", () => {
     const doc = makeTarget();
     const win = makeTarget();
@@ -69,5 +78,6 @@ describe("Spot stream background shutdown", () => {
     cleanup();
     expect(doc.count("visibilitychange")).toBe(0);
     expect(win.count("pagehide")).toBe(0);
+    expect(win.count("offline")).toBe(0);
   });
 });
