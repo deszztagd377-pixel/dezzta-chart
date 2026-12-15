@@ -258,3 +258,16 @@ regexTarget = "line"
 regexes = ['''^\s*"sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''']
 commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
 paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# Rule-scoped exception for one public RFC 6455 Sec-WebSocket-Key nonce.
+# It is bound to the exact historical source line, introducing commit and file.
+# The generic-api-key detector remains active for all other content.
+[[rules]]
+id = "generic-api-key"
+  [[rules.allowlists]]
+  description = "Exact RFC 6455 public WSS probe header line (rule-scoped)"
+  condition = "AND"
+  regexTarget = "line"
+  regexes = ['''^\s*"sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''']
+  commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+  paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
