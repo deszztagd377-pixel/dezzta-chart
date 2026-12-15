@@ -22,6 +22,15 @@ function makeTarget() {
 }
 
 describe("Spot stream background shutdown", () => {
+  it("stops immediately if the app is already backgrounded during setup", () => {
+    const doc = makeTarget();
+    const win = makeTarget();
+    const stop = vi.fn();
+    doc.visibilityState = "hidden";
+    observeSpotStreamBackground(stop, { document: doc, window: win });
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
   it("stops when the document becomes hidden", () => {
     const doc = makeTarget();
     const win = makeTarget();
