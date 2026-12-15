@@ -15,6 +15,7 @@ on:
       - 'work/biquote-live-timestamp-guard'
       - 'work/cloudflare-native-backend'
       - 'work/spot-bookticker-feed-2026-12-13'
+      - 'test/wss-readiness-proxy-preserves-503-2026-12-15'
       - 'fix/spot-upstream-stop-retry-pr71-2026-12-14'
       - 'fix/zero-cost-default-provider-off'
   pull_request:
@@ -81,7 +82,7 @@ jobs:
         run: |
           set +e
           report="$RUNNER_TEMP/gitleaks-report.json"
-          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="--all" \
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --gitleaks-ignore-path .gitleaksignore --log-opts="--all" \
             --report-format json --report-path "$report" .
           scan_status=$?
           if [ -s "$report" ]; then
