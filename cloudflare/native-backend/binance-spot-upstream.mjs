@@ -70,6 +70,8 @@ export class BinanceSpotUpstream {
     this.framesRemainingInQuotaReservation = 0;
     this.activeQuotaReservedUntilMs = 0;
     this.restartBlocked = false;
+    this.lifecycleGeneration = 0;
+    this.startPromise = null;
     this.socket = null;
     this.running = false;
     this.reconnectDelayMs = MIN_RECONNECT_MS;
@@ -125,13 +127,40 @@ export class BinanceSpotUpstream {
   }
 
   async start(symbols) {
+    // Serialize every activation path, including direct owner-control requests.
+    // The subscriber hub has its own lock, but internal control routes bypass it.
+    if (this.startPromise) {
+      const pendingStart = this.startPromise;
+      const pendingResult = await pendingStart;
+      if (!pendingResult.ok) return pendingResult;
+      if (this.running && this.socket?.readyState === 1 &&
+          JSON.stringify(this.symbols) === JSON.stringify(symbols)) {
+        return { ok: true, reused: true };
+      }
+      return { ok: false, status: 409, error: "spot_upstream_start_identity_conflict" };
+    }
+    const startPromise = this.startInternal(symbols);
+    this.startPromise = startPromise;
+    try {
+      return await startPromise;
+    } finally {
+      if (this.startPromise === startPromise) this.startPromise = null;
+    }
+  }
+
+  async startInternal(symbols) {
+    // Capture the caller's generation before any internal replacement cleanup.
+    const startGeneration = this.lifecycleGeneration;
     if (this.running && this.socket?.readyState === 1 &&
         JSON.stringify(this.symbols) === JSON.stringify(symbols)) return { ok: true };
     if (this.running || (this.socket && this.socket.readyState !== 3)) {
-      const stopped = await this.stop();
+      const stopped = await this.stop({ invalidateStart: false });
       if (!stopped) {
         return { ok: false, status: 503, error: "spot_upstream_previous_instance_stop_unconfirmed" };
       }
+    }
+    if (this.lifecycleGeneration !== startGeneration) {
+      return { ok: false, status: 409, error: "spot_upstream_start_cancelled_by_stop" };
     }
     if (this.socket?.readyState === 3) this.socket = null;
     if (this.env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
@@ -203,6 +232,10 @@ export class BinanceSpotUpstream {
     } catch {
       return { ok: false, status: 503, error: "spot_restart_latch_unavailable" };
     }
+    if (this.lifecycleGeneration !== startGeneration) {
+      await this.stop();
+      return { ok: false, status: 409, error: "spot_upstream_start_cancelled_by_stop" };
+    }
 
     this.restartBlocked = false;
     this.symbols = [...symbols];
@@ -227,6 +260,10 @@ export class BinanceSpotUpstream {
           : "spot_upstream_connect_setup_and_cleanup_failed",
       };
     }
+    if (this.lifecycleGeneration !== startGeneration) {
+      await this.stop();
+      return { ok: false, status: 409, error: "spot_upstream_start_cancelled_by_stop" };
+    }
     if (!connected) {
       this.running = false;
       this.symbols = [];
@@ -245,6 +282,10 @@ export class BinanceSpotUpstream {
           ? "spot_upstream_persistence_failed"
           : "spot_upstream_persistence_and_cleanup_failed",
       };
+    }
+    if (this.lifecycleGeneration !== startGeneration) {
+      await this.stop();
+      return { ok: false, status: 409, error: "spot_upstream_start_cancelled_by_stop" };
     }
     return { ok: true };
   }
@@ -682,13 +723,47 @@ export class BinanceSpotUpstream {
     return stopped;
   }
 
-  async stop() {
+  async stop({ invalidateStart = true } = {}) {
+    // External/user stops invalidate pending starts. Internal replacement cleanup does not.
+    if (invalidateStart) this.lifecycleGeneration += 1;
+    // A stop is authoritative: stale persisted config must never let an alarm
+    // restart the provider after shutdown, even if storage deletion fails.
+    // A later explicit start clears this in-memory fence after its own gates.
+    this.restartBlocked = true;
     this.running = false;
     let cleanupConfirmed = true;
+    let restartLatchPersisted = true;
+    let disabledConfigPersisted = false;
+    try {
+      const existingLatch = await this.ctx.storage.get("binanceSpotManualRestartRequired");
+      await this.ctx.storage.put("binanceSpotManualRestartRequired", {
+        ...(existingLatch && typeof existingLatch === "object" ? existingLatch : {}),
+        required: true,
+        reason: existingLatch?.required === true
+          ? String(existingLatch.reason || "upstream_stop").slice(0, 120)
+          : "upstream_stop",
+        stoppedAtMs: Date.now(),
+      });
+    } catch {
+      restartLatchPersisted = false;
+      cleanupConfirmed = false;
+      // A disabled config is a second durable barrier if the latch write fails.
+      try {
+        await this.ctx.storage.put("binanceSpotUpstreamConfig", { enabled: false, symbols: [] });
+        disabledConfigPersisted = true;
+      } catch {
+        this.noteError("spot_stop_latch_and_disabled_config_write_failed");
+      }
+    }
     try { await this.ctx.storage.deleteAlarm(); }
     catch { cleanupConfirmed = false; }
-    try { await this.ctx.storage.delete("binanceSpotUpstreamConfig"); }
-    catch { cleanupConfirmed = false; }
+    // Keep the disabled fallback config if the durable latch could not be written.
+    if (restartLatchPersisted) {
+      try { await this.ctx.storage.delete("binanceSpotUpstreamConfig"); }
+      catch { cleanupConfirmed = false; }
+    } else if (!disabledConfigPersisted) {
+      cleanupConfirmed = false;
+    }
     const socket = this.socket;
     const socketClosedConfirmed = await closeWebSocketAndConfirm(socket, 1000, "upstream_stopped");
     if (socketClosedConfirmed && this.socket === socket) this.socket = null;
