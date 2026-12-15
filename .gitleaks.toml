@@ -144,3 +144,13 @@ regexTarget = "line"
 regexes = ['''^\s*- Real Firebase owner-project token, expiry/revocation and entitlement acceptance[.]$''']
 commits = ['''a3b8b6bbc497a1caa82a931629be3dd94820e0b3''']
 paths = ['''^PROJECT_STATUS[.]md$''']
+
+# The historical invalid-ticket smoke-test nonce is generated data, not a
+# credential. Scope this exception to its exact source line and commits only.
+[[allowlists]]
+description = "Exact historical generated invalid-ticket nonce false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^const fakeTicket = "a"[.]repeat\(64\);$''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''', '''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
