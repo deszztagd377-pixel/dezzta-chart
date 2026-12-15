@@ -779,6 +779,29 @@ test("upstream stop does not claim confirmation and schedules cleanup retry whil
   assert.ok(storageValues.get("alarm") > Date.now(), "an alarm must retry closing the retained socket");
 });
 
+test("upstream stop blocks stale persisted config from restarting after storage deletion fails", async () => {
+  const storageValues = new Map([["binanceSpotUpstreamConfig", { enabled: true, symbols: ["BTCUSDT"] }]]);
+  const ctx = makeContext(storageValues);
+  const originalDelete = ctx.storage.delete.bind(ctx.storage);
+  ctx.storage.delete = async key => {
+    if (key === "binanceSpotUpstreamConfig") throw new Error("storage unavailable");
+    return originalDelete(key);
+  };
+  const upstream = new BinanceSpotUpstream(ctx, {});
+  upstream.running = true;
+  upstream.symbols = ["BTCUSDT"];
+  upstream.socket = null;
+  assert.equal(await upstream.stop(), false);
+  assert.equal(upstream.restartBlocked, true);
+  assert.deepEqual(storageValues.get("binanceSpotUpstreamConfig"), { enabled: true, symbols: ["BTCUSDT"] });
+
+  let connectCalls = 0;
+  upstream.connect = async () => { connectCalls += 1; return true; };
+  await upstream.alarm();
+  assert.equal(connectCalls, 0, "alarm must not restart a stale persisted config after stop");
+  assert.equal(upstream.running, false);
+});
+
 test("upstream stop confirms only after the WebSocket close event", async () => {
   const upstream = new BinanceSpotUpstream(makeContext(), {});
   const listeners = new Map();
