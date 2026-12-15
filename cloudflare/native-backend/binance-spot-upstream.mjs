@@ -620,6 +620,13 @@ export class BinanceSpotUpstream {
       });
     } catch {
       this.noteError("spot_restart_latch_write_failed");
+      // If the latch write fails, persist a disabled restart configuration as
+      // a second fail-closed barrier before cleanup removes the normal config.
+      try {
+        await this.ctx.storage.put("binanceSpotUpstreamConfig", { enabled: false, symbols: [] });
+      } catch {
+        this.noteError("spot_restart_latch_and_config_write_failed");
+      }
     }
     const stopped = await this.stop();
     if (!stopped) this.noteError("spot_safety_stop_cleanup_unconfirmed");
