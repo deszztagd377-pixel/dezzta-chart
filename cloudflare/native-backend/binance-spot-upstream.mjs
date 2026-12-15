@@ -667,7 +667,16 @@ export class BinanceSpotUpstream {
         reason: String(reason).slice(0, 120),
         stoppedAtMs: Date.now(),
       });
-    } catch { this.noteError("spot_quota_stop_latch_write_failed"); }
+    } catch {
+      this.noteError("spot_quota_stop_latch_write_failed");
+      // Persist a disabled restart config as a second fail-closed barrier.
+      // If cleanup cannot delete the old config, a later alarm must still see OFF.
+      try {
+        await this.ctx.storage.put("binanceSpotUpstreamConfig", { enabled: false, symbols: [] });
+      } catch {
+        this.noteError("spot_quota_stop_latch_and_config_write_failed");
+      }
+    }
     const stopped = await this.stop();
     if (!stopped) this.noteError("spot_quota_stop_cleanup_unconfirmed");
     return stopped;
