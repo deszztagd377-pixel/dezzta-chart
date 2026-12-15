@@ -92,6 +92,24 @@ test("HTTP preflight route matrix matches every browser-facing backend endpoint"
   }), env);
   assert.equal(internalRoute.status, 404);
 });
+test("futures instrument catalog returns an explicit empty state until verified definitions exist", async () => {
+  for (const [path, expectedRoot] of [["/v1/instruments", undefined], ["/v1/instruments?root=ES", "ES"], ["/v1/instruments?root=NQ", "NQ"], ["/v1/instruments?root=GC", "GC"]]) {
+    const response = await worker.fetch(new Request("https://native.internal" + path), {});
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.dataset, "GLBX.MDP3");
+    assert.equal(payload.state, "definitions_unavailable");
+    assert.equal(payload.contract_count, 0);
+    assert.deepEqual(payload.contracts, []);
+    assert.equal(payload.supported_products.length, expectedRoot ? 1 : 3);
+    if (expectedRoot) assert.equal(payload.requested_root, expectedRoot);
+    assert.match(payload.selection_policy, /No contract is auto-selected/);
+  }
+  const invalid = await worker.fetch(new Request("https://native.internal/v1/instruments?root=CL"), {});
+  assert.equal(invalid.status, 404);
+  assert.deepEqual(await invalid.json(), { error: "unsupported_product_root" });
+});
+
 test("health is explicit and never claims live provider readiness", async () => {
   const response = await worker.fetch(request("/health"), {});
   assert.equal(response.status, 200);
