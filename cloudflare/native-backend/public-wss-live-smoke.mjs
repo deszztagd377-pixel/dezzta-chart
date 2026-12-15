@@ -42,11 +42,28 @@ function request(path, headers = {}) {
   });
 }
 
+function diagnostic(response) {
+  return {
+    status: response.status,
+    contentType: response.headers["content-type"] || null,
+    body: {
+      status: response.body?.status ?? null,
+      service: response.body?.service ?? null,
+      reason: response.body?.reason ?? null,
+      error: response.body?.error ?? null,
+      spotStatus: response.body?.spot?.status ?? null,
+      spotReason: response.body?.spot?.reason ?? null,
+    },
+  };
+}
+
 const health = await request("/health");
+console.log(JSON.stringify({ probeStep: "health", ...diagnostic(health) }));
 assert.equal(health.status, 200, "public WSS health route must reach the native backend");
 assert.equal(health.body.service, "dezzta-chart-native-backend");
 
 const readiness = await request("/ready");
+console.log(JSON.stringify({ probeStep: "readiness", ...diagnostic(readiness) }));
 assert.equal(readiness.status, 200, "native backend readiness route must be reachable through public WSS ingress");
 assert.equal(readiness.body.status, "ready");
 
@@ -63,6 +80,8 @@ const handshake = await request("/ws/spot-market-data", {
   "sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",
   "sec-websocket-protocol": `dezzta.spot.v1, dezzta.spot-ticket.${fakeTicket}`,
 });
+
+console.log(JSON.stringify({ probeStep: "spot_websocket_gate", ...diagnostic(handshake) }));
 
 if (spotReady) {
   assert.equal(handshake.status, 401, "a fake single-use ticket must still be rejected");
