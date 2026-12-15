@@ -155,3 +155,16 @@ regexTarget = "match"
 regexes = ['''sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==''', '''sec-websocket-key": "dGVzdC1ub3QtYS1yZWFsLWtleQ==''']
 commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''', '''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
 paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# Exact lowercase header lines from the two RFC 6455 public probe commits.
+# The detector's generic-api-key match includes the header label; scope to the
+# precise historical source lines, commits and one smoke-test file only.
+[[rules]]
+id = "generic-api-key"
+  [[rules.allowlists]]
+  description = "Exact historical lowercase RFC 6455 Sec-WebSocket-Key probe lines"
+  condition = "AND"
+  regexTarget = "line"
+  regexes = ['''^\s*"sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''', '''^\s*"sec-websocket-key": "dGVzdC1ub3QtYS1yZWFsLWtleQ==",$''']
+  commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''', '''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
+  paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
