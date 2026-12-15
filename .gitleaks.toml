@@ -154,3 +154,14 @@ regexTarget = "line"
 regexes = ['''^const fakeTicket = "a"[.]repeat\(64\);$''']
 commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''', '''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
 paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# RFC 6455 Sec-WebSocket-Key used by the public WSS smoke probe is a fixed
+# protocol nonce, not a credential. Restrict this exception to the exact
+# historical source commits, exact header line and exact smoke-test path.
+[[allowlists]]
+description = "Exact historical RFC 6455 public WSS probe nonce false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\s*"sec-websocket-key": "[A-Za-z0-9+/]{22}==",$''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''', '''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
