@@ -52,7 +52,9 @@ test("HTTP preflight allows only exposed route methods and approved headers", as
   assert.equal(allowed.headers.get("Access-Control-Allow-Methods").includes("GET"), false);
   assert.equal(allowed.headers.get("Access-Control-Allow-Methods").includes("OPTIONS"), false);
 
-  const health = await worker.fetch(request("/health"), {
+  const health = await worker.fetch(request("/health", {
+    headers: { Origin: "https://dezzta-chart.vercel.app" },
+  }), {
     CORS_ALLOWED_ORIGINS: "https://dezzta-chart.vercel.app",
   });
   assert.equal(health.headers.get("Access-Control-Allow-Methods"), "GET");
