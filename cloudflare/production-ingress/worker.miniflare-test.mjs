@@ -101,24 +101,28 @@ test("production ingress preserves ticket authorization and payload while stripp
   }
 });
 
-test("production ingress fails closed when upstream is unavailable", {
+test("production ingress preserves an explicit upstream unavailable response in workerd", {
   timeout: 30_000,
 }, async () => {
   const miniflare = await createRuntime({
-    // Keep the test origin syntactically public so ingress validation passes;
-    // simulate only the upstream transport outage at the outbound boundary.
+    // Miniflare's host-side outboundService runs outside workerd. A thrown
+    // exception or Response.error() there is converted by the harness into a
+    // synthetic 500 before the Worker can catch a Fetch transport exception.
+    // Exercise the real HTTP response path here; the Node Worker contract tests
+    // separately verify that an in-Worker transport exception maps to 502.
     origin: ORIGIN,
-    outboundService: async () => {
-      // Return a Fetch network-error response so workerd rejects fetch() inside
-      // the Worker. Throwing from Miniflare's host-side outbound hook is instead
-      // surfaced by the runtime as a synthetic 500 before the Worker can map it.
-      return Response.error();
-    },
+    outboundService: async () => new Response(JSON.stringify({
+      error: "origin_unavailable",
+    }), {
+      status: 503,
+      headers: { "content-type": "application/json", "cache-control": "no-store" },
+    }),
   });
   try {
     const response = await miniflare.dispatchFetch(`${EDGE}/health`);
-    assert.equal(response.status, 502);
+    assert.equal(response.status, 503);
     assert.deepEqual(await response.json(), { error: "origin_unavailable" });
+    assert.equal(response.headers.get("cache-control"), "no-store");
   } finally {
     await miniflare.dispose();
   }
