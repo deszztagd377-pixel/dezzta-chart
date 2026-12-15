@@ -40,6 +40,9 @@ test("only explicitly exposed API routes and methods are accepted", () => {
   assert.equal(validateIngressRequest(request("/ws/biquote-quotes?canonicalInstrumentId=123e4567-e89b-12d3-a456-426614174000", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/ws/biquote-quotes?unexpected=value", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/v1/biquote/instruments", { method: "POST" }), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/v1/instruments?root=ES"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/instruments?root=CL"), ENV).response.status, 404);
+  assert.equal(validateIngressRequest(request("/v1/instruments?debug=true"), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/v1/biquote/instruments?debug=true"), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/ws/biquote-quotes?ticket=secret", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/admin"), ENV).response.status, 404);
