@@ -887,6 +887,7 @@ const PREFLIGHT_METHODS = new Map([
   ["/v1/auth/websocket-ticket", new Set(["POST"])],
   ["/v1/auth/spot-websocket-ticket", new Set(["POST"])],
   ["/v1/ohlcv", new Set(["GET"])],
+  ["/v1/instruments", new Set(["GET"])],
   ["/v1/biquote/instruments", new Set(["GET"])],
   ["/v1/spot/instruments", new Set(["GET"])],
   ["/v1/owner/websocket/server", new Set(["GET", "POST"])],
@@ -964,6 +965,25 @@ async function handleRequest(request, env) {
     }
   }
   if (url.pathname === "/v1/ohlcv" && request.method === "GET") return getOhlcvSnapshot(request, env);
+  if (url.pathname === "/v1/instruments" && request.method === "GET") {
+    const root = url.searchParams.get("root");
+    const roots = ["ES", "NQ", "GC"];
+    if (root !== null && !roots.includes(root)) return json({ error: "unsupported_product_root" }, 404);
+    const products = [
+      { root: "ES", product_name: "E-mini S&P 500 Futures" },
+      { root: "NQ", product_name: "E-mini Nasdaq-100 Futures" },
+      { root: "GC", product_name: "Gold Futures" },
+    ];
+    return json({
+      dataset: "GLBX.MDP3",
+      state: "definitions_unavailable",
+      supported_products: root ? products.filter(item => item.root === root) : products,
+      contract_count: 0,
+      contracts: [],
+      selection_policy: "No contract is auto-selected; expiry and rollover policy require explicit validation.",
+      ...(root ? { requested_root: root } : {}),
+    });
+  }
   if (url.pathname === "/v1/biquote/instruments" && request.method === "GET") {
     return listAuthorizedBiquoteInstruments(request, env);
   }
