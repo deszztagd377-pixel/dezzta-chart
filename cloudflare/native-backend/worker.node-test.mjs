@@ -36,6 +36,42 @@ function makeDb(
   };
 }
 
+test("HTTP preflight allows only exposed route methods and approved headers", async () => {
+  const env = { CORS_ALLOWED_ORIGINS: "https://dezzta-chart.vercel.app" };
+  const allowed = await worker.fetch(request("/v1/auth/websocket-ticket", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://dezzta-chart.vercel.app",
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "authorization,content-type",
+    },
+  }), env);
+  assert.equal(allowed.status, 204);
+  assert.equal(allowed.headers.get("Access-Control-Allow-Origin"), "https://dezzta-chart.vercel.app");
+  assert.equal(allowed.headers.get("Access-Control-Allow-Methods"), "GET, POST, OPTIONS");
+
+  const wrongMethod = await worker.fetch(request("/health", {
+    method: "OPTIONS",
+    headers: { "Access-Control-Request-Method": "POST" },
+  }), env);
+  assert.equal(wrongMethod.status, 405);
+
+  const unknownRoute = await worker.fetch(request("/not-a-route", {
+    method: "OPTIONS",
+    headers: { "Access-Control-Request-Method": "GET" },
+  }), env);
+  assert.equal(unknownRoute.status, 404);
+
+  const wrongHeader = await worker.fetch(request("/v1/auth/websocket-ticket", {
+    method: "OPTIONS",
+    headers: {
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "x-unapproved-header",
+    },
+  }), env);
+  assert.equal(wrongHeader.status, 403);
+});
+
 test("health is explicit and never claims live provider readiness", async () => {
   const response = await worker.fetch(request("/health"), {});
   assert.equal(response.status, 200);
