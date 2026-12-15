@@ -719,6 +719,6 @@ test("public HTTP E2E: ingress -> origin -> native backend serves the app future
 
 test("public ingress exposes the configured workers.dev URL for the app HTTP API", () => {
   const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(manifest.workers_dev, false);
+  assert.equal(manifest.workers_dev, true, "HTTP app endpoint requires workers.dev ingress");
   assert.equal(manifest.preview_urls, false);
 });
