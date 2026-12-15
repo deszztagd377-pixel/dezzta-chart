@@ -386,6 +386,29 @@ test("HTTP routes reject unexpected upstream protocol upgrades", async () => {
 });
 
 
+test("readiness response from the production origin is preserved through the Service Binding", async () => {
+  let captured;
+  const expected = {
+    status: "not_ready",
+    market_data_ready: false,
+    reason: "provider_gate_closed",
+  };
+  const env = {
+    PRODUCTION_ORIGIN: {
+      async fetch(upstream) {
+        captured = upstream;
+        return Response.json(expected, { status: 503 });
+      },
+    },
+  };
+  const response = await worker.fetch(request("/ready"), env);
+  assert.equal(captured.url, "https://dezzta-chart-origin.internal/ready");
+  assert.equal(captured.method, "GET");
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await response.json(), expected);
+});
+
 test("Cloudflare Service Binding can provide the production origin without a public hostname", async () => {
   let captured;
   const env = {
@@ -631,4 +654,52 @@ test("production ingress manifest targets the deployed public WSS Worker and pri
   assert.match(manifest, /"preview_urls"\s*:\s*false/);
   assert.match(manifest, /"binding"\s*:\s*"PRODUCTION_ORIGIN"\s*,\s*"service"\s*:\s*"dezzta-chart-wss-origin"/);
   assert.doesNotMatch(manifest, /"name"\s*:\s*"dezzta-chart-production-ingress"/);
+});
+
+
+test("WebSocket ingress preserves safe JSON 4xx and 503 origin rejections", async () => {
+  for (const status of [401, 403, 429, 503]) {
+    const payload = { error: "spot_market_data_disabled_or_zero_cost_gate_missing", status };
+    const env = {
+      PRODUCTION_ORIGIN: {
+        async fetch() {
+          return Response.json(payload, { status, headers: { "cache-control": "no-store" } });
+        },
+      },
+    };
+    const response = await worker.fetch(request("/ws/spot-market-data", {
+      headers: { Upgrade: "websocket" },
+    }), env);
+    assert.equal(response.status, status, `status ${status} must survive the ingress proxy`);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await response.json(), payload);
+  }
+});
+
+test("WebSocket ingress maps unsafe or malformed origin rejections to 502", async () => {
+  const responses = [
+    new Response("provider disabled", { status: 503, headers: { "content-type": "text/plain" } }),
+    new Response(JSON.stringify({ error: "redirected" }), {
+      status: 503,
+      headers: { "content-type": "application/json", location: "https://other.example.net/" },
+    }),
+    new Response(JSON.stringify({ error: "cookie" }), {
+      status: 503,
+      headers: { "content-type": "application/json", "set-cookie": "session=opaque; Secure; HttpOnly" },
+    }),
+    new Response(JSON.stringify({ error: "unexpected success" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }),
+  ];
+  for (const originResponse of responses) {
+    const env = { PRODUCTION_ORIGIN: { async fetch() { return originResponse; } } };
+    const response = await worker.fetch(request("/ws/spot-market-data", {
+      headers: { Upgrade: "websocket" },
+    }), env);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "origin_websocket_handshake_failed" });
+    assert.equal(response.headers.has("location"), false);
+    assert.equal(response.headers.has("set-cookie"), false);
+  }
 });
