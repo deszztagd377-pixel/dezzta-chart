@@ -29,6 +29,8 @@ describe("Spot stream background shutdown", () => {
     doc.visibilityState = "hidden";
     observeSpotStreamBackground(stop, { document: doc, window: win });
     expect(stop).toHaveBeenCalledTimes(1);
+    expect(doc.count("visibilitychange")).toBe(0);
+    expect(win.count("pagehide")).toBe(0);
   });
 
   it("stops when the document becomes hidden", () => {
