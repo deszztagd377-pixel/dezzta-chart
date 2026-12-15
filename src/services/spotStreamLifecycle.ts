@@ -12,6 +12,10 @@ export function observeSpotStreamBackground(
   onStop: () => void,
   targets: SpotStreamLifecycleTargets = { document, window },
 ): () => void {
+  // Close the race where the app becomes backgrounded between the caller's
+  // initial visibility check and listener registration.
+  if (targets.document.visibilityState !== "visible") onStop();
+
   const handleVisibilityChange = () => {
     if (targets.document.visibilityState !== "visible") onStop();
   };
