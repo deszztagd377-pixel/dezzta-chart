@@ -301,6 +301,34 @@ test("Spot WebSocket ticket subprotocol is forwarded without a credential query 
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("WebSocket origin preserves safe JSON 4xx and fail-closed 503 rejections", async () => {
+  const originalFetch = globalThis.fetch;
+  for (const status of [401, 403, 429, 503]) {
+    const expected = { error: status === 503
+      ? "spot_market_data_disabled_or_zero_cost_gate_missing"
+      : "spot_ticket_invalid_expired_or_consumed" };
+    globalThis.fetch = async () => Response.json(expected, { status });
+    const response = await worker.fetch(request("/ws/spot-market-data", {
+      headers: {
+        Upgrade: "websocket",
+        "Sec-WebSocket-Protocol": "dezzta.spot.v1",
+      },
+    }), ENV);
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), expected);
+  }
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: "unsafe" }), {
+    status: 503,
+    headers: { "content-type": "application/json", "set-cookie": "session=must-not-pass" },
+  });
+  const unsafe = await worker.fetch(request("/ws/spot-market-data", {
+    headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1" },
+  }), ENV);
+  assert.equal(unsafe.status, 502);
+  assert.deepEqual(await unsafe.json(), { error: "origin_websocket_handshake_failed" });
+  globalThis.fetch = originalFetch;
+});
+
 test("WebSocket upstream handshake response is passed through without replacing it", async () => {
   const originalFetch = globalThis.fetch;
   const handshake = { status: 101, webSocket: { readyState: 1 }, marker: "origin-handshake" }; let captured;
