@@ -730,3 +730,35 @@ test("scheduled provider rotation does not open a second socket when old close i
   assert.equal(oldSocket.readyState, 2);
   assert.equal(reconnectScheduled, 1);
 });
+
+
+test("latched safety stop retries closing a retained socket without reconnecting", async () => {
+  const storageValues = new Map([[
+    "binanceSpotManualRestartRequired",
+    { required: true, reason: "daily_frame_cap", stoppedAtMs: Date.now() },
+  ]]);
+  const ctx = makeContext(storageValues);
+  const upstream = new BinanceSpotUpstream(ctx, {});
+  const socket = {
+    readyState: 1,
+    close() { this.readyState = 2; },
+    addEventListener() {},
+  };
+  upstream.running = false;
+  upstream.socket = socket;
+  upstream.symbols = ["BTCUSDT"];
+  let connectCalls = 0;
+  upstream.connect = async () => { connectCalls += 1; return true; };
+
+  await upstream.alarm();
+  assert.equal(upstream.socket, socket);
+  assert.equal(socket.readyState, 2);
+  assert.ok(storageValues.get("alarm") > Date.now());
+
+  socket.readyState = 3;
+  await upstream.alarm();
+  assert.equal(upstream.socket, null);
+  assert.deepEqual(upstream.symbols, []);
+  assert.equal(connectCalls, 0);
+  assert.equal(storageValues.get("binanceSpotManualRestartRequired").required, true);
+});
