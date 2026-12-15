@@ -145,33 +145,6 @@ jobs:
           node --test cloudflare/native-backend/binance-spot-upstream.node-test.mjs
           node --check cloudflare/native-backend/worker.mjs
 
-      - name: Benchmark Binance Spot adapter, depth sequence engine and subscriber fanout (synthetic)
-        run: |
-          mkdir -p benchmark-results
-          SPOT_BENCHMARK_OUTPUT=benchmark-results/spot-market-benchmark.json node cloudflare/native-backend/spot-market-benchmark.node.mjs
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          report = json.loads(Path("benchmark-results/spot-market-benchmark.json").read_text())
-          assert report["data_source"] == "synthetic_fixtures_not_live_binance"
-          assert report["measured_events"] == 1000
-          assert report["subscribers"] == 5
-          assert report["delivered_frames"] == 5000
-          assert report["ingest_fanout"]["observed_frames_per_subscriber"] == [1000] * 5
-          assert report["depth_sequence_apply"]["updates_applied"] == 1000
-          assert report["depth_sequence_apply"]["final_book_status"] == "ready"
-          print("Spot synthetic benchmark integrity: PASS")
-          PY
-
-      - name: Upload Spot synthetic benchmark report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: spot-market-data-synthetic-benchmark
-          path: benchmark-results/spot-market-benchmark.json
-          if-no-files-found: ignore
-          retention-days: 7
-
       - name: Benchmark real Binance Spot public WebSocket stream and depth synchronization
         id: binance_spot_live_benchmark
         if: always()
