@@ -893,9 +893,6 @@ const PREFLIGHT_METHODS = new Map([
   ["/v1/owner/websocket/server", new Set(["GET", "POST"])],
   ["/v1/owner/ohlcv/server", new Set(["GET", "POST"])],
   ["/v1/owner/spot/upstream", new Set(["GET", "POST"])],
-  ["/ws/market-data", new Set(["GET"])],
-  ["/ws/biquote-quotes", new Set(["GET"])],
-  ["/ws/spot-market-data", new Set(["GET"])],
 ]);
 const PREFLIGHT_HEADERS = new Set(["authorization", "content-type", "accept"]);
 function handlePreflight(request, env) {
