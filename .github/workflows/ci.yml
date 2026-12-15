@@ -82,7 +82,7 @@ jobs:
         run: |
           set +e
           report="$RUNNER_TEMP/gitleaks-report.json"
-          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="--all" \
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --gitleaks-ignore-path .gitleaksignore --log-opts="--all" \
             --report-format json --report-path "$report" .
           scan_status=$?
           if [ -s "$report" ]; then
