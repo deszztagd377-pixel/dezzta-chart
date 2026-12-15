@@ -60,7 +60,7 @@ const handshake = await request("/ws/spot-market-data", {
   connection: "Upgrade",
   upgrade: "websocket",
   "sec-websocket-version": "13",
-  "sec-websocket-key": "dGVzdC1ub3QtYS1yZWFsLWtleQ==",
+  "sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",
   "sec-websocket-protocol": `dezzta.spot.v1, dezzta.spot-ticket.${fakeTicket}`,
 });
 
