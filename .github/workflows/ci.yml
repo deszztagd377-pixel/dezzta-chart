@@ -17,6 +17,7 @@ on:
       - 'work/spot-bookticker-feed-2026-12-13'
       - 'fix/zero-cost-default-provider-off'
       - 'fix/spot-safety-stop-restart-latch-2026-12-14'
+      - 'fix/spot-stream-auto-off-background-2026-12-15'
   pull_request:
     branches:
       - main
