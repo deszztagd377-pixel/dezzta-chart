@@ -1015,8 +1015,45 @@ function withCors(response, request, env) {
   return new Response(response.body, { status: response.status, headers });
 }
 
+const PREFLIGHT_METHODS = new Map([
+  ["/health", new Set(["GET"])],
+  ["/ready", new Set(["GET"])],
+  ["/v1/auth/websocket-ticket", new Set(["POST"])],
+  ["/v1/auth/spot-websocket-ticket", new Set(["POST"])],
+  ["/v1/ohlcv", new Set(["GET"])],
+  ["/v1/biquote/instruments", new Set(["GET"])],
+  ["/v1/spot/instruments", new Set(["GET"])],
+  ["/v1/owner/websocket/server", new Set(["GET", "POST"])],
+  ["/v1/owner/ohlcv/server", new Set(["GET", "POST"])],
+  ["/v1/owner/spot/upstream", new Set(["GET", "POST"])],
+  ["/ws/market-data", new Set(["GET"])],
+  ["/ws/biquote-quotes", new Set(["GET"])],
+  ["/ws/spot-market-data", new Set(["GET"])],
+]);
+const PREFLIGHT_HEADERS = new Set(["authorization", "content-type", "accept"]);
+
+function handlePreflight(request, env) {
+  const url = new URL(request.url);
+  const methods = PREFLIGHT_METHODS.get(url.pathname);
+  if (!methods) return json({ error: "not_found" }, 404);
+  const requestedMethod = request.headers.get("Access-Control-Request-Method");
+  if (!requestedMethod || !methods.has(requestedMethod)) {
+    return json({ error: "method_not_allowed" }, 405);
+  }
+  const requestedHeaders = (request.headers.get("Access-Control-Request-Headers") || "")
+    .split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
+  if (requestedHeaders.some(header => !PREFLIGHT_HEADERS.has(header))) {
+    return json({ error: "cors_header_not_allowed" }, 403);
+  }
+  const origin = request.headers.get("Origin");
+  if (origin && !allowedOrigins(env).includes(origin)) {
+    return json({ error: "origin_not_allowed" }, 403);
+  }
+  return new Response(null, { status: 204 });
+}
+
 async function handleRequest(request, env) {
-  if (request.method === "OPTIONS") return new Response(null, { status: 204 });
+  if (request.method === "OPTIONS") return handlePreflight(request, env);
   const url = new URL(request.url);
   if (url.pathname === "/health" && request.method === "GET") {
     return json({ status: "ok", service: SERVICE, build: BUILD,
