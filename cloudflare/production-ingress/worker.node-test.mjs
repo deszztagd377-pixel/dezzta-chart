@@ -722,3 +722,61 @@ test("public ingress exposes the configured workers.dev URL for the app HTTP API
   assert.equal(manifest.workers_dev, true, "HTTP app endpoint requires workers.dev ingress");
   assert.equal(manifest.preview_urls, false);
 });
+
+test("HTTP E2E: CORS preflight and health response traverse ingress, origin and native backend", async () => {
+  const env = {
+    PRODUCTION_ORIGIN: {
+      fetch: request => originWorker.fetch(request, {
+        FASTAPI_BACKEND: {
+          fetch: request => nativeBackendWorker.fetch(request, {
+            CORS_ALLOWED_ORIGINS: "https://dezzta-chart.vercel.app",
+          }),
+        },
+      }),
+    },
+  };
+  const preflight = await worker.fetch(request("/health", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://dezzta-chart.vercel.app",
+      "Access-Control-Request-Method": "GET",
+      "Access-Control-Request-Headers": "accept",
+    },
+  }), env);
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), "https://dezzta-chart.vercel.app");
+  assert.match(preflight.headers.get("access-control-allow-methods") || "", /GET/);
+
+  const health = await worker.fetch(request("/health", {
+    headers: { Origin: "https://dezzta-chart.vercel.app", Accept: "application/json" },
+  }), env);
+  assert.equal(health.status, 200);
+  assert.equal(health.headers.get("access-control-allow-origin"), "https://dezzta-chart.vercel.app");
+  assert.deepEqual(await health.json(), {
+    status: "ok",
+    service: "dezzta-chart-native-backend",
+    build: "native-backend-cloudflare-workers-2026-12-12",
+    backend: "cloudflare-workers",
+    dataPlane: "not_ready",
+  });
+});
+
+test("HTTP E2E: disallowed browser origin is rejected by native backend and not granted CORS", async () => {
+  const env = {
+    PRODUCTION_ORIGIN: {
+      fetch: request => originWorker.fetch(request, {
+        FASTAPI_BACKEND: {
+          fetch: request => nativeBackendWorker.fetch(request, {
+            CORS_ALLOWED_ORIGINS: "https://dezzta-chart.vercel.app",
+          }),
+        },
+      }),
+    },
+  };
+  const response = await worker.fetch(request("/health", {
+    headers: { Origin: "https://untrusted.example" },
+  }), env);
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: "origin_not_allowed" });
+  assert.equal(response.headers.has("access-control-allow-origin"), false);
+});
