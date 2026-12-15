@@ -229,10 +229,24 @@ const worker = {
       // A WebSocket route is successful only when the origin completes RFC 6455
       // upgrade. Do not pass an ordinary HTTP response through as a live socket.
       if (websocketRequest) {
-        if (upstreamResponse.status !== 101 || !upstreamResponse.webSocket) {
-          return json({ error: "origin_websocket_handshake_failed" }, 502);
+        if (upstreamResponse.status === 101 && upstreamResponse.webSocket) {
+          return upstreamResponse;
         }
-        return upstreamResponse;
+
+        // A provider-disabled or unauthorized WebSocket request is an HTTP
+        // rejection, not a failed proxy handshake. Preserve only bounded,
+        // non-redirecting JSON 4xx/503 responses; never forward arbitrary
+        // upstream HTML, redirects, or cookie-setting responses.
+        const safeRejection = (
+          (upstreamResponse.status >= 400 && upstreamResponse.status < 500) ||
+          upstreamResponse.status === 503
+        ) &&
+          upstreamResponse.headers.get("content-type")?.toLowerCase().includes("application/json") &&
+          !upstreamResponse.headers.has("location") &&
+          !upstreamResponse.headers.has("set-cookie");
+        if (safeRejection) return upstreamResponse;
+
+        return json({ error: "origin_websocket_handshake_failed" }, 502);
       }
 
       // Never expose an origin redirect (including its Location header) to clients.
