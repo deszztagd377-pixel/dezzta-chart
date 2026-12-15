@@ -298,6 +298,9 @@ test("backend URL rejects insecure, local, private, Workers and malformed target
       "http://api.example.com", "https://localhost", "https://127.0.0.1",
       "https://10.0.0.5", "https://192.168.1.4", "https://172.16.0.2",
       "https://backend.local", "https://worker.example.workers.dev",
+      "https://metadata.google.internal", "https://nas.lan", "https://service.test",
+      "https://service.invalid", "https://service.example", "https://service.home.arpa",
+      "https://service.onion", "https://service.alt", "https://local",
       "https://user:pass@api.example.com", "https://api.example.com/path",
       "https://api.example.com?x=1", "https://api.example.com:8443",
     ]) {
