@@ -121,6 +121,62 @@ test("ready rejects malformed Durable Object namespace bindings", async () => {
   }
 });
 
+test("ready reports Spot market-data gates as blocked when zero-cost verification is false", async () => {
+  const namespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
+  const db = makeDb();
+  const prepare = db.prepare.bind(db);
+  db.prepare = sql => {
+    const statement = prepare(sql);
+    const first = statement.first.bind(statement);
+    statement.first = async () => sql.includes("spot_market_data_control")
+      ? { enabled: 1 } : first();
+    return statement;
+  };
+  const response = await worker.fetch(request("/ready"), {
+    DB: db, QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace,
+    FIREBASE_PROJECT_ID: "project-test", FIREBASE_WEB_API_KEY: "a".repeat(32),
+    WEBSOCKET_OWNER_UID: "owner-test", CORS_ALLOWED_ORIGINS: "https://app.example.test",
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "false",
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.status, "ready");
+  assert.deepEqual(body.spot, {
+    status: "blocked", reason: "zero_cost_billing_not_verified",
+    ingestEnabled: true, sourceApproved: true,
+    providerTermsVerified: true, zeroCostBillingVerified: false,
+  });
+});
+
+test("ready reports Spot market-data ready only when every gate and global control are enabled", async () => {
+  const namespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
+  const db = makeDb();
+  const prepare = db.prepare.bind(db);
+  db.prepare = sql => {
+    const statement = prepare(sql);
+    const first = statement.first.bind(statement);
+    statement.first = async () => sql.includes("spot_market_data_control")
+      ? { enabled: 1 } : first();
+    return statement;
+  };
+  const response = await worker.fetch(request("/ready"), {
+    DB: db, QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace,
+    FIREBASE_PROJECT_ID: "project-test", FIREBASE_WEB_API_KEY: "a".repeat(32),
+    WEBSOCKET_OWNER_UID: "owner-test", CORS_ALLOWED_ORIGINS: "https://app.example.test",
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.spot, {
+    status: "ready", reason: null, ingestEnabled: true, sourceApproved: true,
+    providerTermsVerified: true, zeroCostBillingVerified: true,
+  });
+});
+
 test("instrument catalogue requires Firebase authentication", async () => {
   const response = await worker.fetch(request("/v1/biquote/instruments"), { DB: makeDb() });
   assert.equal(response.status, 401);
