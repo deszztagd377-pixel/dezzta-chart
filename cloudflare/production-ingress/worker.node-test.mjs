@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import worker, { validateIngressRequest } from "./worker.mjs";
+import originWorker from "../origin/worker.mjs";
+import nativeBackendWorker from "../native-backend/worker.mjs";
 const ENV = { PRODUCTION_ORIGIN_URL: "https://api-origin.example.net" };
 function request(path, { method = "GET", headers = {}, body } = {}) {
   return new Request(`https://dezzta-chart-edge.workers.dev${path}`, { method, headers, body });
@@ -694,4 +696,29 @@ test("futures catalog route is exposed and forwards its root filter", async () =
   assert.equal(validateIngressRequest(request("/v1/instruments?root=ES"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/instruments?debug=true"), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/v1/instruments", { method: "POST" }), ENV).response.status, 405);
+});
+
+test("public HTTP E2E: ingress -> origin -> native backend serves the app futures catalog route", async () => {
+  const response = await worker.fetch(request("/v1/instruments?root=ES"), {
+    PRODUCTION_ORIGIN: {
+      fetch: request => originWorker.fetch(request, {
+        FASTAPI_BACKEND: {
+          fetch: request => nativeBackendWorker.fetch(request, {}),
+        },
+      }),
+    },
+  });
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.dataset, "GLBX.MDP3");
+  assert.equal(payload.state, "definitions_unavailable");
+  assert.equal(payload.requested_root, "ES");
+  assert.equal(payload.contract_count, 0);
+  assert.deepEqual(payload.contracts, []);
+});
+
+test("public ingress is configured for its workers.dev URL used by the Android/web client", () => {
+  const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
+  assert.equal(manifest.workers_dev, true);
+  assert.equal(manifest.preview_urls, false);
 });
