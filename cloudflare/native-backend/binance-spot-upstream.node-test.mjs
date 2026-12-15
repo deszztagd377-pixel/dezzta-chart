@@ -248,6 +248,23 @@ test("upstream alarm never restores a safety-stopped feed without explicit resta
   assert.equal(startCalls, 0);
 });
 
+test("safety stop persists disabled restart config when latch write fails", async () => {
+  const stored = new Map([
+    ["binanceSpotUpstreamConfig", { enabled: true, symbols: ["BTCUSDT"] }],
+  ]);
+  const ctx = makeContext(stored);
+  const originalPut = ctx.storage.put;
+  ctx.storage.put = async (key, value) => {
+    if (key === "binanceSpotManualRestartRequired") throw new Error("latch write unavailable");
+    return originalPut(key, value);
+  };
+  const upstream = new BinanceSpotUpstream(ctx, {});
+  upstream.stop = async () => true;
+  assert.equal(await upstream.stopForSafetyCap("frame_cap"), true);
+  assert.deepEqual(stored.get("binanceSpotUpstreamConfig"), { enabled: false, symbols: [] });
+  assert.equal(upstream.metrics.lastError, "spot_restart_latch_write_failed");
+});
+
 test("upstream alarm fails closed when safety-latch storage cannot be read", async () => {
   const ctx = makeContext(new Map());
   ctx.storage.get = async () => { throw new Error("storage unavailable"); };
