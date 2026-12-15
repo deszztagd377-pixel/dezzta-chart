@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import https from "node:https";
+import { randomBytes } from "node:crypto";
 
 const base = new URL(
   process.env.PUBLIC_WSS_BASE_URL ||
@@ -77,7 +78,7 @@ const handshake = await request("/ws/spot-market-data", {
   connection: "Upgrade",
   upgrade: "websocket",
   "sec-websocket-version": "13",
-  "sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",
+  "sec-websocket-key": randomBytes(16).toString("base64"),
   "sec-websocket-protocol": `dezzta.spot.v1, dezzta.spot-ticket.${fakeTicket}`,
 });
 
