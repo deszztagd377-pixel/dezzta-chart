@@ -85,7 +85,7 @@ export function parseCtraderMarketDataMessage(input, {
       ...identity,
       bid,
       ask,
-      eventTimeMs: payload.timestamp === undefined ? null : Number(asUnsigned(payload.timestamp, "spot timestamp", {allowZero:false})),
+      eventTimeMs: payload.timestamp === undefined ? null : asUnsigned(payload.timestamp, "spot timestamp", {allowZero:false}).toString(),
       receivedAtMs,
     });
   }
