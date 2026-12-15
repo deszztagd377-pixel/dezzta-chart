@@ -405,6 +405,7 @@ test("readiness response from the production origin is preserved through the Ser
   assert.equal(captured.url, "https://dezzta-chart-origin.internal/ready");
   assert.equal(captured.method, "GET");
   assert.equal(response.status, 503);
+  assert.equal(response.headers.get("cache-control"), "no-store");
   assert.deepEqual(await response.json(), expected);
 });
 
