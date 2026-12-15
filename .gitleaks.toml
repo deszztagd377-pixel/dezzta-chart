@@ -317,3 +317,14 @@ id = "generic-api-key"
   regexes = ['''^\\s*"sec-websocket-key": "dGVzdC1ub3QtYS1yZWFsLWtleQ==",$''']
   commits = ['''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
   paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# Exact Gitleaks match emitted for the RFC 6455 probe header. The detector
+# match omits the opening quote and comma; bind only this exact match, commit,
+# and smoke-test path. Generic secret scanning remains enabled elsewhere.
+[[allowlists]]
+description = "Exact RFC 6455 Sec-WebSocket-Key detector match false positive"
+condition = "AND"
+regexTarget = "match"
+regexes = ['''^sec-websocket-key"?: "MDEyMzQ1Njc4OWFiY2RlZg==$''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
