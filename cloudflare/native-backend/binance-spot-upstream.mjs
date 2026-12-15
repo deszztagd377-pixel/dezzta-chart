@@ -564,6 +564,27 @@ export class BinanceSpotUpstream {
 
   async alarm() {
     if (!this.running) {
+      // A latched safety stop forbids reconnect, but it must not suppress cleanup
+      // retries for a socket whose previous close was not confirmed.
+      const retainedSocket = this.socket;
+      if (retainedSocket) {
+        const closed = await closeWebSocketAndConfirm(
+          retainedSocket, 1000, "stopped_upstream_cleanup_retry",
+        );
+        if (!closed) {
+          this.noteError("stopped_upstream_cleanup_unconfirmed");
+          try { await this.ctx.storage.setAlarm(Date.now() + STOP_RETRY_MS); }
+          catch { this.noteError("stopped_upstream_cleanup_retry_schedule_failed"); }
+          return;
+        }
+        if (this.socket === retainedSocket) this.socket = null;
+        this.symbols = [];
+        this.identities.clear();
+        this.depthStates.clear();
+        this.lastPublishedTopOfBook.clear();
+        this.messageWindowCount = 0;
+      }
+
       let restartLatch;
       try {
         restartLatch = await this.ctx.storage.get(SAFETY_STOP_LATCH_KEY);
