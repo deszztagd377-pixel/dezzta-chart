@@ -689,6 +689,25 @@ export class BinanceSpotUpstream {
     this.restartBlocked = true;
     this.running = false;
     let cleanupConfirmed = true;
+    try {
+      const existingLatch = await this.ctx.storage.get("binanceSpotManualRestartRequired");
+      await this.ctx.storage.put("binanceSpotManualRestartRequired", {
+        ...(existingLatch && typeof existingLatch === "object" ? existingLatch : {}),
+        required: true,
+        reason: existingLatch?.required === true
+          ? String(existingLatch.reason || "upstream_stop").slice(0, 120)
+          : "upstream_stop",
+        stoppedAtMs: Date.now(),
+      });
+    } catch {
+      cleanupConfirmed = false;
+      // A disabled config is a second durable barrier if the latch write fails.
+      try {
+        await this.ctx.storage.put("binanceSpotUpstreamConfig", { enabled: false, symbols: [] });
+      } catch {
+        this.noteError("spot_stop_latch_and_disabled_config_write_failed");
+      }
+    }
     try { await this.ctx.storage.deleteAlarm(); }
     catch { cleanupConfirmed = false; }
     try { await this.ctx.storage.delete("binanceSpotUpstreamConfig"); }
