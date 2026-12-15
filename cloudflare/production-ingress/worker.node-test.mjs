@@ -386,6 +386,28 @@ test("HTTP routes reject unexpected upstream protocol upgrades", async () => {
 });
 
 
+test("readiness response from the production origin is preserved through the Service Binding", async () => {
+  let captured;
+  const expected = {
+    status: "not_ready",
+    market_data_ready: false,
+    reason: "provider_gate_closed",
+  };
+  const env = {
+    PRODUCTION_ORIGIN: {
+      async fetch(upstream) {
+        captured = upstream;
+        return Response.json(expected, { status: 503 });
+      },
+    },
+  };
+  const response = await worker.fetch(request("/ready"), env);
+  assert.equal(captured.url, "https://dezzta-chart-origin.internal/ready");
+  assert.equal(captured.method, "GET");
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), expected);
+});
+
 test("Cloudflare Service Binding can provide the production origin without a public hostname", async () => {
   let captured;
   const env = {
