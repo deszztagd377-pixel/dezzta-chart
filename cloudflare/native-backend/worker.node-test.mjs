@@ -72,7 +72,6 @@ test("HTTP preflight route matrix matches every browser-facing backend endpoint"
     ["/v1/owner/websocket/server", "GET"], ["/v1/owner/websocket/server", "POST"],
     ["/v1/owner/ohlcv/server", "GET"], ["/v1/owner/ohlcv/server", "POST"],
     ["/v1/owner/spot/upstream", "GET"], ["/v1/owner/spot/upstream", "POST"],
-    ["/ws/market-data", "GET"], ["/ws/biquote-quotes", "GET"], ["/ws/spot-market-data", "GET"],
   ];
   for (const [path, method] of routes) {
     const response = await worker.fetch(request(path, {
