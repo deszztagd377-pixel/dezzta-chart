@@ -144,3 +144,16 @@ regexTarget = "line"
 regexes = ['''^\s*- Real Firebase owner-project token, expiry/revocation and entitlement acceptance[.]$''']
 commits = ['''a3b8b6bbc497a1caa82a931629be3dd94820e0b3''']
 paths = ['''^PROJECT_STATUS[.]md$''']
+
+# The RFC 6455 sample key in the public WSS smoke probe is a fixed protocol
+# nonce. Match only the detector's extracted value, exact introducing commit,
+# and exact test path; this does not suppress other keys or other commits.
+[[rules]]
+id = "generic-api-key"
+  [[rules.allowlists]]
+  description = "Exact RFC 6455 public WSS probe nonce false positive"
+  condition = "AND"
+  regexTarget = "match"
+  regexes = ['''^MDEyMzQ1Njc4OWFiY2RlZg==$''']
+  commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+  paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
