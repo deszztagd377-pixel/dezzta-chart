@@ -715,7 +715,7 @@ test("upstream stops and rejects activation when restart state cannot persist", 
   );
   upstream.connect = async () => true;
   const result = await upstream.start(["BTCUSDT"]);
-  assert.deepEqual(result, { ok: false, status: 503, error: "spot_upstream_persistence_failed" });
+  assert.deepEqual(result, { ok: false, status: 503, error: "spot_upstream_persistence_and_cleanup_failed" });
   assert.equal(upstream.running, false);
   assert.equal(upstream.socket, null);
   assert.deepEqual(upstream.symbols, []);
