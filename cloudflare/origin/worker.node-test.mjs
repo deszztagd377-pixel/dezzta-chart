@@ -250,6 +250,23 @@ test("origin route and query policy rejects unexpected inputs before backend acc
   }
 });
 
+test("origin forwards futures instrument catalog and root filter to native backend", async () => {
+  for (const path of ["/v1/instruments", "/v1/instruments?root=ES"]) {
+    let captured;
+    const response = await worker.fetch(new Request(base + path), binding(async request => {
+      captured = request;
+      return Response.json({ dataset: "GLBX.MDP3", state: "definitions_unavailable",
+        supported_products: [{ root: "ES", product_name: "E-mini S&P 500 Futures" }],
+        contract_count: 0, contracts: [], selection_policy: "No contract is auto-selected; expiry and rollover policy require explicit validation.",
+        ...(path.includes("root=ES") ? { requested_root: "ES" } : {}) });
+    }));
+    assert.equal(response.status, 200);
+    assert.equal(new URL(captured.url).pathname, "/v1/instruments");
+    assert.equal(new URL(captured.url).search, path.includes("root=ES") ? "?root=ES" : "");
+    assert.equal((await response.json()).state, "definitions_unavailable");
+  }
+});
+
 test("origin forwards OHLCV REST and owner-control routes to the native backend binding", async () => {
   const captured = [];
   const response = await worker.fetch(new Request(base + "/v1/ohlcv?provider=databento&dataset=GLBX.MDP3&publisher_id=1&instrument_id=42&raw_symbol=ESZ6&timeframe=1m&bucket_policy=UTC_FIXED_V1"), binding(async request => {
