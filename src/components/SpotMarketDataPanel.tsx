@@ -4,6 +4,7 @@ import { connectSpotWebSocket, type SpotMarketEvent, type SpotStreamStatus } fro
 import { requestSpotWebSocketTicket } from '../services/spotWebSocketTicket';
 import { fetchSpotInstruments, type SpotInstrument } from '../services/spotMarketDataClient';
 import { spotMarketDataSeriesStore } from '../services/spotMarketDataSeriesStore';
+import { observeSpotStreamBackground } from '../services/spotStreamLifecycle';
 import {
   disableSpotGlobalUpstream,
   enableSpotGlobalUpstream,
@@ -156,6 +157,21 @@ const SpotMarketDataPanel: React.FC<{
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let attempt = 0;
     let connecting = false;
+    const stopForBackground = () => {
+      if (!active) return;
+      active = false;
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+      connection?.close();
+      spotMarketDataSeriesStore.markStale({
+        canonicalInstrumentId: selected.canonicalInstrumentId,
+        rawSymbol: selected.rawSymbol,
+      });
+      setEvents([]);
+      setEnabled(false);
+      setStatus('closed');
+    };
+    const removeBackgroundObserver = observeSpotStreamBackground(stopForBackground);
     const scheduleRetry = () => {
       if (!active || retryTimer) return;
       const delay = Math.min(30_000, 1_000 * (2 ** Math.min(attempt, 5)));
@@ -224,6 +240,7 @@ const SpotMarketDataPanel: React.FC<{
     void connect();
     return () => {
       active = false;
+      removeBackgroundObserver();
       if (retryTimer) clearTimeout(retryTimer);
       connection?.close();
     };
