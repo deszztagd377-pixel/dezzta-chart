@@ -184,6 +184,32 @@ test("Spot downstream WSS forwards only the negotiated non-secret protocol to ba
   assert.equal(response.webSocket, socket);
 });
 
+test("origin accepts CORS preflight and forwards it to the backend binding", async () => {
+  let captured;
+  const response = await worker.fetch(new Request(base + "/v1/auth/websocket-ticket", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://dezzta-chart.vercel.app",
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "authorization,content-type",
+    },
+  }), binding(async request => {
+    captured = request;
+    return new Response(null, { status: 204 });
+  }));
+  assert.equal(response.status, 204);
+  assert.equal(captured.method, "OPTIONS");
+  assert.equal(captured.headers.get("access-control-request-method"), "POST");
+  assert.equal(captured.headers.get("access-control-request-headers"), "authorization,content-type");
+});
+test("origin rejects CORS preflight methods not exposed by the route", async () => {
+  const response = await worker.fetch(new Request(base + "/health", {
+    method: "OPTIONS",
+    headers: { "Access-Control-Request-Method": "POST" },
+  }), binding(async () => { throw new Error("backend must not be called"); }));
+  assert.equal(response.status, 405);
+  assert.deepEqual(await response.json(), { error: "method_not_allowed" });
+});
 test("backend transport failures become 502 without leaking exception details", async () => {
   const response = await worker.fetch(
     new Request(base + "/health"),
@@ -313,7 +339,7 @@ test("backend URL rejects insecure, local, private, Workers and malformed target
     for (const value of [
       "http://api.example.com", "https://localhost", "https://127.0.0.1",
       "https://10.0.0.5", "https://192.168.1.4", "https://172.16.0.2",
-      "https://backend.local", "https://worker.example.workers.dev",
+      "https://backend.local", "https://worker.example.workers.dev", "https://metadata.google.internal", "https://nas.lan", "https://service.test", "https://service.invalid", "https://service.example", "https://service.home.arpa", "https://service.onion", "https://service.alt", "https://local",
       "https://user:pass@api.example.com", "https://api.example.com/path",
       "https://api.example.com?x=1", "https://api.example.com:8443",
     ]) {
