@@ -214,3 +214,16 @@ test("depth update accepts an overlapping range that covers the next required up
   assert.deepEqual(overlapping.bids, [["100", "1.75"]]);
   assert.deepEqual(overlapping.asks, [["102", "2.75"]]);
 });
+
+
+test("depth-derived spread preserves exact decimal precision without floating-point rounding", () => {
+  const top = getBinanceSpotBestBidAsk({
+    status: "ready", symbol: "BTCUSDT", updateId: 900719925,
+    bids: [["100000000000000000000.000000000000000001", "0.00000001"]],
+    asks: [["100000000000000000000.000000000000000002", "0.00000002"]],
+    partialDepth: true,
+  });
+  assert.equal(top.spread, "0.000000000000000001");
+  assert.equal(top.bidPrice, "100000000000000000000.000000000000000001");
+  assert.equal(top.askPrice, "100000000000000000000.000000000000000002");
+});
