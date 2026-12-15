@@ -28,6 +28,7 @@ on:
       - 'work/cloudflare-native-backend'
       - 'fix/spot-global-off-bounded-shard-pagination-2026-12-14'
       - 'fix/spot-upstream-stop-retry-pr71-2026-12-14'
+      - 'fix/spot-stop-prevents-stale-config-restart-2026-12-15'
       - 'work/batch263-provider-stop-confirmation'
       - 'work/biquote-live-timestamp-guard'
       - 'fix/zero-cost-default-provider-off'
