@@ -414,6 +414,37 @@ test("upstream stops when the persistent daily request reservation is exhausted"
   assert.equal(upstream.metrics.lastError, "spot_daily_request_budget_exhausted");
 });
 
+test("quota stop preserves disabled restart config if latch write and config deletion fail", async () => {
+  const stored = new Map([
+    ["binanceSpotUpstreamConfig", { enabled: true, symbols: ["BTCUSDT"] }],
+  ]);
+  const ctx = makeContext(stored);
+  const originalPut = ctx.storage.put;
+  const originalDelete = ctx.storage.delete;
+  ctx.storage.put = async (key, value) => {
+    if (key === "binanceSpotManualRestartRequired") throw new Error("latch storage unavailable");
+    return originalPut(key, value);
+  };
+  ctx.storage.delete = async key => {
+    if (key === "binanceSpotUpstreamConfig") throw new Error("config delete unavailable");
+    return originalDelete(key);
+  };
+
+  const upstream = new BinanceSpotUpstream(ctx, {});
+  const stopped = await upstream.stopForQuotaBudget("daily_budget_exhausted");
+  assert.equal(stopped, false);
+  assert.deepEqual(stored.get("binanceSpotUpstreamConfig"), { enabled: false, symbols: [] });
+  assert.equal(upstream.metrics.lastError, "spot_quota_stop_latch_write_failed");
+
+  // Simulate object eviction/reconstruction: the in-memory restartBlocked flag
+  // is gone, so the durable disabled config must independently prevent restart.
+  const reconstructed = new BinanceSpotUpstream(ctx, {});
+  let startCalls = 0;
+  reconstructed.start = async () => { startCalls += 1; return { ok: true }; };
+  await reconstructed.alarm();
+  assert.equal(startCalls, 0);
+});
+
 test("upstream latches per-instrument frame safety stops until explicit restart", async () => {
   const stored = new Map();
   const tasks = [];
