@@ -936,3 +936,95 @@ test("scheduled provider rotation does not open a second socket when old close i
   assert.equal(oldSocket.readyState, 2);
   assert.equal(reconnectScheduled, 1);
 });
+
+
+function makeApprovedSpotEnv() {
+  return {
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
+    BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT",
+    DB: {
+      prepare(sql) {
+        return {
+          args: [],
+          bind(...args) { this.args = args; return this; },
+          async first() {
+            if (sql.includes("spot_market_data_control")) return { enabled: 1 };
+            return {
+              canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+              symbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT",
+            };
+          },
+        };
+      },
+    },
+  };
+}
+
+test("concurrent direct upstream starts share one provider connection", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), makeApprovedSpotEnv());
+  let releaseConnect;
+  let announceConnect;
+  const connectStarted = new Promise(resolve => { announceConnect = resolve; });
+  const connectGate = new Promise(resolve => { releaseConnect = resolve; });
+  let connectCalls = 0;
+  upstream.connect = async () => {
+    connectCalls += 1;
+    announceConnect();
+    await connectGate;
+    upstream.socket = { readyState: 1 };
+    return true;
+  };
+
+  const first = upstream.start(["BTCUSDT"]);
+  await connectStarted;
+  const second = upstream.start(["BTCUSDT"]);
+  releaseConnect();
+  const results = await Promise.all([first, second]);
+
+  assert.equal(connectCalls, 1);
+  assert.deepEqual(results[0], { ok: true });
+  assert.deepEqual(results[1], { ok: true, reused: true });
+  assert.deepEqual(upstream.symbols, ["BTCUSDT"]);
+});
+
+test("explicit stop fences a provider connection whose handshake is still pending", async () => {
+  const stored = new Map();
+  const upstream = new BinanceSpotUpstream(makeContext(stored), makeApprovedSpotEnv());
+  let releaseConnect;
+  let announceConnect;
+  const connectStarted = new Promise(resolve => { announceConnect = resolve; });
+  const connectGate = new Promise(resolve => { releaseConnect = resolve; });
+  let closeCalls = 0;
+  upstream.connect = async () => {
+    announceConnect();
+    await connectGate;
+    const listeners = new Map();
+    upstream.socket = {
+      readyState: 1,
+      addEventListener(type, listener) { listeners.set(type, listener); },
+      close() {
+        closeCalls += 1;
+        this.readyState = 3;
+        queueMicrotask(() => listeners.get("close")?.());
+      },
+    };
+    return true;
+  };
+
+  const starting = upstream.start(["BTCUSDT"]);
+  await connectStarted;
+  assert.equal(await upstream.stop(), true);
+  releaseConnect();
+  const result = await starting;
+
+  assert.deepEqual(result, {
+    ok: false, status: 409, error: "spot_upstream_start_cancelled_by_stop",
+  });
+  assert.equal(closeCalls, 1);
+  assert.equal(upstream.running, false);
+  assert.equal(upstream.socket, null);
+  assert.equal(stored.get("binanceSpotManualRestartRequired")?.required, true);
+  assert.equal(stored.has("binanceSpotUpstreamConfig"), false);
+});
