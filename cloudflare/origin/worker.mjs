@@ -161,10 +161,21 @@ export default {
     }
 
     if (validation.websocket) {
-      if (upstream.status !== 101 || !upstream.webSocket) {
-        return json({ error: "fastapi_websocket_handshake_failed" }, 502);
-      }
-      return upstream;
+      if (upstream.status === 101 && upstream.webSocket) return upstream;
+
+      // Preserve an intentional HTTP rejection from the native backend. A
+      // disabled provider gate must reach the public client as 503, not be
+      // mislabeled as a failed WebSocket handshake.
+      const safeRejection = (
+        (upstream.status >= 400 && upstream.status < 500) ||
+        upstream.status === 503
+      ) &&
+        upstream.headers.get("content-type")?.toLowerCase().includes("application/json") &&
+        !upstream.headers.has("location") &&
+        !upstream.headers.has("set-cookie");
+      if (safeRejection) return upstream;
+
+      return json({ error: "fastapi_websocket_handshake_failed" }, 502);
     }
 
     if (upstream.status >= 300 && upstream.status < 400) {
