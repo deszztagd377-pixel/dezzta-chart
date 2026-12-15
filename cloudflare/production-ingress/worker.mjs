@@ -242,6 +242,17 @@ const worker = {
       if (upstreamResponse.status === 101 || upstreamResponse.webSocket) {
         return json({ error: "unexpected_origin_protocol_upgrade" }, 502);
       }
+      // Readiness and health are live operational state; never let an intermediary
+      // cache a stale healthy/unhealthy result across provider-gate transitions.
+      if (validation.target.pathname === "/health" || validation.target.pathname === "/ready") {
+        const headers = new Headers(upstreamResponse.headers);
+        headers.set("cache-control", "no-store");
+        return new Response(upstreamResponse.body, {
+          status: upstreamResponse.status,
+          statusText: upstreamResponse.statusText,
+          headers,
+        });
+      }
       return upstreamResponse;
     } catch {
       return json({ error: "origin_unavailable" }, 502);
