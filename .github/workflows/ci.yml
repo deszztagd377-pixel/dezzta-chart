@@ -159,10 +159,13 @@ jobs:
           node --check cloudflare/native-backend/spot-market-hub.mjs
           node --test cloudflare/native-backend/spot-market-hub.node-test.mjs
 
-      - name: Test Binance Spot upstream lifecycle and quota
+      - name: Test Binance Spot upstream lifecycle and reconnect fencing
         run: |
           node --check cloudflare/native-backend/binance-spot-upstream.mjs
           node --test cloudflare/native-backend/binance-spot-upstream.node-test.mjs
+
+      - name: Test persistent Spot daily quota guard
+        run: |
           node --check cloudflare/native-backend/spot-daily-quota-guard.mjs
           node --test cloudflare/native-backend/spot-daily-quota-guard.node-test.mjs
           node --check cloudflare/native-backend/worker.mjs
