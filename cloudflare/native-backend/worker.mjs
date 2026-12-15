@@ -1008,7 +1008,8 @@ function withCors(response, request, env) {
   if (!allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
   const headers = new Headers(response.headers);
   headers.set("Access-Control-Allow-Origin", origin);
-  headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  const routeMethods = PREFLIGHT_METHODS.get(new URL(request.url).pathname);
+  if (routeMethods) headers.set("Access-Control-Allow-Methods", [...routeMethods].join(", "));
   headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept");
   headers.set("Access-Control-Max-Age", "600");
   headers.append("Vary", "Origin");
