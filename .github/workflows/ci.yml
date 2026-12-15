@@ -16,6 +16,7 @@ on:
       - 'work/cloudflare-native-backend'
       - 'work/spot-bookticker-feed-2026-12-13'
       - 'fix/zero-cost-default-provider-off'
+      - 'fix/spot-safety-stop-restart-latch-2026-12-14'
   pull_request:
     branches:
       - main
@@ -27,6 +28,7 @@ on:
       - 'work/batch263-provider-stop-confirmation'
       - 'work/biquote-live-timestamp-guard'
       - 'fix/zero-cost-default-provider-off'
+      - 'fix/spot-safety-stop-restart-latch-2026-12-14'
   workflow_dispatch:
 
 # Keep only the newest pending CI run per ref; let an active run finish.
