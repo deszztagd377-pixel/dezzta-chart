@@ -365,6 +365,7 @@ test("WebSocket route preserves safe JSON authorization and gate rejections", as
     for (const [status, payload] of [
       [401, { error: "authentication_required" }],
       [403, { error: "instrument_not_entitled" }],
+      [429, { error: "upstream_rate_limited" }],
       [503, { error: "spot_source_unapproved_or_disabled" }],
     ]) {
       globalThis.fetch = async () => Response.json(payload, { status });
