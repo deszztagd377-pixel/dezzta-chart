@@ -1,7 +1,7 @@
 export const SPOT_DAILY_QUOTA_POLICY = Object.freeze({
   // Deliberately reserves substantial headroom for other Durable Objects on the account.
   maxRequestUnitsPerUtcDay: 40_000,
-  maxActiveDurationMsPerUtcDay: 5 * 60 * 60 * 1_000,
+  maxActiveDurationMsPerUtcDay: 4 * 60 * 60 * 1_000,
   framesPerReservation: 1_000,
   activeReservationWindowMs: 5 * 60 * 1_000,
   incomingWebSocketMessageRatio: 20,
