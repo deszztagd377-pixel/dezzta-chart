@@ -434,7 +434,7 @@ test("quota stop preserves disabled restart config if latch write and config del
   const stopped = await upstream.stopForQuotaBudget("daily_budget_exhausted");
   assert.equal(stopped, false);
   assert.deepEqual(stored.get("binanceSpotUpstreamConfig"), { enabled: false, symbols: [] });
-  assert.equal(upstream.metrics.lastError, "spot_quota_stop_latch_write_failed");
+  assert.equal(upstream.metrics.lastError, "spot_quota_stop_cleanup_unconfirmed");
 
   // Simulate object eviction/reconstruction: the in-memory restartBlocked flag
   // is gone, so the durable disabled config must independently prevent restart.
