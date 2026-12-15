@@ -175,6 +175,34 @@ test("backend transport failures become 502 without leaking exception details", 
   assert.deepEqual(await response.json(), { error: "fastapi_backend_unavailable" });
 });
 
+test("origin accepts CORS preflight and forwards it to the backend binding", async () => {
+  let captured;
+  const response = await worker.fetch(new Request(base + "/v1/auth/websocket-ticket", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://dezzta-chart.vercel.app",
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "authorization,content-type",
+    },
+  }), binding(async request => {
+    captured = request;
+    return new Response(null, { status: 204 });
+  }));
+  assert.equal(response.status, 204);
+  assert.equal(captured.method, "OPTIONS");
+  assert.equal(captured.headers.get("access-control-request-method"), "POST");
+  assert.equal(captured.headers.get("access-control-request-headers"), "authorization,content-type");
+});
+
+test("origin rejects CORS preflight methods not exposed by the route", async () => {
+  const response = await worker.fetch(new Request(base + "/health", {
+    method: "OPTIONS",
+    headers: { "Access-Control-Request-Method": "POST" },
+  }), binding(async () => { throw new Error("backend must not be called"); }));
+  assert.equal(response.status, 405);
+  assert.deepEqual(await response.json(), { error: "method_not_allowed" });
+});
+
 test("origin route and query policy rejects unexpected inputs before backend access", async () => {
   const neverCall = async () => { throw new Error("backend must not be called"); };
   const env = binding(neverCall);
