@@ -72,6 +72,45 @@ test("HTTP preflight allows only exposed route methods and approved headers", as
   assert.equal(wrongHeader.status, 403);
 });
 
+test("HTTP preflight route matrix matches every browser-facing backend endpoint", async () => {
+  const env = { CORS_ALLOWED_ORIGINS: "https://dezzta-chart.vercel.app" };
+  const routes = [
+    ["/health", "GET"],
+    ["/ready", "GET"],
+    ["/v1/auth/websocket-ticket", "POST"],
+    ["/v1/auth/spot-websocket-ticket", "POST"],
+    ["/v1/ohlcv", "GET"],
+    ["/v1/biquote/instruments", "GET"],
+    ["/v1/spot/instruments", "GET"],
+    ["/v1/owner/websocket/server", "GET"],
+    ["/v1/owner/websocket/server", "POST"],
+    ["/v1/owner/ohlcv/server", "GET"],
+    ["/v1/owner/ohlcv/server", "POST"],
+    ["/v1/owner/spot/upstream", "GET"],
+    ["/v1/owner/spot/upstream", "POST"],
+    ["/ws/market-data", "GET"],
+    ["/ws/biquote-quotes", "GET"],
+    ["/ws/spot-market-data", "GET"],
+  ];
+  for (const [path, method] of routes) {
+    const response = await worker.fetch(request(path, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://dezzta-chart.vercel.app",
+        "Access-Control-Request-Method": method,
+        "Access-Control-Request-Headers": method === "POST" ? "authorization,content-type" : "authorization",
+      },
+    }), env);
+    assert.equal(response.status, 204, `preflight rejected for ${method} ${path}`);
+  }
+
+  const internalRoute = await worker.fetch(request("/internal/spot/ingest", {
+    method: "OPTIONS",
+    headers: { "Access-Control-Request-Method": "POST" },
+  }), env);
+  assert.equal(internalRoute.status, 404);
+});
+
 test("health is explicit and never claims live provider readiness", async () => {
   const response = await worker.fetch(request("/health"), {});
   assert.equal(response.status, 200);
