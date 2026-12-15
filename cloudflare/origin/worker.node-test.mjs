@@ -447,3 +447,17 @@ test("owner-only Spot upstream control route forwards authenticated requests to 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { status: "stopped", confirmed: true });
 });
+
+test("futures catalog GET and root query are forwarded to the backend", async () => {
+  const response = await worker.fetch(new Request(base + "/v1/instruments?root=ES"), binding(async request => {
+    assert.equal(request.url, base + "/v1/instruments?root=ES");
+    assert.equal(request.method, "GET");
+    return Response.json({ dataset: "GLBX.MDP3", state: "definitions_unavailable",
+      supported_products: [{ root: "ES", product_name: "E-mini S&P 500 Futures" }],
+      contract_count: 0, contracts: [],
+      selection_policy: "No contract is auto-selected; expiry and rollover policy require explicit validation.",
+      requested_root: "ES" });
+  }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).requested_root, "ES");
+});
