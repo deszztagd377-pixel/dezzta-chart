@@ -48,7 +48,14 @@ test("HTTP preflight allows only exposed route methods and approved headers", as
   }), env);
   assert.equal(allowed.status, 204);
   assert.equal(allowed.headers.get("Access-Control-Allow-Origin"), "https://dezzta-chart.vercel.app");
-  assert.equal(allowed.headers.get("Access-Control-Allow-Methods"), "GET, POST, OPTIONS");
+  assert.equal(allowed.headers.get("Access-Control-Allow-Methods"), "POST");
+  assert.equal(allowed.headers.get("Access-Control-Allow-Methods").includes("GET"), false);
+  assert.equal(allowed.headers.get("Access-Control-Allow-Methods").includes("OPTIONS"), false);
+
+  const health = await worker.fetch(request("/health"), {
+    CORS_ALLOWED_ORIGINS: "https://dezzta-chart.vercel.app",
+  });
+  assert.equal(health.headers.get("Access-Control-Allow-Methods"), "GET");
 
   const wrongMethod = await worker.fetch(request("/health", {
     method: "OPTIONS",
@@ -102,6 +109,9 @@ test("HTTP preflight route matrix matches every browser-facing backend endpoint"
       },
     }), env);
     assert.equal(response.status, 204, `preflight rejected for ${method} ${path}`);
+    const expectedMethods = path.startsWith("/v1/owner/") ? "GET, POST" : method;
+    assert.equal(response.headers.get("Access-Control-Allow-Methods"), expectedMethods,
+      `CORS methods do not match ${path}`);
   }
 
   const internalRoute = await worker.fetch(request("/internal/spot/ingest", {
