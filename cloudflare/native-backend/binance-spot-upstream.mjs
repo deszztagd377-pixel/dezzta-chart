@@ -159,6 +159,9 @@ export class BinanceSpotUpstream {
         return { ok: false, status: 503, error: "spot_upstream_previous_instance_stop_unconfirmed" };
       }
     }
+    if (this.lifecycleGeneration !== startGeneration) {
+      return { ok: false, status: 409, error: "spot_upstream_start_cancelled_by_stop" };
+    }
     if (this.socket?.readyState === 3) this.socket = null;
     if (this.env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
         this.env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
