@@ -165,7 +165,7 @@ test("production origin must be HTTPS, DNS-based, public-looking and pathless", 
     "https://api-origin.example.net/path", "https://localhost", "https://backend.local", "https://10.0.0.4",
     "https://192.168.1.2", "https://172.16.0.5", "https://dezzta-chart-edge.workers.dev", "https://127.0.0.1",
     "https://localhost.", "https://backend.local.", "https://foo.localhost.",
-    "https://worker.workers.dev.", "https://api", "https://api-origin.example.net?x=1"]) {
+    "https://worker.workers.dev.", "https://metadata.google.internal", "https://nas.lan", "https://service.test", "https://service.invalid", "https://service.example", "https://service.home.arpa", "https://service.onion", "https://service.alt", "https://local", "https://api", "https://api-origin.example.net?x=1"]) {
     assert.equal(validateIngressRequest(request("/health"), { PRODUCTION_ORIGIN_URL: value }).response.status, 503, String(value));
   }
 });
@@ -640,6 +640,38 @@ test("Cloudflare Service Binding forwards owner-control GET and POST with the ve
 });
 
 
+test("CORS preflight is forwarded through the production service binding", async () => {
+  let captured;
+  const env = { PRODUCTION_ORIGIN: { async fetch(upstream) {
+    captured = upstream;
+    return new Response(null, { status: 204, headers: {
+      "access-control-allow-origin": "https://dezzta-chart.vercel.app",
+      "access-control-allow-methods": "GET, POST, OPTIONS",
+      "access-control-allow-headers": "Authorization, Content-Type, Accept",
+    } });
+  } } };
+  const response = await worker.fetch(request("/v1/auth/websocket-ticket", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://dezzta-chart.vercel.app",
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "authorization,content-type",
+    },
+  }), env);
+  assert.equal(response.status, 204);
+  assert.equal(captured.method, "OPTIONS");
+  assert.equal(captured.headers.get("access-control-request-method"), "POST");
+  assert.equal(captured.headers.get("access-control-request-headers"), "authorization,content-type");
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://dezzta-chart.vercel.app");
+});
+test("CORS preflight rejects a method not exposed by the requested route", () => {
+  const result = validateIngressRequest(request("/health", {
+    method: "OPTIONS",
+    headers: { "Access-Control-Request-Method": "POST" },
+  }), ENV);
+  assert.equal(result.ok, false);
+  assert.equal(result.response.status, 405);
+});
 test("readiness endpoint is exposed only as GET and does not accept query parameters", () => {
   assert.equal(validateIngressRequest(request("/ready"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/ready", { method: "POST" }), ENV).response.status, 405);
