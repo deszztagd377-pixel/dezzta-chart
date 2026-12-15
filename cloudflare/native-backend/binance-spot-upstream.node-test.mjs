@@ -938,6 +938,10 @@ test("scheduled provider rotation does not open a second socket when old close i
 });
 
 
+function makeApprovedSpotIngestEnvelope() {
+  return async () => Response.json({ accepted: true });
+}
+
 function makeApprovedSpotEnv() {
   return {
     BINANCE_SPOT_SOURCE_APPROVED: "true",
@@ -963,7 +967,7 @@ function makeApprovedSpotEnv() {
 }
 
 test("concurrent direct upstream starts share one provider connection", async () => {
-  const upstream = new BinanceSpotUpstream(makeContext(), makeApprovedSpotEnv());
+  const upstream = new BinanceSpotUpstream(makeContext(), makeApprovedSpotEnv(), makeApprovedSpotIngestEnvelope());
   let releaseConnect;
   let announceConnect;
   const connectStarted = new Promise(resolve => { announceConnect = resolve; });
@@ -991,7 +995,7 @@ test("concurrent direct upstream starts share one provider connection", async ()
 
 test("explicit stop fences a provider connection whose handshake is still pending", async () => {
   const stored = new Map();
-  const upstream = new BinanceSpotUpstream(makeContext(stored), makeApprovedSpotEnv());
+  const upstream = new BinanceSpotUpstream(makeContext(stored), makeApprovedSpotEnv(), makeApprovedSpotIngestEnvelope());
   let releaseConnect;
   let announceConnect;
   const connectStarted = new Promise(resolve => { announceConnect = resolve; });
@@ -1047,7 +1051,7 @@ test("user OFF during internal replacement cleanup cancels the pending restart",
     return originalGet(key);
   };
 
-  const upstream = new BinanceSpotUpstream(ctx, makeApprovedSpotEnv());
+  const upstream = new BinanceSpotUpstream(ctx, makeApprovedSpotEnv(), makeApprovedSpotIngestEnvelope());
   upstream.running = true;
   let connectCalls = 0;
   upstream.connect = async () => { connectCalls += 1; return true; };
