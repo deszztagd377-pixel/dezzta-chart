@@ -332,6 +332,44 @@ test("concurrent first subscribers share exactly one upstream startup", async ()
   assert.equal(starts.length, 1);
 });
 
+test("last-client close cleans residual upstream socket state even when running flag is false", async () => {
+  const hub = harness();
+  let stops = 0;
+  hub.upstream.running = false;
+  hub.upstream.socket = { readyState: 2 };
+  hub.upstream.symbols = ["BTCUSDT"];
+  hub.upstream.stop = async () => {
+    stops += 1;
+    hub.upstream.socket = null;
+    hub.upstream.symbols = [];
+    return true;
+  };
+  hub.ctx.getWebSockets = () => [];
+  await hub.webSocketClose();
+  assert.equal(stops, 1);
+  assert.equal(hub.upstream.socket, null);
+  assert.deepEqual(hub.upstream.symbols, []);
+});
+
+test("socket error cleans residual upstream socket state even when running flag is false", async () => {
+  const hub = harness();
+  let stops = 0;
+  hub.upstream.running = false;
+  hub.upstream.socket = { readyState: 2 };
+  hub.upstream.symbols = ["BTCUSDT"];
+  hub.upstream.stop = async () => {
+    stops += 1;
+    hub.upstream.socket = null;
+    hub.upstream.symbols = [];
+    return true;
+  };
+  hub.ctx.getWebSockets = () => [];
+  await hub.webSocketError({ close() {} });
+  assert.equal(stops, 1);
+  assert.equal(hub.upstream.socket, null);
+  assert.deepEqual(hub.upstream.symbols, []);
+});
+
 test("Spot hub alarm retries an unconfirmed upstream stop after the last client leaves", async () => {
   const hub = harness();
   let stops = 0;
