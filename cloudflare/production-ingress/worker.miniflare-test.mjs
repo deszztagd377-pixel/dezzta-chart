@@ -109,7 +109,10 @@ test("production ingress fails closed when upstream is unavailable", {
     // simulate only the upstream transport outage at the outbound boundary.
     origin: ORIGIN,
     outboundService: async () => {
-      throw new Error("Intentional isolated upstream-unavailable test fixture.");
+      // Return a Fetch network-error response so workerd rejects fetch() inside
+      // the Worker. Throwing from Miniflare's host-side outbound hook is instead
+      // surfaced by the runtime as a synthetic 500 before the Worker can map it.
+      return Response.error();
     },
   });
   try {
