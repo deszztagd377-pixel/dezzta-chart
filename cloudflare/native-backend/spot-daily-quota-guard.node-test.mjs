@@ -56,7 +56,7 @@ test("Spot quota guard reserves incoming frames in conservative 20:1 request uni
     requestUnitsReserved: 50,
     requestUnitsLimit: 40_000,
     activeDurationMsReserved: 0,
-    activeDurationMsLimit: 18_000_000,
+    activeDurationMsLimit: 14_400_000,
     exhausted: false,
   });
 });
@@ -79,13 +79,13 @@ test("Spot quota guard reserves active time in bounded windows and stops at dail
   const guard = new SpotDailyQuotaGuard(memorySql());
   const now = Date.parse("2026-12-14T12:00:00.000Z");
   let until = now;
-  for (let index = 0; index < 60; index += 1) {
+  for (let index = 0; index < 48; index += 1) {
     const reservation = guard.reserveActiveWindow(until);
     assert.equal(reservation.ok, true);
     assert.equal(reservation.reservedMs, SPOT_DAILY_QUOTA_POLICY.activeReservationWindowMs);
     until = reservation.untilMs;
   }
-  assert.equal(guard.status(now).activeDurationMsReserved, 18_000_000);
+  assert.equal(guard.status(now).activeDurationMsReserved, 14_400_000);
   const exhausted = guard.reserveActiveWindow(until);
   assert.equal(exhausted.ok, false);
   assert.equal(exhausted.reason, "daily_active_duration_budget_exhausted");
