@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseCtraderMarketDataMessage } from "./ctrader-openapi-adapter.mjs";
 
+const parse = (message, options = {}) => parseCtraderMarketDataMessage(JSON.stringify(message), options);
+
 const symbols = new Map([
   ["1", { symbolName: "EURUSD", digits: 5 }],
   ["77", { symbolName: "XAUUSD", digits: 2 }],
@@ -18,12 +20,12 @@ test("parses cTrader spot quote and preserves exact scaled decimal values", () =
   assert.equal(result.symbol, "EURUSD");
   assert.equal(result.bid, "1.08765");
   assert.equal(result.ask, "1.08779");
-  assert.equal(result.eventTimeMs, 1760000000000);
+  assert.equal(result.eventTimeMs, "1760000000000");
   assert.equal(result.receivedAtMs, 1760000000100);
 });
 
 test("accepts a one-sided spot event because bid and ask are optional", () => {
-  const result = parseCtraderMarketDataMessage({
+  const result = parse({
     payloadType: 2131, payload: { symbolId: 1, bid: 235050000 },
   }, { symbols });
   assert.equal(result.bid, "2350.5");
