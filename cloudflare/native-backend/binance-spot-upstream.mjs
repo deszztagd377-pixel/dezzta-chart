@@ -689,6 +689,8 @@ export class BinanceSpotUpstream {
     this.restartBlocked = true;
     this.running = false;
     let cleanupConfirmed = true;
+    let restartLatchPersisted = true;
+    let disabledConfigPersisted = false;
     try {
       const existingLatch = await this.ctx.storage.get("binanceSpotManualRestartRequired");
       await this.ctx.storage.put("binanceSpotManualRestartRequired", {
@@ -700,18 +702,25 @@ export class BinanceSpotUpstream {
         stoppedAtMs: Date.now(),
       });
     } catch {
+      restartLatchPersisted = false;
       cleanupConfirmed = false;
       // A disabled config is a second durable barrier if the latch write fails.
       try {
         await this.ctx.storage.put("binanceSpotUpstreamConfig", { enabled: false, symbols: [] });
+        disabledConfigPersisted = true;
       } catch {
         this.noteError("spot_stop_latch_and_disabled_config_write_failed");
       }
     }
     try { await this.ctx.storage.deleteAlarm(); }
     catch { cleanupConfirmed = false; }
-    try { await this.ctx.storage.delete("binanceSpotUpstreamConfig"); }
-    catch { cleanupConfirmed = false; }
+    // Keep the disabled fallback config if the durable latch could not be written.
+    if (restartLatchPersisted) {
+      try { await this.ctx.storage.delete("binanceSpotUpstreamConfig"); }
+      catch { cleanupConfirmed = false; }
+    } else if (!disabledConfigPersisted) {
+      cleanupConfirmed = false;
+    }
     const socket = this.socket;
     const socketClosedConfirmed = await closeWebSocketAndConfirm(socket, 1000, "upstream_stopped");
     if (socketClosedConfirmed && this.socket === socket) this.socket = null;
