@@ -1028,3 +1028,41 @@ test("explicit stop fences a provider connection whose handshake is still pendin
   assert.equal(stored.get("binanceSpotManualRestartRequired")?.required, true);
   assert.equal(stored.has("binanceSpotUpstreamConfig"), false);
 });
+
+
+test("user OFF during internal replacement cleanup cancels the pending restart", async () => {
+  const stored = new Map();
+  const ctx = makeContext(stored);
+  const originalGet = ctx.storage.get.bind(ctx.storage);
+  let getCalls = 0;
+  let releaseFirstGet;
+  let announceFirstGet;
+  const firstGetStarted = new Promise(resolve => { announceFirstGet = resolve; });
+  const firstGetGate = new Promise(resolve => { releaseFirstGet = resolve; });
+  ctx.storage.get = async key => {
+    if (key === "binanceSpotManualRestartRequired" && ++getCalls === 1) {
+      announceFirstGet();
+      await firstGetGate;
+    }
+    return originalGet(key);
+  };
+
+  const upstream = new BinanceSpotUpstream(ctx, makeApprovedSpotEnv());
+  upstream.running = true;
+  let connectCalls = 0;
+  upstream.connect = async () => { connectCalls += 1; return true; };
+
+  const starting = upstream.start(["BTCUSDT"]);
+  await firstGetStarted;
+  assert.equal(await upstream.stop(), true);
+  releaseFirstGet();
+  const result = await starting;
+
+  assert.deepEqual(result, {
+    ok: false, status: 409, error: "spot_upstream_start_cancelled_by_stop",
+  });
+  assert.equal(connectCalls, 0, "OFF must prevent replacement connection from opening");
+  assert.equal(upstream.running, false);
+  assert.equal(stored.get("binanceSpotManualRestartRequired")?.required, true);
+  assert.equal(stored.has("binanceSpotUpstreamConfig"), false);
+});
