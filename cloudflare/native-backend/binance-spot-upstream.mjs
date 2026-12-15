@@ -683,6 +683,10 @@ export class BinanceSpotUpstream {
   }
 
   async stop() {
+    // A stop is authoritative: stale persisted config must never let an alarm
+    // restart the provider after shutdown, even if storage deletion fails.
+    // A later explicit start clears this in-memory fence after its own gates.
+    this.restartBlocked = true;
     this.running = false;
     let cleanupConfirmed = true;
     try { await this.ctx.storage.deleteAlarm(); }
