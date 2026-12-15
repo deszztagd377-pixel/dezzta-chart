@@ -23,12 +23,17 @@ export function observeSpotStreamBackground(
     if (targets.document.visibilityState !== "visible") onStop();
   };
   const handlePageHide = () => onStop();
+  // An offline transition invalidates the active transport. Do not auto-resume
+  // on "online"; the user must explicitly re-enable the selected pair.
+  const handleOffline = () => onStop();
 
   targets.document.addEventListener("visibilitychange", handleVisibilityChange);
   targets.window.addEventListener("pagehide", handlePageHide);
+  targets.window.addEventListener("offline", handleOffline);
 
   return () => {
     targets.document.removeEventListener("visibilitychange", handleVisibilityChange);
     targets.window.removeEventListener("pagehide", handlePageHide);
+    targets.window.removeEventListener("offline", handleOffline);
   };
 }
