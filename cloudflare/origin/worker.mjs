@@ -1,19 +1,19 @@
 const SERVICE = "dezzta-chart-wss-origin";
 const BUILD = "origin-native-ohclv-wss-service-binding-2026-12-12";
 const ROUTES = new Map([
-  ["/health", new Set(["GET"])],
-  ["/ready", new Set(["GET"])],
-  ["/v1/auth/websocket-ticket", new Set(["POST"])],
-  ["/v1/ohlcv", new Set(["GET"])],
-  ["/v1/biquote/instruments", new Set(["GET"])],
-  ["/v1/spot/instruments", new Set(["GET"])],
-  ["/v1/auth/spot-websocket-ticket", new Set(["POST"])],
-  ["/v1/owner/websocket/server", new Set(["GET", "POST"])],
-  ["/v1/owner/ohlcv/server", new Set(["GET", "POST"])],
-  ["/v1/owner/spot/upstream", new Set(["GET", "POST"])],
-  ["/ws/market-data", new Set(["GET"])],
-  ["/ws/biquote-quotes", new Set(["GET"])],
-  ["/ws/spot-market-data", new Set(["GET"])],
+  ["/health", new Set(["GET", "OPTIONS"])],
+  ["/ready", new Set(["GET", "OPTIONS"])],
+  ["/v1/auth/websocket-ticket", new Set(["POST", "OPTIONS"])],
+  ["/v1/ohlcv", new Set(["GET", "OPTIONS"])],
+  ["/v1/biquote/instruments", new Set(["GET", "OPTIONS"])],
+  ["/v1/spot/instruments", new Set(["GET", "OPTIONS"])],
+  ["/v1/auth/spot-websocket-ticket", new Set(["POST", "OPTIONS"])],
+  ["/v1/owner/websocket/server", new Set(["GET", "POST", "OPTIONS"])],
+  ["/v1/owner/ohlcv/server", new Set(["GET", "POST", "OPTIONS"])],
+  ["/v1/owner/spot/upstream", new Set(["GET", "POST", "OPTIONS"])],
+  ["/ws/market-data", new Set(["GET", "OPTIONS"])],
+  ["/ws/biquote-quotes", new Set(["GET", "OPTIONS"])],
+  ["/ws/spot-market-data", new Set(["GET", "OPTIONS"])],
 ]);
 const QUERY_KEYS = new Map([
   ["/health", new Set()],
@@ -58,6 +58,12 @@ function validateRequest(request) {
   if (!methods.has(request.method)) {
     return { ok: false, response: json({ error: "method_not_allowed" }, 405) };
   }
+  if (request.method === "OPTIONS") {
+    const requestedMethod = request.headers.get("access-control-request-method");
+    if (requestedMethod && !methods.has(requestedMethod)) {
+      return { ok: false, response: json({ error: "method_not_allowed" }, 405) };
+    }
+  }
 
   const allowed = QUERY_KEYS.get(url.pathname);
   for (const key of url.searchParams.keys()) {
@@ -91,7 +97,7 @@ function validateRequest(request) {
       return { ok: false, response: json({ error: "invalid_canonical_instrument" }, 400) };
     }
   }
-  if (websocketRoute && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+  if (websocketRoute && request.method !== "OPTIONS" && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return { ok: false, response: json({ error: "websocket_upgrade_required" }, 426) };
   }
   if (!websocketRoute && request.headers.has("Upgrade")) {
