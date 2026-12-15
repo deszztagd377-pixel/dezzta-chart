@@ -68,7 +68,7 @@ test("HTTP preflight route matrix matches every browser-facing backend endpoint"
   const routes = [
     ["/health", "GET"], ["/ready", "GET"],
     ["/v1/auth/websocket-ticket", "POST"], ["/v1/auth/spot-websocket-ticket", "POST"],
-    ["/v1/ohlcv", "GET"], ["/v1/biquote/instruments", "GET"], ["/v1/spot/instruments", "GET"],
+    ["/v1/ohlcv", "GET"], ["/v1/instruments", "GET"], ["/v1/biquote/instruments", "GET"], ["/v1/spot/instruments", "GET"],
     ["/v1/owner/websocket/server", "GET"], ["/v1/owner/websocket/server", "POST"],
     ["/v1/owner/ohlcv/server", "GET"], ["/v1/owner/ohlcv/server", "POST"],
     ["/v1/owner/spot/upstream", "GET"], ["/v1/owner/spot/upstream", "POST"],
