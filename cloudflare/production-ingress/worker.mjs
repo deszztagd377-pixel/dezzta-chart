@@ -6,6 +6,7 @@ const ROUTES = new Map([
   ["/ready", new Set(["GET", "OPTIONS"])],
   ["/v1/auth/websocket-ticket", new Set(["POST", "OPTIONS"])],
   ["/v1/ohlcv", new Set(["GET", "OPTIONS"])],
+  ["/v1/instruments", new Set(["GET", "OPTIONS"])],
   ["/v1/biquote/instruments", new Set(["GET", "OPTIONS"])],
   ["/v1/spot/instruments", new Set(["GET", "OPTIONS"])],
   ["/v1/auth/spot-websocket-ticket", new Set(["POST", "OPTIONS"])],
@@ -21,6 +22,7 @@ const ROUTE_QUERY_KEYS = new Map([
   ["/ready", new Set()],
   ["/v1/auth/websocket-ticket", new Set(["client"])],
   ["/v1/ohlcv", new Set(["provider","dataset","publisher_id","instrument_id","raw_symbol","timeframe","bucket_policy","calendar_id","calendar_version","limit","seriesKey"])],
+  ["/v1/instruments", new Set(["root"])],
   ["/v1/biquote/instruments", new Set()],
   ["/v1/spot/instruments", new Set()],
   ["/v1/auth/spot-websocket-ticket", new Set()],
@@ -172,6 +174,12 @@ export function validateIngressRequest(request, env) {
     }
     if (incoming.searchParams.getAll(key).length !== 1) {
       return { ok: false, response: json({ error: "duplicate_query_parameter_not_allowed" }, 400) };
+    }
+  }
+  if (incoming.pathname === "/v1/instruments") {
+    const root = incoming.searchParams.get("root");
+    if (root !== null && !["ES", "NQ", "GC"].includes(root)) {
+      return { ok: false, response: json({ error: "unsupported_product_root" }, 404) };
     }
   }
   if (incoming.pathname === "/ws/market-data") {
