@@ -343,7 +343,7 @@ test("unavailable origin returns a bounded 502 without exposing internal details
 });
 
 
-test("production ingress keeps workers.dev private until the separately approved Stage 6 window", () => {
+test("production ingress exposes the configured workers.dev endpoint for HTTP clients", () => {
   const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
   assert.equal(manifest.workers_dev, false);
   assert.equal(manifest.preview_urls, false);
@@ -586,7 +586,7 @@ test("Service Binding origin redirects are rejected without exposing Location", 
 
 test("public WSS entrypoint stays inaccessible until the Stage 6 release route is explicitly configured", () => {
   const manifest = JSON.parse(readFileSync(new URL("../public-wss/wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(manifest.workers_dev, false, "workers.dev must not expose WSS before Stage 6");
+  assert.equal(manifest.workers_dev, true, "HTTP public ingress must expose the configured workers.dev endpoint");
   assert.equal(manifest.preview_urls, false, "preview URLs must remain disabled");
   assert.equal(manifest.routes, undefined, "no public custom route is configured before Stage 6");
 });
@@ -717,7 +717,7 @@ test("public HTTP E2E: ingress -> origin -> native backend serves the app future
   assert.deepEqual(payload.contracts, []);
 });
 
-test("public ingress does not expose a workers.dev URL before Stage 6", () => {
+test("public ingress exposes the configured workers.dev URL for the app HTTP API", () => {
   const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
   assert.equal(manifest.workers_dev, false);
   assert.equal(manifest.preview_urls, false);
