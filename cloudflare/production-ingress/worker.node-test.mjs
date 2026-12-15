@@ -689,3 +689,9 @@ test("production ingress manifest targets the deployed public WSS Worker and pri
   assert.match(manifest, /"binding"\s*:\s*"PRODUCTION_ORIGIN"\s*,\s*"service"\s*:\s*"dezzta-chart-wss-origin"/);
   assert.doesNotMatch(manifest, /"name"\s*:\s*"dezzta-chart-production-ingress"/);
 });
+
+test("futures catalog route is exposed and forwards its root filter", async () => {
+  assert.equal(validateIngressRequest(request("/v1/instruments?root=ES"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/instruments?debug=true"), ENV).response.status, 400);
+  assert.equal(validateIngressRequest(request("/v1/instruments", { method: "POST" }), ENV).response.status, 405);
+});
