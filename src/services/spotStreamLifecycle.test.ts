@@ -1,0 +1,62 @@
+import { describe, expect, it, vi } from "vitest";
+import { observeSpotStreamBackground } from "./spotStreamLifecycle";
+
+function makeTarget() {
+  const listeners = new Map<string, Set<EventListener>>();
+  const target = {
+    visibilityState: "visible" as DocumentVisibilityState,
+    addEventListener(type: string, listener: EventListener) {
+      const group = listeners.get(type) ?? new Set<EventListener>();
+      group.add(listener);
+      listeners.set(type, group);
+    },
+    removeEventListener(type: string, listener: EventListener) {
+      listeners.get(type)?.delete(listener);
+    },
+    dispatch(type: string) {
+      for (const listener of [...(listeners.get(type) ?? [])]) listener(new Event(type));
+    },
+    count(type: string) { return listeners.get(type)?.size ?? 0; },
+  };
+  return target;
+}
+
+describe("Spot stream background shutdown", () => {
+  it("stops when the document becomes hidden", () => {
+    const doc = makeTarget();
+    const win = makeTarget();
+    const stop = vi.fn();
+    observeSpotStreamBackground(stop, { document: doc, window: win });
+    doc.visibilityState = "hidden";
+    doc.dispatch("visibilitychange");
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops when the page is hidden during navigation or app exit", () => {
+    const doc = makeTarget();
+    const win = makeTarget();
+    const stop = vi.fn();
+    observeSpotStreamBackground(stop, { document: doc, window: win });
+    win.dispatch("pagehide");
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not stop when the document remains visible", () => {
+    const doc = makeTarget();
+    const win = makeTarget();
+    const stop = vi.fn();
+    observeSpotStreamBackground(stop, { document: doc, window: win });
+    doc.dispatch("visibilitychange");
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it("removes lifecycle listeners on cleanup", () => {
+    const doc = makeTarget();
+    const win = makeTarget();
+    const stop = vi.fn();
+    const cleanup = observeSpotStreamBackground(stop, { document: doc, window: win });
+    cleanup();
+    expect(doc.count("visibilitychange")).toBe(0);
+    expect(win.count("pagehide")).toBe(0);
+  });
+});
