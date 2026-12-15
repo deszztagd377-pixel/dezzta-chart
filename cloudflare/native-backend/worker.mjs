@@ -1049,12 +1049,24 @@ async function handleRequest(request, env) {
       if (!ownerConfigured) return json({ status: "not_ready", reason: "owner_control_not_configured" }, 503);
       if (!corsConfigured) return json({ status: "not_ready", reason: "cors_origin_not_configured" }, 503);
       const ohlcvControl = await env.DB.prepare("SELECT enabled FROM ohlcv_server_control WHERE id=1").first();
+      const spotControl = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first();
+      const spotIngestEnabled = spotControl?.enabled === 1;
+      const spotSourceApproved = env.BINANCE_SPOT_SOURCE_APPROVED === "true";
+      const spotProviderTermsVerified = env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED === "true";
+      const spotZeroCostBillingVerified = env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED === "true";
+      const spotReady = spotIngestEnabled && spotSourceApproved &&
+        spotProviderTermsVerified && spotZeroCostBillingVerified;
+      const spotBlockReason = !spotSourceApproved ? "source_not_approved" :
+        !spotProviderTermsVerified ? "provider_terms_not_verified" :
+        !spotZeroCostBillingVerified ? "zero_cost_billing_not_verified" :
+        !spotIngestEnabled ? "market_data_disabled" : null;
       return json({ status: "ready", service: SERVICE, storage: "d1", schema: "native-v2",
         firebaseVerifierConfigured: true, ownerControlConfigured: true,
         websocket: "durable-object", biquoteSourceApproved: env.BIQUOTE_SOURCE_APPROVED === "true",
-        spot: { ingestEnabled: (await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first())?.enabled === 1,
-          sourceApproved: env.BINANCE_SPOT_SOURCE_APPROVED === "true",
-          providerTermsVerified: env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED === "true" },
+        spot: { status: spotReady ? "ready" : "blocked", reason: spotBlockReason,
+          ingestEnabled: spotIngestEnabled, sourceApproved: spotSourceApproved,
+          providerTermsVerified: spotProviderTermsVerified,
+          zeroCostBillingVerified: spotZeroCostBillingVerified },
         ohlcv: { serverEnabled: ohlcvControl?.enabled === 1,
           sourceApproved: env.OHLCV_SOURCE_APPROVED === "true",
           providerTermsVerified: env.OHLCV_PROVIDER_TERMS_VERIFIED === "true" } });
