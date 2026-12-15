@@ -343,9 +343,9 @@ test("unavailable origin returns a bounded 502 without exposing internal details
 });
 
 
-test("production ingress exposes the configured workers.dev endpoint and keeps previews/routes disabled", () => {
+test("production ingress keeps workers.dev private until the separately approved Stage 6 window", () => {
   const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(manifest.workers_dev, true);
+  assert.equal(manifest.workers_dev, false);
   assert.equal(manifest.preview_urls, false);
   assert.equal(manifest.observability.enabled, false);
   assert.equal(manifest.routes, undefined);
@@ -686,7 +686,7 @@ test("readiness endpoint is exposed only as GET and does not accept query parame
 test("production ingress manifest targets the deployed public WSS Worker and private origin binding", () => {
   const manifest = readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8");
   assert.match(manifest, /"name"\s*:\s*"dezzta-chart-public-wss"/);
-  assert.match(manifest, /"workers_dev"\s*:\s*true/);
+  assert.match(manifest, /"workers_dev"\s*:\s*false/);
   assert.match(manifest, /"preview_urls"\s*:\s*false/);
   assert.match(manifest, /"binding"\s*:\s*"PRODUCTION_ORIGIN"\s*,\s*"service"\s*:\s*"dezzta-chart-wss-origin"/);
   assert.doesNotMatch(manifest, /"name"\s*:\s*"dezzta-chart-production-ingress"/);
@@ -717,8 +717,8 @@ test("public HTTP E2E: ingress -> origin -> native backend serves the app future
   assert.deepEqual(payload.contracts, []);
 });
 
-test("public ingress is configured for its workers.dev URL used by the Android/web client", () => {
+test("public ingress does not expose a workers.dev URL before Stage 6", () => {
   const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(manifest.workers_dev, true);
+  assert.equal(manifest.workers_dev, false);
   assert.equal(manifest.preview_urls, false);
 });
