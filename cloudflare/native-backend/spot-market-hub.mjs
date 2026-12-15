@@ -463,7 +463,10 @@ export class SpotMarketHub {
 
   async webSocketClose() {
     const active = this.ctx.getWebSockets().some(socket => socket.readyState === 1);
-    if (!active && this.pendingConnects === 0 && this.upstream.running) await this.upstream.stop();
+    if (!active && this.pendingConnects === 0 &&
+        (this.upstream.running || this.upstream.socket || this.upstream.symbols?.length > 0)) {
+      await this.upstream.stop();
+    }
   }
   async webSocketError(socket) {
     try { socket.close(1011, "socket_error"); } catch {}
