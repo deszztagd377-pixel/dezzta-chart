@@ -584,11 +584,11 @@ test("Service Binding origin redirects are rejected without exposing Location", 
 });
 
 
-test("public WSS entrypoint stays inaccessible until the Stage 6 release route is explicitly configured", () => {
-  const manifest = JSON.parse(readFileSync(new URL("../public-wss/wrangler.jsonc", import.meta.url), "utf8"));
+test("HTTP production ingress exposes workers.dev while preview URLs and custom routes remain disabled", () => {
+  const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
   assert.equal(manifest.workers_dev, true, "HTTP public ingress must expose the configured workers.dev endpoint");
   assert.equal(manifest.preview_urls, false, "preview URLs must remain disabled");
-  assert.equal(manifest.routes, undefined, "no public custom route is configured before Stage 6");
+  assert.equal(manifest.routes, undefined, "no public custom route is configured");
 });
 
 
