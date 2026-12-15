@@ -400,3 +400,48 @@ test("owner-only Spot upstream control route forwards authenticated requests to 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { status: "stopped", confirmed: true });
 });
+
+
+test("origin preserves safe JSON 4xx and 503 rejections on WebSocket routes", async () => {
+  for (const status of [401, 403, 429, 503]) {
+    const payload = { error: "spot_market_data_disabled_or_zero_cost_gate_missing", status };
+    const response = await worker.fetch(
+      new Request(base + "/ws/spot-market-data", { headers: { Upgrade: "websocket" } }),
+      binding(async () => Response.json(payload, {
+        status,
+        headers: { "cache-control": "no-store" },
+      })),
+    );
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await response.json(), payload);
+  }
+});
+
+test("origin rejects unsafe HTTP responses instead of exposing them as WebSocket rejections", async () => {
+  const unsafe = [
+    new Response("disabled", { status: 503, headers: { "content-type": "text/plain" } }),
+    new Response(JSON.stringify({ error: "redirect" }), {
+      status: 503,
+      headers: { "content-type": "application/json", location: "https://other.example.net/" },
+    }),
+    new Response(JSON.stringify({ error: "cookie" }), {
+      status: 503,
+      headers: { "content-type": "application/json", "set-cookie": "session=opaque; Secure; HttpOnly" },
+    }),
+    new Response(JSON.stringify({ error: "unexpected success" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }),
+  ];
+  for (const originResponse of unsafe) {
+    const response = await worker.fetch(
+      new Request(base + "/ws/spot-market-data", { headers: { Upgrade: "websocket" } }),
+      binding(async () => originResponse),
+    );
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "fastapi_websocket_handshake_failed" });
+    assert.equal(response.headers.has("location"), false);
+    assert.equal(response.headers.has("set-cookie"), false);
+  }
+});
