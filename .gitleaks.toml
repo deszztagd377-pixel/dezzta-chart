@@ -152,6 +152,6 @@ paths = ['''^PROJECT_STATUS[.]md$''']
 description = "Exact RFC 6455 public WSS probe nonce false positive"
 condition = "AND"
 regexTarget = "match"
-regexes = ['''MDEyMzQ1Njc4OWFiY2RlZg==''']
+regexes = ['''MDEyMzQ1Njc4OWFiY2RlZg==''', '''dGVzdC1ub3QtYS1yZWFsLWtleQ==''']
 commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''', '''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
 paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
