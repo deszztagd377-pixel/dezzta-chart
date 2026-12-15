@@ -243,3 +243,23 @@ id = "generic-api-key"
   regexes = ['''^\s*"sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''']
   commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
   paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+[[rules]]
+id = "generic-api-key"
+  [[rules.allowlists]]
+  description = "Exact RFC6455 public WSS probe nonce 1"
+  condition = "AND"
+  regexTarget = "line"
+  regexes = ['''^\s*"sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''']
+  commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+  paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+[[rules]]
+id = "generic-api-key"
+  [[rules.allowlists]]
+  description = "Exact RFC6455 public WSS probe nonce 2"
+  condition = "AND"
+  regexTarget = "line"
+  regexes = ['''^\s*"sec-websocket-key": "dGVzdC1ub3QtYS1yZWFsLWtleQ==",$''']
+  commits = ['''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
+  paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
