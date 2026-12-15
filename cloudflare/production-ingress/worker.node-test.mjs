@@ -755,7 +755,7 @@ test("HTTP E2E: CORS preflight and health response traverse ingress, origin and 
   assert.deepEqual(await health.json(), {
     status: "ok",
     service: "dezzta-chart-native-backend",
-    build: "native-backend-cloudflare-workers-2026-12-12",
+    build: "native-d1-durable-spot-upstream-2026-12-13",
     backend: "cloudflare-workers",
     dataPlane: "not_ready",
   });
