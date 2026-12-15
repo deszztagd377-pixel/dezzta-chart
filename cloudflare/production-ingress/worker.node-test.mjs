@@ -746,6 +746,27 @@ test("HTTP E2E: CORS preflight and health response traverse ingress, origin and 
   assert.equal(preflight.headers.get("access-control-allow-origin"), "https://dezzta-chart.vercel.app");
   assert.match(preflight.headers.get("access-control-allow-methods") || "", /GET/);
 
+  const catalogPreflight = await worker.fetch(request("/v1/instruments?root=ES", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://dezzta-chart.vercel.app",
+      "Access-Control-Request-Method": "GET",
+      "Access-Control-Request-Headers": "accept",
+    },
+  }), env);
+  assert.equal(catalogPreflight.status, 204);
+  assert.equal(catalogPreflight.headers.get("access-control-allow-origin"), "https://dezzta-chart.vercel.app");
+  assert.equal(catalogPreflight.headers.get("access-control-allow-methods"), "GET");
+
+  const catalog = await worker.fetch(request("/v1/instruments?root=ES", {
+    headers: { Origin: "https://dezzta-chart.vercel.app", Accept: "application/json" },
+  }), env);
+  assert.equal(catalog.status, 200);
+  assert.equal(catalog.headers.get("access-control-allow-origin"), "https://dezzta-chart.vercel.app");
+  assert.deepEqual((await catalog.json()).supported_products, [
+    { root: "ES", product_name: "E-mini S&P 500 Futures" },
+  ]);
+
   const health = await worker.fetch(request("/health", {
     headers: { Origin: "https://dezzta-chart.vercel.app", Accept: "application/json" },
   }), env);
