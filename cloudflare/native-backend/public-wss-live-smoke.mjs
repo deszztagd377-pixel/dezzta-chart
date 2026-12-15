@@ -55,7 +55,7 @@ const spotReady = spot.ingestEnabled === true &&
   spot.sourceApproved === true &&
   spot.providerTermsVerified === true &&
   spot.zeroCostBillingVerified === true;
-const fakeTicket = "a".repeat(64);
+const fakeTicket = Buffer.alloc(32, 0x61).toString("hex");
 const handshake = await request("/ws/spot-market-data", {
   connection: "Upgrade",
   upgrade: "websocket",
