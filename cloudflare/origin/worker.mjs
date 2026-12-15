@@ -27,7 +27,7 @@ const QUERY_KEYS = new Map([
   ["/v1/owner/ohlcv/server", new Set()],
   ["/v1/owner/spot/upstream", new Set()],
   ["/ws/market-data", new Set(["seriesKey"])],
-  ["/ws/biquote-quotes", new Set()],
+  ["/ws/biquote-quotes", new Set(["canonicalInstrumentId"])],
   ["/ws/spot-market-data", new Set()],
 ]);
 const CREDENTIAL_QUERY_KEYS = new Set([
