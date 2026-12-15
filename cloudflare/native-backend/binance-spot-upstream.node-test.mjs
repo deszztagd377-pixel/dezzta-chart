@@ -802,6 +802,44 @@ test("upstream stop blocks stale persisted config from restarting after storage 
   assert.equal(upstream.running, false);
 });
 
+test("upstream stop persists restart latch across Durable Object re-instantiation", async () => {
+  const storageValues = new Map([["binanceSpotUpstreamConfig", { enabled: true, symbols: ["BTCUSDT"] }]]);
+  const ctx = makeContext(storageValues);
+  const first = new BinanceSpotUpstream(ctx, {});
+  first.running = true;
+  first.symbols = ["BTCUSDT"];
+  assert.equal(await first.stop(), true);
+  assert.equal(storageValues.get("binanceSpotManualRestartRequired")?.required, true);
+
+  const rehydrated = new BinanceSpotUpstream(ctx, {});
+  let connectCalls = 0;
+  rehydrated.connect = async () => { connectCalls += 1; return true; };
+  await rehydrated.alarm();
+  assert.equal(connectCalls, 0, "persisted stop latch must survive object re-instantiation");
+  assert.equal(rehydrated.running, false);
+});
+
+test("upstream stop retains disabled config fallback when durable restart latch write fails", async () => {
+  const storageValues = new Map([["binanceSpotUpstreamConfig", { enabled: true, symbols: ["BTCUSDT"] }]]);
+  const ctx = makeContext(storageValues);
+  const originalPut = ctx.storage.put.bind(ctx.storage);
+  ctx.storage.put = async (key, value) => {
+    if (key === "binanceSpotManualRestartRequired") throw new Error("latch storage unavailable");
+    return originalPut(key, value);
+  };
+  const first = new BinanceSpotUpstream(ctx, {});
+  first.running = true;
+  first.symbols = ["BTCUSDT"];
+  assert.equal(await first.stop(), false);
+  assert.deepEqual(storageValues.get("binanceSpotUpstreamConfig"), { enabled: false, symbols: [] });
+
+  const rehydrated = new BinanceSpotUpstream(ctx, {});
+  let connectCalls = 0;
+  rehydrated.connect = async () => { connectCalls += 1; return true; };
+  await rehydrated.alarm();
+  assert.equal(connectCalls, 0, "disabled fallback config must prevent restart after re-instantiation");
+});
+
 test("upstream stop confirms only after the WebSocket close event", async () => {
   const upstream = new BinanceSpotUpstream(makeContext(), {});
   const listeners = new Map();
