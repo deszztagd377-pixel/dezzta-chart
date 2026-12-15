@@ -149,16 +149,17 @@ export class BinanceSpotUpstream {
   }
 
   async startInternal(symbols) {
+    // Capture the caller's generation before any internal replacement cleanup.
+    const startGeneration = this.lifecycleGeneration;
     if (this.running && this.socket?.readyState === 1 &&
         JSON.stringify(this.symbols) === JSON.stringify(symbols)) return { ok: true };
     if (this.running || (this.socket && this.socket.readyState !== 3)) {
-      const stopped = await this.stop();
+      const stopped = await this.stop({ invalidateStart: false });
       if (!stopped) {
         return { ok: false, status: 503, error: "spot_upstream_previous_instance_stop_unconfirmed" };
       }
     }
     if (this.socket?.readyState === 3) this.socket = null;
-    const startGeneration = this.lifecycleGeneration;
     if (this.env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
         this.env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
         this.env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
@@ -719,9 +720,9 @@ export class BinanceSpotUpstream {
     return stopped;
   }
 
-  async stop() {
-    // Invalidate any in-flight start before the first asynchronous cleanup step.
-    this.lifecycleGeneration += 1;
+  async stop({ invalidateStart = true } = {}) {
+    // External/user stops invalidate pending starts. Internal replacement cleanup does not.
+    if (invalidateStart) this.lifecycleGeneration += 1;
     // A stop is authoritative: stale persisted config must never let an alarm
     // restart the provider after shutdown, even if storage deletion fails.
     // A later explicit start clears this in-memory fence after its own gates.
