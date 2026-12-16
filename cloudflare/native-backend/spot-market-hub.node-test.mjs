@@ -345,6 +345,8 @@ test("owner stop-all closes every downstream socket and confirms upstream shutdo
     status: "stopped",
     confirmed: true,
     upstreamCloseConfirmed: true,
+    upstreamCloseRequested: false,
+    upstreamClosedConfirmed: true,
     downstreamCloseRequests: 2,
     downstreamCloseFailures: 0,
   });
@@ -398,11 +400,14 @@ test("owner stop-all reports unconfirmed when downstream sockets remain open aft
     close() { this.readyState = 2; },
   }];
   hub.upstream.stop = async () => true;
+  hub.upstream.lastStopResult = { closeRequested: true, closedConfirmed: false };
   const response = await hub.fetch(new Request("https://spot.internal/internal/stop-all", { method: "POST" }));
   assert.equal(response.status, 503);
   const body = await response.json();
   assert.equal(body.status, "stop_unconfirmed");
   assert.equal(body.confirmed, false);
+  assert.equal(body.upstreamCloseRequested, true);
+  assert.equal(body.upstreamClosedConfirmed, false);
   assert.equal(body.downstreamCloseRequests, 1);
   assert.equal(body.downstreamCloseFailures, 1);
 });
