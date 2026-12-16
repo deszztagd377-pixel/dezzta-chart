@@ -117,6 +117,15 @@ jobs:
           assert.equal(catalog.headers.get('access-control-allow-origin'), allowedOrigin);
           assert.equal((await catalog.json()).requested_root, 'ES');
 
+          const invalidSeriesKey = await requestWithRetry(
+            `${base}/v1/ohlcv?provider=databento&seriesKey=bad%20key`,
+            { headers: { Origin: allowedOrigin, Accept: 'application/json' } },
+            400,
+            'invalid OHLCV series key',
+          );
+          assert.equal(invalidSeriesKey.headers.get('access-control-allow-origin'), allowedOrigin);
+          assert.equal((await invalidSeriesKey.json()).error, 'invalid_series_key');
+
           const denied = await requestWithRetry(
             `${base}/health`,
             { headers: { Origin: 'https://untrusted.example' } },
