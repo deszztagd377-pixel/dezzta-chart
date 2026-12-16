@@ -141,6 +141,19 @@ test("does not derive top-of-book from unsynchronized, empty or crossed books", 
   }), null);
 });
 
+test("refuses to derive best bid/ask when the first depth levels are not best-first", () => {
+  assert.throws(() => getBinanceSpotBestBidAsk({
+    status: "ready", symbol: "BTCUSDT", updateId: 43,
+    bids: [["99", "2"], ["100", "1"]],
+    asks: [["101", "1"]],
+  }), /bids are not sorted best-first/);
+  assert.throws(() => getBinanceSpotBestBidAsk({
+    status: "ready", symbol: "BTCUSDT", updateId: 43,
+    bids: [["100", "1"]],
+    asks: [["102", "1"], ["101", "2"]],
+  }), /asks are not sorted best-first/);
+});
+
 test("rejects non-boolean trade maker and kline closed flags", () => {
   assert.throws(() => parseBinanceSpotMessage({
     e: "trade", s: "BTCUSDT", t: 1, p: "100", q: "1", T: 1797076850000, m: "true",
