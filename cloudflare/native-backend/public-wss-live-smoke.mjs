@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import https from "node:https";
+import { createHash, randomBytes } from "node:crypto";
 
 const base = new URL(
   process.env.PUBLIC_WSS_BASE_URL ||
@@ -42,6 +43,62 @@ function request(path, headers = {}) {
   });
 }
 
+function requestWebSocketUpgrade(path, ticket) {
+  return new Promise((resolve, reject) => {
+    const key = randomBytes(16).toString("base64");
+    const expectedAccept = createHash("sha1")
+      .update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+      .digest("base64");
+    const req = https.request(new URL(path, base), {
+      method: "GET",
+      headers: {
+        connection: "Upgrade",
+        upgrade: "websocket",
+        "sec-websocket-version": "13",
+        "sec-websocket-key": key,
+        "sec-websocket-protocol": "dezzta.spot.v1, dezzta.spot-ticket." + ticket,
+      },
+      timeout: 12_000,
+    });
+    req.on("upgrade", (response, socket) => {
+      const valid = response.statusCode === 101 &&
+        response.headers.upgrade?.toLowerCase() === "websocket" &&
+        response.headers.connection?.toLowerCase().split(/\\s*,\\s*/).includes("upgrade") &&
+        response.headers["sec-websocket-accept"] === expectedAccept &&
+        response.headers["sec-websocket-protocol"] === "dezzta.spot.v1";
+      socket.destroy();
+      if (!valid) return reject(new Error("public_wss_rfc6455_handshake_invalid"));
+      resolve({
+        status: response.statusCode,
+        upgrade: response.headers.upgrade,
+        connection: response.headers.connection,
+        protocol: response.headers["sec-websocket-protocol"],
+        acceptVerified: true,
+      });
+    });
+    req.on("response", response => {
+      const chunks = [];
+      let size = 0;
+      response.on("data", chunk => {
+        size += chunk.length;
+        if (size > 32_768) {
+          response.destroy(new Error("public_wss_smoke_response_too_large"));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      response.on("end", () => {
+        let body;
+        try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
+        catch { return reject(new Error("public_wss_upgrade_rejection_invalid_json")); }
+        resolve({ status: response.statusCode, headers: response.headers, body });
+      });
+    });
+    req.on("timeout", () => req.destroy(new Error("public_wss_smoke_timeout")));
+    req.on("error", reject);
+    req.end();
+  });
+}
 function diagnostic(response) {
   return {
     status: response.status,
@@ -83,9 +140,29 @@ const handshake = await request("/ws/spot-market-data", {
 
 console.log(JSON.stringify({ probeStep: "spot_websocket_gate", ...diagnostic(handshake) }));
 
+let authenticatedUpgradeEstablished = false;
+const validTicket = process.env.PUBLIC_WSS_TEST_TICKET || null;
+if (validTicket !== null && !/^[A-Za-z0-9._~-]{16,512}$/.test(validTicket)) {
+  throw new Error("PUBLIC_WSS_TEST_TICKET must be a valid WebSocket subprotocol token");
+}
+
 if (spotReady) {
   assert.equal(handshake.status, 401, "a fake single-use ticket must still be rejected");
   assert.equal(handshake.body.error, "spot_ticket_invalid_expired_or_consumed");
+  if (validTicket) {
+    const authenticated = await requestWebSocketUpgrade("/ws/spot-market-data", validTicket);
+    assert.equal(authenticated.status, 101, "a valid single-use ticket must establish an RFC 6455 session");
+    authenticatedUpgradeEstablished = true;
+    console.log(JSON.stringify({
+      probeStep: "authenticated_rfc6455_upgrade",
+      status: authenticated.status,
+      upgrade: authenticated.upgrade,
+      connection: authenticated.connection,
+      protocol: authenticated.protocol,
+      acceptVerified: authenticated.acceptVerified,
+      ticketValueLogged: false,
+    }));
+  }
 } else {
   assert.equal(handshake.status, 503, "Spot must remain fail-closed while any provider, terms, zero-cost, or global control gate is closed");
   assert.ok(
@@ -102,6 +179,9 @@ console.log(JSON.stringify({
   spotGateState: spotReady ? "all_gates_reported_ready" : "blocked_fail_closed",
   websocketRouteStatus: handshake.status,
   websocketRouteError: handshake.body.error,
-  websocketUpgradeEstablished: false,
-  note: "Live ingress routing and fail-closed probe only; it intentionally does not authenticate a client or claim an RFC 6455 session.",
+  websocketUpgradeEstablished: authenticatedUpgradeEstablished,
+  authenticatedUpgradeProbe: validTicket && spotReady ? "executed" : "not_run_missing_ready_gate_or_single_use_ticket",
+  note: authenticatedUpgradeEstablished
+    ? "A valid single-use ticket established an RFC 6455 101 session; the probe closed the socket immediately after verifying the handshake."
+    : "Live ingress routing and fail-closed probe only; no authenticated RFC 6455 session was claimed.",
 }, null, 2));
