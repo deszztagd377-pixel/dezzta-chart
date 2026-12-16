@@ -91,6 +91,7 @@ const App: React.FC = () => {
             />
             <BiquoteQuotePanel
               apiBaseUrl={biquoteApiBaseUrl}
+              httpApiBaseUrl={httpApiBaseUrl}
               isActive={isChartActive}
             />
             <SpotMarketDataPanel apiBaseUrl={marketDataApiBaseUrl} httpApiBaseUrl={httpApiBaseUrl} isActive={isChartActive} />
