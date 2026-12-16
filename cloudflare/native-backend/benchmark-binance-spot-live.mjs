@@ -17,6 +17,7 @@ assert.equal(typeof WebSocket, "function", "Node.js native WebSocket API is requ
 
 const streams = [
   `${SYMBOL.toLowerCase()}@aggTrade`,
+  `${SYMBOL.toLowerCase()}@bookTicker`,
   `${SYMBOL.toLowerCase()}@kline_1m`,
   `${SYMBOL.toLowerCase()}@depth@100ms`,
 ];
@@ -27,6 +28,8 @@ const eventTypes = {};
 let lastReceived = null;
 let frames = 0;
 let trades = 0;
+let bookTickerEvents = 0;
+let lastBookTicker = null;
 let topOfBookSamples = 0;
 let lastTopOfBook = null;
 let klines = 0;
@@ -170,6 +173,22 @@ const finished = new Promise((resolve, reject) => {
       const type = payload.e || "unknown";
       eventTypes[type] = (eventTypes[type] || 0) + 1;
       if (payload.e === "trade" || payload.e === "aggTrade") trades += 1;
+      if (payload.e === "bookTicker") {
+        if (payload.s !== SYMBOL || ![payload.b, payload.B, payload.a, payload.A].every(value =>
+          typeof value === "string" && /^(0|[1-9][0-9]*)(\\.[0-9]+)?$/.test(value)
+        ) || Number(payload.b) <= 0 || Number(payload.a) <= 0 || Number(payload.B) < 0 || Number(payload.A) < 0) {
+          throw new TypeError("Invalid Binance bookTicker payload or symbol");
+        }
+        bookTickerEvents += 1;
+        lastBookTicker = {
+          symbol: payload.s,
+          bidPrice: payload.b,
+          bidQuantity: payload.B,
+          askPrice: payload.a,
+          askQuantity: payload.A,
+          eventTime: Number.isSafeInteger(payload.E) ? payload.E : null,
+        };
+      }
       if (payload.e === "kline") klines += 1;
       if (payload.e === "depthUpdate") {
         const parsed = parseBinanceSpotMessage(frame, { allowedSymbols: new Set([SYMBOL]) });
@@ -236,8 +255,9 @@ const report = {
   measured_duration_ms: Number(elapsedMs.toFixed(2)),
   frames_received: frames,
   trade_events: trades,
-  book_ticker_stream_enabled: false,
-  book_ticker_events: 0,
+  book_ticker_stream_enabled: true,
+  book_ticker_events: bookTickerEvents,
+  book_ticker_top_of_book: lastBookTicker,
   kline_events: klines,
   depth_derived_top_of_book: {
     samples: topOfBookSamples,
@@ -289,6 +309,8 @@ console.log(JSON.stringify(report, null, 2));
 if (
   frames < 100 ||
   trades === 0 ||
+  bookTickerEvents === 0 ||
+  !lastBookTicker ||
   topOfBookSamples === 0 ||
   klines === 0 ||
   depthEvents === 0 ||
@@ -299,6 +321,6 @@ if (
   depthBook.asks.length === 0 ||
   connectionError !== null
 ) {
-  console.error("LIVE BENCHMARK FAILED: minimum real trade/Kline traffic, synchronized depth-derived top-of-book, applied depth updates, or clean connection proof is incomplete.");
+  console.error("LIVE BENCHMARK FAILED: minimum real trade/bookTicker/Kline traffic, synchronized depth-derived top-of-book, applied depth updates, or clean connection proof is incomplete.");
   process.exitCode = 1;
 }
