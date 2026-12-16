@@ -130,10 +130,15 @@ export function parseBinanceSpotMessage(input, {
 
   if (event === "depthUpdate") {
     const s = symbol(payload.s, allowedSymbols);
+    const firstUpdateId = uint(payload.U, "depth first update id");
+    const finalUpdateId = uint(payload.u, "depth final update id");
+    if (finalUpdateId < firstUpdateId) {
+      throw new TypeError("Invalid Binance depth update range: final update ID precedes first update ID");
+    }
     return Object.freeze({
       type: "depth_update", provider: "binance_spot", symbol: s,
-      firstUpdateId: uint(payload.U, "depth first update id"),
-      finalUpdateId: uint(payload.u, "depth final update id"),
+      firstUpdateId,
+      finalUpdateId,
       eventTimeMs: timestamp(payload.E, "depth event time"),
       bids: levels(payload.b, "depth bids"),
       asks: levels(payload.a, "depth asks"),
