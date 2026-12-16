@@ -19,8 +19,8 @@ test("production ingress manifest targets the real proxy Worker", () => {
   ]);
 });
 
-test("production ingress exposes workers.dev for the app HTTP endpoint and keeps preview URLs disabled", () => {
-  assert.equal(config.workers_dev, true);
+test("production ingress keeps workers.dev and preview URLs disabled by default", () => {
+  assert.equal(config.workers_dev, false);
   assert.equal(config.preview_urls, false);
   assert.equal(config.routes, undefined);
 });
