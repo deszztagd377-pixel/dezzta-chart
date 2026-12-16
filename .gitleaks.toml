@@ -146,12 +146,24 @@ commits = ['''a3b8b6bbc497a1caa82a931629be3dd94820e0b3''']
 paths = ['''^PROJECT_STATUS[.]md$''']
 
 
-# RFC 6455 Sec-WebSocket-Key below is a public test nonce, not a credential.
-# Exact match + exact historical commits + one fixture path; scanning stays enabled.
+# RFC 6455 Sec-WebSocket-Key values are public test nonces, not credentials.
+# Exact line + introducing commit + exact fixture path; generic-api-key scanning stays enabled.
 [[allowlists]]
-description = "Exact public WSS smoke-test nonce false positive"
+description = "Exact public WSS smoke-test nonce false positive in first historical fixture"
 condition = "AND"
-regexTarget = "match"
-regexes = ['''^MDEyMzQ1Njc4OWFiY2RlZg==$''']
-commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''', '''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
-paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+regexTarget = "line"
+regexes = ['''^  "sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",
+'']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs
+'']
+
+[[allowlists]]
+description = "Exact public WSS smoke-test nonce false positive in second historical fixture"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^  "sec-websocket-key": "dGVzdC1ub3QtYS1yZWFsLWtleQ==",
+'']
+commits = ['''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs
+'']
