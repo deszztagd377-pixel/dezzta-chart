@@ -153,7 +153,32 @@ paths = ['''^PROJECT_STATUS[.]md$''']
 description = "Exact public WebSocket test nonce false positive in live smoke test"
 condition = "AND"
 regexTarget = "line"
-regexes = ['''^\s*sec-websocket-key: "dGVzdC1ub3QtYS1yZWFsLWtleQ==",$''']
+regexes = ['''^\s*"sec-websocket-key": "dGVzdC1ub3QtYS1yZWFsLWtleQ==",
+commits = ['''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+[[rules.allowlists]]
+description = "Exact public WebSocket test nonce false positive in live smoke test"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\s*"sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+'']
+commits = ['''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+[[rules.allowlists]]
+description = "Exact public WebSocket test nonce false positive in live smoke test"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\s*sec-websocket-key: "MDEyMzQ1Njc4OWFiY2RlZg==",$''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+'']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+'']
 commits = ['''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
 paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
 
