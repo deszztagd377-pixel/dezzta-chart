@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - main
+      - 'fix/spot-global-off-bounded-shard-pagination-2026-12-14'
+      - 'perf/spot-depth-derived-top-of-book-2026-12-14'
+      - 'fix/pr75-ci-quota-test-path-2026-12-15'
+      - 'fix/ctrader-parser-ci-depth-normalization-2026-12-16'
       - 'phase-2/market-data-foundation'
       - 'work/batch95-websocket-ack-protocol'
       - 'work/batch129-canonical-series-ticket-binding'
