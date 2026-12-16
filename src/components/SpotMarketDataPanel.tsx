@@ -64,17 +64,34 @@ const SpotMarketDataPanel: React.FC<{
     }
     const controller = new AbortController();
     let active = true;
-    setGlobalLoading(true);
-    setGlobalError('');
-    void getIdToken().then((idToken) => fetchSpotGlobalControl(apiBaseUrl, idToken, controller.signal))
-      .then((state) => { if (active) setGlobalControl(state); })
-      .catch((reason: unknown) => {
-        if (!active || controller.signal.aborted) return;
-        setGlobalControl(null);
-        setGlobalError(reason instanceof Error ? reason.message : 'Status global Spot tidak tersedia.');
-      })
-      .finally(() => { if (active) setGlobalLoading(false); });
-    return () => { active = false; controller.abort(); };
+    let requestVersion = 0;
+    const refreshGlobalControl = () => {
+      if (document.visibilityState !== 'visible') return;
+      const version = ++requestVersion;
+      setGlobalLoading(true);
+      setGlobalError('');
+      void getIdToken().then((idToken) => fetchSpotGlobalControl(apiBaseUrl, idToken, controller.signal))
+        .then((state) => {
+          if (active && version === requestVersion) setGlobalControl(state);
+        })
+        .catch((reason: unknown) => {
+          if (!active || controller.signal.aborted || version !== requestVersion) return;
+          setGlobalControl(null);
+          setGlobalError(reason instanceof Error ? reason.message : 'Status global Spot tidak tersedia.');
+        })
+        .finally(() => {
+          if (active && version === requestVersion) setGlobalLoading(false);
+        });
+    };
+    refreshGlobalControl();
+    // App background shutdown may complete while the UI is suspended. Refresh
+    // the persisted D1 state on return so GLOBAL OFF/ON controls cannot go stale.
+    document.addEventListener('visibilitychange', refreshGlobalControl);
+    return () => {
+      active = false;
+      controller.abort();
+      document.removeEventListener('visibilitychange', refreshGlobalControl);
+    };
   }, [apiBaseUrl, getIdToken, isActive, user]);
 
   const handleGlobalOff = async () => {
