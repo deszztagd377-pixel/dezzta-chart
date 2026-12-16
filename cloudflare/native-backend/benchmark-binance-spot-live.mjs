@@ -170,7 +170,7 @@ const finished = new Promise((resolve, reject) => {
       if (lastReceived !== null) interarrivalMs.push(now - lastReceived);
       lastReceived = now;
       frames += 1;
-      const type = payload.e || "unknown";
+      const type = payload.e || (payload.u !== undefined && payload.s !== undefined && payload.b !== undefined && payload.B !== undefined && payload.a !== undefined && payload.A !== undefined ? "bookTicker" : "unknown");
       eventTypes[type] = (eventTypes[type] || 0) + 1;
       if (payload.e === "trade" || payload.e === "aggTrade") trades += 1;
       if (payload.e === "bookTicker" || (payload.e === undefined &&
