@@ -60,7 +60,15 @@ function json(payload, status) {
   }});
 }
 
-const ALLOWED_HTTP_ORIGIN = "https://dezzta-chart.vercel.app";
+const ALLOWED_HTTP_ORIGINS = new Set([
+  "https://dezzta-chart.vercel.app",
+  // Capacitor Android uses https://localhost by default when no custom scheme/hostname is configured.
+  "https://localhost",
+]);
+function isAllowedHttpOrigin(request) {
+  const origin = request.headers.get("Origin");
+  return origin !== null && ALLOWED_HTTP_ORIGINS.has(origin);
+}
 
 function varyOnOrigin(headers) {
   const values = (headers.get("Vary") || "").split(",").map(value => value.trim()).filter(Boolean);
@@ -68,9 +76,9 @@ function varyOnOrigin(headers) {
   headers.set("Vary", values.join(", "));
 }
 function withIngressCors(response, request) {
-  if (request.headers.get("Origin") !== ALLOWED_HTTP_ORIGIN) return response;
+  if (!isAllowedHttpOrigin(request)) return response;
   const headers = new Headers(response.headers);
-  headers.set("Access-Control-Allow-Origin", ALLOWED_HTTP_ORIGIN);
+  headers.set("Access-Control-Allow-Origin", request.headers.get("Origin"));
   varyOnOrigin(headers);
   return new Response(response.body, {
     status: response.status,
@@ -82,7 +90,7 @@ function withIngressResponseHeaders(response, request) {
   const headers = new Headers(response.headers);
   headers.set("Cache-Control", "no-store");
   headers.set("X-Content-Type-Options", "nosniff");
-  if (request.headers.get("Origin") === ALLOWED_HTTP_ORIGIN) {
+  if (isAllowedHttpOrigin(request)) {
     headers.set("Access-Control-Allow-Origin", ALLOWED_HTTP_ORIGIN);
     varyOnOrigin(headers);
   }
@@ -222,9 +230,9 @@ const worker = {
       const requestedMethod = request.headers.get("Access-Control-Request-Method");
       const requestedHeaders = (request.headers.get("Access-Control-Request-Headers") || "")
         .split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
-      const allowedOrigin = "https://dezzta-chart.vercel.app";
+      const allowedOrigin = origin;
       const allowedHeaders = new Set(["authorization", "content-type", "accept"]);
-      if (origin !== allowedOrigin) return json({ error: "origin_not_allowed" }, 403);
+      if (!origin || !ALLOWED_HTTP_ORIGINS.has(origin)) return json({ error: "origin_not_allowed" }, 403);
       if (!requestedMethod || !ROUTES.get(new URL(request.url).pathname)?.has(requestedMethod)) {
         return withIngressCors(json({ error: "method_not_allowed" }, 405), request);
       }
@@ -259,6 +267,10 @@ const worker = {
           redirect: "manual",
         });
       }
+      // The ingress is the sole CORS boundary for this HTTP-only route. Do not
+      // forward the browser origin to the internal backend, whose CORS policy
+      // is intentionally limited to the hosted web client.
+      upstreamRequest.headers.delete("Origin");
       for (const name of [...upstreamRequest.headers.keys()]) {
         if (!UPSTREAM_HEADER_ALLOWLIST.has(name.toLowerCase())) {
           upstreamRequest.headers.delete(name);
