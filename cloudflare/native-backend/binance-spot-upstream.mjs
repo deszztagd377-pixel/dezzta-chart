@@ -79,6 +79,7 @@ export class BinanceSpotUpstream {
       rejectedEvents: 0, upstreamErrors: 0, downstreamIngestErrors: 0,
       lastEventAtMs: null, lastError: null,
     };
+    this.lastStopResult = { closeRequested: false, closedConfirmed: true };
   }
 
   async fetch(request) {
@@ -108,7 +109,12 @@ export class BinanceSpotUpstream {
     if (url.pathname === "/internal/stop" && request.method === "POST") {
       const confirmed = await this.stop();
       return json(
-        { status: confirmed ? "stopped" : "stop_unconfirmed", confirmed },
+        {
+          status: confirmed ? "stopped" : "stop_unconfirmed",
+          confirmed,
+          closeRequested: this.lastStopResult.closeRequested,
+          closedConfirmed: this.lastStopResult.closedConfirmed,
+        },
         confirmed ? 200 : 503,
       );
     }
@@ -556,7 +562,12 @@ export class BinanceSpotUpstream {
     try { await this.ctx.storage.delete("binanceSpotUpstreamConfig"); }
     catch { cleanupConfirmed = false; }
     const socket = this.socket;
+    const closeRequested = Boolean(socket && socket.readyState < 2);
     const socketClosedConfirmed = await closeWebSocketAndConfirm(socket, 1000, "upstream_stopped");
+    this.lastStopResult = {
+      closeRequested,
+      closedConfirmed: socketClosedConfirmed,
+    };
     if (socketClosedConfirmed && this.socket === socket) this.socket = null;
     if (socketClosedConfirmed) {
       this.symbols = [];
