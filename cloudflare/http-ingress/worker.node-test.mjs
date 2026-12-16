@@ -16,24 +16,31 @@ test("HTTP ingress exposes HTTP routes and rejects all WebSocket paths/upgrades"
   assert.equal(validateIngressRequest(request("/health", {headers:{Upgrade:"websocket"}}), ENV).response.status, 400);
 });
 
-test("HTTP ingress validates CORS preflight method and forwards OPTIONS", async () => {
-  let captured;
-  const env = { PRODUCTION_ORIGIN: { async fetch(req) {
-    captured=req;
-    return new Response(null,{status:204,headers:{
-      "access-control-allow-origin":"https://dezzta-chart.vercel.app",
-      "access-control-allow-methods":"GET",
-    }});
-  }}};
+test("HTTP ingress terminates valid CORS preflight locally and rejects invalid origins/headers", async () => {
+  let forwarded=false;
+  const env={PRODUCTION_ORIGIN:{async fetch(){forwarded=true;return new Response(null,{status:204});}}};
   const response=await worker.fetch(request("/health",{method:"OPTIONS",headers:{
     Origin:"https://dezzta-chart.vercel.app",
     "Access-Control-Request-Method":"GET",
     "Access-Control-Request-Headers":"accept",
   }}),env);
   assert.equal(response.status,204);
-  assert.equal(captured.method,"OPTIONS");
-  assert.equal(captured.headers.get("access-control-request-method"),"GET");
   assert.equal(response.headers.get("access-control-allow-origin"),"https://dezzta-chart.vercel.app");
+  assert.ok(response.headers.get("access-control-allow-methods").split(",").map(v=>v.trim()).includes("GET"));
+  assert.equal(forwarded,false,"preflight must terminate at the HTTP ingress");
+
+  const deniedOrigin=await worker.fetch(request("/health",{method:"OPTIONS",headers:{
+    Origin:"https://untrusted.example","Access-Control-Request-Method":"GET",
+  }}),env);
+  assert.equal(deniedOrigin.status,403);
+
+  const deniedHeader=await worker.fetch(request("/health",{method:"OPTIONS",headers:{
+    Origin:"https://dezzta-chart.vercel.app",
+    "Access-Control-Request-Method":"GET",
+    "Access-Control-Request-Headers":"x-unknown",
+  }}),env);
+  assert.equal(deniedHeader.status,403);
+
   assert.equal(validateIngressRequest(request("/health",{method:"OPTIONS",headers:{
     "Access-Control-Request-Method":"POST",
   }}),ENV).response.status,405);
