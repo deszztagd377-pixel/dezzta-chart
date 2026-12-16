@@ -183,3 +183,14 @@ regexTarget = "line"
 regexes = ['''^const fakeTicket = "a"[.]repeat\(64\);$''']
 commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
 paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+
+# Exact historical WSS smoke-test line flagged by the full-history generic-api-key scan.
+# Bound to one introducing commit and one fixture file; no detector is disabled.
+[[allowlists]]
+description = "Exact WSS smoke-test protocol fixture line false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^.*(fakeTicket|sec-websocket-key).*$''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
