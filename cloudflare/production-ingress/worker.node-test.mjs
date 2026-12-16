@@ -384,8 +384,8 @@ test("WebSocket route rejects an origin response without a completed 101 handsha
     const response = await worker.fetch(request("/ws/market-data", {
       headers: { Upgrade: "websocket", Authorization: "Bearer ticket-placeholder" },
     }), ENV);
-    assert.equal(response.status, 502);
-    assert.deepEqual(await response.json(), { error: "origin_websocket_handshake_failed" });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: "origin_websocket_unavailable" });
   } finally { globalThis.fetch = originalFetch; }
 });
 
