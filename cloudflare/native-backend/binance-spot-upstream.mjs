@@ -265,11 +265,16 @@ export class BinanceSpotUpstream {
       return { ok: false, status: 409, error: "spot_upstream_start_cancelled_by_stop" };
     }
     if (!connected) {
-      this.running = false;
-      this.symbols = [];
-      this.identities.clear();
-      this.depthStates.clear();
-      return { ok: false, status: 502, error: "binance_spot_websocket_handshake_failed" };
+      // A failed provider handshake must be an explicit stop, not a dormant
+      // configuration that the alarm can silently retry after the next wake.
+      const cleanupConfirmed = await this.stop();
+      return {
+        ok: false,
+        status: cleanupConfirmed ? 502 : 503,
+        error: cleanupConfirmed
+          ? "binance_spot_websocket_handshake_failed"
+          : "binance_spot_websocket_handshake_and_cleanup_unconfirmed",
+      };
     }
     try {
       await this.ctx.storage.put("binanceSpotUpstreamConfig", { enabled: true, symbols: [...symbols] });
