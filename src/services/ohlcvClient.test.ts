@@ -61,6 +61,7 @@ const options = (fetchImpl: typeof fetch, overrides: Record<string, unknown> = {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 describe('fetchOhlcvSnapshot', () => {
@@ -83,6 +84,18 @@ describe('fetchOhlcvSnapshot', () => {
     expect(init?.method).toBe('GET');
     expect(init?.cache).toBe('no-store');
     expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer test-firebase-id-token');
+  });
+
+  it('rejects insecure HTTP transport in production before retrieving or sending a token', async () => {
+    vi.stubEnv('PROD', true);
+    const fetchImpl = vi.fn<typeof fetch>();
+    const getIdToken = vi.fn(async () => 'test-firebase-id-token');
+    await expect(fetchOhlcvSnapshot(options(fetchImpl, {
+      baseUrl: 'http://market.example.test/api/',
+      getIdToken,
+    }))).rejects.toMatchObject({ code: 'configuration' });
+    expect(getIdToken).not.toHaveBeenCalled();
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('does not make a request when Firebase token retrieval fails', async () => {

@@ -29,6 +29,7 @@ interface CandlestickChartProps {
   pairEnabled: boolean;
   secondTimeframesEnabled: boolean;
   marketDataApiBaseUrl: string;
+  httpApiBaseUrl: string;
 }
 
 type MarketDataStatus = 'demo' | 'loading' | 'ready' | 'degraded' | 'unavailable' | 'error';
@@ -41,6 +42,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
   pairEnabled,
   secondTimeframesEnabled,
   marketDataApiBaseUrl,
+  httpApiBaseUrl,
 }) => {
   const { user, getIdToken } = useAuth();
   const demoFallbackEnabled = import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEMO_MARKET_DATA === 'true';
@@ -436,6 +438,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
     try {
       const lease = ohlcvSeriesSupervisorRegistry.acquire({
       baseUrl: marketDataApiBaseUrl,
+      ticketBaseUrl: httpApiBaseUrl,
       identity,
       canonicalInstrumentId: selectedContract.canonical_instrument_id,
       preserveLastSnapshotOnStop: true,
@@ -496,6 +499,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({
     isChartReady,
     isActive,
     marketDataApiBaseUrl,
+    httpApiBaseUrl,
     selectedContract,
     pairEnabled,
     secondTimeframesEnabled,

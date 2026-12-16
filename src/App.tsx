@@ -18,6 +18,7 @@ import {
 import './App.css';
 
 const PUBLIC_WSS_API_BASE_URL = 'https://dezzta-chart-public-wss.deszztagd377.workers.dev';
+const PUBLIC_HTTP_API_BASE_URL = 'https://dezzta-chart-http-ingress.deszztagd377.workers.dev';
 
 const App: React.FC = () => {
   const [timeframe, setTimeframe] = useState<Timeframe>('1d');
@@ -33,9 +34,11 @@ const App: React.FC = () => {
   // Selecting a pair never starts market-data traffic; explicit pair ON is required.
   const [selectedContractEnabled, setSelectedContractEnabled] = useState(false);
 
-  // Both protocols are exposed by the same audited public ingress, while their
-  // API contracts remain independently configurable for future endpoint changes.
-  // Build-time values override the stable workers.dev fallback when supplied.
+  // HTTP and WebSocket use separate public ingress hosts. The HTTP ingress is
+  // dedicated to REST/control requests; the existing WSS host remains the
+  // WebSocket endpoint. Build-time values override their respective defaults.
+  const httpApiBaseUrl =
+    import.meta.env.VITE_HTTP_API_BASE_URL?.trim() || PUBLIC_HTTP_API_BASE_URL;
   const marketDataApiBaseUrl =
     import.meta.env.VITE_MARKET_DATA_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
   const biquoteApiBaseUrl =
@@ -84,19 +87,21 @@ const App: React.FC = () => {
               pairEnabled={selectedContractEnabled}
               secondTimeframesEnabled={secondTimeframesEnabled}
               marketDataApiBaseUrl={marketDataApiBaseUrl}
+              httpApiBaseUrl={httpApiBaseUrl}
             />
             <BiquoteQuotePanel
               apiBaseUrl={biquoteApiBaseUrl}
+              httpApiBaseUrl={httpApiBaseUrl}
               isActive={isChartActive}
             />
-            <SpotMarketDataPanel apiBaseUrl={marketDataApiBaseUrl} isActive={isChartActive} />
+            <SpotMarketDataPanel apiBaseUrl={marketDataApiBaseUrl} httpApiBaseUrl={httpApiBaseUrl} isActive={isChartActive} />
           </div>
         </section>
 
         {activeItem === 'watchlist' && (
           <section className="content-panel is-active">
             <InstrumentCatalogPanel
-              apiBaseUrl={marketDataApiBaseUrl}
+              apiBaseUrl={httpApiBaseUrl}
               selectedContract={selectedContract}
               marketDataEnabled={selectedContractEnabled}
               onMarketDataEnabledChange={setSelectedContractEnabled}
@@ -127,7 +132,7 @@ const App: React.FC = () => {
                 setSecondTimeframesEnabled(false);
                 setTimeframe('1d');
               }}
-              apiBaseUrl={marketDataApiBaseUrl}
+              apiBaseUrl={httpApiBaseUrl}
             />
           </section>
         )}

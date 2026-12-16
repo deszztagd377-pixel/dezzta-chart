@@ -15,6 +15,7 @@ on:
       - 'work/biquote-live-timestamp-guard'
       - 'work/cloudflare-native-backend'
       - 'fix/zero-cost-default-provider-off'
+      - 'fix/http-standalone-2026-12-15'
   pull_request:
     branches:
       - main
@@ -116,6 +117,82 @@ jobs:
         id: frontend_dependency_audit
         continue-on-error: true
         run: npm audit --audit-level=high
+
+      - name: Test isolated HTTP-only Cloudflare ingress
+        run: |
+          node --check cloudflare/http-ingress/worker.mjs
+          node --test cloudflare/http-ingress/worker.node-test.mjs
+          node -e 'const c=JSON.parse(require("node:fs").readFileSync("cloudflare/http-ingress/wrangler.jsonc","utf8")); if(c.name!=="dezzta-chart-http-ingress" || c.workers_dev!==true || c.preview_urls!==false) process.exit(1); console.log("Dedicated HTTP ingress manifest: PASS")'
+
+      - name: Smoke test deployed HTTP ingress end-to-end
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+
+          const base = 'https://dezzta-chart-http-ingress.deszztagd377.workers.dev';
+          const allowedOrigin = 'https://dezzta-chart.vercel.app';
+
+          const health = await fetch(`${base}/health`, {
+            headers: { Origin: allowedOrigin, Accept: 'application/json' },
+          });
+          assert.equal(health.status, 200, 'HTTP health must reach the native backend');
+          assert.equal(health.headers.get('access-control-allow-origin'), allowedOrigin);
+          const healthBody = await health.json();
+          assert.equal(healthBody.status, 'ok');
+          assert.equal(healthBody.service, 'dezzta-chart-native-backend');
+
+          const preflightCases = [
+            ['/health', 'GET'],
+            ['/ready', 'GET'],
+            ['/v1/instruments?root=ES', 'GET'],
+            ['/v1/biquote/instruments', 'GET'],
+            ['/v1/spot/instruments', 'GET'],
+            ['/v1/ohlcv?provider=databento', 'GET'],
+            ['/v1/auth/websocket-ticket', 'POST'],
+            ['/v1/auth/spot-websocket-ticket', 'POST'],
+            ['/v1/owner/websocket/server', 'GET'],
+            ['/v1/owner/websocket/server', 'POST'],
+            ['/v1/owner/ohlcv/server', 'GET'],
+            ['/v1/owner/ohlcv/server', 'POST'],
+            ['/v1/owner/spot/upstream', 'GET'],
+            ['/v1/owner/spot/upstream', 'POST'],
+          ];
+          for (const [path, method] of preflightCases) {
+            const response = await fetch(`${base}${path}`, {
+              method: 'OPTIONS',
+              headers: {
+                Origin: allowedOrigin,
+                'Access-Control-Request-Method': method,
+                'Access-Control-Request-Headers': method === 'POST' ? 'authorization,content-type' : 'authorization,accept',
+              },
+            });
+            assert.equal(response.status, 204, `CORS preflight must pass for ${method} ${path}`);
+            assert.equal(response.headers.get('access-control-allow-origin'), allowedOrigin);
+            assert.match(response.headers.get('access-control-allow-methods') || '', new RegExp(`\\b${method}\\b`));
+          }
+
+          const readiness = await fetch(`${base}/ready`, {
+            headers: { Origin: allowedOrigin, Accept: 'application/json' },
+          });
+          assert.ok([200, 503].includes(readiness.status), `readiness endpoint must return a valid readiness state, received HTTP ${readiness.status}`);
+          assert.equal(readiness.headers.get('access-control-allow-origin'), allowedOrigin);
+          const readinessBody = await readiness.json();
+          assert.ok(['ready', 'not_ready'].includes(readinessBody.status), 'readiness payload must distinguish backend readiness from HTTP transport');
+
+          const catalog = await fetch(`${base}/v1/instruments?root=ES`, {
+            headers: { Origin: allowedOrigin, Accept: 'application/json' },
+          });
+          assert.equal(catalog.status, 200, 'HTTP ingress -> origin -> backend catalogue request must pass');
+          assert.equal(catalog.headers.get('access-control-allow-origin'), allowedOrigin);
+          assert.equal((await catalog.json()).requested_root, 'ES');
+
+          const denied = await fetch(`${base}/health`, {
+            headers: { Origin: 'https://untrusted.example' },
+          });
+          assert.equal(denied.status, 403, 'untrusted browser origins must be rejected');
+          assert.equal(denied.headers.has('access-control-allow-origin'), false);
+          console.log('Deployed HTTP ingress production smoke test: PASS');
+          NODE
 
       - name: Test Cloudflare production WebSocket ingress proxy contract
         run: |

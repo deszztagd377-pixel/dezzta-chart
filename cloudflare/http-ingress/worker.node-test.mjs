@@ -1,0 +1,205 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import worker, { validateIngressRequest } from "./worker.mjs";
+import originWorker from "../origin/worker.mjs";
+import nativeBackendWorker from "../native-backend/worker.mjs";
+const ENV = { PRODUCTION_ORIGIN_URL: "https://api-origin.example.net" };
+const request = (path, init={}) => new Request("https://dezzta-chart-http-ingress.workers.dev"+path, init);
+
+test("HTTP ingress exposes HTTP routes and rejects all WebSocket paths/upgrades", () => {
+  assert.equal(validateIngressRequest(request("/health"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/instruments?root=ES"), ENV).ok, true);
+  for (const path of ["/ws/market-data", "/ws/biquote-quotes", "/ws/spot-market-data"]) {
+    assert.equal(validateIngressRequest(request(path, {headers:{Upgrade:"websocket"}}), ENV).response.status, 404);
+  }
+  assert.equal(validateIngressRequest(request("/health", {headers:{Upgrade:"websocket"}}), ENV).response.status, 400);
+});
+
+test("HTTP ingress terminates valid CORS preflight locally and rejects invalid origins/headers", async () => {
+  let forwarded=false;
+  const env={PRODUCTION_ORIGIN:{async fetch(){forwarded=true;return new Response(null,{status:204});}}};
+  const response=await worker.fetch(request("/health",{method:"OPTIONS",headers:{
+    Origin:"https://dezzta-chart.vercel.app",
+    "Access-Control-Request-Method":"GET",
+    "Access-Control-Request-Headers":"accept",
+  }}),env);
+  assert.equal(response.status,204);
+  assert.equal(response.headers.get("access-control-allow-origin"),"https://dezzta-chart.vercel.app");
+  assert.ok(response.headers.get("access-control-allow-methods").split(",").map(v=>v.trim()).includes("GET"));
+  assert.equal(forwarded,false,"preflight must terminate at the HTTP ingress");
+
+  const androidPreflight=await worker.fetch(request("/v1/spot/instruments",{method:"OPTIONS",headers:{
+    Origin:"https://localhost",
+    "Access-Control-Request-Method":"GET",
+    "Access-Control-Request-Headers":"authorization,accept",
+  }}),env);
+  assert.equal(androidPreflight.status,204);
+  assert.equal(androidPreflight.headers.get("access-control-allow-origin"),"https://localhost");
+  assert.ok(androidPreflight.headers.get("access-control-allow-headers").toLowerCase().includes("authorization"));
+
+  const deniedOrigin=await worker.fetch(request("/health",{method:"OPTIONS",headers:{
+    Origin:"https://untrusted.example","Access-Control-Request-Method":"GET",
+  }}),env);
+  assert.equal(deniedOrigin.status,403);
+
+  const deniedHeader=await worker.fetch(request("/health",{method:"OPTIONS",headers:{
+    Origin:"https://dezzta-chart.vercel.app",
+    "Access-Control-Request-Method":"GET",
+    "Access-Control-Request-Headers":"x-unknown",
+  }}),env);
+  assert.equal(deniedHeader.status,403);
+
+  assert.equal(validateIngressRequest(request("/health",{method:"OPTIONS",headers:{
+    "Access-Control-Request-Method":"POST",
+  }}),ENV).response.status,405);
+});
+
+test("HTTP preflight applies no-store security headers and Vary Origin exactly once", async () => {
+  const response=await worker.fetch(request("/health",{method:"OPTIONS",headers:{
+    Origin:"https://dezzta-chart.vercel.app",
+    "Access-Control-Request-Method":"GET",
+  }}),{PRODUCTION_ORIGIN:{async fetch(){throw new Error("preflight must not be forwarded");}}});
+  assert.equal(response.status,204);
+  assert.equal(response.headers.get("cache-control"),"no-store");
+  assert.equal(response.headers.get("x-content-type-options"),"nosniff");
+  assert.equal(response.headers.get("vary"),"Origin");
+});
+
+test("HTTP ingress preserves existing Vary tokens without duplicating Origin", async () => {
+  const env={PRODUCTION_ORIGIN:{async fetch(){
+    return new Response("ok",{headers:{Vary:"Accept-Encoding, Origin"}});
+  }}};
+  const response=await worker.fetch(request("/health",{
+    headers:{Origin:"https://dezzta-chart.vercel.app"},
+  }),env);
+  const vary=response.headers.get("vary").split(",").map(value=>value.trim().toLowerCase());
+  assert.deepEqual(vary.sort(),["accept-encoding","origin"]);
+});
+
+test("HTTP E2E: ingress -> origin -> backend serves health and futures catalog", async () => {
+  const env={PRODUCTION_ORIGIN:{fetch:req=>originWorker.fetch(req,{
+    FASTAPI_BACKEND:{fetch:req=>nativeBackendWorker.fetch(req,{
+      CORS_ALLOWED_ORIGINS:"https://dezzta-chart.vercel.app",
+    })}
+  })}};
+  const health=await worker.fetch(request("/health",{headers:{Origin:"https://dezzta-chart.vercel.app"}}),env);
+  assert.equal(health.status,200);
+  assert.equal(health.headers.get("access-control-allow-origin"),"https://dezzta-chart.vercel.app");
+  assert.equal((await health.json()).service,"dezzta-chart-native-backend");
+  const catalog=await worker.fetch(request("/v1/instruments?root=ES",{headers:{Origin:"https://dezzta-chart.vercel.app"}}),env);
+  assert.equal(catalog.status,200);
+  assert.equal(catalog.headers.get("access-control-allow-origin"),"https://dezzta-chart.vercel.app");
+  const body=await catalog.json();
+  assert.equal(body.requested_root,"ES");
+  assert.equal(body.state,"definitions_unavailable");
+  assert.equal(body.contract_count,0);
+});
+
+test("HTTP ingress manifest exposes only the dedicated HTTP Worker", () => {
+  const config=JSON.parse(readFileSync(new URL("./wrangler.jsonc",import.meta.url),"utf8"));
+  assert.equal(config.name,"dezzta-chart-http-ingress");
+  assert.equal(config.workers_dev,true);
+  assert.equal(config.preview_urls,false);
+  assert.equal(config.limits,undefined,"Workers Free does not support CPU limit overrides");
+  assert.deepEqual(config.services,[{binding:"PRODUCTION_ORIGIN",service:"dezzta-chart-wss-origin"}]);
+});
+
+
+test("HTTP ingress rejects unexposed routes, invalid methods, credentials and ambiguous query parameters", async () => {
+  assert.equal(validateIngressRequest(request("/admin"), ENV).response.status, 404);
+  assert.equal(validateIngressRequest(request("/health", {method:"POST"}), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/v1/instruments?root=ES&root=NQ"), ENV).response.status, 400);
+  assert.equal(validateIngressRequest(request("/v1/instruments?token=secret"), ENV).response.status, 400);
+  assert.equal(validateIngressRequest(request("/v1/instruments?unexpected=1"), ENV).response.status, 400);
+  const invalidSeriesKey = await worker.fetch(request("/v1/ohlcv?provider=databento&seriesKey=bad%20key", {
+    headers:{Origin:"https://dezzta-chart.vercel.app"},
+  }), {PRODUCTION_ORIGIN:{async fetch(){throw new Error("invalid series key must be rejected before forwarding");}}});
+  assert.equal(invalidSeriesKey.status,400);
+  assert.equal(invalidSeriesKey.headers.get("access-control-allow-origin"),"https://dezzta-chart.vercel.app");
+  assert.equal((await invalidSeriesKey.json()).error,"invalid_series_key");
+});
+
+test("HTTP ingress enforces bounded control bodies and fails closed on invalid origin bindings", async () => {
+  let forwarded=false;
+  const env={PRODUCTION_ORIGIN:{async fetch(){forwarded=true;return new Response("ok");}}};
+  const oversized=await worker.fetch(request("/v1/owner/websocket/server", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({payload:"x".repeat(17*1024)}),
+  }),env);
+  assert.equal(oversized.status,413);
+  assert.equal((await oversized.json()).error,"request_body_too_large");
+  assert.equal(oversized.headers.get("access-control-allow-origin"),null);
+  assert.equal(forwarded,false);
+
+  const corsOversized = await worker.fetch(request("/v1/owner/websocket/server", {
+    method:"POST",
+    headers:{"Content-Type":"application/json",Origin:"https://dezzta-chart.vercel.app"},
+    body:JSON.stringify({payload:"x".repeat(17*1024)}),
+  }),env);
+  assert.equal(corsOversized.status,413);
+  assert.equal(corsOversized.headers.get("access-control-allow-origin"),"https://dezzta-chart.vercel.app");
+
+  const invalidBinding=validateIngressRequest(request("/health"),{PRODUCTION_ORIGIN:{}});
+  assert.equal(invalidBinding.ok,false);
+  assert.equal(invalidBinding.response.status,503);
+});
+
+test("HTTP ingress never forwards origin redirects to clients", async () => {
+  const env={PRODUCTION_ORIGIN:{async fetch(){return new Response(null,{status:302,headers:{Location:"https://internal.example/private"}});}}};
+  const response=await worker.fetch(request("/health"),env);
+  assert.equal(response.status,502);
+  assert.equal((await response.json()).error,"origin_redirect_rejected");
+  assert.equal(response.headers.has("location"),false);
+});
+
+test("HTTP ingress normalizes upstream security and allowed-origin CORS headers", async () => {
+  const env={PRODUCTION_ORIGIN:{async fetch(){
+    return new Response(JSON.stringify({status:"ok"}),{
+      status:200,
+      headers:{"Content-Type":"application/json"},
+    });
+  }}};
+  const response=await worker.fetch(request("/health",{
+    headers:{Origin:"https://dezzta-chart.vercel.app"},
+  }),env);
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get("cache-control"),"no-store");
+  assert.equal(response.headers.get("x-content-type-options"),"nosniff");
+  assert.equal(response.headers.get("access-control-allow-origin"),"https://dezzta-chart.vercel.app");
+  assert.match(response.headers.get("vary") || "",/Origin/i);
+  assert.equal((await response.json()).status,"ok");
+});
+
+test("HTTP ingress does not grant CORS to disallowed origins on upstream responses", async () => {
+  const env={PRODUCTION_ORIGIN:{async fetch(){
+    return new Response(JSON.stringify({error:"denied"}),{
+      status:403,
+      headers:{"Content-Type":"application/json"},
+    });
+  }}};
+  const response=await worker.fetch(request("/health",{
+    headers:{Origin:"https://untrusted.example"},
+  }),env);
+  assert.equal(response.status,403);
+  assert.equal(response.headers.get("access-control-allow-origin"),null);
+  assert.equal(response.headers.get("cache-control"),"no-store");
+  assert.equal(response.headers.get("x-content-type-options"),"nosniff");
+});
+
+
+test("HTTP ingress accepts Capacitor Android origin and keeps Origin inside the ingress boundary", async () => {
+  let backendSawOrigin = "not-called";
+  const env={PRODUCTION_ORIGIN:{async fetch(req){
+    backendSawOrigin=req.headers.get("Origin");
+    return new Response(JSON.stringify({status:"ok"}),{headers:{"Content-Type":"application/json"}});
+  }}};
+  const response=await worker.fetch(request("/health",{
+    headers:{Origin:"https://localhost",Accept:"application/json"},
+  }),env);
+  assert.equal(response.status,200);
+  assert.equal(backendSawOrigin,null,"internal backend must not apply its separate browser CORS allowlist");
+  assert.equal(response.headers.get("access-control-allow-origin"),"https://localhost");
+  assert.equal((await response.json()).status,"ok");
+});

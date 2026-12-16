@@ -36,6 +36,61 @@ function makeDb(
   };
 }
 
+test("HTTP preflight allows only exposed route methods and approved headers", async () => {
+  const env = { CORS_ALLOWED_ORIGINS: "https://dezzta-chart.vercel.app" };
+  const allowed = await worker.fetch(request("/v1/auth/websocket-ticket", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://dezzta-chart.vercel.app",
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "authorization,content-type",
+    },
+  }), env);
+  assert.equal(allowed.status, 204);
+  assert.equal(allowed.headers.get("Access-Control-Allow-Origin"), "https://dezzta-chart.vercel.app");
+  assert.equal(allowed.headers.get("Access-Control-Allow-Methods"), "POST");
+  const wrongMethod = await worker.fetch(request("/health", {
+    method: "OPTIONS", headers: { "Access-Control-Request-Method": "POST" },
+  }), env);
+  assert.equal(wrongMethod.status, 405);
+  const unknownRoute = await worker.fetch(request("/not-a-route", {
+    method: "OPTIONS", headers: { "Access-Control-Request-Method": "GET" },
+  }), env);
+  assert.equal(unknownRoute.status, 404);
+  const wrongHeader = await worker.fetch(request("/v1/auth/websocket-ticket", {
+    method: "OPTIONS",
+    headers: { "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "x-unapproved-header" },
+  }), env);
+  assert.equal(wrongHeader.status, 403);
+});
+test("HTTP preflight route matrix matches every browser-facing backend endpoint", async () => {
+  const env = { CORS_ALLOWED_ORIGINS: "https://dezzta-chart.vercel.app" };
+  const routes = [
+    ["/health", "GET"], ["/ready", "GET"],
+    ["/v1/auth/websocket-ticket", "POST"], ["/v1/auth/spot-websocket-ticket", "POST"],
+    ["/v1/ohlcv", "GET"], ["/v1/instruments", "GET"], ["/v1/biquote/instruments", "GET"], ["/v1/spot/instruments", "GET"],
+    ["/v1/owner/websocket/server", "GET"], ["/v1/owner/websocket/server", "POST"],
+    ["/v1/owner/ohlcv/server", "GET"], ["/v1/owner/ohlcv/server", "POST"],
+    ["/v1/owner/spot/upstream", "GET"], ["/v1/owner/spot/upstream", "POST"],
+  ];
+  for (const [path, method] of routes) {
+    const response = await worker.fetch(request(path, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://dezzta-chart.vercel.app",
+        "Access-Control-Request-Method": method,
+        "Access-Control-Request-Headers": method === "POST" ? "authorization,content-type" : "authorization",
+      },
+    }), env);
+    assert.equal(response.status, 204, `preflight rejected for ${method} ${path}`);
+    const expected = path.startsWith("/v1/owner/") ? "GET, POST" : method;
+    assert.equal(response.headers.get("Access-Control-Allow-Methods"), expected);
+  }
+  const internalRoute = await worker.fetch(request("/internal/spot/ingest", {
+    method: "OPTIONS", headers: { "Access-Control-Request-Method": "POST" },
+  }), env);
+  assert.equal(internalRoute.status, 404);
+});
 test("health is explicit and never claims live provider readiness", async () => {
   const response = await worker.fetch(request("/health"), {});
   assert.equal(response.status, 200);
@@ -801,4 +856,20 @@ test("Spot downstream handshake refuses a stopped upstream instead of reporting 
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "spot_upstream_not_running_for_symbol" });
   assert.equal(calls, 1);
+});
+
+test("futures catalog endpoint returns an honest empty state until provider definitions exist", async () => {
+  const response = await worker.fetch(request("/v1/instruments?root=ES"), {});
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    dataset: "GLBX.MDP3",
+    state: "definitions_unavailable",
+    supported_products: [{ root: "ES", product_name: "E-mini S&P 500 Futures" }],
+    contract_count: 0,
+    contracts: [],
+    selection_policy: "No contract is auto-selected; expiry and rollover policy require explicit validation.",
+    requested_root: "ES",
+  });
+  const invalidRoot = await worker.fetch(request("/v1/instruments?root=CL"), {});
+  assert.equal(invalidRoot.status, 404);
 });
