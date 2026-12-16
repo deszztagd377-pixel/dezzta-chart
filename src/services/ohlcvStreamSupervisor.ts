@@ -38,6 +38,8 @@ export interface OhlcvStreamSupervisorOptions
   getResumeCursor?: () => Promise<string | undefined>;
   /** Bounds Firebase token acquisition for initial connect and ticket renewal. */
   identityTokenTimeoutMs?: number;
+  /** HTTP origin used only for ticket issuance; baseUrl remains the WSS socket origin. */
+  ticketBaseUrl?: string;
   requestWebSocketTicket?: (baseUrl: string, idToken: string, identity: MarketSeriesIdentity, canonicalInstrumentId: string) => Promise<string>;
   minReconnectDelayMs?: number;
   maxReconnectDelayMs?: number;
@@ -230,9 +232,9 @@ export function startOhlcvStreamSupervisor(
       const getTicket = async () => {
         const freshIdToken = await getFreshIdToken();
         if (typeof freshIdToken !== 'string' || !freshIdToken.trim()) throw new Error('A fresh Firebase ID token is required for WebSocket ticket renewal.');
-        return issueTicket(options.baseUrl, freshIdToken, options.identity, options.canonicalInstrumentId);
+        return issueTicket(options.ticketBaseUrl ?? options.baseUrl, freshIdToken, options.identity, options.canonicalInstrumentId);
       };
-      const ticket = await issueTicket(options.baseUrl, token, options.identity, options.canonicalInstrumentId);
+      const ticket = await issueTicket(options.ticketBaseUrl ?? options.baseUrl, token, options.identity, options.canonicalInstrumentId);
       if (stopped) return;
       connection = connectOhlcvStream({
         ...options,
