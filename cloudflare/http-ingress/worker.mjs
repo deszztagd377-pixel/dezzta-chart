@@ -168,6 +168,12 @@ export function validateIngressRequest(request, env) {
       return { ok: false, response: json({ error: "duplicate_query_parameter_not_allowed" }, 400) };
     }
   }
+  const seriesKey = incoming.searchParams.get("seriesKey");
+  if (seriesKey !== null &&
+      (seriesKey.length === 0 || seriesKey.length > MAX_SERIES_KEY_LENGTH ||
+       !SERIES_KEY_PATTERN.test(seriesKey))) {
+    return { ok: false, response: json({ error: "invalid_series_key" }, 400) };
+  }
   if (request.headers.has("Upgrade")) {
     return { ok: false, response: json({ error: "protocol_upgrade_not_supported" }, 400) };
   }
