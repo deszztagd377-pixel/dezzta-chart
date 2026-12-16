@@ -883,7 +883,7 @@ test("Spot owner OFF persists global disable before stopping every registered sh
   }
 });
 
-test("Spot owner OFF fails closed when the shard registry exceeds the bounded drain capacity", async () => {
+test("Spot owner OFF drains the complete shard registry across bounded pages", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = makeFirebaseLookupFetch({
     localId: "firebase-user-123", disabled: false,
@@ -891,10 +891,13 @@ test("Spot owner OFF fails closed when the shard registry exceeds the bounded dr
   });
   let enabled = 1;
   let stopCalls = 0;
+  const shardIds = Array.from({ length: 501 }, (_, index) =>
+    `123e4567-e89b-42d3-a456-${String(index).padStart(12, "0")}`);
   const db = {
     prepare(sql) {
+      let after = null;
       return {
-        bind() { return this; },
+        bind(value) { after = value; return this; },
         async first() {
           if (sql.includes("UPDATE spot_market_data_control")) {
             enabled = 0;
@@ -903,9 +906,8 @@ test("Spot owner OFF fails closed when the shard registry exceeds the bounded dr
           return null;
         },
         async all() {
-          return { results: Array.from({ length: 500 }, (_, index) => ({
-            canonicalId: `123e4567-e89b-42d3-a456-${String(index).padStart(12, "0")}`,
-          })) };
+          const remaining = shardIds.filter(id => after === null || id > after);
+          return { results: remaining.slice(0, 500).map(canonicalId => ({ canonicalId })) };
         },
       };
     },
@@ -913,7 +915,15 @@ test("Spot owner OFF fails closed when the shard registry exceeds the bounded dr
   };
   const namespace = {
     idFromName(value) { return value; },
-    get() { return { async fetch() { stopCalls += 1; return Response.json({ status: "stopped", confirmed: true }); } }; },
+    get(id) {
+      return { async fetch(url) {
+        stopCalls += 1;
+        const legacy = String(url).includes("/internal/upstream/stop");
+        return Response.json(legacy
+          ? { status: "stopped", confirmed: true }
+          : { status: "stopped", confirmed: true, upstreamCloseConfirmed: true, downstreamCloseFailures: 0 });
+      } };
+    },
   };
   try {
     const response = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
@@ -924,10 +934,14 @@ test("Spot owner OFF fails closed when the shard registry exceeds the bounded dr
       DB: db, SPOT_HUB: namespace, WEBSOCKET_OWNER_UID: "firebase-user-123",
       ...firebaseVerifierEnv,
     });
-    assert.equal(response.status, 503);
-    assert.equal((await response.json()).error, "spot_shard_registry_capacity_exceeded");
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.enabled, false);
+    assert.equal(result.knownShardCount, 501);
+    assert.equal(result.stoppedShardCount, 502);
+    assert.equal(result.stopped.length, 502);
     assert.equal(enabled, 0);
-    assert.equal(stopCalls, 0);
+    assert.equal(stopCalls, 502);
   } finally {
     globalThis.fetch = originalFetch;
   }
