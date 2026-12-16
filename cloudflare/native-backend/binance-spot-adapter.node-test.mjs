@@ -214,3 +214,18 @@ test("depth update accepts an overlapping range that covers the next required up
   assert.deepEqual(overlapping.bids, [["100", "1.75"]]);
   assert.deepEqual(overlapping.asks, [["102", "2.75"]]);
 });
+
+test("rejects inverted Binance depth update ID ranges before sequence synchronization", () => {
+  assert.throws(() => parseBinanceSpotMessage({
+    stream: "btcusdt@depth@100ms",
+    data: {
+      e: "depthUpdate",
+      E: 1760000000000,
+      s: "BTCUSDT",
+      U: 202,
+      u: 201,
+      b: [],
+      a: [],
+    },
+  }, { allowedSymbols: new Set(["BTCUSDT"]) }), /final update ID precedes first update ID/);
+});
