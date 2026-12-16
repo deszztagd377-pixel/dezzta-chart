@@ -181,3 +181,28 @@ test("does not mix cTrader depth deltas from different account or symbol identit
   }, { symbols });
   assert.throws(() => applyCtraderDepthDelta(book, otherAccount), /identity changed/);
 });
+
+
+test("bounds retained cTrader depth quote state", async () => {
+  const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
+  const previous = {
+    provider: "ctrader_open_api",
+    ctidTraderAccountId: account,
+    symbolId: "77",
+    symbol: "XAUUSD",
+    quotes: Array.from({ length: 20_000 }, (_, index) => ({
+      id: String(index + 1), side: "bid", price: "2034.5", size: "1",
+    })),
+    bids: [],
+    asks: [],
+  };
+  const event = parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account,
+      symbolId: "77",
+      newQuotes: [{ id: "20001", bid: "203450000", size: "100" }],
+    },
+  }, { symbols });
+  assert.throws(() => applyCtraderDepthDelta(previous, event), /retained quote limit/);
+});
