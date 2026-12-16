@@ -99,6 +99,10 @@ jobs:
               `${method} ${path} CORS preflight`,
             );
             assert.equal(preflight.headers.get('access-control-allow-origin'), allowedOrigin);
+            assert.equal(preflight.headers.get('cache-control'), 'no-store');
+            assert.equal(preflight.headers.get('x-content-type-options'), 'nosniff');
+            const varyTokens = (preflight.headers.get('vary') || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+            assert.equal(varyTokens.filter(value => value === 'origin').length, 1, `Vary must contain Origin exactly once for ${path}`);
             assert.ok((preflight.headers.get('access-control-allow-methods') || '').split(',').map(value => value.trim()).includes(method), `CORS must allow ${method} for ${path}`);
           }
 
