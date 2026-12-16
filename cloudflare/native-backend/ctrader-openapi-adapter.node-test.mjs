@@ -247,3 +247,29 @@ test("bounds retained cTrader depth quote state", async () => {
   }, { symbols });
   assert.throws(() => applyCtraderDepthDelta(previous, event), /retained quote limit/);
 });
+
+
+test("rejects duplicate or malformed quote state when applying normalized cTrader depth deltas", async () => {
+  const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
+  const event = {
+    type: "depth_delta", provider: "ctrader_open_api", ctidTraderAccountId: account,
+    symbolId: "77", symbol: "XAUUSD", receivedAtMs: 10,
+    newQuotes: [{ id: "2", side: "bid", price: "2034.5", size: "1" }],
+    deletedQuotes: [],
+  };
+  assert.throws(() => applyCtraderDepthDelta({
+    provider: "ctrader_open_api", ctidTraderAccountId: account, symbolId: "77",
+    symbol: "XAUUSD", receivedAtMs: 1,
+    quotes: [
+      { id: "1", side: "bid", price: "2034.5", size: "1" },
+      { id: "1", side: "ask", price: "2034.6", size: "1" },
+    ],
+  }, event), /Invalid or duplicate quote in previous/);
+  assert.throws(() => applyCtraderDepthDelta(null, {
+    ...event,
+    newQuotes: [event.newQuotes[0], event.newQuotes[0]],
+  }), /Invalid or duplicate normalized/);
+  assert.throws(() => applyCtraderDepthDelta(null, {
+    ...event, deletedQuotes: ["1", "1"],
+  }), /Invalid or duplicate cTrader deleted quote ID/);
+});
