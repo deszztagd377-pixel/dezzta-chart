@@ -180,11 +180,22 @@ export function applyCtraderDepthDelta(previous, event) {
       typeof event.symbolId !== "string" || typeof event.symbol !== "string") {
     throw new TypeError("Invalid cTrader depth delta");
   }
+  if (!Number.isSafeInteger(event.receivedAtMs) || event.receivedAtMs < 0) {
+    throw new TypeError("Invalid cTrader depth receive timestamp");
+  }
   if (previous !== null && previous !== undefined &&
       (previous.provider !== "ctrader_open_api" ||
        previous.ctidTraderAccountId !== event.ctidTraderAccountId ||
        previous.symbolId !== event.symbolId || previous.symbol !== event.symbol)) {
     throw new TypeError("cTrader depth identity changed; reset the book before applying this event");
+  }
+  // ProtoOADepthEvent has no provider sequence number or event timestamp.
+  // Preserve arrival-time ordering as a limited local integrity check; this
+  // cannot prove that no upstream event was lost.
+  if (previous?.receivedAtMs !== undefined &&
+      (!Number.isSafeInteger(previous.receivedAtMs) ||
+       event.receivedAtMs < previous.receivedAtMs)) {
+    throw new TypeError("cTrader depth event arrived out of order");
   }
   const quotes = new Map((previous?.quotes || []).map(quote => [quote.id, quote]));
   for (const id of event.deletedQuotes) quotes.delete(id);
