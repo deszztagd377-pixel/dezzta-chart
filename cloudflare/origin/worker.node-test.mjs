@@ -143,6 +143,22 @@ test("WebSocket origin preserves safe JSON 4xx and fail-closed 503 responses", a
   }
 });
 
+test("WebSocket origin rejects oversized safe-looking rejection bodies before forwarding them", async () => {
+  const upstream = new Response(JSON.stringify({ error: "oversized" }), {
+    status: 503,
+    headers: {
+      "content-type": "application/json",
+      "content-length": "16385",
+    },
+  });
+  const response = await worker.fetch(
+    new Request(base + "/ws/spot-market-data", { headers: { Upgrade: "websocket" } }),
+    binding(async () => upstream),
+  );
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error: "fastapi_websocket_handshake_failed" });
+});
+
 test("WebSocket origin rejects unsafe 503 and server errors as handshake failures", async () => {
   const cases = [
     new Response(JSON.stringify({ error: "unsafe" }), {
