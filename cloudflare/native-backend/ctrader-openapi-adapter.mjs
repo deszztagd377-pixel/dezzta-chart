@@ -5,6 +5,7 @@
 const MAX_FRAME_BYTES = 256 * 1024;
 const SPOT_EVENT = 2131;
 const DEPTH_EVENT = 2155;
+const MAX_BOOK_QUOTES = 20_000;
 
 function asObject(value, label) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -194,6 +195,11 @@ export function applyCtraderDepthDelta(previous, event) {
       throw new TypeError("Invalid normalized cTrader depth quote");
     }
     quotes.set(quote.id, quote);
+  }
+  // Bound retained broker quote IDs so a malformed or unexpectedly long
+  // delta stream cannot grow the in-memory book without limit.
+  if (quotes.size > MAX_BOOK_QUOTES) {
+    throw new TypeError("cTrader depth book exceeds retained quote limit");
   }
   const ordered = [...quotes.values()].sort((a, b) => {
     if (a.side !== b.side) return a.side === "bid" ? -1 : 1;
