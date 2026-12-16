@@ -22,6 +22,14 @@ on:
       - "cloudflare/http-ingress/**"
       - "cloudflare/origin/worker.mjs"
       - "cloudflare/native-backend/worker.mjs"
+      - "src/services/instrumentCatalogClient.ts"
+      - "src/services/instrumentCatalogClient.test.ts"
+      - "src/services/ohlcvClient.ts"
+      - "src/services/ohlcvClient.test.ts"
+      - "src/services/spotMarketDataClient.ts"
+      - "src/services/spotMarketDataClient.test.ts"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/http-only-validation.yml"
   workflow_dispatch:
 
