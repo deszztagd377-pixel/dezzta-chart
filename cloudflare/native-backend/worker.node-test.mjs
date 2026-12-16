@@ -883,6 +883,56 @@ test("Spot owner OFF persists global disable before stopping every registered sh
   }
 });
 
+test("Spot owner OFF fails closed when the shard registry exceeds the bounded drain capacity", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = makeFirebaseLookupFetch({
+    localId: "firebase-user-123", disabled: false,
+    validSince: String(Math.floor(Date.now() / 1000) - 60),
+  });
+  let enabled = 1;
+  let stopCalls = 0;
+  const db = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async first() {
+          if (sql.includes("UPDATE spot_market_data_control")) {
+            enabled = 0;
+            return { enabled: 0, revision: 11, updatedAtMs: Date.now() };
+          }
+          return null;
+        },
+        async all() {
+          return { results: Array.from({ length: 500 }, (_, index) => ({
+            canonicalId: `123e4567-e89b-42d3-a456-${String(index).padStart(12, "0")}`,
+          })) };
+        },
+      };
+    },
+    async batch() { return []; },
+  };
+  const namespace = {
+    idFromName(value) { return value; },
+    get() { return { async fetch() { stopCalls += 1; return Response.json({ status: "stopped", confirmed: true }); } }; },
+  };
+  try {
+    const response = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + makeSignedFirebaseToken(), "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    }), {
+      DB: db, SPOT_HUB: namespace, WEBSOCKET_OWNER_UID: "firebase-user-123",
+      ...firebaseVerifierEnv,
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).error, "spot_shard_registry_capacity_exceeded");
+    assert.equal(enabled, 0);
+    assert.equal(stopCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Spot owner OFF remains globally disabled and reports any shard stop failure", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = makeFirebaseLookupFetch({
