@@ -166,6 +166,19 @@ test("Spot downstream WSS forwards only the negotiated non-secret protocol to ba
   assert.equal(response.webSocket, socket);
 });
 
+test("WSS origin preserves fail-closed 503 when an upstream rejection body is unsafe", async () => {
+  const response = await worker.fetch(
+    new Request(base + "/ws/spot-market-data", { headers: { Upgrade: "websocket" } }),
+    binding(async () => new Response(JSON.stringify({ error: "private-detail" }), {
+      status: 503,
+      headers: { "content-type": "application/json", "set-cookie": "session=must-not-pass" },
+    })),
+  );
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "fastapi_websocket_unavailable" });
+  assert.equal(response.headers.has("set-cookie"), false);
+});
+
 test("backend transport failures become 502 without leaking exception details", async () => {
   const response = await worker.fetch(
     new Request(base + "/health"),
