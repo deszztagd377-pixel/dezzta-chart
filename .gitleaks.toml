@@ -172,3 +172,14 @@ paths = ['^cloudflare/native-backend/public-wss-live-smoke[.]mjs$']
 [[allowlists]]
 description = "Exact public WebSocket test nonce values"
 stopwords = ["dGVzdC1ub3QtYS1yZWFsLWtleQ==", "MDEyMzQ1Njc4OWFiY2RlZg=="]
+
+# The live smoke probe deliberately constructs a non-issued 64-character ticket
+# to verify fail-closed rejection. This exact fixture line in its introducing
+# commit is test data, not a credential; the generic-api-key detector remains on.
+[[rules.allowlists]]
+description = "Exact fake Spot ticket fixture in historical public WSS smoke test"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^const fakeTicket = "a"[.]repeat\(64\);$''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
