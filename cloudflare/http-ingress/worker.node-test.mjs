@@ -75,7 +75,7 @@ test("HTTP ingress manifest exposes only the dedicated HTTP Worker", () => {
 });
 
 
-test("HTTP ingress rejects unexposed routes, invalid methods, credentials and ambiguous query parameters", () => {
+test("HTTP ingress rejects unexposed routes, invalid methods, credentials and ambiguous query parameters", async () => {
   assert.equal(validateIngressRequest(request("/admin"), ENV).response.status, 404);
   assert.equal(validateIngressRequest(request("/health", {method:"POST"}), ENV).response.status, 405);
   assert.equal(validateIngressRequest(request("/v1/instruments?root=ES&root=NQ"), ENV).response.status, 400);
