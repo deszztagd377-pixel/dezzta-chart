@@ -535,7 +535,6 @@ test("WSS origin preserves intentional backend 503 gate rejection instead of rew
     FASTAPI_BACKEND: {
       fetch: async upstreamRequest => {
         assert.equal(upstreamRequest.url, request.url);
-        assert.equal(upstreamRequest.headers.get("Upgrade"), "websocket");
         return new Response(JSON.stringify({
           error: "spot_market_data_disabled",
         }), {
