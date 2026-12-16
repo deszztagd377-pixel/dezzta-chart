@@ -229,17 +229,22 @@ const worker = {
       // A WebSocket route is successful only when the origin completes RFC 6455
       // upgrade. Do not pass an ordinary HTTP response through as a live socket.
       if (websocketRequest) {
-        if (upstreamResponse.status !== 101 || !upstreamResponse.webSocket) {
-          // A 4xx/5xx from the origin is an intentional handshake rejection
-          // (for example, the Spot feed is fail-closed while its gate is OFF).
-          // Preserve that response; only malformed non-error handshake
-          // responses should be rewritten as an ingress protocol failure.
-          if (upstreamResponse.status >= 400 && upstreamResponse.status <= 599) {
-            return upstreamResponse;
-          }
-          return json({ error: "origin_websocket_handshake_failed" }, 502);
+        if (upstreamResponse.status === 101 && upstreamResponse.webSocket) {
+          return upstreamResponse;
         }
-        return upstreamResponse;
+
+        // Preserve only bounded JSON 4xx/503 gate or authorization rejections.
+        // Do not forward arbitrary upstream HTML, redirects, or cookie-setting
+        // responses through the public WebSocket ingress.
+        const safeRejection = (
+          (upstreamResponse.status >= 400 && upstreamResponse.status < 500) ||
+          upstreamResponse.status === 503
+        ) &&
+          upstreamResponse.headers.get("content-type")?.toLowerCase().includes("application/json") &&
+          !upstreamResponse.headers.has("location") &&
+          !upstreamResponse.headers.has("set-cookie");
+        if (safeRejection) return upstreamResponse;
+        return json({ error: "origin_websocket_handshake_failed" }, 502);
       }
 
       // Never expose an origin redirect (including its Location header) to clients.
