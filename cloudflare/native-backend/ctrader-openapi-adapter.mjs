@@ -206,15 +206,40 @@ export function applyCtraderDepthDelta(previous, event) {
        event.receivedAtMs < previous.receivedAtMs)) {
     throw new TypeError("cTrader depth event arrived out of order");
   }
-  const quotes = new Map((previous?.quotes || []).map(quote => [quote.id, quote]));
-  for (const id of event.deletedQuotes) quotes.delete(id);
-  for (const quote of event.newQuotes) {
-    if (!quote || typeof quote.id !== "string" ||
+  if (event.newQuotes.length > 5000 || event.deletedQuotes.length > 5000) {
+    throw new TypeError("cTrader depth delta exceeds quote limit");
+  }
+  const validDecimal = value => typeof value === "string" && /^(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?$/.test(value);
+  const quotes = new Map();
+  const previousQuotes = previous?.quotes ?? [];
+  if (!Array.isArray(previousQuotes) || previousQuotes.length > MAX_BOOK_QUOTES) {
+    throw new TypeError("Invalid previous cTrader depth book");
+  }
+  for (const quote of previousQuotes) {
+    if (!quote || typeof quote.id !== "string" || !/^[1-9][0-9]*$/.test(quote.id) ||
         (quote.side !== "bid" && quote.side !== "ask") ||
-        typeof quote.price !== "string" || typeof quote.size !== "string") {
-      throw new TypeError("Invalid normalized cTrader depth quote");
+        !validDecimal(quote.price) || !validDecimal(quote.size) || quotes.has(quote.id)) {
+      throw new TypeError("Invalid or duplicate quote in previous cTrader depth book");
     }
     quotes.set(quote.id, quote);
+  }
+  const deletedIds = new Set();
+  for (const id of event.deletedQuotes) {
+    if (typeof id !== "string" || !/^[1-9][0-9]*$/.test(id) || deletedIds.has(id)) {
+      throw new TypeError("Invalid or duplicate cTrader deleted quote ID");
+    }
+    deletedIds.add(id);
+    quotes.delete(id);
+  }
+  const newIds = new Set();
+  for (const quote of event.newQuotes) {
+    if (!quote || typeof quote.id !== "string" || !/^[1-9][0-9]*$/.test(quote.id) ||
+        newIds.has(quote.id) || (quote.side !== "bid" && quote.side !== "ask") ||
+        !validDecimal(quote.price) || !validDecimal(quote.size)) {
+      throw new TypeError("Invalid or duplicate normalized cTrader depth quote");
+    }
+    newIds.add(quote.id);
+    quotes.set(quote.id, Object.freeze({ ...quote }));
   }
   // Bound retained broker quote IDs so a malformed or unexpectedly long
   // delta stream cannot grow the in-memory book without limit.
