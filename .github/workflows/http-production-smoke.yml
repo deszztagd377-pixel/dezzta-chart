@@ -100,16 +100,10 @@ jobs:
             assert.match(preflight.headers.get('access-control-allow-methods') || '', new RegExp(`\\\\b${method}\\\\b`));
           }
 
-          const readiness = await requestWithRetry(
-            `${base}/ready`,
-            { headers: { Origin: allowedOrigin, Accept: 'application/json' } },
-            200,
-            'readiness endpoint',
-          ).catch(async error => {
-            const response = await fetch(`${base}/ready`, { headers: { Origin: allowedOrigin, Accept: 'application/json' } });
-            if (response.status !== 503) throw error;
-            return response;
+          const readiness = await fetch(`${base}/ready`, {
+            headers: { Origin: allowedOrigin, Accept: 'application/json' },
           });
+          assert.ok([200, 503].includes(readiness.status), `readiness endpoint returned unexpected HTTP ${readiness.status}`);
           assert.equal(readiness.headers.get('access-control-allow-origin'), allowedOrigin);
           const readinessBody = await readiness.json();
           assert.ok(['ready', 'not_ready'].includes(readinessBody.status));
