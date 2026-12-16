@@ -874,7 +874,8 @@ test("Spot owner OFF persists global disable before stopping every registered sh
     });
     assert.equal(state.enabled, 0);
     assert.equal(operations[0], "global-off");
-    assert.equal(operations[1], "registry-read");
+    assert.equal(operations[1], "stop:binance-spot:market-data:v1");
+    assert.equal(operations[2], "registry-read");
     assert.equal(stopped.length, 3);
     assert.equal(stopped[0].url, "https://spot-hub.internal/internal/upstream/stop");
     assert.ok(stopped.slice(1).every(item => item.url === "https://spot-hub.internal/internal/stop-all" && item.method === "POST"));
