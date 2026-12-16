@@ -223,6 +223,11 @@ export default {
       // through the public WebSocket boundary.
       const safeRejection = await readSafeWebSocketRejection(upstream);
       if (safeRejection) return safeRejection;
+      // Preserve a deliberate fail-closed status even if the runtime strips
+      // or sanitizes the origin body. Never turn an OFF gate into a false 502.
+      if (upstream.status === 503) {
+        return json({ error: "fastapi_websocket_unavailable" }, 503);
+      }
       return json({ error: "fastapi_websocket_handshake_failed" }, 502);
     }
 
