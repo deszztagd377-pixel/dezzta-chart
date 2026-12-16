@@ -105,7 +105,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, httpA
   }, [selectedInstrument]);
 
   useEffect(() => {
-    if (!pairEnabled || !isActive || !user || !identity || !apiBaseUrl.trim()) {
+    if (!pairEnabled || !isActive || !user || !identity || !httpApiBaseUrl.trim()) {
       setQuote(null);
       if (!pairEnabled) {
         setMidHistory([]);
@@ -282,8 +282,8 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, httpA
         <span>Volume transaksi: tidak tersedia</span>
       </div>
       {error && <p className="biquote-panel__error" role="alert">{error}</p>}
-      {!apiBaseUrl.trim() && (
-        <p className="biquote-panel__error" role="status">VITE_MARKET_DATA_API_BASE_URL belum dikonfigurasi.</p>
+      {!httpApiBaseUrl.trim() && (
+        <p className="biquote-panel__error" role="status">VITE_HTTP_API_BASE_URL belum dikonfigurasi.</p>
       )}
     </section>
   );
