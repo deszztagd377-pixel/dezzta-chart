@@ -73,6 +73,21 @@ function withIngressCors(response, request) {
     headers,
   });
 }
+function withIngressResponseHeaders(response, request) {
+  const headers = new Headers(response.headers);
+  headers.set("Cache-Control", "no-store");
+  headers.set("X-Content-Type-Options", "nosniff");
+  if (request.headers.get("Origin") === ALLOWED_HTTP_ORIGIN) {
+    headers.set("Access-Control-Allow-Origin", ALLOWED_HTTP_ORIGIN);
+    headers.append("Vary", "Origin");
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 function configuredOrigin(value) {
   if (typeof value !== "string" || value.length === 0 || value.length > 512) return null;
   let origin;
@@ -253,7 +268,7 @@ const worker = {
       if (upstreamResponse.status >= 300 && upstreamResponse.status < 400) {
         return withIngressCors(json({ error: "origin_redirect_rejected" }, 502), request);
       }
-      return upstreamResponse;
+      return withIngressResponseHeaders(upstreamResponse, request);
     } catch {
       return withIngressCors(json({ error: "origin_unavailable" }, 502), request);
     }
