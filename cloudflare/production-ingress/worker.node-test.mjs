@@ -324,8 +324,8 @@ test("WebSocket origin preserves safe JSON 4xx and fail-closed 503 rejections", 
   const unsafe = await worker.fetch(request("/ws/spot-market-data", {
     headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1" },
   }), ENV);
-  assert.equal(unsafe.status, 502);
-  assert.deepEqual(await unsafe.json(), { error: "origin_websocket_handshake_failed" });
+  assert.equal(unsafe.status, 503);
+  assert.deepEqual(await unsafe.json(), { error: "origin_websocket_unavailable" });
   globalThis.fetch = originalFetch;
 });
 
