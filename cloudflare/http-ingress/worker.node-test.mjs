@@ -46,6 +46,28 @@ test("HTTP ingress terminates valid CORS preflight locally and rejects invalid o
   }}),ENV).response.status,405);
 });
 
+test("HTTP preflight applies no-store security headers and Vary Origin exactly once", async () => {
+  const response=await worker.fetch(request("/health",{method:"OPTIONS",headers:{
+    Origin:"https://dezzta-chart.vercel.app",
+    "Access-Control-Request-Method":"GET",
+  }}),{PRODUCTION_ORIGIN:{async fetch(){throw new Error("preflight must not be forwarded");}}});
+  assert.equal(response.status,204);
+  assert.equal(response.headers.get("cache-control"),"no-store");
+  assert.equal(response.headers.get("x-content-type-options"),"nosniff");
+  assert.equal(response.headers.get("vary"),"Origin");
+});
+
+test("HTTP ingress preserves existing Vary tokens without duplicating Origin", async () => {
+  const env={PRODUCTION_ORIGIN:{async fetch(){
+    return new Response("ok",{headers:{Vary:"Accept-Encoding, Origin"}});
+  }}};
+  const response=await worker.fetch(request("/health",{
+    headers:{Origin:"https://dezzta-chart.vercel.app"},
+  }),env);
+  const vary=response.headers.get("vary").split(",").map(value=>value.trim().toLowerCase());
+  assert.deepEqual(vary.sort(),["accept-encoding","origin"]);
+});
+
 test("HTTP E2E: ingress -> origin -> backend serves health and futures catalog", async () => {
   const env={PRODUCTION_ORIGIN:{fetch:req=>originWorker.fetch(req,{
     FASTAPI_BACKEND:{fetch:req=>nativeBackendWorker.fetch(req,{
