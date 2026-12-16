@@ -92,6 +92,26 @@ test("rejects unsupported payloads, unknown broker symbols and malformed prices"
   }, { symbols }), /Invalid spot bid/);
 });
 
+test("rejects duplicate quote IDs within cTrader depth delta arrays", () => {
+  assert.throws(() => parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account, symbolId: "77",
+      newQuotes: [
+        { id: "44", bid: "203450000", size: "100" },
+        { id: "44", ask: "203460000", size: "200" },
+      ],
+    },
+  }, { symbols }), /Duplicate cTrader depth quote ID in newQuotes/);
+  assert.throws(() => parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account, symbolId: "77",
+      deletedQuotes: ["44", "44"],
+    },
+  }, { symbols }), /Duplicate cTrader depth quote ID in deletedQuotes/);
+});
+
 test("rejects malformed depth side, duplicate sides and excessive frame size", () => {
   assert.throws(() => parse({
     payloadType: 2155,
