@@ -18,6 +18,9 @@ export async function fetchSpotInstruments(options: {
   if (!["http:", "https:"].includes(endpoint.protocol) || endpoint.username || endpoint.password) {
     throw new Error("Market-data backend URL must use HTTP(S) without embedded credentials.");
   }
+  if (import.meta.env.PROD && endpoint.protocol !== "https:") {
+    throw new Error("Production market-data requests must use HTTPS.");
+  }
   endpoint.pathname = "/v1/spot/instruments";
   endpoint.search = "";
   endpoint.hash = "";
