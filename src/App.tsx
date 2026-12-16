@@ -87,6 +87,7 @@ const App: React.FC = () => {
               pairEnabled={selectedContractEnabled}
               secondTimeframesEnabled={secondTimeframesEnabled}
               marketDataApiBaseUrl={marketDataApiBaseUrl}
+              httpApiBaseUrl={httpApiBaseUrl}
             />
             <BiquoteQuotePanel
               apiBaseUrl={biquoteApiBaseUrl}
