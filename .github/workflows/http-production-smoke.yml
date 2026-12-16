@@ -62,6 +62,8 @@ jobs:
             'health',
           );
           assert.equal(health.headers.get('access-control-allow-origin'), allowedOrigin);
+          assert.equal(health.headers.get('cache-control'), 'no-store');
+          assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
           const healthBody = await health.json();
           assert.equal(healthBody.status, 'ok');
           assert.equal(healthBody.service, 'dezzta-chart-native-backend');
@@ -115,6 +117,8 @@ jobs:
             'catalogue',
           );
           assert.equal(catalog.headers.get('access-control-allow-origin'), allowedOrigin);
+          assert.equal(catalog.headers.get('cache-control'), 'no-store');
+          assert.equal(catalog.headers.get('x-content-type-options'), 'nosniff');
           assert.equal((await catalog.json()).requested_root, 'ES');
 
           const invalidSeriesKey = await requestWithRetry(
