@@ -7,6 +7,7 @@ import {
   getBinanceSpotBestBidAsk,
   parseBinanceSpotMessage,
 } from "./binance-spot-adapter.mjs";
+import { SPOT_DAILY_QUOTA_POLICY } from "./spot-daily-quota-guard.mjs";
 
 const SYMBOL = (process.env.LIVE_BENCHMARK_SYMBOL || "BTCUSDT").toUpperCase();
 const DURATION_MS = Number(process.env.LIVE_BENCHMARK_DURATION_MS || 15_000);
@@ -244,6 +245,15 @@ const finished = new Promise((resolve, reject) => {
 try { await finished; } catch (error) { connectionError = error instanceof Error ? error.message : "unknown_connection_error"; }
 if (depthSyncPromise) await depthSyncPromise;
 const elapsedMs = performance.now() - started;
+const productionFrameCount = frames - bookTickerEvents;
+if (productionFrameCount < 0) throw new Error("invalid_production_frame_count");
+const productionDoRequestUnitsPerMinute =
+  (productionFrameCount / (elapsedMs / 60_000)) /
+  SPOT_DAILY_QUOTA_POLICY.incomingWebSocketMessageRatio;
+const productionDoRequestUnitsPerMaxActiveWindow = Math.ceil(
+  productionDoRequestUnitsPerMinute *
+  (SPOT_DAILY_QUOTA_POLICY.maxActiveDurationMsPerUtcDay / 60_000),
+);
 if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
   try { ws.close(); } catch {}
 }
@@ -274,7 +284,23 @@ const report = {
   },
   conservative_do_request_units_per_minute_20_to_1: Number(((frames / (elapsedMs / 60_000)) / 20).toFixed(2)),
   conservative_do_request_units_per_day_24h_20_to_1: Math.ceil((frames / (elapsedMs / 60_000)) / 20 * 1_440),
-  billing_assumption: "Conservative 20:1 incoming WebSocket message ratio; outbound client-frame treatment requires Cloudflare confirmation.",
+  production_stream_projection: {
+    streams: [
+      `${SYMBOL.toLowerCase()}@aggTrade`,
+      `${SYMBOL.toLowerCase()}@kline_1m`,
+      `${SYMBOL.toLowerCase()}@depth@100ms`,
+    ],
+    excluded_benchmark_only_streams: [`${SYMBOL.toLowerCase()}@bookTicker`],
+    production_frames_received: productionFrameCount,
+    conservative_do_request_units_per_minute_20_to_1: Number(productionDoRequestUnitsPerMinute.toFixed(2)),
+    conservative_do_request_units_per_24h_continuous: Math.ceil(productionDoRequestUnitsPerMinute * 1_440),
+    conservative_do_request_units_at_max_daily_active_window: productionDoRequestUnitsPerMaxActiveWindow,
+    internal_daily_request_unit_budget: SPOT_DAILY_QUOTA_POLICY.maxRequestUnitsPerUtcDay,
+    internal_budget_headroom_at_max_active_window:
+      SPOT_DAILY_QUOTA_POLICY.maxRequestUnitsPerUtcDay - productionDoRequestUnitsPerMaxActiveWindow,
+    max_daily_active_duration_ms: SPOT_DAILY_QUOTA_POLICY.maxActiveDurationMsPerUtcDay,
+  },
+  billing_assumption: "Incoming WebSocket message 20:1 estimate only; production projection excludes benchmark-only bookTicker. Actual Cloudflare usage must be verified from account analytics.",
   depth_update_events: depthEvents,
   depth_sync: {
     status: depthSyncStatus,
@@ -304,6 +330,8 @@ const report = {
     "It measures the CI runner's direct connection, not Cloudflare Durable Object or Android delivery latency.",
     "Exchange timestamp minus local receive time is clock-difference telemetry, not true one-way network latency.",
     "A successful result does not prove the application's complete production path.",
+    "bookTicker is benchmark-only; production upstream subscribes to aggTrade, kline_1m and depth@100ms, deriving top-of-book from synchronized depth.",
+    "Production quota projection is a rate estimate against the code's internal daily budget, not a Cloudflare billing measurement.",
   ],
 };
 const output = process.env.LIVE_BENCHMARK_OUTPUT || "binance-spot-live-benchmark.json";
@@ -320,6 +348,7 @@ if (
   depthSyncStatus !== "ready" ||
   depthUpdatesApplied === 0 ||
   !depthBook ||
+  productionDoRequestUnitsPerMaxActiveWindow > SPOT_DAILY_QUOTA_POLICY.maxRequestUnitsPerUtcDay ||
   depthBook.bids.length === 0 ||
   depthBook.asks.length === 0 ||
   connectionError !== null
