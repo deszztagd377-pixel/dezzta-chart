@@ -56,6 +56,45 @@ const SpotMarketDataPanel: React.FC<{
   );
 
   useEffect(() => {
+    if (isActive || !user || !apiBaseUrl.trim() || globalControl?.enabled !== true) return;
+    let active = true;
+    setEnabled(false);
+    void user.getIdToken()
+      .then((idToken) => disableSpotGlobalUpstream(apiBaseUrl, idToken))
+      .then((state) => { if (active) setGlobalControl(state); })
+      .catch((reason: unknown) => {
+        if (active) setGlobalError(reason instanceof Error
+          ? reason.message : 'Global Spot OFF saat meninggalkan layar tidak terkonfirmasi.');
+      });
+    return () => { active = false; };
+  }, [apiBaseUrl, globalControl?.enabled, isActive, user]);
+
+  useEffect(() => {
+    if (!user || !apiBaseUrl.trim()) return;
+    let stopRequestedWhileHidden = false;
+    const stopOnBackground = () => {
+      if (stopRequestedWhileHidden) return;
+      stopRequestedWhileHidden = true;
+      void user.getIdToken()
+        .then((idToken) => disableSpotGlobalUpstream(apiBaseUrl, idToken, true))
+        .catch(() => {
+          // The downstream socket close remains the fallback if the platform
+          // suspends the page before the keepalive owner-OFF request completes.
+        });
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') stopOnBackground();
+      else stopRequestedWhileHidden = false;
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', stopOnBackground);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', stopOnBackground);
+    };
+  }, [apiBaseUrl, user]);
+
+  useEffect(() => {
     if (!isActive || !user || !apiBaseUrl.trim()) {
       setGlobalControl(null);
       setGlobalError('');
