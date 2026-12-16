@@ -406,3 +406,22 @@ test("owner stop-all reports unconfirmed when downstream sockets remain open aft
   assert.equal(body.downstreamCloseRequests, 1);
   assert.equal(body.downstreamCloseFailures, 1);
 });
+
+test("last-client close cleans residual upstream socket even when running flag is false", async () => {
+  const hub = harness();
+  let stops = 0;
+  hub.upstream.running = false;
+  hub.upstream.socket = { readyState: 2 };
+  hub.upstream.symbols = ["BTCUSDT"];
+  hub.upstream.stop = async () => {
+    stops += 1;
+    hub.upstream.socket = null;
+    hub.upstream.symbols = [];
+    return true;
+  };
+  hub.ctx.getWebSockets = () => [];
+  await hub.webSocketClose();
+  assert.equal(stops, 1);
+  assert.equal(hub.upstream.socket, null);
+  assert.deepEqual(hub.upstream.symbols, []);
+});
