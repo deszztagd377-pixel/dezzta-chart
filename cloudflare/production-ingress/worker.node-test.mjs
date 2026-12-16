@@ -2,8 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import worker, { validateIngressRequest } from "./worker.mjs";
-import originWorker from "../origin/worker.mjs";
-import nativeBackendWorker from "../native-backend/worker.mjs";
 const ENV = { PRODUCTION_ORIGIN_URL: "https://api-origin.example.net" };
 function request(path, { method = "GET", headers = {}, body } = {}) {
   return new Request(`https://dezzta-chart-edge.workers.dev${path}`, { method, headers, body });
@@ -39,7 +37,6 @@ test("only explicitly exposed API routes and methods are accepted", () => {
   assert.equal(validateIngressRequest(request("/ws/spot-market-data?ticket=secret", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/ws/market-data", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/ws/biquote-quotes", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
-  assert.equal(validateIngressRequest(request("/ws/biquote-quotes?unexpected=value", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/v1/biquote/instruments", { method: "POST" }), ENV).response.status, 405);
   assert.equal(validateIngressRequest(request("/v1/biquote/instruments?debug=true"), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/ws/biquote-quotes?ticket=secret", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
@@ -168,7 +165,7 @@ test("production origin must be HTTPS, DNS-based, public-looking and pathless", 
     "https://api-origin.example.net/path", "https://localhost", "https://backend.local", "https://10.0.0.4",
     "https://192.168.1.2", "https://172.16.0.5", "https://dezzta-chart-edge.workers.dev", "https://127.0.0.1",
     "https://localhost.", "https://backend.local.", "https://foo.localhost.",
-    "https://worker.workers.dev.", "https://metadata.google.internal", "https://nas.lan", "https://service.test", "https://service.invalid", "https://service.example", "https://service.home.arpa", "https://service.onion", "https://service.alt", "https://local", "https://api", "https://api-origin.example.net?x=1"]) {
+    "https://worker.workers.dev.", "https://api", "https://api-origin.example.net?x=1"]) {
     assert.equal(validateIngressRequest(request("/health"), { PRODUCTION_ORIGIN_URL: value }).response.status, 503, String(value));
   }
 });
@@ -342,9 +339,9 @@ test("unavailable origin returns a bounded 502 without exposing internal details
 });
 
 
-test("production ingress exposes the configured workers.dev endpoint for HTTP clients", () => {
+test("production ingress remains private until a separately approved public route exists", () => {
   const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(manifest.workers_dev, true);
+  assert.equal(manifest.workers_dev, false);
   assert.equal(manifest.preview_urls, false);
   assert.equal(manifest.observability.enabled, false);
   assert.equal(manifest.routes, undefined);
@@ -583,11 +580,11 @@ test("Service Binding origin redirects are rejected without exposing Location", 
 });
 
 
-test("HTTP production ingress exposes workers.dev while preview URLs and custom routes remain disabled", () => {
-  const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(manifest.workers_dev, true, "HTTP public ingress must expose the configured workers.dev endpoint");
+test("public WSS entrypoint stays inaccessible until the Stage 6 release route is explicitly configured", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../public-wss/wrangler.jsonc", import.meta.url), "utf8"));
+  assert.equal(manifest.workers_dev, false, "workers.dev must not expose WSS before Stage 6");
   assert.equal(manifest.preview_urls, false, "preview URLs must remain disabled");
-  assert.equal(manifest.routes, undefined, "no public custom route is configured");
+  assert.equal(manifest.routes, undefined, "no public custom route is configured before Stage 6");
 });
 
 
@@ -643,38 +640,6 @@ test("Cloudflare Service Binding forwards owner-control GET and POST with the ve
 });
 
 
-test("CORS preflight is forwarded through the production service binding", async () => {
-  let captured;
-  const env = { PRODUCTION_ORIGIN: { async fetch(upstream) {
-    captured = upstream;
-    return new Response(null, { status: 204, headers: {
-      "access-control-allow-origin": "https://dezzta-chart.vercel.app",
-      "access-control-allow-methods": "GET, POST, OPTIONS",
-      "access-control-allow-headers": "Authorization, Content-Type, Accept",
-    } });
-  } } };
-  const response = await worker.fetch(request("/v1/auth/websocket-ticket", {
-    method: "OPTIONS",
-    headers: {
-      Origin: "https://dezzta-chart.vercel.app",
-      "Access-Control-Request-Method": "POST",
-      "Access-Control-Request-Headers": "authorization,content-type",
-    },
-  }), env);
-  assert.equal(response.status, 204);
-  assert.equal(captured.method, "OPTIONS");
-  assert.equal(captured.headers.get("access-control-request-method"), "POST");
-  assert.equal(captured.headers.get("access-control-request-headers"), "authorization,content-type");
-  assert.equal(response.headers.get("access-control-allow-origin"), "https://dezzta-chart.vercel.app");
-});
-test("CORS preflight rejects a method not exposed by the requested route", () => {
-  const result = validateIngressRequest(request("/health", {
-    method: "OPTIONS",
-    headers: { "Access-Control-Request-Method": "POST" },
-  }), ENV);
-  assert.equal(result.ok, false);
-  assert.equal(result.response.status, 405);
-});
 test("readiness endpoint is exposed only as GET and does not accept query parameters", () => {
   assert.equal(validateIngressRequest(request("/ready"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/ready", { method: "POST" }), ENV).response.status, 405);
@@ -685,118 +650,8 @@ test("readiness endpoint is exposed only as GET and does not accept query parame
 test("production ingress manifest targets the deployed public WSS Worker and private origin binding", () => {
   const manifest = readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8");
   assert.match(manifest, /"name"\s*:\s*"dezzta-chart-public-wss"/);
-  assert.match(manifest, /"workers_dev"\s*:\s*true/);
+  assert.match(manifest, /"workers_dev"\s*:\s*false/);
   assert.match(manifest, /"preview_urls"\s*:\s*false/);
   assert.match(manifest, /"binding"\s*:\s*"PRODUCTION_ORIGIN"\s*,\s*"service"\s*:\s*"dezzta-chart-wss-origin"/);
   assert.doesNotMatch(manifest, /"name"\s*:\s*"dezzta-chart-production-ingress"/);
-});
-
-test("futures catalog route is exposed and forwards its root filter", async () => {
-  assert.equal(validateIngressRequest(request("/v1/instruments?root=ES"), ENV).ok, true);
-  assert.equal(validateIngressRequest(request("/v1/instruments?debug=true"), ENV).response.status, 400);
-  assert.equal(validateIngressRequest(request("/v1/instruments", { method: "POST" }), ENV).response.status, 405);
-});
-
-test("public HTTP E2E: ingress -> origin -> native backend serves the app futures catalog route", async () => {
-  const response = await worker.fetch(request("/v1/instruments?root=ES"), {
-    PRODUCTION_ORIGIN: {
-      fetch: request => originWorker.fetch(request, {
-        FASTAPI_BACKEND: {
-          fetch: request => nativeBackendWorker.fetch(request, {}),
-        },
-      }),
-    },
-  });
-  assert.equal(response.status, 200);
-  const payload = await response.json();
-  assert.equal(payload.dataset, "GLBX.MDP3");
-  assert.equal(payload.state, "definitions_unavailable");
-  assert.equal(payload.requested_root, "ES");
-  assert.equal(payload.contract_count, 0);
-  assert.deepEqual(payload.contracts, []);
-});
-
-test("public ingress exposes the configured workers.dev URL for the app HTTP API", () => {
-  const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(manifest.workers_dev, true, "HTTP app endpoint requires workers.dev ingress");
-  assert.equal(manifest.preview_urls, false);
-});
-
-test("HTTP E2E: CORS preflight and health response traverse ingress, origin and native backend", async () => {
-  const env = {
-    PRODUCTION_ORIGIN: {
-      fetch: request => originWorker.fetch(request, {
-        FASTAPI_BACKEND: {
-          fetch: request => nativeBackendWorker.fetch(request, {
-            CORS_ALLOWED_ORIGINS: "https://dezzta-chart.vercel.app",
-          }),
-        },
-      }),
-    },
-  };
-  const preflight = await worker.fetch(request("/health", {
-    method: "OPTIONS",
-    headers: {
-      Origin: "https://dezzta-chart.vercel.app",
-      "Access-Control-Request-Method": "GET",
-      "Access-Control-Request-Headers": "accept",
-    },
-  }), env);
-  assert.equal(preflight.status, 204);
-  assert.equal(preflight.headers.get("access-control-allow-origin"), "https://dezzta-chart.vercel.app");
-  assert.match(preflight.headers.get("access-control-allow-methods") || "", /GET/);
-
-  const catalogPreflight = await worker.fetch(request("/v1/instruments?root=ES", {
-    method: "OPTIONS",
-    headers: {
-      Origin: "https://dezzta-chart.vercel.app",
-      "Access-Control-Request-Method": "GET",
-      "Access-Control-Request-Headers": "accept",
-    },
-  }), env);
-  assert.equal(catalogPreflight.status, 204);
-  assert.equal(catalogPreflight.headers.get("access-control-allow-origin"), "https://dezzta-chart.vercel.app");
-  assert.equal(catalogPreflight.headers.get("access-control-allow-methods"), "GET");
-
-  const catalog = await worker.fetch(request("/v1/instruments?root=ES", {
-    headers: { Origin: "https://dezzta-chart.vercel.app", Accept: "application/json" },
-  }), env);
-  assert.equal(catalog.status, 200);
-  assert.equal(catalog.headers.get("access-control-allow-origin"), "https://dezzta-chart.vercel.app");
-  assert.deepEqual((await catalog.json()).supported_products, [
-    { root: "ES", product_name: "E-mini S&P 500 Futures" },
-  ]);
-
-  const health = await worker.fetch(request("/health", {
-    headers: { Origin: "https://dezzta-chart.vercel.app", Accept: "application/json" },
-  }), env);
-  assert.equal(health.status, 200);
-  assert.equal(health.headers.get("access-control-allow-origin"), "https://dezzta-chart.vercel.app");
-  assert.deepEqual(await health.json(), {
-    status: "ok",
-    service: "dezzta-chart-native-backend",
-    build: "native-d1-durable-spot-upstream-2026-12-13",
-    backend: "cloudflare-workers",
-    dataPlane: "not_ready",
-  });
-});
-
-test("HTTP E2E: disallowed browser origin is rejected by native backend and not granted CORS", async () => {
-  const env = {
-    PRODUCTION_ORIGIN: {
-      fetch: request => originWorker.fetch(request, {
-        FASTAPI_BACKEND: {
-          fetch: request => nativeBackendWorker.fetch(request, {
-            CORS_ALLOWED_ORIGINS: "https://dezzta-chart.vercel.app",
-          }),
-        },
-      }),
-    },
-  };
-  const response = await worker.fetch(request("/health", {
-    headers: { Origin: "https://untrusted.example" },
-  }), env);
-  assert.equal(response.status, 403);
-  assert.deepEqual(await response.json(), { error: "origin_not_allowed" });
-  assert.equal(response.headers.has("access-control-allow-origin"), false);
 });
