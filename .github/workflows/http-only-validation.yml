@@ -6,6 +6,14 @@ on:
       - "cloudflare/http-ingress/**"
       - "cloudflare/origin/worker.mjs"
       - "cloudflare/native-backend/worker.mjs"
+      - "src/services/instrumentCatalogClient.ts"
+      - "src/services/instrumentCatalogClient.test.ts"
+      - "src/services/ohlcvClient.ts"
+      - "src/services/ohlcvClient.test.ts"
+      - "src/services/spotMarketDataClient.ts"
+      - "src/services/spotMarketDataClient.test.ts"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/http-only-validation.yml"
   push:
     branches:
@@ -27,7 +35,7 @@ concurrency:
 jobs:
   http-only:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -35,5 +43,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Test isolated HTTP ingress and CORS behavior
+      - name: Install pinned application dependencies
+        run: npm ci
+
+      - name: Test HTTP ingress and CORS behavior
         run: node --test cloudflare/http-ingress/worker.node-test.mjs
+
+      - name: Test production HTTPS enforcement for REST clients
+        run: >-
+          npx vitest run
+          src/services/instrumentCatalogClient.test.ts
+          src/services/ohlcvClient.test.ts
+          src/services/spotMarketDataClient.test.ts
