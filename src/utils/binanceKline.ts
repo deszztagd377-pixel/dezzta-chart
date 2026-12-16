@@ -1,5 +1,10 @@
 import type { CandlestickData, UTCTimestamp } from "lightweight-charts";
 
+export type BinanceKlineCandle = CandlestickData<UTCTimestamp> & {
+  volume: number;
+  isClosed: boolean;
+};
+
 export interface BinanceKlineEvent {
   e: "kline";
   s: string;
@@ -12,6 +17,7 @@ export interface BinanceKlineEvent {
     l: string;
     c: string;
     v: string;
+    x: boolean;
   };
 }
 
@@ -46,7 +52,7 @@ export function parseBinanceKlineEvent(
   payload: unknown,
   expectedSymbol: string,
   expectedInterval?: string,
-): CandlestickData<UTCTimestamp> | null {
+): BinanceKlineCandle | null {
   if (!/^[A-Z0-9]{5,24}$/.test(expectedSymbol) || !isRecord(payload)) {
     return null;
   }
@@ -56,7 +62,7 @@ export function parseBinanceKlineEvent(
   }
 
   const kline = payload.k;
-  if (kline.s !== expectedSymbol || typeof kline.i !== "string") {
+  if (kline.s !== expectedSymbol || typeof kline.i !== "string" || typeof kline.x !== "boolean") {
     return null;
   }
   if (expectedInterval !== undefined && kline.i !== expectedInterval) {
@@ -86,5 +92,7 @@ export function parseBinanceKlineEvent(
     high,
     low,
     close,
+    volume,
+    isClosed: kline.x,
   };
 }
