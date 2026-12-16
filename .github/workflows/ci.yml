@@ -15,6 +15,7 @@ on:
       - 'work/biquote-live-timestamp-guard'
       - 'work/cloudflare-native-backend'
       - 'work/spot-bookticker-feed-2026-12-13'
+      - 'fix/spot-global-control-reversible-2026-12-14'
       - 'fix/zero-cost-default-provider-off'
   pull_request:
     branches:
