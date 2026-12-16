@@ -96,6 +96,7 @@ export function parseCtraderMarketDataMessage(input, {
   }
   const { envelope, payload } = parseEnvelope(input, maxBytes);
   validateAccountId(payload);
+  const accountId = asUnsigned(payload.ctidTraderAccountId, "cTrader account id", { allowZero: false }).toString();
 
   if (envelope.payloadType === SPOT_EVENT) {
     const identity = resolveSymbol(payload.symbolId, symbols);
@@ -109,6 +110,7 @@ export function parseCtraderMarketDataMessage(input, {
     return Object.freeze({
       type: "spot_quote",
       provider: "ctrader_open_api",
+      ctidTraderAccountId: accountId,
       ...identity,
       bid,
       ask,
@@ -144,10 +146,78 @@ export function parseCtraderMarketDataMessage(input, {
   return Object.freeze({
     type: "depth_delta",
     provider: "ctrader_open_api",
+    ctidTraderAccountId: accountId,
     ...identity,
     newQuotes: Object.freeze(newQuotes),
     deletedQuotes: Object.freeze(deletedQuotes),
     receivedAtMs,
     sequenceAvailable: false,
+  });
+}
+
+
+function addDecimalStrings(left, right) {
+  const [lw, lf = ""] = left.split(".");
+  const [rw, rf = ""] = right.split(".");
+  const scale = Math.max(lf.length, rf.length);
+  const sum = BigInt(lw + lf.padEnd(scale, "0")) + BigInt(rw + rf.padEnd(scale, "0"));
+  const digits = sum.toString().padStart(scale + 1, "0");
+  const whole = scale ? digits.slice(0, -scale) : digits;
+  const fraction = scale ? digits.slice(-scale).replace(/0+$/, "") : "";
+  return fraction ? whole + "." + fraction : whole;
+}
+
+/**
+ * Apply one real cTrader depth delta to the local read-only book.
+ * The first observed event is NOT assumed to be a complete snapshot: callers
+ * must keep snapshotComplete=false until their upstream contract proves one.
+ */
+export function applyCtraderDepthDelta(previous, event) {
+  if (!event || event.type !== "depth_delta" || event.provider !== "ctrader_open_api" ||
+      !Array.isArray(event.newQuotes) || !Array.isArray(event.deletedQuotes) ||
+      typeof event.ctidTraderAccountId !== "string" ||
+      typeof event.symbolId !== "string" || typeof event.symbol !== "string") {
+    throw new TypeError("Invalid cTrader depth delta");
+  }
+  if (previous !== null && previous !== undefined &&
+      (previous.provider !== "ctrader_open_api" ||
+       previous.ctidTraderAccountId !== event.ctidTraderAccountId ||
+       previous.symbolId !== event.symbolId || previous.symbol !== event.symbol)) {
+    throw new TypeError("cTrader depth identity changed; reset the book before applying this event");
+  }
+  const quotes = new Map((previous?.quotes || []).map(quote => [quote.id, quote]));
+  for (const id of event.deletedQuotes) quotes.delete(id);
+  for (const quote of event.newQuotes) {
+    if (!quote || typeof quote.id !== "string" ||
+        (quote.side !== "bid" && quote.side !== "ask") ||
+        typeof quote.price !== "string" || typeof quote.size !== "string") {
+      throw new TypeError("Invalid normalized cTrader depth quote");
+    }
+    quotes.set(quote.id, quote);
+  }
+  const ordered = [...quotes.values()].sort((a, b) => {
+    if (a.side !== b.side) return a.side === "bid" ? -1 : 1;
+    const priceOrder = compareDecimalStrings(a.price, b.price);
+    return a.side === "bid" ? -priceOrder : priceOrder;
+  });
+  const aggregate = side => {
+    const levels = new Map();
+    for (const quote of ordered) {
+      if (quote.side !== side) continue;
+      levels.set(quote.price, addDecimalStrings(levels.get(quote.price) || "0", quote.size));
+    }
+    return [...levels.entries()].map(([price, size]) => Object.freeze({ price, size }));
+  };
+  return Object.freeze({
+    provider: "ctrader_open_api",
+    ctidTraderAccountId: event.ctidTraderAccountId,
+    symbolId: event.symbolId,
+    symbol: event.symbol,
+    quotes: Object.freeze(ordered.map(quote => Object.freeze({ ...quote }))),
+    bids: Object.freeze(aggregate("bid")),
+    asks: Object.freeze(aggregate("ask")),
+    bookStatus: "delta_accumulating",
+    snapshotComplete: false,
+    receivedAtMs: event.receivedAtMs,
   });
 }
