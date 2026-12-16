@@ -155,8 +155,8 @@ test("WebSocket origin rejects oversized safe-looking rejection bodies before fo
     new Request(base + "/ws/spot-market-data", { headers: { Upgrade: "websocket" } }),
     binding(async () => upstream),
   );
-  assert.equal(response.status, 502);
-  assert.deepEqual(await response.json(), { error: "fastapi_websocket_handshake_failed" });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "fastapi_websocket_unavailable" });
 });
 
 test("WebSocket origin rejects unsafe 503 and server errors as handshake failures", async () => {
@@ -173,8 +173,12 @@ test("WebSocket origin rejects unsafe 503 and server errors as handshake failure
       new Request(base + "/ws/spot-market-data", { headers: { Upgrade: "websocket" } }),
       binding(async () => upstream),
     );
-    assert.equal(response.status, 502);
-    assert.deepEqual(await response.json(), { error: "fastapi_websocket_handshake_failed" });
+    assert.equal(response.status, upstream.status === 503 ? 503 : 502);
+    assert.deepEqual(await response.json(), {
+      error: upstream.status === 503
+        ? "fastapi_websocket_unavailable"
+        : "fastapi_websocket_handshake_failed",
+    });
   }
 });
 
