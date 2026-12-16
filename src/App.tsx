@@ -93,7 +93,7 @@ const App: React.FC = () => {
               apiBaseUrl={biquoteApiBaseUrl}
               isActive={isChartActive}
             />
-            <SpotMarketDataPanel apiBaseUrl={marketDataApiBaseUrl} isActive={isChartActive} />
+            <SpotMarketDataPanel apiBaseUrl={marketDataApiBaseUrl} httpApiBaseUrl={httpApiBaseUrl} isActive={isChartActive} />
           </div>
         </section>
 

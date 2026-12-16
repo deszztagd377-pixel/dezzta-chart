@@ -26,7 +26,7 @@ function eventSummary(event: SpotMarketEvent): string {
   return `KLINE · ${String(value.interval)} · O ${String(value.open)} H ${String(value.high)} L ${String(value.low)} C ${String(value.close)} · ${value.closed === true ? 'CLOSED' : 'OPEN'}`;
 }
 
-const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({ apiBaseUrl, isActive }) => {
+const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; httpApiBaseUrl: string; isActive: boolean }> = ({ apiBaseUrl, httpApiBaseUrl, isActive }) => {
   const { user, getIdToken } = useAuth();
   const [instruments, setInstruments] = useState<SpotInstrument[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -40,7 +40,7 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
   );
 
   useEffect(() => {
-    if (!isActive || !user || !apiBaseUrl.trim()) {
+    if (!isActive || !user || !httpApiBaseUrl.trim()) {
       setInstruments([]);
       setSelectedId('');
       setEnabled(false);
@@ -52,7 +52,7 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
     setStatus('loading');
     setError('');
     void getIdToken().then((idToken) => fetchSpotInstruments({
-      baseUrl: apiBaseUrl, idToken, signal: controller.signal,
+      baseUrl: httpApiBaseUrl, idToken, signal: controller.signal,
     })).then((items) => {
       if (!active) return;
       setInstruments(items);
@@ -68,7 +68,7 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
       setError(reason instanceof Error ? reason.message : 'Katalog Spot tidak tersedia.');
     });
     return () => { active = false; controller.abort(); };
-  }, [apiBaseUrl, getIdToken, isActive, user]);
+  }, [httpApiBaseUrl, getIdToken, isActive, user]);
 
   useEffect(() => {
     if (!enabled || !isActive || !user || !selected) {
@@ -94,8 +94,8 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
       setError('');
       try {
         const idToken = await user.getIdToken();
-        await ensureSpotUpstream(apiBaseUrl, idToken, selected.rawSymbol);
-        const ticket = await requestSpotWebSocketTicket(apiBaseUrl, idToken, selected.rawSymbol, selected.canonicalInstrumentId);
+        await ensureSpotUpstream(httpApiBaseUrl, idToken, selected.rawSymbol);
+        const ticket = await requestSpotWebSocketTicket(httpApiBaseUrl, idToken, selected.rawSymbol, selected.canonicalInstrumentId);
         if (!active) return;
         connection = connectSpotWebSocket({
           baseUrl: apiBaseUrl,
@@ -126,7 +126,7 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> =
       if (retryTimer) clearTimeout(retryTimer);
       connection?.close();
     };
-  }, [apiBaseUrl, enabled, isActive, selected, user, instruments.length]);
+  }, [apiBaseUrl, httpApiBaseUrl, enabled, isActive, selected, user, instruments.length]);
 
   return (
     <section className="spot-market-panel" aria-label="Binance Spot educational market data">
