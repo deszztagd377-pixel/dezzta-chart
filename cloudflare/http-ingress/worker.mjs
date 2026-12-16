@@ -177,6 +177,28 @@ const worker = {
   async fetch(request, env) {
     const validation = validateIngressRequest(request, env);
     if (!validation.ok) return validation.response;
+    if (request.method === "OPTIONS") {
+      const origin = request.headers.get("Origin");
+      const requestedMethod = request.headers.get("Access-Control-Request-Method");
+      const requestedHeaders = (request.headers.get("Access-Control-Request-Headers") || "")
+        .split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
+      const allowedOrigin = "https://dezzta-chart.vercel.app";
+      const allowedHeaders = new Set(["authorization", "content-type", "accept"]);
+      if (origin !== allowedOrigin) return json({ error: "origin_not_allowed" }, 403);
+      if (!requestedMethod || !ROUTES.get(new URL(request.url).pathname)?.has(requestedMethod)) {
+        return json({ error: "method_not_allowed" }, 405);
+      }
+      if (requestedHeaders.some(header => !allowedHeaders.has(header))) {
+        return json({ error: "cors_header_not_allowed" }, 403);
+      }
+      return new Response(null, { status: 204, headers: {
+        "Access-Control-Allow-Origin": allowedOrigin,
+        "Access-Control-Allow-Methods": [...ROUTES.get(new URL(request.url).pathname)].filter(method => method !== "OPTIONS").join(", "),
+        "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept",
+        "Access-Control-Max-Age": "600",
+        "Vary": "Origin",
+      }});
+    }
     try {
       let upstreamRequest;
       if (request.method === "POST") {
