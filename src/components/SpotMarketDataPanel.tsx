@@ -50,13 +50,20 @@ const SpotMarketDataPanel: React.FC<{
   const [globalBusy, setGlobalBusy] = useState(false);
   const [globalError, setGlobalError] = useState('');
   const connectionRef = useRef<ReturnType<typeof connectSpotWebSocket> | null>(null);
+  const globalStopRequestedRef = useRef(false);
   const selected = useMemo(
     () => instruments.find((item) => item.canonicalInstrumentId === selectedId) ?? null,
     [instruments, selectedId],
   );
 
   useEffect(() => {
-    if (isActive || !user || !apiBaseUrl.trim() || globalControl?.enabled !== true) return;
+    if (isActive) {
+      globalStopRequestedRef.current = false;
+      return;
+    }
+    if (!user || !apiBaseUrl.trim() || globalControl?.enabled !== true ||
+        globalStopRequestedRef.current) return;
+    globalStopRequestedRef.current = true;
     let active = true;
     setEnabled(false);
     void user.getIdToken()
@@ -71,10 +78,9 @@ const SpotMarketDataPanel: React.FC<{
 
   useEffect(() => {
     if (!user || !apiBaseUrl.trim()) return;
-    let stopRequestedWhileHidden = false;
     const stopOnBackground = () => {
-      if (stopRequestedWhileHidden) return;
-      stopRequestedWhileHidden = true;
+      if (globalStopRequestedRef.current) return;
+      globalStopRequestedRef.current = true;
       void user.getIdToken()
         .then((idToken) => disableSpotGlobalUpstream(apiBaseUrl, idToken, true))
         .catch(() => {
@@ -84,7 +90,7 @@ const SpotMarketDataPanel: React.FC<{
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') stopOnBackground();
-      else stopRequestedWhileHidden = false;
+      else globalStopRequestedRef.current = false;
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('pagehide', stopOnBackground);
