@@ -62,11 +62,16 @@ function json(payload, status) {
 
 const ALLOWED_HTTP_ORIGIN = "https://dezzta-chart.vercel.app";
 
+function varyOnOrigin(headers) {
+  const values = (headers.get("Vary") || "").split(",").map(value => value.trim()).filter(Boolean);
+  if (!values.some(value => value.toLowerCase() === "origin")) values.push("Origin");
+  headers.set("Vary", values.join(", "));
+}
 function withIngressCors(response, request) {
   if (request.headers.get("Origin") !== ALLOWED_HTTP_ORIGIN) return response;
   const headers = new Headers(response.headers);
   headers.set("Access-Control-Allow-Origin", ALLOWED_HTTP_ORIGIN);
-  headers.append("Vary", "Origin");
+  varyOnOrigin(headers);
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -79,7 +84,7 @@ function withIngressResponseHeaders(response, request) {
   headers.set("X-Content-Type-Options", "nosniff");
   if (request.headers.get("Origin") === ALLOWED_HTTP_ORIGIN) {
     headers.set("Access-Control-Allow-Origin", ALLOWED_HTTP_ORIGIN);
-    headers.append("Vary", "Origin");
+    varyOnOrigin(headers);
   }
   return new Response(response.body, {
     status: response.status,
@@ -231,6 +236,8 @@ const worker = {
         "Access-Control-Allow-Methods": [...ROUTES.get(new URL(request.url).pathname)].filter(method => method !== "OPTIONS").join(", "),
         "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept",
         "Access-Control-Max-Age": "600",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
         "Vary": "Origin",
       }});
     }
