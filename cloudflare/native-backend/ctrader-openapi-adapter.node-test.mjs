@@ -2,7 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseCtraderMarketDataMessage } from "./ctrader-openapi-adapter.mjs";
 
-const parse = (message, options = {}) => parseCtraderMarketDataMessage(JSON.stringify(message), options);
+const parse = (message, options = {}) => parseCtraderMarketDataMessage(
+  typeof message === "string" || message instanceof Uint8Array ? message : JSON.stringify(message),
+  options,
+);
 
 const symbols = new Map([
   ["1", { symbolName: "EURUSD", digits: 5 }],
@@ -10,11 +13,11 @@ const symbols = new Map([
 ]);
 
 test("parses cTrader spot quote and preserves exact scaled decimal values", () => {
-  const result = parseCtraderMarketDataMessage(JSON.stringify({
+  const result = parse({
     clientMsgId: "fixture-1",
     payloadType: 2131,
     payload: { symbolId: "1", bid: "108765", ask: "108779", timestamp: "1760000000000" },
-  }), { symbols, receivedAtMs: 1760000000100 });
+  }, { symbols, receivedAtMs: 1760000000100 });
   assert.equal(result.type, "spot_quote");
   assert.equal(result.provider, "ctrader_open_api");
   assert.equal(result.symbol, "EURUSD");
@@ -33,7 +36,7 @@ test("accepts a one-sided spot event because bid and ask are optional", () => {
 });
 
 test("parses depth quote deltas and converts size from cents to units", () => {
-  const result = parseCtraderMarketDataMessage({
+  const result = parse({
     payloadType: 2155,
     payload: {
       symbolId: "77",
@@ -55,34 +58,34 @@ test("parses depth quote deltas and converts size from cents to units", () => {
 });
 
 test("rejects unsupported payloads, unknown broker symbols and malformed prices", () => {
-  assert.throws(() => parseCtraderMarketDataMessage({
+  assert.throws(() => parse({
     payloadType: 2106, payload: {},
   }, { symbols }), /only read-only market-data events/);
-  assert.throws(() => parseCtraderMarketDataMessage({
+  assert.throws(() => parse({
     payloadType: 2131, payload: { symbolId: "999", bid: "1" },
   }, { symbols }), /explicit broker symbol map/);
-  assert.throws(() => parseCtraderMarketDataMessage({
+  assert.throws(() => parse({
     payloadType: 2131, payload: { symbolId: "1", bid: "-1" },
   }, { symbols }), /Invalid spot bid/);
 });
 
 test("rejects malformed depth side, duplicate sides and excessive frame size", () => {
-  assert.throws(() => parseCtraderMarketDataMessage({
+  assert.throws(() => parse({
     payloadType: 2155,
     payload: { symbolId: "77", newQuotes: [{ id: "1", bid: "2", ask: "3", size: "1" }], deletedQuotes: [] },
   }, { symbols }), /exactly one side/);
-  assert.throws(() => parseCtraderMarketDataMessage({
+  assert.throws(() => parse({
     payloadType: 2155,
     payload: { symbolId: "77", newQuotes: [{ id: "1", size: "1" }], deletedQuotes: [] },
   }, { symbols }), /exactly one side/);
-  assert.throws(() => parseCtraderMarketDataMessage(" ".repeat(20), { symbols, maxBytes: 10 }), /exceeds byte limit/);
+  assert.throws(() => parse(" ".repeat(20), { symbols, maxBytes: 10 }), /exceeds byte limit/);
 });
 
 test("requires explicit broker symbol map and valid receive timestamp", () => {
-  assert.throws(() => parseCtraderMarketDataMessage({
+  assert.throws(() => parse({
     payloadType: 2131, payload: { symbolId: "1", bid: "100000" },
   }), /explicit broker symbol map/);
-  assert.throws(() => parseCtraderMarketDataMessage({
+  assert.throws(() => parse({
     payloadType: 2131, payload: { symbolId: "1", bid: "100000" },
   }, { symbols, receivedAtMs: -1 }), /Invalid receive timestamp/);
 });
