@@ -18,16 +18,28 @@ const canonical = value => JSON.stringify(Object.fromEntries(
   Object.entries(value).sort(([left], [right]) => left.localeCompare(right)),
 ));
 
-const MAX_KLINE_SNAPSHOT_BYTES = 16_384;
+const MAX_KLINE_SNAPSHOT_BYTES = 262_144;
+const MAX_INITIAL_KLINE_BARS = 500;
 
 export function sendInitialSpotMessages(server, messages) {
-  const sent = new Set();
+  const unique = new Map();
   for (const message of messages) {
-    const payload = JSON.stringify(message);
-    if (sent.has(payload)) continue;
-    sent.add(payload);
-    server.send(payload);
+    const event = message?.event;
+    const eventIdentity = event && typeof event === "object"
+      ? event.type === "kline" ? event.openTimeMs
+        : event.type === "trade" ? event.tradeId
+        : event.type === "depth_update" ? event.finalUpdateId
+        : event.type === "book_ticker" ? event.updateId
+        : null
+      : null;
+    const key = eventIdentity === null || eventIdentity === undefined
+      ? JSON.stringify(message)
+      : [message.symbol, event.type, eventIdentity].join(":");
+    // Later buffered live frames replace their matching REST/backfill candle
+    // without changing the candle's chronological position in the snapshot.
+    unique.set(key, message);
   }
+  for (const message of unique.values()) server.send(JSON.stringify(message));
 }
 
 export function normalizeBinanceRestKlineSnapshot(row, symbol, nowMs = Date.now()) {
@@ -198,23 +210,30 @@ export class SpotMarketHub {
   }
 
 
-  async fetchLatestKlineSnapshot(symbol) {
+  async fetchKlineHistorySnapshot(symbol) {
     const response = await fetch(
       "https://data-api.binance.vision/api/v3/klines?symbol=" +
-        encodeURIComponent(symbol) + "&interval=1m&limit=1",
+        encodeURIComponent(symbol) + "&interval=1m&limit=" + MAX_INITIAL_KLINE_BARS,
       { method: "GET", redirect: "error", headers: { accept: "application/json" },
         signal: AbortSignal.timeout(5_000) },
     );
-    if (!response.ok) throw new Error("binance_kline_snapshot_http_" + response.status);
+    if (!response.ok) throw new Error("binance_kline_history_http_" + response.status);
     const text = await response.text();
     if (new TextEncoder().encode(text).byteLength > MAX_KLINE_SNAPSHOT_BYTES) {
-      throw new TypeError("Binance kline snapshot exceeds byte limit");
+      throw new TypeError("Binance kline history exceeds byte limit");
     }
     const rows = JSON.parse(text);
-    if (!Array.isArray(rows) || rows.length !== 1) {
-      throw new TypeError("Binance kline snapshot is unavailable");
+    if (!Array.isArray(rows) || rows.length < 1 || rows.length > MAX_INITIAL_KLINE_BARS) {
+      throw new TypeError("Binance kline history is unavailable");
     }
-    return normalizeBinanceRestKlineSnapshot(rows[0], symbol);
+    const receivedAtMs = Date.now();
+    const candles = rows.map(row => normalizeBinanceRestKlineSnapshot(row, symbol, receivedAtMs));
+    for (let index = 1; index < candles.length; index += 1) {
+      if (candles[index].openTimeMs <= candles[index - 1].openTimeMs) {
+        throw new TypeError("Binance kline history is not strictly chronological");
+      }
+    }
+    return candles;
   }
 
   async ensureUpstream(symbol) {
@@ -286,14 +305,14 @@ export class SpotMarketHub {
       return json({ error: "spot_upstream_identity_mismatch" }, 403);
     }
 
-    let restCandle;
+    let restCandles;
     try {
-      restCandle = await this.fetchLatestKlineSnapshot(symbol);
+      restCandles = await this.fetchKlineHistorySnapshot(symbol);
     } catch {
       if (this.ctx.getWebSockets().every(socket => socket.readyState !== 1)) {
         await this.upstream.stop();
       }
-      return json({ error: "spot_initial_candle_snapshot_unavailable" }, 503);
+      return json({ error: "spot_initial_kline_history_unavailable" }, 503);
     }
     if (this.shutdownInProgress || !(await this.enabled())) {
       return json({ error: "spot_market_data_disabled_during_connect" }, 503);
@@ -313,22 +332,21 @@ export class SpotMarketHub {
 
     const recent = (this.eventsByInstrument.get(symbol + ":" + canonicalId) || [])
       .slice(-MAX_INITIAL_SNAPSHOT_EVENTS);
-    const streamCandle = recent
-      .map(row => row.event)
-      .filter(event => event.type === "kline")
-      .sort((left, right) => left.openTimeMs - right.openTimeMs ||
-        left.receivedAtMs - right.receivedAtMs)
-      .at(-1);
-    const initialCandle = streamCandle &&
-      (streamCandle.openTimeMs > restCandle.openTimeMs ||
-       (streamCandle.openTimeMs === restCandle.openTimeMs &&
-        streamCandle.receivedAtMs > restCandle.receivedAtMs))
-      ? streamCandle : restCandle;
-    const initialMessages = [{
-      type: "market_data", provider: "binance_spot",
-      dataset: "SPOT", marketType: "spot", symbol,
-      event: initialCandle,
-    }];
+    const historyByOpenTime = new Map(restCandles.map(candle => [candle.openTimeMs, candle]));
+    for (const row of recent) {
+      const candle = row.event;
+      if (candle.type !== "kline") continue;
+      const previous = historyByOpenTime.get(candle.openTimeMs);
+      if (!previous || candle.receivedAtMs > previous.receivedAtMs) {
+        historyByOpenTime.set(candle.openTimeMs, candle);
+      }
+    }
+    const initialMessages = [...historyByOpenTime.values()]
+      .sort((left, right) => left.openTimeMs - right.openTimeMs)
+      .map(event => ({
+        type: "market_data", provider: "binance_spot",
+        dataset: "SPOT", marketType: "spot", symbol, event,
+      }));
     for (const row of recent) {
       if (row.event.type === "kline") continue;
       initialMessages.push({
