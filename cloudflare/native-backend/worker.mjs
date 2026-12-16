@@ -848,19 +848,6 @@ async function ownerSpotUpstreamControl(request, env) {
     return json({ error: "spot_global_disable_unconfirmed" }, 503);
   }
 
-  let shards;
-  try {
-    shards = await env.DB.prepare(
-      "SELECT canonical_id AS canonicalId FROM spot_instrument_shards ORDER BY canonical_id LIMIT 500",
-    ).all();
-  } catch {
-    return json({ error: "spot_shard_registry_unavailable", enabled: false, revision: control.revision }, 503);
-  }
-  const rows = Array.isArray(shards?.results) ? shards.results : [];
-  if (rows.length >= 500) {
-    return json({ error: "spot_shard_registry_capacity_exceeded", enabled: false, revision: control.revision }, 503);
-  }
-
   const stopped = [];
   const failed = [];
   // Also stop the pre-sharding legacy object so an upgrade cannot leave an
@@ -877,24 +864,54 @@ async function ownerSpotUpstreamControl(request, env) {
   } catch {
     failed.push({ scope: "legacy-shared-upstream", reason: "stop_request_failed" });
   }
-  for (const row of rows) {
-    const stub = spotInstrumentHub(env, row.canonicalId);
-    if (!stub) {
-      failed.push({ canonicalInstrumentId: row.canonicalId, reason: "invalid_shard_identity" });
-      continue;
-    }
+  let cursor = null;
+  let knownShardCount = 0;
+  // Drain the complete registry in bounded pages. A fixed one-page cap could
+  // leave older active shards running even though the global gate is OFF.
+  while (true) {
+    let page;
     try {
-      const response = await stub.fetch("https://spot-hub.internal/internal/stop-all", { method: "POST" });
-      const result = await response.json().catch(() => null);
-      if (!response.ok || result?.status !== "stopped" || result?.confirmed !== true ||
-          result?.upstreamCloseConfirmed !== true || result?.downstreamCloseFailures !== 0) {
-        failed.push({ canonicalInstrumentId: row.canonicalId, reason: "stop_unconfirmed" });
-      } else {
-        stopped.push(row.canonicalId);
-      }
+      const statement = cursor === null
+        ? env.DB.prepare(
+            "SELECT canonical_id AS canonicalId FROM spot_instrument_shards ORDER BY canonical_id LIMIT 500",
+          )
+        : env.DB.prepare(
+            "SELECT canonical_id AS canonicalId FROM spot_instrument_shards WHERE canonical_id > ? ORDER BY canonical_id LIMIT 500",
+          ).bind(cursor);
+      const result = await statement.all();
+      page = Array.isArray(result?.results) ? result.results : [];
     } catch {
-      failed.push({ canonicalInstrumentId: row.canonicalId, reason: "stop_request_failed" });
+      failed.push({ scope: "spot-shard-registry", reason: "registry_read_failed" });
+      break;
     }
+    if (page.length === 0) break;
+    for (const row of page) {
+      knownShardCount += 1;
+      const stub = spotInstrumentHub(env, row.canonicalId);
+      if (!stub) {
+        failed.push({ canonicalInstrumentId: row.canonicalId, reason: "invalid_shard_identity" });
+        continue;
+      }
+      try {
+        const response = await stub.fetch("https://spot-hub.internal/internal/stop-all", { method: "POST" });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || result?.status !== "stopped" || result?.confirmed !== true ||
+            result?.upstreamCloseConfirmed !== true || result?.downstreamCloseFailures !== 0) {
+          failed.push({ canonicalInstrumentId: row.canonicalId, reason: "stop_unconfirmed" });
+        } else {
+          stopped.push(row.canonicalId);
+        }
+      } catch {
+        failed.push({ canonicalInstrumentId: row.canonicalId, reason: "stop_request_failed" });
+      }
+    }
+    const nextCursor = page[page.length - 1]?.canonicalId;
+    if (typeof nextCursor !== "string" || (cursor !== null && nextCursor <= cursor)) {
+      failed.push({ scope: "spot-shard-registry", reason: "invalid_pagination_cursor" });
+      break;
+    }
+    cursor = nextCursor;
+    if (page.length < 500) break;
   }
 
   // Keep the global control OFF even if one shard cannot confirm shutdown.
@@ -903,7 +920,7 @@ async function ownerSpotUpstreamControl(request, env) {
       error: "spot_global_stop_unconfirmed",
       enabled: false,
       revision: control.revision,
-      knownShardCount: rows.length,
+      knownShardCount,
       stoppedShardCount: stopped.length,
       failed,
     }, 503);
@@ -913,7 +930,7 @@ async function ownerSpotUpstreamControl(request, env) {
     confirmed: true,
     enabled: false,
     revision: control.revision,
-    knownShardCount: rows.length,
+    knownShardCount,
     stoppedShardCount: stopped.length,
     stopped,
     canEnable: env.BINANCE_SPOT_SOURCE_APPROVED === "true" &&
