@@ -174,8 +174,10 @@ jobs:
           const readiness = await fetch(`${base}/ready`, {
             headers: { Origin: allowedOrigin, Accept: 'application/json' },
           });
-          assert.equal(readiness.status, 200, 'readiness endpoint must be reachable through HTTP ingress');
+          assert.ok([200, 503].includes(readiness.status), `readiness endpoint must return a valid readiness state, received HTTP ${readiness.status}`);
           assert.equal(readiness.headers.get('access-control-allow-origin'), allowedOrigin);
+          const readinessBody = await readiness.json();
+          assert.ok(['ready', 'not_ready'].includes(readinessBody.status), 'readiness payload must distinguish backend readiness from HTTP transport');
 
           const catalog = await fetch(`${base}/v1/instruments?root=ES`, {
             headers: { Origin: allowedOrigin, Accept: 'application/json' },
