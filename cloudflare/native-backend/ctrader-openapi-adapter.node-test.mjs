@@ -168,6 +168,27 @@ test("applies cTrader depth deltas by quote ID and aggregates price levels witho
   assert.equal(book2.snapshotComplete, false);
 });
 
+test("rejects cTrader depth deltas whose local receive time moves backwards", async () => {
+  const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
+  const first = parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account, symbolId: "77",
+      newQuotes: [{ id: "21", bid: "203450000", size: "100" }],
+    },
+  }, { symbols, receivedAtMs: 200 });
+  const book = applyCtraderDepthDelta(null, first);
+  const older = parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account, symbolId: "77",
+      newQuotes: [{ id: "22", ask: "203460000", size: "100" }],
+    },
+  }, { symbols, receivedAtMs: 199 });
+  assert.throws(() => applyCtraderDepthDelta(book, older), /arrived out of order/);
+  assert.throws(() => applyCtraderDepthDelta(book, { ...older, receivedAtMs: Number.NaN }), /Invalid cTrader depth receive timestamp/);
+});
+
 test("does not mix cTrader depth deltas from different account or symbol identities", async () => {
   const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
   const first = parse({
