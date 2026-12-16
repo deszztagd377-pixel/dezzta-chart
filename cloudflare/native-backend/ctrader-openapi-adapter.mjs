@@ -127,9 +127,12 @@ export function parseCtraderMarketDataMessage(input, {
       rawNewQuotes.length > 5000 || rawDeletedQuotes.length > 5000) {
     throw new TypeError("Invalid cTrader depth delta arrays");
   }
+  const newQuoteIds = new Set();
   const newQuotes = rawNewQuotes.map((raw, index) => {
     const quote = asObject(raw, `depth quote ${index}`);
     const id = asUnsigned(quote.id, "depth quote id", {allowZero:false}).toString();
+    if (newQuoteIds.has(id)) throw new TypeError("Duplicate cTrader depth quote ID in newQuotes");
+    newQuoteIds.add(id);
     const size = scaledInteger(quote.size, 2, "depth quote size");
     const hasBid = quote.bid !== undefined;
     const hasAsk = quote.ask !== undefined;
@@ -141,9 +144,15 @@ export function parseCtraderMarketDataMessage(input, {
       size,
     });
   });
-  const deletedQuotes = rawDeletedQuotes.map((id) =>
-    asUnsigned(id, "deleted depth quote id", {allowZero:false}).toString()
-  );
+  const deletedQuoteIds = new Set();
+  const deletedQuotes = rawDeletedQuotes.map((id) => {
+    const normalizedId = asUnsigned(id, "deleted depth quote id", {allowZero:false}).toString();
+    if (deletedQuoteIds.has(normalizedId)) {
+      throw new TypeError("Duplicate cTrader depth quote ID in deletedQuotes");
+    }
+    deletedQuoteIds.add(normalizedId);
+    return normalizedId;
+  });
   return Object.freeze({
     type: "depth_delta",
     provider: "ctrader_open_api",
