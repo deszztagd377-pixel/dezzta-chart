@@ -39,6 +39,7 @@ jobs:
 
           const base = 'https://dezzta-chart-http-ingress.deszztagd377.workers.dev';
           const allowedOrigin = 'https://dezzta-chart.vercel.app';
+          const androidOrigin = 'https://localhost';
 
           async function requestWithRetry(url, init, expectedStatus, label) {
             let lastError;
@@ -104,6 +105,37 @@ jobs:
             const varyTokens = (preflight.headers.get('vary') || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
             assert.equal(varyTokens.filter(value => value === 'origin').length, 1, `Vary must contain Origin exactly once for ${path}`);
             assert.ok((preflight.headers.get('access-control-allow-methods') || '').split(',').map(value => value.trim()).includes(method), `CORS must allow ${method} for ${path}`);
+          }
+
+          const androidHealth = await requestWithRetry(
+            `${base}/health`,
+            { headers: { Origin: androidOrigin, Accept: 'application/json' } },
+            200,
+            'Android Capacitor health',
+          );
+          assert.equal(androidHealth.headers.get('access-control-allow-origin'), androidOrigin);
+          assert.equal((await androidHealth.json()).service, 'dezzta-chart-native-backend');
+
+          for (const [path, method] of preflightCases) {
+            const preflight = await requestWithRetry(
+              `${base}${path}`,
+              {
+                method: 'OPTIONS',
+                headers: {
+                  Origin: androidOrigin,
+                  'Access-Control-Request-Method': method,
+                  'Access-Control-Request-Headers': method === 'POST' ? 'authorization,content-type' : 'authorization,accept',
+                },
+              },
+              204,
+              `Android ${method} ${path} CORS preflight`,
+            );
+            assert.equal(preflight.headers.get('access-control-allow-origin'), androidOrigin);
+            assert.equal(preflight.headers.get('cache-control'), 'no-store');
+            assert.equal(preflight.headers.get('x-content-type-options'), 'nosniff');
+            const varyTokens = (preflight.headers.get('vary') || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+            assert.equal(varyTokens.filter(value => value === 'origin').length, 1);
+            assert.ok((preflight.headers.get('access-control-allow-methods') || '').split(',').map(value => value.trim()).includes(method));
           }
 
           const readiness = await fetch(`${base}/ready`, {
