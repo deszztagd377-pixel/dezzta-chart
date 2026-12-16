@@ -127,6 +127,41 @@ test("WebSocket route refuses an upstream HTTP response instead of faking an upg
   assert.deepEqual(await response.json(), { error: "fastapi_websocket_handshake_failed" });
 });
 
+test("WebSocket origin preserves safe JSON 4xx and fail-closed 503 responses", async () => {
+  for (const status of [401, 403, 429, 503]) {
+    const expected = { error: status === 503
+      ? "spot_market_data_disabled_or_zero_cost_gate_missing"
+      : "spot_ticket_invalid_expired_or_consumed" };
+    const response = await worker.fetch(
+      new Request(base + "/ws/spot-market-data", {
+        headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1" },
+      }),
+      binding(async () => Response.json(expected, { status })),
+    );
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), expected);
+  }
+});
+
+test("WebSocket origin rejects unsafe 503 and server errors as handshake failures", async () => {
+  const cases = [
+    new Response(JSON.stringify({ error: "unsafe" }), {
+      status: 503, headers: { "content-type": "application/json", "set-cookie": "sid=unsafe" },
+    }),
+    Response.json({ error: "server" }, { status: 500 }),
+    new Response("<html>gateway</html>", { status: 503, headers: { "content-type": "text/html" } }),
+    new Response(null, { status: 302, headers: { location: "https://unsafe.example/" } }),
+  ];
+  for (const upstream of cases) {
+    const response = await worker.fetch(
+      new Request(base + "/ws/spot-market-data", { headers: { Upgrade: "websocket" } }),
+      binding(async () => upstream),
+    );
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "fastapi_websocket_handshake_failed" });
+  }
+});
+
 
 test("Spot catalogue and one-time ticket endpoints forward through origin", async () => {
   const seen = [];
