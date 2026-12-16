@@ -12,10 +12,6 @@ ChartOptions,
 } from 'lightweight-charts';
 import type { Timeframe } from '../types';
 
-interface CandlestickChartProps {
-timeframe: Timeframe;
-}
-
 const EMPTY_CANDLES: CandlestickData[] = [];
 
 interface CandlestickChartProps {
