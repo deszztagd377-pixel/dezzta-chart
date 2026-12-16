@@ -223,6 +223,10 @@ export function validateIngressRequest(request, env) {
 }
 const worker = {
   async fetch(request, env) {
+    const requestOrigin = request.headers.get("Origin");
+    if (requestOrigin && !ALLOWED_HTTP_ORIGINS.has(requestOrigin)) {
+      return json({ error: "origin_not_allowed" }, 403);
+    }
     const validation = validateIngressRequest(request, env);
     if (!validation.ok) return withIngressCors(validation.response, request);
     if (request.method === "OPTIONS") {
