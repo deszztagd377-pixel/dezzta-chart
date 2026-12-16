@@ -51,6 +51,62 @@ function json(body, status = 503) {
   });
 }
 
+const MAX_SAFE_WEBSOCKET_REJECTION_BYTES = 16 * 1024;
+
+async function readSafeWebSocketRejection(response) {
+  const headers = response?.headers;
+  if (!headers || typeof headers.get !== "function" || typeof headers.has !== "function") return null;
+  const contentType = headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (!(
+    ((response.status >= 400 && response.status < 500) || response.status === 503) &&
+    contentType === "application/json" &&
+    !headers.has("location") &&
+    !headers.has("set-cookie")
+  )) return null;
+
+  const declaredLength = headers.get("content-length");
+  if (declaredLength !== null &&
+      (!/^(0|[1-9][0-9]*)$/.test(declaredLength) ||
+       Number(declaredLength) > MAX_SAFE_WEBSOCKET_REJECTION_BYTES)) return null;
+  if (!response.body) return null;
+
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_SAFE_WEBSOCKET_REJECTION_BYTES) {
+        try { await reader.cancel("WSS rejection body exceeds limit"); } catch {}
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    try { await reader.cancel("WSS rejection body unreadable"); } catch {}
+    return null;
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  let payload;
+  try {
+    payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return null;
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+      typeof payload.error !== "string" ||
+      !/^[A-Za-z0-9_.:-]{1,128}$/.test(payload.error)) return null;
+  return json({ error: payload.error }, response.status);
+}
+
 function validateRequest(request) {
   const url = new URL(request.url);
   const methods = ROUTES.get(url.pathname);
@@ -161,10 +217,13 @@ export default {
     }
 
     if (validation.websocket) {
-      if (upstream.status !== 101 || !upstream.webSocket) {
-        return json({ error: "fastapi_websocket_handshake_failed" }, 502);
-      }
-      return upstream;
+      if (upstream.status === 101 && upstream.webSocket) return upstream;
+      // Rebuild the rejection from the stable error code only. Never forward
+      // arbitrary origin JSON fields (tokens, diagnostics or internal metadata)
+      // through the public WebSocket boundary.
+      const safeRejection = await readSafeWebSocketRejection(upstream);
+      if (safeRejection) return safeRejection;
+      return json({ error: "fastapi_websocket_handshake_failed" }, 502);
     }
 
     if (upstream.status >= 300 && upstream.status < 400) {
