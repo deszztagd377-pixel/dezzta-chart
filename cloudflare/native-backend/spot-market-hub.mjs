@@ -428,6 +428,11 @@ export class SpotMarketHub {
     try { upstreamCloseConfirmed = (await this.upstream.stop()) === true; }
     catch { upstreamCloseConfirmed = false; }
     this.pendingSocketEvents = new WeakMap();
+    // The stop fence is temporary. D1 remains the authoritative global OFF
+    // switch; once a later owner ON changes D1, this shard may accept a new
+    // explicit per-instrument connection after refreshing its control cache.
+    this.shutdownInProgress = false;
+    this.controlCache = { enabled: false, expiresAtMs: 0 };
     return json({
       status: upstreamCloseConfirmed && downstreamCloseFailures === 0 ? "stopped" : "stop_unconfirmed",
       confirmed: upstreamCloseConfirmed && downstreamCloseFailures === 0,

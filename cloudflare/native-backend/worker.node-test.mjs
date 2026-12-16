@@ -870,13 +870,79 @@ test("Spot owner OFF persists global disable before stopping every registered sh
     assert.deepEqual(await response.json(), {
       status: "stopped", confirmed: true, enabled: false, revision: 8,
       knownShardCount: 2, stoppedShardCount: 3, stopped: ["legacy-shared-upstream", ...shardIds],
+      canEnable: false,
     });
     assert.equal(state.enabled, 0);
     assert.equal(operations[0], "global-off");
-    assert.equal(operations[1], "registry-read");
+    assert.equal(operations[1], "stop:binance-spot:market-data:v1");
+    assert.equal(operations[2], "registry-read");
     assert.equal(stopped.length, 3);
     assert.equal(stopped[0].url, "https://spot-hub.internal/internal/upstream/stop");
     assert.ok(stopped.slice(1).every(item => item.url === "https://spot-hub.internal/internal/stop-all" && item.method === "POST"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Spot owner OFF drains the complete shard registry across bounded pages", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = makeFirebaseLookupFetch({
+    localId: "firebase-user-123", disabled: false,
+    validSince: String(Math.floor(Date.now() / 1000) - 60),
+  });
+  let enabled = 1;
+  let stopCalls = 0;
+  const shardIds = Array.from({ length: 501 }, (_, index) =>
+    `123e4567-e89b-42d3-a456-${String(index).padStart(12, "0")}`);
+  const db = {
+    prepare(sql) {
+      let after = null;
+      return {
+        bind(value) { after = value; return this; },
+        async first() {
+          if (sql.includes("UPDATE spot_market_data_control")) {
+            enabled = 0;
+            return { enabled: 0, revision: 11, updatedAtMs: Date.now() };
+          }
+          return null;
+        },
+        async all() {
+          const remaining = shardIds.filter(id => after === null || id > after);
+          return { results: remaining.slice(0, 500).map(canonicalId => ({ canonicalId })) };
+        },
+      };
+    },
+    async batch() { return []; },
+  };
+  const namespace = {
+    idFromName(value) { return value; },
+    get(id) {
+      return { async fetch(url) {
+        stopCalls += 1;
+        const legacy = String(url).includes("/internal/upstream/stop");
+        return Response.json(legacy
+          ? { status: "stopped", confirmed: true }
+          : { status: "stopped", confirmed: true, upstreamCloseConfirmed: true, downstreamCloseFailures: 0 });
+      } };
+    },
+  };
+  try {
+    const response = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + makeSignedFirebaseToken(), "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    }), {
+      DB: db, SPOT_HUB: namespace, WEBSOCKET_OWNER_UID: "firebase-user-123",
+      ...firebaseVerifierEnv,
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.enabled, false);
+    assert.equal(result.knownShardCount, 501);
+    assert.equal(result.stoppedShardCount, 502);
+    assert.equal(result.stopped.length, 502);
+    assert.equal(enabled, 0);
+    assert.equal(stopCalls, 502);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -939,6 +1005,101 @@ test("Spot owner OFF remains globally disabled and reports any shard stop failur
     assert.equal(result.failed.length, 2);
     assert.equal(state.enabled, 0);
     assert.equal(calls, 3);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("Spot owner ON is rejected until source, provider terms, zero-cost and symbol gates are approved", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = makeFirebaseLookupFetch({
+    localId: "firebase-user-123", disabled: false,
+    validSince: String(Math.floor(Date.now() / 1000) - 60),
+  });
+  let writes = 0;
+  const db = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async first() {
+          if (sql.includes("UPDATE spot_market_data_control")) writes += 1;
+          return null;
+        },
+        async all() { return { results: [] }; },
+      };
+    },
+    async batch() { return []; },
+  };
+  try {
+    const response = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + makeSignedFirebaseToken(), "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: true }),
+    }), {
+      DB: db, SPOT_HUB: { idFromName: value => value, get: () => ({ fetch: async () => new Response("{}") }) },
+      WEBSOCKET_OWNER_UID: "firebase-user-123",
+      BINANCE_SPOT_SOURCE_APPROVED: "false",
+      BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "false",
+      BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "false",
+      BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT",
+      ...firebaseVerifierEnv,
+    });
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).enabled, false);
+    assert.equal(writes, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Spot owner ON opens only the global gate after all explicit approval gates pass", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = makeFirebaseLookupFetch({
+    localId: "firebase-user-123", disabled: false,
+    validSince: String(Math.floor(Date.now() / 1000) - 60),
+  });
+  let state = { enabled: 0, revision: 9 };
+  const db = {
+    prepare(sql) {
+      let values = [];
+      return {
+        bind(...args) { values = args; return this; },
+        async first() {
+          if (sql.includes("UPDATE spot_market_data_control SET enabled=1")) {
+            state = { enabled: 1, revision: state.revision + 1 };
+            return { ...state, updatedAtMs: values[0] };
+          }
+          return null;
+        },
+        async all() { return { results: [] }; },
+      };
+    },
+    async batch() { return []; },
+  };
+  try {
+    const response = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + makeSignedFirebaseToken(), "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: true }),
+    }), {
+      DB: db, SPOT_HUB: { idFromName: value => value, get: () => ({ fetch: async () => new Response("{}") }) },
+      WEBSOCKET_OWNER_UID: "firebase-user-123",
+      BINANCE_SPOT_SOURCE_APPROVED: "true",
+      BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+      BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
+      BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT",
+      ...firebaseVerifierEnv,
+    });
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.status, "enabled");
+    assert.equal(payload.enabled, true);
+    assert.equal(payload.canEnable, true);
+    assert.equal(payload.revision, 10);
+    assert.ok(Number.isSafeInteger(payload.updatedAtMs));
+    assert.equal(payload.scope, "all-known-canonical-instrument-shards");
+    assert.equal(state.enabled, 1);
   } finally {
     globalThis.fetch = originalFetch;
   }

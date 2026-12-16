@@ -332,7 +332,8 @@ test("owner stop-all closes every downstream socket and confirms upstream shutdo
     downstreamCloseRequests: 2,
     downstreamCloseFailures: 0,
   });
-  assert.equal(hub.shutdownInProgress, true);
+  assert.equal(hub.shutdownInProgress, false);
+  assert.equal(hub.controlCache.expiresAtMs, 0);
   assert.equal(stops, 1);
   assert.equal(closed.length, 2);
 });
@@ -354,4 +355,21 @@ test("owner stop-all waits for an in-flight upstream start before closing it", a
   const response = await stopping;
   assert.equal(response.status, 200);
   assert.equal(stops, 1);
+});
+
+
+test("owner stop-all permits a later explicit start after global control is re-enabled", async () => {
+  const hub = harness();
+  let enabled = 0;
+  let reads = 0;
+  hub.env.DB = { prepare() { return { async first() { reads += 1; return { enabled }; } }; } };
+  hub.upstream.running = true;
+  hub.upstream.stop = async () => { hub.upstream.running = false; return true; };
+  hub.ctx.getWebSockets = () => [];
+  const response = await hub.stopAll();
+  assert.equal(response.status, 200);
+  assert.equal(hub.shutdownInProgress, false);
+  enabled = 1;
+  assert.equal(await hub.enabled(), true);
+  assert.equal(reads, 1);
 });

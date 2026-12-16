@@ -6,6 +6,7 @@ import { fetchSpotInstruments, type SpotInstrument } from '../services/spotMarke
 import { spotMarketDataSeriesStore } from '../services/spotMarketDataSeriesStore';
 import {
   disableSpotGlobalUpstream,
+  enableSpotGlobalUpstream,
   fetchSpotGlobalControl,
   type SpotGlobalControlState,
 } from '../services/spotUpstreamControl';
@@ -89,6 +90,24 @@ const SpotMarketDataPanel: React.FC<{
       setStatus(instruments.length ? 'closed' : 'unavailable');
     } catch (reason) {
       setGlobalError(reason instanceof Error ? reason.message : 'Global Spot shutdown tidak terkonfirmasi.');
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
+
+  const handleGlobalOn = async () => {
+    if (!user || globalBusy || globalControl?.enabled || !globalControl?.canEnable) return;
+    setGlobalBusy(true);
+    setGlobalError('');
+    try {
+      const idToken = await user.getIdToken();
+      const state = await enableSpotGlobalUpstream(apiBaseUrl, idToken);
+      setGlobalControl(state);
+      // Global ON only opens the approval-gated control plane. It deliberately
+      // does not start market traffic; the selected instrument still needs its
+      // own explicit STREAM ON action.
+    } catch (reason) {
+      setGlobalError(reason instanceof Error ? reason.message : 'Global Spot ON ditolak oleh server.');
     } finally {
       setGlobalBusy(false);
     }
@@ -224,8 +243,9 @@ const SpotMarketDataPanel: React.FC<{
         <button type="button" disabled={!globalControl?.enabled || globalBusy || !isActive} onClick={() => void handleGlobalOff()}>
           {globalBusy ? 'STOPPING…' : 'GLOBAL OFF'}
         </button>
-        <button type="button" disabled title="Global ON remains blocked until source, provider-terms, zero-cost and per-instrument activation gates are verified.">
-          GLOBAL ON · GATED
+        <button type="button" disabled={!globalControl?.canEnable || globalControl.enabled || globalBusy || !isActive}
+          onClick={() => void handleGlobalOn()}>
+          {globalBusy && !globalControl?.enabled ? 'ENABLING…' : globalControl?.canEnable ? 'GLOBAL ON' : 'GLOBAL ON · GATED'}
         </button>
       </div>
       {globalError && <p className="spot-market-panel__message" role="status">{globalError}</p>}

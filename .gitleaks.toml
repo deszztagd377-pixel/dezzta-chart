@@ -144,3 +144,54 @@ regexTarget = "line"
 regexes = ['''^\s*- Real Firebase owner-project token, expiry/revocation and entitlement acceptance[.]$''']
 commits = ['''a3b8b6bbc497a1caa82a931629be3dd94820e0b3''']
 paths = ['''^PROJECT_STATUS[.]md$''']
+
+
+
+# The public probe's JavaScript string literal contains escaped JSON quotes.
+# Match the exact literal source line, historical commit and fixture path only.
+[[allowlists]]
+description = "Exact RFC 6455 public WSS probe nonce in first historical commit"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^  \\"sec-websocket-key\\": \\"MDEyMzQ1Njc4OWFiY2RlZg==\\",$''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+[[allowlists]]
+description = "Exact RFC 6455 public WSS probe nonce in second historical commit"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^  \\"sec-websocket-key\\": \\"dGVzdC1ub3QtYS1yZWFsLWtleQ==\\",$''']
+commits = ['''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+
+# The historical public WSS probe stores a fixed RFC 6455 example key in a
+# JavaScript object literal. Gitleaks classifies this public protocol nonce as
+# generic-api-key; keep the exception exact to line, introducing commit and path.
+[[allowlists]]
+description = "Exact public WSS probe RFC 6455 nonce in first historical source commit"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\s*"sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+[[allowlists]]
+description = "Exact public WSS probe RFC 6455 nonce in second historical source commit"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\s*"sec-websocket-key": "dGVzdC1ub3QtYS1yZWFsLWtleQ==",$''']
+commits = ['''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+
+# Gitleaks reports the decoded header value as a match without the opening
+# quote. Match that exact decoded match string, historical commit and path.
+[[allowlists]]
+description = "Exact decoded RFC 6455 WSS probe nonce finding"
+condition = "AND"
+regexTarget = "match"
+regexes = ['''^sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
