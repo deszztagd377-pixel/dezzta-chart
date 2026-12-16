@@ -209,7 +209,7 @@ export function applyCtraderDepthDelta(previous, event) {
   if (event.newQuotes.length > 5000 || event.deletedQuotes.length > 5000) {
     throw new TypeError("cTrader depth delta exceeds quote limit");
   }
-  const validDecimal = value => typeof value === "string" && /^(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?$/.test(value);
+  const validDecimal = value => typeof value === "string" && /^(0|[1-9][0-9]*)(\.[0-9]*[1-9])?$/.test(value);
   const quotes = new Map();
   const previousQuotes = previous?.quotes ?? [];
   if (!Array.isArray(previousQuotes) || previousQuotes.length > MAX_BOOK_QUOTES) {
