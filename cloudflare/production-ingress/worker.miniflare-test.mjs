@@ -10,6 +10,7 @@ const WORKER_PATH = fileURLToPath(new URL("./worker.mjs", import.meta.url));
 const PUBLIC_WSS_WORKER_PATH = fileURLToPath(new URL("../public-wss/worker.mjs", import.meta.url));
 const ORIGIN_WORKER_PATH = fileURLToPath(new URL("./worker.websocket-origin-fixture.mjs", import.meta.url));
 const ORIGIN_PROXY_MODULE = await import(pathToFileURL(fileURLToPath(new URL("../origin/worker.mjs", import.meta.url))).href);
+const INGRESS_PROXY_MODULE = await import(pathToFileURL(WORKER_PATH).href);
 
 async function createRuntime({
   outboundService = async (request) => {
@@ -560,4 +561,40 @@ test("WSS origin still maps a non-error invalid handshake response to 502", asyn
   });
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), { error: "fastapi_websocket_handshake_failed" });
+});
+
+
+test("production ingress preserves intentional backend 503 WSS gate rejection", async () => {
+  const request = new Request(EDGE + "/ws/spot-market-data", {
+    method: "GET",
+    headers: { Upgrade: "websocket" },
+  });
+  const response = await INGRESS_PROXY_MODULE.default.fetch(request, {
+    PRODUCTION_ORIGIN: {
+      fetch: async upstreamRequest => {
+        assert.equal(new URL(upstreamRequest.url).pathname, "/ws/spot-market-data");
+        assert.equal(upstreamRequest.headers.get("Upgrade"), "websocket");
+        return new Response(JSON.stringify({ error: "spot_market_data_disabled" }), {
+          status: 503,
+          headers: { "content-type": "application/json", "cache-control": "no-store" },
+        });
+      },
+    },
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "spot_market_data_disabled" });
+});
+
+test("production ingress rejects an ordinary HTTP 200 as an invalid WebSocket handshake", async () => {
+  const request = new Request(EDGE + "/ws/spot-market-data", {
+    method: "GET",
+    headers: { Upgrade: "websocket" },
+  });
+  const response = await INGRESS_PROXY_MODULE.default.fetch(request, {
+    PRODUCTION_ORIGIN: {
+      fetch: async () => new Response("ordinary HTTP response", { status: 200 }),
+    },
+  });
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error: "origin_websocket_handshake_failed" });
 });
