@@ -91,7 +91,7 @@ function withIngressResponseHeaders(response, request) {
   headers.set("Cache-Control", "no-store");
   headers.set("X-Content-Type-Options", "nosniff");
   if (isAllowedHttpOrigin(request)) {
-    headers.set("Access-Control-Allow-Origin", ALLOWED_HTTP_ORIGIN);
+    headers.set("Access-Control-Allow-Origin", request.headers.get("Origin"));
     varyOnOrigin(headers);
   }
   return new Response(response.body, {
