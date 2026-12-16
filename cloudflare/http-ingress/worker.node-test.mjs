@@ -73,3 +73,38 @@ test("HTTP ingress manifest exposes only the dedicated HTTP Worker", () => {
   assert.equal(config.limits,undefined,"Workers Free does not support CPU limit overrides");
   assert.deepEqual(config.services,[{binding:"PRODUCTION_ORIGIN",service:"dezzta-chart-wss-origin"}]);
 });
+
+
+test("HTTP ingress rejects unexposed routes, invalid methods, credentials and ambiguous query parameters", () => {
+  assert.equal(validateIngressRequest(request("/admin"), ENV).response.status, 404);
+  assert.equal(validateIngressRequest(request("/health", {method:"POST"}), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/v1/instruments?root=ES&root=NQ"), ENV).response.status, 400);
+  assert.equal(validateIngressRequest(request("/v1/instruments?token=secret"), ENV).response.status, 400);
+  assert.equal(validateIngressRequest(request("/v1/instruments?unexpected=1"), ENV).response.status, 400);
+  assert.equal(validateIngressRequest(request("/v1/ohlcv?seriesKey=bad%20key"), ENV).response.status, 400);
+});
+
+test("HTTP ingress enforces bounded control bodies and fails closed on invalid origin bindings", async () => {
+  let forwarded=false;
+  const env={PRODUCTION_ORIGIN:{async fetch(){forwarded=true;return new Response("ok");}}};
+  const oversized=await worker.fetch(request("/v1/owner/websocket/server", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({payload:"x".repeat(17*1024)}),
+  }),env);
+  assert.equal(oversized.status,413);
+  assert.equal((await oversized.json()).error,"request_body_too_large");
+  assert.equal(forwarded,false);
+
+  const invalidBinding=validateIngressRequest(request("/health"),{PRODUCTION_ORIGIN:{}});
+  assert.equal(invalidBinding.ok,false);
+  assert.equal(invalidBinding.response.status,503);
+});
+
+test("HTTP ingress never forwards origin redirects to clients", async () => {
+  const env={PRODUCTION_ORIGIN:{async fetch(){return new Response(null,{status:302,headers:{Location:"https://internal.example/private"}});}}};
+  const response=await worker.fetch(request("/health"),env);
+  assert.equal(response.status,502);
+  assert.equal((await response.json()).error,"origin_redirect_rejected");
+  assert.equal(response.headers.has("location"),false);
+});
