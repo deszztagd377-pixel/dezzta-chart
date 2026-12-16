@@ -146,13 +146,14 @@ commits = ['''a3b8b6bbc497a1caa82a931629be3dd94820e0b3''']
 paths = ['''^PROJECT_STATUS[.]md$''']
 
 
-# Exact RFC 6455 public probe header lines are protocol metadata, not credentials.
-# Match each exact historical line, introducing commit, and fixture path separately.
+
+# The public probe's JavaScript string literal contains escaped JSON quotes.
+# Match the exact literal source line, historical commit and fixture path only.
 [[allowlists]]
 description = "Exact RFC 6455 public WSS probe nonce in first historical commit"
 condition = "AND"
 regexTarget = "line"
-regexes = ['''^  "sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''']
+regexes = ['''^  \\"sec-websocket-key\\": \\"MDEyMzQ1Njc4OWFiY2RlZg==\\",$''']
 commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
 paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
 
@@ -160,26 +161,6 @@ paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
 description = "Exact RFC 6455 public WSS probe nonce in second historical commit"
 condition = "AND"
 regexTarget = "line"
-regexes = ['''^  "sec-websocket-key": "dGVzdC1ub3QtYS1yZWFsLWtleQ==",$''']
-commits = ['''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
-paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
-
-
-# Gitleaks reports the public Sec-WebSocket-Key nonce as a generic-api-key match.
-# Match the detector's exact matched substring (not the whole source line), and
-# require the exact historical commit plus exact probe fixture path.
-[[rules.allowlists]]
-description = "Exact public RFC 6455 WSS probe nonce false positive (first historical commit)"
-condition = "AND"
-regexTarget = "match"
-regexes = ['''sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==''']
-commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
-paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
-
-[[rules.allowlists]]
-description = "Exact public RFC 6455 WSS probe nonce false positive (second historical commit)"
-condition = "AND"
-regexTarget = "match"
-regexes = ['''sec-websocket-key": "dGVzdC1ub3QtYS1yZWFsLWtleQ==''']
+regexes = ['''^  \\"sec-websocket-key\\": \\"dGVzdC1ub3QtYS1yZWFsLWtleQ==\\",$''']
 commits = ['''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
 paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
