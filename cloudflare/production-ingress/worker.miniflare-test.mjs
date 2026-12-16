@@ -597,3 +597,38 @@ test("production ingress rejects an ordinary HTTP 200 as an invalid WebSocket ha
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), { error: "origin_websocket_handshake_failed" });
 });
+
+test("production ingress preserves only bounded JSON WSS rejections and blocks unsafe origin responses", async () => {
+  const makeRequest = () => new Request(EDGE + "/ws/spot-market-data", {
+    method: "GET",
+    headers: { Upgrade: "websocket" },
+  });
+  const responseFor = statusAndHeaders => INGRESS_PROXY_MODULE.default.fetch(makeRequest(), {
+    PRODUCTION_ORIGIN: {
+      fetch: async () => new Response(JSON.stringify({ error: "origin_rejected" }), {
+        status: statusAndHeaders.status,
+        headers: statusAndHeaders.headers,
+      }),
+    },
+  });
+
+  for (const status of [401, 403, 429, 503]) {
+    const response = await responseFor({
+      status,
+      headers: { "content-type": "application/json; charset=utf-8" },
+    });
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), { error: "origin_rejected" });
+  }
+
+  for (const unsafe of [
+    { status: 500, headers: { "content-type": "application/json" } },
+    { status: 302, headers: { "content-type": "application/json", location: "https://elsewhere.example" } },
+    { status: 503, headers: { "content-type": "application/json", "set-cookie": "session=private" } },
+    { status: 503, headers: { "content-type": "text/html" } },
+  ]) {
+    const response = await responseFor(unsafe);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "origin_websocket_handshake_failed" });
+  }
+});
