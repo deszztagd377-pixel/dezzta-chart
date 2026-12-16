@@ -175,7 +175,7 @@ const finished = new Promise((resolve, reject) => {
       if (payload.e === "trade" || payload.e === "aggTrade") trades += 1;
       if (payload.e === "bookTicker") {
         if (payload.s !== SYMBOL || ![payload.b, payload.B, payload.a, payload.A].every(value =>
-          typeof value === "string" && /^(0|[1-9][0-9]*)(\\.[0-9]+)?$/.test(value)
+          typeof value === "string" && /^(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(value)
         ) || Number(payload.b) <= 0 || Number(payload.a) <= 0 || Number(payload.B) < 0 || Number(payload.A) < 0) {
           throw new TypeError("Invalid Binance bookTicker payload or symbol");
         }
