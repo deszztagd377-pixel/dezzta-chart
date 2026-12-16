@@ -162,6 +162,11 @@ export default {
 
     if (validation.websocket) {
       if (upstream.status !== 101 || !upstream.webSocket) {
+        // A backend 4xx/5xx response is an intentional handshake rejection
+        // (for example, a closed market-data gate). Preserve its status and
+        // diagnostic body so clients and production probes can distinguish
+        // a safe fail-closed response from an origin transport failure.
+        if (upstream.status >= 400 && upstream.status <= 599) return upstream;
         return json({ error: "fastapi_websocket_handshake_failed" }, 502);
       }
       return upstream;
