@@ -208,8 +208,11 @@ export function createBinanceSpotDepthBook(snapshot, bufferedEvents, { symbol: e
     validateDepthEvent(event, expectedSymbol);
     if (event.finalUpdateId <= updateId) continue;
     if (!synchronized) {
-      if (!(event.firstUpdateId <= updateId + 1 && event.finalUpdateId >= updateId + 1)) {
-        if (event.firstUpdateId > updateId + 1) {
+      // Bootstrap must be bridged by the snapshot's exact lastUpdateId.
+      // Binance's documented bootstrap check differs from the +1 continuity
+      // check used after the local book is already synchronized.
+      if (!(event.firstUpdateId <= updateId && event.finalUpdateId >= updateId)) {
+        if (event.firstUpdateId > updateId) {
           return Object.freeze({ status: "resync_required", reason: "initial_sequence_gap", updateId });
         }
         continue;
