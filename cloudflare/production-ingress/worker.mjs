@@ -230,6 +230,13 @@ const worker = {
       // upgrade. Do not pass an ordinary HTTP response through as a live socket.
       if (websocketRequest) {
         if (upstreamResponse.status !== 101 || !upstreamResponse.webSocket) {
+          // A 4xx/5xx from the origin is an intentional handshake rejection
+          // (for example, the Spot feed is fail-closed while its gate is OFF).
+          // Preserve that response; only malformed non-error handshake
+          // responses should be rewritten as an ingress protocol failure.
+          if (upstreamResponse.status >= 400 && upstreamResponse.status <= 599) {
+            return upstreamResponse;
+          }
           return json({ error: "origin_websocket_handshake_failed" }, 502);
         }
         return upstreamResponse;
