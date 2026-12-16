@@ -156,7 +156,12 @@ jobs:
           node --test cloudflare/native-backend/spot-daily-quota-guard.node-test.mjs
           node --check cloudflare/native-backend/worker.mjs
 
+      # Production ingress smoke is an explicit acceptance probe, not a code-CI
+      # gate: it targets currently deployed Workers and runs only after the matching
+      # proxy revisions are deployed in an authorized zero-cost window.
+      # Local proxy contracts remain covered by unit tests.
       - name: Probe deployed public WSS ingress and fail-closed Spot routing
+        if: github.event_name == 'workflow_dispatch'
         run: node cloudflare/native-backend/public-wss-live-smoke.mjs
 
       - name: Benchmark real Binance Spot public WebSocket stream and depth synchronization
