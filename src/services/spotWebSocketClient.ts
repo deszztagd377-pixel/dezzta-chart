@@ -20,6 +20,7 @@ export interface SpotWebSocketOptions {
 }
 export interface SpotWebSocketConnection {
   close(): void;
+  closeAndWait(timeoutMs?: number): Promise<boolean>;
   readonly state: SpotStreamStatus;
 }
 
@@ -154,14 +155,42 @@ export function connectSpotWebSocket(options: SpotWebSocketOptions): SpotWebSock
     if (state !== "closed") notifyStatus("closed");
     notifyClose(event.code, event.reason);
   });
-  return {
-    close() {
-      cleanup();
-      if (socket.readyState === 0 || socket.readyState === 1) {
-        try { socket.close(1000, "client_closed"); } catch {}
-      }
+  const closeAndWait = (closeTimeoutMs = 1_500): Promise<boolean> => {
+    if (!Number.isSafeInteger(closeTimeoutMs) || closeTimeoutMs < 1 || closeTimeoutMs > 10_000) {
+      return Promise.resolve(false);
+    }
+    cleanup();
+    if (socket.readyState === 3) {
       if (state !== "closed") notifyStatus("closed");
-    },
+      return Promise.resolve(true);
+    }
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (confirmed: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        socket.removeEventListener?.("close", onClose);
+        if (state !== "closed") notifyStatus("closed");
+        resolve(confirmed);
+      };
+      const onClose = () => finish(true);
+      const timer = setTimeout(() => finish(socket.readyState === 3), closeTimeoutMs);
+      socket.addEventListener("close", onClose, { once: true });
+      try {
+        if (socket.readyState === 0 || socket.readyState === 1) {
+          socket.close(1000, "client_closed");
+        }
+      } catch {
+        finish(false);
+        return;
+      }
+      if (socket.readyState === 3) finish(true);
+    });
+  };
+  return {
+    close() { void closeAndWait(); },
+    closeAndWait,
     get state() { return state; },
   };
 }
