@@ -72,6 +72,15 @@ test("depth bootstrap waits when no event bridges snapshot and rejects an initia
     "initial_sequence_gap");
 });
 
+test("depth bootstrap requires the snapshot update ID itself to be covered", () => {
+  const result = createBinanceSpotDepthBook({
+    lastUpdateId: 100, bids: [], asks: [],
+  }, [depthEvent(101, 102)], { symbol: "BTCUSDT" });
+  assert.equal(result.status, "resync_required");
+  assert.equal(result.reason, "initial_sequence_gap");
+  assert.equal(result.updateId, 100);
+});
+
 test("depth update ignores duplicates and detects missing update ranges", () => {
   const book = createBinanceSpotDepthBook({
     lastUpdateId: 100, bids: [["99", "2"]], asks: [["101", "3"]],
@@ -193,7 +202,7 @@ test("depth bootstrap skips stale buffered events and applies the first bridging
     lastUpdateId: 100, bids: [["99", "2"]], asks: [["101", "3"]],
   }, [
     depthEvent(98, 100, [["99", "9"]], []),
-    depthEvent(101, 102, [["100", "1.5"]], [["102", "2.5"]]),
+    depthEvent(100, 102, [["100", "1.5"]], [["102", "2.5"]]),
   ], { symbol: "BTCUSDT" });
   assert.equal(book.status, "ready");
   assert.equal(book.updateId, 102);
