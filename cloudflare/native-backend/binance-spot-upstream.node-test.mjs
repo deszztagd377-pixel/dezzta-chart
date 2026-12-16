@@ -465,7 +465,10 @@ test("internal stop endpoint does not report success when cleanup or socket clos
   cleanupFailure.socket = { readyState: 1, close() {} };
   const cleanupResponse = await cleanupFailure.fetch(new Request("https://internal/internal/stop", { method: "POST" }));
   assert.equal(cleanupResponse.status, 503);
-  assert.deepEqual(await cleanupResponse.json(), { status: "stop_unconfirmed", confirmed: false });
+  assert.deepEqual(await cleanupResponse.json(), {
+    status: "stop_unconfirmed", confirmed: false,
+    closeRequested: true, closedConfirmed: false,
+  });
 
   const closeFailure = new BinanceSpotUpstream(makeContext(), {});
   closeFailure.running = true;
@@ -473,7 +476,10 @@ test("internal stop endpoint does not report success when cleanup or socket clos
   closeFailure.socket = { readyState: 1, close() { throw new Error("socket close rejected"); } };
   const closeResponse = await closeFailure.fetch(new Request("https://internal/internal/stop", { method: "POST" }));
   assert.equal(closeResponse.status, 503);
-  assert.deepEqual(await closeResponse.json(), { status: "stop_unconfirmed", confirmed: false });
+  assert.deepEqual(await closeResponse.json(), {
+    status: "stop_unconfirmed", confirmed: false,
+    closeRequested: true, closedConfirmed: false,
+  });
 });
 
 
@@ -566,6 +572,7 @@ test("upstream stop does not claim confirmation and schedules cleanup retry whil
   assert.equal(upstream.socket, socket);
   assert.equal(upstream.running, false);
   assert.deepEqual(upstream.symbols, ["BTCUSDT"]);
+  assert.deepEqual(upstream.lastStopResult, { closeRequested: true, closedConfirmed: false });
   assert.ok(storageValues.get("alarm") > Date.now(), "an alarm must retry closing the retained socket");
 });
 
@@ -587,6 +594,7 @@ test("upstream stop confirms only after the WebSocket close event", async () => 
   upstream.socket = socket;
   upstream.symbols = ["BTCUSDT"];
   assert.equal(await upstream.stop(), true);
+  assert.deepEqual(upstream.lastStopResult, { closeRequested: true, closedConfirmed: true });
   assert.equal(upstream.socket, null);
   assert.deepEqual(upstream.symbols, []);
 });
