@@ -47,7 +47,10 @@ const options = (fetchImpl: typeof fetch, overrides: Record<string, unknown> = {
   ...overrides,
 });
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
 
 describe('parseInstrumentCatalog', () => {
   it('accepts a valid provider-backed contract without changing its identifiers', () => {
@@ -144,6 +147,14 @@ describe('fetchInstrumentCatalog', () => {
     expect(url.searchParams.get('root')).toBe('ES');
     expect(init?.method).toBe('GET');
     expect(init?.cache).toBe('no-store');
+  });
+
+  it('rejects insecure HTTP transport in production before issuing a request', async () => {
+    vi.stubEnv('PROD', true);
+    const fetchImpl = vi.fn<typeof fetch>();
+    await expect(fetchInstrumentCatalog(options(fetchImpl, { baseUrl: 'http://market.example.test/api/' })))
+      .rejects.toMatchObject({ code: 'configuration' });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('classifies HTTP and invalid JSON responses', async () => {
