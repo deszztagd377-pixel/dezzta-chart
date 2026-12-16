@@ -97,7 +97,7 @@ jobs:
               `${method} ${path} CORS preflight`,
             );
             assert.equal(preflight.headers.get('access-control-allow-origin'), allowedOrigin);
-            assert.match(preflight.headers.get('access-control-allow-methods') || '', new RegExp(`\\\\b${method}\\\\b`));
+            assert.ok((preflight.headers.get('access-control-allow-methods') || '').split(',').map(value => value.trim()).includes(method), `CORS must allow ${method} for ${path}`);
           }
 
           const readiness = await fetch(`${base}/ready`, {
