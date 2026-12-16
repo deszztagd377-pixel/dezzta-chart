@@ -86,15 +86,17 @@ function configuredOrigin(value) {
 const MAX_SAFE_WEBSOCKET_REJECTION_BYTES = 16 * 1024;
 
 async function readSafeWebSocketRejection(response) {
-  const contentType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  const headers = response?.headers;
+  if (!headers || typeof headers.get !== "function" || typeof headers.has !== "function") return null;
+  const contentType = headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   if (!(
     ((response.status >= 400 && response.status < 500) || response.status === 503) &&
     contentType === "application/json" &&
-    !response.headers.has("location") &&
-    !response.headers.has("set-cookie")
+    !headers.has("location") &&
+    !headers.has("set-cookie")
   )) return null;
 
-  const declaredLength = response.headers.get("content-length");
+  const declaredLength = headers.get("content-length");
   if (declaredLength !== null &&
       (!/^(0|[1-9][0-9]*)$/.test(declaredLength) ||
        Number(declaredLength) > MAX_SAFE_WEBSOCKET_REJECTION_BYTES)) return null;
