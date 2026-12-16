@@ -116,3 +116,14 @@ test("requires explicit broker symbol map, account identity and valid receive ti
     payloadType: 2131, payload: { ctidTraderAccountId: account, symbolId: "1", bid: "100000" },
   }, { symbols, receivedAtMs: -1 }), /Invalid receive timestamp/);
 });
+
+test("rejects crossed or locked cTrader spot quotes after broker-digit normalization", () => {
+  assert.throws(() => parse({
+    payloadType: 2131,
+    payload: { ctidTraderAccountId: account, symbolId: "1", bid: "108780", ask: "108779" },
+  }, { symbols }), /crossed or locked/);
+  assert.throws(() => parse({
+    payloadType: 2131,
+    payload: { ctidTraderAccountId: account, symbolId: "1", bid: "108779", ask: "108779" },
+  }, { symbols }), /crossed or locked/);
+});
