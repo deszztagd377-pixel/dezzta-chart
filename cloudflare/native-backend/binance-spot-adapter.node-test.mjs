@@ -227,3 +227,14 @@ test("depth-derived spread preserves exact decimal precision without floating-po
   assert.equal(top.bidPrice, "100000000000000000000.000000000000000001");
   assert.equal(top.askPrice, "100000000000000000000.000000000000000002");
 });
+
+test("depth-derived top-of-book rejects zero or malformed best-level quantities", () => {
+  assert.throws(() => getBinanceSpotBestBidAsk({
+    status: "ready", symbol: "BTCUSDT", updateId: 7,
+    bids: [["100", "0"]], asks: [["101", "1"]],
+  }), /Invalid best bid quantity/);
+  assert.throws(() => getBinanceSpotBestBidAsk({
+    status: "ready", symbol: "BTCUSDT", updateId: 7,
+    bids: [["100", "1"]], asks: [["101", "not-a-number"]],
+  }), /Invalid best ask quantity/);
+});
