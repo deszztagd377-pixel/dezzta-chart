@@ -342,9 +342,9 @@ test("unavailable origin returns a bounded 502 without exposing internal details
 });
 
 
-test("production WSS ingress remains private", () => {
+test("production ingress exposes the configured workers.dev endpoint for HTTP clients", () => {
   const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(manifest.workers_dev, false);
+  assert.equal(manifest.workers_dev, true);
   assert.equal(manifest.preview_urls, false);
   assert.equal(manifest.observability.enabled, false);
   assert.equal(manifest.routes, undefined);
@@ -583,9 +583,9 @@ test("Service Binding origin redirects are rejected without exposing Location", 
 });
 
 
-test("production WSS ingress remains private with preview URLs and custom routes disabled", () => {
+test("HTTP production ingress exposes workers.dev while preview URLs and custom routes remain disabled", () => {
   const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(manifest.workers_dev, false, "the shared WSS ingress remains private");
+  assert.equal(manifest.workers_dev, true, "HTTP public ingress must expose the configured workers.dev endpoint");
   assert.equal(manifest.preview_urls, false, "preview URLs must remain disabled");
   assert.equal(manifest.routes, undefined, "no public custom route is configured");
 });
@@ -716,9 +716,9 @@ test("public HTTP E2E: ingress -> origin -> native backend serves the app future
   assert.deepEqual(payload.contracts, []);
 });
 
-test("shared WSS ingress remains private while HTTP uses its dedicated Worker", () => {
+test("public ingress exposes the configured workers.dev URL for the app HTTP API", () => {
   const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(manifest.workers_dev, false, "the shared WSS ingress must remain private");
+  assert.equal(manifest.workers_dev, true, "HTTP app endpoint requires workers.dev ingress");
   assert.equal(manifest.preview_urls, false);
 });
 
