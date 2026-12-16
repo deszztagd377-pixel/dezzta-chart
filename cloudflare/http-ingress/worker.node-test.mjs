@@ -81,7 +81,12 @@ test("HTTP ingress rejects unexposed routes, invalid methods, credentials and am
   assert.equal(validateIngressRequest(request("/v1/instruments?root=ES&root=NQ"), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/v1/instruments?token=secret"), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/v1/instruments?unexpected=1"), ENV).response.status, 400);
-  assert.equal(validateIngressRequest(request("/v1/ohlcv?seriesKey=bad%20key"), ENV).response.status, 400);
+  const invalidSeriesKey = await worker.fetch(request("/v1/ohlcv?provider=databento&seriesKey=bad%20key", {
+    headers:{Origin:"https://dezzta-chart.vercel.app"},
+  }), {PRODUCTION_ORIGIN:{async fetch(){throw new Error("invalid series key must be rejected before forwarding");}}});
+  assert.equal(invalidSeriesKey.status,400);
+  assert.equal(invalidSeriesKey.headers.get("access-control-allow-origin"),"https://dezzta-chart.vercel.app");
+  assert.equal((await invalidSeriesKey.json()).error,"invalid_series_key");
 });
 
 test("HTTP ingress enforces bounded control bodies and fails closed on invalid origin bindings", async () => {
@@ -94,7 +99,16 @@ test("HTTP ingress enforces bounded control bodies and fails closed on invalid o
   }),env);
   assert.equal(oversized.status,413);
   assert.equal((await oversized.json()).error,"request_body_too_large");
+  assert.equal(oversized.headers.get("access-control-allow-origin"),null);
   assert.equal(forwarded,false);
+
+  const corsOversized = await worker.fetch(request("/v1/owner/websocket/server", {
+    method:"POST",
+    headers:{"Content-Type":"application/json",Origin:"https://dezzta-chart.vercel.app"},
+    body:JSON.stringify({payload:"x".repeat(17*1024)}),
+  }),env);
+  assert.equal(corsOversized.status,413);
+  assert.equal(corsOversized.headers.get("access-control-allow-origin"),"https://dezzta-chart.vercel.app");
 
   const invalidBinding=validateIngressRequest(request("/health"),{PRODUCTION_ORIGIN:{}});
   assert.equal(invalidBinding.ok,false);
