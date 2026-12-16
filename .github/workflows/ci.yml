@@ -16,6 +16,8 @@ on:
       - 'work/cloudflare-native-backend'
       - 'work/spot-bookticker-feed-2026-12-13'
       - 'fix/spot-upstream-stop-retry-pr71-2026-12-14'
+      - 'fix/pr75-ci-quota-test-path-2026-12-15'
+      - 'fix/spot-global-off-bounded-shard-pagination-2026-12-14'
       - 'fix/zero-cost-default-provider-off'
   pull_request:
     branches:
