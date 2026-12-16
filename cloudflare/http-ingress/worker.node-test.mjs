@@ -122,3 +122,37 @@ test("HTTP ingress never forwards origin redirects to clients", async () => {
   assert.equal((await response.json()).error,"origin_redirect_rejected");
   assert.equal(response.headers.has("location"),false);
 });
+
+test("HTTP ingress normalizes upstream security and allowed-origin CORS headers", async () => {
+  const env={PRODUCTION_ORIGIN:{async fetch(){
+    return new Response(JSON.stringify({status:"ok"}),{
+      status:200,
+      headers:{"Content-Type":"application/json"},
+    });
+  }}};
+  const response=await worker.fetch(request("/health",{
+    headers:{Origin:"https://dezzta-chart.vercel.app"},
+  }),env);
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get("cache-control"),"no-store");
+  assert.equal(response.headers.get("x-content-type-options"),"nosniff");
+  assert.equal(response.headers.get("access-control-allow-origin"),"https://dezzta-chart.vercel.app");
+  assert.match(response.headers.get("vary") || "",/Origin/i);
+  assert.equal((await response.json()).status,"ok");
+});
+
+test("HTTP ingress does not grant CORS to disallowed origins on upstream responses", async () => {
+  const env={PRODUCTION_ORIGIN:{async fetch(){
+    return new Response(JSON.stringify({error:"denied"}),{
+      status:403,
+      headers:{"Content-Type":"application/json"},
+    });
+  }}};
+  const response=await worker.fetch(request("/health",{
+    headers:{Origin:"https://untrusted.example"},
+  }),env);
+  assert.equal(response.status,403);
+  assert.equal(response.headers.get("access-control-allow-origin"),null);
+  assert.equal(response.headers.get("cache-control"),"no-store");
+  assert.equal(response.headers.get("x-content-type-options"),"nosniff");
+});
