@@ -168,7 +168,6 @@ jobs:
       # proxy revisions are deployed in an authorized zero-cost window.
       # Local proxy contracts remain covered by unit tests.
       - name: Probe deployed public WSS ingress and fail-closed Spot routing
-        if: github.event_name == 'workflow_dispatch'
         run: node cloudflare/native-backend/public-wss-live-smoke.mjs
 
       - name: Benchmark real Binance Spot public WebSocket stream and depth synchronization
