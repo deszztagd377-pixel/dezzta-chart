@@ -652,6 +652,16 @@ async function connectSpotWebSocket(request, env) {
   if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_HUB)) return json({ error: "spot_data_plane_unavailable" }, 503);
   const origin = request.headers.get("Origin") || "native";
   if (origin !== "native" && !allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
+  // Evaluate global/provider/billing gates before inspecting one-time ticket
+  // material. When Spot is OFF, every handshake must fail closed with 503.
+  let control;
+  try { control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(); }
+  catch { return json({ error: "spot_control_unavailable" }, 503); }
+  if (control?.enabled !== 1 || env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
+      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
+      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
+    return json({ error: "spot_market_data_disabled_or_zero_cost_gate_missing" }, 503);
+  }
   const queryKeys = [...new URL(request.url).searchParams.keys()];
   const offeredProtocols = (request.headers.get("sec-websocket-protocol") || "")
     .split(",").map(value => value.trim()).filter(Boolean);
@@ -662,14 +672,6 @@ async function connectSpotWebSocket(request, env) {
       !offeredProtocols.includes("dezzta.spot.v1") || ticketProtocols.length !== 1 ||
       !/^[a-f0-9]{64}$/.test(ticket)) {
     return json({ error: "single_use_spot_ticket_subprotocol_required" }, 401);
-  }
-  let control;
-  try { control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(); }
-  catch { return json({ error: "spot_control_unavailable" }, 503); }
-  if (control?.enabled !== 1 || env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
-      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
-      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
-    return json({ error: "spot_market_data_disabled_or_zero_cost_gate_missing" }, 503);
   }
   const ticketHash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket))),
     byte => byte.toString(16).padStart(2, "0")).join("");
