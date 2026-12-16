@@ -159,6 +159,7 @@ const SpotMarketDataPanel: React.FC<{
     }
     let active = true;
     let connection: ReturnType<typeof connectSpotWebSocket> | null = null;
+    let lastIdentityToken: string | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let attempt = 0;
     let connecting = false;
@@ -168,6 +169,14 @@ const SpotMarketDataPanel: React.FC<{
       if (retryTimer) clearTimeout(retryTimer);
       retryTimer = null;
       connection?.close();
+      // Best-effort owner control-plane shutdown: keepalive allows this small
+      // authenticated OFF request to finish while the mobile document exits.
+      // Local WebSocket closure remains immediate even if the request is denied
+      // or the network is already unavailable.
+      if (lastIdentityToken) {
+        void disableSpotGlobalUpstream(apiBaseUrl, lastIdentityToken, { keepalive: true })
+          .catch(() => undefined);
+      }
       spotMarketDataSeriesStore.markStale({
         canonicalInstrumentId: selected.canonicalInstrumentId,
         rawSymbol: selected.rawSymbol,
@@ -190,6 +199,7 @@ const SpotMarketDataPanel: React.FC<{
       setError('');
       try {
         const idToken = await user.getIdToken();
+        lastIdentityToken = idToken;
         const ticket = await requestSpotWebSocketTicket(apiBaseUrl, idToken, selected.rawSymbol, selected.canonicalInstrumentId);
         if (!active) return;
         connection = connectSpotWebSocket({
