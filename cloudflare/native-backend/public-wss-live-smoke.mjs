@@ -63,7 +63,7 @@ function requestWebSocketUpgrade(path, ticket) {
     req.on("upgrade", (response, socket) => {
       const valid = response.statusCode === 101 &&
         response.headers.upgrade?.toLowerCase() === "websocket" &&
-        response.headers.connection?.toLowerCase().split(/\\s*,\\s*/).includes("upgrade") &&
+        response.headers.connection?.toLowerCase().split(",").map(value => value.trim()).includes("upgrade") &&
         response.headers["sec-websocket-accept"] === expectedAccept &&
         response.headers["sec-websocket-protocol"] === "dezzta.spot.v1";
       socket.destroy();
