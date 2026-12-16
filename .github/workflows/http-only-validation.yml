@@ -1,0 +1,39 @@
+name: DEZZTA CHART - HTTP Only Validation
+
+on:
+  pull_request:
+    paths:
+      - "cloudflare/http-ingress/**"
+      - "cloudflare/origin/worker.mjs"
+      - "cloudflare/native-backend/worker.mjs"
+      - ".github/workflows/http-only-validation.yml"
+  push:
+    branches:
+      - "fix/http-standalone-2026-12-15"
+    paths:
+      - "cloudflare/http-ingress/**"
+      - "cloudflare/origin/worker.mjs"
+      - "cloudflare/native-backend/worker.mjs"
+      - ".github/workflows/http-only-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: http-only-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  http-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test isolated HTTP ingress and CORS behavior
+        run: node --test cloudflare/http-ingress/worker.node-test.mjs
