@@ -164,3 +164,23 @@ regexTarget = "line"
 regexes = ['''^  \\"sec-websocket-key\\": \\"dGVzdC1ub3QtYS1yZWFsLWtleQ==\\",$''']
 commits = ['''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
 paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+
+# The historical public WSS probe stores a fixed RFC 6455 example key in a
+# JavaScript object literal. Gitleaks classifies this public protocol nonce as
+# generic-api-key; keep the exception exact to line, introducing commit and path.
+[[allowlists]]
+description = "Exact public WSS probe RFC 6455 nonce in first historical source commit"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\s*"sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+[[allowlists]]
+description = "Exact public WSS probe RFC 6455 nonce in second historical source commit"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\s*"sec-websocket-key": "dGVzdC1ub3QtYS1yZWFsLWtleQ==",$''']
+commits = ['''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
