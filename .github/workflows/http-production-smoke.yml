@@ -1,0 +1,101 @@
+name: DEZZTA CHART - HTTP Production Smoke
+
+on:
+  push:
+    branches:
+      - fix/http-standalone-2026-12-15
+    paths:
+      - "cloudflare/http-ingress/**"
+      - "src/**"
+      - ".github/workflows/http-production-smoke.yml"
+  pull_request:
+    paths:
+      - "cloudflare/http-ingress/**"
+      - "src/**"
+      - ".github/workflows/http-production-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: http-production-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify deployed HTTP ingress end-to-end
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+
+          const base = 'https://dezzta-chart-http-ingress.deszztagd377.workers.dev';
+          const allowedOrigin = 'https://dezzta-chart.vercel.app';
+
+          async function requestWithRetry(url, init, expectedStatus, label) {
+            let lastError;
+            for (let attempt = 1; attempt <= 4; attempt += 1) {
+              try {
+                const response = await fetch(url, init);
+                if (response.status === expectedStatus) return response;
+                lastError = new Error(`${label}: expected HTTP ${expectedStatus}, received ${response.status}`);
+              } catch (error) {
+                lastError = error;
+              }
+              await new Promise(resolve => setTimeout(resolve, attempt * 1500));
+            }
+            throw lastError;
+          }
+
+          const health = await requestWithRetry(
+            `${base}/health`,
+            { headers: { Origin: allowedOrigin, Accept: 'application/json' } },
+            200,
+            'health',
+          );
+          assert.equal(health.headers.get('access-control-allow-origin'), allowedOrigin);
+          const healthBody = await health.json();
+          assert.equal(healthBody.status, 'ok');
+          assert.equal(healthBody.service, 'dezzta-chart-native-backend');
+
+          const preflight = await requestWithRetry(
+            `${base}/v1/instruments?root=ES`,
+            {
+              method: 'OPTIONS',
+              headers: {
+                Origin: allowedOrigin,
+                'Access-Control-Request-Method': 'GET',
+                'Access-Control-Request-Headers': 'accept',
+              },
+            },
+            204,
+            'catalogue CORS preflight',
+          );
+          assert.equal(preflight.headers.get('access-control-allow-origin'), allowedOrigin);
+
+          const catalog = await requestWithRetry(
+            `${base}/v1/instruments?root=ES`,
+            { headers: { Origin: allowedOrigin, Accept: 'application/json' } },
+            200,
+            'catalogue',
+          );
+          assert.equal(catalog.headers.get('access-control-allow-origin'), allowedOrigin);
+          assert.equal((await catalog.json()).requested_root, 'ES');
+
+          const denied = await requestWithRetry(
+            `${base}/health`,
+            { headers: { Origin: 'https://untrusted.example' } },
+            403,
+            'disallowed origin',
+          );
+          assert.equal(denied.headers.has('access-control-allow-origin'), false);
+          console.log('HTTP production E2E: PASS');
+          NODE
