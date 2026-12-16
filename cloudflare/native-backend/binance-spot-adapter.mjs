@@ -264,6 +264,23 @@ export function getBinanceSpotBestBidAsk(book) {
   const bidQuantity = decimal(bestBid[1], "best bid quantity", { positive: true });
   const askPrice = decimal(bestAsk[0], "best ask price", { positive: true });
   const askQuantity = decimal(bestAsk[1], "best ask quantity", { positive: true });
+  // The depth engine publishes bids descending and asks ascending. Refuse to
+  // label a non-best first level as top-of-book if a caller passes an unsorted
+  // book, rather than silently reporting a misleading spread.
+  if (book.bids.length > 1) {
+    const secondBid = book.bids[1];
+    if (!Array.isArray(secondBid) || secondBid.length < 2 ||
+        compareDecimalStrings(bidPrice, decimal(secondBid[0], "second bid price", { positive: true })) <= 0) {
+      throw new TypeError("Depth bids are not sorted best-first");
+    }
+  }
+  if (book.asks.length > 1) {
+    const secondAsk = book.asks[1];
+    if (!Array.isArray(secondAsk) || secondAsk.length < 2 ||
+        compareDecimalStrings(askPrice, decimal(secondAsk[0], "second ask price", { positive: true })) >= 0) {
+      throw new TypeError("Depth asks are not sorted best-first");
+    }
+  }
   if (compareDecimalStrings(bidPrice, askPrice) >= 0) return null;
   return Object.freeze({
     status: "ready", symbol: book.symbol, updateId,
