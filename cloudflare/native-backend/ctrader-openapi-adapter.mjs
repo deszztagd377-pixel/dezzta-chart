@@ -39,6 +39,15 @@ function scaledPrice(value, digits, label) {
   const rounded = (raw + divisor / 2n) / divisor;
   return scaledInteger(rounded.toString(), outputScale, label, { allowZero: false });
 }
+
+function compareDecimalStrings(left, right) {
+  const [leftWhole, leftFraction = ""] = left.split(".");
+  const [rightWhole, rightFraction = ""] = right.split(".");
+  const scale = Math.max(leftFraction.length, rightFraction.length);
+  const leftValue = BigInt(leftWhole + leftFraction.padEnd(scale, "0"));
+  const rightValue = BigInt(rightWhole + rightFraction.padEnd(scale, "0"));
+  return leftValue < rightValue ? -1 : leftValue > rightValue ? 1 : 0;
+}
 function resolveSymbol(symbolId, symbols) {
   const id = asUnsigned(symbolId, "symbolId", { allowZero: false }).toString();
   if (!(symbols instanceof Map) || !symbols.has(id)) {
@@ -93,6 +102,9 @@ export function parseCtraderMarketDataMessage(input, {
     const bid = payload.bid === undefined ? null : scaledPrice(payload.bid, identity.digits, "spot bid");
     const ask = payload.ask === undefined ? null : scaledPrice(payload.ask, identity.digits, "spot ask");
     if (bid === null && ask === null) throw new TypeError("cTrader spot event contains neither bid nor ask");
+    if (bid !== null && ask !== null && compareDecimalStrings(bid, ask) >= 0) {
+      throw new TypeError("cTrader spot quote is crossed or locked");
+    }
     if (payload.timestamp !== undefined) asUnsigned(payload.timestamp, "spot timestamp", {allowZero:false});
     return Object.freeze({
       type: "spot_quote",
