@@ -89,7 +89,7 @@ if (spotReady) {
 } else {
   assert.equal(handshake.status, 503, "Spot must remain fail-closed while any provider, terms, zero-cost, or global control gate is closed");
   assert.ok(
-    ["spot_market_data_disabled_or_zero_cost_gate_missing", "fastapi_websocket_unavailable"].includes(handshake.body.error),
+    ["spot_market_data_disabled_or_zero_cost_gate_missing", "fastapi_websocket_unavailable", "origin_websocket_unavailable"].includes(handshake.body.error),
     "the public boundary must return the stable gate error or a sanitized 503 when the origin body is unavailable",
   );
 }
