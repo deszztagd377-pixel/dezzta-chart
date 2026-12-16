@@ -161,10 +161,16 @@ export default {
     }
 
     if (validation.websocket) {
-      if (upstream.status !== 101 || !upstream.webSocket) {
-        return json({ error: "fastapi_websocket_handshake_failed" }, 502);
-      }
-      return upstream;
+      if (upstream.status === 101 && upstream.webSocket) return upstream;
+      // Preserve structured, fail-closed client responses from the native backend.
+      // Never pass redirects, cookies, HTML/text, or server errors through this socket route.
+      const safeWebSocketRejection =
+        ((upstream.status >= 400 && upstream.status < 500) || upstream.status === 503) &&
+        upstream.headers.get("content-type")?.toLowerCase().includes("application/json") &&
+        !upstream.headers.has("location") &&
+        !upstream.headers.has("set-cookie");
+      if (safeWebSocketRejection) return upstream;
+      return json({ error: "fastapi_websocket_handshake_failed" }, 502);
     }
 
     if (upstream.status >= 300 && upstream.status < 400) {
