@@ -37,7 +37,7 @@ function scaledPrice(value, digits, label) {
   const outputScale = Math.min(digits, 5);
   const divisor = 10n ** BigInt(5 - outputScale);
   const rounded = (raw + divisor / 2n) / divisor;
-  return scaledInteger(rounded, outputScale, label, { allowZero: false });
+  return scaledInteger(rounded.toString(), outputScale, label, { allowZero: false });
 }
 function resolveSymbol(symbolId, symbols) {
   const id = asUnsigned(symbolId, "symbolId", { allowZero: false }).toString();
