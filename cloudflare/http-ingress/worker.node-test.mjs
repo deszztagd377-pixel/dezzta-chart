@@ -29,6 +29,15 @@ test("HTTP ingress terminates valid CORS preflight locally and rejects invalid o
   assert.ok(response.headers.get("access-control-allow-methods").split(",").map(v=>v.trim()).includes("GET"));
   assert.equal(forwarded,false,"preflight must terminate at the HTTP ingress");
 
+  const androidPreflight=await worker.fetch(request("/v1/spot/instruments",{method:"OPTIONS",headers:{
+    Origin:"https://localhost",
+    "Access-Control-Request-Method":"GET",
+    "Access-Control-Request-Headers":"authorization,accept",
+  }}),env);
+  assert.equal(androidPreflight.status,204);
+  assert.equal(androidPreflight.headers.get("access-control-allow-origin"),"https://localhost");
+  assert.ok(androidPreflight.headers.get("access-control-allow-headers").toLowerCase().includes("authorization"));
+
   const deniedOrigin=await worker.fetch(request("/health",{method:"OPTIONS",headers:{
     Origin:"https://untrusted.example","Access-Control-Request-Method":"GET",
   }}),env);
@@ -177,4 +186,20 @@ test("HTTP ingress does not grant CORS to disallowed origins on upstream respons
   assert.equal(response.headers.get("access-control-allow-origin"),null);
   assert.equal(response.headers.get("cache-control"),"no-store");
   assert.equal(response.headers.get("x-content-type-options"),"nosniff");
+});
+
+
+test("HTTP ingress accepts Capacitor Android origin and keeps Origin inside the ingress boundary", async () => {
+  let backendSawOrigin = "not-called";
+  const env={PRODUCTION_ORIGIN:{async fetch(req){
+    backendSawOrigin=req.headers.get("Origin");
+    return new Response(JSON.stringify({status:"ok"}),{headers:{"Content-Type":"application/json"}});
+  }}};
+  const response=await worker.fetch(request("/health",{
+    headers:{Origin:"https://localhost",Accept:"application/json"},
+  }),env);
+  assert.equal(response.status,200);
+  assert.equal(backendSawOrigin,null,"internal backend must not apply its separate browser CORS allowlist");
+  assert.equal(response.headers.get("access-control-allow-origin"),"https://localhost");
+  assert.equal((await response.json()).status,"ok");
 });
