@@ -218,11 +218,11 @@ export default {
 
     if (validation.websocket) {
       if (upstream.status === 101 && upstream.webSocket) return upstream;
-      const safeRejection = (upstream.status >= 400 && upstream.status < 500 ||
-        upstream.status === 503) &&
-        upstream.headers.get("content-type")?.toLowerCase().includes("application/json") &&
-        !upstream.headers.has("location") && !upstream.headers.has("set-cookie");
-      if (safeRejection) return upstream;
+      // Rebuild the rejection from the stable error code only. Never forward
+      // arbitrary origin JSON fields (tokens, diagnostics or internal metadata)
+      // through the public WebSocket boundary.
+      const safeRejection = await readSafeWebSocketRejection(upstream);
+      if (safeRejection) return safeRejection;
       return json({ error: "fastapi_websocket_handshake_failed" }, 502);
     }
 
