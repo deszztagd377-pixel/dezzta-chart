@@ -60,6 +60,9 @@ function buildSnapshotUrl(baseUrl: string, identity: OhlcvSeriesIdentity, limit?
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
     throw new OhlcvRequestError('configuration', 'OHLCV backend URL must use HTTP(S) without embedded credentials.');
   }
+  if (import.meta.env.PROD && url.protocol !== 'https:') {
+    throw new OhlcvRequestError('configuration', 'Production OHLCV requests must use HTTPS.');
+  }
   if (
     !identity.dataset ||
     !identity.rawSymbol ||
