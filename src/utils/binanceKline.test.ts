@@ -13,6 +13,7 @@ const validEvent = {
     l: "41900.25",
     c: "42050.75",
     v: "12.345",
+    x: false,
   },
 };
 
@@ -24,7 +25,19 @@ describe("parseBinanceKlineEvent", () => {
       high: 42100.5,
       low: 41900.25,
       close: 42050.75,
+      volume: 12.345,
+      isClosed: false,
     });
+  });
+
+  it("preserves final-candle state", () => {
+    const event = { ...validEvent, k: { ...validEvent.k, x: true } };
+    expect(parseBinanceKlineEvent(event, "BTCUSDT")?.isClosed).toBe(true);
+  });
+
+  it("rejects a missing final-candle flag", () => {
+    const event = { ...validEvent, k: { ...validEvent.k, x: undefined } };
+    expect(parseBinanceKlineEvent(event, "BTCUSDT")).toBeNull();
   });
 
   it("accepts a zero-volume candle", () => {
