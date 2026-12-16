@@ -164,3 +164,11 @@ regexTarget = "line"
 regexes = ['^\s*"sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$']
 commits = ['232809b31ce459819266c85c4b14b922b8d9a945']
 paths = ['^cloudflare/native-backend/public-wss-live-smoke[.]mjs$']
+
+
+# These exact base64 values are public RFC 6455 test nonces in the historical
+# WSS smoke-test fixture. They are not credentials; the generic detector stays
+# enabled for all other values and files.
+[[allowlists]]
+description = "Exact public WebSocket test nonce values"
+stopwords = ["dGVzdC1ub3QtYS1yZWFsLWtleQ==", "MDEyMzQ1Njc4OWFiY2RlZg=="]
