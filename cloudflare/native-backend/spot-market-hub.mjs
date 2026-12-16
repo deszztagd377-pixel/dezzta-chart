@@ -446,6 +446,9 @@ export class SpotMarketHub {
     let upstreamCloseConfirmed = false;
     try { upstreamCloseConfirmed = (await this.upstream.stop()) === true; }
     catch { upstreamCloseConfirmed = false; }
+    const upstreamStopResult = this.upstream.lastStopResult || {
+      closeRequested: false, closedConfirmed: upstreamCloseConfirmed,
+    };
     this.pendingSocketEvents = new WeakMap();
     // The stop fence is temporary. D1 remains the authoritative global OFF
     // switch; once a later owner ON changes D1, this shard may accept a new
@@ -456,6 +459,8 @@ export class SpotMarketHub {
       status: upstreamCloseConfirmed && downstreamCloseFailures === 0 ? "stopped" : "stop_unconfirmed",
       confirmed: upstreamCloseConfirmed && downstreamCloseFailures === 0,
       upstreamCloseConfirmed,
+      upstreamCloseRequested: upstreamStopResult.closeRequested === true,
+      upstreamClosedConfirmed: upstreamStopResult.closedConfirmed === true,
       downstreamCloseRequests,
       downstreamCloseFailures,
     }, upstreamCloseConfirmed && downstreamCloseFailures === 0 ? 200 : 503);
