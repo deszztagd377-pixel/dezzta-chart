@@ -716,9 +716,9 @@ test("public HTTP E2E: ingress -> origin -> native backend serves the app future
   assert.deepEqual(payload.contracts, []);
 });
 
-test("public ingress exposes the configured workers.dev URL for the app HTTP API", () => {
+test("shared WSS ingress remains private while HTTP uses its dedicated Worker", () => {
   const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(manifest.workers_dev, false, "HTTP is exposed through the dedicated HTTP ingress");
+  assert.equal(manifest.workers_dev, false, "the shared WSS ingress must remain private");
   assert.equal(manifest.preview_urls, false);
 });
 
