@@ -12,36 +12,18 @@ ChartOptions,
 } from 'lightweight-charts';
 import type { Timeframe } from '../types';
 
+const EMPTY_CANDLES: CandlestickData[] = [];
+
 interface CandlestickChartProps {
-timeframe: Timeframe;
+  timeframe: Timeframe;
+  candles?: CandlestickData[];
+  feedStatus?: "connecting" | "live" | "offline";
 }
 
-// Sample OHLC data — not live market data
-const sampleCandles: CandlestickData[] = [
-{ time: '2024-01-01', open: 100.0, high: 105.5, low: 98.2, close: 103.8 },
-{ time: '2024-01-02', open: 103.8, high: 107.2, low: 102.1, close: 106.5 },
-{ time: '2024-01-03', open: 106.5, high: 108.0, low: 104.3, close: 105.2 },
-{ time: '2024-01-04', open: 105.2, high: 109.8, low: 104.5, close: 108.7 },
-{ time: '2024-01-05', open: 108.7, high: 110.5, low: 107.3, close: 109.1 },
-{ time: '2024-01-08', open: 109.1, high: 112.4, low: 108.6, close: 111.8 },
-{ time: '2024-01-09', open: 111.8, high: 113.2, low: 110.5, close: 112.3 },
-{ time: '2024-01-10', open: 112.3, high: 114.0, low: 111.2, close: 113.5 },
-{ time: '2024-01-11', open: 113.5, high: 115.8, low: 112.7, close: 114.9 },
-{ time: '2024-01-12', open: 114.9, high: 116.2, low: 113.8, close: 115.4 },
-{ time: '2024-01-15', open: 115.4, high: 117.5, low: 114.8, close: 116.9 },
-{ time: '2024-01-16', open: 116.9, high: 118.3, low: 116.1, close: 117.7 },
-{ time: '2024-01-17', open: 117.7, high: 119.0, low: 116.5, close: 118.2 },
-{ time: '2024-01-18', open: 118.2, high: 120.5, low: 117.8, close: 119.8 },
-{ time: '2024-01-19', open: 119.8, high: 121.2, low: 119.1, close: 120.7 },
-{ time: '2024-01-22', open: 120.7, high: 122.8, low: 120.3, close: 122.1 },
-{ time: '2024-01-23', open: 122.1, high: 123.5, low: 121.4, close: 122.8 },
-{ time: '2024-01-24', open: 122.8, high: 124.2, low: 122.0, close: 123.7 },
-{ time: '2024-01-25', open: 123.7, high: 125.0, low: 123.2, close: 124.5 },
-{ time: '2024-01-26', open: 124.5, high: 126.3, low: 124.1, close: 125.8 },
-];
-
 const CandlestickChart: React.FC<CandlestickChartProps> = ({
-timeframe,
+  timeframe,
+  candles = EMPTY_CANDLES,
+  feedStatus = "offline",
 }) => {
 const chartContainerRef = useRef<HTMLDivElement>(null);
 const chartRef = useRef<IChartApi | null>(null);
@@ -124,7 +106,7 @@ const candleSeries = chart.addSeries(CandlestickSeries, {
 });  
 
 candleSeriesRef.current = candleSeries;  
-candleSeries.setData(sampleCandles);  
+candleSeries.setData(candles);  
 
 chart.timeScale().fitContent();  
 
@@ -152,16 +134,26 @@ return () => {
 
 }, []);
 
-// Update time scale display when timeframe changes
+// Replace chart data only with candles supplied by the live-data owner.
 useEffect(() => {
-const chart = chartRef.current;
-if (!chart) return;
+  candleSeriesRef.current?.setData(candles);
+}, [candles]);
 
-chart.timeScale().applyOptions({  
-  secondsVisible: timeframe.endsWith('s'),  
-});
+// Update time scale display when timeframe changes.
+useEffect(() => {
+  const chart = chartRef.current;
+  if (!chart) return;
 
+  chart.timeScale().applyOptions({
+    secondsVisible: timeframe.endsWith("s"),
+  });
 }, [timeframe]);
+
+const emptyStateMessage = feedStatus === "connecting"
+  ? "Connecting to live market feed…"
+  : feedStatus === "live"
+    ? "Waiting for the first live candle…"
+    : "Live market feed is not connected.";
 
 return (
 <div
@@ -173,20 +165,38 @@ minHeight: '400px',
 position: 'relative',
 }}
 >
-{containerSize.width === 0 && (
-<div
-style={{
-position: 'absolute',
-top: '50%',
-left: '50%',
-transform: 'translate(-50%, -50%)',
-color: '#9ca3af',
-fontSize: '14px',
-}}
->
-Loading chart...
-</div>
-)}
+{containerSize.width === 0 ? (
+  <div
+    style={{
+      position: "absolute",
+      top: "50%",
+      left: "50%",
+      transform: "translate(-50%, -50%)",
+      color: "#9ca3af",
+      fontSize: "14px",
+    }}
+  >
+    Loading chart…
+  </div>
+) : candles.length === 0 ? (
+  <div
+    role="status"
+    aria-live="polite"
+    style={{
+      position: "absolute",
+      inset: 0,
+      display: "grid",
+      placeItems: "center",
+      padding: "24px",
+      color: "#9ca3af",
+      fontSize: "14px",
+      textAlign: "center",
+      pointerEvents: "none",
+    }}
+  >
+    {emptyStateMessage}
+  </div>
+) : null}
 </div>
 );
 };
