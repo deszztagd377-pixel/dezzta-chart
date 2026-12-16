@@ -141,16 +141,41 @@ jobs:
           assert.equal(healthBody.status, 'ok');
           assert.equal(healthBody.service, 'dezzta-chart-native-backend');
 
-          const preflight = await fetch(`${base}/v1/instruments?root=ES`, {
-            method: 'OPTIONS',
-            headers: {
-              Origin: allowedOrigin,
-              'Access-Control-Request-Method': 'GET',
-              'Access-Control-Request-Headers': 'accept',
-            },
+          const preflightCases = [
+            ['/health', 'GET'],
+            ['/ready', 'GET'],
+            ['/v1/instruments?root=ES', 'GET'],
+            ['/v1/biquote/instruments', 'GET'],
+            ['/v1/spot/instruments', 'GET'],
+            ['/v1/ohlcv?provider=databento', 'GET'],
+            ['/v1/auth/websocket-ticket', 'POST'],
+            ['/v1/auth/spot-websocket-ticket', 'POST'],
+            ['/v1/owner/websocket/server', 'GET'],
+            ['/v1/owner/websocket/server', 'POST'],
+            ['/v1/owner/ohlcv/server', 'GET'],
+            ['/v1/owner/ohlcv/server', 'POST'],
+            ['/v1/owner/spot/upstream', 'GET'],
+            ['/v1/owner/spot/upstream', 'POST'],
+          ];
+          for (const [path, method] of preflightCases) {
+            const response = await fetch(`${base}${path}`, {
+              method: 'OPTIONS',
+              headers: {
+                Origin: allowedOrigin,
+                'Access-Control-Request-Method': method,
+                'Access-Control-Request-Headers': method === 'POST' ? 'authorization,content-type' : 'authorization,accept',
+              },
+            });
+            assert.equal(response.status, 204, `CORS preflight must pass for ${method} ${path}`);
+            assert.equal(response.headers.get('access-control-allow-origin'), allowedOrigin);
+            assert.match(response.headers.get('access-control-allow-methods') || '', new RegExp(`\\b${method}\\b`));
+          }
+
+          const readiness = await fetch(`${base}/ready`, {
+            headers: { Origin: allowedOrigin, Accept: 'application/json' },
           });
-          assert.equal(preflight.status, 204, 'catalogue CORS preflight must pass');
-          assert.equal(preflight.headers.get('access-control-allow-origin'), allowedOrigin);
+          assert.equal(readiness.status, 200, 'readiness endpoint must be reachable through HTTP ingress');
+          assert.equal(readiness.headers.get('access-control-allow-origin'), allowedOrigin);
 
           const catalog = await fetch(`${base}/v1/instruments?root=ES`, {
             headers: { Origin: allowedOrigin, Accept: 'application/json' },
