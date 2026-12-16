@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { connectSpotWebSocket, type SpotMarketEvent, type SpotStreamStatus } from '../services/spotWebSocketClient';
 import { requestSpotWebSocketTicket } from '../services/spotWebSocketTicket';
@@ -49,6 +49,7 @@ const SpotMarketDataPanel: React.FC<{
   const [globalLoading, setGlobalLoading] = useState(false);
   const [globalBusy, setGlobalBusy] = useState(false);
   const [globalError, setGlobalError] = useState('');
+  const connectionRef = useRef<ReturnType<typeof connectSpotWebSocket> | null>(null);
   const selected = useMemo(
     () => instruments.find((item) => item.canonicalInstrumentId === selectedId) ?? null,
     [instruments, selectedId],
@@ -209,6 +210,7 @@ const SpotMarketDataPanel: React.FC<{
             scheduleRetry();
           },
         });
+        connectionRef.current = connection;
       } catch (reason) {
         if (!active) return;
         setStatus('error');
@@ -225,6 +227,7 @@ const SpotMarketDataPanel: React.FC<{
     return () => {
       active = false;
       if (retryTimer) clearTimeout(retryTimer);
+      if (connectionRef.current === connection) connectionRef.current = null;
       connection?.close();
     };
   }, [apiBaseUrl, enabled, globalControl?.enabled, isActive, selected, user, instruments.length]);
@@ -252,9 +255,23 @@ const SpotMarketDataPanel: React.FC<{
       <div className="spot-market-panel__controls">
         <select aria-label="Pilih instrumen Spot" value={selectedId} disabled={!instruments.length}
           onChange={(event) => {
-            if (selected) spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
-            setSelectedId(event.target.value);
-            setEvents([]);
+            const nextId = event.target.value;
+            void (async () => {
+              const previous = connectionRef.current;
+              if (previous) {
+                const closed = await previous.closeAndWait(1_500);
+                if (!closed) {
+                  setEnabled(false);
+                  setStatus('error');
+                  setError('Pair sebelumnya belum mengonfirmasi penutupan stream. Pair baru ditahan agar tidak terjadi streaming ganda.');
+                  return;
+                }
+                if (connectionRef.current === previous) connectionRef.current = null;
+              }
+              if (selected) spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
+              setSelectedId(nextId);
+              setEvents([]);
+            })();
           }}>
           {!instruments.length && <option value="">Tidak ada instrumen Spot berizin</option>}
           {instruments.map((item) => <option key={item.canonicalInstrumentId} value={item.canonicalInstrumentId}>
@@ -262,7 +279,22 @@ const SpotMarketDataPanel: React.FC<{
           </option>)}
         </select>
         <button type="button" disabled={!selected || !user || !isActive || globalControl?.enabled === false}
-          className={enabled ? 'is-enabled' : ''} onClick={() => setEnabled((value) => !value)}>
+          className={enabled ? 'is-enabled' : ''} onClick={() => {
+            if (!enabled) {
+              setEnabled(true);
+              return;
+            }
+            void (async () => {
+              const previous = connectionRef.current;
+              const closed = previous ? await previous.closeAndWait(1_500) : true;
+              setEnabled(false);
+              if (previous && connectionRef.current === previous) connectionRef.current = null;
+              if (!closed) {
+                setStatus('error');
+                setError('Penutupan stream belum terkonfirmasi. Feed baru tidak akan diaktifkan sampai koneksi lama tertutup.');
+              }
+            })();
+          }}>
           {enabled ? 'STREAM OFF' : 'STREAM ON'}
         </button>
         <button type="button" disabled={!selected || !onOpenChart}
