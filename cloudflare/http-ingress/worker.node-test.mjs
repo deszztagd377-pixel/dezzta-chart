@@ -63,5 +63,6 @@ test("HTTP ingress manifest exposes only the dedicated HTTP Worker", () => {
   assert.equal(config.name,"dezzta-chart-http-ingress");
   assert.equal(config.workers_dev,true);
   assert.equal(config.preview_urls,false);
+  assert.equal(config.limits,undefined,"Workers Free does not support CPU limit overrides");
   assert.deepEqual(config.services,[{binding:"PRODUCTION_ORIGIN",service:"dezzta-chart-wss-origin"}]);
 });
