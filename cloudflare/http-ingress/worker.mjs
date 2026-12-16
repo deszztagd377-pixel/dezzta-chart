@@ -59,6 +59,20 @@ function json(payload, status) {
     "x-content-type-options": "nosniff",
   }});
 }
+
+const ALLOWED_HTTP_ORIGIN = "https://dezzta-chart.vercel.app";
+
+function withIngressCors(response, request) {
+  if (request.headers.get("Origin") !== ALLOWED_HTTP_ORIGIN) return response;
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", ALLOWED_HTTP_ORIGIN);
+  headers.append("Vary", "Origin");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
 function configuredOrigin(value) {
   if (typeof value !== "string" || value.length === 0 || value.length > 512) return null;
   let origin;
@@ -182,7 +196,7 @@ export function validateIngressRequest(request, env) {
 const worker = {
   async fetch(request, env) {
     const validation = validateIngressRequest(request, env);
-    if (!validation.ok) return validation.response;
+    if (!validation.ok) return withIngressCors(validation.response, request);
     if (request.method === "OPTIONS") {
       const origin = request.headers.get("Origin");
       const requestedMethod = request.headers.get("Access-Control-Request-Method");
@@ -192,10 +206,10 @@ const worker = {
       const allowedHeaders = new Set(["authorization", "content-type", "accept"]);
       if (origin !== allowedOrigin) return json({ error: "origin_not_allowed" }, 403);
       if (!requestedMethod || !ROUTES.get(new URL(request.url).pathname)?.has(requestedMethod)) {
-        return json({ error: "method_not_allowed" }, 405);
+        return withIngressCors(json({ error: "method_not_allowed" }, 405), request);
       }
       if (requestedHeaders.some(header => !allowedHeaders.has(header))) {
-        return json({ error: "cors_header_not_allowed" }, 403);
+        return withIngressCors(json({ error: "cors_header_not_allowed" }, 403), request);
       }
       return new Response(null, { status: 204, headers: {
         "Access-Control-Allow-Origin": allowedOrigin,
@@ -209,7 +223,7 @@ const worker = {
       let upstreamRequest;
       if (request.method === "POST") {
         const bounded = await readBoundedControlBody(request);
-        if (!bounded.ok) return bounded.response;
+        if (!bounded.ok) return withIngressCors(bounded.response, request);
         upstreamRequest = new Request(validation.target.toString(), {
           method: request.method,
           headers: request.headers,
@@ -237,11 +251,11 @@ const worker = {
       // This dedicated public ingress is HTTP-only; WebSocket upgrades are rejected before forwarding.
       // Never expose an origin redirect (including its Location header) to clients.
       if (upstreamResponse.status >= 300 && upstreamResponse.status < 400) {
-        return json({ error: "origin_redirect_rejected" }, 502);
+        return withIngressCors(json({ error: "origin_redirect_rejected" }, 502), request);
       }
       return upstreamResponse;
     } catch {
-      return json({ error: "origin_unavailable" }, 502);
+      return withIngressCors(json({ error: "origin_unavailable" }, 502), request);
     }
   },
 };
