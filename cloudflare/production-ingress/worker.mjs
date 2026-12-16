@@ -296,6 +296,11 @@ const worker = {
         // through the public WebSocket boundary.
         const safeWebSocketRejection = await readSafeWebSocketRejection(upstreamResponse);
         if (safeWebSocketRejection) return safeWebSocketRejection;
+        // A 503 is an explicit fail-closed decision from the origin. Preserve
+        // its status while replacing any unsafe/missing body with a fixed code.
+        if (upstreamResponse.status === 503) {
+          return json({ error: "origin_websocket_unavailable" }, 503);
+        }
         return json({ error: "origin_websocket_handshake_failed" }, 502);
       }
 
