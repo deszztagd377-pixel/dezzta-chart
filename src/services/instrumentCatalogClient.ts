@@ -179,6 +179,9 @@ function buildCatalogUrl(baseUrl: string, root?: InstrumentRoot): URL {
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
     throw new InstrumentCatalogError('configuration', 'Market-data API URL must use HTTP(S) without embedded credentials.');
   }
+  if (import.meta.env.PROD && url.protocol !== 'https:') {
+    throw new InstrumentCatalogError('configuration', 'Production market-data requests must use HTTPS.');
+  }
   if (root) url.searchParams.set('root', root);
   return url;
 }
