@@ -43,7 +43,7 @@ jobs:
 
           async function requestWithRetry(url, init, expectedStatus, label) {
             let lastError;
-            for (let attempt = 1; attempt <= 4; attempt += 1) {
+            for (let attempt = 1; attempt <= 8; attempt += 1) {
               try {
                 const response = await fetch(url, init);
                 if (response.status === expectedStatus) return response;
