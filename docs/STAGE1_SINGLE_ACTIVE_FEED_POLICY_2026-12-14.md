@@ -22,7 +22,7 @@ The pure eligibility helpers are covered by `src/services/marketStreamEligibilit
 The Spot Durable Object keeps persistent UTC-day reservations in its SQLite storage:
 
 - Maximum 40,000 estimated DO request units per shard per UTC day.
-- Maximum five hours of active runtime per shard per UTC day.
+- Maximum four hours of active runtime per shard per UTC day.
 - Incoming frames are reserved in 1,000-frame blocks using the documented 20:1 incoming WebSocket message ratio as the local accounting model.
 - Active runtime is reserved in five-minute windows, split at UTC midnight.
 - Storage errors or exhausted reservations fail closed.
@@ -30,13 +30,14 @@ The Spot Durable Object keeps persistent UTC-day reservations in its SQLite stor
 
 ## Benchmark evidence and limits
 
-The live Binance public-feed benchmark measured 2,293 frames in 60 seconds, 38.209 frames/second, 114.63 estimated request units/minute, and zero sequence gaps during the measured window.
+The latest real Binance public-feed benchmark (GitHub Actions run 49720573037) measured 12,185 frames in 60.014 seconds (203.035 frames/second): 878 aggregate trades, 10,682 bookTicker events, 30 klines, and 595 depth updates. The synchronized depth book reached READY after one REST snapshot, applied 589 updates, recorded zero sequence gaps, and produced 590 depth-derived top-of-book samples. Interarrival latency was p50 0.11 ms, p95 32.998 ms, and p99 88.935 ms on the GitHub runner.
 
-At that measured rate:
-- Five active hours project to approximately 34,389 estimated request units.
-- Continuous 24-hour operation projects to approximately 165,063 estimated request units.
+Using the benchmark's conservative 20:1 incoming-WebSocket-message accounting assumption:
+- Estimated request use was 609.11 DO request units/minute.
+- Continuous 24-hour extrapolation is approximately 877,114 request units.
+- The 40,000 request-unit per-shard cap would therefore be reached after approximately 65.7 minutes at this measured peak rate, before the separate four-hour runtime cap.
 
-This is an application-level per-shard guard, not an account-wide Cloudflare billing meter. The frontend gate also does not prevent a separate client or tab from opening another shard. The exact billing classification of messages received on an outbound provider WebSocket still requires reconciliation against account usage. Other account resources can consume the same Free allowances.
+These are workload estimates, not observed Cloudflare account billing. The benchmark connects directly to Binance from the GitHub runner; it does not prove the Cloudflare-to-Android path. This is an application-level per-shard guard, not an account-wide Cloudflare billing meter. The frontend gate also does not prevent a separate client or tab from opening another shard. The exact billing classification of messages received on an outbound provider WebSocket still requires reconciliation against account usage. Other account resources can consume the same Free allowances.
 
 ## Safety boundary
 
