@@ -120,4 +120,42 @@ describe("Spot downstream WebSocket client", () => {
     expect(onError).toHaveBeenCalledOnce();
     expect(connection.state).toBe("closed");
   });
+
+  it("waits for the WebSocket close event before confirming a pair switch", async () => {
+    let socket!: FakeSocket;
+    const connection = connectSpotWebSocket({
+      baseUrl: "https://market.example.test",
+      symbol: "BTCUSDT",
+      ticket: "e".repeat(64),
+      onEvent: vi.fn(),
+      webSocketFactory: (url, protocols) => {
+        socket = new FakeSocket(url, protocols);
+        socket.readyState = 1;
+        return socket as unknown as WebSocket;
+      },
+    });
+    await expect(connection.closeAndWait(100)).resolves.toBe(true);
+    expect(socket.readyState).toBe(3);
+    expect(connection.state).toBe("closed");
+  });
+
+  it("fails closed when the old WebSocket does not confirm shutdown", async () => {
+    let socket!: FakeSocket;
+    const connection = connectSpotWebSocket({
+      baseUrl: "https://market.example.test",
+      symbol: "BTCUSDT",
+      ticket: "f".repeat(64),
+      onEvent: vi.fn(),
+      webSocketFactory: (url, protocols) => {
+        socket = new FakeSocket(url, protocols);
+        socket.readyState = 1;
+        socket.close = () => { socket.readyState = 2; };
+        return socket as unknown as WebSocket;
+      },
+    });
+    await expect(connection.closeAndWait(5)).resolves.toBe(false);
+    expect(socket.readyState).toBe(2);
+    expect(connection.state).toBe("closed");
+  });
+
 });
