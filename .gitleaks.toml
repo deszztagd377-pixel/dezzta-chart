@@ -284,3 +284,14 @@ id = "generic-api-key"
   regexes = ['''^\s*"sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''']
   commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
   paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# The generic-api-key detector reports only the fixed RFC 6455 sample nonce
+# from this historical smoke-test commit. Match the exact token, commit and file.
+# This does not suppress other WebSocket keys or any other secret findings.
+[[allowlists]]
+description = "Exact RFC 6455 public WSS sample nonce match false positive"
+condition = "AND"
+regexTarget = "match"
+regexes = ['''^MDEyMzQ1Njc4OWFiY2RlZg==$''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
