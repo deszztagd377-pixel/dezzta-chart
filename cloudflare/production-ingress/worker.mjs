@@ -291,13 +291,11 @@ const worker = {
         // Preserve only structured, non-redirecting client errors and explicit
         // fail-closed 503 responses from the origin. Do not turn a closed feed
         // gate into a misleading 502, and never forward cookies or redirects.
-        const safeWebSocketRejection =
-          (upstreamResponse.status >= 400 && upstreamResponse.status < 500 ||
-            upstreamResponse.status === 503) &&
-          upstreamResponse.headers.get("content-type")?.toLowerCase().includes("application/json") &&
-          !upstreamResponse.headers.has("location") &&
-          !upstreamResponse.headers.has("set-cookie");
-        if (safeWebSocketRejection) return upstreamResponse;
+        // Rebuild the rejection from the stable error code only. Never forward
+        // arbitrary origin JSON fields (tokens, diagnostics or internal metadata)
+        // through the public WebSocket boundary.
+        const safeWebSocketRejection = await readSafeWebSocketRejection(upstreamResponse);
+        if (safeWebSocketRejection) return safeWebSocketRejection;
         return json({ error: "origin_websocket_handshake_failed" }, 502);
       }
 
