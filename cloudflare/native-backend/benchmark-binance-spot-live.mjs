@@ -173,7 +173,10 @@ const finished = new Promise((resolve, reject) => {
       const type = payload.e || "unknown";
       eventTypes[type] = (eventTypes[type] || 0) + 1;
       if (payload.e === "trade" || payload.e === "aggTrade") trades += 1;
-      if (payload.e === "bookTicker") {
+      if (payload.e === "bookTicker" || (payload.e === undefined &&
+          payload.s !== undefined && payload.u !== undefined &&
+          payload.b !== undefined && payload.B !== undefined &&
+          payload.a !== undefined && payload.A !== undefined)) {
         if (payload.s !== SYMBOL || ![payload.b, payload.B, payload.a, payload.A].every(value =>
           typeof value === "string" && /^(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(value)
         ) || Number(payload.b) <= 0 || Number(payload.a) <= 0 || Number(payload.B) < 0 || Number(payload.A) < 0) {
