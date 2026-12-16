@@ -163,3 +163,23 @@ regexTarget = "line"
 regexes = ['''^  "sec-websocket-key": "dGVzdC1ub3QtYS1yZWFsLWtleQ==",$''']
 commits = ['''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
 paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+
+# Gitleaks reports the public Sec-WebSocket-Key nonce as a generic-api-key match.
+# Match the detector's exact matched substring (not the whole source line), and
+# require the exact historical commit plus exact probe fixture path.
+[[rules.allowlists]]
+description = "Exact public RFC 6455 WSS probe nonce false positive (first historical commit)"
+condition = "AND"
+regexTarget = "match"
+regexes = ['''sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+[[rules.allowlists]]
+description = "Exact public RFC 6455 WSS probe nonce false positive (second historical commit)"
+condition = "AND"
+regexTarget = "match"
+regexes = ['''sec-websocket-key": "dGVzdC1ub3QtYS1yZWFsLWtleQ==''']
+commits = ['''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
