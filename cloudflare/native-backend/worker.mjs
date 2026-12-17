@@ -1020,7 +1020,7 @@ async function ownerServerControl(request, env) {
 }
 
 function ctraderConfigReady(env) {
-  const required = ["CTRADER_CLIENT_ID", "CTRADER_CLIENT_SECRET", "CTRADER_ACCESS_TOKEN", "CTRADER_ACCOUNT_ID"];
+  const required = ["CTRADER_CLIENT_ID", "CTRADER_CLIENT_SECRET", "CTRADER_REFRESH_TOKEN", "CTRADER_ACCOUNT_ID"];
   const credentialsConfigured = required.every(key =>
     typeof env?.[key] === "string" && env[key].trim().length > 0
   );
