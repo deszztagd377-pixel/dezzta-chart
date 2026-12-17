@@ -15,7 +15,9 @@ on:
       - 'work/biquote-live-timestamp-guard'
       - 'work/cloudflare-native-backend'
       - 'fix/zero-cost-default-provider-off'
+      - 'fix/resolve-five-conflicts-spot-quota-2026-12-17'
       - 'fix/http-standalone-2026-12-15'
+      - 'feat/ctrader-openapi-live-readonly-2026-12-17'
   pull_request:
     branches:
       - main
@@ -154,6 +156,13 @@ jobs:
           node --check cloudflare/native-backend/binance-spot-upstream.mjs
           node --test cloudflare/native-backend/binance-spot-upstream.node-test.mjs
           node --check cloudflare/native-backend/worker.mjs
+
+      - name: Test cTrader Open API live read-only market-data adapter
+        run: |
+          node --check cloudflare/native-backend/ctrader-openapi-adapter.mjs
+          node --test cloudflare/native-backend/ctrader-openapi-adapter.node-test.mjs
+          node --check cloudflare/native-backend/ctrader-openapi-live.mjs
+          node --test cloudflare/native-backend/ctrader-openapi-live.node-test.mjs
 
       - name: Benchmark real Binance Spot public WebSocket stream and depth synchronization
         id: binance_spot_live_benchmark
