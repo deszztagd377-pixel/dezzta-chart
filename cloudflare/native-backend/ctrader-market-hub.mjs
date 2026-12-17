@@ -43,6 +43,49 @@ export class CtraderMarketHub {
     }
   }
 
+  async restartRequired() {
+    try {
+      const latch = await this.ctx.storage?.get("ctraderManualRestartRequired");
+      return latch?.required === true;
+    } catch {
+      return true;
+    }
+  }
+
+  async setRestartRequired(reason) {
+    try {
+      await this.ctx.storage.put("ctraderManualRestartRequired", {
+        required: true, reason: String(reason).slice(0, 120), updatedAtMs: Date.now(),
+      });
+      return true;
+    } catch {
+      this.lastError = "ctrader_restart_latch_persist_failed";
+      return false;
+    }
+  }
+
+  async disableAfterLastClient() {
+    if (this.ctx.getWebSockets().some(socket => socket.readyState === 1)) return;
+    const latchSaved = await this.setRestartRequired("last_client_disconnected");
+    let controlOff = false;
+    try {
+      await this.env.DB.prepare(
+        "UPDATE ctrader_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1",
+      ).bind(Date.now(), "last-client-disconnected").run();
+      const row = await this.env.DB.prepare(
+        "SELECT enabled FROM ctrader_market_data_control WHERE id=1",
+      ).first();
+      controlOff = row?.enabled === 0;
+    } catch {
+      this.lastError = "ctrader_global_off_persist_failed";
+    }
+    const upstreamClosed = await this.stopAdapter();
+    if (!latchSaved || !controlOff || !upstreamClosed) {
+      this.lastStatus = "stop_unconfirmed";
+      this.lastError ||= "ctrader_idle_shutdown_unconfirmed";
+    }
+  }
+
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/internal/health" && request.method === "GET") {
@@ -63,6 +106,15 @@ export class CtraderMarketHub {
     if (url.pathname === "/internal/stop" && request.method === "POST") {
       const result = await this.stopAll();
       return json(result, result.confirmed ? 200 : 503);
+    }
+    if (url.pathname === "/internal/enable" && request.method === "POST") {
+      if (!(await this.enabled())) return json({ error: "ctrader_market_data_disabled" }, 503);
+      try {
+        await this.ctx.storage.delete("ctraderManualRestartRequired");
+        return json({ enabled: true, explicitOnConfirmed: true });
+      } catch {
+        return json({ error: "ctrader_restart_latch_clear_failed" }, 503);
+      }
     }
     if (url.pathname === "/connect" && request.method === "GET") {
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
@@ -95,6 +147,7 @@ export class CtraderMarketHub {
   }
 
   async ensureStarted(symbol) {
+    if (await this.restartRequired()) throw new Error("ctrader_explicit_on_required_after_shutdown");
     if (this.startPromise) {
       await this.startPromise;
       if (this.activeSymbol === symbol && this.adapter?.health().status === "live") {
@@ -189,6 +242,7 @@ export class CtraderMarketHub {
   }
 
   async stopAll() {
+    const latchSaved = await this.setRestartRequired("owner_or_server_off");
     const sockets = this.ctx.getWebSockets();
     const closeResults = sockets.map(socket => {
       try {
@@ -202,7 +256,7 @@ export class CtraderMarketHub {
     const upstreamClosed = await this.stopAdapter();
     const downstreamClosed = closeResults.every(Boolean) ||
       this.ctx.getWebSockets().every(socket => socket.readyState === 3);
-    const confirmed = upstreamClosed && downstreamClosed;
+    const confirmed = latchSaved && upstreamClosed && downstreamClosed;
     return {
       stopped: confirmed, confirmed, upstreamCloseConfirmed: upstreamClosed,
       downstreamCloseFailures: confirmed ? 0 : closeResults.filter(value => !value).length,
@@ -225,14 +279,14 @@ export class CtraderMarketHub {
 
   async webSocketClose() {
     if (this.ctx.getWebSockets().every(socket => socket.readyState !== 1)) {
-      await this.stopAdapter();
+      await this.disableAfterLastClient();
     }
   }
 
   async webSocketError(socket) {
     try { socket.close(1011, "socket_error"); } catch {}
     if (this.ctx.getWebSockets().every(item => item !== socket && item.readyState !== 1)) {
-      await this.stopAdapter();
+      await this.disableAfterLastClient();
     }
   }
 }
