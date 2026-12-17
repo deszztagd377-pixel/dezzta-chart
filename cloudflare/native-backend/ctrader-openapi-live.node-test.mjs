@@ -130,6 +130,25 @@ test("normalizes real-format spot and depth events without fabricating provider 
   await adapter.stop();
 });
 
+test("stopping cTrader live feed unsubscribes spot and depth before closing the socket", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  const stopped = await adapter.stop();
+  const sentTypes = socket.sent.map(message => message.payloadType);
+  assert.deepEqual(sentTypes.slice(-2), [
+    T.UNSUBSCRIBE_SPOTS_REQ,
+    T.UNSUBSCRIBE_DEPTH_REQ,
+  ]);
+  assert.deepEqual(stopped, { stopped: true });
+  assert.equal(socket.readyState, 3);
+  assert.equal(adapter.health().connected, false);
+  assert.equal(adapter.health().status, "stopped");
+  assert.equal(adapter.health().depthQuoteCount, 0);
+  assert.equal(adapter.heartbeatTimer, null);
+});
+
 test("rejects a cTrader token that is not explicitly view-only", async () => {
   class TradingScopeSocket extends FakeWebSocket {
     send(raw) {
