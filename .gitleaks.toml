@@ -170,7 +170,7 @@ description = "Exact historical Firebase entitlement prose false positive"
 condition = "AND"
 regexTarget = "line"
 regexes = ['''Real Firebase owner-project token, expiry/revocation and entitlement acceptance''']
-commits = ['''a3b8b6bbc497a1caa82a931629be3dd94820e0b3''', '''533eecb376a329035236ac66e5e717b49f31a5a1''', '''a6536fb484d7414a459115e35d7ca2fa0f0a62db''', '''63c7b1260ad25254cc5f931d495a89e320209844''', '''af09486f1cfdb107b33e2943ec723b263ee8e3a9''']
+commits = ['''a3b8b6bbc497a1caa82a931629be3dd94820e0b3''', '''533eecb376a329035236ac66e5e717b49f31a5a1''', '''a6536fb484d7414a459115e35d7ca2fa0f0a62db''', '''63c7b1260ad25254cc5f931d495a89e320209844''', '''af09486f1cfdb107b33e2943ec723b263ee8e3a9''', '''67e62681a01715cc69f5bda71b793ddc0102aa5b''']
 paths = ['''^(PROJECT_STATUS[.]md|[.]github/workflows/ci[.]yml|docs/WORK_CYCLE_2026-12-06_BATCH203_LIVE_WEBSOCKET_SEND_LEASE[.]md)$''']
 
 [[allowlists]]

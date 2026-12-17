@@ -77,23 +77,26 @@ test("HTTP ingress preserves existing Vary tokens without duplicating Origin", a
   assert.deepEqual(vary.sort(),["accept-encoding","origin"]);
 });
 
-test("HTTP E2E: ingress -> origin -> backend serves health and futures catalog", async () => {
+test("HTTP E2E: ingress -> origin -> native backend serves health and protects the BIQUOTE catalogue", async () => {
   const env={PRODUCTION_ORIGIN:{fetch:req=>originWorker.fetch(req,{
     FASTAPI_BACKEND:{fetch:req=>nativeBackendWorker.fetch(req,{
+      DB:{prepare(){return {};},batch(){}},
       CORS_ALLOWED_ORIGINS:"https://dezzta-chart.vercel.app",
     })}
   })}};
-  const health=await worker.fetch(request("/health",{headers:{Origin:"https://dezzta-chart.vercel.app"}}),env);
+  const origin="https://dezzta-chart.vercel.app";
+  const health=await worker.fetch(request("/health",{headers:{Origin:origin}}),env);
   assert.equal(health.status,200);
-  assert.equal(health.headers.get("access-control-allow-origin"),"https://dezzta-chart.vercel.app");
+  assert.equal(health.headers.get("access-control-allow-origin"),origin);
   assert.equal((await health.json()).service,"dezzta-chart-native-backend");
-  const catalog=await worker.fetch(request("/v1/instruments?root=ES",{headers:{Origin:"https://dezzta-chart.vercel.app"}}),env);
-  assert.equal(catalog.status,200);
-  assert.equal(catalog.headers.get("access-control-allow-origin"),"https://dezzta-chart.vercel.app");
-  const body=await catalog.json();
-  assert.equal(body.requested_root,"ES");
-  assert.equal(body.state,"definitions_unavailable");
-  assert.equal(body.contract_count,0);
+
+  // The native backend exposes BIQUOTE instruments under its authenticated
+  // provider-specific route. An unauthenticated request must reach that route
+  // and fail closed with 401, not fall through to an unrelated 404 route.
+  const catalogue=await worker.fetch(request("/v1/biquote/instruments",{headers:{Origin:origin}}),env);
+  assert.equal(catalogue.status,401);
+  assert.equal(catalogue.headers.get("access-control-allow-origin"),origin);
+  assert.equal((await catalogue.json()).error,"authentication_required");
 });
 
 test("HTTP ingress manifest exposes only the dedicated HTTP Worker", () => {
