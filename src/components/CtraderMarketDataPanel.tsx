@@ -5,9 +5,9 @@ import { requestCtraderWebSocketTicket } from "../services/ctraderWebSocketTicke
 import { readCtraderMarketView, type CtraderDepthLevelView } from "../services/ctraderMarketView";
 import "./CtraderMarketDataPanel.css";
 
-interface Props { apiBaseUrl: string; isActive: boolean; }
+interface Props { apiBaseUrl: string; marketDataApiBaseUrl: string; isActive: boolean; }
 
-const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, isActive }) => {
+const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBaseUrl, isActive }) => {
   const { user, status: authStatus, getIdToken } = useAuth();
   const [symbol, setSymbol] = useState("EURUSD");
   const [status, setStatus] = useState<CtraderStreamStatus>("closed");
@@ -62,7 +62,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, isActive }) => {
       const ticket = await requestCtraderWebSocketTicket(apiBaseUrl, token, requestedSymbol);
       if (!isActiveRef.current) return;
       const connection = connectCtraderWebSocket({
-        baseUrl: apiBaseUrl,
+        baseUrl: marketDataApiBaseUrl,
         symbol: requestedSymbol,
         ticket,
         onStatus: next => {
