@@ -137,6 +137,10 @@ jobs:
         if: always()
         run: node --test cloudflare/production-ingress/wrangler.node-test.mjs
 
+      - name: Install pinned free Miniflare runtime test dependency
+        if: always()
+        run: npm install --no-save --package-lock=false --no-audit --no-fund miniflare@3.20250718.3
+
       - name: Test Cloudflare production WebSocket ingress in Miniflare
         if: always()
         run: node --test cloudflare/production-ingress/worker.miniflare-test.mjs
