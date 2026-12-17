@@ -175,3 +175,40 @@ test("exchanges an OAuth code without exposing credentials in application output
   assert.equal(new URL(requested.url).searchParams.get("grant_type"), "authorization_code");
   assert.equal(requested.init.redirect, "error");
 });
+
+
+test("sends protocol heartbeat on an idle live connection and stops its timer", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket, heartbeatIntervalMs: 5,
+  });
+  await adapter.start();
+  await new Promise(resolve => setTimeout(resolve, 25));
+  const sent = FakeWebSocket.instances.at(-1).sent;
+  assert.ok(sent.some(message => message.payloadType === T.HEARTBEAT_EVENT));
+  await adapter.stop();
+  assert.equal(adapter.heartbeatTimer, null);
+});
+
+test("rejects a pending request immediately on ProtoErrorRes", async () => {
+  class ProtocolErrorSocket extends FakeWebSocket {
+    send(raw) {
+      const request = JSON.parse(raw);
+      if (request.payloadType === T.APPLICATION_AUTH_REQ) {
+        this.sent.push(request);
+        queueMicrotask(() => this.emit("message", { data: JSON.stringify({
+          clientMsgId: request.clientMsgId,
+          payloadType: T.PROTO_ERROR_RES,
+          payload: { errorCode: "INVALID_REQUEST", description: "invalid app credentials" },
+        }) }));
+        return;
+      }
+      super.send(raw);
+    }
+  }
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: ProtocolErrorSocket, timeoutMs: 1000,
+  });
+  await assert.rejects(adapter.start(), /ctrader_protocol_error:INVALID_REQUEST/);
+  assert.equal(adapter.pending.size, 0);
+});
