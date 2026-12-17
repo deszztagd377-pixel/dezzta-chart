@@ -296,7 +296,7 @@ export class CtraderOpenApiLiveAdapter {
         String(responsePayload.symbolId) !== this.activeSymbolId) return;
 
     try {
-      const parsed = parseCtraderMarketDataMessage(message, { symbols: this.symbols, receivedAtMs: this.now() });
+      const parsed = parseCtraderMarketDataMessage(JSON.stringify(message), { symbols: this.symbols, receivedAtMs: this.now() });
       this.lastEventAtMs = parsed.receivedAtMs;
       this.receivedEvents += 1;
       if (parsed.type === "depth_delta") {
