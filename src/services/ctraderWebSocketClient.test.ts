@@ -40,6 +40,26 @@ describe("cTrader live WebSocket client", () => {
     expect((events[0] as any).type).toBe("depth_delta");
     expect(onStatus).toHaveBeenCalledWith("subscribed");
   });
+  it("accepts the adapter's real spot_quote event type", () => {
+    let socket: FakeSocket | undefined;
+    const events: unknown[] = [];
+    connectCtraderWebSocket({
+      baseUrl: "https://market.example.test", symbol: "EURUSD", ticket: "d".repeat(64),
+      onEvent: event => events.push(event),
+      webSocketFactory: (url, protocols) => (socket = new FakeSocket(url, protocols)) as unknown as WebSocket,
+    });
+    socket?.emit("message", { data: JSON.stringify({
+      type: "subscribed", provider: "ctrader_open_api", dataset: "SPOT_AND_DEPTH",
+      symbol: "EURUSD", readOnly: true,
+    }) });
+    const quote = { provider: "ctrader_open_api", type: "spot_quote", symbol: "EURUSD",
+      bid: "1.08765", ask: "1.08779", sequenceAvailable: false };
+    socket?.emit("message", { data: JSON.stringify({
+      type: "market_data", provider: "ctrader_open_api", marketType: "broker-cfd",
+      symbol: "EURUSD", sequenceAvailable: false, event: quote,
+    }) });
+    expect(events).toEqual([quote]);
+  });
   it("rejects cTrader depth messages that fabricate sequence availability", () => {
     let socket: FakeSocket | undefined;
     const onError = vi.fn();
