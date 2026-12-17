@@ -39,6 +39,6 @@ describe("cTrader owner server control", () => {
       ...state, readiness: { ...state.readiness, ready: false },
     }), { status: 200 })));
     await expect(getCtraderServerState("https://market.example.test", "token"))
-      .rejects.toThrow(/not consistent/);
+      .rejects.toThrow(/not consistent|tidak konsisten/);
   });
 });
