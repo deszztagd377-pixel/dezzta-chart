@@ -1,17 +1,55 @@
 import {
   applyBinanceSpotDepthUpdate,
   createBinanceSpotDepthBook,
+  getBinanceSpotBestBidAsk,
   createBinanceSpotIngestEnvelope,
   parseBinanceSpotMessage,
 } from "./binance-spot-adapter.mjs";
 import { bindSpotMarketEventToInstrument } from "./spot-instrument-contract.mjs";
+import { SpotDailyQuotaGuard, SPOT_DAILY_QUOTA_POLICY } from "./spot-daily-quota-guard.mjs";
 
 const MAX_SYMBOLS = 1;
-const MAX_MESSAGES_PER_MINUTE = 1_200;
+
+export function buildBinanceSpotStreams(symbols) {
+  if (!Array.isArray(symbols) || symbols.length < 1 || symbols.length > MAX_SYMBOLS ||
+      symbols.some(symbol => typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol))) {
+    throw new Error("invalid_spot_symbol_set");
+  }
+  return symbols.flatMap(symbol => {
+    const lower = symbol.toLowerCase();
+    return [`${lower}@aggTrade`, `${lower}@kline_1m`, `${lower}@depth@100ms`];
+  });
+}
+// Live CI showed bookTicker as the dominant frame source. Production derives
+// best bid/ask from the sequence-synchronized depth book instead of subscribing
+// to the redundant high-volume bookTicker stream. The derived event is source-labelled.
+// The per-minute frame fuse remains an overload guard, not a daily quota guarantee.
+const MAX_FRAMES_PER_MINUTE_PER_INSTRUMENT = 36_000;
 const ROTATE_AFTER_MS = 14 * 60_000;
 const MIN_RECONNECT_MS = 1_000;
 const MAX_RECONNECT_MS = 30_000;
 const MAX_FRAME_BYTES = 256 * 1024;
+
+const SOCKET_CLOSE_CONFIRM_TIMEOUT_MS = 1_000;
+const STOP_RETRY_MS = 5_000;
+
+async function closeWebSocketAndConfirm(socket, code, reason) {
+  if (!socket || socket.readyState === 3) return true;
+  let resolveClosed;
+  const closed = new Promise(resolve => { resolveClosed = resolve; });
+  try {
+    socket.addEventListener?.("close", () => resolveClosed(true), { once: true });
+  } catch {}
+  try {
+    if (socket.readyState < 2) socket.close(code, reason);
+  } catch {
+    return false;
+  }
+  if (socket.readyState === 3) return true;
+  const timedOut = new Promise(resolve => setTimeout(() => resolve(false), SOCKET_CLOSE_CONFIRM_TIMEOUT_MS));
+  const closeEventConfirmed = await Promise.race([closed, timedOut]);
+  return closeEventConfirmed === true || socket.readyState === 3;
+}
 const MAX_PENDING_EVENTS = 256;
 const json = (value, status = 200) => new Response(JSON.stringify(value), {
   status,
@@ -28,6 +66,12 @@ export class BinanceSpotUpstream {
     this.ctx = ctx;
     this.env = env;
     this.ingestEnvelope = ingestEnvelope;
+    this.dailyQuotaGuard = new SpotDailyQuotaGuard(ctx?.storage?.sql);
+    this.framesRemainingInQuotaReservation = 0;
+    this.activeQuotaReservedUntilMs = 0;
+    this.restartBlocked = false;
+    this.lifecycleGeneration = 0;
+    this.startPromise = null;
     this.socket = null;
     this.running = false;
     this.reconnectDelayMs = MIN_RECONNECT_MS;
@@ -36,6 +80,7 @@ export class BinanceSpotUpstream {
     this.messageWindowStartMs = 0;
     this.messageWindowCount = 0;
     this.depthStates = new Map();
+    this.lastPublishedTopOfBook = new Map();
     this.connectedAtMs = null;
     this.symbols = [];
     this.identities = new Map();
@@ -54,6 +99,7 @@ export class BinanceSpotUpstream {
         connected: this.socket?.readyState === 1,
         symbols: this.symbols,
         connectedAtMs: this.connectedAtMs,
+        dailyQuota: this.dailyQuotaGuard.status(),
         metrics: this.metrics,
       });
     }
@@ -71,16 +117,52 @@ export class BinanceSpotUpstream {
       return started.ok ? json({ status: "running", symbols: this.symbols }) : json({ error: started.error }, started.status);
     }
     if (url.pathname === "/internal/stop" && request.method === "POST") {
-      await this.stop();
-      return json({ status: "stopped", confirmed: this.socket === null });
+      const confirmed = await this.stop();
+      return json(
+        { status: confirmed ? "stopped" : "stop_unconfirmed", confirmed },
+        confirmed ? 200 : 503,
+      );
     }
     return json({ error: "not_found" }, 404);
   }
 
   async start(symbols) {
+    // Serialize every activation path, including direct owner-control requests.
+    // The subscriber hub has its own lock, but internal control routes bypass it.
+    if (this.startPromise) {
+      const pendingStart = this.startPromise;
+      const pendingResult = await pendingStart;
+      if (!pendingResult.ok) return pendingResult;
+      if (this.running && this.socket?.readyState === 1 &&
+          JSON.stringify(this.symbols) === JSON.stringify(symbols)) {
+        return { ok: true, reused: true };
+      }
+      return { ok: false, status: 409, error: "spot_upstream_start_identity_conflict" };
+    }
+    const startPromise = this.startInternal(symbols);
+    this.startPromise = startPromise;
+    try {
+      return await startPromise;
+    } finally {
+      if (this.startPromise === startPromise) this.startPromise = null;
+    }
+  }
+
+  async startInternal(symbols) {
+    // Capture the caller's generation before any internal replacement cleanup.
+    const startGeneration = this.lifecycleGeneration;
     if (this.running && this.socket?.readyState === 1 &&
         JSON.stringify(this.symbols) === JSON.stringify(symbols)) return { ok: true };
-    if (this.running) await this.stop();
+    if (this.running || (this.socket && this.socket.readyState !== 3)) {
+      const stopped = await this.stop({ invalidateStart: false });
+      if (!stopped) {
+        return { ok: false, status: 503, error: "spot_upstream_previous_instance_stop_unconfirmed" };
+      }
+    }
+    if (this.lifecycleGeneration !== startGeneration) {
+      return { ok: false, status: 409, error: "spot_upstream_start_cancelled_by_stop" };
+    }
+    if (this.socket?.readyState === 3) this.socket = null;
     if (this.env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
         this.env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
         this.env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
@@ -132,7 +214,30 @@ export class BinanceSpotUpstream {
     if (typeof this.ingestEnvelope !== "function") {
       return { ok: false, status: 503, error: "spot_upstream_bindings_unavailable" };
     }
+    if (!this.dailyQuotaGuard.available) {
+      return { ok: false, status: 503, error: "spot_daily_quota_guard_unavailable" };
+    }
+    if (!this.dailyQuotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation)) {
+      return { ok: false, status: 429, error: "spot_daily_request_budget_exhausted" };
+    }
+    const activeQuota = this.dailyQuotaGuard.reserveActiveWindow(Date.now());
+    if (!activeQuota.ok) {
+      return { ok: false, status: 429, error: activeQuota.reason };
+    }
+    this.framesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
+    this.activeQuotaReservedUntilMs = activeQuota.untilMs;
 
+    try {
+      await this.ctx.storage.delete("binanceSpotManualRestartRequired");
+    } catch {
+      return { ok: false, status: 503, error: "spot_restart_latch_unavailable" };
+    }
+    if (this.lifecycleGeneration !== startGeneration) {
+      await this.stop();
+      return { ok: false, status: 409, error: "spot_upstream_start_cancelled_by_stop" };
+    }
+
+    this.restartBlocked = false;
     this.symbols = [...symbols];
     this.identities = identities;
     this.depthStates = new Map();
@@ -142,24 +247,65 @@ export class BinanceSpotUpstream {
     this.messageWindowCount = 0;
     this.running = true;
     this.reconnectDelayMs = MIN_RECONNECT_MS;
-    const connected = await this.connect();
-    if (!connected) {
-      this.running = false;
-      this.symbols = [];
-      this.identities.clear();
-      this.depthStates.clear();
-      return { ok: false, status: 502, error: "binance_spot_websocket_handshake_failed" };
+    let connected = false;
+    try {
+      connected = await this.connect();
+    } catch {
+      const cleanupConfirmed = await this.stop();
+      return {
+        ok: false,
+        status: 503,
+        error: cleanupConfirmed
+          ? "spot_upstream_connect_setup_failed"
+          : "spot_upstream_connect_setup_and_cleanup_failed",
+      };
     }
-    await this.ctx.storage.put("binanceSpotUpstreamConfig", { enabled: true, symbols: [...symbols] });
+    if (this.lifecycleGeneration !== startGeneration) {
+      await this.stop();
+      return { ok: false, status: 409, error: "spot_upstream_start_cancelled_by_stop" };
+    }
+    if (!connected) {
+      // A failed provider handshake must be an explicit stop, not a dormant
+      // configuration that the alarm can silently retry after the next wake.
+      const cleanupConfirmed = await this.stop();
+      return {
+        ok: false,
+        status: cleanupConfirmed ? 502 : 503,
+        error: cleanupConfirmed
+          ? "binance_spot_websocket_handshake_failed"
+          : "binance_spot_websocket_handshake_and_cleanup_unconfirmed",
+      };
+    }
+    try {
+      await this.ctx.storage.put("binanceSpotUpstreamConfig", { enabled: true, symbols: [...symbols] });
+    } catch {
+      const cleanupConfirmed = await this.stop();
+      return {
+        ok: false,
+        status: 503,
+        error: cleanupConfirmed
+          ? "spot_upstream_persistence_failed"
+          : "spot_upstream_persistence_and_cleanup_failed",
+      };
+    }
+    if (this.lifecycleGeneration !== startGeneration) {
+      await this.stop();
+      return { ok: false, status: 409, error: "spot_upstream_start_cancelled_by_stop" };
+    }
     return { ok: true };
   }
 
   async connect() {
-    if (!this.running || this.socket?.readyState === 1) return Boolean(this.socket);
-    const streams = this.symbols.flatMap(symbol => {
-      const lower = symbol.toLowerCase();
-      return [`${lower}@aggTrade`, `${lower}@kline_1m`, `${lower}@depth@100ms`];
-    });
+    if (!this.running) return false;
+    if (this.socket) {
+      if (this.socket.readyState === 1) return true;
+      if (this.socket.readyState !== 3) {
+        this.noteError("upstream_previous_socket_not_closed");
+        return false;
+      }
+      this.socket = null;
+    }
+    const streams = buildBinanceSpotStreams(this.symbols);
     const url = "https://data-stream.binance.vision/stream?streams=" + streams.join("/");
     let response;
     try {
@@ -181,6 +327,7 @@ export class BinanceSpotUpstream {
     this.depthStates = new Map(this.symbols.map(symbol => [
       symbol, { status: "syncing", buffer: [], book: null, snapshot: null, snapshotRetryAfterMs: 0, syncPromise: null },
     ]));
+    this.lastPublishedTopOfBook.clear();
     socket.accept();
     this.socket = socket;
     this.connectedAtMs = Date.now();
@@ -202,22 +349,35 @@ export class BinanceSpotUpstream {
         }));
       }
     });
-    await this.ctx.storage.setAlarm(Date.now() + ROTATE_AFTER_MS);
+    const rotationDeadlineMs = Date.now() + ROTATE_AFTER_MS;
+    await this.ctx.storage.setAlarm(Math.min(rotationDeadlineMs, this.activeQuotaReservedUntilMs || rotationDeadlineMs));
     return true;
   }
 
   acceptIncomingMessage(data, socket = this.socket) {
+    if (!this.running || !socket || socket !== this.socket) return false;
     const now = Date.now();
     if (now - this.messageWindowStartMs >= 60_000) {
       this.messageWindowStartMs = now;
       this.messageWindowCount = 0;
     }
     this.messageWindowCount += 1;
-    if (this.messageWindowCount > MAX_MESSAGES_PER_MINUTE) {
+    if (this.framesRemainingInQuotaReservation <= 0) {
+      if (!this.dailyQuotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation)) {
+        this.metrics.upstreamErrors += 1;
+        this.noteError("spot_daily_request_budget_exhausted");
+        this.ctx.waitUntil(this.stopForQuotaBudget("spot_daily_request_budget_exhausted"));
+        try { socket?.close(1013, "spot_daily_request_budget_exhausted"); } catch {}
+        return false;
+      }
+      this.framesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
+    }
+    this.framesRemainingInQuotaReservation -= 1;
+    if (this.messageWindowCount > MAX_FRAMES_PER_MINUTE_PER_INSTRUMENT) {
       this.metrics.upstreamErrors += 1;
-      this.noteError("upstream_free_tier_message_budget_cap");
-      this.ctx.waitUntil(this.stop());
-      try { socket?.close(1013, "free_tier_message_budget_cap"); } catch {}
+      this.noteError("upstream_per_instrument_frame_safety_cap");
+      this.ctx.waitUntil(this.stopForQuotaBudget("upstream_per_instrument_frame_safety_cap"));
+      try { socket?.close(1013, "per_instrument_frame_safety_cap"); } catch {}
       return false;
     }
     return this.enqueueMessage(data, socket);
@@ -320,6 +480,7 @@ export class BinanceSpotUpstream {
     if (next.status !== "ready") {
       state.status = "syncing";
       state.book = null;
+      this.lastPublishedTopOfBook.delete(symbol);
       state.buffer = [event];
       if (!state.syncPromise) {
         state.syncPromise = this.synchronizeDepth(symbol, state).catch(error => {
@@ -393,6 +554,7 @@ export class BinanceSpotUpstream {
     if (resync) {
       state.status = "syncing";
       state.book = null;
+      this.lastPublishedTopOfBook.delete(symbol);
       state.snapshot = null;
       state.snapshotRetryAfterMs = Date.now() + 500;
       return;
@@ -426,6 +588,41 @@ export class BinanceSpotUpstream {
     }
     const result = await response.json();
     if (result?.accepted !== true) throw new Error("spot_depth_snapshot_not_accepted");
+
+    const top = getBinanceSpotBestBidAsk(book);
+    if (!top) {
+      this.lastPublishedTopOfBook.delete(symbol);
+      return;
+    }
+    const signature = JSON.stringify([
+      top.bidPrice, top.bidQuantity, top.askPrice, top.askQuantity,
+    ]);
+    if (this.lastPublishedTopOfBook.get(symbol) === signature) return;
+
+    const topEvent = bindSpotMarketEventToInstrument({
+      type: "book_ticker",
+      provider: "binance_spot",
+      symbol,
+      updateId: top.updateId,
+      eventTimeMs: Number.isSafeInteger(eventTimeMs) ? eventTimeMs : receivedAtMs,
+      receivedAtMs,
+      bidPrice: top.bidPrice,
+      bidQuantity: top.bidQuantity,
+      askPrice: top.askPrice,
+      askQuantity: top.askQuantity,
+      spread: top.spread,
+      source: "depth_book_derived",
+      derivedFrom: "synchronized_depth_book",
+      stream: "depth_book_derived",
+    }, identity, { allowedSymbols: new Set(this.symbols) });
+    const topResponse = await this.ingestEnvelope({ identity, event: topEvent });
+    if (!topResponse.ok) {
+      this.metrics.downstreamIngestErrors += 1;
+      throw new Error("spot_derived_top_of_book_ingest_rejected:" + topResponse.status);
+    }
+    const topResult = await topResponse.json();
+    if (topResult?.accepted !== true) throw new Error("spot_derived_top_of_book_not_accepted");
+    this.lastPublishedTopOfBook.set(symbol, signature);
   }
 
   noteError(message) {
@@ -442,36 +639,154 @@ export class BinanceSpotUpstream {
 
   async alarm() {
     if (!this.running) {
+      // A quota/safety stop can leave a socket whose close was not confirmed.
+      // Retry cleanup before honoring the restart latch; never reconnect here.
+      if (this.socket || this.symbols.length > 0) {
+        const cleanupConfirmed = await this.stop();
+        if (!cleanupConfirmed) return;
+      }
+      if (this.restartBlocked) return;
+      let restartLatch;
+      try { restartLatch = await this.ctx.storage.get("binanceSpotManualRestartRequired"); }
+      catch {
+        this.noteError("spot_restart_latch_read_failed");
+        return;
+      }
+      if (restartLatch?.required === true) return;
       let config = null;
-      try { config = await this.ctx.storage.get("binanceSpotUpstreamConfig"); } catch {}
+      try { config = await this.ctx.storage.get("binanceSpotUpstreamConfig"); } catch {
+        this.noteError("spot_upstream_config_read_failed");
+        return;
+      }
       if (config?.enabled === true && Array.isArray(config.symbols) && config.symbols.length > 0) {
         const restarted = await this.start(config.symbols);
         if (!restarted.ok && this.running) await this.scheduleReconnect();
       }
       return;
     }
-    if (this.socket?.readyState === 1) {
-      const socket = this.socket;
-      this.socket = null;
-      try { socket.close(1000, "scheduled_provider_rotation"); } catch {}
+    const nowMs = Date.now();
+    const rotationDeadlineMs = Number.isFinite(this.connectedAtMs) ? this.connectedAtMs + ROTATE_AFTER_MS : nowMs;
+    if (nowMs >= this.activeQuotaReservedUntilMs) {
+      const nextQuotaWindow = this.dailyQuotaGuard.reserveActiveWindow(nowMs);
+      if (!nextQuotaWindow.ok) {
+        await this.stopForQuotaBudget(nextQuotaWindow.reason || "spot_daily_active_duration_budget_exhausted");
+        return;
+      }
+      this.activeQuotaReservedUntilMs = nextQuotaWindow.untilMs;
     }
-    await this.connect();
-    if (!this.socket && this.running) await this.scheduleReconnect();
+    if (this.socket?.readyState === 1 && nowMs < rotationDeadlineMs &&
+        nowMs < this.activeQuotaReservedUntilMs) {
+      await this.ctx.storage.setAlarm(Math.min(rotationDeadlineMs, this.activeQuotaReservedUntilMs));
+      return;
+    }
+
+    const previousSocket = this.socket;
+    if (previousSocket && previousSocket.readyState !== 3) {
+      // Detach the rotating socket so its close callback cannot schedule a
+      // competing reconnect while this alarm owns the rotation.
+      this.socket = null;
+      const closed = await closeWebSocketAndConfirm(
+        previousSocket, 1000, "scheduled_provider_rotation",
+      );
+      if (!closed) {
+        if (!this.socket) this.socket = previousSocket;
+        this.noteError("scheduled_rotation_close_unconfirmed");
+        if (this.running) await this.scheduleReconnect();
+        return;
+      }
+    }
+    if (this.socket?.readyState === 3) this.socket = null;
+    if (this.socket) {
+      this.noteError("scheduled_rotation_previous_socket_not_closed");
+      if (this.running) await this.scheduleReconnect();
+      return;
+    }
+    const connected = await this.connect();
+    if (!connected && this.running) await this.scheduleReconnect();
   }
 
-  async stop() {
-    this.running = false;
-    await this.ctx.storage.deleteAlarm();
-    try { await this.ctx.storage.delete("binanceSpotUpstreamConfig"); } catch {}
-    const socket = this.socket;
-    this.socket = null;
-    if (socket) {
-      try { socket.close(1000, "upstream_stopped"); } catch {}
+  async stopForQuotaBudget(reason) {
+    this.restartBlocked = true;
+    try {
+      await this.ctx.storage.put("binanceSpotManualRestartRequired", {
+        required: true,
+        reason: String(reason).slice(0, 120),
+        stoppedAtMs: Date.now(),
+      });
+    } catch {
+      this.noteError("spot_quota_stop_latch_write_failed");
+      // Persist a disabled restart config as a second fail-closed barrier.
+      // If cleanup cannot delete the old config, a later alarm must still see OFF.
+      try {
+        await this.ctx.storage.put("binanceSpotUpstreamConfig", { enabled: false, symbols: [] });
+      } catch {
+        this.noteError("spot_quota_stop_latch_and_config_write_failed");
+      }
     }
-    this.symbols = [];
-    this.identities.clear();
-    this.depthStates.clear();
-    this.messageWindowCount = 0;
-    return true;
+    const stopped = await this.stop();
+    if (!stopped) this.noteError("spot_quota_stop_cleanup_unconfirmed");
+    return stopped;
+  }
+
+  async stop({ invalidateStart = true } = {}) {
+    // External/user stops invalidate pending starts. Internal replacement cleanup does not.
+    if (invalidateStart) this.lifecycleGeneration += 1;
+    // A stop is authoritative: stale persisted config must never let an alarm
+    // restart the provider after shutdown, even if storage deletion fails.
+    // A later explicit start clears this in-memory fence after its own gates.
+    this.restartBlocked = true;
+    this.running = false;
+    let cleanupConfirmed = true;
+    let restartLatchPersisted = true;
+    let disabledConfigPersisted = false;
+    try {
+      const existingLatch = await this.ctx.storage.get("binanceSpotManualRestartRequired");
+      await this.ctx.storage.put("binanceSpotManualRestartRequired", {
+        ...(existingLatch && typeof existingLatch === "object" ? existingLatch : {}),
+        required: true,
+        reason: existingLatch?.required === true
+          ? String(existingLatch.reason || "upstream_stop").slice(0, 120)
+          : "upstream_stop",
+        stoppedAtMs: Date.now(),
+      });
+    } catch {
+      restartLatchPersisted = false;
+      cleanupConfirmed = false;
+      // A disabled config is a second durable barrier if the latch write fails.
+      try {
+        await this.ctx.storage.put("binanceSpotUpstreamConfig", { enabled: false, symbols: [] });
+        disabledConfigPersisted = true;
+      } catch {
+        this.noteError("spot_stop_latch_and_disabled_config_write_failed");
+      }
+    }
+    try { await this.ctx.storage.deleteAlarm(); }
+    catch { cleanupConfirmed = false; }
+    // Keep the disabled fallback config if the durable latch could not be written.
+    if (restartLatchPersisted) {
+      try { await this.ctx.storage.delete("binanceSpotUpstreamConfig"); }
+      catch { cleanupConfirmed = false; }
+    } else if (!disabledConfigPersisted) {
+      cleanupConfirmed = false;
+    }
+    const socket = this.socket;
+    const socketClosedConfirmed = await closeWebSocketAndConfirm(socket, 1000, "upstream_stopped");
+    if (socketClosedConfirmed && this.socket === socket) this.socket = null;
+    if (socketClosedConfirmed) {
+      this.symbols = [];
+      this.identities.clear();
+      this.depthStates.clear();
+      this.lastPublishedTopOfBook.clear();
+      this.messageWindowCount = 0;
+      this.framesRemainingInQuotaReservation = 0;
+      this.activeQuotaReservedUntilMs = 0;
+    } else {
+      // Keep the old socket reference and retry cleanup from the DO alarm.
+      // The retry path never reconnects while the hub has no downstream clients.
+      try { await this.ctx.storage.setAlarm(Date.now() + STOP_RETRY_MS); }
+      catch { cleanupConfirmed = false; }
+    }
+    return cleanupConfirmed && socketClosedConfirmed &&
+      this.running === false && this.socket === null && this.symbols.length === 0;
   }
 }

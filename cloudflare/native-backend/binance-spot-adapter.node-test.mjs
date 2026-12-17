@@ -3,6 +3,7 @@ import { createBinanceSpotIngestEnvelope } from "./binance-spot-adapter.mjs";
 import assert from "node:assert/strict";
 import {
   parseBinanceSpotMessage, createBinanceSpotDepthBook, applyBinanceSpotDepthUpdate,
+  getBinanceSpotBestBidAsk,
 } from "./binance-spot-adapter.mjs";
 
 const allowedSymbols = new Set(["BTCUSDT"]);
@@ -111,6 +112,35 @@ test("accepts the documented Spot bookTicker payload without an event type", () 
   assert.equal(parsed.eventTimeMs, null);
 });
 
+test("derives exact best bid, ask and spread from synchronized depth", () => {
+  const top = getBinanceSpotBestBidAsk({
+    status: "ready", symbol: "BTCUSDT", updateId: 42,
+    bids: [["100.000", "2.0"], ["99.9", "3"]],
+    asks: [["100.015", "1.0"], ["100.02", "4"]],
+    partialDepth: true,
+  });
+  assert.deepEqual(top, {
+    status: "ready", symbol: "BTCUSDT", updateId: 42,
+    bidPrice: "100.000", bidQuantity: "2.0",
+    askPrice: "100.015", askQuantity: "1.0", spread: "0.015",
+  });
+});
+
+test("does not derive top-of-book from unsynchronized, empty or crossed books", () => {
+  assert.equal(getBinanceSpotBestBidAsk({
+    status: "syncing", symbol: "BTCUSDT", updateId: 42,
+    bids: [["100", "1"]], asks: [["101", "1"]],
+  }), null);
+  assert.equal(getBinanceSpotBestBidAsk({
+    status: "ready", symbol: "BTCUSDT", updateId: 42,
+    bids: [], asks: [["101", "1"]],
+  }), null);
+  assert.equal(getBinanceSpotBestBidAsk({
+    status: "ready", symbol: "BTCUSDT", updateId: 42,
+    bids: [["101", "1"]], asks: [["100", "1"]],
+  }), null);
+});
+
 test("rejects non-boolean trade maker and kline closed flags", () => {
   assert.throws(() => parseBinanceSpotMessage({
     e: "trade", s: "BTCUSDT", t: 1, p: "100", q: "1", T: 1797076850000, m: "true",
@@ -156,4 +186,31 @@ test("Binance Spot adapter normalizes aggregate trade frames for lower-volume fl
   assert.equal(event.aggregate, true);
   assert.equal(event.takerSide, "sell");
   assert.equal(event.quantity, "2.5");
+});
+
+test("depth bootstrap skips stale buffered events and applies the first bridging update", () => {
+  const book = createBinanceSpotDepthBook({
+    lastUpdateId: 100, bids: [["99", "2"]], asks: [["101", "3"]],
+  }, [
+    depthEvent(98, 100, [["99", "9"]], []),
+    depthEvent(101, 102, [["100", "1.5"]], [["102", "2.5"]]),
+  ], { symbol: "BTCUSDT" });
+  assert.equal(book.status, "ready");
+  assert.equal(book.updateId, 102);
+  assert.deepEqual(book.bids, [["100", "1.5"], ["99", "2"]]);
+  assert.deepEqual(book.asks, [["101", "3"], ["102", "2.5"]]);
+});
+
+test("depth update accepts an overlapping range that covers the next required update ID", () => {
+  const book = createBinanceSpotDepthBook({
+    lastUpdateId: 100, bids: [["99", "2"]], asks: [["101", "3"]],
+  }, [depthEvent(99, 101)], { symbol: "BTCUSDT" });
+  const overlapping = applyBinanceSpotDepthUpdate(
+    book,
+    depthEvent(100, 102, [["99", "0"], ["100", "1.75"]], [["101", "0"], ["102", "2.75"]]),
+  );
+  assert.equal(overlapping.status, "ready");
+  assert.equal(overlapping.updateId, 102);
+  assert.deepEqual(overlapping.bids, [["100", "1.75"]]);
+  assert.deepEqual(overlapping.asks, [["102", "2.75"]]);
 });

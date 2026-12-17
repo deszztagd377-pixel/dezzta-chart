@@ -162,6 +162,17 @@ function compareDecimalStrings(left, right) {
   const b = BigInt(rw + rf.padEnd(scale, "0"));
   return a < b ? -1 : a > b ? 1 : 0;
 }
+function subtractDecimalStrings(left, right) {
+  const [lw, lf = ""] = left.split(".");
+  const [rw, rf = ""] = right.split(".");
+  const scale = Math.max(lf.length, rf.length);
+  const difference = BigInt(lw + lf.padEnd(scale, "0")) - BigInt(rw + rf.padEnd(scale, "0"));
+  const digits = difference.toString().padStart(scale + 1, "0");
+  const whole = scale ? digits.slice(0, -scale) : digits;
+  const fraction = scale ? digits.slice(-scale).replace(/0+$/, "") : "";
+  return fraction ? whole + "." + fraction : whole;
+}
+
 function applyLevels(target, updates) {
   for (const [price, quantity] of updates) {
     if (/^0(?:\.0+)?$/.test(quantity)) target.delete(price);
@@ -230,6 +241,34 @@ export function applyBinanceSpotDepthUpdate(book, event) {
     status: "ready", symbol: book.symbol, updateId: event.finalUpdateId,
     bids: sortedLevels(bids, true), asks: sortedLevels(asks, false),
     partialDepth: true,
+  });
+}
+
+export function getBinanceSpotBestBidAsk(book) {
+  object(book, "depth book");
+  if (book.status !== "ready") return null;
+  if (typeof book.symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(book.symbol)) {
+    throw new TypeError("Invalid depth book symbol");
+  }
+  const updateId = uint(book.updateId, "depth book update ID");
+  if (!Array.isArray(book.bids) || !Array.isArray(book.asks)) {
+    throw new TypeError("Invalid depth book levels");
+  }
+  if (book.bids.length === 0 || book.asks.length === 0) return null;
+  const bestBid = book.bids[0];
+  const bestAsk = book.asks[0];
+  if (!Array.isArray(bestBid) || bestBid.length < 2 || !Array.isArray(bestAsk) || bestAsk.length < 2) {
+    throw new TypeError("Invalid best bid/ask levels");
+  }
+  const bidPrice = decimal(bestBid[0], "best bid price", { positive: true });
+  const bidQuantity = decimal(bestBid[1], "best bid quantity", { positive: true });
+  const askPrice = decimal(bestAsk[0], "best ask price", { positive: true });
+  const askQuantity = decimal(bestAsk[1], "best ask quantity", { positive: true });
+  if (compareDecimalStrings(bidPrice, askPrice) >= 0) return null;
+  return Object.freeze({
+    status: "ready", symbol: book.symbol, updateId,
+    bidPrice, bidQuantity, askPrice, askQuantity,
+    spread: subtractDecimalStrings(askPrice, bidPrice),
   });
 }
 
