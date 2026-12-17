@@ -4,6 +4,7 @@ import { performance } from "node:perf_hooks";
 import {
   applyBinanceSpotDepthUpdate,
   createBinanceSpotDepthBook,
+  getBinanceSpotBestBidAsk,
   parseBinanceSpotMessage,
 } from "./binance-spot-adapter.mjs";
 
@@ -16,7 +17,7 @@ assert.equal(typeof WebSocket, "function", "Node.js native WebSocket API is requ
 
 const streams = [
   `${SYMBOL.toLowerCase()}@aggTrade`,
-  `${SYMBOL.toLowerCase()}@bookTicker`,
+  `${SYMBOL.toLowerCase()}@kline_1m`,
   `${SYMBOL.toLowerCase()}@depth@100ms`,
 ];
 const url = "wss://data-stream.binance.vision/stream?streams=" + streams.join("/");
@@ -26,7 +27,8 @@ const eventTypes = {};
 let lastReceived = null;
 let frames = 0;
 let trades = 0;
-let bookTickers = 0;
+let derivedTopOfBookEvents = 0;
+let lastDerivedTopSignature = null;
 let depthEvents = 0;
 let bytes = 0;
 let closeReason = null;
@@ -42,6 +44,16 @@ let depthSnapshot = null;
 let depthSnapshotRetryAfterMs = 0;
 let depthUpdatesApplied = 0;
 const startedAtIso = new Date().toISOString();
+
+function observeDerivedTopOfBook(book) {
+  const top = getBinanceSpotBestBidAsk(book);
+  if (!top) return;
+  const signature = JSON.stringify([top.bidPrice, top.bidQuantity, top.askPrice, top.askQuantity]);
+  if (signature !== lastDerivedTopSignature) {
+    derivedTopOfBookEvents += 1;
+    lastDerivedTopSignature = signature;
+  }
+}
 const started = performance.now();
 
 const percentile = (values, p) => {
@@ -121,6 +133,7 @@ async function synchronizeDepth() {
       return;
     }
     depthBook = current;
+    observeDerivedTopOfBook(depthBook);
     depthSyncStatus = "ready";
     depthSyncError = null;
     depthSnapshot = null;
@@ -159,7 +172,6 @@ const finished = new Promise((resolve, reject) => {
       const type = payload.e || (payload.u !== undefined ? "bookTicker" : "unknown");
       eventTypes[type] = (eventTypes[type] || 0) + 1;
       if (payload.e === "trade" || payload.e === "aggTrade") trades += 1;
-      if (payload.e === "bookTicker" || (payload.e === undefined && payload.u !== undefined && payload.b !== undefined)) bookTickers += 1;
       if (payload.e === "depthUpdate") {
         const parsed = parseBinanceSpotMessage(frame, { allowedSymbols: new Set([SYMBOL]) });
         depthEvents += 1;
@@ -178,6 +190,7 @@ const finished = new Promise((resolve, reject) => {
           if (next.status === "ready") {
             depthBook = next;
             depthUpdatesApplied += 1;
+            observeDerivedTopOfBook(depthBook);
           } else {
             depthSequenceGaps += 1;
             depthBook = null;
@@ -224,7 +237,7 @@ const report = {
   measured_duration_ms: Number(elapsedMs.toFixed(2)),
   frames_received: frames,
   trade_events: trades,
-  book_ticker_events: bookTickers,
+  depth_derived_top_of_book_events: derivedTopOfBookEvents,
   depth_update_events: depthEvents,
   depth_sync: {
     status: depthSyncStatus,
@@ -262,7 +275,7 @@ console.log(JSON.stringify(report, null, 2));
 if (
   frames < 100 ||
   trades === 0 ||
-  bookTickers === 0 ||
+  derivedTopOfBookEvents === 0 ||
   depthEvents === 0 ||
   depthSyncStatus !== "ready" ||
   depthUpdatesApplied === 0 ||
