@@ -31,6 +31,9 @@ let klines = 0;
 let derivedTopOfBookEvents = 0;
 let lastDerivedTopSignature = null;
 let depthEvents = 0;
+let depthDuplicateOrReplayEvents = 0;
+let depthOutOfOrderEvents = 0;
+let lastDepthFinalUpdateId = null;
 let bytes = 0;
 let closeReason = null;
 let connectionError = null;
@@ -177,6 +180,13 @@ const finished = new Promise((resolve, reject) => {
       if (payload.e === "depthUpdate") {
         const parsed = parseBinanceSpotMessage(frame, { allowedSymbols: new Set([SYMBOL]) });
         depthEvents += 1;
+        if (lastDepthFinalUpdateId !== null) {
+          if (parsed.finalUpdateId < lastDepthFinalUpdateId) depthOutOfOrderEvents += 1;
+          else if (parsed.finalUpdateId === lastDepthFinalUpdateId) depthDuplicateOrReplayEvents += 1;
+        }
+        if (lastDepthFinalUpdateId === null || parsed.finalUpdateId > lastDepthFinalUpdateId) {
+          lastDepthFinalUpdateId = parsed.finalUpdateId;
+        }
         if (depthBuffer.length >= MAX_DEPTH_BUFFER) {
           depthBuffer.length = 0;
           depthBook = null;
@@ -246,6 +256,9 @@ const report = {
     status: depthSyncStatus,
     snapshot_attempts: depthSnapshotAttempts,
     sequence_gaps: depthSequenceGaps,
+    duplicate_or_replayed_events: depthDuplicateOrReplayEvents,
+    out_of_order_events: depthOutOfOrderEvents,
+    last_received_final_update_id: lastDepthFinalUpdateId,
     updates_applied: depthUpdatesApplied,
     last_update_id: depthBook?.updateId ?? null,
     visible_bid_levels: depthBook?.bids?.length ?? 0,
