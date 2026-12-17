@@ -522,3 +522,33 @@ test("production ingress uses a real workerd Service Binding for HTTP contracts 
     await miniflare.dispose();
   }
 });
+
+test("both WSS proxy layers sanitize stable error responses and reject oversized payloads", async () => {
+  const makeRequest = url => new Request(url, { method: "GET", headers: { Upgrade: "websocket" } });
+  const originResponse = body => ORIGIN_PROXY_MODULE.default.fetch(
+    makeRequest("https://origin.example.net/ws/spot-market-data"),
+    { FASTAPI_BACKEND: { fetch: async () => new Response(body, {
+      status: 503, headers: { "content-type": "application/json" },
+    }) } },
+  );
+  const ingressResponse = body => INGRESS_PROXY_MODULE.default.fetch(
+    makeRequest(EDGE + "/ws/spot-market-data"),
+    { PRODUCTION_ORIGIN: { fetch: async () => new Response(body, {
+      status: 503, headers: { "content-type": "application/json" },
+    }) } },
+  );
+  for (const response of [
+    await originResponse(JSON.stringify({ error: "gate_closed", internalToken: "must-not-leak" })),
+    await ingressResponse(JSON.stringify({ error: "gate_closed", internalToken: "must-not-leak" })),
+  ]) {
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: "gate_closed" });
+  }
+  for (const body of [JSON.stringify({ error: "x".repeat(16 * 1024) }), "not-json"]) {
+    for (const response of [await originResponse(body), await ingressResponse(body)]) {
+      assert.equal(response.status, 502);
+      const payload = await response.json();
+      assert.ok(["fastapi_websocket_handshake_failed", "origin_websocket_handshake_failed"].includes(payload.error));
+    }
+  }
+});
