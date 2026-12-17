@@ -349,9 +349,9 @@ test("unavailable origin returns a bounded 502 without exposing internal details
 });
 
 
-test("production ingress remains private until a separately approved public route exists", () => {
+test("production ingress exposes the public workers.dev endpoint without preview or custom routes", () => {
   const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(manifest.workers_dev, false);
+  assert.equal(manifest.workers_dev, true);
   assert.equal(manifest.preview_urls, false);
   assert.equal(manifest.observability.enabled, false);
   assert.equal(manifest.routes, undefined);
@@ -590,9 +590,9 @@ test("Service Binding origin redirects are rejected without exposing Location", 
 });
 
 
-test("public WSS entrypoint stays inaccessible until the Stage 6 release route is explicitly configured", () => {
+test("public WSS entrypoint is available on workers.dev while preview and custom routes stay disabled", () => {
   const manifest = JSON.parse(readFileSync(new URL("../public-wss/wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(manifest.workers_dev, false, "workers.dev must not expose WSS before Stage 6");
+  assert.equal(manifest.workers_dev, true, "workers.dev is the explicitly enabled public WSS ingress");
   assert.equal(manifest.preview_urls, false, "preview URLs must remain disabled");
   assert.equal(manifest.routes, undefined, "no public custom route is configured before Stage 6");
 });
@@ -660,7 +660,7 @@ test("readiness endpoint is exposed only as GET and does not accept query parame
 test("production ingress manifest targets the deployed public WSS Worker and private origin binding", () => {
   const manifest = readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8");
   assert.match(manifest, /"name"\s*:\s*"dezzta-chart-public-wss"/);
-  assert.match(manifest, /"workers_dev"\s*:\s*false/);
+  assert.match(manifest, /"workers_dev"\s*:\s*true/);
   assert.match(manifest, /"preview_urls"\s*:\s*false/);
   assert.match(manifest, /"binding"\s*:\s*"PRODUCTION_ORIGIN"\s*,\s*"service"\s*:\s*"dezzta-chart-wss-origin"/);
   assert.doesNotMatch(manifest, /"name"\s*:\s*"dezzta-chart-production-ingress"/);
