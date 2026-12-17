@@ -554,3 +554,110 @@ test("both WSS proxy layers sanitize stable error responses and reject oversized
     }
   }
 });
+
+test("WSS origin preserves intentional backend 503 gate rejection instead of rewriting it as 502", async () => {
+  const request = new Request("https://origin.example.net/ws/spot-market-data", {
+    method: "GET",
+    headers: { Upgrade: "websocket" },
+  });
+  const response = await ORIGIN_PROXY_MODULE.default.fetch(request, {
+    FASTAPI_BACKEND: {
+      fetch: async upstreamRequest => {
+        assert.equal(upstreamRequest.url, request.url);
+        return new Response(JSON.stringify({
+          error: "spot_market_data_disabled",
+        }), {
+          status: 503,
+          headers: { "content-type": "application/json", "cache-control": "no-store" },
+        });
+      },
+    },
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "spot_market_data_disabled" });
+});
+
+test("WSS origin still maps a non-error invalid handshake response to 502", async () => {
+  const request = new Request("https://origin.example.net/ws/spot-market-data", {
+    method: "GET",
+    headers: { Upgrade: "websocket" },
+  });
+  const response = await ORIGIN_PROXY_MODULE.default.fetch(request, {
+    FASTAPI_BACKEND: {
+      fetch: async () => new Response("unexpected ordinary HTTP response", { status: 200 }),
+    },
+  });
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error: "fastapi_websocket_handshake_failed" });
+});
+
+
+test("production ingress preserves intentional backend 503 WSS gate rejection", async () => {
+  const request = new Request(EDGE + "/ws/spot-market-data", {
+    method: "GET",
+    headers: { Upgrade: "websocket" },
+  });
+  const response = await INGRESS_PROXY_MODULE.default.fetch(request, {
+    PRODUCTION_ORIGIN: {
+      fetch: async upstreamRequest => {
+        assert.equal(new URL(upstreamRequest.url).pathname, "/ws/spot-market-data");
+        assert.equal(upstreamRequest.headers.get("Upgrade"), "websocket");
+        return new Response(JSON.stringify({ error: "spot_market_data_disabled" }), {
+          status: 503,
+          headers: { "content-type": "application/json", "cache-control": "no-store" },
+        });
+      },
+    },
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "spot_market_data_disabled" });
+});
+
+test("production ingress rejects an ordinary HTTP 200 as an invalid WebSocket handshake", async () => {
+  const request = new Request(EDGE + "/ws/spot-market-data", {
+    method: "GET",
+    headers: { Upgrade: "websocket" },
+  });
+  const response = await INGRESS_PROXY_MODULE.default.fetch(request, {
+    PRODUCTION_ORIGIN: {
+      fetch: async () => new Response("ordinary HTTP response", { status: 200 }),
+    },
+  });
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error: "origin_websocket_handshake_failed" });
+});
+
+test("production ingress preserves only bounded JSON WSS rejections and blocks unsafe origin responses", async () => {
+  const makeRequest = () => new Request(EDGE + "/ws/spot-market-data", {
+    method: "GET",
+    headers: { Upgrade: "websocket" },
+  });
+  const responseFor = statusAndHeaders => INGRESS_PROXY_MODULE.default.fetch(makeRequest(), {
+    PRODUCTION_ORIGIN: {
+      fetch: async () => new Response(JSON.stringify({ error: "origin_rejected" }), {
+        status: statusAndHeaders.status,
+        headers: statusAndHeaders.headers,
+      }),
+    },
+  });
+
+  for (const status of [401, 403, 429, 503]) {
+    const response = await responseFor({
+      status,
+      headers: { "content-type": "application/json; charset=utf-8" },
+    });
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), { error: "origin_rejected" });
+  }
+
+  for (const unsafe of [
+    { status: 500, headers: { "content-type": "application/json" } },
+    { status: 302, headers: { "content-type": "application/json", location: "https://elsewhere.example" } },
+    { status: 503, headers: { "content-type": "application/json", "set-cookie": "session=private" } },
+    { status: 503, headers: { "content-type": "text/html" } },
+  ]) {
+    const response = await responseFor(unsafe);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "origin_websocket_handshake_failed" });
+  }
+});
