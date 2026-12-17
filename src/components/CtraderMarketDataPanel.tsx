@@ -139,10 +139,10 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, isActive }) => {
           {marketView.kind === "depth" && (
             <div className="ctrader-depth" aria-label="Live cTrader market depth">
               <div className="ctrader-depth__heading">
-                <strong>Live depth book</strong>
+                <strong>Accumulated depth · partial</strong>
                 <span>10 level teratas per sisi</span>
               </div>
-              <p className="ctrader-depth__integrity">Sequence provider tidak tersedia; level ditampilkan tanpa mengarang sequence atau status sinkronisasi.</p>
+              <p className="ctrader-depth__integrity">Snapshot lengkap belum diverifikasi. Ini hanya level yang terakumulasi dari delta provider; sequence provider tidak tersedia.</p>
               <div className="ctrader-depth__grid">
                 {renderLevels("ASK", marketView.asks)}
                 {renderLevels("BID", marketView.bids)}
