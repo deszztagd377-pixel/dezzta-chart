@@ -311,7 +311,7 @@ test("cTrader hub reuses a persisted unexpired token after Durable Object recons
     CTRADER_CLIENT_ID: "client-id", CTRADER_CLIENT_SECRET: "client-secret",
     CTRADER_REFRESH_TOKEN: "stale-initial-refresh-token",
   }, {
-    adapterFactory: env => { adapterEnv = env; return fakeAdapterFactory(env, {}); },
+    adapterFactory: (env, callbacks) => { adapterEnv = env; return fakeAdapterFactory(env, callbacks); },
     fetchImpl: async () => { throw new Error("refresh_should_not_run"); },
   });
   await hub.ensureStarted("EURUSD");
@@ -331,7 +331,7 @@ test("cTrader hub refreshes an expiring token using the rotated refresh token", 
     CTRADER_CLIENT_ID: "client-id", CTRADER_CLIENT_SECRET: "client-secret",
     CTRADER_REFRESH_TOKEN: "stale-initial-refresh-token",
   }, {
-    adapterFactory: env => { adapterEnv = env; return fakeAdapterFactory(env, {}); },
+    adapterFactory: (env, callbacks) => { adapterEnv = env; return fakeAdapterFactory(env, callbacks); },
     fetchImpl: async url => {
       usedRefreshToken = new URL(String(url)).searchParams.get("refresh_token");
       return Response.json({
