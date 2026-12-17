@@ -361,6 +361,7 @@ export class CtraderOpenApiLiveAdapter {
       revision: this.depthRevision,
       bids,
       asks,
+      snapshotComplete: false,
       sequenceAvailable: false,
       integrity: "provider_sequence_unavailable",
     };
