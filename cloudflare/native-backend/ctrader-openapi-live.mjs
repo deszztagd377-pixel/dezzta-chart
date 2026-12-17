@@ -20,6 +20,8 @@ const TYPE = Object.freeze({
   UNSUBSCRIBE_DEPTH_REQ: 2158,
   UNSUBSCRIBE_DEPTH_RES: 2159,
   ACCOUNT_DISCONNECT_EVENT: 2164,
+  PROTO_ERROR_RES: 50,
+  HEARTBEAT_EVENT: 51,
 });
 
 const MAX_PENDING = 16;
@@ -66,6 +68,7 @@ export class CtraderOpenApiLiveAdapter {
     onStatus = () => {},
     now = () => Date.now(),
     timeoutMs = 12_000,
+    heartbeatIntervalMs = 10_000,
   } = {}) {
     this.env = env ?? {};
     this.WebSocketImpl = WebSocketImpl;
@@ -74,6 +77,8 @@ export class CtraderOpenApiLiveAdapter {
     this.onStatus = onStatus;
     this.now = now;
     this.timeoutMs = timeoutMs;
+    this.heartbeatIntervalMs = heartbeatIntervalMs;
+    this.heartbeatTimer = null;
     this.socket = null;
     this.pending = new Map();
     this.symbols = new Map();
@@ -201,7 +206,10 @@ export class CtraderOpenApiLiveAdapter {
         if (error) reject(error);
         else resolve();
       };
-      socket.addEventListener("open", () => finish());
+      socket.addEventListener("open", () => {
+        this.startHeartbeat();
+        finish();
+      });
       socket.addEventListener("message", event => this.handleFrame(event.data));
       socket.addEventListener("error", () => {
         const error = new Error("ctrader_websocket_transport_error");
@@ -261,6 +269,17 @@ export class CtraderOpenApiLiveAdapter {
     }
 
     const responsePayload = message.payload;
+    if (message.payloadType === TYPE.PROTO_ERROR_RES) {
+      const failed = message.clientMsgId ? this.pending.get(message.clientMsgId) : null;
+      if (failed) {
+        this.pending.delete(message.clientMsgId);
+        clearTimeout(failed.timer);
+        const code = String(responsePayload.errorCode ?? "unknown");
+        const description = typeof responsePayload.description === "string" ? responsePayload.description : "";
+        failed.reject(new Error("ctrader_protocol_error:" + code + (description ? ":" + description : "")));
+      }
+      return;
+    }
     let pendingEntry = message.clientMsgId ? this.pending.get(message.clientMsgId) : null;
     if (!pendingEntry) {
       for (const [id, entry] of this.pending) {
@@ -342,6 +361,27 @@ export class CtraderOpenApiLiveAdapter {
     };
   }
 
+  startHeartbeat() {
+    if (this.heartbeatTimer || !(this.heartbeatIntervalMs > 0)) return;
+    this.heartbeatTimer = setInterval(() => {
+      if (!this._closed && this.socket?.readyState === 1) {
+        try {
+          this.socket.send(JSON.stringify({ payloadType: TYPE.HEARTBEAT_EVENT, payload: {} }));
+        } catch (error) {
+          this.lastError = error instanceof Error ? error.message : "ctrader_heartbeat_send_failed";
+          this.setStatus("error", this.lastError);
+          void this.closeSocket(1011, "heartbeat_send_failed");
+        }
+      }
+    }, this.heartbeatIntervalMs);
+    this.heartbeatTimer.unref?.();
+  }
+
+  stopHeartbeat() {
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    this.heartbeatTimer = null;
+  }
+
   failPending(error) {
     for (const [id, entry] of this.pending) {
       clearTimeout(entry.timer);
@@ -376,6 +416,7 @@ export class CtraderOpenApiLiveAdapter {
     this.socket = null;
     if (!socket) return;
     this._closed = true;
+    this.stopHeartbeat();
     this.failPending(new Error("ctrader_socket_closed"));
     try {
       if (socket.readyState === 0 || socket.readyState === 1) socket.close(code, reason);
