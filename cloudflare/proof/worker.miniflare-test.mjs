@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { fileURLToPath } from "node:url";
 
 const SERIES = "synthetic:DEMO:BTCUSD:1m";
@@ -68,22 +68,33 @@ function authorizedHeaders() {
 test("synthetic Worker executes real workerd WebSocket, Durable Object storage and fan-out", {
   timeout: 60_000,
 }, async () => {
-  const miniflare = new Miniflare({
-    modules: true,
-    scriptPath: fileURLToPath(new URL("./worker.mjs", import.meta.url)),
-    durableObjects: {
-      SERIES_COORDINATOR: {
-        className: "SeriesCoordinatorDO",
-        useSQLite: true,
+  const miniflare = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: [
+        {
+          type: "ESModule",
+          path: fileURLToPath(new URL("./worker.mjs", import.meta.url)),
+        },
+        {
+          type: "ESModule",
+          path: fileURLToPath(new URL("./market-data-contract.mjs", import.meta.url)),
+        },
+      ],
+      rootPath: fileURLToPath(new URL("../../", import.meta.url)),
+      durableObjects: {
+        SERIES_COORDINATOR: {
+          className: "SeriesCoordinatorDO",
+          useSQLite: true,
+        },
       },
-    },
-    bindings: {
-      PROOF_MODE: "synthetic-only",
-      SYNTHETIC_PROOF_TOKEN: TOKEN,
-      PROOF_ALLOWED_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000",
-    },
-    compatibilityDate: "2026-11-23",
-  });
+      bindings: {
+        PROOF_MODE: "synthetic-only",
+        SYNTHETIC_PROOF_TOKEN: TOKEN,
+        PROOF_ALLOWED_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000",
+      },
+      compatibilityDate: "2026-11-23",
+    }),
+  );
 
   let clientSocket;
   let resumeSocket;

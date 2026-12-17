@@ -12,6 +12,7 @@ from app.config import (
     _parse_bool,
     _parse_cors_origins,
     _parse_int,
+    websocket_timeframe_allowed,
 )
 
 
@@ -100,6 +101,24 @@ def test_production_cors_rejects_ambiguous_origin_components(origin):
 def test_shared_security_limits_must_be_positive(field):
     with pytest.raises(ValueError, match="must be positive"):
         make_settings(**{field: 0})
+
+
+@pytest.mark.parametrize(
+    "field,value,error",
+    [
+        ("websocket_connection_limit_global", 11, "10-user project cap"),
+        ("websocket_connection_limit_per_account", 2, "must not exceed 1"),
+    ],
+)
+def test_settings_enforces_project_websocket_user_cap(field, value, error):
+    with pytest.raises(ValueError, match=error):
+        make_settings(**{field: value})
+
+
+def test_settings_defaults_to_ten_total_websocket_users_and_one_per_account():
+    settings = make_settings()
+    assert settings.websocket_connection_limit_global == 10
+    assert settings.websocket_connection_limit_per_account == 1
 
 
 def test_settings_repr_redacts_redis_password():
@@ -378,3 +397,73 @@ def test_alert_device_encryption_key_loader_redacts_non_ascii_file_errors(tmp_pa
 
     with pytest.raises(ValueError, match="unavailable or invalid"):
         _load_alert_device_encryption_key(str(key_file))
+
+
+
+def test_second_based_websocket_timeframes_are_disabled_by_default():
+    settings = make_settings()
+    assert settings.websocket_live_second_timeframes_enabled is False
+    assert settings.websocket_live_second_timeframes == ()
+    assert websocket_timeframe_allowed(
+        "1m",
+        second_timeframes_enabled=settings.websocket_live_second_timeframes_enabled,
+        allowed_second_timeframes=settings.websocket_live_second_timeframes,
+    )
+    assert not websocket_timeframe_allowed(
+        "1s",
+        second_timeframes_enabled=settings.websocket_live_second_timeframes_enabled,
+        allowed_second_timeframes=settings.websocket_live_second_timeframes,
+    )
+
+
+def test_second_based_websocket_timeframe_requires_explicit_enable_and_allowlist():
+    settings = make_settings(
+        websocket_live_second_timeframes_enabled=True,
+        websocket_live_second_timeframes=("1s", "5s"),
+    )
+    assert websocket_timeframe_allowed(
+        "1s",
+        second_timeframes_enabled=settings.websocket_live_second_timeframes_enabled,
+        allowed_second_timeframes=settings.websocket_live_second_timeframes,
+    )
+    assert not websocket_timeframe_allowed(
+        "15s",
+        second_timeframes_enabled=settings.websocket_live_second_timeframes_enabled,
+        allowed_second_timeframes=settings.websocket_live_second_timeframes,
+    )
+    assert websocket_timeframe_allowed(
+        "1m",
+        second_timeframes_enabled=settings.websocket_live_second_timeframes_enabled,
+        allowed_second_timeframes=settings.websocket_live_second_timeframes,
+    )
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"websocket_live_second_timeframes_enabled": True},
+        {"websocket_live_second_timeframes": ("1s",)},
+        {"websocket_live_second_timeframes_enabled": True, "websocket_live_second_timeframes": ("2s",)},
+        {"websocket_live_second_timeframes_enabled": True, "websocket_live_second_timeframes": ("1s", "1s")},
+        {"websocket_live_second_timeframes_enabled": "true", "websocket_live_second_timeframes": ("1s",)},
+    ],
+)
+def test_second_based_websocket_configuration_rejects_inconsistent_or_unsupported_values(overrides):
+    with pytest.raises(ValueError):
+        make_settings(**overrides)
+
+
+def test_second_based_websocket_timeframe_environment_switch_is_opt_in(monkeypatch):
+    monkeypatch.setenv("WEBSOCKET_LIVE_SECOND_TIMEFRAMES_ENABLED", "true")
+    monkeypatch.setenv("WEBSOCKET_LIVE_SECOND_TIMEFRAMES", "1s,5s")
+    settings = Settings.from_environment()
+    assert settings.websocket_live_second_timeframes_enabled is True
+    assert settings.websocket_live_second_timeframes == ("1s", "5s")
+
+
+def test_second_based_websocket_timeframe_environment_defaults_off(monkeypatch):
+    monkeypatch.delenv("WEBSOCKET_LIVE_SECOND_TIMEFRAMES_ENABLED", raising=False)
+    monkeypatch.delenv("WEBSOCKET_LIVE_SECOND_TIMEFRAMES", raising=False)
+    settings = Settings.from_environment()
+    assert settings.websocket_live_second_timeframes_enabled is False
+    assert settings.websocket_live_second_timeframes == ()

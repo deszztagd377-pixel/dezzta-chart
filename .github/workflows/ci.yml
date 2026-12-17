@@ -7,10 +7,13 @@ on:
       - 'phase-2/market-data-foundation'
       - 'work/batch95-websocket-ack-protocol'
       - 'work/batch129-canonical-series-ticket-binding'
+      - 'work/batch134-websocket-evidence-reconciliation'
+      - 'work/batch203-unauthenticated-churn-quota-proof'
   pull_request:
     branches:
       - main
       - 'phase-2/market-data-foundation'
+      - 'work/batch134-websocket-evidence-reconciliation'
   workflow_dispatch:
 
 # Keep only the newest pending CI run per ref; let an active run finish.
@@ -57,10 +60,32 @@ jobs:
           "$RUNNER_TEMP/gitleaks" version
 
       - name: Scan all reachable Git refs and commit history
+        id: gitleaks_scan
+        continue-on-error: true
         env:
           GITLEAKS_CONFIG: .gitleaks.toml
         run: |
-          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="--all" .
+          set +e
+          report="$RUNNER_TEMP/gitleaks-report.json"
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="--all" \
+            --report-format json --report-path "$report" .
+          scan_status=$?
+          if [ -s "$report" ]; then
+            echo "Sanitized secret-scan findings (secret values are redacted):"
+            jq -r '.[] | [.RuleID, .File, (.StartLine|tostring), .Commit, .Fingerprint, .Description] | @tsv' "$report"
+          else
+            echo "Gitleaks produced no finding report."
+          fi
+          exit "$scan_status"
+
+      - name: Upload redacted secret-scan metadata
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: redacted-secret-scan-metadata
+          path: ${{ runner.temp }}/gitleaks-report.json
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -70,6 +95,10 @@ jobs:
       - name: Pin npm to stable Arborist version
         run: npm install --global npm@10.8.2
 
+      - name: Verify patched websocket-driver lock entry
+        run: |
+          node -e 'const p=require("./package-lock.json").packages["node_modules/websocket-driver"]; if (!p || p.version !== "0.8.3" || p.resolved !== "https://registry.npmjs.org/websocket-driver/-/websocket-driver-0.8.3.tgz" || p.integrity !== "sha512-p8+UX0d2H+gKfbaHOhr201sNQ/+vmkCULSGqRJp5pOxzOG8KKGnbuzqDuhoPqnKNC/vgM1c0COdMKSTjasDNpA==") process.exit(1); console.log("websocket-driver 0.8.3 lock entry verified")'
+
       - name: Install frontend dependencies
         run: npm ci
 
@@ -77,6 +106,12 @@ jobs:
         id: frontend_dependency_audit
         continue-on-error: true
         run: npm audit --audit-level=high
+
+      - name: Test Cloudflare production WebSocket ingress proxy contract
+        run: |
+          node --check cloudflare/production-ingress/worker.mjs
+          node --test cloudflare/production-ingress/worker.node-test.mjs
+          node --test cloudflare/production-ingress/wrangler.node-test.mjs
 
       - name: Test isolated synthetic Cloudflare Worker proof
         run: |
@@ -134,6 +169,11 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements-dev.txt
 
+      - name: Test isolated FastAPI WebSocket POC
+        run: |
+          python -m pip install -r poc/vercel_ws/requirements.txt
+          python -m unittest discover -s poc/vercel_ws -p 'test_*.py' -v
+
       - name: Install backend dependencies
         run: python -m pip install -r backend/requirements-dev.txt
 
@@ -164,7 +204,7 @@ jobs:
             -subj "/CN=Untrusted DEZZTA CI Test CA"
 
           redis_password="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-          printf 'user default off\nuser dezzta_tls on >%s ~dezzta:{guard-http}:* ~dezzta:{guard-ws}:* ~dezzta:{ohlcv-ack-*}:lease +ping +eval +set +get +del +incr +expire +ttl +zremrangebyscore +zscore +zcard +zadd +pexpire +zrem\n' \
+          printf 'user default off\nuser dezzta_tls on >%s ~dezzta:{guard-http}:* ~dezzta:{guard-ws}:* ~dezzta:{ohlcv-ack-*}:lease +ping +eval +set +get +del +incr +expire +ttl +hsetnx +hmget +hincrby +hset +zremrangebyscore +zscore +zcard +zadd +pexpire +zrem +time\n' \
             "$redis_password" > "$tls_dir/users.acl"
           chmod 600 "$tls_dir/ca.key" "$tls_dir/server.key" "$tls_dir/wrong-ca.key" "$tls_dir/users.acl"
           # Redis drops privileges to its image-defined redis account. Grant only that
@@ -330,7 +370,7 @@ jobs:
             -e REDIS_ACL_PASSWORD="$redis_acl_password" \
             --entrypoint sh redis:7-alpine -c '
               umask 077
-              printf "user default off\nuser %s on >%s ~dezzta:{guard-http}:* ~dezzta:{guard-ws}:* ~dezzta:{ohlcv-ack-*}:lease +ping +select +eval +set +get +del +incr +expire +ttl +zremrangebyscore +zscore +zcard +zadd +pexpire +zrem\n" "$REDIS_ACL_USERNAME" "$REDIS_ACL_PASSWORD" > /data/users.acl
+              printf "user default off\nuser %s on >%s ~dezzta:{guard-http}:* ~dezzta:{guard-ws}:* ~dezzta:{ohlcv-ack-*}:lease +ping +select +eval +set +get +del +incr +expire +ttl +hsetnx +hmget +hincrby +hset +zremrangebyscore +zscore +zcard +zadd +pexpire +zrem +time\n" "$REDIS_ACL_USERNAME" "$REDIS_ACL_PASSWORD" > /data/users.acl
             '
           start_redis() {
             docker run --detach --name "$redis_container_name" \
@@ -524,12 +564,19 @@ jobs:
 
       # Keep the audit as a required security gate, but enforce it only after
       # independent tests/build/scans have had a chance to produce diagnostics.
-      - name: Enforce frontend dependency audit result
+      - name: Enforce secret and dependency audit results
         if: always()
         env:
+          GITLEAKS_OUTCOME: ${{ steps.gitleaks_scan.outcome }}
           AUDIT_OUTCOME: ${{ steps.frontend_dependency_audit.outcome }}
         run: |
-          if [ "$AUDIT_OUTCOME" != "success" ]; then
-            echo "::error::Frontend dependency audit failed; see the audit step above. No vulnerability was suppressed."
-            exit 1
+          failed=0
+          if [ "$GITLEAKS_OUTCOME" != "success" ]; then
+            echo "::error::Repository secret scan did not pass; inspect the redacted metadata artifact. No finding was suppressed."
+            failed=1
           fi
+          if [ "$AUDIT_OUTCOME" != "success" ]; then
+            echo "::error::Frontend dependency audit did not pass; inspect the audit step. No vulnerability was suppressed."
+            failed=1
+          fi
+          exit "$failed"
