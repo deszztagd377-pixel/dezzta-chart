@@ -27,4 +27,39 @@ describe("Spot WebSocket ticket client", () => {
       .rejects.toThrow("validated Spot symbol");
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("preserves non-transient HTTP status so authorization failures are not retried", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: "origin_not_allowed" }), { status: 403 }));
+    vi.stubGlobal("fetch", fetchMock);
+    let caught: (Error & { status?: number; retryable?: boolean }) | undefined;
+    try {
+      await requestSpotWebSocketTicket("https://market.example.test", "token", "BTCUSDT", "123e4567-e89b-42d3-a456-426614174000");
+    } catch (error) { caught = error as Error & { status?: number; retryable?: boolean }; }
+    expect(caught?.status).toBe(403);
+    expect(caught?.retryable).toBe(false);
+  });
+
+  it("marks transient HTTP failures retryable", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: "temporarily_unavailable" }), { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    let caught: (Error & { status?: number; retryable?: boolean }) | undefined;
+    try {
+      await requestSpotWebSocketTicket("https://market.example.test", "token", "BTCUSDT", "123e4567-e89b-42d3-a456-426614174000");
+    } catch (error) { caught = error as Error & { status?: number; retryable?: boolean }; }
+    expect(caught?.status).toBe(503);
+    expect(caught?.retryable).toBe(true);
+  });
+
+  it("does not retry a disabled source or unverified zero-cost gate", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      error: "spot_source_terms_or_zero_cost_billing_not_verified",
+    }), { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    let caught: (Error & { status?: number; retryable?: boolean }) | undefined;
+    try {
+      await requestSpotWebSocketTicket("https://market.example.test", "token", "BTCUSDT", "123e4567-e89b-42d3-a456-426614174000");
+    } catch (error) { caught = error as Error & { status?: number; retryable?: boolean }; }
+    expect(caught?.status).toBe(503);
+    expect(caught?.retryable).toBe(false);
+  });
 });

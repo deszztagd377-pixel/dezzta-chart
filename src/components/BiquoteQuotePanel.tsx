@@ -12,7 +12,6 @@ import {
 
 interface BiquoteQuotePanelProps {
   apiBaseUrl: string;
-  httpApiBaseUrl: string;
   isActive: boolean;
 }
 
@@ -27,7 +26,7 @@ const STATUS_LABELS: Record<BiquoteQuoteStatus | 'loading' | 'unavailable', stri
   unavailable: 'TIDAK TERSEDIA',
 };
 
-const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, httpApiBaseUrl, isActive }) => {
+const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isActive }) => {
   const { user, getIdToken } = useAuth();
   const [instruments, setInstruments] = useState<BiquoteInstrument[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -43,9 +42,10 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, httpA
   );
 
   useEffect(() => {
-    if (!isActive || !user || !httpApiBaseUrl.trim()) {
+    if (!isActive || !user || !apiBaseUrl.trim()) {
       setInstruments([]);
       setSelectedId('');
+      setPairEnabled(false);
       setStatus('unavailable');
       return;
     }
@@ -55,7 +55,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, httpA
     setError(null);
     void getIdToken()
       .then((token) => fetchBiquoteInstruments({
-        baseUrl: httpApiBaseUrl,
+        baseUrl: apiBaseUrl,
         idToken: token,
         signal: controller.signal,
       }))
@@ -80,7 +80,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, httpA
       active = false;
       controller.abort();
     };
-  }, [httpApiBaseUrl, getIdToken, isActive, user]);
+  }, [apiBaseUrl, getIdToken, isActive, user]);
 
   const tracePoints = useMemo(() => {
     if (midHistory.length < 2) return '';
@@ -105,7 +105,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, httpA
   }, [selectedInstrument]);
 
   useEffect(() => {
-    if (!pairEnabled || !isActive || !user || !identity || !httpApiBaseUrl.trim()) {
+    if (!pairEnabled || !isActive || !user || !identity || !apiBaseUrl.trim()) {
       setQuote(null);
       if (!pairEnabled) {
         setMidHistory([]);
@@ -127,7 +127,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, httpA
     const getFreshTicket = async (): Promise<string> => {
       const token = await user.getIdToken(true);
       return requestBiquoteQuoteTicket(
-        { baseUrl: httpApiBaseUrl, idToken: token },
+        { baseUrl: apiBaseUrl, idToken: token },
         identity,
       );
     };
@@ -153,7 +153,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, httpA
       try {
         const token = await getIdToken();
         const ticket = await requestBiquoteQuoteTicket(
-          { baseUrl: httpApiBaseUrl, idToken: token },
+          { baseUrl: apiBaseUrl, idToken: token },
           identity,
         );
         if (!active) return;
@@ -200,7 +200,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, httpA
       if (retryTimer) clearTimeout(retryTimer);
       connection?.close();
     };
-  }, [apiBaseUrl, httpApiBaseUrl, getIdToken, identity, instruments.length, isActive, pairEnabled, user]);
+  }, [apiBaseUrl, getIdToken, identity, instruments.length, isActive, pairEnabled, user]);
 
   const handleInstrumentChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
     setPairEnabled(false);
@@ -282,8 +282,8 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, httpA
         <span>Volume transaksi: tidak tersedia</span>
       </div>
       {error && <p className="biquote-panel__error" role="alert">{error}</p>}
-      {!httpApiBaseUrl.trim() && (
-        <p className="biquote-panel__error" role="status">VITE_HTTP_API_BASE_URL belum dikonfigurasi.</p>
+      {!apiBaseUrl.trim() && (
+        <p className="biquote-panel__error" role="status">VITE_MARKET_DATA_API_BASE_URL belum dikonfigurasi.</p>
       )}
     </section>
   );

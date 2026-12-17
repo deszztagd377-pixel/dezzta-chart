@@ -42,21 +42,32 @@ export async function requestSpotWebSocketTicket(
       throw new Error("Spot WebSocket ticket service is temporarily unavailable.");
     }
     if (response.status === 401) {
-      const error = new Error("Firebase authentication was rejected for Spot WebSocket.") as Error & { status?: number };
+      const error = new Error("Firebase authentication was rejected for Spot WebSocket.") as Error & { status?: number; retryable?: boolean };
       error.status = 401;
+      error.retryable = false;
       throw error;
     }
     if (!response.ok) {
       const failure: unknown = await response.json().catch(() => null);
       const code = typeof failure === "object" && failure !== null && !Array.isArray(failure)
         ? String((failure as Record<string, unknown>).error ?? "") : "";
+      const transientStatus = [408, 425, 429, 500, 502, 503, 504].includes(response.status);
       if (code === "spot_upstream_not_running_for_symbol") {
-        throw new Error("Spot upstream is not running for this symbol. An owner must start the approved read-only stream first.");
+        const error = new Error("Spot upstream is not running for this symbol. An owner must start the approved read-only stream first.") as Error & { status?: number; retryable?: boolean };
+        error.status = response.status;
+        error.retryable = false;
+        throw error;
       }
       if (code === "spot_source_terms_or_zero_cost_billing_not_verified") {
-        throw new Error("Spot live data is disabled until source, provider-terms and zero-cost billing gates are verified.");
+        const error = new Error("Spot live data is disabled until source, provider-terms and zero-cost billing gates are verified.") as Error & { status?: number; retryable?: boolean };
+        error.status = response.status;
+        error.retryable = false;
+        throw error;
       }
-      throw new Error("Spot WebSocket ticket service is temporarily unavailable.");
+      const error = new Error("Spot WebSocket ticket service is temporarily unavailable.") as Error & { status?: number; retryable?: boolean };
+      error.status = response.status;
+      error.retryable = transientStatus;
+      throw error;
     }
     const payload: unknown = await response.json().catch(() => null);
     if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
