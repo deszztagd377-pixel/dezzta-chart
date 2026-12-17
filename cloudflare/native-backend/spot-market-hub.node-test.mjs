@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SpotMarketHub } from "./spot-market-hub.mjs";
+import { SpotMarketHub, normalizeBinanceRestKlineSnapshot, sendInitialSpotMessages } from "./spot-market-hub.mjs";
 
 function harness({ enabled = 0, approved = "false", terms = "false", zeroCost = "true", mapping = null } = {}) {
   const tables = new Map();
@@ -41,6 +41,38 @@ test("Spot ingest requires an active canonical mapping", async()=>{
   const hub=harness({enabled:1,approved:"true",terms:"true"});
   const response=await hub.fetch(new Request("https://spot.internal/internal/ingest",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identity,event})}));
   assert.equal(response.status,403);
+});
+
+test("depth and derived book_ticker events with the same update ID remain distinct", async () => {
+  const hub = harness({
+    enabled: 1, approved: "true", terms: "true",
+    mapping: { canonicalId: identity.canonicalInstrumentId },
+  });
+  const depthEvent = {
+    type: "depth_update", provider: "binance_spot", symbol: "BTCUSDT",
+    firstUpdateId: 42, finalUpdateId: 42, eventTimeMs: 1_700_000_000_000,
+    receivedAtMs: 1_700_000_000_001,
+    bids: [["100", "2"]], asks: [["101", "1"]], snapshot: true,
+  };
+  const bookEvent = {
+    type: "book_ticker", provider: "binance_spot", symbol: "BTCUSDT",
+    updateId: 42, eventTimeMs: 1_700_000_000_000, receivedAtMs: 1_700_000_000_002,
+    bidPrice: "100", bidQuantity: "2", askPrice: "101", askQuantity: "1",
+    spread: "1", source: "depth_book_derived", derivedFrom: "synchronized_depth_book",
+    stream: "depth_book_derived",
+  };
+  const ingest = event => hub.fetch(new Request("https://spot.internal/internal/ingest", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ identity, event }),
+  }));
+  const depthResponse = await ingest(depthEvent);
+  const bookResponse = await ingest(bookEvent);
+  assert.equal(depthResponse.status, 200);
+  assert.equal(bookResponse.status, 200);
+  assert.equal((await depthResponse.json()).eventId, "depth_update:42");
+  assert.equal((await bookResponse.json()).eventId, "book_ticker:42");
+  const recent = hub.eventsByInstrument.get("BTCUSDT:" + identity.canonicalInstrumentId);
+  assert.deepEqual(recent.map(item => item.event.type), ["depth_update", "book_ticker"]);
 });
 
 test("Spot hub reports downstream WebSocket implementation without activation", async()=>{
@@ -100,4 +132,347 @@ test("co-located upstream health endpoint reports the single shared DO state", a
   const value=await response.json();
   assert.equal(value.status,"stopped");
   assert.equal(value.connected,false);
+});
+
+
+test("Spot feed activates only for the instrument with an authorized live subscriber and reuses that feed", async () => {
+  const hub = harness({ enabled: 1, approved: "true", terms: "true",
+    mapping: { canonicalId: identity.canonicalInstrumentId } });
+  const starts = [];
+  hub.upstream.start = async symbols => {
+    starts.push([...symbols]);
+    hub.upstream.running = true;
+    hub.upstream.socket = { readyState: 1 };
+    hub.upstream.symbols = [...symbols];
+    hub.upstream.identities.set(symbols[0], identity);
+    return { ok: true };
+  };
+  assert.deepEqual(await hub.ensureUpstream("BTCUSDT"), { ok: true });
+  assert.deepEqual(await hub.ensureUpstream("BTCUSDT"), { ok: true, reused: true });
+  assert.deepEqual(starts, [["BTCUSDT"]]);
+  assert.deepEqual(hub.upstream.symbols, ["BTCUSDT"]);
+});
+
+test("Spot feed stops after the last downstream socket closes", async () => {
+  const hub = harness();
+  let stops = 0;
+  hub.upstream.running = true;
+  hub.upstream.stop = async () => { stops += 1; hub.upstream.running = false; return true; };
+  hub.ctx.getWebSockets = () => [];
+  await hub.webSocketClose();
+  assert.equal(stops, 1);
+  assert.equal(hub.upstream.running, false);
+});
+
+
+test("Binance REST latest candle is normalized as a real initial kline snapshot", () => {
+  const row = [
+    1_700_000_040_000, "100", "102", "99", "101", "12.5",
+    1_700_000_099_999, "1262.5", 123, "5", "505", "0",
+  ];
+  const candle = normalizeBinanceRestKlineSnapshot(row, "BTCUSDT", 1_700_000_050_000);
+  assert.equal(candle.type, "kline");
+  assert.equal(candle.symbol, "BTCUSDT");
+  assert.equal(candle.interval, "1m");
+  assert.equal(candle.open, "100");
+  assert.equal(candle.high, "102");
+  assert.equal(candle.low, "99");
+  assert.equal(candle.close, "101");
+  assert.equal(candle.baseVolume, "12.5");
+  assert.equal(candle.closed, false);
+  assert.equal(candle.stream, "rest_snapshot");
+  assert.equal(candle.receivedAtMs, 1_700_000_050_000);
+});
+
+test("Binance REST candle snapshot rejects invalid OHLC and malformed rows", () => {
+  const row = [
+    1_700_000_040_000, "100", "98", "99", "101", "12.5",
+    1_700_000_099_999, "1262.5", 123, "5", "505", "0",
+  ];
+  assert.throws(() => normalizeBinanceRestKlineSnapshot(row, "BTCUSDT", 1_700_000_050_000));
+  assert.throws(() => normalizeBinanceRestKlineSnapshot([], "BTCUSDT", 1_700_000_050_000));
+});
+test("initial Spot history requests up to 500 real Binance one-minute candles", async () => {
+  const hub = harness();
+  const originalFetch = globalThis.fetch;
+  const rows = [0, 1, 2].map(index => [
+    1_700_000_040_000 + index * 60_000, "100", String(103 + index), "99", String(101 + index), "12.5",
+    1_700_000_099_999 + index * 60_000, "1262.5", 123, "5", "505", "0",
+  ]);
+  let requestedUrl = "";
+  globalThis.fetch = async (input, init) => {
+    requestedUrl = String(input);
+    assert.equal(init.method, "GET");
+    assert.equal(init.redirect, "error");
+    return { ok: true, status: 200, async text() { return JSON.stringify(rows); } };
+  };
+  try {
+    const candles = await hub.fetchKlineHistorySnapshot("BTCUSDT");
+    assert.equal(requestedUrl, "https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1m&limit=500");
+    assert.equal(candles.length, 3);
+    assert.deepEqual(candles.map(candle => candle.openTimeMs), rows.map(row => row[0]));
+    assert.equal(candles[0].stream, "rest_snapshot");
+    assert.equal(candles[2].close, "103");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("initial Spot history rejects non-chronological Binance REST rows", async () => {
+  const hub = harness();
+  const originalFetch = globalThis.fetch;
+  const rows = [
+    [1_700_000_100_000, "100", "102", "99", "101", "12.5", 1_700_000_159_999, "1262.5", 123, "5", "505", "0"],
+    [1_700_000_040_000, "100", "102", "99", "101", "12.5", 1_700_000_099_999, "1262.5", 123, "5", "505", "0"],
+  ];
+  globalThis.fetch = async () => ({ ok: true, status: 200, async text() { return JSON.stringify(rows); } });
+  try {
+    await assert.rejects(() => hub.fetchKlineHistorySnapshot("BTCUSDT"), /strictly chronological/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("initial history deduplicates REST/live candles by candle identity and keeps the newest live event", () => {
+  const sent = [];
+  const server = { send(payload) { sent.push(JSON.parse(payload)); } };
+  const rest = { type: "market_data", provider: "binance_spot", dataset: "SPOT",
+    marketType: "spot", symbol: "BTCUSDT",
+    event: { type: "kline", openTimeMs: 1_700_000_040_000, close: "101", receivedAtMs: 100, stream: "rest_snapshot" } };
+  const live = { ...rest, event: { ...rest.event, close: "102", receivedAtMs: 200, stream: "btcusdt@kline_1m" } };
+  sendInitialSpotMessages(server, [rest, live]);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].event.close, "102");
+  assert.equal(sent[0].event.stream, "btcusdt@kline_1m");
+});
+
+
+test("Spot live events are buffered until the initial candle snapshot is sent", () => {
+  const hub = harness();
+  const sent = [];
+  const attachment = {
+    symbol: "BTCUSDT",
+    canonicalId: identity.canonicalInstrumentId,
+    subject: "user-1",
+    initializing: true,
+  };
+  const socket = {
+    readyState: 1,
+    bufferedAmount: 0,
+    deserializeAttachment() { return attachment; },
+    send(payload) { sent.push(JSON.parse(payload)); },
+    close() { assert.fail("socket should not close"); },
+  };
+  hub.ctx.getWebSockets = () => [socket];
+  hub.pendingSocketEvents.set(socket, []);
+  const queuedMessage = {
+    type: "market_data", provider: "binance_spot", dataset: "SPOT",
+    marketType: "spot", symbol: "BTCUSDT", event,
+  };
+  hub.broadcast("BTCUSDT", identity.canonicalInstrumentId, queuedMessage);
+  assert.equal(sent.length, 0);
+  assert.deepEqual(hub.pendingSocketEvents.get(socket), [queuedMessage]);
+  attachment.initializing = false;
+  hub.broadcast("BTCUSDT", identity.canonicalInstrumentId, queuedMessage);
+  assert.equal(sent.length, 1);
+});
+
+
+test("initial Spot history is delivered as one atomic market_data_snapshot frame", () => {
+  const sent = [];
+  const server = { send(payload) { sent.push(JSON.parse(payload)); } };
+  const history = [
+    { type: "kline", provider: "binance_spot", symbol: "BTCUSDT", openTimeMs: 1_700_000_040_000, open: "100", high: "102", low: "99", close: "101", baseVolume: "12.5" },
+    { type: "kline", provider: "binance_spot", symbol: "BTCUSDT", openTimeMs: 1_700_000_100_000, open: "101", high: "103", low: "100", close: "102", baseVolume: "13.5" },
+  ];
+  sendInitialSpotMessages(server, [{
+    type: "market_data_snapshot", provider: "binance_spot", dataset: "SPOT",
+    marketType: "spot", symbol: "BTCUSDT", interval: "1m", events: history,
+  }]);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].type, "market_data_snapshot");
+  assert.deepEqual(sent[0].events, history);
+});
+test("initial Spot snapshot delivery deduplicates a candle repeated in the buffered live queue", () => {
+  const sent = [];
+  const server = { send(payload) { sent.push(JSON.parse(payload)); } };
+  const candle = {
+    type: "market_data", provider: "binance_spot", dataset: "SPOT",
+    marketType: "spot", symbol: "BTCUSDT",
+    event: { type: "kline", openTimeMs: 1_700_000_040_000, close: "101" },
+  };
+  sendInitialSpotMessages(server, [candle, candle]);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0], candle);
+});
+
+
+test("concurrent first subscribers share exactly one upstream startup", async () => {
+  const hub = harness();
+  let resolveStart;
+  const startGate = new Promise(resolve => { resolveStart = resolve; });
+  const starts = [];
+  hub.upstream.start = symbols => {
+    starts.push([...symbols]);
+    return startGate;
+  };
+  const first = hub.ensureUpstream("BTCUSDT");
+  const second = hub.ensureUpstream("BTCUSDT");
+  await Promise.resolve();
+  assert.deepEqual(starts, [["BTCUSDT"]]);
+  hub.upstream.running = true;
+  hub.upstream.socket = { readyState: 1 };
+  hub.upstream.symbols = ["BTCUSDT"];
+  hub.upstream.identities.set("BTCUSDT", identity);
+  resolveStart({ ok: true });
+  assert.deepEqual(await Promise.all([first, second]), [
+    { ok: true },
+    { ok: true, reused: true },
+  ]);
+  assert.equal(starts.length, 1);
+});
+
+test("last-client close cleans residual upstream socket state even when running flag is false", async () => {
+  const hub = harness();
+  let stops = 0;
+  hub.upstream.running = false;
+  hub.upstream.socket = { readyState: 2 };
+  hub.upstream.symbols = ["BTCUSDT"];
+  hub.upstream.stop = async () => {
+    stops += 1;
+    hub.upstream.socket = null;
+    hub.upstream.symbols = [];
+    return true;
+  };
+  hub.ctx.getWebSockets = () => [];
+  await hub.webSocketClose();
+  assert.equal(stops, 1);
+  assert.equal(hub.upstream.socket, null);
+  assert.deepEqual(hub.upstream.symbols, []);
+});
+
+test("socket error cleans residual upstream socket state even when running flag is false", async () => {
+  const hub = harness();
+  let stops = 0;
+  hub.upstream.running = false;
+  hub.upstream.socket = { readyState: 2 };
+  hub.upstream.symbols = ["BTCUSDT"];
+  hub.upstream.stop = async () => {
+    stops += 1;
+    hub.upstream.socket = null;
+    hub.upstream.symbols = [];
+    return true;
+  };
+  hub.ctx.getWebSockets = () => [];
+  await hub.webSocketError({ close() {} });
+  assert.equal(stops, 1);
+  assert.equal(hub.upstream.socket, null);
+  assert.deepEqual(hub.upstream.symbols, []);
+});
+
+test("Spot hub alarm retries an unconfirmed upstream stop after the last client leaves", async () => {
+  const hub = harness();
+  let stops = 0;
+  let rotations = 0;
+  hub.upstream.running = false;
+  hub.upstream.socket = { readyState: 2 };
+  hub.upstream.symbols = ["BTCUSDT"];
+  hub.upstream.stop = async () => { stops += 1; return false; };
+  hub.upstream.alarm = async () => { rotations += 1; };
+  hub.ctx.getWebSockets = () => [];
+  await hub.alarm();
+  assert.equal(stops, 1);
+  assert.equal(rotations, 0, "a disconnected pair must not rotate or reconnect its upstream");
+});
+
+test("last-subscriber close does not stop an upstream while a new subscriber is connecting", async () => {
+  const hub = harness();
+  let stops = 0;
+  hub.pendingConnects = 1;
+  hub.upstream.running = true;
+  hub.upstream.stop = async () => { stops += 1; hub.upstream.running = false; return true; };
+  hub.ctx.getWebSockets = () => [];
+  await hub.webSocketClose();
+  assert.equal(stops, 0);
+  assert.equal(hub.upstream.running, true);
+});
+
+
+test("owner stop-all closes every downstream socket and confirms upstream shutdown", async () => {
+  const hub = harness();
+  let stops = 0;
+  const closed = [];
+  const sockets = [1, 2].map(id => ({
+    readyState: 1,
+    addEventListener() {},
+    close(code, reason) { closed.push({ id, code, reason }); this.readyState = 3; },
+  }));
+  hub.ctx.getWebSockets = () => sockets;
+  hub.upstream.stop = async () => { stops += 1; hub.upstream.running = false; return true; };
+  const response = await hub.fetch(new Request("https://spot.internal/internal/stop-all", { method: "POST" }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    status: "stopped",
+    confirmed: true,
+    upstreamCloseConfirmed: true,
+    downstreamCloseRequests: 2,
+    downstreamCloseFailures: 0,
+  });
+  assert.equal(hub.shutdownInProgress, false);
+  assert.equal(hub.controlCache.expiresAtMs, 0);
+  assert.equal(stops, 1);
+  assert.equal(closed.length, 2);
+});
+
+test("owner stop-all waits for an in-flight upstream start before closing it", async () => {
+  const hub = harness();
+  let resolveStart;
+  let stops = 0;
+  const startGate = new Promise(resolve => { resolveStart = resolve; });
+  hub.upstream.start = () => startGate;
+  hub.upstream.stop = async () => { stops += 1; return true; };
+  const starting = hub.ensureUpstream("BTCUSDT");
+  await Promise.resolve();
+  const stopping = hub.stopAll();
+  await Promise.resolve();
+  assert.equal(stops, 0);
+  resolveStart({ ok: true });
+  await starting;
+  const response = await stopping;
+  assert.equal(response.status, 200);
+  assert.equal(stops, 1);
+});
+
+
+test("owner stop-all permits a later explicit start after global control is re-enabled", async () => {
+  const hub = harness();
+  let enabled = 0;
+  let reads = 0;
+  hub.env.DB = { prepare() { return { async first() { reads += 1; return { enabled }; } }; } };
+  hub.upstream.running = true;
+  hub.upstream.stop = async () => { hub.upstream.running = false; return true; };
+  hub.ctx.getWebSockets = () => [];
+  const response = await hub.stopAll();
+  assert.equal(response.status, 200);
+  assert.equal(hub.shutdownInProgress, false);
+  enabled = 1;
+  assert.equal(await hub.enabled(), true);
+  assert.equal(reads, 1);
+});
+
+test("owner stop-all reports unconfirmed when downstream sockets remain open after close request", async () => {
+  const hub = harness();
+  hub.ctx.getWebSockets = () => [{
+    readyState: 1,
+    addEventListener() {},
+    close() { this.readyState = 2; },
+  }];
+  hub.upstream.stop = async () => true;
+  const response = await hub.fetch(new Request("https://spot.internal/internal/stop-all", { method: "POST" }));
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.status, "stop_unconfirmed");
+  assert.equal(body.confirmed, false);
+  assert.equal(body.downstreamCloseRequests, 1);
+  assert.equal(body.downstreamCloseFailures, 1);
 });

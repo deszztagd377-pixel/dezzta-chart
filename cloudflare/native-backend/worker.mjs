@@ -174,11 +174,12 @@ async function checkSchema(db) {
     "spot_provider_mappings",
     "spot_market_data_control",
     "spot_websocket_tickets",
+    "spot_instrument_shards",
   ];
   const rows = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' " +
     "AND name IN ('instruments', 'provider_symbol_mappings', " +
-    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control', 'spot_provider_mappings', 'spot_market_data_control', 'spot_websocket_tickets') ORDER BY name",
+    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control', 'spot_provider_mappings', 'spot_market_data_control', 'spot_websocket_tickets', 'spot_instrument_shards') ORDER BY name",
   ).all();
   const names = new Set((rows.results || []).map(row => row.name));
   const missingTables = requiredTables.filter(name => !names.has(name));
@@ -195,6 +196,7 @@ async function checkSchema(db) {
     ["spot_provider_mappings", "market_type"],
     ["spot_market_data_control", "updated_by"],
     ["spot_websocket_tickets", "raw_symbol"],
+    ["spot_instrument_shards", "last_seen_at_ms"],
   ];
   const missingColumns = [];
   for (const [table, column] of requiredColumns) {
@@ -574,22 +576,21 @@ async function listAuthorizedSpotInstruments(request, env) {
       "WHERE m.provider='binance_spot' AND m.dataset='SPOT' AND m.market_type='spot' " +
       "AND m.valid_from_ns<=? AND (m.valid_to_ns IS NULL OR m.valid_to_ns>?) " +
       "AND i.is_active=1 AND e.subject_id=? AND e.status='active' " +
-      "ORDER BY m.raw_symbol,m.canonical_id LIMIT 100",
+      "ORDER BY m.raw_symbol,m.canonical_id LIMIT 150",
     ).bind(nowNs, nowNs, authentication.principal.subject).all();
     return json({ provider: "binance_spot", dataset: "SPOT", marketType: "spot", instruments: result.results || [] });
   } catch { return json({ error: "spot_catalogue_unavailable" }, 503); }
 }
 
-async function spotUpstreamHealth(env) {
-  if (!validDurableObjectNamespace(env?.SPOT_HUB)) return null;
-  try {
-    const stub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
-    const response = await stub.fetch("https://spot-hub.internal/internal/upstream/health");
-    if (!response.ok) return null;
-    return await response.json();
-  } catch {
+function spotInstrumentHub(env, canonicalId) {
+  if (!validDurableObjectNamespace(env?.SPOT_HUB) ||
+      typeof canonicalId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(canonicalId)) {
     return null;
   }
+  return env.SPOT_HUB.get(env.SPOT_HUB.idFromName(
+    "binance-spot:instrument:" + canonicalId.toLowerCase(),
+  ));
 }
 
 async function issueSpotWebSocketTicket(request, env) {
@@ -631,11 +632,8 @@ async function issueSpotWebSocketTicket(request, env) {
   if (mapping?.canonicalInstrumentId !== body.canonicalInstrumentId) {
     return json({ error: "spot_instrument_not_entitled_or_mapping_inactive" }, 403);
   }
-  const upstream = await spotUpstreamHealth(env);
-  if (upstream?.status !== "running" || upstream.connected !== true ||
-      !Array.isArray(upstream.symbols) || !upstream.symbols.includes(body.symbol)) {
-    return json({ error: "spot_upstream_not_running_for_symbol" }, 503);
-  }
+  // The feed is intentionally not started at ticket issuance. The authenticated
+  // WebSocket handshake activates the canonical-instrument shard on demand.
   const ticket = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
   const ticketHash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket))),
     byte => byte.toString(16).padStart(2, "0")).join("");
@@ -654,6 +652,16 @@ async function connectSpotWebSocket(request, env) {
   if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_HUB)) return json({ error: "spot_data_plane_unavailable" }, 503);
   const origin = request.headers.get("Origin") || "native";
   if (origin !== "native" && !allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
+  // Evaluate global/provider/billing gates before inspecting one-time ticket
+  // material. When Spot is OFF, every handshake must fail closed with 503.
+  let control;
+  try { control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(); }
+  catch { return json({ error: "spot_control_unavailable" }, 503); }
+  if (control?.enabled !== 1 || env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
+      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
+      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
+    return json({ error: "spot_market_data_disabled_or_zero_cost_gate_missing" }, 503);
+  }
   const queryKeys = [...new URL(request.url).searchParams.keys()];
   const offeredProtocols = (request.headers.get("sec-websocket-protocol") || "")
     .split(",").map(value => value.trim()).filter(Boolean);
@@ -664,14 +672,6 @@ async function connectSpotWebSocket(request, env) {
       !offeredProtocols.includes("dezzta.spot.v1") || ticketProtocols.length !== 1 ||
       !/^[a-f0-9]{64}$/.test(ticket)) {
     return json({ error: "single_use_spot_ticket_subprotocol_required" }, 401);
-  }
-  let control;
-  try { control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(); }
-  catch { return json({ error: "spot_control_unavailable" }, 503); }
-  if (control?.enabled !== 1 || env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
-      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
-      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
-    return json({ error: "spot_market_data_disabled_or_zero_cost_gate_missing" }, 503);
   }
   const ticketHash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket))),
     byte => byte.toString(16).padStart(2, "0")).join("");
@@ -696,12 +696,25 @@ async function connectSpotWebSocket(request, env) {
     ).bind(row.symbol, row.canonicalId, nowNs, nowNs, row.subject).first();
   } catch { return json({ error: "spot_entitlement_store_unavailable" }, 503); }
   if (!stillAuthorized) return json({ error: "spot_entitlement_revoked" }, 403);
-  const upstream = await spotUpstreamHealth(env);
-  if (upstream?.status !== "running" || upstream.connected !== true ||
-      !Array.isArray(upstream.symbols) || !upstream.symbols.includes(row.symbol)) {
-    return json({ error: "spot_upstream_not_running_for_symbol" }, 503);
+  // Register the canonical shard atomically with the global ON control. The
+  // owner OFF path flips this control before enumerating the persistent registry.
+  let registered;
+  try {
+    registered = await env.DB.prepare(
+      "INSERT INTO spot_instrument_shards(canonical_id,raw_symbol,first_seen_at_ms,last_seen_at_ms) " +
+      "SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM spot_market_data_control WHERE id=1 AND enabled=1) " +
+      "AND ((SELECT COUNT(*) FROM spot_instrument_shards) < 500 OR EXISTS (SELECT 1 FROM spot_instrument_shards WHERE canonical_id=?)) " +
+      "ON CONFLICT(canonical_id) DO UPDATE SET raw_symbol=excluded.raw_symbol,last_seen_at_ms=excluded.last_seen_at_ms " +
+      "RETURNING canonical_id",
+    ).bind(row.canonicalId, row.symbol, Date.now(), Date.now(), row.canonicalId).first();
+  } catch {
+    return json({ error: "spot_shard_registry_unavailable" }, 503);
   }
-  const stub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
+  if (registered?.canonical_id !== row.canonicalId) {
+    return json({ error: "spot_market_data_disabled" }, 503);
+  }
+  const stub = spotInstrumentHub(env, row.canonicalId);
+  if (!stub) return json({ error: "spot_instrument_hub_unavailable" }, 503);
   const headers = new Headers(request.headers);
   headers.set("x-spot-subject", row.subject);
   headers.set("x-spot-canonical-id", row.canonicalId);
@@ -734,7 +747,9 @@ async function ingestSpot(request, env) {
   if (!body || Object.keys(body).sort().join(",") !== "event,identity") {
     return json({ error: "invalid_spot_ingest_body" }, 400);
   }
-  const stub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
+  const canonicalId = body.identity?.canonicalInstrumentId;
+  const stub = spotInstrumentHub(env, canonicalId);
+  if (!stub) return json({ error: "invalid_spot_instrument_identity" }, 400);
   return stub.fetch("https://spot-hub.internal/internal/ingest", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
   });
@@ -752,44 +767,166 @@ async function ownerSpotUpstreamControl(request, env) {
   if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
     return json({ error: "owner_access_required" }, 403);
   }
-  const stub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
   if (request.method === "GET") {
-    return stub.fetch("https://spot-hub.internal/internal/upstream/health");
+    let control;
+    let knownShards;
+    try {
+      control = await env.DB.prepare(
+        "SELECT enabled,revision,updated_at_ms AS updatedAtMs FROM spot_market_data_control WHERE id=1",
+      ).first();
+      knownShards = await env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM spot_instrument_shards",
+      ).first();
+    } catch {
+      return json({ error: "spot_upstream_control_state_unavailable" }, 503);
+    }
+    if (!control) return json({ error: "spot_control_state_missing" }, 503);
+    const canEnable = env.BINANCE_SPOT_SOURCE_APPROVED === "true" &&
+      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED === "true" &&
+      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED === "true" &&
+      typeof env.BINANCE_SPOT_ALLOWED_SYMBOLS === "string" &&
+      env.BINANCE_SPOT_ALLOWED_SYMBOLS.split(",").some(value => /^[A-Z0-9]{5,24}$/.test(value.trim()));
+    return json({
+      status: control.enabled === 1 ? "enabled" : "disabled",
+      enabled: control.enabled === 1,
+      canEnable,
+      revision: control.revision,
+      updatedAtMs: control.updatedAtMs,
+      scope: "all-known-canonical-instrument-shards",
+      knownShardCount: knownShards?.count ?? null,
+    });
   }
+  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const body = await readSmallJson(request, 2048);
-  if (!body || Object.keys(body).sort().join(",") !== "enabled,symbols" ||
-      typeof body.enabled !== "boolean" || !Array.isArray(body.symbols)) {
+  if (!body || Object.keys(body).join(",") !== "enabled" || typeof body.enabled !== "boolean") {
     return json({ error: "invalid_spot_upstream_control_request" }, 400);
   }
-  if (!body.enabled) {
-    const response = await stub.fetch("https://spot-hub.internal/internal/upstream/stop", { method: "POST" });
-    if (!response.ok) return json({ error: "spot_upstream_stop_failed" }, 503);
-    const result = await response.json().catch(() => null);
-    if (result?.status !== "stopped" || result?.confirmed !== true) {
-      return json({ error: "spot_upstream_stop_unconfirmed" }, 503);
+  if (body.enabled) {
+    const allowedSymbols = typeof env.BINANCE_SPOT_ALLOWED_SYMBOLS === "string"
+      ? env.BINANCE_SPOT_ALLOWED_SYMBOLS.split(",").map(value => value.trim())
+        .filter(value => /^[A-Z0-9]{5,24}$/.test(value))
+      : [];
+    if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
+        env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
+        env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true" ||
+        allowedSymbols.length === 0) {
+      return json({ error: "spot_source_terms_zero_cost_or_symbol_gate_not_approved", enabled: false }, 409);
     }
-    return json(result);
+    let enabledControl;
+    try {
+      enabledControl = await env.DB.prepare(
+        "UPDATE spot_market_data_control SET enabled=1,revision=revision+1,updated_at_ms=?,updated_by=? " +
+        "WHERE id=1 RETURNING enabled,revision,updated_at_ms AS updatedAtMs",
+      ).bind(Date.now(), authentication.principal.subject).first();
+    } catch {
+      return json({ error: "spot_global_enable_persistence_failed" }, 503);
+    }
+    if (!enabledControl || enabledControl.enabled !== 1) {
+      return json({ error: "spot_global_enable_unconfirmed", enabled: false }, 503);
+    }
+    // This only opens the global gate. No upstream stream starts until the
+    // owner explicitly enables one authorized instrument in the app.
+    return json({
+      status: "enabled",
+      enabled: true,
+      canEnable: true,
+      revision: enabledControl.revision,
+      updatedAtMs: enabledControl.updatedAtMs,
+      scope: "all-known-canonical-instrument-shards",
+    });
   }
-  if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
-      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
-      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
-    return json({ error: "spot_source_terms_or_zero_cost_billing_not_verified" }, 409);
-  }
+
+  // Fail closed first. Once this atomic D1 update succeeds, ticket issuance,
+  // new handshakes, and ingest entrypoints reject further activation.
   let control;
   try {
-    control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first();
+    control = await env.DB.prepare(
+      "UPDATE spot_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? " +
+      "WHERE id=1 RETURNING enabled,revision,updated_at_ms AS updatedAtMs",
+    ).bind(Date.now(), authentication.principal.subject).first();
   } catch {
-    return json({ error: "spot_control_unavailable" }, 503);
+    return json({ error: "spot_global_disable_persistence_failed" }, 503);
   }
-  if (control?.enabled !== 1) return json({ error: "spot_market_data_disabled" }, 409);
-  const response = await stub.fetch("https://spot-hub.internal/internal/upstream/start", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ symbols: body.symbols }),
-  });
-  return new Response(response.body, {
-    status: response.status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  if (!control || control.enabled !== 0) {
+    return json({ error: "spot_global_disable_unconfirmed" }, 503);
+  }
+
+  let shards;
+  try {
+    shards = await env.DB.prepare(
+      "SELECT canonical_id AS canonicalId FROM spot_instrument_shards ORDER BY canonical_id LIMIT 501",
+    ).all();
+  } catch {
+    return json({ error: "spot_shard_registry_unavailable", enabled: false, revision: control.revision }, 503);
+  }
+  const registryRows = Array.isArray(shards?.results) ? shards.results : [];
+  const registryOverflow = registryRows.length > 500;
+  const rows = registryRows.slice(0, 500);
+
+  const stopped = [];
+  const failed = [];
+  if (registryOverflow) {
+    // Attempt shutdown for the bounded page before reporting possible legacy overflow.
+    failed.push({ scope: "spot-instrument-shards", reason: "registry_exceeds_500_shards" });
+  }
+  // Also stop the pre-sharding legacy object so an upgrade cannot leave an
+  // older shared upstream alive outside the new per-instrument registry.
+  try {
+    const legacy = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
+    const response = await legacy.fetch("https://spot-hub.internal/internal/upstream/stop", { method: "POST" });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.status !== "stopped" || result?.confirmed !== true) {
+      failed.push({ scope: "legacy-shared-upstream", reason: "stop_unconfirmed" });
+    } else {
+      stopped.push("legacy-shared-upstream");
+    }
+  } catch {
+    failed.push({ scope: "legacy-shared-upstream", reason: "stop_request_failed" });
+  }
+  for (const row of rows) {
+    const stub = spotInstrumentHub(env, row.canonicalId);
+    if (!stub) {
+      failed.push({ canonicalInstrumentId: row.canonicalId, reason: "invalid_shard_identity" });
+      continue;
+    }
+    try {
+      const response = await stub.fetch("https://spot-hub.internal/internal/stop-all", { method: "POST" });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.status !== "stopped" || result?.confirmed !== true ||
+          result?.upstreamCloseConfirmed !== true || result?.downstreamCloseFailures !== 0) {
+        failed.push({ canonicalInstrumentId: row.canonicalId, reason: "stop_unconfirmed" });
+      } else {
+        stopped.push(row.canonicalId);
+      }
+    } catch {
+      failed.push({ canonicalInstrumentId: row.canonicalId, reason: "stop_request_failed" });
+    }
+  }
+
+  // Keep the global control OFF even if one shard cannot confirm shutdown.
+  if (failed.length > 0) {
+    return json({
+      error: "spot_global_stop_unconfirmed",
+      enabled: false,
+      revision: control.revision,
+      knownShardCount: rows.length,
+      stoppedShardCount: stopped.length,
+      failed,
+    }, 503);
+  }
+  return json({
+    status: "stopped",
+    confirmed: true,
+    enabled: false,
+    revision: control.revision,
+    knownShardCount: rows.length,
+    stoppedShardCount: stopped.length,
+    stopped,
+    canEnable: env.BINANCE_SPOT_SOURCE_APPROVED === "true" &&
+      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED === "true" &&
+      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED === "true" &&
+      typeof env.BINANCE_SPOT_ALLOWED_SYMBOLS === "string" &&
+      env.BINANCE_SPOT_ALLOWED_SYMBOLS.split(",").some(value => /^[A-Z0-9]{5,24}$/.test(value.trim())),
   });
 }
 
@@ -873,49 +1010,15 @@ function withCors(response, request, env) {
   if (!allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
   const headers = new Headers(response.headers);
   headers.set("Access-Control-Allow-Origin", origin);
-  const routeMethods = PREFLIGHT_METHODS.get(new URL(request.url).pathname);
-  if (routeMethods) headers.set("Access-Control-Allow-Methods", [...routeMethods].join(", "));
+  headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept");
   headers.set("Access-Control-Max-Age", "600");
   headers.append("Vary", "Origin");
   return new Response(response.body, { status: response.status, headers });
 }
 
-const PREFLIGHT_METHODS = new Map([
-  ["/health", new Set(["GET"])],
-  ["/ready", new Set(["GET"])],
-  ["/v1/auth/websocket-ticket", new Set(["POST"])],
-  ["/v1/auth/spot-websocket-ticket", new Set(["POST"])],
-  ["/v1/ohlcv", new Set(["GET"])],
-  ["/v1/instruments", new Set(["GET"])],
-  ["/v1/biquote/instruments", new Set(["GET"])],
-  ["/v1/spot/instruments", new Set(["GET"])],
-  ["/v1/owner/websocket/server", new Set(["GET", "POST"])],
-  ["/v1/owner/ohlcv/server", new Set(["GET", "POST"])],
-  ["/v1/owner/spot/upstream", new Set(["GET", "POST"])],
-]);
-const PREFLIGHT_HEADERS = new Set(["authorization", "content-type", "accept"]);
-function handlePreflight(request, env) {
-  const url = new URL(request.url);
-  const methods = PREFLIGHT_METHODS.get(url.pathname);
-  if (!methods) return json({ error: "not_found" }, 404);
-  const requestedMethod = request.headers.get("Access-Control-Request-Method");
-  if (!requestedMethod || !methods.has(requestedMethod)) {
-    return json({ error: "method_not_allowed" }, 405);
-  }
-  const requestedHeaders = (request.headers.get("Access-Control-Request-Headers") || "")
-    .split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
-  if (requestedHeaders.some(header => !PREFLIGHT_HEADERS.has(header))) {
-    return json({ error: "cors_header_not_allowed" }, 403);
-  }
-  const origin = request.headers.get("Origin");
-  if (origin && !allowedOrigins(env).includes(origin)) {
-    return json({ error: "origin_not_allowed" }, 403);
-  }
-  return new Response(null, { status: 204 });
-}
 async function handleRequest(request, env) {
-  if (request.method === "OPTIONS") return handlePreflight(request, env);
+  if (request.method === "OPTIONS") return new Response(null, { status: 204 });
   const url = new URL(request.url);
   if (url.pathname === "/health" && request.method === "GET") {
     return json({ status: "ok", service: SERVICE, build: BUILD,
@@ -948,12 +1051,24 @@ async function handleRequest(request, env) {
       if (!ownerConfigured) return json({ status: "not_ready", reason: "owner_control_not_configured" }, 503);
       if (!corsConfigured) return json({ status: "not_ready", reason: "cors_origin_not_configured" }, 503);
       const ohlcvControl = await env.DB.prepare("SELECT enabled FROM ohlcv_server_control WHERE id=1").first();
+      const spotControl = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first();
+      const spotIngestEnabled = spotControl?.enabled === 1;
+      const spotSourceApproved = env.BINANCE_SPOT_SOURCE_APPROVED === "true";
+      const spotProviderTermsVerified = env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED === "true";
+      const spotZeroCostBillingVerified = env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED === "true";
+      const spotReady = spotIngestEnabled && spotSourceApproved &&
+        spotProviderTermsVerified && spotZeroCostBillingVerified;
+      const spotBlockReason = !spotSourceApproved ? "source_not_approved" :
+        !spotProviderTermsVerified ? "provider_terms_not_verified" :
+        !spotZeroCostBillingVerified ? "zero_cost_billing_not_verified" :
+        !spotIngestEnabled ? "market_data_disabled" : null;
       return json({ status: "ready", service: SERVICE, storage: "d1", schema: "native-v2",
         firebaseVerifierConfigured: true, ownerControlConfigured: true,
         websocket: "durable-object", biquoteSourceApproved: env.BIQUOTE_SOURCE_APPROVED === "true",
-        spot: { ingestEnabled: (await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first())?.enabled === 1,
-          sourceApproved: env.BINANCE_SPOT_SOURCE_APPROVED === "true",
-          providerTermsVerified: env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED === "true" },
+        spot: { status: spotReady ? "ready" : "blocked", reason: spotBlockReason,
+          ingestEnabled: spotIngestEnabled, sourceApproved: spotSourceApproved,
+          providerTermsVerified: spotProviderTermsVerified,
+          zeroCostBillingVerified: spotZeroCostBillingVerified },
         ohlcv: { serverEnabled: ohlcvControl?.enabled === 1,
           sourceApproved: env.OHLCV_SOURCE_APPROVED === "true",
           providerTermsVerified: env.OHLCV_PROVIDER_TERMS_VERIFIED === "true" } });
@@ -962,25 +1077,6 @@ async function handleRequest(request, env) {
     }
   }
   if (url.pathname === "/v1/ohlcv" && request.method === "GET") return getOhlcvSnapshot(request, env);
-  if (url.pathname === "/v1/instruments" && request.method === "GET") {
-    const root = url.searchParams.get("root");
-    const roots = ["ES", "NQ", "GC"];
-    if (root !== null && !roots.includes(root)) return json({ error: "unsupported_product_root" }, 404);
-    const products = [
-      { root: "ES", product_name: "E-mini S&P 500 Futures" },
-      { root: "NQ", product_name: "E-mini Nasdaq-100 Futures" },
-      { root: "GC", product_name: "Gold Futures" },
-    ];
-    return json({
-      dataset: "GLBX.MDP3",
-      state: "definitions_unavailable",
-      supported_products: root ? products.filter(item => item.root === root) : products,
-      contract_count: 0,
-      contracts: [],
-      selection_policy: "No contract is auto-selected; expiry and rollover policy require explicit validation.",
-      ...(root ? { requested_root: root } : {}),
-    });
-  }
   if (url.pathname === "/v1/biquote/instruments" && request.method === "GET") {
     return listAuthorizedBiquoteInstruments(request, env);
   }

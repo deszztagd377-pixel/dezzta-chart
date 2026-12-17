@@ -1,5 +1,6 @@
 import { bindSpotMarketEventToInstrument, normalizeSpotInstrumentIdentity } from "./spot-instrument-contract.mjs";
 import { BinanceSpotUpstream } from "./binance-spot-upstream.mjs";
+import { parseBinanceSpotMessage } from "./binance-spot-adapter.mjs";
 
 const MAX_EVENTS_PER_SYMBOL = 30;
 const MAX_EVENT_BYTES = 32_768;
@@ -7,6 +8,27 @@ const MAX_CLIENTS_TOTAL = 20;
 const MAX_CLIENTS_PER_SYMBOL = 5;
 const MAX_SOCKET_BUFFERED_BYTES = 262_144;
 const MAX_INITIAL_SNAPSHOT_EVENTS = 10;
+const MAX_PENDING_SOCKET_EVENTS = 256;
+
+const SOCKET_CLOSE_CONFIRM_TIMEOUT_MS = 1_000;
+
+async function closeWebSocketAndConfirm(socket, code, reason) {
+  if (!socket || socket.readyState === 3) return true;
+  let resolveClosed;
+  const closed = new Promise(resolve => { resolveClosed = resolve; });
+  try {
+    socket.addEventListener?.("close", () => resolveClosed(true), { once: true });
+  } catch {}
+  try {
+    if (socket.readyState < 2) socket.close(code, reason);
+  } catch {
+    return false;
+  }
+  if (socket.readyState === 3) return true;
+  const timedOut = new Promise(resolve => setTimeout(() => resolve(false), SOCKET_CLOSE_CONFIRM_TIMEOUT_MS));
+  const closeEventConfirmed = await Promise.race([closed, timedOut]);
+  return closeEventConfirmed === true || socket.readyState === 3;
+}
 
 const json = (value, status = 200) => new Response(JSON.stringify(value), {
   status,
@@ -16,11 +38,58 @@ const canonical = value => JSON.stringify(Object.fromEntries(
   Object.entries(value).sort(([left], [right]) => left.localeCompare(right)),
 ));
 
+const MAX_KLINE_SNAPSHOT_BYTES = 262_144;
+const MAX_INITIAL_KLINE_BARS = 500;
+
+export function sendInitialSpotMessages(server, messages) {
+  const unique = new Map();
+  for (const message of messages) {
+    const event = message?.event;
+    const eventIdentity = event && typeof event === "object"
+      ? event.type === "kline" ? event.openTimeMs
+        : event.type === "trade" ? event.tradeId
+        : event.type === "depth_update" ? event.finalUpdateId
+        : event.type === "book_ticker" ? event.updateId
+        : null
+      : null;
+    const key = eventIdentity === null || eventIdentity === undefined
+      ? JSON.stringify(message)
+      : [message.symbol, event.type, eventIdentity].join(":");
+    // Later buffered live frames replace their matching REST/backfill candle
+    // without changing the candle's chronological position in the snapshot.
+    unique.set(key, message);
+  }
+  for (const message of unique.values()) server.send(JSON.stringify(message));
+}
+
+export function normalizeBinanceRestKlineSnapshot(row, symbol, nowMs = Date.now()) {
+  if (!Array.isArray(row) || row.length < 12 ||
+      typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol)) {
+    throw new TypeError("Invalid Binance REST kline snapshot");
+  }
+  const event = parseBinanceSpotMessage({
+    e: "kline",
+    E: nowMs,
+    s: symbol,
+    k: {
+      s: symbol, i: "1m", t: row[0], T: row[6],
+      o: row[1], h: row[2], l: row[3], c: row[4],
+      v: row[5], n: row[8], q: row[7],
+      V: row[9], Q: row[10], x: Number(row[6]) < nowMs,
+    },
+  }, { allowedSymbols: new Set([symbol]) });
+  return Object.freeze({ ...event, stream: "rest_snapshot", receivedAtMs: nowMs });
+}
+
 export class SpotMarketHub {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
     this.eventsByInstrument = new Map();
+    this.pendingSocketEvents = new WeakMap();
+    this.pendingConnects = 0;
+    this.upstreamStartPromise = null;
+    this.shutdownInProgress = false;
     this.mappingCache = new Map();
     this.controlCache = { enabled: false, expiresAtMs: 0 };
     this.upstream = new BinanceSpotUpstream(ctx, env, envelope => this.ingest(new Request("https://spot-hub.internal/internal/ingest", {
@@ -39,6 +108,9 @@ export class SpotMarketHub {
     }
     if (url.pathname === "/internal/upstream/stop" && request.method === "POST") {
       return this.upstream.fetch(new Request("https://spot-upstream.internal/internal/stop", request));
+    }
+    if (url.pathname === "/internal/stop-all" && request.method === "POST") {
+      return this.stopAll();
     }
     if (url.pathname === "/internal/ingest" && request.method === "POST") return this.ingest(request);
     if (url.pathname === "/internal/snapshot" && request.method === "POST") return this.snapshot(request);
@@ -125,10 +197,10 @@ export class SpotMarketHub {
       return json({ error: "spot_provider_mapping_inactive" }, 403);
     }
 
-    const eventId = event.type === "trade" ? String(event.tradeId)
-      : event.type === "depth_update" ? String(event.finalUpdateId)
-      : event.type === "book_ticker" ? String(event.updateId)
-      : String(event.openTimeMs);
+    const eventId = event.type === "trade" ? "trade:" + event.tradeId
+      : event.type === "depth_update" ? "depth_update:" + event.finalUpdateId
+      : event.type === "book_ticker" ? "book_ticker:" + event.updateId
+      : "kline:" + event.openTimeMs;
     const payload = canonical(event);
     const cacheKey = identity.symbol + ":" + identity.canonicalInstrumentId;
     const recent = this.eventsByInstrument.get(cacheKey) || [];
@@ -157,6 +229,56 @@ export class SpotMarketHub {
     });
   }
 
+
+  async fetchKlineHistorySnapshot(symbol) {
+    const response = await fetch(
+      "https://data-api.binance.vision/api/v3/klines?symbol=" +
+        encodeURIComponent(symbol) + "&interval=1m&limit=" + MAX_INITIAL_KLINE_BARS,
+      { method: "GET", redirect: "error", headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(5_000) },
+    );
+    if (!response.ok) throw new Error("binance_kline_history_http_" + response.status);
+    const text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > MAX_KLINE_SNAPSHOT_BYTES) {
+      throw new TypeError("Binance kline history exceeds byte limit");
+    }
+    const rows = JSON.parse(text);
+    if (!Array.isArray(rows) || rows.length < 1 || rows.length > MAX_INITIAL_KLINE_BARS) {
+      throw new TypeError("Binance kline history is unavailable");
+    }
+    const receivedAtMs = Date.now();
+    const candles = rows.map(row => normalizeBinanceRestKlineSnapshot(row, symbol, receivedAtMs));
+    for (let index = 1; index < candles.length; index += 1) {
+      if (candles[index].openTimeMs <= candles[index - 1].openTimeMs) {
+        throw new TypeError("Binance kline history is not strictly chronological");
+      }
+    }
+    return candles;
+  }
+
+  async ensureUpstream(symbol) {
+    if (this.upstream.running && this.upstream.socket?.readyState === 1 &&
+        this.upstream.symbols.length === 1 && this.upstream.symbols[0] === symbol) {
+      return { ok: true, reused: true };
+    }
+    if (this.upstreamStartPromise) {
+      const result = await this.upstreamStartPromise;
+      if (!result.ok) return result;
+      if (this.upstream.running && this.upstream.socket?.readyState === 1 &&
+          this.upstream.symbols.length === 1 && this.upstream.symbols[0] === symbol) {
+        return { ok: true, reused: true };
+      }
+      return { ok: false, status: 409, error: "spot_upstream_start_identity_conflict" };
+    }
+    const startPromise = this.upstream.start([symbol]);
+    this.upstreamStartPromise = startPromise;
+    try {
+      return await startPromise;
+    } finally {
+      if (this.upstreamStartPromise === startPromise) this.upstreamStartPromise = null;
+    }
+  }
+
   async connect(request) {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return json({ error: "websocket_upgrade_required" }, 426);
@@ -180,30 +302,97 @@ export class SpotMarketHub {
       const attachment = socket.deserializeAttachment();
       return attachment?.symbol === symbol && attachment?.canonicalId === canonicalId;
     });
-    if (sockets.length >= MAX_CLIENTS_TOTAL || sameSymbol.length >= MAX_CLIENTS_PER_SYMBOL) {
+    if (sockets.length + this.pendingConnects >= MAX_CLIENTS_TOTAL ||
+        sameSymbol.length + this.pendingConnects >= MAX_CLIENTS_PER_SYMBOL) {
       return json({ error: "spot_subscriber_capacity_reached" }, 429);
+    }
+
+    if (this.shutdownInProgress) return json({ error: "spot_owner_shutdown_in_progress" }, 503);
+    this.pendingConnects += 1;
+    try {
+    // This Durable Object is sharded by canonical instrument ID. Its single
+    // upstream is therefore scoped to one instrument and is started only when
+    // the first authorized downstream subscriber opens that instrument.
+    const started = await this.ensureUpstream(symbol);
+    if (!started.ok) return json({ error: started.error }, started.status || 503);
+    if (this.shutdownInProgress || !(await this.enabled())) {
+      return json({ error: "spot_market_data_disabled_during_connect" }, 503);
+    }
+    if (this.upstream.identities.get(symbol)?.canonicalInstrumentId !== canonicalId) {
+      if (this.ctx.getWebSockets().every(socket => socket.readyState !== 1)) {
+        await this.upstream.stop();
+      }
+      return json({ error: "spot_upstream_identity_mismatch" }, 403);
+    }
+
+    let restCandles;
+    try {
+      restCandles = await this.fetchKlineHistorySnapshot(symbol);
+    } catch {
+      if (this.ctx.getWebSockets().every(socket => socket.readyState !== 1)) {
+        await this.upstream.stop();
+      }
+      return json({ error: "spot_initial_kline_history_unavailable" }, 503);
+    }
+    if (this.shutdownInProgress || !(await this.enabled())) {
+      return json({ error: "spot_market_data_disabled_during_connect" }, 503);
     }
 
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
-    server.serializeAttachment({ symbol, canonicalId, subject });
+    const attachment = { symbol, canonicalId, subject, initializing: true };
+    server.serializeAttachment(attachment);
+    this.pendingSocketEvents.set(server, []);
     this.ctx.acceptWebSocket(server);
     server.send(JSON.stringify({
       type: "subscribed", provider: "binance_spot",
       dataset: "SPOT", marketType: "spot", symbol,
     }));
 
-    const snapshot = (this.eventsByInstrument.get(symbol + ":" + canonicalId) || [])
+    const recent = (this.eventsByInstrument.get(symbol + ":" + canonicalId) || [])
       .slice(-MAX_INITIAL_SNAPSHOT_EVENTS);
-    for (const row of snapshot) {
-      server.send(JSON.stringify({
-        type: "market_data", provider: "binance_spot",
-        dataset: "SPOT", marketType: "spot", symbol,
-        event: row.event,
-      }));
+    const historyByOpenTime = new Map(restCandles.map(candle => [candle.openTimeMs, candle]));
+    const pending = this.pendingSocketEvents.get(server) || [];
+    for (const message of [...recent.map(row => ({ event: row.event })), ...pending]) {
+      const candle = message.event;
+      if (!candle || candle.type !== "kline") continue;
+      const previous = historyByOpenTime.get(candle.openTimeMs);
+      if (!previous || candle.receivedAtMs > previous.receivedAtMs) {
+        historyByOpenTime.set(candle.openTimeMs, candle);
+      }
     }
+    const historicalCandles = [...historyByOpenTime.values()]
+      .sort((left, right) => left.openTimeMs - right.openTimeMs)
+      .slice(-MAX_INITIAL_KLINE_BARS);
+    const initialMessages = [{
+      type: "market_data_snapshot",
+      provider: "binance_spot", dataset: "SPOT", marketType: "spot",
+      symbol, interval: "1m", events: historicalCandles,
+    }];
+    for (const row of recent) {
+      if (row.event.type === "kline") continue;
+      initialMessages.push({
+        type: "market_data", provider: "binance_spot",
+        dataset: "SPOT", marketType: "spot", symbol, event: row.event,
+      });
+    }
+    for (const message of pending) {
+      if (message.event && message.event.type === "kline") continue;
+      initialMessages.push(message);
+    }
+    sendInitialSpotMessages(server, initialMessages);
+    this.pendingSocketEvents.delete(server);
+    server.serializeAttachment({ ...attachment, initializing: false });
     return new Response(null, { status: 101, webSocket: client, headers: { "sec-websocket-protocol": "dezzta.spot.v1" } });
+    } finally {
+      this.pendingConnects = Math.max(0, this.pendingConnects - 1);
+      const active = this.ctx.getWebSockets().some(socket => socket.readyState === 1);
+      if (!active && this.pendingConnects === 0 &&
+          (this.upstream.running || this.upstream.socket || this.upstream.symbols?.length > 0)) {
+        await this.upstream.stop();
+      }
+    }
   }
 
   broadcast(symbol, canonicalId, message) {
@@ -213,6 +402,17 @@ export class SpotMarketHub {
         const attachment = socket.deserializeAttachment();
         if (attachment?.symbol !== symbol || attachment?.canonicalId !== canonicalId ||
             socket.readyState !== 1) continue;
+        if (attachment.initializing === true) {
+          const pending = this.pendingSocketEvents.get(socket) || [];
+          if (pending.length >= MAX_PENDING_SOCKET_EVENTS) {
+            socket.close(1013, "initial_snapshot_backpressure");
+            this.pendingSocketEvents.delete(socket);
+            continue;
+          }
+          pending.push(message);
+          this.pendingSocketEvents.set(socket, pending);
+          continue;
+        }
         if (socket.bufferedAmount > MAX_SOCKET_BUFFERED_BYTES) {
           socket.close(1013, "slow_consumer");
           continue;
@@ -228,10 +428,68 @@ export class SpotMarketHub {
     try { socket.close(1008, "client_messages_not_supported"); } catch {}
   }
 
-  webSocketClose() {}
-  webSocketError(socket) { try { socket.close(1011, "socket_error"); } catch {} }
+  async stopAll() {
+    // Set the in-memory fence before the first await so in-flight connects
+    // cannot attach a new downstream socket after owner shutdown begins.
+    this.shutdownInProgress = true;
+    this.controlCache = { enabled: false, expiresAtMs: Number.POSITIVE_INFINITY };
+    const sockets = this.ctx.getWebSockets();
+    const downstream = sockets.filter(socket => socket.readyState === 1);
+    const downstreamCloseRequests = downstream.length;
+    const downstreamResults = await Promise.all(downstream.map(socket =>
+      closeWebSocketAndConfirm(socket, 1001, "owner_spot_shutdown"),
+    ));
+    const downstreamCloseFailures = downstreamResults.filter(confirmed => !confirmed).length;
 
-  async alarm() { await this.upstream.alarm(); }
+    if (this.upstreamStartPromise) {
+      try { await this.upstreamStartPromise; } catch {}
+    }
+    let upstreamCloseConfirmed = false;
+    try { upstreamCloseConfirmed = (await this.upstream.stop()) === true; }
+    catch { upstreamCloseConfirmed = false; }
+    this.pendingSocketEvents = new WeakMap();
+    // The stop fence is temporary. D1 remains the authoritative global OFF
+    // switch; once a later owner ON changes D1, this shard may accept a new
+    // explicit per-instrument connection after refreshing its control cache.
+    this.shutdownInProgress = false;
+    this.controlCache = { enabled: false, expiresAtMs: 0 };
+    return json({
+      status: upstreamCloseConfirmed && downstreamCloseFailures === 0 ? "stopped" : "stop_unconfirmed",
+      confirmed: upstreamCloseConfirmed && downstreamCloseFailures === 0,
+      upstreamCloseConfirmed,
+      downstreamCloseRequests,
+      downstreamCloseFailures,
+    }, upstreamCloseConfirmed && downstreamCloseFailures === 0 ? 200 : 503);
+  }
+
+  async webSocketClose() {
+    const active = this.ctx.getWebSockets().some(socket => socket.readyState === 1);
+    if (!active && this.pendingConnects === 0 &&
+        (this.upstream.running || this.upstream.socket || this.upstream.symbols?.length > 0)) {
+      await this.upstream.stop();
+    }
+  }
+  async webSocketError(socket) {
+    try { socket.close(1011, "socket_error"); } catch {}
+    const active = this.ctx.getWebSockets().some(item => item !== socket && item.readyState === 1);
+    if (!active && this.pendingConnects === 0 &&
+        (this.upstream.running || this.upstream.socket || this.upstream.symbols?.length > 0)) {
+      await this.upstream.stop();
+    }
+  }
+
+  async alarm() {
+    const active = this.ctx.getWebSockets().some(socket => socket.readyState === 1);
+    if (!active && this.pendingConnects === 0) {
+      // A previous stop may have requested closure but not received a close
+      // confirmation yet. Retry whenever upstream state remains to be cleaned.
+      if (this.upstream.running || this.upstream.socket || this.upstream.symbols?.length > 0) {
+        await this.upstream.stop();
+      }
+      return;
+    }
+    await this.upstream.alarm();
+  }
 
   async snapshot(request) {
     if (!(await this.enabled())) return json({ error: "spot_market_data_disabled" }, 503);
