@@ -69,6 +69,7 @@ export class CtraderOpenApiLiveAdapter {
     now = () => Date.now(),
     timeoutMs = 12_000,
     heartbeatIntervalMs = 10_000,
+    closeConfirmTimeoutMs = 1_500,
   } = {}) {
     this.env = env ?? {};
     this.WebSocketImpl = WebSocketImpl;
@@ -78,6 +79,7 @@ export class CtraderOpenApiLiveAdapter {
     this.now = now;
     this.timeoutMs = timeoutMs;
     this.heartbeatIntervalMs = heartbeatIntervalMs;
+    this.closeConfirmTimeoutMs = closeConfirmTimeoutMs;
     this.heartbeatTimer = null;
     this.socket = null;
     this.pending = new Map();
@@ -119,6 +121,9 @@ export class CtraderOpenApiLiveAdapter {
   async start(symbolName) {
     if (this.status === "connecting" || this.status === "live") {
       throw new Error("ctrader_adapter_already_active");
+    }
+    if (this.status === "stop_unconfirmed") {
+      throw new Error("ctrader_previous_socket_close_unconfirmed");
     }
     const config = this.config(symbolName);
     this._closed = false;
@@ -391,13 +396,20 @@ export class CtraderOpenApiLiveAdapter {
   }
 
   async stop() {
-    if (!this.socket) {
-      this.setStatus("stopped");
-      return { stopped: true };
+    const socket = this.socket;
+    if (!socket) {
+      const alreadyClosed = this.status !== "stop_unconfirmed";
+      this.setStatus(alreadyClosed ? "stopped" : "stop_unconfirmed");
+      return {
+        stopped: alreadyClosed,
+        unsubscribeConfirmed: null,
+        transportCloseConfirmed: alreadyClosed,
+      };
     }
     this._closed = true;
-    if (this.socket.readyState === 1 && this.accountId && this.activeSymbolId) {
-      await Promise.allSettled([
+    let unsubscribeConfirmed = true;
+    if (socket.readyState === 1 && this.accountId && this.activeSymbolId) {
+      const results = await Promise.allSettled([
         this.request(TYPE.UNSUBSCRIBE_SPOTS_REQ, TYPE.UNSUBSCRIBE_SPOTS_RES, {
           ctidTraderAccountId: this.accountId, symbolId: [this.activeSymbolId],
         }),
@@ -405,25 +417,48 @@ export class CtraderOpenApiLiveAdapter {
           ctidTraderAccountId: this.accountId, symbolId: [this.activeSymbolId],
         }),
       ]);
+      unsubscribeConfirmed = results.every(result => result.status === "fulfilled");
     }
-    await this.closeSocket(1000, "user_stop");
-    this.setStatus("stopped");
-    return { stopped: true };
+    const transportCloseConfirmed = await this.closeSocket(1000, "user_stop");
+    const stopped = transportCloseConfirmed === true;
+    if (!stopped) this.lastError = "ctrader_websocket_close_unconfirmed";
+    this.setStatus(stopped ? "stopped" : "stop_unconfirmed", {
+      unsubscribeConfirmed, transportCloseConfirmed,
+    });
+    return { stopped, unsubscribeConfirmed, transportCloseConfirmed };
   }
 
   async closeSocket(code, reason) {
     const socket = this.socket;
     this.socket = null;
-    if (!socket) return;
     this._closed = true;
     this.stopHeartbeat();
     this.failPending(new Error("ctrader_socket_closed"));
+    if (!socket) return true;
+
+    let resolveClosed;
+    const closed = new Promise(resolve => { resolveClosed = resolve; });
+    try {
+      socket.addEventListener("close", () => resolveClosed(true), { once: true });
+    } catch {}
     try {
       if (socket.readyState === 0 || socket.readyState === 1) socket.close(code, reason);
     } catch {}
+    let closeConfirmed = socket.readyState === 3;
+    if (!closeConfirmed && Number.isSafeInteger(this.closeConfirmTimeoutMs) &&
+        this.closeConfirmTimeoutMs > 0) {
+      let timer;
+      const timedOut = new Promise(resolve => {
+        timer = setTimeout(() => resolve(false), this.closeConfirmTimeoutMs);
+      });
+      closeConfirmed = await Promise.race([closed, timedOut]);
+      clearTimeout(timer);
+      closeConfirmed = closeConfirmed === true || socket.readyState === 3;
+    }
     this.activeSymbolId = null;
     this.symbols.clear();
     this.depthQuotes.clear();
+    return closeConfirmed;
   }
 
   health() {
