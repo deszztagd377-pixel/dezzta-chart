@@ -81,7 +81,7 @@ test("connects to live cTrader JSON WebSocket using only view-only account permi
   assert.equal(health.status, "live");
   assert.equal(health.readOnly, true);
   assert.equal(health.symbolId, "17");
-  assert.equal(FakeWebSocket.instances[0].url, "wss://live1.p.ctrader.com:5036");
+  assert.equal(FakeWebSocket.instances[0].url, "wss://live1.p.ctrader.com:5036/");
   assert.deepEqual(FakeWebSocket.instances[0].sent.map(x => x.payloadType), [
     T.APPLICATION_AUTH_REQ,
     T.GET_ACCOUNT_LIST_REQ,
