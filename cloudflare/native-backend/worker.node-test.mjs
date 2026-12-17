@@ -41,6 +41,7 @@ test("cTrader activation requires real credentials, source approval, terms, zero
     CTRADER_CLIENT_ID: "client",
     CTRADER_CLIENT_SECRET: "secret",
     CTRADER_ACCESS_TOKEN: "view-only-token",
+    CTRADER_REFRESH_TOKEN: "view-only-refresh-token",
     CTRADER_ACCOUNT_ID: "12345",
     CTRADER_ALLOWED_SYMBOLS: "EURUSD",
     CTRADER_SOURCE_APPROVED: "true",
@@ -48,7 +49,7 @@ test("cTrader activation requires real credentials, source approval, terms, zero
     CTRADER_ZERO_COST_BILLING_VERIFIED: "true",
   };
   assert.equal(ctraderConfigReady(base).ready, true);
-  assert.equal(ctraderConfigReady({ ...base, CTRADER_ACCESS_TOKEN: "" }).ready, false);
+  assert.equal(ctraderConfigReady({ ...base, CTRADER_REFRESH_TOKEN: "" }).ready, false);
   assert.equal(ctraderConfigReady({ ...base, CTRADER_PROVIDER_TERMS_VERIFIED: "false" }).ready, false);
   assert.equal(ctraderConfigReady({ ...base, CTRADER_ZERO_COST_BILLING_VERIFIED: "false" }).ready, false);
   assert.equal(ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: "" }).ready, false);
