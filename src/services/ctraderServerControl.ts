@@ -48,7 +48,7 @@ function parseState(payload: unknown): CtraderServerState {
   if (readiness.ready !== calculatedReady) throw new CtraderServerControlError("Status readiness cTrader tidak konsisten.");
   return value as unknown as CtraderServerState;
 }
-async function request(baseUrl: string, idToken: string, enabled?: boolean): Promise<CtraderServerState> {
+async function request(baseUrl: string, idToken: string, enabled?: boolean, options: { keepalive?: boolean } = {}): Promise<CtraderServerState> {
   if (typeof idToken !== "string" || !idToken.trim()) throw new CtraderServerControlError("Token identitas Firebase diperlukan.", 401);
   const endpoint = endpointFor(baseUrl);
   const controller = new AbortController();
@@ -61,6 +61,7 @@ async function request(baseUrl: string, idToken: string, enabled?: boolean): Pro
         headers: { Authorization: `Bearer ${idToken}`, ...(enabled === undefined ? {} : { "Content-Type": "application/json" }) },
         ...(enabled === undefined ? {} : { body: JSON.stringify({ enabled }) }),
         cache: "no-store", credentials: "omit", redirect: "error", signal: controller.signal,
+        ...(options.keepalive ? { keepalive: true } : {}),
       });
     } catch {
       if (controller.signal.aborted) throw new CtraderServerControlError("Permintaan kontrol cTrader melewati batas waktu.");
@@ -83,7 +84,7 @@ async function request(baseUrl: string, idToken: string, enabled?: boolean): Pro
 export function getCtraderServerState(baseUrl: string, idToken: string): Promise<CtraderServerState> {
   return request(baseUrl, idToken);
 }
-export function setCtraderServerEnabled(baseUrl: string, idToken: string, enabled: boolean): Promise<CtraderServerState> {
+export function setCtraderServerEnabled(baseUrl: string, idToken: string, enabled: boolean, options: { keepalive?: boolean } = {}): Promise<CtraderServerState> {
   if (typeof enabled !== "boolean") return Promise.reject(new CtraderServerControlError("Status cTrader harus boolean."));
-  return request(baseUrl, idToken, enabled);
+  return request(baseUrl, idToken, enabled, options);
 }
