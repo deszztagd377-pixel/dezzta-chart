@@ -23,11 +23,13 @@ function receivedAt(value: unknown): number | null {
 function readLevels(value: unknown): CtraderDepthLevelView[] {
   if (!Array.isArray(value)) return [];
   return value.slice(0, 10).flatMap(level => {
-    if (!Array.isArray(level) || level.length < 2 ||
-        !decimalText(level[0], true) || !decimalText(level[1], false)) return [];
+    if (!Array.isArray(level) || level.length < 2) return [];
+    const price = level[0];
+    const size = level[1];
+    if (!decimalText(price, true) || !decimalText(size, false)) return [];
     return [{
-      price: level[0],
-      size: level[1],
+      price,
+      size,
       quoteId: typeof level[2] === "string" ? level[2] : null,
     }];
   });
@@ -38,8 +40,10 @@ export function readCtraderMarketView(event: CtraderMarketEvent | null): Ctrader
   if (!event || event.provider !== "ctrader_open_api") return { kind: "unavailable" };
   const raw = event as Record<string, unknown>;
   if (event.type === "spot_quote") {
-    const bid = decimalText(raw.bid, true) ? raw.bid : null;
-    const ask = decimalText(raw.ask, true) ? raw.ask : null;
+    const bidValue = raw.bid;
+    const askValue = raw.ask;
+    const bid = decimalText(bidValue, true) ? bidValue : null;
+    const ask = decimalText(askValue, true) ? askValue : null;
     return bid !== null || ask !== null
       ? { kind: "quote", bid, ask, receivedAtMs: receivedAt(raw.receivedAtMs) }
       : { kind: "unavailable" };
