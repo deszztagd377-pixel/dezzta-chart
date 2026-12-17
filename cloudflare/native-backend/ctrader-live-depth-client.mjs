@@ -10,6 +10,8 @@ const TYPES = Object.freeze({
   ACCOUNT_AUTH_RES: 2103,
   SYMBOLS_LIST_REQ: 2114,
   SYMBOLS_LIST_RES: 2115,
+  SYMBOL_BY_ID_REQ: 2116,
+  SYMBOL_BY_ID_RES: 2117,
   DEPTH_EVENT: 2155,
   DEPTH_SUBSCRIBE_REQ: 2156,
   DEPTH_SUBSCRIBE_RES: 2157,
@@ -17,6 +19,7 @@ const TYPES = Object.freeze({
   ACCOUNTS_BY_TOKEN_RES: 2150,
   HEARTBEAT_EVENT: 51,
   ERROR_RES: 50,
+  OA_ERROR_RES: 2142,
 });
 const JSON_PORT = 5036;
 const MAX_MESSAGE_BYTES = 256 * 1024;
@@ -31,7 +34,7 @@ function normalizeSymbol(value) {
   return String(value).replace(/[\\s/_-]/g, "").toUpperCase();
 }
 function responsePayload(message, expectedType) {
-  if (message.payloadType === TYPES.ERROR_RES) {
+  if (message.payloadType === TYPES.ERROR_RES || message.payloadType === TYPES.OA_ERROR_RES) {
     throw new Error(`ctrader_api_error:${message.payload?.errorCode || "unknown"}`);
   }
   if (message.payloadType !== expectedType || !message.payload ||
@@ -108,13 +111,13 @@ export class CTraderReadOnlyDepthClient {
     socket.addEventListener("message", event => this.#onMessage(event.data));
     socket.addEventListener("close", () => this.#failAll(new Error("ctrader_socket_closed")));
     socket.addEventListener("error", () => this.#failAll(new Error("ctrader_socket_error")));
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("ctrader_socket_open_timeout")), this.requestTimeoutMs);
-      socket.addEventListener("open", () => { clearTimeout(timer); resolve(); }, { once: true });
-      socket.addEventListener("error", () => { clearTimeout(timer); reject(new Error("ctrader_socket_open_failed")); }, { once: true });
-    });
-
     try {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("ctrader_socket_open_timeout")), this.requestTimeoutMs);
+        socket.addEventListener("open", () => { clearTimeout(timer); resolve(); }, { once: true });
+        socket.addEventListener("error", () => { clearTimeout(timer); reject(new Error("ctrader_socket_open_failed")); }, { once: true });
+      });
+
       await this.#request(TYPES.APPLICATION_AUTH_REQ, {
         clientId: this.clientId,
         clientSecret: this.clientSecret,
@@ -147,12 +150,19 @@ export class CTraderReadOnlyDepthClient {
       if (!selected || !/^[1-9][0-9]*$/.test(String(selected.symbolId))) {
         throw new Error("ctrader_symbol_not_found");
       }
-      const selectedName = String(selected.symbolName ?? selected.name);
-      const digits = Number(selected.digits);
-      if (!Number.isInteger(digits) || digits < 0 || digits > 12) {
+      this.symbolId = String(selected.symbolId);
+      const fullSymbolResponse = await this.#request(TYPES.SYMBOL_BY_ID_REQ, {
+        ctidTraderAccountId: this.accountId,
+        symbolId: [this.symbolId],
+      }, TYPES.SYMBOL_BY_ID_RES);
+      const fullSymbol = Array.isArray(fullSymbolResponse.symbol)
+        ? fullSymbolResponse.symbol.find(item => String(item.symbolId) === this.symbolId)
+        : null;
+      const selectedName = String(fullSymbol?.symbolName ?? selected.symbolName ?? selected.name ?? "");
+      const digits = Number(fullSymbol?.digits);
+      if (!selectedName || !Number.isInteger(digits) || digits < 0 || digits > 12) {
         throw new Error("ctrader_symbol_precision_unavailable");
       }
-      this.symbolId = String(selected.symbolId);
       this.symbols.set(this.symbolId, { symbolName: selectedName, digits });
 
       await this.#request(TYPES.DEPTH_SUBSCRIBE_REQ, {
