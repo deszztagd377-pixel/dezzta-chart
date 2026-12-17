@@ -291,3 +291,21 @@ id = "generic-api-key"
   regexes = ['''^\s*"sec-websocket-key": "dGVzdC1ub3QtYS1yZWFsLWtleQ==",$''']
   commits = ['''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
   paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# Exact RFC 6455 public probe header lines are protocol metadata, not credentials.
+# Match each exact historical line, introducing commit, and fixture path separately.
+[[allowlists]]
+description = "Exact RFC 6455 public WSS probe nonce in first historical commit"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^  "sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+[[allowlists]]
+description = "Exact RFC 6455 public WSS probe nonce in second historical commit"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^  "sec-websocket-key": "dGVzdC1ub3QtYS1yZWFsLWtleQ==",$''']
+commits = ['''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']

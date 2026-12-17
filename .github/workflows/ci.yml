@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+      - 'fix/spot-global-off-bounded-shard-pagination-2026-12-14'
+      - 'perf/spot-depth-derived-top-of-book-2026-12-14'
+      - 'fix/pr75-ci-quota-test-path-2026-12-15'
       - 'phase-2/market-data-foundation'
       - 'work/batch95-websocket-ack-protocol'
       - 'work/batch129-canonical-series-ticket-binding'
@@ -16,8 +19,11 @@ on:
       - 'work/cloudflare-native-backend'
       - 'work/spot-bookticker-feed-2026-12-13'
       - 'fix/spot-upstream-stop-retry-pr71-2026-12-14'
+      - 'fix/spot-stop-prevents-stale-config-restart-2026-12-15'
       - 'feat/spot-persistent-daily-quota-guard-2026-12-14'
       - 'fix/spot-stop-prevents-stale-config-restart-2026-12-15'
+      - 'fix/ctrader-parser-ci-depth-normalization-2026-12-16'
+      - 'fix/origin-preserve-safe-wss-rejections-2026-12-16'
       - 'fix/zero-cost-default-provider-off'
   pull_request:
     branches:
@@ -27,6 +33,7 @@ on:
       - 'work/cloudflare-native-backend'
       - 'fix/spot-global-off-bounded-shard-pagination-2026-12-14'
       - 'fix/spot-upstream-stop-retry-pr71-2026-12-14'
+      - 'fix/spot-stop-prevents-stale-config-restart-2026-12-15'
       - 'work/batch263-provider-stop-confirmation'
       - 'work/biquote-live-timestamp-guard'
       - 'fix/zero-cost-default-provider-off'
@@ -136,39 +143,27 @@ jobs:
           node --check cloudflare/native-backend/worker.mjs
           node --test cloudflare/native-backend/ohlcv-contract.node-test.mjs cloudflare/native-backend/ohlcv-hub.node-test.mjs
 
-      - name: Check Binance Spot adapter syntax
-        run: node --check cloudflare/native-backend/binance-spot-adapter.mjs
-
-      - name: Test Binance Spot adapter parser and depth sequence engine
-        run: node --test cloudflare/native-backend/binance-spot-adapter.node-test.mjs
-
-      - name: Check canonical Spot instrument contract
-        run: node --check cloudflare/native-backend/spot-instrument-contract.mjs
-
-      - name: Test canonical Spot instrument contract
-        run: node --test cloudflare/native-backend/spot-instrument-contract.node-test.mjs
-
-      - name: Test Spot foundation schema and migrations
+      - name: Test Binance Spot read-only adapter and order-book sequence engine
         run: |
+          node --check cloudflare/native-backend/binance-spot-adapter.mjs
+          node --test cloudflare/native-backend/binance-spot-adapter.node-test.mjs
+          node --check cloudflare/native-backend/spot-instrument-contract.mjs
+          node --test cloudflare/native-backend/spot-instrument-contract.node-test.mjs
           node --check cloudflare/native-backend/spot-foundation.node-test.mjs
           node --test cloudflare/native-backend/spot-foundation.node-test.mjs
           python cloudflare/native-backend/spot-foundation-migration-test.py
-
-      - name: Test Spot market hub
-        run: |
           node --check cloudflare/native-backend/spot-market-hub.mjs
           node --test cloudflare/native-backend/spot-market-hub.node-test.mjs
-
-      - name: Test Binance Spot upstream lifecycle and reconnect fencing
-        run: |
           node --check cloudflare/native-backend/binance-spot-upstream.mjs
           node --test cloudflare/native-backend/binance-spot-upstream.node-test.mjs
-
-      - name: Test persistent Spot daily quota guard
-        run: |
           node --check cloudflare/native-backend/spot-daily-quota-guard.mjs
           node --test cloudflare/native-backend/spot-daily-quota-guard.node-test.mjs
           node --check cloudflare/native-backend/worker.mjs
+
+      - name: Test cTrader Open API read-only market-data parser
+        run: |
+          node --check cloudflare/native-backend/ctrader-openapi-adapter.mjs
+          node --test cloudflare/native-backend/ctrader-openapi-adapter.node-test.mjs
 
       - name: Benchmark real Binance Spot public WebSocket stream and depth synchronization
         id: binance_spot_live_benchmark
