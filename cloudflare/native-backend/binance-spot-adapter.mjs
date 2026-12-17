@@ -4,6 +4,7 @@ import { bindSpotMarketEventToInstrument, normalizeSpotInstrumentIdentity } from
 const DECIMAL = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
 const UINT = /^(0|[1-9][0-9]*)$/;
 const MAX_SAFE_ID = BigInt(Number.MAX_SAFE_INTEGER);
+const MAX_DEPTH_BOOK_LEVELS_PER_SIDE = 5_000;
 
 function object(value, label) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError(`Invalid ${label}`);
@@ -173,16 +174,28 @@ function subtractDecimalStrings(left, right) {
   return fraction ? whole + "." + fraction : whole;
 }
 
-function applyLevels(target, updates) {
+function trimDepthSide(target, descending) {
+  if (target.size <= MAX_DEPTH_BOOK_LEVELS_PER_SIDE) return;
+  const retained = [...target.entries()].sort(([a], [b]) =>
+    compareDecimalStrings(a, b) * (descending ? -1 : 1)
+  ).slice(0, MAX_DEPTH_BOOK_LEVELS_PER_SIDE);
+  target.clear();
+  for (const [price, quantity] of retained) target.set(price, quantity);
+}
+function applyLevels(target, updates, descending) {
   for (const [price, quantity] of updates) {
     if (/^0(?:\.0+)?$/.test(quantity)) target.delete(price);
     else target.set(price, quantity);
   }
+  // Binance snapshots expose at most 5,000 levels per side. Keep that bound
+  // as new price levels enter the book during a long-running live stream.
+  trimDepthSide(target, descending);
 }
 function sortedLevels(map, descending) {
   return [...map.entries()].sort(([a], [b]) =>
     compareDecimalStrings(a, b) * (descending ? -1 : 1)
-  ).map(([price, quantity]) => Object.freeze([price, quantity]));
+  ).slice(0, MAX_DEPTH_BOOK_LEVELS_PER_SIDE)
+    .map(([price, quantity]) => Object.freeze([price, quantity]));
 }
 
 export function createBinanceSpotDepthBook(snapshot, bufferedEvents, { symbol: expectedSymbol } = {}) {
@@ -221,8 +234,8 @@ export function createBinanceSpotDepthBook(snapshot, bufferedEvents, { symbol: e
     } else if (event.firstUpdateId > updateId + 1) {
       return Object.freeze({ status: "resync_required", reason: "sequence_gap", updateId });
     }
-    applyLevels(bids, event.bids);
-    applyLevels(asks, event.asks);
+    applyLevels(bids, event.bids, true);
+    applyLevels(asks, event.asks, false);
     updateId = event.finalUpdateId;
   }
   if (!synchronized) return Object.freeze({ status: "syncing", updateId });
@@ -243,8 +256,8 @@ export function applyBinanceSpotDepthUpdate(book, event) {
   }
   const bids = new Map(book.bids);
   const asks = new Map(book.asks);
-  applyLevels(bids, event.bids);
-  applyLevels(asks, event.asks);
+  applyLevels(bids, event.bids, true);
+  applyLevels(asks, event.asks, false);
   return Object.freeze({
     status: "ready", symbol: book.symbol, updateId: event.finalUpdateId,
     bids: sortedLevels(bids, true), asks: sortedLevels(asks, false),
