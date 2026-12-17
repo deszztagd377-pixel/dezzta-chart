@@ -192,8 +192,8 @@ export class CtraderOpenApiLiveAdapter {
       return this.health();
     } catch (error) {
       this.lastError = error instanceof Error ? error.message : "ctrader_start_failed";
-      await this.closeSocket(1011, "ctrader_start_failed");
-      this.setStatus("error", this.lastError);
+      const closeConfirmed = await this.closeSocket(1011, "ctrader_start_failed");
+      this.setStatus(closeConfirmed ? "error" : "stop_unconfirmed", this.lastError);
       throw error;
     }
   }
@@ -430,7 +430,6 @@ export class CtraderOpenApiLiveAdapter {
 
   async closeSocket(code, reason) {
     const socket = this.socket;
-    this.socket = null;
     this._closed = true;
     this.stopHeartbeat();
     this.failPending(new Error("ctrader_socket_closed"));
@@ -455,9 +454,12 @@ export class CtraderOpenApiLiveAdapter {
       clearTimeout(timer);
       closeConfirmed = closeConfirmed === true || socket.readyState === 3;
     }
-    this.activeSymbolId = null;
-    this.symbols.clear();
-    this.depthQuotes.clear();
+    if (closeConfirmed) {
+      if (this.socket === socket) this.socket = null;
+      this.activeSymbolId = null;
+      this.symbols.clear();
+      this.depthQuotes.clear();
+    }
     return closeConfirmed;
   }
 
