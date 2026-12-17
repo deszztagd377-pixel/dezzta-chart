@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from './auth/AuthProvider';
-import { disableSpotGlobalUpstream } from './services/spotUpstreamControl';
-import { setCtraderServerEnabled } from './services/ctraderServerControl';
+import { disableAllMarketFeeds } from './services/marketFeedShutdown';
 import Header from './components/Header';
 import BottomNav, { type NavItem } from './components/BottomNav';
 import CandlestickChart from './components/CandlestickChart';
@@ -81,18 +80,12 @@ const App: React.FC = () => {
       offRequestSent = true;
       const cachedToken = offTokenRef.current;
       if (cachedToken) {
-        void Promise.allSettled([
-          disableSpotGlobalUpstream(httpApiBaseUrl, cachedToken, { keepalive: true }),
-          setCtraderServerEnabled(httpApiBaseUrl, cachedToken, false, { keepalive: true }),
-        ]);
+        void disableAllMarketFeeds(httpApiBaseUrl, cachedToken);
         return;
       }
       // Best-effort fallback only when no token has been cached yet.
       void user.getIdToken()
-        .then((idToken) => Promise.allSettled([
-          disableSpotGlobalUpstream(httpApiBaseUrl, idToken, { keepalive: true }),
-          setCtraderServerEnabled(httpApiBaseUrl, idToken, false, { keepalive: true }),
-        ]))
+        .then((idToken) => disableAllMarketFeeds(httpApiBaseUrl, idToken))
         .catch(() => undefined);
     };
     const handleVisibility = () => {
