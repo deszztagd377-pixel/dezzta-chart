@@ -73,6 +73,14 @@ const spotReady = spot.ingestEnabled === true &&
   spot.sourceApproved === true &&
   spot.providerTermsVerified === true &&
   spot.zeroCostBillingVerified === true;
+const ctrader = readiness.body.ctrader || {};
+const ctraderReady = ctrader.ready === true &&
+  ctrader.credentialsConfigured === true &&
+  ctrader.sourceApproved === true &&
+  ctrader.providerTermsVerified === true &&
+  ctrader.zeroCostBillingVerified === true &&
+  ctrader.symbolsConfigured === true;
+const ctraderEnabled = ctrader.enabled === true;
 const fakeTicket = Buffer.alloc(32, 0x61).toString("hex");
 const handshake = await request("/ws/spot-market-data", {
   connection: "Upgrade",
@@ -92,14 +100,36 @@ if (spotReady) {
   assert.equal(handshake.body.error, "spot_market_data_disabled_or_zero_cost_gate_missing");
 }
 
+const ctraderHandshake = await request("/ws/ctrader-market-data", {
+  connection: "Upgrade",
+  upgrade: "websocket",
+  "sec-websocket-version": "13",
+  "sec-websocket-key": randomBytes(16).toString("base64"),
+  "sec-websocket-protocol": `dezzta.ctrader.v1, dezzta.ctrader-ticket.${fakeTicket}`,
+});
+console.log(JSON.stringify({ probeStep: "ctrader_websocket_gate", ...diagnostic(ctraderHandshake) }));
+if (!ctraderReady) {
+  assert.equal(ctraderHandshake.status, 503, "cTrader must remain fail-closed until its live credentials, provider terms and zero-cost gates are verified");
+  assert.equal(ctraderHandshake.body.error, "ctrader_feed_not_configured");
+} else if (!ctraderEnabled) {
+  assert.equal(ctraderHandshake.status, 503, "cTrader must remain OFF until explicit owner ON");
+  assert.equal(ctraderHandshake.body.error, "ctrader_market_data_disabled");
+} else {
+  assert.equal(ctraderHandshake.status, 401, "a fake single-use cTrader ticket must still be rejected");
+  assert.equal(ctraderHandshake.body.error, "ctrader_ticket_invalid_expired_or_consumed");
+}
+
 console.log(JSON.stringify({
   probe: "deployed_public_wss_ingress_to_native_backend",
   endpoint: base.origin,
   health: health.status,
   readiness: readiness.status,
   spotGateState: spotReady ? "all_gates_reported_ready" : "blocked_fail_closed",
-  websocketRouteStatus: handshake.status,
-  websocketRouteError: handshake.body.error,
+  spotRouteStatus: handshake.status,
+  spotRouteError: handshake.body.error,
+  ctraderGateState: ctraderReady && ctraderEnabled ? "enabled" : "blocked_fail_closed",
+  ctraderRouteStatus: ctraderHandshake.status,
+  ctraderRouteError: ctraderHandshake.body.error,
   websocketUpgradeEstablished: false,
-  note: "Live ingress routing and fail-closed probe only; it intentionally does not authenticate a client or claim an RFC 6455 session.",
+  note: "Live ingress routing and fail-closed probes only; this script does not authenticate a client or claim an RFC 6455 market-data session.",
 }, null, 2));
