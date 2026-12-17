@@ -82,7 +82,7 @@ const App: React.FC = () => {
       if (cachedToken) {
         void Promise.allSettled([
           disableSpotGlobalUpstream(httpApiBaseUrl, cachedToken, { keepalive: true }),
-          setCtraderServerEnabled(httpApiBaseUrl, cachedToken, false),
+          setCtraderServerEnabled(httpApiBaseUrl, cachedToken, false, { keepalive: true }),
         ]);
         return;
       }
@@ -90,7 +90,7 @@ const App: React.FC = () => {
       void user.getIdToken()
         .then((idToken) => Promise.allSettled([
           disableSpotGlobalUpstream(httpApiBaseUrl, idToken, { keepalive: true }),
-          setCtraderServerEnabled(httpApiBaseUrl, idToken, false),
+          setCtraderServerEnabled(httpApiBaseUrl, idToken, false, { keepalive: true }),
         ]))
         .catch(() => undefined);
     };
