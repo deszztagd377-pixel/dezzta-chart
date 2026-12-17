@@ -151,6 +151,47 @@ test("production ingress route and WebSocket-upgrade policy execute inside worke
       error: "duplicate_query_parameter_not_allowed",
     });
 
+    // Use an actual service-bound origin fixture for the maximum accepted key.
+    // The fixture returns its explicit 404 only after the Worker forwards the request.
+    const maxKeyRuntime = new Miniflare(convertV4MiniflareOptions({
+      workers: [
+        {
+          name: "production-ingress",
+          modules: [{ type: "ESModule", path: WORKER_PATH }],
+          rootPath: BRANCH_ROOT,
+          compatibilityDate: "2026-11-23",
+          bindings: { PRODUCTION_ORIGIN_URL: ORIGIN },
+          outboundService: "websocket-origin",
+        },
+        {
+          name: "websocket-origin",
+          modules: [{ type: "ESModule", path: ORIGIN_WORKER_PATH }],
+          rootPath: BRANCH_ROOT,
+          compatibilityDate: "2026-11-23",
+        },
+      ],
+    }));
+    await maxKeyRuntime.ready;
+    try {
+      const maxSeriesKey = await maxKeyRuntime.dispatchFetch(
+        `${EDGE}/ws/market-data?seriesKey=${"a".repeat(128)}`,
+        { headers: { Upgrade: "websocket" } },
+      );
+      assert.equal(maxSeriesKey.status, 101, "128-character seriesKey must reach the origin and complete its WebSocket handshake");
+      assert.ok(maxSeriesKey.webSocket, "origin fixture must return a live WebSocket");
+    } finally {
+      await maxKeyRuntime.dispose();
+    }
+
+    for (const seriesKey of ["", "a".repeat(129), "contains%20space", "slash%2Fvalue", "unicode-%E2%98%83"]) {
+      const invalidSeriesKey = await miniflare.dispatchFetch(
+        `${EDGE}/ws/market-data?seriesKey=${seriesKey}`,
+        { headers: { Upgrade: "websocket" } },
+      );
+      assert.equal(invalidSeriesKey.status, 400, seriesKey);
+      assert.deepEqual(await invalidSeriesKey.json(), { error: "invalid_series_key" });
+    }
+
     for (const key of [
       "ticket", "accessToken", "access-token", "idToken", "firebaseIdToken",
       "firebaseToken", "websocketTicket", "bearerToken", "jwt", "client_secret",

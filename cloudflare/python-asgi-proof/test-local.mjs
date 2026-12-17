@@ -67,6 +67,28 @@ async function roundTrip(payload, binary = false) {
   }
 }
 
+async function testConcurrentIsolation() {
+  const [left, right] = await Promise.all([
+    openWebSocket(`ws://${HOST}:${PORT}/ws/echo`),
+    openWebSocket(`ws://${HOST}:${PORT}/ws/echo`),
+  ]);
+  try {
+    const waitForMessage = (ws, label) => timeout(new Promise((resolve, reject) => {
+      ws.addEventListener("message", event => resolve(event.data), { once: true });
+      ws.addEventListener("error", () => reject(new Error(`${label} WebSocket transport error`)), { once: true });
+    }), TEST_TIMEOUT_MS, label);
+    const leftReply = waitForMessage(left, "left concurrent echo");
+    const rightReply = waitForMessage(right, "right concurrent echo");
+    left.send("concurrent-client-left");
+    right.send("concurrent-client-right");
+    assert.equal(await leftReply, "concurrent-client-left");
+    assert.equal(await rightReply, "concurrent-client-right");
+  } finally {
+    left.close(1000, "concurrency-test-finished");
+    right.close(1000, "concurrency-test-finished");
+  }
+}
+
 async function testCloseCode() {
   const ws = await openWebSocket(`ws://${HOST}:${PORT}/ws/close`);
   const result = await timeout(new Promise(resolve => {
@@ -110,6 +132,8 @@ try {
   console.log("PASS: WebSocket text echo");
   await roundTrip(new Uint8Array([0, 1, 2, 127, 128, 255]), true);
   console.log("PASS: WebSocket binary echo");
+  await testConcurrentIsolation();
+  console.log("PASS: two concurrent WebSocket sessions remain isolated");
   await testCloseCode();
   console.log("PASS: server close code and reason");
   const unknownRouteStatus = await testUnknownRouteIsDenied();

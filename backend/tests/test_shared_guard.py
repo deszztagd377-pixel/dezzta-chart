@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 from uuid import uuid4
 
@@ -12,6 +13,9 @@ from app.shared_guard import (
     WEBSOCKET_RENEW_SCRIPT,
     WEBSOCKET_RELEASE_SCRIPT,
     WEBSOCKET_TICKET_CONSUME_SCRIPT,
+    WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT,
+    WEBSOCKET_SERVER_INSTANCE_REMOVE_SCRIPT,
+    WEBSOCKET_SERVER_CONTROL_SNAPSHOT_SCRIPT,
     RedisSharedGuard,
 )
 
@@ -53,6 +57,9 @@ class FakeRedis:
         self.closed = False
         self.ticket_values = {}
         self.ticket_set_calls = []
+        self.instance_records = {}
+        self.server_control_revision = None
+        self.server_control_enabled = "0"
 
     async def ping(self):
         if self.error:
@@ -82,7 +89,42 @@ class FakeRedis:
             return 1
         if script == WEBSOCKET_TICKET_CONSUME_SCRIPT:
             return self.ticket_values.pop(values[0], None)
+        if script == WEBSOCKET_SERVER_CONTROL_SNAPSHOT_SCRIPT:
+            return json.dumps({
+                "control": [
+                    self.server_control_enabled,
+                    str(self.server_control_revision or "0"),
+                    "1700000000123",
+                ],
+                "instances": dict(sorted(self.instance_records.items())),
+            })
+        if script == WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT:
+            _, _, instance_id, revision, ack_revision, provider_stopped = values
+            if self.server_control_revision is None:
+                self.server_control_revision = revision
+            if self.server_control_revision != revision:
+                return -1
+            if ack_revision:
+                if ack_revision != revision or provider_stopped != "1" or self.server_control_enabled != "0":
+                    return -2
+            elif provider_stopped == "1":
+                return -2
+            self.instance_records[instance_id] = json.dumps({
+                "revision": revision,
+                "ack_revision": ack_revision,
+                "provider_stopped": provider_stopped,
+                "last_seen_ms": "1700000000123",
+            })
+            return 1700000000123
+        if script == WEBSOCKET_SERVER_INSTANCE_REMOVE_SCRIPT:
+            return int(self.instance_records.pop(values[1], None) is not None)
         raise AssertionError("Unexpected Redis script")
+
+    async def hgetall(self, key):
+        if self.error:
+            raise self.error
+        assert key == "dezzta:{guard-ws}:server-instances"
+        return dict(self.instance_records)
 
     async def aclose(self):
         self.closed = True
@@ -98,6 +140,68 @@ def make_guard(redis):
         websocket_lease_seconds=45,
         redis_client=redis,
     )
+
+
+def test_server_control_snapshot_rejects_noncanonical_revision_metadata():
+    class MalformedSnapshotRedis(FakeRedis):
+        async def eval(self, script, numkeys, *values):
+            if script == WEBSOCKET_SERVER_CONTROL_SNAPSHOT_SCRIPT:
+                self.calls.append((script, numkeys, values))
+                return json.dumps({
+                    "control": ["0", False, "1700000000123"],
+                    "instances": {},
+                })
+            return await super().eval(script, numkeys, *values)
+
+    with pytest.raises(RuntimeError, match="control state"):
+        asyncio.run(
+            make_guard(MalformedSnapshotRedis()).get_websocket_server_control_snapshot()
+        )
+
+
+def test_server_control_snapshot_accepts_an_empty_replica_registry():
+    redis = FakeRedis()
+    redis.server_control_enabled = "0"
+    redis.server_control_revision = "0"
+
+    snapshot = asyncio.run(make_guard(redis).get_websocket_server_control_snapshot())
+
+    assert snapshot["state"]["enabled"] is False
+    assert snapshot["state"]["revision"] == 0
+    assert snapshot["instances"] == []
+    assert len(redis.calls) == 1
+    assert redis.calls[0][0] == WEBSOCKET_SERVER_CONTROL_SNAPSHOT_SCRIPT
+
+
+def test_server_control_snapshot_reads_state_and_replica_acks_atomically():
+    redis = FakeRedis()
+    redis.server_control_enabled = "0"
+    redis.server_control_revision = "7"
+    redis.instance_records["replica-a"] = json.dumps({
+        "revision": "7",
+        "ack_revision": "7",
+        "provider_stopped": "1",
+        "last_seen_ms": "1700000000123",
+    })
+    snapshot = asyncio.run(make_guard(redis).get_websocket_server_control_snapshot())
+
+    assert snapshot["state"] == {
+        "schema_version": 1,
+        "enabled": False,
+        "revision": 7,
+        "updatedAtMs": 1700000000123,
+        "scope": "shared",
+    }
+    assert snapshot["instances"] == [{
+        "instance_id": "replica-a",
+        "revision": 7,
+        "ack_revision": 7,
+        "provider_stopped": True,
+        "last_seen_ms": 1700000000123,
+    }]
+    assert len(redis.calls) == 1
+    assert redis.calls[0][0] == WEBSOCKET_SERVER_CONTROL_SNAPSHOT_SCRIPT
+    assert redis.calls[0][1] == 2
 
 
 def test_shared_guard_rejects_limits_above_project_caps():
@@ -365,6 +469,26 @@ def test_websocket_ticket_is_digest_keyed_single_use_and_subject_bound():
     assert len(redis.ticket_values) == 1
     assert asyncio.run(guard.consume_websocket_ticket(ticket)) == "verified-account"
     assert asyncio.run(guard.consume_websocket_ticket(ticket)) is None
+
+@pytest.mark.parametrize("origin", ["", "https://bad origin.test", "x" * 513, 123])
+def test_redis_websocket_ticket_rejects_invalid_origin_before_storage(origin):
+    redis = FakeRedis()
+    guard = make_guard(redis)
+
+    with pytest.raises(ValueError, match="exact WebSocket origin"):
+        asyncio.run(guard.issue_websocket_ticket("verified-account", origin=origin))
+
+    assert redis.ticket_set_calls == []
+    assert redis.ticket_values == {}
+
+
+def test_redis_websocket_ticket_rejects_invalid_origin_before_consumption():
+    redis = FakeRedis()
+    guard = make_guard(redis)
+    ticket = asyncio.run(guard.issue_websocket_ticket("verified-account"))
+
+    assert asyncio.run(guard.consume_websocket_ticket(ticket, origin="https://bad origin.test")) is None
+    assert redis.calls == []
 
 
 def test_websocket_ticket_storage_uses_digest_key_exact_ttl_and_create_only_write():
@@ -694,3 +818,305 @@ def test_redis_websocket_lease_expiry_and_renewal_use_server_time():
 
     asyncio.run(exercise())
 
+
+
+
+def test_websocket_instance_heartbeat_uses_redis_time_and_exact_revision_ack():
+    redis = FakeRedis()
+    guard = make_guard(redis)
+    timestamp = asyncio.run(guard.heartbeat_websocket_server_instance(
+        "replica-a", 7, ack_revision=7, provider_stopped=True,
+    ))
+    assert timestamp == 1_700_000_000_123
+    script, key_count, args = redis.calls[-1]
+    assert script == WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT
+    assert key_count == 2
+    assert args == (
+        "dezzta:{guard-ws}:server-control",
+        "dezzta:{guard-ws}:server-instances",
+        "replica-a", "7", "7", "1",
+    )
+    assert "redis.replicate_commands()" in script
+    assert script.index("redis.replicate_commands()") < script.index("redis.call('TIME')")
+
+
+
+def test_websocket_instance_heartbeat_rejects_a_stale_revision_without_overwriting_ack():
+    redis = FakeRedis()
+    redis.server_control_revision = "8"
+    redis.instance_records["replica-a"] = json.dumps({
+        "revision": "8", "ack_revision": "8", "provider_stopped": "1",
+        "last_seen_ms": "1700000000000",
+    })
+    with pytest.raises(RuntimeError, match="control revision changed"):
+        asyncio.run(make_guard(redis).heartbeat_websocket_server_instance(
+            "replica-a", 7, provider_stopped=False,
+        ))
+    assert json.loads(redis.instance_records["replica-a"])["ack_revision"] == "8"
+
+
+def test_websocket_instance_heartbeat_cannot_ack_stop_while_desired_state_is_on():
+    redis = FakeRedis()
+    redis.server_control_revision = "9"
+    redis.server_control_enabled = "1"
+    with pytest.raises(RuntimeError, match="control revision changed"):
+        asyncio.run(make_guard(redis).heartbeat_websocket_server_instance(
+            "replica-a", 9, ack_revision=9, provider_stopped=True,
+        ))
+    assert "replica-a" not in redis.instance_records
+
+
+def test_websocket_instance_heartbeat_requires_ack_revision_to_match_revision():
+    with pytest.raises(ValueError, match="current revision"):
+        asyncio.run(make_guard(FakeRedis()).heartbeat_websocket_server_instance(
+            "replica-a", 10, ack_revision=9, provider_stopped=True,
+        ))
+
+
+def test_websocket_instance_heartbeat_requires_ack_for_confirmed_stop():
+    with pytest.raises(ValueError, match="exact revision acknowledgement"):
+        asyncio.run(make_guard(FakeRedis()).heartbeat_websocket_server_instance(
+            "replica-a", 10, provider_stopped=True,
+        ))
+
+def test_websocket_instance_cannot_ack_stop_before_provider_is_confirmed_stopped():
+    guard = make_guard(FakeRedis())
+    with pytest.raises(ValueError, match="confirmed stop"):
+        asyncio.run(guard.heartbeat_websocket_server_instance(
+            "replica-a", 8, ack_revision=8, provider_stopped=False,
+        ))
+
+
+def test_websocket_instance_registry_keeps_unconfirmed_entries_until_explicit_removal():
+    redis = FakeRedis()
+    guard = make_guard(redis)
+    asyncio.run(guard.heartbeat_websocket_server_instance(
+        "replica-a", 4, provider_stopped=False,
+    ))
+    asyncio.run(guard.heartbeat_websocket_server_instance(
+        "replica-b", 4, ack_revision=4, provider_stopped=True,
+    ))
+    instances = asyncio.run(guard.get_websocket_server_instances())
+    assert instances == [
+        {
+            "instance_id": "replica-a", "revision": 4, "ack_revision": None,
+            "provider_stopped": False, "last_seen_ms": 1_700_000_000_123,
+        },
+        {
+            "instance_id": "replica-b", "revision": 4, "ack_revision": 4,
+            "provider_stopped": True, "last_seen_ms": 1_700_000_000_123,
+        },
+    ]
+    assert asyncio.run(guard.remove_websocket_server_instance("replica-a", provider_stopped=True))
+    assert [item["instance_id"] for item in asyncio.run(
+        guard.get_websocket_server_instances()
+    )] == ["replica-b"]
+
+
+@pytest.mark.parametrize("revision", (True, -1, 1.5))
+def test_websocket_instance_heartbeat_rejects_invalid_revisions(revision):
+    with pytest.raises(ValueError, match="revision"):
+        asyncio.run(make_guard(FakeRedis()).heartbeat_websocket_server_instance(
+            "replica-a", revision, provider_stopped=False,
+        ))
+
+
+def test_websocket_instance_registry_refuses_unconfirmed_removal():
+    guard = make_guard(FakeRedis())
+    with pytest.raises(ValueError, match="shutdown is confirmed"):
+        asyncio.run(guard.remove_websocket_server_instance(
+            "replica-a", provider_stopped=False,
+        ))
+
+
+def test_websocket_instance_registry_rejects_malformed_entries():
+    redis = FakeRedis()
+    redis.instance_records["replica-a"] = "{not-json"
+    with pytest.raises(RuntimeError, match="malformed"):
+        asyncio.run(make_guard(redis).get_websocket_server_instances())
+
+
+@pytest.mark.parametrize(
+    "encoded",
+    (
+        '{"revision":true,"ack_revision":true,"provider_stopped":"1","last_seen_ms":"1700000000123"}',
+        '{"revision":1.0,"ack_revision":"1","provider_stopped":"1","last_seen_ms":"1700000000123"}',
+        '{"revision":"01","ack_revision":"1","provider_stopped":"1","last_seen_ms":"1700000000123"}',
+        '{"revision":"1","ack_revision":1,"provider_stopped":"1","last_seen_ms":"1700000000123"}',
+        '{"revision":"1","ack_revision":"1","provider_stopped":true,"last_seen_ms":"1700000000123"}',
+        '{"revision":"1","ack_revision":"1","provider_stopped":"1","last_seen_ms":1700000000123}',
+        '{"revision":"1","ack_revision":"1","provider_stopped":"1","last_seen_ms":"1700000000123","extra":"unexpected"}',
+        '{"revision":"4","ack_revision":"5","provider_stopped":"1","last_seen_ms":"1700000000123"}',
+        '{"revision":"4","ack_revision":"","provider_stopped":"1","last_seen_ms":"1700000000123"}',
+        '{"revision":"4","ack_revision":"4","provider_stopped":"0","last_seen_ms":"1700000000123"}',
+    ),
+)
+def test_websocket_instance_registry_rejects_noncanonical_ack_payloads(encoded):
+    redis = FakeRedis()
+    redis.instance_records["replica-a"] = encoded
+    with pytest.raises(RuntimeError, match="malformed"):
+        asyncio.run(make_guard(redis).get_websocket_server_instances())
+
+
+def test_websocket_instance_registry_rejects_invalid_replica_identity():
+    redis = FakeRedis()
+    redis.instance_records["replica/attacker"] = json.dumps({
+        "revision": "1", "ack_revision": "1", "provider_stopped": "1",
+        "last_seen_ms": "1700000000123",
+    })
+    with pytest.raises(RuntimeError, match="identity"):
+        asyncio.run(make_guard(redis).get_websocket_server_instances())
+
+
+def test_websocket_instance_registry_propagates_redis_unavailability():
+    redis = FakeRedis()
+    redis.error = TimeoutError("redis unavailable")
+    with pytest.raises(TimeoutError):
+        asyncio.run(make_guard(redis).get_websocket_server_instances())
+
+@pytest.mark.skipif(not os.getenv("REDIS_TEST_URL"), reason="CI Redis integration service is not configured")
+def test_redis_server_control_snapshot_returns_atomic_state_and_empty_or_populated_registry():
+    from redis.asyncio import Redis
+
+    async def exercise():
+        redis = Redis.from_url(os.environ["REDIS_TEST_URL"], decode_responses=True)
+        suffix = uuid4().hex
+        control_key = f"dezzta:{{guard-ws}}:server-control:snapshot:{suffix}"
+        registry_key = f"dezzta:{{guard-ws}}:server-instances:snapshot:{suffix}"
+        try:
+            await redis.hset(
+                control_key,
+                mapping={"enabled": "0", "revision": "12", "updated_at_ms": "1700000000123"},
+            )
+            empty_encoded = await redis.eval(
+                WEBSOCKET_SERVER_CONTROL_SNAPSHOT_SCRIPT,
+                2,
+                control_key,
+                registry_key,
+            )
+            empty_snapshot = json.loads(empty_encoded)
+            assert empty_snapshot["control"] == ["0", "12", "1700000000123"]
+            assert empty_snapshot["instances"] == {}
+
+            await redis.hset(
+                registry_key,
+                "replica-a",
+                json.dumps({
+                    "revision": "12",
+                    "ack_revision": "12",
+                    "provider_stopped": "1",
+                    "last_seen_ms": "1700000000123",
+                }),
+            )
+            populated_encoded = await redis.eval(
+                WEBSOCKET_SERVER_CONTROL_SNAPSHOT_SCRIPT,
+                2,
+                control_key,
+                registry_key,
+            )
+            populated_snapshot = json.loads(populated_encoded)
+            assert populated_snapshot["control"] == ["0", "12", "1700000000123"]
+            assert json.loads(populated_snapshot["instances"]["replica-a"]) == {
+                "revision": "12",
+                "ack_revision": "12",
+                "provider_stopped": "1",
+                "last_seen_ms": "1700000000123",
+            }
+        finally:
+            await redis.delete(control_key, registry_key)
+            await redis.aclose()
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.skipif(not os.getenv("REDIS_TEST_URL"), reason="CI Redis integration service is not configured")
+def test_redis_websocket_instance_heartbeat_is_atomic_with_current_server_revision():
+    from redis.asyncio import Redis
+
+    async def exercise():
+        redis = Redis.from_url(os.environ["REDIS_TEST_URL"], decode_responses=True)
+        suffix = uuid4().hex
+        control_key = f"dezzta:{{guard-ws}}:server-control:test:{suffix}"
+        registry_key = f"dezzta:{{guard-ws}}:server-instances:test:{suffix}"
+        instance_id = f"replica-{suffix}"
+        try:
+            await redis.hset(control_key, mapping={"revision": "7", "enabled": "0"})
+            acknowledged = await redis.eval(
+                WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT,
+                2,
+                control_key,
+                registry_key,
+                instance_id,
+                "7",
+                "7",
+                "1",
+            )
+            assert int(acknowledged) > 0
+
+            # A delayed old poll must not overwrite the exact OFF ACK after ON
+            # has advanced the shared revision.
+            await redis.hset(control_key, mapping={"revision": "8", "enabled": "1"})
+            stale = await redis.eval(
+                WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT,
+                2,
+                control_key,
+                registry_key,
+                instance_id,
+                "7",
+                "",
+                "0",
+            )
+            assert int(stale) == -1
+            stored = json.loads(await redis.hget(registry_key, instance_id))
+            assert stored["revision"] == "7"
+            assert stored["ack_revision"] == "7"
+            assert stored["provider_stopped"] == "1"
+
+            # An OFF ACK is invalid while the desired shared state is ON.
+            invalid_ack = await redis.eval(
+                WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT,
+                2,
+                control_key,
+                registry_key,
+                instance_id,
+                "8",
+                "8",
+                "1",
+            )
+            assert int(invalid_ack) == -2
+            stored = json.loads(await redis.hget(registry_key, instance_id))
+            assert stored["ack_revision"] == "7"
+
+            current_on = await redis.eval(
+                WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT,
+                2,
+                control_key,
+                registry_key,
+                instance_id,
+                "8",
+                "",
+                "0",
+            )
+            assert int(current_on) > 0
+
+            await redis.hset(control_key, mapping={"revision": "9", "enabled": "0"})
+            current_off = await redis.eval(
+                WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT,
+                2,
+                control_key,
+                registry_key,
+                instance_id,
+                "9",
+                "9",
+                "1",
+            )
+            assert int(current_off) > 0
+            stored = json.loads(await redis.hget(registry_key, instance_id))
+            assert stored["revision"] == "9"
+            assert stored["ack_revision"] == "9"
+            assert stored["provider_stopped"] == "1"
+        finally:
+            await redis.delete(control_key, registry_key)
+            await redis.aclose()
+
+    asyncio.run(exercise())

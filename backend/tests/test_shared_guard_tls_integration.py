@@ -8,6 +8,7 @@ import redis
 
 from app.shared_guard import RedisSharedGuard
 from app.ohlcv_redis_ack_lease import RedisOhlcvAckConsumerLease
+from app.websocket_provider_lease import RedisProviderOwnershipLease
 
 
 @pytest.fixture
@@ -41,6 +42,25 @@ def test_real_redis_tls_ca_hostname_acl_and_shared_guard_operations(tls_test_mat
             assert updated_control["enabled"] is True
             assert updated_control["revision"] == 1
             await guard._redis.delete(control_key)
+
+            # The production upstream-owner claim must fit the exact Redis ACL
+            # namespace, remain non-expiring, and serialize two independent owners.
+            provider_owner = RedisProviderOwnershipLease(
+                guard.redis_client,
+                owner_name="redis-tls-ci-provider-owner",
+            )
+            competing_owner = RedisProviderOwnershipLease(
+                guard.redis_client,
+                owner_name="redis-tls-ci-provider-owner",
+            )
+            assert provider_owner.key.startswith("dezzta:{guard-ws}:provider-owner:")
+            assert await provider_owner.acquire() is True
+            assert await guard.redis_client.ttl(provider_owner.key) == -1
+            assert await competing_owner.acquire() is False
+            assert await provider_owner.renew() is True
+            assert await provider_owner.release() is True
+            assert await competing_owner.acquire() is True
+            assert await competing_owner.release() is True
 
             # The production ACK lease shares the authenticated Redis client
             # but uses a separate, narrowly scoped key namespace. Exercise the

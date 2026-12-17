@@ -106,6 +106,52 @@ redis.call('HSET', KEYS[1],
 return revision
 """
 
+WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT = """
+-- dezzta:websocket-server-instance-heartbeat:v2
+-- Both keys share the {guard-ws} Redis Cluster hash tag. Reject stale replica
+-- heartbeats atomically so an old poll cannot overwrite a newer revision ACK.
+redis.replicate_commands()
+local desired_revision = redis.call('HGET', KEYS[1], 'revision')
+local desired_enabled = redis.call('HGET', KEYS[1], 'enabled')
+if not desired_revision or not desired_enabled or desired_revision ~= ARGV[2] then
+  return -1
+end
+if ARGV[3] ~= '' then
+  if ARGV[3] ~= ARGV[2] or ARGV[4] ~= '1' or desired_enabled ~= '0' then
+    return -2
+  end
+elseif ARGV[4] == '1' then
+  return -2
+end
+local redis_time = redis.call('TIME')
+local now_ms = tonumber(redis_time[1]) * 1000 + math.floor(tonumber(redis_time[2]) / 1000)
+local payload = cjson.encode({
+  revision = ARGV[2],
+  ack_revision = ARGV[3],
+  provider_stopped = ARGV[4],
+  last_seen_ms = tostring(now_ms)
+})
+redis.call('HSET', KEYS[2], ARGV[1], payload)
+return now_ms
+"""
+
+WEBSOCKET_SERVER_CONTROL_SNAPSHOT_SCRIPT = """
+-- dezzta:websocket-server-control-snapshot:v1
+-- Read desired state and replica ACKs atomically to avoid mixed revisions.
+local control = redis.call('HMGET', KEYS[1], 'enabled', 'revision', 'updated_at_ms')
+local raw_instances = redis.call('HGETALL', KEYS[2])
+local instances = {}
+for index = 1, #raw_instances, 2 do
+  instances[raw_instances[index]] = raw_instances[index + 1]
+end
+return cjson.encode({control = control, instances = instances})
+"""
+
+WEBSOCKET_SERVER_INSTANCE_REMOVE_SCRIPT = """
+-- dezzta:websocket-server-instance-remove:v1
+return redis.call('HDEL', KEYS[1], ARGV[1])
+"""
+
 WEBSOCKET_TICKET_CONSUME_SCRIPT = """
 -- dezzta:websocket-ticket-consume:v1
 local ticket = redis.call('GET', KEYS[1])
@@ -113,6 +159,70 @@ if not ticket then return false end
 redis.call('DEL', KEYS[1])
 return ticket
 """
+
+
+def _parse_websocket_server_instances(raw: object) -> list[dict[str, object]]:
+    if not isinstance(raw, dict):
+        raise RuntimeError("Shared WebSocket server-instance registry is malformed.")
+    instances = []
+    for instance_id, encoded in raw.items():
+        if not isinstance(instance_id, str) or not isinstance(encoded, str):
+            raise RuntimeError("Shared WebSocket server-instance entry is malformed.")
+        try:
+            payload = json.loads(encoded)
+            if not isinstance(payload, dict) or set(payload) != {
+                "revision", "ack_revision", "provider_stopped", "last_seen_ms",
+            }:
+                raise ValueError("unexpected registry payload shape")
+            revision_raw = payload["revision"]
+            ack_raw = payload["ack_revision"]
+            provider_stopped_raw = payload["provider_stopped"]
+            last_seen_raw = payload["last_seen_ms"]
+            integer_fields = (revision_raw, last_seen_raw)
+            if any(
+                not isinstance(value, str)
+                or not value.isascii()
+                or not value.isdigit()
+                or str(int(value)) != value
+                for value in integer_fields
+            ):
+                raise ValueError("non-canonical registry integer")
+            if ack_raw != "" and (
+                not isinstance(ack_raw, str)
+                or not ack_raw.isascii()
+                or not ack_raw.isdigit()
+                or str(int(ack_raw)) != ack_raw
+            ):
+                raise ValueError("non-canonical acknowledgement revision")
+            if not isinstance(provider_stopped_raw, str) or provider_stopped_raw not in ("0", "1"):
+                raise ValueError("invalid provider stop flag")
+            revision = int(revision_raw)
+            ack_revision = None if ack_raw == "" else int(ack_raw)
+            last_seen_ms = int(last_seen_raw)
+            if ack_revision is None:
+                if provider_stopped_raw != "0":
+                    raise ValueError("stop flag requires an acknowledgement revision")
+            elif ack_revision != revision or provider_stopped_raw != "1":
+                raise ValueError("stop acknowledgement must match its replica revision")
+        except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+            raise RuntimeError("Shared WebSocket server-instance entry is malformed.") from exc
+        if (
+            not 1 <= len(instance_id) <= 128
+            or not instance_id.isascii()
+            or not all(char.isalnum() or char in "-_:. " for char in instance_id)
+            or not instance_id.strip()
+        ):
+            raise RuntimeError("Shared WebSocket server-instance identity is invalid.")
+        if revision < 0 or (ack_revision is not None and ack_revision < 0) or last_seen_ms < 0:
+            raise RuntimeError("Shared WebSocket server-instance entry is invalid.")
+        instances.append({
+            "instance_id": instance_id,
+            "revision": revision,
+            "ack_revision": ack_revision,
+            "provider_stopped": provider_stopped_raw == "1",
+            "last_seen_ms": last_seen_ms,
+        })
+    return sorted(instances, key=lambda item: str(item["instance_id"]))
 
 
 class RedisSharedGuard:
@@ -189,6 +299,11 @@ class RedisSharedGuard:
             redis_client = Redis.from_url(redis_url, **redis_options)
         self._redis = redis_client
 
+    @property
+    def redis_client(self) -> Any:
+        """Expose the configured Redis client to trusted infrastructure components."""
+        return self._redis
+
     async def start(self) -> None:
         """Verify Redis before the application starts serving requests."""
         if not await self._redis.ping():
@@ -219,16 +334,23 @@ class RedisSharedGuard:
             self.WEBSOCKET_SERVER_CONTROL_KEY, "enabled", "revision", "updated_at_ms"
         )
         enabled, revision, updated_at_ms = values
-        if enabled not in ("0", "1") or revision is None or updated_at_ms is None:
+        if (
+            not isinstance(enabled, str)
+            or enabled not in ("0", "1")
+            or not isinstance(revision, str)
+            or not revision.isascii()
+            or not revision.isdigit()
+            or str(int(revision)) != revision
+            or not isinstance(updated_at_ms, str)
+            or not updated_at_ms.isascii()
+            or not updated_at_ms.isdigit()
+            or str(int(updated_at_ms)) != updated_at_ms
+        ):
             raise RuntimeError("Shared WebSocket server control state is unavailable or malformed.")
-        try:
-            parsed_revision = int(revision)
-            parsed_updated_at_ms = int(updated_at_ms)
-        except (TypeError, ValueError) as exc:
-            raise RuntimeError("Shared WebSocket server control revision is malformed.") from exc
-        if parsed_revision < 0 or parsed_updated_at_ms < 0:
-            raise RuntimeError("Shared WebSocket server control metadata is invalid.")
+        parsed_revision = int(revision)
+        parsed_updated_at_ms = int(updated_at_ms)
         return {
+            "schema_version": 1,
             "enabled": enabled == "1",
             "revision": parsed_revision,
             "updatedAtMs": parsed_updated_at_ms,
@@ -246,6 +368,143 @@ class RedisSharedGuard:
             int(time.time() * 1000),
         )
         return await self.get_websocket_server_state()
+
+    async def heartbeat_websocket_server_instance(
+        self,
+        instance_id: str,
+        revision: int,
+        *,
+        ack_revision: int | None = None,
+        provider_stopped: bool,
+    ) -> int:
+        """Persist a server-time heartbeat and an exact-revision stop acknowledgement."""
+        if (
+            not isinstance(instance_id, str)
+            or not 1 <= len(instance_id) <= 128
+            or not instance_id.isascii()
+            or not all(char.isalnum() or char in "-_:. " for char in instance_id)
+            or not instance_id.strip()
+        ):
+            raise ValueError("WebSocket server instance ID is invalid.")
+        if type(revision) is not int or revision < 0:
+            raise ValueError("WebSocket server revision must be a non-negative integer.")
+        if not isinstance(provider_stopped, bool):
+            raise ValueError("provider_stopped must be a boolean.")
+        if ack_revision is not None and (
+            type(ack_revision) is not int
+            or ack_revision != revision
+            or not provider_stopped
+        ):
+            raise ValueError("A stop acknowledgement must match the current revision and confirmed stop.")
+        if provider_stopped and ack_revision is None:
+            raise ValueError("A confirmed stop heartbeat must include its exact revision acknowledgement.")
+        result = await self._redis.eval(
+            WEBSOCKET_SERVER_INSTANCE_HEARTBEAT_SCRIPT,
+            2,
+            self.WEBSOCKET_SERVER_CONTROL_KEY,
+            "dezzta:{guard-ws}:server-instances",
+            instance_id,
+            str(revision),
+            "" if ack_revision is None else str(ack_revision),
+            "1" if provider_stopped else "0",
+        )
+        try:
+            timestamp_ms = int(result)
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError("Redis returned an invalid server-instance heartbeat timestamp.") from exc
+        if timestamp_ms < 0:
+            raise RuntimeError(
+                "Replica heartbeat was rejected because the shared control revision changed "
+                "or the stop acknowledgement did not match the desired OFF state."
+            )
+        if timestamp_ms == 0:
+            raise RuntimeError("Redis returned an invalid server-instance heartbeat timestamp.")
+        return timestamp_ms
+
+    async def get_websocket_server_instances(self) -> list[dict[str, object]]:
+        """Read all registered replicas; stale records remain visible until safely removed."""
+        raw = await self._redis.hgetall("dezzta:{guard-ws}:server-instances")
+        return _parse_websocket_server_instances(raw)
+
+    async def get_websocket_server_control_snapshot(self) -> dict[str, object]:
+        """Atomically read desired Server Master state and all replica acknowledgements."""
+        encoded = await self._redis.eval(
+            WEBSOCKET_SERVER_CONTROL_SNAPSHOT_SCRIPT,
+            2,
+            self.WEBSOCKET_SERVER_CONTROL_KEY,
+            "dezzta:{guard-ws}:server-instances",
+        )
+        if isinstance(encoded, bytes):
+            try:
+                encoded = encoded.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise RuntimeError("Redis returned an invalid Server Master snapshot.") from exc
+        if not isinstance(encoded, str):
+            raise RuntimeError("Redis returned an invalid Server Master snapshot.")
+        try:
+            payload = json.loads(encoded)
+        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            raise RuntimeError("Redis returned a malformed Server Master snapshot.") from exc
+        if not isinstance(payload, dict) or set(payload) != {"control", "instances"}:
+            raise RuntimeError("Redis returned a malformed Server Master snapshot.")
+        control = payload["control"]
+        raw_instances = payload["instances"]
+        if not isinstance(control, list) or len(control) != 3:
+            raise RuntimeError("Shared WebSocket server control state is unavailable or malformed.")
+        enabled, revision, updated_at_ms = control
+        if (
+            not isinstance(enabled, str)
+            or enabled not in ("0", "1")
+            or not isinstance(revision, str)
+            or not revision.isascii()
+            or not revision.isdigit()
+            or str(int(revision)) != revision
+            or not isinstance(updated_at_ms, str)
+            or not updated_at_ms.isascii()
+            or not updated_at_ms.isdigit()
+            or str(int(updated_at_ms)) != updated_at_ms
+        ):
+            raise RuntimeError("Shared WebSocket server control state is unavailable or malformed.")
+        parsed_revision = int(revision)
+        parsed_updated_at_ms = int(updated_at_ms)
+        if not isinstance(raw_instances, dict):
+            raise RuntimeError("Shared WebSocket server-instance registry is malformed.")
+        instance_map = raw_instances
+        if any(
+            not isinstance(instance_id, str) or not isinstance(encoded_instance, str)
+            for instance_id, encoded_instance in instance_map.items()
+        ):
+            raise RuntimeError("Shared WebSocket server-instance entry is malformed.")
+        state = {
+            "schema_version": 1,
+            "enabled": enabled == "1",
+            "revision": parsed_revision,
+            "updatedAtMs": parsed_updated_at_ms,
+            "scope": "shared",
+        }
+        return {
+            "state": state,
+            "instances": _parse_websocket_server_instances(instance_map),
+        }
+
+    async def remove_websocket_server_instance(
+        self,
+        instance_id: str,
+        *,
+        provider_stopped: bool,
+    ) -> bool:
+        """Remove a replica only when its caller proves shutdown was confirmed."""
+        if not isinstance(instance_id, str) or not instance_id or len(instance_id) > 128:
+            raise ValueError("WebSocket server instance ID is invalid.")
+        if provider_stopped is not True:
+            raise ValueError("A replica can only be removed after provider shutdown is confirmed.")
+        result = await self._redis.eval(
+            WEBSOCKET_SERVER_INSTANCE_REMOVE_SCRIPT,
+            1,
+            "dezzta:{guard-ws}:server-instances",
+            instance_id,
+        )
+        return bool(int(result or 0))
 
     @staticmethod
     def _digest(value: str) -> str:
@@ -280,6 +539,11 @@ class RedisSharedGuard:
     async def issue_websocket_ticket(self, account_subject: str, *, origin: str | None = None, series_identity: dict[str, object] | None = None) -> str:
         if not isinstance(account_subject, str) or not account_subject.strip() or len(account_subject) > 128:
             raise ValueError("A verified account subject is required.")
+        if origin is not None and (
+            not isinstance(origin, str) or not origin or len(origin) > 512
+            or any(character.isspace() for character in origin)
+        ):
+            raise ValueError("A valid exact WebSocket origin is required.")
         normalized_identity = normalize_ohlcv_ticket_identity(series_identity) if series_identity is not None else None
         for _ in range(3):
             ticket = secrets.token_urlsafe(32)
@@ -294,6 +558,11 @@ class RedisSharedGuard:
 
     async def consume_websocket_ticket(self, ticket: str, *, purpose: str = WEBSOCKET_TICKET_PURPOSE, origin: str | None = None, expected_series_identity: dict[str, object] | None = None) -> str | None:
         if not isinstance(ticket, str) or not 40 <= len(ticket) <= 128 or not ticket.isascii():
+            return None
+        if origin is not None and (
+            not isinstance(origin, str) or not origin or len(origin) > 512
+            or any(character.isspace() for character in origin)
+        ):
             return None
         key = f"dezzta:{{guard-ws}}:ticket:{self._digest(ticket)}"
         raw = await self._redis.eval(WEBSOCKET_TICKET_CONSUME_SCRIPT, 1, key)

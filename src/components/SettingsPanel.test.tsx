@@ -77,5 +77,9 @@ describe('SettingsPanel', () => {
     expect(markup).toContain('Restore display defaults');
     expect(markup).toContain('Google account');
     expect(markup).toContain('ACCOUNT SECURITY');
+    expect(markup).toContain('WebSocket Server Master');
+    expect(markup).toContain('GLOBAL GATEWAY');
+    expect(markup).toContain('Masuk dengan akun pemilik yang telah diotorisasi');
+    expect(markup).not.toContain('Nyalakan server');
   });
 });

@@ -97,6 +97,7 @@ const App: React.FC = () => {
                 setSecondTimeframesEnabled(false);
                 setTimeframe('1d');
               }}
+              apiBaseUrl={marketDataApiBaseUrl}
             />
           </section>
         )}

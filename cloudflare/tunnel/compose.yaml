@@ -16,6 +16,8 @@ services:
       DATABENTO_LIVE_ENABLED: "false"
       DATABENTO_HISTORICAL_ENABLED: "false"
       WEBSOCKET_CONSUMER_ACK_ENABLED: "false"
+      ALERT_DEVICE_STORE_ENABLED: "false"
+      ALERT_DELIVERY_WORKER_ENABLED: "false"
     expose:
       - "8000"
     volumes:

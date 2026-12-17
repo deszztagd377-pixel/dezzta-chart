@@ -1,5 +1,6 @@
 import React from 'react';
 import AuthPanel from './AuthPanel';
+import WebSocketServerControl from './WebSocketServerControl';
 import './SettingsPanel.css';
 
 interface SettingsPanelProps {
@@ -8,6 +9,7 @@ interface SettingsPanelProps {
   secondTimeframesEnabled: boolean;
   onSecondTimeframesEnabledChange: (enabled: boolean) => void;
   onReset: () => void;
+  apiBaseUrl?: string;
 }
 
 const SettingsPanel: React.FC<SettingsPanelProps> = ({
@@ -16,6 +18,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
   secondTimeframesEnabled,
   onSecondTimeframesEnabledChange,
   onReset,
+  apiBaseUrl = '',
 }) => (
   <section className="settings-panel" aria-labelledby="settings-title">
     <div className="settings-panel__heading">
@@ -62,6 +65,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
     </section>
 
     <AuthPanel />
+    <WebSocketServerControl apiBaseUrl={apiBaseUrl} />
 
     <section className="settings-panel__section" aria-labelledby="data-title">
       <div className="settings-panel__section-heading">

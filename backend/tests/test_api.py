@@ -36,6 +36,7 @@ from app.main import (
     _websocket_lease_deadline_from_start,
     _websocket_lease_next_refresh_at,
     _websocket_lease_refresh_interval_seconds,
+    _production_websocket_gateway_readiness,
     create_app,
 )
 from app.identity import IdentityProviderUnavailable, IdentityVerificationError, VerifiedPrincipal
@@ -75,6 +76,27 @@ def make_settings(token: str = "test-secret", **overrides) -> Settings:
     }
     values.update(overrides)
     return Settings(**values)
+
+
+def test_production_websocket_requires_a_running_replica_gateway() -> None:
+    factory = lambda: None
+
+    assert _production_websocket_gateway_readiness(
+        "production", None, None
+    ) == (False, "not_configured")
+    assert _production_websocket_gateway_readiness(
+        "production", factory, None
+    ) == (False, "not_started")
+
+    class RunningGateway:
+        state = {"state": "running"}
+
+    assert _production_websocket_gateway_readiness(
+        "production", factory, RunningGateway()
+    ) == (True, "running")
+    assert _production_websocket_gateway_readiness(
+        "test", None, None
+    ) == (True, "not_production")
 
 
 def test_websocket_ping_rate_limit_allows_twenty_messages_in_window() -> None:
@@ -157,6 +179,11 @@ class FakeAckRedis:
 class AckEnabledSharedGuard:
     def __init__(self):
         self._redis = FakeAckRedis()
+
+    @property
+    def redis_client(self):
+        """Match the public Redis contract used by production ACK wiring."""
+        return self._redis
 
     async def start(self):
         return None
@@ -1156,6 +1183,97 @@ def test_lifespan_connects_a_fake_live_source_and_shuts_down_cleanly() -> None:
         assert client.get("/v1/market-data/status").json()["ohlcv"]["state"] == "live"
     assert FakeLive.stopped is True
 
+
+def test_server_master_off_rejects_malformed_payload_and_closes_active_socket() -> None:
+    settings = make_settings(websocket_server_owner_uid="firebase-user-123")
+    application = create_app(settings)
+    _install_test_identity(application)
+
+    with TestClient(application) as client:
+        headers = {"Authorization": "Bearer valid-firebase-token"}
+        with client.websocket_connect("/ws/market-data") as websocket:
+            websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
+            assert websocket.receive_json()["type"] == "market_data.status"
+
+            # StrictBool and extra="forbid" protect the owner control boundary.
+            assert client.post(
+                "/v1/owner/websocket/server",
+                headers=headers,
+                json={"enabled": "false"},
+            ).status_code == 422
+            assert client.post(
+                "/v1/owner/websocket/server",
+                headers=headers,
+                json={"enabled": False, "force": True},
+            ).status_code == 422
+
+            response = client.post(
+                "/v1/owner/websocket/server",
+                headers=headers,
+                json={"enabled": False},
+            )
+            assert response.status_code == 200
+            assert response.json()["enabled"] is False
+
+            with pytest.raises(WebSocketDisconnect) as disconnected:
+                websocket.receive_json()
+            assert disconnected.value.code == 1012
+
+    # The Server Master control is independent from the seconds-timeframe
+    # preference; changing one must not rewrite the other.
+    assert settings.websocket_live_second_timeframes_enabled is True
+    assert settings.websocket_live_second_timeframes == ("1s", "5s", "15s", "30s", "45s")
+
+
+def test_server_master_off_stops_active_upstream_provider(monkeypatch) -> None:
+    import threading
+
+    class FakeLive:
+        stopped = threading.Event()
+
+        def start(self, on_record, on_close):
+            on_record(_record(0))
+
+        def stop(self):
+            FakeLive.stopped.set()
+
+    monkeypatch.setattr(main_module, "WEBSOCKET_SERVER_CONTROL_POLL_SECONDS", 0.01)
+    settings = make_settings(
+        websocket_server_owner_uid="firebase-user-123",
+        databento_api_key="db-FAKEFAKEFAKEFAKEFAKEFAKE1234",
+        databento_live_enabled=True,
+        databento_live_symbols=("ESZ6",),
+    )
+    application = create_app(settings, live_source_factory=FakeLive)
+    application.state.resolver.add(SymbolMapping(
+        provider="databento", dataset="GLBX.MDP3", publisher_id=1,
+        instrument_id=101, raw_symbol="ESZ6", valid_from_ns=0,
+    ))
+    _seed_stream_entitlement(application)
+    _install_test_identity(application)
+
+    with TestClient(application) as client:
+        headers = {"Authorization": "Bearer valid-firebase-token"}
+        for _ in range(200):
+            if application.state.provider.status().get("connected") is True:
+                break
+            time.sleep(0.01)
+        assert application.state.provider.status().get("connected") is True
+
+        response = client.post(
+            "/v1/owner/websocket/server",
+            headers=headers,
+            json={"enabled": False},
+        )
+        assert response.status_code == 200
+        assert response.json()["enabled"] is False
+
+        assert FakeLive.stopped.wait(timeout=2.0)
+        status = application.state.provider.status()
+        assert status.get("state") == "disconnected"
+        assert status.get("detail") != "source_stop_unconfirmed"
+
+
 def test_websocket_authenticates_then_sends_exact_ohlcv_snapshot_with_watermark() -> None:
     application = _app_with_bars()
     client = TestClient(application)
@@ -1502,6 +1620,95 @@ def test_auth_session_returns_only_verified_principal():
         "issuer": "https://securetoken.google.com/test-project",
         "audience": "test-project",
     }
+
+
+def test_owner_websocket_server_control_reads_and_mutates_only_for_configured_owner():
+    application = create_app(make_settings(websocket_server_owner_uid="firebase-user-123"))
+    _install_test_identity(application)
+    client = TestClient(application)
+    headers = {"Authorization": "Bearer valid-firebase-token"}
+
+    initial = client.get("/v1/owner/websocket/server", headers=headers)
+    assert initial.status_code == 200
+    assert initial.json()["schema_version"] == 1
+    assert initial.json()["enabled"] is True
+    assert initial.json()["revision"] == 0
+    assert initial.json()["scope"] == "process_local"
+
+    changed = client.post(
+        "/v1/owner/websocket/server",
+        headers=headers,
+        json={"enabled": False},
+    )
+    assert changed.status_code == 200
+    assert changed.json()["schema_version"] == 1
+    assert changed.json()["enabled"] is False
+    assert changed.json()["revision"] == 1
+
+    observed = client.get("/v1/owner/websocket/server", headers=headers)
+    assert observed.status_code == 200
+    assert observed.json()["enabled"] is False
+    assert observed.json()["revision"] == 1
+
+
+def test_owner_websocket_server_control_rejects_non_owner():
+    application = create_app(make_settings(websocket_server_owner_uid="different-owner"))
+    _install_test_identity(application)
+    response = TestClient(application).get(
+        "/v1/owner/websocket/server",
+        headers={"Authorization": "Bearer valid-firebase-token"},
+    )
+    assert response.status_code == 403
+
+
+def test_owner_websocket_server_control_rejects_extra_payload_fields():
+    application = create_app(make_settings(websocket_server_owner_uid="firebase-user-123"))
+    _install_test_identity(application)
+    response = TestClient(application).post(
+        "/v1/owner/websocket/server",
+        headers={"Authorization": "Bearer valid-firebase-token"},
+        json={"enabled": False, "owner_uid": "attacker-selected"},
+    )
+    assert response.status_code == 422
+
+
+def test_owner_websocket_server_control_requires_owner_uid_configuration():
+    application = create_app(make_settings())
+    _install_test_identity(application)
+    response = TestClient(application).get(
+        "/v1/owner/websocket/server",
+        headers={"Authorization": "Bearer valid-firebase-token"},
+    )
+    assert response.status_code == 503
+
+
+def test_websocket_server_master_off_rejects_new_market_data_connections():
+    application = create_app(make_settings())
+    asyncio.run(application.state.websocket_server_control.set_websocket_server_enabled(False))
+    client = TestClient(application)
+    with pytest.raises(WebSocketDisconnect) as disconnected:
+        with client.websocket_connect("/ws/market-data"):
+            pass
+    assert disconnected.value.code == 1012
+
+
+def test_websocket_server_master_off_during_accept_closes_admission_race(monkeypatch):
+    from starlette.websockets import WebSocket
+
+    application = create_app(make_settings())
+    original_accept = WebSocket.accept
+
+    async def switch_off_before_accept(self, *args, **kwargs):
+        await application.state.websocket_server_control.set_websocket_server_enabled(False)
+        return await original_accept(self, *args, **kwargs)
+
+    monkeypatch.setattr(WebSocket, "accept", switch_off_before_accept)
+    with TestClient(application) as client:
+        with client.websocket_connect("/ws/market-data") as websocket:
+            with pytest.raises(WebSocketDisconnect) as disconnected:
+                websocket.receive_json()
+
+    assert disconnected.value.code == 1012
 
 
 def test_auth_session_rejects_invalid_firebase_token():
@@ -3588,7 +3795,7 @@ def test_real_tls_websocket_upgrade_ticket_auth_origin_policy_and_multi_user_hea
         lifespan="off",
         log_level="critical",
         access_log=False,
-        ws="websockets",
+        ws="websockets-sansio",
         ssl_certfile=str(certificate_path),
         ssl_keyfile=str(key_path),
     ))
@@ -4365,3 +4572,114 @@ def test_websocket_next_refresh_rejects_bool_nonfinite_and_overflow_inputs() -> 
     for values in invalid_inputs:
         with pytest.raises(ValueError):
             _websocket_lease_next_refresh_at(*values)
+
+
+class MutableServerControlSharedGuard(AckEnabledSharedGuard):
+    """Shared-guard test double with a mutable server-control state."""
+
+    def __init__(self):
+        super().__init__()
+        self.enabled = True
+        self.revision = 0
+
+    async def ensure_websocket_server_state(self, *, default_enabled=None):
+        if default_enabled is not None and self.revision == 0:
+            self.enabled = bool(default_enabled)
+
+    async def get_websocket_server_state(self):
+        return {
+            "schema_version": 1,
+            "enabled": self.enabled,
+            "revision": self.revision,
+            "updatedAtMs": 0,
+            "scope": "shared",
+        }
+
+    async def set_websocket_server_enabled(self, enabled):
+        if not isinstance(enabled, bool):
+            raise ValueError("enabled must be boolean")
+        self.enabled = enabled
+        self.revision += 1
+        return await self.get_websocket_server_state()
+
+
+def test_server_master_off_closes_an_already_connected_market_data_socket(monkeypatch):
+    # Keep the test deterministic and fast while exercising the real lease
+    # refresh task that enforces Server Master OFF for active connections.
+    monkeypatch.setattr(
+        main_module,
+        "_websocket_lease_refresh_interval_seconds",
+        lambda connection_id, lease_ttl_seconds: 0.01,
+    )
+    guard = MutableServerControlSharedGuard()
+    application = create_app(
+        make_settings(websocket_lease_seconds=3),
+        shared_guard=guard,
+    )
+    _install_test_identity(application)
+
+    with TestClient(application) as client:
+        with client.websocket_connect("/ws/market-data") as websocket:
+            websocket.send_json({"type": "auth", "token": "valid-firebase-token"})
+            status = websocket.receive_json()
+            assert status["type"] == "market_data.status"
+
+            # Simulate the owner switching Server Master OFF while this
+            # connection is already active; the gateway must close it on the
+            # next server-control lease check, not merely block new clients.
+            guard.enabled = False
+
+            with pytest.raises(WebSocketDisconnect) as disconnected:
+                websocket.receive_json()
+
+    assert disconnected.value.code == 1012
+
+
+def test_default_app_does_not_auto_wire_paid_databento_sources():
+    """Credentials in env/settings alone must never activate a paid data source."""
+    settings = Settings(
+        app_env="test",
+        market_data_ws_token="test-only",
+        cors_allowed_origins=(),
+        databento_api_key="db-FAKEFAKEFAKEFAKEFAKEFAKE1234",
+        databento_live_enabled=True,
+        databento_historical_enabled=True,
+        databento_live_symbols=("ESZ6",),
+        databento_definition_symbols=("ESZ6",),
+        instrument_registry_db_path=_test_database_path(),
+        **_test_calendar_configuration(),
+    )
+    application = create_app(settings)
+
+    # Only an explicitly reviewed source factory can activate a provider.
+    assert application.state.provider.live_allowed is False
+    assert application.state.provider.historical_allowed is False
+    assert application.state.provider.status()["connected"] is False
+
+
+def test_production_rejects_unapproved_market_data_source_factories():
+    settings = make_settings()
+    object.__setattr__(settings, "app_env", "production")
+
+    with pytest.raises(ValueError, match="Production market-data providers are blocked"):
+        create_app(settings, live_source_factory=lambda: object())
+
+    with pytest.raises(ValueError, match="Production market-data providers are blocked"):
+        create_app(settings, historical_source_factory=lambda: object())
+
+
+def test_production_provider_fence_runs_before_optional_relay_validation(monkeypatch):
+    settings = make_settings()
+    object.__setattr__(settings, "app_env", "production")
+
+    def relay_validation_must_not_run(*args, **kwargs):
+        raise AssertionError("provider fence must execute before relay validation")
+
+    monkeypatch.setattr(
+        main_module,
+        "validate_ohlcv_runtime_binding",
+        relay_validation_must_not_run,
+    )
+
+    with pytest.raises(ValueError, match="Production market-data providers are blocked"):
+        create_app(settings, live_source_factory=lambda: object())
