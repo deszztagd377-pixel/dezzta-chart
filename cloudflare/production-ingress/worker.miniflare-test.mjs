@@ -661,3 +661,24 @@ test("production ingress preserves only bounded JSON WSS rejections and blocks u
     assert.deepEqual(await response.json(), { error: "origin_websocket_handshake_failed" });
   }
 });
+
+test("production ingress exposes the cTrader read-only WebSocket route and preserves its fail-closed provider response", async () => {
+  const request = new Request(EDGE + "/ws/ctrader-market-data", {
+    method: "GET",
+    headers: { Upgrade: "websocket" },
+  });
+  const response = await INGRESS_PROXY_MODULE.default.fetch(request, {
+    PRODUCTION_ORIGIN: {
+      fetch: async upstreamRequest => {
+        assert.equal(new URL(upstreamRequest.url).pathname, "/ws/ctrader-market-data");
+        assert.equal(upstreamRequest.headers.get("Upgrade"), "websocket");
+        return new Response(JSON.stringify({ error: "ctrader_feed_not_configured" }), {
+          status: 503,
+          headers: { "content-type": "application/json", "cache-control": "no-store" },
+        });
+      },
+    },
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "ctrader_feed_not_configured" });
+});
