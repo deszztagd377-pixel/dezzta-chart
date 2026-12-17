@@ -188,3 +188,11 @@ paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
 [[rules.allowlists]]
 description = "Exact RFC6455 public probe nonce fingerprint only"
 fingerprints = ['''232809b31ce459819266c85c4b14b922b8d9a945:cloudflare/native-backend/public-wss-live-smoke.mjs:generic-api-key:63''']
+
+
+# Exact Gitleaks fingerprint for the RFC 6455 public WSS probe nonce.
+# The value is protocol test metadata, not a credential. Scope by fingerprint only;
+# keep the generic-api-key detector active for all other findings.
+[[allowlists]]
+description = "Exact public RFC6455 WSS probe nonce fingerprint"
+fingerprints = ['''232809b31ce459819266c85c4b14b922b8d9a945:cloudflare/native-backend/public-wss-live-smoke.mjs:generic-api-key:63''']
