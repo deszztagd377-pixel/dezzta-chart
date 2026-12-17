@@ -1,0 +1,522 @@
+import { parseCtraderMarketDataMessage } from "./ctrader-openapi-adapter.mjs";
+
+const TYPE = Object.freeze({
+  APPLICATION_AUTH_REQ: 2100,
+  APPLICATION_AUTH_RES: 2101,
+  ACCOUNT_AUTH_REQ: 2102,
+  ACCOUNT_AUTH_RES: 2103,
+  SYMBOLS_LIST_REQ: 2114,
+  SYMBOLS_LIST_RES: 2115,
+  SUBSCRIBE_SPOTS_REQ: 2127,
+  SUBSCRIBE_SPOTS_RES: 2128,
+  UNSUBSCRIBE_SPOTS_REQ: 2129,
+  UNSUBSCRIBE_SPOTS_RES: 2130,
+  SPOT_EVENT: 2131,
+  GET_ACCOUNT_LIST_REQ: 2149,
+  GET_ACCOUNT_LIST_RES: 2150,
+  DEPTH_EVENT: 2155,
+  SUBSCRIBE_DEPTH_REQ: 2156,
+  SUBSCRIBE_DEPTH_RES: 2157,
+  UNSUBSCRIBE_DEPTH_REQ: 2158,
+  UNSUBSCRIBE_DEPTH_RES: 2159,
+  ACCOUNT_DISCONNECT_EVENT: 2164,
+  PROTO_ERROR_RES: 50,
+  HEARTBEAT_EVENT: 51,
+});
+
+const MAX_PENDING = 16;
+const MAX_DEPTH_QUOTES = 20_000;
+const DEFAULT_ENDPOINT = "wss://live.ctraderapi.com:5036";
+
+function requiredText(value, name) {
+  if (typeof value !== "string" || !value.trim()) throw new Error("missing_" + name);
+  return value.trim();
+}
+function parseFrame(data) {
+  if (typeof data === "string") return JSON.parse(data);
+  if (data instanceof ArrayBuffer) return JSON.parse(new TextDecoder().decode(data));
+  if (ArrayBuffer.isView(data)) return JSON.parse(new TextDecoder().decode(data));
+  throw new TypeError("unsupported_ctrader_websocket_frame");
+}
+function normalizeSymbol(value) {
+  return String(value).toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+function makeMessageId() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return "ctrader-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+}
+function decimalCompare(left, right) {
+  const [lw, lf = ""] = left.split(".");
+  const [rw, rf = ""] = right.split(".");
+  const scale = Math.max(lf.length, rf.length);
+  const a = BigInt(lw + lf.padEnd(scale, "0"));
+  const b = BigInt(rw + rf.padEnd(scale, "0"));
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * Read-only cTrader Open API live market-data transport.
+ * Requires an OAuth access token granted with the "accounts" (view-only) scope.
+ * This client deliberately exposes no order, position-modification, or trading methods.
+ */
+export class CtraderOpenApiLiveAdapter {
+  constructor({
+    env,
+    WebSocketImpl = globalThis.WebSocket,
+    fetchImpl = globalThis.fetch,
+    onEvent = () => {},
+    onStatus = () => {},
+    now = () => Date.now(),
+    timeoutMs = 12_000,
+    heartbeatIntervalMs = 10_000,
+  } = {}) {
+    this.env = env ?? {};
+    this.WebSocketImpl = WebSocketImpl;
+    this.fetchImpl = fetchImpl;
+    this.onEvent = onEvent;
+    this.onStatus = onStatus;
+    this.now = now;
+    this.timeoutMs = timeoutMs;
+    this.heartbeatIntervalMs = heartbeatIntervalMs;
+    this.heartbeatTimer = null;
+    this.socket = null;
+    this.pending = new Map();
+    this.symbols = new Map();
+    this.activeSymbol = null;
+    this.activeSymbolId = null;
+    this.accountId = null;
+    this.status = "stopped";
+    this.lastEventAtMs = null;
+    this.lastError = null;
+    this.receivedEvents = 0;
+    this.depthQuotes = new Map();
+    this.depthRevision = 0;
+    this._closed = false;
+  }
+
+  config(symbolName) {
+    const clientId = requiredText(this.env.CTRADER_CLIENT_ID, "ctrader_client_id");
+    const clientSecret = requiredText(this.env.CTRADER_CLIENT_SECRET, "ctrader_client_secret");
+    const accessToken = requiredText(this.env.CTRADER_ACCESS_TOKEN, "ctrader_access_token");
+    const accountId = requiredText(this.env.CTRADER_ACCOUNT_ID, "ctrader_account_id");
+    const symbol = requiredText(symbolName ?? this.env.CTRADER_SYMBOL, "ctrader_symbol");
+    if (!/^[0-9]+$/.test(accountId)) throw new Error("invalid_ctrader_account_id");
+    if (typeof this.WebSocketImpl !== "function") throw new Error("websocket_client_unavailable");
+    const endpoint = this.env.CTRADER_ENDPOINT || DEFAULT_ENDPOINT;
+    const url = new URL(endpoint);
+    if (url.protocol !== "wss:" || !url.hostname || url.username || url.password ||
+        url.pathname !== "/" || url.search || url.hash) {
+      throw new Error("invalid_ctrader_websocket_endpoint");
+    }
+    return { clientId, clientSecret, accessToken, accountId, symbol, endpoint: url.toString() };
+  }
+
+  setStatus(status, detail = null) {
+    this.status = status;
+    this.onStatus({ status, detail, atMs: this.now() });
+  }
+
+  async start(symbolName) {
+    if (this.status === "connecting" || this.status === "live") {
+      throw new Error("ctrader_adapter_already_active");
+    }
+    const config = this.config(symbolName);
+    this._closed = false;
+    this.accountId = config.accountId;
+    this.activeSymbol = config.symbol;
+    this.lastError = null;
+    this.depthQuotes.clear();
+    this.depthRevision = 0;
+    this.setStatus("connecting");
+
+    try {
+      await this.open(config.endpoint);
+      await this.request(TYPE.APPLICATION_AUTH_REQ, TYPE.APPLICATION_AUTH_RES, {
+        clientId: config.clientId,
+        clientSecret: config.clientSecret,
+      });
+
+      const granted = await this.request(TYPE.GET_ACCOUNT_LIST_REQ, TYPE.GET_ACCOUNT_LIST_RES, {
+        accessToken: config.accessToken,
+      });
+      const scope = granted.permissionScope;
+      if (!(scope === "SCOPE_VIEW" || scope === 0 || scope === "0")) {
+        throw new Error("ctrader_access_scope_must_be_view_only");
+      }
+      const accounts = granted.ctidTraderAccount ?? granted.ctidTraderAccounts ?? [];
+      if (!Array.isArray(accounts) ||
+          !accounts.some(item => String(item.ctidTraderAccountId) === config.accountId)) {
+        throw new Error("ctrader_account_not_granted_to_access_token");
+      }
+
+      await this.request(TYPE.ACCOUNT_AUTH_REQ, TYPE.ACCOUNT_AUTH_RES, {
+        ctidTraderAccountId: config.accountId,
+        accessToken: config.accessToken,
+      });
+
+      const symbolsResponse = await this.request(TYPE.SYMBOLS_LIST_REQ, TYPE.SYMBOLS_LIST_RES, {
+        ctidTraderAccountId: config.accountId,
+        includeArchivedSymbols: false,
+      });
+      const available = Array.isArray(symbolsResponse.symbol) ? symbolsResponse.symbol : [];
+      const wanted = normalizeSymbol(config.symbol);
+      const selected = available.find(item =>
+        normalizeSymbol(item.symbolName ?? item.name ?? "") === wanted
+      );
+      if (!selected || selected.symbolId === undefined ||
+          !Number.isInteger(selected.digits) || selected.digits < 0 || selected.digits > 12) {
+        throw new Error("ctrader_symbol_not_available:" + config.symbol);
+      }
+      this.activeSymbolId = String(selected.symbolId);
+      this.symbols = new Map([[this.activeSymbolId, {
+        symbolName: selected.symbolName ?? selected.name ?? config.symbol,
+        digits: selected.digits,
+      }]]);
+
+      await this.request(TYPE.SUBSCRIBE_SPOTS_REQ, TYPE.SUBSCRIBE_SPOTS_RES, {
+        ctidTraderAccountId: config.accountId,
+        symbolId: [this.activeSymbolId],
+        subscribeToSpotTimestamp: true,
+      });
+      await this.request(TYPE.SUBSCRIBE_DEPTH_REQ, TYPE.SUBSCRIBE_DEPTH_RES, {
+        ctidTraderAccountId: config.accountId,
+        symbolId: [this.activeSymbolId],
+      });
+
+      this.setStatus("live", { symbol: config.symbol, symbolId: this.activeSymbolId, readOnly: true });
+      return this.health();
+    } catch (error) {
+      this.lastError = error instanceof Error ? error.message : "ctrader_start_failed";
+      await this.closeSocket(1011, "ctrader_start_failed");
+      this.setStatus("error", this.lastError);
+      throw error;
+    }
+  }
+
+  open(endpoint) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const socket = new this.WebSocketImpl(endpoint);
+      this.socket = socket;
+      const timer = setTimeout(() => finish(new Error("ctrader_websocket_open_timeout")), this.timeoutMs);
+      const finish = error => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (error) reject(error);
+        else resolve();
+      };
+      socket.addEventListener("open", () => {
+        this.startHeartbeat();
+        finish();
+      });
+      socket.addEventListener("message", event => this.handleFrame(event.data));
+      socket.addEventListener("error", () => {
+        const error = new Error("ctrader_websocket_transport_error");
+        this.failPending(error);
+        if (!settled) finish(error);
+        this.lastError = error.message;
+        if (!this._closed) this.setStatus("error", error.message);
+      });
+      socket.addEventListener("close", event => {
+        const error = new Error("ctrader_websocket_closed:" + (event.code ?? 1006));
+        this.failPending(error);
+        if (!settled) finish(error);
+        if (!this._closed) {
+          this.lastError = error.message;
+          this.setStatus("disconnected", error.message);
+        }
+      });
+    });
+  }
+
+  request(payloadType, expectedType, payload) {
+    if (!this.socket || this.socket.readyState !== 1) {
+      return Promise.reject(new Error("ctrader_websocket_not_open"));
+    }
+    if (this.pending.size >= MAX_PENDING) {
+      return Promise.reject(new Error("ctrader_pending_request_limit"));
+    }
+    const clientMsgId = makeMessageId();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(clientMsgId);
+        reject(new Error("ctrader_request_timeout:" + expectedType));
+      }, this.timeoutMs);
+      this.pending.set(clientMsgId, { expectedType, resolve, reject, timer });
+      try {
+        this.socket.send(JSON.stringify({ clientMsgId, payloadType, payload }));
+      } catch (error) {
+        clearTimeout(timer);
+        this.pending.delete(clientMsgId);
+        reject(error);
+      }
+    });
+  }
+
+  handleFrame(data) {
+    let message;
+    try {
+      message = parseFrame(data);
+      if (!message || !Number.isInteger(message.payloadType) ||
+          !message.payload || typeof message.payload !== "object") {
+        throw new TypeError("invalid_ctrader_message_envelope");
+      }
+    } catch (error) {
+      this.lastError = error instanceof Error ? error.message : "invalid_ctrader_frame";
+      this.onStatus({ status: "protocol_error", detail: this.lastError, atMs: this.now() });
+      return;
+    }
+
+    const responsePayload = message.payload;
+    if (message.payloadType === TYPE.PROTO_ERROR_RES) {
+      const failed = message.clientMsgId ? this.pending.get(message.clientMsgId) : null;
+      if (failed) {
+        this.pending.delete(message.clientMsgId);
+        clearTimeout(failed.timer);
+        const code = String(responsePayload.errorCode ?? "unknown");
+        const description = typeof responsePayload.description === "string" ? responsePayload.description : "";
+        failed.reject(new Error("ctrader_protocol_error:" + code + (description ? ":" + description : "")));
+      }
+      return;
+    }
+    let pendingEntry = message.clientMsgId ? this.pending.get(message.clientMsgId) : null;
+    if (!pendingEntry) {
+      for (const [id, entry] of this.pending) {
+        if (entry.expectedType === message.payloadType) {
+          pendingEntry = entry;
+          this.pending.delete(id);
+          break;
+        }
+      }
+    } else {
+      this.pending.delete(message.clientMsgId);
+    }
+    if (pendingEntry) {
+      clearTimeout(pendingEntry.timer);
+      if (responsePayload.errorCode) {
+        pendingEntry.reject(new Error("ctrader_api_error:" + String(responsePayload.errorCode)));
+      } else if (message.payloadType !== pendingEntry.expectedType) {
+        pendingEntry.reject(new Error("ctrader_unexpected_response_type"));
+      } else {
+        pendingEntry.resolve(responsePayload);
+      }
+      return;
+    }
+
+    if (message.payloadType === TYPE.ACCOUNT_DISCONNECT_EVENT) {
+      this.lastError = "ctrader_account_session_disconnected";
+      void this.closeSocket(1011, "account_disconnected");
+      this.setStatus("disconnected", this.lastError);
+      return;
+    }
+    if (message.payloadType !== TYPE.SPOT_EVENT && message.payloadType !== TYPE.DEPTH_EVENT) return;
+    if (String(responsePayload.ctidTraderAccountId) !== this.accountId ||
+        String(responsePayload.symbolId) !== this.activeSymbolId) return;
+
+    try {
+      const parsed = parseCtraderMarketDataMessage(JSON.stringify(message), { symbols: this.symbols, receivedAtMs: this.now() });
+      this.lastEventAtMs = parsed.receivedAtMs;
+      this.receivedEvents += 1;
+      if (parsed.type === "depth_delta") {
+        this.applyDepthDelta(parsed);
+      }
+      this.onEvent({
+        ...parsed,
+        depth: parsed.type === "depth_delta" ? this.depthSnapshot() : undefined,
+        health: this.health(),
+      });
+    } catch (error) {
+      this.lastError = error instanceof Error ? error.message : "ctrader_market_data_parse_failed";
+      this.onStatus({ status: "protocol_error", detail: this.lastError, atMs: this.now() });
+    }
+  }
+
+  applyDepthDelta(event) {
+    for (const id of event.deletedQuotes) this.depthQuotes.delete(id);
+    for (const quote of event.newQuotes) this.depthQuotes.set(quote.id, quote);
+    if (this.depthQuotes.size > MAX_DEPTH_QUOTES) {
+      this.depthQuotes.clear();
+      this.lastError = "ctrader_depth_quote_limit_exceeded";
+      this.setStatus("resync_required", this.lastError);
+      return;
+    }
+    this.depthRevision += 1;
+  }
+
+  depthSnapshot() {
+    const bids = [];
+    const asks = [];
+    for (const quote of this.depthQuotes.values()) {
+      (quote.side === "bid" ? bids : asks).push([quote.price, quote.size, quote.id]);
+    }
+    bids.sort((a, b) => decimalCompare(b[0], a[0]));
+    asks.sort((a, b) => decimalCompare(a[0], b[0]));
+    return {
+      revision: this.depthRevision,
+      bids,
+      asks,
+      sequenceAvailable: false,
+      integrity: "provider_sequence_unavailable",
+    };
+  }
+
+  startHeartbeat() {
+    if (this.heartbeatTimer || !(this.heartbeatIntervalMs > 0)) return;
+    this.heartbeatTimer = setInterval(() => {
+      if (!this._closed && this.socket?.readyState === 1) {
+        try {
+          this.socket.send(JSON.stringify({ payloadType: TYPE.HEARTBEAT_EVENT, payload: {} }));
+        } catch (error) {
+          this.lastError = error instanceof Error ? error.message : "ctrader_heartbeat_send_failed";
+          this.setStatus("error", this.lastError);
+          void this.closeSocket(1011, "heartbeat_send_failed");
+        }
+      }
+    }, this.heartbeatIntervalMs);
+    this.heartbeatTimer.unref?.();
+  }
+
+  stopHeartbeat() {
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    this.heartbeatTimer = null;
+  }
+
+  failPending(error) {
+    for (const [id, entry] of this.pending) {
+      clearTimeout(entry.timer);
+      entry.reject(error);
+      this.pending.delete(id);
+    }
+  }
+
+  async stop() {
+    if (!this.socket) {
+      this.setStatus("stopped");
+      return { stopped: true };
+    }
+    this._closed = true;
+    if (this.socket.readyState === 1 && this.accountId && this.activeSymbolId) {
+      await Promise.allSettled([
+        this.request(TYPE.UNSUBSCRIBE_SPOTS_REQ, TYPE.UNSUBSCRIBE_SPOTS_RES, {
+          ctidTraderAccountId: this.accountId, symbolId: [this.activeSymbolId],
+        }),
+        this.request(TYPE.UNSUBSCRIBE_DEPTH_REQ, TYPE.UNSUBSCRIBE_DEPTH_RES, {
+          ctidTraderAccountId: this.accountId, symbolId: [this.activeSymbolId],
+        }),
+      ]);
+    }
+    await this.closeSocket(1000, "user_stop");
+    this.setStatus("stopped");
+    return { stopped: true };
+  }
+
+  async closeSocket(code, reason) {
+    const socket = this.socket;
+    this.socket = null;
+    if (!socket) return;
+    this._closed = true;
+    this.stopHeartbeat();
+    this.failPending(new Error("ctrader_socket_closed"));
+    try {
+      if (socket.readyState === 0 || socket.readyState === 1) socket.close(code, reason);
+    } catch {}
+    this.activeSymbolId = null;
+    this.symbols.clear();
+    this.depthQuotes.clear();
+  }
+
+  health() {
+    return {
+      provider: "ctrader_open_api",
+      status: this.status,
+      readOnly: true,
+      accountIdConfigured: Boolean(this.accountId),
+      symbol: this.activeSymbol,
+      symbolId: this.activeSymbolId,
+      connected: this.socket?.readyState === 1,
+      receivedEvents: this.receivedEvents,
+      lastEventAtMs: this.lastEventAtMs,
+      depthRevision: this.depthRevision,
+      depthQuoteCount: this.depthQuotes.size,
+      depthSequenceAvailable: false,
+      lastError: this.lastError,
+    };
+  }
+}
+
+export function buildCtraderAuthorizationUrl({ clientId, redirectUri, state }) {
+  const url = new URL("https://id.ctrader.com/my/settings/openapi/grantingaccess/");
+  url.searchParams.set("client_id", requiredText(clientId, "ctrader_client_id"));
+  url.searchParams.set("redirect_uri", requiredText(redirectUri, "ctrader_redirect_uri"));
+  url.searchParams.set("scope", "accounts");
+  url.searchParams.set("product", "web");
+  url.searchParams.set("state", requiredText(state, "ctrader_oauth_state"));
+  return url.toString();
+}
+
+export async function exchangeCtraderAuthorizationCode({
+  clientId, clientSecret, redirectUri, code, fetchImpl = globalThis.fetch,
+}) {
+  const query = new URLSearchParams({
+    grant_type: "authorization_code",
+    code: requiredText(code, "ctrader_authorization_code"),
+    redirect_uri: requiredText(redirectUri, "ctrader_redirect_uri"),
+    client_id: requiredText(clientId, "ctrader_client_id"),
+    client_secret: requiredText(clientSecret, "ctrader_client_secret"),
+  });
+  const response = await fetchImpl("https://openapi.ctrader.com/apps/token?" + query.toString(), {
+    method: "GET",
+    headers: { accept: "application/json" },
+    redirect: "error",
+  });
+  if (!response.ok) throw new Error("ctrader_token_exchange_http_" + response.status);
+  const body = await response.json();
+  if (typeof body.accessToken !== "string" || typeof body.refreshToken !== "string" ||
+      !Number.isSafeInteger(body.expiresIn) || body.expiresIn <= 0) {
+    throw new Error("ctrader_token_exchange_invalid_response");
+  }
+  return {
+    accessToken: body.accessToken,
+    refreshToken: body.refreshToken,
+    expiresIn: body.expiresIn,
+    tokenType: body.tokenType,
+  };
+}
+
+
+/**
+ * Refresh cTrader OAuth credentials. Persist both returned tokens securely:
+ * the old refresh token is invalidated after successful rotation.
+ */
+export async function refreshCtraderAccessToken({
+  clientId, clientSecret, refreshToken, fetchImpl = globalThis.fetch,
+}) {
+  const query = new URLSearchParams({
+    grant_type: "refresh_token",
+    refresh_token: requiredText(refreshToken, "ctrader_refresh_token"),
+    client_id: requiredText(clientId, "ctrader_client_id"),
+    client_secret: requiredText(clientSecret, "ctrader_client_secret"),
+  });
+  const response = await fetchImpl("https://openapi.ctrader.com/apps/token?" + query.toString(), {
+    method: "POST",
+    headers: { accept: "application/json" },
+    redirect: "error",
+  });
+  if (!response.ok) throw new Error("ctrader_token_refresh_http_" + response.status);
+  const body = await response.json();
+  if (typeof body.accessToken !== "string" || !body.accessToken ||
+      typeof body.refreshToken !== "string" || !body.refreshToken ||
+      !Number.isSafeInteger(body.expiresIn) || body.expiresIn <= 0 ||
+      (body.tokenType !== undefined && body.tokenType !== "bearer")) {
+    throw new Error("ctrader_token_refresh_invalid_response");
+  }
+  return {
+    accessToken: body.accessToken,
+    refreshToken: body.refreshToken,
+    expiresIn: body.expiresIn,
+    tokenType: body.tokenType || "bearer",
+  };
+}
+
+export const CTRADER_OPEN_API_TYPES = TYPE;
