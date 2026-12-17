@@ -22,7 +22,9 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, isActive }) => {
     if (confirmed && connectionRef.current === current) {
       connectionRef.current = null;
       setActiveSymbol(null);
-      if (!connectionRef.current) { setActiveSymbol(null); setStatus("closed"); }
+      setStatus("closed");
+    } else if (!confirmed) {
+      setError("Penutupan stream belum terkonfirmasi; pair baru diblokir.");
     }
     return confirmed;
   };
@@ -37,16 +39,17 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, isActive }) => {
       const ticket = await requestCtraderWebSocketTicket(apiBaseUrl, token, normalizedSymbol);
       const connection = connectCtraderWebSocket({
         baseUrl: apiBaseUrl, symbol: normalizedSymbol, ticket,
-        onStatus: setStatus,
-        onError: reason => setError(reason.message),
-        onEvent: event => { setEventCount(value => value + 1); setLastEvent(event); },
+        onStatus: next => { if (connectionRef.current === connection || connectionRef.current === null) setStatus(next); },
+        onError: reason => { if (connectionRef.current === connection || connectionRef.current === null) setError(reason.message); },
+        onEvent: event => { if (connectionRef.current === connection || connectionRef.current === null) { setEventCount(value => value + 1); setLastEvent(event); } },
         onClose: () => { if (connectionRef.current === connection) { connectionRef.current = null; setActiveSymbol(null); } },
       });
       connectionRef.current = connection;
       setActiveSymbol(normalizedSymbol);
+      setStatus("connecting");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Koneksi cTrader gagal.");
-      setStatus("closed");
+      if (!connectionRef.current) setStatus("closed");
     } finally { setBusy(false); }
   };
   useEffect(() => {
