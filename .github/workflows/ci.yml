@@ -21,6 +21,7 @@ on:
       - 'work/spot-bookticker-feed-2026-12-13'
       - 'fix/spot-upstream-stop-retry-pr71-2026-12-14'
       - 'feat/spot-persistent-daily-quota-guard-2026-12-14'
+      - 'feat/ctrader-live-adapter-on-spot-quota-2026-12-17'
       - 'fix/spot-stop-prevents-stale-config-restart-2026-12-15'
       - 'fix/spot-safety-stop-restart-latch-2026-12-14'
       - 'fix/spot-stream-auto-off-background-2026-12-15'
@@ -169,6 +170,16 @@ jobs:
       # Local proxy contracts remain covered by unit tests.
       - name: Probe deployed public WSS ingress and fail-closed Spot routing
         run: node cloudflare/native-backend/public-wss-live-smoke.mjs
+
+      - name: Test cTrader Open API read-only market-data parser
+        run: |
+          node --check cloudflare/native-backend/ctrader-openapi-adapter.mjs
+          node --test cloudflare/native-backend/ctrader-openapi-adapter.node-test.mjs
+
+      - name: Test cTrader Open API live read-only transport
+        run: |
+          node --check cloudflare/native-backend/ctrader-openapi-live.mjs
+          node --test cloudflare/native-backend/ctrader-openapi-live.node-test.mjs
 
       - name: Benchmark real Binance Spot public WebSocket stream and depth synchronization
         id: binance_spot_live_benchmark
