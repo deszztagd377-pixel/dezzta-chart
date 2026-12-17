@@ -159,10 +159,11 @@ jobs:
           node --test cloudflare/native-backend/spot-daily-quota-guard.node-test.mjs
           node --check cloudflare/native-backend/worker.mjs
 
-      - name: Test cTrader Open API read-only market-data parser
+      - name: Test cTrader Open API read-only live market-data transport
         run: |
           node --check cloudflare/native-backend/ctrader-openapi-adapter.mjs
-          node --test cloudflare/native-backend/ctrader-openapi-adapter.node-test.mjs
+          node --check cloudflare/native-backend/ctrader-live-depth-client.mjs
+          node --test cloudflare/native-backend/ctrader-openapi-adapter.node-test.mjs cloudflare/native-backend/ctrader-live-depth-client.node-test.mjs
 
       - name: Benchmark real Binance Spot public WebSocket stream and depth synchronization
         id: binance_spot_live_benchmark
