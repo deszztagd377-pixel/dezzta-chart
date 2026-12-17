@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import * as ORIGIN_PROXY_MODULE from "../origin/worker.mjs";
+import * as INGRESS_PROXY_MODULE from "./worker.mjs";
 
 const ORIGIN = "https://api-origin.example.net";
 const EDGE = "https://dezzta-chart-edge.workers.dev";
