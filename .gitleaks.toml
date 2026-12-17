@@ -147,3 +147,12 @@ regexTarget = "line"
 regexes = ['''^\s*"sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''']
 commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
 paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# Exact indentation-aware match for the public RFC 6455 test nonce.
+[[rules.allowlists]]
+description = "Exact indented public RFC6455 WSS probe nonce"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^  "sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
