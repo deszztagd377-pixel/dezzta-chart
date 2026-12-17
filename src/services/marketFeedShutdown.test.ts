@@ -34,7 +34,7 @@ describe("global app-exit feed shutdown", () => {
       });
     expect(fetchMock).toHaveBeenCalledTimes(4);
     for (const [url, init] of fetchMock.mock.calls as unknown as [string, RequestInit][]) {
-      expect(new URL(url).pathname).toMatch(/\\/v1\\/owner\\/(websocket\\/server|ohlcv\\/server|spot\\/upstream|ctrader\\/server)$/);
+      expect(new URL(url).pathname).toMatch(/\/v1\/owner\/(websocket\/server|ohlcv\/server|spot\/upstream|ctrader\/server)$/);
       expect(init.method).toBe("POST");
       expect(init.keepalive).toBe(true);
       expect(JSON.parse(String(init.body))).toEqual({ enabled: false });
