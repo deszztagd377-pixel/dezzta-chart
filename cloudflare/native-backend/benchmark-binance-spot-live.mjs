@@ -27,6 +27,7 @@ const eventTypes = {};
 let lastReceived = null;
 let frames = 0;
 let trades = 0;
+let klines = 0;
 let derivedTopOfBookEvents = 0;
 let lastDerivedTopSignature = null;
 let depthEvents = 0;
@@ -172,6 +173,7 @@ const finished = new Promise((resolve, reject) => {
       const type = payload.e || (payload.u !== undefined ? "bookTicker" : "unknown");
       eventTypes[type] = (eventTypes[type] || 0) + 1;
       if (payload.e === "trade" || payload.e === "aggTrade") trades += 1;
+      if (payload.e === "kline") klines += 1;
       if (payload.e === "depthUpdate") {
         const parsed = parseBinanceSpotMessage(frame, { allowedSymbols: new Set([SYMBOL]) });
         depthEvents += 1;
@@ -237,6 +239,7 @@ const report = {
   measured_duration_ms: Number(elapsedMs.toFixed(2)),
   frames_received: frames,
   trade_events: trades,
+  kline_events: klines,
   depth_derived_top_of_book_events: derivedTopOfBookEvents,
   depth_update_events: depthEvents,
   depth_sync: {
@@ -275,6 +278,7 @@ console.log(JSON.stringify(report, null, 2));
 if (
   frames < 100 ||
   trades === 0 ||
+  klines === 0 ||
   derivedTopOfBookEvents === 0 ||
   depthEvents === 0 ||
   depthSyncStatus !== "ready" ||
