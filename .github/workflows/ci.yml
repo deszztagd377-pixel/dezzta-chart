@@ -11,25 +11,53 @@ on:
       - main
   workflow_dispatch:
 
+# Cancel superseded runs for the same PR or branch to avoid wasting CI minutes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+# CI only reads repository contents; do not grant write permissions by default.
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Test and Build
     runs-on: ubuntu-latest
+    # Bound runner time to prevent an indefinitely stuck job consuming CI minutes.
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 20
+          package-manager-cache: false
 
       - name: Install dependencies
         run: npm install
 
+      - name: Report dependency vulnerabilities
+        run: |
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
+          node scripts/summarize-npm-audit.mjs "$RUNNER_TEMP/npm-audit.json"
+
       - name: Run unit tests
         run: npm test
 
+      - name: Test dependency audit enforcement
+        run: npm run test:dependency-audit
+
+      - name: Test production source-map guard
+        run: npm run test:build-security
+
       - name: Build application
         run: npm run build
+
+      - name: Verify production build security
+        run: npm run check:build-security
