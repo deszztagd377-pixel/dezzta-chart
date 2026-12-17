@@ -105,7 +105,10 @@ export class CtraderMarketHub {
       return this.adapter.health();
     }
     const operation = (async () => {
-      if (this.adapter || this.activeSymbol) await this.stopAdapter();
+      if (this.adapter || this.activeSymbol) {
+        const previousClosed = await this.stopAdapter();
+        if (!previousClosed) throw new Error("ctrader_previous_transport_close_unconfirmed");
+      }
       for (const socket of this.ctx.getWebSockets()) {
         try { socket.close(1000, "ctrader_pair_switched"); } catch {}
       }
@@ -158,17 +161,25 @@ export class CtraderMarketHub {
 
   async stopAdapter() {
     const adapter = this.adapter;
-    this.adapter = null;
-    this.activeSymbol = null;
     if (!adapter) {
+      this.activeSymbol = null;
       this.lastStatus = "stopped";
       return true;
     }
     try {
       const result = await adapter.stop();
       const confirmed = result?.stopped === true && adapter.health().connected === false;
-      this.lastStatus = confirmed ? "stopped" : "stop_unconfirmed";
-      if (!confirmed) this.lastError = "ctrader_transport_close_unconfirmed";
+      if (confirmed) {
+        if (this.adapter === adapter) this.adapter = null;
+        this.activeSymbol = null;
+        this.lastStatus = "stopped";
+        this.lastError = null;
+      } else {
+        // Retain the adapter reference so a later OFF retry can still close
+        // the same upstream transport; never start a replacement feed yet.
+        this.lastStatus = "stop_unconfirmed";
+        this.lastError = "ctrader_transport_close_unconfirmed";
+      }
       return confirmed;
     } catch {
       this.lastStatus = "stop_unconfirmed";
