@@ -164,6 +164,9 @@ export class CtraderMarketHub {
       this.lastError = "ctrader_global_off_persist_failed";
     }
     const upstreamClosed = await this.stopAdapter();
+    this.framesRemainingInQuotaReservation = 0;
+    this.activeQuotaReservedUntilMs = 0;
+    try { await this.ctx.storage.deleteAlarm(); } catch {}
     if (!latchSaved || !controlOff || !upstreamClosed) {
       this.lastStatus = "stop_unconfirmed";
       this.lastError ||= "ctrader_idle_shutdown_unconfirmed";
