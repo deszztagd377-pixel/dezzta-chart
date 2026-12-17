@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { SpotMarketDataSeriesStore, type SpotSeriesIdentity } from "./spotMarketDataSeriesStore";
+import type { SpotMarketEvent } from "./spotWebSocketClient";
+
+const identity: SpotSeriesIdentity = {
+  canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+  rawSymbol: "BTCUSDT",
+};
+
+function candle(openTimeMs: number, close: string): SpotMarketEvent {
+  return {
+    type: "kline",
+    provider: "binance_spot",
+    symbol: "BTCUSDT",
+    openTimeMs,
+    open: "100",
+    high: "103",
+    low: "99",
+    close,
+    baseVolume: "12.5",
+  };
+}
+
+describe("canonical Spot market-data series store", () => {
+  it("publishes only real, ordered provider candles under the canonical Spot identity", () => {
+    const store = new SpotMarketDataSeriesStore();
+    store.publishSnapshot(identity, [candle(1_700_000_040_000, "101"), candle(1_700_000_100_000, "102")]);
+    const snapshot = store.getSnapshot(identity);
+    expect(snapshot.status).toBe("ready");
+    expect(snapshot.candles).toHaveLength(2);
+    expect(snapshot.candles[1].close).toBe("102");
+    expect(snapshot.identity?.canonicalInstrumentId).toBe(identity.canonicalInstrumentId);
+  });
+
+  it("replaces the active candle and appends a newer real provider candle", () => {
+    const store = new SpotMarketDataSeriesStore();
+    store.publishSnapshot(identity, [candle(1_700_000_040_000, "101")]);
+    store.publishUpdate(identity, candle(1_700_000_040_000, "101.5"));
+    store.publishUpdate(identity, candle(1_700_000_100_000, "102"));
+    const snapshot = store.getSnapshot(identity);
+    expect(snapshot.candles).toHaveLength(2);
+    expect(snapshot.candles[0].close).toBe("101.5");
+    expect(snapshot.candles[1].close).toBe("102");
+  });
+
+  it("rejects a cross-symbol event and out-of-order historical snapshot", () => {
+    const store = new SpotMarketDataSeriesStore();
+    expect(() => store.publishSnapshot(identity, [
+      candle(1_700_000_040_000, "101"),
+      { ...candle(1_700_000_100_000, "102"), symbol: "ETHUSDT" },
+    ])).toThrow(/mismatched market identity/);
+    expect(() => store.publishSnapshot(identity, [
+      candle(1_700_000_100_000, "102"),
+      candle(1_700_000_040_000, "101"),
+    ])).toThrow(/strictly chronological/);
+  });
+
+  it("marks retained verified candles stale when the stream stops", () => {
+    const store = new SpotMarketDataSeriesStore();
+    store.publishSnapshot(identity, [candle(1_700_000_040_000, "101")]);
+    store.markStale(identity);
+    expect(store.getSnapshot(identity).status).toBe("stale");
+    expect(store.getSnapshot(identity).candles).toHaveLength(1);
+  });
+});

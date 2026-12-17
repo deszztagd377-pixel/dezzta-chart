@@ -1,9 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
-import { connectSpotWebSocket, type SpotMarketEvent, type SpotStreamStatus } from '../services/spotWebSocketClient';
+import { connectSpotWebSocket, type SpotMarketEvent, type SpotStreamStatus, type SpotWebSocketConnection } from '../services/spotWebSocketClient';
 import { requestSpotWebSocketTicket } from '../services/spotWebSocketTicket';
-import { ensureSpotUpstream } from '../services/spotUpstreamControl';
 import { fetchSpotInstruments, type SpotInstrument } from '../services/spotMarketDataClient';
+import { spotMarketDataSeriesStore } from '../services/spotMarketDataSeriesStore';
+import { observeSpotStreamBackground, waitForPreviousSpotStreamShutdown } from '../services/spotStreamLifecycle';
+import { canSpotStream } from '../services/marketStreamEligibility';
+import {
+  disableSpotGlobalUpstream,
+  enableSpotGlobalUpstream,
+  fetchSpotGlobalControl,
+  type SpotGlobalControlState,
+} from '../services/spotUpstreamControl';
 import './SpotMarketDataPanel.css';
 
 type PanelStatus = SpotStreamStatus | 'loading' | 'unavailable' | 'error';
@@ -26,7 +34,13 @@ function eventSummary(event: SpotMarketEvent): string {
   return `KLINE · ${String(value.interval)} · O ${String(value.open)} H ${String(value.high)} L ${String(value.low)} C ${String(value.close)} · ${value.closed === true ? 'CLOSED' : 'OPEN'}`;
 }
 
-const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; httpApiBaseUrl: string; isActive: boolean }> = ({ apiBaseUrl, httpApiBaseUrl, isActive }) => {
+const SpotMarketDataPanel: React.FC<{
+  httpApiBaseUrl: string;
+  marketDataApiBaseUrl: string;
+  isActive: boolean;
+  chartInstrumentId?: string | null;
+  onOpenChart?: (instrument: SpotInstrument | null) => void;
+}> = ({ httpApiBaseUrl, marketDataApiBaseUrl, isActive, chartInstrumentId = null, onOpenChart }) => {
   const { user, getIdToken } = useAuth();
   const [instruments, setInstruments] = useState<SpotInstrument[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -34,10 +48,89 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; httpApiBaseUrl: string
   const [status, setStatus] = useState<PanelStatus>('unavailable');
   const [events, setEvents] = useState<SpotMarketEvent[]>([]);
   const [error, setError] = useState('');
+  const [globalControl, setGlobalControl] = useState<SpotGlobalControlState | null>(null);
+  const [globalLoading, setGlobalLoading] = useState(false);
+  const [globalBusy, setGlobalBusy] = useState(false);
+  const [globalError, setGlobalError] = useState('');
+  const pendingConnectionRef = useRef<SpotWebSocketConnection | null>(null);
   const selected = useMemo(
     () => instruments.find((item) => item.canonicalInstrumentId === selectedId) ?? null,
     [instruments, selectedId],
   );
+
+  useEffect(() => {
+    if (!isActive || !user || !httpApiBaseUrl.trim()) {
+      setGlobalControl(null);
+      setGlobalError('');
+      setGlobalLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+    let requestVersion = 0;
+    const refreshGlobalControl = () => {
+      if (document.visibilityState !== 'visible') return;
+      const version = ++requestVersion;
+      setGlobalLoading(true);
+      setGlobalError('');
+      void getIdToken().then((idToken) => fetchSpotGlobalControl(httpApiBaseUrl, idToken, controller.signal))
+        .then((state) => {
+          if (active && version === requestVersion) setGlobalControl(state);
+        })
+        .catch((reason: unknown) => {
+          if (!active || controller.signal.aborted || version !== requestVersion) return;
+          setGlobalControl(null);
+          setGlobalError(reason instanceof Error ? reason.message : 'Status global Spot tidak tersedia.');
+        })
+        .finally(() => {
+          if (active && version === requestVersion) setGlobalLoading(false);
+        });
+    };
+    refreshGlobalControl();
+    document.addEventListener('visibilitychange', refreshGlobalControl);
+    return () => {
+      active = false;
+      controller.abort();
+      document.removeEventListener('visibilitychange', refreshGlobalControl);
+    };
+  }, [httpApiBaseUrl, getIdToken, isActive, user]);
+
+  const handleGlobalOff = async () => {
+    if (!user || globalBusy || !globalControl?.enabled) return;
+    setGlobalBusy(true);
+    setGlobalError('');
+    try {
+      const idToken = await user.getIdToken();
+      const state = await disableSpotGlobalUpstream(httpApiBaseUrl, idToken);
+      setGlobalControl(state);
+      setEnabled(false);
+      if (selected) spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
+      setEvents([]);
+      setStatus(instruments.length ? 'closed' : 'unavailable');
+    } catch (reason) {
+      setGlobalError(reason instanceof Error ? reason.message : 'Global Spot shutdown tidak terkonfirmasi.');
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
+
+  const handleGlobalOn = async () => {
+    if (!user || globalBusy || globalControl?.enabled || !globalControl?.canEnable) return;
+    setGlobalBusy(true);
+    setGlobalError('');
+    try {
+      const idToken = await user.getIdToken();
+      const state = await enableSpotGlobalUpstream(httpApiBaseUrl, idToken);
+      setGlobalControl(state);
+      // Global ON only opens the approval-gated control plane. It deliberately
+      // does not start market traffic; the selected instrument still needs its
+      // own explicit STREAM ON action.
+    } catch (reason) {
+      setGlobalError(reason instanceof Error ? reason.message : 'Global Spot ON ditolak oleh server.');
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!isActive || !user || !httpApiBaseUrl.trim()) {
@@ -71,9 +164,19 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; httpApiBaseUrl: string
   }, [httpApiBaseUrl, getIdToken, isActive, user]);
 
   useEffect(() => {
-    if (!enabled || !isActive || !user || !selected) {
+    if (enabled && document.visibilityState !== 'visible') {
+      setEnabled(false);
+      setStatus('closed');
+      return;
+    }
+    const selectedPairIsOpenInMainChart = canSpotStream(chartInstrumentId, selected?.canonicalInstrumentId);
+    if (!enabled || !isActive || !user || !httpApiBaseUrl.trim() || !marketDataApiBaseUrl.trim() || !selected || !selectedPairIsOpenInMainChart || globalControl?.enabled === false) {
+      if (selected) spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
       setEvents([]);
-      if (!enabled) setStatus(instruments.length ? 'closed' : 'unavailable');
+      if (!enabled || !selectedPairIsOpenInMainChart || globalControl?.enabled === false) {
+        setStatus(instruments.length ? 'closed' : 'unavailable');
+      }
+      if (!selectedPairIsOpenInMainChart) setEnabled(false);
       return;
     }
     let active = true;
@@ -81,6 +184,27 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; httpApiBaseUrl: string
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let attempt = 0;
     let connecting = false;
+    const stopForBackground = () => {
+      if (!active) return;
+      active = false;
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+      if (connection) {
+        const previous = connection;
+        pendingConnectionRef.current = previous;
+        void waitForPreviousSpotStreamShutdown(previous).then(() => {
+          if (pendingConnectionRef.current === previous) pendingConnectionRef.current = null;
+        }).catch(() => undefined);
+      }
+      spotMarketDataSeriesStore.markStale({
+        canonicalInstrumentId: selected.canonicalInstrumentId,
+        rawSymbol: selected.rawSymbol,
+      });
+      setEvents([]);
+      setEnabled(false);
+      setStatus('closed');
+    };
+    const removeBackgroundObserver = observeSpotStreamBackground(stopForBackground);
     const scheduleRetry = () => {
       if (!active || retryTimer) return;
       const delay = Math.min(30_000, 1_000 * (2 ** Math.min(attempt, 5)));
@@ -93,17 +217,35 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; httpApiBaseUrl: string
       setStatus('connecting');
       setError('');
       try {
+        const previous = pendingConnectionRef.current;
+        if (previous) {
+          await waitForPreviousSpotStreamShutdown(previous);
+          if (pendingConnectionRef.current === previous) pendingConnectionRef.current = null;
+        }
+        if (!active) return;
         const idToken = await user.getIdToken();
-        await ensureSpotUpstream(httpApiBaseUrl, idToken, selected.rawSymbol);
         const ticket = await requestSpotWebSocketTicket(httpApiBaseUrl, idToken, selected.rawSymbol, selected.canonicalInstrumentId);
         if (!active) return;
         connection = connectSpotWebSocket({
-          baseUrl: apiBaseUrl,
+          baseUrl: marketDataApiBaseUrl,
           symbol: selected.rawSymbol,
           ticket,
+          onSnapshot: (history) => {
+            if (!active) return;
+            spotMarketDataSeriesStore.publishSnapshot({
+              canonicalInstrumentId: selected.canonicalInstrumentId,
+              rawSymbol: selected.rawSymbol,
+            }, history);
+          },
           onEvent: (event) => {
             if (!active) return;
             attempt = 0;
+            if (event.type === 'kline') {
+              spotMarketDataSeriesStore.publishUpdate({
+                canonicalInstrumentId: selected.canonicalInstrumentId,
+                rawSymbol: selected.rawSymbol,
+              }, event);
+            }
             setEvents((current) => [event, ...current].slice(0, 30));
           },
           onStatus: (next) => {
@@ -111,22 +253,43 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; httpApiBaseUrl: string
             setStatus(next);
             if (next === 'subscribed') attempt = 0;
           },
-          onError: (reason) => { if (active) setError(reason.message); },
-          onClose: () => { if (active) scheduleRetry(); },
+          onError: (reason) => {
+            if (!active) return;
+            spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
+            setError(reason.message);
+          },
+          onClose: () => {
+            if (!active) return;
+            spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
+            scheduleRetry();
+          },
         });
       } catch (reason) {
         if (!active) return;
         setStatus('error');
         setError(reason instanceof Error ? reason.message : 'Koneksi Spot WebSocket gagal.');
+        const statusCode = typeof reason === 'object' && reason !== null &&
+          'status' in reason ? Number((reason as { status?: unknown }).status) : 0;
+        const transientStatus = [408, 425, 429, 500, 502, 503, 504].includes(statusCode);
+        const explicitlyRetryable = typeof reason === 'object' && reason !== null &&
+          'retryable' in reason ? (reason as { retryable?: unknown }).retryable === true : undefined;
+        if (explicitlyRetryable ?? (statusCode === 0 || transientStatus)) scheduleRetry();
       } finally { connecting = false; }
     };
     void connect();
     return () => {
       active = false;
+      removeBackgroundObserver();
       if (retryTimer) clearTimeout(retryTimer);
-      connection?.close();
+      if (connection) {
+        const previous = connection;
+        pendingConnectionRef.current = previous;
+        void waitForPreviousSpotStreamShutdown(previous).then(() => {
+          if (pendingConnectionRef.current === previous) pendingConnectionRef.current = null;
+        }).catch(() => undefined);
+      }
     };
-  }, [apiBaseUrl, httpApiBaseUrl, enabled, isActive, selected, user, instruments.length]);
+  }, [httpApiBaseUrl, marketDataApiBaseUrl, chartInstrumentId, enabled, globalControl?.enabled, isActive, selected, user, instruments.length]);
 
   return (
     <section className="spot-market-panel" aria-label="Binance Spot educational market data">
@@ -137,17 +300,36 @@ const SpotMarketDataPanel: React.FC<{ apiBaseUrl: string; httpApiBaseUrl: string
         </div>
         <span className={`spot-market-panel__status spot-market-panel__status--${status}`}>{LABELS[status]}</span>
       </header>
+      <div className="spot-market-panel__controls spot-market-panel__global-controls">
+        <span>GLOBAL: {globalLoading ? 'CHECKING' : globalControl ? (globalControl.enabled ? 'ON' : 'OFF') : 'UNAVAILABLE'}</span>
+        <button type="button" disabled={!globalControl?.enabled || globalBusy || !isActive} onClick={() => void handleGlobalOff()}>
+          {globalBusy ? 'STOPPING…' : 'GLOBAL OFF'}
+        </button>
+        <button type="button" disabled={!globalControl?.canEnable || globalControl.enabled || globalBusy || !isActive}
+          onClick={() => void handleGlobalOn()}>
+          {globalBusy && !globalControl?.enabled ? 'ENABLING…' : globalControl?.canEnable ? 'GLOBAL ON' : 'GLOBAL ON · GATED'}
+        </button>
+      </div>
+      {globalError && <p className="spot-market-panel__message" role="status">{globalError}</p>}
       <div className="spot-market-panel__controls">
-        <select aria-label="Pilih instrumen Spot" value={selectedId} disabled={!instruments.length || enabled}
-          onChange={(event) => { setEnabled(false); setSelectedId(event.target.value); setEvents([]); }}>
+        <select aria-label="Pilih instrumen Spot" value={selectedId} disabled={!instruments.length}
+          onChange={(event) => {
+            if (selected) spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
+            setSelectedId(event.target.value);
+            setEvents([]);
+          }}>
           {!instruments.length && <option value="">Tidak ada instrumen Spot berizin</option>}
           {instruments.map((item) => <option key={item.canonicalInstrumentId} value={item.canonicalInstrumentId}>
             {item.rawSymbol} · {item.venue.toUpperCase()}
           </option>)}
         </select>
-        <button type="button" disabled={!selected || !user || !isActive}
+        <button type="button" disabled={!selected || !user || !isActive || !canSpotStream(chartInstrumentId, selected.canonicalInstrumentId) || globalControl?.enabled === false}
           className={enabled ? 'is-enabled' : ''} onClick={() => setEnabled((value) => !value)}>
           {enabled ? 'STREAM OFF' : 'STREAM ON'}
+        </button>
+        <button type="button" disabled={!selected || !onOpenChart}
+          onClick={() => onOpenChart?.(chartInstrumentId === selected?.canonicalInstrumentId ? null : selected)}>
+          {chartInstrumentId === selected?.canonicalInstrumentId ? 'BACK TO FUTURES' : 'OPEN IN MAIN CHART'}
         </button>
       </div>
       {error && <p className="spot-market-panel__message" role="status">{error}</p>}
