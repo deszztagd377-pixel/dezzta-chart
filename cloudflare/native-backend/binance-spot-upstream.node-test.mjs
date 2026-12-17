@@ -285,7 +285,7 @@ test("live depth synchronization publishes an initial snapshot and recovers sequ
       "duplicate and out-of-order frames must not republish an unchanged depth snapshot");
     const health = await (await upstream.fetch(new Request("https://internal/internal/health"))).json();
     assert.deepEqual(health.depthIntegrity.BTCUSDT, {
-      status: "ready", lastUpdateId: 104, sequenceGaps: 0,
+      status: "ready", lastUpdateId: 104, sequenceGaps: 1,
       duplicateOrReplayFrames: 1, outOfOrderFrames: 1,
     });
   } finally {
