@@ -15,6 +15,7 @@ on:
       - 'work/biquote-live-timestamp-guard'
       - 'work/cloudflare-native-backend'
       - 'fix/zero-cost-default-provider-off'
+      - 'fix/resolve-five-conflicts-spot-quota-2026-12-17'
       - 'fix/http-standalone-2026-12-15'
   pull_request:
     branches:
