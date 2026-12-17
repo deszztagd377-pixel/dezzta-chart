@@ -2,30 +2,265 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "./worker.mjs";
 
-test("health and readiness remain explicitly not-ready until backend bridge acceptance", async () => {
+const base = "https://origin.internal";
+
+function binding(fetch) {
+  return { FASTAPI_BACKEND: { fetch } };
+}
+
+test("health and readiness report 503 when the FastAPI Service Binding is absent", async () => {
   for (const path of ["/health", "/ready"]) {
-    const response = await worker.fetch(new Request(`https://origin.internal${path}`));
+    const response = await worker.fetch(new Request(base + path), {});
     assert.equal(response.status, 503);
-    assert.equal(response.headers.get("cache-control"), "no-store");
     assert.deepEqual(await response.json(), {
       service: "dezzta-chart-wss-origin",
-      build: "origin-skeleton-2026-12-10",
+      build: "origin-fastapi-url-or-binding-2026-12-11",
       status: "not_ready",
       productionMarketData: false,
-      reason: "backend_identity_ticket_entitlement_bridge_not_configured"
+      reason: "fastapi_backend_target_not_configured",
     });
   }
 });
 
-test("market-data and unknown routes fail closed without fabricating a WebSocket", async () => {
-  const paths = ["/ws/market-data", "/v1/auth/websocket-ticket", "/unknown"];
-  for (const path of paths) {
-    const response = await worker.fetch(new Request(`https://origin.internal${path}`, {
-      headers: path === "/ws/market-data" ? { Upgrade: "websocket" } : {}
-    }));
-    assert.equal(response.status, 503);
-    const body = await response.json();
-    assert.equal(body.error, "origin_not_ready");
-    assert.equal(body.service, "dezzta-chart-wss-origin");
+test("health is forwarded to FastAPI and its actual response is preserved", async () => {
+  let calls = 0;
+  const response = await worker.fetch(
+    new Request(base + "/health"),
+    binding(async request => {
+      calls += 1;
+      assert.equal(request.url, base + "/health");
+      assert.equal(request.method, "GET");
+      return Response.json({ status: "ok", service: "dezzta-chart-backend" });
+    }),
+  );
+  assert.equal(calls, 1);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    status: "ok",
+    service: "dezzta-chart-backend",
+  });
+});
+
+test("backend readiness 503 is preserved rather than converted into a false 200", async () => {
+  const response = await worker.fetch(
+    new Request(base + "/ready"),
+    binding(async () => Response.json({
+      status: "not_ready",
+      market_data_ready: false,
+      reason: "production_market_data_runtime_not_configured",
+    }, { status: 503 })),
+  );
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).market_data_ready, false);
+});
+
+test("ticket exchange forwards the original bearer and JSON body to FastAPI", async () => {
+  const response = await worker.fetch(
+    new Request(base + "/v1/auth/websocket-ticket?client=android", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer firebase-test-token",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ series: "canonical-series" }),
+    }),
+    binding(async request => {
+      assert.equal(request.method, "POST");
+      assert.equal(request.headers.get("authorization"), "Bearer firebase-test-token");
+      assert.deepEqual(await request.json(), { series: "canonical-series" });
+      return Response.json({ ticket: "single-use-ticket" });
+    }),
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ticket: "single-use-ticket" });
+});
+
+test("WebSocket route refuses an upstream HTTP response instead of faking an upgrade", async () => {
+  const response = await worker.fetch(
+    new Request(base + "/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m", {
+      headers: { Upgrade: "websocket" },
+    }),
+    binding(async request => {
+      assert.equal(request.headers.get("Upgrade"), "websocket");
+      return new Response("backend did not upgrade", { status: 200 });
+    }),
+  );
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error: "fastapi_websocket_handshake_failed" });
+});
+
+test("backend transport failures become 502 without leaking exception details", async () => {
+  const response = await worker.fetch(
+    new Request(base + "/health"),
+    binding(async () => { throw new Error("private transport detail"); }),
+  );
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error: "fastapi_backend_unavailable" });
+});
+
+test("origin route and query policy rejects unexpected inputs before backend access", async () => {
+  const neverCall = async () => { throw new Error("backend must not be called"); };
+  const env = binding(neverCall);
+  const cases = [
+    ["/not-exposed", "GET", {}, 404, "route_not_exposed"],
+    ["/health", "POST", {}, 405, "method_not_allowed"],
+    ["/health?debug=true", "GET", {}, 400, "query_parameter_not_allowed"],
+    ["/ws/market-data?ticket=secret", "GET", { Upgrade: "websocket" }, 400, "credentials_in_query_not_allowed"],
+    ["/ws/market-data", "GET", {}, 426, "websocket_upgrade_required"],
+  ];
+  for (const [path, method, headers, status, error] of cases) {
+    const response = await worker.fetch(new Request(base + path, { method, headers }), env);
+    assert.equal(response.status, status, path);
+    assert.deepEqual(await response.json(), { error }, path);
   }
+});
+
+test("origin rejects redirects and unexpected protocol upgrades from FastAPI", async () => {
+  const redirect = await worker.fetch(
+    new Request(base + "/health"),
+    binding(async () => new Response(null, {
+      status: 302,
+      headers: { location: "https://attacker.example/" },
+    })),
+  );
+  assert.equal(redirect.status, 502);
+  assert.deepEqual(await redirect.json(), { error: "fastapi_redirect_rejected" });
+
+  const upgrade = await worker.fetch(
+    new Request(base + "/health"),
+    binding(async () => Object.assign(new Response(null, { status: 200 }), {
+      webSocket: {},
+    })),
+  );
+  assert.equal(upgrade.status, 502);
+  assert.deepEqual(await upgrade.json(), { error: "unexpected_backend_protocol_upgrade" });
+});
+
+
+test("fixed HTTPS backend URL forwards requests to the configured Tunnel hostname", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (request, init) => {
+    captured = { request, init };
+    return Response.json({ status: "ok", service: "dezzta-chart-backend" });
+  };
+  try {
+    const response = await worker.fetch(
+      new Request(base + "/health"),
+      { FASTAPI_BACKEND_URL: "https://api.example.com" },
+    );
+    assert.equal(captured.request.url, "https://api.example.com/health");
+    assert.equal(captured.init.redirect, "manual");
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { status: "ok", service: "dezzta-chart-backend" });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("HTTPS backend URL preserves ticket route, query, bearer and request body", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (request, init) => {
+    captured = { request, init, body: await request.text() };
+    return Response.json({ ticket: "single-use-ticket" });
+  };
+  try {
+    const response = await worker.fetch(
+      new Request(base + "/v1/auth/websocket-ticket?client=android", {
+        method: "POST",
+        headers: { authorization: "Bearer test-token", "content-type": "application/json" },
+        body: JSON.stringify({ series: "canonical-series" }),
+      }),
+      { FASTAPI_BACKEND_URL: "https://api.example.com" },
+    );
+    assert.equal(captured.request.url, "https://api.example.com/v1/auth/websocket-ticket?client=android");
+    assert.equal(captured.request.headers.get("authorization"), "Bearer test-token");
+    assert.deepEqual(JSON.parse(captured.body), { series: "canonical-series" });
+    assert.equal(captured.init.redirect, "manual");
+    assert.equal(response.status, 200);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("backend URL rejects insecure, local, private, Workers and malformed targets", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; return Response.json({ status: "ok" }); };
+  try {
+    for (const value of [
+      "http://api.example.com", "https://localhost", "https://127.0.0.1",
+      "https://10.0.0.5", "https://192.168.1.4", "https://172.16.0.2",
+      "https://backend.local", "https://worker.example.workers.dev",
+      "https://user:pass@api.example.com", "https://api.example.com/path",
+      "https://api.example.com?x=1", "https://api.example.com:8443",
+    ]) {
+      const response = await worker.fetch(new Request(base + "/health"), { FASTAPI_BACKEND_URL: value });
+      assert.equal(response.status, 503, value);
+    }
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("HTTPS backend redirects are not followed and are rejected", async () => {
+  const originalFetch = globalThis.fetch;
+  let options;
+  globalThis.fetch = async (_request, init) => {
+    options = init;
+    return new Response(null, { status: 302, headers: { location: "https://elsewhere.example/" } });
+  };
+  try {
+    const response = await worker.fetch(new Request(base + "/health"), { FASTAPI_BACKEND_URL: "https://api.example.com" });
+    assert.equal(options.redirect, "manual");
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "fastapi_redirect_rejected" });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Service Binding takes precedence over the HTTPS URL fallback", async () => {
+  const originalFetch = globalThis.fetch;
+  let externalCalls = 0;
+  globalThis.fetch = async () => { externalCalls += 1; return Response.json({ status: "external" }); };
+  try {
+    const response = await worker.fetch(new Request(base + "/health"), {
+      ...binding(async () => Response.json({ status: "binding" })),
+      FASTAPI_BACKEND_URL: "https://api.example.com",
+    });
+    assert.deepEqual(await response.json(), { status: "binding" });
+    assert.equal(externalCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test("HTTPS backend URL forwards the WebSocket upgrade to FastAPI", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  const socket = {};
+  globalThis.fetch = async (request, init) => {
+    captured = { request, init };
+    return { status: 101, webSocket: socket };
+  };
+  try {
+    const response = await worker.fetch(
+      new Request(base + "/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m", {
+        headers: { Upgrade: "websocket" },
+      }),
+      { FASTAPI_BACKEND_URL: "https://api.example.com" },
+    );
+    assert.equal(captured.request.url, "https://api.example.com/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m");
+    assert.equal(captured.request.headers.get("Upgrade"), "websocket");
+    assert.equal(captured.init.redirect, "manual");
+    assert.equal(response.status, 101);
+    assert.equal(response.webSocket, socket);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("HTTPS backend transport failure is returned as a sanitized 502", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("private tunnel detail"); };
+  try {
+    const response = await worker.fetch(
+      new Request(base + "/health"),
+      { FASTAPI_BACKEND_URL: "https://api.example.com" },
+    );
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "fastapi_backend_unavailable" });
+  } finally { globalThis.fetch = originalFetch; }
 });

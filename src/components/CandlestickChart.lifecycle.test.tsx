@@ -84,7 +84,7 @@ function setBrowserLifecycle(online: boolean, visibility: DocumentVisibilityStat
 }
 
 function renderChart(
-  contract: FuturesContractDto = selectedContract,
+  contract: FuturesContractDto | null = selectedContract,
   timeframe: Timeframe = '1m',
   isActive = true,
   pairEnabled = true,
@@ -110,6 +110,7 @@ beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean })
     .IS_REACT_ACT_ENVIRONMENT = true;
   vi.resetAllMocks();
+  vi.stubEnv('VITE_ENABLE_DEMO_MARKET_DATA', 'false');
   vi.stubGlobal('ResizeObserver', undefined as unknown as typeof ResizeObserver);
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
     width: 800,
@@ -152,6 +153,7 @@ beforeEach(() => {
     }
     return { release, key: 'lifecycle-test', ownerId: 'panel-test', generation: stopHandles.length };
   });
+
 });
 
 afterEach(() => {
@@ -164,6 +166,7 @@ afterEach(() => {
   setBrowserLifecycle(true, 'visible');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean })
     .IS_REACT_ACT_ENVIRONMENT = false;
 });
@@ -401,5 +404,21 @@ describe('CandlestickChart WebSocket browser lifecycle integration', () => {
     setBrowserLifecycle(true, 'visible');
     act(() => document.dispatchEvent(new Event('visibilitychange')));
     expect(mocks.acquireSupervisor).toHaveBeenCalledTimes(1);
+  });
+  it('does not render synthetic OHLC candles unless development demo mode is explicitly enabled', () => {
+    renderChart(null);
+
+    expect(candleSeriesApi.setData).toHaveBeenLastCalledWith([]);
+    expect(container.textContent).toContain('NO VERIFIED DATA');
+    expect(container.textContent).not.toContain('DEMO DATA');
+  });
+
+  it('allows sample candles only when the development demo switch is explicitly enabled', () => {
+    vi.stubEnv('VITE_ENABLE_DEMO_MARKET_DATA', 'true');
+    renderChart(null);
+
+    const lastSetDataCall = candleSeriesApi.setData.mock.calls[candleSeriesApi.setData.mock.calls.length - 1];
+    expect(lastSetDataCall?.[0].length).toBeGreaterThan(0);
+    expect(container.textContent).toContain('DEMO DATA');
   });
 });

@@ -18,31 +18,50 @@ class FakeRedis:
     def __init__(self):
         self.now_ms = 1_000_000
         self.members: dict[str, int] = {}
+        self.identities: dict[str, str] = {}
         self.fail = False
         self.invalid_result = False
 
-    async def eval(self, script, numkeys, key, *args):
-        assert numkeys == 1
-        assert key == "dezzta:{guard-ws}:pair-demand:v1"
+    async def eval(self, script, numkeys, *args):
         if self.fail:
             raise OSError("redis unavailable")
         if self.invalid_result:
             return True
         if "pair-demand:acquire:v1" in script:
-            member, _digest, ttl_ms = args
+            assert numkeys == 2
+            key, identity_key, member, digest, ttl_ms, identity_json = args
+            assert key == "dezzta:{guard-ws}:pair-demand:v1"
+            assert identity_key == key + ":identities"
             self._purge()
             self.members[member] = self.now_ms + int(ttl_ms)
+            self.identities[digest] = identity_json
             return self._distinct_pairs()
         if "pair-demand:renew:v1" in script:
-            member, ttl_ms = args
+            assert numkeys == 1
+            key, member, ttl_ms = args
+            assert key == "dezzta:{guard-ws}:pair-demand:v1"
             self._purge()
             if member not in self.members:
                 return 0
             self.members[member] = self.now_ms + int(ttl_ms)
             return 1
-        if "pair-demand:release:v1" in script:
-            return 1 if self.members.pop(args[0], None) is not None else 0
+        if "pair-demand:release:v2" in script:
+            assert numkeys == 2
+            key, identity_key, member = args
+            assert identity_key == key + ":identities"
+            removed = self.members.pop(member, None) is not None
+            digest = member.split("|", 1)[1]
+            if not any(item.split("|", 1)[1] == digest for item in self.members):
+                self.identities.pop(digest, None)
+            return 1 if removed else 0
+        if "pair-demand:active-identities:v1" in script:
+            assert numkeys == 2
+            self._purge()
+            active = {item.split("|", 1)[1] for item in self.members}
+            self.identities = {k:v for k,v in self.identities.items() if k in active}
+            return [self.identities[k] for k in sorted(active) if k in self.identities]
         if "pair-demand:count:v1" in script:
+            assert numkeys == 1
             self._purge()
             return self._distinct_pairs()
         raise AssertionError("unexpected Redis script")
@@ -72,6 +91,36 @@ def test_two_consumers_share_one_active_pair_and_release_independently():
         assert await registry.active_pair_count() == 1
         assert await registry.release(second) is True
         assert await registry.active_pair_count() == 0
+    asyncio.run(run())
+
+
+def test_source_owner_can_read_unique_active_pair_identities_and_cleanup():
+    async def run():
+        redis = FakeRedis()
+        registry = RedisPairDemandRegistry(redis)
+        first_identity = identity("BTC-USDT")
+        second_identity = identity("ETH-USDT")
+        first = await registry.acquire(first_identity)
+        second = await registry.acquire(first_identity)
+        third = await registry.acquire(second_identity)
+        assert await registry.active_pair_identities() == (first_identity, second_identity)
+        await registry.release(first)
+        assert await registry.active_pair_identities() == (first_identity, second_identity)
+        await registry.release(second)
+        assert await registry.active_pair_identities() == (second_identity,)
+        await registry.release(third)
+        assert await registry.active_pair_identities() == ()
+    asyncio.run(run())
+
+
+def test_expired_pair_identity_metadata_is_reaped():
+    async def run():
+        redis = FakeRedis()
+        registry = RedisPairDemandRegistry(redis, ttl_ms=15_000)
+        await registry.acquire(identity("BTC-USDT"))
+        redis.now_ms += 15_001
+        assert await registry.active_pair_identities() == ()
+        assert redis.identities == {}
     asyncio.run(run())
 
 

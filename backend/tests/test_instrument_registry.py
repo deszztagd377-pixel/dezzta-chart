@@ -10,6 +10,7 @@ from app.instrument_registry import (
     InstrumentMappingConflict,
     InstrumentRegistryConflict,
     ProviderInstrumentMapping,
+    ProviderSymbolMapping,
     SQLiteInstrumentRegistry,
     UnknownCanonicalInstrument,
     UnsupportedRegistrySchema,
@@ -74,6 +75,12 @@ def _downgrade_registry_file_to_v1(path):
             connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS canonical_instrument_relationships")
         connection.execute("DROP TABLE IF EXISTS provider_definition_events")
+        for trigger in (
+            "prevent_provider_symbol_mapping_overlap_insert",
+            "prevent_provider_symbol_mapping_overlap_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS provider_symbol_mappings")
         connection.execute("PRAGMA user_version = 1")
         connection.commit()
     finally:
@@ -94,7 +101,7 @@ def test_v1_migration_preserves_data_and_marks_legacy_metadata_unknown(tmp_path)
     connection = sqlite3.connect(path)
     connection.row_factory = sqlite3.Row
     try:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
         rows = connection.execute(
             "SELECT * FROM instrument_metadata_revisions WHERE canonical_id = ?",
             (INSTRUMENT_ID,),
@@ -215,6 +222,48 @@ def test_metadata_revision_intervals_are_half_open_and_append_only(tmp_path):
         connection.commit()
     finally:
         connection.close()
+
+
+def test_symbol_native_provider_mapping_is_validated_and_time_bounded(registry):
+    registry.register_instrument(stock())
+    item = ProviderSymbolMapping(
+        provider="BIQUOTE",
+        dataset="INDICATIVE",
+        raw_symbol="aapl",
+        valid_from_ns=100,
+        valid_to_ns=200,
+        canonical_id=INSTRUMENT_ID,
+    )
+    assert registry.add_provider_symbol_mapping(item) is True
+    assert registry.add_provider_symbol_mapping(item) is False
+    assert registry.resolve_provider_symbol_mapping(
+        provider="biquote", dataset="indicative", raw_symbol="AAPL", timestamp_ns=100
+    ) == ProviderSymbolMapping(
+        provider="biquote", dataset="INDICATIVE", raw_symbol="AAPL",
+        valid_from_ns=100, valid_to_ns=200, canonical_id=INSTRUMENT_ID,
+    )
+    assert registry.resolve_provider_symbol_mapping(
+        provider="biquote", dataset="indicative", raw_symbol="AAPL", timestamp_ns=200
+    ) is None
+    assert len(registry.list_provider_symbol_mappings(INSTRUMENT_ID)) == 1
+
+
+def test_symbol_native_provider_mapping_rejects_overlaps_and_unknown_instruments(registry):
+    registry.register_instrument(stock())
+    registry.add_provider_symbol_mapping(ProviderSymbolMapping(
+        provider="biquote", dataset="indicative", raw_symbol="AAPL",
+        valid_from_ns=100, valid_to_ns=200, canonical_id=INSTRUMENT_ID,
+    ))
+    with pytest.raises(InstrumentMappingConflict, match="overlaps"):
+        registry.add_provider_symbol_mapping(ProviderSymbolMapping(
+            provider="biquote", dataset="indicative", raw_symbol="AAPL",
+            valid_from_ns=150, valid_to_ns=250, canonical_id=INSTRUMENT_ID,
+        ))
+    with pytest.raises(UnknownCanonicalInstrument):
+        registry.add_provider_symbol_mapping(ProviderSymbolMapping(
+            provider="biquote", dataset="indicative", raw_symbol="MSFT",
+            valid_from_ns=100, valid_to_ns=None, canonical_id=SECOND_ID,
+        ))
 
 
 def test_file_backed_registry_survives_reopen(tmp_path):

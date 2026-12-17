@@ -52,7 +52,7 @@ class DemandLease:
 
 
 class ProviderDemandCoordinator:
-    """Serialize acquire/release and start/stop each key on 0↔1 transitions.
+    """Serialize each key independently and start/stop on 0↔1 transitions.
 
     Duplicate acquire by the same subscriber for the same key is idempotent.
     Releasing an unknown/already-released lease is a no-op returning False.
@@ -67,10 +67,19 @@ class ProviderDemandCoordinator:
             raise TypeError("adapter must provide async start(key) and stop(key)")
         self._adapter = adapter
         self._lock = asyncio.Lock()
+        # Slow I/O for one instrument must not block unrelated pair demand.
+        self._key_locks: dict[ProviderDemandKey, asyncio.Lock] = {}
         self._leases_by_id: dict[str, DemandLease] = {}
         self._lease_ids_by_key: dict[ProviderDemandKey, set[str]] = {}
         self._lease_by_owner: dict[tuple[str, ProviderDemandKey], str] = {}
         self._pending_release_ids: set[str] = set()
+        self._pending_release_tasks: dict[str, asyncio.Task[bool]] = {}
+        # A caller can be cancelled after an adapter has begun opening an
+        # upstream connection. Keep that startup task visible until it either
+        # fails or its compensating stop is confirmed.
+        self._orphaned_start_tasks: dict[
+            ProviderDemandKey, tuple[str, asyncio.Task[None]]
+        ] = {}
 
     @staticmethod
     def _validate_subscriber(subscriber_id: str) -> None:
@@ -91,17 +100,45 @@ class ProviderDemandCoordinator:
             existing_id = self._lease_by_owner.get(owner)
             if existing_id is not None:
                 return self._leases_by_id[existing_id]
+            if key in self._orphaned_start_tasks:
+                raise RuntimeError("provider startup cleanup is pending for this key")
+            key_lock = self._key_locks.setdefault(key, asyncio.Lock())
 
-            current = self._lease_ids_by_key.get(key)
-            if not current:
-                # Do not publish ownership until upstream startup succeeds.
-                await self._adapter.start(key)
+        # Serialize only this upstream key. A slow connect for pair A must not
+        # prevent pair B from acquiring or releasing its independent stream.
+        async with key_lock:
+            async with self._lock:
+                existing_id = self._lease_by_owner.get(owner)
+                if existing_id is not None:
+                    return self._leases_by_id[existing_id]
+                if key in self._orphaned_start_tasks:
+                    raise RuntimeError("provider startup cleanup is pending for this key")
+                current = self._lease_ids_by_key.get(key)
+                if current:
+                    lease = DemandLease(uuid4().hex, subscriber_id, key)
+                    self._leases_by_id[lease.lease_id] = lease
+                    self._lease_by_owner[owner] = lease.lease_id
+                    current.add(lease.lease_id)
+                    return lease
 
-            lease = DemandLease(uuid4().hex, subscriber_id, key)
-            self._leases_by_id[lease.lease_id] = lease
-            self._lease_by_owner[owner] = lease.lease_id
-            self._lease_ids_by_key.setdefault(key, set()).add(lease.lease_id)
-            return lease
+            # Do not hold the coordinator-wide state lock across network I/O.
+            start_task = asyncio.create_task(
+                self._adapter.start(key), name="provider-demand-start"
+            )
+            try:
+                await asyncio.shield(start_task)
+                async with self._lock:
+                    lease = DemandLease(uuid4().hex, subscriber_id, key)
+                    self._leases_by_id[lease.lease_id] = lease
+                    self._lease_by_owner[owner] = lease.lease_id
+                    self._lease_ids_by_key.setdefault(key, set()).add(lease.lease_id)
+                    return lease
+            except asyncio.CancelledError:
+                # If startup succeeded or is still in flight, keep this key
+                # unavailable until reconciliation confirms compensating stop.
+                async with self._lock:
+                    self._orphaned_start_tasks[key] = ("start", start_task)
+                raise
 
     async def release(self, lease: DemandLease | str) -> bool:
         if isinstance(lease, DemandLease):
@@ -112,27 +149,45 @@ class ProviderDemandCoordinator:
             return False
         if not lease_id:
             return False
+
         async with self._lock:
             current_lease = self._leases_by_id.get(lease_id)
             if current_lease is None:
                 self._pending_release_ids.discard(lease_id)
                 return False
-            # A copied/forged token must not release another owner's lease.
-            # String IDs remain supported for internal recovery paths.
             if isinstance(lease, DemandLease) and current_lease != lease:
                 return False
-            owners = self._lease_ids_by_key[current_lease.key]
-            if len(owners) == 1:
-                # Preserve the final lease if stop fails; caller can retry.
+            key = current_lease.key
+            key_lock = self._key_locks.setdefault(key, asyncio.Lock())
+
+        async with key_lock:
+            async with self._lock:
+                current_lease = self._leases_by_id.get(lease_id)
+                if current_lease is None:
+                    self._pending_release_ids.discard(lease_id)
+                    return False
+                if isinstance(lease, DemandLease) and current_lease != lease:
+                    return False
+                owners = self._lease_ids_by_key[current_lease.key]
+                should_stop = len(owners) == 1
+
+            if should_stop:
+                # Retain ownership while stop is pending or fails. Other keys
+                # remain independent, while this key cannot be reacquired yet.
                 await self._adapter.stop(current_lease.key)
 
-            owners.remove(lease_id)
-            self._leases_by_id.pop(lease_id, None)
-            self._pending_release_ids.discard(lease_id)
-            self._lease_by_owner.pop((current_lease.subscriber_id, current_lease.key), None)
-            if not owners:
-                self._lease_ids_by_key.pop(current_lease.key, None)
-            return True
+            async with self._lock:
+                current_lease = self._leases_by_id.get(lease_id)
+                if current_lease is None:
+                    return False
+                owners = self._lease_ids_by_key[current_lease.key]
+                owners.remove(lease_id)
+                self._leases_by_id.pop(lease_id, None)
+                self._pending_release_ids.discard(lease_id)
+                self._lease_by_owner.pop((current_lease.subscriber_id, current_lease.key), None)
+                if not owners:
+                    self._lease_ids_by_key.pop(current_lease.key, None)
+                return True
 
     async def release_with_retry(
         self,
@@ -182,22 +237,134 @@ class ProviderDemandCoordinator:
         return False
 
     async def retry_pending_releases(self) -> int:
-        """Retry disconnected owners' retained leases; return successful releases."""
+        """Schedule retained cleanup and observe completed results without blocking."""
+        recovered = 0
         async with self._lock:
             pending_ids = tuple(sorted(self._pending_release_ids))
-        recovered = 0
-        for lease_id in pending_ids:
-            try:
-                if await self.release_with_retry(lease_id, attempts=1):
-                    recovered += 1
-            except Exception:
-                # Keep the lease queued; a later worker tick can retry it.
+            pending_tasks = tuple(self._pending_release_tasks.items())
+            orphaned_starts = tuple(self._orphaned_start_tasks.items())
+
+        # Reap completed release attempts first. Failed/cancelled attempts remain
+        # in _pending_release_ids and are eligible for a fresh attempt this tick.
+        for lease_id, task in pending_tasks:
+            if not task.done():
                 continue
+            try:
+                succeeded = task.result()
+            except BaseException:
+                succeeded = False
+            async with self._lock:
+                if self._pending_release_tasks.get(lease_id) is task:
+                    self._pending_release_tasks.pop(lease_id, None)
+                if succeeded:
+                    recovered += 1
+
+        for lease_id in pending_ids:
+            async with self._lock:
+                if lease_id not in self._leases_by_id:
+                    self._pending_release_ids.discard(lease_id)
+                    continue
+                current_task = self._pending_release_tasks.get(lease_id)
+                if current_task is not None and not current_task.done():
+                    continue
+                if current_task is not None:
+                    self._pending_release_tasks.pop(lease_id, None)
+                cleanup_task = asyncio.create_task(
+                    self.release_with_retry(lease_id, attempts=1),
+                    name="provider-demand-pending-release",
+                )
+                self._pending_release_tasks[lease_id] = cleanup_task
+
+            # Let an immediate in-memory/local stop settle in this tick. A
+            # stalled network stop remains detached for the next poll cycle.
+            await asyncio.sleep(0)
+            if not cleanup_task.done():
+                continue
+            try:
+                succeeded = cleanup_task.result()
+            except BaseException:
+                succeeded = False
+            async with self._lock:
+                if self._pending_release_tasks.get(lease_id) is cleanup_task:
+                    self._pending_release_tasks.pop(lease_id, None)
+                if succeeded:
+                    recovered += 1
+
+        for key, (phase, task) in orphaned_starts:
+            # Reconciliation is a polling worker: never await a potentially
+            # stalled network start/stop operation in this loop.
+            if not task.done():
+                continue
+
+            if phase == "start":
+                try:
+                    task.result()
+                except BaseException:
+                    async with self._lock:
+                        if self._orphaned_start_tasks.get(key) == (phase, task):
+                            self._orphaned_start_tasks.pop(key, None)
+                    continue
+
+                cleanup_task = asyncio.create_task(
+                    self._adapter.stop(key), name="provider-demand-cancelled-start-stop"
+                )
+                async with self._lock:
+                    if self._orphaned_start_tasks.get(key) != (phase, task):
+                        cleanup_task.cancel()
+                        continue
+                    self._orphaned_start_tasks[key] = ("stop", cleanup_task)
+                await asyncio.sleep(0)
+                if not cleanup_task.done():
+                    continue
+                if cleanup_task.cancelled() or cleanup_task.exception() is not None:
+                    continue
+                cleanup_task.result()
+                async with self._lock:
+                    current = self._orphaned_start_tasks.get(key)
+                    if current is not None and current[1] is cleanup_task:
+                        self._orphaned_start_tasks.pop(key, None)
+                        recovered += 1
+                continue
+
+            if phase != "stop":
+                continue
+
+            if task.cancelled() or task.exception() is not None:
+                cleanup_task = asyncio.create_task(
+                    self._adapter.stop(key), name="provider-demand-cancelled-start-stop-retry"
+                )
+                async with self._lock:
+                    if self._orphaned_start_tasks.get(key) != (phase, task):
+                        cleanup_task.cancel()
+                        continue
+                    self._orphaned_start_tasks[key] = ("stop", cleanup_task)
+                await asyncio.sleep(0)
+                if not cleanup_task.done():
+                    continue
+                if cleanup_task.cancelled() or cleanup_task.exception() is not None:
+                    continue
+                cleanup_task.result()
+                async with self._lock:
+                    current = self._orphaned_start_tasks.get(key)
+                    if current is not None and current[1] is cleanup_task:
+                        self._orphaned_start_tasks.pop(key, None)
+                        recovered += 1
+                continue
+
+            try:
+                task.result()
+            except BaseException:
+                continue
+            async with self._lock:
+                current = self._orphaned_start_tasks.get(key)
+                if current is not None and current[1] is task:
+                    self._orphaned_start_tasks.pop(key, None)
+                    recovered += 1
         return recovered
 
     @property
     def pending_release_count(self) -> int:
-        return len(self._pending_release_ids)
+        return len(self._pending_release_ids) + len(self._orphaned_start_tasks)
 
     def subscriber_count(self, key: ProviderDemandKey) -> int:
         return len(self._lease_ids_by_key.get(key, ()))

@@ -78,6 +78,22 @@ def make_settings(token: str = "test-secret", **overrides) -> Settings:
     return Settings(**values)
 
 
+def test_pair_demand_registry_fails_closed_when_shared_guard_has_no_redis_client() -> None:
+    class SharedControlWithoutRedisClient:
+        async def ensure_websocket_server_state(self, *, default_enabled=False):
+            return None
+
+        async def get_websocket_server_state(self):
+            return {"schema_version": 1, "enabled": True, "revision": 0, "scope": "shared"}
+
+        async def set_websocket_server_enabled(self, enabled):
+            return {"schema_version": 1, "enabled": enabled, "revision": 1, "scope": "shared"}
+
+    application = create_app(make_settings(), shared_guard=SharedControlWithoutRedisClient())
+
+    assert application.state.pair_demand_registry is None
+
+
 def test_production_websocket_requires_a_running_replica_gateway() -> None:
     factory = lambda: None
 

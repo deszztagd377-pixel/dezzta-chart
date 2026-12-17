@@ -8,6 +8,7 @@ All operations fail closed when Redis cannot confirm their result.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -22,6 +23,7 @@ local now_ms = (tonumber(t[1]) * 1000) + math.floor(tonumber(t[2]) / 1000)
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now_ms)
 local expires_ms = now_ms + tonumber(ARGV[3])
 redis.call('ZADD', KEYS[1], expires_ms, ARGV[1])
+redis.call('HSET', KEYS[2], ARGV[2], ARGV[4])
 local entries = redis.call('ZRANGE', KEYS[1], 0, -1)
 local seen = {}
 local count = 0
@@ -49,8 +51,56 @@ redis.call('ZADD', KEYS[1], now_ms + tonumber(ARGV[2]), ARGV[1])
 return 1
 """
 _RELEASE_SCRIPT = r"""
--- dezzta:pair-demand:release:v1
-return redis.call('ZREM', KEYS[1], ARGV[1])
+-- dezzta:pair-demand:release:v2
+local removed = redis.call('ZREM', KEYS[1], ARGV[1])
+if removed == 1 then
+    local separator = string.find(ARGV[1], '|', 1, true)
+    if separator then
+        local digest = string.sub(ARGV[1], separator + 1)
+        local entries = redis.call('ZRANGE', KEYS[1], 0, -1)
+        local still_active = false
+        for _, entry in ipairs(entries) do
+            local split_at = string.find(entry, '|', 1, true)
+            if split_at and string.sub(entry, split_at + 1) == digest then
+                still_active = true
+                break
+            end
+        end
+        if not still_active then
+            redis.call('HDEL', KEYS[2], digest)
+        end
+    end
+end
+return removed
+"""
+_ACTIVE_IDENTITIES_SCRIPT = r"""
+-- dezzta:pair-demand:active-identities:v1
+local t = redis.call('TIME')
+local now_ms = (tonumber(t[1]) * 1000) + math.floor(tonumber(t[2]) / 1000)
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now_ms)
+local entries = redis.call('ZRANGE', KEYS[1], 0, -1)
+local seen = {}
+local identities = {}
+for _, entry in ipairs(entries) do
+    local separator = string.find(entry, '|', 1, true)
+    if separator then
+        local digest = string.sub(entry, separator + 1)
+        if not seen[digest] then
+            seen[digest] = true
+            local identity = redis.call('HGET', KEYS[2], digest)
+            if identity then
+                table.insert(identities, identity)
+            end
+        end
+    end
+end
+local stale = redis.call('HKEYS', KEYS[2])
+for _, digest in ipairs(stale) do
+    if not seen[digest] then
+        redis.call('HDEL', KEYS[2], digest)
+    end
+end
+return identities
 """
 _COUNT_SCRIPT = r"""
 -- dezzta:pair-demand:count:v1
@@ -137,8 +187,11 @@ class RedisPairDemandRegistry:
         ):
             raise ValueError("key must use the dezzta guard-ws Redis hash tag")
         self._redis = redis_client
+        if len(key) > 140:
+            raise ValueError("key is too long for the companion identity key")
         self._ttl_ms = ttl_ms
         self.key = key
+        self.identity_key = f"{key}:identities"
 
     @staticmethod
     def _digest(identity: PairDemandIdentity) -> str:
@@ -156,9 +209,16 @@ class RedisPairDemandRegistry:
         digest = self._digest(identity)
         lease_id = uuid4().hex
         member = f"{lease_id}|{digest}"
+        identity_json = json.dumps({
+            "provider": identity.provider,
+            "venue": identity.venue,
+            "dataset": identity.dataset,
+            "canonical_instrument_id": identity.canonical_instrument_id,
+        }, separators=(",", ":"), sort_keys=True)
         try:
             result = await self._redis.eval(
-                _ACQUIRE_SCRIPT, 1, self.key, member, digest, self._ttl_ms,
+                _ACQUIRE_SCRIPT, 2, self.key, self.identity_key,
+                member, digest, self._ttl_ms, identity_json,
             )
         except Exception as exc:
             raise PairDemandUnavailable("Pair demand acquisition was not confirmed") from exc
@@ -182,7 +242,7 @@ class RedisPairDemandRegistry:
         self._validate_lease(lease)
         try:
             result = await self._redis.eval(
-                _RELEASE_SCRIPT, 1, self.key, lease.member,
+                _RELEASE_SCRIPT, 2, self.key, self.identity_key, lease.member,
             )
         except Exception as exc:
             raise PairDemandUnavailable("Pair demand release was not confirmed") from exc
@@ -198,6 +258,38 @@ class RedisPairDemandRegistry:
         if type(result) is not int or result < 0:
             raise PairDemandUnavailable("Redis returned an invalid active pair count")
         return result
+
+    async def active_pair_identities(self) -> tuple[PairDemandIdentity, ...]:
+        """Return unique currently leased pair identities for the source owner."""
+        try:
+            result = await self._redis.eval(
+                _ACTIVE_IDENTITIES_SCRIPT, 2, self.key, self.identity_key,
+            )
+        except Exception as exc:
+            raise PairDemandUnavailable("Active pair identities could not be confirmed") from exc
+        if not isinstance(result, (list, tuple)):
+            raise PairDemandUnavailable("Redis returned an invalid active identity collection")
+        identities = []
+        seen = set()
+        try:
+            for raw in result:
+                if not isinstance(raw, str):
+                    raise ValueError("identity payload must be text")
+                value = json.loads(raw)
+                if not isinstance(value, dict) or set(value) != {
+                    "provider", "venue", "dataset", "canonical_instrument_id",
+                }:
+                    raise ValueError("identity payload has an invalid schema")
+                identity = PairDemandIdentity(**value)
+                digest = self._digest(identity)
+                if digest not in seen:
+                    seen.add(digest)
+                    identities.append(identity)
+        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            raise PairDemandUnavailable("Redis returned an invalid active pair identity") from exc
+        return tuple(sorted(identities, key=lambda item: (
+            item.provider, item.venue, item.dataset, item.canonical_instrument_id,
+        )))
 
     @staticmethod
     def _validate_lease(lease: PairDemandLease) -> None:
