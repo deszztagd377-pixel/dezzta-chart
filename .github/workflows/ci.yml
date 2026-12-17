@@ -169,7 +169,6 @@ jobs:
         id: binance_spot_live_benchmark
         if: always()
         timeout-minutes: 3
-        continue-on-error: true
         env:
           LIVE_BENCHMARK_DURATION_MS: "60000"
           LIVE_BENCHMARK_OUTPUT: benchmark-results/binance-spot-live-benchmark.json
