@@ -8,6 +8,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, isActive }) => {
   const { user, status: authStatus, getIdToken } = useAuth();
   const [symbol, setSymbol] = useState("EURUSD");
   const [status, setStatus] = useState<CtraderStreamStatus>("closed");
+  const [activeSymbol, setActiveSymbol] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [eventCount, setEventCount] = useState(0);
   const [lastEvent, setLastEvent] = useState<CtraderMarketEvent | null>(null);
@@ -20,16 +21,18 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, isActive }) => {
     const confirmed = await current.closeAndWait(1_500);
     if (confirmed && connectionRef.current === current) {
       connectionRef.current = null;
-      setStatus("closed");
+      setActiveSymbol(null);
+      if (!connectionRef.current) { setActiveSymbol(null); setStatus("closed"); }
     }
     return confirmed;
   };
   const connect = async () => {
-    if (!isActive || !user || busy) return;
+    if (!isActive || !user || busy || (status === "subscribed" && normalizedSymbol === activeSymbol)) return;
     if (!/^[A-Z0-9._-]{2,32}$/.test(normalizedSymbol)) { setError("Format symbol cTrader tidak valid."); return; }
     setBusy(true); setError(null);
     try {
-      if (!(await disconnect())) throw new Error("Penutupan stream sebelumnya belum terkonfirmasi; pair baru diblokir.");
+      // Keep the old client socket open until the DO confirms upstream stop and
+      // activates the requested pair. Closing first would latch global OFF.
       const token = await getIdToken();
       const ticket = await requestCtraderWebSocketTicket(apiBaseUrl, token, normalizedSymbol);
       const connection = connectCtraderWebSocket({
@@ -37,9 +40,10 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, isActive }) => {
         onStatus: setStatus,
         onError: reason => setError(reason.message),
         onEvent: event => { setEventCount(value => value + 1); setLastEvent(event); },
-        onClose: () => { if (connectionRef.current === connection) connectionRef.current = null; },
+        onClose: () => { if (connectionRef.current === connection) { connectionRef.current = null; setActiveSymbol(null); } },
       });
       connectionRef.current = connection;
+      setActiveSymbol(normalizedSymbol);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Koneksi cTrader gagal.");
       setStatus("closed");
@@ -51,7 +55,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, isActive }) => {
     if (!current) return;
     void current.closeAndWait(1_500).then(confirmed => {
       if (confirmed && connectionRef.current === current) {
-        connectionRef.current = null; setStatus("closed");
+        connectionRef.current = null; setActiveSymbol(null); setStatus("closed");
       } else if (!confirmed) setError("OFF belum terkonfirmasi; koneksi baru tetap diblokir.");
     });
   }, [isActive]);
@@ -68,10 +72,11 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, isActive }) => {
         <input value={symbol} onChange={event => setSymbol(event.target.value.toUpperCase())} maxLength={32} autoCapitalize="characters" />
       </label>
       <div className="ctrader-market-data-panel__actions">
-        <button type="button" disabled={busy || !isActive || status === "subscribed"} onClick={() => void connect()}>Connect live</button>
+        <button type="button" disabled={busy || !isActive || (status === "subscribed" && normalizedSymbol === activeSymbol)} onClick={() => void connect()}>Connect live</button>
         <button type="button" disabled={busy || !connectionRef.current} onClick={() => void disconnect()}>Disconnect / OFF</button>
       </div>
       {error && <p role="alert">{error}</p>}
+      <p>Pair aktif: {activeSymbol ?? "tidak ada"}</p>
       <p>Event diterima: {eventCount}</p>
       {lastEvent && <pre>{JSON.stringify({ type: lastEvent.type, symbol: lastEvent.symbol, receivedAtMs: lastEvent.receivedAtMs, sequenceAvailable: false }, null, 2)}</pre>}
     </>}
