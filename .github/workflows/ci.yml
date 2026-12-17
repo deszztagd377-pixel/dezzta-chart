@@ -23,6 +23,7 @@ on:
       - 'feat/spot-persistent-daily-quota-guard-2026-12-14'
       - 'fix/spot-stop-prevents-stale-config-restart-2026-12-15'
       - 'fix/ctrader-parser-ci-depth-normalization-2026-12-16'
+      - 'feat/ctrader-live-readonly-wss-transport-2026-12-17'
       - 'fix/zero-cost-default-provider-off'
   pull_request:
     branches:
