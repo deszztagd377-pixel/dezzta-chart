@@ -165,6 +165,11 @@ jobs:
           node --check cloudflare/native-backend/ctrader-openapi-adapter.mjs
           node --test cloudflare/native-backend/ctrader-openapi-adapter.node-test.mjs
 
+      - name: Test cTrader Open API live read-only transport
+        run: |
+          node --check cloudflare/native-backend/ctrader-openapi-live.mjs
+          node --test cloudflare/native-backend/ctrader-openapi-live.node-test.mjs
+
       - name: Benchmark real Binance Spot public WebSocket stream and depth synchronization
         id: binance_spot_live_benchmark
         if: always()
