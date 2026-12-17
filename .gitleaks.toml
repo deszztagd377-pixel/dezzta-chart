@@ -219,3 +219,13 @@ regexTarget = "match"
 regexes = ['''^sec-websocket-key"?: "MDEyMzQ1Njc4OWFiY2RlZg==$''']
 commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
 paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# Exact documentation-only phrase reported by the full-history generic-api-key scan.
+# Scope is restricted to one line, its introducing commit, and PROJECT_STATUS.md.
+[[allowlists]]
+description = "Exact historical Firebase owner-project token status prose false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\\s*- Real Firebase owner-project token, expiry/revocation and entitlement acceptance[.]$''']
+commits = ['''67e62681a01715cc69f5bda71b793ddc0102aa5b''']
+paths = ['''^PROJECT_STATUS[.]md$''']
