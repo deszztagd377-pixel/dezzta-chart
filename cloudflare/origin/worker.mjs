@@ -38,6 +38,61 @@ const CREDENTIAL_QUERY_KEYS = new Set([
 ]);
 const MAX_SERIES_KEY_LENGTH = 128;
 const SERIES_KEY_PATTERN = /^[A-Za-z0-9._:-]+$/;
+const MAX_SAFE_WEBSOCKET_REJECTION_BYTES = 16 * 1024;
+
+async function readSafeWebSocketRejection(response) {
+  const headers = response?.headers;
+  if (!headers || typeof headers.get !== "function" || typeof headers.has !== "function") return null;
+  const contentType = headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (!(
+    ((response.status >= 400 && response.status < 500) || response.status === 503) &&
+    contentType === "application/json" &&
+    !headers.has("location") &&
+    !headers.has("set-cookie")
+  )) return null;
+
+  const declaredLength = headers.get("content-length");
+  if (declaredLength !== null &&
+      (!/^(0|[1-9][0-9]*)$/.test(declaredLength) ||
+       Number(declaredLength) > MAX_SAFE_WEBSOCKET_REJECTION_BYTES)) return null;
+  if (!response.body) return null;
+
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_SAFE_WEBSOCKET_REJECTION_BYTES) {
+        try { await reader.cancel("WSS rejection body exceeds limit"); } catch {}
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    try { await reader.cancel("WSS rejection body unreadable"); } catch {}
+    return null;
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  let payload;
+  try {
+    payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return null;
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+      typeof payload.error !== "string" ||
+      !/^[A-Za-z0-9_.:-]{1,128}$/.test(payload.error)) return null;
+  return json({ error: payload.error }, response.status);
+}
 const CANONICAL_INSTRUMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function json(body, status = 503) {
@@ -161,10 +216,17 @@ export default {
     }
 
     if (validation.websocket) {
-      if (upstream.status !== 101 || !upstream.webSocket) {
-        return json({ error: "fastapi_websocket_handshake_failed" }, 502);
+      if (upstream.status === 101 && upstream.webSocket) return upstream;
+      // Rebuild safe rejection bodies from a bounded, validated error code only.
+      // Never forward cookies, redirects, arbitrary diagnostics, or oversized JSON.
+      const safeRejection = await readSafeWebSocketRejection(upstream);
+      if (safeRejection) return safeRejection;
+      // Preserve the deliberate fail-closed OFF status even if the rejection body
+      // is unsafe or too large for the public boundary.
+      if (upstream.status === 503) {
+        return json({ error: "fastapi_websocket_unavailable" }, 503);
       }
-      return upstream;
+      return json({ error: "fastapi_websocket_handshake_failed" }, 502);
     }
 
     if (upstream.status >= 300 && upstream.status < 400) {
