@@ -9,6 +9,8 @@ function request(path, { method = "GET", headers = {}, body } = {}) {
 test("only explicitly exposed API routes and methods are accepted", () => {
   assert.equal(validateIngressRequest(request("/health"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/ready"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/instruments?root=ES"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/instruments?unexpected=1"), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/ready?debug=true"), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/health"), {
     ...ENV,

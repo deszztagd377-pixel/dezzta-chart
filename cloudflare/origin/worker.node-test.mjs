@@ -75,6 +75,21 @@ test("ticket exchange forwards the original bearer and JSON body to FastAPI", as
   assert.deepEqual(await response.json(), { ticket: "single-use-ticket" });
 });
 
+test("futures instrument definitions route forwards the validated root query", async () => {
+  let seen;
+  const response = await worker.fetch(new Request(base + "/v1/instruments?root=ES"), binding(async request => {
+    seen = { url: request.url, method: request.method };
+    return Response.json({
+      requested_root: "ES", state: "definitions_unavailable", contract_count: 0, contracts: [],
+    });
+  }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(seen, { url: base + "/v1/instruments?root=ES", method: "GET" });
+  assert.deepEqual(await response.json(), {
+    requested_root: "ES", state: "definitions_unavailable", contract_count: 0, contracts: [],
+  });
+});
+
 test("BIQUOTE instrument catalog route forwards authenticated GET without query parameters", async () => {
   const response = await worker.fetch(
     new Request(base + "/v1/biquote/instruments", {
