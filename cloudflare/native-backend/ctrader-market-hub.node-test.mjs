@@ -1,6 +1,43 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CtraderMarketHub } from "./ctrader-market-hub.mjs";
+import { SpotDailyQuotaGuard } from "./spot-daily-quota-guard.mjs";
+
+
+function makeQuotaSql() {
+  const rows = new Map();
+  return {
+    exec(statement, ...args) {
+      if (statement.startsWith("CREATE TABLE")) return { toArray: () => [] };
+      if (statement.startsWith("SELECT reserved_request_units")) {
+        const row = rows.get(args[0]);
+        return { toArray: () => row ? [{ requestUnits: row.requestUnits, activeMs: row.activeMs, exhausted: row.exhausted }] : [] };
+      }
+      if (statement.startsWith("INSERT INTO spot_daily_usage")) {
+        const day = args[0];
+        const row = rows.get(day) || { requestUnits: 0, activeMs: 0, exhausted: 0 };
+        if (row.exhausted) return { toArray: () => [] };
+        if (statement.includes("reserved_request_units=reserved_request_units+")) {
+          const [, units, limit] = args;
+          if (row.requestUnits + units > limit) return { toArray: () => [] };
+          row.requestUnits += units;
+        } else {
+          const [, activeMs, limit] = args;
+          if (row.activeMs + activeMs > limit) return { toArray: () => [] };
+          row.activeMs += activeMs;
+        }
+        rows.set(day, row);
+        return { toArray: () => [{ reserved: true }] };
+      }
+      if (statement.startsWith("UPDATE spot_daily_usage SET exhausted=1")) {
+        const row = rows.get(args[0]);
+        if (row) row.exhausted = 1;
+        return { toArray: () => [] };
+      }
+      return { toArray: () => [] };
+    },
+  };
+}
 
 function makeState() {
   const sockets = [];
@@ -11,6 +48,9 @@ function makeState() {
       async get(key) { return values.get(key); },
       async put(key, value) { values.set(key, value); },
       async delete(key) { values.delete(key); },
+      sql: makeQuotaSql(),
+      async setAlarm(at) { values.set("alarm", at); },
+      async deleteAlarm() { values.delete("alarm"); },
     },
     getWebSockets: () => sockets,
     acceptWebSocket(socket) { sockets.push(socket); },
@@ -138,6 +178,76 @@ test("last client disconnect persists global OFF and requires a fresh explicit O
   assert.equal((await state.storage.get("ctraderManualRestartRequired")), undefined);
   await hub.ensureStarted("EURUSD");
   assert.equal(hub.health().status, "live");
+});
+
+
+test("cTrader live start fails closed when durable quota storage cannot reserve active time", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  let adapterCreations = 0;
+  const hub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, {
+    adapterFactory: () => { adapterCreations += 1; return fakeAdapterFactory({}, {}); },
+    quotaGuard: {
+      reserveActiveWindow: () => ({ ok: false, reason: "quota_storage_unavailable", untilMs: null }),
+      reserveFrames: () => false,
+    },
+  });
+  await assert.rejects(() => hub.ensureStarted("EURUSD"), /daily_quota_exhausted/);
+  assert.equal(adapterCreations, 0);
+  assert.equal((await db.prepare("SELECT enabled FROM ctrader_market_data_control").first()).enabled, 0);
+  assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
+});
+
+test("cTrader quota reservations persist before opening the live adapter and cancel on OFF", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  const quotaGuard = new SpotDailyQuotaGuard(state.storage.sql);
+  const hub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory: fakeAdapterFactory, quotaGuard });
+  await hub.ensureStarted("EURUSD");
+  const quota = quotaGuard.status();
+  assert.equal(quota.available, true);
+  assert.equal(quota.requestUnitsReserved, 50);
+  assert.equal(quota.activeDurationMsReserved, 300_000);
+  assert.equal(await state.storage.get("alarm") > Date.now(), true);
+  const response = await hub.fetch(new Request("https://hub.internal/internal/stop", { method: "POST" }));
+  assert.equal(response.status, 200);
+  assert.equal(await state.storage.get("alarm"), undefined);
+});
+
+test("cTrader live feed stops and latches global OFF when the next frame reservation is exhausted", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  let callbacks;
+  let stops = 0;
+  const quotaGuard = {
+    reserveActiveWindow: now => ({ ok: true, untilMs: now + 300_000 }),
+    reserveFrames: () => false,
+  };
+  const adapterFactory = (_env, cb) => {
+    callbacks = cb;
+    let connected = false;
+    return {
+      async start() { connected = true; return this.health(); },
+      async stop() { stops += 1; connected = false; return { stopped: true }; },
+      health() { return { status: connected ? "live" : "stopped", connected, lastError: null }; },
+    };
+  };
+  const hub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory, quotaGuard });
+  await hub.ensureStarted("EURUSD");
+  hub.framesRemainingInQuotaReservation = 0;
+  await callbacks.onEvent({ type: "depth_delta", symbol: "EURUSD", revision: 1 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(stops, 1);
+  assert.equal(hub.health().connected, false);
+  assert.equal((await db.prepare("SELECT enabled FROM ctrader_market_data_control").first()).enabled, 0);
+  assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
+  assert.equal(hub.health().status, "quota_stopped");
 });
 
 test("cTrader hub rejects symbols outside the configured broker allowlist", async () => {
