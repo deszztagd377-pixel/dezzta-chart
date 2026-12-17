@@ -17,6 +17,8 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, isActive }) => {
   const [lastEvent, setLastEvent] = useState<CtraderMarketEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const connectionRef = useRef<CtraderWebSocketConnection | null>(null);
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
   const normalizedSymbol = symbol.trim().toUpperCase();
   const marketView = readCtraderMarketView(lastEvent);
 
@@ -37,14 +39,31 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, isActive }) => {
   const connect = async () => {
     if (!isActive || !user || busy || (status === "subscribed" && normalizedSymbol === activeSymbol)) return;
     if (!/^[A-Z0-9._-]{2,32}$/.test(normalizedSymbol)) { setError("Format symbol cTrader tidak valid."); return; }
+    const requestedSymbol = normalizedSymbol;
     setBusy(true);
     setError(null);
     try {
+      // A pair switch is serialized: the old provider socket must close before
+      // requesting a ticket or opening the next subscription.
+      const previous = connectionRef.current;
+      if (previous) {
+        const stopped = await previous.closeAndWait(1_500);
+        if (!stopped) {
+          setError("Stream pair sebelumnya belum terkonfirmasi berhenti; pair baru diblokir.");
+          return;
+        }
+        if (connectionRef.current === previous) connectionRef.current = null;
+        setActiveSymbol(null);
+        setStatus("closed");
+        setLastEvent(null);
+      }
       const token = await getIdToken();
-      const ticket = await requestCtraderWebSocketTicket(apiBaseUrl, token, normalizedSymbol);
+      if (!isActiveRef.current) return;
+      const ticket = await requestCtraderWebSocketTicket(apiBaseUrl, token, requestedSymbol);
+      if (!isActiveRef.current) return;
       const connection = connectCtraderWebSocket({
         baseUrl: apiBaseUrl,
-        symbol: normalizedSymbol,
+        symbol: requestedSymbol,
         ticket,
         onStatus: next => {
           if (connectionRef.current === connection || connectionRef.current === null) setStatus(next);
@@ -66,7 +85,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, isActive }) => {
         },
       });
       connectionRef.current = connection;
-      setActiveSymbol(normalizedSymbol);
+      setActiveSymbol(requestedSymbol);
       setStatus("connecting");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Koneksi cTrader gagal.");
