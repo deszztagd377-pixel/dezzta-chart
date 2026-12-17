@@ -4,14 +4,33 @@ import { CtraderMarketHub } from "./ctrader-market-hub.mjs";
 
 function makeState() {
   const sockets = [];
+  const values = new Map();
   return {
     sockets,
+    storage: {
+      async get(key) { return values.get(key); },
+      async put(key, value) { values.set(key, value); },
+      async delete(key) { values.delete(key); },
+    },
     getWebSockets: () => sockets,
     acceptWebSocket(socket) { sockets.push(socket); },
   };
 }
 function makeDb(enabled = 1) {
-  return { prepare() { return { async first() { return { enabled }; } }; } };
+  let current = enabled;
+  return {
+    setEnabled(value) { current = value; },
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async first() { return { enabled: current }; },
+        async run() {
+          if (sql.includes("UPDATE ctrader_market_data_control")) current = 0;
+          return { success: true };
+        },
+      };
+    },
+  };
 }
 function fakeAdapterFactory(_env, callbacks) {
   let connected = false;
@@ -99,6 +118,26 @@ test("cTrader hub retains an unconfirmed transport and blocks pair switching unt
   assert.equal(hub.adapter, null);
   await hub.ensureStarted("GBPUSD");
   assert.deepEqual(starts, ["EURUSD", "GBPUSD"]);
+});
+
+test("last client disconnect persists global OFF and requires a fresh explicit ON", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  const hub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory: fakeAdapterFactory });
+  await hub.ensureStarted("EURUSD");
+  state.sockets.push({ readyState: 3, close() {} });
+  await hub.webSocketClose();
+  assert.equal((await db.prepare("SELECT enabled FROM ctrader_market_data_control").first()).enabled, 0);
+  assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
+  await assert.rejects(() => hub.ensureStarted("EURUSD"), /explicit_on_required_after_shutdown/);
+  db.setEnabled(1);
+  const enabled = await hub.fetch(new Request("https://hub.internal/internal/enable", { method: "POST" }));
+  assert.equal(enabled.status, 200);
+  assert.equal((await state.storage.get("ctraderManualRestartRequired")), undefined);
+  await hub.ensureStarted("EURUSD");
+  assert.equal(hub.health().status, "live");
 });
 
 test("cTrader hub rejects symbols outside the configured broker allowlist", async () => {
