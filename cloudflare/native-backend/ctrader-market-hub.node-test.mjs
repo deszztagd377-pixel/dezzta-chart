@@ -261,3 +261,101 @@ test("cTrader hub rejects symbols outside the configured broker allowlist", asyn
   }));
   assert.equal(response.status, 400);
 });
+
+
+test("cTrader hub refreshes and durably rotates OAuth tokens before opening the live adapter", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  const calls = [];
+  let adapterEnv;
+  const fetchImpl = async (url, init) => {
+    calls.push({ url: String(url), method: init.method });
+    return Response.json({
+      accessToken: "rotated-access-token", refreshToken: "rotated-refresh-token",
+      expiresIn: 2_628_000, tokenType: "bearer",
+    });
+  };
+  const adapterFactory = (env, callbacks) => {
+    adapterEnv = env;
+    return fakeAdapterFactory(env, callbacks);
+  };
+  const hub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+    CTRADER_CLIENT_ID: "client-id", CTRADER_CLIENT_SECRET: "client-secret",
+    CTRADER_REFRESH_TOKEN: "initial-refresh-token", CTRADER_ACCESS_TOKEN: "stale-access-token",
+  }, { adapterFactory, fetchImpl });
+  await hub.ensureStarted("EURUSD");
+  assert.equal(calls.length, 1);
+  const refreshUrl = new URL(calls[0].url);
+  assert.equal(refreshUrl.origin, "https://openapi.ctrader.com");
+  assert.equal(refreshUrl.pathname, "/apps/token");
+  assert.equal(refreshUrl.searchParams.get("grant_type"), "refresh_token");
+  assert.equal(refreshUrl.searchParams.get("refresh_token"), "initial-refresh-token");
+  assert.equal(adapterEnv.CTRADER_ACCESS_TOKEN, "rotated-access-token");
+  assert.deepEqual(await state.storage.get("ctraderOAuthTokenState"), {
+    accessToken: "rotated-access-token", refreshToken: "rotated-refresh-token",
+    expiresAtMs: assert.any(Number), tokenType: "bearer",
+  });
+});
+
+test("cTrader hub reuses a persisted unexpired token after Durable Object reconstruction", async () => {
+  const state = makeState();
+  await state.storage.put("ctraderOAuthTokenState", {
+    accessToken: "persisted-access-token", refreshToken: "rotated-refresh-token",
+    expiresAtMs: Date.now() + 60 * 60 * 1000, tokenType: "bearer",
+  });
+  let adapterEnv;
+  const hub = new CtraderMarketHub(state, {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+    CTRADER_CLIENT_ID: "client-id", CTRADER_CLIENT_SECRET: "client-secret",
+    CTRADER_REFRESH_TOKEN: "stale-initial-refresh-token",
+  }, {
+    adapterFactory: env => { adapterEnv = env; return fakeAdapterFactory(env, {}); },
+    fetchImpl: async () => { throw new Error("refresh_should_not_run"); },
+  });
+  await hub.ensureStarted("EURUSD");
+  assert.equal(adapterEnv.CTRADER_ACCESS_TOKEN, "persisted-access-token");
+});
+
+test("cTrader hub refreshes an expiring token using the rotated refresh token", async () => {
+  const state = makeState();
+  await state.storage.put("ctraderOAuthTokenState", {
+    accessToken: "expiring-access-token", refreshToken: "previously-rotated-refresh-token",
+    expiresAtMs: Date.now() + 60_000, tokenType: "bearer",
+  });
+  let adapterEnv;
+  let usedRefreshToken;
+  const hub = new CtraderMarketHub(state, {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+    CTRADER_CLIENT_ID: "client-id", CTRADER_CLIENT_SECRET: "client-secret",
+    CTRADER_REFRESH_TOKEN: "stale-initial-refresh-token",
+  }, {
+    adapterFactory: env => { adapterEnv = env; return fakeAdapterFactory(env, {}); },
+    fetchImpl: async url => {
+      usedRefreshToken = new URL(String(url)).searchParams.get("refresh_token");
+      return Response.json({
+        accessToken: "new-access-token", refreshToken: "new-refresh-token",
+        expiresIn: 2_628_000, tokenType: "bearer",
+      });
+    },
+  });
+  await hub.ensureStarted("EURUSD");
+  assert.equal(usedRefreshToken, "previously-rotated-refresh-token");
+  assert.equal(adapterEnv.CTRADER_ACCESS_TOKEN, "new-access-token");
+  assert.equal((await state.storage.get("ctraderOAuthTokenState")).refreshToken, "new-refresh-token");
+});
+
+test("cTrader hub fails closed on token refresh failure without opening an adapter", async () => {
+  const state = makeState();
+  let adapterCreations = 0;
+  const hub = new CtraderMarketHub(state, {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+    CTRADER_CLIENT_ID: "client-id", CTRADER_CLIENT_SECRET: "client-secret",
+    CTRADER_REFRESH_TOKEN: "refresh-token",
+  }, {
+    adapterFactory: () => { adapterCreations += 1; return fakeAdapterFactory({}, {}); },
+    fetchImpl: async () => new Response("unavailable", { status: 503 }),
+  });
+  await assert.rejects(() => hub.ensureStarted("EURUSD"), /ctrader_token_refresh_http_503/);
+  assert.equal(adapterCreations, 0);
+});
