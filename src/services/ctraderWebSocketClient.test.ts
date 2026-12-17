@@ -1,0 +1,63 @@
+import { describe, expect, it, vi } from "vitest";
+import { connectCtraderWebSocket } from "./ctraderWebSocketClient";
+class FakeSocket {
+  readyState = 1;
+  listeners = new Map<string, Set<(event: any) => void>>();
+  protocols: string[] = [];
+  url = "";
+  constructor(url: string, protocols: string[]) { this.url = url; this.protocols = protocols; }
+  addEventListener(type: string, listener: (event: any) => void) {
+    const set = this.listeners.get(type) ?? new Set(); set.add(listener); this.listeners.set(type, set);
+  }
+  removeEventListener(type: string, listener: (event: any) => void) { this.listeners.get(type)?.delete(listener); }
+  emit(type: string, event: any = {}) { for (const listener of [...(this.listeners.get(type) ?? [])]) listener(event); }
+  close() { this.readyState = 3; this.emit("close", { code: 1000, reason: "client_closed" }); }
+}
+describe("cTrader live WebSocket client", () => {
+  it("uses WSS, one-time ticket subprotocol and validates real spot/depth envelopes", () => {
+    let socket: FakeSocket | undefined;
+    const events: unknown[] = [];
+    const onStatus = vi.fn();
+    const connection = connectCtraderWebSocket({
+      baseUrl: "https://market.example.test/api", symbol: "EURUSD", ticket: "b".repeat(64),
+      onEvent: event => events.push(event), onStatus,
+      webSocketFactory: (url, protocols) => (socket = new FakeSocket(url, protocols)) as unknown as WebSocket,
+    });
+    expect(socket?.url).toBe("wss://market.example.test/ws/ctrader-market-data");
+    expect(socket?.protocols).toEqual(["dezzta.ctrader.v1", `dezzta.ctrader-ticket.${"b".repeat(64)}`]);
+    socket?.emit("message", { data: JSON.stringify({
+      type: "subscribed", provider: "ctrader_open_api", dataset: "SPOT_AND_DEPTH",
+      symbol: "EURUSD", readOnly: true,
+    }) });
+    socket?.emit("message", { data: JSON.stringify({
+      type: "market_data", provider: "ctrader_open_api", marketType: "broker-cfd",
+      symbol: "EURUSD", sequenceAvailable: false,
+      event: { provider: "ctrader_open_api", type: "depth_delta", symbol: "EURUSD",
+        depth: { bids: [], asks: [], sequenceAvailable: false } },
+    }) });
+    expect(connection.state).toBe("subscribed");
+    expect(events).toHaveLength(1);
+    expect((events[0] as any).type).toBe("depth_delta");
+    expect(onStatus).toHaveBeenCalledWith("subscribed");
+  });
+  it("rejects cTrader depth messages that fabricate sequence availability", () => {
+    let socket: FakeSocket | undefined;
+    const onError = vi.fn();
+    connectCtraderWebSocket({
+      baseUrl: "https://market.example.test", symbol: "EURUSD", ticket: "c".repeat(64),
+      onEvent: vi.fn(), onError,
+      webSocketFactory: (url, protocols) => (socket = new FakeSocket(url, protocols)) as unknown as WebSocket,
+    });
+    socket?.emit("message", { data: JSON.stringify({
+      type: "subscribed", provider: "ctrader_open_api", dataset: "SPOT_AND_DEPTH",
+      symbol: "EURUSD", readOnly: true,
+    }) });
+    socket?.emit("message", { data: JSON.stringify({
+      type: "market_data", provider: "ctrader_open_api", marketType: "broker-cfd",
+      symbol: "EURUSD", sequenceAvailable: false,
+      event: { provider: "ctrader_open_api", type: "depth_delta", symbol: "EURUSD",
+        depth: { bids: [], asks: [], sequenceAvailable: true } },
+    }) });
+    expect(onError).toHaveBeenCalled();
+  });
+});
