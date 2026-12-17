@@ -116,6 +116,7 @@ async function request(
   baseUrl: string,
   idToken: string,
   enabled?: boolean,
+  options: { keepalive?: boolean } = {},
 ): Promise<WebSocketServerState> {
   if (typeof idToken !== 'string' || !idToken.trim()) {
     throw new WebSocketServerControlError('Token identitas Firebase diperlukan.', 401);
@@ -137,6 +138,7 @@ async function request(
         credentials: 'omit',
         redirect: 'error',
         signal: controller.signal,
+        ...(options.keepalive ? { keepalive: true } : {}),
       });
     } catch {
       if (controller.signal.aborted) {
@@ -177,9 +179,10 @@ export function setWebSocketServerEnabled(
   baseUrl: string,
   idToken: string,
   enabled: boolean,
+  options: { keepalive?: boolean } = {},
 ): Promise<WebSocketServerState> {
   if (typeof enabled !== 'boolean') {
     return Promise.reject(new WebSocketServerControlError('Status WebSocket harus boolean.'));
   }
-  return request(baseUrl, idToken, enabled);
+  return request(baseUrl, idToken, enabled, options);
 }

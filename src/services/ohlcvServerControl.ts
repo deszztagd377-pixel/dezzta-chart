@@ -50,11 +50,11 @@ function parseState(payload: unknown): OhlcvServerState {
   return value as unknown as OhlcvServerState;
 }
 
-async function request(baseUrl: string, idToken: string, enabled?: boolean): Promise<OhlcvServerState> {
+async function request(baseUrl: string, idToken: string, enabled?: boolean, options: { keepalive?: boolean } = {}): Promise<OhlcvServerState> {
   if (!idToken.trim()) throw new OhlcvServerControlError('Token Firebase diperlukan.', 401);
   const endpoint = endpointFor(baseUrl);
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 18_000);
+  const timeout = setTimeout(() => controller.abort(), 18_000);
   try {
     let response: Response;
     try {
@@ -69,6 +69,7 @@ async function request(baseUrl: string, idToken: string, enabled?: boolean): Pro
         credentials: 'omit',
         redirect: 'error',
         signal: controller.signal,
+        ...(options.keepalive ? { keepalive: true } : {}),
       });
     } catch {
       throw new OhlcvServerControlError(controller.signal.aborted
@@ -85,7 +86,7 @@ async function request(baseUrl: string, idToken: string, enabled?: boolean): Pro
     catch { throw new OhlcvServerControlError('Respons kontrol OHLCV bukan JSON valid.'); }
     return parseState(payload);
   } finally {
-    window.clearTimeout(timeout);
+    clearTimeout(timeout);
   }
 }
 
@@ -93,7 +94,7 @@ export function getOhlcvServerState(baseUrl: string, idToken: string): Promise<O
   return request(baseUrl, idToken);
 }
 
-export function setOhlcvServerEnabled(baseUrl: string, idToken: string, enabled: boolean): Promise<OhlcvServerState> {
+export function setOhlcvServerEnabled(baseUrl: string, idToken: string, enabled: boolean, options: { keepalive?: boolean } = {}): Promise<OhlcvServerState> {
   if (typeof enabled !== 'boolean') return Promise.reject(new OhlcvServerControlError('Status OHLCV harus boolean.'));
-  return request(baseUrl, idToken, enabled);
+  return request(baseUrl, idToken, enabled, options);
 }
