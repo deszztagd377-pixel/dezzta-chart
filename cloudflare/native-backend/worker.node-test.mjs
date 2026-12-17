@@ -177,6 +177,29 @@ test("ready reports Spot market-data ready only when every gate and global contr
   });
 });
 
+test("legacy futures catalogue reports definitions unavailable without inventing contracts", async () => {
+  const response = await worker.fetch(request("/v1/instruments?root=ES"));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    requested_root: "ES",
+    state: "definitions_unavailable",
+    contract_count: 0,
+    contracts: [],
+  });
+});
+
+test("legacy futures catalogue rejects malformed or ambiguous roots", async () => {
+  for (const path of [
+    "/v1/instruments",
+    "/v1/instruments?root=es",
+    "/v1/instruments?root=ES&root=NQ",
+    "/v1/instruments?root=ES&token=secret",
+  ]) {
+    const response = await worker.fetch(request(path));
+    assert.equal(response.status, 400, path);
+  }
+});
+
 test("instrument catalogue requires Firebase authentication", async () => {
   const response = await worker.fetch(request("/v1/biquote/instruments"), { DB: makeDb() });
   assert.equal(response.status, 401);

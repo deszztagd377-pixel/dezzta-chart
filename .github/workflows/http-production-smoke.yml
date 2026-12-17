@@ -8,11 +8,6 @@ on:
       - "cloudflare/http-ingress/**"
       - "src/**"
       - ".github/workflows/http-production-smoke.yml"
-  pull_request:
-    paths:
-      - "cloudflare/http-ingress/**"
-      - "src/**"
-      - ".github/workflows/http-production-smoke.yml"
   workflow_dispatch:
 
 permissions:

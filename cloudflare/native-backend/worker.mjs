@@ -20,6 +20,23 @@ function json(payload, status = 200) {
   });
 }
 
+function getInstrumentDefinitionsStatus(request) {
+  const url = new URL(request.url);
+  const roots = url.searchParams.getAll("root");
+  if (roots.length !== 1 || [...url.searchParams.keys()].some(key => key !== "root") ||
+      !/^[A-Z0-9]{1,12}$/.test(roots[0])) {
+    return json({ error: "invalid_instrument_catalog_query" }, 400);
+  }
+  // No futures-definition provider is approved in this build. Return an
+  // explicit empty/unavailable state; never manufacture contract definitions.
+  return json({
+    requested_root: roots[0],
+    state: "definitions_unavailable",
+    contract_count: 0,
+    contracts: [],
+  });
+}
+
 function validDbBinding(value) {
   return value !== null && typeof value === "object" &&
     typeof value.prepare === "function" &&
@@ -1076,6 +1093,7 @@ async function handleRequest(request, env) {
       return json({ status: "not_ready", reason: "d1_unavailable" }, 503);
     }
   }
+  if (url.pathname === "/v1/instruments" && request.method === "GET") return getInstrumentDefinitionsStatus(request);
   if (url.pathname === "/v1/ohlcv" && request.method === "GET") return getOhlcvSnapshot(request, env);
   if (url.pathname === "/v1/biquote/instruments" && request.method === "GET") {
     return listAuthorizedBiquoteInstruments(request, env);

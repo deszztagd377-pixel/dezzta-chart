@@ -77,7 +77,7 @@ test("HTTP ingress preserves existing Vary tokens without duplicating Origin", a
   assert.deepEqual(vary.sort(),["accept-encoding","origin"]);
 });
 
-test("HTTP E2E: ingress -> origin -> native backend serves health and protects the BIQUOTE catalogue", async () => {
+test("HTTP E2E: ingress -> origin -> native backend serves health and explicit empty futures catalogue", async () => {
   const env={PRODUCTION_ORIGIN:{fetch:req=>originWorker.fetch(req,{
     FASTAPI_BACKEND:{fetch:req=>nativeBackendWorker.fetch(req,{
       DB:{prepare(){return {};},batch(){}},
@@ -90,13 +90,18 @@ test("HTTP E2E: ingress -> origin -> native backend serves health and protects t
   assert.equal(health.headers.get("access-control-allow-origin"),origin);
   assert.equal((await health.json()).service,"dezzta-chart-native-backend");
 
-  // The native backend exposes BIQUOTE instruments under its authenticated
-  // provider-specific route. An unauthenticated request must reach that route
-  // and fail closed with 401, not fall through to an unrelated 404 route.
-  const catalogue=await worker.fetch(request("/v1/biquote/instruments",{headers:{Origin:origin}}),env);
-  assert.equal(catalogue.status,401);
+  const catalogue=await worker.fetch(request("/v1/instruments?root=ES",{headers:{Origin:origin}}),env);
+  assert.equal(catalogue.status,200);
   assert.equal(catalogue.headers.get("access-control-allow-origin"),origin);
-  assert.equal((await catalogue.json()).error,"authentication_required");
+  assert.deepEqual(await catalogue.json(),{
+    requested_root:"ES",state:"definitions_unavailable",contract_count:0,contracts:[],
+  });
+
+  // Provider-specific BIQUOTE listings remain authenticated and fail closed.
+  const biquote=await worker.fetch(request("/v1/biquote/instruments",{headers:{Origin:origin}}),env);
+  assert.equal(biquote.status,401);
+  assert.equal(biquote.headers.get("access-control-allow-origin"),origin);
+  assert.equal((await biquote.json()).error,"authentication_required");
 });
 
 test("HTTP ingress manifest exposes only the dedicated HTTP Worker", () => {
