@@ -196,7 +196,15 @@ export function createBinanceSpotDepthBook(snapshot, bufferedEvents, { symbol: e
   if (!Array.isArray(bufferedEvents)) throw new TypeError("Buffered depth events must be an array");
 
   // Preserve provider arrival order. Sorting can hide a real stream-ordering defect.
-  const events = bufferedEvents.filter(event => event?.symbol === expectedSymbol);
+  // A cross-symbol frame in a single-symbol depth buffer is an integrity fault;
+  // silently filtering it could conceal a misrouted provider stream.
+  for (const event of bufferedEvents) {
+    if (event?.symbol !== expectedSymbol) {
+      throw new TypeError("Buffered depth event symbol does not match the expected Spot symbol");
+    }
+    validateDepthEvent(event, expectedSymbol);
+  }
+  const events = bufferedEvents;
   let updateId = lastUpdateId;
   let synchronized = false;
   for (const event of events) {
