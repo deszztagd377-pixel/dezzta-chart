@@ -27,6 +27,7 @@ export class CtraderMarketHub {
     this.activeSymbol = null;
     this.startPromise = null;
     this.stopPromise = null;
+    this.pairSwitchInProgress = false;
     this.lastStatus = "stopped";
     this.lastError = null;
   }
@@ -65,7 +66,7 @@ export class CtraderMarketHub {
   }
 
   async disableAfterLastClient() {
-    if (this.ctx.getWebSockets().some(socket => socket.readyState === 1)) return;
+    if (this.pairSwitchInProgress || this.ctx.getWebSockets().some(socket => socket.readyState === 1)) return;
     const latchSaved = await this.setRestartRequired("last_client_disconnected");
     let controlOff = false;
     try {
@@ -126,27 +127,39 @@ export class CtraderMarketHub {
       const symbol = request.headers.get("x-ctrader-symbol");
       if (!validSymbol(symbol, this.env)) return json({ error: "ctrader_symbol_not_allowed" }, 400);
       if (!(await this.enabled())) return json({ error: "ctrader_market_data_disabled" }, 503);
-      try { await this.ensureStarted(symbol); }
-      catch { return json({ error: "ctrader_live_start_failed" }, 503); }
-      if (!(await this.enabled())) return json({ error: "ctrader_market_data_disabled_during_connect" }, 503);
+      try { await this.ensureStarted(symbol, { deferSwitchFence: true }); }
+      catch {
+        this.pairSwitchInProgress = false;
+        return json({ error: "ctrader_live_start_failed" }, 503);
+      }
+      if (!(await this.enabled())) {
+        this.pairSwitchInProgress = false;
+        return json({ error: "ctrader_market_data_disabled_during_connect" }, 503);
+      }
 
-      const pair = new WebSocketPair();
-      const client = pair[0];
-      const server = pair[1];
-      this.ctx.acceptWebSocket(server);
-      server.send(JSON.stringify({
-        type: "subscribed", provider: "ctrader_open_api",
-        dataset: "SPOT_AND_DEPTH", symbol, readOnly: true,
-      }));
-      return new Response(null, {
-        status: 101, webSocket: client,
-        headers: { "sec-websocket-protocol": "dezzta.ctrader.v1" },
-      });
+      try {
+        const pair = new WebSocketPair();
+        const client = pair[0];
+        const server = pair[1];
+        this.ctx.acceptWebSocket(server);
+        server.send(JSON.stringify({
+          type: "subscribed", provider: "ctrader_open_api",
+          dataset: "SPOT_AND_DEPTH", symbol, readOnly: true,
+        }));
+        this.pairSwitchInProgress = false;
+        return new Response(null, {
+          status: 101, webSocket: client,
+          headers: { "sec-websocket-protocol": "dezzta.ctrader.v1" },
+        });
+      } catch (error) {
+        this.pairSwitchInProgress = false;
+        throw error;
+      }
     }
     return json({ error: "not_found" }, 404);
   }
 
-  async ensureStarted(symbol) {
+  async ensureStarted(symbol, { deferSwitchFence = false } = {}) {
     if (await this.restartRequired()) throw new Error("ctrader_explicit_on_required_after_shutdown");
     if (this.startPromise) {
       await this.startPromise;
@@ -158,7 +171,10 @@ export class CtraderMarketHub {
       return this.adapter.health();
     }
     const operation = (async () => {
-      if (this.adapter || this.activeSymbol) {
+      const switchingPair = Boolean(this.adapter || this.activeSymbol);
+      if (switchingPair) this.pairSwitchInProgress = true;
+      try {
+      if (switchingPair) {
         const previousClosed = await this.stopAdapter();
         if (!previousClosed) throw new Error("ctrader_previous_transport_close_unconfirmed");
       }
@@ -189,6 +205,9 @@ export class CtraderMarketHub {
         this.lastError = error instanceof Error ? error.message : "ctrader_start_failed";
         await this.stopAdapter();
         throw error;
+      }
+      } finally {
+        if (switchingPair && !deferSwitchFence) this.pairSwitchInProgress = false;
       }
     })();
     this.startPromise = operation;
@@ -278,14 +297,14 @@ export class CtraderMarketHub {
   }
 
   async webSocketClose() {
-    if (this.ctx.getWebSockets().every(socket => socket.readyState !== 1)) {
+    if (!this.pairSwitchInProgress && this.ctx.getWebSockets().every(socket => socket.readyState !== 1)) {
       await this.disableAfterLastClient();
     }
   }
 
   async webSocketError(socket) {
     try { socket.close(1011, "socket_error"); } catch {}
-    if (this.ctx.getWebSockets().every(item => item !== socket && item.readyState !== 1)) {
+    if (!this.pairSwitchInProgress && this.ctx.getWebSockets().every(item => item !== socket && item.readyState !== 1)) {
       await this.disableAfterLastClient();
     }
   }
