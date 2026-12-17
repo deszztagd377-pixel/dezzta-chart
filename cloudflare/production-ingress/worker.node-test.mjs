@@ -38,11 +38,15 @@ test("only explicitly exposed API routes and methods are accepted", () => {
   assert.equal(validateIngressRequest(request("/v1/owner/ohlcv/server", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: false }) }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/biquote/instruments"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/spot/instruments"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/instruments?root=ES"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/instruments?unexpected=1"), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/v1/auth/spot-websocket-ticket", { method: "POST" }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/ws/spot-market-data", { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1, dezzta.spot-ticket." + "a".repeat(64) } }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/ws/spot-market-data?ticket=secret", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/ws/market-data", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
-  assert.equal(validateIngressRequest(request("/ws/biquote-quotes", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/ws/biquote-quotes?canonicalInstrumentId=123e4567-e89b-42d3-a456-426614174000", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/ws/biquote-quotes", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
+  assert.equal(validateIngressRequest(request("/ws/biquote-quotes?canonicalInstrumentId=bad", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/v1/biquote/instruments", { method: "POST" }), ENV).response.status, 405);
   assert.equal(validateIngressRequest(request("/v1/biquote/instruments?debug=true"), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/ws/biquote-quotes?ticket=secret", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
@@ -660,4 +664,29 @@ test("production ingress manifest targets the deployed public WSS Worker and pri
   assert.match(manifest, /"preview_urls"\s*:\s*false/);
   assert.match(manifest, /"binding"\s*:\s*"PRODUCTION_ORIGIN"\s*,\s*"service"\s*:\s*"dezzta-chart-wss-origin"/);
   assert.doesNotMatch(manifest, /"name"\s*:\s*"dezzta-chart-production-ingress"/);
+});
+
+test("WSS rejection sanitizer forwards only bounded stable JSON error codes", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    const safe = Response.json({ error: "gate_closed", token: "must-not-leak" }, { status: 503 });
+    globalThis.fetch = async () => safe;
+    const requestSafe = await worker.fetch(request("/ws/spot-market-data", {
+      headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1" },
+    }), ENV);
+    assert.equal(requestSafe.status, 503);
+    assert.deepEqual(await requestSafe.json(), { error: "gate_closed" });
+    for (const unsafe of [
+      new Response(JSON.stringify({ error: "bad error value with spaces" }), { status: 503, headers: { "content-type": "application/json" } }),
+      new Response(JSON.stringify({ error: "oversized" }) + " ".repeat(16 * 1024), { status: 503, headers: { "content-type": "application/json" } }),
+      new Response(JSON.stringify({ error: "unsafe" }), { status: 503, headers: { "content-type": "application/json", "set-cookie": "secret=1" } }),
+    ]) {
+      globalThis.fetch = async () => unsafe;
+      const response = await worker.fetch(request("/ws/spot-market-data", {
+        headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1" },
+      }), ENV);
+      assert.equal(response.status, 502);
+      assert.deepEqual(await response.json(), { error: "origin_websocket_handshake_failed" });
+    }
+  } finally { globalThis.fetch = originalFetch; }
 });
