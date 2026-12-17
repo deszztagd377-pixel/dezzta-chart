@@ -4,6 +4,7 @@ import BottomNav, { type NavItem } from './components/BottomNav';
 import CandlestickChart from './components/CandlestickChart';
 import BiquoteQuotePanel from './components/BiquoteQuotePanel';
 import SpotMarketDataPanel from './components/SpotMarketDataPanel';
+import { canBiquoteStream } from './services/marketStreamEligibility';
 import SpotCandlestickChart from './components/SpotCandlestickChart';
 import InstrumentCatalogPanel from './components/InstrumentCatalogPanel';
 import SettingsPanel from './components/SettingsPanel';
@@ -97,7 +98,7 @@ const App: React.FC = () => {
             )}
             <BiquoteQuotePanel
               apiBaseUrl={biquoteApiBaseUrl}
-              isActive={isChartActive && !selectedSpotChart}
+              isActive={canBiquoteStream(isChartActive, Boolean(selectedSpotChart), selectedContractEnabled)}
             />
             <SpotMarketDataPanel
               apiBaseUrl={marketDataApiBaseUrl}

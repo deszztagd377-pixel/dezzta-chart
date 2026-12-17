@@ -652,6 +652,16 @@ async function connectSpotWebSocket(request, env) {
   if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_HUB)) return json({ error: "spot_data_plane_unavailable" }, 503);
   const origin = request.headers.get("Origin") || "native";
   if (origin !== "native" && !allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
+  // Evaluate global/provider/billing gates before inspecting one-time ticket
+  // material. When Spot is OFF, every handshake must fail closed with 503.
+  let control;
+  try { control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(); }
+  catch { return json({ error: "spot_control_unavailable" }, 503); }
+  if (control?.enabled !== 1 || env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
+      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
+      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
+    return json({ error: "spot_market_data_disabled_or_zero_cost_gate_missing" }, 503);
+  }
   const queryKeys = [...new URL(request.url).searchParams.keys()];
   const offeredProtocols = (request.headers.get("sec-websocket-protocol") || "")
     .split(",").map(value => value.trim()).filter(Boolean);
@@ -662,14 +672,6 @@ async function connectSpotWebSocket(request, env) {
       !offeredProtocols.includes("dezzta.spot.v1") || ticketProtocols.length !== 1 ||
       !/^[a-f0-9]{64}$/.test(ticket)) {
     return json({ error: "single_use_spot_ticket_subprotocol_required" }, 401);
-  }
-  let control;
-  try { control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(); }
-  catch { return json({ error: "spot_control_unavailable" }, 503); }
-  if (control?.enabled !== 1 || env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
-      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
-      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
-    return json({ error: "spot_market_data_disabled_or_zero_cost_gate_missing" }, 503);
   }
   const ticketHash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket))),
     byte => byte.toString(16).padStart(2, "0")).join("");
@@ -1049,12 +1051,24 @@ async function handleRequest(request, env) {
       if (!ownerConfigured) return json({ status: "not_ready", reason: "owner_control_not_configured" }, 503);
       if (!corsConfigured) return json({ status: "not_ready", reason: "cors_origin_not_configured" }, 503);
       const ohlcvControl = await env.DB.prepare("SELECT enabled FROM ohlcv_server_control WHERE id=1").first();
+      const spotControl = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first();
+      const spotIngestEnabled = spotControl?.enabled === 1;
+      const spotSourceApproved = env.BINANCE_SPOT_SOURCE_APPROVED === "true";
+      const spotProviderTermsVerified = env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED === "true";
+      const spotZeroCostBillingVerified = env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED === "true";
+      const spotReady = spotIngestEnabled && spotSourceApproved &&
+        spotProviderTermsVerified && spotZeroCostBillingVerified;
+      const spotBlockReason = !spotSourceApproved ? "source_not_approved" :
+        !spotProviderTermsVerified ? "provider_terms_not_verified" :
+        !spotZeroCostBillingVerified ? "zero_cost_billing_not_verified" :
+        !spotIngestEnabled ? "market_data_disabled" : null;
       return json({ status: "ready", service: SERVICE, storage: "d1", schema: "native-v2",
         firebaseVerifierConfigured: true, ownerControlConfigured: true,
         websocket: "durable-object", biquoteSourceApproved: env.BIQUOTE_SOURCE_APPROVED === "true",
-        spot: { ingestEnabled: (await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first())?.enabled === 1,
-          sourceApproved: env.BINANCE_SPOT_SOURCE_APPROVED === "true",
-          providerTermsVerified: env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED === "true" },
+        spot: { status: spotReady ? "ready" : "blocked", reason: spotBlockReason,
+          ingestEnabled: spotIngestEnabled, sourceApproved: spotSourceApproved,
+          providerTermsVerified: spotProviderTermsVerified,
+          zeroCostBillingVerified: spotZeroCostBillingVerified },
         ohlcv: { serverEnabled: ohlcvControl?.enabled === 1,
           sourceApproved: env.OHLCV_SOURCE_APPROVED === "true",
           providerTermsVerified: env.OHLCV_PROVIDER_TERMS_VERIFIED === "true" } });

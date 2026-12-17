@@ -3,6 +3,7 @@ import { createBinanceSpotIngestEnvelope } from "./binance-spot-adapter.mjs";
 import assert from "node:assert/strict";
 import {
   parseBinanceSpotMessage, createBinanceSpotDepthBook, applyBinanceSpotDepthUpdate,
+  getBinanceSpotBestBidAsk,
 } from "./binance-spot-adapter.mjs";
 
 const allowedSymbols = new Set(["BTCUSDT"]);
@@ -109,6 +110,35 @@ test("accepts the documented Spot bookTicker payload without an event type", () 
   assert.equal(parsed.type, "book_ticker");
   assert.equal(parsed.updateId, 400900217);
   assert.equal(parsed.eventTimeMs, null);
+});
+
+test("derives exact best bid, ask and spread from synchronized depth", () => {
+  const top = getBinanceSpotBestBidAsk({
+    status: "ready", symbol: "BTCUSDT", updateId: 42,
+    bids: [["100.000", "2.0"], ["99.9", "3"]],
+    asks: [["100.015", "1.0"], ["100.02", "4"]],
+    partialDepth: true,
+  });
+  assert.deepEqual(top, {
+    status: "ready", symbol: "BTCUSDT", updateId: 42,
+    bidPrice: "100.000", bidQuantity: "2.0",
+    askPrice: "100.015", askQuantity: "1.0", spread: "0.015",
+  });
+});
+
+test("does not derive top-of-book from unsynchronized, empty or crossed books", () => {
+  assert.equal(getBinanceSpotBestBidAsk({
+    status: "syncing", symbol: "BTCUSDT", updateId: 42,
+    bids: [["100", "1"]], asks: [["101", "1"]],
+  }), null);
+  assert.equal(getBinanceSpotBestBidAsk({
+    status: "ready", symbol: "BTCUSDT", updateId: 42,
+    bids: [], asks: [["101", "1"]],
+  }), null);
+  assert.equal(getBinanceSpotBestBidAsk({
+    status: "ready", symbol: "BTCUSDT", updateId: 42,
+    bids: [["101", "1"]], asks: [["100", "1"]],
+  }), null);
 });
 
 test("rejects non-boolean trade maker and kline closed flags", () => {

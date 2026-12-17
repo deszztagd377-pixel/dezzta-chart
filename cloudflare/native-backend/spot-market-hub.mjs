@@ -197,10 +197,10 @@ export class SpotMarketHub {
       return json({ error: "spot_provider_mapping_inactive" }, 403);
     }
 
-    const eventId = event.type === "trade" ? String(event.tradeId)
-      : event.type === "depth_update" ? String(event.finalUpdateId)
-      : event.type === "book_ticker" ? String(event.updateId)
-      : String(event.openTimeMs);
+    const eventId = event.type === "trade" ? "trade:" + event.tradeId
+      : event.type === "depth_update" ? "depth_update:" + event.finalUpdateId
+      : event.type === "book_ticker" ? "book_ticker:" + event.updateId
+      : "kline:" + event.openTimeMs;
     const payload = canonical(event);
     const cacheKey = identity.symbol + ":" + identity.canonicalInstrumentId;
     const recent = this.eventsByInstrument.get(cacheKey) || [];
@@ -388,7 +388,8 @@ export class SpotMarketHub {
     } finally {
       this.pendingConnects = Math.max(0, this.pendingConnects - 1);
       const active = this.ctx.getWebSockets().some(socket => socket.readyState === 1);
-      if (!active && this.pendingConnects === 0 && this.upstream.running) {
+      if (!active && this.pendingConnects === 0 &&
+          (this.upstream.running || this.upstream.socket || this.upstream.symbols?.length > 0)) {
         await this.upstream.stop();
       }
     }
@@ -446,9 +447,6 @@ export class SpotMarketHub {
     let upstreamCloseConfirmed = false;
     try { upstreamCloseConfirmed = (await this.upstream.stop()) === true; }
     catch { upstreamCloseConfirmed = false; }
-    const upstreamStopResult = this.upstream.lastStopResult || {
-      closeRequested: false, closedConfirmed: upstreamCloseConfirmed,
-    };
     this.pendingSocketEvents = new WeakMap();
     // The stop fence is temporary. D1 remains the authoritative global OFF
     // switch; once a later owner ON changes D1, this shard may accept a new
@@ -459,8 +457,6 @@ export class SpotMarketHub {
       status: upstreamCloseConfirmed && downstreamCloseFailures === 0 ? "stopped" : "stop_unconfirmed",
       confirmed: upstreamCloseConfirmed && downstreamCloseFailures === 0,
       upstreamCloseConfirmed,
-      upstreamCloseRequested: upstreamStopResult.closeRequested === true,
-      upstreamClosedConfirmed: upstreamStopResult.closedConfirmed === true,
       downstreamCloseRequests,
       downstreamCloseFailures,
     }, upstreamCloseConfirmed && downstreamCloseFailures === 0 ? 200 : 503);

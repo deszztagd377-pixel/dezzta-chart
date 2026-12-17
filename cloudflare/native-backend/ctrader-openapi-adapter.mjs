@@ -5,6 +5,7 @@
 const MAX_FRAME_BYTES = 256 * 1024;
 const SPOT_EVENT = 2131;
 const DEPTH_EVENT = 2155;
+const MAX_BOOK_QUOTES = 20_000;
 
 function asObject(value, label) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -96,6 +97,7 @@ export function parseCtraderMarketDataMessage(input, {
   }
   const { envelope, payload } = parseEnvelope(input, maxBytes);
   validateAccountId(payload);
+  const accountId = asUnsigned(payload.ctidTraderAccountId, "cTrader account id", { allowZero: false }).toString();
 
   if (envelope.payloadType === SPOT_EVENT) {
     const identity = resolveSymbol(payload.symbolId, symbols);
@@ -109,6 +111,7 @@ export function parseCtraderMarketDataMessage(input, {
     return Object.freeze({
       type: "spot_quote",
       provider: "ctrader_open_api",
+      ctidTraderAccountId: accountId,
       ...identity,
       bid,
       ask,
@@ -124,9 +127,12 @@ export function parseCtraderMarketDataMessage(input, {
       rawNewQuotes.length > 5000 || rawDeletedQuotes.length > 5000) {
     throw new TypeError("Invalid cTrader depth delta arrays");
   }
+  const newQuoteIds = new Set();
   const newQuotes = rawNewQuotes.map((raw, index) => {
     const quote = asObject(raw, `depth quote ${index}`);
     const id = asUnsigned(quote.id, "depth quote id", {allowZero:false}).toString();
+    if (newQuoteIds.has(id)) throw new TypeError("Duplicate cTrader depth quote ID in newQuotes");
+    newQuoteIds.add(id);
     const size = scaledInteger(quote.size, 2, "depth quote size");
     const hasBid = quote.bid !== undefined;
     const hasAsk = quote.ask !== undefined;
@@ -138,16 +144,131 @@ export function parseCtraderMarketDataMessage(input, {
       size,
     });
   });
-  const deletedQuotes = rawDeletedQuotes.map((id) =>
-    asUnsigned(id, "deleted depth quote id", {allowZero:false}).toString()
-  );
+  const deletedQuoteIds = new Set();
+  const deletedQuotes = rawDeletedQuotes.map((id) => {
+    const normalizedId = asUnsigned(id, "deleted depth quote id", {allowZero:false}).toString();
+    if (deletedQuoteIds.has(normalizedId)) {
+      throw new TypeError("Duplicate cTrader depth quote ID in deletedQuotes");
+    }
+    deletedQuoteIds.add(normalizedId);
+    return normalizedId;
+  });
   return Object.freeze({
     type: "depth_delta",
     provider: "ctrader_open_api",
+    ctidTraderAccountId: accountId,
     ...identity,
     newQuotes: Object.freeze(newQuotes),
     deletedQuotes: Object.freeze(deletedQuotes),
     receivedAtMs,
     sequenceAvailable: false,
+  });
+}
+
+
+function addDecimalStrings(left, right) {
+  const [lw, lf = ""] = left.split(".");
+  const [rw, rf = ""] = right.split(".");
+  const scale = Math.max(lf.length, rf.length);
+  const sum = BigInt(lw + lf.padEnd(scale, "0")) + BigInt(rw + rf.padEnd(scale, "0"));
+  const digits = sum.toString().padStart(scale + 1, "0");
+  const whole = scale ? digits.slice(0, -scale) : digits;
+  const fraction = scale ? digits.slice(-scale).replace(/0+$/, "") : "";
+  return fraction ? whole + "." + fraction : whole;
+}
+
+/**
+ * Apply one real cTrader depth delta to the local read-only book.
+ * The first observed event is NOT assumed to be a complete snapshot: callers
+ * must keep snapshotComplete=false until their upstream contract proves one.
+ */
+export function applyCtraderDepthDelta(previous, event) {
+  if (!event || event.type !== "depth_delta" || event.provider !== "ctrader_open_api" ||
+      !Array.isArray(event.newQuotes) || !Array.isArray(event.deletedQuotes) ||
+      typeof event.ctidTraderAccountId !== "string" ||
+      typeof event.symbolId !== "string" || typeof event.symbol !== "string") {
+    throw new TypeError("Invalid cTrader depth delta");
+  }
+  if (!Number.isSafeInteger(event.receivedAtMs) || event.receivedAtMs < 0) {
+    throw new TypeError("Invalid cTrader depth receive timestamp");
+  }
+  if (previous !== null && previous !== undefined &&
+      (previous.provider !== "ctrader_open_api" ||
+       previous.ctidTraderAccountId !== event.ctidTraderAccountId ||
+       previous.symbolId !== event.symbolId || previous.symbol !== event.symbol)) {
+    throw new TypeError("cTrader depth identity changed; reset the book before applying this event");
+  }
+  // ProtoOADepthEvent has no provider sequence number or event timestamp.
+  // Preserve arrival-time ordering as a limited local integrity check; this
+  // cannot prove that no upstream event was lost.
+  if (previous?.receivedAtMs !== undefined &&
+      (!Number.isSafeInteger(previous.receivedAtMs) ||
+       event.receivedAtMs < previous.receivedAtMs)) {
+    throw new TypeError("cTrader depth event arrived out of order");
+  }
+  if (event.newQuotes.length > 5000 || event.deletedQuotes.length > 5000) {
+    throw new TypeError("cTrader depth delta exceeds quote limit");
+  }
+  const validDecimal = value => typeof value === "string" && /^(0|[1-9][0-9]*)(\.[0-9]*[1-9])?$/.test(value);
+  const quotes = new Map();
+  const previousQuotes = previous?.quotes ?? [];
+  if (!Array.isArray(previousQuotes) || previousQuotes.length > MAX_BOOK_QUOTES) {
+    throw new TypeError("Invalid previous cTrader depth book");
+  }
+  for (const quote of previousQuotes) {
+    if (!quote || typeof quote.id !== "string" || !/^[1-9][0-9]*$/.test(quote.id) ||
+        (quote.side !== "bid" && quote.side !== "ask") ||
+        !validDecimal(quote.price) || !validDecimal(quote.size) || quotes.has(quote.id)) {
+      throw new TypeError("Invalid or duplicate quote in previous cTrader depth book");
+    }
+    quotes.set(quote.id, quote);
+  }
+  const deletedIds = new Set();
+  for (const id of event.deletedQuotes) {
+    if (typeof id !== "string" || !/^[1-9][0-9]*$/.test(id) || deletedIds.has(id)) {
+      throw new TypeError("Invalid or duplicate cTrader deleted quote ID");
+    }
+    deletedIds.add(id);
+    quotes.delete(id);
+  }
+  const newIds = new Set();
+  for (const quote of event.newQuotes) {
+    if (!quote || typeof quote.id !== "string" || !/^[1-9][0-9]*$/.test(quote.id) ||
+        newIds.has(quote.id) || (quote.side !== "bid" && quote.side !== "ask") ||
+        !validDecimal(quote.price) || !validDecimal(quote.size)) {
+      throw new TypeError("Invalid or duplicate normalized cTrader depth quote");
+    }
+    newIds.add(quote.id);
+    quotes.set(quote.id, Object.freeze({ ...quote }));
+  }
+  // Bound retained broker quote IDs so a malformed or unexpectedly long
+  // delta stream cannot grow the in-memory book without limit.
+  if (quotes.size > MAX_BOOK_QUOTES) {
+    throw new TypeError("cTrader depth book exceeds retained quote limit");
+  }
+  const ordered = [...quotes.values()].sort((a, b) => {
+    if (a.side !== b.side) return a.side === "bid" ? -1 : 1;
+    const priceOrder = compareDecimalStrings(a.price, b.price);
+    return a.side === "bid" ? -priceOrder : priceOrder;
+  });
+  const aggregate = side => {
+    const levels = new Map();
+    for (const quote of ordered) {
+      if (quote.side !== side) continue;
+      levels.set(quote.price, addDecimalStrings(levels.get(quote.price) || "0", quote.size));
+    }
+    return [...levels.entries()].map(([price, size]) => Object.freeze({ price, size }));
+  };
+  return Object.freeze({
+    provider: "ctrader_open_api",
+    ctidTraderAccountId: event.ctidTraderAccountId,
+    symbolId: event.symbolId,
+    symbol: event.symbol,
+    quotes: Object.freeze(ordered.map(quote => Object.freeze({ ...quote }))),
+    bids: Object.freeze(aggregate("bid")),
+    asks: Object.freeze(aggregate("ask")),
+    bookStatus: "delta_accumulating",
+    snapshotComplete: false,
+    receivedAtMs: event.receivedAtMs,
   });
 }

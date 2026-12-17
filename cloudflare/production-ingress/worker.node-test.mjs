@@ -301,6 +301,34 @@ test("Spot WebSocket ticket subprotocol is forwarded without a credential query 
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("WebSocket origin preserves safe JSON 4xx and fail-closed 503 rejections", async () => {
+  const originalFetch = globalThis.fetch;
+  for (const status of [401, 403, 429, 503]) {
+    const expected = { error: status === 503
+      ? "spot_market_data_disabled_or_zero_cost_gate_missing"
+      : "spot_ticket_invalid_expired_or_consumed" };
+    globalThis.fetch = async () => Response.json(expected, { status });
+    const response = await worker.fetch(request("/ws/spot-market-data", {
+      headers: {
+        Upgrade: "websocket",
+        "Sec-WebSocket-Protocol": "dezzta.spot.v1",
+      },
+    }), ENV);
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), expected);
+  }
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: "unsafe" }), {
+    status: 503,
+    headers: { "content-type": "application/json", "set-cookie": "session=must-not-pass" },
+  });
+  const unsafe = await worker.fetch(request("/ws/spot-market-data", {
+    headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1" },
+  }), ENV);
+  assert.equal(unsafe.status, 502);
+  assert.deepEqual(await unsafe.json(), { error: "origin_websocket_handshake_failed" });
+  globalThis.fetch = originalFetch;
+});
+
 test("WebSocket upstream handshake response is passed through without replacing it", async () => {
   const originalFetch = globalThis.fetch;
   const handshake = { status: 101, webSocket: { readyState: 1 }, marker: "origin-handshake" }; let captured;
@@ -385,6 +413,28 @@ test("HTTP routes reject unexpected upstream protocol upgrades", async () => {
   } finally { globalThis.fetch = originalFetch; }
 });
 
+
+test("readiness response from the production origin is preserved through the Service Binding", async () => {
+  let captured;
+  const expected = {
+    status: "not_ready",
+    market_data_ready: false,
+    reason: "provider_gate_closed",
+  };
+  const env = {
+    PRODUCTION_ORIGIN: {
+      async fetch(upstream) {
+        captured = upstream;
+        return Response.json(expected, { status: 503 });
+      },
+    },
+  };
+  const response = await worker.fetch(request("/ready"), env);
+  assert.equal(captured.url, "https://dezzta-chart-origin.internal/ready");
+  assert.equal(captured.method, "GET");
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), expected);
+});
 
 test("Cloudflare Service Binding can provide the production origin without a public hostname", async () => {
   let captured;
@@ -631,4 +681,61 @@ test("production ingress manifest targets the deployed public WSS Worker and pri
   assert.match(manifest, /"preview_urls"\s*:\s*false/);
   assert.match(manifest, /"binding"\s*:\s*"PRODUCTION_ORIGIN"\s*,\s*"service"\s*:\s*"dezzta-chart-wss-origin"/);
   assert.doesNotMatch(manifest, /"name"\s*:\s*"dezzta-chart-production-ingress"/);
+});
+
+
+test("WebSocket rejection sanitizer emits only a bounded stable error code", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    const cases = [
+      {
+        upstream: Response.json({
+          error: "spot_market_data_disabled_or_zero_cost_gate_missing",
+          token: "must-not-leak",
+          diagnostics: { host: "internal.example", stack: "must-not-leak" },
+        }, { status: 503 }),
+        expectedStatus: 503,
+        expectedBody: { error: "spot_market_data_disabled_or_zero_cost_gate_missing" },
+      },
+      {
+        upstream: Response.json({ error: "bad error value with spaces", detail: "private" }, { status: 503 }),
+        expectedStatus: 502,
+        expectedBody: { error: "origin_websocket_handshake_failed" },
+      },
+      {
+        upstream: new Response(JSON.stringify({ error: "oversized" }), {
+          status: 503,
+          headers: { "content-type": "application/json", "content-length": String(16 * 1024 + 1) },
+        }),
+        expectedStatus: 502,
+        expectedBody: { error: "origin_websocket_handshake_failed" },
+      },
+      {
+        upstream: new Response(JSON.stringify({ error: "oversized" }) + " ".repeat(16 * 1024), {
+          status: 503,
+          headers: { "content-type": "application/json" },
+        }),
+        expectedStatus: 502,
+        expectedBody: { error: "origin_websocket_handshake_failed" },
+      },
+      {
+        upstream: new Response(JSON.stringify({ error: "not_json_content_type" }), {
+          status: 503,
+          headers: { "content-type": "text/plain" },
+        }),
+        expectedStatus: 502,
+        expectedBody: { error: "origin_websocket_handshake_failed" },
+      },
+    ];
+    for (const item of cases) {
+      globalThis.fetch = async () => item.upstream;
+      const response = await worker.fetch(request("/ws/spot-market-data", {
+        headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1" },
+      }), ENV);
+      assert.equal(response.status, item.expectedStatus);
+      assert.deepEqual(await response.json(), item.expectedBody);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

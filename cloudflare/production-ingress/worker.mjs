@@ -83,6 +83,62 @@ function configuredOrigin(value) {
       /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname) || !hostname.includes(".")) return null;
   return origin;
 }
+const MAX_SAFE_WEBSOCKET_REJECTION_BYTES = 16 * 1024;
+
+async function readSafeWebSocketRejection(response) {
+  const headers = response?.headers;
+  if (!headers || typeof headers.get !== "function" || typeof headers.has !== "function") return null;
+  const contentType = headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (!(
+    ((response.status >= 400 && response.status < 500) || response.status === 503) &&
+    contentType === "application/json" &&
+    !headers.has("location") &&
+    !headers.has("set-cookie")
+  )) return null;
+
+  const declaredLength = headers.get("content-length");
+  if (declaredLength !== null &&
+      (!/^(0|[1-9][0-9]*)$/.test(declaredLength) ||
+       Number(declaredLength) > MAX_SAFE_WEBSOCKET_REJECTION_BYTES)) return null;
+  if (!response.body) return null;
+
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_SAFE_WEBSOCKET_REJECTION_BYTES) {
+        try { await reader.cancel("WSS rejection body exceeds limit"); } catch {}
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    try { await reader.cancel("WSS rejection body unreadable"); } catch {}
+    return null;
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  let payload;
+  try {
+    payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return null;
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+      typeof payload.error !== "string" ||
+      !/^[A-Za-z0-9_.:-]{1,128}$/.test(payload.error)) return null;
+  return json({ error: payload.error }, response.status);
+}
+
 async function readBoundedControlBody(request) {
   const declaredLength = request.headers.get("content-length");
   if (declaredLength !== null) {
@@ -229,10 +285,18 @@ const worker = {
       // A WebSocket route is successful only when the origin completes RFC 6455
       // upgrade. Do not pass an ordinary HTTP response through as a live socket.
       if (websocketRequest) {
-        if (upstreamResponse.status !== 101 || !upstreamResponse.webSocket) {
-          return json({ error: "origin_websocket_handshake_failed" }, 502);
+        if (upstreamResponse.status === 101 && upstreamResponse.webSocket) {
+          return upstreamResponse;
         }
-        return upstreamResponse;
+        // Preserve only structured, non-redirecting client errors and explicit
+        // fail-closed 503 responses from the origin. Do not turn a closed feed
+        // gate into a misleading 502, and never forward cookies or redirects.
+        // Rebuild the rejection from the stable error code only. Never forward
+        // arbitrary origin JSON fields (tokens, diagnostics or internal metadata)
+        // through the public WebSocket boundary.
+        const safeWebSocketRejection = await readSafeWebSocketRejection(upstreamResponse);
+        if (safeWebSocketRejection) return safeWebSocketRejection;
+        return json({ error: "origin_websocket_handshake_failed" }, 502);
       }
 
       // Never expose an origin redirect (including its Location header) to clients.

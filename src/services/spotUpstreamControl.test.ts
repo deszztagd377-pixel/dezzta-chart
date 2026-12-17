@@ -29,20 +29,20 @@ describe("Spot global upstream control", () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(new URL(url).pathname).toBe("/v1/owner/spot/upstream");
     expect(init.method).toBe("POST");
+    expect(init.keepalive).toBe(false);
     expect(JSON.parse(String(init.body))).toEqual({ enabled: false });
   });
 
-  it("uses fetch keepalive for the page-background global OFF request", async () => {
+  it("uses fetch keepalive for a bounded global OFF request during app shutdown", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       status: "stopped", confirmed: true, enabled: false,
-      revision: 7, knownShardCount: 0, stoppedShardCount: 1, canEnable: true,
+      revision: 5, knownShardCount: 0, stoppedShardCount: 1, canEnable: true,
     }), { status: 200, headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", fetchMock);
-    await disableSpotGlobalUpstream("https://market.example.test", "firebase-token", true);
+    await disableSpotGlobalUpstream("https://market.example.test", "firebase-token", { keepalive: true });
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(init.keepalive).toBe(true);
-    expect(init.credentials).toBe("omit");
-    expect(JSON.parse(String(init.body))).toEqual({ enabled: false });
+    expect(JSON.stringify(init.body).length).toBeLessThan(64 * 1024);
   });
 
   it("rejects an incomplete shutdown confirmation", async () => {

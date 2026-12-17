@@ -127,6 +127,39 @@ test("WebSocket route refuses an upstream HTTP response instead of faking an upg
   assert.deepEqual(await response.json(), { error: "fastapi_websocket_handshake_failed" });
 });
 
+test("WebSocket route preserves safe JSON authorization and provider-gate rejections", async () => {
+  for (const [status, payload] of [
+    [401, { error: "authentication_required" }],
+    [403, { error: "instrument_not_entitled" }],
+    [429, { error: "upstream_rate_limited" }],
+    [503, { error: "spot_market_data_disabled_or_zero_cost_gate_missing" }],
+  ]) {
+    const response = await worker.fetch(
+      new Request(base + "/ws/spot-market-data", {
+        headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1" },
+      }),
+      binding(async () => Response.json(payload, { status })),
+    );
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), payload);
+  }
+
+  for (const headers of [
+    { "content-type": "text/plain" },
+    { "content-type": "application/json", location: "https://attacker.invalid/" },
+    { "content-type": "application/json", "set-cookie": "session=private" },
+  ]) {
+    const response = await worker.fetch(
+      new Request(base + "/ws/spot-market-data", {
+        headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1" },
+      }),
+      binding(async () => new Response(JSON.stringify({ error: "unsafe_rejection" }), { status: 503, headers })),
+    );
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "fastapi_websocket_handshake_failed" });
+  }
+});
+
 
 test("Spot catalogue and one-time ticket endpoints forward through origin", async () => {
   const seen = [];
@@ -399,4 +432,40 @@ test("owner-only Spot upstream control route forwards authenticated requests to 
   }));
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { status: "stopped", confirmed: true });
+});
+
+
+test("origin WSS rejection sanitizer strips arbitrary fields and rejects oversized or invalid bodies", async () => {
+  const baseRequest = () => new Request(base + "/ws/spot-market-data", {
+    headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1" },
+  });
+  const safe = await worker.fetch(baseRequest(), binding(async () => Response.json({
+    error: "spot_market_data_disabled_or_zero_cost_gate_missing",
+    token: "private-token",
+    debug: { origin: "internal", stack: "private" },
+  }, { status: 503 })));
+  assert.equal(safe.status, 503);
+  assert.deepEqual(await safe.json(), {
+    error: "spot_market_data_disabled_or_zero_cost_gate_missing",
+  });
+
+  for (const upstream of [
+    Response.json({ error: "invalid error text", private: true }, { status: 503 }),
+    new Response(JSON.stringify({ error: "oversized" }), {
+      status: 503,
+      headers: { "content-type": "application/json", "content-length": String(16 * 1024 + 1) },
+    }),
+    new Response(JSON.stringify({ error: "oversized" }) + " ".repeat(16 * 1024), {
+      status: 503,
+      headers: { "content-type": "application/json" },
+    }),
+    new Response(JSON.stringify({ error: "wrong type" }), {
+      status: 503,
+      headers: { "content-type": "text/plain" },
+    }),
+  ]) {
+    const response = await worker.fetch(baseRequest(), binding(async () => upstream));
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "fastapi_websocket_handshake_failed" });
+  }
 });

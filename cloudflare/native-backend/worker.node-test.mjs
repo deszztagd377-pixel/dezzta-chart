@@ -121,6 +121,62 @@ test("ready rejects malformed Durable Object namespace bindings", async () => {
   }
 });
 
+test("ready reports Spot market-data gates as blocked when zero-cost verification is false", async () => {
+  const namespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
+  const db = makeDb();
+  const prepare = db.prepare.bind(db);
+  db.prepare = sql => {
+    const statement = prepare(sql);
+    const first = statement.first.bind(statement);
+    statement.first = async () => sql.includes("spot_market_data_control")
+      ? { enabled: 1 } : first();
+    return statement;
+  };
+  const response = await worker.fetch(request("/ready"), {
+    DB: db, QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace,
+    FIREBASE_PROJECT_ID: "project-test", FIREBASE_WEB_API_KEY: "a".repeat(32),
+    WEBSOCKET_OWNER_UID: "owner-test", CORS_ALLOWED_ORIGINS: "https://app.example.test",
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "false",
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.status, "ready");
+  assert.deepEqual(body.spot, {
+    status: "blocked", reason: "zero_cost_billing_not_verified",
+    ingestEnabled: true, sourceApproved: true,
+    providerTermsVerified: true, zeroCostBillingVerified: false,
+  });
+});
+
+test("ready reports Spot market-data ready only when every gate and global control are enabled", async () => {
+  const namespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
+  const db = makeDb();
+  const prepare = db.prepare.bind(db);
+  db.prepare = sql => {
+    const statement = prepare(sql);
+    const first = statement.first.bind(statement);
+    statement.first = async () => sql.includes("spot_market_data_control")
+      ? { enabled: 1 } : first();
+    return statement;
+  };
+  const response = await worker.fetch(request("/ready"), {
+    DB: db, QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace,
+    FIREBASE_PROJECT_ID: "project-test", FIREBASE_WEB_API_KEY: "a".repeat(32),
+    WEBSOCKET_OWNER_UID: "owner-test", CORS_ALLOWED_ORIGINS: "https://app.example.test",
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.spot, {
+    status: "ready", reason: null, ingestEnabled: true, sourceApproved: true,
+    providerTermsVerified: true, zeroCostBillingVerified: true,
+  });
+});
+
 test("instrument catalogue requires Firebase authentication", async () => {
   const response = await worker.fetch(request("/v1/biquote/instruments"), { DB: makeDb() });
   assert.equal(response.status, 401);
@@ -738,6 +794,21 @@ test("Spot ticket issuance requires explicit zero-cost billing verification", as
   assert.deepEqual(await response.json(), { error: "spot_source_terms_or_zero_cost_billing_not_verified" });
 });
 
+test("Spot downstream handshake reports global OFF before inspecting ticket material", async () => {
+  const db = {
+    prepare() { return { async first() { return { enabled: 0 }; }, bind() { return this; } }; },
+    async batch() { return []; },
+  };
+  const namespace = { idFromName() { return "spot"; }, get() {
+    return { fetch: async () => { throw new Error("must not reach a shard while OFF"); } };
+  } };
+  const response = await connectSpotWebSocket(request("/ws/spot-market-data", {
+    headers: { Upgrade: "websocket" },
+  }), { DB: db, SPOT_HUB: namespace });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "spot_market_data_disabled_or_zero_cost_gate_missing" });
+});
+
 test("Spot downstream handshake requires explicit zero-cost billing verification", async () => {
   const db = {
     prepare() { return { async first() { return { enabled: 1 }; }, bind() { return this; } }; },
@@ -805,6 +876,125 @@ test("Spot downstream handshake routes to the canonical-instrument shard for on-
   assert.equal(routed[1].symbol, "BTCUSDT");
 });
 
+
+test("Spot downstream handshake rejects query-string tickets before consuming ticket material", async () => {
+  const operations = [];
+  const db = {
+    prepare(sql) {
+      operations.push(sql);
+      return { bind() { return this; }, async first() {
+        if (sql.includes("SELECT enabled FROM spot_market_data_control")) return { enabled: 1 };
+        throw new Error("unexpected database operation");
+      } };
+    },
+    async batch() { return []; },
+  };
+  const response = await connectSpotWebSocket(new Request(
+    "https://api.example.test/ws/spot-market-data?ticket=" + "a".repeat(64),
+    { headers: {
+      Upgrade: "websocket",
+      "sec-websocket-protocol": "dezzta.spot.v1, dezzta.spot-ticket." + "a".repeat(64),
+    } },
+  ), {
+    DB: db,
+    SPOT_HUB: { idFromName: value => value, get: () => ({ fetch: async () => { throw new Error("must not route"); } }) },
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
+  });
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: "single_use_spot_ticket_subprotocol_required" });
+  assert.equal(operations.length, 1);
+});
+
+test("Spot downstream handshake rejects incomplete or duplicate ticket subprotocols before ticket lookup", async () => {
+  for (const protocol of [
+    "dezzta.spot.v1",
+    "dezzta.spot.v1, dezzta.spot-ticket." + "a".repeat(63),
+    "dezzta.spot.v1, dezzta.spot-ticket." + "a".repeat(64) + ", dezzta.spot-ticket." + "b".repeat(64),
+    "dezzta.spot.v1, dezzta.spot.v1, dezzta.spot-ticket." + "a".repeat(64),
+  ]) {
+    let ticketLookups = 0;
+    const db = {
+      prepare(sql) {
+        return { bind() { return this; }, async first() {
+          if (sql.includes("SELECT enabled FROM spot_market_data_control")) return { enabled: 1 };
+          if (sql.includes("UPDATE spot_websocket_tickets")) ticketLookups += 1;
+          throw new Error("unexpected database operation");
+        } };
+      },
+      async batch() { return []; },
+    };
+    const response = await connectSpotWebSocket(request("/ws/spot-market-data", {
+      headers: { Upgrade: "websocket", "sec-websocket-protocol": protocol },
+    }), {
+      DB: db,
+      SPOT_HUB: { idFromName: value => value, get: () => ({ fetch: async () => { throw new Error("must not route"); } }) },
+      BINANCE_SPOT_SOURCE_APPROVED: "true",
+      BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+      BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
+    });
+    assert.equal(response.status, 401);
+    assert.equal(ticketLookups, 0);
+  }
+});
+
+test("Spot downstream handshake fails closed if global OFF races ticket authorization before shard registration", async () => {
+  const canonicalId = "123e4567-e89b-42d3-a456-426614174000";
+  const operations = [];
+  const db = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async first() {
+          if (sql.includes("SELECT enabled FROM spot_market_data_control")) {
+            operations.push("initial-control-on");
+            return { enabled: 1 };
+          }
+          if (sql.includes("UPDATE spot_websocket_tickets")) {
+            operations.push("consume-ticket");
+            return { subject: "owner", canonicalId, symbol: "BTCUSDT" };
+          }
+          if (sql.includes("SELECT 1 AS allowed")) {
+            operations.push("recheck-entitlement");
+            return { allowed: 1 };
+          }
+          if (sql.includes("INSERT INTO spot_instrument_shards")) {
+            operations.push("atomic-shard-registration-denied-after-off");
+            return null;
+          }
+          throw new Error("unexpected database operation");
+        },
+      };
+    },
+    async batch() { return []; },
+  };
+  let shardCalls = 0;
+  const response = await connectSpotWebSocket(request("/ws/spot-market-data", {
+    headers: {
+      Upgrade: "websocket",
+      "sec-websocket-protocol": "dezzta.spot.v1, dezzta.spot-ticket." + "a".repeat(64),
+    },
+  }), {
+    DB: db,
+    SPOT_HUB: { idFromName: value => value, get: () => ({ fetch: async () => {
+      shardCalls += 1;
+      return new Response("unexpected");
+    } }) },
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "spot_market_data_disabled" });
+  assert.deepEqual(operations, [
+    "initial-control-on",
+    "consume-ticket",
+    "recheck-entitlement",
+    "atomic-shard-registration-denied-after-off",
+  ]);
+  assert.equal(shardCalls, 0);
+});
 
 test("Spot owner OFF persists global disable before stopping every registered shard", async () => {
   const originalFetch = globalThis.fetch;

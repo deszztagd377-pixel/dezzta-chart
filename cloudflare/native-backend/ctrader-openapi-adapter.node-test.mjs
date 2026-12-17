@@ -21,6 +21,7 @@ test("parses cTrader spot quote and preserves exact scaled decimal values", () =
   }, { symbols, receivedAtMs: 1760000000100 });
   assert.equal(result.type, "spot_quote");
   assert.equal(result.provider, "ctrader_open_api");
+  assert.equal(result.ctidTraderAccountId, account);
   assert.equal(result.symbol, "EURUSD");
   assert.equal(result.bid, "1.08765");
   assert.equal(result.ask, "1.08779");
@@ -60,6 +61,7 @@ test("parses depth quote deltas and converts size from cents to units", () => {
     },
   }, { symbols });
   assert.equal(result.type, "depth_delta");
+  assert.equal(result.ctidTraderAccountId, account);
   assert.equal(result.symbol, "XAUUSD");
   assert.deepEqual(result.newQuotes, [
     { id: "9001", side: "bid", price: "2034.5", size: "12.5" },
@@ -88,6 +90,26 @@ test("rejects unsupported payloads, unknown broker symbols and malformed prices"
   assert.throws(() => parse({
     payloadType: 2131, payload: { ctidTraderAccountId: account, symbolId: "1", bid: "-1" },
   }, { symbols }), /Invalid spot bid/);
+});
+
+test("rejects duplicate quote IDs within cTrader depth delta arrays", () => {
+  assert.throws(() => parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account, symbolId: "77",
+      newQuotes: [
+        { id: "44", bid: "203450000", size: "100" },
+        { id: "44", ask: "203460000", size: "200" },
+      ],
+    },
+  }, { symbols }), /Duplicate cTrader depth quote ID in newQuotes/);
+  assert.throws(() => parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account, symbolId: "77",
+      deletedQuotes: ["44", "44"],
+    },
+  }, { symbols }), /Duplicate cTrader depth quote ID in deletedQuotes/);
 });
 
 test("rejects malformed depth side, duplicate sides and excessive frame size", () => {
@@ -126,4 +148,146 @@ test("rejects crossed or locked cTrader spot quotes after broker-digit normaliza
     payloadType: 2131,
     payload: { ctidTraderAccountId: account, symbolId: "1", bid: "108779", ask: "108779" },
   }, { symbols }), /crossed or locked/);
+});
+
+
+test("applies cTrader depth deltas by quote ID and aggregates price levels without inventing a snapshot", async () => {
+  const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
+  const first = parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account, symbolId: "77",
+      newQuotes: [
+        { id: "10", bid: "203450000", size: "1250" },
+        { id: "11", bid: "203450000", size: "750" },
+        { id: "12", ask: "203460000", size: "300" },
+      ],
+    },
+  }, { symbols, receivedAtMs: 100 });
+  const book1 = applyCtraderDepthDelta(null, first);
+  assert.equal(book1.bookStatus, "delta_accumulating");
+  assert.equal(book1.snapshotComplete, false);
+  assert.deepEqual(book1.bids, [{ price: "2034.5", size: "20" }]);
+  assert.deepEqual(book1.asks, [{ price: "2034.6", size: "3" }]);
+
+  const second = parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account, symbolId: "77",
+      newQuotes: [{ id: "11", bid: "203440000", size: "500" }],
+      deletedQuotes: ["12"],
+    },
+  }, { symbols, receivedAtMs: 200 });
+  const book2 = applyCtraderDepthDelta(book1, second);
+  assert.deepEqual(book2.bids, [
+    { price: "2034.5", size: "12.5" },
+    { price: "2034.4", size: "5" },
+  ]);
+  assert.deepEqual(book2.asks, []);
+  assert.equal(book2.quotes.some(quote => quote.id === "12"), false);
+  assert.equal(book2.snapshotComplete, false);
+});
+
+test("rejects cTrader depth deltas whose local receive time moves backwards", async () => {
+  const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
+  const first = parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account, symbolId: "77",
+      newQuotes: [{ id: "21", bid: "203450000", size: "100" }],
+    },
+  }, { symbols, receivedAtMs: 200 });
+  const book = applyCtraderDepthDelta(null, first);
+  const older = parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account, symbolId: "77",
+      newQuotes: [{ id: "22", ask: "203460000", size: "100" }],
+    },
+  }, { symbols, receivedAtMs: 199 });
+  assert.throws(() => applyCtraderDepthDelta(book, older), /arrived out of order/);
+  assert.throws(() => applyCtraderDepthDelta(book, { ...older, receivedAtMs: Number.NaN }), /Invalid cTrader depth receive timestamp/);
+});
+
+test("does not mix cTrader depth deltas from different account or symbol identities", async () => {
+  const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
+  const first = parse({
+    payloadType: 2155,
+    payload: { ctidTraderAccountId: account, symbolId: "77", newQuotes: [{ id: "1", bid: "203450000", size: "100" }] },
+  }, { symbols });
+  const book = applyCtraderDepthDelta(null, first);
+  const otherAccount = parse({
+    payloadType: 2155,
+    payload: { ctidTraderAccountId: "67890", symbolId: "77", newQuotes: [] },
+  }, { symbols });
+  assert.throws(() => applyCtraderDepthDelta(book, otherAccount), /identity changed/);
+});
+
+
+test("bounds retained cTrader depth quote state", async () => {
+  const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
+  const previous = {
+    provider: "ctrader_open_api",
+    ctidTraderAccountId: account,
+    symbolId: "77",
+    symbol: "XAUUSD",
+    quotes: Array.from({ length: 20_000 }, (_, index) => ({
+      id: String(index + 1), side: "bid", price: "2034.5", size: "1",
+    })),
+    bids: [],
+    asks: [],
+  };
+  const event = parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account,
+      symbolId: "77",
+      newQuotes: [{ id: "20001", bid: "203450000", size: "100" }],
+    },
+  }, { symbols });
+  assert.throws(() => applyCtraderDepthDelta(previous, event), /retained quote limit/);
+});
+
+
+test("rejects duplicate or malformed quote state when applying normalized cTrader depth deltas", async () => {
+  const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
+  const event = {
+    type: "depth_delta", provider: "ctrader_open_api", ctidTraderAccountId: account,
+    symbolId: "77", symbol: "XAUUSD", receivedAtMs: 10,
+    newQuotes: [{ id: "2", side: "bid", price: "2034.5", size: "1" }],
+    deletedQuotes: [],
+  };
+  assert.throws(() => applyCtraderDepthDelta({
+    provider: "ctrader_open_api", ctidTraderAccountId: account, symbolId: "77",
+    symbol: "XAUUSD", receivedAtMs: 1,
+    quotes: [
+      { id: "1", side: "bid", price: "2034.5", size: "1" },
+      { id: "1", side: "ask", price: "2034.6", size: "1" },
+    ],
+  }, event), /Invalid or duplicate quote in previous/);
+  assert.throws(() => applyCtraderDepthDelta(null, {
+    ...event,
+    newQuotes: [event.newQuotes[0], event.newQuotes[0]],
+  }), /Invalid or duplicate normalized/);
+  assert.throws(() => applyCtraderDepthDelta(null, {
+    ...event, deletedQuotes: ["1", "1"],
+  }), /Invalid or duplicate cTrader deleted quote ID/);
+});
+
+
+test("accepts canonical decimal strings in retained cTrader depth quote state", async () => {
+  const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
+  const book = applyCtraderDepthDelta(null, {
+    type: "depth_delta", provider: "ctrader_open_api", ctidTraderAccountId: account,
+    symbolId: "77", symbol: "XAUUSD", receivedAtMs: 1,
+    newQuotes: [{ id: "90", side: "bid", price: "2034.5", size: "0.5" }],
+    deletedQuotes: [],
+  });
+  assert.deepEqual(book.bids, [{ price: "2034.5", size: "0.5" }]);
+  assert.throws(() => applyCtraderDepthDelta(null, {
+    type: "depth_delta", provider: "ctrader_open_api", ctidTraderAccountId: account,
+    symbolId: "77", symbol: "XAUUSD", receivedAtMs: 1,
+    newQuotes: [{ id: "91", side: "bid", price: "2e3", size: "1" }],
+    deletedQuotes: [],
+  }), /Invalid or duplicate normalized cTrader depth quote/);
 });

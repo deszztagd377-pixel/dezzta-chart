@@ -4,11 +4,10 @@ on:
   push:
     branches:
       - main
+      - 'fix/spot-global-off-bounded-shard-pagination-2026-12-14'
       - 'perf/spot-depth-derived-top-of-book-2026-12-14'
-      - 'feat/spot-persistent-daily-quota-guard-2026-12-14'
       - 'fix/pr75-ci-quota-test-path-2026-12-15'
       - 'fix/ctrader-parser-ci-depth-normalization-2026-12-16'
-      - 'feat/ctrader-live-transport-stage1-integration-2026-12-17'
       - 'phase-2/market-data-foundation'
       - 'work/batch95-websocket-ack-protocol'
       - 'work/batch129-canonical-series-ticket-binding'
@@ -21,7 +20,13 @@ on:
       - 'work/cloudflare-native-backend'
       - 'work/spot-bookticker-feed-2026-12-13'
       - 'fix/spot-upstream-stop-retry-pr71-2026-12-14'
-      - 'fix/spot-global-off-bounded-shard-pagination-2026-12-14'
+      - 'feat/spot-persistent-daily-quota-guard-2026-12-14'
+      - 'feat/ctrader-live-adapter-on-spot-quota-2026-12-17'
+      - 'fix/spot-stop-prevents-stale-config-restart-2026-12-15'
+      - 'fix/spot-safety-stop-restart-latch-2026-12-14'
+      - 'fix/spot-stream-auto-off-background-2026-12-15'
+      - 'fix/origin-preserve-safe-wss-rejections-2026-12-16'
+      - 'fix/wss-sanitize-origin-rejection-body-2026-12-16'
       - 'fix/zero-cost-default-provider-off'
   pull_request:
     branches:
@@ -30,6 +35,8 @@ on:
       - 'work/batch134-websocket-evidence-reconciliation'
       - 'work/cloudflare-native-backend'
       - 'fix/spot-global-off-bounded-shard-pagination-2026-12-14'
+      - 'feat/spot-persistent-daily-quota-guard-2026-12-14'
+      - 'fix/spot-stop-prevents-stale-config-restart-2026-12-15'
       - 'fix/spot-upstream-stop-retry-pr71-2026-12-14'
       - 'work/batch263-provider-stop-confirmation'
       - 'work/biquote-live-timestamp-guard'
@@ -153,7 +160,19 @@ jobs:
           node --test cloudflare/native-backend/spot-market-hub.node-test.mjs
           node --check cloudflare/native-backend/binance-spot-upstream.mjs
           node --test cloudflare/native-backend/binance-spot-upstream.node-test.mjs
+          node --check cloudflare/native-backend/spot-daily-quota-guard.mjs
+          node --test cloudflare/native-backend/spot-daily-quota-guard.node-test.mjs
           node --check cloudflare/native-backend/worker.mjs
+
+      # Production ingress smoke is an explicit acceptance probe, not a code-CI
+      # gate: it targets currently deployed Workers and runs only after the matching
+      # proxy revisions are deployed in an authorized zero-cost window.
+      # Local proxy contracts remain covered by unit tests.
+      # Opt-in production acceptance probe: enable RUN_PUBLIC_WSS_LIVE_SMOKE only after
+      # the matching Workers revisions are deployed and the zero-cost window is approved.
+      - name: Probe deployed public WSS ingress and fail-closed Spot routing
+        if: vars.RUN_PUBLIC_WSS_LIVE_SMOKE == 'true'
+        run: node cloudflare/native-backend/public-wss-live-smoke.mjs
 
       - name: Test cTrader Open API read-only market-data parser
         run: |
