@@ -133,6 +133,39 @@ describe('OHLCV stream supervisor', () => {
     expect(marketDataSeriesStore.getSnapshot(identity).bars).toHaveLength(0);
   });
 
+  it('preserves the last verified keyed snapshot across an intentional series-scoped stop', async () => {
+    const verifiedBars = [{
+      timestamp: 1_800_000_000,
+      open: 100,
+      high: 102,
+      low: 99,
+      close: 101,
+      volume: 10,
+    }];
+    marketDataSeriesStore.publishSnapshot({
+      identity,
+      status: 'ready',
+      bars: verifiedBars,
+      detail: 'Verified snapshot retained for lifecycle recovery.',
+    });
+
+    const supervisor = startOhlcvStreamSupervisor({
+      baseUrl: 'https://market.example.test',
+      identity,
+      canonicalInstrumentId: '11111111-1111-4111-8111-111111111111',
+      getIdToken: async () => 'fresh-id-token',
+      webSocketFactory: () => new FakeSocket() as unknown as WebSocket,
+      seriesScoped: true,
+      preserveLastSnapshotOnStop: true,
+    });
+
+    expect(marketDataSeriesStore.getSnapshot(identity).bars).toEqual(verifiedBars);
+    supervisor.stop();
+    expect(supervisor.status).toBe('stopped');
+    expect(marketDataSeriesStore.getSnapshot(identity).status).toBe('ready');
+    expect(marketDataSeriesStore.getSnapshot(identity).bars).toEqual(verifiedBars);
+  });
+
   it('supersedes the previous supervisor on timeframe change without allowing stale callbacks to replace the new series', async () => {
     const oldSocket = new FakeSocket();
     oldSocket.deferCloseEvent = true;

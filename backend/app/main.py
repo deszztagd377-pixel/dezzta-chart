@@ -7,10 +7,12 @@ clients can subscribe to the in-memory OHLCV pipeline when validated bars exist.
 """
 
 import asyncio
+import hashlib
 import hmac
 import inspect
 import json
 import logging
+import math
 import os
 import time
 from uuid import uuid4
@@ -22,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import Settings
+from app.config import Settings, websocket_timeframe_allowed
 from app.ohlcv_redis_config import validate_ohlcv_runtime_binding
 from app.observability import RequestMetrics, WebSocketMetrics, WebSocketMetricsMiddleware
 from app.metrics_collector import SQLiteMetricsCollector
@@ -100,6 +102,77 @@ MAX_OHLCV_RESPONSE_BARS = 5_000
 MAX_WEBSOCKET_REPLAY_EVENTS = 10_000
 MAX_SQLITE_CURSOR = (1 << 63) - 1
 MAX_NANOSECOND_TIMESTAMP = (1 << 63) - 1
+
+
+def _websocket_lease_refresh_interval_seconds(
+    connection_id: str,
+    lease_ttl_seconds: float,
+) -> float:
+    """Stable per-connection refresh cadence, strictly below half the lease TTL."""
+    if not isinstance(connection_id, str) or not connection_id.strip():
+        raise ValueError("connection_id must be a non-empty string.")
+    if isinstance(lease_ttl_seconds, bool) or not isinstance(lease_ttl_seconds, (int, float)):
+        raise ValueError("lease_ttl_seconds must be a finite positive number.")
+    try:
+        ttl = float(lease_ttl_seconds)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise ValueError("lease_ttl_seconds must be a finite positive number.") from exc
+    if not math.isfinite(ttl) or ttl <= 0:
+        raise ValueError("lease_ttl_seconds must be a finite positive number.")
+    base_interval = ttl / 3.0
+    max_jitter = base_interval / 3.0
+    digest = hashlib.sha256(
+        f"dezzta-websocket-lease-refresh-v1:capacity:{connection_id}".encode("utf-8")
+    ).digest()
+    jitter_fraction = int.from_bytes(digest[:8], "big") / ((1 << 64) - 1)
+    return base_interval + max_jitter * jitter_fraction
+
+
+def _websocket_lease_deadline_from_start(
+    started_at: float,
+    lease_ttl_seconds: float,
+    safety_margin_seconds: float,
+) -> float:
+    """Calculate a conservative deadline from request start, not response time."""
+    values = (started_at, lease_ttl_seconds, safety_margin_seconds)
+    if any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in values):
+        raise ValueError("WebSocket lease deadline inputs must be finite numbers.")
+    try:
+        started, ttl, margin = (float(value) for value in values)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise ValueError("WebSocket lease deadline inputs must be finite numbers.") from exc
+    if not all(math.isfinite(value) for value in (started, ttl, margin)):
+        raise ValueError("WebSocket lease deadline inputs must be finite numbers.")
+    if ttl <= 0 or margin < 0 or margin >= ttl:
+        raise ValueError("WebSocket lease TTL and safety margin are invalid.")
+    return started + ttl - margin
+
+
+
+
+
+def _websocket_lease_next_refresh_at(
+    completed_at: float,
+    lease_deadline: float,
+    preferred_interval_seconds: float,
+) -> float:
+    """Schedule renewal after completion but before half the remaining lease."""
+    values = (completed_at, lease_deadline, preferred_interval_seconds)
+    if any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in values):
+        raise ValueError("WebSocket refresh scheduling inputs must be finite numbers.")
+    try:
+        completed, deadline, preferred = (float(value) for value in values)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise ValueError("WebSocket refresh scheduling inputs must be finite numbers.") from exc
+    if not all(math.isfinite(value) for value in (completed, deadline, preferred)):
+        raise ValueError("WebSocket refresh scheduling inputs must be finite numbers.")
+    remaining = deadline - completed
+    if remaining <= 0 or preferred <= 0:
+        raise ValueError("WebSocket refresh must be scheduled before lease expiry.")
+    next_refresh = completed + min(preferred, remaining / 2.0)
+    if next_refresh <= completed or next_refresh >= deadline:
+        raise ValueError("WebSocket refresh deadline is below monotonic clock precision.")
+    return next_refresh
 
 
 class AlertDeviceRegistrationRequest(BaseModel):
@@ -969,6 +1042,15 @@ def create_app(
             raise HTTPException(status_code=422, detail="Canonical OHLCV series identity is invalid.") from exc
         except Exception as exc:
             raise HTTPException(status_code=503, detail="WebSocket ticket protection is temporarily unavailable.") from exc
+        if series_identity is not None and not websocket_timeframe_allowed(
+            str(series_identity["timeframe"]),
+            second_timeframes_enabled=config.websocket_live_second_timeframes_enabled,
+            allowed_second_timeframes=config.websocket_live_second_timeframes,
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Second-based live WebSocket timeframes are disabled.",
+            )
         if series_identity is not None:
             def ticket_series_is_authorized() -> bool:
                 mapping = application.state.instrument_registry.resolve_provider_mapping(
@@ -1075,6 +1157,67 @@ def create_app(
     async def health() -> dict[str, str]:
         """Liveness endpoint; deliberately reveals no secrets or feed state."""
         return {"status": "ok", "service": "dezzta-chart-backend"}
+
+    @application.get("/ready", tags=["operations"], include_in_schema=False)
+    async def readiness() -> JSONResponse:
+        """Report market-data runtime readiness separately from process liveness.
+
+        A healthy HTTP process is not necessarily a ready market-data node.
+        This endpoint intentionally returns 503 until the configured source
+        publisher and provider, or gateway replica consumer, are operational.
+        It never exposes connection strings, credentials, account IDs or
+        provider payloads.
+        """
+        if replica_runtime_factory is not None:
+            runtime_role = "gateway"
+            worker_state = (
+                replica_worker.state.get("state")
+                if replica_worker is not None
+                else "not_started"
+            )
+            ready = worker_state == "running"
+            reason = None if ready else "replica_worker_not_running"
+            runtime_state = worker_state
+        elif publisher_runtime_factory is not None:
+            runtime_role = "source"
+            runtime_state = publisher_status["state"]
+            provider_status = provider.status()
+            provider_connected = provider_status.get("connected") is True
+            provider_state = provider_status.get("state")
+            provider_live = provider_state == "live"
+            ready = (
+                runtime_state == "running"
+                and provider_connected
+                and provider_live
+            )
+            reason = (
+                None if ready
+                else "publisher_not_running" if runtime_state != "running"
+                else "provider_disconnected" if not provider_connected
+                else "provider_not_live"
+            )
+        else:
+            runtime_role = "local"
+            runtime_state = "not_configured"
+            ready = False
+            reason = "production_market_data_runtime_not_configured"
+
+        return JSONResponse(
+            status_code=200 if ready else 503,
+            content={
+                "status": "ready" if ready else "not_ready",
+                "service": "dezzta-chart-backend",
+                "runtime_role": runtime_role,
+                "runtime_state": runtime_state,
+                "market_data_ready": ready,
+                "reason": reason,
+            },
+            headers={
+                "Cache-Control": "private, no-store, max-age=0",
+                "Pragma": "no-cache",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     if config.observability_metrics_token:
         @application.get("/internal/metrics", tags=["operations"], include_in_schema=False)
@@ -1410,6 +1553,7 @@ def create_app(
 
         principal = None
         ack_consumer_id = None
+        lease_refresh_task = None
         try:
             await websocket.accept()
 
@@ -1430,14 +1574,6 @@ def create_app(
             if not isinstance(auth_message, dict) or auth_message.get("type") != "auth":
                 await websocket.close(code=4401, reason="Authentication failed")
                 return
-            candidate_consumer_id = auth_message.get("consumerId")
-            if (
-                isinstance(candidate_consumer_id, str)
-                and 16 <= len(candidate_consumer_id) <= 128
-                and candidate_consumer_id.isascii()
-                and all(char.isalnum() or char in "._:-" for char in candidate_consumer_id)
-            ):
-                ack_consumer_id = candidate_consumer_id
             supplied_ticket = auth_message.get("ticket")
             if isinstance(supplied_ticket, str) and supplied_ticket:
                 try:
@@ -1488,6 +1624,19 @@ def create_app(
                     await websocket.close(code=1013, reason="Identity verification unavailable")
                     return
 
+            # The Redis lease and durable receipt namespace already includes the
+            # verified Firebase subject. Use one stable ACK consumer per account;
+            # never let an unauthenticated client field select another device's
+            # lease/receipt namespace. Device-level fan-out requires a future
+            # server-issued, account-bound installation credential.
+            ack_consumer_id = "account-v1"
+
+            lease_loop = asyncio.get_running_loop()
+            lease_ttl = float(config.websocket_lease_seconds)
+            if shared_guard is not None and (not math.isfinite(lease_ttl) or lease_ttl <= 0):
+                await websocket.close(code=1013, reason="Invalid WebSocket capacity lease")
+                return
+            account_lease_started = lease_loop.time()
             if shared_guard is not None:
                 try:
                     account_reserved = await shared_guard.acquire_websocket(
@@ -1499,6 +1648,113 @@ def create_app(
                 if not account_reserved:
                     await websocket.close(code=1013, reason="Account WebSocket capacity reached")
                     return
+
+
+            # Keep the shared Redis capacity lease alive even when the socket is idle.
+            # Deadlines use monotonic time and are anchored before each Redis round trip.
+            lease_safety_margin = min(1.0, lease_ttl * 0.1)
+            lease_refresh_interval = (
+                _websocket_lease_refresh_interval_seconds(connection_id, lease_ttl)
+                if shared_guard is not None else float("inf")
+            )
+            lease_started = account_lease_started
+            connection_lease_deadline = (
+                _websocket_lease_deadline_from_start(lease_started, lease_ttl, lease_safety_margin)
+                if shared_guard is not None else float("inf")
+            )
+            if shared_guard is not None and lease_loop.time() >= connection_lease_deadline:
+                await websocket.close(code=1013, reason="WebSocket capacity lease acquisition arrived too late")
+                return
+            next_connection_lease_refresh = (
+                _websocket_lease_next_refresh_at(
+                    lease_loop.time(), connection_lease_deadline, lease_refresh_interval
+                )
+                if shared_guard is not None else float("inf")
+            )
+            lease_refresh_lock = asyncio.Lock()
+
+            def consume_task_result(task: asyncio.Task) -> None:
+                try:
+                    task.exception()
+                except (asyncio.CancelledError, Exception):
+                    pass
+
+            async def renew_connection_lease() -> bool:
+                nonlocal connection_lease_deadline, next_connection_lease_refresh
+                if shared_guard is None:
+                    return True
+                async with lease_refresh_lock:
+                    if lease_loop.time() >= connection_lease_deadline:
+                        await websocket.close(code=1013, reason="WebSocket capacity lease expired")
+                        return False
+                    # Another task may have renewed while this caller waited for the lock.
+                    if lease_loop.time() < next_connection_lease_refresh:
+                        return True
+                    renewal_started = lease_loop.time()
+                    try:
+                        lease_valid = await shared_guard.renew_websocket(
+                            connection_id, principal.subject
+                        )
+                    except Exception:
+                        await websocket.close(code=1013, reason="Shared connection protection unavailable")
+                        return False
+                    if not lease_valid:
+                        await websocket.close(code=1013, reason="WebSocket capacity lease expired")
+                        return False
+                    candidate_deadline = _websocket_lease_deadline_from_start(
+                        renewal_started, lease_ttl, lease_safety_margin
+                    )
+                    renewal_completed = lease_loop.time()
+                    if renewal_completed >= candidate_deadline:
+                        await websocket.close(code=1013, reason="WebSocket capacity lease renewal arrived too late")
+                        return False
+                    try:
+                        candidate_next_refresh = _websocket_lease_next_refresh_at(
+                            renewal_completed, candidate_deadline, lease_refresh_interval
+                        )
+                    except ValueError:
+                        await websocket.close(code=1013, reason="WebSocket lease refresh schedule unavailable")
+                        return False
+                    connection_lease_deadline = candidate_deadline
+                    next_connection_lease_refresh = candidate_next_refresh
+                    return True
+
+            async def send_with_connection_lease(payload: dict[str, object]) -> None:
+                if shared_guard is None:
+                    await websocket.send_json(payload)
+                    return
+                now = lease_loop.time()
+                if now >= connection_lease_deadline:
+                    await websocket.close(code=1013, reason="WebSocket capacity lease expired")
+                    raise WebSocketDisconnect(code=1013)
+                if now >= next_connection_lease_refresh:
+                    if not await renew_connection_lease():
+                        raise WebSocketDisconnect(code=1013)
+                remaining = connection_lease_deadline - lease_loop.time()
+                if remaining <= 0:
+                    await websocket.close(code=1013, reason="WebSocket capacity lease expired")
+                    raise WebSocketDisconnect(code=1013)
+                send_task = asyncio.create_task(websocket.send_json(payload))
+                done, _ = await asyncio.wait({send_task}, timeout=remaining)
+                if send_task not in done:
+                    send_task.cancel()
+                    try:
+                        await websocket.close(code=1013, reason="WebSocket send exceeded connection lease")
+                    except Exception:
+                        pass
+                    send_task.add_done_callback(consume_task_result)
+                    raise WebSocketDisconnect(code=1013)
+                await send_task
+
+            async def connection_lease_refresh_loop() -> None:
+                while True:
+                    delay = max(0.0, next_connection_lease_refresh - lease_loop.time())
+                    await asyncio.sleep(delay)
+                    if not await renew_connection_lease():
+                        return
+
+            if shared_guard is not None:
+                lease_refresh_task = asyncio.create_task(connection_lease_refresh_loop())
 
             ack_protocol_enabled = (
                 config.websocket_consumer_ack_enabled
@@ -1521,7 +1777,7 @@ def create_app(
             }
             if ack_protocol_enabled:
                 status_message["consumerAckProtocolVersion"] = 1
-            await websocket.send_json(status_message)
+            await send_with_connection_lease(status_message)
 
             subscription = None
             demand_lease = None
@@ -1597,6 +1853,17 @@ def create_app(
                 ):
                     await websocket.close(code=4400, reason="Invalid or unsupported OHLCV series identity")
                     return
+                if not websocket_timeframe_allowed(
+                    timeframe if isinstance(timeframe, str) else "",
+                    second_timeframes_enabled=config.websocket_live_second_timeframes_enabled,
+                    allowed_second_timeframes=config.websocket_live_second_timeframes,
+                ):
+                    await websocket.close(
+                        code=4403,
+                        reason="Second-based live WebSocket timeframes are disabled",
+                    )
+                    return
+
                 if ticket_auth and ticket_series_identity is not None:
                     try:
                         requested_ticket_identity = normalize_ohlcv_ticket_identity({
@@ -1877,7 +2144,7 @@ def create_app(
                     # Reserve the replay sequence range before yielding to the
                     # socket so concurrently queued live events start after it.
                     subscription.watermark = len(replay_events)
-                    await websocket.send_json({
+                    await send_with_connection_lease({
                         "type": "market_data.ohlcv.replay_started",
                         "version": 1,
                         "fromCursor": str(request_cursor),
@@ -1896,7 +2163,7 @@ def create_app(
                         replay_payload["cursor"] = str(event["cursor"])
                         replay_payload["replayed"] = True
                         replay_payload = attest_ohlcv_stream_event(replay_payload, generation_id=subscription.stream_id)
-                        await websocket.send_json(replay_payload)
+                        await send_with_connection_lease(replay_payload)
                         if ack_protocol_enabled:
                             try:
                                 ack_ledger.record_sent_event(replay_payload)
@@ -1908,7 +2175,7 @@ def create_app(
                             subscription, replay_events, replay_end_cursor,
                         )
                     except (OhlcvStreamResnapshotRequired, ValueError):
-                        await websocket.send_json({
+                        await send_with_connection_lease({
                             "type": "market_data.ohlcv.resnapshot_required",
                             "version": 1,
                             "reason": "live_queue_handoff_failed",
@@ -1917,7 +2184,7 @@ def create_app(
                         })
                         await websocket.close(code=1013, reason="Resnapshot required")
                         return
-                    await websocket.send_json({
+                    await send_with_connection_lease({
                         "type": "market_data.ohlcv.replay_complete",
                         "version": 1,
                         "cursor": str(replay_end_cursor),
@@ -1925,14 +2192,14 @@ def create_app(
                     })
                 else:
                     if request_cursor is not None:
-                        await websocket.send_json({
+                        await send_with_connection_lease({
                             "type": "market_data.ohlcv.resnapshot_required",
                             "version": 1,
                             "reason": replay_fallback_reason or "replay_unavailable",
                             "requestedCursor": str(request_cursor),
                             "snapshotCursor": str(snapshot_cursor),
                         })
-                    await websocket.send_json({
+                    await send_with_connection_lease({
                         "type": "market_data.ohlcv.snapshot",
                         "version": 1,
                         "state": snapshot_state,
@@ -1980,7 +2247,6 @@ def create_app(
                 ping_timestamps: deque[float] = deque()
                 loop = asyncio.get_running_loop()
                 next_entitlement_check = loop.time() + WEBSOCKET_AUTHORIZATION_RECHECK_SECONDS
-                next_lease_refresh = loop.time() + max(1.0, config.websocket_lease_seconds / 3)
                 next_ack_lease_refresh = (
                     loop.time() + max(1.0, config.websocket_lease_seconds / 3)
                     if ack_lease is not None else float("inf")
@@ -1993,22 +2259,12 @@ def create_app(
                         queue_task = asyncio.create_task(subscription.queue.get())
                         done, _ = await asyncio.wait(
                             {receive_task, queue_task},
-                            timeout=max(0.0, min(next_entitlement_check, next_lease_refresh, next_ack_lease_refresh) - loop.time()),
+                            timeout=max(0.0, min(next_entitlement_check, next_ack_lease_refresh) - loop.time()),
                             return_when=asyncio.FIRST_COMPLETED,
                         )
                         # Revalidate on a monotonic deadline independent of market
                         # update frequency. A busy stream must not postpone access
                         # revocation checks indefinitely.
-                        if shared_guard is not None and loop.time() >= next_lease_refresh:
-                            try:
-                                lease_valid = await shared_guard.renew_websocket(connection_id, principal.subject)
-                            except Exception:
-                                await websocket.close(code=1013, reason="Shared connection protection unavailable")
-                                return
-                            if not lease_valid:
-                                await websocket.close(code=1013, reason="WebSocket capacity lease expired")
-                                return
-                            next_lease_refresh = loop.time() + max(1.0, config.websocket_lease_seconds / 3)
                         if ack_lease is not None and loop.time() >= next_ack_lease_refresh:
                             if not await ack_lease.renew():
                                 await websocket.close(code=1013, reason="ACK consumer lease expired")
@@ -2058,7 +2314,7 @@ def create_app(
                                 if not _allow_websocket_ping(ping_timestamps, loop.time()):
                                     await websocket.close(code=1008, reason="WebSocket ping rate limit exceeded")
                                     return
-                                await websocket.send_json({"type": "market_data.pong", "version": 1})
+                                await send_with_connection_lease({"type": "market_data.pong", "version": 1})
                             else:
                                 try:
                                     control = json.loads(client_message)
@@ -2103,7 +2359,7 @@ def create_app(
                                         )
                                         if not duplicate:
                                             ack_ledger.commit_ack(acknowledged_event)
-                                        await websocket.send_json({
+                                        await send_with_connection_lease({
                                             "type": "market_data.acknowledged",
                                             "version": 1,
                                             "accepted": True,
@@ -2113,7 +2369,7 @@ def create_app(
                                             "receiptVersion": receipt["receipt_version"],
                                         })
                                     except OhlcvAckProtocolError:
-                                        await websocket.send_json({
+                                        await send_with_connection_lease({
                                             "type": "market_data.ack_rejected",
                                             "version": 1,
                                             "reason": "invalid_or_stale_ack",
@@ -2121,7 +2377,7 @@ def create_app(
                                         await websocket.close(code=1008, reason="Invalid durable ACK")
                                         return
                                     except OhlcvConsumerReceiptError:
-                                        await websocket.send_json({
+                                        await send_with_connection_lease({
                                             "type": "market_data.ack_rejected",
                                             "version": 1,
                                             "reason": "receipt_conflict_or_stale",
@@ -2178,14 +2434,14 @@ def create_app(
                                         await websocket.close(code=4403, reason="Instrument access revoked")
                                         return
                                     next_entitlement_check = loop.time() + WEBSOCKET_AUTHORIZATION_RECHECK_SECONDS
-                                    await websocket.send_json({"type": "market_data.auth.renewed", "version": 1})
+                                    await send_with_connection_lease({"type": "market_data.auth.renewed", "version": 1})
                             receive_task = asyncio.create_task(websocket.receive_text())
                         if queue_task in done:
                             if subscription.overflowed:
                                 await websocket.close(code=1013, reason="OHLCV client queue overflow; reconnect and resnapshot")
                                 return
                             queued_event = queue_task.result()
-                            await websocket.send_json(queued_event)
+                            await send_with_connection_lease(queued_event)
                             if ack_protocol_enabled:
                                 try:
                                     ack_ledger.record_sent_event(queued_event)
@@ -2237,6 +2493,16 @@ def create_app(
                         )
 
         finally:
+            if lease_refresh_task is not None:
+                lease_refresh_task.cancel()
+                done, _ = await asyncio.wait({lease_refresh_task}, timeout=2.25)
+                if done:
+                    try:
+                        await lease_refresh_task
+                    except (asyncio.CancelledError, Exception):
+                        pass
+                else:
+                    lease_refresh_task.add_done_callback(consume_task_result)
             if shared_guard is not None:
                 try:
                     await shared_guard.release_websocket(

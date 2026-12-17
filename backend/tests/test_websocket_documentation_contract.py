@@ -40,7 +40,9 @@ def test_production_websocket_ack_is_feature_gated_and_durable():
 
     assert "websocket_consumer_ack_enabled: bool = False" in config_source
     assert 'WEBSOCKET_CONSUMER_ACK_ENABLED", "false"' in config_source
-    assert "candidate_consumer_id" in route_source
+    assert 'ack_consumer_id = "account-v1"' in route_source
+    assert 'auth_message.get("consumerId")' not in route_source
+    assert "candidate_consumer_id" not in route_source
     assert "consumerAckProtocolVersion" in route_source
     assert "OhlcvAckEventLedger" in route_source
     assert "ack_lease.acquire()" in route_source

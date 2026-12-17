@@ -29,6 +29,8 @@ export interface OhlcvStreamSupervisorOptions
   getIdToken: () => Promise<string>;
   /** Enables independent keyed-store ownership without touching the legacy singleton snapshot. */
   seriesScoped?: boolean;
+  /** Retains the last verified keyed snapshot when an intentional client lease stops. */
+  preserveLastSnapshotOnStop?: boolean;
   /** Bounds Firebase token acquisition for initial connect and ticket renewal. */
   identityTokenTimeoutMs?: number;
   requestWebSocketTicket?: (baseUrl: string, idToken: string, identity: MarketSeriesIdentity, canonicalInstrumentId: string) => Promise<string>;
@@ -350,7 +352,13 @@ export function startOhlcvStreamSupervisor(
     }
   };
 
-  resetMarketDataStores(options.identity, 'loading', 'Authenticating the OHLCV stream.', seriesScoped);
+  const retainedSnapshot = seriesScoped && options.preserveLastSnapshotOnStop
+    ? marketDataSeriesStore.peekSnapshot(options.identity)
+    : null;
+  const hasRetainedBackendBars = retainedSnapshot?.source === 'backend' && retainedSnapshot.bars.length > 0;
+  if (!hasRetainedBackendBars) {
+    resetMarketDataStores(options.identity, 'loading', 'Authenticating the OHLCV stream.', seriesScoped);
+  }
   void connect();
 
   const supervisor: OhlcvStreamSupervisor = {
@@ -366,7 +374,9 @@ export function startOhlcvStreamSupervisor(
       // A superseded supervisor must never clear or overwrite the new
       // selection's shared snapshot when its cleanup runs later.
       if (seriesScoped) {
-        resetMarketDataStores(options.identity, 'unavailable', 'OHLCV stream stopped.', true);
+        if (!options.preserveLastSnapshotOnStop) {
+          resetMarketDataStores(options.identity, 'unavailable', 'OHLCV stream stopped.', true);
+        }
         setStatus('stopped');
       } else if (activeSupervisorStop === supervisor.stop) {
         activeSupervisorStop = null;

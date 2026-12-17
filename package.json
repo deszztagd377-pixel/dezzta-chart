@@ -7,8 +7,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:cloudflare-runtime": "npm install --no-save --package-lock=false --legacy-peer-deps --no-audit miniflare@5.20261123.1-beta && (npm audit --json > /tmp/dezzta-miniflare-audit.json || true) && (npm ls undici --all --json > /tmp/dezzta-miniflare-undici-tree.json || true) && node scripts/report-npm-audit.mjs /tmp/dezzta-miniflare-audit.json /tmp/dezzta-miniflare-undici-tree.json && node --test cloudflare/proof/worker.miniflare-test.mjs",
-    "test:cloudflare-durable-objects": "npm install --no-save --package-lock=false --legacy-peer-deps @cloudflare/vitest-plugin@1.9.0 && vitest run --config vitest.cloudflare.config.mts"
+    "test:cloudflare-runtime": "npm install --no-save --package-lock=true --legacy-peer-deps --no-audit miniflare@5.20261123.1-beta && npm ls websocket-driver --all && (npm audit --json > /tmp/dezzta-miniflare-audit.json || true) && (npm ls undici --all --json > /tmp/dezzta-miniflare-undici-tree.json || true) && node scripts/report-npm-audit.mjs /tmp/dezzta-miniflare-audit.json /tmp/dezzta-miniflare-undici-tree.json && node --test cloudflare/proof/worker.miniflare-test.mjs cloudflare/production-ingress/worker.miniflare-test.mjs",
+    "test:cloudflare-durable-objects": "npm install --no-save --package-lock=true --legacy-peer-deps --no-audit @cloudflare/vitest-plugin@1.10.2 && (npm audit --json > /tmp/dezzta-cloudflare-vitest-audit.json || true) && (npm ls undici --all --json > /tmp/dezzta-cloudflare-vitest-undici-tree.json || true) && node scripts/report-npm-audit.mjs /tmp/dezzta-cloudflare-vitest-audit.json /tmp/dezzta-cloudflare-vitest-undici-tree.json && vitest run --config vitest.cloudflare.config.mts"
   },
   "dependencies": {
     "firebase": "^11.10.0",
@@ -28,6 +28,7 @@
   },
   "overrides": {
     "@grpc/grpc-js": "^1.14.7",
-    "undici": "7.30.1"
+    "undici": "7.30.1",
+    "websocket-driver": "0.8.3"
   }
 }

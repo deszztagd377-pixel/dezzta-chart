@@ -5,6 +5,7 @@ import './TimeframeSelector.css';
 interface TimeframeSelectorProps {
   selected: Timeframe;
   onSelect: (timeframe: Timeframe) => void;
+  allowSecondTimeframes?: boolean;
 }
 
 // The current chart fixture contains daily date-only candles.
@@ -18,10 +19,13 @@ const timeframes: Timeframe[] = [
 ];
 
 const availableSampleTimeframes = new Set<Timeframe>(['1d']);
+// Deliberately empty until a production-eligible live second-level source is verified.
+const verifiedLiveSecondTimeframes = new Set<Timeframe>();
 
 const TimeframeSelector: React.FC<TimeframeSelectorProps> = ({
   selected,
   onSelect,
+  allowSecondTimeframes = false,
 }) => {
   const getLabel = (timeframe: Timeframe) => {
     if (timeframe.endsWith('d')) return timeframe.replace('d', 'D');
@@ -38,7 +42,10 @@ const TimeframeSelector: React.FC<TimeframeSelectorProps> = ({
         aria-describedby="timeframe-data-note"
       >
         {timeframes.map((timeframe) => {
-          const isAvailable = availableSampleTimeframes.has(timeframe);
+          const isSecondTimeframe = timeframe.endsWith('s');
+          const isAvailable = availableSampleTimeframes.has(timeframe) || (
+            isSecondTimeframe && allowSecondTimeframes && verifiedLiveSecondTimeframes.has(timeframe)
+          );
           const isSelected = selected === timeframe;
 
           return (
@@ -65,7 +72,10 @@ const TimeframeSelector: React.FC<TimeframeSelectorProps> = ({
         })}
       </div>
       <p className="timeframe-data-note" id="timeframe-data-note">
-        SAMPLE DATA: DAILY ONLY · Other intervals are unavailable until matching data is verified.
+        SAMPLE DATA: DAILY ONLY · Other intervals require a verified matching data source.
+        {allowSecondTimeframes
+          ? ' Second-based intervals are opted in, but remain unavailable because no production-eligible live source is verified.'
+          : ' Second-based intervals are disabled by preference.'}
       </p>
     </div>
   );

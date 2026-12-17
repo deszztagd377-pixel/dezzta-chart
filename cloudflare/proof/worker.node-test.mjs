@@ -120,10 +120,12 @@ class MemoryStorage {
     this.values = new Map();
     this.tail = Promise.resolve();
     this.alarmAt = null;
+    this.alarmSetCalls = 0;
+    this.alarmDeleteCalls = 0;
   }
-  async setAlarm(timestamp) { this.alarmAt = timestamp; }
+  async setAlarm(timestamp) { this.alarmSetCalls += 1; this.alarmAt = timestamp; }
   async getAlarm() { return this.alarmAt; }
-  async deleteAlarm() { this.alarmAt = null; }
+  async deleteAlarm() { this.alarmDeleteCalls += 1; this.alarmAt = null; }
   async get(key) { return this.values.get(key); }
   async put(key, value) { this.values.set(key, structuredClone(value)); }
   async delete(key) { return this.values.delete(key); }
@@ -759,6 +761,8 @@ test("unauthenticated socket alarm schedules the earliest deadline and expires o
   await coordinator.scheduleUnauthenticatedSocketAlarm();
   assert.equal(storage.alarmAt, expired.attachment.connectedAt + 15_000);
 
+  // Cloudflare getAlarm() returns null while the alarm handler is executing.
+  storage.alarmAt = null;
   await coordinator.alarm();
   assert.equal(expired.closed[0].code, 4408);
   assert.equal(pending.closed.length, 0);
@@ -766,6 +770,7 @@ test("unauthenticated socket alarm schedules the earliest deadline and expires o
   assert.equal(storage.alarmAt, pending.attachment.connectedAt + 15_000);
 
   pending.attachment.connectedAt = now - 20_000;
+  storage.alarmAt = null;
   await coordinator.alarm();
   assert.equal(pending.closed[0].code, 4408);
   assert.equal(storage.alarmAt, null);
@@ -780,6 +785,138 @@ test("authorized sockets do not retain an unauthenticated-session alarm", async 
   const coordinator = new SeriesCoordinatorDO({ storage, getWebSockets: () => [socket] }, {});
   await coordinator.scheduleUnauthenticatedSocketAlarm();
   assert.equal(storage.alarmAt, null);
+});
+
+test("alarm reconciliation coalesces unauthenticated deadlines without lease-renewal writes", async () => {
+  const now = Date.now();
+  const storage = new MemoryStorage();
+  const socket = new MemorySocket({
+    authorized: false, seriesKey: SERIES, subject: null, connectedAt: now,
+  });
+  const coordinator = new SeriesCoordinatorDO({ storage, getWebSockets: () => [socket] }, {});
+
+  await coordinator.scheduleUnauthenticatedSocketAlarm();
+  const firstDeadline = storage.alarmAt;
+  assert.equal(firstDeadline, now + 15_000);
+  assert.equal(storage.alarmSetCalls, 1);
+  assert.equal(storage.alarmDeleteCalls, 0);
+
+  await coordinator.scheduleUnauthenticatedSocketAlarm();
+  assert.equal(storage.alarmAt, firstDeadline);
+  assert.equal(storage.alarmSetCalls, 1);
+
+  // A later auth deadline must not push the existing bounded wake-up later.
+  socket.attachment.connectedAt = now + 10_000;
+  await coordinator.scheduleUnauthenticatedSocketAlarm();
+  assert.equal(storage.alarmAt, firstDeadline);
+  assert.equal(storage.alarmSetCalls, 1);
+
+  // A newly discovered earlier deadline must move the alarm forward.
+  socket.attachment.connectedAt = now - 5_000;
+  await coordinator.scheduleUnauthenticatedSocketAlarm();
+  assert.equal(storage.alarmAt, now + 10_000);
+  assert.equal(storage.alarmSetCalls, 2);
+
+  // Once the unauthenticated socket is gone, delete the alarm exactly once.
+  socket.attachment = {
+    authorized: true, seriesKey: SERIES, subject: "synthetic-proof-subject",
+    connectedAt: now, snapshotWatermark: 50,
+  };
+  await coordinator.scheduleUnauthenticatedSocketAlarm();
+  assert.equal(storage.alarmAt, null);
+  assert.equal(storage.alarmDeleteCalls, 1);
+  await coordinator.scheduleUnauthenticatedSocketAlarm();
+  assert.equal(storage.alarmDeleteCalls, 1);
+});
+
+test("concurrent unauthenticated alarm reconciliation serializes and preserves the earliest deadline", async () => {
+  const now = Date.now();
+  let releaseFirstRead;
+  let firstReadStarted;
+  const firstReadGate = new Promise((resolve) => { releaseFirstRead = resolve; });
+  const firstReadObserved = new Promise((resolve) => { firstReadStarted = resolve; });
+  class DelayedAlarmStorage extends MemoryStorage {
+    constructor() {
+      super();
+      this.delayFirstRead = true;
+    }
+    async getAlarm() {
+      if (this.delayFirstRead) {
+        this.delayFirstRead = false;
+        firstReadStarted();
+        await firstReadGate;
+      }
+      return super.getAlarm();
+    }
+  }
+
+  const storage = new DelayedAlarmStorage();
+  const socket = new MemorySocket({
+    authorized: false, seriesKey: SERIES, subject: null, connectedAt: now,
+  });
+  const coordinator = new SeriesCoordinatorDO({ storage, getWebSockets: () => [socket] }, {});
+
+  const laterDeadlinePass = coordinator.scheduleUnauthenticatedSocketAlarm();
+  await firstReadObserved;
+  socket.attachment.connectedAt = now - 5_000;
+  const earlierDeadlinePass = coordinator.scheduleUnauthenticatedSocketAlarm();
+  releaseFirstRead();
+
+  await Promise.all([laterDeadlinePass, earlierDeadlinePass]);
+  assert.equal(storage.alarmAt, now + 10_000);
+  assert.equal(storage.alarmSetCalls, 2);
+  assert.equal(storage.alarmDeleteCalls, 0);
+});
+
+test("64 authorized sockets do not create per-lease alarms; one auth deadline remains scheduled", async () => {
+  const now = Date.now();
+  const sockets = Array.from({ length: 64 }, (_, index) => new MemorySocket({
+    authorized: true, seriesKey: SERIES, subject: "synthetic-proof-subject",
+    connectedAt: now, snapshotWatermark: 50,
+    subscribed: true, series: canonicalSeriesForTest(),
+    consumerId: "ws:" + String(index + 1).padStart(64, "0"),
+    ownerToken: "e".repeat(64),
+    fenceToken: index + 1,
+    leaseExpiresAtMs: now + 60_000 + index * 1_000,
+    lastDeliveredSequence: 50,
+  }));
+  const unauthenticated = new MemorySocket({
+    authorized: false, seriesKey: SERIES, subject: null, connectedAt: now,
+  });
+  const storage = new MemoryStorage();
+  const coordinator = new SeriesCoordinatorDO({
+    storage, getWebSockets: () => [...sockets, unauthenticated],
+  }, {});
+
+  await coordinator.scheduleUnauthenticatedSocketAlarm();
+  assert.equal(storage.alarmAt, now + 15_000);
+  assert.equal(storage.alarmSetCalls, 1);
+  assert.equal(storage.alarmDeleteCalls, 0);
+});
+
+test("expired authorized sockets are pruned before enforcing connection capacity", () => {
+  const now = Date.now();
+  const expired = new MemorySocket({
+    authorized: true, seriesKey: SERIES, subject: "synthetic-proof-subject",
+    connectedAt: now - 60_000, snapshotWatermark: 50,
+    subscribed: true, series: canonicalSeriesForTest(),
+    consumerId: "ws:" + "f".repeat(64),
+    ownerToken: "1".repeat(64),
+    fenceToken: 9,
+    leaseExpiresAtMs: now - 1,
+    lastDeliveredSequence: 50,
+  });
+  const active = new MemorySocket({
+    authorized: true, seriesKey: SERIES, subject: "synthetic-proof-subject",
+    connectedAt: now, snapshotWatermark: 50,
+  });
+  const coordinator = new SeriesCoordinatorDO({
+    storage: new MemoryStorage(), getWebSockets: () => [expired, active],
+  }, {});
+
+  const counts = coordinator.pruneExpiredSockets(now);
+  assert.equal(expired.closed[0].code, 4408);
+  assert.deepEqual(counts, { activeCount: 1, unauthenticatedCount: 0 });
 });
 
 test("authentication after the connection deadline is rejected without consuming its ticket", async () => {
@@ -973,4 +1110,48 @@ test("Batch 91 canonical synthetic OHLCV envelopes match the frontend wire contr
     message: "Invalid request.",
   });
   assert.throws(() => createProtocolError("secret_leak", false, "corr-51", "bad"));
+});
+
+
+test("serial unauthenticated socket expiry churn accounts for one alarm write and invocation per socket", async () => {
+  const storage = new MemoryStorage();
+  const sockets = [];
+  const coordinator = new SeriesCoordinatorDO({ storage, getWebSockets: () => sockets }, {});
+  const attempts = 100;
+  let alarmInvocations = 0;
+
+  for (let index = 0; index < attempts; index += 1) {
+    const connectedAt = Date.now();
+    const socket = new MemorySocket({
+      authorized: false,
+      seriesKey: SERIES,
+      subject: null,
+      connectedAt,
+    });
+    sockets.push(socket);
+
+    await coordinator.scheduleUnauthenticatedSocketAlarm();
+    assert.equal(
+      storage.alarmAt,
+      connectedAt + proofLimits.unauthenticatedSocketTtlMs,
+      "the earliest unauthenticated expiry must be scheduled",
+    );
+    assert.equal(storage.alarmSetCalls, index + 1);
+
+    // The platform consumes the alarm before invoking alarm(); model that explicitly.
+    socket.attachment.connectedAt = Date.now() - proofLimits.unauthenticatedSocketTtlMs - 1;
+    storage.alarmAt = null;
+    await coordinator.alarm();
+    alarmInvocations += 1;
+
+    assert.equal(socket.closed.length, 1);
+    assert.equal(socket.closed[0].code, 4408);
+    assert.equal(storage.alarmAt, null);
+    sockets.splice(sockets.indexOf(socket), 1);
+  }
+
+  assert.equal(alarmInvocations, attempts);
+  assert.equal(storage.alarmSetCalls, attempts);
+  assert.equal(storage.alarmDeleteCalls, 0);
+  assert.equal(sockets.length, 0);
 });
