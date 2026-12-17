@@ -23,9 +23,9 @@ export async function disableAllMarketFeeds(
     setCtraderServerEnabled(baseUrl, idToken, false, { keepalive: true }),
   ]);
   return {
-    websocketOffConfirmed: results[0].status === "fulfilled",
-    ohlcvOffConfirmed: results[1].status === "fulfilled",
-    spotOffConfirmed: results[2].status === "fulfilled",
-    ctraderOffConfirmed: results[3].status === "fulfilled",
+    websocketOffConfirmed: results[0].status === "fulfilled" && results[0].value.enabled === false,
+    ohlcvOffConfirmed: results[1].status === "fulfilled" && results[1].value.enabled === false,
+    spotOffConfirmed: results[2].status === "fulfilled" && results[2].value.enabled === false,
+    ctraderOffConfirmed: results[3].status === "fulfilled" && results[3].value.enabled === false,
   };
 }
