@@ -41,6 +41,24 @@ describe("global app-exit feed shutdown", () => {
     }
   });
 
+  it("does not treat a successful HTTP response that still reports enabled as OFF", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/websocket/server")) {
+        return new Response(JSON.stringify({ ...websocketOff, enabled: true }), { status: 200 });
+      }
+      const payload = path.endsWith("/ohlcv/server") ? ohlcvOff
+        : path.endsWith("/spot/upstream") ? spotOff : ctraderOff;
+      return new Response(JSON.stringify(payload), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
+      .resolves.toEqual({
+        websocketOffConfirmed: false, ohlcvOffConfirmed: true,
+        spotOffConfirmed: true, ctraderOffConfirmed: true,
+      });
+  });
+
   it("reports partial shutdown instead of hiding a provider failure", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const path = new URL(String(input)).pathname;
