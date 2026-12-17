@@ -170,7 +170,7 @@ const App: React.FC = () => {
               chartInstrumentId={selectedSpotChart?.canonicalInstrumentId ?? null}
               onOpenChart={setSelectedSpotChart}
             />
-            <CtraderMarketDataPanel apiBaseUrl={httpApiBaseUrl} isActive={isChartActive} />
+            <CtraderMarketDataPanel apiBaseUrl={httpApiBaseUrl} marketDataApiBaseUrl={marketDataApiBaseUrl} isActive={isChartActive} />
           </div>
         </section>
 
