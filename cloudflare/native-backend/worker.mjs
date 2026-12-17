@@ -2,6 +2,7 @@ import { BiquoteQuoteHub } from "./quote-hub.mjs";
 import { OhlcvHub } from "./ohlcv-hub.mjs";
 import { SpotMarketHub } from "./spot-market-hub.mjs";
 import { BinanceSpotUpstream } from "./binance-spot-upstream.mjs";
+import { CtraderMarketHub } from "./ctrader-market-hub.mjs";
 import { normalizeOhlcvSeriesIdentity } from "./ohlcv-contract.mjs";
 const SERVICE = "dezzta-chart-native-backend";
 const BUILD = "native-d1-durable-spot-upstream-2026-12-13";
@@ -192,11 +193,13 @@ async function checkSchema(db) {
     "spot_market_data_control",
     "spot_websocket_tickets",
     "spot_instrument_shards",
+    "ctrader_market_data_control",
+    "ctrader_websocket_tickets",
   ];
   const rows = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' " +
     "AND name IN ('instruments', 'provider_symbol_mappings', " +
-    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control', 'spot_provider_mappings', 'spot_market_data_control', 'spot_websocket_tickets', 'spot_instrument_shards') ORDER BY name",
+    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control', 'spot_provider_mappings', 'spot_market_data_control', 'spot_websocket_tickets', 'spot_instrument_shards', 'ctrader_market_data_control', 'ctrader_websocket_tickets') ORDER BY name",
   ).all();
   const names = new Set((rows.results || []).map(row => row.name));
   const missingTables = requiredTables.filter(name => !names.has(name));
@@ -214,6 +217,8 @@ async function checkSchema(db) {
     ["spot_market_data_control", "updated_by"],
     ["spot_websocket_tickets", "raw_symbol"],
     ["spot_instrument_shards", "last_seen_at_ms"],
+    ["ctrader_market_data_control", "updated_by"],
+    ["ctrader_websocket_tickets", "raw_symbol"],
   ];
   const missingColumns = [];
   for (const [table, column] of requiredColumns) {
@@ -1014,6 +1019,191 @@ async function ownerServerControl(request, env) {
     updatedAtMs: row.updatedAtMs, scope: "shared" });
 }
 
+function ctraderConfigReady(env) {
+  const required = ["CTRADER_CLIENT_ID", "CTRADER_CLIENT_SECRET", "CTRADER_ACCESS_TOKEN", "CTRADER_ACCOUNT_ID"];
+  const credentialsConfigured = required.every(key =>
+    typeof env?.[key] === "string" && env[key].trim().length > 0
+  );
+  const symbols = typeof env?.CTRADER_ALLOWED_SYMBOLS === "string"
+    ? env.CTRADER_ALLOWED_SYMBOLS.split(",").map(value => value.trim()).filter(value => /^[A-Za-z0-9._-]{1,32}$/.test(value))
+    : [];
+  return {
+    credentialsConfigured,
+    sourceApproved: env?.CTRADER_SOURCE_APPROVED === "true",
+    providerTermsVerified: env?.CTRADER_PROVIDER_TERMS_VERIFIED === "true",
+    zeroCostBillingVerified: env?.CTRADER_ZERO_COST_BILLING_VERIFIED === "true",
+    symbolsConfigured: symbols.length > 0,
+    ready: credentialsConfigured &&
+      env?.CTRADER_SOURCE_APPROVED === "true" &&
+      env?.CTRADER_PROVIDER_TERMS_VERIFIED === "true" &&
+      env?.CTRADER_ZERO_COST_BILLING_VERIFIED === "true" &&
+      symbols.length > 0,
+  };
+}
+
+async function ownerCtraderControl(request, env) {
+  if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.CTRADER_HUB)) {
+    return json({ error: "ctrader_control_unavailable" }, 503);
+  }
+  if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
+    return json({ error: "owner_control_not_configured" }, 503);
+  }
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
+    return json({ error: "owner_access_required" }, 403);
+  }
+  if (request.method === "GET") {
+    try {
+      const row = await env.DB.prepare(
+        "SELECT enabled, revision, updated_at_ms AS updatedAtMs FROM ctrader_market_data_control WHERE id=1",
+      ).first();
+      if (!row) return json({ error: "ctrader_control_state_missing" }, 503);
+      return json({ schema_version: 1, provider: "ctrader_open_api", enabled: row.enabled === 1,
+        revision: row.revision, updatedAtMs: row.updatedAtMs, readiness: ctraderConfigReady(env) });
+    } catch { return json({ error: "ctrader_control_unavailable" }, 503); }
+  }
+  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  const body = await readSmallJson(request, 1024);
+  if (!body || Object.keys(body).length !== 1 || typeof body.enabled !== "boolean") {
+    return json({ error: "invalid_ctrader_control_request" }, 400);
+  }
+  const readiness = ctraderConfigReady(env);
+  if (body.enabled && !readiness.ready) {
+    return json({ error: "ctrader_source_credentials_terms_or_zero_cost_gate_missing", readiness }, 409);
+  }
+  let row;
+  try {
+    row = await env.DB.prepare(
+      "UPDATE ctrader_market_data_control SET enabled=?,revision=revision+1,updated_at_ms=?,updated_by=? " +
+      "WHERE id=1 RETURNING enabled,revision,updated_at_ms AS updatedAtMs",
+    ).bind(body.enabled ? 1 : 0, Date.now(), authentication.principal.subject).first();
+  } catch { return json({ error: "ctrader_control_unavailable" }, 503); }
+  if (!row) return json({ error: "ctrader_control_state_missing" }, 503);
+  const stub = env.CTRADER_HUB.get(env.CTRADER_HUB.idFromName("ctrader:market-data:global:v1"));
+  if (!body.enabled) {
+    try {
+      const response = await stub.fetch("https://ctrader-hub.internal/internal/stop", { method: "POST" });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.confirmed !== true) {
+        return json({ error: "ctrader_disabled_stop_unconfirmed", detail: result }, 503);
+      }
+    } catch { return json({ error: "ctrader_disabled_stop_unconfirmed" }, 503); }
+  } else {
+    try {
+      const response = await stub.fetch("https://ctrader-hub.internal/internal/enable", { method: "POST" });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.explicitOnConfirmed !== true) {
+        await env.DB.prepare(
+          "UPDATE ctrader_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1",
+        ).bind(Date.now(), "explicit-on-failed").run().catch(() => {});
+        return json({ error: "ctrader_explicit_on_not_confirmed", detail: result }, 503);
+      }
+    } catch {
+      await env.DB.prepare(
+        "UPDATE ctrader_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1",
+      ).bind(Date.now(), "explicit-on-failed").run().catch(() => {});
+      return json({ error: "ctrader_explicit_on_not_confirmed" }, 503);
+    }
+  }
+  return json({ schema_version: 1, provider: "ctrader_open_api", enabled: row.enabled === 1,
+    revision: row.revision, updatedAtMs: row.updatedAtMs, readiness });
+}
+
+async function issueCtraderWebSocketTicket(request, env) {
+  if (!validDbBinding(env?.DB)) return json({ error: "ctrader_ticket_store_unavailable" }, 503);
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  if (typeof env.WEBSOCKET_OWNER_UID !== "string" ||
+      authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
+    return json({ error: "owner_access_required" }, 403);
+  }
+  const readiness = ctraderConfigReady(env);
+  if (!readiness.ready) return json({ error: "ctrader_feed_not_configured", readiness }, 503);
+  let control;
+  try {
+    control = await env.DB.prepare("SELECT enabled FROM ctrader_market_data_control WHERE id=1").first();
+  } catch { return json({ error: "ctrader_control_unavailable" }, 503); }
+  if (control?.enabled !== 1) return json({ error: "ctrader_market_data_disabled" }, 503);
+  const body = await readSmallJson(request, 1024);
+  const allowed = new Set(env.CTRADER_ALLOWED_SYMBOLS.split(",").map(value => value.trim()).filter(Boolean));
+  if (!body || Object.keys(body).sort().join(",") !== "symbol" ||
+      typeof body.symbol !== "string" || !allowed.has(body.symbol)) {
+    return json({ error: "invalid_or_unapproved_ctrader_symbol" }, 400);
+  }
+  const origin = request.headers.get("Origin") || "native";
+  if (origin !== "native" && !allowedOrigins(env).includes(origin)) {
+    return json({ error: "origin_not_allowed" }, 403);
+  }
+  const nowMs = Date.now();
+  const ticket = Array.from(crypto.getRandomValues(new Uint8Array(32)),
+    byte => byte.toString(16).padStart(2, "0")).join("");
+  const ticketHash = Array.from(new Uint8Array(await crypto.subtle.digest(
+    "SHA-256", new TextEncoder().encode(ticket),
+  )), byte => byte.toString(16).padStart(2, "0")).join("");
+  try {
+    await env.DB.prepare("DELETE FROM ctrader_websocket_tickets WHERE expires_at_ms < ?")
+      .bind(nowMs - 86_400_000).run();
+    await env.DB.prepare(
+      "INSERT INTO ctrader_websocket_tickets(ticket_hash,subject_id,raw_symbol,origin,expires_at_ms,consumed_at_ms,created_at_ms) " +
+      "VALUES(?,?,?,?,?,NULL,?)",
+    ).bind(ticketHash, authentication.principal.subject, body.symbol, origin, nowMs + TICKET_TTL_MS, nowMs).run();
+  } catch { return json({ error: "ctrader_ticket_store_unavailable" }, 503); }
+  return json({ ticket, expiresIn: 90, provider: "ctrader_open_api", symbol: body.symbol });
+}
+
+async function connectCtraderWebSocket(request, env) {
+  if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+    return json({ error: "websocket_upgrade_required" }, 426);
+  }
+  if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.CTRADER_HUB)) {
+    return json({ error: "ctrader_data_plane_unavailable" }, 503);
+  }
+  const readiness = ctraderConfigReady(env);
+  if (!readiness.ready) return json({ error: "ctrader_feed_not_configured", readiness }, 503);
+  const origin = request.headers.get("Origin") || "native";
+  if (origin !== "native" && !allowedOrigins(env).includes(origin)) {
+    return json({ error: "origin_not_allowed" }, 403);
+  }
+  let control;
+  try { control = await env.DB.prepare("SELECT enabled FROM ctrader_market_data_control WHERE id=1").first(); }
+  catch { return json({ error: "ctrader_control_unavailable" }, 503); }
+  if (control?.enabled !== 1) return json({ error: "ctrader_market_data_disabled" }, 503);
+  const queryKeys = [...new URL(request.url).searchParams.keys()];
+  const protocols = (request.headers.get("sec-websocket-protocol") || "")
+    .split(",").map(value => value.trim()).filter(Boolean);
+  const ticketProtocols = protocols.filter(value => value.startsWith("dezzta.ctrader-ticket."));
+  const ticket = ticketProtocols[0]?.slice("dezzta.ctrader-ticket.".length) || "";
+  if (queryKeys.length || protocols.length !== 2 || !protocols.includes("dezzta.ctrader.v1") ||
+      ticketProtocols.length !== 1 || !/^[a-f0-9]{64}$/.test(ticket)) {
+    return json({ error: "single_use_ctrader_ticket_required" }, 401);
+  }
+  const ticketHash = Array.from(new Uint8Array(await crypto.subtle.digest(
+    "SHA-256", new TextEncoder().encode(ticket),
+  )), byte => byte.toString(16).padStart(2, "0")).join("");
+  let row;
+  try {
+    row = await env.DB.prepare(
+      "UPDATE ctrader_websocket_tickets SET consumed_at_ms=? WHERE ticket_hash=? AND origin=? " +
+      "AND consumed_at_ms IS NULL AND expires_at_ms>? " +
+      "RETURNING subject_id AS subject,raw_symbol AS symbol",
+    ).bind(Date.now(), ticketHash, origin, Date.now()).first();
+  } catch { return json({ error: "ctrader_ticket_store_unavailable" }, 503); }
+  if (!row) return json({ error: "ctrader_ticket_invalid_expired_or_consumed" }, 401);
+  if (row.subject !== env.WEBSOCKET_OWNER_UID) return json({ error: "owner_access_required" }, 403);
+  const stillEnabled = await env.DB.prepare(
+    "SELECT enabled FROM ctrader_market_data_control WHERE id=1",
+  ).first().catch(() => null);
+  if (stillEnabled?.enabled !== 1) return json({ error: "ctrader_market_data_disabled" }, 503);
+  const stub = env.CTRADER_HUB.get(env.CTRADER_HUB.idFromName("ctrader:market-data:global:v1"));
+  const headers = new Headers(request.headers);
+  headers.set("x-ctrader-symbol", row.symbol);
+  headers.set("sec-websocket-protocol", "dezzta.ctrader.v1");
+  return stub.fetch(new Request("https://ctrader-hub.internal/connect", {
+    method: "GET", headers, redirect: "error",
+  }));
+}
+
 function allowedOrigins(env) {
   return typeof env?.CORS_ALLOWED_ORIGINS === "string"
     ? env.CORS_ALLOWED_ORIGINS.split(",").map(value => value.trim()).filter(Boolean)
@@ -1069,6 +1259,10 @@ async function handleRequest(request, env) {
       if (!corsConfigured) return json({ status: "not_ready", reason: "cors_origin_not_configured" }, 503);
       const ohlcvControl = await env.DB.prepare("SELECT enabled FROM ohlcv_server_control WHERE id=1").first();
       const spotControl = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first();
+      const ctraderControl = await env.DB.prepare("SELECT enabled FROM ctrader_market_data_control WHERE id=1").first();
+      const ctraderReadiness = ctraderConfigReady(env);
+      const ctraderBindingConfigured = validDurableObjectNamespace(env?.CTRADER_HUB);
+      const ctraderEnabled = ctraderControl?.enabled === 1;
       const spotIngestEnabled = spotControl?.enabled === 1;
       const spotSourceApproved = env.BINANCE_SPOT_SOURCE_APPROVED === "true";
       const spotProviderTermsVerified = env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED === "true";
@@ -1086,6 +1280,9 @@ async function handleRequest(request, env) {
           ingestEnabled: spotIngestEnabled, sourceApproved: spotSourceApproved,
           providerTermsVerified: spotProviderTermsVerified,
           zeroCostBillingVerified: spotZeroCostBillingVerified },
+        ctrader: { status: ctraderEnabled && ctraderReadiness.ready && ctraderBindingConfigured ? "ready" : "blocked",
+          reason: !ctraderBindingConfigured ? "durable_object_binding_missing" : !ctraderEnabled ? "market_data_disabled" : !ctraderReadiness.ready ? "credentials_or_provider_gates_missing" : null,
+          bindingConfigured: ctraderBindingConfigured, enabled: ctraderEnabled, ...ctraderReadiness },
         ohlcv: { serverEnabled: ohlcvControl?.enabled === 1,
           sourceApproved: env.OHLCV_SOURCE_APPROVED === "true",
           providerTermsVerified: env.OHLCV_PROVIDER_TERMS_VERIFIED === "true" } });
@@ -1114,6 +1311,14 @@ async function handleRequest(request, env) {
       (request.method === "GET" || request.method === "POST")) {
     return ownerSpotUpstreamControl(request, env);
   }
+  if (url.pathname === "/v1/owner/ctrader/server" &&
+      (request.method === "GET" || request.method === "POST")) {
+    return ownerCtraderControl(request, env);
+  }
+  if (url.pathname === "/v1/auth/ctrader-websocket-ticket" && request.method === "POST") {
+    return issueCtraderWebSocketTicket(request, env);
+  }
+  if (url.pathname === "/ws/ctrader-market-data") return connectCtraderWebSocket(request, env);
   if (url.pathname === "/v1/owner/websocket/server" &&
       (request.method === "GET" || request.method === "POST")) {
     return ownerServerControl(request, env);
@@ -1165,4 +1370,4 @@ export default {
   },
 };
 
-export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, listAuthorizedSpotInstruments, issueBiquoteTicket, issueOhlcvTicket, issueSpotWebSocketTicket, connectSpotWebSocket, ownerSpotUpstreamControl, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub, SpotMarketHub, BinanceSpotUpstream };
+export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, listAuthorizedSpotInstruments, issueBiquoteTicket, issueOhlcvTicket, issueSpotWebSocketTicket, connectSpotWebSocket, ownerSpotUpstreamControl, ownerCtraderControl, issueCtraderWebSocketTicket, connectCtraderWebSocket, ctraderConfigReady, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub, SpotMarketHub, CtraderMarketHub, BinanceSpotUpstream };
