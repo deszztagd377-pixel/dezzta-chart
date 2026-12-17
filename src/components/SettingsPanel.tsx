@@ -2,6 +2,7 @@ import React from 'react';
 import AuthPanel from './AuthPanel';
 import WebSocketServerControl from './WebSocketServerControl';
 import OhlcvServerControl from './OhlcvServerControl';
+import CtraderServerControl from './CtraderServerControl';
 import './SettingsPanel.css';
 
 interface SettingsPanelProps {
@@ -68,6 +69,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
     <AuthPanel />
     <WebSocketServerControl apiBaseUrl={apiBaseUrl} />
     <OhlcvServerControl apiBaseUrl={apiBaseUrl} />
+    <CtraderServerControl apiBaseUrl={apiBaseUrl} />
 
     <section className="settings-panel__section" aria-labelledby="data-title">
       <div className="settings-panel__section-heading">
