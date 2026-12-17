@@ -108,7 +108,10 @@ const ctraderHandshake = await request("/ws/ctrader-market-data", {
   "sec-websocket-protocol": `dezzta.ctrader.v1, dezzta.ctrader-ticket.${fakeTicket}`,
 });
 console.log(JSON.stringify({ probeStep: "ctrader_websocket_gate", ...diagnostic(ctraderHandshake) }));
-if (!ctraderReady) {
+if (ctrader.bindingConfigured !== true) {
+  assert.equal(ctraderHandshake.status, 503, "cTrader must remain fail-closed when its Durable Object binding is unavailable");
+  assert.equal(ctraderHandshake.body.error, "ctrader_data_plane_unavailable");
+} else if (!ctraderReady) {
   assert.equal(ctraderHandshake.status, 503, "cTrader must remain fail-closed until its live credentials, provider terms and zero-cost gates are verified");
   assert.equal(ctraderHandshake.body.error, "ctrader_feed_not_configured");
 } else if (!ctraderEnabled) {
