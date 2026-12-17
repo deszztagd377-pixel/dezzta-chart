@@ -75,7 +75,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, isActive }) => {
         <input value={symbol} onChange={event => setSymbol(event.target.value.toUpperCase())} maxLength={32} autoCapitalize="characters" />
       </label>
       <div className="ctrader-market-data-panel__actions">
-        <button type="button" disabled={busy || !isActive || (status === "subscribed" && normalizedSymbol === activeSymbol)} onClick={() => void connect()}>Connect live</button>
+        <button type="button" disabled={busy || !isActive || status === "connecting" || (status === "subscribed" && normalizedSymbol === activeSymbol)} onClick={() => void connect()}>Connect live</button>
         <button type="button" disabled={busy || !connectionRef.current} onClick={() => void disconnect()}>Disconnect / OFF</button>
       </div>
       {error && <p role="alert">{error}</p>}
