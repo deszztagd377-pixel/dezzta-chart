@@ -130,8 +130,14 @@ export class CTraderReadOnlyDepthClient {
         throw new Error("ctrader_token_is_not_read_only");
       }
       const accounts = Array.isArray(accountList.ctidTraderAccount) ? accountList.ctidTraderAccount : [];
-      if (!accounts.some(account => String(account.ctidTraderAccountId) === this.accountId)) {
-        throw new Error("ctrader_account_not_granted_to_token");
+      const grantedAccount = accounts.find(account =>
+        String(account.ctidTraderAccountId) === this.accountId
+      );
+      if (!grantedAccount) throw new Error("ctrader_account_not_granted_to_token");
+      // Fail closed unless the account type is a standard non-betting account.
+      // This transport is read-only and must never be used for betting products.
+      if (![0, 1].includes(Number(grantedAccount.accountType))) {
+        throw new Error("ctrader_account_type_not_supported_or_unverified");
       }
 
       await this.#request(TYPES.ACCOUNT_AUTH_REQ, {
