@@ -166,3 +166,9 @@ regexTarget = "match"
 regexes = ['''^0123456789abcdef$''']
 commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
 paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# One exact, redacted Gitleaks fingerprint for the RFC 6455 public probe nonce.
+# The exception cannot match other commits, files, or findings.
+[[rules.allowlists]]
+description = "Exact RFC6455 public probe nonce fingerprint only"
+fingerprints = ['''232809b31ce459819266c85c4b14b922b8d9a945:cloudflare/native-backend/public-wss-live-smoke.mjs:generic-api-key:63''']
