@@ -12,9 +12,12 @@ const ROUTES = new Map([
   ["/v1/owner/websocket/server", new Set(["GET", "POST"])],
   ["/v1/owner/ohlcv/server", new Set(["GET", "POST"])],
   ["/v1/owner/spot/upstream", new Set(["GET", "POST"])],
+  ["/v1/owner/ctrader/server", new Set(["GET", "POST"])],
+  ["/v1/auth/ctrader-websocket-ticket", new Set(["POST"])],
   ["/ws/market-data", new Set(["GET"])],
   ["/ws/biquote-quotes", new Set(["GET"])],
   ["/ws/spot-market-data", new Set(["GET"])],
+  ["/ws/ctrader-market-data", new Set(["GET"])],
 ]);
 const ROUTE_QUERY_KEYS = new Map([
   ["/health", new Set()],
@@ -27,9 +30,12 @@ const ROUTE_QUERY_KEYS = new Map([
   ["/v1/owner/websocket/server", new Set()],
   ["/v1/owner/ohlcv/server", new Set()],
   ["/v1/owner/spot/upstream", new Set()],
+  ["/v1/owner/ctrader/server", new Set()],
+  ["/v1/auth/ctrader-websocket-ticket", new Set()],
   ["/ws/market-data", new Set(["seriesKey"])],
   ["/ws/biquote-quotes", new Set()],
   ["/ws/spot-market-data", new Set()],
+  ["/ws/ctrader-market-data", new Set()],
 ]);
 const CREDENTIAL_QUERY_KEYS = new Set([
   "accesstoken",
@@ -173,7 +179,8 @@ export function validateIngressRequest(request, env) {
     }
   }
   const websocketRoute = incoming.pathname === "/ws/market-data" ||
-    incoming.pathname === "/ws/biquote-quotes" || incoming.pathname === "/ws/spot-market-data";
+    incoming.pathname === "/ws/biquote-quotes" || incoming.pathname === "/ws/spot-market-data" ||
+    incoming.pathname === "/ws/ctrader-market-data";
   if (websocketRoute && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return { ok: false, response: json({ error: "websocket_upgrade_required" }, 426) };
   }
@@ -216,7 +223,8 @@ const worker = {
         ? await serviceBinding.fetch(upstreamRequest)
         : await fetch(upstreamRequest, { redirect: "manual" });
       const websocketRequest = validation.target.pathname === "/ws/market-data" ||
-        validation.target.pathname === "/ws/biquote-quotes" || validation.target.pathname === "/ws/spot-market-data";
+        validation.target.pathname === "/ws/biquote-quotes" || validation.target.pathname === "/ws/spot-market-data" ||
+        validation.target.pathname === "/ws/ctrader-market-data";
       // Never report a live socket unless the upstream completed RFC 6455 (101 + WebSocket).
 
       // A WebSocket route is successful only when the origin completes RFC 6455
