@@ -68,8 +68,7 @@
       "new_sqlite_classes": [
         "SpotMarketHub"
       ]
-    }
-    ,
+    },
     {
       "tag": "v4",
       "new_sqlite_classes": [
