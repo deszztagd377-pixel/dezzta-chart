@@ -227,7 +227,7 @@ test("WebSocket upstream handshake response is passed through without replacing 
     for (const name of ["Connection", "Sec-WebSocket-Key", "Sec-WebSocket-Version", "Sec-WebSocket-Extensions"]) {
       assert.equal(captured.upstream.headers.has(name), false, name);
     }
-    assert.equal(captured.options.redirect, "manual");
+    assert.equal(captured.upstream.redirect, "manual");
   } finally { globalThis.fetch = originalFetch; }
 });
 test("unavailable origin returns a bounded 502 without exposing internal details", async () => {
@@ -283,4 +283,235 @@ test("HTTP routes reject unexpected upstream protocol upgrades", async () => {
     assert.equal(response.status, 502);
     assert.deepEqual(await response.json(), { error: "unexpected_origin_protocol_upgrade" });
   } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test("Cloudflare Service Binding can provide the production origin without a public hostname", async () => {
+  let captured;
+  const env = {
+    PRODUCTION_ORIGIN: {
+      async fetch(upstream, options) {
+        captured = { upstream, options };
+        return new Response(JSON.stringify({ status: "origin-ok" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    },
+  };
+  const response = await worker.fetch(request("/health"), env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: "origin-ok" });
+  assert.equal(captured.upstream.url, "https://dezzta-chart-origin.internal/health");
+  assert.equal(captured.upstream.redirect, "manual");
+});
+
+
+test("Cloudflare Service Binding preserves bounded POST body and authorization for ticket issuance", async () => {
+  let captured;
+  const env = {
+    PRODUCTION_ORIGIN: {
+      async fetch(upstream) {
+        captured = upstream;
+        return new Response(JSON.stringify({ purpose: "market-data", issued: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    },
+  };
+  const response = await worker.fetch(request("/v1/auth/websocket-ticket?client=android", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer firebase-id-token-placeholder",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ seriesKey: "provider:dataset:symbol:1m" }),
+  }), env);
+  assert.equal(response.status, 200);
+  assert.equal(captured.url, "https://dezzta-chart-origin.internal/v1/auth/websocket-ticket?client=android");
+  assert.equal(captured.method, "POST");
+  assert.equal(captured.redirect, "manual");
+  assert.equal(captured.headers.get("Authorization"), "Bearer firebase-id-token-placeholder");
+  assert.deepEqual(await captured.json(), { seriesKey: "provider:dataset:symbol:1m" });
+  assert.deepEqual(await response.json(), { purpose: "market-data", issued: true });
+});
+
+test("Cloudflare Service Binding preserves the real WebSocket 101 handshake", async () => {
+  const handshake = { status: 101, webSocket: { readyState: 1 }, marker: "service-binding-handshake" };
+  let captured;
+  const env = {
+    PRODUCTION_ORIGIN: {
+      async fetch(upstream, options) {
+        captured = { upstream, options };
+        return handshake;
+      },
+    },
+  };
+  const response = await worker.fetch(request("/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m", {
+    headers: { Upgrade: "websocket", Authorization: "Bearer short-lived-ticket" },
+  }), env);
+  assert.equal(response, handshake);
+  assert.equal(captured.upstream.url, "https://dezzta-chart-origin.internal/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m");
+  assert.equal(captured.upstream.headers.get("Upgrade"), "websocket");
+  assert.equal(captured.upstream.headers.get("Authorization"), "Bearer short-lived-ticket");
+  assert.equal(captured.upstream.redirect, "manual");
+});
+
+test("invalid Service Binding cannot bypass the missing-origin fail-closed response", () => {
+  const result = validateIngressRequest(request("/health"), {
+    PRODUCTION_ORIGIN: { fetch: "not-a-function" },
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.response.status, 503);
+});
+
+
+test("a malformed configured Service Binding fails closed instead of falling back to a public origin URL", async () => {
+  const originalFetch = globalThis.fetch;
+  let publicOriginCalls = 0;
+  globalThis.fetch = async () => {
+    publicOriginCalls += 1;
+    return new Response("unexpected public-origin fallback", { status: 200 });
+  };
+  try {
+    const env = {
+      PRODUCTION_ORIGIN: { fetch: "not-a-function" },
+      PRODUCTION_ORIGIN_URL: "https://legacy-public-origin.example.net",
+    };
+    const validation = validateIngressRequest(request("/health"), env);
+    assert.equal(validation.ok, false);
+    assert.equal(validation.response.status, 503);
+    const response = await worker.fetch(request("/health"), env);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: "production_origin_unavailable" });
+    assert.equal(publicOriginCalls, 0, "malformed binding must not trigger public-origin fallback");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("a configured Service Binding that becomes unavailable never falls back to the legacy public origin", async () => {
+  const originalFetch = globalThis.fetch;
+  let publicOriginCalls = 0;
+  globalThis.fetch = async () => {
+    publicOriginCalls += 1;
+    return new Response("unexpected public-origin fallback", { status: 200 });
+  };
+  try {
+    const env = {
+      PRODUCTION_ORIGIN: {
+        async fetch() {
+          throw new Error("service binding unavailable");
+        },
+      },
+      PRODUCTION_ORIGIN_URL: "https://legacy-public-origin.example.net",
+    };
+    const response = await worker.fetch(request("/health"), env);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "origin_unavailable" });
+    assert.equal(publicOriginCalls, 0, "runtime binding failure must not trigger public-origin fallback");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("Service Binding WebSocket origin must return both status 101 and a WebSocket object", async () => {
+  for (const invalidHandshake of [
+    new Response(JSON.stringify({ status: "not-a-websocket" }), { status: 200 }),
+    { status: 101, webSocket: null },
+  ]) {
+    const env = {
+      PRODUCTION_ORIGIN: {
+        async fetch() {
+          return invalidHandshake;
+        },
+      },
+    };
+    const response = await worker.fetch(request("/ws/market-data", {
+      headers: { Upgrade: "websocket" },
+    }), env);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "origin_websocket_handshake_failed" });
+  }
+});
+
+
+test("Service Binding origin redirects are rejected without exposing Location", async () => {
+  const env = {
+    PRODUCTION_ORIGIN: {
+      async fetch() {
+        return new Response(null, {
+          status: 307,
+          headers: { Location: "https://redirect-target.example.net/private" },
+        });
+      },
+    },
+  };
+  const response = await worker.fetch(request("/health"), env);
+  assert.equal(response.status, 502);
+  assert.equal(response.headers.has("Location"), false);
+  assert.deepEqual(await response.json(), { error: "origin_redirect_rejected" });
+});
+
+
+test("public WSS entrypoint stays inaccessible until the Stage 6 release route is explicitly configured", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../public-wss/wrangler.jsonc", import.meta.url), "utf8"));
+  assert.equal(manifest.workers_dev, false, "workers.dev must not expose WSS before Stage 6");
+  assert.equal(manifest.preview_urls, false, "preview URLs must remain disabled");
+  assert.equal(manifest.routes, undefined, "no public custom route is configured before Stage 6");
+});
+
+
+test("Cloudflare Service Binding forwards owner-control GET and POST with the verified bearer header", async () => {
+  const captured = [];
+  const env = {
+    PRODUCTION_ORIGIN: {
+      async fetch(upstream) {
+        const body = upstream.method === "POST" ? await upstream.clone().json() : null;
+        captured.push({ url: upstream.url, method: upstream.method, authorization: upstream.headers.get("Authorization"), body });
+        return new Response(JSON.stringify({
+          schema_version: 1,
+          enabled: false,
+          revision: captured.length,
+          updatedAtMs: 1000 + captured.length,
+          scope: "shared",
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      },
+    },
+  };
+
+  const read = await worker.fetch(request("/v1/owner/websocket/server", {
+    headers: { Authorization: "Bearer owner-id-token-placeholder" },
+  }), env);
+  assert.equal(read.status, 200);
+  assert.equal((await read.json()).scope, "shared");
+
+  const write = await worker.fetch(request("/v1/owner/websocket/server", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer owner-id-token-placeholder",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ enabled: false }),
+  }), env);
+  assert.equal(write.status, 200);
+  assert.equal((await write.json()).enabled, false);
+
+  assert.deepEqual(captured, [
+    {
+      url: "https://dezzta-chart-origin.internal/v1/owner/websocket/server",
+      method: "GET",
+      authorization: "Bearer owner-id-token-placeholder",
+      body: null,
+    },
+    {
+      url: "https://dezzta-chart-origin.internal/v1/owner/websocket/server",
+      method: "POST",
+      authorization: "Bearer owner-id-token-placeholder",
+      body: { enabled: false },
+    },
+  ]);
 });

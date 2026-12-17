@@ -26,6 +26,8 @@ const App: React.FC = () => {
     readBooleanPreference(() => window.localStorage, SECOND_TIMEFRAMES_ENABLED_STORAGE_KEY, false),
   );
   const [selectedContract, setSelectedContract] = useState<FuturesContractDto | null>(null);
+  // Selecting a pair never starts market-data traffic; explicit pair ON is required.
+  const [selectedContractEnabled, setSelectedContractEnabled] = useState(false);
   const marketDataApiBaseUrl = import.meta.env.VITE_MARKET_DATA_API_BASE_URL ?? '';
 
   useEffect(() => {
@@ -67,6 +69,8 @@ const App: React.FC = () => {
             timeframe={timeframe}
             showGrid={showGrid}
             selectedContract={selectedContract}
+            pairEnabled={selectedContractEnabled}
+            secondTimeframesEnabled={secondTimeframesEnabled}
             marketDataApiBaseUrl={marketDataApiBaseUrl}
           />
         </section>
@@ -76,8 +80,16 @@ const App: React.FC = () => {
             <InstrumentCatalogPanel
               apiBaseUrl={marketDataApiBaseUrl}
               selectedContract={selectedContract}
-              onSelectContract={setSelectedContract}
-              onClearSelection={() => setSelectedContract(null)}
+              marketDataEnabled={selectedContractEnabled}
+              onMarketDataEnabledChange={setSelectedContractEnabled}
+              onSelectContract={(contract) => {
+                setSelectedContract(contract);
+                setSelectedContractEnabled(false);
+              }}
+              onClearSelection={() => {
+                setSelectedContract(null);
+                setSelectedContractEnabled(false);
+              }}
             />
           </section>
         )}

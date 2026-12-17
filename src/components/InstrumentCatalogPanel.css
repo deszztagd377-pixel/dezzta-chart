@@ -40,7 +40,11 @@
 .instrument-catalog__selection-label { color:#7ac7aa; font-size:9px; font-weight:800; letter-spacing:.8px; }
 .instrument-catalog__selection strong { color:#e1fff3; font-size:13px; }
 .instrument-catalog__selection small { color:#9db8ae; font-size:10px; }
+.instrument-catalog__selection-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:7px; }
 .instrument-catalog__selection button, .instrument-catalog__message button { border:1px solid #45635b; border-radius:7px; padding:7px 10px; background:#172d27; color:#b8e6d4; font-size:11px; font-weight:700; }
+.instrument-catalog__selection .instrument-catalog__market-toggle { border-color:#66502b; background:#292116; color:#e7bd73; }
+.instrument-catalog__selection .instrument-catalog__market-toggle.is-on { border-color:#245c4c; background:#173329; color:#8ee0bc; }
+.instrument-catalog__selection .instrument-catalog__market-toggle:disabled { opacity:.5; }
 .instrument-catalog__message { display:grid; justify-items:start; gap:8px; margin:14px 0; padding:16px 13px; border:1px solid #293544; border-radius:10px; background:#101720; color:#9eacbc; font-size:12px; line-height:1.5; }
 .instrument-catalog__message strong { color:#dce5ee; font-size:13px; }
 .instrument-catalog__message--error { border-color:#623941; background:#21161a; color:#e7b6ba; }

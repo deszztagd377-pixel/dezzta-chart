@@ -1,6 +1,59 @@
 export default {
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/health" && request.method === "GET") {
+      return new Response(JSON.stringify({
+        status: "ok",
+        service: "service-binding-origin-fixture",
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+
+    if (url.pathname === "/v1/auth/websocket-ticket" && request.method === "POST") {
+      if (request.headers.get("Authorization") !== "Bearer service-binding-firebase-token") {
+        return new Response("Missing ticket-exchange bearer", { status: 401 });
+      }
+      if (request.headers.get("Origin") !== "https://chart-client.example.net") {
+        return new Response("Browser Origin was not preserved", { status: 403 });
+      }
+      let payload;
+      try { payload = await request.json(); } catch {
+        return new Response("Invalid ticket payload", { status: 400 });
+      }
+      if (!payload || typeof payload.series !== "object" || payload.series === null) {
+        return new Response("Missing canonical series", { status: 422 });
+      }
+      return new Response(JSON.stringify({
+        ticket: "service-binding-single-use-ticket-fixture",
+        expiresIn: 90,
+        purpose: "market-data",
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+
+    if (url.pathname === "/v1/owner/websocket/server" &&
+        (request.method === "GET" || request.method === "POST")) {
+      if (request.headers.get("Authorization") !== "Bearer service-binding-owner-token") {
+        return new Response("Missing owner bearer", { status: 401 });
+      }
+      let enabled = false;
+      if (request.method === "POST") {
+        let payload;
+        try { payload = await request.json(); } catch {
+          return new Response("Invalid owner payload", { status: 400 });
+        }
+        if (!payload || typeof payload.enabled !== "boolean") {
+          return new Response("Invalid owner payload", { status: 422 });
+        }
+        enabled = payload.enabled;
+      }
+      return new Response(JSON.stringify({
+        schema_version: 1,
+        enabled,
+        revision: request.method === "POST" ? 2 : 1,
+        updatedAtMs: 1000,
+        scope: "shared",
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+
     const seriesKey = url.searchParams.get("seriesKey");
     const maximumKeyProbe = seriesKey === "a".repeat(128);
     if (url.pathname !== "/ws/market-data" ||

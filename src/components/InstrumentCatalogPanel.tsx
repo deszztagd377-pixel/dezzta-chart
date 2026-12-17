@@ -8,6 +8,8 @@ type CatalogStatus = 'loading' | 'ready' | 'empty' | 'error';
 interface InstrumentCatalogPanelProps {
   apiBaseUrl: string;
   selectedContract: FuturesContractDto | null;
+  marketDataEnabled: boolean;
+  onMarketDataEnabledChange: (enabled: boolean) => void;
   onSelectContract: (contract: FuturesContractDto) => void;
   onClearSelection: () => void;
 }
@@ -17,6 +19,8 @@ const ROOTS: InstrumentRoot[] = ['ES', 'NQ', 'GC'];
 const InstrumentCatalogPanel: React.FC<InstrumentCatalogPanelProps> = ({
   apiBaseUrl,
   selectedContract,
+  marketDataEnabled,
+  onMarketDataEnabledChange,
   onSelectContract,
   onClearSelection,
 }) => {
@@ -103,7 +107,21 @@ const InstrumentCatalogPanel: React.FC<InstrumentCatalogPanelProps> = ({
             <strong>{selectedContract.raw_symbol}</strong>
             <small>{selectedContract.expiration} · ID {selectedContract.instrument_id}</small>
           </div>
-          <button type="button" onClick={onClearSelection}>Clear</button>
+          <div className="instrument-catalog__selection-actions">
+            <button
+              type="button"
+              className={`instrument-catalog__market-toggle ${marketDataEnabled ? 'is-on' : ''}`}
+              aria-pressed={marketDataEnabled}
+              disabled={!selectedContract.canonical_instrument_id}
+              title={selectedContract.canonical_instrument_id
+                ? 'Explicitly enable or stop live market-data requests for this pair'
+                : 'A verified canonical instrument mapping is required before live data can be enabled'}
+              onClick={() => onMarketDataEnabledChange(!marketDataEnabled)}
+            >
+              MARKET DATA {marketDataEnabled ? 'ON' : 'OFF'}
+            </button>
+            <button type="button" onClick={onClearSelection}>Clear</button>
+          </div>
         </div>
       )}
 

@@ -101,13 +101,35 @@ async function readBoundedControlBody(request) {
   return { ok: true, body };
 }
 
+function readProductionServiceBinding(env) {
+  const configured = env !== null && typeof env === "object" &&
+    Object.prototype.hasOwnProperty.call(env, "PRODUCTION_ORIGIN");
+  if (!configured) return { configured: false, valid: false, binding: null };
+  const binding = env.PRODUCTION_ORIGIN;
+  const valid = binding !== null &&
+    typeof binding === "object" &&
+    typeof binding.fetch === "function";
+  return { configured: true, valid, binding: valid ? binding : null };
+}
+
 export function validateIngressRequest(request, env) {
-  const origin = configuredOrigin(env?.PRODUCTION_ORIGIN_URL);
+  // Prefer a Cloudflare Service Binding when configured. This permits a
+  // same-account Worker origin without a public origin hostname or tunnel.
+  // A present but malformed binding is a deployment error: never silently
+  // fall back to a public URL origin in that state.
+  const service = readProductionServiceBinding(env);
+  if (service.configured && !service.valid) {
+    return { ok: false, response: json({ error: "production_origin_unavailable" }, 503) };
+  }
+  const hasServiceBinding = service.valid;
+  const origin = hasServiceBinding
+    ? new URL("https://dezzta-chart-origin.internal")
+    : configuredOrigin(env?.PRODUCTION_ORIGIN_URL);
   if (!origin) return { ok: false, response: json({ error: "production_origin_unavailable" }, 503) };
   let incoming;
   try { incoming = new URL(request.url); }
   catch { return { ok: false, response: json({ error: "invalid_request_url" }, 400) }; }
-  if (incoming.origin === origin.origin) return { ok: false, response: json({ error: "ingress_loop_blocked" }, 508) };
+  if (!hasServiceBinding && incoming.origin === origin.origin) return { ok: false, response: json({ error: "ingress_loop_blocked" }, 508) };
   const methods = ROUTES.get(incoming.pathname);
   if (!methods) return { ok: false, response: json({ error: "route_not_exposed" }, 404) };
   if (!methods.has(request.method)) return { ok: false, response: json({ error: "method_not_allowed" }, 405) };
@@ -156,14 +178,23 @@ const worker = {
           redirect: "manual",
         });
       } else {
-        upstreamRequest = new Request(validation.target.toString(), request);
+        upstreamRequest = new Request(validation.target.toString(), {
+          method: request.method,
+          headers: request.headers,
+          redirect: "manual",
+        });
       }
       for (const name of [...upstreamRequest.headers.keys()]) {
         if (!UPSTREAM_HEADER_ALLOWLIST.has(name.toLowerCase())) {
           upstreamRequest.headers.delete(name);
         }
       }
-      const upstreamResponse = await fetch(upstreamRequest, { redirect: "manual" });
+      const serviceBinding = env?.PRODUCTION_ORIGIN;
+      const upstreamResponse = serviceBinding !== null &&
+        typeof serviceBinding === "object" &&
+        typeof serviceBinding.fetch === "function"
+        ? await serviceBinding.fetch(upstreamRequest)
+        : await fetch(upstreamRequest, { redirect: "manual" });
       const websocketRequest = validation.target.pathname === "/ws/market-data";
       // Never report a live socket unless the upstream completed RFC 6455 (101 + WebSocket).
 

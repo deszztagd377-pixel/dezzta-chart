@@ -10,6 +10,7 @@ on:
       - 'work/batch134-websocket-evidence-reconciliation'
       - 'work/batch203-unauthenticated-churn-quota-proof'
       - 'work/batch263-provider-stop-confirmation'
+      - 'work/wss-service-binding-origin-ci'
       - 'work/batch265-websocket-owner-api-wiring'
       - 'work/batch266-server-master-active-off-e2e'
       - 'fix/zero-cost-default-provider-off'
@@ -19,6 +20,7 @@ on:
       - 'phase-2/market-data-foundation'
       - 'work/batch134-websocket-evidence-reconciliation'
       - 'work/batch263-provider-stop-confirmation'
+      - 'work/wss-service-binding-origin-ci'
       - 'fix/zero-cost-default-provider-off'
   workflow_dispatch:
 
@@ -35,7 +37,7 @@ jobs:
   test:
     name: Test and Build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     services:
       redis:
         image: redis:7-alpine
@@ -118,6 +120,12 @@ jobs:
           node --check cloudflare/production-ingress/worker.mjs
           node --test cloudflare/production-ingress/worker.node-test.mjs
           node --test cloudflare/production-ingress/wrangler.node-test.mjs
+
+      - name: Test fail-closed production WSS origin entrypoint
+        run: |
+          node --check cloudflare/origin/worker.mjs
+          node --test cloudflare/origin/worker.node-test.mjs
+          node -e 'JSON.parse(require("node:fs").readFileSync("cloudflare/origin/wrangler.jsonc", "utf8")); console.log("Origin Wrangler configuration syntax: PASS")'
 
       - name: Test public WSS Worker entrypoint and manifest
         run: |
