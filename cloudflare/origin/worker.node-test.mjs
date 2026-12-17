@@ -521,3 +521,18 @@ test("cTrader market-data route forwards only a real WebSocket upgrade", async (
   assert.equal(response.status, 101);
   assert.equal(response.webSocket, socket);
 });
+
+test("origin requires a canonical instrument ID for BIQUOTE WSS", async () => {
+  const missing = await worker.fetch(new Request(base + "/ws/biquote-quotes", {
+    headers: { Upgrade: "websocket" },
+  }), binding(async () => ({ status: 101, webSocket: {} })));
+  assert.equal(missing.status, 400);
+  assert.deepEqual(await missing.json(), { error: "invalid_canonical_instrument" });
+  const valid = await worker.fetch(new Request(base + "/ws/biquote-quotes?canonicalInstrumentId=123e4567-e89b-42d3-a456-426614174000", {
+    headers: { Upgrade: "websocket" },
+  }), binding(async request => {
+    assert.match(request.url, /canonicalInstrumentId=123e4567-e89b-42d3-a456-426614174000/);
+    return { status: 101, webSocket: {} };
+  }));
+  assert.equal(valid.status, 101);
+});
