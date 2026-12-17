@@ -101,6 +101,13 @@ export class BinanceSpotUpstream {
         connectedAtMs: this.connectedAtMs,
         dailyQuota: this.dailyQuotaGuard.status(),
         metrics: this.metrics,
+        depthIntegrity: Object.fromEntries([...this.depthStates].map(([symbol, state]) => [symbol, {
+          status: state.status,
+          lastUpdateId: state.book?.updateId ?? null,
+          sequenceGaps: state.sequenceGaps,
+          duplicateOrReplayFrames: state.duplicateOrReplayFrames,
+          outOfOrderFrames: state.outOfOrderFrames,
+        }])),
       });
     }
     if (url.pathname === "/internal/start" && request.method === "POST") {
@@ -325,7 +332,7 @@ export class BinanceSpotUpstream {
 
     const socket = response.webSocket;
     this.depthStates = new Map(this.symbols.map(symbol => [
-      symbol, { status: "syncing", buffer: [], book: null, snapshot: null, snapshotRetryAfterMs: 0, syncPromise: null },
+      symbol, { status: "syncing", buffer: [], book: null, snapshot: null, snapshotRetryAfterMs: 0, syncPromise: null, sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
     ]));
     this.lastPublishedTopOfBook.clear();
     socket.accept();
@@ -455,10 +462,16 @@ export class BinanceSpotUpstream {
     }
     let state = this.depthStates.get(symbol);
     if (!state) {
-      state = { status: "syncing", buffer: [], book: null, snapshot: null, snapshotRetryAfterMs: 0, syncPromise: null };
+      state = { status: "syncing", buffer: [], book: null, snapshot: null, snapshotRetryAfterMs: 0, syncPromise: null, sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 };
       this.depthStates.set(symbol, state);
     }
     if (state.status !== "ready") {
+      const previousBuffered = state.buffer.at(-1);
+      if (previousBuffered && event.finalUpdateId < previousBuffered.finalUpdateId) {
+        state.outOfOrderFrames += 1;
+      } else if (previousBuffered && event.finalUpdateId === previousBuffered.finalUpdateId) {
+        state.duplicateOrReplayFrames += 1;
+      }
       if (state.buffer.length >= 2_000) {
         state.buffer.length = 0;
         state.status = "syncing";
@@ -476,8 +489,16 @@ export class BinanceSpotUpstream {
       }
       return;
     }
+    if (event.finalUpdateId <= state.book.updateId) {
+      if (event.finalUpdateId < state.book.updateId) state.outOfOrderFrames += 1;
+      else state.duplicateOrReplayFrames += 1;
+      // A stale/duplicate frame is already represented by the synchronized book.
+      // Do not republish an unchanged snapshot as if new market data had arrived.
+      return;
+    }
     const next = applyBinanceSpotDepthUpdate(state.book, event);
     if (next.status !== "ready") {
+      state.sequenceGaps += 1;
       state.status = "syncing";
       state.book = null;
       this.lastPublishedTopOfBook.delete(symbol);
@@ -523,6 +544,7 @@ export class BinanceSpotUpstream {
       return;
     }
     if (book.status !== "ready") {
+      if (book.status === "resync_required") state.sequenceGaps += 1;
       // The buffered sequence cannot bridge this snapshot. Throttle a fresh
       // snapshot so a burst of depth frames cannot turn into a REST request storm.
       state.snapshot = null;
@@ -542,6 +564,7 @@ export class BinanceSpotUpstream {
       for (let index = 0; index < queued.length; index += 1) {
         const next = applyBinanceSpotDepthUpdate(current, queued[index]);
         if (next.status !== "ready") {
+          state.sequenceGaps += 1;
           state.buffer.unshift(...queued.slice(index));
           resync = true;
           break;

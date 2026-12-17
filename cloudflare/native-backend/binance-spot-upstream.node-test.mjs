@@ -277,6 +277,17 @@ test("live depth synchronization publishes an initial snapshot and recovers sequ
     assert.deepEqual(published.slice(-2).map(item => item.event.type), ["depth_update", "book_ticker"]);
     assert.equal(published.at(-1).event.bidQuantity, "4");
     assert.equal(published.filter(item => item.event.type === "book_ticker").length, 3);
+
+    const publishedBeforeStaleFrames = published.length;
+    await upstream.handleDepthFrame(frame(104, 104, "99"), "BTCUSDT");
+    await upstream.handleDepthFrame(frame(103, 103, "88"), "BTCUSDT");
+    assert.equal(published.length, publishedBeforeStaleFrames,
+      "duplicate and out-of-order frames must not republish an unchanged depth snapshot");
+    const health = await (await upstream.fetch(new Request("https://internal/internal/health"))).json();
+    assert.deepEqual(health.depthIntegrity.BTCUSDT, {
+      status: "ready", lastUpdateId: 104, sequenceGaps: 1,
+      duplicateOrReplayFrames: 1, outOfOrderFrames: 1,
+    });
   } finally {
     globalThis.fetch = originalFetch;
   }
