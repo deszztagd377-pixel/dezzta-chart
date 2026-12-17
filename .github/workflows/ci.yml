@@ -142,9 +142,10 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/miniflare-test"
           printf '{"name":"dezzta-miniflare-test","private":true}' > "$RUNNER_TEMP/miniflare-test/package.json"
-          npm install --prefix "$RUNNER_TEMP/miniflare-test" --no-audit --no-fund --legacy-peer-deps --fetch-retries=5 --fetch-timeout=120000 miniflare@3.20250718.3
+          npm install --prefix "$RUNNER_TEMP/miniflare-test" --no-audit --no-fund --legacy-peer-deps --fetch-retries=5 --fetch-timeout=120000 miniflare@5.20261210.0
           rm -rf node_modules/miniflare
           ln -s "$RUNNER_TEMP/miniflare-test/node_modules/miniflare" node_modules/miniflare
+          node --input-type=module -e 'import { Miniflare, convertV4MiniflareOptions } from "miniflare"; if (typeof Miniflare !== "function" || typeof convertV4MiniflareOptions !== "function") throw new Error("Pinned Miniflare v5 API exports are unavailable"); console.log("Pinned Miniflare v5 API verified");'
 
       - name: Test Cloudflare production WebSocket ingress in Miniflare
         if: always()
