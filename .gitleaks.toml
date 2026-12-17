@@ -172,3 +172,13 @@ regexTarget = "line"
 regexes = ['''^  "sec-websocket-key": "MDEyMzQ1Njc4OWFiY2RlZg==",$''']
 commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
 paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# Gitleaks base64-decodes this exact public RFC 6455 test nonce before matching.
+# Allow only the decoded nonce, its introducing commit, and its one fixture path.
+[[rules.allowlists]]
+description = "Exact decoded RFC6455 test nonce false positive"
+condition = "AND"
+regexTarget = "match"
+regexes = ['''^0123456789abcdef$''']
+commits = ['''232809b31ce459819266c85c4b14b922b8d9a945''']
+paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
