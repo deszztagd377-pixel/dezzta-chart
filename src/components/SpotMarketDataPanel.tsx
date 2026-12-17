@@ -4,6 +4,7 @@ import { connectSpotWebSocket, type SpotMarketEvent, type SpotStreamStatus } fro
 import { requestSpotWebSocketTicket } from '../services/spotWebSocketTicket';
 import { fetchSpotInstruments, type SpotInstrument } from '../services/spotMarketDataClient';
 import { spotMarketDataSeriesStore } from '../services/spotMarketDataSeriesStore';
+import { observeSpotStreamBackground } from '../services/spotStreamLifecycle';
 import { canSpotStream } from '../services/marketStreamEligibility';
 import {
   disableSpotGlobalUpstream,
@@ -64,17 +65,32 @@ const SpotMarketDataPanel: React.FC<{
     }
     const controller = new AbortController();
     let active = true;
-    setGlobalLoading(true);
-    setGlobalError('');
-    void getIdToken().then((idToken) => fetchSpotGlobalControl(apiBaseUrl, idToken, controller.signal))
-      .then((state) => { if (active) setGlobalControl(state); })
-      .catch((reason: unknown) => {
-        if (!active || controller.signal.aborted) return;
-        setGlobalControl(null);
-        setGlobalError(reason instanceof Error ? reason.message : 'Status global Spot tidak tersedia.');
-      })
-      .finally(() => { if (active) setGlobalLoading(false); });
-    return () => { active = false; controller.abort(); };
+    let requestVersion = 0;
+    const refreshGlobalControl = () => {
+      if (document.visibilityState !== 'visible') return;
+      const version = ++requestVersion;
+      setGlobalLoading(true);
+      setGlobalError('');
+      void getIdToken().then((idToken) => fetchSpotGlobalControl(apiBaseUrl, idToken, controller.signal))
+        .then((state) => {
+          if (active && version === requestVersion) setGlobalControl(state);
+        })
+        .catch((reason: unknown) => {
+          if (!active || controller.signal.aborted || version !== requestVersion) return;
+          setGlobalControl(null);
+          setGlobalError(reason instanceof Error ? reason.message : 'Status global Spot tidak tersedia.');
+        })
+        .finally(() => {
+          if (active && version === requestVersion) setGlobalLoading(false);
+        });
+    };
+    refreshGlobalControl();
+    document.addEventListener('visibilitychange', refreshGlobalControl);
+    return () => {
+      active = false;
+      controller.abort();
+      document.removeEventListener('visibilitychange', refreshGlobalControl);
+    };
   }, [apiBaseUrl, getIdToken, isActive, user]);
 
   const handleGlobalOff = async () => {
@@ -146,6 +162,11 @@ const SpotMarketDataPanel: React.FC<{
   }, [apiBaseUrl, getIdToken, isActive, user]);
 
   useEffect(() => {
+    if (enabled && document.visibilityState !== 'visible') {
+      setEnabled(false);
+      setStatus('closed');
+      return;
+    }
     const selectedPairIsOpenInMainChart = canSpotStream(chartInstrumentId, selected?.canonicalInstrumentId);
     if (!enabled || !isActive || !user || !selected || !selectedPairIsOpenInMainChart || globalControl?.enabled === false) {
       if (selected) spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
@@ -158,9 +179,29 @@ const SpotMarketDataPanel: React.FC<{
     }
     let active = true;
     let connection: ReturnType<typeof connectSpotWebSocket> | null = null;
+    let lastIdentityToken: string | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let attempt = 0;
     let connecting = false;
+    const stopForBackground = () => {
+      if (!active) return;
+      active = false;
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+      connection?.close();
+      if (lastIdentityToken) {
+        void disableSpotGlobalUpstream(apiBaseUrl, lastIdentityToken, { keepalive: true })
+          .catch(() => undefined);
+      }
+      spotMarketDataSeriesStore.markStale({
+        canonicalInstrumentId: selected.canonicalInstrumentId,
+        rawSymbol: selected.rawSymbol,
+      });
+      setEvents([]);
+      setEnabled(false);
+      setStatus('closed');
+    };
+    const removeBackgroundObserver = observeSpotStreamBackground(stopForBackground);
     const scheduleRetry = () => {
       if (!active || retryTimer) return;
       const delay = Math.min(30_000, 1_000 * (2 ** Math.min(attempt, 5)));
@@ -174,6 +215,7 @@ const SpotMarketDataPanel: React.FC<{
       setError('');
       try {
         const idToken = await user.getIdToken();
+        lastIdentityToken = idToken;
         const ticket = await requestSpotWebSocketTicket(apiBaseUrl, idToken, selected.rawSymbol, selected.canonicalInstrumentId);
         if (!active) return;
         connection = connectSpotWebSocket({
@@ -229,6 +271,7 @@ const SpotMarketDataPanel: React.FC<{
     void connect();
     return () => {
       active = false;
+      removeBackgroundObserver();
       if (retryTimer) clearTimeout(retryTimer);
       connection?.close();
     };
