@@ -1,4 +1,4 @@
-import { CtraderOpenApiLiveAdapter } from "./ctrader-openapi-live.mjs";
+import { CtraderOpenApiLiveAdapter, refreshCtraderAccessToken } from "./ctrader-openapi-live.mjs";
 import { SpotDailyQuotaGuard, SPOT_DAILY_QUOTA_POLICY } from "./spot-daily-quota-guard.mjs";
 
 const json = (value, status = 200) => new Response(JSON.stringify(value), {
@@ -24,6 +24,8 @@ export class CtraderMarketHub {
     this.env = env ?? {};
     this.adapterFactory = options.adapterFactory ?? ((adapterEnv, callbacks) =>
       new CtraderOpenApiLiveAdapter({ env: adapterEnv, ...callbacks }));
+    this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
+    this.tokenRefreshPromise = null;
     this.quotaGuard = options.quotaGuard ?? new SpotDailyQuotaGuard(ctx?.storage?.sql);
     this.framesRemainingInQuotaReservation = 0;
     this.activeQuotaReservedUntilMs = 0;
@@ -35,6 +37,45 @@ export class CtraderMarketHub {
     this.pairSwitchInProgress = false;
     this.lastStatus = "stopped";
     this.lastError = null;
+  }
+
+  async resolveAdapterEnv() {
+    const stored = await this.ctx.storage.get("ctraderOAuthTokenState");
+    const refreshToken = typeof stored?.refreshToken === "string" && stored.refreshToken
+      ? stored.refreshToken : this.env.CTRADER_REFRESH_TOKEN;
+    if (typeof refreshToken !== "string" || !refreshToken.trim()) {
+      // Test-only injected adapters can continue using their supplied token.
+      // The public Worker readiness gate requires a refresh token before issuing tickets.
+      return this.env;
+    }
+    const now = Date.now();
+    if (typeof stored?.accessToken === "string" && stored.accessToken &&
+        Number.isSafeInteger(stored.expiresAtMs) && stored.expiresAtMs > now + 5 * 60 * 1000) {
+      return { ...this.env, CTRADER_ACCESS_TOKEN: stored.accessToken };
+    }
+    if (!this.tokenRefreshPromise) {
+      this.tokenRefreshPromise = (async () => {
+        const clientId = this.env.CTRADER_CLIENT_ID;
+        const clientSecret = this.env.CTRADER_CLIENT_SECRET;
+        if (typeof clientId !== "string" || !clientId.trim() ||
+            typeof clientSecret !== "string" || !clientSecret.trim()) {
+          throw new Error("ctrader_token_refresh_credentials_missing");
+        }
+        const refreshed = await refreshCtraderAccessToken({
+          clientId, clientSecret, refreshToken, fetchImpl: this.fetchImpl,
+        });
+        const next = {
+          accessToken: refreshed.accessToken,
+          refreshToken: refreshed.refreshToken,
+          expiresAtMs: now + refreshed.expiresIn * 1000,
+          tokenType: refreshed.tokenType,
+        };
+        await this.ctx.storage.put("ctraderOAuthTokenState", next);
+        return next;
+      })().finally(() => { this.tokenRefreshPromise = null; });
+    }
+    const refreshed = await this.tokenRefreshPromise;
+    return { ...this.env, CTRADER_ACCESS_TOKEN: refreshed.accessToken };
   }
 
   async reserveQuotaWindow() {
@@ -261,6 +302,8 @@ export class CtraderMarketHub {
       const switchingPair = Boolean(this.adapter || this.activeSymbol);
       if (switchingPair) this.pairSwitchInProgress = true;
       try {
+      // Refresh/rotate OAuth credentials before stopping the currently active pair.
+      const adapterEnv = await this.resolveAdapterEnv();
       if (switchingPair) {
         const previousClosed = await this.stopAdapter();
         if (!previousClosed) throw new Error("ctrader_previous_transport_close_unconfirmed");
@@ -268,7 +311,7 @@ export class CtraderMarketHub {
       for (const socket of this.ctx.getWebSockets()) {
         try { socket.close(1000, "ctrader_pair_switched"); } catch {}
       }
-      const adapter = this.adapterFactory(this.env, {
+      const adapter = this.adapterFactory(adapterEnv, {
         onEvent: event => {
           void this.handleAdapterEvent({
             type: "market_data", provider: "ctrader_open_api",
