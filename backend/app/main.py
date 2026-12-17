@@ -26,6 +26,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import Settings, websocket_timeframe_allowed
 from app.ohlcv_redis_config import validate_ohlcv_runtime_binding
+from app.ohlcv_redis_gateway_runtime import gateway_replica_runtime_factory_from_environment
 from app.observability import RequestMetrics, WebSocketMetrics, WebSocketMetricsMiddleware
 from app.metrics_collector import SQLiteMetricsCollector
 from app.coverage_store import SQLiteCoverageTracker
@@ -3150,4 +3151,6 @@ def create_app(
     return application
 
 
-app = create_app()
+app = create_app(
+    replica_runtime_factory=gateway_replica_runtime_factory_from_environment(),
+)

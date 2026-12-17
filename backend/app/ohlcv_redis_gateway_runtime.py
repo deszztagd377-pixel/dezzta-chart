@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -222,9 +223,46 @@ def build_gateway_replica_runtime_factory(
     return runtime_factory
 
 
+def gateway_snapshot_installer_from_environment(
+    *,
+    environ: Mapping[str, str] | None = None,
+) -> Callable[[SQLiteOhlcvReplicaStore], Mapping[str, Any]]:
+    """Build a fail-closed installer for an owner-transferred signed snapshot file.
+
+    The file must be staged on the gateway through an authenticated,
+    integrity-protected administrative channel. Production authenticity is
+    established by install_global_snapshot() using the owner-pinned Ed25519
+    keyring; a filesystem path or SHA-256 alone is never treated as identity.
+    """
+    source = os.environ if environ is None else environ
+    raw_path = source.get("OHLCV_REDIS_GATEWAY_SNAPSHOT_PATH", "").strip()
+    expected_source_id = source.get("OHLCV_REDIS_SOURCE_ID", "").strip()
+    if not raw_path:
+        raise ValueError(
+            "OHLCV_REDIS_GATEWAY_SNAPSHOT_PATH must identify an owner-transferred snapshot file."
+        )
+    if not Path(raw_path).is_absolute():
+        raise ValueError("Gateway snapshot path must be absolute.")
+    snapshot_path = Path(raw_path)
+    if snapshot_path.is_symlink() or not snapshot_path.is_file():
+        raise ValueError("Gateway snapshot path must be a regular, non-symlink file.")
+    if not expected_source_id:
+        raise ValueError("OHLCV_REDIS_SOURCE_ID is required for snapshot installation.")
+
+    def install(store: SQLiteOhlcvReplicaStore) -> Mapping[str, Any]:
+        if not isinstance(store, SQLiteOhlcvReplicaStore):
+            raise TypeError("Snapshot installer requires the configured SQLite replica store.")
+        return store.install_global_snapshot(
+            str(snapshot_path),
+            expected_source_id=expected_source_id,
+        )
+
+    return install
+
+
 def gateway_replica_runtime_factory_from_environment(
     *,
-    snapshot_installer: Callable[[SQLiteOhlcvReplicaStore], Mapping[str, Any]],
+    snapshot_installer: Callable[[SQLiteOhlcvReplicaStore], Mapping[str, Any]] | None = None,
     environ: Mapping[str, str] | None = None,
     redis_client_factory: Callable[..., Any] | None = None,
 ) -> Callable[[], dict[str, Any]] | None:
@@ -235,6 +273,10 @@ def gateway_replica_runtime_factory_from_environment(
         return None
     if enabled not in {"1", "true", "yes", "on"}:
         raise ValueError("OHLCV_REDIS_ENABLED must be a boolean value.")
+    if snapshot_installer is None:
+        snapshot_installer = gateway_snapshot_installer_from_environment(environ=source)
+    if not callable(snapshot_installer):
+        raise ValueError("An authenticated gateway snapshot installer is required.")
     raw_trusted_keys = source.get("OHLCV_SNAPSHOT_TRUSTED_KEYS_JSON", "").strip()
     if raw_trusted_keys:
         try:
