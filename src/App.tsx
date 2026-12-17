@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from './auth/AuthProvider';
 import { disableSpotGlobalUpstream } from './services/spotUpstreamControl';
+import { setCtraderServerEnabled } from './services/ctraderServerControl';
 import Header from './components/Header';
 import BottomNav, { type NavItem } from './components/BottomNav';
 import CandlestickChart from './components/CandlestickChart';
@@ -79,16 +80,18 @@ const App: React.FC = () => {
       offRequestSent = true;
       const cachedToken = offTokenRef.current;
       if (cachedToken) {
-        void disableSpotGlobalUpstream(
-          httpApiBaseUrl, cachedToken, { keepalive: true },
-        ).catch(() => undefined);
+        void Promise.allSettled([
+          disableSpotGlobalUpstream(httpApiBaseUrl, cachedToken, { keepalive: true }),
+          setCtraderServerEnabled(httpApiBaseUrl, cachedToken, false, { keepalive: true }),
+        ]);
         return;
       }
       // Best-effort fallback only when no token has been cached yet.
       void user.getIdToken()
-        .then((idToken) => disableSpotGlobalUpstream(
-          httpApiBaseUrl, idToken, { keepalive: true },
-        ))
+        .then((idToken) => Promise.allSettled([
+          disableSpotGlobalUpstream(httpApiBaseUrl, idToken, { keepalive: true }),
+          setCtraderServerEnabled(httpApiBaseUrl, idToken, false, { keepalive: true }),
+        ]))
         .catch(() => undefined);
     };
     const handleVisibility = () => {
