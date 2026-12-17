@@ -38,7 +38,10 @@ class FakeWebSocket {
       }]],
       [TYPES.ACCOUNT_AUTH_REQ, [TYPES.ACCOUNT_AUTH_RES, { ctidTraderAccountId: "12345" }]],
       [TYPES.SYMBOLS_LIST_REQ, [TYPES.SYMBOLS_LIST_RES, {
-        symbol: [{ symbolId: "77", symbolName: "EUR/USD", digits: 5 }],
+        symbol: [{ symbolId: "77", symbolName: "EUR/USD" }],
+      }]],
+      [TYPES.SYMBOL_BY_ID_REQ, [TYPES.SYMBOL_BY_ID_RES, {
+        symbol: [{ symbolId: "77", symbolName: "EUR/USD", digits: 5, pipPosition: 4 }],
       }]],
       [TYPES.DEPTH_SUBSCRIBE_REQ, [TYPES.DEPTH_SUBSCRIBE_RES, { ctidTraderAccountId: "12345" }]],
     ]);
@@ -107,6 +110,7 @@ test("connects, authorizes read-only account, discovers symbol and subscribes to
     TYPES.ACCOUNTS_BY_TOKEN_REQ,
     TYPES.ACCOUNT_AUTH_REQ,
     TYPES.SYMBOLS_LIST_REQ,
+    TYPES.SYMBOL_BY_ID_REQ,
     TYPES.DEPTH_SUBSCRIBE_REQ,
   ]);
   assert.equal(sent[0].payload.clientSecret, "app-secret");
