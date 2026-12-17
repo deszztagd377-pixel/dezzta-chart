@@ -168,7 +168,10 @@ jobs:
       # gate: it targets currently deployed Workers and runs only after the matching
       # proxy revisions are deployed in an authorized zero-cost window.
       # Local proxy contracts remain covered by unit tests.
+      # Opt-in production acceptance probe: enable RUN_PUBLIC_WSS_LIVE_SMOKE only after
+      # the matching Workers revisions are deployed and the zero-cost window is approved.
       - name: Probe deployed public WSS ingress and fail-closed Spot routing
+        if: vars.RUN_PUBLIC_WSS_LIVE_SMOKE == 'true'
         run: node cloudflare/native-backend/public-wss-live-smoke.mjs
 
       - name: Test cTrader Open API read-only market-data parser
