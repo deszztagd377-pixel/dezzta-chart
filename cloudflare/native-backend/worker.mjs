@@ -193,11 +193,13 @@ async function checkSchema(db) {
     "spot_market_data_control",
     "spot_websocket_tickets",
     "spot_instrument_shards",
+    "ctrader_market_data_control",
+    "ctrader_websocket_tickets",
   ];
   const rows = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' " +
     "AND name IN ('instruments', 'provider_symbol_mappings', " +
-    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control', 'spot_provider_mappings', 'spot_market_data_control', 'spot_websocket_tickets', 'spot_instrument_shards') ORDER BY name",
+    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control', 'spot_provider_mappings', 'spot_market_data_control', 'spot_websocket_tickets', 'spot_instrument_shards', 'ctrader_market_data_control', 'ctrader_websocket_tickets') ORDER BY name",
   ).all();
   const names = new Set((rows.results || []).map(row => row.name));
   const missingTables = requiredTables.filter(name => !names.has(name));
@@ -215,6 +217,8 @@ async function checkSchema(db) {
     ["spot_market_data_control", "updated_by"],
     ["spot_websocket_tickets", "raw_symbol"],
     ["spot_instrument_shards", "last_seen_at_ms"],
+    ["ctrader_market_data_control", "updated_by"],
+    ["ctrader_websocket_tickets", "raw_symbol"],
   ];
   const missingColumns = [];
   for (const [table, column] of requiredColumns) {
@@ -1239,6 +1243,9 @@ async function handleRequest(request, env) {
       if (!corsConfigured) return json({ status: "not_ready", reason: "cors_origin_not_configured" }, 503);
       const ohlcvControl = await env.DB.prepare("SELECT enabled FROM ohlcv_server_control WHERE id=1").first();
       const spotControl = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first();
+      const ctraderControl = await env.DB.prepare("SELECT enabled FROM ctrader_market_data_control WHERE id=1").first();
+      const ctraderReadiness = ctraderConfigReady(env);
+      const ctraderEnabled = ctraderControl?.enabled === 1;
       const spotIngestEnabled = spotControl?.enabled === 1;
       const spotSourceApproved = env.BINANCE_SPOT_SOURCE_APPROVED === "true";
       const spotProviderTermsVerified = env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED === "true";
@@ -1256,6 +1263,9 @@ async function handleRequest(request, env) {
           ingestEnabled: spotIngestEnabled, sourceApproved: spotSourceApproved,
           providerTermsVerified: spotProviderTermsVerified,
           zeroCostBillingVerified: spotZeroCostBillingVerified },
+        ctrader: { status: ctraderEnabled && ctraderReadiness.ready ? "ready" : "blocked",
+          reason: !ctraderEnabled ? "market_data_disabled" : !ctraderReadiness.ready ? "credentials_or_provider_gates_missing" : null,
+          enabled: ctraderEnabled, ...ctraderReadiness },
         ohlcv: { serverEnabled: ohlcvControl?.enabled === 1,
           sourceApproved: env.OHLCV_SOURCE_APPROVED === "true",
           providerTermsVerified: env.OHLCV_PROVIDER_TERMS_VERIFIED === "true" } });
