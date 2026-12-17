@@ -72,6 +72,16 @@ test("depth bootstrap waits when no event bridges snapshot and rejects an initia
     "initial_sequence_gap");
 });
 
+test("depth bootstrap rejects a buffered event from another symbol instead of silently filtering it", () => {
+  const wrongSymbol = { ...depthEvent(101, 101), symbol: "ETHUSDT" };
+  assert.throws(
+    () => createBinanceSpotDepthBook({
+      lastUpdateId: 100, bids: [], asks: [],
+    }, [wrongSymbol], { symbol: "BTCUSDT" }),
+    /does not match the expected Spot symbol/,
+  );
+});
+
 test("depth update ignores duplicates and detects missing update ranges", () => {
   const book = createBinanceSpotDepthBook({
     lastUpdateId: 100, bids: [["99", "2"]], asks: [["101", "3"]],
