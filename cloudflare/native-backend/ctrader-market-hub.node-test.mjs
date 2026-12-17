@@ -66,6 +66,41 @@ test("cTrader hub stops upstream and confirms OFF", async () => {
   assert.equal(hub.health().status, "stopped");
 });
 
+test("cTrader hub retains an unconfirmed transport and blocks pair switching until retry confirms OFF", async () => {
+  let stopCalls = 0;
+  const starts = [];
+  const adapterFactory = () => {
+    let connected = false;
+    return {
+      async start(symbol) {
+        starts.push(symbol);
+        connected = true;
+        return this.health();
+      },
+      async stop() {
+        stopCalls += 1;
+        if (stopCalls === 1) return { stopped: false };
+        connected = false;
+        return { stopped: true };
+      },
+      health() {
+        return { status: connected ? "live" : "stopped", connected, lastError: null };
+      },
+    };
+  };
+  const hub = new CtraderMarketHub(makeState(), {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD,GBPUSD",
+  }, { adapterFactory });
+  await hub.ensureStarted("EURUSD");
+  await assert.rejects(() => hub.ensureStarted("GBPUSD"), /previous_transport_close_unconfirmed/);
+  assert.equal(starts.length, 1);
+  assert.ok(hub.adapter);
+  assert.equal(await hub.stopAdapter(), true);
+  assert.equal(hub.adapter, null);
+  await hub.ensureStarted("GBPUSD");
+  assert.deepEqual(starts, ["EURUSD", "GBPUSD"]);
+});
+
 test("cTrader hub rejects symbols outside the configured broker allowlist", async () => {
   const hub = new CtraderMarketHub(makeState(), {
     DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
