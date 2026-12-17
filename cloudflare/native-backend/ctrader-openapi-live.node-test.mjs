@@ -141,12 +141,29 @@ test("stopping cTrader live feed unsubscribes spot and depth before closing the 
     T.UNSUBSCRIBE_SPOTS_REQ,
     T.UNSUBSCRIBE_DEPTH_REQ,
   ]);
-  assert.deepEqual(stopped, { stopped: true });
+  assert.equal(stopped.stopped, true);
+  assert.equal(stopped.unsubscribeConfirmed, true);
+  assert.equal(stopped.transportCloseConfirmed, true);
   assert.equal(socket.readyState, 3);
   assert.equal(adapter.health().connected, false);
   assert.equal(adapter.health().status, "stopped");
   assert.equal(adapter.health().depthQuoteCount, 0);
   assert.equal(adapter.heartbeatTimer, null);
+});
+
+test("does not report OFF when the upstream WebSocket never confirms closure", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket, closeConfirmTimeoutMs: 5,
+  });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  socket.close = () => { socket.readyState = 2; };
+  const stopped = await adapter.stop();
+  assert.equal(stopped.stopped, false);
+  assert.equal(stopped.transportCloseConfirmed, false);
+  assert.equal(adapter.health().status, "stop_unconfirmed");
+  await assert.rejects(() => adapter.start(), /previous_socket_close_unconfirmed/);
 });
 
 test("rejects a cTrader token that is not explicitly view-only", async () => {
