@@ -54,7 +54,7 @@ async function request(baseUrl: string, idToken: string, enabled?: boolean, opti
   if (!idToken.trim()) throw new OhlcvServerControlError('Token Firebase diperlukan.', 401);
   const endpoint = endpointFor(baseUrl);
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 18_000);
+  const timeout = setTimeout(() => controller.abort(), 18_000);
   try {
     let response: Response;
     try {
@@ -86,7 +86,7 @@ async function request(baseUrl: string, idToken: string, enabled?: boolean, opti
     catch { throw new OhlcvServerControlError('Respons kontrol OHLCV bukan JSON valid.'); }
     return parseState(payload);
   } finally {
-    window.clearTimeout(timeout);
+    clearTimeout(timeout);
   }
 }
 
