@@ -16,6 +16,7 @@ on:
       - 'work/cloudflare-native-backend'
       - 'fix/zero-cost-default-provider-off'
       - 'fix/http-standalone-2026-12-15'
+      - 'feat/cloudflare-wss-ingress-validation-2026-12-17'
   pull_request:
     branches:
       - main
@@ -130,6 +131,7 @@ jobs:
           node --check cloudflare/production-ingress/worker.mjs
           node --test cloudflare/production-ingress/worker.node-test.mjs
           node --test cloudflare/production-ingress/wrangler.node-test.mjs
+          node --test cloudflare/production-ingress/worker.miniflare-test.mjs
 
       - name: Test independent Cloudflare-native OHLCV v1 contract and Durable Object
         run: |

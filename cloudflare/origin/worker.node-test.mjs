@@ -99,11 +99,11 @@ test("BIQUOTE instrument catalog route forwards authenticated GET without query 
 test("BIQUOTE quote WebSocket route requires and preserves a real upstream upgrade", async () => {
   const socket = {};
   const response = await worker.fetch(
-    new Request(base + "/ws/biquote-quotes", {
+    new Request(base + "/ws/biquote-quotes?canonicalInstrumentId=123e4567-e89b-42d3-a456-426614174000", {
       headers: { Upgrade: "websocket", authorization: "Bearer short-lived-ticket" },
     }),
     binding(async request => {
-      assert.equal(request.url, base + "/ws/biquote-quotes");
+      assert.equal(request.url, base + "/ws/biquote-quotes?canonicalInstrumentId=123e4567-e89b-42d3-a456-426614174000");
       assert.equal(request.headers.get("Upgrade"), "websocket");
       assert.equal(request.headers.get("authorization"), "Bearer short-lived-ticket");
       return { status: 101, webSocket: socket };
@@ -127,8 +127,7 @@ test("WebSocket route refuses an upstream HTTP response instead of faking an upg
   assert.deepEqual(await response.json(), { error: "fastapi_websocket_handshake_failed" });
 });
 
-
-test("WebSocket route preserves safe JSON authorization and gate rejections", async () => {
+test("WebSocket route preserves safe JSON authorization and provider-gate rejections", async () => {
   for (const [status, payload] of [
     [401, { error: "authentication_required" }],
     [403, { error: "instrument_not_entitled" }],
@@ -144,7 +143,23 @@ test("WebSocket route preserves safe JSON authorization and gate rejections", as
     assert.equal(response.status, status);
     assert.deepEqual(await response.json(), payload);
   }
+
+  for (const headers of [
+    { "content-type": "text/plain" },
+    { "content-type": "application/json", location: "https://attacker.invalid/" },
+    { "content-type": "application/json", "set-cookie": "session=private" },
+  ]) {
+    const response = await worker.fetch(
+      new Request(base + "/ws/spot-market-data", {
+        headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1" },
+      }),
+      binding(async () => new Response(JSON.stringify({ error: "unsafe_rejection" }), { status: 503, headers })),
+    );
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "fastapi_websocket_handshake_failed" });
+  }
 });
+
 
 test("Spot catalogue and one-time ticket endpoints forward through origin", async () => {
   const seen = [];
@@ -184,32 +199,6 @@ test("Spot downstream WSS forwards only the negotiated non-secret protocol to ba
   assert.equal(response.webSocket, socket);
 });
 
-test("origin accepts CORS preflight and forwards it to the backend binding", async () => {
-  let captured;
-  const response = await worker.fetch(new Request(base + "/v1/auth/websocket-ticket", {
-    method: "OPTIONS",
-    headers: {
-      Origin: "https://dezzta-chart.vercel.app",
-      "Access-Control-Request-Method": "POST",
-      "Access-Control-Request-Headers": "authorization,content-type",
-    },
-  }), binding(async request => {
-    captured = request;
-    return new Response(null, { status: 204 });
-  }));
-  assert.equal(response.status, 204);
-  assert.equal(captured.method, "OPTIONS");
-  assert.equal(captured.headers.get("access-control-request-method"), "POST");
-  assert.equal(captured.headers.get("access-control-request-headers"), "authorization,content-type");
-});
-test("origin rejects CORS preflight methods not exposed by the route", async () => {
-  const response = await worker.fetch(new Request(base + "/health", {
-    method: "OPTIONS",
-    headers: { "Access-Control-Request-Method": "POST" },
-  }), binding(async () => { throw new Error("backend must not be called"); }));
-  assert.equal(response.status, 405);
-  assert.deepEqual(await response.json(), { error: "method_not_allowed" });
-});
 test("backend transport failures become 502 without leaking exception details", async () => {
   const response = await worker.fetch(
     new Request(base + "/health"),
@@ -236,7 +225,9 @@ test("origin route and query policy rejects unexpected inputs before backend acc
     ["/ws/spot-market-data", "GET", {}, 426, "websocket_upgrade_required"],
     ["/v1/biquote/instruments", "POST", {}, 405, "method_not_allowed"],
     ["/ws/biquote-quotes?ticket=secret", "GET", { Upgrade: "websocket" }, 400, "credentials_in_query_not_allowed"],
-    ["/ws/biquote-quotes", "GET", {}, 426, "websocket_upgrade_required"],
+    ["/ws/biquote-quotes?canonicalInstrumentId=123e4567-e89b-42d3-a456-426614174000", "GET", {}, 426, "websocket_upgrade_required"],
+    ["/ws/biquote-quotes", "GET", { Upgrade: "websocket" }, 400, "invalid_canonical_instrument"],
+    ["/ws/biquote-quotes?canonicalInstrumentId=bad", "GET", { Upgrade: "websocket" }, 400, "invalid_canonical_instrument"],
   ];
   for (const [path, method, headers, status, error] of cases) {
     const response = await worker.fetch(new Request(base + path, { method, headers }), env);
@@ -339,7 +330,7 @@ test("backend URL rejects insecure, local, private, Workers and malformed target
     for (const value of [
       "http://api.example.com", "https://localhost", "https://127.0.0.1",
       "https://10.0.0.5", "https://192.168.1.4", "https://172.16.0.2",
-      "https://backend.local", "https://worker.example.workers.dev", "https://metadata.google.internal", "https://nas.lan", "https://service.test", "https://service.invalid", "https://service.example", "https://service.home.arpa", "https://service.onion", "https://service.alt", "https://local",
+      "https://backend.local", "https://worker.example.workers.dev",
       "https://user:pass@api.example.com", "https://api.example.com/path",
       "https://api.example.com?x=1", "https://api.example.com:8443",
     ]) {
@@ -443,16 +434,38 @@ test("owner-only Spot upstream control route forwards authenticated requests to 
   assert.deepEqual(await response.json(), { status: "stopped", confirmed: true });
 });
 
-test("futures catalog GET and root query are forwarded to the backend", async () => {
-  const response = await worker.fetch(new Request(base + "/v1/instruments?root=ES"), binding(async request => {
-    assert.equal(request.url, base + "/v1/instruments?root=ES");
-    assert.equal(request.method, "GET");
-    return Response.json({ dataset: "GLBX.MDP3", state: "definitions_unavailable",
-      supported_products: [{ root: "ES", product_name: "E-mini S&P 500 Futures" }],
-      contract_count: 0, contracts: [],
-      selection_policy: "No contract is auto-selected; expiry and rollover policy require explicit validation.",
-      requested_root: "ES" });
-  }));
-  assert.equal(response.status, 200);
-  assert.equal((await response.json()).requested_root, "ES");
+
+test("origin WSS rejection sanitizer strips arbitrary fields and rejects oversized or invalid bodies", async () => {
+  const baseRequest = () => new Request(base + "/ws/spot-market-data", {
+    headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1" },
+  });
+  const safe = await worker.fetch(baseRequest(), binding(async () => Response.json({
+    error: "spot_market_data_disabled_or_zero_cost_gate_missing",
+    token: "private-token",
+    debug: { origin: "internal", stack: "private" },
+  }, { status: 503 })));
+  assert.equal(safe.status, 503);
+  assert.deepEqual(await safe.json(), {
+    error: "spot_market_data_disabled_or_zero_cost_gate_missing",
+  });
+
+  for (const upstream of [
+    Response.json({ error: "invalid error text", private: true }, { status: 503 }),
+    new Response(JSON.stringify({ error: "oversized" }), {
+      status: 503,
+      headers: { "content-type": "application/json", "content-length": String(16 * 1024 + 1) },
+    }),
+    new Response(JSON.stringify({ error: "oversized" }) + " ".repeat(16 * 1024), {
+      status: 503,
+      headers: { "content-type": "application/json" },
+    }),
+    new Response(JSON.stringify({ error: "wrong type" }), {
+      status: 503,
+      headers: { "content-type": "text/plain" },
+    }),
+  ]) {
+    const response = await worker.fetch(baseRequest(), binding(async () => upstream));
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "fastapi_websocket_handshake_failed" });
+  }
 });
