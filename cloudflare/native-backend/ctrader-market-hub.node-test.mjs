@@ -223,9 +223,10 @@ test("cTrader live feed stops and latches global OFF when the next frame reserva
   const db = makeDb(1);
   let callbacks;
   let stops = 0;
+  let frameReservations = 0;
   const quotaGuard = {
     reserveActiveWindow: now => ({ ok: true, untilMs: now + 300_000 }),
-    reserveFrames: () => false,
+    reserveFrames: () => { frameReservations += 1; return frameReservations === 1; },
   };
   const adapterFactory = (_env, cb) => {
     callbacks = cb;
