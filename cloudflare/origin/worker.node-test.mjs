@@ -75,6 +75,44 @@ test("ticket exchange forwards the original bearer and JSON body to FastAPI", as
   assert.deepEqual(await response.json(), { ticket: "single-use-ticket" });
 });
 
+test("BIQUOTE instrument catalog route forwards authenticated GET without query parameters", async () => {
+  const response = await worker.fetch(
+    new Request(base + "/v1/biquote/instruments", {
+      headers: { authorization: "Bearer firebase-id-token" },
+    }),
+    binding(async request => {
+      assert.equal(request.url, base + "/v1/biquote/instruments");
+      assert.equal(request.method, "GET");
+      assert.equal(request.headers.get("authorization"), "Bearer firebase-id-token");
+      return Response.json({
+        provider: "biquote",
+        dataset: "INDICATIVE",
+        quoteType: "indicative",
+        instruments: [],
+      });
+    }),
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).instruments, []);
+});
+
+test("BIQUOTE quote WebSocket route requires and preserves a real upstream upgrade", async () => {
+  const socket = {};
+  const response = await worker.fetch(
+    new Request(base + "/ws/biquote-quotes", {
+      headers: { Upgrade: "websocket", authorization: "Bearer short-lived-ticket" },
+    }),
+    binding(async request => {
+      assert.equal(request.url, base + "/ws/biquote-quotes");
+      assert.equal(request.headers.get("Upgrade"), "websocket");
+      assert.equal(request.headers.get("authorization"), "Bearer short-lived-ticket");
+      return { status: 101, webSocket: socket };
+    }),
+  );
+  assert.equal(response.status, 101);
+  assert.equal(response.webSocket, socket);
+});
+
 test("WebSocket route refuses an upstream HTTP response instead of faking an upgrade", async () => {
   const response = await worker.fetch(
     new Request(base + "/ws/market-data?seriesKey=provider%3Adataset%3Asymbol%3A1m", {
@@ -107,6 +145,10 @@ test("origin route and query policy rejects unexpected inputs before backend acc
     ["/health?debug=true", "GET", {}, 400, "query_parameter_not_allowed"],
     ["/ws/market-data?ticket=secret", "GET", { Upgrade: "websocket" }, 400, "credentials_in_query_not_allowed"],
     ["/ws/market-data", "GET", {}, 426, "websocket_upgrade_required"],
+    ["/v1/biquote/instruments?debug=true", "GET", {}, 400, "query_parameter_not_allowed"],
+    ["/v1/biquote/instruments", "POST", {}, 405, "method_not_allowed"],
+    ["/ws/biquote-quotes?ticket=secret", "GET", { Upgrade: "websocket" }, 400, "credentials_in_query_not_allowed"],
+    ["/ws/biquote-quotes", "GET", {}, 426, "websocket_upgrade_required"],
   ];
   for (const [path, method, headers, status, error] of cases) {
     const response = await worker.fetch(new Request(base + path, { method, headers }), env);

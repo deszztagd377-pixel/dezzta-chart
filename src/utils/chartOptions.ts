@@ -1,4 +1,5 @@
 import {
+  type ColorType,
   type DeepPartial,
   type ChartOptions,
 } from 'lightweight-charts';
@@ -13,7 +14,7 @@ export function buildChartOptions(
   return {
     layout: {
       background: {
-        type: 'solid',
+        type: 'solid' as ColorType,
         color: '#0d1117',
       },
       textColor: '#d1d5db',

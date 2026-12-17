@@ -362,7 +362,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
             clearTimer(); clearHeartbeat(); clearTicketRenewal();
             let closeFailed = false;
             if (socket.readyState === 1 || socket.readyState === 0) { try { socket.close(4401, 'Authentication expired or revoked'); } catch { closeFailed = true; } }
-            if (state !== 'closed') setState('closed');
+            setState('closed');
             if (closeFailed || socket.readyState === 3) notifyClose(4401, 'Authentication expired or revoked');
             return;
           }

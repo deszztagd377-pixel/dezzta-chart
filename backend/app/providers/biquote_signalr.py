@@ -98,6 +98,29 @@ def parse_biquote_tick(value: Any) -> BiquoteTick:
     return BiquoteTick(symbol=symbol, bid=bid, ask=ask, mid=mid, timestamp=timestamp)
 
 
+def provider_quote_age_seconds(
+    provider_timestamp: int,
+    received_at: datetime,
+    *,
+    max_future_skew_seconds: float = 5.0,
+) -> float:
+    """Return signed provider-quote age; reject implausible future timestamps.
+
+    A small clock skew is tolerated, but future timestamps are never clamped to
+    zero because doing so can incorrectly classify a bad quote as fresh.
+    """
+    if not isinstance(provider_timestamp, int) or isinstance(provider_timestamp, bool) or provider_timestamp <= 0:
+        raise ValueError("provider timestamp must be a positive Unix timestamp")
+    if not isinstance(received_at, datetime) or received_at.tzinfo is None:
+        raise ValueError("received_at must be timezone-aware")
+    if max_future_skew_seconds < 0:
+        raise ValueError("max_future_skew_seconds cannot be negative")
+    provider_time = datetime.fromtimestamp(provider_timestamp, timezone.utc)
+    age_seconds = (received_at.astimezone(timezone.utc) - provider_time).total_seconds()
+    if age_seconds < -max_future_skew_seconds:
+        raise ValueError("provider timestamp is in the future beyond allowed clock skew")
+    return age_seconds
+
 class BiquoteSubscription:
     """Idempotent handle for one consumer's demand on a symbol."""
 

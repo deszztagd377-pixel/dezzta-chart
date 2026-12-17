@@ -4,15 +4,19 @@ const ROUTES = new Map([
   ["/health", new Set(["GET"])],
   ["/ready", new Set(["GET"])],
   ["/v1/auth/websocket-ticket", new Set(["POST"])],
+  ["/v1/biquote/instruments", new Set(["GET"])],
   ["/v1/owner/websocket/server", new Set(["GET", "POST"])],
   ["/ws/market-data", new Set(["GET"])],
+  ["/ws/biquote-quotes", new Set(["GET"])],
 ]);
 const QUERY_KEYS = new Map([
   ["/health", new Set()],
   ["/ready", new Set()],
   ["/v1/auth/websocket-ticket", new Set(["client"])],
+  ["/v1/biquote/instruments", new Set()],
   ["/v1/owner/websocket/server", new Set()],
   ["/ws/market-data", new Set(["seriesKey"])],
+  ["/ws/biquote-quotes", new Set()],
 ]);
 const CREDENTIAL_QUERY_KEYS = new Set([
   "accesstoken", "apikey", "authorization", "bearertoken",
@@ -56,6 +60,8 @@ function validateRequest(request) {
     }
   }
 
+  const websocketRoute = url.pathname === "/ws/market-data" ||
+    url.pathname === "/ws/biquote-quotes";
   if (url.pathname === "/ws/market-data") {
     const seriesKey = url.searchParams.get("seriesKey");
     if (seriesKey !== null && (
@@ -65,14 +71,15 @@ function validateRequest(request) {
     )) {
       return { ok: false, response: json({ error: "invalid_series_key" }, 400) };
     }
-    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
-      return { ok: false, response: json({ error: "websocket_upgrade_required" }, 426) };
-    }
-  } else if (request.headers.has("Upgrade")) {
+  }
+  if (websocketRoute && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+    return { ok: false, response: json({ error: "websocket_upgrade_required" }, 426) };
+  }
+  if (!websocketRoute && request.headers.has("Upgrade")) {
     return { ok: false, response: json({ error: "unexpected_protocol_upgrade" }, 400) };
   }
 
-  return { ok: true, websocket: url.pathname === "/ws/market-data" };
+  return { ok: true, websocket: websocketRoute };
 }
 
 function backendBinding(env) {

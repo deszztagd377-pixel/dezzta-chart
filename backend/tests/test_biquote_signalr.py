@@ -444,3 +444,32 @@ async def test_acquire_during_final_socket_close_restarts_worker_for_new_demand(
 
     await second.release()
     await asyncio.wait_for(sockets[1].closed.wait(), timeout=1)
+
+
+from datetime import datetime, timezone
+
+from app.providers.biquote_signalr import provider_quote_age_seconds
+
+
+def test_provider_quote_age_preserves_signed_age_instead_of_clamping_future_to_zero():
+    received_at = datetime(2026, 12, 11, 12, 0, 0, tzinfo=timezone.utc)
+    provider_timestamp = int(datetime(2026, 12, 11, 12, 0, 3, tzinfo=timezone.utc).timestamp())
+    assert provider_quote_age_seconds(provider_timestamp, received_at) == -3.0
+
+
+def test_provider_quote_age_rejects_future_timestamp_beyond_clock_skew():
+    received_at = datetime(2026, 12, 11, 12, 0, 0, tzinfo=timezone.utc)
+    provider_timestamp = int(datetime(2026, 12, 11, 12, 0, 6, tzinfo=timezone.utc).timestamp())
+    with pytest.raises(ValueError, match="future"):
+        provider_quote_age_seconds(provider_timestamp, received_at)
+
+
+def test_provider_quote_age_reports_stale_quote_as_positive_age():
+    received_at = datetime(2026, 12, 11, 12, 10, 0, tzinfo=timezone.utc)
+    provider_timestamp = int(datetime(2026, 12, 11, 12, 0, 0, tzinfo=timezone.utc).timestamp())
+    assert provider_quote_age_seconds(provider_timestamp, received_at) == 600.0
+
+
+def test_provider_quote_age_requires_timezone_aware_receive_time():
+    with pytest.raises(ValueError, match="timezone-aware"):
+        provider_quote_age_seconds(1_797_000_000, datetime(2026, 12, 11, 12, 0, 0))

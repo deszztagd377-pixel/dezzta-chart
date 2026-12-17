@@ -31,7 +31,7 @@ export interface BiquoteQuoteEvent {
   deliveryMode: 'snapshot' | 'live';
 }
 
-export type BiquoteQuoteStatus = 'connecting' | 'connected' | 'live' | 'closed' | 'error';
+export type BiquoteQuoteStatus = 'connecting' | 'connected' | 'snapshot' | 'live' | 'closed' | 'error';
 
 export interface BiquoteQuoteStream {
   close(): void;

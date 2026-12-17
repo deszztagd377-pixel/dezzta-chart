@@ -89,6 +89,34 @@ async function testConcurrentIsolation() {
   }
 }
 
+async function testReconnectAfterClientDisconnect() {
+  const first = await openWebSocket(`ws://${HOST}:${PORT}/ws/echo`);
+  try {
+    const firstReply = timeout(new Promise((resolve, reject) => {
+      first.addEventListener("message", event => resolve(event.data), { once: true });
+      first.addEventListener("error", () => reject(new Error("first WebSocket transport error")), { once: true });
+    }), TEST_TIMEOUT_MS, "pre-reconnect echo");
+    first.send("before-reconnect");
+    assert.equal(await firstReply, "before-reconnect");
+  } finally {
+    const closed = new Promise(resolve => first.addEventListener("close", resolve, { once: true }));
+    first.close(1000, "reconnect-cycle");
+    await timeout(closed, TEST_TIMEOUT_MS, "first WebSocket close");
+  }
+
+  const second = await openWebSocket(`ws://${HOST}:${PORT}/ws/echo`);
+  try {
+    const secondReply = timeout(new Promise((resolve, reject) => {
+      second.addEventListener("message", event => resolve(event.data), { once: true });
+      second.addEventListener("error", () => reject(new Error("reconnected WebSocket transport error")), { once: true });
+    }), TEST_TIMEOUT_MS, "post-reconnect echo");
+    second.send("after-reconnect");
+    assert.equal(await secondReply, "after-reconnect");
+  } finally {
+    second.close(1000, "test-finished");
+  }
+}
+
 async function testCloseCode() {
   const ws = await openWebSocket(`ws://${HOST}:${PORT}/ws/close`);
   const result = await timeout(new Promise(resolve => {
@@ -134,6 +162,8 @@ try {
   console.log("PASS: WebSocket binary echo");
   await testConcurrentIsolation();
   console.log("PASS: two concurrent WebSocket sessions remain isolated");
+  await testReconnectAfterClientDisconnect();
+  console.log("PASS: client reconnect after clean disconnect");
   await testCloseCode();
   console.log("PASS: server close code and reason");
   const unknownRouteStatus = await testUnknownRouteIsDenied();

@@ -1500,6 +1500,113 @@ class SQLiteInstrumentRegistry:
             canonical_id=row["canonical_id"],
         )
 
+    def register_instrument_with_symbol_mapping(
+        self,
+        instrument: CanonicalInstrument,
+        mapping: ProviderSymbolMapping,
+    ) -> tuple[bool, bool]:
+        """Atomically register a canonical identity and its symbol-native mapping.
+
+        Returns (instrument_created, mapping_created). If mapping validation or
+        insertion fails, a newly inserted canonical identity is rolled back.
+        """
+        if not isinstance(instrument, CanonicalInstrument):
+            raise TypeError("instrument must be a CanonicalInstrument.")
+        normalized = _normalize_symbol_mapping(mapping)
+        if normalized.canonical_id != instrument.canonical_id:
+            raise ValueError("mapping canonical_id must match the supplied instrument.")
+
+        payload = json.dumps(
+            instrument.to_dict(), sort_keys=True, separators=(",", ":"), ensure_ascii=True
+        )
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            existing_instrument = connection.execute(
+                "SELECT payload_json FROM canonical_instruments WHERE canonical_id = ?",
+                (instrument.canonical_id,),
+            ).fetchone()
+            instrument_created = existing_instrument is None
+
+            if existing_instrument is not None:
+                if existing_instrument["payload_json"] != payload:
+                    raise InstrumentRegistryConflict(
+                        "Canonical ID already exists with different immutable metadata."
+                    )
+            else:
+                try:
+                    connection.execute(
+                        """
+                        INSERT INTO canonical_instruments (
+                            canonical_id, asset_class, instrument_type, symbol, venue,
+                            is_active, payload_json
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            instrument.canonical_id,
+                            instrument.asset_class,
+                            instrument.instrument_type,
+                            instrument.symbol,
+                            instrument.venue,
+                            int(instrument.is_active),
+                            payload,
+                        ),
+                    )
+                except sqlite3.IntegrityError as exc:
+                    message = str(exc)
+                    if "invalid_option_underlying" in message:
+                        raise InstrumentRelationshipConflict(
+                            "An option's underlying instrument must already exist and cannot be another option."
+                        ) from exc
+                    if "canonical_instruments.identity_key" in message:
+                        raise CanonicalIdentityConflict(
+                            "A canonical instrument with the same venue-scoped identity already exists."
+                        ) from exc
+                    raise
+
+            exact = connection.execute(
+                """
+                SELECT 1 FROM provider_symbol_mappings
+                WHERE provider = ? AND dataset = ? AND raw_symbol = ?
+                  AND valid_from_ns = ? AND valid_to_ns IS ? AND canonical_id = ?
+                """,
+                (
+                    normalized.provider, normalized.dataset, normalized.raw_symbol,
+                    normalized.valid_from_ns, normalized.valid_to_ns, normalized.canonical_id,
+                ),
+            ).fetchone()
+            if exact is not None:
+                connection.commit()
+                return instrument_created, False
+
+            try:
+                connection.execute(
+                    """
+                    INSERT INTO provider_symbol_mappings (
+                        provider, dataset, raw_symbol, valid_from_ns, valid_to_ns, canonical_id
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        normalized.provider, normalized.dataset, normalized.raw_symbol,
+                        normalized.valid_from_ns, normalized.valid_to_ns, normalized.canonical_id,
+                    ),
+                )
+            except sqlite3.IntegrityError as exc:
+                if "overlapping_provider_symbol_mapping" in str(exc) or "UNIQUE constraint" in str(exc):
+                    raise InstrumentMappingConflict(
+                        "Provider symbol mapping overlaps an existing validity window."
+                    ) from exc
+                raise
+
+            connection.commit()
+            return instrument_created, True
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
+        finally:
+            connection.close()
+
     def add_provider_symbol_mapping(self, mapping: ProviderSymbolMapping) -> bool:
         """Add a validity-bounded symbol mapping without synthetic provider IDs."""
         normalized = _normalize_symbol_mapping(mapping)
