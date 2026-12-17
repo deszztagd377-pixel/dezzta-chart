@@ -14,7 +14,7 @@ test("health and readiness report 503 when the FastAPI Service Binding is absent
     assert.equal(response.status, 503);
     assert.deepEqual(await response.json(), {
       service: "dezzta-chart-wss-origin",
-      build: "origin-fastapi-url-or-binding-2026-12-11",
+      build: "origin-native-ohclv-wss-service-binding-2026-12-12",
       status: "not_ready",
       productionMarketData: false,
       reason: "fastapi_backend_target_not_configured",
@@ -99,11 +99,11 @@ test("BIQUOTE instrument catalog route forwards authenticated GET without query 
 test("BIQUOTE quote WebSocket route requires and preserves a real upstream upgrade", async () => {
   const socket = {};
   const response = await worker.fetch(
-    new Request(base + "/ws/biquote-quotes", {
+    new Request(base + "/ws/biquote-quotes?canonicalInstrumentId=123e4567-e89b-42d3-a456-426614174000", {
       headers: { Upgrade: "websocket", authorization: "Bearer short-lived-ticket" },
     }),
     binding(async request => {
-      assert.equal(request.url, base + "/ws/biquote-quotes");
+      assert.equal(request.url, base + "/ws/biquote-quotes?canonicalInstrumentId=123e4567-e89b-42d3-a456-426614174000");
       assert.equal(request.headers.get("Upgrade"), "websocket");
       assert.equal(request.headers.get("authorization"), "Bearer short-lived-ticket");
       return { status: 101, webSocket: socket };
@@ -127,6 +127,89 @@ test("WebSocket route refuses an upstream HTTP response instead of faking an upg
   assert.deepEqual(await response.json(), { error: "fastapi_websocket_handshake_failed" });
 });
 
+
+test("WebSocket route preserves safe JSON authorization and gate rejections", async () => {
+  for (const [status, payload] of [
+    [401, { error: "authentication_required" }],
+    [403, { error: "instrument_not_entitled" }],
+    [429, { error: "upstream_rate_limited" }],
+    [503, { error: "spot_market_data_disabled_or_zero_cost_gate_missing" }],
+  ]) {
+    const response = await worker.fetch(
+      new Request(base + "/ws/spot-market-data", {
+        headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1" },
+      }),
+      binding(async () => Response.json(payload, { status })),
+    );
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), payload);
+  }
+});
+
+test("Spot catalogue and one-time ticket endpoints forward through origin", async () => {
+  const seen = [];
+  const catalogue = await worker.fetch(new Request(base + "/v1/spot/instruments", {
+    headers: { authorization: "Bearer firebase-id-token" },
+  }), binding(async request => {
+    seen.push({ url: request.url, method: request.method, auth: request.headers.get("authorization") });
+    return Response.json({ provider: "binance_spot", dataset: "SPOT", marketType: "spot", instruments: [] });
+  }));
+  assert.equal(catalogue.status, 200);
+  assert.deepEqual(seen[0], { url: base + "/v1/spot/instruments", method: "GET", auth: "Bearer firebase-id-token" });
+
+  const ticket = await worker.fetch(new Request(base + "/v1/auth/spot-websocket-ticket", {
+    method: "POST",
+    headers: { authorization: "Bearer firebase-id-token", "content-type": "application/json" },
+    body: JSON.stringify({ symbol: "BTCUSDT", canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000" }),
+  }), binding(async request => {
+    seen.push({ url: request.url, method: request.method, body: await request.json() });
+    return Response.json({ purpose: "binance-spot-market-data", expiresIn: 90 });
+  }));
+  assert.equal(ticket.status, 200);
+  assert.deepEqual(seen[1], { url: base + "/v1/auth/spot-websocket-ticket", method: "POST",
+    body: { symbol: "BTCUSDT", canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000" } });
+});
+
+test("Spot downstream WSS forwards only the negotiated non-secret protocol to backend", async () => {
+  const socket = {};
+  const response = await worker.fetch(new Request(base + "/ws/spot-market-data", {
+    headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1" },
+  }), binding(async request => {
+    assert.equal(request.url, base + "/ws/spot-market-data");
+    assert.equal(request.headers.get("Upgrade"), "websocket");
+    assert.equal(request.headers.get("Sec-WebSocket-Protocol"), "dezzta.spot.v1");
+    return { status: 101, webSocket: socket };
+  }));
+  assert.equal(response.status, 101);
+  assert.equal(response.webSocket, socket);
+});
+
+test("origin accepts CORS preflight and forwards it to the backend binding", async () => {
+  let captured;
+  const response = await worker.fetch(new Request(base + "/v1/auth/websocket-ticket", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://dezzta-chart.vercel.app",
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "authorization,content-type",
+    },
+  }), binding(async request => {
+    captured = request;
+    return new Response(null, { status: 204 });
+  }));
+  assert.equal(response.status, 204);
+  assert.equal(captured.method, "OPTIONS");
+  assert.equal(captured.headers.get("access-control-request-method"), "POST");
+  assert.equal(captured.headers.get("access-control-request-headers"), "authorization,content-type");
+});
+test("origin rejects CORS preflight methods not exposed by the route", async () => {
+  const response = await worker.fetch(new Request(base + "/health", {
+    method: "OPTIONS",
+    headers: { "Access-Control-Request-Method": "POST" },
+  }), binding(async () => { throw new Error("backend must not be called"); }));
+  assert.equal(response.status, 405);
+  assert.deepEqual(await response.json(), { error: "method_not_allowed" });
+});
 test("backend transport failures become 502 without leaking exception details", async () => {
   const response = await worker.fetch(
     new Request(base + "/health"),
@@ -145,7 +228,12 @@ test("origin route and query policy rejects unexpected inputs before backend acc
     ["/health?debug=true", "GET", {}, 400, "query_parameter_not_allowed"],
     ["/ws/market-data?ticket=secret", "GET", { Upgrade: "websocket" }, 400, "credentials_in_query_not_allowed"],
     ["/ws/market-data", "GET", {}, 426, "websocket_upgrade_required"],
+    ["/v1/ohlcv?debug=true", "GET", {}, 400, "query_parameter_not_allowed"],
+    ["/v1/owner/ohlcv/server?debug=true", "GET", {}, 400, "query_parameter_not_allowed"],
     ["/v1/biquote/instruments?debug=true", "GET", {}, 400, "query_parameter_not_allowed"],
+    ["/v1/spot/instruments?debug=true", "GET", {}, 400, "query_parameter_not_allowed"],
+    ["/ws/spot-market-data?ticket=secret", "GET", { Upgrade: "websocket" }, 400, "credentials_in_query_not_allowed"],
+    ["/ws/spot-market-data", "GET", {}, 426, "websocket_upgrade_required"],
     ["/v1/biquote/instruments", "POST", {}, 405, "method_not_allowed"],
     ["/ws/biquote-quotes?ticket=secret", "GET", { Upgrade: "websocket" }, 400, "credentials_in_query_not_allowed"],
     ["/ws/biquote-quotes", "GET", {}, 426, "websocket_upgrade_required"],
@@ -155,6 +243,27 @@ test("origin route and query policy rejects unexpected inputs before backend acc
     assert.equal(response.status, status, path);
     assert.deepEqual(await response.json(), { error }, path);
   }
+});
+
+test("origin forwards OHLCV REST and owner-control routes to the native backend binding", async () => {
+  const captured = [];
+  const response = await worker.fetch(new Request(base + "/v1/ohlcv?provider=databento&dataset=GLBX.MDP3&publisher_id=1&instrument_id=42&raw_symbol=ESZ6&timeframe=1m&bucket_policy=UTC_FIXED_V1"), binding(async request => {
+    captured.push({ url: request.url, method: request.method });
+    return Response.json({ type: "market_data.ohlcv.snapshot", count: 0, bars: [] });
+  }));
+  assert.equal(response.status, 200);
+  assert.equal(captured[0].method, "GET");
+  assert.match(captured[0].url, /\/v1\/ohlcv\?/);
+
+  const control = await worker.fetch(new Request(base + "/v1/owner/ohlcv/server", {
+    method: "GET", headers: { Authorization: "Bearer owner-token" },
+  }), binding(async request => {
+    captured.push({ url: request.url, method: request.method, authorization: request.headers.get("authorization") });
+    return Response.json({ scope: "ohlcv", enabled: false });
+  }));
+  assert.equal(control.status, 200);
+  assert.equal(captured[1].method, "GET");
+  assert.equal(captured[1].authorization, "Bearer owner-token");
 });
 
 test("origin rejects redirects and unexpected protocol upgrades from FastAPI", async () => {
@@ -230,7 +339,7 @@ test("backend URL rejects insecure, local, private, Workers and malformed target
     for (const value of [
       "http://api.example.com", "https://localhost", "https://127.0.0.1",
       "https://10.0.0.5", "https://192.168.1.4", "https://172.16.0.2",
-      "https://backend.local", "https://worker.example.workers.dev",
+      "https://backend.local", "https://worker.example.workers.dev", "https://metadata.google.internal", "https://nas.lan", "https://service.test", "https://service.invalid", "https://service.example", "https://service.home.arpa", "https://service.onion", "https://service.alt", "https://local",
       "https://user:pass@api.example.com", "https://api.example.com/path",
       "https://api.example.com?x=1", "https://api.example.com:8443",
     ]) {
@@ -305,4 +414,130 @@ test("HTTPS backend transport failure is returned as a sanitized 502", async () 
     assert.equal(response.status, 502);
     assert.deepEqual(await response.json(), { error: "fastapi_backend_unavailable" });
   } finally { globalThis.fetch = originalFetch; }
+});
+
+test("origin WSS rejection sanitizer strips arbitrary fields and rejects oversized or invalid bodies", async () => {
+  const baseRequest = () => new Request(base + "/ws/spot-market-data", {
+    headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1" },
+  });
+  const safe = await worker.fetch(baseRequest(), binding(async () => Response.json({
+    error: "spot_market_data_disabled_or_zero_cost_gate_missing",
+    token: "private-token",
+    debug: { origin: "internal", stack: "private" },
+  }, { status: 503 })));
+  assert.equal(safe.status, 503);
+  assert.deepEqual(await safe.json(), {
+    error: "spot_market_data_disabled_or_zero_cost_gate_missing",
+  });
+  for (const upstream of [
+    Response.json({ error: "invalid error text", private: true }, { status: 503 }),
+    new Response(JSON.stringify({ error: "oversized" }), {
+      status: 503,
+      headers: { "content-type": "application/json", "content-length": String(16 * 1024 + 1) },
+    }),
+    new Response(JSON.stringify({ error: "oversized" }) + " ".repeat(16 * 1024), {
+      status: 503,
+      headers: { "content-type": "application/json" },
+    }),
+    new Response(JSON.stringify({ error: "wrong type" }), {
+      status: 503,
+      headers: { "content-type": "text/plain" },
+    }),
+  ]) {
+    const response = await worker.fetch(baseRequest(), binding(async () => upstream));
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: "fastapi_websocket_handshake_failed" });
+  }
+});
+
+test("OHLCV snapshot route preserves the frontend seriesKey query to the backend", async () => {
+  const path = "/v1/ohlcv?provider=databento&dataset=GLBX.MDP3&publisher_id=1&instrument_id=42&raw_symbol=ESZ6&timeframe=1m&seriesKey=chart.ESZ6.1m";
+  let seen;
+  const response = await worker.fetch(new Request(base + path), binding(async request => {
+    seen = request.url;
+    return Response.json({ state: "unavailable", bars: [] });
+  }));
+  assert.equal(response.status, 200);
+  assert.equal(seen, base + path);
+});
+
+test("owner-only Spot upstream control route forwards authenticated requests to native backend", async () => {
+  const response = await worker.fetch(new Request(base + "/v1/owner/spot/upstream", {
+    method: "POST",
+    headers: { authorization: "Bearer firebase-owner-id-token", "content-type": "application/json" },
+    body: JSON.stringify({ enabled: false, symbols: [] }),
+  }), binding(async request => {
+    assert.equal(request.url, base + "/v1/owner/spot/upstream");
+    assert.equal(request.method, "POST");
+    assert.equal(request.headers.get("authorization"), "Bearer firebase-owner-id-token");
+    assert.deepEqual(await request.json(), { enabled: false, symbols: [] });
+    return Response.json({ status: "stopped", confirmed: true });
+  }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: "stopped", confirmed: true });
+});
+
+test("futures catalog GET and root query are forwarded to the backend", async () => {
+  const response = await worker.fetch(new Request(base + "/v1/instruments?root=ES"), binding(async request => {
+    assert.equal(request.url, base + "/v1/instruments?root=ES");
+    assert.equal(request.method, "GET");
+    return Response.json({ dataset: "GLBX.MDP3", state: "definitions_unavailable",
+      supported_products: [{ root: "ES", product_name: "E-mini S&P 500 Futures" }],
+      contract_count: 0, contracts: [],
+      selection_policy: "No contract is auto-selected; expiry and rollover policy require explicit validation.",
+      requested_root: "ES" });
+  }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).requested_root, "ES");
+});
+
+test("cTrader owner control and one-time ticket routes are forwarded through the origin allowlist", async () => {
+  for (const [path, method] of [
+    ["/v1/owner/ctrader/server", "GET"],
+    ["/v1/auth/ctrader-websocket-ticket", "POST"],
+  ]) {
+    const response = await worker.fetch(new Request(base + path, {
+      method, headers: method === "POST" ? { "content-type": "application/json" } : {},
+      body: method === "POST" ? JSON.stringify({ symbol: "EURUSD" }) : undefined,
+    }), binding(async request => {
+      assert.equal(new URL(request.url).pathname, path);
+      assert.equal(request.method, method);
+      return Response.json({ forwarded: true });
+    }));
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { forwarded: true });
+  }
+});
+
+test("cTrader market-data route forwards only a real WebSocket upgrade", async () => {
+  const socket = {};
+  const response = await worker.fetch(new Request(base + "/ws/ctrader-market-data", {
+    headers: { Upgrade: "websocket", "sec-websocket-protocol": "dezzta.ctrader.v1, dezzta.ctrader-ticket." + "a".repeat(64) },
+  }), binding(async request => {
+    assert.equal(new URL(request.url).pathname, "/ws/ctrader-market-data");
+    assert.equal(request.headers.get("Upgrade"), "websocket");
+    return { status: 101, webSocket: socket };
+  }));
+  assert.equal(response.status, 101);
+  assert.equal(response.webSocket, socket);
+});
+
+test("origin requires a canonical instrument ID for BIQUOTE WSS", async () => {
+  const invalid = await worker.fetch(new Request(base + "/ws/biquote-quotes?canonicalInstrumentId=not-a-uuid", {
+    headers: { Upgrade: "websocket" },
+  }), binding(async () => ({ status: 101, webSocket: {} })));
+  assert.equal(invalid.status, 400);
+  assert.deepEqual(await invalid.json(), { error: "invalid_canonical_instrument" });
+  const missing = await worker.fetch(new Request(base + "/ws/biquote-quotes", {
+    headers: { Upgrade: "websocket" },
+  }), binding(async () => ({ status: 101, webSocket: {} })));
+  assert.equal(missing.status, 400);
+  assert.deepEqual(await missing.json(), { error: "invalid_canonical_instrument" });
+  const valid = await worker.fetch(new Request(base + "/ws/biquote-quotes?canonicalInstrumentId=123e4567-e89b-42d3-a456-426614174000", {
+    headers: { Upgrade: "websocket" },
+  }), binding(async request => {
+    assert.match(request.url, /canonicalInstrumentId=123e4567-e89b-42d3-a456-426614174000/);
+    return { status: 101, webSocket: {} };
+  }));
+  assert.equal(valid.status, 101);
 });

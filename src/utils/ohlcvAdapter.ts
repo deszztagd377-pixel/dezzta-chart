@@ -1,6 +1,9 @@
 import type { ChartData, Timeframe } from '../types';
 import { getBucketPolicyForTimeframe } from './ohlcvBucketPolicy';
-import { isValidOhlcvDurableMetadata } from '../types/marketDataProtocol';
+import {
+  isValidOhlcvDurableMetadata,
+  isValidOhlcvProvenance,
+} from '../types/marketDataProtocol';
 import type {
   OhlcvBarDto,
   OhlcvSnapshotMessage,
@@ -167,9 +170,15 @@ export function parseOhlcvSnapshot(payload: unknown): OhlcvSnapshotMessage {
   if (payload.truncated !== undefined && typeof payload.truncated !== 'boolean') {
     throw new Error('OHLCV snapshot truncated must be a boolean.');
   }
+  // Provenance is independent of the optional durable replay checkpoint.
+  // Cache-restored snapshots legitimately carry stale provider provenance
+  // without a live generation/cursor; do not reject those snapshots.
+  if (payload.provenance !== undefined && !isValidOhlcvProvenance(payload.provenance)) {
+    throw new Error('OHLCV snapshot provenance is invalid.');
+  }
   const durableFields = [
     payload.generationId, payload.highWaterCursor, payload.retentionFloorCursor,
-    payload.snapshotDigest, payload.provenance,
+    payload.snapshotDigest,
   ];
   if (durableFields.some((field) => field !== undefined) &&
       !isValidOhlcvDurableMetadata({

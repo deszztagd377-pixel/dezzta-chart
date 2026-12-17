@@ -13,6 +13,7 @@ vi.mock('../auth/AuthProvider', () => ({
     signInGoogle: vi.fn(async () => undefined),
     signOutUser: vi.fn(async () => undefined),
     clearError: vi.fn(),
+    initializeAuth: vi.fn(),
   }),
 }));
 
@@ -66,14 +67,15 @@ describe('SettingsPanel', () => {
     expect(enabledMarkup).toContain('backend allowlist and a verified live source');
   });
 
-  it('keeps the sample-data disclosure and reset action visible', () => {
+  it('reports the absence of a verified live series without mislabelling it as demo data', () => {
     const markup = renderToStaticMarkup(
       <SettingsPanel showGrid onShowGridChange={vi.fn()} onReset={vi.fn()} />,
     );
 
     expect(markup).toContain('Data status');
-    expect(markup).toContain('DEMO');
-    expect(markup).toContain('fixed sample dataset');
+    expect(markup).toContain('NOT CONNECTED');
+    expect(markup).toContain('No verified live market-data series');
+    expect(markup).toContain('Production sample candles are disabled.');
     expect(markup).toContain('Restore display defaults');
     expect(markup).toContain('Google account');
     expect(markup).toContain('ACCOUNT SECURITY');

@@ -114,7 +114,7 @@ const WebSocketServerControl: React.FC<WebSocketServerControlProps> = ({ apiBase
         <span className="websocket-server-control__scope">GLOBAL GATEWAY</span>
       </div>
       <p className="websocket-server-control__description">
-        Sakelar ini mengatur gateway WebSocket secara global. Sakelar ini terpisah dari koneksi per akun dan izin timeframe detik.
+        Sakelar ini mengatur gateway WebSocket secara global. Status bersama tersimpan di Cloudflare D1 dan terpisah dari koneksi per akun serta izin timeframe detik.
       </p>
       {authStatus !== 'signed-in' || !user ? (
         <p className="websocket-server-control__message" role="status">
@@ -125,7 +125,7 @@ const WebSocketServerControl: React.FC<WebSocketServerControlProps> = ({ apiBase
           <div className="websocket-server-control__state" aria-live="polite">
             <span>Perintah tersimpan</span>
             <strong>{loading ? 'Memuat…' : state ? (state.enabled ? 'ON diminta' : 'OFF diminta') : 'Tidak tersedia'}</strong>
-            {state && <small>Desired state · revisi {state.revision} · {state.scope === 'shared' ? 'Shared Redis' : 'Process-local (non-production)'}</small>}
+            {state && <small>Desired state · revisi {state.revision} · {state.storage === 'd1' ? 'Cloudflare D1' : state.scope === 'shared' ? 'Shared Redis' : 'Process-local (non-production)'}</small>}
           </div>
           {state?.effectiveState && (
             <div className="websocket-server-control__effective" aria-live="polite">
@@ -160,7 +160,7 @@ const WebSocketServerControl: React.FC<WebSocketServerControlProps> = ({ apiBase
         </>
       )}
       <p className="websocket-server-control__footnote">
-        ON/OFF di atas adalah desired state yang tersimpan di Redis, bukan bukti bahwa semua replika atau provider sudah selesai menerapkannya. Interval polling replika dikonfigurasi 10 detik, tetapi pengamatan aktual dapat lebih lama bila loop sedang menangani lifecycle provider; penghentian provider juga dapat memerlukan waktu tambahan. OFF menolak tiket/koneksi baru dan memulai drain, tetapi tidak mematikan proses ASGI, Worker Cloudflare, Redis, atau biaya dasar hosting.
+        ON/OFF di atas adalah desired state yang tersimpan di Cloudflare D1. GET membaca status tersimpan; API saat ini belum menyediakan health-check upstream independen. OFF meminta Durable Object menutup socket klien dan menghentikan koneksi provider; respons sukses mengonfirmasi handler stop selesai, bukan bukti terpisah bahwa peer provider sudah menutup koneksi jaringan atau bahwa seluruh pemakaian Cloudflare berhenti. Sakelar ini tidak menonaktifkan deployment Worker maupun biaya dasar akun.
       </p>
     </section>
   );

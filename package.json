@@ -9,14 +9,21 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:cloudflare-runtime": "npm install --no-save --package-lock=true --legacy-peer-deps --no-audit miniflare@5.20261207.0 && npm ls websocket-driver --all && (npm audit --json > /tmp/dezzta-miniflare-audit.json || true) && (npm ls undici --all --json > /tmp/dezzta-miniflare-undici-tree.json || true) && node scripts/report-npm-audit.mjs /tmp/dezzta-miniflare-audit.json /tmp/dezzta-miniflare-undici-tree.json && node --test cloudflare/proof/worker.miniflare-test.mjs cloudflare/production-ingress/worker.miniflare-test.mjs",
-    "test:cloudflare-durable-objects": "npm install --no-save --package-lock=true --legacy-peer-deps --no-audit @cloudflare/vitest-plugin@1.10.2 && (npm audit --json > /tmp/dezzta-cloudflare-vitest-audit.json || true) && (npm ls undici --all --json > /tmp/dezzta-cloudflare-vitest-undici-tree.json || true) && node scripts/report-npm-audit.mjs /tmp/dezzta-cloudflare-vitest-audit.json /tmp/dezzta-cloudflare-vitest-undici-tree.json && vitest run --config vitest.cloudflare.config.mts"
+    "test:cloudflare-durable-objects": "npm install --no-save --package-lock=true --legacy-peer-deps --no-audit @cloudflare/vitest-plugin@1.10.2 && (npm audit --json > /tmp/dezzta-cloudflare-vitest-audit.json || true) && (npm ls undici --all --json > /tmp/dezzta-cloudflare-vitest-undici-tree.json || true) && node scripts/report-npm-audit.mjs /tmp/dezzta-cloudflare-vitest-audit.json /tmp/dezzta-cloudflare-vitest-undici-tree.json && vitest run --config vitest.cloudflare.config.mts && vitest run --config vitest.native-backend.config.mts",
+    "copy:sqlite-wasm": "node scripts/copy-sqlite-wasm.mjs",
+    "predev": "npm run copy:sqlite-wasm",
+    "prebuild": "npm run copy:sqlite-wasm"
   },
   "dependencies": {
     "firebase": "^11.10.0",
     "lightweight-charts": "^5.0.0",
     "lucide-react": "^0.364.0",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react-dom": "^18.2.0",
+    "@capacitor/core": "7.4.3",
+    "@capacitor-community/sqlite": "7.0.3",
+    "jeep-sqlite": "2.8.0",
+    "sql.js": "1.11.0"
   },
   "devDependencies": {
     "@types/react": "^18.2.0",

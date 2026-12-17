@@ -1,0 +1,446 @@
+import { CtraderOpenApiLiveAdapter, refreshCtraderAccessToken } from "./ctrader-openapi-live.mjs";
+import { SpotDailyQuotaGuard, SPOT_DAILY_QUOTA_POLICY } from "./spot-daily-quota-guard.mjs";
+
+const json = (value, status = 200) => new Response(JSON.stringify(value), {
+  status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+});
+
+function validSymbol(value, env) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9._-]{1,32}$/.test(value)) return false;
+  const allowed = typeof env?.CTRADER_ALLOWED_SYMBOLS === "string"
+    ? env.CTRADER_ALLOWED_SYMBOLS.split(",").map(item => item.trim()).filter(Boolean)
+    : [];
+  return allowed.includes(value);
+}
+
+/**
+ * Single-account, single-symbol cTrader live market-data hub.
+ * The adapter owns the broker WebSocket; this Durable Object owns its lifecycle
+ * and downstream fanout. It never creates sequence numbers for cTrader.
+ */
+export class CtraderMarketHub {
+  constructor(ctx, env, options = {}) {
+    this.ctx = ctx;
+    this.env = env ?? {};
+    this.adapterFactory = options.adapterFactory ?? ((adapterEnv, callbacks) =>
+      new CtraderOpenApiLiveAdapter({ env: adapterEnv, ...callbacks }));
+    this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
+    this.tokenRefreshPromise = null;
+    this.quotaGuard = options.quotaGuard ?? new SpotDailyQuotaGuard(ctx?.storage?.sql);
+    this.framesRemainingInQuotaReservation = 0;
+    this.activeQuotaReservedUntilMs = 0;
+    this.quotaStopInProgress = false;
+    this.adapter = null;
+    this.activeSymbol = null;
+    this.startPromise = null;
+    this.stopPromise = null;
+    this.pairSwitchInProgress = false;
+    this.lastStatus = "stopped";
+    this.lastError = null;
+  }
+
+  async resolveAdapterEnv() {
+    const stored = await this.ctx.storage.get("ctraderOAuthTokenState");
+    const refreshToken = typeof stored?.refreshToken === "string" && stored.refreshToken
+      ? stored.refreshToken : this.env.CTRADER_REFRESH_TOKEN;
+    if (typeof refreshToken !== "string" || !refreshToken.trim()) {
+      // Test-only injected adapters can continue using their supplied token.
+      // The public Worker readiness gate requires a refresh token before issuing tickets.
+      return this.env;
+    }
+    const now = Date.now();
+    if (typeof stored?.accessToken === "string" && stored.accessToken &&
+        Number.isSafeInteger(stored.expiresAtMs) && stored.expiresAtMs > now + 5 * 60 * 1000) {
+      return { ...this.env, CTRADER_ACCESS_TOKEN: stored.accessToken };
+    }
+    if (!this.tokenRefreshPromise) {
+      this.tokenRefreshPromise = (async () => {
+        const clientId = this.env.CTRADER_CLIENT_ID;
+        const clientSecret = this.env.CTRADER_CLIENT_SECRET;
+        if (typeof clientId !== "string" || !clientId.trim() ||
+            typeof clientSecret !== "string" || !clientSecret.trim()) {
+          throw new Error("ctrader_token_refresh_credentials_missing");
+        }
+        const refreshed = await refreshCtraderAccessToken({
+          clientId, clientSecret, refreshToken, fetchImpl: this.fetchImpl,
+        });
+        const next = {
+          accessToken: refreshed.accessToken,
+          refreshToken: refreshed.refreshToken,
+          expiresAtMs: now + refreshed.expiresIn * 1000,
+          tokenType: refreshed.tokenType,
+        };
+        await this.ctx.storage.put("ctraderOAuthTokenState", next);
+        return next;
+      })().finally(() => { this.tokenRefreshPromise = null; });
+    }
+    const refreshed = await this.tokenRefreshPromise;
+    return { ...this.env, CTRADER_ACCESS_TOKEN: refreshed.accessToken };
+  }
+
+  async reserveQuotaWindow() {
+    const now = Date.now();
+    if (this.activeQuotaReservedUntilMs > now) return true;
+    const reservation = this.quotaGuard.reserveActiveWindow(now);
+    if (!reservation.ok) {
+      await this.stopForQuota(reservation.reason || "ctrader_daily_active_duration_budget_exhausted");
+      return false;
+    }
+    this.activeQuotaReservedUntilMs = reservation.untilMs;
+    try {
+      await this.ctx.storage.setAlarm(reservation.untilMs);
+    } catch {
+      await this.stopForQuota("ctrader_quota_alarm_unavailable");
+      return false;
+    }
+    if (this.framesRemainingInQuotaReservation <= 0) {
+      if (!this.quotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation, now)) {
+        await this.stopForQuota("ctrader_daily_request_budget_exhausted");
+        return false;
+      }
+      this.framesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
+    }
+    return true;
+  }
+
+  async handleAdapterEvent(message) {
+    if (this.quotaStopInProgress || !this.adapter) return false;
+    if (this.framesRemainingInQuotaReservation <= 0) {
+      if (!this.quotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation, Date.now())) {
+        await this.stopForQuota("ctrader_daily_request_budget_exhausted");
+        return false;
+      }
+      this.framesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
+    }
+    this.framesRemainingInQuotaReservation -= 1;
+    this.broadcast(message);
+    return true;
+  }
+
+  async stopForQuota(reason) {
+    if (this.quotaStopInProgress) return false;
+    this.quotaStopInProgress = true;
+    const latchSaved = await this.setRestartRequired(reason);
+    let controlOff = false;
+    try {
+      await this.env.DB.prepare(
+        "UPDATE ctrader_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1",
+      ).bind(Date.now(), "daily-quota-guard").run();
+      const row = await this.env.DB.prepare(
+        "SELECT enabled FROM ctrader_market_data_control WHERE id=1",
+      ).first();
+      controlOff = row?.enabled === 0;
+    } catch {
+      this.lastError = "ctrader_quota_global_off_persist_failed";
+    }
+    const upstreamClosed = await this.stopAdapter();
+    const closeResults = this.ctx.getWebSockets().map(socket => {
+      try {
+        if (socket.readyState < 2) socket.close(1013, "ctrader_daily_quota_exhausted");
+        return socket.readyState === 3;
+      } catch { return false; }
+    });
+    try { await this.ctx.storage.deleteAlarm(); } catch {}
+    this.framesRemainingInQuotaReservation = 0;
+    this.activeQuotaReservedUntilMs = 0;
+    const confirmed = latchSaved && controlOff && upstreamClosed &&
+      (closeResults.every(Boolean) || this.ctx.getWebSockets().every(socket => socket.readyState === 3));
+    this.lastStatus = confirmed ? "quota_stopped" : "stop_unconfirmed";
+    this.lastError = confirmed ? reason : "ctrader_quota_stop_unconfirmed";
+    this.quotaStopInProgress = false;
+    return confirmed;
+  }
+
+  async alarm() {
+    if (!this.adapter) return;
+    await this.reserveQuotaWindow();
+  }
+
+  async enabled() {
+    if (!this.env.DB) return false;
+    try {
+      const row = await this.env.DB.prepare(
+        "SELECT enabled FROM ctrader_market_data_control WHERE id=1",
+      ).first();
+      return row?.enabled === 1;
+    } catch {
+      return false;
+    }
+  }
+
+  async restartRequired() {
+    try {
+      const latch = await this.ctx.storage?.get("ctraderManualRestartRequired");
+      return latch?.required === true;
+    } catch {
+      return true;
+    }
+  }
+
+  async setRestartRequired(reason) {
+    try {
+      await this.ctx.storage.put("ctraderManualRestartRequired", {
+        required: true, reason: String(reason).slice(0, 120), updatedAtMs: Date.now(),
+      });
+      return true;
+    } catch {
+      this.lastError = "ctrader_restart_latch_persist_failed";
+      return false;
+    }
+  }
+
+  async disableAfterLastClient() {
+    if (this.pairSwitchInProgress || this.ctx.getWebSockets().some(socket => socket.readyState === 1)) return;
+    const latchSaved = await this.setRestartRequired("last_client_disconnected");
+    let controlOff = false;
+    try {
+      await this.env.DB.prepare(
+        "UPDATE ctrader_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1",
+      ).bind(Date.now(), "last-client-disconnected").run();
+      const row = await this.env.DB.prepare(
+        "SELECT enabled FROM ctrader_market_data_control WHERE id=1",
+      ).first();
+      controlOff = row?.enabled === 0;
+    } catch {
+      this.lastError = "ctrader_global_off_persist_failed";
+    }
+    const upstreamClosed = await this.stopAdapter();
+    this.framesRemainingInQuotaReservation = 0;
+    this.activeQuotaReservedUntilMs = 0;
+    try { await this.ctx.storage.deleteAlarm(); } catch {}
+    if (!latchSaved || !controlOff || !upstreamClosed) {
+      this.lastStatus = "stop_unconfirmed";
+      this.lastError ||= "ctrader_idle_shutdown_unconfirmed";
+    }
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/internal/health" && request.method === "GET") {
+      return json(this.health());
+    }
+    if (url.pathname === "/internal/start" && request.method === "POST") {
+      if (!(await this.enabled())) return json({ error: "ctrader_market_data_disabled" }, 503);
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+      if (!validSymbol(body?.symbol, this.env)) return json({ error: "ctrader_symbol_not_allowed" }, 400);
+      try {
+        const health = await this.ensureStarted(body.symbol);
+        return json({ started: true, health });
+      } catch {
+        return json({ error: "ctrader_live_start_failed", health: this.health() }, 503);
+      }
+    }
+    if (url.pathname === "/internal/stop" && request.method === "POST") {
+      const result = await this.stopAll();
+      return json(result, result.confirmed ? 200 : 503);
+    }
+    if (url.pathname === "/internal/enable" && request.method === "POST") {
+      if (!(await this.enabled())) return json({ error: "ctrader_market_data_disabled" }, 503);
+      try {
+        await this.ctx.storage.delete("ctraderManualRestartRequired");
+        return json({ enabled: true, explicitOnConfirmed: true });
+      } catch {
+        return json({ error: "ctrader_restart_latch_clear_failed" }, 503);
+      }
+    }
+    if (url.pathname === "/connect" && request.method === "GET") {
+      if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+        return json({ error: "websocket_upgrade_required" }, 426);
+      }
+      if (request.headers.get("sec-websocket-protocol") !== "dezzta.ctrader.v1") {
+        return json({ error: "ctrader_websocket_protocol_required" }, 400);
+      }
+      const symbol = request.headers.get("x-ctrader-symbol");
+      if (!validSymbol(symbol, this.env)) return json({ error: "ctrader_symbol_not_allowed" }, 400);
+      if (!(await this.enabled())) return json({ error: "ctrader_market_data_disabled" }, 503);
+      try { await this.ensureStarted(symbol, { deferSwitchFence: true }); }
+      catch {
+        this.pairSwitchInProgress = false;
+        return json({ error: "ctrader_live_start_failed" }, 503);
+      }
+      if (!(await this.enabled())) {
+        this.pairSwitchInProgress = false;
+        return json({ error: "ctrader_market_data_disabled_during_connect" }, 503);
+      }
+
+      try {
+        const pair = new WebSocketPair();
+        const client = pair[0];
+        const server = pair[1];
+        this.ctx.acceptWebSocket(server);
+        server.send(JSON.stringify({
+          type: "subscribed", provider: "ctrader_open_api",
+          dataset: "SPOT_AND_DEPTH", symbol, readOnly: true,
+        }));
+        this.pairSwitchInProgress = false;
+        return new Response(null, {
+          status: 101, webSocket: client,
+          headers: { "sec-websocket-protocol": "dezzta.ctrader.v1" },
+        });
+      } catch (error) {
+        this.pairSwitchInProgress = false;
+        throw error;
+      }
+    }
+    return json({ error: "not_found" }, 404);
+  }
+
+  async ensureStarted(symbol, { deferSwitchFence = false } = {}) {
+    if (await this.restartRequired()) throw new Error("ctrader_explicit_on_required_after_shutdown");
+    if (!(await this.reserveQuotaWindow())) throw new Error("ctrader_daily_quota_exhausted");
+    if (this.startPromise) {
+      await this.startPromise;
+      if (this.activeSymbol === symbol && this.adapter?.health().status === "live") {
+        return this.adapter.health();
+      }
+    }
+    if (this.activeSymbol === symbol && this.adapter?.health().status === "live") {
+      return this.adapter.health();
+    }
+    const operation = (async () => {
+      const switchingPair = Boolean(this.adapter || this.activeSymbol);
+      if (switchingPair) this.pairSwitchInProgress = true;
+      try {
+      // Refresh/rotate OAuth credentials before stopping the currently active pair.
+      const adapterEnv = await this.resolveAdapterEnv();
+      if (switchingPair) {
+        const previousClosed = await this.stopAdapter();
+        if (!previousClosed) throw new Error("ctrader_previous_transport_close_unconfirmed");
+      }
+      for (const socket of this.ctx.getWebSockets()) {
+        try { socket.close(1000, "ctrader_pair_switched"); } catch {}
+      }
+      const adapter = this.adapterFactory(adapterEnv, {
+        onEvent: event => {
+          void this.handleAdapterEvent({
+            type: "market_data", provider: "ctrader_open_api",
+            dataset: event.type === "depth_delta" ? "DEPTH" : "SPOT",
+            marketType: "broker-cfd", symbol, event,
+            sequenceAvailable: false,
+          });
+        },
+        onStatus: status => {
+          this.lastStatus = status.status;
+          this.lastError = status.detail ?? null;
+          this.broadcast({ type: "feed_status", provider: "ctrader_open_api", symbol, ...status });
+        },
+      });
+      this.adapter = adapter;
+      this.activeSymbol = symbol;
+      try {
+        const health = await adapter.start(symbol);
+        this.lastStatus = health.status;
+        this.lastError = health.lastError ?? null;
+        return health;
+      } catch (error) {
+        this.lastError = error instanceof Error ? error.message : "ctrader_start_failed";
+        await this.stopAdapter();
+        throw error;
+      }
+      } finally {
+        if (switchingPair && !deferSwitchFence) this.pairSwitchInProgress = false;
+      }
+    })();
+    this.startPromise = operation;
+    try { return await operation; }
+    finally { if (this.startPromise === operation) this.startPromise = null; }
+  }
+
+  broadcast(message) {
+    const payload = JSON.stringify(message);
+    for (const socket of this.ctx.getWebSockets()) {
+      if (socket.readyState !== 1) continue;
+      try {
+        if (socket.bufferedAmount > 262144) {
+          socket.close(1013, "slow_consumer");
+          continue;
+        }
+        socket.send(payload);
+      } catch {
+        try { socket.close(1011, "delivery_failed"); } catch {}
+      }
+    }
+  }
+
+  async stopAdapter() {
+    const adapter = this.adapter;
+    if (!adapter) {
+      this.activeSymbol = null;
+      this.lastStatus = "stopped";
+      return true;
+    }
+    try {
+      const result = await adapter.stop();
+      const confirmed = result?.stopped === true && adapter.health().connected === false;
+      if (confirmed) {
+        if (this.adapter === adapter) this.adapter = null;
+        this.activeSymbol = null;
+        this.lastStatus = "stopped";
+        this.lastError = null;
+      } else {
+        // Retain the adapter reference so a later OFF retry can still close
+        // the same upstream transport; never start a replacement feed yet.
+        this.lastStatus = "stop_unconfirmed";
+        this.lastError = "ctrader_transport_close_unconfirmed";
+      }
+      return confirmed;
+    } catch {
+      this.lastStatus = "stop_unconfirmed";
+      this.lastError = "ctrader_transport_close_failed";
+      return false;
+    }
+  }
+
+  async stopAll() {
+    const latchSaved = await this.setRestartRequired("owner_or_server_off");
+    this.framesRemainingInQuotaReservation = 0;
+    this.activeQuotaReservedUntilMs = 0;
+    try { await this.ctx.storage.deleteAlarm(); } catch {}
+    const sockets = this.ctx.getWebSockets();
+    const closeResults = sockets.map(socket => {
+      try {
+        if (socket.readyState < 2) socket.close(1001, "ctrader_owner_shutdown");
+        return socket.readyState === 3;
+      } catch { return false; }
+    });
+    if (this.startPromise) {
+      try { await this.startPromise; } catch {}
+    }
+    const upstreamClosed = await this.stopAdapter();
+    const downstreamClosed = closeResults.every(Boolean) ||
+      this.ctx.getWebSockets().every(socket => socket.readyState === 3);
+    const confirmed = latchSaved && upstreamClosed && downstreamClosed;
+    return {
+      stopped: confirmed, confirmed, upstreamCloseConfirmed: upstreamClosed,
+      downstreamCloseFailures: confirmed ? 0 : closeResults.filter(value => !value).length,
+      status: confirmed ? "stopped" : "stop_unconfirmed",
+    };
+  }
+
+  health() {
+    return {
+      provider: "ctrader_open_api",
+      status: this.adapter ? this.adapter.health().status : this.lastStatus,
+      symbol: this.activeSymbol,
+      connected: this.adapter?.health().connected === true,
+      readOnly: true,
+      sequenceAvailable: false,
+      lastError: this.adapter?.health().lastError ?? this.lastError,
+      adapter: this.adapter?.health() ?? null,
+    };
+  }
+
+  async webSocketClose() {
+    if (!this.pairSwitchInProgress && this.ctx.getWebSockets().every(socket => socket.readyState !== 1)) {
+      await this.disableAfterLastClient();
+    }
+  }
+
+  async webSocketError(socket) {
+    try { socket.close(1011, "socket_error"); } catch {}
+    if (!this.pairSwitchInProgress && this.ctx.getWebSockets().every(item => item !== socket && item.readyState !== 1)) {
+      await this.disableAfterLastClient();
+    }
+  }
+}

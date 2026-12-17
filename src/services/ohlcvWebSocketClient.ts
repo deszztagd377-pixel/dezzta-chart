@@ -48,11 +48,11 @@ export interface OhlcvStreamOptions {
   getRenewalTicket: () => Promise<string>;
   ticketRenewalIntervalMs?: number;
   resumeCursor?: string;
-  onCursor?: (cursor: string) => void;
+  onCursor?: (cursor: string, generationId?: string) => void | Promise<void>;
   /** Clears the reconnect cursor when the server requires a fresh snapshot. */
   onResnapshotRequired?: (snapshotCursor: string) => void;
-  onSnapshot: (snapshot: OhlcvSnapshotMessage, candles: ChartData[]) => void;
-  onUpdate: (event: OhlcvStreamUpdateMessage, candle: ChartData) => void;
+  onSnapshot: (snapshot: OhlcvSnapshotMessage, candles: ChartData[]) => void | Promise<void>;
+  onUpdate: (event: OhlcvStreamUpdateMessage, candle: ChartData) => void | Promise<void>;
   onStatus?: (status: 'connecting' | 'authenticated' | 'subscribed' | 'closed') => void;
   onError?: (error: Error) => void;
   onClose?: (code: number, reason: string) => void;
@@ -173,10 +173,12 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
   let renewalAckTimer: ReturnType<typeof setTimeout> | null = null;
   let renewalPending = false;
   let consumerAckEnabled = false;
-  let pendingConsumerAck: { sequence: number; eventDigest: string } | null = null;
+  let pendingConsumerAck: { sequence: number; eventDigest: string; generationId: string } | null = null;
   let consumerAckTimer: ReturnType<typeof setTimeout> | null = null;
   let consumerAckResponseTimer: ReturnType<typeof setTimeout> | null = null;
   let consumerAckInFlightSequence: number | null = null;
+  let consumerAckInFlightGenerationId: string | null = null;
+  let currentGenerationId: string | null = null;
   let lastConsumerAckSequence = 0;
   let timer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
     fail(new Error('OHLCV WebSocket handshake timed out.'));
@@ -224,6 +226,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
     consumerAckResponseTimer = null;
     pendingConsumerAck = null;
     consumerAckInFlightSequence = null;
+    consumerAckInFlightGenerationId = null;
   };
   const startHeartbeat = () => {
     if (heartbeatTimer !== null || state !== 'subscribed') return;
@@ -286,6 +289,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
     const next = pendingConsumerAck;
     pendingConsumerAck = null;
     consumerAckInFlightSequence = next.sequence;
+    consumerAckInFlightGenerationId = next.generationId;
     try {
       socket.send(JSON.stringify({
         type: 'market_data.ack',
@@ -309,7 +313,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
     }
     if (event.sequence <= lastConsumerAckSequence) return;
     if (!pendingConsumerAck || event.sequence > pendingConsumerAck.sequence) {
-      pendingConsumerAck = { sequence: event.sequence, eventDigest: event.digest };
+      pendingConsumerAck = { sequence: event.sequence, eventDigest: event.digest, generationId: event.generationId };
     }
     // During replay, wait until replay_complete confirms the whole range was sent.
     if (replayExpectedCount !== null || consumerAckInFlightSequence !== null || consumerAckTimer !== null) return;
@@ -405,7 +409,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
     }
   });
 
-  socket.addEventListener('message', (message) => {
+  const handleMessage = (message: MessageEvent): void | Promise<void> => {
     if (state === 'closed') return;
     let payload: unknown;
     try {
@@ -461,6 +465,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
         replayEndCursor = null;
         replayEndSequence = null;
         expectedResnapshotCursor = value.snapshotCursor;
+        currentGenerationId = null;
         options.onResnapshotRequired?.(value.snapshotCursor);
         return;
       }
@@ -509,6 +514,9 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
           },
           resolvedFromSequence,
         );
+        // Production generations equal the stream ID. Synthetic stream IDs
+        // are namespaced separately and use the fixed synthetic-v1 generation.
+        currentGenerationId = value.streamId.startsWith('synthetic:') ? null : value.streamId;
         replayExpectedCount = value.count as number;
         replayReceivedCount = 0;
         replayEndCursor = value.throughCursor;
@@ -533,21 +541,33 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
           throw new Error('OHLCV replay completion does not match the replayed event sequence.');
         }
         // In ACK mode, replay is not a durable client checkpoint until the
-        // server confirms the cumulative receipt. Persisting this watermark
-        // early could skip events if the socket closes before receipt commit.
-        if (!consumerAckEnabled || !pendingConsumerAck) options.onCursor?.(value.cursor);
-        replayExpectedCount = null;
-        replayEndCursor = null;
-        replayEndSequence = null;
-        clearTimer();
-        setState('subscribed');
-        startHeartbeat();
-        scheduleTicketRenewal();
-        if (pendingConsumerAck && consumerAckInFlightSequence === null) {
-          if (consumerAckTimer !== null) clearTimeout(consumerAckTimer);
-          consumerAckTimer = null;
-          flushConsumerAck();
+        // server confirms the cumulative receipt. Without ACK mode, wait for
+        // the local cursor transaction before declaring replay complete.
+        const cursorResult = (!consumerAckEnabled || !pendingConsumerAck)
+          ? currentGenerationId
+            ? options.onCursor?.(value.cursor, currentGenerationId)
+            : options.onCursor?.(value.cursor)
+          : undefined;
+        const finishReplay = () => {
+          replayExpectedCount = null;
+          replayEndCursor = null;
+          replayEndSequence = null;
+          clearTimer();
+          setState('subscribed');
+          startHeartbeat();
+          scheduleTicketRenewal();
+          if (pendingConsumerAck && consumerAckInFlightSequence === null) {
+            if (consumerAckTimer !== null) clearTimeout(consumerAckTimer);
+            consumerAckTimer = null;
+            flushConsumerAck();
+          }
+        };
+        if (cursorResult && typeof (cursorResult as PromiseLike<void>).then === 'function') {
+          return Promise.resolve(cursorResult).then(finishReplay).catch((error) => {
+            fail(error instanceof Error ? error : new Error('Replay cursor persistence failed.'));
+          });
         }
+        finishReplay();
         return;
       }
 
@@ -559,6 +579,7 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
         }
         expectedResnapshotCursor = null;
         const candles = toChartCandles(parsed.snapshot, options.identity);
+        currentGenerationId = parsed.snapshot.generationId ?? null;
         guard = new OhlcvStreamSequenceGuard(
           parsed.streamId,
           {
@@ -582,11 +603,26 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
         clearTimer();
         // The snapshot must be accepted by the chart consumer before its
         // durable watermark becomes the reconnect checkpoint.
-        options.onSnapshot(parsed.snapshot, candles);
-        if (parsed.cursor !== undefined) options.onCursor?.(parsed.cursor);
-        setState('subscribed');
-        startHeartbeat();
-        scheduleTicketRenewal();
+        const snapshotResult = options.onSnapshot(parsed.snapshot, candles);
+        const cursorResult = parsed.cursor !== undefined
+          ? parsed.snapshot.generationId
+            ? options.onCursor?.(parsed.cursor, parsed.snapshot.generationId)
+            : options.onCursor?.(parsed.cursor)
+          : undefined;
+        const finishSnapshot = () => {
+          setState('subscribed');
+          startHeartbeat();
+          scheduleTicketRenewal();
+        };
+        const pending = [snapshotResult, cursorResult].filter(
+          (result): result is Promise<void> => Boolean(result && typeof (result as PromiseLike<void>).then === 'function'),
+        );
+        if (pending.length) {
+          return Promise.all(pending).then(finishSnapshot).catch((error) => {
+            fail(error instanceof Error ? error : new Error('OHLCV snapshot persistence failed.'));
+          });
+        }
+        finishSnapshot();
         return;
       }
 
@@ -624,13 +660,28 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
         });
         const candle = toChartCandles(singleSnapshot, options.identity)[0];
         if (!candle) throw new Error('OHLCV update did not contain the subscribed series.');
-        options.onUpdate(event, candle);
-        if (event.cursor !== undefined && !consumerAckEnabled) options.onCursor?.(event.cursor);
-        queueConsumerAck(event);
-        if (replayExpectedCount !== null) {
-          replayReceivedCount += 1;
-          refreshHandshakeTimer();
+        const updateResult = options.onUpdate(event, candle);
+        const cursorResult = event.cursor !== undefined && !consumerAckEnabled
+          ? event.generationId
+            ? options.onCursor?.(event.cursor, event.generationId)
+            : options.onCursor?.(event.cursor)
+          : undefined;
+        const finishUpdate = () => {
+          queueConsumerAck(event);
+          if (replayExpectedCount !== null) {
+            replayReceivedCount += 1;
+            refreshHandshakeTimer();
+          }
+        };
+        const pending = [updateResult, cursorResult].filter(
+          (result): result is Promise<void> => Boolean(result && typeof (result as PromiseLike<void>).then === 'function'),
+        );
+        if (pending.length) {
+          return Promise.all(pending).then(finishUpdate).catch((error) => {
+            fail(error instanceof Error ? error : new Error('OHLCV update persistence failed.'));
+          });
         }
+        finishUpdate();
         return;
       }
 
@@ -644,16 +695,28 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
         }
         if (consumerAckResponseTimer !== null) clearTimeout(consumerAckResponseTimer);
         consumerAckResponseTimer = null;
-        lastConsumerAckSequence = consumerAckInFlightSequence;
-        consumerAckInFlightSequence = null;
-        // Advance the reconnect checkpoint only after the durable receipt ACK.
-        options.onCursor?.(value.committedCursor);
-        if (pendingConsumerAck && pendingConsumerAck.sequence > lastConsumerAckSequence && consumerAckTimer === null) {
-          consumerAckTimer = setTimeout(() => {
-            consumerAckTimer = null;
-            flushConsumerAck();
-          }, consumerAckBatchIntervalMs);
+        const acknowledgedSequence = consumerAckInFlightSequence;
+        const acknowledgedGeneration = consumerAckInFlightGenerationId ?? undefined;
+        const cursorResult = options.onCursor?.(value.committedCursor, acknowledgedGeneration);
+        const finishAcknowledgement = () => {
+          lastConsumerAckSequence = acknowledgedSequence;
+          consumerAckInFlightSequence = null;
+          consumerAckInFlightGenerationId = null;
+          // Advance the reconnect checkpoint only after the durable receipt ACK
+          // and the local persistence of its committed cursor.
+          if (pendingConsumerAck && pendingConsumerAck.sequence > lastConsumerAckSequence && consumerAckTimer === null) {
+            consumerAckTimer = setTimeout(() => {
+              consumerAckTimer = null;
+              flushConsumerAck();
+            }, consumerAckBatchIntervalMs);
+          }
+        };
+        if (cursorResult && typeof (cursorResult as PromiseLike<void>).then === 'function') {
+          return Promise.resolve(cursorResult).then(finishAcknowledgement).catch((error) => {
+            fail(error instanceof Error ? error : new Error('Committed OHLCV cursor persistence failed.'));
+          });
         }
+        finishAcknowledgement();
         return;
       }
 
@@ -687,7 +750,43 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
     } catch (error) {
       fail(error instanceof Error ? error : new Error('OHLCV WebSocket protocol error.'));
     }
-  });
+  };
+
+  // Keep message order while async SQLite commits are pending. A later replay
+  // completion or ACK must never overtake the local transaction it confirms.
+  let processingMessage = false;
+  const pendingMessages: MessageEvent[] = [];
+  const dispatchMessage = (message: MessageEvent) => {
+    if (processingMessage) {
+      if (pendingMessages.length >= 1_000) {
+        fail(new Error('OHLCV message queue exceeded its bounded capacity.'));
+        return;
+      }
+      pendingMessages.push(message);
+      return;
+    }
+    const process = (current: MessageEvent): void => {
+      const result = handleMessage(current);
+      if (result && typeof (result as PromiseLike<void>).then === 'function') {
+        processingMessage = true;
+        void Promise.resolve(result).then(() => {
+          processingMessage = false;
+          const next = pendingMessages.shift();
+          if (next) process(next);
+        }).catch((error) => {
+          processingMessage = false;
+          fail(error instanceof Error ? error : new Error('OHLCV message processing failed.'));
+          const next = pendingMessages.shift();
+          if (next) process(next);
+        });
+        return;
+      }
+      const next = pendingMessages.shift();
+      if (next) process(next);
+    };
+    process(message);
+  };
+  socket.addEventListener('message', dispatchMessage);
 
   socket.addEventListener('error', () => {
     if (state !== 'closed') fail(new Error('OHLCV WebSocket transport error.'));

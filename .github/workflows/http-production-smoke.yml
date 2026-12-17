@@ -1,0 +1,172 @@
+name: DEZZTA CHART - HTTP Production Smoke
+
+on:
+  push:
+    branches:
+      - fix/http-standalone-2026-12-15
+    paths:
+      - "cloudflare/http-ingress/**"
+      - "src/**"
+      - ".github/workflows/http-production-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: http-production-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify deployed HTTP ingress end-to-end
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+
+          const base = 'https://dezzta-chart-http-ingress.deszztagd377.workers.dev';
+          const allowedOrigin = 'https://dezzta-chart.vercel.app';
+          const androidOrigin = 'https://localhost';
+
+          async function requestWithRetry(url, init, expectedStatus, label) {
+            let lastError;
+            for (let attempt = 1; attempt <= 8; attempt += 1) {
+              try {
+                const response = await fetch(url, init);
+                if (response.status === expectedStatus) return response;
+                lastError = new Error(`${label}: expected HTTP ${expectedStatus}, received ${response.status}`);
+              } catch (error) {
+                lastError = error;
+              }
+              await new Promise(resolve => setTimeout(resolve, attempt * 1500));
+            }
+            throw lastError;
+          }
+
+          const health = await requestWithRetry(
+            `${base}/health`,
+            { headers: { Origin: allowedOrigin, Accept: 'application/json' } },
+            200,
+            'health',
+          );
+          assert.equal(health.headers.get('access-control-allow-origin'), allowedOrigin);
+          assert.equal(health.headers.get('cache-control'), 'no-store');
+          assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
+          const healthBody = await health.json();
+          assert.equal(healthBody.status, 'ok');
+          assert.equal(healthBody.service, 'dezzta-chart-native-backend');
+
+          const preflightCases = [
+            ['/health', 'GET'],
+            ['/ready', 'GET'],
+            ['/v1/instruments?root=ES', 'GET'],
+            ['/v1/biquote/instruments', 'GET'],
+            ['/v1/spot/instruments', 'GET'],
+            ['/v1/ohlcv?provider=databento', 'GET'],
+            ['/v1/auth/websocket-ticket', 'POST'],
+            ['/v1/auth/spot-websocket-ticket', 'POST'],
+            ['/v1/owner/websocket/server', 'GET'],
+            ['/v1/owner/websocket/server', 'POST'],
+            ['/v1/owner/ohlcv/server', 'GET'],
+            ['/v1/owner/ohlcv/server', 'POST'],
+            ['/v1/owner/spot/upstream', 'GET'],
+            ['/v1/owner/spot/upstream', 'POST'],
+          ];
+          for (const [path, method] of preflightCases) {
+            const preflight = await requestWithRetry(
+              `${base}${path}`,
+              {
+                method: 'OPTIONS',
+                headers: {
+                  Origin: allowedOrigin,
+                  'Access-Control-Request-Method': method,
+                  'Access-Control-Request-Headers': method === 'POST' ? 'authorization,content-type' : 'authorization,accept',
+                },
+              },
+              204,
+              `${method} ${path} CORS preflight`,
+            );
+            assert.equal(preflight.headers.get('access-control-allow-origin'), allowedOrigin);
+            assert.equal(preflight.headers.get('cache-control'), 'no-store');
+            assert.equal(preflight.headers.get('x-content-type-options'), 'nosniff');
+            const varyTokens = (preflight.headers.get('vary') || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+            assert.equal(varyTokens.filter(value => value === 'origin').length, 1, `Vary must contain Origin exactly once for ${path}`);
+            assert.ok((preflight.headers.get('access-control-allow-methods') || '').split(',').map(value => value.trim()).includes(method), `CORS must allow ${method} for ${path}`);
+          }
+
+          const androidHealth = await requestWithRetry(
+            `${base}/health`,
+            { headers: { Origin: androidOrigin, Accept: 'application/json' } },
+            200,
+            'Android Capacitor health',
+          );
+          assert.equal(androidHealth.headers.get('access-control-allow-origin'), androidOrigin);
+          assert.equal((await androidHealth.json()).service, 'dezzta-chart-native-backend');
+
+          for (const [path, method] of preflightCases) {
+            const preflight = await requestWithRetry(
+              `${base}${path}`,
+              {
+                method: 'OPTIONS',
+                headers: {
+                  Origin: androidOrigin,
+                  'Access-Control-Request-Method': method,
+                  'Access-Control-Request-Headers': method === 'POST' ? 'authorization,content-type' : 'authorization,accept',
+                },
+              },
+              204,
+              `Android ${method} ${path} CORS preflight`,
+            );
+            assert.equal(preflight.headers.get('access-control-allow-origin'), androidOrigin);
+            assert.equal(preflight.headers.get('cache-control'), 'no-store');
+            assert.equal(preflight.headers.get('x-content-type-options'), 'nosniff');
+            const varyTokens = (preflight.headers.get('vary') || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+            assert.equal(varyTokens.filter(value => value === 'origin').length, 1);
+            assert.ok((preflight.headers.get('access-control-allow-methods') || '').split(',').map(value => value.trim()).includes(method));
+          }
+
+          const readiness = await fetch(`${base}/ready`, {
+            headers: { Origin: allowedOrigin, Accept: 'application/json' },
+          });
+          assert.ok([200, 503].includes(readiness.status), `readiness endpoint returned unexpected HTTP ${readiness.status}`);
+          assert.equal(readiness.headers.get('access-control-allow-origin'), allowedOrigin);
+          const readinessBody = await readiness.json();
+          assert.ok(['ready', 'not_ready'].includes(readinessBody.status));
+
+          const catalog = await requestWithRetry(
+            `${base}/v1/instruments?root=ES`,
+            { headers: { Origin: allowedOrigin, Accept: 'application/json' } },
+            200,
+            'catalogue',
+          );
+          assert.equal(catalog.headers.get('access-control-allow-origin'), allowedOrigin);
+          assert.equal(catalog.headers.get('cache-control'), 'no-store');
+          assert.equal(catalog.headers.get('x-content-type-options'), 'nosniff');
+          assert.equal((await catalog.json()).requested_root, 'ES');
+
+          const invalidSeriesKey = await requestWithRetry(
+            `${base}/v1/ohlcv?provider=databento&seriesKey=bad%20key`,
+            { headers: { Origin: allowedOrigin, Accept: 'application/json' } },
+            400,
+            'invalid OHLCV series key',
+          );
+          assert.equal(invalidSeriesKey.headers.get('access-control-allow-origin'), allowedOrigin);
+          assert.equal((await invalidSeriesKey.json()).error, 'invalid_series_key');
+
+          const denied = await requestWithRetry(
+            `${base}/health`,
+            { headers: { Origin: 'https://untrusted.example' } },
+            403,
+            'disallowed origin',
+          );
+          assert.equal(denied.headers.has('access-control-allow-origin'), false);
+          console.log('HTTP production E2E: PASS');
+          NODE

@@ -287,17 +287,19 @@ describe('AuthProvider server-rendered context contract', () => {
     return { context, html };
   }
 
-  it('exposes the loading state while configured Firebase observer setup has not run', async () => {
+  it('keeps configured Firebase idle until an account-bound capability is requested', async () => {
     firebaseMocks.isFirebaseConfigured.mockReturnValue(true);
     const { context, html } = await renderContext();
 
-    expect(html).toContain('loading');
-    expect(context?.status).toBe('loading');
+    expect(html).toContain('not-requested');
+    expect(context?.status).toBe('not-requested');
+    expect(firebaseMocks.getFirebaseAuth).not.toHaveBeenCalled();
     expect(typeof context?.signInEmail).toBe('function');
     expect(typeof context?.registerEmail).toBe('function');
     expect(typeof context?.signInGoogle).toBe('function');
     expect(typeof context?.signOutUser).toBe('function');
     expect(typeof context?.getIdToken).toBe('function');
+    expect(typeof context?.initializeAuth).toBe('function');
   });
 
   it('exposes an explicit unconfigured state instead of a fabricated signed-out state', async () => {

@@ -13,13 +13,20 @@ on:
       - 'work/batch265-websocket-owner-api-wiring'
       - 'work/batch266-server-master-active-off-e2e'
       - 'work/biquote-live-timestamp-guard'
+      - 'work/cloudflare-native-backend'
       - 'fix/zero-cost-default-provider-off'
+      - 'fix/resolve-five-conflicts-spot-quota-2026-12-17'
+      - 'fix/http-standalone-2026-12-15'
+      - 'feat/ctrader-openapi-live-readonly-2026-12-17'
+      - 'feat/spot-single-pair-android-lifecycle-2026-12-17'
   pull_request:
     branches:
       - main
+      - 'work/cloudflare-native-backend'
       - 'phase-2/market-data-foundation'
       - 'work/batch134-websocket-evidence-reconciliation'
       - 'work/batch263-provider-stop-confirmation'
+      - 'work/biquote-live-timestamp-guard'
       - 'fix/zero-cost-default-provider-off'
   workflow_dispatch:
 
@@ -114,11 +121,113 @@ jobs:
         continue-on-error: true
         run: npm audit --audit-level=high
 
+      - name: Test isolated HTTP-only Cloudflare ingress
+        run: |
+          node --check cloudflare/http-ingress/worker.mjs
+          node --test cloudflare/http-ingress/worker.node-test.mjs
+          node -e 'const c=JSON.parse(require("node:fs").readFileSync("cloudflare/http-ingress/wrangler.jsonc","utf8")); if(c.name!=="dezzta-chart-http-ingress" || c.workers_dev!==true || c.preview_urls!==false) process.exit(1); console.log("Dedicated HTTP ingress manifest: PASS")'
+
+      # Deployed HTTP smoke is kept in http-production-smoke.yml and runs only after deployment.
       - name: Test Cloudflare production WebSocket ingress proxy contract
         run: |
           node --check cloudflare/production-ingress/worker.mjs
           node --test cloudflare/production-ingress/worker.node-test.mjs
           node --test cloudflare/production-ingress/wrangler.node-test.mjs
+      - name: Smoke-test deployed public WSS ingress and fail-closed market-data gate
+        run: node cloudflare/native-backend/public-wss-live-smoke.mjs
+
+      - name: Test independent Cloudflare-native OHLCV v1 contract and Durable Object
+        run: |
+          node --check cloudflare/native-backend/ohlcv-contract.mjs
+          node --check cloudflare/native-backend/ohlcv-hub.mjs
+          node --check cloudflare/native-backend/worker.mjs
+          node --test cloudflare/native-backend/ohlcv-contract.node-test.mjs cloudflare/native-backend/ohlcv-hub.node-test.mjs
+
+      - name: Test Binance Spot read-only adapter and order-book sequence engine
+        run: |
+          node --check cloudflare/native-backend/binance-spot-adapter.mjs
+          node --test cloudflare/native-backend/binance-spot-adapter.node-test.mjs
+          node --check cloudflare/native-backend/spot-instrument-contract.mjs
+          node --test cloudflare/native-backend/spot-instrument-contract.node-test.mjs
+          node --check cloudflare/native-backend/spot-foundation.node-test.mjs
+          node --test cloudflare/native-backend/spot-foundation.node-test.mjs
+          python cloudflare/native-backend/spot-foundation-migration-test.py
+          node --check cloudflare/native-backend/spot-daily-quota-guard.mjs
+          node --test cloudflare/native-backend/spot-daily-quota-guard.node-test.mjs
+          node --check cloudflare/native-backend/spot-market-hub.mjs
+          node --test cloudflare/native-backend/spot-market-hub.node-test.mjs
+          node --check cloudflare/native-backend/binance-spot-upstream.mjs
+          node --test cloudflare/native-backend/binance-spot-upstream.node-test.mjs
+          node --check cloudflare/native-backend/worker.mjs
+
+      - name: Test cTrader Open API live read-only market-data adapter
+        run: |
+          node --check cloudflare/native-backend/ctrader-openapi-adapter.mjs
+          node --test cloudflare/native-backend/ctrader-openapi-adapter.node-test.mjs
+          node --check cloudflare/native-backend/ctrader-openapi-live.mjs
+          node --test cloudflare/native-backend/ctrader-openapi-live.node-test.mjs
+          node --check cloudflare/native-backend/ctrader-market-hub.mjs
+          node --test cloudflare/native-backend/ctrader-market-hub.node-test.mjs
+
+      - name: Benchmark real Binance Spot public WebSocket stream and depth synchronization
+        id: binance_spot_live_benchmark
+        if: always()
+        timeout-minutes: 3
+        env:
+          LIVE_BENCHMARK_DURATION_MS: "60000"
+          LIVE_BENCHMARK_OUTPUT: benchmark-results/binance-spot-live-benchmark.json
+        run: |
+          mkdir -p benchmark-results
+          node cloudflare/native-backend/benchmark-binance-spot-live.mjs
+
+      - name: Upload real Binance Spot live benchmark report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binance-spot-live-public-feed-benchmark
+          path: benchmark-results/binance-spot-live-benchmark.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Test Cloudflare-native BIQUOTE Durable Object contracts
+        run: |
+          node --check cloudflare/native-backend/quote-subscription-registry.mjs
+          node --test cloudflare/native-backend/quote-subscription-registry.node-test.mjs
+          node --check cloudflare/native-backend/quote-hub.mjs
+          node --test cloudflare/native-backend/quote-hub.node-test.mjs
+          node --check cloudflare/native-backend/worker.mjs
+
+      - name: Test Cloudflare-native D1 backend foundation
+        run: |
+          node --check cloudflare/native-backend/worker.mjs
+          node --test cloudflare/native-backend/worker.node-test.mjs
+          node -e 'const c=JSON.parse(require("node:fs").readFileSync("cloudflare/native-backend/wrangler.jsonc", "utf8")); if(c.workers_dev!==false || c.preview_urls!==false || c.vars.BIQUOTE_SOURCE_APPROVED!=="true" || c.vars.OHLCV_SOURCE_APPROVED!=="false" || c.vars.OHLCV_PROVIDER_TERMS_VERIFIED!=="false" || c.vars.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED!=="false" || c.vars.CTRADER_SOURCE_APPROVED!=="false" || c.vars.CTRADER_PROVIDER_TERMS_VERIFIED!=="false" || c.vars.CTRADER_ZERO_COST_BILLING_VERIFIED!=="false" || !c.durable_objects.bindings.some(b=>b.name==="SPOT_HUB" && b.class_name==="SpotMarketHub") || !c.durable_objects.bindings.some(b=>b.name==="CTRADER_HUB" && b.class_name==="CtraderMarketHub")) process.exit(1); console.log("Native backend private ingress; BIQUOTE terms approval ON; OHLCV provider approvals OFF: PASS")'
+          test -s cloudflare/native-backend/migrations/0001_initial.sql
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+
+          root = Path("cloudflare/native-backend/migrations")
+          db = sqlite3.connect(":memory:")
+          db.execute("PRAGMA foreign_keys = ON")
+          migrations = sorted(root.glob("*.sql"))
+          assert len(migrations) == 10, f"Expected ten ordered D1 migrations, found {len(migrations)}"
+          for migration in migrations:
+              db.executescript(migration.read_text(encoding="utf-8"))
+          tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+          required = {"ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets"}
+          assert required <= tables, f"Missing market-data D1 tables: {sorted(required - tables)}"
+          ohlcv_control = db.execute("SELECT enabled, revision FROM ohlcv_server_control WHERE id=1").fetchone()
+          assert ohlcv_control == (0, 1), f"OHLCV Server Master must migrate OFF by default: {ohlcv_control}"
+          spot_control = db.execute("SELECT enabled, revision, updated_by FROM spot_market_data_control WHERE id=1").fetchone()
+          assert spot_control == (0, 1, "system-default-off"), f"Binance Spot control must migrate OFF by default: {spot_control}"
+          ctrader_control = db.execute("SELECT enabled, revision FROM ctrader_market_data_control WHERE id=1").fetchone()
+          assert ctrader_control == (0, 0), f"cTrader control must migrate OFF by default: {ctrader_control}"
+          violations = list(db.execute("PRAGMA foreign_key_check"))
+          assert not violations, f"D1 foreign-key violations: {violations}"
+          assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+          print(f"D1 migration chain PASS: {len(migrations)} migrations; OHLCV and Spot controls default OFF")
+          PY
 
       - name: Test fail-closed production WSS origin entrypoint
         run: |
@@ -179,6 +288,9 @@ jobs:
       - name: Test immutable Android preview release publisher
         run: node --test scripts/android-release.node-test.mjs
 
+      - name: Test least-privilege SQLite lockfile workflow permissions
+        run: node --test scripts/sqlite-lock-sync-workflow.node-test.mjs
+
 
       - name: Scan production frontend bundle for server credentials
         run: node scripts/check-frontend-bundle-secrets.mjs dist
@@ -200,6 +312,7 @@ jobs:
         run: node test-local.mjs
 
       - name: Setup Python
+        if: always()
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
@@ -207,14 +320,17 @@ jobs:
           cache-dependency-path: backend/requirements-dev.txt
 
       - name: Test isolated FastAPI WebSocket POC
+        if: always()
         run: |
           python -m pip install -r poc/vercel_ws/requirements.txt
           python -m unittest discover -s poc/vercel_ws -p 'test_*.py' -v
 
       - name: Install backend dependencies
+        if: always()
         run: python -m pip install -r backend/requirements-dev.txt
 
       - name: Start isolated Redis TLS fixture and test CA/hostname enforcement
+        if: always()
         working-directory: backend
         run: |
           set -euo pipefail
@@ -646,6 +762,7 @@ jobs:
         env:
           GITLEAKS_OUTCOME: ${{ steps.gitleaks_scan.outcome }}
           AUDIT_OUTCOME: ${{ steps.frontend_dependency_audit.outcome }}
+          LIVE_BENCHMARK_OUTCOME: ${{ steps.binance_spot_live_benchmark.outcome }}
         run: |
           failed=0
           if [ "$GITLEAKS_OUTCOME" != "success" ]; then
@@ -654,6 +771,10 @@ jobs:
           fi
           if [ "$AUDIT_OUTCOME" != "success" ]; then
             echo "::error::Frontend dependency audit did not pass; inspect the audit step. No vulnerability was suppressed."
+            failed=1
+          fi
+          if [ "$LIVE_BENCHMARK_OUTCOME" != "success" ]; then
+            echo "::error::Live Binance public feed benchmark failed; inspect its uploaded report and depth synchronization state."
             failed=1
           fi
           exit "$failed"

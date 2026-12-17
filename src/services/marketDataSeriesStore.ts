@@ -28,6 +28,7 @@ export interface PublishSeriesSnapshotInput {
   identity: MarketSeriesIdentity;
   status: MarketDataStatus;
   bars?: readonly ChartData[];
+  source?: 'backend' | 'cache';
   detail?: string | null;
 }
 
@@ -138,6 +139,12 @@ export class MarketDataSeriesStore {
       throw new Error('Non-ready market-data states cannot publish indicator bars.');
     }
     if (backendState) validateMarketDataBars(bars);
+    if (input.source === 'cache' && (input.status !== 'degraded' || bars.length === 0)) {
+      throw new Error('Local SQLite cache snapshots must be non-empty and marked degraded.');
+    }
+    if (input.source === 'backend' && !backendState) {
+      throw new Error('Backend market-data source requires ready or degraded validated bars.');
+    }
 
     // Validate first: a rejected publication must not evict a valid cached series.
     const entry = this.getEntry(input.identity);
@@ -147,7 +154,7 @@ export class MarketDataSeriesStore {
     entry.snapshot = Object.freeze({
       identity: Object.freeze({ ...input.identity }),
       status: input.status,
-      source: backendState ? 'backend' : input.status === 'demo' ? 'demo' : 'none',
+      source: input.source ?? (backendState ? 'backend' : input.status === 'demo' ? 'demo' : 'none'),
       bars: immutableBars,
       detail: input.detail ?? null,
       revision: entry.snapshot.revision + 1,

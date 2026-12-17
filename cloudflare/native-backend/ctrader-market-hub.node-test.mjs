@@ -1,0 +1,362 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { CtraderMarketHub } from "./ctrader-market-hub.mjs";
+import { SpotDailyQuotaGuard } from "./spot-daily-quota-guard.mjs";
+
+
+function makeQuotaSql() {
+  const rows = new Map();
+  return {
+    exec(statement, ...args) {
+      if (statement.startsWith("CREATE TABLE")) return { toArray: () => [] };
+      if (statement.startsWith("SELECT reserved_request_units")) {
+        const row = rows.get(args[0]);
+        return { toArray: () => row ? [{ requestUnits: row.requestUnits, activeMs: row.activeMs, exhausted: row.exhausted }] : [] };
+      }
+      if (statement.startsWith("INSERT INTO spot_daily_usage")) {
+        const day = args[0];
+        const row = rows.get(day) || { requestUnits: 0, activeMs: 0, exhausted: 0 };
+        if (row.exhausted) return { toArray: () => [] };
+        if (statement.includes("reserved_request_units=reserved_request_units+")) {
+          const [, units, limit] = args;
+          if (row.requestUnits + units > limit) return { toArray: () => [] };
+          row.requestUnits += units;
+        } else {
+          const [, activeMs, limit] = args;
+          if (row.activeMs + activeMs > limit) return { toArray: () => [] };
+          row.activeMs += activeMs;
+        }
+        rows.set(day, row);
+        return { toArray: () => [{ reserved: true }] };
+      }
+      if (statement.startsWith("UPDATE spot_daily_usage SET exhausted=1")) {
+        const row = rows.get(args[0]);
+        if (row) row.exhausted = 1;
+        return { toArray: () => [] };
+      }
+      return { toArray: () => [] };
+    },
+  };
+}
+
+function makeState() {
+  const sockets = [];
+  const values = new Map();
+  return {
+    sockets,
+    storage: {
+      async get(key) { return values.get(key); },
+      async put(key, value) { values.set(key, value); },
+      async delete(key) { values.delete(key); },
+      sql: makeQuotaSql(),
+      async setAlarm(at) { values.set("alarm", at); },
+      async deleteAlarm() { values.delete("alarm"); },
+    },
+    getWebSockets: () => sockets,
+    acceptWebSocket(socket) { sockets.push(socket); },
+  };
+}
+function makeDb(enabled = 1) {
+  let current = enabled;
+  return {
+    setEnabled(value) { current = value; },
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async first() { return { enabled: current }; },
+        async run() {
+          if (sql.includes("UPDATE ctrader_market_data_control")) current = 0;
+          return { success: true };
+        },
+      };
+    },
+  };
+}
+function fakeAdapterFactory(_env, callbacks) {
+  let connected = false;
+  return {
+    async start(symbol) {
+      connected = true;
+      callbacks.onStatus({ status: "live", detail: { symbol } });
+      return this.health();
+    },
+    async stop() { connected = false; return { stopped: true }; },
+    health() {
+      return { provider: "ctrader_open_api", status: connected ? "live" : "stopped",
+        connected, readOnly: true, depthSequenceAvailable: false, lastError: null };
+    },
+  };
+}
+
+test("cTrader hub starts one live adapter only when global control is ON", async () => {
+  const state = makeState();
+  const hub = new CtraderMarketHub(state, {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD,GBPUSD",
+  }, { adapterFactory: fakeAdapterFactory });
+  const response = await hub.fetch(new Request("https://hub.internal/internal/start", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ symbol: "EURUSD" }),
+  }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).health.status, "live");
+  assert.equal(hub.health().sequenceAvailable, false);
+});
+
+test("cTrader hub fails closed while global control is OFF", async () => {
+  const hub = new CtraderMarketHub(makeState(), {
+    DB: makeDb(0), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory: fakeAdapterFactory });
+  const response = await hub.fetch(new Request("https://hub.internal/internal/start", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ symbol: "EURUSD" }),
+  }));
+  assert.equal(response.status, 503);
+  assert.equal(hub.health().connected, false);
+});
+
+test("cTrader hub stops upstream and confirms OFF", async () => {
+  const hub = new CtraderMarketHub(makeState(), {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory: fakeAdapterFactory });
+  await hub.ensureStarted("EURUSD");
+  const response = await hub.fetch(new Request("https://hub.internal/internal/stop", { method: "POST" }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).confirmed, true);
+  assert.equal(hub.health().status, "stopped");
+});
+
+test("cTrader hub retains an unconfirmed transport and blocks pair switching until retry confirms OFF", async () => {
+  let stopCalls = 0;
+  const starts = [];
+  const adapterFactory = () => {
+    let connected = false;
+    return {
+      async start(symbol) {
+        starts.push(symbol);
+        connected = true;
+        return this.health();
+      },
+      async stop() {
+        stopCalls += 1;
+        if (stopCalls === 1) return { stopped: false };
+        connected = false;
+        return { stopped: true };
+      },
+      health() {
+        return { status: connected ? "live" : "stopped", connected, lastError: null };
+      },
+    };
+  };
+  const hub = new CtraderMarketHub(makeState(), {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD,GBPUSD",
+  }, { adapterFactory });
+  await hub.ensureStarted("EURUSD");
+  await assert.rejects(() => hub.ensureStarted("GBPUSD"), /previous_transport_close_unconfirmed/);
+  assert.equal(starts.length, 1);
+  assert.ok(hub.adapter);
+  assert.equal(await hub.stopAdapter(), true);
+  assert.equal(hub.adapter, null);
+  await hub.ensureStarted("GBPUSD");
+  assert.deepEqual(starts, ["EURUSD", "GBPUSD"]);
+});
+
+test("last client disconnect persists global OFF and requires a fresh explicit ON", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  const hub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory: fakeAdapterFactory });
+  await hub.ensureStarted("EURUSD");
+  state.sockets.push({ readyState: 3, close() {} });
+  await hub.webSocketClose();
+  assert.equal((await db.prepare("SELECT enabled FROM ctrader_market_data_control").first()).enabled, 0);
+  assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
+  await assert.rejects(() => hub.ensureStarted("EURUSD"), /explicit_on_required_after_shutdown/);
+  db.setEnabled(1);
+  const enabled = await hub.fetch(new Request("https://hub.internal/internal/enable", { method: "POST" }));
+  assert.equal(enabled.status, 200);
+  assert.equal((await state.storage.get("ctraderManualRestartRequired")), undefined);
+  await hub.ensureStarted("EURUSD");
+  assert.equal(hub.health().status, "live");
+});
+
+
+test("cTrader live start fails closed when durable quota storage cannot reserve active time", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  let adapterCreations = 0;
+  const hub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, {
+    adapterFactory: () => { adapterCreations += 1; return fakeAdapterFactory({}, {}); },
+    quotaGuard: {
+      reserveActiveWindow: () => ({ ok: false, reason: "quota_storage_unavailable", untilMs: null }),
+      reserveFrames: () => false,
+    },
+  });
+  await assert.rejects(() => hub.ensureStarted("EURUSD"), /daily_quota_exhausted/);
+  assert.equal(adapterCreations, 0);
+  assert.equal((await db.prepare("SELECT enabled FROM ctrader_market_data_control").first()).enabled, 0);
+  assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
+});
+
+test("cTrader quota reservations persist before opening the live adapter and cancel on OFF", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  const quotaGuard = new SpotDailyQuotaGuard(state.storage.sql);
+  const hub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory: fakeAdapterFactory, quotaGuard });
+  await hub.ensureStarted("EURUSD");
+  const quota = quotaGuard.status();
+  assert.equal(quota.available, true);
+  assert.equal(quota.requestUnitsReserved, 50);
+  assert.equal(quota.activeDurationMsReserved, 300_000);
+  assert.equal(await state.storage.get("alarm") > Date.now(), true);
+  const response = await hub.fetch(new Request("https://hub.internal/internal/stop", { method: "POST" }));
+  assert.equal(response.status, 200);
+  assert.equal(await state.storage.get("alarm"), undefined);
+});
+
+test("cTrader live feed stops and latches global OFF when the next frame reservation is exhausted", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  let callbacks;
+  let stops = 0;
+  let frameReservations = 0;
+  const quotaGuard = {
+    reserveActiveWindow: now => ({ ok: true, untilMs: now + 300_000 }),
+    reserveFrames: () => { frameReservations += 1; return frameReservations === 1; },
+  };
+  const adapterFactory = (_env, cb) => {
+    callbacks = cb;
+    let connected = false;
+    return {
+      async start() { connected = true; return this.health(); },
+      async stop() { stops += 1; connected = false; return { stopped: true }; },
+      health() { return { status: connected ? "live" : "stopped", connected, lastError: null }; },
+    };
+  };
+  const hub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory, quotaGuard });
+  await hub.ensureStarted("EURUSD");
+  hub.framesRemainingInQuotaReservation = 0;
+  await callbacks.onEvent({ type: "depth_delta", symbol: "EURUSD", revision: 1 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(stops, 1);
+  assert.equal(hub.health().connected, false);
+  assert.equal((await db.prepare("SELECT enabled FROM ctrader_market_data_control").first()).enabled, 0);
+  assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
+  assert.equal(hub.health().status, "quota_stopped");
+});
+
+test("cTrader hub rejects symbols outside the configured broker allowlist", async () => {
+  const hub = new CtraderMarketHub(makeState(), {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory: fakeAdapterFactory });
+  const response = await hub.fetch(new Request("https://hub.internal/internal/start", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ symbol: "BTCUSD" }),
+  }));
+  assert.equal(response.status, 400);
+});
+
+
+test("cTrader hub refreshes and durably rotates OAuth tokens before opening the live adapter", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  const calls = [];
+  let adapterEnv;
+  const fetchImpl = async (url, init) => {
+    calls.push({ url: String(url), method: init.method });
+    return Response.json({
+      accessToken: "rotated-access-token", refreshToken: "rotated-refresh-token",
+      expiresIn: 2_628_000, tokenType: "bearer",
+    });
+  };
+  const adapterFactory = (env, callbacks) => {
+    adapterEnv = env;
+    return fakeAdapterFactory(env, callbacks);
+  };
+  const hub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+    CTRADER_CLIENT_ID: "client-id", CTRADER_CLIENT_SECRET: "client-secret",
+    CTRADER_REFRESH_TOKEN: "initial-refresh-token", CTRADER_ACCESS_TOKEN: "stale-access-token",
+  }, { adapterFactory, fetchImpl });
+  await hub.ensureStarted("EURUSD");
+  assert.equal(calls.length, 1);
+  const refreshUrl = new URL(calls[0].url);
+  assert.equal(refreshUrl.origin, "https://openapi.ctrader.com");
+  assert.equal(refreshUrl.pathname, "/apps/token");
+  assert.equal(refreshUrl.searchParams.get("grant_type"), "refresh_token");
+  assert.equal(refreshUrl.searchParams.get("refresh_token"), "initial-refresh-token");
+  assert.equal(adapterEnv.CTRADER_ACCESS_TOKEN, "rotated-access-token");
+  const persisted = await state.storage.get("ctraderOAuthTokenState");
+  assert.equal(persisted.accessToken, "rotated-access-token");
+  assert.equal(persisted.refreshToken, "rotated-refresh-token");
+  assert.ok(Number.isSafeInteger(persisted.expiresAtMs));
+  assert.equal(persisted.tokenType, "bearer");
+});
+
+test("cTrader hub reuses a persisted unexpired token after Durable Object reconstruction", async () => {
+  const state = makeState();
+  await state.storage.put("ctraderOAuthTokenState", {
+    accessToken: "persisted-access-token", refreshToken: "rotated-refresh-token",
+    expiresAtMs: Date.now() + 60 * 60 * 1000, tokenType: "bearer",
+  });
+  let adapterEnv;
+  const hub = new CtraderMarketHub(state, {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+    CTRADER_CLIENT_ID: "client-id", CTRADER_CLIENT_SECRET: "client-secret",
+    CTRADER_REFRESH_TOKEN: "stale-initial-refresh-token",
+  }, {
+    adapterFactory: (env, callbacks) => { adapterEnv = env; return fakeAdapterFactory(env, callbacks); },
+    fetchImpl: async () => { throw new Error("refresh_should_not_run"); },
+  });
+  await hub.ensureStarted("EURUSD");
+  assert.equal(adapterEnv.CTRADER_ACCESS_TOKEN, "persisted-access-token");
+});
+
+test("cTrader hub refreshes an expiring token using the rotated refresh token", async () => {
+  const state = makeState();
+  await state.storage.put("ctraderOAuthTokenState", {
+    accessToken: "expiring-access-token", refreshToken: "previously-rotated-refresh-token",
+    expiresAtMs: Date.now() + 60_000, tokenType: "bearer",
+  });
+  let adapterEnv;
+  let usedRefreshToken;
+  const hub = new CtraderMarketHub(state, {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+    CTRADER_CLIENT_ID: "client-id", CTRADER_CLIENT_SECRET: "client-secret",
+    CTRADER_REFRESH_TOKEN: "stale-initial-refresh-token",
+  }, {
+    adapterFactory: (env, callbacks) => { adapterEnv = env; return fakeAdapterFactory(env, callbacks); },
+    fetchImpl: async url => {
+      usedRefreshToken = new URL(String(url)).searchParams.get("refresh_token");
+      return Response.json({
+        accessToken: "new-access-token", refreshToken: "new-refresh-token",
+        expiresIn: 2_628_000, tokenType: "bearer",
+      });
+    },
+  });
+  await hub.ensureStarted("EURUSD");
+  assert.equal(usedRefreshToken, "previously-rotated-refresh-token");
+  assert.equal(adapterEnv.CTRADER_ACCESS_TOKEN, "new-access-token");
+  assert.equal((await state.storage.get("ctraderOAuthTokenState")).refreshToken, "new-refresh-token");
+});
+
+test("cTrader hub fails closed on token refresh failure without opening an adapter", async () => {
+  const state = makeState();
+  let adapterCreations = 0;
+  const hub = new CtraderMarketHub(state, {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+    CTRADER_CLIENT_ID: "client-id", CTRADER_CLIENT_SECRET: "client-secret",
+    CTRADER_REFRESH_TOKEN: "refresh-token",
+  }, {
+    adapterFactory: () => { adapterCreations += 1; return fakeAdapterFactory({}, {}); },
+    fetchImpl: async () => new Response("unavailable", { status: 503 }),
+  });
+  await assert.rejects(() => hub.ensureStarted("EURUSD"), /ctrader_token_refresh_http_503/);
+  assert.equal(adapterCreations, 0);
+});

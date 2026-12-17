@@ -1,13 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useAuth } from './auth/AuthProvider';
+import { disableAllMarketFeeds } from './services/marketFeedShutdown';
 import Header from './components/Header';
 import BottomNav, { type NavItem } from './components/BottomNav';
 import CandlestickChart from './components/CandlestickChart';
 import BiquoteQuotePanel from './components/BiquoteQuotePanel';
+import SpotMarketDataPanel from './components/SpotMarketDataPanel';
+import CtraderMarketDataPanel from './components/CtraderMarketDataPanel';
+import { canBiquoteStream } from './services/marketStreamEligibility';
+import SpotCandlestickChart from './components/SpotCandlestickChart';
 import InstrumentCatalogPanel from './components/InstrumentCatalogPanel';
 import SettingsPanel from './components/SettingsPanel';
 import TimeframeSelector from './components/TimeframeSelector';
 import type { Timeframe } from './types';
 import type { FuturesContractDto } from './types/instrumentCatalogApi';
+import type { SpotInstrument } from './services/spotMarketDataClient';
 import {
   readBooleanPreference,
   writeBooleanPreference,
@@ -16,8 +23,13 @@ import {
 } from './utils/preferences';
 import './App.css';
 
+const PUBLIC_WSS_API_BASE_URL = 'https://dezzta-chart-public-wss.deszztagd377.workers.dev';
+const PUBLIC_HTTP_API_BASE_URL = 'https://dezzta-chart-http-ingress.deszztagd377.workers.dev';
+
 const App: React.FC = () => {
   const [timeframe, setTimeframe] = useState<Timeframe>('1d');
+  const { user } = useAuth();
+  const offTokenRef = useRef<string | null>(null);
   const [activeItem, setActiveItem] = useState<NavItem>('chart');
   const [showGrid, setShowGrid] = useState<boolean>(() =>
     readBooleanPreference(() => window.localStorage, SHOW_GRID_STORAGE_KEY, true),
@@ -29,7 +41,71 @@ const App: React.FC = () => {
   const [selectedContract, setSelectedContract] = useState<FuturesContractDto | null>(null);
   // Selecting a pair never starts market-data traffic; explicit pair ON is required.
   const [selectedContractEnabled, setSelectedContractEnabled] = useState(false);
-  const marketDataApiBaseUrl = import.meta.env.VITE_MARKET_DATA_API_BASE_URL ?? '';
+  const [selectedSpotChart, setSelectedSpotChart] = useState<SpotInstrument | null>(null);
+
+  // REST/control requests and WebSocket transport use separate audited ingress hosts.
+  // Build-time values override the stable workers.dev fallbacks when supplied.
+  const httpApiBaseUrl =
+    import.meta.env.VITE_HTTP_API_BASE_URL?.trim() || PUBLIC_HTTP_API_BASE_URL;
+  const marketDataApiBaseUrl =
+    import.meta.env.VITE_MARKET_DATA_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
+  const biquoteApiBaseUrl =
+    import.meta.env.VITE_BIQUOTE_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
+
+  // Cache a fresh owner token while the app is active. pagehide/visibilitychange
+  // must start the keepalive OFF request synchronously; waiting for an OAuth
+  // refresh during teardown can lose the request when Android suspends WebView.
+  // Reopening the app never re-enables the server automatically.
+  useEffect(() => {
+    if (!user || !httpApiBaseUrl.trim()) {
+      offTokenRef.current = null;
+      return;
+    }
+    let disposed = false;
+    let offRequestSent = false;
+    const refreshOffToken = async () => {
+      try {
+        const token = await user.getIdToken();
+        if (!disposed) offTokenRef.current = token;
+      } catch {
+        if (!disposed) offTokenRef.current = null;
+      }
+    };
+    void refreshOffToken();
+    const tokenRefreshTimer = window.setInterval(() => {
+      void refreshOffToken();
+    }, 45 * 60 * 1000);
+    const sendGlobalOff = () => {
+      if (offRequestSent) return;
+      offRequestSent = true;
+      const cachedToken = offTokenRef.current;
+      if (cachedToken) {
+        void disableAllMarketFeeds(httpApiBaseUrl, cachedToken);
+        return;
+      }
+      // Best-effort fallback only when no token has been cached yet.
+      void user.getIdToken()
+        .then((idToken) => disableAllMarketFeeds(httpApiBaseUrl, idToken))
+        .catch(() => undefined);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState !== 'visible') sendGlobalOff();
+      else {
+        offRequestSent = false;
+        void refreshOffToken();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', sendGlobalOff);
+    return () => {
+      disposed = true;
+      window.clearInterval(tokenRefreshTimer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', sendGlobalOff);
+      offTokenRef.current = null;
+    };
+  }, [httpApiBaseUrl, user]);
+
 
   useEffect(() => {
     writeBooleanPreference(() => window.localStorage, SHOW_GRID_STORAGE_KEY, showGrid);
@@ -50,8 +126,8 @@ const App: React.FC = () => {
       <Header />
 
       <div
-        className={`timeframe-selector-slot ${isChartActive ? '' : 'is-hidden'}`}
-        aria-hidden={!isChartActive}
+        className={`timeframe-selector-slot ${isChartActive && !selectedSpotChart ? '' : 'is-hidden'}`}
+        aria-hidden={!isChartActive || Boolean(selectedSpotChart)}
       >
         <TimeframeSelector
           selected={timeframe}
@@ -66,26 +142,42 @@ const App: React.FC = () => {
           aria-hidden={!isChartActive}
         >
           <div className="chart-workspace">
-            <CandlestickChart
-              isActive={isChartActive}
-              timeframe={timeframe}
-              showGrid={showGrid}
-              selectedContract={selectedContract}
-              pairEnabled={selectedContractEnabled}
-              secondTimeframesEnabled={secondTimeframesEnabled}
-              marketDataApiBaseUrl={marketDataApiBaseUrl}
-            />
+            {selectedSpotChart ? (
+              <SpotCandlestickChart
+                instrument={selectedSpotChart}
+                onBackToFutures={() => setSelectedSpotChart(null)}
+              />
+            ) : (
+              <CandlestickChart
+                isActive={isChartActive}
+                timeframe={timeframe}
+                showGrid={showGrid}
+                selectedContract={selectedContract}
+                pairEnabled={selectedContractEnabled}
+                secondTimeframesEnabled={secondTimeframesEnabled}
+                marketDataApiBaseUrl={marketDataApiBaseUrl}
+                httpApiBaseUrl={httpApiBaseUrl}
+              />
+            )}
             <BiquoteQuotePanel
-              apiBaseUrl={marketDataApiBaseUrl}
-              isActive={isChartActive}
+              apiBaseUrl={biquoteApiBaseUrl}
+              isActive={canBiquoteStream(isChartActive, Boolean(selectedSpotChart), selectedContractEnabled)}
             />
+            <SpotMarketDataPanel
+              httpApiBaseUrl={httpApiBaseUrl}
+              marketDataApiBaseUrl={marketDataApiBaseUrl}
+              isActive={isChartActive}
+              chartInstrumentId={selectedSpotChart?.canonicalInstrumentId ?? null}
+              onOpenChart={setSelectedSpotChart}
+            />
+            <CtraderMarketDataPanel apiBaseUrl={httpApiBaseUrl} isActive={isChartActive} />
           </div>
         </section>
 
         {activeItem === 'watchlist' && (
           <section className="content-panel is-active">
             <InstrumentCatalogPanel
-              apiBaseUrl={marketDataApiBaseUrl}
+              apiBaseUrl={httpApiBaseUrl}
               selectedContract={selectedContract}
               marketDataEnabled={selectedContractEnabled}
               onMarketDataEnabledChange={setSelectedContractEnabled}
@@ -116,7 +208,7 @@ const App: React.FC = () => {
                 setSecondTimeframesEnabled(false);
                 setTimeframe('1d');
               }}
-              apiBaseUrl={marketDataApiBaseUrl}
+              apiBaseUrl={httpApiBaseUrl}
             />
           </section>
         )}

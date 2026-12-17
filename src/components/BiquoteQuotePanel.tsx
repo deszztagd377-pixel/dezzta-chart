@@ -45,6 +45,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
     if (!isActive || !user || !apiBaseUrl.trim()) {
       setInstruments([]);
       setSelectedId('');
+      setPairEnabled(false);
       setStatus('unavailable');
       return;
     }

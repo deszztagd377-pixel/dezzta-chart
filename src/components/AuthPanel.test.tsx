@@ -18,6 +18,7 @@ const baseAuth = {
   signInGoogle: vi.fn(async () => undefined),
   signOutUser: vi.fn(async () => undefined),
   clearError: vi.fn(),
+  initializeAuth: vi.fn(),
 };
 
 beforeEach(() => {
@@ -26,6 +27,12 @@ beforeEach(() => {
 });
 
 describe('Google-only AuthPanel', () => {
+  it('labels configured but unopened account services as local mode', () => {
+    authMocks.useAuth.mockReturnValue({ ...baseAuth, status: 'not-requested' });
+    const markup = renderToStaticMarkup(<AuthPanel />);
+    expect(markup).toContain('LOCAL MODE');
+  });
+
   it('shows an explicit authentication error instead of reporting signed out', () => {
     authMocks.useAuth.mockReturnValue({
       ...baseAuth,

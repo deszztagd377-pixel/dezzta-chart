@@ -4,6 +4,7 @@ export interface WebSocketServerState {
   revision: number;
   updatedAtMs: number;
   scope: 'shared' | 'process_local';
+  storage?: 'd1' | 'redis';
   effectiveState?: 'enabled' | 'provider_stopped_confirmed' | 'provider_stop_pending';
   registeredInstanceCount?: number;
   acknowledgedInstances?: number;
