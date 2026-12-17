@@ -139,7 +139,12 @@ jobs:
 
       - name: Install pinned free Miniflare runtime test dependency
         if: always()
-        run: npm install --no-save --package-lock=false --no-audit --no-fund miniflare@3.20250718.3
+        run: |
+          mkdir -p "$RUNNER_TEMP/miniflare-test"
+          printf '{"name":"dezzta-miniflare-test","private":true}' > "$RUNNER_TEMP/miniflare-test/package.json"
+          npm install --prefix "$RUNNER_TEMP/miniflare-test" --no-audit --no-fund --legacy-peer-deps --fetch-retries=5 --fetch-timeout=120000 miniflare@3.20250718.3
+          rm -rf node_modules/miniflare
+          ln -s "$RUNNER_TEMP/miniflare-test/node_modules/miniflare" node_modules/miniflare
 
       - name: Test Cloudflare production WebSocket ingress in Miniflare
         if: always()
