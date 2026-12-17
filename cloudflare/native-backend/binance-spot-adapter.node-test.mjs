@@ -164,6 +164,33 @@ test("rejects unsorted bid or ask levels before deriving top-of-book", () => {
   }), /asks are not sorted best-first/);
 });
 
+test("live depth book remains capped at 5,000 levels per side as new prices arrive", () => {
+  const snapshotBids = Array.from({ length: 5_000 }, (_, index) => [
+    String(10_000 - index), "1",
+  ]);
+  const snapshotAsks = Array.from({ length: 5_000 }, (_, index) => [
+    String(20_000 + index), "1",
+  ]);
+  const incomingBids = Array.from({ length: 5_000 }, (_, index) => [
+    String(index + 1), "2",
+  ]);
+  const incomingAsks = Array.from({ length: 5_000 }, (_, index) => [
+    String(25_000 + index), "2",
+  ]);
+  const book = createBinanceSpotDepthBook({
+    lastUpdateId: 100, bids: snapshotBids, asks: snapshotAsks,
+  }, [depthEvent(101, 101, incomingBids, incomingAsks)], { symbol: "BTCUSDT" });
+  assert.equal(book.status, "ready");
+  assert.equal(book.bids.length, 5_000);
+  assert.equal(book.asks.length, 5_000);
+  assert.equal(book.bids[0][0], "10000");
+  assert.equal(book.bids.at(-1)[0], "5001");
+  assert.equal(book.asks[0][0], "20000");
+  assert.equal(book.asks.at(-1)[0], "24999");
+  assert.equal(getBinanceSpotBestBidAsk(book).bidPrice, "10000");
+  assert.equal(getBinanceSpotBestBidAsk(book).askPrice, "20000");
+});
+
 test("rejects non-boolean trade maker and kline closed flags", () => {
   assert.throws(() => parseBinanceSpotMessage({
     e: "trade", s: "BTCUSDT", t: 1, p: "100", q: "1", T: 1797076850000, m: "true",
