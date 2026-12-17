@@ -7,6 +7,7 @@ import BottomNav, { type NavItem } from './components/BottomNav';
 import CandlestickChart from './components/CandlestickChart';
 import BiquoteQuotePanel from './components/BiquoteQuotePanel';
 import SpotMarketDataPanel from './components/SpotMarketDataPanel';
+import CtraderMarketDataPanel from './components/CtraderMarketDataPanel';
 import { canBiquoteStream } from './services/marketStreamEligibility';
 import SpotCandlestickChart from './components/SpotCandlestickChart';
 import InstrumentCatalogPanel from './components/InstrumentCatalogPanel';
