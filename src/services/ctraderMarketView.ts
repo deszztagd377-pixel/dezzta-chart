@@ -7,7 +7,7 @@ export interface CtraderDepthLevelView {
 }
 export type CtraderMarketView =
   | { kind: "quote"; bid: string | null; ask: string | null; receivedAtMs: number | null }
-  | { kind: "depth"; bids: CtraderDepthLevelView[]; asks: CtraderDepthLevelView[]; integrity: "provider_sequence_unavailable"; receivedAtMs: number | null }
+  | { kind: "depth"; bids: CtraderDepthLevelView[]; asks: CtraderDepthLevelView[]; snapshotComplete: false; integrity: "provider_sequence_unavailable"; receivedAtMs: number | null }
   | { kind: "unavailable" };
 
 function decimalText(value: unknown, positive: boolean): value is string {
@@ -52,13 +52,14 @@ export function readCtraderMarketView(event: CtraderMarketEvent | null): Ctrader
     const depth = raw.depth;
     if (typeof depth !== "object" || depth === null || Array.isArray(depth)) return { kind: "unavailable" };
     const book = depth as Record<string, unknown>;
-    if (book.sequenceAvailable !== false || book.integrity !== "provider_sequence_unavailable") {
+    if (book.snapshotComplete !== false || book.sequenceAvailable !== false || book.integrity !== "provider_sequence_unavailable") {
       return { kind: "unavailable" };
     }
     return {
       kind: "depth",
       bids: readLevels(book.bids),
       asks: readLevels(book.asks),
+      snapshotComplete: false,
       integrity: "provider_sequence_unavailable",
       receivedAtMs: receivedAt(raw.receivedAtMs),
     };

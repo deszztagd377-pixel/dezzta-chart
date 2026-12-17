@@ -20,6 +20,7 @@ describe("cTrader live market view", () => {
       receivedAtMs: 1_796_500_000_001, sequenceAvailable: false,
       depth: {
         revision: 3,
+        snapshotComplete: false,
         bids: [["1.08760", "100", "bid-1"], ["1.08755", "80", "bid-2"]],
         asks: [["1.08780", "90", "ask-1"]],
         sequenceAvailable: false,
@@ -33,16 +34,26 @@ describe("cTrader live market view", () => {
         { price: "1.08755", size: "80", quoteId: "bid-2" },
       ],
       asks: [{ price: "1.08780", size: "90", quoteId: "ask-1" }],
+      snapshotComplete: false,
       integrity: "provider_sequence_unavailable",
       receivedAtMs: 1_796_500_000_001,
     });
+  });
+
+  it("refuses to label an incomplete provider book as a complete depth snapshot", () => {
+    const event = {
+      provider: "ctrader_open_api", type: "depth_delta", symbol: "EURUSD",
+      sequenceAvailable: false,
+      depth: { bids: [["1.08760", "100"]], asks: [], sequenceAvailable: false, integrity: "provider_sequence_unavailable" },
+    } as unknown as CtraderMarketEvent;
+    expect(readCtraderMarketView(event)).toEqual({ kind: "unavailable" });
   });
 
   it("refuses to show depth as sequence-verified or invent levels when provider data is incomplete", () => {
     const event = {
       provider: "ctrader_open_api", type: "depth_delta", symbol: "EURUSD",
       sequenceAvailable: false,
-      depth: { bids: [["1.08760", "100"]], asks: [], sequenceAvailable: true, integrity: "ready" },
+      depth: { bids: [["1.08760", "100"]], asks: [], snapshotComplete: false, sequenceAvailable: true, integrity: "ready" },
     } as unknown as CtraderMarketEvent;
     expect(readCtraderMarketView(event)).toEqual({ kind: "unavailable" });
     expect(readCtraderMarketView(null)).toEqual({ kind: "unavailable" });

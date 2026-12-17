@@ -123,6 +123,7 @@ test("normalizes real-format spot and depth events without fabricating provider 
   assert.equal(events[0].type, "spot_quote");
   assert.equal(events[0].bid, "1.08765");
   assert.equal(events[1].type, "depth_delta");
+  assert.equal(events[1].depth.snapshotComplete, false);
   assert.equal(events[1].depth.sequenceAvailable, false);
   assert.equal(events[1].depth.integrity, "provider_sequence_unavailable");
   assert.equal(events[1].depth.bids.length, 1);
