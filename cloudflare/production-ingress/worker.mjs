@@ -216,12 +216,6 @@ export function validateIngressRequest(request, env) {
       return { ok: false, response: json({ error: "duplicate_query_parameter_not_allowed" }, 400) };
     }
   }
-  if (incoming.pathname === "/ws/biquote-quotes") {
-    const canonicalInstrumentId = incoming.searchParams.get("canonicalInstrumentId");
-    if (!canonicalInstrumentId || !CANONICAL_INSTRUMENT_ID_PATTERN.test(canonicalInstrumentId)) {
-      return { ok: false, response: json({ error: "invalid_canonical_instrument" }, 400) };
-    }
-  }
   if (incoming.pathname === "/ws/market-data") {
     const seriesKeys = incoming.searchParams.getAll("seriesKey");
     if (seriesKeys.length === 1 && (seriesKeys[0].length < 1 ||
@@ -234,6 +228,12 @@ export function validateIngressRequest(request, env) {
     incoming.pathname === "/ws/ctrader-market-data";
   if (websocketRoute && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return { ok: false, response: json({ error: "websocket_upgrade_required" }, 426) };
+  }
+  if (incoming.pathname === "/ws/biquote-quotes") {
+    const canonicalInstrumentId = incoming.searchParams.get("canonicalInstrumentId");
+    if (!canonicalInstrumentId || !CANONICAL_INSTRUMENT_ID_PATTERN.test(canonicalInstrumentId)) {
+      return { ok: false, response: json({ error: "invalid_canonical_instrument" }, 400) };
+    }
   }
   if (!websocketRoute && request.headers.has("Upgrade")) {
     return { ok: false, response: json({ error: "unexpected_protocol_upgrade" }, 400) };
