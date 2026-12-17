@@ -7,14 +7,14 @@ const configPath = new URL("./wrangler.jsonc", import.meta.url);
 const workerPath = fileURLToPath(new URL("./worker.mjs", import.meta.url));
 const config = JSON.parse(readFileSync(configPath, "utf8"));
 
-test("public WSS manifest remains private until the Stage 6 release route is configured", () => {
+test("public WSS manifest exposes workers.dev while keeping preview and custom routes disabled", () => {
   assert.equal(config.name, "dezzta-chart-public-wss");
   assert.equal(config.main, "worker.mjs");
   assert.equal(existsSync(workerPath), true);
   assert.equal(config.compatibility_date, "2026-12-01");
 
-  // WSS must not be reachable through workers.dev or preview URLs before Stage 6.
-  assert.equal(config.workers_dev, false);
+  // The public workers.dev ingress is enabled; preview URLs and custom routes remain disabled.
+  assert.equal(config.workers_dev, true);
   assert.equal(config.preview_urls, false);
   assert.equal(config.routes, undefined);
 
