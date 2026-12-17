@@ -226,6 +226,9 @@ paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
 description = "Exact historical Firebase owner-project token status prose false positive"
 condition = "AND"
 regexTarget = "line"
-regexes = ['''^\\s*- Real Firebase owner-project token, expiry/revocation and entitlement acceptance[.]$''']
+regexes = ['''^- Real Firebase owner-project token, expiry/revocation and entitlement acceptance[.]
+commits = ['''67e62681a01715cc69f5bda71b793ddc0102aa5b''']
+paths = ['''^PROJECT_STATUS[.]md$''']
+'']
 commits = ['''67e62681a01715cc69f5bda71b793ddc0102aa5b''']
 paths = ['''^PROJECT_STATUS[.]md$''']
