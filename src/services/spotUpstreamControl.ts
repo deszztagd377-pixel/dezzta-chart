@@ -76,6 +76,7 @@ export async function fetchSpotGlobalControl(
 export async function disableSpotGlobalUpstream(
   baseUrl: string,
   idToken: string,
+  options: { keepalive?: boolean } = {},
 ): Promise<SpotGlobalControlState> {
   assertToken(idToken);
   const response = await fetch(controlUrl(baseUrl).toString(), {
@@ -89,6 +90,7 @@ export async function disableSpotGlobalUpstream(
     cache: "no-store",
     credentials: "omit",
     redirect: "error",
+    keepalive: options.keepalive === true,
   });
   const payload = await readPayload(response);
   if (!response.ok) {
