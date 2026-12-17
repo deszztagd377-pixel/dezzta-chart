@@ -34,7 +34,7 @@ class FakeWebSocket {
       [TYPES.APPLICATION_AUTH_REQ, [TYPES.APPLICATION_AUTH_RES, {}]],
       [TYPES.ACCOUNTS_BY_TOKEN_REQ, [TYPES.ACCOUNTS_BY_TOKEN_RES, {
         permissionScope: 0,
-        ctidTraderAccount: [{ ctidTraderAccountId: "12345" }],
+        ctidTraderAccount: [{ ctidTraderAccountId: "12345", accountType: 0 }],
       }]],
       [TYPES.ACCOUNT_AUTH_REQ, [TYPES.ACCOUNT_AUTH_RES, { ctidTraderAccountId: "12345" }]],
       [TYPES.SYMBOLS_LIST_REQ, [TYPES.SYMBOLS_LIST_RES, {
@@ -133,7 +133,7 @@ test("rejects a token whose granted scope is not view-only", async () => {
           data: JSON.stringify({
             clientMsgId: request.clientMsgId,
             payloadType: TYPES.ACCOUNTS_BY_TOKEN_RES,
-            payload: { permissionScope: 1, ctidTraderAccount: [{ ctidTraderAccountId: "12345" }] },
+            payload: { permissionScope: 1, ctidTraderAccount: [{ ctidTraderAccountId: "12345", accountType: 0 }] },
           }),
         }));
         return;
