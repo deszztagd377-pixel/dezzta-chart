@@ -3,19 +3,19 @@ const MAX_SERIES_KEY_LENGTH = 128;
 const SERIES_KEY_PATTERN = /^[A-Za-z0-9._:-]+$/;
 const CANONICAL_INSTRUMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ROUTES = new Map([
-  ["/health", new Set(["GET"])],
-  ["/ready", new Set(["GET"])],
-  ["/v1/auth/websocket-ticket", new Set(["POST"])],
-  ["/v1/ohlcv", new Set(["GET"])],
-  ["/v1/biquote/instruments", new Set(["GET"])],
-  ["/v1/spot/instruments", new Set(["GET"])],
-  ["/v1/auth/spot-websocket-ticket", new Set(["POST"])],
-  ["/v1/owner/websocket/server", new Set(["GET", "POST"])],
-  ["/v1/owner/ohlcv/server", new Set(["GET", "POST"])],
-  ["/v1/owner/spot/upstream", new Set(["GET", "POST"])],
-  ["/ws/market-data", new Set(["GET"])],
-  ["/ws/biquote-quotes", new Set(["GET"])],
-  ["/ws/spot-market-data", new Set(["GET"])],
+  ["/health", new Set(["GET", "OPTIONS"])],
+  ["/ready", new Set(["GET", "OPTIONS"])],
+  ["/v1/auth/websocket-ticket", new Set(["POST", "OPTIONS"])],
+  ["/v1/ohlcv", new Set(["GET", "OPTIONS"])],
+  ["/v1/biquote/instruments", new Set(["GET", "OPTIONS"])],
+  ["/v1/spot/instruments", new Set(["GET", "OPTIONS"])],
+  ["/v1/auth/spot-websocket-ticket", new Set(["POST", "OPTIONS"])],
+  ["/v1/owner/websocket/server", new Set(["GET", "POST", "OPTIONS"])],
+  ["/v1/owner/ohlcv/server", new Set(["GET", "POST", "OPTIONS"])],
+  ["/v1/owner/spot/upstream", new Set(["GET", "POST", "OPTIONS"])],
+  ["/ws/market-data", new Set(["GET", "OPTIONS"])],
+  ["/ws/biquote-quotes", new Set(["GET", "OPTIONS"])],
+  ["/ws/spot-market-data", new Set(["GET", "OPTIONS"])],
 ]);
 const ROUTE_QUERY_KEYS = new Map([
   ["/health", new Set()],
@@ -50,6 +50,8 @@ const CREDENTIAL_QUERY_KEYS = new Set([
 ]);
 const UPSTREAM_HEADER_ALLOWLIST = new Set([
   "accept",
+  "access-control-request-headers",
+  "access-control-request-method",
   "authorization",
   "content-type",
   "origin",
@@ -72,10 +74,11 @@ function configuredOrigin(value) {
   // private/local-host checks so localhost. and backend.local. cannot bypass
   // the same restrictions applied to their undotted forms.
   const hostname = origin.hostname.toLowerCase().replace(/\.$/, "");
+  const nonPublicHostSuffixes = [".localhost", ".local", ".internal", ".lan", ".test", ".invalid", ".example", ".workers.dev", ".home.arpa", ".onion", ".alt"];
   if (origin.protocol !== "https:" || origin.port !== "" || !hostname || hostname.endsWith(".") || origin.username || origin.password ||
       origin.search || origin.hash || (origin.pathname !== "/" && origin.pathname !== "") ||
-      hostname === "localhost" || hostname.endsWith(".localhost") ||
-      hostname.endsWith(".local") || hostname.endsWith(".workers.dev") ||
+      hostname === "localhost" || hostname === "local" || hostname === "home.arpa" ||
+      nonPublicHostSuffixes.some((suffix) => hostname.endsWith(suffix)) ||
       hostname.startsWith("127.") || hostname === "0.0.0.0" ||
       hostname.startsWith("10.") || hostname.startsWith("192.168.") ||
       /^172\.(1[6-9]|2[0-9]|3[01])\./.test(hostname) ||
@@ -152,6 +155,12 @@ export function validateIngressRequest(request, env) {
   const methods = ROUTES.get(incoming.pathname);
   if (!methods) return { ok: false, response: json({ error: "route_not_exposed" }, 404) };
   if (!methods.has(request.method)) return { ok: false, response: json({ error: "method_not_allowed" }, 405) };
+  if (request.method === "OPTIONS") {
+    const requestedMethod = request.headers.get("access-control-request-method");
+    if (requestedMethod && !methods.has(requestedMethod)) {
+      return { ok: false, response: json({ error: "method_not_allowed" }, 405) };
+    }
+  }
 
   const allowedQueryKeys = ROUTE_QUERY_KEYS.get(incoming.pathname);
   for (const key of incoming.searchParams.keys()) {
@@ -181,7 +190,7 @@ export function validateIngressRequest(request, env) {
   }
   const websocketRoute = incoming.pathname === "/ws/market-data" ||
     incoming.pathname === "/ws/biquote-quotes" || incoming.pathname === "/ws/spot-market-data";
-  if (websocketRoute && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+  if (websocketRoute && request.method !== "OPTIONS" && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return { ok: false, response: json({ error: "websocket_upgrade_required" }, 426) };
   }
   if (!websocketRoute && request.headers.has("Upgrade")) {
