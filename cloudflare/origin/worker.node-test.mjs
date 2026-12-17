@@ -490,3 +490,34 @@ test("futures catalog GET and root query are forwarded to the backend", async ()
   assert.equal(response.status, 200);
   assert.equal((await response.json()).requested_root, "ES");
 });
+
+test("cTrader owner control and one-time ticket routes are forwarded through the origin allowlist", async () => {
+  for (const [path, method] of [
+    ["/v1/owner/ctrader/server", "GET"],
+    ["/v1/auth/ctrader-websocket-ticket", "POST"],
+  ]) {
+    const response = await worker.fetch(new Request(base + path, {
+      method, headers: method === "POST" ? { "content-type": "application/json" } : {},
+      body: method === "POST" ? JSON.stringify({ symbol: "EURUSD" }) : undefined,
+    }), binding(async request => {
+      assert.equal(new URL(request.url).pathname, path);
+      assert.equal(request.method, method);
+      return Response.json({ forwarded: true });
+    }));
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { forwarded: true });
+  }
+});
+
+test("cTrader market-data route forwards only a real WebSocket upgrade", async () => {
+  const socket = {};
+  const response = await worker.fetch(new Request(base + "/ws/ctrader-market-data", {
+    headers: { Upgrade: "websocket", "sec-websocket-protocol": "dezzta.ctrader.v1, dezzta.ctrader-ticket." + "a".repeat(64) },
+  }), binding(async request => {
+    assert.equal(new URL(request.url).pathname, "/ws/ctrader-market-data");
+    assert.equal(request.headers.get("Upgrade"), "websocket");
+    return { status: 101, webSocket: socket };
+  }));
+  assert.equal(response.status, 101);
+  assert.equal(response.webSocket, socket);
+});

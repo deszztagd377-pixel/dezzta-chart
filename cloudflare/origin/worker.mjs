@@ -12,9 +12,12 @@ const ROUTES = new Map([
   ["/v1/owner/websocket/server", new Set(["GET", "POST", "OPTIONS"])],
   ["/v1/owner/ohlcv/server", new Set(["GET", "POST", "OPTIONS"])],
   ["/v1/owner/spot/upstream", new Set(["GET", "POST", "OPTIONS"])],
+  ["/v1/owner/ctrader/server", new Set(["GET", "POST", "OPTIONS"])],
+  ["/v1/auth/ctrader-websocket-ticket", new Set(["POST", "OPTIONS"])],
   ["/ws/market-data", new Set(["GET"])],
   ["/ws/biquote-quotes", new Set(["GET"])],
   ["/ws/spot-market-data", new Set(["GET"])],
+  ["/ws/ctrader-market-data", new Set(["GET"])],
 ]);
 const QUERY_KEYS = new Map([
   ["/health", new Set()],
@@ -28,9 +31,12 @@ const QUERY_KEYS = new Map([
   ["/v1/owner/websocket/server", new Set()],
   ["/v1/owner/ohlcv/server", new Set()],
   ["/v1/owner/spot/upstream", new Set()],
+  ["/v1/owner/ctrader/server", new Set()],
+  ["/v1/auth/ctrader-websocket-ticket", new Set()],
   ["/ws/market-data", new Set(["seriesKey"])],
   ["/ws/biquote-quotes", new Set()],
   ["/ws/spot-market-data", new Set()],
+  ["/ws/ctrader-market-data", new Set()],
 ]);
 const CREDENTIAL_QUERY_KEYS = new Set([
   "accesstoken", "apikey", "authorization", "bearertoken",
@@ -131,7 +137,8 @@ function validateRequest(request) {
   }
 
   const websocketRoute = url.pathname === "/ws/market-data" ||
-    url.pathname === "/ws/biquote-quotes" || url.pathname === "/ws/spot-market-data";
+    url.pathname === "/ws/biquote-quotes" || url.pathname === "/ws/spot-market-data" ||
+    url.pathname === "/ws/ctrader-market-data";
   if (url.pathname === "/ws/market-data") {
     const seriesKey = url.searchParams.get("seriesKey");
     if (seriesKey !== null && (

@@ -25,6 +25,12 @@ test("only explicitly exposed API routes and methods are accepted", () => {
   assert.equal(validateIngressRequest(request("/v1/ohlcv?provider=databento&dataset=GLBX.MDP3&publisher_id=1&instrument_id=42&raw_symbol=ESZ6&timeframe=1m&bucket_policy=UTC_FIXED_V1&seriesKey=chart.ESZ6.1m"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/owner/ohlcv/server"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/owner/spot/upstream"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/ctrader/server"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/auth/ctrader-websocket-ticket", { method: "POST" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/ctrader/server", { method: "DELETE" }), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/v1/auth/ctrader-websocket-ticket?token=secret", { method: "POST" }), ENV).response.status, 400);
+  assert.equal(validateIngressRequest(request("/ws/ctrader-market-data", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/ws/ctrader-market-data?ticket=secret", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/v1/owner/spot/upstream", { method: "POST",
     headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: false, symbols: [] }) }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/owner/spot/upstream", { method: "DELETE" }), ENV).response.status, 405);
