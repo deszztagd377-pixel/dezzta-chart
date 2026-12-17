@@ -2,7 +2,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign as signBytes } from "node:crypto";
-import worker, { checkSchema, connectSpotWebSocket, hasActiveOhlcvCatalogue, issueSpotWebSocketTicket, ohlcvControlPayload, ownerSpotUpstreamControl, verifyFirebaseIdToken } from "./worker.mjs";
+import worker, { checkSchema, connectSpotWebSocket, ctraderConfigReady, hasActiveOhlcvCatalogue, issueSpotWebSocketTicket, ohlcvControlPayload, ownerSpotUpstreamControl, verifyFirebaseIdToken } from "./worker.mjs";
 
 function request(path, { method = "GET", headers = {}, body } = {}) {
   return new Request("https://native-backend.example.workers.dev" + path, { method, headers, body });
@@ -35,6 +35,24 @@ function makeDb(
     async batch() { return []; },
   };
 }
+
+test("cTrader activation requires real credentials, source approval, terms, zero-cost gate, and allowlisted symbols", () => {
+  const base = {
+    CTRADER_CLIENT_ID: "client",
+    CTRADER_CLIENT_SECRET: "secret",
+    CTRADER_ACCESS_TOKEN: "view-only-token",
+    CTRADER_ACCOUNT_ID: "12345",
+    CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+    CTRADER_SOURCE_APPROVED: "true",
+    CTRADER_PROVIDER_TERMS_VERIFIED: "true",
+    CTRADER_ZERO_COST_BILLING_VERIFIED: "true",
+  };
+  assert.equal(ctraderConfigReady(base).ready, true);
+  assert.equal(ctraderConfigReady({ ...base, CTRADER_ACCESS_TOKEN: "" }).ready, false);
+  assert.equal(ctraderConfigReady({ ...base, CTRADER_PROVIDER_TERMS_VERIFIED: "false" }).ready, false);
+  assert.equal(ctraderConfigReady({ ...base, CTRADER_ZERO_COST_BILLING_VERIFIED: "false" }).ready, false);
+  assert.equal(ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: "" }).ready, false);
+});
 
 test("health is explicit and never claims live provider readiness", async () => {
   const response = await worker.fetch(request("/health"), {});
