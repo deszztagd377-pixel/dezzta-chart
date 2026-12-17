@@ -23,6 +23,7 @@ on:
       - 'feat/spot-persistent-daily-quota-guard-2026-12-14'
       - 'fix/spot-stop-prevents-stale-config-restart-2026-12-15'
       - 'fix/ctrader-parser-ci-depth-normalization-2026-12-16'
+      - 'feat/ctrader-readonly-live-transport-2026-12-17'
       - 'fix/origin-preserve-safe-wss-rejections-2026-12-16'
       - 'fix/zero-cost-default-provider-off'
   pull_request:
@@ -164,6 +165,11 @@ jobs:
         run: |
           node --check cloudflare/native-backend/ctrader-openapi-adapter.mjs
           node --test cloudflare/native-backend/ctrader-openapi-adapter.node-test.mjs
+
+      - name: Test cTrader Open API live read-only transport
+        run: |
+          node --check cloudflare/native-backend/ctrader-openapi-live.mjs
+          node --test cloudflare/native-backend/ctrader-openapi-live.node-test.mjs
 
       - name: Benchmark real Binance Spot public WebSocket stream and depth synchronization
         id: binance_spot_live_benchmark
