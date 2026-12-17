@@ -280,6 +280,11 @@ class RedisSharedGuard:
     async def issue_websocket_ticket(self, account_subject: str, *, origin: str | None = None, series_identity: dict[str, object] | None = None) -> str:
         if not isinstance(account_subject, str) or not account_subject.strip() or len(account_subject) > 128:
             raise ValueError("A verified account subject is required.")
+        if origin is not None and (
+            not isinstance(origin, str) or not origin or len(origin) > 512
+            or any(character.isspace() for character in origin)
+        ):
+            raise ValueError("A valid exact WebSocket origin is required.")
         normalized_identity = normalize_ohlcv_ticket_identity(series_identity) if series_identity is not None else None
         for _ in range(3):
             ticket = secrets.token_urlsafe(32)
@@ -294,6 +299,11 @@ class RedisSharedGuard:
 
     async def consume_websocket_ticket(self, ticket: str, *, purpose: str = WEBSOCKET_TICKET_PURPOSE, origin: str | None = None, expected_series_identity: dict[str, object] | None = None) -> str | None:
         if not isinstance(ticket, str) or not 40 <= len(ticket) <= 128 or not ticket.isascii():
+            return None
+        if origin is not None and (
+            not isinstance(origin, str) or not origin or len(origin) > 512
+            or any(character.isspace() for character in origin)
+        ):
             return None
         key = f"dezzta:{{guard-ws}}:ticket:{self._digest(ticket)}"
         raw = await self._redis.eval(WEBSOCKET_TICKET_CONSUME_SCRIPT, 1, key)
