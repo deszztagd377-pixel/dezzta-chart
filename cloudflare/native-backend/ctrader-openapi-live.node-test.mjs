@@ -1,0 +1,177 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  CtraderOpenApiLiveAdapter,
+  buildCtraderAuthorizationUrl,
+  exchangeCtraderAuthorizationCode,
+  CTRADER_OPEN_API_TYPES as T,
+} from "./ctrader-openapi-live.mjs";
+
+class FakeWebSocket {
+  static instances = [];
+  constructor(url) {
+    this.url = url;
+    this.readyState = 0;
+    this.listeners = new Map();
+    this.sent = [];
+    FakeWebSocket.instances.push(this);
+    queueMicrotask(() => {
+      this.readyState = 1;
+      this.emit("open", {});
+    });
+  }
+  addEventListener(name, callback) {
+    const list = this.listeners.get(name) ?? [];
+    list.push(callback);
+    this.listeners.set(name, list);
+  }
+  emit(name, event) {
+    for (const callback of this.listeners.get(name) ?? []) callback(event);
+  }
+  send(raw) {
+    const request = JSON.parse(raw);
+    this.sent.push(request);
+    const responses = new Map([
+      [T.APPLICATION_AUTH_REQ, [T.APPLICATION_AUTH_RES, {}]],
+      [T.GET_ACCOUNT_LIST_REQ, [T.GET_ACCOUNT_LIST_RES, {
+        permissionScope: "SCOPE_VIEW",
+        ctidTraderAccount: [{ ctidTraderAccountId: "98765" }],
+      }]],
+      [T.ACCOUNT_AUTH_REQ, [T.ACCOUNT_AUTH_RES, { ctidTraderAccountId: "98765" }]],
+      [T.SYMBOLS_LIST_REQ, [T.SYMBOLS_LIST_RES, {
+        symbol: [{ symbolId: "17", symbolName: "EURUSD", digits: 5 }],
+      }]],
+      [T.SUBSCRIBE_SPOTS_REQ, [T.SUBSCRIBE_SPOTS_RES, { ctidTraderAccountId: "98765" }]],
+      [T.SUBSCRIBE_DEPTH_REQ, [T.SUBSCRIBE_DEPTH_RES, { ctidTraderAccountId: "98765" }]],
+      [T.UNSUBSCRIBE_SPOTS_REQ, [T.UNSUBSCRIBE_SPOTS_RES, { ctidTraderAccountId: "98765" }]],
+      [T.UNSUBSCRIBE_DEPTH_REQ, [T.UNSUBSCRIBE_DEPTH_RES, { ctidTraderAccountId: "98765" }]],
+    ]);
+    const response = responses.get(request.payloadType);
+    if (response) {
+      queueMicrotask(() => this.emit("message", {
+        data: JSON.stringify({
+          clientMsgId: request.clientMsgId,
+          payloadType: response[0],
+          payload: response[1],
+        }),
+      }));
+    }
+  }
+  close(code = 1000, reason = "") {
+    this.readyState = 3;
+    queueMicrotask(() => this.emit("close", { code, reason }));
+  }
+}
+
+const env = {
+  CTRADER_CLIENT_ID: "test-client",
+  CTRADER_CLIENT_SECRET: "test-secret",
+  CTRADER_ACCESS_TOKEN: "view-only-token",
+  CTRADER_ACCOUNT_ID: "98765",
+  CTRADER_SYMBOL: "EURUSD",
+};
+
+test("connects to live cTrader JSON WebSocket using only view-only account permission", async () => {
+  FakeWebSocket.instances = [];
+  const events = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket, onEvent: event => events.push(event),
+  });
+  const health = await adapter.start();
+  assert.equal(health.status, "live");
+  assert.equal(health.readOnly, true);
+  assert.equal(health.symbolId, "17");
+  assert.equal(FakeWebSocket.instances[0].url, "wss://live1.p.ctrader.com:5036");
+  assert.deepEqual(FakeWebSocket.instances[0].sent.map(x => x.payloadType), [
+    T.APPLICATION_AUTH_REQ,
+    T.GET_ACCOUNT_LIST_REQ,
+    T.ACCOUNT_AUTH_REQ,
+    T.SYMBOLS_LIST_REQ,
+    T.SUBSCRIBE_SPOTS_REQ,
+    T.SUBSCRIBE_DEPTH_REQ,
+  ]);
+  assert.equal(typeof adapter.newOrder, "undefined");
+});
+
+test("normalizes real-format spot and depth events without fabricating provider sequence IDs", async () => {
+  const events = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket, onEvent: event => events.push(event),
+  });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  socket.emit("message", { data: JSON.stringify({
+    payloadType: T.SPOT_EVENT,
+    payload: {
+      ctidTraderAccountId: "98765", symbolId: "17",
+      bid: "108765", ask: "108779", timestamp: "1760000000000",
+    },
+  }) });
+  socket.emit("message", { data: JSON.stringify({
+    payloadType: T.DEPTH_EVENT,
+    payload: {
+      ctidTraderAccountId: "98765", symbolId: "17",
+      newQuotes: [
+        { id: "1001", bid: "108765", size: "250" },
+        { id: "1002", ask: "108779", size: "125" },
+      ],
+      deletedQuotes: [],
+    },
+  }) });
+  assert.equal(events.length, 2);
+  assert.equal(events[0].type, "spot_quote");
+  assert.equal(events[0].bid, "1.08765");
+  assert.equal(events[1].type, "depth_delta");
+  assert.equal(events[1].depth.sequenceAvailable, false);
+  assert.equal(events[1].depth.integrity, "provider_sequence_unavailable");
+  assert.equal(events[1].depth.bids.length, 1);
+  assert.equal(events[1].depth.asks.length, 1);
+  await adapter.stop();
+});
+
+test("rejects a cTrader token that is not explicitly view-only", async () => {
+  class TradingScopeSocket extends FakeWebSocket {
+    send(raw) {
+      const request = JSON.parse(raw);
+      if (request.payloadType === T.GET_ACCOUNT_LIST_REQ) {
+        this.sent.push(request);
+        queueMicrotask(() => this.emit("message", { data: JSON.stringify({
+          clientMsgId: request.clientMsgId,
+          payloadType: T.GET_ACCOUNT_LIST_RES,
+          payload: { permissionScope: "SCOPE_TRADE", ctidTraderAccount: [{ ctidTraderAccountId: "98765" }] },
+        }) }));
+        return;
+      }
+      super.send(raw);
+    }
+  }
+  const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: TradingScopeSocket });
+  await assert.rejects(adapter.start(), /view_only/);
+});
+
+test("builds OAuth authorization with accounts-only scope", () => {
+  const url = new URL(buildCtraderAuthorizationUrl({
+    clientId: "client", redirectUri: "https://example.test/callback", state: "opaque-state",
+  }));
+  assert.equal(url.searchParams.get("scope"), "accounts");
+  assert.equal(url.searchParams.get("product"), "web");
+  assert.equal(url.searchParams.get("state"), "opaque-state");
+});
+
+test("exchanges an OAuth code without exposing credentials in application output", async () => {
+  let requested;
+  const tokens = await exchangeCtraderAuthorizationCode({
+    clientId: "client", clientSecret: "secret", redirectUri: "https://example.test/callback",
+    code: "one-time-code",
+    fetchImpl: async (url, init) => {
+      requested = { url: String(url), init };
+      return new Response(JSON.stringify({
+        accessToken: "access", refreshToken: "refresh", expiresIn: 3600, tokenType: "bearer",
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    },
+  });
+  assert.equal(tokens.accessToken, "access");
+  assert.equal(tokens.refreshToken, "refresh");
+  assert.equal(new URL(requested.url).searchParams.get("grant_type"), "authorization_code");
+  assert.equal(requested.init.redirect, "error");
+});
