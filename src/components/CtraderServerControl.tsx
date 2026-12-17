@@ -21,7 +21,6 @@ const CtraderServerControl: React.FC<Props> = ({ apiBaseUrl }) => {
   useEffect(() => { let active = true;
     if (!user || !apiBaseUrl.trim()) { setState(null); return () => { active = false; }; }
     setBusy(true); setError(null);
-    void getCtraderServerState(apiBaseUrl, "").catch(() => null);
     void (async () => { try { const next = await getCtraderServerState(apiBaseUrl, await getIdToken()); if (active) setState(next); }
       catch (reason) { if (active) { setState(null); setError(errorText(reason)); } }
       finally { if (active) setBusy(false); } })();
