@@ -314,6 +314,41 @@ test("successful upstream start persists minimal restart configuration", async (
   assert.deepEqual(stored.get("binanceSpotUpstreamConfig"), { enabled: true, symbols: ["BTCUSDT"] });
 });
 
+test("failed Binance WebSocket handshake persists manual-stop latch and clears stale config", async () => {
+  const stored = new Map([["binanceSpotUpstreamConfig", { enabled: true, symbols: ["BTCUSDT"] }]]);
+  const env = {
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
+    BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT",
+    DB: {
+      prepare(sql) {
+        return {
+          bind() { return this; },
+          async first() {
+            if (sql.includes("SELECT enabled")) return { enabled: 1 };
+            return {
+              canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+              symbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT",
+            };
+          },
+        };
+      },
+    },
+  };
+  const upstream = new BinanceSpotUpstream(
+    makeContext(stored), env, async () => new Response(JSON.stringify({ accepted: true })),
+  );
+  upstream.connect = async () => false;
+  const result = await upstream.start(["BTCUSDT"]);
+  assert.deepEqual(result, { ok: false, status: 502, error: "binance_spot_websocket_handshake_failed" });
+  assert.equal(upstream.running, false);
+  assert.equal(upstream.restartBlocked, true);
+  assert.equal(stored.get("binanceSpotManualRestartRequired")?.required, true);
+  assert.equal(stored.has("binanceSpotUpstreamConfig"), false);
+  assert.equal(stored.has("alarm"), false);
+});
+
 test("upstream alarm does not reconnect when quota latch persistence failed in this instance", async () => {
   const ctx = makeContext();
   ctx.storage.put = async () => { throw new Error("storage unavailable"); };
@@ -715,7 +750,7 @@ test("upstream stops and rejects activation when restart state cannot persist", 
   );
   upstream.connect = async () => true;
   const result = await upstream.start(["BTCUSDT"]);
-  assert.deepEqual(result, { ok: false, status: 503, error: "spot_upstream_persistence_failed" });
+  assert.deepEqual(result, { ok: false, status: 503, error: "spot_upstream_persistence_and_cleanup_failed" });
   assert.equal(upstream.running, false);
   assert.equal(upstream.socket, null);
   assert.deepEqual(upstream.symbols, []);
@@ -777,6 +812,67 @@ test("upstream stop does not claim confirmation and schedules cleanup retry whil
   assert.equal(upstream.running, false);
   assert.deepEqual(upstream.symbols, ["BTCUSDT"]);
   assert.ok(storageValues.get("alarm") > Date.now(), "an alarm must retry closing the retained socket");
+});
+
+test("upstream stop blocks stale persisted config from restarting after storage deletion fails", async () => {
+  const storageValues = new Map([["binanceSpotUpstreamConfig", { enabled: true, symbols: ["BTCUSDT"] }]]);
+  const ctx = makeContext(storageValues);
+  const originalDelete = ctx.storage.delete.bind(ctx.storage);
+  ctx.storage.delete = async key => {
+    if (key === "binanceSpotUpstreamConfig") throw new Error("storage unavailable");
+    return originalDelete(key);
+  };
+  const upstream = new BinanceSpotUpstream(ctx, {});
+  upstream.running = true;
+  upstream.symbols = ["BTCUSDT"];
+  upstream.socket = null;
+  assert.equal(await upstream.stop(), false);
+  assert.equal(upstream.restartBlocked, true);
+  assert.deepEqual(storageValues.get("binanceSpotUpstreamConfig"), { enabled: true, symbols: ["BTCUSDT"] });
+
+  let connectCalls = 0;
+  upstream.connect = async () => { connectCalls += 1; return true; };
+  await upstream.alarm();
+  assert.equal(connectCalls, 0, "alarm must not restart a stale persisted config after stop");
+  assert.equal(upstream.running, false);
+});
+
+test("upstream stop persists restart latch across Durable Object re-instantiation", async () => {
+  const storageValues = new Map([["binanceSpotUpstreamConfig", { enabled: true, symbols: ["BTCUSDT"] }]]);
+  const ctx = makeContext(storageValues);
+  const first = new BinanceSpotUpstream(ctx, {});
+  first.running = true;
+  first.symbols = ["BTCUSDT"];
+  assert.equal(await first.stop(), true);
+  assert.equal(storageValues.get("binanceSpotManualRestartRequired")?.required, true);
+
+  const rehydrated = new BinanceSpotUpstream(ctx, {});
+  let connectCalls = 0;
+  rehydrated.connect = async () => { connectCalls += 1; return true; };
+  await rehydrated.alarm();
+  assert.equal(connectCalls, 0, "persisted stop latch must survive object re-instantiation");
+  assert.equal(rehydrated.running, false);
+});
+
+test("upstream stop retains disabled config fallback when durable restart latch write fails", async () => {
+  const storageValues = new Map([["binanceSpotUpstreamConfig", { enabled: true, symbols: ["BTCUSDT"] }]]);
+  const ctx = makeContext(storageValues);
+  const originalPut = ctx.storage.put.bind(ctx.storage);
+  ctx.storage.put = async (key, value) => {
+    if (key === "binanceSpotManualRestartRequired") throw new Error("latch storage unavailable");
+    return originalPut(key, value);
+  };
+  const first = new BinanceSpotUpstream(ctx, {});
+  first.running = true;
+  first.symbols = ["BTCUSDT"];
+  assert.equal(await first.stop(), false);
+  assert.deepEqual(storageValues.get("binanceSpotUpstreamConfig"), { enabled: false, symbols: [] });
+
+  const rehydrated = new BinanceSpotUpstream(ctx, {});
+  let connectCalls = 0;
+  rehydrated.connect = async () => { connectCalls += 1; return true; };
+  await rehydrated.alarm();
+  assert.equal(connectCalls, 0, "disabled fallback config must prevent restart after re-instantiation");
 });
 
 test("upstream stop confirms only after the WebSocket close event", async () => {
@@ -874,4 +970,138 @@ test("scheduled provider rotation does not open a second socket when old close i
   assert.equal(upstream.socket, oldSocket);
   assert.equal(oldSocket.readyState, 2);
   assert.equal(reconnectScheduled, 1);
+});
+
+
+function makeApprovedSpotIngestEnvelope() {
+  return async () => Response.json({ accepted: true });
+}
+
+function makeApprovedSpotEnv() {
+  return {
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
+    BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT",
+    DB: {
+      prepare(sql) {
+        return {
+          args: [],
+          bind(...args) { this.args = args; return this; },
+          async first() {
+            if (sql.includes("spot_market_data_control")) return { enabled: 1 };
+            return {
+              canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+              symbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT",
+            };
+          },
+        };
+      },
+    },
+  };
+}
+
+test("concurrent direct upstream starts share one provider connection", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), makeApprovedSpotEnv(), makeApprovedSpotIngestEnvelope());
+  let releaseConnect;
+  let announceConnect;
+  const connectStarted = new Promise(resolve => { announceConnect = resolve; });
+  const connectGate = new Promise(resolve => { releaseConnect = resolve; });
+  let connectCalls = 0;
+  upstream.connect = async () => {
+    connectCalls += 1;
+    announceConnect();
+    await connectGate;
+    upstream.socket = { readyState: 1 };
+    return true;
+  };
+
+  const first = upstream.start(["BTCUSDT"]);
+  await connectStarted;
+  const second = upstream.start(["BTCUSDT"]);
+  releaseConnect();
+  const results = await Promise.all([first, second]);
+
+  assert.equal(connectCalls, 1);
+  assert.deepEqual(results[0], { ok: true });
+  assert.deepEqual(results[1], { ok: true, reused: true });
+  assert.deepEqual(upstream.symbols, ["BTCUSDT"]);
+});
+
+test("explicit stop fences a provider connection whose handshake is still pending", async () => {
+  const stored = new Map();
+  const upstream = new BinanceSpotUpstream(makeContext(stored), makeApprovedSpotEnv(), makeApprovedSpotIngestEnvelope());
+  let releaseConnect;
+  let announceConnect;
+  const connectStarted = new Promise(resolve => { announceConnect = resolve; });
+  const connectGate = new Promise(resolve => { releaseConnect = resolve; });
+  let closeCalls = 0;
+  upstream.connect = async () => {
+    announceConnect();
+    await connectGate;
+    const listeners = new Map();
+    upstream.socket = {
+      readyState: 1,
+      addEventListener(type, listener) { listeners.set(type, listener); },
+      close() {
+        closeCalls += 1;
+        this.readyState = 3;
+        queueMicrotask(() => listeners.get("close")?.());
+      },
+    };
+    return true;
+  };
+
+  const starting = upstream.start(["BTCUSDT"]);
+  await connectStarted;
+  assert.equal(await upstream.stop(), true);
+  releaseConnect();
+  const result = await starting;
+
+  assert.deepEqual(result, {
+    ok: false, status: 409, error: "spot_upstream_start_cancelled_by_stop",
+  });
+  assert.equal(closeCalls, 1);
+  assert.equal(upstream.running, false);
+  assert.equal(upstream.socket, null);
+  assert.equal(stored.get("binanceSpotManualRestartRequired")?.required, true);
+  assert.equal(stored.has("binanceSpotUpstreamConfig"), false);
+});
+
+
+test("user OFF during internal replacement cleanup cancels the pending restart", async () => {
+  const stored = new Map();
+  const ctx = makeContext(stored);
+  const originalGet = ctx.storage.get.bind(ctx.storage);
+  let getCalls = 0;
+  let releaseFirstGet;
+  let announceFirstGet;
+  const firstGetStarted = new Promise(resolve => { announceFirstGet = resolve; });
+  const firstGetGate = new Promise(resolve => { releaseFirstGet = resolve; });
+  ctx.storage.get = async key => {
+    if (key === "binanceSpotManualRestartRequired" && ++getCalls === 1) {
+      announceFirstGet();
+      await firstGetGate;
+    }
+    return originalGet(key);
+  };
+
+  const upstream = new BinanceSpotUpstream(ctx, makeApprovedSpotEnv(), makeApprovedSpotIngestEnvelope());
+  upstream.running = true;
+  let connectCalls = 0;
+  upstream.connect = async () => { connectCalls += 1; return true; };
+
+  const starting = upstream.start(["BTCUSDT"]);
+  await firstGetStarted;
+  assert.equal(await upstream.stop(), true);
+  releaseFirstGet();
+  const result = await starting;
+
+  assert.deepEqual(result, {
+    ok: false, status: 409, error: "spot_upstream_start_cancelled_by_stop",
+  });
+  assert.equal(connectCalls, 0, "OFF must prevent replacement connection from opening");
+  assert.equal(upstream.running, false);
+  assert.equal(stored.get("binanceSpotManualRestartRequired")?.required, true);
+  assert.equal(stored.has("binanceSpotUpstreamConfig"), false);
 });
