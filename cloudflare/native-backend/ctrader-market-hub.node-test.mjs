@@ -292,10 +292,11 @@ test("cTrader hub refreshes and durably rotates OAuth tokens before opening the 
   assert.equal(refreshUrl.searchParams.get("grant_type"), "refresh_token");
   assert.equal(refreshUrl.searchParams.get("refresh_token"), "initial-refresh-token");
   assert.equal(adapterEnv.CTRADER_ACCESS_TOKEN, "rotated-access-token");
-  assert.deepEqual(await state.storage.get("ctraderOAuthTokenState"), {
-    accessToken: "rotated-access-token", refreshToken: "rotated-refresh-token",
-    expiresAtMs: assert.any(Number), tokenType: "bearer",
-  });
+  const persisted = await state.storage.get("ctraderOAuthTokenState");
+  assert.equal(persisted.accessToken, "rotated-access-token");
+  assert.equal(persisted.refreshToken, "rotated-refresh-token");
+  assert.ok(Number.isSafeInteger(persisted.expiresAtMs));
+  assert.equal(persisted.tokenType, "bearer");
 });
 
 test("cTrader hub reuses a persisted unexpired token after Durable Object reconstruction", async () => {
