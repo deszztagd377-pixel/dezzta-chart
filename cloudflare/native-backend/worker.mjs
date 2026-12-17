@@ -1261,6 +1261,7 @@ async function handleRequest(request, env) {
       const spotControl = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first();
       const ctraderControl = await env.DB.prepare("SELECT enabled FROM ctrader_market_data_control WHERE id=1").first();
       const ctraderReadiness = ctraderConfigReady(env);
+      const ctraderBindingConfigured = validDurableObjectNamespace(env?.CTRADER_HUB);
       const ctraderEnabled = ctraderControl?.enabled === 1;
       const spotIngestEnabled = spotControl?.enabled === 1;
       const spotSourceApproved = env.BINANCE_SPOT_SOURCE_APPROVED === "true";
@@ -1279,9 +1280,9 @@ async function handleRequest(request, env) {
           ingestEnabled: spotIngestEnabled, sourceApproved: spotSourceApproved,
           providerTermsVerified: spotProviderTermsVerified,
           zeroCostBillingVerified: spotZeroCostBillingVerified },
-        ctrader: { status: ctraderEnabled && ctraderReadiness.ready ? "ready" : "blocked",
-          reason: !ctraderEnabled ? "market_data_disabled" : !ctraderReadiness.ready ? "credentials_or_provider_gates_missing" : null,
-          enabled: ctraderEnabled, ...ctraderReadiness },
+        ctrader: { status: ctraderEnabled && ctraderReadiness.ready && ctraderBindingConfigured ? "ready" : "blocked",
+          reason: !ctraderBindingConfigured ? "durable_object_binding_missing" : !ctraderEnabled ? "market_data_disabled" : !ctraderReadiness.ready ? "credentials_or_provider_gates_missing" : null,
+          bindingConfigured: ctraderBindingConfigured, enabled: ctraderEnabled, ...ctraderReadiness },
         ohlcv: { serverEnabled: ohlcvControl?.enabled === 1,
           sourceApproved: env.OHLCV_SOURCE_APPROVED === "true",
           providerTermsVerified: env.OHLCV_PROVIDER_TERMS_VERIFIED === "true" } });
