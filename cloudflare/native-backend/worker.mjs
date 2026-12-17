@@ -1080,15 +1080,31 @@ async function ownerCtraderControl(request, env) {
     ).bind(body.enabled ? 1 : 0, Date.now(), authentication.principal.subject).first();
   } catch { return json({ error: "ctrader_control_unavailable" }, 503); }
   if (!row) return json({ error: "ctrader_control_state_missing" }, 503);
+  const stub = env.CTRADER_HUB.get(env.CTRADER_HUB.idFromName("ctrader:market-data:global:v1"));
   if (!body.enabled) {
     try {
-      const stub = env.CTRADER_HUB.get(env.CTRADER_HUB.idFromName("ctrader:market-data:global:v1"));
       const response = await stub.fetch("https://ctrader-hub.internal/internal/stop", { method: "POST" });
       const result = await response.json().catch(() => null);
       if (!response.ok || result?.confirmed !== true) {
         return json({ error: "ctrader_disabled_stop_unconfirmed", detail: result }, 503);
       }
     } catch { return json({ error: "ctrader_disabled_stop_unconfirmed" }, 503); }
+  } else {
+    try {
+      const response = await stub.fetch("https://ctrader-hub.internal/internal/enable", { method: "POST" });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.explicitOnConfirmed !== true) {
+        await env.DB.prepare(
+          "UPDATE ctrader_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1",
+        ).bind(Date.now(), "explicit-on-failed").run().catch(() => {});
+        return json({ error: "ctrader_explicit_on_not_confirmed", detail: result }, 503);
+      }
+    } catch {
+      await env.DB.prepare(
+        "UPDATE ctrader_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1",
+      ).bind(Date.now(), "explicit-on-failed").run().catch(() => {});
+      return json({ error: "ctrader_explicit_on_not_confirmed" }, 503);
+    }
   }
   return json({ schema_version: 1, provider: "ctrader_open_api", enabled: row.enabled === 1,
     revision: row.revision, updatedAtMs: row.updatedAtMs, readiness });
