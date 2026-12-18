@@ -25,6 +25,41 @@ test("HTTP ingress exposes cTrader owner control and ticket routes without expos
   assert.equal(validateIngressRequest(request("/ws/ctrader-market-data", {headers:{Upgrade:"websocket"}}), ENV).response.status, 404);
 });
 
+test("HTTP ingress forwards authenticated global market-feed OFF to the native backend", async () => {
+  let forwarded = null;
+  const env = {
+    PRODUCTION_ORIGIN: {
+      async fetch(request) {
+        forwarded = request;
+        return new Response(JSON.stringify({
+          status: "stopped", enabled: false, confirmed: true,
+          providers: [
+            { provider: "websocket", confirmed: true },
+            { provider: "ohlcv", confirmed: true },
+            { provider: "binanceSpot", confirmed: true },
+            { provider: "ctrader", confirmed: true },
+          ],
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      },
+    },
+  };
+  const response = await worker.fetch(request("/v1/owner/market-feeds/off", {
+    method: "POST",
+    headers: {
+      Origin: "https://localhost",
+      Authorization: "Bearer test-owner-token",
+      "Content-Type": "application/json",
+    },
+    body: "{}",
+  }), env);
+  assert.equal(response.status, 200);
+  assert.equal(new URL(forwarded.url).pathname, "/v1/owner/market-feeds/off");
+  assert.equal(forwarded.method, "POST");
+  assert.equal(forwarded.headers.get("authorization"), "Bearer test-owner-token");
+  assert.equal(forwarded.headers.has("origin"), false);
+  assert.equal((await response.json()).confirmed, true);
+});
+
 test("HTTP ingress terminates valid CORS preflight locally and rejects invalid origins/headers", async () => {
   let forwarded=false;
   const env={PRODUCTION_ORIGIN:{async fetch(){forwarded=true;return new Response(null,{status:204});}}};
