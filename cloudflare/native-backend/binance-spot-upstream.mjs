@@ -63,12 +63,12 @@ const json = (value, status = 200) => new Response(JSON.stringify(value), {
  * It remains inert unless source approval, terms verification and the D1 control are ON.
  */
 export class BinanceSpotUpstream {
-  constructor(ctx, env, ingestEnvelope) {
+  constructor(ctx, env, ingestEnvelope, options = {}) {
     this.ctx = ctx;
     this.env = env;
     this.ingestEnvelope = ingestEnvelope;
     this.dailyQuotaGuard = new SpotDailyQuotaGuard(ctx?.storage?.sql);
-    this.accountDailyQuotaGuard = new AccountDailyQuotaGuard(env?.DB);
+    this.accountDailyQuotaGuard = options.accountDailyQuotaGuard ?? new AccountDailyQuotaGuard(env?.DB);
     this.accountFramesRemainingInQuotaReservation = 0;
     this.accountActiveQuotaReservedUntilMs = 0;
     this.accountFramesRemainingInQuotaReservation = 0;

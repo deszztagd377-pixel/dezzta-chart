@@ -887,7 +887,9 @@ test("upstream stop retains disabled config fallback when durable restart latch 
 });
 
 test("upstream stop confirms only after the WebSocket close event", async () => {
-  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  const upstream = new BinanceSpotUpstream(makeContext(), {}, undefined, {
+    accountDailyQuotaGuard: { available: true, reserveActiveWindow: async now => ({ ok: true, untilMs: now + 300_000 }) },
+  });
   const listeners = new Map();
   const socket = {
     readyState: 1,
@@ -964,7 +966,9 @@ test("scheduled provider rotation confirms old socket closure before opening the
 });
 
 test("scheduled provider rotation does not open a second socket when old close is unconfirmed", async () => {
-  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  const upstream = new BinanceSpotUpstream(makeContext(), {}, undefined, {
+    accountDailyQuotaGuard: { available: true, reserveActiveWindow: async now => ({ ok: true, untilMs: now + 300_000 }) },
+  });
   const oldSocket = {
     readyState: 1,
     addEventListener() {},
