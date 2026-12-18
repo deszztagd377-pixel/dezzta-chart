@@ -254,6 +254,32 @@ test("sends protocol heartbeat on an idle live connection and stops its timer", 
   assert.equal(adapter.heartbeatTimer, null);
 });
 
+test("does not let an unknown response correlation ID settle another pending request", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket, timeoutMs: 1000 });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  const pending = adapter.request(9999, T.SYMBOLS_LIST_RES, {});
+  const request = socket.sent.at(-1);
+
+  socket.emit("message", { data: JSON.stringify({
+    clientMsgId: "stale-or-foreign-request-id",
+    payloadType: T.SYMBOLS_LIST_RES,
+    payload: { symbol: [{ symbolId: "999", symbolName: "WRONG", digits: 2 }] },
+  }) });
+  assert.equal(adapter.pending.size, 1, "unknown correlation IDs must not consume pending requests");
+
+  socket.emit("message", { data: JSON.stringify({
+    clientMsgId: request.clientMsgId,
+    payloadType: T.SYMBOLS_LIST_RES,
+    payload: { symbol: [{ symbolId: "17", symbolName: "EURUSD", digits: 5 }] },
+  }) });
+  const response = await pending;
+  assert.equal(response.symbol[0].symbolId, "17");
+  assert.equal(adapter.pending.size, 0);
+  await adapter.stop();
+});
+
 test("rejects a pending request immediately on ProtoErrorRes", async () => {
   class ProtocolErrorSocket extends FakeWebSocket {
     send(raw) {

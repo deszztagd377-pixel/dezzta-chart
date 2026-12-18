@@ -299,7 +299,15 @@ export class CtraderOpenApiLiveAdapter {
       return;
     }
     let pendingEntry = message.clientMsgId ? this.pending.get(message.clientMsgId) : null;
-    if (!pendingEntry) {
+    if (message.clientMsgId) {
+      // A supplied but unknown correlation ID is not interchangeable with a
+      // response that omitted the ID. Never let a stale/foreign response of
+      // the same payload type settle an unrelated in-flight request.
+      if (!pendingEntry) return;
+      this.pending.delete(message.clientMsgId);
+    } else {
+      // Retain compatibility with provider responses that omit clientMsgId;
+      // only those may use the unambiguous expected-payload fallback.
       for (const [id, entry] of this.pending) {
         if (entry.expectedType === message.payloadType) {
           pendingEntry = entry;
@@ -307,8 +315,6 @@ export class CtraderOpenApiLiveAdapter {
           break;
         }
       }
-    } else {
-      this.pending.delete(message.clientMsgId);
     }
     if (pendingEntry) {
       clearTimeout(pendingEntry.timer);
