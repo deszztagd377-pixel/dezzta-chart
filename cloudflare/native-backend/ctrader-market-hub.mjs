@@ -31,8 +31,6 @@ export class CtraderMarketHub {
     this.accountQuotaGuard = options.accountQuotaGuard ?? new AccountDailyQuotaGuard(this.env.DB);
     this.accountFramesRemainingInQuotaReservation = 0;
     this.accountActiveQuotaReservedUntilMs = 0;
-    this.accountFramesRemainingInQuotaReservation = 0;
-    this.accountActiveQuotaReservedUntilMs = 0;
     this.framesRemainingInQuotaReservation = 0;
     this.activeQuotaReservedUntilMs = 0;
     this.quotaStopInProgress = false;
@@ -172,6 +170,8 @@ export class CtraderMarketHub {
       } catch { return false; }
     });
     try { await this.ctx.storage.deleteAlarm(); } catch {}
+    this.accountFramesRemainingInQuotaReservation = 0;
+    this.accountActiveQuotaReservedUntilMs = 0;
     this.framesRemainingInQuotaReservation = 0;
     this.activeQuotaReservedUntilMs = 0;
     const confirmed = latchSaved && controlOff && upstreamClosed &&
@@ -236,6 +236,8 @@ export class CtraderMarketHub {
       this.lastError = "ctrader_global_off_persist_failed";
     }
     const upstreamClosed = await this.stopAdapter();
+    this.accountFramesRemainingInQuotaReservation = 0;
+    this.accountActiveQuotaReservedUntilMs = 0;
     this.framesRemainingInQuotaReservation = 0;
     this.activeQuotaReservedUntilMs = 0;
     try { await this.ctx.storage.deleteAlarm(); } catch {}

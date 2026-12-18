@@ -71,8 +71,6 @@ export class BinanceSpotUpstream {
     this.accountDailyQuotaGuard = options.accountDailyQuotaGuard ?? new AccountDailyQuotaGuard(env?.DB);
     this.accountFramesRemainingInQuotaReservation = 0;
     this.accountActiveQuotaReservedUntilMs = 0;
-    this.accountFramesRemainingInQuotaReservation = 0;
-    this.accountActiveQuotaReservedUntilMs = 0;
     this.framesRemainingInQuotaReservation = 0;
     this.activeQuotaReservedUntilMs = 0;
     this.restartBlocked = false;
@@ -832,6 +830,8 @@ export class BinanceSpotUpstream {
       this.depthStates.clear();
       this.lastPublishedTopOfBook.clear();
       this.messageWindowCount = 0;
+      this.accountFramesRemainingInQuotaReservation = 0;
+      this.accountActiveQuotaReservedUntilMs = 0;
       this.framesRemainingInQuotaReservation = 0;
       this.activeQuotaReservedUntilMs = 0;
     } else {
