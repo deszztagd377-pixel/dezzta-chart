@@ -427,6 +427,8 @@ export class CtraderMarketHub {
 
   async stopAll() {
     const latchSaved = await this.setRestartRequired("owner_or_server_off");
+    this.accountFramesRemainingInQuotaReservation = 0;
+    this.accountActiveQuotaReservedUntilMs = 0;
     this.framesRemainingInQuotaReservation = 0;
     this.activeQuotaReservedUntilMs = 0;
     try { await this.ctx.storage.deleteAlarm(); } catch {}
