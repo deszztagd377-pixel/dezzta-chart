@@ -140,5 +140,6 @@ test("production ingress remains private until a separately approved public rout
   assert.equal(manifest.workers_dev, false);
   assert.equal(manifest.preview_urls, false);
   assert.equal(manifest.observability.enabled, false);
+  assert.equal(manifest.limits, undefined, "custom Wrangler limits are Standard Usage Model only; preserve Workers Free compatibility");
   assert.equal(manifest.routes, undefined);
 });
