@@ -1144,6 +1144,12 @@ test("reserves account and shard request units before each real REST depth snaps
   upstream.dailyQuotaGuard = {
     reserveRequestUnits: units => { reservations.push(["shard", units]); return true; },
   };
+  upstream.symbols = ["BTCUSDT"];
+  upstream.identities.set("BTCUSDT", {
+    provider: "binance_spot", dataset: "SPOT", marketType: "spot",
+    symbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT",
+    canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+  });
   const originalFetch = globalThis.fetch;
   let fetchCalls = 0;
   globalThis.fetch = async () => {
