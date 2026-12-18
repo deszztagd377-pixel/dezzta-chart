@@ -54,6 +54,10 @@ function diagnostic(response) {
       error: response.body?.error ?? null,
       spotStatus: response.body?.spot?.status ?? null,
       spotReason: response.body?.spot?.reason ?? null,
+      ctraderStatus: response.body?.ctrader?.status ?? null,
+      ctraderReason: response.body?.ctrader?.reason ?? null,
+      ctraderBindingConfigured: response.body?.ctrader?.bindingConfigured ?? null,
+      ctraderEnabled: response.body?.ctrader?.enabled ?? null,
     },
   };
 }
