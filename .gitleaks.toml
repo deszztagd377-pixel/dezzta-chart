@@ -156,3 +156,14 @@ regexTarget = "line"
 regexes = ['''^\s*"Sec-WebSocket-Key": "ZGV6enRhLWNoYXJ0LXRlc3QxMg==",$''']
 commits = ['''4db9b40661079d503875077047119df491cf350a''']
 paths = ['''^cloudflare/python-asgi-proof/test-local[.]mjs$''']
+
+# Exact Firebase acceptance status sentence is descriptive project metadata,
+# not an API token. Restrict to the introducing commit and this one status line.
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "Exact Firebase acceptance status sentence in historical project status"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\\s*- Real Firebase owner-project token, expiry/revocation and entitlement acceptance[.][[:space:]]*$''']
+commits = ['''67e62681a01715cc69f5bda71b793ddc0102aa5b''']
+paths = ['''^PROJECT_STATUS[.]md$''']
