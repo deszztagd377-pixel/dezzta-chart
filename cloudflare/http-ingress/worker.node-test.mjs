@@ -223,5 +223,6 @@ test("HTTP ingress accepts Capacitor Android origin and keeps Origin inside the 
 
 test("HTTP ingress explicitly caps Free-tier CPU and one origin subrequest", () => {
   const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.deepEqual(manifest.limits, { cpu_ms: 10, subrequests: 1 });
+  assert.deepEqual(manifest.limits, { subrequests: 1 });
+  assert.equal(manifest.limits.cpu_ms, undefined, "Workers Free CPU remains at its fixed 10 ms limit");
 });
