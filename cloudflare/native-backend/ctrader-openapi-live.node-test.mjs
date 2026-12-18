@@ -276,3 +276,53 @@ test("rejects a pending request immediately on ProtoErrorRes", async () => {
   await assert.rejects(adapter.start(), /ctrader_protocol_error:INVALID_REQUEST/);
   assert.equal(adapter.pending.size, 0);
 });
+
+test("does not publish an invalid depth book after the local quote cap is exceeded", () => {
+  const events = [];
+  const statuses = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket,
+    onEvent: event => events.push(event),
+    onStatus: status => statuses.push(status),
+  });
+  adapter.accountId = "98765";
+  adapter.activeSymbolId = "17";
+  adapter.symbols = new Map([["17", { symbolName: "EURUSD", digits: 5 }]]);
+  for (let index = 1; index <= 20_000; index += 1) {
+    adapter.depthQuotes.set(String(index), { id: String(index), side: "bid", price: "1.0", size: "1" });
+  }
+  adapter.handleFrame(JSON.stringify({
+    payloadType: T.DEPTH_EVENT,
+    payload: {
+      ctidTraderAccountId: "98765", symbolId: "17",
+      newQuotes: [{ id: "20001", bid: "108765", size: "250" }],
+      deletedQuotes: [],
+    },
+  }));
+  assert.equal(adapter.status, "resync_required");
+  assert.equal(adapter.depthQuotes.size, 0);
+  assert.equal(events.length, 0);
+  assert.equal(statuses.at(-1).status, "resync_required");
+
+  adapter.handleFrame(JSON.stringify({
+    payloadType: T.DEPTH_EVENT,
+    payload: {
+      ctidTraderAccountId: "98765", symbolId: "17",
+      newQuotes: [{ id: "20002", ask: "108779", size: "125" }],
+      deletedQuotes: [],
+    },
+  }));
+  assert.equal(events.length, 0, "later deltas must not rebuild an untrusted partial book");
+});
+
+test("rejects oversized and invalid UTF-8 cTrader frames before JSON parsing", () => {
+  const statuses = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket, onStatus: status => statuses.push(status),
+  });
+  adapter.handleFrame(" ".repeat(256 * 1024 + 1));
+  assert.equal(statuses.at(-1).status, "protocol_error");
+  assert.match(statuses.at(-1).detail, /frame_too_large/);
+  adapter.handleFrame(new Uint8Array([0xff, 0xfe]));
+  assert.equal(statuses.at(-1).status, "protocol_error");
+});

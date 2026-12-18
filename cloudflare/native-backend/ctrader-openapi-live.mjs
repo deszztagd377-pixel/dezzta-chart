@@ -27,16 +27,29 @@ const TYPE = Object.freeze({
 const MAX_PENDING = 16;
 const MAX_DEPTH_QUOTES = 20_000;
 const DEFAULT_ENDPOINT = "wss://live.ctraderapi.com:5036";
+const MAX_FRAME_BYTES = 256 * 1024;
 
 function requiredText(value, name) {
   if (typeof value !== "string" || !value.trim()) throw new Error("missing_" + name);
   return value.trim();
 }
 function parseFrame(data) {
-  if (typeof data === "string") return JSON.parse(data);
-  if (data instanceof ArrayBuffer) return JSON.parse(new TextDecoder().decode(data));
-  if (ArrayBuffer.isView(data)) return JSON.parse(new TextDecoder().decode(data));
-  throw new TypeError("unsupported_ctrader_websocket_frame");
+  let text;
+  if (typeof data === "string") {
+    if (new TextEncoder().encode(data).byteLength > MAX_FRAME_BYTES) {
+      throw new TypeError("ctrader_websocket_frame_too_large");
+    }
+    text = data;
+  } else if (data instanceof ArrayBuffer) {
+    if (data.byteLength > MAX_FRAME_BYTES) throw new TypeError("ctrader_websocket_frame_too_large");
+    text = new TextDecoder("utf-8", { fatal: true }).decode(data);
+  } else if (ArrayBuffer.isView(data)) {
+    if (data.byteLength > MAX_FRAME_BYTES) throw new TypeError("ctrader_websocket_frame_too_large");
+    text = new TextDecoder("utf-8", { fatal: true }).decode(data);
+  } else {
+    throw new TypeError("unsupported_ctrader_websocket_frame");
+  }
+  return JSON.parse(text);
 }
 function normalizeSymbol(value) {
   return String(value).toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -323,9 +336,7 @@ export class CtraderOpenApiLiveAdapter {
       const parsed = parseCtraderMarketDataMessage(JSON.stringify(message), { symbols: this.symbols, receivedAtMs: this.now() });
       this.lastEventAtMs = parsed.receivedAtMs;
       this.receivedEvents += 1;
-      if (parsed.type === "depth_delta") {
-        this.applyDepthDelta(parsed);
-      }
+      if (parsed.type === "depth_delta" && !this.applyDepthDelta(parsed)) return;
       this.onEvent({
         ...parsed,
         depth: parsed.type === "depth_delta" ? this.depthSnapshot() : undefined,
@@ -338,15 +349,20 @@ export class CtraderOpenApiLiveAdapter {
   }
 
   applyDepthDelta(event) {
+    // Once the bounded local book is invalidated, ignore later deltas until a
+    // fresh adapter session rebuilds it. cTrader does not expose a sequence ID
+    // or an authoritative snapshot-complete marker for gap recovery.
+    if (this.status === "resync_required") return false;
     for (const id of event.deletedQuotes) this.depthQuotes.delete(id);
     for (const quote of event.newQuotes) this.depthQuotes.set(quote.id, quote);
     if (this.depthQuotes.size > MAX_DEPTH_QUOTES) {
       this.depthQuotes.clear();
       this.lastError = "ctrader_depth_quote_limit_exceeded";
       this.setStatus("resync_required", this.lastError);
-      return;
+      return false;
     }
     this.depthRevision += 1;
+    return true;
   }
 
   depthSnapshot() {
