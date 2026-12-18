@@ -14,7 +14,8 @@ test("production ingress manifest targets the real proxy Worker", () => {
   assert.equal(config.main, "worker.mjs");
   assert.equal(existsSync(workerPath), true);
   assert.equal(config.compatibility_date, "2026-12-01");
-  assert.equal(config.limits, undefined);
+  assert.deepEqual(config.limits, { subrequests: 1 }, "production ingress must cap the one origin subrequest");
+  assert.equal(config.limits.cpu_ms, undefined, "Workers Free CPU remains at its fixed 10 ms limit");
   assert.deepEqual(config.services, [
     { binding: "PRODUCTION_ORIGIN", service: "dezzta-chart-wss-origin" },
   ]);

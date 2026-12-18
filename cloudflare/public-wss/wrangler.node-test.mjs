@@ -19,7 +19,8 @@ test("public WSS manifest exposes workers.dev while keeping preview and custom r
   assert.equal(config.routes, undefined);
 
   assert.deepEqual(config.observability, { enabled: false });
-  assert.equal(config.limits, undefined);
+  assert.deepEqual(config.limits, { subrequests: 1 }, "public ingress must cap the one origin subrequest");
+  assert.equal(config.limits.cpu_ms, undefined, "Workers Free CPU remains at its fixed 10 ms limit");
 
   // Keep the production-origin binding explicit and same-account.
   assert.deepEqual(config.services, [
