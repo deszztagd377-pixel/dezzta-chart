@@ -10,10 +10,19 @@ const request = (path, init={}) => new Request("https://dezzta-chart-http-ingres
 test("HTTP ingress exposes HTTP routes and rejects all WebSocket paths/upgrades", () => {
   assert.equal(validateIngressRequest(request("/health"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/instruments?root=ES"), ENV).ok, true);
-  for (const path of ["/ws/market-data", "/ws/biquote-quotes", "/ws/spot-market-data"]) {
+  for (const path of ["/ws/market-data", "/ws/biquote-quotes", "/ws/spot-market-data", "/ws/ctrader-market-data"]) {
     assert.equal(validateIngressRequest(request(path, {headers:{Upgrade:"websocket"}}), ENV).response.status, 404);
   }
   assert.equal(validateIngressRequest(request("/health", {headers:{Upgrade:"websocket"}}), ENV).response.status, 400);
+});
+
+test("HTTP ingress exposes cTrader owner control and ticket routes without exposing cTrader WebSocket on HTTP ingress", () => {
+  assert.equal(validateIngressRequest(request("/v1/owner/ctrader/server"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/ctrader/server", {method:"POST"}), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/auth/ctrader-websocket-ticket", {method:"POST"}), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/auth/ctrader-websocket-ticket", {method:"GET"}), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/v1/auth/ctrader-websocket-ticket?token=secret", {method:"POST"}), ENV).response.status, 400);
+  assert.equal(validateIngressRequest(request("/ws/ctrader-market-data", {headers:{Upgrade:"websocket"}}), ENV).response.status, 404);
 });
 
 test("HTTP ingress terminates valid CORS preflight locally and rejects invalid origins/headers", async () => {
