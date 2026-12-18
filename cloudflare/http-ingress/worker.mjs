@@ -14,6 +14,7 @@ const ROUTES = new Map([
   ["/v1/owner/ohlcv/server", new Set(["GET", "POST", "OPTIONS"])],
   ["/v1/owner/spot/upstream", new Set(["GET", "POST", "OPTIONS"])],
   ["/v1/owner/ctrader/server", new Set(["GET", "POST", "OPTIONS"])],
+  ["/v1/owner/market-feeds/off", new Set(["POST", "OPTIONS"])],
   ["/v1/auth/ctrader-websocket-ticket", new Set(["POST", "OPTIONS"])],
 ]);
 const ROUTE_QUERY_KEYS = new Map([
@@ -29,6 +30,7 @@ const ROUTE_QUERY_KEYS = new Map([
   ["/v1/owner/ohlcv/server", new Set()],
   ["/v1/owner/spot/upstream", new Set()],
   ["/v1/owner/ctrader/server", new Set()],
+  ["/v1/owner/market-feeds/off", new Set()],
   ["/v1/auth/ctrader-websocket-ticket", new Set()],
 ]);
 const CREDENTIAL_QUERY_KEYS = new Set([
