@@ -8,6 +8,14 @@ function request(path, { method = "GET", headers = {}, body } = {}) {
 }
 test("only explicitly exposed API routes and methods are accepted", () => {
   assert.equal(validateIngressRequest(request("/health"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/health"), {
+    PRODUCTION_ORIGIN_URL: "https://api-origin.example.net:443",
+  }).ok, true, "explicit HTTPS default port is normalized and accepted");
+  for (const port of [":80", ":444", ":8443", ":65535"]) {
+    assert.equal(validateIngressRequest(request("/health"), {
+      PRODUCTION_ORIGIN_URL: `https://api-origin.example.net${port}`,
+    }).response.status, 503, `non-default HTTPS port ${port} must be rejected`);
+  }
   assert.equal(validateIngressRequest(request("/v1/auth/websocket-ticket", { method: "POST" }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/ws/market-data", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/admin"), ENV).response.status, 404);
@@ -132,5 +140,6 @@ test("production ingress remains private until a separately approved public rout
   assert.equal(manifest.workers_dev, false);
   assert.equal(manifest.preview_urls, false);
   assert.equal(manifest.observability.enabled, false);
+  assert.equal(manifest.limits, undefined, "custom Wrangler limits are Standard Usage Model only; preserve Workers Free compatibility");
   assert.equal(manifest.routes, undefined);
 });
