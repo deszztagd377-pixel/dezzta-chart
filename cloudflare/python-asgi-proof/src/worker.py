@@ -1,11 +1,24 @@
 """Isolated local-only ASGI/WebSocket proof. Never import production services here."""
 
+from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from workers import Response, WorkerEntrypoint, asgi
 
-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # This state must reach each WebSocket ASGI scope after startup.
+    yield {"proof_lifespan_started": True}
+
+
+app = FastAPI(
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+    lifespan=lifespan,
+)
 
 
 @app.get("/health", include_in_schema=False)
@@ -35,15 +48,55 @@ async def websocket_close(websocket: WebSocket) -> None:
     await websocket.close(code=1000, reason="proof-complete")
 
 
+@app.websocket("/ws/lifespan")
+async def websocket_lifespan(websocket: WebSocket) -> None:
+    await websocket.accept()
+    await websocket.send_json(
+        {
+            "startup_state_visible": websocket.scope.get("state", {}).get(
+                "proof_lifespan_started"
+            )
+            is True
+        }
+    )
+    await websocket.close(code=1000, reason="lifespan-verified")
+
+
 class Default(WorkerEntrypoint):
     async def fetch(self, request):
         if (request.headers.get("upgrade") or "").lower() == "websocket":
-            # workers-runtime-sdk's ASGI WebSocket adapter accepts its
-            # WebSocketPair before dispatching the ASGI scope. Therefore the
-            # route allowlist must run at the Worker fetch boundary, before
-            # calling asgi.websocket(), or an unknown route cannot return 403.
+            # Check the route before creating a WebSocketPair; unknown routes
+            # must be rejected with HTTP 403 before the handshake.
             path = urlsplit(request.url).path
-            if path not in {"/ws/echo", "/ws/close"}:
+            if path not in {"/ws/echo", "/ws/close", "/ws/lifespan"}:
                 return Response("Forbidden", status=403)
-            return await asgi.websocket(app, request, self.env)
+
+            # workers.asgi.websocket() dispatches the WebSocket scope directly
+            # and does not run ASGI lifespan. Drive startup explicitly, pass its
+            # state into the WebSocket scope, and shut it down when the ASGI
+            # WebSocket application finishes (including disconnects).
+            shutdown, state = await asgi.start_application(app)
+            shutdown_started = False
+
+            async def shutdown_once() -> None:
+                nonlocal shutdown_started
+                if not shutdown_started:
+                    shutdown_started = True
+                    await shutdown()
+
+            async def lifespan_managed_app(scope, receive, send):
+                scope["state"] = dict(state)
+                try:
+                    await app(scope, receive, send)
+                finally:
+                    await shutdown_once()
+
+            try:
+                return await asgi.process_websocket(
+                    lifespan_managed_app, request, self.env
+                )
+            except Exception:
+                await shutdown_once()
+                raise
+
         return await asgi.fetch(app, request, self.env, self.ctx)
