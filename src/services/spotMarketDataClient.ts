@@ -60,3 +60,66 @@ export async function fetchSpotInstruments(options: {
     };
   });
 }
+
+
+export interface SpotCatalogSyncResult {
+  syncedSymbols: string[];
+  symbolCount: number;
+  source: "binance_public_exchange_info";
+}
+
+export async function syncSpotCatalog(options: {
+  baseUrl: string;
+  idToken: string;
+  signal?: AbortSignal;
+}): Promise<SpotCatalogSyncResult> {
+  if (!options.idToken.trim()) throw new Error("Firebase identity token is required.");
+  let endpoint: URL;
+  try { endpoint = new URL(options.baseUrl); } catch { throw new Error("Market-data backend URL is invalid."); }
+  if (!["http:", "https:"].includes(endpoint.protocol) || endpoint.username || endpoint.password) {
+    throw new Error("Market-data backend URL must use HTTP(S) without embedded credentials.");
+  }
+  if (import.meta.env.PROD && endpoint.protocol !== "https:") {
+    throw new Error("Production market-data requests must use HTTPS.");
+  }
+  endpoint.pathname = "/v1/owner/spot/catalog/sync";
+  endpoint.search = "";
+  endpoint.hash = "";
+  const response = await fetch(endpoint.toString(), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${options.idToken}`, Accept: "application/json" },
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+    signal: options.signal,
+  });
+  const payload: unknown = await response.json().catch(() => null);
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    throw new Error("Spot catalogue sync response is invalid.");
+  }
+  const value = payload as Record<string, unknown>;
+  if (!response.ok) {
+    if (response.status === 401) throw new Error("Firebase authentication is required for catalogue sync.");
+    if (response.status === 403 || value.error === "owner_access_required") {
+      throw new Error("Catalogue sync is restricted to the configured owner account.");
+    }
+    if (response.status === 409 && Array.isArray(value.missingSymbols)) {
+      throw new Error("Some configured Binance Spot symbols are not currently trading: " +
+        value.missingSymbols.filter(item => typeof item === "string").join(", "));
+    }
+    throw new Error(typeof value.error === "string" ? value.error : "Binance Spot catalogue sync failed.");
+  }
+  if (value.provider !== "binance_spot" || value.dataset !== "SPOT" || value.marketType !== "spot" ||
+      value.source !== "binance_public_exchange_info" || !Array.isArray(value.syncedSymbols) ||
+      !Number.isSafeInteger(value.symbolCount) || Number(value.symbolCount) < 1 ||
+      Number(value.symbolCount) !== value.syncedSymbols.length ||
+      value.marketDataControlChanged !== false || value.providerActivationChanged !== false ||
+      value.syncedSymbols.some(symbol => typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol))) {
+    throw new Error("Binance Spot catalogue sync response failed validation.");
+  }
+  return {
+    syncedSymbols: value.syncedSymbols as string[],
+    symbolCount: Number(value.symbolCount),
+    source: "binance_public_exchange_info",
+  };
+}

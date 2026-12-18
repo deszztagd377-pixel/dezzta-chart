@@ -20,3 +20,45 @@ describe('fetchSpotInstruments HTTP transport', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });
+
+
+describe("syncSpotCatalog owner metadata bootstrap", () => {
+  it("posts to the owner-only endpoint and validates that feed activation remains unchanged", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      provider: "binance_spot", dataset: "SPOT", marketType: "spot",
+      source: "binance_public_exchange_info", syncedSymbols: ["BTCUSDT", "ETHUSDT"],
+      symbolCount: 2, marketDataControlChanged: false, providerActivationChanged: false,
+    }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchImpl);
+    const { syncSpotCatalog } = await import("./spotMarketDataClient");
+    await expect(syncSpotCatalog({
+      baseUrl: "https://market.example.test/api/", idToken: "owner-token",
+    })).resolves.toEqual({
+      syncedSymbols: ["BTCUSDT", "ETHUSDT"], symbolCount: 2,
+      source: "binance_public_exchange_info",
+    });
+    expect(fetchImpl).toHaveBeenCalledWith("https://market.example.test/v1/owner/spot/catalog/sync",
+      expect.objectContaining({ method: "POST", credentials: "omit", redirect: "error" }));
+  });
+
+  it("rejects non-owner access without treating it as a successful sync", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(new Response(
+      JSON.stringify({ error: "owner_access_required" }), { status: 403 },
+    )));
+    const { syncSpotCatalog } = await import("./spotMarketDataClient");
+    await expect(syncSpotCatalog({
+      baseUrl: "https://market.example.test", idToken: "user-token",
+    })).rejects.toThrow("restricted to the configured owner account");
+  });
+
+  it("rejects insecure production transport before sending the token", async () => {
+    vi.stubEnv("PROD", true);
+    const fetchImpl = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchImpl);
+    const { syncSpotCatalog } = await import("./spotMarketDataClient");
+    await expect(syncSpotCatalog({
+      baseUrl: "http://market.example.test", idToken: "owner-token",
+    })).rejects.toThrow("Production market-data requests must use HTTPS.");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
