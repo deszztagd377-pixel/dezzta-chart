@@ -3,75 +3,71 @@ import { disableAllMarketFeeds } from "./marketFeedShutdown";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const websocketOff = { schema_version: 1, enabled: false, revision: 2, updatedAtMs: 100, scope: "shared" };
-const ohlcvOff = { schema_version: 1, enabled: false, revision: 2, updatedAtMs: 100, scope: "ohlcv", storage: "d1" };
-const spotOff = {
-  status: "stopped", confirmed: true, enabled: false,
-  revision: 2, knownShardCount: 1, stoppedShardCount: 2, canEnable: true,
-};
-const ctraderOff = {
-  schema_version: 1, provider: "ctrader_open_api", enabled: false,
-  revision: 2, updatedAtMs: 100,
-  readiness: { credentialsConfigured: false, sourceApproved: false,
-    providerTermsVerified: false, zeroCostBillingVerified: false,
-    symbolsConfigured: false, ready: false },
+const allOff = {
+  status: "stopped",
+  enabled: false,
+  confirmed: true,
+  providers: [
+    { provider: "websocket", confirmed: true },
+    { provider: "ohlcv", confirmed: true },
+    { provider: "binanceSpot", confirmed: true },
+    { provider: "ctrader", confirmed: true },
+  ],
 };
 
 describe("global app-exit feed shutdown", () => {
-  it("sends confirmed OFF requests to BIQUOTE, OHLCV, Binance Spot and cTrader in parallel", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const path = new URL(String(input)).pathname;
-      const payload = path.endsWith("/websocket/server") ? websocketOff
-        : path.endsWith("/ohlcv/server") ? ohlcvOff
-        : path.endsWith("/spot/upstream") ? spotOff : ctraderOff;
-      return new Response(JSON.stringify(payload), { status: 200 });
-    });
+  it("uses one authenticated keepalive request for all four provider shutdowns", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(allOff), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
+
+    await expect(disableAllMarketFeeds("https://market.example.test/", "firebase-token"))
       .resolves.toEqual({
-        websocketOffConfirmed: true, ohlcvOffConfirmed: true,
-        spotOffConfirmed: true, ctraderOffConfirmed: true,
+        websocketOffConfirmed: true,
+        ohlcvOffConfirmed: true,
+        spotOffConfirmed: true,
+        ctraderOffConfirmed: true,
       });
-    expect(fetchMock).toHaveBeenCalledTimes(4);
-    for (const [url, init] of fetchMock.mock.calls as unknown as [string, RequestInit][]) {
-      expect(new URL(url).pathname).toMatch(/\/v1\/owner\/(websocket\/server|ohlcv\/server|spot\/upstream|ctrader\/server)$/);
-      expect(init.method).toBe("POST");
-      expect(init.keepalive).toBe(true);
-      expect(JSON.parse(String(init.body))).toEqual({ enabled: false });
-    }
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://market.example.test/v1/owner/market-feeds/off");
+    expect(init.method).toBe("POST");
+    expect(init.keepalive).toBe(true);
+    expect(new Headers(init.headers).get("authorization")).toBe("Bearer firebase-token");
+    expect(JSON.parse(String(init.body))).toEqual({});
   });
 
-  it("does not treat a successful HTTP response that still reports enabled as OFF", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const path = new URL(String(input)).pathname;
-      if (path.endsWith("/websocket/server")) {
-        return new Response(JSON.stringify({ ...websocketOff, enabled: true }), { status: 200 });
-      }
-      const payload = path.endsWith("/ohlcv/server") ? ohlcvOff
-        : path.endsWith("/spot/upstream") ? spotOff : ctraderOff;
-      return new Response(JSON.stringify(payload), { status: 200 });
-    });
+  it("preserves individual confirmations when one provider shutdown fails", async () => {
+    const partial = {
+      status: "partial_failure",
+      enabled: false,
+      confirmed: false,
+      providers: [
+        { provider: "websocket", confirmed: true },
+        { provider: "ohlcv", confirmed: false },
+        { provider: "binanceSpot", confirmed: true },
+        { provider: "ctrader", confirmed: true },
+      ],
+    };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(partial), { status: 503 }));
     vi.stubGlobal("fetch", fetchMock);
+
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
-        websocketOffConfirmed: false, ohlcvOffConfirmed: true,
-        spotOffConfirmed: true, ctraderOffConfirmed: true,
+        websocketOffConfirmed: true,
+        ohlcvOffConfirmed: false,
+        spotOffConfirmed: true,
+        ctraderOffConfirmed: true,
       });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("reports partial shutdown instead of hiding a provider failure", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const path = new URL(String(input)).pathname;
-      if (path.endsWith("/websocket/server")) throw new Error("network unavailable");
-      const payload = path.endsWith("/ohlcv/server") ? ohlcvOff
-        : path.endsWith("/spot/upstream") ? spotOff : ctraderOff;
-      return new Response(JSON.stringify(payload), { status: 200 });
-    });
+  it("fails closed when the batch endpoint cannot be reached", async () => {
+    const fetchMock = vi.fn(async () => { throw new Error("network unavailable"); });
     vi.stubGlobal("fetch", fetchMock);
+
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
-      .resolves.toEqual({
-        websocketOffConfirmed: false, ohlcvOffConfirmed: true,
-        spotOffConfirmed: true, ctraderOffConfirmed: true,
-      });
+      .rejects.toThrow("network unavailable");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
