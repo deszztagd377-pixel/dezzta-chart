@@ -59,7 +59,7 @@ test("cTrader activation requires real credentials, source approval, terms, zero
 test("owner batch market-feed shutdown authenticates once and attempts every provider", async () => {
   const response = await worker.fetch(request("/v1/owner/market-feeds/off", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
-  }), {});
+  }), { DB: makeDb(), WEBSOCKET_OWNER_UID: "owner-user" });
   assert.equal(response.status, 401);
   assert.deepEqual(await response.json(), { error: "authentication_required" });
 });
