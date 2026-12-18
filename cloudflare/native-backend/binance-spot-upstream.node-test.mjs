@@ -936,7 +936,12 @@ test("upstream start refuses a new connection while a previous socket close is u
 });
 
 test("scheduled provider rotation confirms old socket closure before opening the replacement", async () => {
-  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  const upstream = new BinanceSpotUpstream(makeContext(), {}, undefined, {
+    accountDailyQuotaGuard: {
+      available: true,
+      reserveActiveWindow: async now => ({ ok: true, untilMs: now + 300_000 }),
+    },
+  });
   const listeners = new Map();
   const oldSocket = {
     readyState: 1,
