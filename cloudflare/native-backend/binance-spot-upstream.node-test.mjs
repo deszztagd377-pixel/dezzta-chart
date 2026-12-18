@@ -40,6 +40,11 @@ function makeQuotaSql() {
   };
 }
 
+function allowDepthSnapshotRequestBudget(upstream) {
+  upstream.dailyQuotaGuard = { reserveRequestUnits: () => true };
+  upstream.accountDailyQuotaGuard = { reserveRequestUnits: async () => true };
+}
+
 function makeContext(storageValues = new Map()) {
   return {
     storage: {
@@ -228,6 +233,7 @@ test("live depth synchronization publishes an initial snapshot and recovers sequ
     published.push(envelope);
     return new Response(JSON.stringify({ accepted: true }), { status: 200 });
   });
+  allowDepthSnapshotRequestBudget(upstream);
   upstream.symbols = ["BTCUSDT"];
   upstream.identities.set("BTCUSDT", identity);
 
@@ -532,6 +538,7 @@ test("depth synchronization reuses an ahead-of-stream snapshot until a later eve
     published.push(envelope);
     return new Response(JSON.stringify({ accepted: true }), { status: 200 });
   });
+  allowDepthSnapshotRequestBudget(upstream);
   upstream.symbols = ["BTCUSDT"];
   upstream.identities.set("BTCUSDT", identity);
 
@@ -1124,4 +1131,70 @@ test("user OFF during internal replacement cleanup cancels the pending restart",
   assert.equal(upstream.running, false);
   assert.equal(stored.get("binanceSpotManualRestartRequired")?.required, true);
   assert.equal(stored.has("binanceSpotUpstreamConfig"), false);
+});
+
+test("reserves account and shard request units before each real REST depth snapshot", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {}, async () =>
+    new Response(JSON.stringify({ accepted: true }), { status: 200 }),
+  );
+  const reservations = [];
+  upstream.accountDailyQuotaGuard = {
+    reserveRequestUnits: async units => { reservations.push(["account", units]); return true; },
+  };
+  upstream.dailyQuotaGuard = {
+    reserveRequestUnits: units => { reservations.push(["shard", units]); return true; },
+  };
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    return new Response(JSON.stringify({
+      lastUpdateId: 100, bids: [["100", "1"]], asks: [["101", "1"]],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    await upstream.synchronizeDepth("BTCUSDT", {
+      snapshot: null,
+      buffer: [{
+        type: "depth_update", provider: "binance_spot", symbol: "BTCUSDT",
+        firstUpdateId: 99, finalUpdateId: 101, eventTimeMs: 1_800_000_000_000,
+        bids: [["100", "2"]], asks: [],
+      }],
+      status: "syncing", sequenceGaps: 0, duplicateOrReplayFrames: 0,
+      outOfOrderFrames: 0, snapshotRetryAfterMs: 0, book: null,
+    });
+    assert.deepEqual(reservations, [["account", 1], ["shard", 1]]);
+    assert.equal(fetchCalls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("does not issue a REST depth snapshot when account request budget is exhausted", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {}, async () =>
+    new Response(JSON.stringify({ accepted: true }), { status: 200 }),
+  );
+  let shardReservations = 0;
+  let stopReason = null;
+  upstream.accountDailyQuotaGuard = { reserveRequestUnits: async () => false };
+  upstream.dailyQuotaGuard = { reserveRequestUnits: () => { shardReservations += 1; return true; } };
+  upstream.stopForQuotaBudget = async reason => { stopReason = reason; return true; };
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    throw new Error("snapshot must not be fetched");
+  };
+  try {
+    await assert.rejects(upstream.synchronizeDepth("BTCUSDT", {
+      snapshot: null, buffer: [], status: "syncing", sequenceGaps: 0,
+      duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
+      snapshotRetryAfterMs: 0, book: null,
+    }), /account_daily_depth_snapshot_request_budget_exhausted/);
+    assert.equal(stopReason, "account_daily_depth_snapshot_request_budget_exhausted");
+    assert.equal(shardReservations, 0);
+    assert.equal(fetchCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
