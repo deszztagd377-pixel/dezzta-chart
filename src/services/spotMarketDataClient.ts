@@ -38,7 +38,7 @@ export async function fetchSpotInstruments(options: {
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) throw new Error("Spot catalogue response is invalid.");
   const value = payload as Record<string, unknown>;
   if (value.provider !== "binance_spot" || value.dataset !== "SPOT" || value.marketType !== "spot" ||
-      !Array.isArray(value.instruments) || value.instruments.length > 100) {
+      !Array.isArray(value.instruments) || value.instruments.length > 150) {
     throw new Error("Spot catalogue identity or size is invalid.");
   }
   return value.instruments.map((item): SpotInstrument => {

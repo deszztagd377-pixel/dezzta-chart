@@ -62,3 +62,32 @@ describe("syncSpotCatalog owner metadata bootstrap", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });
+
+
+describe("Spot catalogue size limit", () => {
+  it("accepts the configured maximum of 150 canonical instruments", async () => {
+    const instruments = Array.from({ length: 150 }, (_, index) => ({
+      canonicalInstrumentId: `00000000-0000-8000-8000-${String(index + 1).padStart(12, "0")}`,
+      symbol: "BTCUSDT", rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT", venue: "binance",
+    }));
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      provider: "binance_spot", dataset: "SPOT", marketType: "spot", instruments,
+    }), { status: 200 })));
+    await expect(fetchSpotInstruments({
+      baseUrl: "https://market.example.test", idToken: "owner-token",
+    })).resolves.toHaveLength(150);
+  });
+
+  it("rejects catalogue payloads above the 150-instrument server cap", async () => {
+    const instruments = Array.from({ length: 151 }, (_, index) => ({
+      canonicalInstrumentId: `00000000-0000-8000-8000-${String(index + 1).padStart(12, "0")}`,
+      symbol: "BTCUSDT", rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT", venue: "binance",
+    }));
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      provider: "binance_spot", dataset: "SPOT", marketType: "spot", instruments,
+    }), { status: 200 })));
+    await expect(fetchSpotInstruments({
+      baseUrl: "https://market.example.test", idToken: "owner-token",
+    })).rejects.toThrow("Spot catalogue identity or size is invalid.");
+  });
+});
