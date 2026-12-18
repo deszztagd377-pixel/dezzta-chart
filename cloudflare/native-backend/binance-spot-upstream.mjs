@@ -544,6 +544,17 @@ export class BinanceSpotUpstream {
     // synchronization indefinitely even when the feed itself has no sequence gap.
     if (state.snapshotRetryAfterMs > Date.now()) return;
     if (!state.snapshot) {
+      // The REST snapshot is a real upstream request in addition to streamed
+      // frames. Reserve it against both the account-wide D1 budget and this
+      // Durable Object's local fuse before making the request.
+      if (!(await this.accountDailyQuotaGuard.reserveRequestUnits(1))) {
+        await this.stopForQuotaBudget("account_daily_depth_snapshot_request_budget_exhausted");
+        throw new Error("account_daily_depth_snapshot_request_budget_exhausted");
+      }
+      if (!this.dailyQuotaGuard.reserveRequestUnits(1)) {
+        await this.stopForQuotaBudget("spot_daily_depth_snapshot_request_budget_exhausted");
+        throw new Error("spot_daily_depth_snapshot_request_budget_exhausted");
+      }
       const response = await fetch(
         "https://data-api.binance.vision/api/v3/depth?symbol=" + encodeURIComponent(symbol) + "&limit=1000",
         { method: "GET", redirect: "error", headers: { accept: "application/json" } },
