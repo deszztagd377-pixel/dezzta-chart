@@ -7,9 +7,5 @@
   "preview_urls": false,
   "observability": {
     "enabled": false
-  },
-  "limits": {
-    "cpu_ms": 10,
-    "subrequests": 1
   }
 }
