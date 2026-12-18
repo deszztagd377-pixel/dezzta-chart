@@ -220,3 +220,8 @@ test("HTTP ingress accepts Capacitor Android origin and keeps Origin inside the 
   assert.equal(response.headers.get("access-control-allow-origin"),"https://localhost");
   assert.equal((await response.json()).status,"ok");
 });
+
+test("HTTP ingress explicitly caps Free-tier CPU and one origin subrequest", () => {
+  const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
+  assert.deepEqual(manifest.limits, { cpu_ms: 10, subrequests: 1 });
+});
