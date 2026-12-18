@@ -460,12 +460,14 @@ async function hasActiveOhlcvCatalogue(env) {
   return Number.isSafeInteger(row?.active_instruments) && row.active_instruments > 0;
 }
 
-async function ownerOhlcvControl(request, env) {
+async function ownerOhlcvControl(request, env, authenticatedPrincipal = null) {
   if (!validDbBinding(env?.DB)) return json({ error: "ohlcv_server_control_unavailable" }, 503);
   if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
     return json({ error: "owner_control_not_configured" }, 503);
   }
-  const authentication = await authenticateRequest(request, env);
+  const authentication = authenticatedPrincipal
+    ? { principal: authenticatedPrincipal }
+    : await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
   if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) return json({ error: "owner_access_required" }, 403);
   if (request.method === "GET") {
@@ -907,14 +909,16 @@ async function ingestSpot(request, env) {
   });
 }
 
-async function ownerSpotUpstreamControl(request, env) {
+async function ownerSpotUpstreamControl(request, env, authenticatedPrincipal = null) {
   if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_HUB)) {
     return json({ error: "spot_upstream_control_unavailable" }, 503);
   }
   if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
     return json({ error: "owner_control_not_configured" }, 503);
   }
-  const authentication = await authenticateRequest(request, env);
+  const authentication = authenticatedPrincipal
+    ? { principal: authenticatedPrincipal }
+    : await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
   if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
     return json({ error: "owner_access_required" }, 403);
@@ -1082,12 +1086,14 @@ async function ownerSpotUpstreamControl(request, env) {
   });
 }
 
-async function ownerServerControl(request, env) {
+async function ownerServerControl(request, env, authenticatedPrincipal = null) {
   if (!validDbBinding(env?.DB)) return json({ error: "server_control_unavailable" }, 503);
   if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
     return json({ error: "owner_control_not_configured" }, 503);
   }
-  const authentication = await authenticateRequest(request, env);
+  const authentication = authenticatedPrincipal
+    ? { principal: authenticatedPrincipal }
+    : await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
   if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
     return json({ error: "owner_access_required" }, 403);
@@ -1171,14 +1177,16 @@ function ctraderConfigReady(env) {
   };
 }
 
-async function ownerCtraderControl(request, env) {
+async function ownerCtraderControl(request, env, authenticatedPrincipal = null) {
   if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.CTRADER_HUB)) {
     return json({ error: "ctrader_control_unavailable" }, 503);
   }
   if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
     return json({ error: "owner_control_not_configured" }, 503);
   }
-  const authentication = await authenticateRequest(request, env);
+  const authentication = authenticatedPrincipal
+    ? { principal: authenticatedPrincipal }
+    : await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
   if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
     return json({ error: "owner_access_required" }, 403);
@@ -1354,6 +1362,49 @@ function withCors(response, request, env) {
   return new Response(response.body, { status: response.status, headers });
 }
 
+
+async function ownerMarketFeedsOff(request, env) {
+  if (!validDbBinding(env?.DB)) return json({ error: "market_feed_shutdown_unavailable" }, 503);
+  if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
+    return json({ error: "owner_control_not_configured" }, 503);
+  }
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
+    return json({ error: "owner_access_required" }, 403);
+  }
+  const internalRequest = () => new Request(request.url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ enabled: false }),
+  });
+  // Each existing provider handler retains its own durable OFF persistence and
+  // upstream-stop confirmation. Only the public owner authentication is shared.
+  const handlers = [
+    ["websocket", () => ownerServerControl(internalRequest(), env, authentication.principal)],
+    ["ohlcv", () => ownerOhlcvControl(internalRequest(), env, authentication.principal)],
+    ["binanceSpot", () => ownerSpotUpstreamControl(internalRequest(), env, authentication.principal)],
+    ["ctrader", () => ownerCtraderControl(internalRequest(), env, authentication.principal)],
+  ];
+  const settled = await Promise.all(handlers.map(async ([provider, run]) => {
+    try {
+      const response = await run();
+      const payload = await response.json().catch(() => null);
+      return { provider, confirmed: response.ok && payload?.enabled === false, status: response.status,
+        error: response.ok ? null : payload?.error || "shutdown_unconfirmed" };
+    } catch {
+      return { provider, confirmed: false, status: 503, error: "shutdown_request_failed" };
+    }
+  }));
+  const confirmed = settled.every(result => result.confirmed);
+  return json({
+    status: confirmed ? "stopped" : "partial_failure",
+    enabled: false,
+    confirmed,
+    providers: settled,
+  }, confirmed ? 200 : 503);
+}
+
 async function handleRequest(request, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
   const url = new URL(request.url);
@@ -1432,6 +1483,9 @@ async function handleRequest(request, env) {
     const body = await readSmallJson(request.clone(), 4096);
     if (body?.purpose === "biquote-quote") return issueBiquoteTicket(request, env);
     return issueOhlcvTicket(request, env);
+  }
+  if (url.pathname === "/v1/owner/market-feeds/off" && request.method === "POST") {
+    return ownerMarketFeedsOff(request, env);
   }
   if (url.pathname === "/v1/owner/ohlcv/server" && (request.method === "GET" || request.method === "POST")) {
     return ownerOhlcvControl(request, env);

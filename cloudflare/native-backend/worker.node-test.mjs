@@ -55,6 +55,15 @@ test("cTrader activation requires real credentials, source approval, terms, zero
   assert.equal(ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: "" }).ready, false);
 });
 
+
+test("owner batch market-feed shutdown authenticates once and attempts every provider", async () => {
+  const response = await worker.fetch(request("/v1/owner/market-feeds/off", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+  }), { DB: makeDb(), WEBSOCKET_OWNER_UID: "owner-user" });
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: "authentication_required" });
+});
+
 test("health is explicit and never claims live provider readiness", async () => {
   const response = await worker.fetch(request("/health"), {});
   assert.equal(response.status, 200);

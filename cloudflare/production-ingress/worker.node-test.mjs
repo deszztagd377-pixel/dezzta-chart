@@ -26,6 +26,9 @@ test("only explicitly exposed API routes and methods are accepted", () => {
   assert.equal(validateIngressRequest(request("/v1/owner/ohlcv/server"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/owner/spot/upstream"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/owner/ctrader/server"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/market-feeds/off", { method: "POST" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/market-feeds/off", { method: "GET" }), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/v1/owner/market-feeds/off?token=secret", { method: "POST" }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/v1/auth/ctrader-websocket-ticket", { method: "POST" }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/owner/ctrader/server", { method: "DELETE" }), ENV).response.status, 405);
   assert.equal(validateIngressRequest(request("/v1/auth/ctrader-websocket-ticket?token=secret", { method: "POST" }), ENV).response.status, 400);
@@ -108,6 +111,35 @@ test("owner control bearer identity and strict payload are forwarded only in the
     assert.equal(captured.url, "https://api-origin.example.net/v1/owner/websocket/server");
     assert.equal(captured.headers.get("Authorization"), "Bearer firebase-owner-id-token");
     assert.deepEqual(await captured.json(), { enabled: false });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("batched owner market-feed shutdown forwards one authenticated POST with an empty JSON body", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (upstream) => {
+    captured = upstream;
+    return new Response(JSON.stringify({
+      status: "stopped", enabled: false, confirmed: true, providers: [],
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const response = await worker.fetch(request("/v1/owner/market-feeds/off", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer firebase-owner-id-token",
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    }), ENV);
+    assert.equal(response.status, 200);
+    assert.equal(captured.url, "https://api-origin.example.net/v1/owner/market-feeds/off");
+    assert.equal(captured.method, "POST");
+    assert.equal(captured.headers.get("Authorization"), "Bearer firebase-owner-id-token");
+    assert.deepEqual(await captured.json(), {});
+    assert.equal((await response.json()).confirmed, true);
   } finally {
     globalThis.fetch = originalFetch;
   }
