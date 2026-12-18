@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { connectSpotWebSocket, type SpotMarketEvent, type SpotStreamStatus, type SpotWebSocketConnection } from '../services/spotWebSocketClient';
 import { requestSpotWebSocketTicket } from '../services/spotWebSocketTicket';
-import { fetchSpotInstruments, type SpotInstrument } from '../services/spotMarketDataClient';
+import { fetchSpotInstruments, syncSpotCatalog, type SpotInstrument } from '../services/spotMarketDataClient';
 import { spotMarketDataSeriesStore } from '../services/spotMarketDataSeriesStore';
 import { observeSpotStreamBackground, waitForPreviousSpotStreamShutdown } from '../services/spotStreamLifecycle';
 import { canSpotStream } from '../services/marketStreamEligibility';
@@ -52,6 +52,9 @@ const SpotMarketDataPanel: React.FC<{
   const [globalLoading, setGlobalLoading] = useState(false);
   const [globalBusy, setGlobalBusy] = useState(false);
   const [globalError, setGlobalError] = useState('');
+  const [catalogSyncBusy, setCatalogSyncBusy] = useState(false);
+  const [catalogSyncMessage, setCatalogSyncMessage] = useState('');
+  const [catalogRefreshRevision, setCatalogRefreshRevision] = useState(0);
   const pendingConnectionRef = useRef<SpotWebSocketConnection | null>(null);
   const selected = useMemo(
     () => instruments.find((item) => item.canonicalInstrumentId === selectedId) ?? null,
@@ -94,6 +97,24 @@ const SpotMarketDataPanel: React.FC<{
       document.removeEventListener('visibilitychange', refreshGlobalControl);
     };
   }, [httpApiBaseUrl, getIdToken, isActive, user]);
+
+
+  const handleCatalogSync = async () => {
+    if (!user || catalogSyncBusy || !httpApiBaseUrl.trim()) return;
+    setCatalogSyncBusy(true);
+    setCatalogSyncMessage('');
+    setError('');
+    try {
+      const idToken = await getIdToken();
+      const result = await syncSpotCatalog({ baseUrl: httpApiBaseUrl, idToken });
+      setCatalogSyncMessage(`Metadata Binance diperbarui: ${result.symbolCount} simbol dari exchangeInfo resmi. Feed tetap OFF.`);
+      setCatalogRefreshRevision(value => value + 1);
+    } catch (reason) {
+      setCatalogSyncMessage(reason instanceof Error ? reason.message : 'Sinkronisasi metadata Binance gagal.');
+    } finally {
+      setCatalogSyncBusy(false);
+    }
+  };
 
   const handleGlobalOff = async () => {
     if (!user || globalBusy || !globalControl?.enabled) return;
@@ -161,7 +182,7 @@ const SpotMarketDataPanel: React.FC<{
       setError(reason instanceof Error ? reason.message : 'Katalog Spot tidak tersedia.');
     });
     return () => { active = false; controller.abort(); };
-  }, [httpApiBaseUrl, getIdToken, isActive, user]);
+  }, [httpApiBaseUrl, getIdToken, isActive, user, catalogRefreshRevision]);
 
   useEffect(() => {
     if (enabled && document.visibilityState !== 'visible') {
@@ -292,11 +313,11 @@ const SpotMarketDataPanel: React.FC<{
   }, [httpApiBaseUrl, marketDataApiBaseUrl, chartInstrumentId, enabled, globalControl?.enabled, isActive, selected, user, instruments.length]);
 
   return (
-    <section className="spot-market-panel" aria-label="Binance Spot educational market data">
+    <section className="spot-market-panel" aria-label="Binance Spot live market data">
       <header className="spot-market-panel__header">
         <div>
           <strong>BINANCE SPOT · MARKET DATA</strong>
-          <span>READ-ONLY · EDUCATIONAL ORDER FLOW</span>
+          <span>READ-ONLY · MARKET MICROSTRUCTURE</span>
         </div>
         <span className={`spot-market-panel__status spot-market-panel__status--${status}`}>{LABELS[status]}</span>
       </header>
@@ -309,8 +330,13 @@ const SpotMarketDataPanel: React.FC<{
           onClick={() => void handleGlobalOn()}>
           {globalBusy && !globalControl?.enabled ? 'ENABLING…' : globalControl?.canEnable ? 'GLOBAL ON' : 'GLOBAL ON · GATED'}
         </button>
+        <button type="button" disabled={!user || catalogSyncBusy || !isActive}
+          onClick={() => void handleCatalogSync()}>
+          {catalogSyncBusy ? 'SYNCING…' : 'SYNC METADATA'}
+        </button>
       </div>
       {globalError && <p className="spot-market-panel__message" role="status">{globalError}</p>}
+      {catalogSyncMessage && <p className="spot-market-panel__message" role="status">{catalogSyncMessage}</p>}
       <div className="spot-market-panel__controls">
         <select aria-label="Pilih instrumen Spot" value={selectedId} disabled={!instruments.length}
           onChange={(event) => {
@@ -343,7 +369,7 @@ const SpotMarketDataPanel: React.FC<{
           </div>
         ))}
       </div>
-      <footer>Data publik Spot untuk pembelajaran. Tidak ada order, eksekusi, atau sinyal transaksi.</footer>
+      <footer>Data pasar Spot publik untuk analisis order-flow dan likuiditas. Panel ini tidak mengeksekusi order.</footer>
     </section>
   );
 };
