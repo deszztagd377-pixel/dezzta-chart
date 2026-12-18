@@ -137,7 +137,7 @@ jobs:
         run: node cloudflare/native-backend/public-wss-live-smoke.mjs
 
       - name: Test independent Cloudflare-native OHLCV v1 contract and Durable Object
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: |
           node --check cloudflare/native-backend/ohlcv-contract.mjs
           node --check cloudflare/native-backend/ohlcv-hub.mjs
@@ -145,7 +145,7 @@ jobs:
           node --test cloudflare/native-backend/ohlcv-contract.node-test.mjs cloudflare/native-backend/ohlcv-hub.node-test.mjs
 
       - name: Test Binance Spot read-only adapter and order-book sequence engine
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: |
           node --check cloudflare/native-backend/binance-spot-adapter.mjs
           node --test cloudflare/native-backend/binance-spot-adapter.node-test.mjs
@@ -163,7 +163,7 @@ jobs:
           node --check cloudflare/native-backend/worker.mjs
 
       - name: Test cTrader Open API live read-only market-data adapter
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: |
           node --check cloudflare/native-backend/ctrader-openapi-adapter.mjs
           node --test cloudflare/native-backend/ctrader-openapi-adapter.node-test.mjs
@@ -193,7 +193,7 @@ jobs:
           retention-days: 7
 
       - name: Test Cloudflare-native BIQUOTE Durable Object contracts
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: |
           node --check cloudflare/native-backend/quote-subscription-registry.mjs
           node --test cloudflare/native-backend/quote-subscription-registry.node-test.mjs
@@ -202,7 +202,7 @@ jobs:
           node --check cloudflare/native-backend/worker.mjs
 
       - name: Test Cloudflare-native D1 backend foundation
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: |
           node --check cloudflare/native-backend/worker.mjs
           node --test cloudflare/native-backend/worker.node-test.mjs
@@ -235,27 +235,27 @@ jobs:
           PY
 
       - name: Test fail-closed production WSS origin entrypoint
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: |
           node --check cloudflare/origin/worker.mjs
           node --test cloudflare/origin/worker.node-test.mjs
           node -e 'JSON.parse(require("node:fs").readFileSync("cloudflare/origin/wrangler.jsonc", "utf8")); console.log("Origin Wrangler configuration syntax: PASS")'
 
       - name: Test public WSS Worker entrypoint and manifest
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: |
           node --check cloudflare/public-wss/worker.mjs
           node --test cloudflare/public-wss/worker.node-test.mjs
           node --test cloudflare/public-wss/wrangler.node-test.mjs
       - name: Test isolated synthetic Cloudflare Worker proof
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: |
           node --check cloudflare/proof/worker.mjs
           node --test cloudflare/proof/worker.node-test.mjs
           node -e 'JSON.parse(require("node:fs").readFileSync("cloudflare/wrangler.jsonc", "utf8")); console.log("Wrangler JSONC configuration syntax: PASS")'
 
       - name: Validate production Cloudflare Tunnel ingress Compose
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: |
           set -euo pipefail
           mkdir -p cloudflare/tunnel/secrets
@@ -267,44 +267,44 @@ jobs:
           echo "Cloudflare Tunnel Compose model: PASS"
 
       - name: Test temporary dependency audit reporter fail-closed behavior
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: node --test scripts/report-npm-audit.node-test.mjs
 
       - name: Test synthetic Worker in pinned local workerd runtime
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: npm run test:cloudflare-runtime
 
       - name: Test Durable Object hibernation, alarms and per-series isolation
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: npm run test:cloudflare-durable-objects
 
 
       - name: Run frontend unit tests
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: npm test
 
       - name: Scan frontend source for server credentials before bundling
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: node scripts/check-frontend-bundle-secrets.mjs src
 
       - name: Type-check frontend
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: npm run typecheck
 
       - name: Build frontend
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: npm run build
 
       - name: Test frontend bundle secret scanner
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: node --test scripts/check-frontend-bundle-secrets.node-test.mjs
 
       - name: Test read-only Android host preflight
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: node --test scripts/android-host-preflight.node-test.mjs
 
       - name: Test immutable Android preview release publisher
-        if: ${{ !cancelled() }}
+        if: ${{ always() && !cancelled() }}
         run: node --test scripts/android-release.node-test.mjs
 
       - name: Test least-privilege SQLite lockfile workflow permissions
