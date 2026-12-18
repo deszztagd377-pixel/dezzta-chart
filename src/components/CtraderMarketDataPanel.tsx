@@ -3,6 +3,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { connectCtraderWebSocket, type CtraderMarketEvent, type CtraderWebSocketConnection, type CtraderStreamStatus } from "../services/ctraderWebSocketClient";
 import { requestCtraderWebSocketTicket } from "../services/ctraderWebSocketTicket";
 import { readCtraderMarketView, type CtraderDepthLevelView } from "../services/ctraderMarketView";
+import { observeCtraderStreamBackground } from "../services/spotStreamLifecycle";
 import { getCtraderServerState, setCtraderServerEnabled, type CtraderServerState } from "../services/ctraderServerControl";
 import "./CtraderMarketDataPanel.css";
 
@@ -20,6 +21,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
   const [serverState, setServerState] = useState<CtraderServerState | null>(null);
   const [serverBusy, setServerBusy] = useState(false);
   const connectionRef = useRef<CtraderWebSocketConnection | null>(null);
+  const connectAttemptRef = useRef(0);
   const isActiveRef = useRef(isActive);
   isActiveRef.current = isActive;
   const normalizedSymbol = symbol.trim().toUpperCase();
@@ -76,7 +78,9 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
     if (!isActive || !user || !serverState?.enabled || busy || (status === "subscribed" && normalizedSymbol === activeSymbol)) return;
     if (!/^[A-Z0-9._-]{2,32}$/.test(normalizedSymbol)) { setError("Format symbol cTrader tidak valid."); return; }
     const requestedSymbol = normalizedSymbol;
+    const attempt = ++connectAttemptRef.current;
     setBusy(true);
+    setStatus("connecting");
     setError(null);
     try {
       // A pair switch is serialized: the old provider socket must close before
@@ -94,9 +98,9 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
         setLastEvent(null);
       }
       const token = await getIdToken();
-      if (!isActiveRef.current) return;
+      if (!isActiveRef.current || attempt !== connectAttemptRef.current) return;
       const ticket = await requestCtraderWebSocketTicket(apiBaseUrl, token, requestedSymbol);
-      if (!isActiveRef.current) return;
+      if (!isActiveRef.current || attempt !== connectAttemptRef.current) return;
       const connection = connectCtraderWebSocket({
         baseUrl: marketDataApiBaseUrl,
         symbol: requestedSymbol,
@@ -132,7 +136,30 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
   };
 
   useEffect(() => {
+    if (!isActive) return;
+    const stopForBackground = () => {
+      connectAttemptRef.current += 1;
+      const current = connectionRef.current;
+      if (!current) {
+        setStatus("closed");
+        return;
+      }
+      void current.closeAndWait(1_500).then(confirmed => {
+        if (confirmed && connectionRef.current === current) {
+          connectionRef.current = null;
+          setActiveSymbol(null);
+          setStatus("closed");
+        } else if (!confirmed) {
+          setError("OFF belum terkonfirmasi; koneksi baru tetap diblokir.");
+        }
+      });
+    };
+    return observeCtraderStreamBackground(stopForBackground);
+  }, [isActive]);
+
+  useEffect(() => {
     if (isActive) return;
+    connectAttemptRef.current += 1;
     const current = connectionRef.current;
     if (!current) return;
     void current.closeAndWait(1_500).then(confirmed => {
@@ -147,6 +174,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
   }, [isActive]);
 
   useEffect(() => () => {
+    connectAttemptRef.current += 1;
     const current = connectionRef.current;
     if (current) void current.closeAndWait(1_500);
   }, []);
