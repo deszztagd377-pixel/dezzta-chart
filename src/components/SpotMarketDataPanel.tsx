@@ -205,15 +205,12 @@ const SpotMarketDataPanel: React.FC<{
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let attempt = 0;
     let connecting = false;
-    let latestIdToken: string | null = null;
     const stopForBackground = () => {
       if (!active) return;
       active = false;
-      const requestGlobalOff = (idToken: string) => {
-        void disableSpotGlobalUpstream(httpApiBaseUrl, idToken, { keepalive: true }).catch(() => undefined);
-      };
-      if (latestIdToken) requestGlobalOff(latestIdToken);
-      else void user.getIdToken().then(requestGlobalOff).catch(() => undefined);
+      // App.tsx owns the single batched keepalive shutdown for every provider.
+      // This observer only closes the local socket; a Spot-only OFF here would
+      // duplicate the global shutdown request on the same background transition.
       if (retryTimer) clearTimeout(retryTimer);
       retryTimer = null;
       if (connection) {
@@ -251,7 +248,6 @@ const SpotMarketDataPanel: React.FC<{
         }
         if (!active) return;
         const idToken = await user.getIdToken();
-        latestIdToken = idToken;
         const ticket = await requestSpotWebSocketTicket(httpApiBaseUrl, idToken, selected.rawSymbol, selected.canonicalInstrumentId);
         if (!active) return;
         connection = connectSpotWebSocket({
