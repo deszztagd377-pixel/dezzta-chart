@@ -21,6 +21,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
   const [serverState, setServerState] = useState<CtraderServerState | null>(null);
   const [serverBusy, setServerBusy] = useState(false);
   const connectionRef = useRef<CtraderWebSocketConnection | null>(null);
+  const latestIdTokenRef = useRef<string | null>(null);
   const connectAttemptRef = useRef(0);
   const isActiveRef = useRef(isActive);
   isActiveRef.current = isActive;
@@ -31,6 +32,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
     if (!user) return;
     try {
       const token = await getIdToken();
+      latestIdTokenRef.current = token;
       const state = await getCtraderServerState(apiBaseUrl, token);
       setServerState(state);
     } catch (reason) {
@@ -49,6 +51,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
     setError(null);
     try {
       const token = await getIdToken();
+      latestIdTokenRef.current = token;
       const next = await setCtraderServerEnabled(apiBaseUrl, token, enabled);
       setServerState(next);
       if (!enabled) await disconnect();
@@ -98,6 +101,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
         setLastEvent(null);
       }
       const token = await getIdToken();
+      latestIdTokenRef.current = token;
       if (!isActiveRef.current || attempt !== connectAttemptRef.current) return;
       const ticket = await requestCtraderWebSocketTicket(apiBaseUrl, token, requestedSymbol);
       if (!isActiveRef.current || attempt !== connectAttemptRef.current) return;
@@ -139,6 +143,17 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
     if (!isActive) return;
     const stopForBackground = () => {
       connectAttemptRef.current += 1;
+      const requestGlobalOff = (token: string) => {
+        latestIdTokenRef.current = token;
+        void setCtraderServerEnabled(apiBaseUrl, token, false, { keepalive: true })
+          .then(setServerState)
+          .catch(reason => setError(reason instanceof Error ? reason.message : "Global OFF cTrader belum terkonfirmasi."));
+      };
+      const cachedToken = latestIdTokenRef.current;
+      if (cachedToken) requestGlobalOff(cachedToken);
+      else void getIdToken().then(requestGlobalOff).catch(reason => {
+        setError(reason instanceof Error ? reason.message : "Token tidak tersedia untuk Global OFF cTrader.");
+      });
       const current = connectionRef.current;
       if (!current) {
         setStatus("closed");
@@ -155,7 +170,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
       });
     };
     return observeCtraderStreamBackground(stopForBackground);
-  }, [isActive]);
+  }, [apiBaseUrl, getIdToken, isActive]);
 
   useEffect(() => {
     if (isActive) return;
