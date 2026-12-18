@@ -25,7 +25,11 @@
     "OHLCV_PROVIDER_TERMS_VERIFIED": "false",
     "BINANCE_SPOT_SOURCE_APPROVED": "false",
     "BINANCE_SPOT_PROVIDER_TERMS_VERIFIED": "false",
-    "BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED": "false"
+    "BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED": "false",
+    "CTRADER_SOURCE_APPROVED": "false",
+    "CTRADER_PROVIDER_TERMS_VERIFIED": "false",
+    "CTRADER_ZERO_COST_BILLING_VERIFIED": "false",
+    "CTRADER_ALLOWED_SYMBOLS": "EURUSD"
   },
   "durable_objects": {
     "bindings": [
@@ -40,6 +44,10 @@
       {
         "name": "SPOT_HUB",
         "class_name": "SpotMarketHub"
+      },
+      {
+        "name": "CTRADER_HUB",
+        "class_name": "CtraderMarketHub"
       }
     ]
   },
@@ -60,6 +68,12 @@
       "tag": "v3",
       "new_sqlite_classes": [
         "SpotMarketHub"
+      ]
+    },
+    {
+      "tag": "v4",
+      "new_sqlite_classes": [
+        "CtraderMarketHub"
       ]
     }
   ],
