@@ -7,6 +7,7 @@ import {
 } from "./binance-spot-adapter.mjs";
 import { bindSpotMarketEventToInstrument } from "./spot-instrument-contract.mjs";
 import { SpotDailyQuotaGuard, SPOT_DAILY_QUOTA_POLICY } from "./spot-daily-quota-guard.mjs";
+import { AccountDailyQuotaGuard } from "./account-daily-quota-guard.mjs";
 
 const MAX_SYMBOLS = 1;
 
@@ -67,6 +68,11 @@ export class BinanceSpotUpstream {
     this.env = env;
     this.ingestEnvelope = ingestEnvelope;
     this.dailyQuotaGuard = new SpotDailyQuotaGuard(ctx?.storage?.sql);
+    this.accountDailyQuotaGuard = new AccountDailyQuotaGuard(env?.DB);
+    this.accountFramesRemainingInQuotaReservation = 0;
+    this.accountActiveQuotaReservedUntilMs = 0;
+    this.accountFramesRemainingInQuotaReservation = 0;
+    this.accountActiveQuotaReservedUntilMs = 0;
     this.framesRemainingInQuotaReservation = 0;
     this.activeQuotaReservedUntilMs = 0;
     this.restartBlocked = false;
@@ -221,8 +227,15 @@ export class BinanceSpotUpstream {
     if (typeof this.ingestEnvelope !== "function") {
       return { ok: false, status: 503, error: "spot_upstream_bindings_unavailable" };
     }
-    if (!this.dailyQuotaGuard.available) {
+    if (!this.dailyQuotaGuard.available || !this.accountDailyQuotaGuard.available) {
       return { ok: false, status: 503, error: "spot_daily_quota_guard_unavailable" };
+    }
+    if (!(await this.accountDailyQuotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation))) {
+      return { ok: false, status: 429, error: "account_daily_request_budget_exhausted" };
+    }
+    const accountActiveQuota = await this.accountDailyQuotaGuard.reserveActiveWindow(Date.now());
+    if (!accountActiveQuota.ok) {
+      return { ok: false, status: 429, error: accountActiveQuota.reason };
     }
     if (!this.dailyQuotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation)) {
       return { ok: false, status: 429, error: "spot_daily_request_budget_exhausted" };
@@ -231,6 +244,8 @@ export class BinanceSpotUpstream {
     if (!activeQuota.ok) {
       return { ok: false, status: 429, error: activeQuota.reason };
     }
+    this.accountFramesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
+    this.accountActiveQuotaReservedUntilMs = accountActiveQuota.untilMs;
     this.framesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
     this.activeQuotaReservedUntilMs = activeQuota.untilMs;
 
@@ -408,6 +423,14 @@ export class BinanceSpotUpstream {
   }
 
   async handleMessage(data) {
+    if (this.accountFramesRemainingInQuotaReservation <= 0) {
+      if (!(await this.accountDailyQuotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation))) {
+        await this.stopForQuotaBudget("account_daily_request_budget_exhausted");
+        throw new Error("account_daily_request_budget_exhausted");
+      }
+      this.accountFramesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
+    }
+    this.accountFramesRemainingInQuotaReservation -= 1;
     let frame;
     if (typeof data === "string") {
       if (new TextEncoder().encode(data).byteLength > MAX_FRAME_BYTES) throw new TypeError("Binance frame too large");
@@ -689,6 +712,14 @@ export class BinanceSpotUpstream {
     }
     const nowMs = Date.now();
     const rotationDeadlineMs = Number.isFinite(this.connectedAtMs) ? this.connectedAtMs + ROTATE_AFTER_MS : nowMs;
+    if (nowMs >= this.accountActiveQuotaReservedUntilMs) {
+      const nextAccountQuota = await this.accountDailyQuotaGuard.reserveActiveWindow(nowMs);
+      if (!nextAccountQuota.ok) {
+        await this.stopForQuotaBudget(nextAccountQuota.reason || "account_daily_active_duration_budget_exhausted");
+        return;
+      }
+      this.accountActiveQuotaReservedUntilMs = nextAccountQuota.untilMs;
+    }
     if (nowMs >= this.activeQuotaReservedUntilMs) {
       const nextQuotaWindow = this.dailyQuotaGuard.reserveActiveWindow(nowMs);
       if (!nextQuotaWindow.ok) {

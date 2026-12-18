@@ -1,5 +1,6 @@
 import { CtraderOpenApiLiveAdapter, refreshCtraderAccessToken } from "./ctrader-openapi-live.mjs";
 import { SpotDailyQuotaGuard, SPOT_DAILY_QUOTA_POLICY } from "./spot-daily-quota-guard.mjs";
+import { AccountDailyQuotaGuard } from "./account-daily-quota-guard.mjs";
 
 const json = (value, status = 200) => new Response(JSON.stringify(value), {
   status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
@@ -27,6 +28,11 @@ export class CtraderMarketHub {
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
     this.tokenRefreshPromise = null;
     this.quotaGuard = options.quotaGuard ?? new SpotDailyQuotaGuard(ctx?.storage?.sql);
+    this.accountQuotaGuard = options.accountQuotaGuard ?? new AccountDailyQuotaGuard(this.env.DB);
+    this.accountFramesRemainingInQuotaReservation = 0;
+    this.accountActiveQuotaReservedUntilMs = 0;
+    this.accountFramesRemainingInQuotaReservation = 0;
+    this.accountActiveQuotaReservedUntilMs = 0;
     this.framesRemainingInQuotaReservation = 0;
     this.activeQuotaReservedUntilMs = 0;
     this.quotaStopInProgress = false;
@@ -81,6 +87,16 @@ export class CtraderMarketHub {
   async reserveQuotaWindow() {
     const now = Date.now();
     if (this.activeQuotaReservedUntilMs > now) return true;
+    if (!this.accountQuotaGuard.available) {
+      await this.stopForQuota("account_quota_storage_unavailable");
+      return false;
+    }
+    const accountReservation = await this.accountQuotaGuard.reserveActiveWindow(now);
+    if (!accountReservation.ok) {
+      await this.stopForQuota(accountReservation.reason || "account_daily_active_duration_budget_exhausted");
+      return false;
+    }
+    this.accountActiveQuotaReservedUntilMs = accountReservation.untilMs;
     const reservation = this.quotaGuard.reserveActiveWindow(now);
     if (!reservation.ok) {
       await this.stopForQuota(reservation.reason || "ctrader_daily_active_duration_budget_exhausted");
@@ -92,6 +108,13 @@ export class CtraderMarketHub {
     } catch {
       await this.stopForQuota("ctrader_quota_alarm_unavailable");
       return false;
+    }
+    if (this.accountFramesRemainingInQuotaReservation <= 0) {
+      if (!(await this.accountQuotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation, now))) {
+        await this.stopForQuota("account_daily_request_budget_exhausted");
+        return false;
+      }
+      this.accountFramesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
     }
     if (this.framesRemainingInQuotaReservation <= 0) {
       if (!this.quotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation, now)) {
@@ -105,6 +128,13 @@ export class CtraderMarketHub {
 
   async handleAdapterEvent(message) {
     if (this.quotaStopInProgress || !this.adapter) return false;
+    if (this.accountFramesRemainingInQuotaReservation <= 0) {
+      if (!(await this.accountQuotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation, Date.now()))) {
+        await this.stopForQuota("account_daily_request_budget_exhausted");
+        return false;
+      }
+      this.accountFramesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
+    }
     if (this.framesRemainingInQuotaReservation <= 0) {
       if (!this.quotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation, Date.now())) {
         await this.stopForQuota("ctrader_daily_request_budget_exhausted");
@@ -112,6 +142,7 @@ export class CtraderMarketHub {
       }
       this.framesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
     }
+    this.accountFramesRemainingInQuotaReservation -= 1;
     this.framesRemainingInQuotaReservation -= 1;
     this.broadcast(message);
     return true;
