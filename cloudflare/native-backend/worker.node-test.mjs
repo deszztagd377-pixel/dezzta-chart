@@ -1451,3 +1451,69 @@ test("owner catalog sync fails closed if an allowlisted symbol is absent from li
   assert.equal(batches, 0);
 });
 
+test("cTrader public WSS route fails closed before ticket or Durable Object access when live provider gates are incomplete", async () => {
+  let dbQueries = 0;
+  let namespaceLookups = 0;
+  const db = {
+    prepare() { dbQueries += 1; throw new Error("D1 must not be queried before cTrader readiness gates pass"); },
+    async batch() { return []; },
+  };
+  const namespace = {
+    idFromName() { return "ctrader-test"; },
+    get() { namespaceLookups += 1; throw new Error("cTrader hub must not be touched while provider gates are OFF"); },
+  };
+  const response = await worker.fetch(request("/ws/ctrader-market-data", {
+    headers: {
+      Upgrade: "websocket",
+      "sec-websocket-protocol": "dezzta.ctrader.v1, dezzta.ctrader-ticket." + "a".repeat(64),
+    },
+  }), {
+    DB: db, CTRADER_HUB: namespace, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+    CTRADER_SOURCE_APPROVED: "false",
+    CTRADER_PROVIDER_TERMS_VERIFIED: "false",
+    CTRADER_ZERO_COST_BILLING_VERIFIED: "false",
+  });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, "ctrader_feed_not_configured");
+  assert.equal(dbQueries, 0);
+  assert.equal(namespaceLookups, 0);
+});
+
+test("cTrader public WSS route checks explicit global OFF before consuming a ticket or opening the hub", async () => {
+  let ticketQueries = 0;
+  let namespaceLookups = 0;
+  const db = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async first() {
+          if (sql.includes("SELECT enabled FROM ctrader_market_data_control")) return { enabled: 0 };
+          if (sql.includes("UPDATE ctrader_websocket_tickets")) ticketQueries += 1;
+          return null;
+        },
+      };
+    },
+  };
+  const namespace = {
+    idFromName() { return "ctrader-test"; },
+    get() { namespaceLookups += 1; throw new Error("hub must remain closed while global OFF"); },
+  };
+  const response = await worker.fetch(request("/ws/ctrader-market-data", {
+    headers: {
+      Upgrade: "websocket",
+      "sec-websocket-protocol": "dezzta.ctrader.v1, dezzta.ctrader-ticket." + "b".repeat(64),
+    },
+  }), {
+    DB: db, CTRADER_HUB: namespace, WEBSOCKET_OWNER_UID: "owner-test",
+    CTRADER_CLIENT_ID: "client", CTRADER_CLIENT_SECRET: "secret",
+    CTRADER_REFRESH_TOKEN: "refresh", CTRADER_ACCOUNT_ID: "12345",
+    CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+    CTRADER_SOURCE_APPROVED: "true",
+    CTRADER_PROVIDER_TERMS_VERIFIED: "true",
+    CTRADER_ZERO_COST_BILLING_VERIFIED: "true",
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "ctrader_market_data_disabled" });
+  assert.equal(ticketQueries, 0);
+  assert.equal(namespaceLookups, 0);
+});
