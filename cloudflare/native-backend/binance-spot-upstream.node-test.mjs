@@ -41,7 +41,7 @@ function makeQuotaSql() {
 }
 
 function allowDepthSnapshotRequestBudget(upstream) {
-  upstream.dailyQuotaGuard = { reserveRequestUnits: () => true };
+  upstream.dailyQuotaGuard = { reserveRequestUnits: () => true, status: () => ({}) };
   upstream.accountDailyQuotaGuard = { reserveRequestUnits: async () => true };
 }
 
