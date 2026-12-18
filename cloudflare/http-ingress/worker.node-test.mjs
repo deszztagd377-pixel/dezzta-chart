@@ -153,8 +153,7 @@ test("HTTP ingress manifest exposes only the dedicated HTTP Worker", () => {
   assert.equal(config.name,"dezzta-chart-http-ingress");
   assert.equal(config.workers_dev,true);
   assert.equal(config.preview_urls,false);
-  assert.deepEqual(config.limits, { subrequests: 1 }, "HTTP ingress caps its single origin subrequest");
-  assert.equal(config.limits.cpu_ms, undefined, "Workers Free keeps its fixed 10 ms CPU limit");
+  assert.equal(Object.hasOwn(config, "limits"), false, "custom limits require Standard usage model and are excluded from Workers Free");
   assert.deepEqual(config.services,[{binding:"PRODUCTION_ORIGIN",service:"dezzta-chart-wss-origin"}]);
 });
 
