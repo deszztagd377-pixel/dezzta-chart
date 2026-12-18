@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { connectCtraderWebSocket, type CtraderMarketEvent, type CtraderWebSocketConnection, type CtraderStreamStatus } from "../services/ctraderWebSocketClient";
 import { requestCtraderWebSocketTicket } from "../services/ctraderWebSocketTicket";
 import { readCtraderMarketView, type CtraderDepthLevelView } from "../services/ctraderMarketView";
+import { getCtraderServerState, setCtraderServerEnabled, type CtraderServerState } from "../services/ctraderServerControl";
 import "./CtraderMarketDataPanel.css";
 
 interface Props { apiBaseUrl: string; marketDataApiBaseUrl: string; isActive: boolean; }
@@ -16,11 +17,46 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
   const [eventCount, setEventCount] = useState(0);
   const [lastEvent, setLastEvent] = useState<CtraderMarketEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [serverState, setServerState] = useState<CtraderServerState | null>(null);
+  const [serverBusy, setServerBusy] = useState(false);
   const connectionRef = useRef<CtraderWebSocketConnection | null>(null);
   const isActiveRef = useRef(isActive);
   isActiveRef.current = isActive;
   const normalizedSymbol = symbol.trim().toUpperCase();
   const marketView = readCtraderMarketView(lastEvent);
+
+  const refreshServerState = useCallback(async () => {
+    if (!user) return;
+    try {
+      const token = await getIdToken();
+      const state = await getCtraderServerState(apiBaseUrl, token);
+      setServerState(state);
+    } catch (reason) {
+      setServerState(null);
+      setError(reason instanceof Error ? reason.message : "Status server cTrader tidak tersedia.");
+    }
+  }, [apiBaseUrl, getIdToken, user]);
+
+  useEffect(() => {
+    if (isActive && authStatus === "signed-in" && user) void refreshServerState();
+  }, [isActive, authStatus, user, refreshServerState]);
+
+  const handleServerToggle = async (enabled: boolean) => {
+    if (!user || serverBusy) return;
+    setServerBusy(true);
+    setError(null);
+    try {
+      const token = await getIdToken();
+      const next = await setCtraderServerEnabled(apiBaseUrl, token, enabled);
+      setServerState(next);
+      if (!enabled) await disconnect();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Kontrol global cTrader gagal.");
+      await refreshServerState();
+    } finally {
+      setServerBusy(false);
+    }
+  };
 
   const disconnect = async () => {
     const current = connectionRef.current;
@@ -37,7 +73,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
   };
 
   const connect = async () => {
-    if (!isActive || !user || busy || (status === "subscribed" && normalizedSymbol === activeSymbol)) return;
+    if (!isActive || !user || !serverState?.enabled || busy || (status === "subscribed" && normalizedSymbol === activeSymbol)) return;
     if (!/^[A-Z0-9._-]{2,32}$/.test(normalizedSymbol)) { setError("Format symbol cTrader tidak valid."); return; }
     const requestedSymbol = normalizedSymbol;
     setBusy(true);
@@ -139,11 +175,22 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
       {authStatus !== "signed-in" || !user
         ? <p role="status">Login dengan akun pemilik yang diotorisasi untuk membuka stream cTrader.</p>
         : <>
+          <div className="ctrader-market-data-panel__actions">
+            <button type="button" disabled={serverBusy} onClick={() => void handleServerToggle(false)}>
+              {serverBusy ? "UPDATING…" : "GLOBAL OFF"}
+            </button>
+            <button type="button" disabled={serverBusy || !serverState?.readiness.ready || serverState.enabled} onClick={() => void handleServerToggle(true)}>
+              GLOBAL ON
+            </button>
+            <button type="button" disabled={serverBusy} onClick={() => void refreshServerState()}>Refresh server</button>
+          </div>
+          <p>Server global: {serverState ? (serverState.enabled ? "ON" : "OFF") : "UNAVAILABLE"}</p>
+          <p>Readiness: {serverState?.readiness.ready ? "READY" : "NOT READY"}</p>
           <label>Symbol cTrader
             <input value={symbol} onChange={event => setSymbol(event.target.value.toUpperCase())} maxLength={32} autoCapitalize="characters" />
           </label>
           <div className="ctrader-market-data-panel__actions">
-            <button type="button" disabled={busy || !isActive || status === "connecting" || (status === "subscribed" && normalizedSymbol === activeSymbol)} onClick={() => void connect()}>Connect live</button>
+            <button type="button" disabled={busy || !isActive || !serverState?.enabled || status === "connecting" || (status === "subscribed" && normalizedSymbol === activeSymbol)} onClick={() => void connect()}>Connect live</button>
             <button type="button" disabled={busy || !connectionRef.current} onClick={() => void disconnect()}>Disconnect / OFF</button>
           </div>
           {error && <p role="alert">{error}</p>}
