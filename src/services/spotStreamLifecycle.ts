@@ -63,3 +63,41 @@ export function observeSpotStreamBackground(
 
   return cleanup;
 }
+
+/**
+ * cTrader keeps its lifecycle observers installed while the panel is active.
+ * Returning to the foreground only rearms shutdown detection; it never opens
+ * a socket. A new connection still requires an explicit user Connect action.
+ */
+export function observeCtraderStreamBackground(
+  onStop: () => void,
+  targets: SpotStreamLifecycleTargets = { document, window },
+): () => void {
+  let stopped = false;
+  const stopOnce = () => {
+    if (stopped) return;
+    stopped = true;
+    onStop();
+  };
+  const handleVisibilityChange = () => {
+    if (targets.document.visibilityState === "visible") stopped = false;
+    else stopOnce();
+  };
+  const handlePageHide = () => stopOnce();
+  const handleOffline = () => stopOnce();
+  const handleOnline = () => { stopped = false; };
+
+  targets.document.addEventListener("visibilitychange", handleVisibilityChange);
+  targets.window.addEventListener("pagehide", handlePageHide);
+  targets.window.addEventListener("offline", handleOffline);
+  targets.window.addEventListener("online", handleOnline);
+
+  if (targets.document.visibilityState !== "visible") stopOnce();
+
+  return () => {
+    targets.document.removeEventListener("visibilitychange", handleVisibilityChange);
+    targets.window.removeEventListener("pagehide", handlePageHide);
+    targets.window.removeEventListener("offline", handleOffline);
+    targets.window.removeEventListener("online", handleOnline);
+  };
+}
