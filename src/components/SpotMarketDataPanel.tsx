@@ -313,11 +313,11 @@ const SpotMarketDataPanel: React.FC<{
   }, [httpApiBaseUrl, marketDataApiBaseUrl, chartInstrumentId, enabled, globalControl?.enabled, isActive, selected, user, instruments.length]);
 
   return (
-    <section className="spot-market-panel" aria-label="Binance Spot educational market data">
+    <section className="spot-market-panel" aria-label="Binance Spot live market data">
       <header className="spot-market-panel__header">
         <div>
           <strong>BINANCE SPOT · MARKET DATA</strong>
-          <span>READ-ONLY · EDUCATIONAL ORDER FLOW</span>
+          <span>READ-ONLY · MARKET MICROSTRUCTURE</span>
         </div>
         <span className={`spot-market-panel__status spot-market-panel__status--${status}`}>{LABELS[status]}</span>
       </header>
@@ -369,7 +369,7 @@ const SpotMarketDataPanel: React.FC<{
           </div>
         ))}
       </div>
-      <footer>Data publik Spot untuk pembelajaran. Tidak ada order, eksekusi, atau sinyal transaksi.</footer>
+      <footer>Data pasar Spot publik untuk analisis order-flow dan likuiditas. Panel ini tidak mengeksekusi order.</footer>
     </section>
   );
 };
