@@ -237,7 +237,7 @@ async function checkSchema(db) {
   };
 }
 
-async function authenticateRequest(request, env) {
+async function authenticateRequest(request, env, fetchImpl = fetch) {
   const origin = request.headers.get("Origin");
   if (origin && !allowedOrigins(env).includes(origin)) {
     return { response: json({ error: "origin_not_allowed" }, 403) };
@@ -246,7 +246,7 @@ async function authenticateRequest(request, env) {
   const match = /^Bearer ([A-Za-z0-9._-]{100,8192})$/.exec(authorization);
   if (!match) return { response: json({ error: "authentication_required" }, 401) };
   try {
-    return { principal: await verifyFirebaseIdToken(match[1], env) };
+    return { principal: await verifyFirebaseIdToken(match[1], env, fetchImpl) };
   } catch (error) {
     const code = error instanceof Error ? error.message : "identity_verification_failed";
     if (code === "firebase_verifier_not_configured" ||
@@ -576,6 +576,136 @@ async function ingestOhlcv(request, env) {
 }
 
 
+
+
+async function canonicalBinanceSpotInstrumentId(symbol) {
+  const digest = new Uint8Array(await crypto.subtle.digest(
+    "SHA-256", new TextEncoder().encode("dezzta:binance_spot:SPOT:spot:" + symbol),
+  ));
+  const bytes = digest.slice(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x80;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
+}
+
+/**
+ * Owner-only metadata bootstrap from Binance's real Spot exchangeInfo endpoint.
+ * It creates canonical metadata/mappings and grants only the authenticated owner
+ * an entitlement. It never starts a stream or changes the global OFF control.
+ */
+async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = Date.now()) {
+  if (!validDbBinding(env?.DB)) return json({ error: "spot_catalogue_store_unavailable" }, 503);
+  if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
+    return json({ error: "owner_control_not_configured" }, 503);
+  }
+  const authentication = await authenticateRequest(request, env, fetchImpl);
+  if (authentication.response) return authentication.response;
+  if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
+    return json({ error: "owner_access_required" }, 403);
+  }
+
+  const allowedSymbols = typeof env.BINANCE_SPOT_ALLOWED_SYMBOLS === "string"
+    ? [...new Set(env.BINANCE_SPOT_ALLOWED_SYMBOLS.split(",").map(value => value.trim())
+      .filter(value => /^[A-Z0-9]{5,24}$/.test(value)))]
+    : [];
+  if (allowedSymbols.length === 0 || allowedSymbols.length > 150) {
+    return json({ error: "spot_catalogue_allowlist_missing_or_exceeds_150" }, 409);
+  }
+
+  let response;
+  try {
+    response = await fetchImpl("https://data-api.binance.vision/api/v3/exchangeInfo", {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      redirect: "error",
+      signal: AbortSignal.timeout(8_000),
+    });
+  } catch {
+    return json({ error: "binance_exchange_info_unavailable" }, 503);
+  }
+  if (!response.ok) return json({ error: "binance_exchange_info_http_error", upstreamStatus: response.status }, 503);
+  let payload;
+  try {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > 2_000_000) {
+      return json({ error: "binance_exchange_info_exceeds_size_limit" }, 502);
+    }
+    payload = JSON.parse(text);
+  } catch {
+    return json({ error: "binance_exchange_info_invalid_json" }, 502);
+  }
+  if (!Array.isArray(payload?.symbols) || payload.symbols.length > 20_000) {
+    return json({ error: "binance_exchange_info_schema_invalid" }, 502);
+  }
+
+  const sourceBySymbol = new Map();
+  for (const row of payload.symbols) {
+    if (!row || typeof row !== "object" || Array.isArray(row) ||
+        row.status !== "TRADING" || row.isSpotTradingAllowed === false ||
+        !(row.isSpotTradingAllowed === true ||
+          (Array.isArray(row.permissions) && row.permissions.includes("SPOT"))) ||
+        typeof row.symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(row.symbol) ||
+        typeof row.baseAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(row.baseAsset) ||
+        typeof row.quoteAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(row.quoteAsset) ||
+        row.symbol !== row.baseAsset + row.quoteAsset || row.baseAsset === row.quoteAsset) continue;
+    sourceBySymbol.set(row.symbol, row);
+  }
+  const selected = allowedSymbols.map(symbol => {
+    const row = sourceBySymbol.get(symbol);
+    return row ? { symbol, baseAsset: row.baseAsset, quoteAsset: row.quoteAsset } : null;
+  });
+  if (selected.some(row => row === null)) {
+    return json({
+      error: "allowlisted_binance_spot_symbol_not_trading_or_missing",
+      missingSymbols: allowedSymbols.filter(symbol => !sourceBySymbol.has(symbol)),
+    }, 409);
+  }
+
+  const statements = [];
+  try {
+    for (const item of selected) {
+      const canonicalId = await canonicalBinanceSpotInstrumentId(item.symbol);
+      const name = item.baseAsset + "/" + item.quoteAsset;
+      statements.push(env.DB.prepare(
+        "INSERT INTO instruments(canonical_id,asset_class,instrument_type,symbol,name,venue,base_currency,quote_currency,is_active,created_at_ms,updated_at_ms) " +
+        "VALUES(?,'crypto','spot',?,?,'binance',?,?,1,?,?) " +
+        "ON CONFLICT(canonical_id) DO UPDATE SET asset_class='crypto',instrument_type='spot',symbol=excluded.symbol," +
+        "name=excluded.name,venue='binance',base_currency=excluded.base_currency,quote_currency=excluded.quote_currency," +
+        "is_active=1,updated_at_ms=excluded.updated_at_ms",
+      ).bind(canonicalId, item.symbol, name, item.baseAsset, item.quoteAsset, nowMs, nowMs));
+      statements.push(env.DB.prepare(
+        "INSERT INTO spot_provider_mappings(provider,dataset,market_type,raw_symbol,base_asset,quote_asset,canonical_id,valid_from_ns,valid_to_ns,created_at_ms) " +
+        "VALUES('binance_spot','SPOT','spot',?,?,?,?, '0',NULL,?) " +
+        "ON CONFLICT(provider,dataset,raw_symbol,valid_from_ns) DO UPDATE SET base_asset=excluded.base_asset," +
+        "quote_asset=excluded.quote_asset,canonical_id=excluded.canonical_id,valid_to_ns=NULL,created_at_ms=excluded.created_at_ms",
+      ).bind(item.symbol, item.baseAsset, item.quoteAsset, canonicalId, nowMs));
+      statements.push(env.DB.prepare(
+        "INSERT INTO instrument_entitlements(subject_id,canonical_id,status,granted_at_ms,revoked_at_ms) " +
+        "VALUES(?,?,'active',?,NULL) ON CONFLICT(subject_id,canonical_id) DO UPDATE SET " +
+        "status='active',granted_at_ms=excluded.granted_at_ms,revoked_at_ms=NULL",
+      ).bind(authentication.principal.subject, canonicalId, nowMs));
+    }
+    const results = await env.DB.batch(statements);
+    if (!Array.isArray(results) || results.length !== statements.length) {
+      return json({ error: "spot_catalogue_batch_unconfirmed" }, 503);
+    }
+  } catch {
+    return json({ error: "spot_catalogue_sync_failed" }, 503);
+  }
+
+  return json({
+    provider: "binance_spot",
+    dataset: "SPOT",
+    marketType: "spot",
+    source: "binance_public_exchange_info",
+    syncedSymbols: selected.map(item => item.symbol),
+    symbolCount: selected.length,
+    entitlementSubject: authentication.principal.subject,
+    marketDataControlChanged: false,
+    providerActivationChanged: false,
+  });
+}
 
 async function listAuthorizedSpotInstruments(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "spot_catalogue_unavailable" }, 503);
@@ -1296,6 +1426,7 @@ async function handleRequest(request, env) {
     return listAuthorizedBiquoteInstruments(request, env);
   }
   if (url.pathname === "/v1/spot/instruments" && request.method === "GET") return listAuthorizedSpotInstruments(request, env);
+  if (url.pathname === "/v1/owner/spot/catalog/sync" && request.method === "POST") return syncBinanceSpotCatalog(request, env);
   if (url.pathname === "/v1/auth/spot-websocket-ticket" && request.method === "POST") return issueSpotWebSocketTicket(request, env);
   if (url.pathname === "/v1/auth/websocket-ticket" && request.method === "POST") {
     const body = await readSmallJson(request.clone(), 4096);
@@ -1370,4 +1501,4 @@ export default {
   },
 };
 
-export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, listAuthorizedSpotInstruments, issueBiquoteTicket, issueOhlcvTicket, issueSpotWebSocketTicket, connectSpotWebSocket, ownerSpotUpstreamControl, ownerCtraderControl, issueCtraderWebSocketTicket, connectCtraderWebSocket, ctraderConfigReady, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub, SpotMarketHub, CtraderMarketHub, BinanceSpotUpstream };
+export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, listAuthorizedSpotInstruments, syncBinanceSpotCatalog, issueBiquoteTicket, issueOhlcvTicket, issueSpotWebSocketTicket, connectSpotWebSocket, ownerSpotUpstreamControl, ownerCtraderControl, issueCtraderWebSocketTicket, connectCtraderWebSocket, ctraderConfigReady, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub, SpotMarketHub, CtraderMarketHub, BinanceSpotUpstream };
