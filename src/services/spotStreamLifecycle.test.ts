@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { observeSpotStreamBackground, waitForPreviousSpotStreamShutdown } from "./spotStreamLifecycle";
+import {
+  observeCtraderStreamBackground,
+  observeSpotStreamBackground,
+  waitForPreviousSpotStreamShutdown,
+} from "./spotStreamLifecycle";
 
 function makeTarget() {
   const listeners = new Map<string, Set<EventListener>>();
@@ -98,8 +102,6 @@ describe("Spot stream background shutdown", () => {
     expect(win.count("pagehide")).toBe(0);
     expect(win.count("offline")).toBe(0);
   });
-});
-
 
   it("invokes stop once and detaches all listeners when multiple shutdown events race", () => {
     const doc = makeTarget();
@@ -115,3 +117,54 @@ describe("Spot stream background shutdown", () => {
     expect(win.count("pagehide")).toBe(0);
     expect(win.count("offline")).toBe(0);
   });
+});
+
+describe("cTrader background shutdown", () => {
+  it("stops on background and rearms only on foreground without invoking a reconnect", () => {
+    const doc = makeTarget();
+    const win = makeTarget();
+    const stop = vi.fn();
+    const cleanup = observeCtraderStreamBackground(stop, { document: doc, window: win });
+
+    doc.visibilityState = "hidden";
+    doc.dispatch("visibilitychange");
+    win.dispatch("pagehide");
+    expect(stop).toHaveBeenCalledTimes(1);
+
+    doc.visibilityState = "visible";
+    doc.dispatch("visibilitychange");
+    doc.visibilityState = "hidden";
+    doc.dispatch("visibilitychange");
+    expect(stop).toHaveBeenCalledTimes(2);
+
+    cleanup();
+    expect(doc.count("visibilitychange")).toBe(0);
+    expect(win.count("pagehide")).toBe(0);
+    expect(win.count("offline")).toBe(0);
+    expect(win.count("online")).toBe(0);
+  });
+
+  it("stops immediately when mounted while the app is already backgrounded", () => {
+    const doc = makeTarget();
+    const win = makeTarget();
+    const stop = vi.fn();
+    doc.visibilityState = "hidden";
+    const cleanup = observeCtraderStreamBackground(stop, { document: doc, window: win });
+    expect(stop).toHaveBeenCalledTimes(1);
+    cleanup();
+  });
+
+  it("rearms on network recovery but never starts a feed by itself", () => {
+    const doc = makeTarget();
+    const win = makeTarget();
+    const stop = vi.fn();
+    const cleanup = observeCtraderStreamBackground(stop, { document: doc, window: win });
+    win.dispatch("offline");
+    win.dispatch("offline");
+    expect(stop).toHaveBeenCalledTimes(1);
+    win.dispatch("online");
+    win.dispatch("offline");
+    expect(stop).toHaveBeenCalledTimes(2);
+    cleanup();
+  });
+});
