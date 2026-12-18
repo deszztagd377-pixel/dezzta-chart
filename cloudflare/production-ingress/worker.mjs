@@ -51,7 +51,7 @@ function configuredOrigin(value) {
   if (typeof value !== "string" || value.length === 0 || value.length > 512) return null;
   let origin;
   try { origin = new URL(value); } catch { return null; }
-  if (origin.protocol !== "https:" || !origin.hostname || origin.username || origin.password ||
+  if (origin.protocol !== "https:" || !origin.hostname || origin.port !== "" || origin.username || origin.password ||
       origin.search || origin.hash || (origin.pathname !== "/" && origin.pathname !== "") ||
       origin.hostname === "localhost" || origin.hostname.endsWith(".localhost") ||
       origin.hostname.endsWith(".local") || origin.hostname.endsWith(".workers.dev") ||
