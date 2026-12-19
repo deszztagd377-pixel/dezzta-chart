@@ -4,7 +4,7 @@ import { connectSpotWebSocket, type SpotMarketEvent, type SpotStreamStatus, type
 import { requestSpotWebSocketTicket } from '../services/spotWebSocketTicket';
 import { fetchSpotInstruments, syncSpotCatalog, type SpotInstrument } from '../services/spotMarketDataClient';
 import { spotMarketDataSeriesStore } from '../services/spotMarketDataSeriesStore';
-import { observeSpotStreamBackground, waitForPreviousSpotStreamShutdown } from '../services/spotStreamLifecycle';
+import { observeSpotStreamBackground, shouldRetrySpotStreamAfterControlCheck, waitForPreviousSpotStreamShutdown } from '../services/spotStreamLifecycle';
 import { canSpotStream } from '../services/marketStreamEligibility';
 import {
   disableSpotGlobalUpstream,
@@ -226,6 +226,7 @@ const SpotMarketDataPanel: React.FC<{
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let attempt = 0;
     let connecting = false;
+    let retryControlCheckInFlight = false;
     const stopForBackground = () => {
       if (!active) return;
       active = false;
@@ -255,6 +256,33 @@ const SpotMarketDataPanel: React.FC<{
       const delay = Math.min(30_000, 1_000 * (2 ** Math.min(attempt, 5)));
       attempt += 1;
       retryTimer = setTimeout(() => { retryTimer = null; void connect(); }, delay);
+    };
+    const verifyServerBeforeRetry = async () => {
+      if (!active || retryControlCheckInFlight) return;
+      retryControlCheckInFlight = true;
+      try {
+        const idToken = await getIdToken();
+        const control = await fetchSpotGlobalControl(httpApiBaseUrl, idToken);
+        if (!active) return;
+        setGlobalControl(control);
+        if (shouldRetrySpotStreamAfterControlCheck(control)) {
+          scheduleRetry();
+          return;
+        }
+        setEnabled(false);
+        setStatus('closed');
+        setError(control.enabled
+          ? 'Spot provider gate is closed. Automatic reconnect stopped; check server approval before enabling again.'
+          : 'Global Spot server is OFF. Automatic reconnect stopped; turn it ON manually before streaming.');
+      } catch {
+        if (!active) return;
+        setGlobalControl(null);
+        setGlobalError('Status server Spot tidak dapat diverifikasi; reconnect otomatis dihentikan demi mencegah feed hidup kembali tanpa konfirmasi.');
+        setEnabled(false);
+        setStatus('error');
+      } finally {
+        retryControlCheckInFlight = false;
+      }
     };
     const connect = async () => {
       if (!active || connecting) return;
@@ -306,7 +334,7 @@ const SpotMarketDataPanel: React.FC<{
           onClose: () => {
             if (!active) return;
             spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
-            scheduleRetry();
+            void verifyServerBeforeRetry();
           },
         });
       } catch (reason) {
@@ -373,7 +401,7 @@ const SpotMarketDataPanel: React.FC<{
             {item.rawSymbol} · {item.venue.toUpperCase()}
           </option>)}
         </select>
-        <button type="button" disabled={!selected || !user || !isActive || !canSpotStream(chartInstrumentId, selected.canonicalInstrumentId) || globalControl?.enabled === false}
+        <button type="button" disabled={!selected || !user || !isActive || !canSpotStream(chartInstrumentId, selected.canonicalInstrumentId) || !globalControl?.enabled || !globalControl.canEnable}
           className={enabled ? 'is-enabled' : ''} onClick={() => setEnabled((value) => !value)}>
           {enabled ? 'STREAM OFF' : 'STREAM ON'}
         </button>
