@@ -170,6 +170,25 @@ test("Spot catalogue and one-time ticket endpoints forward through origin", asyn
     body: { symbol: "BTCUSDT", canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000" } });
 });
 
+test("owner global market-feed OFF route forwards authenticated POST to backend", async () => {
+  const response = await worker.fetch(new Request(base + "/v1/owner/market-feeds/off", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer firebase-owner-id-token",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ enabled: false }),
+  }), binding(async request => {
+    assert.equal(request.url, base + "/v1/owner/market-feeds/off");
+    assert.equal(request.method, "POST");
+    assert.equal(request.headers.get("authorization"), "Bearer firebase-owner-id-token");
+    assert.deepEqual(await request.json(), { enabled: false });
+    return Response.json({ status: "stopped", enabled: false, confirmed: true });
+  }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: "stopped", enabled: false, confirmed: true });
+});
+
 test("Spot downstream WSS forwards only the negotiated non-secret protocol to backend", async () => {
   const socket = {};
   const response = await worker.fetch(new Request(base + "/ws/spot-market-data", {
