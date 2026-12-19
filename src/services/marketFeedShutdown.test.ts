@@ -97,4 +97,21 @@ describe("global app-exit feed shutdown", () => {
         ctraderOffConfirmed: false,
       });
   });
+  it("fails closed when a provider entry is malformed", async () => {
+    const malformed = {
+      ...allOff,
+      providers: [...allOff.providers.slice(0, 3), { provider: "ctrader", confirmed: "true" }],
+    };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(malformed), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
+      .resolves.toEqual({
+        websocketOffConfirmed: false,
+        ohlcvOffConfirmed: false,
+        spotOffConfirmed: false,
+        ctraderOffConfirmed: false,
+      });
+  });
+
 });
