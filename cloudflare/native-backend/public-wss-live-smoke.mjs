@@ -13,11 +13,16 @@ assert.equal(base.password, "");
 assert.equal(base.search, "");
 assert.equal(base.hash, "");
 
-function request(path, headers = {}) {
+function request(path, headers = {}, method = "GET", body = null) {
+  const payload = body === null ? null : Buffer.from(JSON.stringify(body));
   return new Promise((resolve, reject) => {
     const req = https.request(new URL(path, base), {
-      method: "GET",
-      headers: { accept: "application/json", ...headers },
+      method,
+      headers: {
+        accept: "application/json",
+        ...(payload ? { "content-type": "application/json", "content-length": payload.length } : {}),
+        ...headers,
+      },
       timeout: 12_000,
     }, response => {
       const chunks = [];
@@ -39,7 +44,7 @@ function request(path, headers = {}) {
     });
     req.on("timeout", () => req.destroy(new Error("public_wss_smoke_timeout")));
     req.on("error", reject);
-    req.end();
+    req.end(payload ?? undefined);
   });
 }
 
@@ -75,6 +80,64 @@ function requestOwnerShutdownProbe() {
     req.on("timeout", () => req.destroy(new Error("public_wss_smoke_timeout")));
     req.on("error", reject);
     req.end(payload);
+  });
+}
+
+async function connectAuthorizedSpotFeed(ticket, symbol) {
+  const Socket = globalThis.WebSocket;
+  assert.equal(typeof Socket, "function", "Node.js 22 WebSocket support is required for the authenticated live probe");
+  const endpoint = new URL("/ws/spot-market-data", base);
+  endpoint.protocol = "wss:";
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let opened = false;
+    const socket = new Socket(endpoint, [
+      "dezzta.spot.v1",
+      `dezzta.spot-ticket.${ticket}`,
+    ]);
+    const timeout = setTimeout(() => finish(new Error("authenticated_spot_wss_live_event_timeout")), 25_000);
+
+    function finish(error, proof) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      try { socket.close(1000, "production-smoke-complete"); } catch {}
+      if (error) reject(error);
+      else resolve(proof);
+    }
+
+    socket.addEventListener("open", () => { opened = true; });
+    socket.addEventListener("message", event => {
+      let message;
+      try { message = JSON.parse(String(event.data)); }
+      catch { return finish(new Error("authenticated_spot_wss_invalid_json")); }
+      if (message?.provider !== "binance_spot" || message.symbol !== symbol) return;
+      if (message.type !== "market_data" || message.dataset !== "SPOT" ||
+          message.marketType !== "spot" || !message.event ||
+          typeof message.event !== "object" || Array.isArray(message.event)) {
+        return finish(new Error("authenticated_spot_wss_invalid_market_data_envelope"));
+      }
+      const event = message.event;
+      if (event.provider !== "binance_spot" || event.symbol !== symbol ||
+          !["trade", "kline", "book_ticker", "depth_update"].includes(event.type) ||
+          !Number.isSafeInteger(event.receivedAtMs)) {
+        return finish(new Error("authenticated_spot_wss_invalid_live_event_identity"));
+      }
+      const eventAgeMs = Date.now() - event.receivedAtMs;
+      if (eventAgeMs < -5_000 || eventAgeMs > 15_000) return;
+      finish(null, {
+        upgradeStatus: opened ? 101 : null,
+        provider: message.provider,
+        symbol: message.symbol,
+        eventType: event.type,
+        eventAgeMs,
+      });
+    });
+    socket.addEventListener("error", () => finish(new Error("authenticated_spot_wss_connection_error")));
+    socket.addEventListener("close", event => {
+      if (!settled) finish(new Error(`authenticated_spot_wss_closed_before_live_event_${event.code}`));
+    });
   });
 }
 
@@ -151,6 +214,43 @@ if (spotReady) {
   assert.equal(handshake.body.error, "spot_market_data_disabled_or_zero_cost_gate_missing");
 }
 
+let authorizedSpotProof = null;
+const spotSmokeInputs = [
+  process.env.SPOT_SMOKE_ID_TOKEN,
+  process.env.SPOT_SMOKE_SYMBOL,
+  process.env.SPOT_SMOKE_CANONICAL_ID,
+];
+if (spotSmokeInputs.some(Boolean)) {
+  assert.ok(spotSmokeInputs.every(value => typeof value === "string" && value.trim()),
+    "SPOT_SMOKE_ID_TOKEN, SPOT_SMOKE_SYMBOL and SPOT_SMOKE_CANONICAL_ID must be configured together");
+  assert.equal(spotReady, true, "authenticated live Spot probe requires an intentionally enabled production Spot gate");
+  const symbol = process.env.SPOT_SMOKE_SYMBOL.trim();
+  assert.match(symbol, /^[A-Z0-9]{5,24}$/);
+  const ticketResponse = await request("/v1/auth/spot-websocket-ticket", {
+    authorization: `Bearer ${process.env.SPOT_SMOKE_ID_TOKEN}`,
+  }, "POST", {
+    symbol,
+    canonicalInstrumentId: process.env.SPOT_SMOKE_CANONICAL_ID.trim(),
+  });
+  console.log(JSON.stringify({
+    probeStep: "authenticated_spot_ticket",
+    status: ticketResponse.status,
+    ticketIssued: ticketResponse.status === 200 && typeof ticketResponse.body?.ticket === "string",
+  }));
+  assert.equal(ticketResponse.status, 200, "owner-authorized Spot ticket issuance must succeed");
+  assert.equal(ticketResponse.body?.purpose, "binance-spot-market-data");
+  assert.match(ticketResponse.body.ticket, /^[a-f0-9]{64}$/);
+  authorizedSpotProof = await connectAuthorizedSpotFeed(ticketResponse.body.ticket, symbol);
+  assert.equal(authorizedSpotProof.upgradeStatus, 101);
+  console.log(JSON.stringify({ probeStep: "authenticated_spot_live_wss", ...authorizedSpotProof }));
+} else {
+  console.log(JSON.stringify({
+    probeStep: "authenticated_spot_live_wss",
+    status: "not_attempted",
+    reason: "owner_authorized_smoke_environment_not_configured",
+  }));
+}
+
 const ctraderHandshake = await request("/ws/ctrader-market-data", {
   connection: "Upgrade",
   upgrade: "websocket",
@@ -184,6 +284,14 @@ console.log(JSON.stringify({
   ctraderGateState: ctraderReady && ctraderEnabled ? "enabled" : "blocked_fail_closed",
   ctraderRouteStatus: ctraderHandshake.status,
   ctraderRouteError: ctraderHandshake.body.error,
-  websocketUpgradeEstablished: false,
-  note: "Live ingress routing and fail-closed probes only; this script does not authenticate a client or claim an RFC 6455 market-data session.",
+  websocketUpgradeEstablished: authorizedSpotProof?.upgradeStatus === 101 ? true : null,
+  websocketUpgradeAttempted: authorizedSpotProof !== null,
+  authenticatedLiveEvent: authorizedSpotProof ? {
+    provider: authorizedSpotProof.provider,
+    symbol: authorizedSpotProof.symbol,
+    eventType: authorizedSpotProof.eventType,
+  } : null,
+  note: authorizedSpotProof
+    ? "Authenticated RFC 6455 upgrade and a real Binance Spot event were observed through the deployed public ingress."
+    : "Unauthenticated fail-closed probes only; a real RFC 6455 upgrade was not attempted without an owner-authorized smoke token.",
 }, null, 2));
