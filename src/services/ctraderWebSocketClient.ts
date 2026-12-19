@@ -61,14 +61,16 @@ function parseMessage(raw: unknown, expectedSymbol: string): { subscribed: boole
   }
   const event = message.event as Record<string, unknown>;
   if (event.provider !== "ctrader_open_api" || event.symbol !== expectedSymbol ||
-      !["spot_quote", "depth_delta"].includes(String(event.type))) {
+      !["spot_quote", "depth_delta"].includes(String(event.type)) ||
+      (event.type === "depth_delta" ? message.dataset !== "DEPTH" : message.dataset !== "SPOT")) {
     throw new Error("cTrader WebSocket event identity or type is invalid.");
   }
   if (event.type === "depth_delta" && (
     typeof event.depth !== "object" || event.depth === null ||
-    (event.depth as Record<string, unknown>).sequenceAvailable !== false
+    (event.depth as Record<string, unknown>).sequenceAvailable !== false ||
+    (event.depth as Record<string, unknown>).integrity !== "provider_sequence_unavailable"
   )) {
-    throw new Error("cTrader depth must preserve the provider's unavailable sequence semantics.");
+    throw new Error("cTrader depth must preserve the provider's unavailable sequence and integrity semantics.");
   }
   return { subscribed: false, event: event as CtraderMarketEvent };
 }
