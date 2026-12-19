@@ -188,11 +188,17 @@ const finished = new Promise((resolve, reject) => {
           lastDepthFinalUpdateId = parsed.finalUpdateId;
         }
         if (depthBuffer.length >= MAX_DEPTH_BUFFER) {
+          // Discard the stale backlog, but retain the current provider event as
+          // the first ordered frame after a fresh REST snapshot is acquired.
+          // Dropping this frame can leave the resync waiting on a later update
+          // and hide the exact recovery boundary from the benchmark.
           depthBuffer.length = 0;
+          depthBuffer.push(parsed);
           depthBook = null;
           depthSyncStatus = "buffer_overflow";
           depthSyncError = "depth_buffer_limit_exceeded";
           depthSequenceGaps += 1;
+          depthSnapshot = null;
           void synchronizeDepth();
         } else if (depthSyncStatus !== "ready" || !depthBook) {
           depthBuffer.push(parsed);
