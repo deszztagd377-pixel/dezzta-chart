@@ -13,6 +13,12 @@ class FakeSocket {
       : (event: Event) => listener.handleEvent(event);
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), callback]);
   }
+  removeEventListener(type: string, listener: EventListenerOrEventListenerObject) {
+    const callback = typeof listener === 'function'
+      ? listener as (event: Event) => void
+      : (event: Event) => listener.handleEvent(event);
+    this.listeners.set(type, (this.listeners.get(type) ?? []).filter(item => item !== callback));
+  }
   send(value: string) { this.sent.push(value); }
   deferCloseEvent = false;
   throwOnClose = false;
