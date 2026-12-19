@@ -240,23 +240,39 @@ if (spotSmokeInputs.some(Boolean)) {
 if (spotSmokeInputs.some(Boolean)) {
   const symbol = process.env.SPOT_SMOKE_SYMBOL.trim();
   assert.match(symbol, /^[A-Z0-9]{5,24}$/);
-  const ticketResponse = await request("/v1/auth/spot-websocket-ticket", {
-    authorization: `Bearer ${process.env.SPOT_SMOKE_ID_TOKEN}`,
-  }, "POST", {
-    symbol,
-    canonicalInstrumentId: process.env.SPOT_SMOKE_CANONICAL_ID.trim(),
-  });
-  console.log(JSON.stringify({
-    probeStep: "authenticated_spot_ticket",
-    status: ticketResponse.status,
-    ticketIssued: ticketResponse.status === 200 && typeof ticketResponse.body?.ticket === "string",
-  }));
-  assert.equal(ticketResponse.status, 200, "owner-authorized Spot ticket issuance must succeed");
-  assert.equal(ticketResponse.body?.purpose, "binance-spot-market-data");
-  assert.match(ticketResponse.body.ticket, /^[a-f0-9]{64}$/);
-  authorizedSpotProof = await connectAuthorizedSpotFeed(ticketResponse.body.ticket, symbol);
-  assert.equal(authorizedSpotProof.upgradeStatus, 101);
-  console.log(JSON.stringify({ probeStep: "authenticated_spot_live_wss", ...authorizedSpotProof }));
+  try {
+    const ticketResponse = await request("/v1/auth/spot-websocket-ticket", {
+      authorization: `Bearer ${process.env.SPOT_SMOKE_ID_TOKEN}`,
+    }, "POST", {
+      symbol,
+      canonicalInstrumentId: process.env.SPOT_SMOKE_CANONICAL_ID.trim(),
+    });
+    console.log(JSON.stringify({
+      probeStep: "authenticated_spot_ticket",
+      status: ticketResponse.status,
+      ticketIssued: ticketResponse.status === 200 && typeof ticketResponse.body?.ticket === "string",
+    }));
+    assert.equal(ticketResponse.status, 200, "owner-authorized Spot ticket issuance must succeed");
+    assert.equal(ticketResponse.body?.purpose, "binance-spot-market-data");
+    assert.match(ticketResponse.body.ticket, /^[a-f0-9]{64}$/);
+    authorizedSpotProof = await connectAuthorizedSpotFeed(ticketResponse.body.ticket, symbol);
+    assert.equal(authorizedSpotProof.upgradeStatus, 101);
+    console.log(JSON.stringify({ probeStep: "authenticated_spot_live_wss", ...authorizedSpotProof }));
+  } finally {
+    // The authenticated probe is temporary: always request the owner's global
+    // OFF operation after the socket test, including when ticket/handshake fails.
+    const shutdown = await request("/v1/owner/market-feeds/off", {
+      authorization: `Bearer ${process.env.SPOT_SMOKE_ID_TOKEN}`,
+    }, "POST", {});
+    console.log(JSON.stringify({
+      probeStep: "owner_global_off_after_authenticated_smoke",
+      status: shutdown.status,
+      confirmed: shutdown.body?.confirmed === true,
+      providers: shutdown.body?.providers ?? null,
+    }));
+    assert.equal(shutdown.status, 200, "owner global OFF must succeed after authenticated smoke");
+    assert.equal(shutdown.body?.confirmed, true, "all provider upstream shutdowns must be confirmed after smoke");
+  }
 } else {
   console.log(JSON.stringify({
     probeStep: "authenticated_spot_live_wss",
