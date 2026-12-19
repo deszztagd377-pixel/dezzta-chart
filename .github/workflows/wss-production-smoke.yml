@@ -34,6 +34,7 @@ jobs:
           node-version: 22
 
       - name: Probe deployed public WSS ingress
+        timeout-minutes: 2
         env:
           PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url }}
           SPOT_SMOKE_ID_TOKEN: ${{ secrets.SPOT_SMOKE_ID_TOKEN }}
