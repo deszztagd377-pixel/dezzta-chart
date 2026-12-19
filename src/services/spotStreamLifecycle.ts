@@ -1,4 +1,11 @@
 import type { SpotWebSocketConnection } from './spotWebSocketClient';
+import type { SpotGlobalControlState } from './spotUpstreamControl';
+
+export function shouldRetrySpotStreamAfterControlCheck(
+  control: Pick<SpotGlobalControlState, 'enabled' | 'canEnable'>,
+): boolean {
+  return control.enabled && control.canEnable;
+}
 
 export async function waitForPreviousSpotStreamShutdown(
   connection: Pick<SpotWebSocketConnection, 'closeAndWait'> | null | undefined,

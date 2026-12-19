@@ -50,6 +50,20 @@ describe("Spot WebSocket ticket client", () => {
     expect(caught?.retryable).toBe(true);
   });
 
+  it("does not retry when the global Spot server is intentionally OFF", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      error: "spot_market_data_disabled",
+    }), { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    let caught: (Error & { status?: number; retryable?: boolean }) | undefined;
+    try {
+      await requestSpotWebSocketTicket("https://market.example.test", "token", "BTCUSDT", "123e4567-e89b-42d3-a456-426614174000");
+    } catch (error) { caught = error as Error & { status?: number; retryable?: boolean }; }
+    expect(caught?.status).toBe(503);
+    expect(caught?.retryable).toBe(false);
+    expect(caught?.message).toMatch(/server is OFF/i);
+  });
+
   it("does not retry a disabled source or unverified zero-cost gate", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       error: "spot_source_terms_or_zero_cost_billing_not_verified",
