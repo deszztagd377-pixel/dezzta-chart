@@ -114,4 +114,39 @@ describe("global app-exit feed shutdown", () => {
       });
   });
 
+
+  it("fails closed when a provider is duplicated and another required provider is missing", async () => {
+    const duplicated = {
+      ...allOff,
+      providers: [...allOff.providers.slice(0, 3), { provider: "binanceSpot", confirmed: true }],
+    };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(duplicated), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
+      .resolves.toEqual({
+        websocketOffConfirmed: false,
+        ohlcvOffConfirmed: false,
+        spotOffConfirmed: false,
+        ctraderOffConfirmed: false,
+      });
+  });
+
+  it("fails closed when an unexpected provider is included", async () => {
+    const unexpected = {
+      ...allOff,
+      providers: [...allOff.providers.slice(0, 3), { provider: "unknownProvider", confirmed: true }],
+    };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(unexpected), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
+      .resolves.toEqual({
+        websocketOffConfirmed: false,
+        ohlcvOffConfirmed: false,
+        spotOffConfirmed: false,
+        ctraderOffConfirmed: false,
+      });
+  });
+
 });
