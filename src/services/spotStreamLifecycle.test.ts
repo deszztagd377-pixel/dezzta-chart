@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   observeCtraderStreamBackground,
   observeSpotStreamBackground,
+  shouldRetrySpotStreamAfterControlCheck,
   waitForPreviousSpotStreamShutdown,
 } from "./spotStreamLifecycle";
 
@@ -166,5 +167,15 @@ describe("cTrader background shutdown", () => {
     win.dispatch("offline");
     expect(stop).toHaveBeenCalledTimes(2);
     cleanup();
+  });
+});
+
+
+describe("Spot reconnect gate", () => {
+  it("retries only while the owner-controlled server is enabled and provider gates remain approved", () => {
+    expect(shouldRetrySpotStreamAfterControlCheck({ enabled: true, canEnable: true })).toBe(true);
+    expect(shouldRetrySpotStreamAfterControlCheck({ enabled: false, canEnable: true })).toBe(false);
+    expect(shouldRetrySpotStreamAfterControlCheck({ enabled: true, canEnable: false })).toBe(false);
+    expect(shouldRetrySpotStreamAfterControlCheck({ enabled: false, canEnable: false })).toBe(false);
   });
 });
