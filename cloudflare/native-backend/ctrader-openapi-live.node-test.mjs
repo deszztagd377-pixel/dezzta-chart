@@ -367,4 +367,26 @@ test("rejects oversized and invalid UTF-8 cTrader frames before JSON parsing", (
   assert.match(statuses.at(-1).detail, /frame_too_large/);
   adapter.handleFrame(new Uint8Array([0xff, 0xfe]));
   assert.equal(statuses.at(-1).status, "protocol_error");
+
+test("observer callback exceptions cannot interrupt live cTrader lifecycle or transport", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env,
+    WebSocketImpl: FakeWebSocket,
+    onStatus: () => { throw new Error("observer failure"); },
+    onEvent: () => { throw new Error("consumer failure"); },
+  });
+  const started = await adapter.start();
+  assert.equal(started.status, "live");
+  const socket = FakeWebSocket.instances.at(-1);
+  socket.emit("message", { data: JSON.stringify({
+    payloadType: T.SPOT_EVENT,
+    payload: { ctidTraderAccountId: "98765", symbolId: "17", bid: "108765", ask: "108779" },
+  }) });
+  assert.equal(adapter.health().connected, true);
+  assert.equal(adapter.health().lastError, "ctrader_event_consumer_callback_failed");
+  const stopped = await adapter.stop();
+  assert.equal(stopped.stopped, true);
+});
+
 });
