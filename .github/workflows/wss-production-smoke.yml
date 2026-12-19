@@ -50,4 +50,7 @@ jobs:
           SPOT_SMOKE_SYMBOL: ${{ vars.SPOT_SMOKE_SYMBOL }}
           SPOT_SMOKE_CANONICAL_ID: ${{ vars.SPOT_SMOKE_CANONICAL_ID }}
           SPOT_SMOKE_EXPECT_ENABLED: ${{ vars.SPOT_SMOKE_EXPECT_ENABLED }}
+          CTRADER_SMOKE_ID_TOKEN: ${{ secrets.CTRADER_SMOKE_ID_TOKEN }}
+          CTRADER_SMOKE_SYMBOL: ${{ vars.CTRADER_SMOKE_SYMBOL }}
+          CTRADER_SMOKE_EXPECT_ENABLED: ${{ vars.CTRADER_SMOKE_EXPECT_ENABLED }}
         run: node cloudflare/native-backend/public-wss-live-smoke.mjs
