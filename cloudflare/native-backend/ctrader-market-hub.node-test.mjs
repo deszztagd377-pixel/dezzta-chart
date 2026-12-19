@@ -125,6 +125,35 @@ test("cTrader hub stops upstream and confirms OFF", async () => {
   assert.equal(hub.health().status, "stopped");
 });
 
+test("cTrader global OFF waits for downstream close confirmation before reporting success", async () => {
+  const state = makeState();
+  const socket = {
+    readyState: 1,
+    listeners: new Map(),
+    addEventListener(type, listener) {
+      const list = this.listeners.get(type) ?? [];
+      list.push(listener);
+      this.listeners.set(type, list);
+    },
+    close() {
+      this.readyState = 2;
+      setImmediate(() => {
+        this.readyState = 3;
+        for (const listener of this.listeners.get("close") ?? []) listener();
+      });
+    },
+  };
+  state.sockets.push(socket);
+  const hub = new CtraderMarketHub(state, {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory: fakeAdapterFactory });
+  await hub.ensureStarted("EURUSD");
+  const result = await hub.stopAll();
+  assert.equal(socket.readyState, 3);
+  assert.equal(result.confirmed, true);
+  assert.equal(result.downstreamCloseFailures, 0);
+});
+
 test("cTrader hub retains an unconfirmed transport and blocks pair switching until retry confirms OFF", async () => {
   let stopCalls = 0;
   const starts = [];
