@@ -66,9 +66,10 @@ function parseMessage(raw: unknown, expectedSymbol: string): { subscribed: boole
   }
   if (event.type === "depth_delta" && (
     typeof event.depth !== "object" || event.depth === null ||
-    (event.depth as Record<string, unknown>).sequenceAvailable !== false
+    (event.depth as Record<string, unknown>).sequenceAvailable !== false ||
+    (event.depth as Record<string, unknown>).integrity !== "provider_sequence_unavailable"
   )) {
-    throw new Error("cTrader depth must preserve the provider's unavailable sequence semantics.");
+    throw new Error("cTrader depth must preserve the provider's unavailable sequence and integrity semantics.");
   }
   return { subscribed: false, event: event as CtraderMarketEvent };
 }
