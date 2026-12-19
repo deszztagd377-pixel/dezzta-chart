@@ -150,11 +150,16 @@ test("concurrent cTrader global OFF requests share one shutdown operation", asyn
   const hub = new CtraderMarketHub(makeState(), {
     DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
   }, { adapterFactory: fakeAdapterFactory });
-  await hub.ensureStarted("EURUSD");
+  let latchCalls = 0;
+  hub.setRestartRequired = async () => {
+    latchCalls += 1;
+    await new Promise(resolve => setImmediate(resolve));
+    return true;
+  };
   const first = hub.stopAll();
   const second = hub.stopAll();
-  assert.strictEqual(first, second);
   const [a, b] = await Promise.all([first, second]);
+  assert.equal(latchCalls, 1);
   assert.equal(a.confirmed, true);
   assert.equal(b.confirmed, true);
 });
