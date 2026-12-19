@@ -297,11 +297,24 @@ if (spotReady) {
 }
 
 let authorizedSpotProof = null;
+let authorizedCtraderProof = null;
 const spotSmokeInputs = [
   process.env.SPOT_SMOKE_ID_TOKEN,
   process.env.SPOT_SMOKE_SYMBOL,
   process.env.SPOT_SMOKE_CANONICAL_ID,
 ];
+const ctraderSmokeInputs = [
+  process.env.CTRADER_SMOKE_ID_TOKEN,
+  process.env.CTRADER_SMOKE_SYMBOL,
+];
+// Each provider smoke uses the authenticated global-OFF endpoint in its
+// finally block. Run one provider per invocation so one cleanup cannot disable
+// the other provider before its authenticated handshake is measured.
+assert.equal(
+  spotSmokeInputs.some(Boolean) && ctraderSmokeInputs.some(Boolean),
+  false,
+  "run Binance Spot and cTrader authenticated smoke in separate invocations",
+);
 if (spotSmokeInputs.some(Boolean)) {
   assert.ok(spotSmokeInputs.every(value => typeof value === "string" && value.trim()),
     "SPOT_SMOKE_ID_TOKEN, SPOT_SMOKE_SYMBOL and SPOT_SMOKE_CANONICAL_ID must be configured together");
@@ -378,11 +391,7 @@ if (ctrader.bindingConfigured !== true) {
   assert.equal(ctraderHandshake.body.error, "ctrader_ticket_invalid_expired_or_consumed");
 }
 
-let authorizedCtraderProof = null;
-const ctraderSmokeInputs = [
-  process.env.CTRADER_SMOKE_ID_TOKEN,
-  process.env.CTRADER_SMOKE_SYMBOL,
-];
+
 if (ctraderSmokeInputs.some(Boolean)) {
   assert.ok(ctraderSmokeInputs.every(value => typeof value === "string" && value.trim()),
     "CTRADER_SMOKE_ID_TOKEN and CTRADER_SMOKE_SYMBOL must be configured together");
