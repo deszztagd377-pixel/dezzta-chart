@@ -386,6 +386,7 @@ test("production ingress exposes the public workers.dev endpoint without preview
   assert.equal(manifest.workers_dev, true);
   assert.equal(manifest.preview_urls, false);
   assert.equal(manifest.observability.enabled, false);
+  assert.deepEqual(manifest.limits, { cpu_ms: 10, subrequests: 1 }, "ingress must enforce the Free-tier CPU ceiling and one upstream fetch per invocation");
   assert.equal(manifest.routes, undefined);
 });
 
