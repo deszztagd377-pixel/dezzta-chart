@@ -21,7 +21,32 @@ export async function disableAllMarketFeeds(
   const payload = await response.json().catch(() => null) as {
     providers?: Array<{ provider?: string; confirmed?: boolean }>;
   } | null;
-  const confirmed = new Map((payload?.providers ?? []).map(item => [item.provider, item.confirmed === true]));
+  const providers = payload?.providers;
+  const validStatus = payload?.status === "stopped" || payload?.status === "partial_failure";
+  const validShape = validStatus && payload?.enabled === false &&
+    Array.isArray(providers) && typeof payload?.confirmed === "boolean";
+  if (!validShape) {
+    return {
+      websocketOffConfirmed: false,
+      ohlcvOffConfirmed: false,
+      spotOffConfirmed: false,
+      ctraderOffConfirmed: false,
+    };
+  }
+
+  const confirmed = new Map(providers.map(item => [item.provider, item.confirmed === true]));
+  const allProvidersConfirmed = ["websocket", "ohlcv", "binanceSpot", "ctrader"]
+    .every(provider => confirmed.get(provider) === true);
+  // Preserve per-provider confirmations for an intentional partial-failure
+  // response, but reject contradictory HTTP/top-level status combinations.
+  if (payload.confirmed !== allProvidersConfirmed || response.ok !== payload.confirmed) {
+    return {
+      websocketOffConfirmed: false,
+      ohlcvOffConfirmed: false,
+      spotOffConfirmed: false,
+      ctraderOffConfirmed: false,
+    };
+  }
   return {
     websocketOffConfirmed: confirmed.get("websocket") === true,
     ohlcvOffConfirmed: confirmed.get("ohlcv") === true,
