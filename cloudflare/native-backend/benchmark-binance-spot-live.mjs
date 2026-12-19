@@ -295,7 +295,11 @@ if (
   derivedTopOfBookEvents === 0 ||
   depthEvents === 0 ||
   depthSyncStatus !== "ready" ||
+  depthSequenceGaps !== 0 ||
+  depthDuplicateOrReplayEvents !== 0 ||
+  depthOutOfOrderEvents !== 0 ||
   depthUpdatesApplied === 0 ||
+  closeReason !== "measurement_window_complete" ||
   !depthBook ||
   depthBook.bids.length === 0 ||
   depthBook.asks.length === 0 ||
