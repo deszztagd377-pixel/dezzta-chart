@@ -32,7 +32,7 @@ export async function fetchSpotInstruments(options: {
     signal: options.signal,
   });
   if (response.status === 401) throw new Error("Firebase authentication is required for the Spot catalogue.");
-  if (response.status === 503) throw new Error("Spot market data is disabled or its provider approval is incomplete.");
+  if (response.status === 503) throw new Error("Spot catalogue backend is not ready or its metadata store is unavailable.");
   if (!response.ok) throw new Error("Spot instrument catalogue is unavailable.");
   const payload: unknown = await response.json();
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) throw new Error("Spot catalogue response is invalid.");
