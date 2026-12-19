@@ -164,6 +164,18 @@ test("concurrent cTrader global OFF requests share one shutdown operation", asyn
   assert.equal(b.confirmed, true);
 });
 
+test("cTrader start requested during global OFF waits and remains blocked until explicit ON", async () => {
+  const hub = new CtraderMarketHub(makeState(), {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory: fakeAdapterFactory });
+  const stopping = hub.stopAll();
+  const starting = hub.ensureStarted("EURUSD");
+  const stopped = await stopping;
+  assert.equal(stopped.confirmed, true);
+  await assert.rejects(starting, /explicit_on_required_after_shutdown/);
+  assert.equal(hub.adapter, null);
+});
+
 test("cTrader hub stops upstream and confirms OFF", async () => {
   const hub = new CtraderMarketHub(makeState(), {
     DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
