@@ -113,13 +113,25 @@ async function connectAuthorizedSpotFeed(ticket, symbol) {
       try { message = JSON.parse(String(event.data)); }
       catch { return finish(new Error("authenticated_spot_wss_invalid_json")); }
       if (message?.provider !== "binance_spot" || message.symbol !== symbol) return;
-      if (message.type !== "market_data" || !message.event ||
-          typeof message.event.type !== "string") return;
+      if (message.type !== "market_data" || message.dataset !== "SPOT" ||
+          message.marketType !== "spot" || !message.event ||
+          typeof message.event !== "object" || Array.isArray(message.event)) {
+        return finish(new Error("authenticated_spot_wss_invalid_market_data_envelope"));
+      }
+      const event = message.event;
+      if (event.provider !== "binance_spot" || event.symbol !== symbol ||
+          !["trade", "kline", "book_ticker", "depth_update"].includes(event.type) ||
+          !Number.isSafeInteger(event.receivedAtMs)) {
+        return finish(new Error("authenticated_spot_wss_invalid_live_event_identity"));
+      }
+      const eventAgeMs = Date.now() - event.receivedAtMs;
+      if (eventAgeMs < -5_000 || eventAgeMs > 15_000) return;
       finish(null, {
         upgradeStatus: opened ? 101 : null,
         provider: message.provider,
         symbol: message.symbol,
-        eventType: message.event.type,
+        eventType: event.type,
+        eventAgeMs,
       });
     });
     socket.addEventListener("error", () => finish(new Error("authenticated_spot_wss_connection_error")));
