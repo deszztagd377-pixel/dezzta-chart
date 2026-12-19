@@ -395,5 +395,3 @@ test("cTrader OFF bounds unsubscribe acknowledgement wait before closing the ups
   assert.equal(socket.readyState, 3);
   assert.ok(elapsed < 500, "OFF must not wait for the full provider request timeout");
 });
-
-});
