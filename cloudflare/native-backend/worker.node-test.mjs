@@ -1581,9 +1581,9 @@ function makeCtraderOwnerControlHarness({
         },
         async run() {
           if (sql.includes("UPDATE ctrader_market_data_control")) {
-            state.enabled = values[0];
+            state.enabled = sql.includes("SET enabled=0") ? 0 : values[0];
             state.revision += 1;
-            state.updatedAtMs = values[1];
+            state.updatedAtMs = sql.includes("SET enabled=0") ? values[0] : values[1];
           }
           return { success: true };
         },
