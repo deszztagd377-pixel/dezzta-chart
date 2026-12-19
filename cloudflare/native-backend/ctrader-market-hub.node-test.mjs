@@ -389,3 +389,88 @@ test("cTrader hub fails closed on token refresh failure without opening an adapt
   await assert.rejects(() => hub.ensureStarted("EURUSD"), /ctrader_token_refresh_http_503/);
   assert.equal(adapterCreations, 0);
 });
+
+
+test("cTrader pair switch waits for downstream close confirmation before starting the replacement feed", async () => {
+  const state = makeState();
+  const starts = [];
+  const adapterFactory = () => {
+    let connected = false;
+    return {
+      async start(symbol) { starts.push(symbol); connected = true; return this.health(); },
+      async stop() { connected = false; return { stopped: true }; },
+      health() { return { status: connected ? "live" : "stopped", connected, lastError: null }; },
+    };
+  };
+  const hub = new CtraderMarketHub(state, {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD,GBPUSD",
+  }, { adapterFactory });
+  await hub.ensureStarted("EURUSD");
+
+  const listeners = new Map();
+  const downstream = {
+    readyState: 1,
+    addEventListener(type, listener) {
+      const list = listeners.get(type) ?? [];
+      list.push(listener);
+      listeners.set(type, list);
+    },
+    close() {
+      this.readyState = 2;
+      setTimeout(() => {
+        this.readyState = 3;
+        for (const listener of listeners.get("close") ?? []) listener();
+      }, 25);
+    },
+  };
+  state.sockets.push(downstream);
+
+  const switching = hub.ensureStarted("GBPUSD");
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(starts, ["EURUSD"]);
+  assert.equal(downstream.readyState, 2);
+
+  await switching;
+  assert.equal(downstream.readyState, 3);
+  assert.deepEqual(starts, ["EURUSD", "GBPUSD"]);
+  assert.equal(hub.health().symbol, "GBPUSD");
+});
+
+test("cTrader quota shutdown waits for downstream close confirmation", async () => {
+  const state = makeState();
+  const hub = new CtraderMarketHub(state, {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory: fakeAdapterFactory });
+  await hub.ensureStarted("EURUSD");
+
+  const listeners = new Map();
+  const downstream = {
+    readyState: 1,
+    addEventListener(type, listener) {
+      const list = listeners.get(type) ?? [];
+      list.push(listener);
+      listeners.set(type, list);
+    },
+    close() {
+      this.readyState = 2;
+      setTimeout(() => {
+        this.readyState = 3;
+        for (const listener of listeners.get("close") ?? []) listener();
+      }, 25);
+    },
+  };
+  state.sockets.push(downstream);
+
+  let settled = false;
+  const stopping = hub.stopForQuota("test_quota").then(value => {
+    settled = true;
+    return value;
+  });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(settled, false);
+  assert.equal(downstream.readyState, 2);
+
+  assert.equal(await stopping, true);
+  assert.equal(downstream.readyState, 3);
+  assert.equal(hub.health().connected, false);
+});

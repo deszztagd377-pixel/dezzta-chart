@@ -185,12 +185,9 @@ export class CtraderMarketHub {
       this.lastError = "ctrader_quota_global_off_persist_failed";
     }
     const upstreamClosed = await this.stopAdapter();
-    const closeResults = this.ctx.getWebSockets().map(socket => {
-      try {
-        if (socket.readyState < 2) socket.close(1013, "ctrader_daily_quota_exhausted");
-        return socket.readyState === 3;
-      } catch { return false; }
-    });
+    const closeResults = await Promise.all(this.ctx.getWebSockets().map(socket =>
+      closeWebSocketAndConfirm(socket, 1013, "ctrader_daily_quota_exhausted"),
+    ));
     try { await this.ctx.storage.deleteAlarm(); } catch {}
     this.accountFramesRemainingInQuotaReservation = 0;
     this.accountActiveQuotaReservedUntilMs = 0;
@@ -363,8 +360,12 @@ export class CtraderMarketHub {
         const previousClosed = await this.stopAdapter();
         if (!previousClosed) throw new Error("ctrader_previous_transport_close_unconfirmed");
       }
-      for (const socket of this.ctx.getWebSockets()) {
-        try { socket.close(1000, "ctrader_pair_switched"); } catch {}
+      const downstreamCloseResults = await Promise.all(this.ctx.getWebSockets().map(socket =>
+        closeWebSocketAndConfirm(socket, 1000, "ctrader_pair_switched"),
+      ));
+      if (!downstreamCloseResults.every(Boolean) ||
+          this.ctx.getWebSockets().some(socket => socket.readyState !== 3)) {
+        throw new Error("ctrader_previous_downstream_close_unconfirmed");
       }
       const adapter = this.adapterFactory(adapterEnv, {
         onEvent: event => {
