@@ -43,6 +43,41 @@ function request(path, headers = {}) {
   });
 }
 
+function requestOwnerShutdownProbe() {
+  const payload = Buffer.from("{}");
+  return new Promise((resolve, reject) => {
+    const req = https.request(new URL("/v1/owner/market-feeds/off", base), {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json",
+        "content-length": payload.length,
+      },
+      timeout: 12_000,
+    }, response => {
+      const chunks = [];
+      let size = 0;
+      response.on("data", chunk => {
+        size += chunk.length;
+        if (size > 32_768) {
+          response.destroy(new Error("public_wss_smoke_response_too_large"));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      response.on("end", () => {
+        let body;
+        try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
+        catch { return reject(new Error("public_wss_smoke_invalid_json")); }
+        resolve({ status: response.statusCode, headers: response.headers, body });
+      });
+    });
+    req.on("timeout", () => req.destroy(new Error("public_wss_smoke_timeout")));
+    req.on("error", reject);
+    req.end(payload);
+  });
+}
+
 function diagnostic(response) {
   return {
     status: response.status,
@@ -71,6 +106,10 @@ const readiness = await request("/ready");
 console.log(JSON.stringify({ probeStep: "readiness", ...diagnostic(readiness) }));
 assert.equal(readiness.status, 200, "native backend readiness route must be reachable through public WSS ingress");
 assert.equal(readiness.body.status, "ready");
+
+const shutdownRoute = await requestOwnerShutdownProbe();
+console.log(JSON.stringify({ probeStep: "owner_global_off_route", ...diagnostic(shutdownRoute) }));
+assert.equal(shutdownRoute.status, 401, "public ingress must expose the authenticated global OFF route without executing it unauthenticated");
 
 const spot = readiness.body.spot || {};
 const spotReady = spot.ingestEnabled === true &&
