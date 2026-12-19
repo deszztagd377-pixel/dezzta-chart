@@ -1409,7 +1409,8 @@ async function handleRequest(request, env) {
     if (!validDbBinding(env?.DB)) return json({ status: "not_ready", reason: "d1_binding_missing" }, 503);
     if (!validDurableObjectNamespace(env?.QUOTE_HUB) ||
         !validDurableObjectNamespace(env?.OHLCV_HUB) ||
-        !validDurableObjectNamespace(env?.SPOT_HUB)) {
+        !validDurableObjectNamespace(env?.SPOT_HUB) ||
+        !validDurableObjectNamespace(env?.CTRADER_HUB)) {
       return json({ status: "not_ready", reason: "durable_object_binding_missing" }, 503);
     }
     try {
