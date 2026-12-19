@@ -158,4 +158,28 @@ describe("Spot downstream WebSocket client", () => {
     expect(connection.state).toBe("closed");
   });
 
+
+  it("rejects real-feed candle snapshots whose OHLC values violate high/low bounds", () => {
+    let socket!: FakeSocket;
+    const onError = vi.fn();
+    connectSpotWebSocket({
+      baseUrl: "https://market.example.test", symbol: "BTCUSDT", ticket: "9".repeat(64),
+      onEvent: vi.fn(), onError,
+      webSocketFactory: (url, protocols) => { socket = new FakeSocket(url, protocols); return socket as unknown as WebSocket; },
+    });
+    socket.readyState = 1;
+    socket.emit("message", { data: JSON.stringify({
+      type: "subscribed", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol: "BTCUSDT",
+    }) });
+    socket.emit("message", { data: JSON.stringify({
+      type: "market_data_snapshot", provider: "binance_spot", dataset: "SPOT",
+      marketType: "spot", symbol: "BTCUSDT", interval: "1m",
+      events: [{ type: "kline", provider: "binance_spot", symbol: "BTCUSDT",
+        openTimeMs: 1_700_000_040_000, open: "105", high: "102", low: "99",
+        close: "101", baseVolume: "12.5" }],
+    }) });
+    expect(onError).toHaveBeenCalledOnce();
+    expect(onError.mock.calls[0][0].message).toContain("OHLC price bounds");
+  });
+
 });
