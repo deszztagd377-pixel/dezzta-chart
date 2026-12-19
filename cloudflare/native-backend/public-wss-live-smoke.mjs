@@ -182,7 +182,14 @@ const spot = readiness.body.spot || {};
 assert.equal(spot.sourceApproved, true, "Binance public Spot source approval must be present in production");
 assert.equal(spot.providerTermsVerified, true, "Binance public Spot provider terms gate must be present in production");
 assert.equal(spot.zeroCostBillingVerified, true, "Binance public Spot zero-cost provider gate must be present in production");
-assert.equal(spot.ingestEnabled, false, "global Spot feed must remain OFF until an explicit owner ON action");
+const expectSpotEnabled = process.env.SPOT_SMOKE_EXPECT_ENABLED === "true";
+assert.equal(
+  spot.ingestEnabled,
+  expectSpotEnabled,
+  expectSpotEnabled
+    ? "authenticated Spot smoke requires the owner to have explicitly enabled the feed"
+    : "global Spot feed must remain OFF unless an authenticated smoke was explicitly armed",
+);
 const spotReady = spot.ingestEnabled === true &&
   spot.sourceApproved === true &&
   spot.providerTermsVerified === true &&
@@ -223,7 +230,14 @@ const spotSmokeInputs = [
 if (spotSmokeInputs.some(Boolean)) {
   assert.ok(spotSmokeInputs.every(value => typeof value === "string" && value.trim()),
     "SPOT_SMOKE_ID_TOKEN, SPOT_SMOKE_SYMBOL and SPOT_SMOKE_CANONICAL_ID must be configured together");
+  assert.equal(expectSpotEnabled, true,
+    "owner credentials alone must never activate a production feed; set SPOT_SMOKE_EXPECT_ENABLED=true only after an intentional owner ON action");
   assert.equal(spotReady, true, "authenticated live Spot probe requires an intentionally enabled production Spot gate");
+} else {
+  assert.equal(expectSpotEnabled, false,
+    "SPOT_SMOKE_EXPECT_ENABLED=true requires all three owner-authorized smoke inputs");
+}
+if (spotSmokeInputs.some(Boolean)) {
   const symbol = process.env.SPOT_SMOKE_SYMBOL.trim();
   assert.match(symbol, /^[A-Z0-9]{5,24}$/);
   const ticketResponse = await request("/v1/auth/spot-websocket-ticket", {
