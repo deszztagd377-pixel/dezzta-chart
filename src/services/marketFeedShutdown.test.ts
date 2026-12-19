@@ -70,4 +70,83 @@ describe("global app-exit feed shutdown", () => {
       .rejects.toThrow("network unavailable");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("rejects contradictory HTTP and provider shutdown confirmations", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(allOff), { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
+      .resolves.toEqual({
+        websocketOffConfirmed: false,
+        ohlcvOffConfirmed: false,
+        spotOffConfirmed: false,
+        ctraderOffConfirmed: false,
+      });
+  });
+
+  it("fails closed when the batch response omits its aggregate confirmation", async () => {
+    const { confirmed: _confirmed, ...invalid } = allOff;
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(invalid), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
+      .resolves.toEqual({
+        websocketOffConfirmed: false,
+        ohlcvOffConfirmed: false,
+        spotOffConfirmed: false,
+        ctraderOffConfirmed: false,
+      });
+  });
+  it("fails closed when a provider entry is malformed", async () => {
+    const malformed = {
+      ...allOff,
+      providers: [...allOff.providers.slice(0, 3), { provider: "ctrader", confirmed: "true" }],
+    };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(malformed), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
+      .resolves.toEqual({
+        websocketOffConfirmed: false,
+        ohlcvOffConfirmed: false,
+        spotOffConfirmed: false,
+        ctraderOffConfirmed: false,
+      });
+  });
+
+
+  it("fails closed when a provider is duplicated and another required provider is missing", async () => {
+    const duplicated = {
+      ...allOff,
+      providers: [...allOff.providers.slice(0, 3), { provider: "binanceSpot", confirmed: true }],
+    };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(duplicated), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
+      .resolves.toEqual({
+        websocketOffConfirmed: false,
+        ohlcvOffConfirmed: false,
+        spotOffConfirmed: false,
+        ctraderOffConfirmed: false,
+      });
+  });
+
+  it("fails closed when an unexpected provider is included", async () => {
+    const unexpected = {
+      ...allOff,
+      providers: [...allOff.providers.slice(0, 3), { provider: "unknownProvider", confirmed: true }],
+    };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(unexpected), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
+      .resolves.toEqual({
+        websocketOffConfirmed: false,
+        ohlcvOffConfirmed: false,
+        spotOffConfirmed: false,
+        ctraderOffConfirmed: false,
+      });
+  });
+
 });
