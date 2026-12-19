@@ -367,4 +367,33 @@ test("rejects oversized and invalid UTF-8 cTrader frames before JSON parsing", (
   assert.match(statuses.at(-1).detail, /frame_too_large/);
   adapter.handleFrame(new Uint8Array([0xff, 0xfe]));
   assert.equal(statuses.at(-1).status, "protocol_error");
+
+test("cTrader OFF bounds unsubscribe acknowledgement wait before closing the upstream socket", async () => {
+  class NoUnsubscribeAckSocket extends FakeWebSocket {
+    send(raw) {
+      const request = JSON.parse(raw);
+      if (request.payloadType === T.UNSUBSCRIBE_SPOTS_REQ ||
+          request.payloadType === T.UNSUBSCRIBE_DEPTH_REQ) {
+        this.sent.push(request);
+        return;
+      }
+      super.send(raw);
+    }
+  }
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: NoUnsubscribeAckSocket, timeoutMs: 2_000, closeConfirmTimeoutMs: 30,
+  });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  const startedAt = Date.now();
+  const stopped = await adapter.stop();
+  const elapsed = Date.now() - startedAt;
+  assert.equal(stopped.transportCloseConfirmed, true);
+  assert.equal(stopped.unsubscribeConfirmed, false);
+  assert.equal(stopped.stopped, true);
+  assert.equal(socket.readyState, 3);
+  assert.ok(elapsed < 500, "OFF must not wait for the full provider request timeout");
+});
+
 });
