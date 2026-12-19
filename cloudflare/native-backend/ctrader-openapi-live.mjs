@@ -126,9 +126,14 @@ export class CtraderOpenApiLiveAdapter {
     return { clientId, clientSecret, accessToken, accountId, symbol, endpoint: url.toString() };
   }
 
+  notifyStatus(status, detail = null) {
+    try { this.onStatus({ status, detail, atMs: this.now() }); }
+    catch { /* Observer failures must never interrupt provider lifecycle. */ }
+  }
+
   setStatus(status, detail = null) {
     this.status = status;
-    this.onStatus({ status, detail, atMs: this.now() });
+    this.notifyStatus(status, detail);
   }
 
   async start(symbolName) {
@@ -294,7 +299,7 @@ export class CtraderOpenApiLiveAdapter {
       }
     } catch (error) {
       this.lastError = error instanceof Error ? error.message : "invalid_ctrader_frame";
-      this.onStatus({ status: "protocol_error", detail: this.lastError, atMs: this.now() });
+      this.notifyStatus("protocol_error", this.lastError);
       return;
     }
 
@@ -355,14 +360,18 @@ export class CtraderOpenApiLiveAdapter {
       this.lastEventAtMs = parsed.receivedAtMs;
       this.receivedEvents += 1;
       if (parsed.type === "depth_delta" && !this.applyDepthDelta(parsed)) return;
-      this.onEvent({
-        ...parsed,
-        depth: parsed.type === "depth_delta" ? this.depthSnapshot() : undefined,
-        health: this.health(),
-      });
+      try {
+        this.onEvent({
+          ...parsed,
+          depth: parsed.type === "depth_delta" ? this.depthSnapshot() : undefined,
+          health: this.health(),
+        });
+      } catch {
+        this.lastError = "ctrader_event_consumer_callback_failed";
+      }
     } catch (error) {
       this.lastError = error instanceof Error ? error.message : "ctrader_market_data_parse_failed";
-      this.onStatus({ status: "protocol_error", detail: this.lastError, atMs: this.now() });
+      this.notifyStatus("protocol_error", this.lastError);
     }
   }
 
