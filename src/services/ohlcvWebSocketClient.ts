@@ -68,6 +68,8 @@ export interface OhlcvStreamOptions {
 
 export interface OhlcvStreamConnection {
   close(): void;
+  /** Resolves true only after the browser confirms the native socket is CLOSED. */
+  closeAndWait(timeoutMs?: number): Promise<boolean>;
   readonly state: 'connecting' | 'authenticated' | 'subscribed' | 'closed';
 }
 
@@ -825,6 +827,41 @@ export function connectOhlcvStream(options: OhlcvStreamOptions): OhlcvStreamConn
           closeRequestFailed ? 'Client close request failed' : 'Client closed after transport ended',
         );
       }
+    },
+    closeAndWait(timeoutMs = 1_500) {
+      if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 30_000) {
+        return Promise.resolve(false);
+      }
+      if (socket.readyState === 3) return Promise.resolve(true);
+      if (socket.readyState !== 0 && socket.readyState !== 1 && socket.readyState !== 2) {
+        return Promise.resolve(false);
+      }
+      clearTimer();
+      clearHeartbeat();
+      clearTicketRenewal();
+      clearConsumerAck();
+      return new Promise<boolean>((resolve) => {
+        let settled = false;
+        const finish = (confirmed: boolean) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(waitTimer);
+          socket.removeEventListener('close', handleClose);
+          resolve(confirmed);
+        };
+        const handleClose = () => finish(socket.readyState === 3);
+        const waitTimer = setTimeout(() => finish(socket.readyState === 3), timeoutMs);
+        socket.addEventListener('close', handleClose, { once: true });
+        if (socket.readyState === 0 || socket.readyState === 1) {
+          try {
+            socket.close(1000, 'Client closed OHLCV stream');
+          } catch {
+            finish(false);
+            return;
+          }
+        }
+        if (socket.readyState === 3) finish(true);
+      });
     },
     get state() {
       return state;

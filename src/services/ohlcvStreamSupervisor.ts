@@ -49,13 +49,13 @@ export interface OhlcvStreamSupervisorOptions
 }
 
 export interface OhlcvStreamSupervisor {
-  stop(): void;
+  stop(): Promise<boolean>;
   readonly status: OhlcvSupervisorStatus;
 }
 
 // The market-data store is a singleton, so it must have exactly one active
 // supervisor owner. Replacing a chart selection stops the previous owner first.
-let activeSupervisorStop: (() => void) | null = null;
+let activeSupervisorStop: (() => Promise<boolean>) | null = null;
 
 function resetMarketDataStores(
   identity: MarketSeriesIdentity,
@@ -124,7 +124,7 @@ export function startOhlcvStreamSupervisor(
   // Legacy consumers retain the historical single-owner behavior. Series-scoped
   // supervisors are independently owned by canonical series and never reset
   // another series' chart state.
-  if (!seriesScoped) activeSupervisorStop?.();
+  const previousStop = !seriesScoped ? activeSupervisorStop?.() : undefined;
 
   const pendingIdentityRequests = new Set<() => void>();
   const getFreshIdToken = (): Promise<string> => new Promise((resolve, reject) => {
@@ -199,6 +199,22 @@ export function startOhlcvStreamSupervisor(
     let reconnectAfterAttempt = false;
     setStatus('connecting');
     try {
+      if (previousStop) {
+        const previousClosed = await previousStop;
+        if (!previousClosed) {
+          stopped = true;
+          resetMarketDataStores(
+            options.identity,
+            'unavailable',
+            'Previous OHLCV WebSocket closure was not confirmed; replacement stream remains blocked.',
+            seriesScoped,
+          );
+          setStatus('stopped');
+          reportError(new Error('Previous OHLCV WebSocket closure was not confirmed; refusing to overlap streams.'));
+          return;
+        }
+      }
+      if (stopped) return;
       if (options.persistLocalHistory && options.getResumeCursor) {
         try {
           const persistedCursor = await options.getResumeCursor();
@@ -411,18 +427,19 @@ export function startOhlcvStreamSupervisor(
   }
   void connect();
 
+  let stopPromise: Promise<boolean> | null = null;
   const supervisor: OhlcvStreamSupervisor = {
     stop() {
-      if (stopped) return;
+      if (stopPromise) return stopPromise;
+      if (stopped) return Promise.resolve(true);
       stopped = true;
       for (const cancelRequest of [...pendingIdentityRequests]) cancelRequest();
       if (reconnectTimer !== null) clearTimeout(reconnectTimer);
       reconnectTimer = null;
       const active = connection;
       connection = null;
-      active?.close();
-      // A superseded supervisor must never clear or overwrite the new
-      // selection's shared snapshot when its cleanup runs later.
+      // Preserve immediate local UI/state shutdown while separately waiting
+      // for the browser's authoritative native close event before replacement.
       if (seriesScoped) {
         if (!options.preserveLastSnapshotOnStop) {
           resetMarketDataStores(options.identity, 'unavailable', 'OHLCV stream stopped.', true);
@@ -435,6 +452,8 @@ export function startOhlcvStreamSupervisor(
       } else {
         currentStatus = 'stopped';
       }
+      stopPromise = active ? active.closeAndWait(1_500) : Promise.resolve(true);
+      return stopPromise;
     },
     get status() {
       return currentStatus;

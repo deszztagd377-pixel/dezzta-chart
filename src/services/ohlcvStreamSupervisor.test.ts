@@ -13,6 +13,12 @@ class FakeSocket {
       : (event: Event) => listener.handleEvent(event);
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), callback]);
   }
+  removeEventListener(type: string, listener: EventListenerOrEventListenerObject) {
+    const callback = typeof listener === 'function'
+      ? listener as (event: Event) => void
+      : (event: Event) => listener.handleEvent(event);
+    this.listeners.set(type, (this.listeners.get(type) ?? []).filter(item => item !== callback));
+  }
   send(value: string) { this.sent.push(value); }
   deferCloseEvent = false;
   throwOnClose = false;
@@ -214,12 +220,16 @@ describe('OHLCV stream supervisor', () => {
     });
 
     expect(oldSupervisor.status).toBe('stopped');
-    // The old browser socket is still CLOSING; its native close event arrives later.
+    // The replacement supervisor waits for the old browser socket's native
+    // close event; it must not construct a second live socket while the first
+    // remains in CLOSING.
     expect(oldSocket.readyState).toBe(2);
+    expect(nextSocket.listeners.has('open')).toBe(false);
     expect(getMarketDataSnapshot().identity?.timeframe).toBe('1m');
     expect(getMarketDataSnapshot().status).toBe('loading');
     expect(getMarketDataSnapshot().bars).toHaveLength(0);
 
+    oldSocket.completeClose();
     await vi.waitFor(() => expect(nextSocket.listeners.has('open')).toBe(true));
     nextSocket.readyState = 1;
     nextSocket.emit('open', new Event('open'));
@@ -230,10 +240,9 @@ describe('OHLCV stream supervisor', () => {
     expect(getMarketDataSnapshot().bars).toHaveLength(1);
     expect(marketDataSeriesStore.getSnapshot(nextIdentity).bars).toHaveLength(1);
 
-    // Both a queued data message and a delayed native close from the old socket
-    // must be harmless after the replacement has published its own snapshot.
+    // A queued data message from the stopped old socket must be harmless
+    // after the replacement has published its own snapshot.
     oldSocket.message(snapshot);
-    oldSocket.completeClose();
     expect(getMarketDataSnapshot().identity?.timeframe).toBe('1m');
     expect(getMarketDataSnapshot().bars).toEqual([{
       timestamp: 1793577600,
