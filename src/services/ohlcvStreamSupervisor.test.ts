@@ -214,12 +214,16 @@ describe('OHLCV stream supervisor', () => {
     });
 
     expect(oldSupervisor.status).toBe('stopped');
-    // The old browser socket is still CLOSING; its native close event arrives later.
+    // The replacement supervisor waits for the old browser socket's native
+    // close event; it must not construct a second live socket while the first
+    // remains in CLOSING.
     expect(oldSocket.readyState).toBe(2);
+    expect(nextSocket.listeners.has('open')).toBe(false);
     expect(getMarketDataSnapshot().identity?.timeframe).toBe('1m');
     expect(getMarketDataSnapshot().status).toBe('loading');
     expect(getMarketDataSnapshot().bars).toHaveLength(0);
 
+    oldSocket.completeClose();
     await vi.waitFor(() => expect(nextSocket.listeners.has('open')).toBe(true));
     nextSocket.readyState = 1;
     nextSocket.emit('open', new Event('open'));
