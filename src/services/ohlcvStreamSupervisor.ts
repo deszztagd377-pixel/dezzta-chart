@@ -438,24 +438,21 @@ export function startOhlcvStreamSupervisor(
       reconnectTimer = null;
       const active = connection;
       connection = null;
-      stopPromise = (async () => {
-        const closeConfirmed = active ? await active.closeAndWait(1_500) : true;
-        // A superseded supervisor must never clear or overwrite the new
-        // selection's shared snapshot when its cleanup runs later.
-        if (seriesScoped) {
-          if (!options.preserveLastSnapshotOnStop) {
-            resetMarketDataStores(options.identity, 'unavailable', 'OHLCV stream stopped.', true);
-          }
-          setStatus('stopped');
-        } else if (activeSupervisorStop === supervisor.stop) {
-          activeSupervisorStop = null;
-          resetMarketDataStores(options.identity, 'unavailable', 'OHLCV stream stopped.');
-          setStatus('stopped');
-        } else {
-          currentStatus = 'stopped';
+      // Preserve immediate local UI/state shutdown while separately waiting
+      // for the browser's authoritative native close event before replacement.
+      if (seriesScoped) {
+        if (!options.preserveLastSnapshotOnStop) {
+          resetMarketDataStores(options.identity, 'unavailable', 'OHLCV stream stopped.', true);
         }
-        return closeConfirmed;
-      })();
+        setStatus('stopped');
+      } else if (activeSupervisorStop === supervisor.stop) {
+        activeSupervisorStop = null;
+        resetMarketDataStores(options.identity, 'unavailable', 'OHLCV stream stopped.');
+        setStatus('stopped');
+      } else {
+        currentStatus = 'stopped';
+      }
+      stopPromise = active ? active.closeAndWait(1_500) : Promise.resolve(true);
       return stopPromise;
     },
     get status() {
