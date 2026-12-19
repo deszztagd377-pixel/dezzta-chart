@@ -61,7 +61,8 @@ function parseMessage(raw: unknown, expectedSymbol: string): { subscribed: boole
   }
   const event = message.event as Record<string, unknown>;
   if (event.provider !== "ctrader_open_api" || event.symbol !== expectedSymbol ||
-      !["spot_quote", "depth_delta"].includes(String(event.type))) {
+      !["spot_quote", "depth_delta"].includes(String(event.type)) ||
+      (event.type === "depth_delta" ? message.dataset !== "DEPTH" : message.dataset !== "SPOT")) {
     throw new Error("cTrader WebSocket event identity or type is invalid.");
   }
   if (event.type === "depth_delta" && (
