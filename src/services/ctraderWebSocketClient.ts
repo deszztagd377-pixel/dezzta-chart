@@ -65,12 +65,23 @@ function parseMessage(raw: unknown, expectedSymbol: string): { subscribed: boole
       (event.type === "depth_delta" ? message.dataset !== "DEPTH" : message.dataset !== "SPOT")) {
     throw new Error("cTrader WebSocket event identity or type is invalid.");
   }
-  if (event.type === "depth_delta" && (
-    typeof event.depth !== "object" || event.depth === null ||
-    (event.depth as Record<string, unknown>).sequenceAvailable !== false ||
-    (event.depth as Record<string, unknown>).integrity !== "provider_sequence_unavailable"
-  )) {
-    throw new Error("cTrader depth must preserve the provider's unavailable sequence and integrity semantics.");
+  if (event.type === "depth_delta") {
+    const depth = event.depth as Record<string, unknown> | null;
+    const validLevel = (level: unknown): boolean => Array.isArray(level) &&
+      level.length === 3 &&
+      typeof level[0] === "string" && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(level[0]) &&
+      typeof level[1] === "string" && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(level[1]) &&
+      typeof level[2] === "string" && /^[1-9]\d*$/.test(level[2]);
+    if (!depth || typeof depth !== "object" ||
+        depth.sequenceAvailable !== false ||
+        depth.integrity !== "provider_sequence_unavailable" ||
+        depth.snapshotComplete !== false ||
+        !Number.isSafeInteger(depth.revision) || Number(depth.revision) < 0 ||
+        !Array.isArray(depth.bids) || !Array.isArray(depth.asks) ||
+        depth.bids.length > 20_000 || depth.asks.length > 20_000 ||
+        !depth.bids.every(validLevel) || !depth.asks.every(validLevel)) {
+      throw new Error("cTrader depth must preserve provider sequence limits and a bounded valid depth book.");
+    }
   }
   return { subscribed: false, event: event as CtraderMarketEvent };
 }
