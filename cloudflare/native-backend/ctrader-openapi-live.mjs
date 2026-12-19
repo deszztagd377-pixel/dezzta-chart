@@ -232,9 +232,21 @@ export class CtraderOpenApiLiveAdapter {
       socket.addEventListener("error", () => {
         const error = new Error("ctrader_websocket_transport_error");
         this.failPending(error);
-        if (!settled) finish(error);
+        if (!settled) {
+          finish(error);
+          this.lastError = error.message;
+          return;
+        }
+        if (this._closed) return;
         this.lastError = error.message;
-        if (!this._closed) this.setStatus("error", error.message);
+        this.setStatus("error", error.message);
+        // A post-open transport error must not leave an apparently active
+        // upstream socket behind. Confirm its closure before allowing a
+        // replacement pair or reporting the connection as disconnected.
+        void this.closeSocket(1011, "transport_error").then(confirmed => {
+          this.setStatus(confirmed ? "disconnected" : "stop_unconfirmed",
+            confirmed ? error.message : "ctrader_transport_error_close_unconfirmed");
+        });
       });
       socket.addEventListener("close", event => {
         const error = new Error("ctrader_websocket_closed:" + (event.code ?? 1006));
