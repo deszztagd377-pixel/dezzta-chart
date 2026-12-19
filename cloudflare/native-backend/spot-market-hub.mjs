@@ -90,6 +90,8 @@ export class SpotMarketHub {
     this.pendingConnects = 0;
     this.upstreamStartPromise = null;
     this.shutdownInProgress = false;
+    this.lifecycleGeneration = 0;
+    this.stopPromise = null;
     this.mappingCache = new Map();
     this.controlCache = { enabled: false, expiresAtMs: 0 };
     this.upstream = new BinanceSpotUpstream(ctx, env, envelope => this.ingest(new Request("https://spot-hub.internal/internal/ingest", {
@@ -104,6 +106,7 @@ export class SpotMarketHub {
       return this.upstream.fetch(new Request("https://spot-upstream.internal/internal/health"));
     }
     if (url.pathname === "/internal/upstream/start" && request.method === "POST") {
+      if (this.shutdownInProgress) return json({ error: "spot_owner_shutdown_in_progress" }, 503);
       return this.upstream.fetch(new Request("https://spot-upstream.internal/internal/start", request));
     }
     if (url.pathname === "/internal/upstream/stop" && request.method === "POST") {
@@ -256,13 +259,19 @@ export class SpotMarketHub {
     return candles;
   }
 
-  async ensureUpstream(symbol) {
-    if (this.upstream.running && this.upstream.socket?.readyState === 1 &&
+  async ensureUpstream(symbol, lifecycleGeneration = this.lifecycleGeneration) {
+    if (this.shutdownInProgress || lifecycleGeneration !== this.lifecycleGeneration) {
+      return { ok: false, status: 503, error: "spot_owner_shutdown_in_progress" };
+    }
+    if (this.upstream.running &&
         this.upstream.symbols.length === 1 && this.upstream.symbols[0] === symbol) {
       return { ok: true, reused: true };
     }
     if (this.upstreamStartPromise) {
       const result = await this.upstreamStartPromise;
+      if (this.shutdownInProgress || lifecycleGeneration !== this.lifecycleGeneration) {
+        return { ok: false, status: 503, error: "spot_owner_shutdown_in_progress" };
+      }
       if (!result.ok) return result;
       if (this.upstream.running && this.upstream.socket?.readyState === 1 &&
           this.upstream.symbols.length === 1 && this.upstream.symbols[0] === symbol) {
@@ -273,13 +282,19 @@ export class SpotMarketHub {
     const startPromise = this.upstream.start([symbol]);
     this.upstreamStartPromise = startPromise;
     try {
-      return await startPromise;
+      const result = await startPromise;
+      if (this.shutdownInProgress || lifecycleGeneration !== this.lifecycleGeneration) {
+        return { ok: false, status: 503, error: "spot_owner_shutdown_in_progress" };
+      }
+      return result;
     } finally {
       if (this.upstreamStartPromise === startPromise) this.upstreamStartPromise = null;
     }
   }
 
   async connect(request) {
+    const lifecycleGeneration = this.lifecycleGeneration;
+    if (this.shutdownInProgress) return json({ error: "spot_owner_shutdown_in_progress" }, 503);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return json({ error: "websocket_upgrade_required" }, 426);
     }
@@ -296,6 +311,9 @@ export class SpotMarketHub {
     }
     if (this.env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true" ||
         !(await this.enabled())) return json({ error: "spot_market_data_disabled_or_zero_cost_gate_missing" }, 503);
+    if (this.shutdownInProgress || lifecycleGeneration !== this.lifecycleGeneration) {
+      return json({ error: "spot_owner_shutdown_in_progress" }, 503);
+    }
 
     const sockets = this.ctx.getWebSockets().filter(socket => socket.readyState === 1);
     const sameSymbol = sockets.filter(socket => {
@@ -313,9 +331,10 @@ export class SpotMarketHub {
     // This Durable Object is sharded by canonical instrument ID. Its single
     // upstream is therefore scoped to one instrument and is started only when
     // the first authorized downstream subscriber opens that instrument.
-    const started = await this.ensureUpstream(symbol);
+    const started = await this.ensureUpstream(symbol, lifecycleGeneration);
     if (!started.ok) return json({ error: started.error }, started.status || 503);
-    if (this.shutdownInProgress || !(await this.enabled())) {
+    if (this.shutdownInProgress || lifecycleGeneration !== this.lifecycleGeneration ||
+        !(await this.enabled())) {
       return json({ error: "spot_market_data_disabled_during_connect" }, 503);
     }
     if (this.upstream.identities.get(symbol)?.canonicalInstrumentId !== canonicalId) {
@@ -334,7 +353,8 @@ export class SpotMarketHub {
       }
       return json({ error: "spot_initial_kline_history_unavailable" }, 503);
     }
-    if (this.shutdownInProgress || !(await this.enabled())) {
+    if (this.shutdownInProgress || lifecycleGeneration !== this.lifecycleGeneration ||
+        !(await this.enabled())) {
       return json({ error: "spot_market_data_disabled_during_connect" }, 503);
     }
 
@@ -429,37 +449,41 @@ export class SpotMarketHub {
   }
 
   async stopAll() {
-    // Set the in-memory fence before the first await so in-flight connects
-    // cannot attach a new downstream socket after owner shutdown begins.
+    if (this.stopPromise) return this.stopPromise;
+    this.lifecycleGeneration += 1;
     this.shutdownInProgress = true;
     this.controlCache = { enabled: false, expiresAtMs: Number.POSITIVE_INFINITY };
-    const sockets = this.ctx.getWebSockets();
-    const downstream = sockets.filter(socket => socket.readyState === 1);
-    const downstreamCloseRequests = downstream.length;
-    const downstreamResults = await Promise.all(downstream.map(socket =>
-      closeWebSocketAndConfirm(socket, 1001, "owner_spot_shutdown"),
-    ));
-    const downstreamCloseFailures = downstreamResults.filter(confirmed => !confirmed).length;
+    const operation = (async () => {
+      const sockets = this.ctx.getWebSockets();
+      const downstream = sockets.filter(socket => socket.readyState === 1);
+      const downstreamCloseRequests = downstream.length;
+      const downstreamResults = await Promise.all(downstream.map(socket =>
+        closeWebSocketAndConfirm(socket, 1001, "owner_spot_shutdown"),
+      ));
+      const downstreamCloseFailures = downstreamResults.filter(confirmed => !confirmed).length;
 
-    if (this.upstreamStartPromise) {
-      try { await this.upstreamStartPromise; } catch {}
-    }
-    let upstreamCloseConfirmed = false;
-    try { upstreamCloseConfirmed = (await this.upstream.stop()) === true; }
-    catch { upstreamCloseConfirmed = false; }
-    this.pendingSocketEvents = new WeakMap();
-    // The stop fence is temporary. D1 remains the authoritative global OFF
-    // switch; once a later owner ON changes D1, this shard may accept a new
-    // explicit per-instrument connection after refreshing its control cache.
-    this.shutdownInProgress = false;
-    this.controlCache = { enabled: false, expiresAtMs: 0 };
-    return json({
-      status: upstreamCloseConfirmed && downstreamCloseFailures === 0 ? "stopped" : "stop_unconfirmed",
-      confirmed: upstreamCloseConfirmed && downstreamCloseFailures === 0,
-      upstreamCloseConfirmed,
-      downstreamCloseRequests,
-      downstreamCloseFailures,
-    }, upstreamCloseConfirmed && downstreamCloseFailures === 0 ? 200 : 503);
+      if (this.upstreamStartPromise) {
+        try { await this.upstreamStartPromise; } catch {}
+      }
+      let upstreamCloseConfirmed = false;
+      try { upstreamCloseConfirmed = (await this.upstream.stop()) === true; }
+      catch { upstreamCloseConfirmed = false; }
+      this.pendingSocketEvents = new WeakMap();
+      // D1 remains authoritative. Clear only the temporary in-memory fence
+      // after upstream closure has been confirmed or reported unconfirmed.
+      this.shutdownInProgress = false;
+      this.controlCache = { enabled: false, expiresAtMs: 0 };
+      return json({
+        status: upstreamCloseConfirmed && downstreamCloseFailures === 0 ? "stopped" : "stop_unconfirmed",
+        confirmed: upstreamCloseConfirmed && downstreamCloseFailures === 0,
+        upstreamCloseConfirmed,
+        downstreamCloseRequests,
+        downstreamCloseFailures,
+      }, upstreamCloseConfirmed && downstreamCloseFailures === 0 ? 200 : 503);
+    })();
+    this.stopPromise = operation;
+    try { return await operation; }
+    finally { if (this.stopPromise === operation) this.stopPromise = null; }
   }
 
   async webSocketClose() {
