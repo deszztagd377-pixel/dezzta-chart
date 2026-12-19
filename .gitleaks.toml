@@ -70,3 +70,11 @@ condition = "AND"
 regexTarget = "line"
 regexes = ['''Firebase token verification''']
 paths = ['''docs/WORK_CYCLE_2026-12-03_BATCH171_EXACT_HEAD_CI_AND_BILLING_RECHECK[.]md$''']
+
+# This commit added only non-secret Firebase owner-project acceptance prose
+# to PROJECT_STATUS.md. Scope the exception to that exact commit and file.
+[[allowlists]]
+description = "Exact historical Firebase owner-project status file false positive"
+condition = "AND"
+commits = ['''533eecb376a329035236ac66e5e717b49f31a5a1''']
+paths = ['''^PROJECT_STATUS[.]md$''']
