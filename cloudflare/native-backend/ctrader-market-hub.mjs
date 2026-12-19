@@ -14,6 +14,28 @@ function validSymbol(value, env) {
   return allowed.includes(value);
 }
 
+const SOCKET_CLOSE_CONFIRM_TIMEOUT_MS = 1_000;
+
+async function closeWebSocketAndConfirm(socket, code, reason) {
+  if (!socket || socket.readyState === 3) return true;
+  let resolveClosed;
+  const closed = new Promise(resolve => { resolveClosed = resolve; });
+  try {
+    socket.addEventListener?.("close", () => resolveClosed(true), { once: true });
+  } catch {}
+  try {
+    if (socket.readyState < 2) socket.close(code, reason);
+  } catch {
+    return false;
+  }
+  if (socket.readyState === 3) return true;
+  const timedOut = new Promise(resolve =>
+    setTimeout(() => resolve(false), SOCKET_CLOSE_CONFIRM_TIMEOUT_MS),
+  );
+  const closeEventConfirmed = await Promise.race([closed, timedOut]);
+  return closeEventConfirmed === true || socket.readyState === 3;
+}
+
 /**
  * Single-account, single-symbol cTrader live market-data hub.
  * The adapter owns the broker WebSocket; this Durable Object owns its lifecycle
@@ -432,23 +454,27 @@ export class CtraderMarketHub {
     this.framesRemainingInQuotaReservation = 0;
     this.activeQuotaReservedUntilMs = 0;
     try { await this.ctx.storage.deleteAlarm(); } catch {}
-    const sockets = this.ctx.getWebSockets();
-    const closeResults = sockets.map(socket => {
-      try {
-        if (socket.readyState < 2) socket.close(1001, "ctrader_owner_shutdown");
-        return socket.readyState === 3;
-      } catch { return false; }
-    });
+
+    // Drain sockets already attached, then wait for any in-flight start to
+    // settle and inspect attachments again before stopping the provider.
+    const closeSockets = async sockets => Promise.all(sockets.map(socket =>
+      closeWebSocketAndConfirm(socket, 1001, "ctrader_owner_shutdown"),
+    ));
+    const initialCloseResults = await closeSockets(this.ctx.getWebSockets());
     if (this.startPromise) {
       try { await this.startPromise; } catch {}
     }
+    const lateSockets = this.ctx.getWebSockets().filter(socket => socket.readyState !== 3);
+    const lateCloseResults = await closeSockets(lateSockets);
     const upstreamClosed = await this.stopAdapter();
-    const downstreamClosed = closeResults.every(Boolean) ||
+    const downstreamClosed = initialCloseResults.every(Boolean) &&
+      lateCloseResults.every(Boolean) &&
       this.ctx.getWebSockets().every(socket => socket.readyState === 3);
+    const closeFailures = [...initialCloseResults, ...lateCloseResults].filter(value => !value).length;
     const confirmed = latchSaved && upstreamClosed && downstreamClosed;
     return {
       stopped: confirmed, confirmed, upstreamCloseConfirmed: upstreamClosed,
-      downstreamCloseFailures: confirmed ? 0 : closeResults.filter(value => !value).length,
+      downstreamCloseFailures: confirmed ? 0 : Math.max(closeFailures, this.ctx.getWebSockets().filter(socket => socket.readyState !== 3).length),
       status: confirmed ? "stopped" : "stop_unconfirmed",
     };
   }
