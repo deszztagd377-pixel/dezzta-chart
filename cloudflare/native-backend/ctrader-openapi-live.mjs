@@ -260,7 +260,7 @@ export class CtraderOpenApiLiveAdapter {
     });
   }
 
-  request(payloadType, expectedType, payload) {
+  request(payloadType, expectedType, payload, requestTimeoutMs = this.timeoutMs) {
     if (!this.socket || this.socket.readyState !== 1) {
       return Promise.reject(new Error("ctrader_websocket_not_open"));
     }
@@ -272,7 +272,7 @@ export class CtraderOpenApiLiveAdapter {
       const timer = setTimeout(() => {
         this.pending.delete(clientMsgId);
         reject(new Error("ctrader_request_timeout:" + expectedType));
-      }, this.timeoutMs);
+      }, requestTimeoutMs);
       this.pending.set(clientMsgId, { expectedType, resolve, reject, timer });
       try {
         this.socket.send(JSON.stringify({ clientMsgId, payloadType, payload }));
@@ -447,10 +447,10 @@ export class CtraderOpenApiLiveAdapter {
       const results = await Promise.allSettled([
         this.request(TYPE.UNSUBSCRIBE_SPOTS_REQ, TYPE.UNSUBSCRIBE_SPOTS_RES, {
           ctidTraderAccountId: this.accountId, symbolId: [this.activeSymbolId],
-        }),
+        }, Math.min(this.timeoutMs, this.closeConfirmTimeoutMs)),
         this.request(TYPE.UNSUBSCRIBE_DEPTH_REQ, TYPE.UNSUBSCRIBE_DEPTH_RES, {
           ctidTraderAccountId: this.accountId, symbolId: [this.activeSymbolId],
-        }),
+        }, Math.min(this.timeoutMs, this.closeConfirmTimeoutMs)),
       ]);
       unsubscribeConfirmed = results.every(result => result.status === "fulfilled");
     }
