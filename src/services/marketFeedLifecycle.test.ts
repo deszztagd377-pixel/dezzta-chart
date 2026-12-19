@@ -81,8 +81,8 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
       spotOffConfirmed: true,
       ctraderOffConfirmed: true,
     });
-    let resolveToken!: (value: string) => void;
-    const getIdToken = vi.fn(() => new Promise<string>(resolve => { resolveToken = resolve; }));
+    const pendingResolvers: Array<(value: string) => void> = [];
+    const getIdToken = vi.fn(() => new Promise<string>(resolve => { pendingResolvers.push(resolve); }));
     const cleanup = installMarketFeedLifecycleShutdown({
       apiBaseUrl: "https://http.example.test",
       getIdToken,
@@ -90,11 +90,14 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
     });
 
     window.dispatchEvent(new Event("pagehide"));
-    resolveToken("late-owner-token");
+    expect(getIdToken).toHaveBeenCalledTimes(2);
+    pendingResolvers[1]("late-owner-token");
     await new Promise(resolve => setTimeout(resolve, 0));
 
     expect(shutdown).toHaveBeenCalledTimes(1);
     expect(shutdown).toHaveBeenCalledWith("https://http.example.test", "late-owner-token");
     cleanup();
+    pendingResolvers[0]("stale-token");
+    await Promise.resolve();
   });
 });
