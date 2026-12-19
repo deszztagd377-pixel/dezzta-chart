@@ -74,6 +74,51 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
     cleanup();
   });
 
+  it("reports partial provider shutdown instead of silently treating it as success", async () => {
+    const result = {
+      websocketOffConfirmed: true,
+      ohlcvOffConfirmed: false,
+      spotOffConfirmed: true,
+      ctraderOffConfirmed: true,
+    };
+    const shutdown = vi.fn().mockResolvedValue(result);
+    const onShutdownResult = vi.fn();
+    const onShutdownError = vi.fn();
+    const cleanup = installMarketFeedLifecycleShutdown({
+      apiBaseUrl: "https://http.example.test",
+      getIdToken: async () => "owner-token",
+      shutdown,
+      onShutdownResult,
+      onShutdownError,
+    });
+
+    await new Promise(resolve => setTimeout(resolve, 0));
+    window.dispatchEvent(new Event("pagehide"));
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(onShutdownResult).toHaveBeenCalledWith(result);
+    expect(onShutdownError).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("reports an unreachable global OFF endpoint to the app", async () => {
+    const failure = new Error("network unavailable");
+    const onShutdownError = vi.fn();
+    const cleanup = installMarketFeedLifecycleShutdown({
+      apiBaseUrl: "https://http.example.test",
+      getIdToken: async () => "owner-token",
+      shutdown: vi.fn().mockRejectedValue(failure),
+      onShutdownError,
+    });
+
+    await new Promise(resolve => setTimeout(resolve, 0));
+    window.dispatchEvent(new Event("pagehide"));
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(onShutdownError).toHaveBeenCalledWith(failure);
+    cleanup();
+  });
+
   it("uses a one-time token fallback if pagehide occurs before token caching completes", async () => {
     const shutdown = vi.fn().mockResolvedValue({
       websocketOffConfirmed: true,
