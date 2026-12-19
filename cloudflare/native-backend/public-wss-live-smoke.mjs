@@ -108,9 +108,9 @@ async function connectAuthorizedSpotFeed(ticket, symbol) {
     }
 
     socket.addEventListener("open", () => { opened = true; });
-    socket.addEventListener("message", event => {
+    socket.addEventListener("message", messageEvent => {
       let message;
-      try { message = JSON.parse(String(event.data)); }
+      try { message = JSON.parse(String(messageEvent.data)); }
       catch { return finish(new Error("authenticated_spot_wss_invalid_json")); }
       if (message?.provider !== "binance_spot" || message.symbol !== symbol) return;
       if (message.type !== "market_data" || message.dataset !== "SPOT" ||
@@ -118,19 +118,19 @@ async function connectAuthorizedSpotFeed(ticket, symbol) {
           typeof message.event !== "object" || Array.isArray(message.event)) {
         return finish(new Error("authenticated_spot_wss_invalid_market_data_envelope"));
       }
-      const event = message.event;
-      if (event.provider !== "binance_spot" || event.symbol !== symbol ||
-          !["trade", "kline", "book_ticker", "depth_update"].includes(event.type) ||
-          !Number.isSafeInteger(event.receivedAtMs)) {
+      const marketEvent = message.event;
+      if (marketEvent.provider !== "binance_spot" || marketEvent.symbol !== symbol ||
+          !["trade", "kline", "book_ticker", "depth_update"].includes(marketEvent.type) ||
+          !Number.isSafeInteger(marketEvent.receivedAtMs)) {
         return finish(new Error("authenticated_spot_wss_invalid_live_event_identity"));
       }
-      const eventAgeMs = Date.now() - event.receivedAtMs;
+      const eventAgeMs = Date.now() - marketEvent.receivedAtMs;
       if (eventAgeMs < -5_000 || eventAgeMs > 15_000) return;
       finish(null, {
         upgradeStatus: opened ? 101 : null,
         provider: message.provider,
         symbol: message.symbol,
-        eventType: event.type,
+        eventType: marketEvent.type,
         eventAgeMs,
       });
     });

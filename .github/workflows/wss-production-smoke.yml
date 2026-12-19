@@ -1,6 +1,12 @@
 name: DEZZTA CHART - Production WSS Smoke
 
 on:
+  pull_request:
+    branches:
+      - work/cloudflare-native-backend
+    paths:
+      - .github/workflows/wss-production-smoke.yml
+      - cloudflare/native-backend/public-wss-live-smoke.mjs
   push:
     branches:
       - work/cloudflare-native-backend
@@ -32,6 +38,9 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
+
+      - name: Validate production smoke script syntax
+        run: node --check cloudflare/native-backend/public-wss-live-smoke.mjs
 
       - name: Probe deployed public WSS ingress
         timeout-minutes: 2
