@@ -41,6 +41,7 @@ const App: React.FC = () => {
   // Selecting a pair never starts market-data traffic; explicit pair ON is required.
   const [selectedContractEnabled, setSelectedContractEnabled] = useState(false);
   const [selectedSpotChart, setSelectedSpotChart] = useState<SpotInstrument | null>(null);
+  const [marketFeedShutdownWarning, setMarketFeedShutdownWarning] = useState<string | null>(null);
 
   // REST/control requests and WebSocket transport use separate audited ingress hosts.
   // Build-time values override the stable workers.dev fallbacks when supplied.
@@ -58,6 +59,17 @@ const App: React.FC = () => {
     return installMarketFeedLifecycleShutdown({
       apiBaseUrl: httpApiBaseUrl,
       getIdToken: () => user.getIdToken(),
+      onShutdownResult: (result) => {
+        const failed = Object.entries(result)
+          .filter(([, confirmed]) => confirmed !== true)
+          .map(([provider]) => provider.replace("OffConfirmed", ""));
+        setMarketFeedShutdownWarning(
+          failed.length ? `Global OFF belum terkonfirmasi: ${failed.join(", ")}.` : null,
+        );
+      },
+      onShutdownError: () => {
+        setMarketFeedShutdownWarning("Permintaan global OFF gagal dikonfirmasi. Periksa status server sebelum mengaktifkan feed kembali.");
+      },
     });
   }, [httpApiBaseUrl, user]);
 
@@ -78,6 +90,11 @@ const App: React.FC = () => {
   return (
     <div className="app-container">
       <Header />
+      {marketFeedShutdownWarning && (
+        <p role="alert" className="market-feed-shutdown-warning">
+          {marketFeedShutdownWarning}
+        </p>
+      )}
 
       <div
         className={`timeframe-selector-slot ${isChartActive && !selectedSpotChart ? '' : 'is-hidden'}`}

@@ -1,9 +1,11 @@
-import { disableAllMarketFeeds } from "./marketFeedShutdown";
+import { disableAllMarketFeeds, type MarketFeedShutdownResult } from "./marketFeedShutdown";
 
 export interface MarketFeedLifecycleOptions {
   apiBaseUrl: string;
   getIdToken: () => Promise<string>;
   onCachedTokenChange?: (token: string | null) => void;
+  onShutdownResult?: (result: MarketFeedShutdownResult) => void;
+  onShutdownError?: (error: unknown) => void;
   shutdown?: typeof disableAllMarketFeeds;
   windowTarget?: Window;
   documentTarget?: Document;
@@ -13,6 +15,8 @@ export function installMarketFeedLifecycleShutdown({
   apiBaseUrl,
   getIdToken,
   onCachedTokenChange,
+  onShutdownResult,
+  onShutdownError,
   shutdown = disableAllMarketFeeds,
   windowTarget = window,
   documentTarget = document,
@@ -36,20 +40,31 @@ export function installMarketFeedLifecycleShutdown({
     }
   };
 
+  const runShutdown = async (token: string) => {
+    try {
+      const result = await shutdown(apiBaseUrl, token);
+      if (!disposed) onShutdownResult?.(result);
+    } catch (error) {
+      if (!disposed) onShutdownError?.(error);
+    }
+  };
+
   const sendGlobalOff = () => {
     if (disposed || offRequestSent) return;
     offRequestSent = true;
 
     const token = cachedToken;
     if (token) {
-      void shutdown(apiBaseUrl, token).catch(() => undefined);
+      void runShutdown(token);
       return;
     }
 
     // Best-effort fallback only when the cached token is not ready.
     void getIdToken()
-      .then(idToken => shutdown(apiBaseUrl, idToken))
-      .catch(() => undefined);
+      .then(runShutdown)
+      .catch(error => {
+        if (!disposed) onShutdownError?.(error);
+      });
   };
 
   const handleVisibility = () => {
