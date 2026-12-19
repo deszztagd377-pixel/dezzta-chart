@@ -449,7 +449,7 @@ export class SpotMarketHub {
   }
 
   async stopAll() {
-    if (this.stopPromise) return this.stopPromise;
+    if (this.stopPromise) return this.stopPromise.then(response => response.clone());
     this.lifecycleGeneration += 1;
     this.shutdownInProgress = true;
     this.controlCache = { enabled: false, expiresAtMs: Number.POSITIVE_INFINITY };
