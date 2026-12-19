@@ -11,6 +11,16 @@ export interface WebSocketServerState {
   pendingInstances?: string[];
 }
 
+export function isWebSocketOnActionDisabled(state: Pick<WebSocketServerState, 'enabled'> | null): boolean {
+  // ON requires a known OFF state; unknown state must fail closed.
+  return state === null || state.enabled;
+}
+
+export function isWebSocketOffActionDisabled(state: Pick<WebSocketServerState, 'enabled'> | null): boolean {
+  // OFF must remain available when the status read failed; null is not proof of ON.
+  return state?.enabled === false;
+}
+
 export class WebSocketServerControlError extends Error {
   constructor(
     message: string,
