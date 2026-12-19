@@ -33,6 +33,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Validate production smoke script syntax
+        run: node --check cloudflare/native-backend/public-wss-live-smoke.mjs
+
       - name: Probe deployed public WSS ingress
         timeout-minutes: 2
         env:
