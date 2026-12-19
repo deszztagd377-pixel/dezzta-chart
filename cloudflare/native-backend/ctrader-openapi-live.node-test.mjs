@@ -368,3 +368,52 @@ test("rejects oversized and invalid UTF-8 cTrader frames before JSON parsing", (
   adapter.handleFrame(new Uint8Array([0xff, 0xfe]));
   assert.equal(statuses.at(-1).status, "protocol_error");
 });
+
+test("observer callback exceptions cannot interrupt live cTrader lifecycle or transport", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env,
+    WebSocketImpl: FakeWebSocket,
+    onStatus: () => { throw new Error("observer failure"); },
+    onEvent: () => { throw new Error("consumer failure"); },
+  });
+  const started = await adapter.start();
+  assert.equal(started.status, "live");
+  const socket = FakeWebSocket.instances.at(-1);
+  socket.emit("message", { data: JSON.stringify({
+    payloadType: T.SPOT_EVENT,
+    payload: { ctidTraderAccountId: "98765", symbolId: "17", bid: "108765", ask: "108779" },
+  }) });
+  assert.equal(adapter.health().connected, true);
+  assert.equal(adapter.health().lastError, "ctrader_event_consumer_callback_failed");
+  const stopped = await adapter.stop();
+  assert.equal(stopped.stopped, true);
+});
+
+test("cTrader OFF bounds unsubscribe acknowledgement wait before closing the upstream socket", async () => {
+  class NoUnsubscribeAckSocket extends FakeWebSocket {
+    send(raw) {
+      const request = JSON.parse(raw);
+      if (request.payloadType === T.UNSUBSCRIBE_SPOTS_REQ ||
+          request.payloadType === T.UNSUBSCRIBE_DEPTH_REQ) {
+        this.sent.push(request);
+        return;
+      }
+      super.send(raw);
+    }
+  }
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: NoUnsubscribeAckSocket, timeoutMs: 2_000, closeConfirmTimeoutMs: 30,
+  });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  const startedAt = Date.now();
+  const stopped = await adapter.stop();
+  const elapsed = Date.now() - startedAt;
+  assert.equal(stopped.transportCloseConfirmed, true);
+  assert.equal(stopped.unsubscribeConfirmed, false);
+  assert.equal(stopped.stopped, true);
+  assert.equal(socket.readyState, 3);
+  assert.ok(elapsed < 500, "OFF must not wait for the full provider request timeout");
+});
