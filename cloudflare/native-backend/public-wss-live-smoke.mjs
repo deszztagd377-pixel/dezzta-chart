@@ -141,6 +141,73 @@ async function connectAuthorizedSpotFeed(ticket, symbol) {
   });
 }
 
+async function connectAuthorizedCtraderFeed(ticket, symbol) {
+  const Socket = globalThis.WebSocket;
+  assert.equal(typeof Socket, "function", "Node.js 22 WebSocket support is required for the authenticated cTrader live probe");
+  const endpoint = new URL("/ws/ctrader-market-data", base);
+  endpoint.protocol = "wss:";
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let opened = false;
+    const socket = new Socket(endpoint, [
+      "dezzta.ctrader.v1",
+      `dezzta.ctrader-ticket.${ticket}`,
+    ]);
+    const timeout = setTimeout(() => finish(new Error("authenticated_ctrader_wss_live_event_timeout")), 30_000);
+
+    function finish(error, proof) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      try { socket.close(1000, "production-smoke-complete"); } catch {}
+      if (error) reject(error);
+      else resolve(proof);
+    }
+
+    socket.addEventListener("open", () => { opened = true; });
+    socket.addEventListener("message", messageEvent => {
+      let message;
+      try { message = JSON.parse(String(messageEvent.data)); }
+      catch { return finish(new Error("authenticated_ctrader_wss_invalid_json")); }
+      if (message?.provider !== "ctrader_open_api" || message.symbol !== symbol) return;
+      if (message.type !== "market_data" ||
+          !["SPOT", "DEPTH"].includes(message.dataset) ||
+          message.marketType !== "broker-cfd" ||
+          !message.event || typeof message.event !== "object" || Array.isArray(message.event)) {
+        return finish(new Error("authenticated_ctrader_wss_invalid_market_data_envelope"));
+      }
+      const event = message.event;
+      if (event.provider !== "ctrader_open_api" || event.symbol !== symbol ||
+          !["spot_quote", "depth_delta"].includes(event.type) ||
+          !Number.isSafeInteger(event.receivedAtMs) ||
+          message.sequenceAvailable !== false) {
+        return finish(new Error("authenticated_ctrader_wss_invalid_live_event_identity"));
+      }
+      if (event.type === "depth_delta" &&
+          (event.depth?.sequenceAvailable !== false ||
+           event.depth?.integrity !== "provider_sequence_unavailable")) {
+        return finish(new Error("ctrader_depth_sequence_capability_must_remain_explicit"));
+      }
+      const eventAgeMs = Date.now() - event.receivedAtMs;
+      if (eventAgeMs < -5_000 || eventAgeMs > 15_000) return;
+      finish(null, {
+        upgradeStatus: opened ? 101 : null,
+        provider: message.provider,
+        symbol: message.symbol,
+        eventType: event.type,
+        dataset: message.dataset,
+        eventAgeMs,
+        sequenceAvailable: false,
+      });
+    });
+    socket.addEventListener("error", () => finish(new Error("authenticated_ctrader_wss_connection_error")));
+    socket.addEventListener("close", event => {
+      if (!settled) finish(new Error(`authenticated_ctrader_wss_closed_before_live_event_${event.code}`));
+    });
+  });
+}
+
 function diagnostic(response) {
   return {
     status: response.status,
@@ -202,6 +269,14 @@ const ctraderReady = ctrader.ready === true &&
   ctrader.zeroCostBillingVerified === true &&
   ctrader.symbolsConfigured === true;
 const ctraderEnabled = ctrader.enabled === true;
+const expectCtraderEnabled = process.env.CTRADER_SMOKE_EXPECT_ENABLED === "true";
+assert.equal(
+  ctraderEnabled,
+  expectCtraderEnabled,
+  expectCtraderEnabled
+    ? "authenticated cTrader smoke requires the owner to have explicitly enabled cTrader"
+    : "cTrader must remain OFF unless an authenticated smoke was explicitly armed",
+);
 const fakeTicket = Buffer.alloc(32, 0x61).toString("hex");
 const handshake = await request("/ws/spot-market-data", {
   connection: "Upgrade",
@@ -303,6 +378,58 @@ if (ctrader.bindingConfigured !== true) {
   assert.equal(ctraderHandshake.body.error, "ctrader_ticket_invalid_expired_or_consumed");
 }
 
+let authorizedCtraderProof = null;
+const ctraderSmokeInputs = [
+  process.env.CTRADER_SMOKE_ID_TOKEN,
+  process.env.CTRADER_SMOKE_SYMBOL,
+];
+if (ctraderSmokeInputs.some(Boolean)) {
+  assert.ok(ctraderSmokeInputs.every(value => typeof value === "string" && value.trim()),
+    "CTRADER_SMOKE_ID_TOKEN and CTRADER_SMOKE_SYMBOL must be configured together");
+  assert.equal(expectCtraderEnabled, true,
+    "cTrader owner credentials alone must never activate a feed; set CTRADER_SMOKE_EXPECT_ENABLED=true only after an intentional owner ON action");
+  assert.equal(ctraderReady, true, "authenticated cTrader smoke requires live credentials and all provider gates");
+  try {
+    const symbol = process.env.CTRADER_SMOKE_SYMBOL.trim();
+    assert.match(symbol, /^[A-Za-z0-9._-]{1,32}$/);
+    const ticketResponse = await request("/v1/auth/ctrader-websocket-ticket", {
+      authorization: `Bearer ${process.env.CTRADER_SMOKE_ID_TOKEN}`,
+    }, "POST", { symbol });
+    console.log(JSON.stringify({
+      probeStep: "authenticated_ctrader_ticket",
+      status: ticketResponse.status,
+      ticketIssued: ticketResponse.status === 200 && typeof ticketResponse.body?.ticket === "string",
+    }));
+    assert.equal(ticketResponse.status, 200, "owner-authorized cTrader ticket issuance must succeed");
+    assert.equal(ticketResponse.body?.provider, "ctrader_open_api");
+    assert.equal(ticketResponse.body?.symbol, symbol);
+    assert.match(ticketResponse.body.ticket, /^[a-f0-9]{64}$/);
+    authorizedCtraderProof = await connectAuthorizedCtraderFeed(ticketResponse.body.ticket, symbol);
+    assert.equal(authorizedCtraderProof.upgradeStatus, 101);
+    console.log(JSON.stringify({ probeStep: "authenticated_ctrader_live_wss", ...authorizedCtraderProof }));
+  } finally {
+    const shutdown = await request("/v1/owner/market-feeds/off", {
+      authorization: `Bearer ${process.env.CTRADER_SMOKE_ID_TOKEN}`,
+    }, "POST", {});
+    console.log(JSON.stringify({
+      probeStep: "owner_global_off_after_ctrader_smoke",
+      status: shutdown.status,
+      confirmed: shutdown.body?.confirmed === true,
+      providers: shutdown.body?.providers ?? null,
+    }));
+    assert.equal(shutdown.status, 200, "owner global OFF must succeed after authenticated cTrader smoke");
+    assert.equal(shutdown.body?.confirmed, true, "all provider upstream shutdowns must be confirmed after cTrader smoke");
+  }
+} else {
+  assert.equal(expectCtraderEnabled, false,
+    "CTRADER_SMOKE_EXPECT_ENABLED=true requires both cTrader owner smoke inputs");
+  console.log(JSON.stringify({
+    probeStep: "authenticated_ctrader_live_wss",
+    status: "not_attempted",
+    reason: "ctrader_owner_authorized_smoke_environment_not_configured",
+  }));
+}
+
 console.log(JSON.stringify({
   probe: "deployed_public_wss_ingress_to_native_backend",
   endpoint: base.origin,
@@ -314,14 +441,23 @@ console.log(JSON.stringify({
   ctraderGateState: ctraderReady && ctraderEnabled ? "enabled" : "blocked_fail_closed",
   ctraderRouteStatus: ctraderHandshake.status,
   ctraderRouteError: ctraderHandshake.body.error,
-  websocketUpgradeEstablished: authorizedSpotProof?.upgradeStatus === 101 ? true : null,
-  websocketUpgradeAttempted: authorizedSpotProof !== null,
-  authenticatedLiveEvent: authorizedSpotProof ? {
-    provider: authorizedSpotProof.provider,
-    symbol: authorizedSpotProof.symbol,
-    eventType: authorizedSpotProof.eventType,
-  } : null,
-  note: authorizedSpotProof
-    ? "Authenticated RFC 6455 upgrade and a real Binance Spot event were observed through the deployed public ingress."
-    : "Unauthenticated fail-closed probes only; a real RFC 6455 upgrade was not attempted without an owner-authorized smoke token.",
+  websocketUpgradeEstablished: authorizedSpotProof?.upgradeStatus === 101 || authorizedCtraderProof?.upgradeStatus === 101,
+  websocketUpgradeAttempted: authorizedSpotProof !== null || authorizedCtraderProof !== null,
+  authenticatedLiveEvents: {
+    binanceSpot: authorizedSpotProof ? {
+      provider: authorizedSpotProof.provider,
+      symbol: authorizedSpotProof.symbol,
+      eventType: authorizedSpotProof.eventType,
+    } : null,
+    ctrader: authorizedCtraderProof ? {
+      provider: authorizedCtraderProof.provider,
+      symbol: authorizedCtraderProof.symbol,
+      dataset: authorizedCtraderProof.dataset,
+      eventType: authorizedCtraderProof.eventType,
+      sequenceAvailable: false,
+    } : null,
+  },
+  note: authorizedSpotProof || authorizedCtraderProof
+    ? "An authenticated RFC 6455 upgrade and real provider event were observed through the deployed public ingress."
+    : "Unauthenticated fail-closed probes only; authenticated live upgrades were not attempted without owner-authorized smoke inputs.",
 }, null, 2));
