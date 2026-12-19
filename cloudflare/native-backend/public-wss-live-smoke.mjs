@@ -89,6 +89,10 @@ function diagnostic(response) {
       error: response.body?.error ?? null,
       spotStatus: response.body?.spot?.status ?? null,
       spotReason: response.body?.spot?.reason ?? null,
+      spotIngestEnabled: response.body?.spot?.ingestEnabled ?? null,
+      spotSourceApproved: response.body?.spot?.sourceApproved ?? null,
+      spotProviderTermsVerified: response.body?.spot?.providerTermsVerified ?? null,
+      spotZeroCostBillingVerified: response.body?.spot?.zeroCostBillingVerified ?? null,
       ctraderStatus: response.body?.ctrader?.status ?? null,
       ctraderReason: response.body?.ctrader?.reason ?? null,
       ctraderBindingConfigured: response.body?.ctrader?.bindingConfigured ?? null,
@@ -112,6 +116,10 @@ console.log(JSON.stringify({ probeStep: "owner_global_off_route", ...diagnostic(
 assert.equal(shutdownRoute.status, 401, "public ingress must expose the authenticated global OFF route without executing it unauthenticated");
 
 const spot = readiness.body.spot || {};
+assert.equal(spot.sourceApproved, true, "Binance public Spot source approval must be present in production");
+assert.equal(spot.providerTermsVerified, true, "Binance public Spot provider terms gate must be present in production");
+assert.equal(spot.zeroCostBillingVerified, true, "Binance public Spot zero-cost provider gate must be present in production");
+assert.equal(spot.ingestEnabled, false, "global Spot feed must remain OFF until an explicit owner ON action");
 const spotReady = spot.ingestEnabled === true &&
   spot.sourceApproved === true &&
   spot.providerTermsVerified === true &&
