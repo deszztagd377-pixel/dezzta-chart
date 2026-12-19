@@ -107,7 +107,7 @@ const SpotMarketDataPanel: React.FC<{
     setError('');
     try {
       const idToken = await getIdToken();
-      const result = await syncSpotCatalog({ baseUrl: httpApiBaseUrl, idToken, signal: controller.signal });
+      const result = await syncSpotCatalog({ baseUrl: httpApiBaseUrl, idToken });
       setCatalogSyncMessage(`Metadata Binance diperbarui: ${result.symbolCount} simbol dari exchangeInfo resmi. Feed tetap OFF.`);
       setCatalogRefreshRevision(value => value + 1);
     } catch (reason) {
@@ -176,7 +176,7 @@ const SpotMarketDataPanel: React.FC<{
       if (!items.length && !catalogAutoSyncAttempted.current && active) {
         catalogAutoSyncAttempted.current = true;
         try {
-          await syncSpotCatalog({ baseUrl: httpApiBaseUrl, idToken });
+          await syncSpotCatalog({ baseUrl: httpApiBaseUrl, idToken, signal: controller.signal });
           if (active && !controller.signal.aborted) {
             items = await fetchSpotInstruments({
               baseUrl: httpApiBaseUrl, idToken, signal: controller.signal,
