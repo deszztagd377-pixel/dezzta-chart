@@ -38,6 +38,15 @@ function buildUrl(baseUrl: string): string {
   return base.toString();
 }
 
+function compareDecimalStrings(left: string, right: string): number {
+  const [leftWhole, leftFraction = ""] = left.split(".");
+  const [rightWhole, rightFraction = ""] = right.split(".");
+  const scale = Math.max(leftFraction.length, rightFraction.length);
+  const leftValue = BigInt(leftWhole + leftFraction.padEnd(scale, "0"));
+  const rightValue = BigInt(rightWhole + rightFraction.padEnd(scale, "0"));
+  return leftValue < rightValue ? -1 : leftValue > rightValue ? 1 : 0;
+}
+
 function parseServerMessage(raw: unknown, expectedSymbol: string): { subscribed: boolean; event?: SpotMarketEvent; snapshot?: SpotMarketEvent[] } {
   if (typeof raw !== "string" || new TextEncoder().encode(raw).byteLength > 256 * 1024) {
     throw new Error("Spot WebSocket message is not a bounded text frame.");
@@ -66,12 +75,24 @@ function parseServerMessage(raw: unknown, expectedSymbol: string): { subscribed:
         throw new Error("Spot historical candle is invalid.");
       }
       const event = value as Record<string, unknown>;
+      const numericFields = ["open", "high", "low", "close", "baseVolume"];
       if (event.type !== "kline" || event.provider !== "binance_spot" ||
           event.symbol !== expectedSymbol || !Number.isSafeInteger(event.openTimeMs) ||
           Number(event.openTimeMs) <= previousOpenTime ||
-          !["open", "high", "low", "close", "baseVolume"].every(key =>
-            typeof event[key] === "string" && /^\d+(?:\.\d+)?$/.test(event[key] as string))) {
+          !numericFields.every(key => typeof event[key] === "string" &&
+            /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(event[key] as string))) {
         throw new Error("Spot historical candle identity, order, or OHLC values are invalid.");
+      }
+      const open = event.open as string;
+      const high = event.high as string;
+      const low = event.low as string;
+      const close = event.close as string;
+      if (compareDecimalStrings(high, low) < 0 ||
+          compareDecimalStrings(high, open) < 0 ||
+          compareDecimalStrings(high, close) < 0 ||
+          compareDecimalStrings(low, open) > 0 ||
+          compareDecimalStrings(low, close) > 0) {
+        throw new Error("Spot historical candle violates OHLC price bounds.");
       }
       previousOpenTime = Number(event.openTimeMs);
       return event as SpotMarketEvent;
