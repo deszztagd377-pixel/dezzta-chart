@@ -96,7 +96,7 @@ test("ready fails closed when the active quote-hub lease migration is missing", 
     DB: makeDb(undefined, ["active_quote_hubs.lease_token", "provider_hub_leases.hub_key", "provider_hub_leases.lease_token", "provider_hub_leases.updated_at_ms"]),
     QUOTE_HUB: namespace,
     OHLCV_HUB: namespace,
-    SPOT_HUB: namespace,
+    SPOT_HUB: namespace, CTRADER_HUB: namespace,
   });
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), {
@@ -114,7 +114,7 @@ test("ready fails closed until Firebase and owner bindings are configured", asyn
     DB: makeDb(),
     QUOTE_HUB: namespace,
     OHLCV_HUB: namespace,
-    SPOT_HUB: namespace,
+    SPOT_HUB: namespace, CTRADER_HUB: namespace,
   });
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), {
@@ -125,6 +125,20 @@ test("ready fails closed until Firebase and owner bindings are configured", asyn
 
 test("ready fails closed when the Durable Object binding is missing", async () => {
   const response = await worker.fetch(request("/ready"), { DB: makeDb() });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    status: "not_ready",
+    reason: "durable_object_binding_missing",
+  });
+});
+
+test("ready fails closed when only the cTrader Durable Object binding is missing", async () => {
+  const namespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
+  const response = await worker.fetch(request("/ready"), {
+    DB: makeDb(), QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace,
+    FIREBASE_PROJECT_ID: "project-test", FIREBASE_WEB_API_KEY: "a".repeat(32),
+    WEBSOCKET_OWNER_UID: "owner-test", CORS_ALLOWED_ORIGINS: "https://app.example.test",
+  });
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), {
     status: "not_ready",
@@ -161,7 +175,7 @@ test("ready reports Spot market-data gates as blocked when zero-cost verificatio
     return statement;
   };
   const response = await worker.fetch(request("/ready"), {
-    DB: db, QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace,
+    DB: db, QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace, CTRADER_HUB: namespace,
     FIREBASE_PROJECT_ID: "project-test", FIREBASE_WEB_API_KEY: "a".repeat(32),
     WEBSOCKET_OWNER_UID: "owner-test", CORS_ALLOWED_ORIGINS: "https://app.example.test",
     BINANCE_SPOT_SOURCE_APPROVED: "true",
@@ -190,7 +204,7 @@ test("ready reports Spot market-data ready only when every gate and global contr
     return statement;
   };
   const response = await worker.fetch(request("/ready"), {
-    DB: db, QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace,
+    DB: db, QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace, CTRADER_HUB: namespace,
     FIREBASE_PROJECT_ID: "project-test", FIREBASE_WEB_API_KEY: "a".repeat(32),
     WEBSOCKET_OWNER_UID: "owner-test", CORS_ALLOWED_ORIGINS: "https://app.example.test",
     BINANCE_SPOT_SOURCE_APPROVED: "true",
@@ -900,7 +914,7 @@ test("Spot downstream handshake requires explicit zero-cost billing verification
     },
   }), {
     DB: db,
-    SPOT_HUB: namespace,
+    SPOT_HUB: namespace, CTRADER_HUB: namespace,
     BINANCE_SPOT_SOURCE_APPROVED: "true",
     BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
     BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "false",
@@ -943,7 +957,7 @@ test("Spot downstream handshake routes to the canonical-instrument shard for on-
     },
   }), {
     DB: db,
-    SPOT_HUB: namespace,
+    SPOT_HUB: namespace, CTRADER_HUB: namespace,
     BINANCE_SPOT_SOURCE_APPROVED: "true",
     BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
     BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
@@ -1130,7 +1144,7 @@ test("Spot owner OFF persists global disable before stopping every registered sh
       headers: { Authorization: "Bearer " + makeSignedFirebaseToken(), "Content-Type": "application/json" },
       body: JSON.stringify({ enabled: false }),
     }), {
-      DB: db, SPOT_HUB: namespace, WEBSOCKET_OWNER_UID: "firebase-user-123",
+      DB: db, SPOT_HUB: namespace, CTRADER_HUB: namespace, WEBSOCKET_OWNER_UID: "firebase-user-123",
       ...firebaseVerifierEnv,
     });
     assert.equal(response.status, 200);
@@ -1212,7 +1226,7 @@ test("Spot owner OFF fails closed when the shard registry exceeds the 500-shard 
       headers: { Authorization: "Bearer " + makeSignedFirebaseToken(), "Content-Type": "application/json" },
       body: JSON.stringify({ enabled: false }),
     }), {
-      DB: db, SPOT_HUB: namespace, WEBSOCKET_OWNER_UID: "firebase-user-123",
+      DB: db, SPOT_HUB: namespace, CTRADER_HUB: namespace, WEBSOCKET_OWNER_UID: "firebase-user-123",
       ...firebaseVerifierEnv,
     });
     assert.equal(response.status, 503);
@@ -1284,7 +1298,7 @@ test("Spot owner OFF remains globally disabled and reports any shard stop failur
       headers: { Authorization: "Bearer " + makeSignedFirebaseToken(), "Content-Type": "application/json" },
       body: JSON.stringify({ enabled: false }),
     }), {
-      DB: db, SPOT_HUB: namespace, WEBSOCKET_OWNER_UID: "firebase-user-123",
+      DB: db, SPOT_HUB: namespace, CTRADER_HUB: namespace, WEBSOCKET_OWNER_UID: "firebase-user-123",
       ...firebaseVerifierEnv,
     });
     assert.equal(response.status, 503);
