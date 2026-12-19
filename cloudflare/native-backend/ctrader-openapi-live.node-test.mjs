@@ -388,5 +388,3 @@ test("observer callback exceptions cannot interrupt live cTrader lifecycle or tr
   const stopped = await adapter.stop();
   assert.equal(stopped.stopped, true);
 });
-
-});
