@@ -36,4 +36,7 @@ jobs:
       - name: Probe deployed public WSS ingress
         env:
           PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url }}
+          SPOT_SMOKE_ID_TOKEN: ${{ secrets.SPOT_SMOKE_ID_TOKEN }}
+          SPOT_SMOKE_SYMBOL: ${{ vars.SPOT_SMOKE_SYMBOL }}
+          SPOT_SMOKE_CANONICAL_ID: ${{ vars.SPOT_SMOKE_CANONICAL_ID }}
         run: node cloudflare/native-backend/public-wss-live-smoke.mjs
