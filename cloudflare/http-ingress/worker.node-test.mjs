@@ -25,6 +25,41 @@ test("HTTP ingress exposes cTrader owner control and ticket routes without expos
   assert.equal(validateIngressRequest(request("/ws/ctrader-market-data", {headers:{Upgrade:"websocket"}}), ENV).response.status, 404);
 });
 
+test("HTTP ingress forwards authenticated global market-feed OFF to the native backend", async () => {
+  let forwarded = null;
+  const env = {
+    PRODUCTION_ORIGIN: {
+      async fetch(request) {
+        forwarded = request;
+        return new Response(JSON.stringify({
+          status: "stopped", enabled: false, confirmed: true,
+          providers: [
+            { provider: "websocket", confirmed: true },
+            { provider: "ohlcv", confirmed: true },
+            { provider: "binanceSpot", confirmed: true },
+            { provider: "ctrader", confirmed: true },
+          ],
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      },
+    },
+  };
+  const response = await worker.fetch(request("/v1/owner/market-feeds/off", {
+    method: "POST",
+    headers: {
+      Origin: "https://localhost",
+      Authorization: "Bearer test-owner-token",
+      "Content-Type": "application/json",
+    },
+    body: "{}",
+  }), env);
+  assert.equal(response.status, 200);
+  assert.equal(new URL(forwarded.url).pathname, "/v1/owner/market-feeds/off");
+  assert.equal(forwarded.method, "POST");
+  assert.equal(forwarded.headers.get("authorization"), "Bearer test-owner-token");
+  assert.equal(forwarded.headers.has("origin"), false);
+  assert.equal((await response.json()).confirmed, true);
+});
+
 test("HTTP ingress terminates valid CORS preflight locally and rejects invalid origins/headers", async () => {
   let forwarded=false;
   const env={PRODUCTION_ORIGIN:{async fetch(){forwarded=true;return new Response(null,{status:204});}}};
@@ -118,8 +153,7 @@ test("HTTP ingress manifest exposes only the dedicated HTTP Worker", () => {
   assert.equal(config.name,"dezzta-chart-http-ingress");
   assert.equal(config.workers_dev,true);
   assert.equal(config.preview_urls,false);
-  assert.deepEqual(config.limits, { subrequests: 1 }, "HTTP ingress caps its single origin subrequest");
-  assert.equal(config.limits.cpu_ms, undefined, "Workers Free keeps its fixed 10 ms CPU limit");
+  assert.equal(Object.hasOwn(config, "limits"), false, "custom limits require Standard usage model and are excluded from Workers Free");
   assert.deepEqual(config.services,[{binding:"PRODUCTION_ORIGIN",service:"dezzta-chart-wss-origin"}]);
 });
 
@@ -222,8 +256,10 @@ test("HTTP ingress accepts Capacitor Android origin and keeps Origin inside the 
   assert.equal((await response.json()).status,"ok");
 });
 
-test("HTTP ingress explicitly caps Free-tier CPU and one origin subrequest", () => {
-  const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.deepEqual(manifest.limits, { subrequests: 1 });
-  assert.equal(manifest.limits.cpu_ms, undefined, "Workers Free CPU remains at its fixed 10 ms limit");
+test("HTTP and WSS ingress manifests remain compatible with Workers Free usage model", () => {
+  for (const path of ["./wrangler.jsonc", "../production-ingress/wrangler.jsonc", "../public-wss/wrangler.jsonc"]) {
+    const manifest = JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+    assert.equal(Object.hasOwn(manifest, "limits"), false,
+      `${path} must not configure custom limits because Wrangler custom limits require Standard usage model`);
+  }
 });

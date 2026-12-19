@@ -8,14 +8,16 @@ const workerPath = fileURLToPath(new URL("./worker.mjs", import.meta.url));
 const config = JSON.parse(readFileSync(configPath, "utf8"));
 const originConfig = JSON.parse(readFileSync(new URL("../origin/wrangler.jsonc", import.meta.url), "utf8"));
 
-test("production ingress manifest targets the real proxy Worker", () => {
+test("production ingress manifest targets the real proxy Worker and stays Workers Free compatible", () => {
   assert.equal(originConfig.limits, undefined);
   assert.equal(config.name, "dezzta-chart-public-wss");
   assert.equal(config.main, "worker.mjs");
   assert.equal(existsSync(workerPath), true);
   assert.equal(config.compatibility_date, "2026-12-01");
-  assert.deepEqual(config.limits, { subrequests: 1 }, "production ingress must cap the one origin subrequest");
-  assert.equal(config.limits.cpu_ms, undefined, "Workers Free CPU remains at its fixed 10 ms limit");
+  // Custom limits are supported only by the Standard Usage Model. Keep the
+  // Free-plan ingress manifest on platform defaults; do not imply a local
+  // subrequest cap that Cloudflare will reject or silently not enforce.
+  assert.equal(config.limits, undefined, "Workers Free must not declare custom resource limits");
   assert.deepEqual(config.services, [
     { binding: "PRODUCTION_ORIGIN", service: "dezzta-chart-wss-origin" },
   ]);

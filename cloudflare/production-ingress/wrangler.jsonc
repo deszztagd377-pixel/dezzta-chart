@@ -13,8 +13,5 @@
       "binding": "PRODUCTION_ORIGIN",
       "service": "dezzta-chart-wss-origin"
     }
-  ],
-  "limits": {
-    "subrequests": 1
-  }
+  ]
 }
