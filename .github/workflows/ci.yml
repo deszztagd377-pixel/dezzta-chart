@@ -236,6 +236,10 @@ jobs:
           print(f"D1 migration chain PASS: {len(migrations)} migrations; OHLCV and Spot controls default OFF")
           PY
 
+      - name: Run Cloudflare Durable Object runtime integration suites
+        if: ${{ always() && !cancelled() }}
+        run: npm run test:cloudflare-durable-objects
+
       - name: Test fail-closed production WSS origin entrypoint
         if: ${{ always() && !cancelled() }}
         run: |
