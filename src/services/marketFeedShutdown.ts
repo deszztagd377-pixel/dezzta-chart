@@ -24,7 +24,10 @@ export async function disableAllMarketFeeds(
   const providers = payload?.providers;
   const validStatus = payload?.status === "stopped" || payload?.status === "partial_failure";
   const validShape = validStatus && payload?.enabled === false &&
-    Array.isArray(providers) && typeof payload?.confirmed === "boolean";
+    Array.isArray(providers) && providers.every(item =>
+      item !== null && typeof item === "object" &&
+      typeof item.provider === "string" && typeof item.confirmed === "boolean") &&
+    typeof payload?.confirmed === "boolean";
   if (!validShape) {
     return {
       websocketOffConfirmed: false,
@@ -34,7 +37,9 @@ export async function disableAllMarketFeeds(
     };
   }
 
-  const confirmed = new Map(providers.map(item => [item.provider, item.confirmed === true]));
+  const confirmed = new Map<string, boolean>(
+    providers.map(item => [item.provider, item.confirmed] as const),
+  );
   const allProvidersConfirmed = ["websocket", "ohlcv", "binanceSpot", "ctrader"]
     .every(provider => confirmed.get(provider) === true);
   // Preserve per-provider confirmations for an intentional partial-failure
