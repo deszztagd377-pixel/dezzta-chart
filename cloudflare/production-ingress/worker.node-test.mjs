@@ -691,6 +691,8 @@ test("readiness endpoint is exposed only as GET and does not accept query parame
 
 test("production ingress manifest targets the deployed public WSS Worker and private origin binding", () => {
   const manifest = readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8");
+  const manifestConfig = JSON.parse(manifest);
+  assert.deepEqual(manifestConfig.limits, { cpu_ms: 10, subrequests: 1 });
   assert.match(manifest, /"name"\s*:\s*"dezzta-chart-public-wss"/);
   assert.match(manifest, /"workers_dev"\s*:\s*true/);
   assert.match(manifest, /"preview_urls"\s*:\s*false/);
