@@ -73,6 +73,25 @@ jobs:
           EOF
           npx cap add android
           npx cap sync android
+          # Add Google's public Maven Central mirror ahead of Central. This
+          # preserves the original repositories as fallback and mitigates
+          # transient HTTP 429 responses without changing dependency versions.
+          python - <<'PY'
+          from pathlib import Path
+          root = Path("android")
+          mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
+          changed = 0
+          for path in [*root.rglob("*.gradle"), *root.rglob("*.gradle.kts")]:
+              source = path.read_text(encoding="utf-8")
+              if "mavenCentral()" not in source or mirror in source:
+                  continue
+              source = source.replace("mavenCentral()", mirror + "\n        mavenCentral()")
+              path.write_text(source, encoding="utf-8")
+              changed += 1
+          if changed == 0:
+              raise SystemExit("No generated Gradle Maven Central repository declarations were updated")
+          print(f"Configured Google Maven Central mirror in {changed} generated Gradle files")
+          PY
           test -s dist/assets/sql-wasm.wasm
           test -s android/app/src/main/assets/capacitor.plugins.json
           cat android/app/src/main/assets/capacitor.plugins.json
