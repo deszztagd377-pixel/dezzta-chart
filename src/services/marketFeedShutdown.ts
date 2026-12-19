@@ -5,6 +5,13 @@ export interface MarketFeedShutdownResult {
   ctraderOffConfirmed: boolean;
 }
 
+interface MarketFeedShutdownPayload {
+  status?: "stopped" | "partial_failure" | string;
+  enabled?: boolean;
+  confirmed?: boolean;
+  providers?: Array<{ provider?: string; confirmed?: boolean }>;
+}
+
 export async function disableAllMarketFeeds(
   baseUrl: string,
   idToken: string,
@@ -18,9 +25,7 @@ export async function disableAllMarketFeeds(
     body: "{}",
     keepalive: true,
   });
-  const payload = await response.json().catch(() => null) as {
-    providers?: Array<{ provider?: string; confirmed?: boolean }>;
-  } | null;
+  const payload = await response.json().catch(() => null) as MarketFeedShutdownPayload | null;
   const providers = payload?.providers;
   const validStatus = payload?.status === "stopped" || payload?.status === "partial_failure";
   const validShape = validStatus && payload?.enabled === false &&
@@ -38,7 +43,7 @@ export async function disableAllMarketFeeds(
   }
 
   const confirmed = new Map<string, boolean>(
-    providers.map(item => [item.provider, item.confirmed] as const),
+    providers.map(item => [item.provider as string, item.confirmed as boolean] as const),
   );
   const allProvidersConfirmed = ["websocket", "ohlcv", "binanceSpot", "ctrader"]
     .every(provider => confirmed.get(provider) === true);
