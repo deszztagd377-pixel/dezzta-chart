@@ -112,8 +112,11 @@ async function connectAuthorizedSpotFeed(ticket, symbol) {
       let message;
       try { message = JSON.parse(String(messageEvent.data)); }
       catch { return finish(new Error("authenticated_spot_wss_invalid_json")); }
-      if (message?.provider !== "binance_spot" || message.symbol !== symbol) return;
-      if (message.type !== "market_data" || message.dataset !== "SPOT" ||
+      // Ignore the initial "subscribed" acknowledgement and status frames;
+      // the acceptance proof must be an actual provider market-data event.
+      if (message?.provider !== "binance_spot" || message.symbol !== symbol ||
+          message.type !== "market_data") return;
+      if (message.dataset !== "SPOT" ||
           message.marketType !== "spot" || !message.event ||
           typeof message.event !== "object" || Array.isArray(message.event)) {
         return finish(new Error("authenticated_spot_wss_invalid_market_data_envelope"));
@@ -170,9 +173,11 @@ async function connectAuthorizedCtraderFeed(ticket, symbol) {
       let message;
       try { message = JSON.parse(String(messageEvent.data)); }
       catch { return finish(new Error("authenticated_ctrader_wss_invalid_json")); }
-      if (message?.provider !== "ctrader_open_api" || message.symbol !== symbol) return;
-      if (message.type !== "market_data" ||
-          !["SPOT", "DEPTH"].includes(message.dataset) ||
+      // Ignore the initial "subscribed" acknowledgement and status frames;
+      // only a real cTrader Spot/Depth payload can satisfy this probe.
+      if (message?.provider !== "ctrader_open_api" || message.symbol !== symbol ||
+          message.type !== "market_data") return;
+      if (!["SPOT", "DEPTH"].includes(message.dataset) ||
           message.marketType !== "broker-cfd" ||
           !message.event || typeof message.event !== "object" || Array.isArray(message.event)) {
         return finish(new Error("authenticated_ctrader_wss_invalid_market_data_envelope"));
