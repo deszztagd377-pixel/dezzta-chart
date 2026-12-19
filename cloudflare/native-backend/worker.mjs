@@ -711,13 +711,6 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
 
 async function listAuthorizedSpotInstruments(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "spot_catalogue_unavailable" }, 503);
-  if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
-      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
-      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
-    return json({ error: "spot_source_terms_or_zero_cost_billing_not_verified" }, 503);
-  }
-  const control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first().catch(() => null);
-  if (control?.enabled !== 1) return json({ error: "spot_market_data_disabled" }, 503);
   const authentication = await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
   const nowNs = (BigInt(Date.now()) * 1_000_000n).toString();

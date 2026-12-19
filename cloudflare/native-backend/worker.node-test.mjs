@@ -830,6 +830,33 @@ test("production Wrangler manifest keeps observability redacted and non-persiste
   assert.equal(manifest.observability?.traces?.head_sampling_rate, 0.1);
 });
 
+test("Spot metadata catalogue remains readable while live-feed approval and D1 controls are OFF", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = makeFirebaseLookupFetch({
+    localId: "firebase-user-123",
+    disabled: false,
+    validSince: String(Math.floor(Date.now() / 1000) - 60),
+  });
+  try {
+    const token = makeSignedFirebaseToken();
+    const response = await worker.fetch(request("/v1/spot/instruments", {
+      headers: { Authorization: "Bearer " + token },
+    }), {
+      DB: makeDb(),
+      ...firebaseVerifierEnv,
+      BINANCE_SPOT_SOURCE_APPROVED: "false",
+      BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "false",
+      BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "false",
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      provider: "binance_spot", dataset: "SPOT", marketType: "spot", instruments: [],
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Spot ticket issuance requires explicit zero-cost billing verification", async () => {
   const response = await issueSpotWebSocketTicket(request("/v1/auth/spot-websocket-ticket", {
     method: "POST",

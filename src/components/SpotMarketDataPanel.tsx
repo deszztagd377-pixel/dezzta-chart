@@ -56,6 +56,7 @@ const SpotMarketDataPanel: React.FC<{
   const [catalogSyncMessage, setCatalogSyncMessage] = useState('');
   const [catalogRefreshRevision, setCatalogRefreshRevision] = useState(0);
   const pendingConnectionRef = useRef<SpotWebSocketConnection | null>(null);
+  const catalogAutoSyncAttempted = useRef(false);
   const selected = useMemo(
     () => instruments.find((item) => item.canonicalInstrumentId === selectedId) ?? null,
     [instruments, selectedId],
@@ -165,15 +166,35 @@ const SpotMarketDataPanel: React.FC<{
     let active = true;
     setStatus('loading');
     setError('');
-    void getIdToken().then((idToken) => fetchSpotInstruments({
-      baseUrl: httpApiBaseUrl, idToken, signal: controller.signal,
-    })).then((items) => {
-      if (!active) return;
+    void getIdToken().then(async (idToken) => {
+      let items = await fetchSpotInstruments({
+        baseUrl: httpApiBaseUrl, idToken, signal: controller.signal,
+      });
+      // Metadata bootstrap is read-only against Binance exchangeInfo and never
+      // enables the market feed. Run once per mounted panel when the owner has
+      // no catalog entries, then reload the persisted canonical mappings.
+      if (!items.length && !catalogAutoSyncAttempted.current && active) {
+        catalogAutoSyncAttempted.current = true;
+        try {
+          await syncSpotCatalog({ baseUrl: httpApiBaseUrl, idToken, signal: controller.signal });
+          if (active && !controller.signal.aborted) {
+            items = await fetchSpotInstruments({
+              baseUrl: httpApiBaseUrl, idToken, signal: controller.signal,
+            });
+          }
+        } catch (syncError) {
+          if (active && !controller.signal.aborted) {
+            setCatalogSyncMessage(syncError instanceof Error
+              ? syncError.message : 'Sinkronisasi metadata Binance otomatis gagal.');
+          }
+        }
+      }
+      if (!active || controller.signal.aborted) return;
       setInstruments(items);
       setSelectedId((current) => items.some((item) => item.canonicalInstrumentId === current)
         ? current : items[0]?.canonicalInstrumentId ?? '');
       setStatus(items.length ? 'closed' : 'unavailable');
-      if (!items.length) setError('Tidak ada instrumen Spot yang sudah dipetakan dan diizinkan untuk akun ini.');
+      if (!items.length) setError('Katalog metadata kosong atau akun tidak memiliki instrumen yang diizinkan. Feed tetap OFF.');
     }).catch((reason: unknown) => {
       if (!active || controller.signal.aborted) return;
       setInstruments([]);
