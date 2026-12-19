@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import {
   getWebSocketServerState,
+  isWebSocketOffActionDisabled,
+  isWebSocketOnActionDisabled,
   setWebSocketServerEnabled,
   WebSocketServerControlError,
   type WebSocketServerState,
@@ -147,10 +149,10 @@ const WebSocketServerControl: React.FC<WebSocketServerControlProps> = ({ apiBase
           )}
           {error && <p className="websocket-server-control__error" role="alert">{error}</p>}
           <div className="websocket-server-control__actions">
-            <button type="button" onClick={() => void changeEnabled(true)} disabled={busy || !state || state.enabled}>
+            <button type="button" onClick={() => void changeEnabled(true)} disabled={busy || isWebSocketOnActionDisabled(state)}>
               Nyalakan server
             </button>
-            <button type="button" onClick={() => void changeEnabled(false)} disabled={busy || !state || !state.enabled}>
+            <button type="button" onClick={() => void changeEnabled(false)} disabled={busy || isWebSocketOffActionDisabled(state)}>
               Matikan server
             </button>
             <button type="button" onClick={() => void refresh()} disabled={busy}>

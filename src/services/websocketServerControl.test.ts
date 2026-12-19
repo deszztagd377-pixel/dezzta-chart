@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   WEBSOCKET_SERVER_CONTROL_TIMEOUT_MS,
   getWebSocketServerState,
+  isWebSocketOffActionDisabled,
+  isWebSocketOnActionDisabled,
   setWebSocketServerEnabled,
   WebSocketServerControlError,
 } from './websocketServerControl';
@@ -19,6 +21,15 @@ const state = {
 };
 
 describe('WebSocket Server Master API client', () => {
+  it('keeps the OFF action available when status is unknown, and disables it only when already OFF', () => {
+    expect(isWebSocketOffActionDisabled(null)).toBe(false);
+    expect(isWebSocketOffActionDisabled({ enabled: true })).toBe(false);
+    expect(isWebSocketOffActionDisabled({ enabled: false })).toBe(true);
+    expect(isWebSocketOnActionDisabled(null)).toBe(true);
+    expect(isWebSocketOnActionDisabled({ enabled: true })).toBe(true);
+    expect(isWebSocketOnActionDisabled({ enabled: false })).toBe(false);
+  });
+
   it('allows the backend bounded cross-replica OFF acknowledgement to complete', () => {
     expect(WEBSOCKET_SERVER_CONTROL_TIMEOUT_MS).toBeGreaterThan(12_000);
   });
