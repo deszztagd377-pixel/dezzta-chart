@@ -27,7 +27,22 @@ export async function disableAllMarketFeeds(
   baseUrl: string,
   idToken: string,
 ): Promise<MarketFeedShutdownResult> {
-  const response = await fetch(`${baseUrl.replace(/\/$/, "")}/v1/owner/market-feeds/off`, {
+  if (typeof idToken !== "string" || !idToken.trim()) {
+    throw new Error("Firebase identity token is required for feed shutdown.");
+  }
+  let endpoint: URL;
+  try { endpoint = new URL(baseUrl); }
+  catch { throw new Error("Market-data backend URL is invalid."); }
+  if (!["http:", "https:"].includes(endpoint.protocol) || endpoint.username || endpoint.password) {
+    throw new Error("Market-data backend URL must use HTTP(S) without embedded credentials.");
+  }
+  if (import.meta.env.PROD && endpoint.protocol !== "https:") {
+    throw new Error("Production feed shutdown requires HTTPS.");
+  }
+  endpoint.pathname = "/v1/owner/market-feeds/off";
+  endpoint.search = "";
+  endpoint.hash = "";
+  const response = await fetch(endpoint.toString(), {
     method: "POST",
     headers: {
       Authorization: `Bearer ${idToken}`,

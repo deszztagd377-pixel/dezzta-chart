@@ -149,4 +149,27 @@ describe("global app-exit feed shutdown", () => {
       });
   });
 
+  it("normalizes the shutdown endpoint path and removes caller-supplied query parameters", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(allOff), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await disableAllMarketFeeds("https://market.example.test/unsafe/path?token=leak#fragment", "firebase-token");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://market.example.test/v1/owner/market-feeds/off");
+  });
+
+  it("rejects empty identity tokens before making a shutdown request", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(disableAllMarketFeeds("https://market.example.test", "  "))
+      .rejects.toThrow("Firebase identity token is required");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects backend URLs containing embedded credentials", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(disableAllMarketFeeds("https://user:pass@market.example.test", "firebase-token"))
+      .rejects.toThrow("without embedded credentials");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
 });
