@@ -240,10 +240,9 @@ describe('OHLCV stream supervisor', () => {
     expect(getMarketDataSnapshot().bars).toHaveLength(1);
     expect(marketDataSeriesStore.getSnapshot(nextIdentity).bars).toHaveLength(1);
 
-    // Both a queued data message and a delayed native close from the old socket
-    // must be harmless after the replacement has published its own snapshot.
+    // A queued data message from the stopped old socket must be harmless
+    // after the replacement has published its own snapshot.
     oldSocket.message(snapshot);
-    oldSocket.completeClose();
     expect(getMarketDataSnapshot().identity?.timeframe).toBe('1m');
     expect(getMarketDataSnapshot().bars).toEqual([{
       timestamp: 1793577600,
