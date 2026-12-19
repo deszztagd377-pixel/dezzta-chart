@@ -152,6 +152,22 @@ test("stopping cTrader live feed unsubscribes spot and depth before closing the 
   assert.equal(adapter.heartbeatTimer, null);
 });
 
+test("closes the upstream socket after a post-open transport error", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket, closeConfirmTimeoutMs: 50,
+  });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  socket.emit("error", {});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(socket.readyState, 3);
+  assert.equal(adapter.socket, null);
+  assert.equal(adapter.health().connected, false);
+  assert.equal(adapter.health().status, "disconnected");
+  assert.equal(adapter.heartbeatTimer, null);
+});
+
 test("does not report OFF when the upstream WebSocket never confirms closure", async () => {
   FakeWebSocket.instances = [];
   const adapter = new CtraderOpenApiLiveAdapter({
