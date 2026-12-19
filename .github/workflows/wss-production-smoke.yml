@@ -1,0 +1,36 @@
+name: DEZZTA CHART - Production WSS Smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      public_wss_base_url:
+        description: Deployed public WSS workers.dev base URL
+        required: true
+        default: https://dezzta-chart-public-wss.deszztagd377.workers.dev
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-wss-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: Verify deployed WSS ingress and fail-closed provider gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout selected commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Probe deployed public WSS ingress
+        env:
+          PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url }}
+        run: node cloudflare/native-backend/public-wss-live-smoke.mjs
