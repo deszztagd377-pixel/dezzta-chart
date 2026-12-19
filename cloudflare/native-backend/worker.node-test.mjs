@@ -2,7 +2,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign as signBytes } from "node:crypto";
-import worker, { checkSchema, connectSpotWebSocket, ctraderConfigReady, hasActiveOhlcvCatalogue, issueSpotWebSocketTicket, ohlcvControlPayload, ownerSpotUpstreamControl, syncBinanceSpotCatalog, verifyFirebaseIdToken } from "./worker.mjs";
+import worker, { checkSchema, connectSpotWebSocket, ctraderConfigReady, hasActiveOhlcvCatalogue, issueSpotWebSocketTicket, ohlcvControlPayload, ownerSpotUpstreamControl, ownerCtraderControl, syncBinanceSpotCatalog, verifyFirebaseIdToken } from "./worker.mjs";
 
 function request(path, { method = "GET", headers = {}, body } = {}) {
   return new Request("https://native-backend.example.workers.dev" + path, { method, headers, body });
@@ -1553,4 +1553,196 @@ test("cTrader public WSS route checks explicit global OFF before consuming a tic
   assert.deepEqual(await response.json(), { error: "ctrader_market_data_disabled" });
   assert.equal(ticketQueries, 0);
   assert.equal(namespaceLookups, 0);
+});
+
+
+function makeCtraderOwnerControlHarness({
+  enabled = 0,
+  ready = true,
+  stopConfirmed = true,
+  explicitOnConfirmed = true,
+} = {}) {
+  const state = { enabled, revision: 1, updatedAtMs: 100 };
+  const operations = [];
+  const db = {
+    prepare(sql) {
+      let values = [];
+      return {
+        bind(...args) { values = args; return this; },
+        async first() {
+          if (sql.includes("UPDATE ctrader_market_data_control")) {
+            state.enabled = values[0];
+            state.revision += 1;
+            state.updatedAtMs = values[1];
+            return { ...state };
+          }
+          if (sql.includes("SELECT enabled, revision")) return { ...state };
+          return null;
+        },
+        async run() {
+          if (sql.includes("UPDATE ctrader_market_data_control")) {
+            state.enabled = values[0];
+            state.revision += 1;
+            state.updatedAtMs = values[1];
+          }
+          return { success: true };
+        },
+      };
+    },
+    async batch() { return []; },
+  };
+  const namespace = {
+    idFromName(name) { return name; },
+    get(id) {
+      return {
+        async fetch(url, init) {
+          const operation = String(url).split("/").at(-1);
+          operations.push({ id, operation, method: init?.method });
+          if (operation === "stop") {
+            return new Response(JSON.stringify({ confirmed: stopConfirmed }), {
+              status: stopConfirmed ? 200 : 503,
+              headers: { "content-type": "application/json" },
+            });
+          }
+          if (operation === "enable") {
+            return new Response(JSON.stringify({ explicitOnConfirmed }), {
+              status: explicitOnConfirmed ? 200 : 503,
+              headers: { "content-type": "application/json" },
+            });
+          }
+          return new Response("not found", { status: 404 });
+        },
+      };
+    },
+  };
+  const env = {
+    DB: db,
+    CTRADER_HUB: namespace,
+    WEBSOCKET_OWNER_UID: "owner-1",
+    CTRADER_CLIENT_ID: "client-id",
+    CTRADER_CLIENT_SECRET: "client-secret",
+    CTRADER_REFRESH_TOKEN: "view-only-refresh-token",
+    CTRADER_ACCOUNT_ID: "12345",
+    CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+    CTRADER_SOURCE_APPROVED: ready ? "true" : "false",
+    CTRADER_PROVIDER_TERMS_VERIFIED: "true",
+    CTRADER_ZERO_COST_BILLING_VERIFIED: "true",
+  };
+  return { state, operations, env };
+}
+
+test("cTrader owner control GET returns persisted state and all readiness gates", async () => {
+  const harness = makeCtraderOwnerControlHarness({ enabled: 1 });
+  const response = await ownerCtraderControl(
+    request("/v1/owner/ctrader/server"),
+    harness.env,
+    { subject: "owner-1" },
+  );
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.enabled, true);
+  assert.equal(payload.readiness.ready, true);
+  assert.equal(payload.provider, "ctrader_open_api");
+  assert.equal(harness.operations.length, 0);
+});
+
+test("cTrader owner GLOBAL OFF persists OFF and waits for Durable Object upstream confirmation", async () => {
+  const harness = makeCtraderOwnerControlHarness({ enabled: 1, stopConfirmed: true });
+  const response = await ownerCtraderControl(
+    request("/v1/owner/ctrader/server", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    }),
+    harness.env,
+    { subject: "owner-1" },
+  );
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).enabled, false);
+  assert.equal(harness.state.enabled, 0);
+  assert.deepEqual(harness.operations.map(item => item.operation), ["stop"]);
+});
+
+test("cTrader owner GLOBAL OFF never reports success when upstream closure is unconfirmed", async () => {
+  const harness = makeCtraderOwnerControlHarness({ enabled: 1, stopConfirmed: false });
+  const response = await ownerCtraderControl(
+    request("/v1/owner/ctrader/server", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    }),
+    harness.env,
+    { subject: "owner-1" },
+  );
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, "ctrader_disabled_stop_unconfirmed");
+  assert.equal(harness.state.enabled, 0);
+});
+
+test("cTrader owner GLOBAL ON is blocked before changing D1 when provider readiness is incomplete", async () => {
+  const harness = makeCtraderOwnerControlHarness({ enabled: 0, ready: false });
+  const response = await ownerCtraderControl(
+    request("/v1/owner/ctrader/server", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ enabled: true }),
+    }),
+    harness.env,
+    { subject: "owner-1" },
+  );
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error, "ctrader_source_credentials_terms_or_zero_cost_gate_missing");
+  assert.equal(harness.state.enabled, 0);
+  assert.equal(harness.operations.length, 0);
+});
+
+test("cTrader owner GLOBAL ON clears restart latch only after explicit Durable Object confirmation", async () => {
+  const harness = makeCtraderOwnerControlHarness({ enabled: 0, explicitOnConfirmed: true });
+  const response = await ownerCtraderControl(
+    request("/v1/owner/ctrader/server", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ enabled: true }),
+    }),
+    harness.env,
+    { subject: "owner-1" },
+  );
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).enabled, true);
+  assert.equal(harness.state.enabled, 1);
+  assert.deepEqual(harness.operations.map(item => item.operation), ["enable"]);
+});
+
+test("cTrader owner GLOBAL ON rolls D1 back to OFF when Durable Object confirmation fails", async () => {
+  const harness = makeCtraderOwnerControlHarness({ enabled: 0, explicitOnConfirmed: false });
+  const response = await ownerCtraderControl(
+    request("/v1/owner/ctrader/server", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ enabled: true }),
+    }),
+    harness.env,
+    { subject: "owner-1" },
+  );
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, "ctrader_explicit_on_not_confirmed");
+  assert.equal(harness.state.enabled, 0);
+  assert.deepEqual(harness.operations.map(item => item.operation), ["enable"]);
+});
+
+test("cTrader owner control rejects a non-owner before reading or mutating state", async () => {
+  const harness = makeCtraderOwnerControlHarness({ enabled: 1 });
+  const response = await ownerCtraderControl(
+    request("/v1/owner/ctrader/server", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    }),
+    harness.env,
+    { subject: "different-user" },
+  );
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, "owner_access_required");
+  assert.equal(harness.state.enabled, 1);
+  assert.equal(harness.operations.length, 0);
 });
