@@ -170,6 +170,22 @@ test("Spot catalogue and one-time ticket endpoints forward through origin", asyn
     body: { symbol: "BTCUSDT", canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000" } });
 });
 
+
+test("owner global market-feed OFF preserves backend authentication rejection", async () => {
+  const response = await worker.fetch(new Request(base + "/v1/owner/market-feeds/off", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ enabled: false }),
+  }), binding(async request => {
+    assert.equal(request.url, base + "/v1/owner/market-feeds/off");
+    assert.equal(request.method, "POST");
+    assert.equal(request.headers.has("authorization"), false);
+    return Response.json({ error: "authentication_required" }, { status: 401 });
+  }));
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: "authentication_required" });
+});
+
 test("owner global market-feed OFF route forwards authenticated POST to backend", async () => {
   const response = await worker.fetch(new Request(base + "/v1/owner/market-feeds/off", {
     method: "POST",
