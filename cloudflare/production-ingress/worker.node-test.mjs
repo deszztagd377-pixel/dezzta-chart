@@ -386,6 +386,10 @@ test("production ingress exposes the public workers.dev endpoint without preview
   assert.equal(manifest.workers_dev, true);
   assert.equal(manifest.preview_urls, false);
   assert.equal(manifest.observability.enabled, false);
+  assert.deepEqual(manifest.limits, {
+    cpu_ms: 10,
+    subrequests: 1,
+  }, "public ingress must remain within the intended per-invocation CPU and single-origin-fetch envelope");
   assert.equal(manifest.routes, undefined);
 });
 
