@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from './auth/AuthProvider';
-import { disableAllMarketFeeds } from './services/marketFeedShutdown';
+import { installMarketFeedLifecycleShutdown } from './services/marketFeedLifecycle';
 import Header from './components/Header';
 import BottomNav, { type NavItem } from './components/BottomNav';
 import CandlestickChart from './components/CandlestickChart';
@@ -29,7 +29,6 @@ const PUBLIC_HTTP_API_BASE_URL = 'https://dezzta-chart-http-ingress.deszztagd377
 const App: React.FC = () => {
   const [timeframe, setTimeframe] = useState<Timeframe>('1d');
   const { user } = useAuth();
-  const offTokenRef = useRef<string | null>(null);
   const [activeItem, setActiveItem] = useState<NavItem>('chart');
   const [showGrid, setShowGrid] = useState<boolean>(() =>
     readBooleanPreference(() => window.localStorage, SHOW_GRID_STORAGE_KEY, true),
@@ -52,60 +51,15 @@ const App: React.FC = () => {
   const biquoteApiBaseUrl =
     import.meta.env.VITE_BIQUOTE_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
 
-  // Cache a fresh owner token while the app is active. pagehide/visibilitychange
-  // must start the keepalive OFF request synchronously; waiting for an OAuth
-  // refresh during teardown can lose the request when Android suspends WebView.
-  // Reopening the app never re-enables the server automatically.
+  // App background/exit sends one authenticated global OFF. Foregrounding
+  // refreshes the token only; it never turns any market feed back ON.
   useEffect(() => {
-    if (!user || !httpApiBaseUrl.trim()) {
-      offTokenRef.current = null;
-      return;
-    }
-    let disposed = false;
-    let offRequestSent = false;
-    const refreshOffToken = async () => {
-      try {
-        const token = await user.getIdToken();
-        if (!disposed) offTokenRef.current = token;
-      } catch {
-        if (!disposed) offTokenRef.current = null;
-      }
-    };
-    void refreshOffToken();
-    const tokenRefreshTimer = window.setInterval(() => {
-      void refreshOffToken();
-    }, 45 * 60 * 1000);
-    const sendGlobalOff = () => {
-      if (offRequestSent) return;
-      offRequestSent = true;
-      const cachedToken = offTokenRef.current;
-      if (cachedToken) {
-        void disableAllMarketFeeds(httpApiBaseUrl, cachedToken);
-        return;
-      }
-      // Best-effort fallback only when no token has been cached yet.
-      void user.getIdToken()
-        .then((idToken) => disableAllMarketFeeds(httpApiBaseUrl, idToken))
-        .catch(() => undefined);
-    };
-    const handleVisibility = () => {
-      if (document.visibilityState !== 'visible') sendGlobalOff();
-      else {
-        offRequestSent = false;
-        void refreshOffToken();
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibility);
-    window.addEventListener('pagehide', sendGlobalOff);
-    return () => {
-      disposed = true;
-      window.clearInterval(tokenRefreshTimer);
-      document.removeEventListener('visibilitychange', handleVisibility);
-      window.removeEventListener('pagehide', sendGlobalOff);
-      offTokenRef.current = null;
-    };
+    if (!user || !httpApiBaseUrl.trim()) return;
+    return installMarketFeedLifecycleShutdown({
+      apiBaseUrl: httpApiBaseUrl,
+      getIdToken: () => user.getIdToken(),
+    });
   }, [httpApiBaseUrl, user]);
-
 
   useEffect(() => {
     writeBooleanPreference(() => window.localStorage, SHOW_GRID_STORAGE_KEY, showGrid);
