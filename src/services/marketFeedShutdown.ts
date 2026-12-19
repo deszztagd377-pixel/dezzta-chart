@@ -6,10 +6,21 @@ export interface MarketFeedShutdownResult {
 }
 
 interface MarketFeedShutdownPayload {
-  status?: "stopped" | "partial_failure" | string;
+  status?: string;
   enabled?: boolean;
   confirmed?: boolean;
   providers?: Array<{ provider?: string; confirmed?: boolean }>;
+}
+
+const REQUIRED_PROVIDERS = ["websocket", "ohlcv", "binanceSpot", "ctrader"] as const;
+
+function unconfirmedShutdown(): MarketFeedShutdownResult {
+  return {
+    websocketOffConfirmed: false,
+    ohlcvOffConfirmed: false,
+    spotOffConfirmed: false,
+    ctraderOffConfirmed: false,
+  };
 }
 
 export async function disableAllMarketFeeds(
@@ -27,36 +38,29 @@ export async function disableAllMarketFeeds(
   });
   const payload = await response.json().catch(() => null) as MarketFeedShutdownPayload | null;
   const providers = payload?.providers;
-  const validStatus = payload?.status === "stopped" || payload?.status === "partial_failure";
-  const validShape = validStatus && payload?.enabled === false &&
-    Array.isArray(providers) && providers.every(item =>
-      item !== null && typeof item === "object" &&
-      typeof item.provider === "string" && typeof item.confirmed === "boolean") &&
-    typeof payload?.confirmed === "boolean";
-  if (!validShape) {
-    return {
-      websocketOffConfirmed: false,
-      ohlcvOffConfirmed: false,
-      spotOffConfirmed: false,
-      ctraderOffConfirmed: false,
-    };
+  if ((payload?.status !== "stopped" && payload?.status !== "partial_failure") ||
+      payload.enabled !== false || !Array.isArray(providers) ||
+      providers.length !== REQUIRED_PROVIDERS.length ||
+      providers.some(item => item === null || typeof item !== "object" ||
+        typeof item.provider !== "string" || typeof item.confirmed !== "boolean")) {
+    return unconfirmedShutdown();
+  }
+
+  const providerNames = providers.map(item => item.provider as string);
+  const uniqueProviderNames = new Set(providerNames);
+  if (uniqueProviderNames.size !== REQUIRED_PROVIDERS.length ||
+      REQUIRED_PROVIDERS.some(provider => !uniqueProviderNames.has(provider))) {
+    return unconfirmedShutdown();
   }
 
   const confirmed = new Map<string, boolean>(
     providers.map(item => [item.provider as string, item.confirmed as boolean] as const),
   );
-  const allProvidersConfirmed = ["websocket", "ohlcv", "binanceSpot", "ctrader"]
-    .every(provider => confirmed.get(provider) === true);
-  // Preserve per-provider confirmations for an intentional partial-failure
-  // response, but reject contradictory HTTP/top-level status combinations.
+  const allProvidersConfirmed = REQUIRED_PROVIDERS.every(provider => confirmed.get(provider) === true);
   if (payload.confirmed !== allProvidersConfirmed || response.ok !== payload.confirmed) {
-    return {
-      websocketOffConfirmed: false,
-      ohlcvOffConfirmed: false,
-      spotOffConfirmed: false,
-      ctraderOffConfirmed: false,
-    };
+    return unconfirmedShutdown();
   }
+
   return {
     websocketOffConfirmed: confirmed.get("websocket") === true,
     ohlcvOffConfirmed: confirmed.get("ohlcv") === true,
