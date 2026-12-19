@@ -52,6 +52,12 @@ export async function requestSpotWebSocketTicket(
       const code = typeof failure === "object" && failure !== null && !Array.isArray(failure)
         ? String((failure as Record<string, unknown>).error ?? "") : "";
       const transientStatus = [408, 425, 429, 500, 502, 503, 504].includes(response.status);
+      if (code === "spot_market_data_disabled") {
+        const error = new Error("Global Spot server is OFF. Automatic reconnect is disabled until an owner intentionally enables it.") as Error & { status?: number; retryable?: boolean };
+        error.status = response.status;
+        error.retryable = false;
+        throw error;
+      }
       if (code === "spot_upstream_not_running_for_symbol") {
         const error = new Error("Spot upstream is not running for this symbol. An owner must start the approved read-only stream first.") as Error & { status?: number; retryable?: boolean };
         error.status = response.status;
