@@ -386,7 +386,7 @@ test("production ingress exposes the public workers.dev endpoint without preview
   assert.equal(manifest.workers_dev, true);
   assert.equal(manifest.preview_urls, false);
   assert.equal(manifest.observability.enabled, false);
-    assert.equal(manifest.routes, undefined);
+  assert.equal(manifest.routes, undefined);
 });
 
 test("WebSocket route rejects an origin response without a completed 101 handshake", async () => {
