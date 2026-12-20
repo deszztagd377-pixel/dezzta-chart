@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const migration = readFileSync(new URL("./migrations/0007_spot_market_data_foundation.sql", import.meta.url), "utf8");
 const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
 const wrangler = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
+const wranglerTest = JSON.parse(readFileSync(new URL("./wrangler.test.jsonc", import.meta.url), "utf8"));
 
 test("Spot mapping migration is isolated from derivatives contract mappings", () => {
   assert.match(migration, /provider TEXT NOT NULL CHECK \(provider = 'binance_spot'\)/);
@@ -25,11 +26,15 @@ test("schema.sql contains the exact standalone Spot migration", () => {
   assert.ok(schema.includes(migration.trim()), "schema.sql must contain the exact standalone Spot migration before later additive migrations");
 });
 
-test("Binance Spot approval and terms gates remain explicitly disabled", () => {
+test("production Binance Spot approval gates match verified provider configuration while test gates stay fail-closed", () => {
   assert.equal(wrangler.workers_dev, false);
   assert.equal(wrangler.preview_urls, false);
-  assert.equal(wrangler.vars.BINANCE_SPOT_SOURCE_APPROVED, "false");
-  assert.equal(wrangler.vars.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED, "false");
+  assert.equal(wrangler.vars.BINANCE_SPOT_SOURCE_APPROVED, "true");
+  assert.equal(wrangler.vars.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED, "true");
+  assert.equal(wrangler.vars.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED, "true");
+  assert.equal(wranglerTest.vars.BINANCE_SPOT_SOURCE_APPROVED, "false");
+  assert.equal(wranglerTest.vars.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED, "false");
+  assert.equal(wranglerTest.vars.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED, "false");
   assert.equal(wrangler.vars.OHLCV_SOURCE_APPROVED, "false");
   assert.equal(wrangler.vars.OHLCV_PROVIDER_TERMS_VERIFIED, "false");
 });
