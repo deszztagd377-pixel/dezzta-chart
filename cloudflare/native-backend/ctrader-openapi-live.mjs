@@ -140,6 +140,9 @@ export class CtraderOpenApiLiveAdapter {
     if (this.status === "connecting" || this.status === "live") {
       throw new Error("ctrader_adapter_already_active");
     }
+    if (this.status === "disconnecting") {
+      throw new Error("ctrader_previous_socket_close_pending");
+    }
     if (this.status === "stop_unconfirmed") {
       throw new Error("ctrader_previous_socket_close_unconfirmed");
     }
