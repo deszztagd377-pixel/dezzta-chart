@@ -50,6 +50,9 @@ export async function disableAllMarketFeeds(
     },
     body: "{}",
     keepalive: true,
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
   });
   const payload = await response.json().catch(() => null) as MarketFeedShutdownPayload | null;
   const providers = payload?.providers;
