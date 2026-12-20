@@ -2,7 +2,7 @@ export type SequenceWindowResult =
   | { status: "accepted"; nextFinalUpdateId: number }
   | { status: "duplicate"; nextFinalUpdateId: number }
   | { status: "gap"; expectedUpdateId: number; receivedFirstUpdateId: number; previousFinalUpdateId: number }
-  | { status: "invalid"; reason: "invalid_sequence" | "sequence_overflow" };
+  | { status: "invalid"; reason: "invalid_sequence" };
 
 /** Pure continuity check for inclusive provider update-ID windows. No feed or socket is mutated. */
 export function assessSequenceWindow(
@@ -22,9 +22,6 @@ export function assessSequenceWindow(
   }
   if (finalUpdateId <= previousFinalUpdateId) {
     return { status: "duplicate", nextFinalUpdateId: previousFinalUpdateId };
-  }
-  if (previousFinalUpdateId === Number.MAX_SAFE_INTEGER) {
-    return { status: "invalid", reason: "sequence_overflow" };
   }
   const expectedUpdateId = previousFinalUpdateId + 1;
   if (firstUpdateId > expectedUpdateId) {
