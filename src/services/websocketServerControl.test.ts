@@ -36,7 +36,8 @@ describe('WebSocket Server Master API client', () => {
   it('keeps the OFF action available when status is unknown, and disables it only when already OFF', () => {
     expect(isWebSocketOffActionDisabled(null)).toBe(false);
     expect(isWebSocketOffActionDisabled({ enabled: true })).toBe(false);
-    expect(isWebSocketOffActionDisabled({ enabled: false })).toBe(true);
+    // The quote gateway can be OFF while another provider is still active.
+    expect(isWebSocketOffActionDisabled({ enabled: false })).toBe(false);
     expect(isWebSocketOnActionDisabled(null)).toBe(true);
     expect(isWebSocketOnActionDisabled({ enabled: true })).toBe(true);
     expect(isWebSocketOnActionDisabled({ enabled: false })).toBe(false);
