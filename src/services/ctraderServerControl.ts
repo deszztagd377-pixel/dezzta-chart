@@ -4,6 +4,7 @@ export interface CtraderReadiness {
   providerTermsVerified: boolean;
   zeroCostBillingVerified: boolean;
   symbolsConfigured: boolean;
+  missingConfiguration: string[];
   ready: boolean;
 }
 export interface CtraderServerState {
@@ -39,12 +40,15 @@ function parseState(payload: unknown): CtraderServerState {
       typeof value.enabled !== "boolean" || !Number.isSafeInteger(value.revision) ||
       !Number.isSafeInteger(value.updatedAtMs) || !readiness ||
       !["credentialsConfigured", "sourceApproved", "providerTermsVerified", "zeroCostBillingVerified", "symbolsConfigured", "ready"]
-        .every(key => typeof readiness[key] === "boolean")) {
+        .every(key => typeof readiness[key] === "boolean") ||
+      !Array.isArray(readiness.missingConfiguration) ||
+      readiness.missingConfiguration.some(key => typeof key !== "string" || !/^CTRADER_[A-Z0-9_]+$/.test(key))) {
     throw new CtraderServerControlError("Respons kontrol atau readiness cTrader tidak lolos validasi.");
   }
   const calculatedReady = readiness.credentialsConfigured === true &&
     readiness.sourceApproved === true && readiness.providerTermsVerified === true &&
-    readiness.zeroCostBillingVerified === true && readiness.symbolsConfigured === true;
+    readiness.zeroCostBillingVerified === true && readiness.symbolsConfigured === true &&
+    (readiness.missingConfiguration as string[]).length === 0;
   if (readiness.ready !== calculatedReady) throw new CtraderServerControlError("Status readiness cTrader tidak konsisten.");
   return value as unknown as CtraderServerState;
 }
