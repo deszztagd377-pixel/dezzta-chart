@@ -159,15 +159,17 @@ const finished = new Promise((resolve, reject) => {
   const timeout = setTimeout(() => {
     closeReason = "measurement_window_complete";
     try { ws.close(1000, "benchmark_complete"); } catch {}
-    closeDeadline = setTimeout(() => {
-      // The close event is preferred, but CLOSED is itself a terminal
-      // WebSocket state and can be observed before a delayed event callback.
-      if (!closeConfirmed && ws.readyState === WebSocket.CLOSED) closeConfirmed = true;
-      if (!closeConfirmed) {
-        closeReason = "socket_close_unconfirmed";
-        resolve();
-      }
-    }, 15_000);
+    if (!closeConfirmed) {
+      closeDeadline = setTimeout(() => {
+        // The close event is preferred, but CLOSED is itself a terminal
+        // WebSocket state and can be observed before a delayed event callback.
+        if (!closeConfirmed && ws.readyState === WebSocket.CLOSED) closeConfirmed = true;
+        if (!closeConfirmed) {
+          closeReason = "socket_close_unconfirmed";
+          resolve();
+        }
+      }, 15_000);
+    }
   }, DURATION_MS);
 
   ws.addEventListener("message", async event => {
