@@ -37,6 +37,8 @@ let depthOutOfOrderEvents = 0;
 let lastDepthFinalUpdateId = null;
 let bytes = 0;
 let closeReason = null;
+let closeConfirmed = false;
+let closeDeadline = null;
 let connectionError = null;
 let depthSyncStatus = "waiting_for_stream";
 let depthSyncError = null;
@@ -157,7 +159,18 @@ const finished = new Promise((resolve, reject) => {
   const timeout = setTimeout(() => {
     closeReason = "measurement_window_complete";
     try { ws.close(1000, "benchmark_complete"); } catch {}
-    resolve();
+    if (!closeConfirmed) {
+      closeDeadline = setTimeout(() => {
+        // A terminal CLOSED state is sufficient even if the close callback
+        // is delayed or not delivered by the runtime.
+        if (!closeConfirmed && ws.readyState === WebSocket.CLOSED) {
+          closeConfirmed = true;
+          closeReason ||= "measurement_window_complete";
+        }
+        if (!closeConfirmed) closeReason = "socket_close_unconfirmed";
+        resolve();
+      }, 15_000);
+    }
   }, DURATION_MS);
 
   ws.addEventListener("message", async event => {
@@ -234,6 +247,8 @@ const finished = new Promise((resolve, reject) => {
 
   ws.addEventListener("close", event => {
     clearTimeout(timeout);
+    closeConfirmed = true;
+    if (closeDeadline !== null) clearTimeout(closeDeadline);
     closeReason ||= `socket_closed_${event.code}`;
     resolve();
   }, { once: true });
@@ -282,6 +297,8 @@ const report = {
   },
   event_types: eventTypes,
   close_reason: closeReason,
+  socket_close_confirmed: closeConfirmed,
+  socket_ready_state_after_close: ws.readyState,
   connection_error: connectionError,
   execution_environment: "GitHub Actions runner; direct Binance public market-data endpoints",
   cloudflare_ingest_and_downstream: "not_measured_no_production_deployment",
@@ -308,6 +325,8 @@ if (
   depthOutOfOrderEvents !== 0 ||
   depthUpdatesApplied === 0 ||
   closeReason !== "measurement_window_complete" ||
+  !closeConfirmed ||
+  ws.readyState !== WebSocket.CLOSED ||
   !depthBook ||
   depthBook.bids.length === 0 ||
   depthBook.asks.length === 0 ||
