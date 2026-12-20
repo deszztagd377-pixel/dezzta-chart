@@ -1340,9 +1340,12 @@ async function connectCtraderWebSocket(request, env) {
 }
 
 function allowedOrigins(env) {
-  return typeof env?.CORS_ALLOWED_ORIGINS === "string"
+  const configured = typeof env?.CORS_ALLOWED_ORIGINS === "string"
     ? env.CORS_ALLOWED_ORIGINS.split(",").map(value => value.trim()).filter(Boolean)
     : [];
+  // Capacitor 7's generated Android wrapper serves the bundled app from this
+  // fixed origin. Firebase Bearer authentication remains mandatory for APIs.
+  return [...new Set([...configured, "https://localhost"])];
 }
 
 function withCors(response, request, env) {
