@@ -47,6 +47,21 @@ jobs:
       - name: Validate production smoke script syntax
         run: node --check cloudflare/native-backend/public-wss-live-smoke.mjs
 
+      - name: Verify strict mode rejects missing owner smoke inputs
+        env:
+          REQUIRE_AUTHENTICATED_SPOT_LIVE: "true"
+          SPOT_SMOKE_ID_TOKEN: ""
+          SPOT_SMOKE_SYMBOL: ""
+          SPOT_SMOKE_CANONICAL_ID: ""
+          SPOT_SMOKE_EXPECT_ENABLED: "false"
+        run: |
+          set +e
+          output="$(node cloudflare/native-backend/public-wss-live-smoke.mjs 2>&1)"
+          status=$?
+          set -e
+          test "$status" -ne 0
+          printf '%s\\n' "$output" | grep -F "strict production smoke requires SPOT_SMOKE_ID_TOKEN, SPOT_SMOKE_SYMBOL and SPOT_SMOKE_CANONICAL_ID"
+
       - name: Probe deployed public WSS ingress
         timeout-minutes: 2
         env:
