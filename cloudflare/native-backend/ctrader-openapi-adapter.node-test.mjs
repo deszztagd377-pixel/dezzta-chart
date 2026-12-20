@@ -291,3 +291,18 @@ test("accepts canonical decimal strings in retained cTrader depth quote state", 
     deletedQuotes: [],
   }), /Invalid or duplicate normalized cTrader depth quote/);
 });
+
+
+test("cTrader market parser enforces the positive signed 64-bit account ID boundary", () => {
+  const base = {
+    payloadType: 2131,
+    payload: { ctidTraderAccountId: "9223372036854775807", symbolId: "1", bid: "108765", ask: "108779" },
+  };
+  assert.equal(parse(base, { symbols }).ctidTraderAccountId, "9223372036854775807");
+  for (const accountId of ["0", "-1", "9223372036854775808", "18446744073709551615"]) {
+    assert.throws(
+      () => parse({ ...base, payload: { ...base.payload, ctidTraderAccountId: accountId } }, { symbols }),
+      /Invalid cTrader account id/,
+    );
+  }
+});
