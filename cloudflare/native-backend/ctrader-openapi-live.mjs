@@ -518,6 +518,8 @@ export class CtraderOpenApiLiveAdapter {
       connected: this.socket?.readyState === 1,
       receivedEvents: this.receivedEvents,
       lastEventAtMs: this.lastEventAtMs,
+      lastEventAgeMs: this.lastEventAtMs === null
+        ? null : Math.max(0, this.now() - this.lastEventAtMs),
       depthRevision: this.depthRevision,
       depthQuoteCount: this.depthQuotes.size,
       depthSequenceAvailable: false,

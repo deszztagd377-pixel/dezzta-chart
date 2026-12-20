@@ -174,6 +174,19 @@ test("Binance Spot upstream health reports a stopped state without opening a soc
   const health = await response.json();
   assert.equal(health.status, "stopped");
   assert.equal(health.connected, false);
+  assert.equal(health.metrics.lastEventAgeMs, null);
+});
+
+test("Binance Spot upstream health reports receive-time age without mutating source metrics", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  const observedAt = Date.now();
+  upstream.metrics.lastEventAtMs = observedAt - 500;
+  const response = await upstream.fetch(new Request("https://internal/internal/health"));
+  const health = await response.json();
+  assert.ok(health.metrics.lastEventAgeMs >= 500);
+  assert.ok(health.metrics.lastEventAgeMs < 2_000);
+  assert.equal(upstream.metrics.lastEventAtMs, observedAt - 500);
+  assert.equal("lastEventAgeMs" in upstream.metrics, false);
 });
 
 test("upstream event queue enforces its hard pending-event cap", () => {
