@@ -1847,10 +1847,10 @@ test("global OFF rejects persisted OFF state without an upstream shutdown confir
 test("global OFF reports partial failure but still attempts providers whose siblings fail", async () => {
   const started = [];
   const result = await confirmProviderShutdowns([
-    ["websocket", async () => { started.push("websocket"); return new Response(JSON.stringify({ enabled: false }), { status: 200 }); }],
+    ["websocket", async () => { started.push("websocket"); return new Response(JSON.stringify({ enabled: false, shutdownConfirmed: true }), { status: 200 }); }],
     ["ohlcv", async () => { started.push("ohlcv"); throw new Error("network failure"); }],
     ["binanceSpot", async () => { started.push("binanceSpot"); return new Response(JSON.stringify({ enabled: true }), { status: 200 }); }],
-    ["ctrader", async () => { started.push("ctrader"); return new Response(JSON.stringify({ enabled: false }), { status: 200 }); }],
+    ["ctrader", async () => { started.push("ctrader"); return new Response(JSON.stringify({ enabled: false, shutdownConfirmed: true }), { status: 200 }); }],
   ]);
   assert.deepEqual(started.sort(), ["binanceSpot", "ctrader", "ohlcv", "websocket"]);
   assert.equal(result.confirmed, false);
