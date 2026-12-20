@@ -13,6 +13,30 @@ assert.equal(base.password, "");
 assert.equal(base.search, "");
 assert.equal(base.hash, "");
 
+const requireSpotLiveValue = process.env.REQUIRE_AUTHENTICATED_SPOT_LIVE;
+assert.ok(
+  requireSpotLiveValue === undefined || requireSpotLiveValue === "" ||
+    requireSpotLiveValue === "true" || requireSpotLiveValue === "false",
+  "REQUIRE_AUTHENTICATED_SPOT_LIVE must be a boolean string",
+);
+const requireAuthenticatedSpotLive = requireSpotLiveValue === "true";
+const spotSmokeInputs = [
+  process.env.SPOT_SMOKE_ID_TOKEN,
+  process.env.SPOT_SMOKE_SYMBOL,
+  process.env.SPOT_SMOKE_CANONICAL_ID,
+];
+if (requireAuthenticatedSpotLive) {
+  assert.ok(
+    spotSmokeInputs.every(value => typeof value === "string" && value.trim()),
+    "strict production smoke requires SPOT_SMOKE_ID_TOKEN, SPOT_SMOKE_SYMBOL and SPOT_SMOKE_CANONICAL_ID",
+  );
+  assert.equal(
+    process.env.SPOT_SMOKE_EXPECT_ENABLED,
+    "true",
+    "strict production smoke requires an intentional owner ON action before the probe",
+  );
+}
+
 function request(path, headers = {}, method = "GET", body = null) {
   const payload = body === null ? null : Buffer.from(JSON.stringify(body));
   return new Promise((resolve, reject) => {
@@ -303,11 +327,6 @@ if (spotReady) {
 
 let authorizedSpotProof = null;
 let authorizedCtraderProof = null;
-const spotSmokeInputs = [
-  process.env.SPOT_SMOKE_ID_TOKEN,
-  process.env.SPOT_SMOKE_SYMBOL,
-  process.env.SPOT_SMOKE_CANONICAL_ID,
-];
 const ctraderSmokeInputs = [
   process.env.CTRADER_SMOKE_ID_TOKEN,
   process.env.CTRADER_SMOKE_SYMBOL,
@@ -442,6 +461,13 @@ if (ctraderSmokeInputs.some(Boolean)) {
     status: "not_attempted",
     reason: "ctrader_owner_authorized_smoke_environment_not_configured",
   }));
+}
+
+if (requireAuthenticatedSpotLive) {
+  assert.ok(
+    authorizedSpotProof !== null && authorizedSpotProof.upgradeStatus === 101,
+    "strict production smoke requires an authenticated Binance Spot WebSocket upgrade and a real provider event",
+  );
 }
 
 console.log(JSON.stringify({
