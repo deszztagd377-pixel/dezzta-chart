@@ -106,6 +106,7 @@ export class CtraderOpenApiLiveAdapter {
     this.receivedEvents = 0;
     this.depthQuotes = new Map();
     this.depthRevision = 0;
+    this.lastDepthEventAtMs = null;
     this._closed = false;
   }
 
@@ -164,6 +165,7 @@ export class CtraderOpenApiLiveAdapter {
     this.lastError = null;
     this.depthQuotes.clear();
     this.depthRevision = 0;
+    this.lastDepthEventAtMs = null;
     this.setStatus("connecting");
 
     try {
@@ -383,7 +385,13 @@ export class CtraderOpenApiLiveAdapter {
       const parsed = parseCtraderMarketDataMessage(JSON.stringify(message), { symbols: this.symbols, receivedAtMs: this.now() });
       this.lastEventAtMs = parsed.receivedAtMs;
       this.receivedEvents += 1;
-      if (parsed.type === "depth_delta" && !this.applyDepthDelta(parsed)) return;
+      if (parsed.type === "depth_delta" && !this.applyDepthDelta(parsed)) {
+        this.closeAfterProviderFailure(
+          1011, "depth_resync_required", this.lastError || "ctrader_depth_resync_required",
+          "ctrader_depth_resync_close_unconfirmed",
+        );
+        return;
+      }
       try {
         this.onEvent({
           ...parsed,
@@ -407,6 +415,12 @@ export class CtraderOpenApiLiveAdapter {
     // fresh adapter session rebuilds it. cTrader does not expose a sequence ID
     // or an authoritative snapshot-complete marker for gap recovery.
     if (this.status === "resync_required") return false;
+    if (this.lastDepthEventAtMs !== null && event.receivedAtMs < this.lastDepthEventAtMs) {
+      this.depthQuotes.clear();
+      this.lastError = "ctrader_depth_event_arrived_out_of_order";
+      this.setStatus("resync_required", this.lastError);
+      return false;
+    }
     for (const id of event.deletedQuotes) this.depthQuotes.delete(id);
     for (const quote of event.newQuotes) this.depthQuotes.set(quote.id, quote);
     if (this.depthQuotes.size > MAX_DEPTH_QUOTES) {
@@ -416,6 +430,7 @@ export class CtraderOpenApiLiveAdapter {
       return false;
     }
     this.depthRevision += 1;
+    this.lastDepthEventAtMs = event.receivedAtMs;
     return true;
   }
 
@@ -561,6 +576,9 @@ export class CtraderOpenApiLiveAdapter {
         ? null : Math.max(0, this.now() - this.lastEventAtMs),
       depthRevision: this.depthRevision,
       depthQuoteCount: this.depthQuotes.size,
+      depthLastEventAtMs: this.lastDepthEventAtMs,
+      depthIntegrity: this.status === "resync_required"
+        ? "resync_required" : "provider_sequence_unavailable",
       depthSequenceAvailable: false,
       lastError: this.lastError,
     };
