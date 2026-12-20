@@ -1149,10 +1149,22 @@ async function ownerServerControl(request, env, authenticatedPrincipal = null) {
 }
 
 function ctraderConfigReady(env) {
-  const required = ["CTRADER_CLIENT_ID", "CTRADER_CLIENT_SECRET", "CTRADER_REFRESH_TOKEN", "CTRADER_ACCOUNT_ID"];
+  const required = ["CTRADER_CLIENT_ID", "CTRADER_CLIENT_SECRET", "CTRADER_REFRESH_TOKEN"];
+  const rawAccountId = typeof env?.CTRADER_ACCOUNT_ID === "string"
+    ? env.CTRADER_ACCOUNT_ID.trim()
+    : "";
+  let accountIdValid = false;
+  if (/^[0-9]{1,19}$/.test(rawAccountId)) {
+    try {
+      const accountId = BigInt(rawAccountId);
+      accountIdValid = accountId > 0n && accountId <= 9223372036854775807n;
+    } catch {
+      accountIdValid = false;
+    }
+  }
   const credentialsConfigured = required.every(key =>
     typeof env?.[key] === "string" && env[key].trim().length > 0
-  );
+  ) && accountIdValid;
   const rawSymbols = typeof env?.CTRADER_ALLOWED_SYMBOLS === "string"
     ? env.CTRADER_ALLOWED_SYMBOLS.split(",").map(value => value.trim())
     : [];
@@ -1161,6 +1173,7 @@ function ctraderConfigReady(env) {
     new Set(rawSymbols).size === rawSymbols.length;
   const missingConfiguration = [
     ...required.filter(key => typeof env?.[key] !== "string" || !env[key].trim()),
+    ...(accountIdValid ? [] : ["CTRADER_ACCOUNT_ID"]),
     ...(symbolsValid ? [] : ["CTRADER_ALLOWED_SYMBOLS"]),
     ...(env?.CTRADER_SOURCE_APPROVED === "true" ? [] : ["CTRADER_SOURCE_APPROVED"]),
     ...(env?.CTRADER_PROVIDER_TERMS_VERIFIED === "true" ? [] : ["CTRADER_PROVIDER_TERMS_VERIFIED"]),
@@ -1168,6 +1181,7 @@ function ctraderConfigReady(env) {
   ];
   return {
     credentialsConfigured,
+    accountIdValid,
     sourceApproved: env?.CTRADER_SOURCE_APPROVED === "true",
     providerTermsVerified: env?.CTRADER_PROVIDER_TERMS_VERIFIED === "true",
     zeroCostBillingVerified: env?.CTRADER_ZERO_COST_BILLING_VERIFIED === "true",
