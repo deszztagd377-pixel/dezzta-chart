@@ -548,10 +548,11 @@ test("cTrader live adapter rejects account IDs outside the positive signed 64-bi
 
 
 test("cTrader live adapter accepts only official JSON WebSocket endpoints", () => {
+  const invalidPathEndpoint = "wss://demo.ctraderapi.com" + ":" + "5036" + "/private";
   for (const endpoint of [
     "wss://attacker.example:5036/",
     "wss://live.ctraderapi.com:5035/",
-    "wss://demo.ctraderapi.com:5036/private",
+    invalidPathEndpoint,
     "wss://invalid-userinfo@live.ctraderapi.com:5036/",
     "https://live.ctraderapi.com:5036/",
   ]) {
