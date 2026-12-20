@@ -20,6 +20,17 @@ assert.ok(
   "REQUIRE_AUTHENTICATED_SPOT_LIVE must be a boolean string",
 );
 const requireAuthenticatedSpotLive = requireSpotLiveValue === "true";
+const requireCtraderLiveValue = process.env.REQUIRE_AUTHENTICATED_CTRADER_LIVE;
+assert.ok(
+  requireCtraderLiveValue === undefined || requireCtraderLiveValue === "" ||
+    requireCtraderLiveValue === "true" || requireCtraderLiveValue === "false",
+  "REQUIRE_AUTHENTICATED_CTRADER_LIVE must be a boolean string",
+);
+const requireAuthenticatedCtraderLive = requireCtraderLiveValue === "true";
+const ctraderSmokeInputs = [
+  process.env.CTRADER_SMOKE_ID_TOKEN,
+  process.env.CTRADER_SMOKE_SYMBOL,
+];
 const spotSmokeInputs = [
   process.env.SPOT_SMOKE_ID_TOKEN,
   process.env.SPOT_SMOKE_SYMBOL,
@@ -34,6 +45,17 @@ if (requireAuthenticatedSpotLive) {
     process.env.SPOT_SMOKE_EXPECT_ENABLED,
     "true",
     "strict production smoke requires an intentional owner ON action before the probe",
+  );
+}
+if (requireAuthenticatedCtraderLive) {
+  assert.ok(
+    ctraderSmokeInputs.every(value => typeof value === "string" && value.trim()),
+    "strict production cTrader smoke requires CTRADER_SMOKE_ID_TOKEN and CTRADER_SMOKE_SYMBOL",
+  );
+  assert.equal(
+    process.env.CTRADER_SMOKE_EXPECT_ENABLED,
+    "true",
+    "strict cTrader smoke requires an intentional owner ON action before the probe",
   );
 }
 
@@ -168,7 +190,7 @@ async function connectAuthorizedSpotFeed(ticket, symbol) {
   });
 }
 
-async function connectAuthorizedCtraderFeed(ticket, symbol) {
+async function connectAuthorizedCtraderFeed(ticket, symbol, { requireDepth = false } = {}) {
   const Socket = globalThis.WebSocket;
   assert.equal(typeof Socket, "function", "Node.js 22 WebSocket support is required for the authenticated cTrader live probe");
   const endpoint = new URL("/ws/ctrader-market-data", base);
@@ -208,13 +230,17 @@ async function connectAuthorizedCtraderFeed(ticket, symbol) {
       }
       const event = message.event;
       if (event.provider !== "ctrader_open_api" || event.symbol !== symbol ||
-          !["spot_quote", "depth_delta"].includes(event.type) ||
+          !(requireDepth ? event.type === "depth_delta" : ["spot_quote", "depth_delta"].includes(event.type)) ||
           !Number.isSafeInteger(event.receivedAtMs) ||
           message.sequenceAvailable !== false) {
         return finish(new Error("authenticated_ctrader_wss_invalid_live_event_identity"));
       }
       if (event.type === "depth_delta" &&
-          (event.depth?.sequenceAvailable !== false ||
+          (message.dataset !== "DEPTH" ||
+           !Array.isArray(event.newQuotes) || !Array.isArray(event.deletedQuotes) ||
+           event.newQuotes.length + event.deletedQuotes.length === 0 ||
+           !Array.isArray(event.depth?.bids) || !Array.isArray(event.depth?.asks) ||
+           event.depth?.sequenceAvailable !== false ||
            event.depth?.integrity !== "provider_sequence_unavailable")) {
         return finish(new Error("ctrader_depth_sequence_capability_must_remain_explicit"));
       }
@@ -327,10 +353,6 @@ if (spotReady) {
 
 let authorizedSpotProof = null;
 let authorizedCtraderProof = null;
-const ctraderSmokeInputs = [
-  process.env.CTRADER_SMOKE_ID_TOKEN,
-  process.env.CTRADER_SMOKE_SYMBOL,
-];
 // Each provider smoke uses the authenticated global-OFF endpoint in its
 // finally block. Run one provider per invocation so one cleanup cannot disable
 // the other provider before its authenticated handshake is measured.
@@ -437,7 +459,9 @@ if (ctraderSmokeInputs.some(Boolean)) {
     assert.equal(ticketResponse.body?.provider, "ctrader_open_api");
     assert.equal(ticketResponse.body?.symbol, symbol);
     assert.match(ticketResponse.body.ticket, /^[a-f0-9]{64}$/);
-    authorizedCtraderProof = await connectAuthorizedCtraderFeed(ticketResponse.body.ticket, symbol);
+    authorizedCtraderProof = await connectAuthorizedCtraderFeed(ticketResponse.body.ticket, symbol, {
+      requireDepth: requireAuthenticatedCtraderLive,
+    });
     assert.equal(authorizedCtraderProof.upgradeStatus, 101);
     console.log(JSON.stringify({ probeStep: "authenticated_ctrader_live_wss", ...authorizedCtraderProof }));
   } finally {
@@ -467,6 +491,13 @@ if (requireAuthenticatedSpotLive) {
   assert.ok(
     authorizedSpotProof !== null && authorizedSpotProof.upgradeStatus === 101,
     "strict production smoke requires an authenticated Binance Spot WebSocket upgrade and a real provider event",
+  );
+}
+if (requireAuthenticatedCtraderLive) {
+  assert.ok(
+    authorizedCtraderProof !== null && authorizedCtraderProof.upgradeStatus === 101 &&
+      authorizedCtraderProof.eventType === "depth_delta" && authorizedCtraderProof.dataset === "DEPTH",
+    "strict production cTrader smoke requires an authenticated WSS upgrade and a real cTrader market-depth delta",
   );
 }
 
