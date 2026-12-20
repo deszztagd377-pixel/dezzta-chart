@@ -417,3 +417,15 @@ test("cTrader OFF bounds unsubscribe acknowledgement wait before closing the ups
   assert.equal(socket.readyState, 3);
   assert.ok(elapsed < 500, "OFF must not wait for the full provider request timeout");
 });
+
+test("cTrader health reports receive-time age without inventing sequence data", async () => {
+  let now = 10_000;
+  const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket, now: () => now });
+  assert.equal(adapter.health().lastEventAgeMs, null);
+  adapter.lastEventAtMs = 9_250;
+  now = 10_000;
+  const health = adapter.health();
+  assert.equal(health.lastEventAgeMs, 750);
+  assert.equal(health.lastEventAtMs, 9_250);
+  assert.equal(health.depthSequenceAvailable, false);
+});
