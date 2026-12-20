@@ -63,7 +63,7 @@ test("OHLCV internal stop skips CLOSED sockets before reading attachments", asyn
   const response = await hub.fetch(new Request("https://internal.test/internal/stop", { method: "POST" }));
 
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { stopped: true, closeRequested: 1, remaining: 0, closing: 0 });
+  assert.deepEqual(await response.json(), { stopped: true, confirmed: true, closeRequested: 1, remaining: 0, closing: 0 });
   assert.equal(alarmDeleted, true);
 });
 
