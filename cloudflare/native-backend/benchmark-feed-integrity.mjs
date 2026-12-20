@@ -1,0 +1,31 @@
+export const FEED_INTEGRITY_THRESHOLDS = Object.freeze({
+  interarrivalSpikeMs: 1_000,
+  exchangeClockAgeMs: 5_000,
+});
+
+/**
+ * Summarize measured live-feed timing anomalies.
+ * Exchange timestamp age is a clock-difference indicator, not one-way latency.
+ */
+export function summarizeFeedIntegrity(interarrivalMs, exchangeClockAgeMs) {
+  if (!Array.isArray(interarrivalMs) || !Array.isArray(exchangeClockAgeMs)) {
+    throw new TypeError("feed_integrity_samples_must_be_arrays");
+  }
+  const validInterarrival = interarrivalMs.filter(value =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0);
+  const validExchangeAge = exchangeClockAgeMs.filter(value =>
+    typeof value === "number" && Number.isFinite(value));
+  return {
+    interarrivalSpikeThresholdMs: FEED_INTEGRITY_THRESHOLDS.interarrivalSpikeMs,
+    interarrivalSpikeCount: validInterarrival.filter(
+      value => value > FEED_INTEGRITY_THRESHOLDS.interarrivalSpikeMs,
+    ).length,
+    interarrivalSampleCount: validInterarrival.length,
+    exchangeClockAgeThresholdMs: FEED_INTEGRITY_THRESHOLDS.exchangeClockAgeMs,
+    exchangeClockAgeExceedanceCount: validExchangeAge.filter(
+      value => value > FEED_INTEGRITY_THRESHOLDS.exchangeClockAgeMs,
+    ).length,
+    exchangeClockAgeSampleCount: validExchangeAge.length,
+    exchangeClockAgeInterpretation: "clock_difference_not_one_way_network_latency",
+  };
+}

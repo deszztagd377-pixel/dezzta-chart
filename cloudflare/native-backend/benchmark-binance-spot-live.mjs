@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
+import { summarizeFeedIntegrity } from "./benchmark-feed-integrity.mjs";
 import {
   applyBinanceSpotDepthUpdate,
   createBinanceSpotDepthBook,
@@ -274,6 +275,7 @@ const report = {
   bytes_received: bytes,
   throughput_frames_per_second: Number((frames / (elapsedMs / 1000)).toFixed(3)),
   interarrival_latency: stats(interarrivalMs),
+  feed_integrity: summarizeFeedIntegrity(interarrivalMs, exchangeEventAgeMs),
   exchange_timestamp_minus_local_receive_ms: {
     ...stats(exchangeEventAgeMs),
     note: "Clock-difference indicator only; not one-way network latency. Depends on runner clock synchronization.",
