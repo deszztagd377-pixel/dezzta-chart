@@ -33,6 +33,9 @@ describe("global app-exit feed shutdown", () => {
     expect(url).toBe("https://market.example.test/v1/owner/market-feeds/off");
     expect(init.method).toBe("POST");
     expect(init.keepalive).toBe(true);
+    expect(init.cache).toBe("no-store");
+    expect(init.credentials).toBe("omit");
+    expect(init.redirect).toBe("error");
     expect(new Headers(init.headers).get("authorization")).toBe("Bearer firebase-token");
     expect(JSON.parse(String(init.body))).toEqual({});
   });
