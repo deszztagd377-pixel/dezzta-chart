@@ -388,10 +388,14 @@ export class CtraderOpenApiLiveAdapter {
       this.lastEventAtMs = parsed.receivedAtMs;
       this.receivedEvents += 1;
       if (parsed.type === "depth_delta" && !this.applyDepthDelta(parsed)) {
-        this.closeAfterProviderFailure(
-          1011, "depth_resync_required", this.lastError || "ctrader_depth_resync_required",
-          "ctrader_depth_resync_close_unconfirmed",
-        );
+        // Unit-level integrity checks may exercise the adapter without a
+        // transport. In production, always close the live upstream on resync.
+        if (this.socket) {
+          this.closeAfterProviderFailure(
+            1011, "depth_resync_required", this.lastError || "ctrader_depth_resync_required",
+            "ctrader_depth_resync_close_unconfirmed",
+          );
+        }
         return;
       }
       try {
