@@ -22,6 +22,11 @@ on:
         required: true
         default: true
         type: boolean
+      require_authenticated_ctrader_live:
+        description: Fail unless authenticated cTrader WSS upgrade and a real market-depth delta are observed
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -62,16 +67,31 @@ jobs:
           test "$status" -ne 0
           printf '%s\\n' "$output" | grep -F "strict production smoke requires SPOT_SMOKE_ID_TOKEN, SPOT_SMOKE_SYMBOL and SPOT_SMOKE_CANONICAL_ID"
 
+      - name: Verify strict cTrader mode rejects missing owner smoke inputs
+        env:
+          REQUIRE_AUTHENTICATED_CTRADER_LIVE: "true"
+          CTRADER_SMOKE_ID_TOKEN: ""
+          CTRADER_SMOKE_SYMBOL: ""
+          CTRADER_SMOKE_EXPECT_ENABLED: "false"
+        run: |
+          set +e
+          output="$(node cloudflare/native-backend/public-wss-live-smoke.mjs 2>&1)"
+          status=$?
+          set -e
+          test "$status" -ne 0
+          printf '%s\\n' "$output" | grep -F "strict production cTrader smoke requires CTRADER_SMOKE_ID_TOKEN and CTRADER_SMOKE_SYMBOL"
+
       - name: Probe deployed public WSS ingress
         timeout-minutes: 2
         env:
           PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url }}
           REQUIRE_AUTHENTICATED_SPOT_LIVE: ${{ inputs.require_authenticated_spot_live }}
-          SPOT_SMOKE_ID_TOKEN: ${{ secrets.SPOT_SMOKE_ID_TOKEN }}
-          SPOT_SMOKE_SYMBOL: ${{ vars.SPOT_SMOKE_SYMBOL }}
-          SPOT_SMOKE_CANONICAL_ID: ${{ vars.SPOT_SMOKE_CANONICAL_ID }}
-          SPOT_SMOKE_EXPECT_ENABLED: ${{ vars.SPOT_SMOKE_EXPECT_ENABLED }}
-          CTRADER_SMOKE_ID_TOKEN: ${{ secrets.CTRADER_SMOKE_ID_TOKEN }}
-          CTRADER_SMOKE_SYMBOL: ${{ vars.CTRADER_SMOKE_SYMBOL }}
-          CTRADER_SMOKE_EXPECT_ENABLED: ${{ vars.CTRADER_SMOKE_EXPECT_ENABLED }}
+          SPOT_SMOKE_ID_TOKEN: ${{ inputs.require_authenticated_spot_live && secrets.SPOT_SMOKE_ID_TOKEN || '' }}
+          SPOT_SMOKE_SYMBOL: ${{ inputs.require_authenticated_spot_live && vars.SPOT_SMOKE_SYMBOL || '' }}
+          SPOT_SMOKE_CANONICAL_ID: ${{ inputs.require_authenticated_spot_live && vars.SPOT_SMOKE_CANONICAL_ID || '' }}
+          SPOT_SMOKE_EXPECT_ENABLED: ${{ inputs.require_authenticated_spot_live && vars.SPOT_SMOKE_EXPECT_ENABLED || 'false' }}
+          REQUIRE_AUTHENTICATED_CTRADER_LIVE: ${{ inputs.require_authenticated_ctrader_live }}
+          CTRADER_SMOKE_ID_TOKEN: ${{ inputs.require_authenticated_ctrader_live && secrets.CTRADER_SMOKE_ID_TOKEN || '' }}
+          CTRADER_SMOKE_SYMBOL: ${{ inputs.require_authenticated_ctrader_live && vars.CTRADER_SMOKE_SYMBOL || '' }}
+          CTRADER_SMOKE_EXPECT_ENABLED: ${{ inputs.require_authenticated_ctrader_live && vars.CTRADER_SMOKE_EXPECT_ENABLED || 'false' }}
         run: node cloudflare/native-backend/public-wss-live-smoke.mjs
