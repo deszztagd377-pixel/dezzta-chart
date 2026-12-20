@@ -389,8 +389,8 @@ export class CtraderMarketHub {
       const switchingPair = Boolean(this.adapter || this.activeSymbol);
       if (switchingPair) this.pairSwitchInProgress = true;
       try {
-      // Refresh/rotate OAuth credentials before stopping the currently active pair.
-      const adapterEnv = await this.resolveAdapterEnv();
+      // A pair switch must stop the previous upstream and its subscribers
+      // before any OAuth refresh/network wait for the replacement pair.
       if (lifecycleGeneration !== this.lifecycleGeneration || this.stopPromise ||
           await this.restartRequired()) {
         throw new Error("ctrader_global_off_interrupted_start");
@@ -405,6 +405,15 @@ export class CtraderMarketHub {
       if (!downstreamCloseResults.every(Boolean) ||
           this.ctx.getWebSockets().some(socket => socket.readyState !== 3)) {
         throw new Error("ctrader_previous_downstream_close_unconfirmed");
+      }
+      if (lifecycleGeneration !== this.lifecycleGeneration || this.stopPromise ||
+          await this.restartRequired()) {
+        throw new Error("ctrader_global_off_interrupted_start");
+      }
+      const adapterEnv = await this.resolveAdapterEnv();
+      if (lifecycleGeneration !== this.lifecycleGeneration || this.stopPromise ||
+          await this.restartRequired()) {
+        throw new Error("ctrader_global_off_interrupted_start");
       }
       const adapter = this.adapterFactory(adapterEnv, {
         onEvent: event => {
