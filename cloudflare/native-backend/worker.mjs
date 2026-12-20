@@ -1156,17 +1156,21 @@ function ctraderConfigReady(env) {
   const symbols = typeof env?.CTRADER_ALLOWED_SYMBOLS === "string"
     ? env.CTRADER_ALLOWED_SYMBOLS.split(",").map(value => value.trim()).filter(value => /^[A-Za-z0-9._-]{1,32}$/.test(value))
     : [];
+  const missingConfiguration = [
+    ...required.filter(key => typeof env?.[key] !== "string" || !env[key].trim()),
+    ...(symbols.length > 0 ? [] : ["CTRADER_ALLOWED_SYMBOLS"]),
+    ...(env?.CTRADER_SOURCE_APPROVED === "true" ? [] : ["CTRADER_SOURCE_APPROVED"]),
+    ...(env?.CTRADER_PROVIDER_TERMS_VERIFIED === "true" ? [] : ["CTRADER_PROVIDER_TERMS_VERIFIED"]),
+    ...(env?.CTRADER_ZERO_COST_BILLING_VERIFIED === "true" ? [] : ["CTRADER_ZERO_COST_BILLING_VERIFIED"]),
+  ];
   return {
     credentialsConfigured,
     sourceApproved: env?.CTRADER_SOURCE_APPROVED === "true",
     providerTermsVerified: env?.CTRADER_PROVIDER_TERMS_VERIFIED === "true",
     zeroCostBillingVerified: env?.CTRADER_ZERO_COST_BILLING_VERIFIED === "true",
     symbolsConfigured: symbols.length > 0,
-    ready: credentialsConfigured &&
-      env?.CTRADER_SOURCE_APPROVED === "true" &&
-      env?.CTRADER_PROVIDER_TERMS_VERIFIED === "true" &&
-      env?.CTRADER_ZERO_COST_BILLING_VERIFIED === "true" &&
-      symbols.length > 0,
+    missingConfiguration,
+    ready: missingConfiguration.length === 0,
   };
 }
 
