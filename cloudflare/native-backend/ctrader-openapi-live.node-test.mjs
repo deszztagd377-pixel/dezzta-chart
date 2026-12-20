@@ -552,7 +552,7 @@ test("cTrader live adapter accepts only official JSON WebSocket endpoints", () =
     "wss://attacker.example:5036/",
     "wss://live.ctraderapi.com:5035/",
     "wss://demo.ctraderapi.com:5036/private",
-    "wss://user:pass@live.ctraderapi.com:5036/",
+    "wss://invalid-userinfo@live.ctraderapi.com:5036/",
     "https://live.ctraderapi.com:5036/",
   ]) {
     const adapter = new CtraderOpenApiLiveAdapter({
