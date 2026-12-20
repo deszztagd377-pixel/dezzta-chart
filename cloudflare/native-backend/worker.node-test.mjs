@@ -49,6 +49,14 @@ test("cTrader activation requires real credentials, source approval, terms, zero
     CTRADER_ZERO_COST_BILLING_VERIFIED: "true",
   };
   assert.equal(ctraderConfigReady(base).ready, true);
+  assert.equal(ctraderConfigReady(base).accountIdValid, true);
+  for (const invalidAccountId of ["", "abc", "12.3", "-123", "0", "9223372036854775808", "12345678901234567890"]) {
+    const readiness = ctraderConfigReady({ ...base, CTRADER_ACCOUNT_ID: invalidAccountId });
+    assert.equal(readiness.ready, false, `account ID ${JSON.stringify(invalidAccountId)} must fail readiness`);
+    assert.equal(readiness.accountIdValid, false);
+    assert.ok(readiness.missingConfiguration.includes("CTRADER_ACCOUNT_ID"));
+  }
+  assert.equal(ctraderConfigReady({ ...base, CTRADER_ACCOUNT_ID: "9223372036854775807" }).ready, true);
   assert.equal(ctraderConfigReady({ ...base, CTRADER_REFRESH_TOKEN: "" }).ready, false);
   assert.equal(ctraderConfigReady({ ...base, CTRADER_PROVIDER_TERMS_VERIFIED: "false" }).ready, false);
   assert.equal(ctraderConfigReady({ ...base, CTRADER_ZERO_COST_BILLING_VERIFIED: "false" }).ready, false);
