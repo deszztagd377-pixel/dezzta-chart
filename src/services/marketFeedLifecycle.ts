@@ -95,6 +95,9 @@ export function installMarketFeedLifecycleShutdown({
   windowTarget.addEventListener("pageshow", handlePageShow);
 
   return () => {
+    // React cleanup also covers owner sign-out and app unmount. Send the same
+    // authenticated global OFF before dropping the cached token/listeners.
+    sendGlobalOff();
     disposed = true;
     windowTarget.clearInterval(tokenRefreshTimer);
     documentTarget.removeEventListener("visibilitychange", handleVisibility);
