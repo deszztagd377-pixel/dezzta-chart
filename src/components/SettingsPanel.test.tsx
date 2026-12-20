@@ -7,6 +7,7 @@ vi.mock('../auth/AuthProvider', () => ({
   useAuth: () => ({
     user: null,
     status: 'unconfigured',
+    getIdToken: vi.fn(async () => 'owner-token'),
     error: null,
     signInEmail: vi.fn(async () => undefined),
     registerEmail: vi.fn(async () => undefined),
@@ -65,6 +66,18 @@ describe('SettingsPanel', () => {
       />,
     );
     expect(enabledMarkup).toContain('backend allowlist and a verified live source');
+  });
+
+  it('keeps a visible all-provider OFF control in Settings after app relaunch', () => {
+    const markup = renderToStaticMarkup(
+      <SettingsPanel showGrid onShowGridChange={vi.fn()} onReset={vi.fn()} apiBaseUrl="https://http.example.test" />,
+    );
+
+    expect(markup).toContain('Global market-feed shutdown');
+    expect(markup).toContain('MATIKAN SEMUA FEED · GLOBAL OFF');
+    expect(markup).toContain('ALL 4 PROVIDERS');
+    expect(markup).toContain('disabled=""');
+    expect(markup).toContain('tidak menyalakan feed secara otomatis.');
   });
 
   it('reports the absence of a verified live series without mislabelling it as demo data', () => {
