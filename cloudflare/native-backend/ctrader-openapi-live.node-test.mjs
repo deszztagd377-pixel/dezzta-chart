@@ -524,3 +524,23 @@ test("malformed cTrader provider frames close the upstream and fail pending requ
   assert.equal(adapter.health().status, "disconnected");
   assert.equal(adapter.socket, null);
 });
+
+
+test("malformed cTrader market-data payload closes the live provider stream fail-closed", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket, closeConfirmTimeoutMs: 50,
+  });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  socket.emit("message", { data: JSON.stringify({
+    payloadType: T.SPOT_EVENT,
+    payload: { ctidTraderAccountId: "98765", symbolId: "17" },
+  }) });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(socket.readyState, 3);
+  assert.equal(adapter.socket, null);
+  assert.equal(adapter.health().connected, false);
+  assert.equal(adapter.health().status, "disconnected");
+  assert.match(adapter.health().lastError, /neither bid nor ask/);
+});
