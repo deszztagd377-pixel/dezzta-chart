@@ -160,11 +160,14 @@ const finished = new Promise((resolve, reject) => {
     closeReason = "measurement_window_complete";
     try { ws.close(1000, "benchmark_complete"); } catch {}
     closeDeadline = setTimeout(() => {
+      // The close event is preferred, but CLOSED is itself a terminal
+      // WebSocket state and can be observed before a delayed event callback.
+      if (!closeConfirmed && ws.readyState === WebSocket.CLOSED) closeConfirmed = true;
       if (!closeConfirmed) {
         closeReason = "socket_close_unconfirmed";
         resolve();
       }
-    }, 5_000);
+    }, 15_000);
   }, DURATION_MS);
 
   ws.addEventListener("message", async event => {
@@ -292,6 +295,7 @@ const report = {
   event_types: eventTypes,
   close_reason: closeReason,
   socket_close_confirmed: closeConfirmed,
+  socket_ready_state_after_close: ws.readyState,
   connection_error: connectionError,
   execution_environment: "GitHub Actions runner; direct Binance public market-data endpoints",
   cloudflare_ingest_and_downstream: "not_measured_no_production_deployment",
@@ -319,6 +323,7 @@ if (
   depthUpdatesApplied === 0 ||
   closeReason !== "measurement_window_complete" ||
   !closeConfirmed ||
+  ws.readyState !== WebSocket.CLOSED ||
   !depthBook ||
   depthBook.bids.length === 0 ||
   depthBook.asks.length === 0 ||
