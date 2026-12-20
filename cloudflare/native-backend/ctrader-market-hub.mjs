@@ -107,29 +107,46 @@ export class CtraderMarketHub {
 
   async reserveQuotaWindow() {
     const now = Date.now();
-    if (this.activeQuotaReservedUntilMs > now && this.accountActiveQuotaReservedUntilMs > now) return true;
     if (!this.accountQuotaGuard.available) {
       await this.stopForQuota("account_quota_storage_unavailable");
       return false;
     }
-    const accountReservation = await this.accountQuotaGuard.reserveActiveWindow(now);
-    if (!accountReservation.ok) {
-      await this.stopForQuota(accountReservation.reason || "account_daily_active_duration_budget_exhausted");
+
+    // Account-wide and provider-specific active-time leases have independent
+    // expiries. Renew only the expired lease to avoid double-reserving quota.
+    if (this.accountActiveQuotaReservedUntilMs <= now) {
+      const accountReservation = await this.accountQuotaGuard.reserveActiveWindow(now);
+      if (!accountReservation.ok) {
+        await this.stopForQuota(accountReservation.reason || "account_daily_active_duration_budget_exhausted");
+        return false;
+      }
+      this.accountActiveQuotaReservedUntilMs = accountReservation.untilMs;
+    }
+
+    if (this.activeQuotaReservedUntilMs <= now) {
+      const reservation = this.quotaGuard.reserveActiveWindow(now);
+      if (!reservation.ok) {
+        await this.stopForQuota(reservation.reason || "ctrader_daily_active_duration_budget_exhausted");
+        return false;
+      }
+      this.activeQuotaReservedUntilMs = reservation.untilMs;
+    }
+
+    const nextQuotaBoundary = Math.min(
+      this.accountActiveQuotaReservedUntilMs,
+      this.activeQuotaReservedUntilMs,
+    );
+    if (!Number.isSafeInteger(nextQuotaBoundary) || nextQuotaBoundary <= now) {
+      await this.stopForQuota("ctrader_quota_reservation_expired");
       return false;
     }
-    this.accountActiveQuotaReservedUntilMs = accountReservation.untilMs;
-    const reservation = this.quotaGuard.reserveActiveWindow(now);
-    if (!reservation.ok) {
-      await this.stopForQuota(reservation.reason || "ctrader_daily_active_duration_budget_exhausted");
-      return false;
-    }
-    this.activeQuotaReservedUntilMs = reservation.untilMs;
     try {
-      await this.ctx.storage.setAlarm(reservation.untilMs);
+      await this.ctx.storage.setAlarm(nextQuotaBoundary);
     } catch {
       await this.stopForQuota("ctrader_quota_alarm_unavailable");
       return false;
     }
+
     if (this.accountFramesRemainingInQuotaReservation <= 0) {
       if (!(await this.accountQuotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation, now))) {
         await this.stopForQuota("account_daily_request_budget_exhausted");
