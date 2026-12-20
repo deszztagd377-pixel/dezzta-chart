@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
-import { CtraderServerControlError, getCtraderServerState, setCtraderServerEnabled, type CtraderServerState } from "../services/ctraderServerControl";
+import { CtraderServerControlError, getCtraderServerState, isCtraderOffActionDisabled, setCtraderServerEnabled, type CtraderServerState } from "../services/ctraderServerControl";
 import "./CtraderServerControl.css";
 interface Props { apiBaseUrl: string; }
 function errorText(error: unknown): string {
@@ -27,7 +27,7 @@ const CtraderServerControl: React.FC<Props> = ({ apiBaseUrl }) => {
     return () => { active = false; };
   }, [apiBaseUrl, getIdToken, user]);
   const change = async (enabled: boolean) => {
-    if (!user || busy || (enabled && (!state || state.enabled || !state.readiness.ready)) || (!enabled && state?.enabled === false)) return;
+    if (!user || busy || (enabled && (!state || state.enabled || !state.readiness.ready)) || (!enabled && isCtraderOffActionDisabled(state))) return;
     setBusy(true); setError(null);
     try { setState(await setCtraderServerEnabled(apiBaseUrl, await getIdToken(), enabled)); }
     catch (reason) { setError(errorText(reason)); try { setState(await getCtraderServerState(apiBaseUrl, await getIdToken())); } catch {} }
@@ -49,7 +49,7 @@ const CtraderServerControl: React.FC<Props> = ({ apiBaseUrl }) => {
       {error && <p role="alert">{error}</p>}
       <div className="ctrader-server-control__actions">
         <button type="button" disabled={busy || !state || state.enabled || !state.readiness.ready} onClick={() => void change(true)}>Nyalakan cTrader</button>
-        <button type="button" disabled={busy || state?.enabled === false} onClick={() => void change(false)}>Matikan cTrader</button>
+        <button type="button" disabled={busy || isCtraderOffActionDisabled(state)} onClick={() => void change(false)}>Matikan cTrader</button>
         <button type="button" disabled={busy} onClick={() => void refresh()}>Perbarui status</button>
       </div>
     </>}
