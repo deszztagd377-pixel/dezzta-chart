@@ -73,8 +73,9 @@ describe("global app-exit feed shutdown", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const pending = disableAllMarketFeeds("https://market.example.test", "firebase-token");
+    const rejection = expect(pending).rejects.toThrow("18-second confirmation deadline");
     await vi.advanceTimersByTimeAsync(GLOBAL_FEED_SHUTDOWN_TIMEOUT_MS);
-    await expect(pending).rejects.toThrow("18-second confirmation deadline");
+    await rejection;
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
     vi.useRealTimers();
