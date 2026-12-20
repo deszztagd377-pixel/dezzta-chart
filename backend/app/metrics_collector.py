@@ -112,8 +112,7 @@ class SQLiteMetricsCollector:
                                 if "locked" not in str(exc).lower() or attempt == 23:
                                     raise
                                 time.sleep(min(0.01 * (2 ** min(attempt, 5)), 0.25))
-                        else:
-                            db.execute("PRAGMA busy_timeout=250")
+                        db.execute("PRAGMA busy_timeout=250")
             else:
                 # Each flush opens a fresh SQLite connection. Under concurrent
                 # worker flushes, changing this connection-local setting can
