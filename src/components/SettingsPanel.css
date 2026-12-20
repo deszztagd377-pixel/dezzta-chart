@@ -132,3 +132,64 @@
   outline: 2px solid #00d4ff;
   outline-offset: 3px;
 }
+
+.settings-panel__global-off {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border: 1px solid #8b343b;
+  border-radius: 9px;
+  background: #321b22;
+  color: #ffe4e6;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .35px;
+  cursor: pointer;
+}
+
+.settings-panel__global-off:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.settings-panel__global-off:focus-visible {
+  outline: 2px solid #ff8a8a;
+  outline-offset: 3px;
+}
+
+.settings-panel__global-off-results {
+  display: grid;
+  gap: 7px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-panel__global-off-results li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid #344253;
+  border-radius: 7px;
+  color: #cbd5e1;
+  font-size: 11px;
+}
+
+.settings-panel__global-off-results strong {
+  color: #fca5a5;
+  font-size: 10px;
+}
+
+.settings-panel__global-off-results li[data-confirmed="true"] strong {
+  color: #86efac;
+}
+
+.settings-panel__global-off-error {
+  margin: 10px 0 0;
+  color: #fca5a5;
+  font-size: 11px;
+  line-height: 1.5;
+}
