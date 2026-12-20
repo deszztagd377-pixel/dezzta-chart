@@ -131,6 +131,42 @@ test("normalizes real-format spot and depth events without fabricating provider 
   await adapter.stop();
 });
 
+test("closes cTrader feed and invalidates depth after a local receive-time regression", async () => {
+  FakeWebSocket.instances = [];
+  let receiveTime = 2_000;
+  const events = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket, onEvent: event => events.push(event),
+    now: () => receiveTime,
+  });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  const depthFrame = {
+    payloadType: T.DEPTH_EVENT,
+    payload: {
+      ctidTraderAccountId: "98765", symbolId: "17",
+      newQuotes: [{ id: "1001", bid: "108765", size: "250" }],
+      deletedQuotes: [],
+    },
+  };
+  socket.emit("message", { data: JSON.stringify(depthFrame) });
+  assert.equal(events.length, 1);
+  assert.equal(adapter.health().depthLastEventAtMs, 2_000);
+
+  receiveTime = 1_999;
+  socket.emit("message", { data: JSON.stringify({
+    ...depthFrame,
+    payload: { ...depthFrame.payload, newQuotes: [{ id: "1002", ask: "108779", size: "125" }] },
+  }) });
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  assert.equal(events.length, 1, "out-of-order depth must not be published downstream");
+  assert.equal(adapter.health().depthQuoteCount, 0, "invalidated book must not remain available as current depth");
+  assert.equal(adapter.health().depthIntegrity, "resync_required");
+  assert.equal(adapter.health().connected, false, "upstream must close until a fresh explicit session rebuilds depth");
+  assert.equal(adapter.health().lastError, "ctrader_depth_event_arrived_out_of_order");
+});
+
 test("stopping cTrader live feed unsubscribes spot and depth before closing the socket", async () => {
   FakeWebSocket.instances = [];
   const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket });
