@@ -537,3 +537,42 @@ test("cTrader quota shutdown waits for downstream close confirmation", async () 
   assert.equal(downstream.readyState, 3);
   assert.equal(hub.health().connected, false);
 });
+
+test("cTrader renews the account-level active-time reservation even while its provider reservation remains valid", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  let accountReservations = 0;
+  let providerReservations = 0;
+  const accountQuotaGuard = {
+    available: true,
+    reserveActiveWindow(now) {
+      accountReservations += 1;
+      return { ok: true, untilMs: now + 60_000 };
+    },
+    reserveFrames() { return true; },
+  };
+  const quotaGuard = {
+    reserveActiveWindow(now) {
+      providerReservations += 1;
+      return { ok: true, untilMs: now + 300_000 };
+    },
+    reserveFrames() { return true; },
+  };
+  const hub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory: fakeAdapterFactory, accountQuotaGuard, quotaGuard });
+
+  assert.equal(await hub.reserveQuotaWindow(), true);
+  assert.equal(accountReservations, 1);
+  assert.equal(providerReservations, 1);
+
+  // Simulate the shorter account-wide lease expiring before the provider lease.
+  hub.accountActiveQuotaReservedUntilMs = Date.now() - 1;
+  assert.equal(hub.activeQuotaReservedUntilMs > Date.now(), true);
+  assert.equal(await hub.reserveQuotaWindow(), true);
+
+  assert.equal(accountReservations, 2);
+  assert.equal(providerReservations, 2);
+  assert.equal(hub.accountActiveQuotaReservedUntilMs > Date.now(), true);
+  assert.equal(hub.activeQuotaReservedUntilMs > Date.now(), true);
+});
