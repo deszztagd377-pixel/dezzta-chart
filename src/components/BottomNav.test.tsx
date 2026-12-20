@@ -12,8 +12,9 @@ describe('BottomNav', () => {
     expect(markup).toContain('aria-label="Main navigation"');
     expect(markup).toContain('Watchlist');
     expect(markup).toContain('Chart');
+    expect(markup).toContain('Scanner');
     expect(markup).toContain('Settings');
-    expect((markup.match(/<button\b/g) ?? [])).toHaveLength(3);
+    expect((markup.match(/<button\b/g) ?? [])).toHaveLength(4);
   });
 
   it.each<NavItem>(['watchlist', 'chart', 'scanner', 'settings'])(
