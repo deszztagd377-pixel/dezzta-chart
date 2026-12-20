@@ -128,7 +128,9 @@ export class CtraderOpenApiLiveAdapter {
     if (typeof this.WebSocketImpl !== "function") throw new Error("websocket_client_unavailable");
     const endpoint = this.env.CTRADER_ENDPOINT || DEFAULT_ENDPOINT;
     const url = new URL(endpoint);
-    if (url.protocol !== "wss:" || !url.hostname || url.username || url.password ||
+    const officialJsonHosts = new Set(["live.ctraderapi.com", "demo.ctraderapi.com"]);
+    if (url.protocol !== "wss:" || !officialJsonHosts.has(url.hostname.toLowerCase()) ||
+        url.port !== "5036" || url.username || url.password ||
         url.pathname !== "/" || url.search || url.hash) {
       throw new Error("invalid_ctrader_websocket_endpoint");
     }
