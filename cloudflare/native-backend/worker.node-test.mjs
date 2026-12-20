@@ -659,7 +659,8 @@ test("OHLCV owner control is owner-only and OFF requires a confirmed global drai
       method: "POST",
     }]);
 
-    drainResult = { stopped: false, confirmed: false, remaining: 0, closing: 1 };
+    // Even a stale/contradictory success flag must not override a CLOSING socket.
+    drainResult = { stopped: true, confirmed: true, remaining: 0, closing: 1 };
     const unconfirmedOff = await worker.fetch(request("/v1/owner/ohlcv/server", {
       method: "POST",
       headers: { Authorization: "Bearer " + ownerToken, "Content-Type": "application/json" },
