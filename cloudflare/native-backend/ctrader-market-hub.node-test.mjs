@@ -614,3 +614,51 @@ test("cTrader quota alarm stops the upstream feed when global control was switch
   assert.equal(await state.storage.get("alarm"), undefined);
   assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
 });
+
+
+test("cTrader pair switch closes the previous upstream before awaiting OAuth token refresh", async () => {
+  const state = makeState();
+  await state.storage.put("ctraderOAuthTokenState", {
+    accessToken: "current-access-token", refreshToken: "current-refresh-token",
+    expiresAtMs: Date.now() + 60 * 60 * 1000, tokenType: "bearer",
+  });
+  const order = [];
+  const adapterFactory = (env, callbacks) => {
+    const adapter = fakeAdapterFactory(env, callbacks);
+    const stop = adapter.stop.bind(adapter);
+    adapter.stop = async () => {
+      order.push("previous-upstream-stopped");
+      return stop();
+    };
+    return adapter;
+  };
+  const hub = new CtraderMarketHub(state, {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD,GBPUSD",
+    CTRADER_CLIENT_ID: "client-id", CTRADER_CLIENT_SECRET: "client-secret",
+    CTRADER_REFRESH_TOKEN: "initial-refresh-token",
+  }, {
+    adapterFactory,
+    fetchImpl: async () => {
+      order.push("oauth-refresh-started");
+      return Response.json({
+        accessToken: "replacement-access-token", refreshToken: "replacement-refresh-token",
+        expiresIn: 2_628_000, tokenType: "bearer",
+      });
+    },
+  });
+
+  await hub.ensureStarted("EURUSD");
+  await state.storage.put("ctraderOAuthTokenState", {
+    accessToken: "expiring-access-token", refreshToken: "rotated-refresh-token",
+    expiresAtMs: Date.now() - 1, tokenType: "bearer",
+  });
+  await hub.ensureStarted("GBPUSD");
+
+  assert.deepEqual(order.slice(0, 2), [
+    "previous-upstream-stopped",
+    "oauth-refresh-started",
+  ]);
+  assert.equal(hub.activeSymbol, "GBPUSD");
+  assert.equal(hub.health().connected, true);
+  await hub.stopAll();
+});
