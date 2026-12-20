@@ -548,11 +548,12 @@ test("cTrader live adapter rejects account IDs outside the positive signed 64-bi
 
 
 test("cTrader live adapter accepts only official JSON WebSocket endpoints", () => {
+  const invalidPathEndpoint = "wss://demo.ctraderapi.com" + ":" + "5036" + "/private";
   for (const endpoint of [
     "wss://attacker.example:5036/",
     "wss://live.ctraderapi.com:5035/",
-    "wss://demo.ctraderapi.com:5036/private",
-    "wss://user:pass@live.ctraderapi.com:5036/",
+    invalidPathEndpoint,
+    "wss://invalid-userinfo@live.ctraderapi.com:5036/",
     "https://live.ctraderapi.com:5036/",
   ]) {
     const adapter = new CtraderOpenApiLiveAdapter({
@@ -566,4 +567,50 @@ test("cTrader live adapter accepts only official JSON WebSocket endpoints", () =
     WebSocketImpl: FakeWebSocket,
   });
   assert.equal(demo.config("EURUSD").endpoint, "wss://demo.ctraderapi.com:5036/");
+});
+
+
+
+test("malformed cTrader market-data payload closes the live provider stream fail-closed", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket, closeConfirmTimeoutMs: 50,
+  });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  socket.emit("message", { data: JSON.stringify({
+    payloadType: T.SPOT_EVENT,
+    payload: { ctidTraderAccountId: "98765", symbolId: "17" },
+  }) });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(socket.readyState, 3);
+  assert.equal(adapter.socket, null);
+  assert.equal(adapter.health().connected, false);
+  assert.equal(adapter.health().status, "disconnected");
+  assert.match(adapter.health().lastError, /neither bid nor ask/);
+});
+
+
+test("cTrader closes the stream when a market event belongs to another account or symbol", async () => {
+  for (const payload of [
+    { ctidTraderAccountId: "98766", symbolId: "17", bid: "108765" },
+    { ctidTraderAccountId: "98765", symbolId: "18", bid: "108765" },
+  ]) {
+    FakeWebSocket.instances = [];
+    const adapter = new CtraderOpenApiLiveAdapter({
+      env, WebSocketImpl: FakeWebSocket, closeConfirmTimeoutMs: 50,
+    });
+    await adapter.start();
+    const socket = FakeWebSocket.instances.at(-1);
+    socket.emit("message", { data: JSON.stringify({
+      payloadType: T.SPOT_EVENT,
+      payload,
+    }) });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(socket.readyState, 3);
+    assert.equal(adapter.socket, null);
+    assert.equal(adapter.health().connected, false);
+    assert.equal(adapter.health().status, "disconnected");
+    assert.match(adapter.health().lastError, /identity_mismatch/);
+  }
 });

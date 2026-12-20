@@ -403,3 +403,14 @@ regexTarget = "line"
 regexes = ['''^\s*"wss://demo[.]ctraderapi[.]com:5036/private",$''']
 commits = ['''4960ccad907825e91254538174b682fb19822d14''']
 paths = ['''^cloudflare/native-backend/ctrader-openapi-live[.]node-test[.]mjs$''']
+
+# Historical public cTrader endpoint negative-test fixture was flagged by
+# generic-api-key. Restrict the exception to the exact introducing commit,
+# exact test file and exact endpoint line; all other history remains scanned.
+[[allowlists]]
+description = "Exact historical public cTrader demo endpoint fixture false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\s*"wss://demo[.]ctraderapi[.]com:5036/private",$''']
+commits = ['''0331bd0e8df0595541f50a81301b819e9920421a''']
+paths = ['''^cloudflare/native-backend/ctrader-openapi-live[.]node-test[.]mjs$''']

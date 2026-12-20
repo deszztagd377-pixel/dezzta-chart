@@ -368,7 +368,16 @@ export class CtraderOpenApiLiveAdapter {
     }
     if (message.payloadType !== TYPE.SPOT_EVENT && message.payloadType !== TYPE.DEPTH_EVENT) return;
     if (String(responsePayload.ctidTraderAccountId) !== this.accountId ||
-        String(responsePayload.symbolId) !== this.activeSymbolId) return;
+        String(responsePayload.symbolId) !== this.activeSymbolId) {
+      const identityError = String(responsePayload.ctidTraderAccountId) !== this.accountId
+        ? "ctrader_market_data_account_identity_mismatch"
+        : "ctrader_market_data_symbol_identity_mismatch";
+      this.closeAfterProviderFailure(
+        1008, "market_data_identity_mismatch", identityError,
+        "ctrader_market_data_identity_close_unconfirmed",
+      );
+      return;
+    }
 
     try {
       const parsed = parseCtraderMarketDataMessage(JSON.stringify(message), { symbols: this.symbols, receivedAtMs: this.now() });
@@ -386,7 +395,10 @@ export class CtraderOpenApiLiveAdapter {
       }
     } catch (error) {
       this.lastError = error instanceof Error ? error.message : "ctrader_market_data_parse_failed";
-      this.notifyStatus("protocol_error", this.lastError);
+      this.closeAfterProviderFailure(
+        1002, "invalid_market_data_frame", this.lastError,
+        "ctrader_market_data_close_unconfirmed",
+      );
     }
   }
 
