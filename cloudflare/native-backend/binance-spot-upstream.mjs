@@ -104,7 +104,12 @@ export class BinanceSpotUpstream {
         symbols: this.symbols,
         connectedAtMs: this.connectedAtMs,
         dailyQuota: this.dailyQuotaGuard.status(),
-        metrics: this.metrics,
+        metrics: {
+          ...this.metrics,
+          lastEventAgeMs: Number.isSafeInteger(this.metrics.lastEventAtMs)
+            ? Math.max(0, Date.now() - this.metrics.lastEventAtMs)
+            : null,
+        },
         depthIntegrity: Object.fromEntries([...this.depthStates].map(([symbol, state]) => [symbol, {
           status: state.status,
           lastUpdateId: state.book?.updateId ?? null,
