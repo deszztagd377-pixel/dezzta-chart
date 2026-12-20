@@ -650,6 +650,7 @@ test("OHLCV owner control is owner-only and OFF requires a confirmed global drai
       updatedAtMs: state.updatedAtMs,
       scope: "ohlcv",
       storage: "d1",
+      shutdownConfirmed: true,
     });
     assert.equal(state.enabled, 0);
     assert.equal(writes.length, 1);
