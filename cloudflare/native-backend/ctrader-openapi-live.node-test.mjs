@@ -524,3 +524,46 @@ test("malformed cTrader provider frames close the upstream and fail pending requ
   assert.equal(adapter.health().status, "disconnected");
   assert.equal(adapter.socket, null);
 });
+
+
+test("cTrader live adapter rejects account IDs outside the positive signed 64-bit provider range", () => {
+  const missing = new CtraderOpenApiLiveAdapter({
+    env: { ...env, CTRADER_ACCOUNT_ID: "" },
+    WebSocketImpl: FakeWebSocket,
+  });
+  assert.throws(() => missing.config("EURUSD"), /missing_ctrader_account_id/);
+  for (const accountId of ["0", "-1", "1.5", "abc", "9223372036854775808", "9999999999999999999"]) {
+    const adapter = new CtraderOpenApiLiveAdapter({
+      env: { ...env, CTRADER_ACCOUNT_ID: accountId },
+      WebSocketImpl: FakeWebSocket,
+    });
+    assert.throws(() => adapter.config("EURUSD"), /invalid_ctrader_account_id/);
+  }
+  const maximum = new CtraderOpenApiLiveAdapter({
+    env: { ...env, CTRADER_ACCOUNT_ID: "9223372036854775807" },
+    WebSocketImpl: FakeWebSocket,
+  });
+  assert.equal(maximum.config("EURUSD").accountId, "9223372036854775807");
+});
+
+
+test("cTrader live adapter accepts only official JSON WebSocket endpoints", () => {
+  for (const endpoint of [
+    "wss://attacker.example:5036/",
+    "wss://live.ctraderapi.com:5035/",
+    "wss://demo.ctraderapi.com:5036/private",
+    "wss://user:pass@live.ctraderapi.com:5036/",
+    "https://live.ctraderapi.com:5036/",
+  ]) {
+    const adapter = new CtraderOpenApiLiveAdapter({
+      env: { ...env, CTRADER_ENDPOINT: endpoint },
+      WebSocketImpl: FakeWebSocket,
+    });
+    assert.throws(() => adapter.config("EURUSD"), /invalid_ctrader_websocket_endpoint/);
+  }
+  const demo = new CtraderOpenApiLiveAdapter({
+    env: { ...env, CTRADER_ENDPOINT: "wss://demo.ctraderapi.com:5036/" },
+    WebSocketImpl: FakeWebSocket,
+  });
+  assert.equal(demo.config("EURUSD").endpoint, "wss://demo.ctraderapi.com:5036/");
+});
