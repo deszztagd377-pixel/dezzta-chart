@@ -13,6 +13,8 @@ interface MarketFeedShutdownPayload {
 }
 
 const REQUIRED_PROVIDERS = ["websocket", "ohlcv", "binanceSpot", "ctrader"] as const;
+// The server's bounded replica drain is 12 seconds; leave 6 seconds for transport/response.
+export const GLOBAL_FEED_SHUTDOWN_TIMEOUT_MS = 18_000;
 
 function unconfirmedShutdown(): MarketFeedShutdownResult {
   return {
@@ -42,18 +44,31 @@ export async function disableAllMarketFeeds(
   endpoint.pathname = "/v1/owner/market-feeds/off";
   endpoint.search = "";
   endpoint.hash = "";
-  const response = await fetch(endpoint.toString(), {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${idToken}`,
-      "Content-Type": "application/json",
-    },
-    body: "{}",
-    keepalive: true,
-    cache: "no-store",
-    credentials: "omit",
-    redirect: "error",
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), GLOBAL_FEED_SHUTDOWN_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch(endpoint.toString(), {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+      keepalive: true,
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error("Global market-feed shutdown exceeded its 18-second confirmation deadline.");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
   const payload = await response.json().catch(() => null) as MarketFeedShutdownPayload | null;
   const providers = payload?.providers;
   if ((payload?.status !== "stopped" && payload?.status !== "partial_failure") ||
