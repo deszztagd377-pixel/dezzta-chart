@@ -357,7 +357,16 @@ export class CtraderOpenApiLiveAdapter {
     }
     if (message.payloadType !== TYPE.SPOT_EVENT && message.payloadType !== TYPE.DEPTH_EVENT) return;
     if (String(responsePayload.ctidTraderAccountId) !== this.accountId ||
-        String(responsePayload.symbolId) !== this.activeSymbolId) return;
+        String(responsePayload.symbolId) !== this.activeSymbolId) {
+      const identityError = String(responsePayload.ctidTraderAccountId) !== this.accountId
+        ? "ctrader_market_data_account_identity_mismatch"
+        : "ctrader_market_data_symbol_identity_mismatch";
+      this.closeAfterProviderFailure(
+        1008, "market_data_identity_mismatch", identityError,
+        "ctrader_market_data_identity_close_unconfirmed",
+      );
+      return;
+    }
 
     try {
       const parsed = parseCtraderMarketDataMessage(JSON.stringify(message), { symbols: this.symbols, receivedAtMs: this.now() });
