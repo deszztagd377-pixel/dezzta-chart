@@ -545,3 +545,25 @@ test("cTrader live adapter rejects account IDs outside the positive signed 64-bi
   });
   assert.equal(maximum.config("EURUSD").accountId, "9223372036854775807");
 });
+
+
+test("cTrader live adapter accepts only official JSON WebSocket endpoints", () => {
+  for (const endpoint of [
+    "wss://attacker.example:5036/",
+    "wss://live.ctraderapi.com:5035/",
+    "wss://demo.ctraderapi.com:5036/private",
+    "wss://user:pass@live.ctraderapi.com:5036/",
+    "https://live.ctraderapi.com:5036/",
+  ]) {
+    const adapter = new CtraderOpenApiLiveAdapter({
+      env: { ...env, CTRADER_ENDPOINT: endpoint },
+      WebSocketImpl: FakeWebSocket,
+    });
+    assert.throws(() => adapter.config("EURUSD"), /invalid_ctrader_websocket_endpoint/);
+  }
+  const demo = new CtraderOpenApiLiveAdapter({
+    env: { ...env, CTRADER_ENDPOINT: "wss://demo.ctraderapi.com:5036/" },
+    WebSocketImpl: FakeWebSocket,
+  });
+  assert.equal(demo.config("EURUSD").endpoint, "wss://demo.ctraderapi.com:5036/");
+});
