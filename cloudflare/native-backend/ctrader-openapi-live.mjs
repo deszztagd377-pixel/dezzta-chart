@@ -107,6 +107,7 @@ export class CtraderOpenApiLiveAdapter {
     this.depthQuotes = new Map();
     this.depthRevision = 0;
     this.lastDepthEventAtMs = null;
+    this.depthResyncRequired = false;
     this._closed = false;
   }
 
@@ -166,6 +167,7 @@ export class CtraderOpenApiLiveAdapter {
     this.depthQuotes.clear();
     this.depthRevision = 0;
     this.lastDepthEventAtMs = null;
+    this.depthResyncRequired = false;
     this.setStatus("connecting");
 
     try {
@@ -414,9 +416,10 @@ export class CtraderOpenApiLiveAdapter {
     // Once the bounded local book is invalidated, ignore later deltas until a
     // fresh adapter session rebuilds it. cTrader does not expose a sequence ID
     // or an authoritative snapshot-complete marker for gap recovery.
-    if (this.status === "resync_required") return false;
+    if (this.depthResyncRequired) return false;
     if (this.lastDepthEventAtMs !== null && event.receivedAtMs < this.lastDepthEventAtMs) {
       this.depthQuotes.clear();
+      this.depthResyncRequired = true;
       this.lastError = "ctrader_depth_event_arrived_out_of_order";
       this.setStatus("resync_required", this.lastError);
       return false;
@@ -425,6 +428,7 @@ export class CtraderOpenApiLiveAdapter {
     for (const quote of event.newQuotes) this.depthQuotes.set(quote.id, quote);
     if (this.depthQuotes.size > MAX_DEPTH_QUOTES) {
       this.depthQuotes.clear();
+      this.depthResyncRequired = true;
       this.lastError = "ctrader_depth_quote_limit_exceeded";
       this.setStatus("resync_required", this.lastError);
       return false;
@@ -577,7 +581,7 @@ export class CtraderOpenApiLiveAdapter {
       depthRevision: this.depthRevision,
       depthQuoteCount: this.depthQuotes.size,
       depthLastEventAtMs: this.lastDepthEventAtMs,
-      depthIntegrity: this.status === "resync_required"
+      depthIntegrity: this.depthResyncRequired
         ? "resync_required" : "provider_sequence_unavailable",
       depthSequenceAvailable: false,
       lastError: this.lastError,
