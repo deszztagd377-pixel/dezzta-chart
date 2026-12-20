@@ -18,9 +18,10 @@ export function isWebSocketOnActionDisabled(state: Pick<WebSocketServerState, 'e
   return state === null || state.enabled;
 }
 
-export function isWebSocketOffActionDisabled(state: Pick<WebSocketServerState, 'enabled'> | null): boolean {
-  // OFF must remain available when the status read failed; null is not proof of ON.
-  return state?.enabled === false;
+export function isWebSocketOffActionDisabled(_state: Pick<WebSocketServerState, 'enabled'> | null): boolean {
+  // Master OFF also shuts down provider feeds that can remain active while the quote
+  // gateway is already OFF. Only the in-flight UI state may disable this action.
+  return false;
 }
 
 export class WebSocketServerControlError extends Error {
