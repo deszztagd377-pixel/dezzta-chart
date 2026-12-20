@@ -2,7 +2,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign as signBytes } from "node:crypto";
-import worker, { checkSchema, connectSpotWebSocket, ctraderConfigReady, hasActiveOhlcvCatalogue, issueSpotWebSocketTicket, ohlcvControlPayload, ownerSpotUpstreamControl, ownerCtraderControl, syncBinanceSpotCatalog, verifyFirebaseIdToken } from "./worker.mjs";
+import worker, { checkSchema, connectSpotWebSocket, confirmProviderShutdowns, ctraderConfigReady, hasActiveOhlcvCatalogue, issueSpotWebSocketTicket, ohlcvControlPayload, ownerSpotUpstreamControl, ownerCtraderControl, syncBinanceSpotCatalog, verifyFirebaseIdToken } from "./worker.mjs";
 
 function request(path, { method = "GET", headers = {}, body } = {}) {
   return new Request("https://native-backend.example.workers.dev" + path, { method, headers, body });
@@ -1775,4 +1775,39 @@ test("production Binance Spot approval manifest matches the verified live Worker
   assert.equal(production.vars.OHLCV_SOURCE_APPROVED, "false");
   assert.equal(production.vars.OHLCV_PROVIDER_TERMS_VERIFIED, "false");
   assert.equal(production.vars.CTRADER_SOURCE_APPROVED, "false");
+});
+
+
+test("global OFF attempts all four provider shutdowns concurrently and confirms only after every provider is OFF", async () => {
+  const started = [];
+  const releases = [];
+  const handlers = ["websocket", "ohlcv", "binanceSpot", "ctrader"].map(provider => [
+    provider,
+    () => new Promise(resolve => {
+      started.push(provider);
+      releases.push(() => resolve(new Response(JSON.stringify({ enabled: false }), { status: 200 })));
+    }),
+  ]);
+  const pending = confirmProviderShutdowns(handlers);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(started.sort(), ["binanceSpot", "ctrader", "ohlcv", "websocket"]);
+  assert.equal(releases.length, 4);
+  for (const release of releases) release();
+  const result = await pending;
+  assert.equal(result.confirmed, true);
+  assert.equal(result.providers.length, 4);
+  assert.ok(result.providers.every(provider => provider.confirmed));
+});
+
+test("global OFF reports partial failure but still attempts providers whose siblings fail", async () => {
+  const started = [];
+  const result = await confirmProviderShutdowns([
+    ["websocket", async () => { started.push("websocket"); return new Response(JSON.stringify({ enabled: false }), { status: 200 }); }],
+    ["ohlcv", async () => { started.push("ohlcv"); throw new Error("network failure"); }],
+    ["binanceSpot", async () => { started.push("binanceSpot"); return new Response(JSON.stringify({ enabled: true }), { status: 200 }); }],
+    ["ctrader", async () => { started.push("ctrader"); return new Response(JSON.stringify({ enabled: false }), { status: 200 }); }],
+  ]);
+  assert.deepEqual(started.sort(), ["binanceSpot", "ctrader", "ohlcv", "websocket"]);
+  assert.equal(result.confirmed, false);
+  assert.deepEqual(result.providers.filter(item => !item.confirmed).map(item => item.provider).sort(), ["binanceSpot", "ohlcv"]);
 });
