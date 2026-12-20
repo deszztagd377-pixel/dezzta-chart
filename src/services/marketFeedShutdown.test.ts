@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { disableAllMarketFeeds } from "./marketFeedShutdown";
+import { disableAllMarketFeeds, GLOBAL_FEED_SHUTDOWN_TIMEOUT_MS } from "./marketFeedShutdown";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -63,6 +63,22 @@ describe("global app-exit feed shutdown", () => {
         ctraderOffConfirmed: true,
       });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("bounds a stalled global shutdown request to the server drain deadline", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn((_url: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const pending = disableAllMarketFeeds("https://market.example.test", "firebase-token");
+    const rejection = expect(pending).rejects.toThrow("18-second confirmation deadline");
+    await vi.advanceTimersByTimeAsync(GLOBAL_FEED_SHUTDOWN_TIMEOUT_MS);
+    await rejection;
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
   });
 
   it("fails closed when the batch endpoint cannot be reached", async () => {
