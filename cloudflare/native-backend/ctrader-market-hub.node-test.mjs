@@ -584,3 +584,33 @@ test("cTrader renews the account-level active-time reservation even while its pr
   assert.equal(hub.accountActiveQuotaReservedUntilMs > Date.now(), true);
   assert.equal(hub.activeQuotaReservedUntilMs > Date.now(), true);
 });
+
+test("cTrader quota alarm stops the upstream feed when global control was switched OFF", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  let stops = 0;
+  const adapterFactory = () => {
+    let connected = false;
+    return {
+      async start() { connected = true; return this.health(); },
+      async stop() { stops += 1; connected = false; return { stopped: true }; },
+      health() { return { status: connected ? "live" : "stopped", connected, lastError: null }; },
+    };
+  };
+  const hub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory });
+  await hub.ensureStarted("EURUSD");
+  assert.equal(hub.health().connected, true);
+  assert.equal(await state.storage.get("alarm") > Date.now(), true);
+
+  // Simulate an owner/server OFF arriving between scheduled quota alarms.
+  db.setEnabled(0);
+  await hub.alarm();
+
+  assert.equal(stops, 1);
+  assert.equal(hub.health().connected, false);
+  assert.equal(hub.health().status, "stopped");
+  assert.equal(await state.storage.get("alarm"), undefined);
+  assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
+});
