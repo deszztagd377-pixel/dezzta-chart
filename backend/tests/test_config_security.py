@@ -89,6 +89,7 @@ def test_production_cors_accepts_exact_https_origins(monkeypatch) -> None:
     assert settings.cors_allowed_origins == (
         "https://dezzta-chart.vercel.app",
         "https://api.example",
+        "https://localhost",
     )
 
 
