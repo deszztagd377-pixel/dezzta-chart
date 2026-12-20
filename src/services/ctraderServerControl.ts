@@ -88,6 +88,10 @@ async function request(baseUrl: string, idToken: string, enabled?: boolean, opti
 export function getCtraderServerState(baseUrl: string, idToken: string): Promise<CtraderServerState> {
   return request(baseUrl, idToken);
 }
+export function isCtraderOffActionDisabled(_state: Pick<CtraderServerState, "enabled"> | null): boolean {
+  // The desired state can already be OFF while a provider socket still needs stopping.
+  return false;
+}
 export function setCtraderServerEnabled(baseUrl: string, idToken: string, enabled: boolean, options: { keepalive?: boolean } = {}): Promise<CtraderServerState> {
   if (typeof enabled !== "boolean") return Promise.reject(new CtraderServerControlError("Status cTrader harus boolean."));
   return request(baseUrl, idToken, enabled, options);
