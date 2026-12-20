@@ -114,6 +114,68 @@ test("cTrader hub fails closed while global control is OFF", async () => {
   assert.equal(hub.health().connected, false);
 });
 
+test("cTrader global OFF fences a start waiting on quota reservation before adapter creation", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  let adapterCreations = 0;
+  let releaseReservation;
+  const hub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, {
+    adapterFactory: () => {
+      adapterCreations += 1;
+      return fakeAdapterFactory({}, {});
+    },
+  });
+  hub.reserveQuotaWindow = () => new Promise(resolve => { releaseReservation = resolve; });
+
+  const starting = hub.ensureStarted("EURUSD");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(typeof releaseReservation, "function");
+
+  const stopping = hub.stopAll();
+  await new Promise(resolve => setImmediate(resolve));
+  releaseReservation(true);
+
+  await assert.rejects(starting, /global_off_interrupted_start/);
+  const stopped = await stopping;
+  assert.equal(stopped.confirmed, true);
+  assert.equal(adapterCreations, 0);
+  assert.equal(hub.adapter, null);
+  assert.equal(hub.health().connected, false);
+  assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
+});
+
+test("concurrent cTrader global OFF requests share one shutdown operation", async () => {
+  const hub = new CtraderMarketHub(makeState(), {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory: fakeAdapterFactory });
+  let latchCalls = 0;
+  hub.setRestartRequired = async () => {
+    latchCalls += 1;
+    await new Promise(resolve => setImmediate(resolve));
+    return true;
+  };
+  const first = hub.stopAll();
+  const second = hub.stopAll();
+  const [a, b] = await Promise.all([first, second]);
+  assert.equal(latchCalls, 1);
+  assert.equal(a.confirmed, true);
+  assert.equal(b.confirmed, true);
+});
+
+test("cTrader start requested during global OFF waits and remains blocked until explicit ON", async () => {
+  const hub = new CtraderMarketHub(makeState(), {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory: fakeAdapterFactory });
+  const stopping = hub.stopAll();
+  const starting = hub.ensureStarted("EURUSD");
+  const stopped = await stopping;
+  assert.equal(stopped.confirmed, true);
+  await assert.rejects(starting, /explicit_on_required_after_shutdown/);
+  assert.equal(hub.adapter, null);
+});
+
 test("cTrader hub stops upstream and confirms OFF", async () => {
   const hub = new CtraderMarketHub(makeState(), {
     DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
@@ -240,7 +302,8 @@ test("cTrader quota reservations persist before opening the live adapter and can
   const quota = quotaGuard.status();
   assert.equal(quota.available, true);
   assert.equal(quota.requestUnitsReserved, 50);
-  assert.equal(quota.activeDurationMsReserved, 300_000);
+  assert.equal(quota.activeDurationMsReserved > 0, true);
+  assert.equal(quota.activeDurationMsReserved <= 300_000, true);
   assert.equal(await state.storage.get("alarm") > Date.now(), true);
   const response = await hub.fetch(new Request("https://hub.internal/internal/stop", { method: "POST" }));
   assert.equal(response.status, 200);

@@ -60,6 +60,7 @@ export class CtraderMarketHub {
     this.activeSymbol = null;
     this.startPromise = null;
     this.stopPromise = null;
+    this.lifecycleGeneration = 0;
     this.pairSwitchInProgress = false;
     this.lastStatus = "stopped";
     this.lastError = null;
@@ -339,8 +340,13 @@ export class CtraderMarketHub {
   }
 
   async ensureStarted(symbol, { deferSwitchFence = false } = {}) {
+    if (this.stopPromise) await this.stopPromise;
+    const lifecycleGeneration = this.lifecycleGeneration;
     if (await this.restartRequired()) throw new Error("ctrader_explicit_on_required_after_shutdown");
     if (!(await this.reserveQuotaWindow())) throw new Error("ctrader_daily_quota_exhausted");
+    if (lifecycleGeneration !== this.lifecycleGeneration || this.stopPromise) {
+      throw new Error("ctrader_global_off_interrupted_start");
+    }
     if (this.startPromise) {
       await this.startPromise;
       if (this.activeSymbol === symbol && this.adapter?.health().status === "live") {
@@ -356,6 +362,10 @@ export class CtraderMarketHub {
       try {
       // Refresh/rotate OAuth credentials before stopping the currently active pair.
       const adapterEnv = await this.resolveAdapterEnv();
+      if (lifecycleGeneration !== this.lifecycleGeneration || this.stopPromise ||
+          await this.restartRequired()) {
+        throw new Error("ctrader_global_off_interrupted_start");
+      }
       if (switchingPair) {
         const previousClosed = await this.stopAdapter();
         if (!previousClosed) throw new Error("ctrader_previous_transport_close_unconfirmed");
@@ -449,35 +459,42 @@ export class CtraderMarketHub {
   }
 
   async stopAll() {
-    const latchSaved = await this.setRestartRequired("owner_or_server_off");
-    this.accountFramesRemainingInQuotaReservation = 0;
-    this.accountActiveQuotaReservedUntilMs = 0;
-    this.framesRemainingInQuotaReservation = 0;
-    this.activeQuotaReservedUntilMs = 0;
-    try { await this.ctx.storage.deleteAlarm(); } catch {}
+    if (this.stopPromise) return this.stopPromise;
+    this.lifecycleGeneration += 1;
+    const operation = (async () => {
+      const latchSaved = await this.setRestartRequired("owner_or_server_off");
+      this.accountFramesRemainingInQuotaReservation = 0;
+      this.accountActiveQuotaReservedUntilMs = 0;
+      this.framesRemainingInQuotaReservation = 0;
+      this.activeQuotaReservedUntilMs = 0;
+      try { await this.ctx.storage.deleteAlarm(); } catch {}
 
-    // Drain sockets already attached, then wait for any in-flight start to
-    // settle and inspect attachments again before stopping the provider.
-    const closeSockets = async sockets => Promise.all(sockets.map(socket =>
-      closeWebSocketAndConfirm(socket, 1001, "ctrader_owner_shutdown"),
-    ));
-    const initialCloseResults = await closeSockets(this.ctx.getWebSockets());
-    if (this.startPromise) {
-      try { await this.startPromise; } catch {}
-    }
-    const lateSockets = this.ctx.getWebSockets().filter(socket => socket.readyState !== 3);
-    const lateCloseResults = await closeSockets(lateSockets);
-    const upstreamClosed = await this.stopAdapter();
-    const downstreamClosed = initialCloseResults.every(Boolean) &&
-      lateCloseResults.every(Boolean) &&
-      this.ctx.getWebSockets().every(socket => socket.readyState === 3);
-    const closeFailures = [...initialCloseResults, ...lateCloseResults].filter(value => !value).length;
-    const confirmed = latchSaved && upstreamClosed && downstreamClosed;
-    return {
-      stopped: confirmed, confirmed, upstreamCloseConfirmed: upstreamClosed,
-      downstreamCloseFailures: confirmed ? 0 : Math.max(closeFailures, this.ctx.getWebSockets().filter(socket => socket.readyState !== 3).length),
-      status: confirmed ? "stopped" : "stop_unconfirmed",
-    };
+      // Drain attached sockets, wait for any start already inside the critical
+      // section, then inspect attachments again before stopping the provider.
+      const closeSockets = async sockets => Promise.all(sockets.map(socket =>
+        closeWebSocketAndConfirm(socket, 1001, "ctrader_owner_shutdown"),
+      ));
+      const initialCloseResults = await closeSockets(this.ctx.getWebSockets());
+      if (this.startPromise) {
+        try { await this.startPromise; } catch {}
+      }
+      const lateSockets = this.ctx.getWebSockets().filter(socket => socket.readyState !== 3);
+      const lateCloseResults = await closeSockets(lateSockets);
+      const upstreamClosed = await this.stopAdapter();
+      const downstreamClosed = initialCloseResults.every(Boolean) &&
+        lateCloseResults.every(Boolean) &&
+        this.ctx.getWebSockets().every(socket => socket.readyState === 3);
+      const closeFailures = [...initialCloseResults, ...lateCloseResults].filter(value => !value).length;
+      const confirmed = latchSaved && upstreamClosed && downstreamClosed;
+      return {
+        stopped: confirmed, confirmed, upstreamCloseConfirmed: upstreamClosed,
+        downstreamCloseFailures: confirmed ? 0 : Math.max(closeFailures, this.ctx.getWebSockets().filter(socket => socket.readyState !== 3).length),
+        status: confirmed ? "stopped" : "stop_unconfirmed",
+      };
+    })();
+    this.stopPromise = operation;
+    try { return await operation; }
+    finally { if (this.stopPromise === operation) this.stopPromise = null; }
   }
 
   health() {
