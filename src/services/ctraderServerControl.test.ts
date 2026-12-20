@@ -4,7 +4,7 @@ afterEach(() => vi.unstubAllGlobals());
 const state = {
   schema_version: 1, provider: "ctrader_open_api", enabled: false, revision: 1, updatedAtMs: 100,
   readiness: { credentialsConfigured: true, sourceApproved: true, providerTermsVerified: true,
-    zeroCostBillingVerified: true, symbolsConfigured: true, ready: true },
+    zeroCostBillingVerified: true, symbolsConfigured: true, missingConfiguration: [], ready: true },
 };
 describe("cTrader owner server control", () => {
   it("reads persisted status and validates provider readiness", async () => {
