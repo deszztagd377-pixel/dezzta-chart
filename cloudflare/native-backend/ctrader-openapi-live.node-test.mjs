@@ -527,7 +527,12 @@ test("malformed cTrader provider frames close the upstream and fail pending requ
 
 
 test("cTrader live adapter rejects account IDs outside the positive signed 64-bit provider range", () => {
-  for (const accountId of ["", "0", "-1", "1.5", "abc", "9223372036854775808", "9999999999999999999"]) {
+  const missing = new CtraderOpenApiLiveAdapter({
+    env: { ...env, CTRADER_ACCOUNT_ID: "" },
+    WebSocketImpl: FakeWebSocket,
+  });
+  assert.throws(() => missing.config("EURUSD"), /missing_ctrader_account_id/);
+  for (const accountId of ["0", "-1", "1.5", "abc", "9223372036854775808", "9999999999999999999"]) {
     const adapter = new CtraderOpenApiLiveAdapter({
       env: { ...env, CTRADER_ACCOUNT_ID: accountId },
       WebSocketImpl: FakeWebSocket,
