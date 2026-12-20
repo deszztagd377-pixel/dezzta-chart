@@ -78,6 +78,13 @@ export function installMarketFeedLifecycleShutdown({
     void refreshOffToken();
   };
 
+  const handlePageShow = (event: PageTransitionEvent) => {
+    if (!event.persisted) return;
+    // A BFCache restore starts a new page lifecycle, but never re-enables feeds.
+    offRequestSent = false;
+    void refreshOffToken();
+  };
+
   void refreshOffToken();
   const tokenRefreshTimer = windowTarget.setInterval(() => {
     void refreshOffToken();
@@ -85,12 +92,14 @@ export function installMarketFeedLifecycleShutdown({
 
   documentTarget.addEventListener("visibilitychange", handleVisibility);
   windowTarget.addEventListener("pagehide", sendGlobalOff);
+  windowTarget.addEventListener("pageshow", handlePageShow);
 
   return () => {
     disposed = true;
     windowTarget.clearInterval(tokenRefreshTimer);
     documentTarget.removeEventListener("visibilitychange", handleVisibility);
     windowTarget.removeEventListener("pagehide", sendGlobalOff);
+    windowTarget.removeEventListener("pageshow", handlePageShow);
     cachedToken = null;
     onCachedTokenChange?.(null);
   };
