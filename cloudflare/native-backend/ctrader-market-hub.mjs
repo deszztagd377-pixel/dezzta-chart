@@ -107,7 +107,7 @@ export class CtraderMarketHub {
 
   async reserveQuotaWindow() {
     const now = Date.now();
-    if (this.activeQuotaReservedUntilMs > now) return true;
+    if (this.activeQuotaReservedUntilMs > now && this.accountActiveQuotaReservedUntilMs > now) return true;
     if (!this.accountQuotaGuard.available) {
       await this.stopForQuota("account_quota_storage_unavailable");
       return false;
