@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getCtraderServerState, setCtraderServerEnabled } from "./ctraderServerControl";
+import { getCtraderServerState, isCtraderOffActionDisabled, setCtraderServerEnabled } from "./ctraderServerControl";
 afterEach(() => vi.unstubAllGlobals());
 const state = {
   schema_version: 1, provider: "ctrader_open_api", enabled: false, revision: 1, updatedAtMs: 100,
@@ -7,6 +7,12 @@ const state = {
     zeroCostBillingVerified: true, symbolsConfigured: true, missingConfiguration: [], ready: true },
 };
 describe("cTrader owner server control", () => {
+  it("keeps manual cTrader OFF available even when persisted desired state is already OFF", () => {
+    expect(isCtraderOffActionDisabled(null)).toBe(false);
+    expect(isCtraderOffActionDisabled({ enabled: true })).toBe(false);
+    expect(isCtraderOffActionDisabled({ enabled: false })).toBe(false);
+  });
+
   it("reads persisted status and validates provider readiness", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(state), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
