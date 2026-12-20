@@ -42,6 +42,10 @@ const CtraderServerControl: React.FC<Props> = ({ apiBaseUrl }) => {
         {(["credentialsConfigured","sourceApproved","providerTermsVerified","zeroCostBillingVerified","symbolsConfigured"] as const).map(key =>
           <span key={key} data-ready={state.readiness[key] ? "true" : "false"}>{key}: {state.readiness[key] ? "OK" : "BLOCKED"}</span>)}
       </div>}
+      {state && !state.readiness.ready && <p role="status">
+        Konfigurasi cTrader yang masih dibutuhkan: {state.readiness.missingConfiguration.join(", ") || "periksa gate provider"}.
+        Isi hanya melalui Cloudflare Worker Secrets/Variables; jangan kirim kredensial ke chat.
+      </p>}
       {error && <p role="alert">{error}</p>}
       <div className="ctrader-server-control__actions">
         <button type="button" disabled={busy || !state || state.enabled || !state.readiness.ready} onClick={() => void change(true)}>Nyalakan cTrader</button>

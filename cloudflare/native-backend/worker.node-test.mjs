@@ -53,6 +53,12 @@ test("cTrader activation requires real credentials, source approval, terms, zero
   assert.equal(ctraderConfigReady({ ...base, CTRADER_PROVIDER_TERMS_VERIFIED: "false" }).ready, false);
   assert.equal(ctraderConfigReady({ ...base, CTRADER_ZERO_COST_BILLING_VERIFIED: "false" }).ready, false);
   assert.equal(ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: "" }).ready, false);
+  assert.deepEqual(ctraderConfigReady({}).missingConfiguration, [
+    "CTRADER_CLIENT_ID", "CTRADER_CLIENT_SECRET", "CTRADER_REFRESH_TOKEN",
+    "CTRADER_ACCOUNT_ID", "CTRADER_ALLOWED_SYMBOLS", "CTRADER_SOURCE_APPROVED",
+    "CTRADER_PROVIDER_TERMS_VERIFIED", "CTRADER_ZERO_COST_BILLING_VERIFIED",
+  ]);
+  assert.deepEqual(ctraderConfigReady(base).missingConfiguration, []);
 });
 
 
