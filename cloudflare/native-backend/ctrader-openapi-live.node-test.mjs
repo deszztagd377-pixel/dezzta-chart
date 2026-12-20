@@ -357,16 +357,23 @@ test("does not publish an invalid depth book after the local quote cap is exceed
   assert.equal(events.length, 0, "later deltas must not rebuild an untrusted partial book");
 });
 
-test("rejects oversized and invalid UTF-8 cTrader frames before JSON parsing", () => {
+test("rejects oversized and invalid UTF-8 cTrader frames before JSON parsing", async () => {
   const statuses = [];
   const adapter = new CtraderOpenApiLiveAdapter({
     env, WebSocketImpl: FakeWebSocket, onStatus: status => statuses.push(status),
   });
   adapter.handleFrame(" ".repeat(256 * 1024 + 1));
-  assert.equal(statuses.at(-1).status, "protocol_error");
-  assert.match(statuses.at(-1).detail, /frame_too_large/);
+  assert.ok(statuses.some(status =>
+    status.status === "protocol_error" && /frame_too_large/.test(status.detail)
+  ));
+  await new Promise(resolve => setImmediate(resolve));
   adapter.handleFrame(new Uint8Array([0xff, 0xfe]));
-  assert.equal(statuses.at(-1).status, "protocol_error");
+  assert.ok(statuses.some(status =>
+    status.status === "protocol_error" && /encoded data|utf-8/i.test(status.detail)
+  ));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(adapter.health().status, "disconnected");
+  assert.equal(adapter.health().connected, false);
 });
 
 test("observer callback exceptions cannot interrupt live cTrader lifecycle or transport", async () => {
