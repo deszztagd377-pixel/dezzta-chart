@@ -221,7 +221,19 @@ export class CtraderMarketHub {
 
   async alarm() {
     if (!this.adapter) return;
+    const lifecycleGeneration = this.lifecycleGeneration;
+    if (!(await this.enabled()) || await this.restartRequired() ||
+        lifecycleGeneration !== this.lifecycleGeneration || this.stopPromise) {
+      await this.stopAll();
+      return;
+    }
     await this.reserveQuotaWindow();
+    // A global OFF can interleave while quota renewal awaits durable storage.
+    // Re-check the generation and persisted control before leaving the alarm path.
+    if (lifecycleGeneration !== this.lifecycleGeneration || this.stopPromise ||
+        !(await this.enabled()) || await this.restartRequired()) {
+      await this.stopAll();
+    }
   }
 
   async enabled() {
