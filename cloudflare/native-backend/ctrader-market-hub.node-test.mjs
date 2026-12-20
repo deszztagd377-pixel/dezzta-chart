@@ -572,6 +572,14 @@ test("cTrader renews the account-level active-time reservation even while its pr
   assert.equal(await hub.reserveQuotaWindow(), true);
 
   assert.equal(accountReservations, 2);
+  assert.equal(providerReservations, 1);
+  assert.equal(hub.accountActiveQuotaReservedUntilMs > Date.now(), true);
+  assert.equal(hub.activeQuotaReservedUntilMs > Date.now(), true);
+
+  // The inverse expiry renews only the provider lease, not the account lease.
+  hub.activeQuotaReservedUntilMs = Date.now() - 1;
+  assert.equal(await hub.reserveQuotaWindow(), true);
+  assert.equal(accountReservations, 2);
   assert.equal(providerReservations, 2);
   assert.equal(hub.accountActiveQuotaReservedUntilMs > Date.now(), true);
   assert.equal(hub.activeQuotaReservedUntilMs > Date.now(), true);
