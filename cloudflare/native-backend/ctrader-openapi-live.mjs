@@ -140,6 +140,9 @@ export class CtraderOpenApiLiveAdapter {
     if (this.status === "connecting" || this.status === "live") {
       throw new Error("ctrader_adapter_already_active");
     }
+    if (this.status === "disconnecting") {
+      throw new Error("ctrader_previous_socket_close_pending");
+    }
     if (this.status === "stop_unconfirmed") {
       throw new Error("ctrader_previous_socket_close_unconfirmed");
     }
@@ -300,6 +303,8 @@ export class CtraderOpenApiLiveAdapter {
     } catch (error) {
       this.lastError = error instanceof Error ? error.message : "invalid_ctrader_frame";
       this.notifyStatus("protocol_error", this.lastError);
+      this.closeAfterProviderFailure(1002, "invalid_provider_frame", this.lastError,
+        "ctrader_protocol_close_unconfirmed");
       return;
     }
 
@@ -346,9 +351,8 @@ export class CtraderOpenApiLiveAdapter {
     }
 
     if (message.payloadType === TYPE.ACCOUNT_DISCONNECT_EVENT) {
-      this.lastError = "ctrader_account_session_disconnected";
-      void this.closeSocket(1011, "account_disconnected");
-      this.setStatus("disconnected", this.lastError);
+      this.closeAfterProviderFailure(1011, "account_disconnected",
+        "ctrader_account_session_disconnected", "ctrader_account_disconnect_close_unconfirmed");
       return;
     }
     if (message.payloadType !== TYPE.SPOT_EVENT && message.payloadType !== TYPE.DEPTH_EVENT) return;
@@ -417,9 +421,9 @@ export class CtraderOpenApiLiveAdapter {
         try {
           this.socket.send(JSON.stringify({ payloadType: TYPE.HEARTBEAT_EVENT, payload: {} }));
         } catch (error) {
-          this.lastError = error instanceof Error ? error.message : "ctrader_heartbeat_send_failed";
-          this.setStatus("error", this.lastError);
-          void this.closeSocket(1011, "heartbeat_send_failed");
+          this.closeAfterProviderFailure(1011, "heartbeat_send_failed",
+            error instanceof Error ? error.message : "ctrader_heartbeat_send_failed",
+            "ctrader_heartbeat_close_unconfirmed");
         }
       }
     }, this.heartbeatIntervalMs);
@@ -470,6 +474,18 @@ export class CtraderOpenApiLiveAdapter {
       unsubscribeConfirmed, transportCloseConfirmed,
     });
     return { stopped, unsubscribeConfirmed, transportCloseConfirmed };
+  }
+
+  closeAfterProviderFailure(code, reason, errorMessage, unconfirmedMessage) {
+    this.lastError = errorMessage;
+    this.setStatus("disconnecting", errorMessage);
+    void this.closeSocket(code, reason).then(confirmed => {
+      if (!confirmed) this.lastError = unconfirmedMessage;
+      this.setStatus(confirmed ? "disconnected" : "stop_unconfirmed", this.lastError);
+    }).catch(() => {
+      this.lastError = unconfirmedMessage;
+      this.setStatus("stop_unconfirmed", this.lastError);
+    });
   }
 
   async closeSocket(code, reason) {

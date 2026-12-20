@@ -357,16 +357,23 @@ test("does not publish an invalid depth book after the local quote cap is exceed
   assert.equal(events.length, 0, "later deltas must not rebuild an untrusted partial book");
 });
 
-test("rejects oversized and invalid UTF-8 cTrader frames before JSON parsing", () => {
+test("rejects oversized and invalid UTF-8 cTrader frames before JSON parsing", async () => {
   const statuses = [];
   const adapter = new CtraderOpenApiLiveAdapter({
     env, WebSocketImpl: FakeWebSocket, onStatus: status => statuses.push(status),
   });
   adapter.handleFrame(" ".repeat(256 * 1024 + 1));
-  assert.equal(statuses.at(-1).status, "protocol_error");
-  assert.match(statuses.at(-1).detail, /frame_too_large/);
+  assert.ok(statuses.some(status =>
+    status.status === "protocol_error" && /frame_too_large/.test(status.detail)
+  ));
+  await new Promise(resolve => setImmediate(resolve));
   adapter.handleFrame(new Uint8Array([0xff, 0xfe]));
-  assert.equal(statuses.at(-1).status, "protocol_error");
+  assert.ok(statuses.some(status =>
+    status.status === "protocol_error" && /encoded data|utf-8/i.test(status.detail)
+  ));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(adapter.health().status, "disconnected");
+  assert.equal(adapter.health().connected, false);
 });
 
 test("observer callback exceptions cannot interrupt live cTrader lifecycle or transport", async () => {
@@ -428,4 +435,92 @@ test("cTrader health reports receive-time age without inventing sequence data", 
   assert.equal(health.lastEventAgeMs, 750);
   assert.equal(health.lastEventAtMs, 9_250);
   assert.equal(health.depthSequenceAvailable, false);
+});
+
+
+test("cTrader account disconnect waits for transport close confirmation before reporting disconnected", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket, closeConfirmTimeoutMs: 100,
+  });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  socket.close = () => {
+    socket.readyState = 2;
+    setTimeout(() => {
+      socket.readyState = 3;
+      socket.emit("close", { code: 1011, reason: "account_disconnected" });
+    }, 20);
+  };
+  socket.emit("message", { data: JSON.stringify({
+    payloadType: T.ACCOUNT_DISCONNECT_EVENT,
+    payload: { ctidTraderAccountId: "98765" },
+  }) });
+  assert.equal(adapter.health().status, "disconnecting");
+  await assert.rejects(() => adapter.start(), /previous_socket_close_pending/);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(adapter.health().status, "disconnected");
+  assert.equal(adapter.health().connected, false);
+  assert.equal(adapter.socket, null);
+});
+
+test("cTrader account disconnect remains stop_unconfirmed when transport close is not acknowledged", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket, closeConfirmTimeoutMs: 5,
+  });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  socket.close = () => { socket.readyState = 2; };
+  socket.emit("message", { data: JSON.stringify({
+    payloadType: T.ACCOUNT_DISCONNECT_EVENT,
+    payload: { ctidTraderAccountId: "98765" },
+  }) });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(adapter.health().status, "stop_unconfirmed");
+  assert.equal(adapter.health().connected, false);
+  assert.equal(adapter.socket, socket);
+  await assert.rejects(() => adapter.start(), /previous_socket_close_unconfirmed/);
+});
+
+
+test("cTrader heartbeat send failure confirms transport closure before reporting disconnected", async () => {
+  class HeartbeatSendFailureSocket extends FakeWebSocket {
+    send(raw) {
+      const message = JSON.parse(raw);
+      if (message.payloadType === T.HEARTBEAT_EVENT) {
+        throw new Error("heartbeat transport write failed");
+      }
+      super.send(raw);
+    }
+  }
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: HeartbeatSendFailureSocket, heartbeatIntervalMs: 5,
+    closeConfirmTimeoutMs: 50,
+  });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  await new Promise(resolve => setTimeout(resolve, 15));
+  assert.equal(socket.readyState, 3);
+  assert.equal(adapter.health().status, "disconnected");
+  assert.equal(adapter.health().connected, false);
+  assert.equal(adapter.socket, null);
+  assert.match(adapter.health().lastError, /heartbeat transport write failed/);
+});
+
+test("malformed cTrader provider frames close the upstream and fail pending requests closed", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket, closeConfirmTimeoutMs: 50,
+  });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  const pending = adapter.request(9998, T.SYMBOLS_LIST_RES, {});
+  socket.emit("message", { data: "{invalid-json" });
+  await assert.rejects(pending, /ctrader_socket_closed/);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(adapter.health().connected, false);
+  assert.equal(adapter.health().status, "disconnected");
+  assert.equal(adapter.socket, null);
 });
