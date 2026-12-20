@@ -68,9 +68,11 @@ jobs:
           {
             "appId": "com.dezzta.chart",
             "appName": "DEZZTA CHART",
-            "webDir": "dist"
+            "webDir": "dist",
+            "androidScheme": "https"
           }
           EOF
+          node -e 'const config=JSON.parse(require("node:fs").readFileSync("capacitor.config.json","utf8")); if(config.androidScheme!=="https") process.exit(1); console.log("Capacitor Android origin pinned to https://localhost")'
           npx cap add android
           npx cap sync android
           # Add Google's public Maven Central mirror ahead of Central. This

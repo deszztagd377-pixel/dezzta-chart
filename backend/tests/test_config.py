@@ -12,6 +12,7 @@ from app.config import (
     _load_alert_device_encryption_key,
     _parse_bool,
     _parse_cors_origins,
+    _configured_cors_origins,
     _parse_int,
     websocket_timeframe_allowed,
 )
@@ -74,6 +75,18 @@ def test_production_cors_accepts_non_default_https_port():
     assert _parse_cors_origins(
         "https://chart.example.com:8443", app_env="production"
     ) == ("https://chart.example.com:8443",)
+
+
+def test_production_cors_includes_capacitor_android_origin_without_wildcarding():
+    assert _configured_cors_origins(
+        "https://chart.example.com", app_env="production"
+    ) == ("https://chart.example.com", "https://localhost")
+    assert _configured_cors_origins(
+        "https://chart.example.com,https://localhost", app_env="production"
+    ) == ("https://chart.example.com", "https://localhost")
+    assert _configured_cors_origins(
+        "http://localhost:5173", app_env="development"
+    ) == ("http://localhost:5173",)
 
 
 @pytest.mark.parametrize(

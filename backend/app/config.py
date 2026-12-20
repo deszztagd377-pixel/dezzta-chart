@@ -77,6 +77,14 @@ def _parse_session_calendar_releases(value: str) -> tuple[tuple[str, str, str], 
     return tuple(parsed)
 
 
+def _configured_cors_origins(value: str, *, app_env: str) -> tuple[str, ...]:
+    """Include Capacitor Android's fixed HTTPS localhost origin in production."""
+    origins = _parse_cors_origins(value, app_env=app_env)
+    if app_env.strip().lower() == "production" and "https://localhost" not in origins:
+        return (*origins, "https://localhost")
+    return origins
+
+
 def _parse_cors_origins(value: str, *, app_env: str) -> tuple[str, ...]:
     """Accept exact browser origins only; production origins must use HTTPS."""
     origins = _parse_csv(value)
@@ -400,7 +408,7 @@ class Settings:
         return cls(
             app_env=app_env,
             market_data_ws_token=os.getenv("MARKET_DATA_WS_TOKEN", "").strip(),
-            cors_allowed_origins=_parse_cors_origins(
+            cors_allowed_origins=_configured_cors_origins(
                 os.getenv("CORS_ALLOWED_ORIGINS", "http://localhost:5173"),
                 app_env=app_env,
             ),

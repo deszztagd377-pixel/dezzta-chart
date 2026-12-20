@@ -353,6 +353,21 @@ test("browser requests are rejected unless their exact origin is allowlisted", a
   assert.deepEqual(await response.json(), { error: "origin_not_allowed" });
 });
 
+test("Capacitor Android origin receives the native backend CORS preflight response", async () => {
+  const response = await worker.fetch(request("/v1/auth/spot-websocket-ticket", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://localhost",
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "authorization,content-type",
+    },
+  }), {});
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://localhost");
+  assert.match(response.headers.get("access-control-allow-methods") || "", /POST/);
+  assert.match(response.headers.get("access-control-allow-headers") || "", /Authorization/);
+});
+
 test("unknown routes and methods are rejected", async () => {
   assert.equal((await worker.fetch(request("/admin"), {})).status, 404);
   assert.equal((await worker.fetch(request("/health", { method: "POST" }), {})).status, 404);
