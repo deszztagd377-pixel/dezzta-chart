@@ -392,3 +392,14 @@ id = "generic-api-key"
   regexes = ['''^\\s*"sec-websocket-key": "dGVzdC1ub3QtYS1yZWFsLWtleQ==",$''']
   commits = ['''3f7448cb003a973138b34e9d83878c2d0dbc48f0''']
   paths = ['''^cloudflare/native-backend/public-wss-live-smoke[.]mjs$''']
+
+# Exact official cTrader demo endpoint used as an invalid-path test fixture.
+# This public URL is not a credential; scope the exception to its exact line,
+# introducing commit and test file while keeping all other secret scanning active.
+[[allowlists]]
+description = "Exact public cTrader endpoint negative-test fixture false positive"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\\s*"wss://demo[.]ctraderapi[.]com:5036/private",$''']
+commits = ['''4960ccad907825e91254538174b682fb19822d14''']
+paths = ['''^cloudflare/native-backend/ctrader-openapi-live[.]node-test[.]mjs$''']
