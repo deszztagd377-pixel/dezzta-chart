@@ -83,7 +83,7 @@ const WebSocketServerControl: React.FC<WebSocketServerControlProps> = ({ apiBase
   }, [apiBaseUrl, getIdToken, user]);
 
   const changeEnabled = async (enabled: boolean) => {
-    if (!user || pending || state?.enabled === enabled) return;
+    if (!user || pending || (enabled && state?.enabled === true)) return;
     setPending(true);
     setError(null);
     try {
