@@ -475,6 +475,32 @@ test("cTrader account disconnect remains stop_unconfirmed when transport close i
   await assert.rejects(() => adapter.start(), /previous_socket_close_unconfirmed/);
 });
 
+
+test("cTrader heartbeat send failure confirms transport closure before reporting disconnected", async () => {
+  class HeartbeatSendFailureSocket extends FakeWebSocket {
+    send(raw) {
+      const message = JSON.parse(raw);
+      if (message.payloadType === T.HEARTBEAT_EVENT) {
+        throw new Error("heartbeat transport write failed");
+      }
+      super.send(raw);
+    }
+  }
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: HeartbeatSendFailureSocket, heartbeatIntervalMs: 5,
+    closeConfirmTimeoutMs: 50,
+  });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  await new Promise(resolve => setTimeout(resolve, 15));
+  assert.equal(socket.readyState, 3);
+  assert.equal(adapter.health().status, "disconnected");
+  assert.equal(adapter.health().connected, false);
+  assert.equal(adapter.socket, null);
+  assert.match(adapter.health().lastError, /heartbeat transport write failed/);
+});
+
 test("malformed cTrader provider frames close the upstream and fail pending requests closed", async () => {
   FakeWebSocket.instances = [];
   const adapter = new CtraderOpenApiLiveAdapter({
