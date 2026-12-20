@@ -81,6 +81,55 @@ test("Spot hub reports downstream WebSocket implementation without activation", 
   assert.deepEqual(await response.json(),{status:"ready",scope:"spot-ingest-store",downstreamWebSocket:"implemented-not-activated"});
 });
 
+test("Spot global OFF fences an upstream start already in flight", async () => {
+  const hub = harness({ enabled: 1, approved: "true", terms: "true",
+    mapping: { canonicalId: identity.canonicalInstrumentId } });
+  let releaseStart;
+  let stopCalls = 0;
+  hub.upstream.start = () => new Promise(resolve => { releaseStart = () => {
+    hub.upstream.running = true;
+    resolve({ ok: true });
+  }; });
+  hub.upstream.stop = async () => {
+    stopCalls += 1;
+    hub.upstream.running = false;
+    hub.upstream.socket = null;
+    hub.upstream.symbols = [];
+    return true;
+  };
+
+  const starting = hub.ensureUpstream("BTCUSDT");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(typeof releaseStart, "function");
+  const stopping = hub.stopAll();
+  await new Promise(resolve => setImmediate(resolve));
+  releaseStart();
+
+  const [startResult, stopResponse] = await Promise.all([starting, stopping]);
+  assert.deepEqual(startResult, {
+    ok: false, status: 503, error: "spot_owner_shutdown_in_progress",
+  });
+  assert.equal((await stopResponse.json()).confirmed, true);
+  assert.equal(stopCalls, 1);
+  assert.equal(hub.upstream.running, false);
+});
+
+test("concurrent Spot global OFF requests share one upstream shutdown", async () => {
+  const hub = harness();
+  let stopCalls = 0;
+  hub.upstream.stop = async () => {
+    stopCalls += 1;
+    await new Promise(resolve => setImmediate(resolve));
+    return true;
+  };
+  const first = hub.stopAll();
+  const second = hub.stopAll();
+  const results = await Promise.all([first, second]);
+  assert.equal(stopCalls, 1);
+  assert.equal((await results[0].json()).confirmed, true);
+  assert.equal((await results[1].json()).confirmed, true);
+});
+
 test("Spot downstream endpoint rejects non-WebSocket requests", async()=>{
   const hub=harness();
   const response=await hub.fetch(new Request("https://spot.internal/connect"));
