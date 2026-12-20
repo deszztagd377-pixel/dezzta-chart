@@ -192,7 +192,7 @@ jobs:
             exit 0
           fi
           changed_files="$(git diff --name-only FETCH_HEAD...HEAD)"
-          if grep -Eq '^(cloudflare/native-backend/(binance-spot|spot-|benchmark-binance-spot-live|worker\.mjs|wrangler\.jsonc)|src/services/spot)' <<< "$changed_files"; then
+          if grep -Eq '^(\.github/workflows/wss-production-smoke\.yml|cloudflare/native-backend/(binance-spot|spot-|benchmark-binance-spot-live|worker\.mjs|wrangler\.jsonc)|src/services/spot)' <<< "$changed_files"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
