@@ -17,6 +17,11 @@ on:
         required: true
         default: https://dezzta-chart-public-wss.deszztagd377.workers.dev
         type: string
+      require_authenticated_spot_live:
+        description: Fail unless authenticated Binance Spot WSS upgrade and a real provider event are observed
+        required: true
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -46,6 +51,7 @@ jobs:
         timeout-minutes: 2
         env:
           PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url }}
+          REQUIRE_AUTHENTICATED_SPOT_LIVE: ${{ inputs.require_authenticated_spot_live }}
           SPOT_SMOKE_ID_TOKEN: ${{ secrets.SPOT_SMOKE_ID_TOKEN }}
           SPOT_SMOKE_SYMBOL: ${{ vars.SPOT_SMOKE_SYMBOL }}
           SPOT_SMOKE_CANONICAL_ID: ${{ vars.SPOT_SMOKE_CANONICAL_ID }}
