@@ -503,7 +503,8 @@ async function ownerOhlcvControl(request, env, authenticatedPrincipal = null) {
       const stopped = await stub.fetch("https://ohlcv-hub.internal/internal/stop", { method: "POST" });
       if (!stopped.ok) return json({ error: "ohlcv_server_disabled_stop_unconfirmed" }, 503);
       const drain = await stopped.json();
-      if (drain?.stopped !== true || drain.remaining !== 0) {
+      if (drain?.stopped !== true || drain?.confirmed !== true ||
+          drain.remaining !== 0 || drain.closing !== 0) {
         return json({ error: "ohlcv_server_disabled_drain_incomplete" }, 503);
       }
     } catch {
