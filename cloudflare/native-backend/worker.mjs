@@ -1153,12 +1153,15 @@ function ctraderConfigReady(env) {
   const credentialsConfigured = required.every(key =>
     typeof env?.[key] === "string" && env[key].trim().length > 0
   );
-  const symbols = typeof env?.CTRADER_ALLOWED_SYMBOLS === "string"
-    ? env.CTRADER_ALLOWED_SYMBOLS.split(",").map(value => value.trim()).filter(value => /^[A-Za-z0-9._-]{1,32}$/.test(value))
+  const rawSymbols = typeof env?.CTRADER_ALLOWED_SYMBOLS === "string"
+    ? env.CTRADER_ALLOWED_SYMBOLS.split(",").map(value => value.trim())
     : [];
+  const symbolsValid = rawSymbols.length > 0 &&
+    rawSymbols.every(value => /^[A-Za-z0-9._-]{1,32}$/.test(value)) &&
+    new Set(rawSymbols).size === rawSymbols.length;
   const missingConfiguration = [
     ...required.filter(key => typeof env?.[key] !== "string" || !env[key].trim()),
-    ...(symbols.length > 0 ? [] : ["CTRADER_ALLOWED_SYMBOLS"]),
+    ...(symbolsValid ? [] : ["CTRADER_ALLOWED_SYMBOLS"]),
     ...(env?.CTRADER_SOURCE_APPROVED === "true" ? [] : ["CTRADER_SOURCE_APPROVED"]),
     ...(env?.CTRADER_PROVIDER_TERMS_VERIFIED === "true" ? [] : ["CTRADER_PROVIDER_TERMS_VERIFIED"]),
     ...(env?.CTRADER_ZERO_COST_BILLING_VERIFIED === "true" ? [] : ["CTRADER_ZERO_COST_BILLING_VERIFIED"]),
@@ -1168,7 +1171,7 @@ function ctraderConfigReady(env) {
     sourceApproved: env?.CTRADER_SOURCE_APPROVED === "true",
     providerTermsVerified: env?.CTRADER_PROVIDER_TERMS_VERIFIED === "true",
     zeroCostBillingVerified: env?.CTRADER_ZERO_COST_BILLING_VERIFIED === "true",
-    symbolsConfigured: symbols.length > 0,
+    symbolsConfigured: symbolsValid,
     missingConfiguration,
     ready: missingConfiguration.length === 0,
   };
