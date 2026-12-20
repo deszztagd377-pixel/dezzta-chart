@@ -97,6 +97,29 @@ function safeClose(socket, code, reason) {
   try { socket.close(code, reason.slice(0, 120)); } catch {}
 }
 
+const SOCKET_CLOSE_CONFIRM_TIMEOUT_MS = 1_000;
+
+async function closeWebSocketAndConfirm(socket, code, reason) {
+  if (!socket || socket.readyState === 3) return true;
+  let timeoutId;
+  const closeEvent = new Promise(resolve => {
+    try { socket.addEventListener?.("close", () => resolve(true), { once: true }); }
+    catch {}
+  });
+  try {
+    if (socket.readyState < 2) safeClose(socket, code, reason);
+  } catch {
+    return false;
+  }
+  if (socket.readyState === 3) return true;
+  const timedOut = new Promise(resolve => {
+    timeoutId = setTimeout(() => resolve(false), SOCKET_CLOSE_CONFIRM_TIMEOUT_MS);
+  });
+  await Promise.race([closeEvent, timedOut]);
+  clearTimeout(timeoutId);
+  return socket.readyState === 3;
+}
+
 export class OhlcvHub {
   constructor(ctx, env) {
     this.ctx = ctx;
@@ -198,20 +221,23 @@ export class OhlcvHub {
       const sockets = this.activeSockets();
       for (const socket of sockets) {
         const a = socket.deserializeAttachment();
-        safeClose(socket, 1012, "OHLCV Server Master is OFF");
         if (a?.subscribed && a.ackLeaseId) {
           this.sql.exec("DELETE FROM ohlcv_ack_leases WHERE subject_id=? AND series_key=? AND lease_id=? AND fencing_token=?",
             a.subjectId, a.seriesKey, a.ackLeaseId, a.fencingToken);
           this.sql.exec("DELETE FROM ohlcv_ack_pending WHERE stream_id=?", a.streamId);
         }
       }
-      // close() starts the WebSocket closing handshake; CLOSING sockets are no longer
-      // data-plane connections, but may remain in getWebSockets() until the peer replies.
+      const closeResults = await Promise.all(sockets.map(socket =>
+        closeWebSocketAndConfirm(socket, 1012, "OHLCV Server Master is OFF"),
+      ));
       const afterClose = this.activeSockets();
       const remaining = afterClose.filter(socket => socket.readyState < 2).length;
       const closing = afterClose.filter(socket => socket.readyState === 2).length;
+      const confirmed = closeResults.every(Boolean) && afterClose.length === 0;
       await this.refreshAuthAlarm();
-      return json({ stopped: remaining === 0, closeRequested: sockets.length, remaining, closing }, remaining === 0 ? 200 : 503);
+      return json({
+        stopped: confirmed, confirmed, closeRequested: sockets.length, remaining, closing,
+      }, confirmed ? 200 : 503);
     }
     if (url.pathname === "/internal/ingest" && request.method === "POST") return this.ingest(request);
     if (url.pathname === "/internal/snapshot" && request.method === "POST") return this.snapshot(request);

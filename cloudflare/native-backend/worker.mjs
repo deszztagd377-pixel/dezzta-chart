@@ -503,14 +503,16 @@ async function ownerOhlcvControl(request, env, authenticatedPrincipal = null) {
       const stopped = await stub.fetch("https://ohlcv-hub.internal/internal/stop", { method: "POST" });
       if (!stopped.ok) return json({ error: "ohlcv_server_disabled_stop_unconfirmed" }, 503);
       const drain = await stopped.json();
-      if (drain?.stopped !== true || drain.remaining !== 0) {
+      if (drain?.stopped !== true || drain?.confirmed !== true ||
+          drain.remaining !== 0 || drain.closing !== 0) {
         return json({ error: "ohlcv_server_disabled_drain_incomplete" }, 503);
       }
     } catch {
       return json({ error: "ohlcv_server_disabled_stop_unconfirmed" }, 503);
     }
   }
-  return json(ohlcvControlPayload(row));
+  return json({ ...ohlcvControlPayload(row),
+    ...(body.enabled ? {} : { shutdownConfirmed: true }) });
 }
 
 async function getOhlcvSnapshot(request, env) {
@@ -1145,7 +1147,8 @@ async function ownerServerControl(request, env, authenticatedPrincipal = null) {
     }
   }
   return json({ schema_version: 1, enabled: row.enabled === 1, revision: row.revision,
-    updatedAtMs: row.updatedAtMs, scope: "shared" });
+    updatedAtMs: row.updatedAtMs, scope: "shared",
+    ...(body.enabled ? {} : { shutdownConfirmed: true }) });
 }
 
 function ctraderConfigReady(env) {
@@ -1259,7 +1262,8 @@ async function ownerCtraderControl(request, env, authenticatedPrincipal = null) 
     }
   }
   return json({ schema_version: 1, provider: "ctrader_open_api", enabled: row.enabled === 1,
-    revision: row.revision, updatedAtMs: row.updatedAtMs, readiness });
+    revision: row.revision, updatedAtMs: row.updatedAtMs, readiness,
+    ...(body.enabled ? {} : { shutdownConfirmed: true }) });
 }
 
 async function issueCtraderWebSocketTicket(request, env) {
@@ -1387,7 +1391,8 @@ async function confirmProviderShutdowns(handlers) {
       const payload = await response.json().catch(() => null);
       return {
         provider,
-        confirmed: response.ok && payload?.enabled === false,
+        confirmed: response.ok && payload?.enabled === false &&
+          (payload?.shutdownConfirmed === true || payload?.confirmed === true),
         status: response.status,
         error: response.ok ? null : payload?.error || "shutdown_unconfirmed",
       };

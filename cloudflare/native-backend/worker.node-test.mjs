@@ -580,7 +580,7 @@ test("OHLCV owner control is owner-only and OFF requires a confirmed global drai
     async batch() { return []; },
   };
   const stopCalls = [];
-  let drainResult = { stopped: true, remaining: 0 };
+  let drainResult = { stopped: true, confirmed: true, remaining: 0, closing: 0 };
   const namespace = {
     idFromName(name) {
       assert.equal(name, "ohlcv:global:v1");
@@ -650,6 +650,7 @@ test("OHLCV owner control is owner-only and OFF requires a confirmed global drai
       updatedAtMs: state.updatedAtMs,
       scope: "ohlcv",
       storage: "d1",
+      shutdownConfirmed: true,
     });
     assert.equal(state.enabled, 0);
     assert.equal(writes.length, 1);
@@ -658,7 +659,8 @@ test("OHLCV owner control is owner-only and OFF requires a confirmed global drai
       method: "POST",
     }]);
 
-    drainResult = { stopped: false, remaining: 1 };
+    // Even a stale/contradictory success flag must not override a CLOSING socket.
+    drainResult = { stopped: true, confirmed: true, remaining: 0, closing: 1 };
     const unconfirmedOff = await worker.fetch(request("/v1/owner/ohlcv/server", {
       method: "POST",
       headers: { Authorization: "Bearer " + ownerToken, "Content-Type": "application/json" },
@@ -1818,7 +1820,7 @@ test("global OFF attempts all four provider shutdowns concurrently and confirms 
     provider,
     () => new Promise(resolve => {
       started.push(provider);
-      releases.push(() => resolve(new Response(JSON.stringify({ enabled: false }), { status: 200 })));
+      releases.push(() => resolve(new Response(JSON.stringify({ enabled: false, shutdownConfirmed: true }), { status: 200 })));
     }),
   ]);
   const pending = confirmProviderShutdowns(handlers);
@@ -1832,13 +1834,25 @@ test("global OFF attempts all four provider shutdowns concurrently and confirms 
   assert.ok(result.providers.every(provider => provider.confirmed));
 });
 
+test("global OFF rejects persisted OFF state without an upstream shutdown confirmation", async () => {
+  const result = await confirmProviderShutdowns(
+    ["websocket", "ohlcv", "binanceSpot", "ctrader"].map(provider => [
+      provider,
+      async () => new Response(JSON.stringify({ enabled: false }), { status: 200 }),
+    ]),
+  );
+  assert.equal(result.confirmed, false);
+  assert.equal(result.providers.length, 4);
+  assert.ok(result.providers.every(provider => provider.confirmed === false));
+});
+
 test("global OFF reports partial failure but still attempts providers whose siblings fail", async () => {
   const started = [];
   const result = await confirmProviderShutdowns([
-    ["websocket", async () => { started.push("websocket"); return new Response(JSON.stringify({ enabled: false }), { status: 200 }); }],
+    ["websocket", async () => { started.push("websocket"); return new Response(JSON.stringify({ enabled: false, shutdownConfirmed: true }), { status: 200 }); }],
     ["ohlcv", async () => { started.push("ohlcv"); throw new Error("network failure"); }],
     ["binanceSpot", async () => { started.push("binanceSpot"); return new Response(JSON.stringify({ enabled: true }), { status: 200 }); }],
-    ["ctrader", async () => { started.push("ctrader"); return new Response(JSON.stringify({ enabled: false }), { status: 200 }); }],
+    ["ctrader", async () => { started.push("ctrader"); return new Response(JSON.stringify({ enabled: false, shutdownConfirmed: true }), { status: 200 }); }],
   ]);
   assert.deepEqual(started.sort(), ["binanceSpot", "ctrader", "ohlcv", "websocket"]);
   assert.equal(result.confirmed, false);
