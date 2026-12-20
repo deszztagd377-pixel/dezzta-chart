@@ -6,6 +6,23 @@ import pytest
 from app.metrics_collector import MetricsCollectorError, MetricsSnapshotRegression, SQLiteMetricsCollector
 
 
+
+
+def _multiprocess_metrics_first_flush(database_path, worker_id, start_event, result_queue):
+    """Spawn-safe worker used to exercise independent process cold starts."""
+    try:
+        result_queue.put(("ready", worker_id, None))
+        if not start_event.wait(timeout=20):
+            raise TimeoutError("multiprocess metrics bootstrap start timed out")
+        collector = SQLiteMetricsCollector(database_path)
+        request, websocket = snapshots(1)
+        result = collector.flush(worker_id, request, websocket, now=900)
+        result_queue.put(("success", worker_id, result["series"]))
+    except BaseException as exc:
+        result_queue.put(("error", worker_id, f"{type(exc).__name__}: {exc}"))
+        raise
+
+
 def snapshots(count=0, active=0):
     request = {
         "schema_version": 1,
@@ -476,3 +493,47 @@ def test_sixteen_independent_collectors_retry_connection_pragma_during_repeated_
     assert snapshot["worker_count"] == worker_count
     assert snapshot["series"]["http.requests|GET|/health|2xx"] == worker_count * flushes_per_worker
     assert snapshot["series"]["websocket|connections_completed"] == worker_count * flushes_per_worker
+
+
+
+def test_independent_processes_can_cold_boot_shared_metrics_database(tmp_path):
+    import multiprocessing
+    import sqlite3
+
+    context = multiprocessing.get_context("spawn")
+    path = str(tmp_path / "multiprocess-cold-bootstrap.sqlite3")
+    start_event = context.Event()
+    result_queue = context.Queue()
+    worker_ids = [f"{index + 1:032x}" for index in range(4)]
+    processes = [
+        context.Process(
+            target=_multiprocess_metrics_first_flush,
+            args=(path, worker_id, start_event, result_queue),
+        )
+        for worker_id in worker_ids
+    ]
+
+    for process in processes:
+        process.start()
+    ready = [result_queue.get(timeout=20) for _ in processes]
+    assert all(item[0] == "ready" for item in ready)
+    start_event.set()
+
+    for process in processes:
+        process.join(timeout=30)
+        if process.is_alive():
+            process.terminate()
+            process.join(timeout=5)
+            pytest.fail("metrics cold-bootstrap process exceeded 30 seconds")
+        assert process.exitcode == 0
+
+    results = [result_queue.get(timeout=5) for _ in processes]
+    assert all(item[0] == "success" for item in results), results
+    snapshot = SQLiteMetricsCollector(path).snapshot(now=920)
+    assert snapshot["worker_count"] == 4
+    assert snapshot["series"]["http.requests|GET|/health|2xx"] == 4
+    assert snapshot["series"]["websocket|connections_completed"] == 4
+    with sqlite3.connect(path) as database:
+        assert database.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    result_queue.close()
+    result_queue.join_thread()

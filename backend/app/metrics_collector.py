@@ -65,14 +65,14 @@ class SQLiteMetricsCollector:
             if not self._schema_ready:
                 with self._schema_lock:
                     if not self._schema_ready:
-                        # Multiple ASGI processes may bootstrap the same local
-                        # volume simultaneously. Retry only bounded SQLite lock
-                        # failures; never hide corruption or other DB errors.
-                        # Independent ASGI workers may cold-start this shared
-                        # same-host database simultaneously. Keep bootstrap bounded,
-                        # but allow enough lock-wait budget for the full worker fan-out.
-                        # 12 × 250 ms busy timeout + 1.81 s capped backoff = 4.81 s.
-                        for attempt in range(12):
+                        # Multiple independent ASGI processes can cold-start the
+                        # same SQLite file. DDL and journal-mode changes need a
+                        # larger bounded lock budget than steady-state flushes.
+                        # Keep normal connections at 250 ms; use 500 ms while
+                        # bootstrapping and retry only transient lock failures.
+                        db.execute("PRAGMA busy_timeout=500")
+                        # 24 × 500 ms busy timeout + 5.06 s capped backoff ~= 17.06 s.
+                        for attempt in range(24):
                             try:
                                 db.execute("PRAGMA journal_mode=WAL")
                                 db.execute("PRAGMA synchronous=NORMAL")
@@ -109,9 +109,10 @@ class SQLiteMetricsCollector:
                                 self._schema_ready = True
                                 break
                             except sqlite3.OperationalError as exc:
-                                if "locked" not in str(exc).lower() or attempt == 11:
+                                if "locked" not in str(exc).lower() or attempt == 23:
                                     raise
-                                time.sleep(min(0.01 * (2 ** attempt), 0.25))
+                                time.sleep(min(0.01 * (2 ** min(attempt, 5)), 0.25))
+                        db.execute("PRAGMA busy_timeout=250")
             else:
                 # Each flush opens a fresh SQLite connection. Under concurrent
                 # worker flushes, changing this connection-local setting can
