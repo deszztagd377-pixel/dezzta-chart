@@ -62,7 +62,12 @@ function resolveSymbol(symbolId, symbols) {
   return { symbolId: id, symbol: symbol.symbolName, digits: symbol.digits };
 }
 function validateAccountId(payload) {
-  asUnsigned(payload.ctidTraderAccountId, "cTrader account id", { allowZero: false });
+  const accountId = asUnsigned(payload.ctidTraderAccountId, "cTrader account id", { allowZero: false });
+  // cTrader account IDs are signed 64-bit values. Keep the parser aligned
+  // with the live Worker readiness and adapter configuration boundaries.
+  if (accountId > 9223372036854775807n) {
+    throw new TypeError("Invalid cTrader account id");
+  }
 }
 function parseEnvelope(input, maxBytes) {
   let text;
