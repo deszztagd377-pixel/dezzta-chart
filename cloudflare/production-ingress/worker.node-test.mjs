@@ -62,6 +62,39 @@ test("only explicitly exposed API routes and methods are accepted", () => {
     headers: { Upgrade: "websocket" },
   }), ENV).response.status, 400);
 });
+test("Android CORS preflight is exposed and forwarded with its requested method and headers", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async upstream => {
+    captured = upstream;
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": "https://localhost",
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept",
+      },
+    });
+  };
+  try {
+    const response = await worker.fetch(request("/v1/auth/spot-websocket-ticket", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://localhost",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "authorization,content-type",
+      },
+    }), ENV);
+    assert.equal(response.status, 204);
+    assert.equal(captured.method, "OPTIONS");
+    assert.equal(captured.headers.get("Origin"), "https://localhost");
+    assert.equal(captured.headers.get("Access-Control-Request-Method"), "POST");
+    assert.equal(captured.headers.get("Access-Control-Request-Headers"), "authorization,content-type");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("WebSocket seriesKey follows the frontend 1..128 character contract before origin forwarding", async () => {
   const ws = (seriesKey) => request(`/ws/market-data?seriesKey=${encodeURIComponent(seriesKey)}`, {
     headers: { Upgrade: "websocket" },
