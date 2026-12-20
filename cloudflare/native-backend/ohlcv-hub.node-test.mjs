@@ -96,7 +96,7 @@ test("OHLCV internal stop closes all sockets, clears ACK leases and confirms zer
 
   const response = await hub.fetch(new Request("https://internal.test/internal/stop", { method: "POST" }));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { stopped: true, closeRequested: 2, remaining: 0, closing: 0 });
+  assert.deepEqual(await response.json(), { stopped: true, confirmed: true, closeRequested: 2, remaining: 0, closing: 0 });
   assert.deepEqual(closed, [
     { code: 1012, reason: "OHLCV Server Master is OFF" },
     { code: 1012, reason: "OHLCV Server Master is OFF" },
@@ -108,7 +108,7 @@ test("OHLCV internal stop closes all sockets, clears ACK leases and confirms zer
   assert.equal(alarmDeleted, true);
 });
 
-test("OHLCV internal stop treats CLOSING sockets as drained and reports the pending close handshake", async () => {
+test("OHLCV internal stop does not confirm a socket that remains CLOSING", async () => {
   const { OhlcvHub } = await import("./ohlcv-hub.mjs");
   const socket = {
     readyState: 1,
@@ -123,8 +123,10 @@ test("OHLCV internal stop treats CLOSING sockets as drained and reports the pend
   hub.sql = { exec() {} };
 
   const response = await hub.fetch(new Request("https://internal.test/internal/stop", { method: "POST" }));
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { stopped: true, closeRequested: 1, remaining: 0, closing: 1 });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    stopped: false, confirmed: false, closeRequested: 1, remaining: 0, closing: 1,
+  });
 });
 
 test("OHLCV internal stop returns 503 when a socket has not completed closing", async () => {
@@ -143,7 +145,9 @@ test("OHLCV internal stop returns 503 when a socket has not completed closing", 
 
   const response = await hub.fetch(new Request("https://internal.test/internal/stop", { method: "POST" }));
   assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), { stopped: false, closeRequested: 1, remaining: 1, closing: 0 });
+  assert.deepEqual(await response.json(), {
+    stopped: false, confirmed: false, closeRequested: 1, remaining: 1, closing: 0,
+  });
 });
 
 test("refreshAuthAlarm ignores closed sockets and deletes the alarm when no live sockets remain", async () => {
