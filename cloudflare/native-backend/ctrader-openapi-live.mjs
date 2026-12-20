@@ -115,7 +115,16 @@ export class CtraderOpenApiLiveAdapter {
     const accessToken = requiredText(this.env.CTRADER_ACCESS_TOKEN, "ctrader_access_token");
     const accountId = requiredText(this.env.CTRADER_ACCOUNT_ID, "ctrader_account_id");
     const symbol = requiredText(symbolName ?? this.env.CTRADER_SYMBOL, "ctrader_symbol");
-    if (!/^[0-9]+$/.test(accountId)) throw new Error("invalid_ctrader_account_id");
+    let accountIdValid = false;
+    if (/^[0-9]{1,19}$/.test(accountId)) {
+      try {
+        const numericAccountId = BigInt(accountId);
+        accountIdValid = numericAccountId > 0n && numericAccountId <= 9223372036854775807n;
+      } catch {
+        accountIdValid = false;
+      }
+    }
+    if (!accountIdValid) throw new Error("invalid_ctrader_account_id");
     if (typeof this.WebSocketImpl !== "function") throw new Error("websocket_client_unavailable");
     const endpoint = this.env.CTRADER_ENDPOINT || DEFAULT_ENDPOINT;
     const url = new URL(endpoint);
