@@ -161,13 +161,14 @@ const finished = new Promise((resolve, reject) => {
     try { ws.close(1000, "benchmark_complete"); } catch {}
     if (!closeConfirmed) {
       closeDeadline = setTimeout(() => {
-        // The close event is preferred, but CLOSED is itself a terminal
-        // WebSocket state and can be observed before a delayed event callback.
-        if (!closeConfirmed && ws.readyState === WebSocket.CLOSED) closeConfirmed = true;
-        if (!closeConfirmed) {
-          closeReason = "socket_close_unconfirmed";
-          resolve();
+        // A terminal CLOSED state is sufficient even if the close callback
+        // is delayed or not delivered by the runtime.
+        if (!closeConfirmed && ws.readyState === WebSocket.CLOSED) {
+          closeConfirmed = true;
+          closeReason ||= "measurement_window_complete";
         }
+        if (!closeConfirmed) closeReason = "socket_close_unconfirmed";
+        resolve();
       }, 15_000);
     }
   }, DURATION_MS);
