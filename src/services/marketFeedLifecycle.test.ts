@@ -101,6 +101,27 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
     cleanup();
   });
 
+  it("sends global OFF during lifecycle cleanup when the owner leaves without a pagehide event", async () => {
+    const shutdown = vi.fn().mockResolvedValue({
+      websocketOffConfirmed: true,
+      ohlcvOffConfirmed: true,
+      spotOffConfirmed: true,
+      ctraderOffConfirmed: true,
+    });
+    const cleanup = installMarketFeedLifecycleShutdown({
+      apiBaseUrl: "https://http.example.test",
+      getIdToken: async () => "owner-token",
+      shutdown,
+    });
+
+    await new Promise(resolve => setTimeout(resolve, 0));
+    cleanup();
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(shutdown).toHaveBeenCalledOnce();
+    expect(shutdown).toHaveBeenCalledWith("https://http.example.test", "owner-token");
+  });
+
   it("reports an unreachable global OFF endpoint to the app", async () => {
     const failure = new Error("network unavailable");
     const onShutdownError = vi.fn();
