@@ -1818,7 +1818,7 @@ test("global OFF attempts all four provider shutdowns concurrently and confirms 
     provider,
     () => new Promise(resolve => {
       started.push(provider);
-      releases.push(() => resolve(new Response(JSON.stringify({ enabled: false }), { status: 200 })));
+      releases.push(() => resolve(new Response(JSON.stringify({ enabled: false, shutdownConfirmed: true }), { status: 200 })));
     }),
   ]);
   const pending = confirmProviderShutdowns(handlers);
@@ -1830,6 +1830,18 @@ test("global OFF attempts all four provider shutdowns concurrently and confirms 
   assert.equal(result.confirmed, true);
   assert.equal(result.providers.length, 4);
   assert.ok(result.providers.every(provider => provider.confirmed));
+});
+
+test("global OFF rejects persisted OFF state without an upstream shutdown confirmation", async () => {
+  const result = await confirmProviderShutdowns(
+    ["websocket", "ohlcv", "binanceSpot", "ctrader"].map(provider => [
+      provider,
+      async () => new Response(JSON.stringify({ enabled: false }), { status: 200 }),
+    ]),
+  );
+  assert.equal(result.confirmed, false);
+  assert.equal(result.providers.length, 4);
+  assert.ok(result.providers.every(provider => provider.confirmed === false));
 });
 
 test("global OFF reports partial failure but still attempts providers whose siblings fail", async () => {
