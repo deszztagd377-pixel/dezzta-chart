@@ -450,6 +450,7 @@ test("cTrader account disconnect waits for transport close confirmation before r
     payload: { ctidTraderAccountId: "98765" },
   }) });
   assert.equal(adapter.health().status, "disconnecting");
+  await assert.rejects(() => adapter.start(), /previous_socket_close_pending/);
   await new Promise(resolve => setTimeout(resolve, 30));
   assert.equal(adapter.health().status, "disconnected");
   assert.equal(adapter.health().connected, false);
