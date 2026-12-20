@@ -1,3 +1,5 @@
+import { disableAllMarketFeeds } from "./marketFeedShutdown";
+
 export interface WebSocketServerState {
   schema_version: 1;
   enabled: boolean;
@@ -185,14 +187,34 @@ export function getWebSocketServerState(baseUrl: string, idToken: string): Promi
   return request(baseUrl, idToken);
 }
 
-export function setWebSocketServerEnabled(
+export async function setWebSocketServerEnabled(
   baseUrl: string,
   idToken: string,
   enabled: boolean,
   options: { keepalive?: boolean } = {},
 ): Promise<WebSocketServerState> {
   if (typeof enabled !== 'boolean') {
-    return Promise.reject(new WebSocketServerControlError('Status WebSocket harus boolean.'));
+    throw new WebSocketServerControlError('Status WebSocket harus boolean.');
   }
-  return request(baseUrl, idToken, enabled, options);
+
+  // Manual Master OFF is a global safety action: stop every provider and require
+  // explicit confirmation from WebSocket, OHLCV, Binance Spot, and cTrader.
+  if (!enabled) {
+    const shutdown = await disableAllMarketFeeds(baseUrl, idToken);
+    const failedProviders = [
+      ['WebSocket', shutdown.websocketOffConfirmed],
+      ['OHLCV', shutdown.ohlcvOffConfirmed],
+      ['Binance Spot', shutdown.spotOffConfirmed],
+      ['cTrader', shutdown.ctraderOffConfirmed],
+    ].filter(([, confirmed]) => confirmed !== true).map(([provider]) => provider);
+    if (failedProviders.length > 0) {
+      throw new WebSocketServerControlError(
+        `OFF global belum terkonfirmasi untuk: ${failedProviders.join(', ')}.`,
+        503,
+      );
+    }
+    return getWebSocketServerState(baseUrl, idToken);
+  }
+
+  return request(baseUrl, idToken, true, options);
 }
