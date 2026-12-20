@@ -1,8 +1,8 @@
 import React from 'react';
-import { BarChart3, LineChart, Settings } from 'lucide-react';
+import { Activity, BarChart3, LineChart, Settings } from 'lucide-react';
 import './BottomNav.css';
 
-export type NavItem = 'watchlist' | 'chart' | 'settings';
+export type NavItem = 'watchlist' | 'chart' | 'scanner' | 'settings';
 
 interface BottomNavProps {
   activeItem: NavItem;
@@ -13,6 +13,7 @@ const BottomNav: React.FC<BottomNavProps> = ({ activeItem, onSelect }) => {
   const navItems = [
     { id: 'watchlist' as NavItem, label: 'Watchlist', icon: BarChart3 },
     { id: 'chart' as NavItem, label: 'Chart', icon: LineChart },
+    { id: 'scanner' as NavItem, label: 'Scanner', icon: Activity },
     { id: 'settings' as NavItem, label: 'Settings', icon: Settings },
   ];
 

@@ -10,6 +10,7 @@ import CtraderMarketDataPanel from './components/CtraderMarketDataPanel';
 import { canBiquoteStream } from './services/marketStreamEligibility';
 import SpotCandlestickChart from './components/SpotCandlestickChart';
 import InstrumentCatalogPanel from './components/InstrumentCatalogPanel';
+import ScannerPairPanel from './components/ScannerPairPanel';
 import SettingsPanel from './components/SettingsPanel';
 import TimeframeSelector from './components/TimeframeSelector';
 import type { Timeframe } from './types';
@@ -161,6 +162,12 @@ const App: React.FC = () => {
                 setSelectedContractEnabled(false);
               }}
             />
+          </section>
+        )}
+
+        {activeItem === 'scanner' && (
+          <section className="content-panel is-active">
+            <ScannerPairPanel apiBaseUrl={httpApiBaseUrl} isActive={activeItem === 'scanner'} />
           </section>
         )}
 

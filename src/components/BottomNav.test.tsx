@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import BottomNav, { type NavItem } from './BottomNav';
 
 describe('BottomNav', () => {
-  it('renders the three supported navigation destinations', () => {
+  it('renders the four supported navigation destinations', () => {
     const markup = renderToStaticMarkup(
       <BottomNav activeItem="chart" onSelect={vi.fn()} />,
     );
@@ -12,11 +12,12 @@ describe('BottomNav', () => {
     expect(markup).toContain('aria-label="Main navigation"');
     expect(markup).toContain('Watchlist');
     expect(markup).toContain('Chart');
+    expect(markup).toContain('Scanner');
     expect(markup).toContain('Settings');
-    expect((markup.match(/<button\b/g) ?? [])).toHaveLength(3);
+    expect((markup.match(/<button\b/g) ?? [])).toHaveLength(4);
   });
 
-  it.each<NavItem>(['watchlist', 'chart', 'settings'])(
+  it.each<NavItem>(['watchlist', 'chart', 'scanner', 'settings'])(
     'marks only the active %s destination as the current page',
     (activeItem) => {
       const markup = renderToStaticMarkup(
@@ -24,7 +25,7 @@ describe('BottomNav', () => {
       );
 
       expect((markup.match(/aria-current="page"/g) ?? [])).toHaveLength(1);
-      expect(markup).toContain(`aria-label="${activeItem === 'watchlist' ? 'Watchlist' : activeItem === 'chart' ? 'Chart' : 'Settings'}" aria-current="page"`);
+      expect(markup).toContain(`aria-label="${activeItem === 'watchlist' ? 'Watchlist' : activeItem === 'chart' ? 'Chart' : activeItem === 'scanner' ? 'Scanner' : 'Settings'}" aria-current="page"`);
     },
   );
 });

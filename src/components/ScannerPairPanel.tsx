@@ -1,0 +1,178 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { useAuth } from "../auth/AuthProvider";
+import { fetchSpotInstruments, type SpotInstrument } from "../services/spotMarketDataClient";
+import { spotMarketDataSeriesStore } from "../services/spotMarketDataSeriesStore";
+import { compareScannerPairs, type ScannerPairBar } from "../services/scannerPairMath";
+import "./ScannerPairPanel.css";
+
+const MAX_BAR_AGE_MS = 180_000;
+const MAX_LATEST_TIME_SKEW_MS = 60_000;
+type LoadState = "idle" | "loading" | "ready" | "error";
+
+function formatPercent(value: number): string {
+  return `${value >= 0 ? "+" : ""}${value.toFixed(3)}%`;
+}
+function formatPoints(value: number): string {
+  return `${value >= 0 ? "+" : ""}${value.toFixed(3)} pp`;
+}
+
+const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({ apiBaseUrl, isActive }) => {
+  const { user, getIdToken } = useAuth();
+  const [instruments, setInstruments] = useState<SpotInstrument[]>([]);
+  const [baseId, setBaseId] = useState("");
+  const [loadState, setLoadState] = useState<LoadState>("idle");
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    if (!isActive || !user || !apiBaseUrl.trim()) {
+      setLoadState("idle");
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+    setLoadState("loading");
+    setError("");
+    void getIdToken()
+      .then(idToken => fetchSpotInstruments({ baseUrl: apiBaseUrl, idToken, signal: controller.signal }))
+      .then(items => {
+        if (!active || controller.signal.aborted) return;
+        setInstruments(items);
+        setBaseId(current => items.some(item => item.canonicalInstrumentId === current)
+          ? current : items[0]?.canonicalInstrumentId ?? "");
+        setLoadState("ready");
+      })
+      .catch(reason => {
+        if (!active || controller.signal.aborted) return;
+        setInstruments([]);
+        setLoadState("error");
+        setError(reason instanceof Error ? reason.message : "Katalog instrumen tidak tersedia.");
+      });
+    return () => { active = false; controller.abort(); };
+  }, [apiBaseUrl, getIdToken, isActive, user]);
+
+  const nowMs = useMemo(() => Date.now(), [revision, instruments]);
+  const cached = useMemo(() => {
+    const bars: ScannerPairBar[] = [];
+    let cachedSeriesCount = 0;
+    for (const instrument of instruments) {
+      const snapshot = spotMarketDataSeriesStore.getSnapshot({
+        canonicalInstrumentId: instrument.canonicalInstrumentId,
+        rawSymbol: instrument.rawSymbol,
+      });
+      if (snapshot.candles.length < 2) continue;
+      cachedSeriesCount += 1;
+      const previous = snapshot.candles[snapshot.candles.length - 2];
+      const latest = snapshot.candles[snapshot.candles.length - 1];
+      bars.push({
+        canonicalInstrumentId: instrument.canonicalInstrumentId,
+        symbol: instrument.rawSymbol,
+        previousClose: Number(previous.close),
+        latestClose: Number(latest.close),
+        previousTimestampMs: previous.openTimeMs,
+        latestTimestampMs: latest.openTimeMs,
+      });
+    }
+    return { bars, cachedSeriesCount };
+  }, [instruments, revision]);
+
+  const availableBars = useMemo(() => cached.bars.filter(bar =>
+    Number.isFinite(bar.latestTimestampMs) && nowMs >= bar.latestTimestampMs &&
+    nowMs - bar.latestTimestampMs <= MAX_BAR_AGE_MS
+  ), [cached.bars, nowMs]);
+  const result = useMemo(() => baseId
+    ? compareScannerPairs(availableBars, baseId, nowMs, {
+        maxBarAgeMs: MAX_BAR_AGE_MS,
+        maxLatestTimeSkewMs: MAX_LATEST_TIME_SKEW_MS,
+      })
+    : null, [availableBars, baseId, nowMs]);
+
+  useEffect(() => {
+    if (availableBars.length && !availableBars.some(bar => bar.canonicalInstrumentId === baseId)) {
+      setBaseId(availableBars[0].canonicalInstrumentId);
+    }
+  }, [availableBars, baseId]);
+
+  const baseInstrument = instruments.find(item => item.canonicalInstrumentId === baseId);
+  const excludedCount = result?.excluded.length ?? 0;
+
+  return (
+    <section className="scanner-pair" aria-labelledby="scanner-pair-title">
+      <header className="scanner-pair__header">
+        <div>
+          <p className="scanner-pair__eyebrow">READ-ONLY · CACHED MARKET DATA</p>
+          <h2 id="scanner-pair-title">Scanner Pair</h2>
+          <p>Perbandingan perubahan harga relatif dari candle Binance Spot yang sudah tersimpan.</p>
+        </div>
+        <span className={`scanner-pair__status scanner-pair__status--${loadState}`}>
+          {loadState === "loading" ? "LOADING" : loadState === "ready" ? "CACHE ONLY" : loadState === "error" ? "UNAVAILABLE" : "IDLE"}
+        </span>
+      </header>
+
+      {!user && <p className="scanner-pair__message">Login diperlukan untuk membaca katalog instrumen yang terverifikasi.</p>}
+      {error && <p className="scanner-pair__message scanner-pair__message--error" role="alert">{error}</p>}
+
+      <div className="scanner-pair__controls">
+        <label>
+          <span>Base pair</span>
+          <select value={baseId} disabled={!availableBars.length} onChange={event => setBaseId(event.target.value)}>
+            {!availableBars.length && <option value="">Belum ada cache candle yang segar</option>}
+            {availableBars.map(bar => <option key={bar.canonicalInstrumentId} value={bar.canonicalInstrumentId}>{bar.symbol}</option>)}
+          </select>
+        </label>
+        <button type="button" onClick={() => setRevision(value => value + 1)} disabled={!isActive}>
+          Refresh cache
+        </button>
+      </div>
+
+      <div className="scanner-pair__coverage" aria-live="polite">
+        <span>Katalog: <strong>{instruments.length}</strong></span>
+        <span>Cache 2+ candle: <strong>{cached.cachedSeriesCount}</strong></span>
+        <span>Fresh: <strong>{availableBars.length}</strong></span>
+        <span>Excluded: <strong>{excludedCount}</strong></span>
+      </div>
+
+      {!availableBars.length && loadState === "ready" && (
+        <div className="scanner-pair__empty">
+          <strong>Belum ada data cache multi-pair yang memenuhi batas freshness.</strong>
+          <span>Scanner tidak membuka stream otomatis dan tidak meminta semua pair aktif. Buka pair secara manual untuk memperoleh candle provider, lalu kembali ke Scanner Pair.</span>
+        </div>
+      )}
+
+      {availableBars.length > 0 && !result && (
+        <p className="scanner-pair__message">Base pair belum memiliki dua candle valid atau tidak sebanding waktunya.</p>
+      )}
+
+      {result && (
+        <>
+          <div className="scanner-pair__summary">
+            <span>BASE · {baseInstrument?.rawSymbol ?? "—"}</span>
+            <strong>{formatPercent(result.baseReturnPct)}</strong>
+            <small>{result.rows.length} pair dibandingkan · ranking berdasarkan |selisih return|, bukan prediksi arah.</small>
+          </div>
+          <div className="scanner-pair__table-wrap">
+            <table className="scanner-pair__table">
+              <thead><tr><th>Rank</th><th>Pair</th><th>Return</th><th>Δ vs base</th></tr></thead>
+              <tbody>
+                {result.rows.map((row, index) => (
+                  <tr key={row.canonicalInstrumentId}>
+                    <td>{index + 1}</td>
+                    <td>{row.symbol}</td>
+                    <td>{formatPercent(row.returnPct)}</td>
+                    <td>{formatPoints(row.deltaVsBasePctPoints)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      <footer className="scanner-pair__footnote">
+        Halaman ini tidak mengaktifkan WebSocket atau upstream. Data berasal dari cache candle yang sudah diterima sebelumnya; pair tanpa data segar dikeluarkan. Analitik order book memerlukan snapshot depth tervalidasi dan belum ditampilkan sebagai live.
+      </footer>
+    </section>
+  );
+};
+
+export default ScannerPairPanel;
