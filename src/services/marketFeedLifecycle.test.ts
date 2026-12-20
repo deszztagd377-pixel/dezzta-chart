@@ -145,4 +145,36 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
     pendingResolvers[0]("stale-token");
     await Promise.resolve();
   });
+
+  it("re-arms OFF after a back-forward-cache restore without sending ON", async () => {
+    const shutdown = vi.fn().mockResolvedValue({
+      websocketOffConfirmed: true,
+      ohlcvOffConfirmed: true,
+      spotOffConfirmed: true,
+      ctraderOffConfirmed: true,
+    });
+    const getIdToken = vi.fn().mockResolvedValue("owner-token");
+    const cleanup = installMarketFeedLifecycleShutdown({
+      apiBaseUrl: "https://http.example.test",
+      getIdToken,
+      shutdown,
+    });
+
+    await new Promise(resolve => setTimeout(resolve, 0));
+    window.dispatchEvent(new Event("pagehide"));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(shutdown).toHaveBeenCalledTimes(1);
+
+    const restored = new Event("pageshow");
+    Object.defineProperty(restored, "persisted", { value: true });
+    window.dispatchEvent(restored);
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    window.dispatchEvent(new Event("pagehide"));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(shutdown).toHaveBeenCalledTimes(2);
+    expect(shutdown.mock.calls.every(call => call[1] === "owner-token")).toBe(true);
+    cleanup();
+  });
+
 });
