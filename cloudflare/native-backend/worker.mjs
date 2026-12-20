@@ -1356,6 +1356,24 @@ function withCors(response, request, env) {
 }
 
 
+async function confirmProviderShutdowns(handlers) {
+  const providers = await Promise.all(handlers.map(async ([provider, run]) => {
+    try {
+      const response = await run();
+      const payload = await response.json().catch(() => null);
+      return {
+        provider,
+        confirmed: response.ok && payload?.enabled === false,
+        status: response.status,
+        error: response.ok ? null : payload?.error || "shutdown_unconfirmed",
+      };
+    } catch {
+      return { provider, confirmed: false, status: 503, error: "shutdown_request_failed" };
+    }
+  }));
+  return { confirmed: providers.every(result => result.confirmed), providers };
+}
+
 async function ownerMarketFeedsOff(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "market_feed_shutdown_unavailable" }, 503);
   if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
@@ -1379,23 +1397,13 @@ async function ownerMarketFeedsOff(request, env) {
     ["binanceSpot", () => ownerSpotUpstreamControl(internalRequest(), env, authentication.principal)],
     ["ctrader", () => ownerCtraderControl(internalRequest(), env, authentication.principal)],
   ];
-  const settled = await Promise.all(handlers.map(async ([provider, run]) => {
-    try {
-      const response = await run();
-      const payload = await response.json().catch(() => null);
-      return { provider, confirmed: response.ok && payload?.enabled === false, status: response.status,
-        error: response.ok ? null : payload?.error || "shutdown_unconfirmed" };
-    } catch {
-      return { provider, confirmed: false, status: 503, error: "shutdown_request_failed" };
-    }
-  }));
-  const confirmed = settled.every(result => result.confirmed);
+  const shutdown = await confirmProviderShutdowns(handlers);
   return json({
-    status: confirmed ? "stopped" : "partial_failure",
+    status: shutdown.confirmed ? "stopped" : "partial_failure",
     enabled: false,
-    confirmed,
-    providers: settled,
-  }, confirmed ? 200 : 503);
+    confirmed: shutdown.confirmed,
+    providers: shutdown.providers,
+  }, shutdown.confirmed ? 200 : 503);
 }
 
 async function handleRequest(request, env) {
@@ -1549,4 +1557,4 @@ export default {
   },
 };
 
-export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, listAuthorizedSpotInstruments, syncBinanceSpotCatalog, issueBiquoteTicket, issueOhlcvTicket, issueSpotWebSocketTicket, connectSpotWebSocket, ownerSpotUpstreamControl, ownerCtraderControl, issueCtraderWebSocketTicket, connectCtraderWebSocket, ctraderConfigReady, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub, SpotMarketHub, CtraderMarketHub, BinanceSpotUpstream };
+export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, listAuthorizedSpotInstruments, syncBinanceSpotCatalog, issueBiquoteTicket, issueOhlcvTicket, issueSpotWebSocketTicket, connectSpotWebSocket, ownerSpotUpstreamControl, ownerCtraderControl, issueCtraderWebSocketTicket, connectCtraderWebSocket, ctraderConfigReady, confirmProviderShutdowns, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub, SpotMarketHub, CtraderMarketHub, BinanceSpotUpstream };
