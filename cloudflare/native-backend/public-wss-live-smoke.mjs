@@ -308,6 +308,13 @@ function diagnostic(response) {
       ctraderBindingConfigured: response.body?.ctrader?.bindingConfigured ?? null,
       ctraderEnabled: response.body?.ctrader?.enabled ?? null,
       websocketServerEnabled: response.body?.websocketServerEnabled ?? null,
+      ohlcvServerEnabled: response.body?.ohlcv?.serverEnabled ?? null,
+      ctraderReady: response.body?.ctrader?.ready ?? null,
+      ctraderCredentialsConfigured: response.body?.ctrader?.credentialsConfigured ?? null,
+      ctraderSourceApproved: response.body?.ctrader?.sourceApproved ?? null,
+      ctraderProviderTermsVerified: response.body?.ctrader?.providerTermsVerified ?? null,
+      ctraderZeroCostBillingVerified: response.body?.ctrader?.zeroCostBillingVerified ?? null,
+      ctraderSymbolsConfigured: response.body?.ctrader?.symbolsConfigured ?? null,
     },
   };
 }
@@ -321,6 +328,16 @@ const readiness = await request("/ready");
 console.log(JSON.stringify({ probeStep: "readiness", ...diagnostic(readiness) }));
 assert.equal(readiness.status, 200, "native backend readiness route must be reachable through public WSS ingress");
 assert.equal(readiness.body.status, "ready");
+assert.equal(
+  typeof readiness.body.websocketServerEnabled,
+  "boolean",
+  "production readiness must expose the persisted global WebSocket control state as a boolean",
+);
+assert.equal(
+  typeof readiness.body.ohlcv?.serverEnabled,
+  "boolean",
+  "production readiness must expose the persisted OHLCV control state as a boolean",
+);
 
 const shutdownRoute = await requestOwnerShutdownProbe();
 console.log(JSON.stringify({ probeStep: "owner_global_off_route", ...diagnostic(shutdownRoute) }));

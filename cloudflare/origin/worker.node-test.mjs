@@ -576,3 +576,27 @@ test("origin requires a canonical instrument ID for BIQUOTE WSS", async () => {
   }));
   assert.equal(valid.status, 101);
 });
+
+test("origin preserves explicit persisted WSS and OHLCV control booleans from backend readiness", async () => {
+  const expected = {
+    status: "ready",
+    service: "dezzta-chart-native-backend",
+    websocketServerEnabled: false,
+    spot: { ingestEnabled: false },
+    ctrader: { enabled: false },
+    ohlcv: { serverEnabled: false },
+  };
+  let calls = 0;
+  const response = await worker.fetch(
+    new Request(base + "/ready"),
+    binding(async request => {
+      calls += 1;
+      assert.equal(new URL(request.url).pathname, "/ready");
+      assert.equal(request.method, "GET");
+      return Response.json(expected, { status: 200 });
+    }),
+  );
+  assert.equal(calls, 1);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), expected);
+});

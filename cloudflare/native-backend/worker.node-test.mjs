@@ -1889,3 +1889,30 @@ test("Wrangler config provides a bounded initial Binance Spot allowlist", () => 
   assert.equal(config.vars.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED, "true");
   assert.equal(config.vars.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED, "true");
 });
+
+test("ready exposes persisted global WebSocket and OHLCV controls as explicit booleans", async () => {
+  const namespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
+  const db = makeDb();
+  const prepare = db.prepare.bind(db);
+  db.prepare = sql => {
+    const statement = prepare(sql);
+    const first = statement.first.bind(statement);
+    statement.first = async () => {
+      if (sql.includes("websocket_server_control")) return { enabled: 0 };
+      if (sql.includes("ohlcv_server_control")) return { enabled: 0 };
+      return first();
+    };
+    return statement;
+  };
+  const response = await worker.fetch(request("/ready"), {
+    DB: db, QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace, CTRADER_HUB: namespace,
+    FIREBASE_PROJECT_ID: "project-test", FIREBASE_WEB_API_KEY: "a".repeat(32),
+    WEBSOCKET_OWNER_UID: "owner-test", CORS_ALLOWED_ORIGINS: "https://app.example.test",
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(typeof body.websocketServerEnabled, "boolean");
+  assert.equal(body.websocketServerEnabled, false);
+  assert.equal(typeof body.ohlcv?.serverEnabled, "boolean");
+  assert.equal(body.ohlcv.serverEnabled, false);
+});

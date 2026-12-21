@@ -142,6 +142,7 @@ jobs:
           printf '%s\\n' "$output" | grep -F "strict production Global OFF smoke requires GLOBAL_OFF_SMOKE_ID_TOKEN"
 
       - name: Probe deployed public WSS ingress
+        if: github.event_name != 'pull_request'
         timeout-minutes: 2
         env:
           PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url }}

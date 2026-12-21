@@ -755,3 +755,27 @@ test("WSS rejection sanitizer forwards only bounded stable JSON error codes", as
     }
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test("public ingress preserves persisted readiness controls from the origin service binding", async () => {
+  const expected = {
+    status: "ready",
+    service: "dezzta-chart-native-backend",
+    websocketServerEnabled: false,
+    spot: { ingestEnabled: false },
+    ctrader: { enabled: false },
+    ohlcv: { serverEnabled: false },
+  };
+  let captured;
+  const env = {
+    PRODUCTION_ORIGIN: {
+      async fetch(upstream) {
+        captured = upstream;
+        return Response.json(expected, { status: 200 });
+      },
+    },
+  };
+  const response = await worker.fetch(request("/ready"), env);
+  assert.equal(response.status, 200);
+  assert.equal(captured.url, "https://dezzta-chart-origin.internal/ready");
+  assert.deepEqual(await response.json(), expected);
+});
