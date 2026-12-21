@@ -321,6 +321,16 @@ const readiness = await request("/ready");
 console.log(JSON.stringify({ probeStep: "readiness", ...diagnostic(readiness) }));
 assert.equal(readiness.status, 200, "native backend readiness route must be reachable through public WSS ingress");
 assert.equal(readiness.body.status, "ready");
+assert.equal(
+  typeof readiness.body.websocketServerEnabled,
+  "boolean",
+  "production readiness must expose the persisted global WebSocket control state as a boolean",
+);
+assert.equal(
+  typeof readiness.body.ohlcv?.serverEnabled,
+  "boolean",
+  "production readiness must expose the persisted OHLCV control state as a boolean",
+);
 
 const shutdownRoute = await requestOwnerShutdownProbe();
 console.log(JSON.stringify({ probeStep: "owner_global_off_route", ...diagnostic(shutdownRoute) }));
