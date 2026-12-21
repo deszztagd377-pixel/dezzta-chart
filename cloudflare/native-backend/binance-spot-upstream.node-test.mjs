@@ -1217,3 +1217,20 @@ test("does not issue a REST depth snapshot when account request budget is exhaus
     globalThis.fetch = originalFetch;
   }
 });
+
+test("Binance Spot upstream rejects a malformed full allowlist instead of filtering invalid entries", async () => {
+  for (const configured of ["BTCUSDT,@@@", "BTCUSDT,BTCUSDT", "btcusdt"]) {
+    const env = makeApprovedSpotEnv();
+    env.BINANCE_SPOT_ALLOWED_SYMBOLS = configured;
+    const upstream = new BinanceSpotUpstream(makeContext(), env, makeApprovedSpotIngestEnvelope());
+    let connectCalls = 0;
+    upstream.connect = async () => { connectCalls += 1; return true; };
+
+    const result = await upstream.start(["BTCUSDT"]);
+    assert.deepEqual(result, {
+      ok: false, status: 409, error: "spot_symbol_allowlist_invalid",
+    }, configured);
+    assert.equal(connectCalls, 0, "malformed configuration must not open a provider socket");
+    assert.equal(upstream.running, false);
+  }
+});

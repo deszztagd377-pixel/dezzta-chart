@@ -4,6 +4,7 @@ import { SpotMarketHub } from "./spot-market-hub.mjs";
 import { BinanceSpotUpstream } from "./binance-spot-upstream.mjs";
 import { CtraderMarketHub } from "./ctrader-market-hub.mjs";
 import { normalizeOhlcvSeriesIdentity } from "./ohlcv-contract.mjs";
+import { parseBinanceSpotAllowlist } from "./binance-spot-allowlist.mjs";
 const SERVICE = "dezzta-chart-native-backend";
 const BUILD = "native-d1-durable-spot-upstream-2026-12-13";
 const CATALOG_LIMIT = 500;
@@ -609,11 +610,9 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
     return json({ error: "owner_access_required" }, 403);
   }
 
-  const allowedSymbols = typeof env.BINANCE_SPOT_ALLOWED_SYMBOLS === "string"
-    ? [...new Set(env.BINANCE_SPOT_ALLOWED_SYMBOLS.split(",").map(value => value.trim())
-      .filter(value => /^[A-Z0-9]{5,24}$/.test(value)))]
-    : [];
-  if (allowedSymbols.length === 0 || allowedSymbols.length > 150) {
+  const allowlist = parseBinanceSpotAllowlist(env.BINANCE_SPOT_ALLOWED_SYMBOLS);
+  const allowedSymbols = allowlist.symbols;
+  if (!allowlist.valid) {
     return json({ error: "spot_catalogue_allowlist_missing_or_exceeds_150" }, 409);
   }
 
@@ -935,8 +934,7 @@ async function ownerSpotUpstreamControl(request, env, authenticatedPrincipal = n
     const canEnable = env.BINANCE_SPOT_SOURCE_APPROVED === "true" &&
       env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED === "true" &&
       env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED === "true" &&
-      typeof env.BINANCE_SPOT_ALLOWED_SYMBOLS === "string" &&
-      env.BINANCE_SPOT_ALLOWED_SYMBOLS.split(",").some(value => /^[A-Z0-9]{5,24}$/.test(value.trim()));
+      parseBinanceSpotAllowlist(env.BINANCE_SPOT_ALLOWED_SYMBOLS).valid;
     return json({
       status: control.enabled === 1 ? "enabled" : "disabled",
       enabled: control.enabled === 1,
@@ -953,14 +951,11 @@ async function ownerSpotUpstreamControl(request, env, authenticatedPrincipal = n
     return json({ error: "invalid_spot_upstream_control_request" }, 400);
   }
   if (body.enabled) {
-    const allowedSymbols = typeof env.BINANCE_SPOT_ALLOWED_SYMBOLS === "string"
-      ? env.BINANCE_SPOT_ALLOWED_SYMBOLS.split(",").map(value => value.trim())
-        .filter(value => /^[A-Z0-9]{5,24}$/.test(value))
-      : [];
+    const allowlist = parseBinanceSpotAllowlist(env.BINANCE_SPOT_ALLOWED_SYMBOLS);
     if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
         env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
         env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true" ||
-        allowedSymbols.length === 0) {
+        !allowlist.valid) {
       return json({ error: "spot_source_terms_zero_cost_or_symbol_gate_not_approved", enabled: false }, 409);
     }
     let enabledControl;
@@ -1076,8 +1071,7 @@ async function ownerSpotUpstreamControl(request, env, authenticatedPrincipal = n
     canEnable: env.BINANCE_SPOT_SOURCE_APPROVED === "true" &&
       env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED === "true" &&
       env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED === "true" &&
-      typeof env.BINANCE_SPOT_ALLOWED_SYMBOLS === "string" &&
-      env.BINANCE_SPOT_ALLOWED_SYMBOLS.split(",").some(value => /^[A-Z0-9]{5,24}$/.test(value.trim())),
+      parseBinanceSpotAllowlist(env.BINANCE_SPOT_ALLOWED_SYMBOLS).valid,
   });
 }
 

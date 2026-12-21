@@ -163,6 +163,8 @@ jobs:
           node --check cloudflare/native-backend/binance-spot-upstream.mjs
           node --test cloudflare/native-backend/binance-spot-upstream.node-test.mjs
           node --check cloudflare/native-backend/worker.mjs
+          node --check cloudflare/native-backend/binance-spot-allowlist.mjs
+          node --test cloudflare/native-backend/provider-gate-readiness.node-test.mjs
 
       - name: Test cTrader Open API live read-only market-data adapter
         if: ${{ always() && !cancelled() }}
