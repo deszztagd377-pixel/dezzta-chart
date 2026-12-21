@@ -94,7 +94,7 @@ jobs:
       - name: Checkout CI-validated Worker source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 7d38f02ae37dd14f71cbbad5df72490c32574770
+          ref: 16be09130ed2b1833da361f91fecfc6c2948e586
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -137,7 +137,7 @@ jobs:
       - name: Checkout CI-validated Worker source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 7d38f02ae37dd14f71cbbad5df72490c32574770
+          ref: 16be09130ed2b1833da361f91fecfc6c2948e586
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
