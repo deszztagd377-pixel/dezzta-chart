@@ -565,10 +565,8 @@ export class SqliteOhlcvRepository {
   async clearAllCachedData(): Promise<{ seriesDeleted: number; barsDeleted: number }> {
     return this.exclusive(async () => {
       const { database, save } = await this.getReadyDatabase();
-      const [seriesResult, barsResult] = await Promise.all([
-        database.query('SELECT COUNT(*) AS count FROM ohlcv_series'),
-        database.query('SELECT COUNT(*) AS count FROM ohlcv_bars'),
-      ]);
+      const seriesResult = await database.query('SELECT COUNT(*) AS count FROM ohlcv_series');
+      const barsResult = await database.query('SELECT COUNT(*) AS count FROM ohlcv_bars');
       const seriesDeleted = Number(seriesResult.values?.[0]?.count ?? 0);
       const barsDeleted = Number(barsResult.values?.[0]?.count ?? 0);
       if (!Number.isSafeInteger(seriesDeleted) || seriesDeleted < 0 ||
