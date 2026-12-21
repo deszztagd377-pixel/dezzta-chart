@@ -6,25 +6,9 @@ on:
       - work/cloudflare-native-backend
     paths:
       - .github/workflows/wss-production-smoke.yml
-      - cloudflare/native-backend/public-wss-live-smoke.mjs
-      - cloudflare/native-backend/worker.mjs
-      - cloudflare/native-backend/quote-hub.mjs
-      - cloudflare/native-backend/quote-hub.node-test.mjs
-      - cloudflare/native-backend/spot-market-hub.mjs
-      - cloudflare/native-backend/spot-market-hub.node-test.mjs
-      - cloudflare/native-backend/ctrader-market-hub.mjs
-      - cloudflare/native-backend/ctrader-market-hub.node-test.mjs
-      - cloudflare/native-backend/ctrader-openapi-live.mjs
-      - cloudflare/native-backend/ctrader-openapi-live.node-test.mjs
-      - cloudflare/native-backend/spot-market-benchmark.node.mjs
-      - cloudflare/native-backend/binance-spot-adapter.mjs
-      - cloudflare/native-backend/binance-spot-adapter.node-test.mjs
-      - cloudflare/native-backend/binance-spot-upstream.mjs
-      - cloudflare/native-backend/binance-spot-upstream.node-test.mjs
-      - cloudflare/native-backend/ctrader-openapi-adapter.mjs
-      - cloudflare/native-backend/ctrader-openapi-adapter.node-test.mjs
-      - cloudflare/native-backend/ohlcv-hub.mjs
-      - cloudflare/native-backend/ohlcv-hub.node-test.mjs
+      - cloudflare/native-backend/**
+      - cloudflare/public-wss/**
+      - cloudflare/production-ingress/**
   push:
     branches:
       - work/cloudflare-native-backend
