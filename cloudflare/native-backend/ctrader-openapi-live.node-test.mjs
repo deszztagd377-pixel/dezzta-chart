@@ -650,3 +650,31 @@ test("cTrader closes the stream when a market event belongs to another account o
     assert.match(adapter.health().lastError, /identity_mismatch/);
   }
 });
+
+
+test("manual OFF during cTrader application authentication remains OFF after start cleanup", async () => {
+  class DelayedApplicationAuthSocket extends FakeWebSocket {
+    send(raw) {
+      const request = JSON.parse(raw);
+      if (request.payloadType === T.APPLICATION_AUTH_REQ) {
+        this.sent.push(request);
+        return;
+      }
+      super.send(raw);
+    }
+  }
+  DelayedApplicationAuthSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: DelayedApplicationAuthSocket, closeConfirmTimeoutMs: 50,
+  });
+  const starting = adapter.start();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const socket = DelayedApplicationAuthSocket.instances.at(-1);
+  assert.ok(socket.sent.some(message => message.payloadType === T.APPLICATION_AUTH_REQ));
+  const stopped = await adapter.stop();
+  assert.equal(stopped.stopped, true);
+  await assert.rejects(starting, /ctrader_socket_closed/);
+  assert.equal(socket.readyState, 3);
+  assert.equal(adapter.health().connected, false);
+  assert.equal(adapter.health().status, "stopped");
+});
