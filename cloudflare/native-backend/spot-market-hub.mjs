@@ -26,8 +26,8 @@ async function closeWebSocketAndConfirm(socket, code, reason) {
   }
   if (socket.readyState === 3) return true;
   const timedOut = new Promise(resolve => setTimeout(() => resolve(false), SOCKET_CLOSE_CONFIRM_TIMEOUT_MS));
-  const closeEventConfirmed = await Promise.race([closed, timedOut]);
-  return closeEventConfirmed === true || socket.readyState === 3;
+  await Promise.race([closed, timedOut]);
+  return socket.readyState === 3;
 }
 
 const json = (value, status = 200) => new Response(JSON.stringify(value), {
