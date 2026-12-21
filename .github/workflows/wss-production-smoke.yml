@@ -27,12 +27,12 @@ on:
       require_authenticated_ctrader_live:
         description: Fail unless authenticated cTrader WSS upgrade and a real market-depth delta are observed
         required: true
-        default: false
+        default: true
         type: boolean
       require_authenticated_global_off:
         description: Fail unless authenticated Global OFF confirms all four providers and persisted OFF on a fresh readiness read
         required: true
-        default: false
+        default: true
         type: boolean
 
 permissions:
@@ -87,6 +87,20 @@ jobs:
           set -e
           test "$status" -ne 0
           printf '%s\\n' "$output" | grep -F "strict production cTrader smoke requires CTRADER_SMOKE_ID_TOKEN and CTRADER_SMOKE_SYMBOL"
+
+      - name: Verify strict Global OFF closeout requires both authenticated provider probes
+        env:
+          REQUIRE_AUTHENTICATED_GLOBAL_OFF: "true"
+          REQUIRE_AUTHENTICATED_SPOT_LIVE: "false"
+          REQUIRE_AUTHENTICATED_CTRADER_LIVE: "false"
+          GLOBAL_OFF_SMOKE_ID_TOKEN: "validation-only"
+        run: |
+          set +e
+          output="$(node cloudflare/native-backend/public-wss-live-smoke.mjs 2>&1)"
+          status=$?
+          set -e
+          test "$status" -ne 0
+          printf '%s\\n' "$output" | grep -F "strict production Global OFF closeout also requires authenticated Binance Spot live proof"
 
       - name: Verify strict Global OFF mode rejects missing owner token
         env:
