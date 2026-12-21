@@ -455,7 +455,7 @@ export class SpotMarketHub {
     this.controlCache = { enabled: false, expiresAtMs: Number.POSITIVE_INFINITY };
     const operation = (async () => {
       const sockets = this.ctx.getWebSockets();
-      const downstream = sockets.filter(socket => socket.readyState === 1);
+      const downstream = sockets.filter(socket => socket.readyState !== 3);
       const downstreamCloseRequests = downstream.length;
       const downstreamResults = await Promise.all(downstream.map(socket =>
         closeWebSocketAndConfirm(socket, 1001, "owner_spot_shutdown"),
