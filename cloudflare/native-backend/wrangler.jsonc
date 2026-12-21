@@ -33,17 +33,49 @@
   },
   "durable_objects": {
     "bindings": [
-      { "name": "QUOTE_HUB", "class_name": "BiquoteQuoteHub" },
-      { "name": "OHLCV_HUB", "class_name": "OhlcvHub" },
-      { "name": "SPOT_HUB", "class_name": "SpotMarketHub" },
-      { "name": "CTRADER_HUB", "class_name": "CtraderMarketHub" }
+      {
+        "name": "QUOTE_HUB",
+        "class_name": "BiquoteQuoteHub"
+      },
+      {
+        "name": "OHLCV_HUB",
+        "class_name": "OhlcvHub"
+      },
+      {
+        "name": "SPOT_HUB",
+        "class_name": "SpotMarketHub"
+      },
+      {
+        "name": "CTRADER_HUB",
+        "class_name": "CtraderMarketHub"
+      }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["BiquoteQuoteHub"] },
-    { "tag": "v2", "new_sqlite_classes": ["OhlcvHub"] },
-    { "tag": "v3", "new_sqlite_classes": ["SpotMarketHub"] },
-    { "tag": "v4", "new_sqlite_classes": ["CtraderMarketHub"] }
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "BiquoteQuoteHub"
+      ]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": [
+        "OhlcvHub"
+      ]
+    },
+    {
+      "tag": "v3",
+      "new_sqlite_classes": [
+        "SpotMarketHub"
+      ]
+    },
+    {
+      "tag": "v4",
+      "new_sqlite_classes": [
+        "CtraderMarketHub"
+      ]
+    }
   ],
   "d1_databases": [
     {
