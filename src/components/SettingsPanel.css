@@ -193,3 +193,43 @@
   font-size: 11px;
   line-height: 1.5;
 }
+
+.settings-panel__cache-clear,
+.settings-panel__cache-cancel {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  margin-top: 9px;
+  padding: 9px 12px;
+  border: 1px solid #36506a;
+  border-radius: 8px;
+  background: #172635;
+  color: #dbeafe;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .35px;
+  cursor: pointer;
+}
+
+.settings-panel__cache-clear:disabled,
+.settings-panel__cache-cancel:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.settings-panel__cache-cancel {
+  border-color: #394453;
+  background: #171d26;
+  color: #aab6c5;
+}
+
+.settings-panel__cache-confirm p,
+.settings-panel__cache-result {
+  color: #a7f3d0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.settings-panel__cache-confirm p {
+  color: #fcd34d;
+}

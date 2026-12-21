@@ -258,6 +258,18 @@ describe('SQLite OHLCV repository', () => {
     expect(await repository.getHighWaterCursor(identity)).toBeUndefined();
   });
 
+  it('clears every persisted cache row while preserving the SQLite database and schema', async () => {
+    const { repository, database } = createRepository();
+    await repository.persistSnapshot(identity, makeSnapshot());
+    const cleared = await repository.clearAllCachedData();
+
+    expect(cleared).toEqual({ seriesDeleted: 1, barsDeleted: 1 });
+    expect(await repository.loadSeries(identity)).toBeNull();
+    expect(database.exec('PRAGMA user_version')[0].values[0][0]).toBe(2);
+    expect(database.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('ohlcv_series', 'ohlcv_bars') ORDER BY name")[0].values)
+      .toEqual([['ohlcv_bars'], ['ohlcv_series']]);
+  });
+
   it('restores the committed series after repository reinitialization against the same SQLite file', async () => {
     const { repository, database } = createRepository();
     await repository.persistSnapshot(identity, makeSnapshot());

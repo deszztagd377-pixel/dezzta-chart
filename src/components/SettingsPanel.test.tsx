@@ -80,6 +80,15 @@ describe('SettingsPanel', () => {
     expect(markup).toContain('tidak menyalakan feed secara otomatis.');
   });
 
+  it('renders a guarded local SQLite cache cleanup without implying database deletion', () => {
+    const markup = renderToStaticMarkup(
+      <SettingsPanel showGrid onShowGridChange={vi.fn()} onReset={vi.fn()} />,
+    );
+    expect(markup).toContain('Penyimpanan');
+    expect(markup).toContain('BERSIHKAN CACHE MARKET DATA');
+    expect(markup).toContain('database server tidak dihapus');
+  });
+
   it('reports the absence of a verified live series without mislabelling it as demo data', () => {
     const markup = renderToStaticMarkup(
       <SettingsPanel showGrid onShowGridChange={vi.fn()} onReset={vi.fn()} />,
