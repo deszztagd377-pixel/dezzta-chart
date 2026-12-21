@@ -27,7 +27,7 @@ describe("production WSS deployment workflow safety contract", () => {
   });
 
   it("pins both deployment and verification to the validated Worker source", () => {
-    expect((workflow.match(/ref: 7d38f02ae37dd14f71cbbad5df72490c32574770/g) || []).length).toBe(2);
+    expect((workflow.match(/ref: 16be09130ed2b1833da361f91fecfc6c2948e586/g) || []).length).toBe(2);
   });
 
   it("always runs authenticated Global OFF cleanup and verifies persisted OFF", () => {
