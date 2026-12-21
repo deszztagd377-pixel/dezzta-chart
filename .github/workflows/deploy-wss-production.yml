@@ -112,5 +112,6 @@ jobs:
           CTRADER_SMOKE_SYMBOL: ${{ vars.CTRADER_SMOKE_SYMBOL }}
           CTRADER_SMOKE_EXPECT_ENABLED: ${{ vars.CTRADER_SMOKE_EXPECT_ENABLED }}
           REQUIRE_AUTHENTICATED_GLOBAL_OFF: "true"
+          DEFER_GLOBAL_OFF_CLEANUP: "true"
           GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ secrets.GLOBAL_OFF_SMOKE_ID_TOKEN }}
         run: node cloudflare/native-backend/public-wss-live-smoke.mjs
