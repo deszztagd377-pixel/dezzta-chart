@@ -188,16 +188,41 @@ test("Server Master shutdown closes authorized and unauthenticated downstream so
   const closed = [];
   const hub = Object.create(BiquoteQuoteHub.prototype);
   hub.ctx = {
-    getWebSockets: () => [
-      { close: (code, reason) => closed.push({ socket: "authorized", code, reason }) },
-      { close: (code, reason) => closed.push({ socket: "pending-auth", code, reason }) },
-    ],
+    getWebSockets: () => ["authorized", "pending-auth"].map(socket => ({
+      readyState: 1,
+      addEventListener() {},
+      close(code, reason) {
+        closed.push({ socket, code, reason });
+        this.readyState = 3;
+      },
+    })),
   };
-  await hub.closeAllSockets(1012, "WebSocket server is disabled");
+  const result = await hub.closeAllSockets(1012, "WebSocket server is disabled");
+  assert.deepEqual(result, { requested: 2, failed: 0 });
   assert.deepEqual(closed, [
     { socket: "authorized", code: 1012, reason: "WebSocket server is disabled" },
     { socket: "pending-auth", code: 1012, reason: "WebSocket server is disabled" },
   ]);
+});
+
+test("Server Master shutdown waits for a socket already in CLOSING state", async () => {
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  let closeRequests = 0;
+  const socket = {
+    readyState: 2,
+    addEventListener(type, listener) {
+      if (type === "close") queueMicrotask(() => {
+        this.readyState = 3;
+        listener();
+      });
+    },
+    close() { closeRequests += 1; },
+  };
+  hub.ctx = { getWebSockets: () => [socket] };
+  const result = await hub.closeAllSockets(1012, "WebSocket server is disabled");
+  assert.deepEqual(result, { requested: 1, failed: 0 });
+  assert.equal(socket.readyState, 3);
+  assert.equal(closeRequests, 0);
 });
 
 test("SignalR parser preserves record-separated frames", () => {
