@@ -114,7 +114,9 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4 deploy --config cloudflare/native-backend/wrangler.jsonc
+        # Keep owner-managed provider approval/terms/zero-cost variables intact.
+        # Missing variables still fail closed because runtime gates require exact "true".
+        run: npx --yes wrangler@4 deploy --keep-vars --config cloudflare/native-backend/wrangler.jsonc
 
       - name: Deploy service-binding origin second
         env:
