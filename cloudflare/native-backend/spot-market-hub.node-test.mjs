@@ -538,6 +538,24 @@ test("owner stop-all waits for a downstream socket already in CLOSING state", as
   assert.equal(closeRequests, 0);
 });
 
+test("owner stop-all does not treat a close event without CLOSED state as confirmation", async () => {
+  const hub = harness();
+  hub.ctx.getWebSockets = () => [{
+    readyState: 2,
+    addEventListener(type, listener) {
+      if (type === "close") queueMicrotask(() => listener());
+    },
+    close() {},
+  }];
+  hub.upstream.stop = async () => true;
+  const response = await hub.fetch(new Request("https://spot.internal/internal/stop-all", { method: "POST" }));
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.confirmed, false);
+  assert.equal(body.downstreamCloseRequests, 1);
+  assert.equal(body.downstreamCloseFailures, 1);
+});
+
 test("owner stop-all reports unconfirmed when downstream sockets remain open after close request", async () => {
   const hub = harness();
   hub.ctx.getWebSockets = () => [{
