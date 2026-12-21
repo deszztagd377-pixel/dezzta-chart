@@ -308,6 +308,13 @@ function diagnostic(response) {
       ctraderBindingConfigured: response.body?.ctrader?.bindingConfigured ?? null,
       ctraderEnabled: response.body?.ctrader?.enabled ?? null,
       websocketServerEnabled: response.body?.websocketServerEnabled ?? null,
+      ohlcvServerEnabled: response.body?.ohlcv?.serverEnabled ?? null,
+      ctraderReady: response.body?.ctrader?.ready ?? null,
+      ctraderCredentialsConfigured: response.body?.ctrader?.credentialsConfigured ?? null,
+      ctraderSourceApproved: response.body?.ctrader?.sourceApproved ?? null,
+      ctraderProviderTermsVerified: response.body?.ctrader?.providerTermsVerified ?? null,
+      ctraderZeroCostBillingVerified: response.body?.ctrader?.zeroCostBillingVerified ?? null,
+      ctraderSymbolsConfigured: response.body?.ctrader?.symbolsConfigured ?? null,
     },
   };
 }
