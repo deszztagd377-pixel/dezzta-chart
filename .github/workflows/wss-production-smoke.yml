@@ -156,5 +156,42 @@ jobs:
           CTRADER_SMOKE_SYMBOL: ${{ inputs.require_authenticated_ctrader_live && vars.CTRADER_SMOKE_SYMBOL || '' }}
           CTRADER_SMOKE_EXPECT_ENABLED: ${{ inputs.require_authenticated_ctrader_live && vars.CTRADER_SMOKE_EXPECT_ENABLED || 'false' }}
           REQUIRE_AUTHENTICATED_GLOBAL_OFF: ${{ inputs.require_authenticated_global_off }}
+          DEFER_GLOBAL_OFF_CLEANUP: ${{ inputs.require_authenticated_global_off }}
           GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ inputs.require_authenticated_global_off && secrets.GLOBAL_OFF_SMOKE_ID_TOKEN || '' }}
         run: node cloudflare/native-backend/public-wss-live-smoke.mjs
+
+      - name: Enforce persisted Global OFF after live smoke, including failures
+        if: always() && github.event_name != 'pull_request' && inputs.require_authenticated_global_off
+        env:
+          PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url }}
+          GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ secrets.GLOBAL_OFF_SMOKE_ID_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          const base = new URL(process.env.PUBLIC_WSS_BASE_URL);
+          const token = process.env.GLOBAL_OFF_SMOKE_ID_TOKEN || "";
+          assert.equal(base.protocol, "https:");
+          assert.ok(base.hostname.endsWith(".workers.dev"));
+          assert.ok(token.trim(), "Global OFF owner token is required for cleanup");
+          const off = await fetch(new URL("/v1/owner/market-feeds/off", base), {
+            method: "POST",
+            headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+            body: "{}",
+          });
+          const result = await off.json();
+          assert.equal(off.status, 200, "owner Global OFF cleanup must succeed");
+          assert.equal(result.enabled, false);
+          assert.equal(result.confirmed, true);
+          for (const name of ["websocket", "ohlcv", "binanceSpot", "ctrader"]) {
+            assert.equal(result.providers?.find(item => item.provider === name)?.confirmed, true,
+              `Global OFF must confirm ${name}`);
+          }
+          const ready = await fetch(new URL("/ready", base));
+          const state = await ready.json();
+          assert.equal(ready.status, 200);
+          assert.equal(state.websocketServerEnabled, false);
+          assert.equal(state.ohlcv?.serverEnabled, false);
+          assert.equal(state.spot?.ingestEnabled, false);
+          assert.equal(state.ctrader?.enabled, false);
+          console.log("Global OFF confirmed and persisted after fresh readiness read.");
+          NODE
