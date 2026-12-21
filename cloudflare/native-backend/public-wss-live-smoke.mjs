@@ -34,6 +34,20 @@ assert.ok(
   "REQUIRE_AUTHENTICATED_GLOBAL_OFF must be a boolean string",
 );
 const requireAuthenticatedGlobalOff = requireGlobalOffValue === "true";
+const deferGlobalOffCleanupValue = process.env.DEFER_GLOBAL_OFF_CLEANUP;
+assert.ok(
+  deferGlobalOffCleanupValue === undefined || deferGlobalOffCleanupValue === "" ||
+    deferGlobalOffCleanupValue === "true" || deferGlobalOffCleanupValue === "false",
+  "DEFER_GLOBAL_OFF_CLEANUP must be a boolean string",
+);
+const deferGlobalOffCleanup = deferGlobalOffCleanupValue === "true";
+if (deferGlobalOffCleanup) {
+  assert.equal(
+    requireAuthenticatedGlobalOff,
+    true,
+    "deferred provider cleanup is permitted only when the same run performs authenticated Global OFF closeout",
+  );
+}
 const globalOffSmokeToken = process.env.GLOBAL_OFF_SMOKE_ID_TOKEN || "";
 const ctraderSmokeInputs = [
   process.env.CTRADER_SMOKE_ID_TOKEN,
@@ -81,6 +95,13 @@ if (requireAuthenticatedGlobalOff) {
     globalOffSmokeToken.trim(),
     "strict production Global OFF smoke requires GLOBAL_OFF_SMOKE_ID_TOKEN",
   );
+  if (deferGlobalOffCleanup) {
+    assert.equal(
+      requireAuthenticatedSpotLive && requireAuthenticatedCtraderLive,
+      true,
+      "deferred cleanup requires both authenticated provider live proofs before the final Global OFF operation",
+    );
+  }
 }
 
 function request(path, headers = {}, method = "GET", body = null) {
@@ -396,14 +417,17 @@ if (spotReady) {
 
 let authorizedSpotProof = null;
 let authorizedCtraderProof = null;
-// Each provider smoke uses the authenticated global-OFF endpoint in its
-// finally block. Run one provider per invocation so one cleanup cannot disable
-// the other provider before its authenticated handshake is measured.
-assert.equal(
-  spotSmokeInputs.some(Boolean) && ctraderSmokeInputs.some(Boolean),
-  false,
-  "run Binance Spot and cTrader authenticated smoke in separate invocations",
-);
+// By default, each provider smoke is followed by Global OFF in its finally
+// block. A strict combined production run may defer that cleanup until both
+// provider proofs have been observed; the final authenticated Global OFF below
+// must then confirm every upstream shutdown and persisted disabled state.
+if (spotSmokeInputs.some(Boolean) && ctraderSmokeInputs.some(Boolean)) {
+  assert.equal(
+    deferGlobalOffCleanup,
+    true,
+    "combined Binance and cTrader live probes require deferred cleanup and a final authenticated Global OFF proof",
+  );
+}
 if (spotSmokeInputs.some(Boolean)) {
   assert.ok(spotSmokeInputs.every(value => typeof value === "string" && value.trim()),
     "SPOT_SMOKE_ID_TOKEN, SPOT_SMOKE_SYMBOL and SPOT_SMOKE_CANONICAL_ID must be configured together");
@@ -436,19 +460,21 @@ if (spotSmokeInputs.some(Boolean)) {
     assert.equal(authorizedSpotProof.upgradeStatus, 101);
     console.log(JSON.stringify({ probeStep: "authenticated_spot_live_wss", ...authorizedSpotProof }));
   } finally {
-    // The authenticated probe is temporary: always request the owner's global
-    // OFF operation after the socket test, including when ticket/handshake fails.
-    const shutdown = await request("/v1/owner/market-feeds/off", {
-      authorization: `Bearer ${process.env.SPOT_SMOKE_ID_TOKEN}`,
-    }, "POST", {});
-    console.log(JSON.stringify({
-      probeStep: "owner_global_off_after_authenticated_smoke",
-      status: shutdown.status,
-      confirmed: shutdown.body?.confirmed === true,
-      providers: shutdown.body?.providers ?? null,
-    }));
-    assert.equal(shutdown.status, 200, "owner global OFF must succeed after authenticated smoke");
-    assert.equal(shutdown.body?.confirmed, true, "all provider upstream shutdowns must be confirmed after smoke");
+    if (!deferGlobalOffCleanup) {
+      // Keep the default standalone smoke fail-safe: shut down all feeds even
+      // when ticket issuance or the authenticated handshake fails.
+      const shutdown = await request("/v1/owner/market-feeds/off", {
+        authorization: `Bearer ${process.env.SPOT_SMOKE_ID_TOKEN}`,
+      }, "POST", {});
+      console.log(JSON.stringify({
+        probeStep: "owner_global_off_after_authenticated_smoke",
+        status: shutdown.status,
+        confirmed: shutdown.body?.confirmed === true,
+        providers: shutdown.body?.providers ?? null,
+      }));
+      assert.equal(shutdown.status, 200, "owner global OFF must succeed after authenticated smoke");
+      assert.equal(shutdown.body?.confirmed, true, "all provider upstream shutdowns must be confirmed after smoke");
+    }
   }
 } else {
   console.log(JSON.stringify({
@@ -508,17 +534,19 @@ if (ctraderSmokeInputs.some(Boolean)) {
     assert.equal(authorizedCtraderProof.upgradeStatus, 101);
     console.log(JSON.stringify({ probeStep: "authenticated_ctrader_live_wss", ...authorizedCtraderProof }));
   } finally {
-    const shutdown = await request("/v1/owner/market-feeds/off", {
-      authorization: `Bearer ${process.env.CTRADER_SMOKE_ID_TOKEN}`,
-    }, "POST", {});
-    console.log(JSON.stringify({
-      probeStep: "owner_global_off_after_ctrader_smoke",
-      status: shutdown.status,
-      confirmed: shutdown.body?.confirmed === true,
-      providers: shutdown.body?.providers ?? null,
-    }));
-    assert.equal(shutdown.status, 200, "owner global OFF must succeed after authenticated cTrader smoke");
-    assert.equal(shutdown.body?.confirmed, true, "all provider upstream shutdowns must be confirmed after cTrader smoke");
+    if (!deferGlobalOffCleanup) {
+      const shutdown = await request("/v1/owner/market-feeds/off", {
+        authorization: `Bearer ${process.env.CTRADER_SMOKE_ID_TOKEN}`,
+      }, "POST", {});
+      console.log(JSON.stringify({
+        probeStep: "owner_global_off_after_ctrader_smoke",
+        status: shutdown.status,
+        confirmed: shutdown.body?.confirmed === true,
+        providers: shutdown.body?.providers ?? null,
+      }));
+      assert.equal(shutdown.status, 200, "authenticated cTrader smoke Global OFF must succeed");
+      assert.equal(shutdown.body?.confirmed, true, "all provider upstream shutdowns must be confirmed after cTrader smoke");
+    }
   }
 } else {
   assert.equal(expectCtraderEnabled, false,
