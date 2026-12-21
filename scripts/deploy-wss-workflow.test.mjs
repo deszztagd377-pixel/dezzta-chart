@@ -40,8 +40,11 @@ describe("production WSS deployment workflow safety contract", () => {
   });
 
   it("preserves owner-managed provider gate variables when deploying the native Worker", () => {
-    expect(workflow).toMatch(
-      /name: Deploy native backend first[\\s\\S]*?wrangler@4 deploy --keep-vars --config cloudflare\\/native-backend\\/wrangler\\.jsonc/,
+    expect(workflow).toContain(
+      "run: npx --yes wrangler@4 deploy --keep-vars --config cloudflare/native-backend/wrangler.jsonc",
+    );
+    expect(workflow).not.toContain(
+      "run: npx --yes wrangler@4 deploy --config cloudflare/native-backend/wrangler.jsonc",
     );
   });
 
