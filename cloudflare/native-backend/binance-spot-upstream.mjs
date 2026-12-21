@@ -7,6 +7,7 @@ import {
 } from "./binance-spot-adapter.mjs";
 import { bindSpotMarketEventToInstrument } from "./spot-instrument-contract.mjs";
 import { SpotDailyQuotaGuard, SPOT_DAILY_QUOTA_POLICY } from "./spot-daily-quota-guard.mjs";
+import { parseBinanceSpotAllowlist } from "./binance-spot-allowlist.mjs";
 import { AccountDailyQuotaGuard } from "./account-daily-quota-guard.mjs";
 
 const MAX_SYMBOLS = 1;
@@ -195,11 +196,12 @@ export class BinanceSpotUpstream {
     }
     if (control?.enabled !== 1) return { ok: false, status: 409, error: "spot_market_data_disabled" };
 
-    const allowlist = new Set(
-      (typeof this.env.BINANCE_SPOT_ALLOWED_SYMBOLS === "string" ? this.env.BINANCE_SPOT_ALLOWED_SYMBOLS : "")
-        .split(",").map(value => value.trim()).filter(value => /^[A-Z0-9]{5,24}$/.test(value)),
-    );
-    if (!allowlist.size || symbols.some(symbol => !allowlist.has(symbol))) {
+    const parsedAllowlist = parseBinanceSpotAllowlist(this.env.BINANCE_SPOT_ALLOWED_SYMBOLS);
+    if (!parsedAllowlist.valid) {
+      return { ok: false, status: 409, error: "spot_symbol_allowlist_invalid" };
+    }
+    const allowlist = new Set(parsedAllowlist.symbols);
+    if (symbols.some(symbol => !allowlist.has(symbol))) {
       return { ok: false, status: 403, error: "spot_symbol_not_allowlisted" };
     }
 
