@@ -663,13 +663,13 @@ test("manual OFF during cTrader application authentication remains OFF after sta
       super.send(raw);
     }
   }
-  DelayedApplicationAuthSocket.instances = [];
+  FakeWebSocket.instances = [];
   const adapter = new CtraderOpenApiLiveAdapter({
     env, WebSocketImpl: DelayedApplicationAuthSocket, closeConfirmTimeoutMs: 50,
   });
   const starting = adapter.start();
   await new Promise(resolve => setTimeout(resolve, 0));
-  const socket = DelayedApplicationAuthSocket.instances.at(-1);
+  const socket = FakeWebSocket.instances.at(-1);
   assert.ok(socket.sent.some(message => message.payloadType === T.APPLICATION_AUTH_REQ));
   const stopped = await adapter.stop();
   assert.equal(stopped.stopped, true);
