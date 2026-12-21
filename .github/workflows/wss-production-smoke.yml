@@ -17,6 +17,14 @@ on:
       - cloudflare/native-backend/ctrader-openapi-live.mjs
       - cloudflare/native-backend/ctrader-openapi-live.node-test.mjs
       - cloudflare/native-backend/spot-market-benchmark.node.mjs
+      - cloudflare/native-backend/binance-spot-adapter.mjs
+      - cloudflare/native-backend/binance-spot-adapter.node-test.mjs
+      - cloudflare/native-backend/binance-spot-upstream.mjs
+      - cloudflare/native-backend/binance-spot-upstream.node-test.mjs
+      - cloudflare/native-backend/ctrader-openapi-adapter.mjs
+      - cloudflare/native-backend/ctrader-openapi-adapter.node-test.mjs
+      - cloudflare/native-backend/ohlcv-hub.mjs
+      - cloudflare/native-backend/ohlcv-hub.node-test.mjs
   push:
     branches:
       - work/cloudflare-native-backend
