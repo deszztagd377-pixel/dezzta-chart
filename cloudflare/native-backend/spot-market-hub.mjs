@@ -26,8 +26,8 @@ async function closeWebSocketAndConfirm(socket, code, reason) {
   }
   if (socket.readyState === 3) return true;
   const timedOut = new Promise(resolve => setTimeout(() => resolve(false), SOCKET_CLOSE_CONFIRM_TIMEOUT_MS));
-  const closeEventConfirmed = await Promise.race([closed, timedOut]);
-  return closeEventConfirmed === true || socket.readyState === 3;
+  await Promise.race([closed, timedOut]);
+  return socket.readyState === 3;
 }
 
 const json = (value, status = 200) => new Response(JSON.stringify(value), {
@@ -455,7 +455,7 @@ export class SpotMarketHub {
     this.controlCache = { enabled: false, expiresAtMs: Number.POSITIVE_INFINITY };
     const operation = (async () => {
       const sockets = this.ctx.getWebSockets();
-      const downstream = sockets.filter(socket => socket.readyState === 1);
+      const downstream = sockets.filter(socket => socket.readyState !== 3);
       const downstreamCloseRequests = downstream.length;
       const downstreamResults = await Promise.all(downstream.map(socket =>
         closeWebSocketAndConfirm(socket, 1001, "owner_spot_shutdown"),

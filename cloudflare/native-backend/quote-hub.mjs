@@ -45,6 +45,28 @@ export function parseBiquoteTick(value) {
   };
 }
 
+const SOCKET_CLOSE_CONFIRM_TIMEOUT_MS = 1_000;
+
+async function closeWebSocketAndConfirm(socket, code, reason) {
+  if (!socket || socket.readyState === 3) return true;
+  let resolveClosed;
+  const closed = new Promise(resolve => { resolveClosed = resolve; });
+  try {
+    socket.addEventListener?.("close", () => resolveClosed(true), { once: true });
+  } catch {}
+  try {
+    if (socket.readyState < 2) socket.close(code, reason);
+  } catch {
+    return false;
+  }
+  if (socket.readyState === 3) return true;
+  const timedOut = new Promise(resolve =>
+    setTimeout(() => resolve(false), SOCKET_CLOSE_CONFIRM_TIMEOUT_MS),
+  );
+  await Promise.race([closed, timedOut]);
+  return socket.readyState === 3;
+}
+
 function json(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -671,17 +693,14 @@ export class BiquoteQuoteHub {
   }
 
   async closeAllSockets(code, reason) {
-    let requested = 0;
-    let failed = 0;
-    for (const socket of this.ctx.getWebSockets()) {
-      try {
-        socket.close(code, reason);
-        requested += 1;
-      } catch {
-        failed += 1;
-      }
-    }
-    return { requested, failed };
+    const sockets = this.ctx.getWebSockets().filter(socket => socket.readyState !== 3);
+    const results = await Promise.all(sockets.map(socket =>
+      closeWebSocketAndConfirm(socket, code, reason),
+    ));
+    return {
+      requested: sockets.length,
+      failed: results.filter(confirmed => !confirmed).length,
+    };
   }
 
   async closeAuthorizedSockets(code, reason) {

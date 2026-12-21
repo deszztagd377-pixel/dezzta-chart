@@ -509,6 +509,53 @@ test("owner stop-all permits a later explicit start after global control is re-e
   assert.equal(reads, 1);
 });
 
+test("owner stop-all waits for a downstream socket already in CLOSING state", async () => {
+  const hub = harness();
+  const listeners = new Map();
+  let closeRequests = 0;
+  const socket = {
+    readyState: 2,
+    addEventListener(type, listener) {
+      const registered = listeners.get(type) ?? [];
+      registered.push(listener);
+      listeners.set(type, registered);
+      if (type === "close") queueMicrotask(() => {
+        this.readyState = 3;
+        for (const callback of listeners.get("close") ?? []) callback();
+      });
+    },
+    close() { closeRequests += 1; },
+  };
+  hub.ctx.getWebSockets = () => [socket];
+  hub.upstream.stop = async () => true;
+  const response = await hub.fetch(new Request("https://spot.internal/internal/stop-all", { method: "POST" }));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.confirmed, true);
+  assert.equal(body.downstreamCloseRequests, 1);
+  assert.equal(body.downstreamCloseFailures, 0);
+  assert.equal(socket.readyState, 3);
+  assert.equal(closeRequests, 0);
+});
+
+test("owner stop-all does not treat a close event without CLOSED state as confirmation", async () => {
+  const hub = harness();
+  hub.ctx.getWebSockets = () => [{
+    readyState: 2,
+    addEventListener(type, listener) {
+      if (type === "close") queueMicrotask(() => listener());
+    },
+    close() {},
+  }];
+  hub.upstream.stop = async () => true;
+  const response = await hub.fetch(new Request("https://spot.internal/internal/stop-all", { method: "POST" }));
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.confirmed, false);
+  assert.equal(body.downstreamCloseRequests, 1);
+  assert.equal(body.downstreamCloseFailures, 1);
+});
+
 test("owner stop-all reports unconfirmed when downstream sockets remain open after close request", async () => {
   const hub = harness();
   hub.ctx.getWebSockets = () => [{
