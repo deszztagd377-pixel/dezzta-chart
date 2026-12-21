@@ -8,6 +8,16 @@ on:
         required: true
         default: https://dezzta-chart-public-wss.deszztagd377.workers.dev
         type: string
+      probe_binance_live:
+        description: Run an authenticated Binance live-feed probe (requires an intentional owner ON action)
+        required: true
+        default: false
+        type: boolean
+      probe_ctrader_live:
+        description: Run an authenticated cTrader Market Depth probe (requires verified provider approval and an intentional owner ON action)
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -17,12 +27,71 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  preflight:
+    name: Validate credentials and owner probe intent before deployment
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Validate deployment prerequisites and provider probe selection
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ secrets.GLOBAL_OFF_SMOKE_ID_TOKEN }}
+          SPOT_SMOKE_ID_TOKEN: ${{ secrets.SPOT_SMOKE_ID_TOKEN }}
+          SPOT_SMOKE_SYMBOL: ${{ vars.SPOT_SMOKE_SYMBOL }}
+          SPOT_SMOKE_CANONICAL_ID: ${{ vars.SPOT_SMOKE_CANONICAL_ID }}
+          CTRADER_SMOKE_ID_TOKEN: ${{ secrets.CTRADER_SMOKE_ID_TOKEN }}
+          CTRADER_SMOKE_SYMBOL: ${{ vars.CTRADER_SMOKE_SYMBOL }}
+          SPOT_SMOKE_EXPECT_ENABLED: ${{ vars.SPOT_SMOKE_EXPECT_ENABLED }}
+          CTRADER_SMOKE_EXPECT_ENABLED: ${{ vars.CTRADER_SMOKE_EXPECT_ENABLED }}
+          PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url }}
+          PROBE_BINANCE_LIVE: ${{ inputs.probe_binance_live }}
+          PROBE_CTRADER_LIVE: ${{ inputs.probe_ctrader_live }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          test -n "$GLOBAL_OFF_SMOKE_ID_TOKEN" || { echo "::error::Missing owner-authorized GLOBAL_OFF_SMOKE_ID_TOKEN"; exit 1; }
+          if [ "$PROBE_BINANCE_LIVE" = "true" ] && [ "$PROBE_CTRADER_LIVE" = "true" ]; then
+            echo "::error::Run one provider live probe per deployment so each probe can perform its own fail-safe Global OFF."
+            exit 1
+          fi
+          if [ "$PROBE_BINANCE_LIVE" = "true" ]; then
+            test -n "$SPOT_SMOKE_ID_TOKEN" || { echo "::error::Missing SPOT_SMOKE_ID_TOKEN"; exit 1; }
+            test -n "$SPOT_SMOKE_SYMBOL" || { echo "::error::Missing SPOT_SMOKE_SYMBOL"; exit 1; }
+            test -n "$SPOT_SMOKE_CANONICAL_ID" || { echo "::error::Missing SPOT_SMOKE_CANONICAL_ID"; exit 1; }
+            test "$SPOT_SMOKE_EXPECT_ENABLED" = "true" || { echo "::error::Binance must already be intentionally ON before its live probe"; exit 1; }
+            test "$CTRADER_SMOKE_EXPECT_ENABLED" != "true" || { echo "::error::Keep cTrader OFF during a Binance-only live probe"; exit 1; }
+          else
+            test "$SPOT_SMOKE_EXPECT_ENABLED" != "true" || { echo "::error::Binance must remain OFF unless probe_binance_live is selected"; exit 1; }
+          fi
+          if [ "$PROBE_CTRADER_LIVE" = "true" ]; then
+            test -n "$CTRADER_SMOKE_ID_TOKEN" || { echo "::error::Missing CTRADER_SMOKE_ID_TOKEN"; exit 1; }
+            test -n "$CTRADER_SMOKE_SYMBOL" || { echo "::error::Missing CTRADER_SMOKE_SYMBOL"; exit 1; }
+            test "$CTRADER_SMOKE_EXPECT_ENABLED" = "true" || { echo "::error::cTrader must already be owner-authorized and intentionally ON before its live depth probe"; exit 1; }
+            test "$SPOT_SMOKE_EXPECT_ENABLED" != "true" || { echo "::error::Keep Binance OFF during a cTrader-only live probe"; exit 1; }
+          else
+            test "$CTRADER_SMOKE_EXPECT_ENABLED" != "true" || { echo "::error::cTrader must remain OFF unless probe_ctrader_live is selected"; exit 1; }
+          fi
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          const url = new URL(process.env.PUBLIC_WSS_BASE_URL);
+          assert.equal(url.protocol, "https:");
+          assert.ok(url.hostname.endsWith(".workers.dev"));
+          assert.equal(url.username, "");
+          assert.equal(url.password, "");
+          assert.equal(url.search, "");
+          assert.equal(url.hash, "");
+          console.log("Preflight passed: deployment credentials, owner intent, and public WSS URL are valid.");
+          NODE
+
   deploy:
     name: Deploy native backend, origin, and public WSS ingress
+    needs: preflight
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout selected commit
+      - name: Checkout CI-validated Worker source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: 7d38f02ae37dd14f71cbbad5df72490c32574770
@@ -31,14 +100,6 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-
-      - name: Require Cloudflare deployment credentials
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN repository or environment secret"; exit 1; }
-          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID repository or environment secret"; exit 1; }
 
       - name: Validate all three Worker deployments without publishing
         env:
@@ -68,12 +129,12 @@ jobs:
         run: npx --yes wrangler@4 deploy --config cloudflare/public-wss/wrangler.jsonc
 
   verify:
-    name: Verify deployed public WSS and authenticated live gates
+    name: Verify public WSS, selected live provider, and persisted Global OFF
     needs: deploy
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
-      - name: Checkout selected commit
+      - name: Checkout CI-validated Worker source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: 7d38f02ae37dd14f71cbbad5df72490c32574770
@@ -83,41 +144,20 @@ jobs:
         with:
           node-version: 22
 
-      - name: Require owner-authorized live probe inputs
-        env:
-          SPOT_SMOKE_ID_TOKEN: ${{ secrets.SPOT_SMOKE_ID_TOKEN }}
-          SPOT_SMOKE_SYMBOL: ${{ vars.SPOT_SMOKE_SYMBOL }}
-          SPOT_SMOKE_CANONICAL_ID: ${{ vars.SPOT_SMOKE_CANONICAL_ID }}
-          CTRADER_SMOKE_ID_TOKEN: ${{ secrets.CTRADER_SMOKE_ID_TOKEN }}
-          CTRADER_SMOKE_SYMBOL: ${{ vars.CTRADER_SMOKE_SYMBOL }}
-          GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ secrets.GLOBAL_OFF_SMOKE_ID_TOKEN }}
-          SPOT_SMOKE_EXPECT_ENABLED: ${{ vars.SPOT_SMOKE_EXPECT_ENABLED }}
-          CTRADER_SMOKE_EXPECT_ENABLED: ${{ vars.CTRADER_SMOKE_EXPECT_ENABLED }}
-        run: |
-          test -n "$SPOT_SMOKE_ID_TOKEN" || { echo "::error::Missing owner-authorized SPOT_SMOKE_ID_TOKEN"; exit 1; }
-          test -n "$SPOT_SMOKE_SYMBOL" || { echo "::error::Missing SPOT_SMOKE_SYMBOL repository variable"; exit 1; }
-          test -n "$SPOT_SMOKE_CANONICAL_ID" || { echo "::error::Missing SPOT_SMOKE_CANONICAL_ID repository variable"; exit 1; }
-          test -n "$CTRADER_SMOKE_ID_TOKEN" || { echo "::error::Missing owner-authorized CTRADER_SMOKE_ID_TOKEN"; exit 1; }
-          test -n "$CTRADER_SMOKE_SYMBOL" || { echo "::error::Missing CTRADER_SMOKE_SYMBOL repository variable"; exit 1; }
-          test -n "$GLOBAL_OFF_SMOKE_ID_TOKEN" || { echo "::error::Missing owner-authorized GLOBAL_OFF_SMOKE_ID_TOKEN"; exit 1; }
-          test "$SPOT_SMOKE_EXPECT_ENABLED" = "true" || { echo "::error::Binance Spot must already be intentionally ON before live proof"; exit 1; }
-          test "$CTRADER_SMOKE_EXPECT_ENABLED" = "true" || { echo "::error::cTrader must already be intentionally ON before live depth proof"; exit 1; }
-
-      - name: Verify Binance, cTrader Market Depth, and persisted Global OFF
+      - name: Verify deployed public WSS and fail-closed provider gates
         env:
           PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url }}
-          REQUIRE_AUTHENTICATED_SPOT_LIVE: "true"
+          REQUIRE_AUTHENTICATED_SPOT_LIVE: ${{ inputs.probe_binance_live }}
           SPOT_SMOKE_ID_TOKEN: ${{ secrets.SPOT_SMOKE_ID_TOKEN }}
           SPOT_SMOKE_SYMBOL: ${{ vars.SPOT_SMOKE_SYMBOL }}
           SPOT_SMOKE_CANONICAL_ID: ${{ vars.SPOT_SMOKE_CANONICAL_ID }}
           SPOT_SMOKE_EXPECT_ENABLED: ${{ vars.SPOT_SMOKE_EXPECT_ENABLED }}
-          REQUIRE_AUTHENTICATED_CTRADER_LIVE: "true"
+          REQUIRE_AUTHENTICATED_CTRADER_LIVE: ${{ inputs.probe_ctrader_live }}
           CTRADER_SMOKE_ID_TOKEN: ${{ secrets.CTRADER_SMOKE_ID_TOKEN }}
           CTRADER_SMOKE_SYMBOL: ${{ vars.CTRADER_SMOKE_SYMBOL }}
           CTRADER_SMOKE_EXPECT_ENABLED: ${{ vars.CTRADER_SMOKE_EXPECT_ENABLED }}
-          REQUIRE_AUTHENTICATED_GLOBAL_OFF: "true"
-          DEFER_GLOBAL_OFF_CLEANUP: "true"
-          GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ secrets.GLOBAL_OFF_SMOKE_ID_TOKEN }}
+          REQUIRE_AUTHENTICATED_GLOBAL_OFF: "false"
+          DEFER_GLOBAL_OFF_CLEANUP: "false"
         run: node cloudflare/native-backend/public-wss-live-smoke.mjs
 
       - name: Enforce persisted Global OFF even if a live probe fails
