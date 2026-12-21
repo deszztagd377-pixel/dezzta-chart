@@ -512,21 +512,25 @@ export class CtraderMarketHub {
       const closeSockets = async sockets => Promise.all(sockets.map(socket =>
         closeWebSocketAndConfirm(socket, 1001, "ctrader_owner_shutdown"),
       ));
-      const initialCloseResults = await closeSockets(this.ctx.getWebSockets());
+      const initialSockets = [...this.ctx.getWebSockets()];
+      await closeSockets(initialSockets);
       if (this.startPromise) {
         try { await this.startPromise; } catch {}
       }
-      const lateSockets = this.ctx.getWebSockets().filter(socket => socket.readyState !== 3);
-      const lateCloseResults = await closeSockets(lateSockets);
+      // A start already in flight can attach a socket after the first drain.
+      // Retry only those newly attached sockets; count final socket identities,
+      // not close attempts, so one stubborn socket is never reported twice.
+      const initialSocketSet = new Set(initialSockets);
+      const lateSockets = this.ctx.getWebSockets().filter(socket =>
+        !initialSocketSet.has(socket) && socket.readyState !== 3);
+      await closeSockets(lateSockets);
       const upstreamClosed = await this.stopAdapter();
-      const downstreamClosed = initialCloseResults.every(Boolean) &&
-        lateCloseResults.every(Boolean) &&
-        this.ctx.getWebSockets().every(socket => socket.readyState === 3);
-      const closeFailures = [...initialCloseResults, ...lateCloseResults].filter(value => !value).length;
+      const remainingSockets = this.ctx.getWebSockets().filter(socket => socket.readyState !== 3);
+      const downstreamClosed = remainingSockets.length === 0;
       const confirmed = latchSaved && upstreamClosed && downstreamClosed;
       return {
         stopped: confirmed, confirmed, upstreamCloseConfirmed: upstreamClosed,
-        downstreamCloseFailures: confirmed ? 0 : Math.max(closeFailures, this.ctx.getWebSockets().filter(socket => socket.readyState !== 3).length),
+        downstreamCloseFailures: remainingSockets.length,
         status: confirmed ? "stopped" : "stop_unconfirmed",
       };
     })();
