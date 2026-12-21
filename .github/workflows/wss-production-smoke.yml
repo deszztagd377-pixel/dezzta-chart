@@ -6,7 +6,9 @@ on:
       - work/cloudflare-native-backend
     paths:
       - .github/workflows/wss-production-smoke.yml
-      - cloudflare/native-backend/public-wss-live-smoke.mjs
+      - cloudflare/native-backend/**
+      - cloudflare/public-wss/**
+      - cloudflare/production-ingress/**
   push:
     branches:
       - work/cloudflare-native-backend
