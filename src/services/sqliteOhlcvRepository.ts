@@ -556,6 +556,32 @@ export class SqliteOhlcvRepository {
       await save?.();
     });
   }
+
+  /**
+   * Remove only persisted market-data cache rows. The SQLite database,
+   * schema, user_version, account state, and all server-side D1 data remain.
+   * ON DELETE CASCADE removes dependent OHLCV bars for each cached series.
+   */
+  async clearAllCachedData(): Promise<{ seriesDeleted: number; barsDeleted: number }> {
+    return this.exclusive(async () => {
+      const { database, save } = await this.getReadyDatabase();
+      const [seriesResult, barsResult] = await Promise.all([
+        database.query('SELECT COUNT(*) AS count FROM ohlcv_series'),
+        database.query('SELECT COUNT(*) AS count FROM ohlcv_bars'),
+      ]);
+      const seriesDeleted = Number(seriesResult.values?.[0]?.count ?? 0);
+      const barsDeleted = Number(barsResult.values?.[0]?.count ?? 0);
+      if (!Number.isSafeInteger(seriesDeleted) || seriesDeleted < 0 ||
+          !Number.isSafeInteger(barsDeleted) || barsDeleted < 0) {
+        throw new Error('SQLite cache counts are invalid; cache was not cleared.');
+      }
+      await database.executeTransaction([{
+        statement: 'DELETE FROM ohlcv_series',
+      }]);
+      await save?.();
+      return { seriesDeleted, barsDeleted };
+    });
+  }
 }
 
 export const sqliteOhlcvRepository = new SqliteOhlcvRepository();
