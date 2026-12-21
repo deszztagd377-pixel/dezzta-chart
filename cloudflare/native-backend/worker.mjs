@@ -1469,6 +1469,7 @@ async function handleRequest(request, env) {
       if (!authConfigured) return json({ status: "not_ready", reason: "firebase_verifier_not_configured" }, 503);
       if (!ownerConfigured) return json({ status: "not_ready", reason: "owner_control_not_configured" }, 503);
       if (!corsConfigured) return json({ status: "not_ready", reason: "cors_origin_not_configured" }, 503);
+      const websocketControl = await env.DB.prepare("SELECT enabled FROM websocket_server_control WHERE id=1").first();
       const ohlcvControl = await env.DB.prepare("SELECT enabled FROM ohlcv_server_control WHERE id=1").first();
       const spotControl = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first();
       const ctraderControl = await env.DB.prepare("SELECT enabled FROM ctrader_market_data_control WHERE id=1").first();
@@ -1487,7 +1488,8 @@ async function handleRequest(request, env) {
         !spotIngestEnabled ? "market_data_disabled" : null;
       return json({ status: "ready", service: SERVICE, storage: "d1", schema: "native-v2",
         firebaseVerifierConfigured: true, ownerControlConfigured: true,
-        websocket: "durable-object", biquoteSourceApproved: env.BIQUOTE_SOURCE_APPROVED === "true",
+        websocket: "durable-object", websocketServerEnabled: websocketControl?.enabled === 1,
+        biquoteSourceApproved: env.BIQUOTE_SOURCE_APPROVED === "true",
         spot: { status: spotReady ? "ready" : "blocked", reason: spotBlockReason,
           ingestEnabled: spotIngestEnabled, sourceApproved: spotSourceApproved,
           providerTermsVerified: spotProviderTermsVerified,

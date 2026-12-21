@@ -297,6 +297,7 @@ function diagnostic(response) {
       ctraderReason: response.body?.ctrader?.reason ?? null,
       ctraderBindingConfigured: response.body?.ctrader?.bindingConfigured ?? null,
       ctraderEnabled: response.body?.ctrader?.enabled ?? null,
+      websocketServerEnabled: response.body?.websocketServerEnabled ?? null,
     },
   };
 }
@@ -531,6 +532,7 @@ if (requireAuthenticatedGlobalOff) {
   const afterOff = await request("/ready");
   assert.equal(afterOff.status, 200, "readiness must remain available after Global OFF");
   assert.equal(afterOff.body?.spot?.ingestEnabled, false, "Binance Spot must remain OFF after a fresh readiness read");
+  assert.equal(afterOff.body?.websocketServerEnabled, false, "the global WebSocket server must remain OFF after a fresh readiness read");
   assert.equal(afterOff.body?.ctrader?.enabled, false, "cTrader must remain OFF after a fresh readiness read");
   assert.equal(afterOff.body?.ohlcv?.serverEnabled, false, "OHLCV must remain OFF after a fresh readiness read");
   globalOffProof = {
