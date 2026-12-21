@@ -81,6 +81,16 @@ if (requireAuthenticatedCtraderLive) {
   );
 }
 if (requireAuthenticatedGlobalOff) {
+  assert.equal(
+    requireAuthenticatedSpotLive,
+    true,
+    "strict production Global OFF closeout also requires authenticated Binance Spot live proof",
+  );
+  assert.equal(
+    requireAuthenticatedCtraderLive,
+    true,
+    "strict production Global OFF closeout also requires authenticated cTrader market-depth proof",
+  );
   assert.ok(
     globalOffSmokeToken.trim(),
     "strict production Global OFF smoke requires GLOBAL_OFF_SMOKE_ID_TOKEN",
