@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { parseBinanceSpotAllowlist } from "./binance-spot-allowlist.mjs";
 import { ctraderConfigReady } from "./worker.mjs";
 
@@ -23,6 +24,19 @@ test("Binance Spot allowlist rejects malformed, duplicate, and oversized configu
     assert.equal(result.valid, false, String(value));
     assert.deepEqual(result.symbols, [], "invalid lists must not be partially accepted");
     assert.equal(typeof result.reason, "string");
+  }
+});
+
+test("production Binance Spot approval, terms, and billing gates remain fail-closed without evidence", () => {
+  const productionConfig = JSON.parse(
+    readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"),
+  );
+  for (const key of [
+    "BINANCE_SPOT_SOURCE_APPROVED",
+    "BINANCE_SPOT_PROVIDER_TERMS_VERIFIED",
+    "BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED",
+  ]) {
+    assert.equal(productionConfig.vars[key], "false", key);
   }
 });
 

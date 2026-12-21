@@ -26,12 +26,12 @@ test("schema.sql contains the exact standalone Spot migration", () => {
   assert.ok(schema.includes(migration.trim()), "schema.sql must contain the exact standalone Spot migration before later additive migrations");
 });
 
-test("production Binance Spot approval gates match verified provider configuration while test gates stay fail-closed", () => {
+test("production Binance Spot approval gates remain fail-closed until independently verified; test gates also stay fail-closed", () => {
   assert.equal(wrangler.workers_dev, false);
   assert.equal(wrangler.preview_urls, false);
-  assert.equal(wrangler.vars.BINANCE_SPOT_SOURCE_APPROVED, "true");
-  assert.equal(wrangler.vars.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED, "true");
-  assert.equal(wrangler.vars.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED, "true");
+  assert.equal(wrangler.vars.BINANCE_SPOT_SOURCE_APPROVED, "false");
+  assert.equal(wrangler.vars.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED, "false");
+  assert.equal(wrangler.vars.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED, "false");
   assert.equal(wranglerTest.vars.BINANCE_SPOT_SOURCE_APPROVED, "false");
   assert.equal(wranglerTest.vars.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED, "false");
   assert.equal(wranglerTest.vars.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED, "false");
