@@ -39,6 +39,12 @@ describe("production WSS deployment workflow safety contract", () => {
     expect(workflow).toContain("state.ctrader?.enabled, false");
   });
 
+  it("preserves owner-managed provider gate variables when deploying the native Worker", () => {
+    expect(workflow).toMatch(
+      /name: Deploy native backend first[\\s\\S]*?wrangler@4 deploy --keep-vars --config cloudflare\\/native-backend\\/wrangler\\.jsonc/,
+    );
+  });
+
   it("never activates a provider by itself", () => {
     expect(workflow).not.toContain("/v1/owner/market-feeds/on");
     expect(workflow).not.toMatch(/wrangler@4 deploy --config[^\n]*--var[^\n]*ENABLED=true/);
