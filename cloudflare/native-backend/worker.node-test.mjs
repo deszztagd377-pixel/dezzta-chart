@@ -108,6 +108,28 @@ test("ready fails closed without D1 or a complete schema", async () => {
   });
 });
 
+test("ready exposes the persisted global WebSocket server control state", async () => {
+  const namespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
+  const db = makeDb();
+  const prepare = db.prepare.bind(db);
+  db.prepare = sql => {
+    const statement = prepare(sql);
+    const first = statement.first.bind(statement);
+    statement.first = async () => sql.includes("websocket_server_control")
+      ? { enabled: 0 } : first();
+    return statement;
+  };
+  const response = await worker.fetch(request("/ready"), {
+    DB: db, QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace, CTRADER_HUB: namespace,
+    FIREBASE_PROJECT_ID: "project-test", FIREBASE_WEB_API_KEY: "a".repeat(32),
+    WEBSOCKET_OWNER_UID: "owner-test", CORS_ALLOWED_ORIGINS: "https://app.example.test",
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.websocket, "durable-object");
+  assert.equal(body.websocketServerEnabled, false);
+});
+
 test("ready fails closed when the active quote-hub lease migration is missing", async () => {
   const namespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
   const response = await worker.fetch(request("/ready"), {
