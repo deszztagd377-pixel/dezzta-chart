@@ -87,6 +87,8 @@ jobs:
           CTRADER_SMOKE_ID_TOKEN: ${{ secrets.CTRADER_SMOKE_ID_TOKEN }}
           CTRADER_SMOKE_SYMBOL: ${{ vars.CTRADER_SMOKE_SYMBOL }}
           GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ secrets.GLOBAL_OFF_SMOKE_ID_TOKEN }}
+          SPOT_SMOKE_EXPECT_ENABLED: ${{ vars.SPOT_SMOKE_EXPECT_ENABLED }}
+          CTRADER_SMOKE_EXPECT_ENABLED: ${{ vars.CTRADER_SMOKE_EXPECT_ENABLED }}
         run: |
           test -n "$SPOT_SMOKE_ID_TOKEN" || { echo "::error::Missing owner-authorized SPOT_SMOKE_ID_TOKEN"; exit 1; }
           test -n "$SPOT_SMOKE_SYMBOL" || { echo "::error::Missing SPOT_SMOKE_SYMBOL repository variable"; exit 1; }
@@ -94,6 +96,8 @@ jobs:
           test -n "$CTRADER_SMOKE_ID_TOKEN" || { echo "::error::Missing owner-authorized CTRADER_SMOKE_ID_TOKEN"; exit 1; }
           test -n "$CTRADER_SMOKE_SYMBOL" || { echo "::error::Missing CTRADER_SMOKE_SYMBOL repository variable"; exit 1; }
           test -n "$GLOBAL_OFF_SMOKE_ID_TOKEN" || { echo "::error::Missing owner-authorized GLOBAL_OFF_SMOKE_ID_TOKEN"; exit 1; }
+          test "$SPOT_SMOKE_EXPECT_ENABLED" = "true" || { echo "::error::Binance Spot must already be intentionally ON before live proof"; exit 1; }
+          test "$CTRADER_SMOKE_EXPECT_ENABLED" = "true" || { echo "::error::cTrader must already be intentionally ON before live depth proof"; exit 1; }
 
       - name: Verify Binance, cTrader Market Depth, and persisted Global OFF
         env:
