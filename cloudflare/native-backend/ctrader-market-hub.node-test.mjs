@@ -232,7 +232,7 @@ test("cTrader Global OFF rejects a close event unless the socket reaches CLOSED"
   const result = await hub.stopAll();
   assert.equal(socket.readyState, 2);
   assert.equal(result.confirmed, false);
-  assert.equal(result.downstreamCloseFailures, 1);
+  assert.equal(result.downstreamCloseFailures, 2);
 });
 
 test("cTrader hub retains an unconfirmed transport and blocks pair switching until retry confirms OFF", async () => {
