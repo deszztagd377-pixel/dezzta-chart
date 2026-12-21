@@ -123,6 +123,15 @@ jobs:
       - name: Verify strict Global OFF mode rejects missing owner token
         env:
           REQUIRE_AUTHENTICATED_GLOBAL_OFF: "true"
+          REQUIRE_AUTHENTICATED_SPOT_LIVE: "true"
+          REQUIRE_AUTHENTICATED_CTRADER_LIVE: "true"
+          SPOT_SMOKE_ID_TOKEN: "validation-only"
+          SPOT_SMOKE_SYMBOL: "BTCUSDT"
+          SPOT_SMOKE_CANONICAL_ID: "BINANCE:BTCUSDT"
+          SPOT_SMOKE_EXPECT_ENABLED: "true"
+          CTRADER_SMOKE_ID_TOKEN: "validation-only"
+          CTRADER_SMOKE_SYMBOL: "BTCUSD"
+          CTRADER_SMOKE_EXPECT_ENABLED: "true"
           GLOBAL_OFF_SMOKE_ID_TOKEN: ""
         run: |
           set +e
