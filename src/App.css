@@ -1,34 +1,16 @@
-
-* {
-  box-sizing: border-box;
-}
-
-html,
-body,
-#root {
-  width: 100%;
-  height: 100%;
-  margin: 0;
-}
-
-body {
-  overflow: hidden;
-}
-
-.app-container {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100vh;
-  height: 100dvh;
-  overflow: hidden;
-  background: #0d1117;
-}
-
-.main-content {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  position: relative;
-  overflow: hidden;
-}
+* { box-sizing: border-box; }
+html, body, #root { width:100%; height:100%; margin:0; }
+body { overflow:hidden; }
+.app-container { display:flex; flex-direction:column; width:100%; height:100vh; height:100dvh; overflow:hidden; background:#0d1117; }
+.main-content { flex:1; min-height:0; width:100%; position:relative; overflow:hidden; }
+.chart-toolbar { min-height:48px; display:flex; align-items:center; gap:10px; padding:6px 12px; background:#111821; border-bottom:1px solid #26313d; }
+.chart-toolbar label { color:#9ca3af; font-size:11px; font-weight:700; }
+.chart-toolbar select { min-width:118px; padding:7px 10px; color:#e5e7eb; background:#1b2632; border:1px solid #405064; border-radius:6px; font-weight:700; }
+.feed-status,.feed-live { margin-left:auto; font-size:10px; font-weight:700; letter-spacing:.04em; color:#f59e0b; }
+.feed-live { color:#22c55e; }
+.feed-error { position:absolute; left:10px; right:10px; bottom:8px; z-index:2; padding:7px 9px; border-radius:5px; background:#391f24; color:#fecaca; font-size:11px; pointer-events:none; }
+.simple-page { flex:1; min-height:0; overflow:auto; padding:18px 14px 82px; color:#e5e7eb; }
+.simple-page h2 { margin:0 0 12px; font-size:18px; }
+.simple-page p { margin:0 0 14px; color:#9ca3af; font-size:13px; line-height:1.5; }
+.list-row { display:flex; justify-content:space-between; width:100%; margin:8px 0; padding:14px; color:#e5e7eb; background:#17212c; border:1px solid #2c3b4b; border-radius:8px; text-align:left; }
+.list-row span { color:#38bdf8; }
