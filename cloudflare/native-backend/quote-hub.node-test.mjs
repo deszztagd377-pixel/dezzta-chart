@@ -225,6 +225,21 @@ test("Server Master shutdown waits for a socket already in CLOSING state", async
   assert.equal(closeRequests, 0);
 });
 
+test("Server Master shutdown does not treat a close event without CLOSED state as confirmation", async () => {
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  hub.ctx = {
+    getWebSockets: () => [{
+      readyState: 2,
+      addEventListener(type, listener) {
+        if (type === "close") queueMicrotask(() => listener());
+      },
+      close() {},
+    }],
+  };
+  const result = await hub.closeAllSockets(1012, "WebSocket server is disabled");
+  assert.deepEqual(result, { requested: 1, failed: 1 });
+});
+
 test("SignalR parser preserves record-separated frames", () => {
   const frames = parseSignalRFrames('{"type":3,"invocationId":"1"}\u001e{"type":7}\u001e');
   assert.deepEqual(frames, [
