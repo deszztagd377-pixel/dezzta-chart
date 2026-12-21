@@ -5,6 +5,7 @@ import AuthPanel from './AuthPanel';
 import WebSocketServerControl from './WebSocketServerControl';
 import OhlcvServerControl from './OhlcvServerControl';
 import CtraderServerControl from './CtraderServerControl';
+import { sqliteOhlcvRepository } from '../services/sqliteOhlcvRepository';
 import './SettingsPanel.css';
 
 interface SettingsPanelProps {
@@ -35,6 +36,28 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
   const [globalOffBusy, setGlobalOffBusy] = useState(false);
   const [globalOffResult, setGlobalOffResult] = useState<MarketFeedShutdownResult | null>(null);
   const [globalOffError, setGlobalOffError] = useState<string | null>(null);
+  const [cacheClearConfirm, setCacheClearConfirm] = useState(false);
+  const [cacheClearBusy, setCacheClearBusy] = useState(false);
+  const [cacheClearResult, setCacheClearResult] = useState<string | null>(null);
+  const [cacheClearError, setCacheClearError] = useState<string | null>(null);
+
+  const handleClearLocalCache = async () => {
+    if (cacheClearBusy) return;
+    setCacheClearBusy(true);
+    setCacheClearError(null);
+    setCacheClearResult(null);
+    try {
+      const result = await sqliteOhlcvRepository.clearAllCachedData();
+      setCacheClearResult(
+        `Cache OHLCV lokal dibersihkan: ${result.seriesDeleted} seri dan ${result.barsDeleted} candle. Database dan data akun tetap utuh.`,
+      );
+      setCacheClearConfirm(false);
+    } catch (reason) {
+      setCacheClearError(reason instanceof Error ? reason.message : 'Cache lokal gagal dibersihkan.');
+    } finally {
+      setCacheClearBusy(false);
+    }
+  };
 
   const handleGlobalOff = async () => {
     if (!user || globalOffBusy || !apiBaseUrl.trim()) return;
@@ -135,6 +158,48 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
       <WebSocketServerControl apiBaseUrl={apiBaseUrl} />
       <OhlcvServerControl apiBaseUrl={apiBaseUrl} />
       <CtraderServerControl apiBaseUrl={apiBaseUrl} />
+
+      <section className="settings-panel__section" aria-labelledby="storage-title">
+        <div className="settings-panel__section-heading">
+          <h3 id="storage-title">Penyimpanan</h3>
+          <span>LOCAL SQLITE</span>
+        </div>
+        <p className="settings-panel__note">
+          Bersihkan cache OHLCV sementara yang tersimpan di SQLite lokal. Tabel, skema database, akun, pengaturan, dan database server tidak dihapus.
+        </p>
+        {!cacheClearConfirm ? (
+          <button
+            className="settings-panel__cache-clear"
+            type="button"
+            onClick={() => { setCacheClearResult(null); setCacheClearError(null); setCacheClearConfirm(true); }}
+            disabled={cacheClearBusy}
+          >
+            BERSIHKAN CACHE MARKET DATA
+          </button>
+        ) : (
+          <div className="settings-panel__cache-confirm" role="group" aria-label="Konfirmasi pembersihan cache">
+            <p>Hapus seluruh candle cache lokal? Database dan data akun tetap dipertahankan.</p>
+            <button
+              className="settings-panel__cache-clear"
+              type="button"
+              onClick={() => void handleClearLocalCache()}
+              disabled={cacheClearBusy}
+            >
+              {cacheClearBusy ? 'MEMBERSIHKAN CACHE…' : 'YA, BERSIHKAN CACHE'}
+            </button>
+            <button
+              className="settings-panel__cache-cancel"
+              type="button"
+              onClick={() => setCacheClearConfirm(false)}
+              disabled={cacheClearBusy}
+            >
+              BATAL
+            </button>
+          </div>
+        )}
+        {cacheClearResult && <p className="settings-panel__cache-result" role="status">{cacheClearResult}</p>}
+        {cacheClearError && <p className="settings-panel__global-off-error" role="alert">{cacheClearError}</p>}
+      </section>
 
       <section className="settings-panel__section" aria-labelledby="data-title">
         <div className="settings-panel__section-heading">
