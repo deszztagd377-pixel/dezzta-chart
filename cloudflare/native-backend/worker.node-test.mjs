@@ -1880,3 +1880,12 @@ test("global OFF reports partial failure but still attempts providers whose sibl
   assert.equal(result.confirmed, false);
   assert.deepEqual(result.providers.filter(item => !item.confirmed).map(item => item.provider).sort(), ["binanceSpot", "ohlcv"]);
 });
+
+
+test("Wrangler config provides a bounded initial Binance Spot allowlist", () => {
+  const config = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
+  assert.equal(config.vars.BINANCE_SPOT_ALLOWED_SYMBOLS, "BTCUSDT");
+  assert.equal(config.vars.BINANCE_SPOT_SOURCE_APPROVED, "true");
+  assert.equal(config.vars.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED, "true");
+  assert.equal(config.vars.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED, "true");
+});
