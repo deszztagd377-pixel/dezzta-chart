@@ -7,6 +7,16 @@ on:
     paths:
       - .github/workflows/wss-production-smoke.yml
       - cloudflare/native-backend/public-wss-live-smoke.mjs
+      - cloudflare/native-backend/worker.mjs
+      - cloudflare/native-backend/quote-hub.mjs
+      - cloudflare/native-backend/quote-hub.node-test.mjs
+      - cloudflare/native-backend/spot-market-hub.mjs
+      - cloudflare/native-backend/spot-market-hub.node-test.mjs
+      - cloudflare/native-backend/ctrader-market-hub.mjs
+      - cloudflare/native-backend/ctrader-market-hub.node-test.mjs
+      - cloudflare/native-backend/ctrader-openapi-live.mjs
+      - cloudflare/native-backend/ctrader-openapi-live.node-test.mjs
+      - cloudflare/native-backend/spot-market-benchmark.node.mjs
   push:
     branches:
       - work/cloudflare-native-backend
