@@ -27,6 +27,11 @@ on:
         required: true
         default: false
         type: boolean
+      require_authenticated_global_off:
+        description: Fail unless authenticated Global OFF confirms all four providers and persisted OFF on a fresh readiness read
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -81,6 +86,18 @@ jobs:
           test "$status" -ne 0
           printf '%s\\n' "$output" | grep -F "strict production cTrader smoke requires CTRADER_SMOKE_ID_TOKEN and CTRADER_SMOKE_SYMBOL"
 
+      - name: Verify strict Global OFF mode rejects missing owner token
+        env:
+          REQUIRE_AUTHENTICATED_GLOBAL_OFF: "true"
+          GLOBAL_OFF_SMOKE_ID_TOKEN: ""
+        run: |
+          set +e
+          output="$(node cloudflare/native-backend/public-wss-live-smoke.mjs 2>&1)"
+          status=$?
+          set -e
+          test "$status" -ne 0
+          printf '%s\\n' "$output" | grep -F "strict production Global OFF smoke requires GLOBAL_OFF_SMOKE_ID_TOKEN"
+
       - name: Probe deployed public WSS ingress
         timeout-minutes: 2
         env:
@@ -94,4 +111,6 @@ jobs:
           CTRADER_SMOKE_ID_TOKEN: ${{ inputs.require_authenticated_ctrader_live && secrets.CTRADER_SMOKE_ID_TOKEN || '' }}
           CTRADER_SMOKE_SYMBOL: ${{ inputs.require_authenticated_ctrader_live && vars.CTRADER_SMOKE_SYMBOL || '' }}
           CTRADER_SMOKE_EXPECT_ENABLED: ${{ inputs.require_authenticated_ctrader_live && vars.CTRADER_SMOKE_EXPECT_ENABLED || 'false' }}
+          REQUIRE_AUTHENTICATED_GLOBAL_OFF: ${{ inputs.require_authenticated_global_off }}
+          GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ inputs.require_authenticated_global_off && secrets.GLOBAL_OFF_SMOKE_ID_TOKEN || '' }}
         run: node cloudflare/native-backend/public-wss-live-smoke.mjs

@@ -27,6 +27,14 @@ assert.ok(
   "REQUIRE_AUTHENTICATED_CTRADER_LIVE must be a boolean string",
 );
 const requireAuthenticatedCtraderLive = requireCtraderLiveValue === "true";
+const requireGlobalOffValue = process.env.REQUIRE_AUTHENTICATED_GLOBAL_OFF;
+assert.ok(
+  requireGlobalOffValue === undefined || requireGlobalOffValue === "" ||
+    requireGlobalOffValue === "true" || requireGlobalOffValue === "false",
+  "REQUIRE_AUTHENTICATED_GLOBAL_OFF must be a boolean string",
+);
+const requireAuthenticatedGlobalOff = requireGlobalOffValue === "true";
+const globalOffSmokeToken = process.env.GLOBAL_OFF_SMOKE_ID_TOKEN || "";
 const ctraderSmokeInputs = [
   process.env.CTRADER_SMOKE_ID_TOKEN,
   process.env.CTRADER_SMOKE_SYMBOL,
@@ -56,6 +64,12 @@ if (requireAuthenticatedCtraderLive) {
     process.env.CTRADER_SMOKE_EXPECT_ENABLED,
     "true",
     "strict cTrader smoke requires an intentional owner ON action before the probe",
+  );
+}
+if (requireAuthenticatedGlobalOff) {
+  assert.ok(
+    globalOffSmokeToken.trim(),
+    "strict production Global OFF smoke requires GLOBAL_OFF_SMOKE_ID_TOKEN",
   );
 }
 
@@ -94,13 +108,14 @@ function request(path, headers = {}, method = "GET", body = null) {
   });
 }
 
-function requestOwnerShutdownProbe() {
+function requestOwnerShutdownProbe(idToken = "") {
   const payload = Buffer.from("{}");
   return new Promise((resolve, reject) => {
     const req = https.request(new URL("/v1/owner/market-feeds/off", base), {
       method: "POST",
       headers: {
         accept: "application/json",
+        ...(idToken ? { authorization: `Bearer ${idToken}` } : {}),
         "content-type": "application/json",
         "content-length": payload.length,
       },
@@ -501,6 +516,32 @@ if (requireAuthenticatedCtraderLive) {
   );
 }
 
+let globalOffProof = null;
+if (requireAuthenticatedGlobalOff) {
+  const shutdown = await requestOwnerShutdownProbe(globalOffSmokeToken);
+  assert.equal(shutdown.status, 200, "authenticated production Global OFF must return HTTP 200");
+  assert.equal(shutdown.body?.enabled, false, "Global OFF must persist the disabled state");
+  assert.equal(shutdown.body?.confirmed, true, "Global OFF must confirm every provider shutdown");
+  assert.ok(Array.isArray(shutdown.body?.providers), "Global OFF must return per-provider shutdown evidence");
+  const expectedProviders = ["websocket", "ohlcv", "binanceSpot", "ctrader"];
+  for (const provider of expectedProviders) {
+    const proof = shutdown.body.providers.find(item => item.provider === provider);
+    assert.equal(proof?.confirmed, true, `Global OFF must confirm ${provider} shutdown`);
+  }
+  const afterOff = await request("/ready");
+  assert.equal(afterOff.status, 200, "readiness must remain available after Global OFF");
+  assert.equal(afterOff.body?.spot?.ingestEnabled, false, "Binance Spot must remain OFF after a fresh readiness read");
+  assert.equal(afterOff.body?.ctrader?.enabled, false, "cTrader must remain OFF after a fresh readiness read");
+  assert.equal(afterOff.body?.ohlcv?.serverEnabled, false, "OHLCV must remain OFF after a fresh readiness read");
+  globalOffProof = {
+    status: shutdown.status,
+    confirmed: shutdown.body.confirmed,
+    providers: shutdown.body.providers,
+    persistedOffAfterFreshRead: true,
+  };
+  console.log(JSON.stringify({ probeStep: "authenticated_global_off_persisted", ...globalOffProof }));
+}
+
 console.log(JSON.stringify({
   probe: "deployed_public_wss_ingress_to_native_backend",
   endpoint: base.origin,
@@ -514,6 +555,7 @@ console.log(JSON.stringify({
   ctraderRouteError: ctraderHandshake.body.error,
   websocketUpgradeEstablished: authorizedSpotProof?.upgradeStatus === 101 || authorizedCtraderProof?.upgradeStatus === 101,
   websocketUpgradeAttempted: authorizedSpotProof !== null || authorizedCtraderProof !== null,
+  globalOff: globalOffProof,
   authenticatedLiveEvents: {
     binanceSpot: authorizedSpotProof ? {
       provider: authorizedSpotProof.provider,
