@@ -57,3 +57,12 @@
 .scanner-pair__depth-table { min-width: 1160px; }
 
 .scanner-pair__bands .scanner-pair__bands--incomplete { color: #d7ad76; }
+
+.scanner-pair__pair-evidence {
+  min-width: 300px;
+  max-width: 480px;
+  white-space: normal !important;
+  text-align: left !important;
+  color: #b9c9d9;
+  line-height: 1.45;
+}
