@@ -166,3 +166,15 @@ describe('distance-banded depth', () => {
     expect(result.depthBands).toBeNull();
   });
 });
+
+
+  it('reports continuous observed level presence without claiming individual order lifetime', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({
+      bids: [{ price: 99, size: 2, observedSinceMs: NOW - 4_000 }],
+      asks: [{ price: 101, size: 3, observedSinceMs: NOW - 1_500 }],
+    }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.maxBidLevelPresenceMs).toBe(4_000);
+    expect(result.maxAskLevelPresenceMs).toBe(1_500);
+  });
