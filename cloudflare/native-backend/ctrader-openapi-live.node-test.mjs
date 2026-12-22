@@ -678,3 +678,63 @@ test("manual OFF during cTrader application authentication remains OFF after sta
   assert.equal(adapter.health().connected, false);
   assert.equal(adapter.health().status, "stopped");
 });
+
+
+test("tracks observed cTrader quote residence and updates without inventing pre-subscription age", () => {
+  let now = 1_000;
+  const events = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket, onEvent: event => events.push(event), now: () => now,
+  });
+  adapter.accountId = "98765";
+  adapter.activeSymbolId = "17";
+  adapter.symbols = new Map([["17", { symbolName: "EURUSD", digits: 5 }]]);
+
+  const sendDepth = (newQuotes, deletedQuotes = []) => adapter.handleFrame(JSON.stringify({
+    payloadType: T.DEPTH_EVENT,
+    payload: { ctidTraderAccountId: "98765", symbolId: "17", newQuotes, deletedQuotes },
+  }));
+
+  sendDepth([{ id: "1001", bid: "108765", size: "250" }]);
+  assert.equal(events[0].depth.quoteObservations[0].observedAtMs, 1_000);
+  assert.equal(events[0].depth.quoteObservations[0].observedAgeMs, 0);
+  assert.equal(events[0].depth.quoteObservations[0].updateCount, 1);
+  assert.equal(events[0].depth.observationWindow, "observed_since_adapter_subscription");
+
+  now = 3_500;
+  sendDepth([{ id: "1001", bid: "108765", size: "300" }]);
+  const updated = events[1].depth.quoteObservations[0];
+  assert.equal(updated.observedAtMs, 1_000, "same provider quote ID retains its observed start time");
+  assert.equal(updated.observedAgeMs, 2_500);
+  assert.equal(updated.updateCount, 2);
+  assert.equal(events[1].depthChanges.updated.length, 1);
+
+  now = 6_000;
+  sendDepth([], ["1001"]);
+  assert.equal(events[2].depthChanges.deleted[0].observedDurationMs, 5_000);
+  assert.equal(adapter.health().depthQuoteDeleteCount, 1);
+  assert.equal(adapter.health().depthObservedLifetimeMeanMs, 5_000);
+  assert.equal(adapter.health().depthObservedLifetimeMaxMs, 5_000);
+  assert.equal(adapter.depthQuotes.size, 0);
+
+  now = 7_000;
+  sendDepth([{ id: "1001", bid: "108765", size: "125" }]);
+  assert.equal(events[3].depth.quoteObservations[0].observedAtMs, 7_000,
+    "a reappearing quote starts a new observed window");
+});
+
+
+test("resets observed quote residence statistics when a new cTrader session starts", async () => {
+  const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket });
+  adapter.depthQuoteDeleteCount = 4;
+  adapter.depthObservedLifetimeTotalMs = 12_000;
+  adapter.depthObservedLifetimeMaxMs = 8_000;
+  adapter.lastDepthChanges = { added: [{ id: "old" }], updated: [], deleted: [] };
+  await adapter.start();
+  assert.equal(adapter.health().depthQuoteDeleteCount, 0);
+  assert.equal(adapter.health().depthObservedLifetimeMeanMs, null);
+  assert.equal(adapter.health().depthObservedLifetimeMaxMs, null);
+  assert.deepEqual(adapter.depthSnapshot().quoteObservations, []);
+  assert.deepEqual(adapter.lastDepthChanges, { added: [], updated: [], deleted: [] });
+  await adapter.stop();
+});

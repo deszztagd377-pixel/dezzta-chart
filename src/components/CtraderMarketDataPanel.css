@@ -25,3 +25,9 @@
 .ctrader-depth__row span{overflow:hidden;text-overflow:ellipsis}
 .ctrader-depth__empty{font-size:11px;opacity:.65}
 @media(max-width:420px){.ctrader-depth__grid{grid-template-columns:1fr}.ctrader-depth__row,.ctrader-depth__header{grid-template-columns:1fr 1fr}}
+
+.ctrader-depth__residence{margin-top:12px;padding:10px;border:1px solid var(--border-color,#343a46);border-radius:8px}
+.ctrader-depth__observation{display:flex;justify-content:space-between;gap:10px;padding:7px 2px;border-top:1px solid rgba(128,128,128,.15);font-size:11px}
+.ctrader-depth__observation span{min-width:0;overflow-wrap:anywhere}
+.ctrader-depth__observation strong{flex:0 0 auto;font-variant-numeric:tabular-nums}
+@media(max-width:420px){.ctrader-depth__observation{align-items:flex-start;flex-direction:column;gap:3px}}
