@@ -17,6 +17,8 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
   const [busy, setBusy] = useState(false);
   const [eventCount, setEventCount] = useState(0);
   const [lastEvent, setLastEvent] = useState<CtraderMarketEvent | null>(null);
+  const [lastQuoteEvent, setLastQuoteEvent] = useState<CtraderMarketEvent | null>(null);
+  const [lastDepthEvent, setLastDepthEvent] = useState<CtraderMarketEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [serverState, setServerState] = useState<CtraderServerState | null>(null);
   const [serverBusy, setServerBusy] = useState(false);
@@ -25,7 +27,8 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
   const isActiveRef = useRef(isActive);
   isActiveRef.current = isActive;
   const normalizedSymbol = symbol.trim().toUpperCase();
-  const marketView = readCtraderMarketView(lastEvent);
+  const quoteView = readCtraderMarketView(lastQuoteEvent);
+  const depthView = readCtraderMarketView(lastDepthEvent);
   const formatObservedAge = (milliseconds: number) => milliseconds < 1_000
     ? `${milliseconds} ms` : `${(milliseconds / 1_000).toFixed(1)} s`;
 
@@ -98,6 +101,8 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
         setActiveSymbol(null);
         setStatus("closed");
         setLastEvent(null);
+        setLastQuoteEvent(null);
+        setLastDepthEvent(null);
       }
       const token = await getIdToken();
       if (!isActiveRef.current || attempt !== connectAttemptRef.current) return;
@@ -117,6 +122,8 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
           if (connectionRef.current === connection || connectionRef.current === null) {
             setEventCount(value => value + 1);
             setLastEvent(event);
+            if (event.type === "spot_quote") setLastQuoteEvent(event);
+            if (event.type === "depth_delta") setLastDepthEvent(event);
           }
         },
         onClose: () => {
@@ -229,13 +236,13 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
           {error && <p role="alert">{error}</p>}
           <p>Pair aktif: {activeSymbol ?? "tidak ada"}</p>
           <p>Event diterima: {eventCount}</p>
-          {marketView.kind === "quote" && (
+          {quoteView.kind === "quote" && (
             <div className="ctrader-quote" aria-label="Live cTrader bid and ask">
-              <div><span>Bid</span><strong>{marketView.bid ?? "—"}</strong></div>
-              <div><span>Ask</span><strong>{marketView.ask ?? "—"}</strong></div>
+              <div><span>Bid</span><strong>{quoteView.bid ?? "—"}</strong></div>
+              <div><span>Ask</span><strong>{quoteView.ask ?? "—"}</strong></div>
             </div>
           )}
-          {marketView.kind === "depth" && (
+          {depthView.kind === "depth" && (
             <div className="ctrader-depth" aria-label="Live cTrader market depth">
               <div className="ctrader-depth__heading">
                 <strong>Accumulated depth · partial</strong>
@@ -243,24 +250,24 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
               </div>
               <p className="ctrader-depth__integrity">Snapshot lengkap belum diverifikasi. Ini hanya level yang terakumulasi dari delta provider; sequence provider tidak tersedia.</p>
               <div className="ctrader-depth__grid">
-                {renderLevels("ASK", marketView.asks)}
-                {renderLevels("BID", marketView.bids)}
+                {renderLevels("ASK", quoteView.asks)}
+                {renderLevels("BID", quoteView.bids)}
               </div>
               <section className="ctrader-depth__residence" aria-label="Observed quote residence">
                 <div className="ctrader-depth__heading">
                   <strong>Quote residence · observed since subscription</strong>
-                  <span>+{marketView.depthChanges.addedCount} / ↻{marketView.depthChanges.updatedCount} / −{marketView.depthChanges.deleted.length}</span>
+                  <span>+{depthView.depthChanges.addedCount} / ↻{depthView.depthChanges.updatedCount} / −{depthView.depthChanges.deleted.length}</span>
                 </div>
                 <p className="ctrader-depth__integrity">Umur di bawah hanya dihitung sejak adapter mulai mengamati quote; bukan umur order sebelum koneksi. Ini bukan klasifikasi spoofing atau iceberg.</p>
-                {marketView.quoteObservations.length === 0
+                {depthView.quoteObservations.length === 0
                   ? <p className="ctrader-depth__empty">Belum ada quote ID yang dapat diamati.</p>
-                  : marketView.quoteObservations.slice(0, 10).map(quote => (
+                  : depthView.quoteObservations.slice(0, 10).map(quote => (
                     <div className="ctrader-depth__observation" key={quote.quoteId}>
                       <span>{quote.side.toUpperCase()} · {quote.price} × {quote.size}</span>
                       <strong>{formatObservedAge(quote.observedAgeMs)} · {quote.updateCount} update</strong>
                     </div>
                   ))}
-                {marketView.depthChanges.deleted.map(quote => (
+                {depthView.depthChanges.deleted.map(quote => (
                   <div className="ctrader-depth__observation" key={quote.quoteId}>
                     <span>REMOVED {quote.side.toUpperCase()} · {quote.price} × {quote.size}</span>
                     <strong>Observed {formatObservedAge(quote.observedDurationMs)}</strong>
@@ -269,7 +276,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
               </section>
             </div>
           )}
-          {lastEvent && marketView.kind === "unavailable" && (
+          {lastEvent && quoteView.kind === "unavailable" && depthView.kind === "unavailable" && (
             <p role="status">Event diterima, tetapi tidak berisi quote/depth yang valid untuk ditampilkan.</p>
           )}
         </>}
