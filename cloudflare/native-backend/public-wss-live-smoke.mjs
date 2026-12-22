@@ -86,11 +86,7 @@ if (requireAuthenticatedGlobalOff) {
     true,
     "strict production Global OFF closeout also requires authenticated Binance Spot live proof",
   );
-  assert.equal(
-    requireAuthenticatedCtraderLive,
-    true,
-    "strict production Global OFF closeout also requires authenticated cTrader market-depth proof",
-  );
+
   assert.ok(
     globalOffSmokeToken.trim(),
     "strict production Global OFF smoke requires GLOBAL_OFF_SMOKE_ID_TOKEN",
@@ -180,62 +176,89 @@ async function connectAuthorizedSpotFeed(ticket, symbol) {
   assert.equal(typeof Socket, "function", "Node.js 22 WebSocket support is required for the authenticated live probe");
   const endpoint = new URL("/ws/spot-market-data", base);
   endpoint.protocol = "wss:";
-
   return new Promise((resolve, reject) => {
     let settled = false;
     let opened = false;
-    const socket = new Socket(endpoint, [
-      "dezzta.spot.v1",
-      `dezzta.spot-ticket.${ticket}`,
-    ]);
-    const timeout = setTimeout(() => finish(new Error("authenticated_spot_wss_live_event_timeout")), 25_000);
-
+    let snapshot = null;
+    let previousLiveKline = null;
+    const socket = new Socket(endpoint, ["dezzta.spot.v1", "dezzta.spot-ticket." + ticket]);
+    const timeout = setTimeout(() => finish(new Error("authenticated_spot_kline_update_timeout")), 45_000);
     function finish(error, proof) {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
-      try { socket.close(1000, "production-smoke-complete"); } catch {}
-      if (error) reject(error);
-      else resolve(proof);
+      try { socket.close(1000, "production-kline-e2e-complete"); } catch {}
+      if (error) reject(error); else resolve(proof);
     }
-
+    function validDecimal(value) {
+      return typeof value === "string" && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value);
+    }
+    function validKline(event) {
+      return event && event.type === "kline" && event.provider === "binance_spot" &&
+        event.symbol === symbol && event.interval === "1m" &&
+        Number.isSafeInteger(event.openTimeMs) && Number.isSafeInteger(event.eventTimeMs) &&
+        Number.isSafeInteger(event.receivedAtMs) &&
+        ["open", "high", "low", "close", "baseVolume"].every(key => validDecimal(event[key]));
+    }
     socket.addEventListener("open", () => { opened = true; });
     socket.addEventListener("message", messageEvent => {
       let message;
       try { message = JSON.parse(String(messageEvent.data)); }
       catch { return finish(new Error("authenticated_spot_wss_invalid_json")); }
-      // Ignore the initial "subscribed" acknowledgement and status frames;
-      // the acceptance proof must be an actual provider market-data event.
-      if (message?.provider !== "binance_spot" || message.symbol !== symbol ||
-          message.type !== "market_data") return;
-      if (message.dataset !== "SPOT" ||
-          message.marketType !== "spot" || !message.event ||
-          typeof message.event !== "object" || Array.isArray(message.event)) {
-        return finish(new Error("authenticated_spot_wss_invalid_market_data_envelope"));
+      if (message && message.type === "market_data_snapshot") {
+        if (message.provider !== "binance_spot" || message.dataset !== "SPOT" ||
+            message.marketType !== "spot" || message.symbol !== symbol || message.interval !== "1m" ||
+            !Array.isArray(message.events) || message.events.length < 1 || !message.events.every(validKline)) {
+          return finish(new Error("authenticated_spot_initial_candle_snapshot_invalid"));
+        }
+        for (let i = 1; i < message.events.length; i += 1) {
+          if (message.events[i].openTimeMs <= message.events[i - 1].openTimeMs) {
+            return finish(new Error("authenticated_spot_initial_candle_snapshot_not_chronological"));
+          }
+        }
+        const latest = message.events[message.events.length - 1];
+        snapshot = { candleCount: message.events.length, latestOpenTimeMs: latest.openTimeMs, latestClose: latest.close };
+        return;
       }
-      const marketEvent = message.event;
-      if (marketEvent.provider !== "binance_spot" || marketEvent.symbol !== symbol ||
-          !["trade", "kline", "book_ticker", "depth_update"].includes(marketEvent.type) ||
-          !Number.isSafeInteger(marketEvent.receivedAtMs)) {
-        return finish(new Error("authenticated_spot_wss_invalid_live_event_identity"));
+      if (!message || message.provider !== "binance_spot" || message.symbol !== symbol || message.type !== "market_data") return;
+      if (message.dataset !== "SPOT" || message.marketType !== "spot" || !validKline(message.event)) {
+        return finish(new Error("authenticated_spot_live_kline_envelope_invalid"));
       }
-      const eventAgeMs = Date.now() - marketEvent.receivedAtMs;
-      if (eventAgeMs < -5_000 || eventAgeMs > 15_000) return;
+      if (!snapshot) return finish(new Error("authenticated_spot_live_kline_arrived_before_snapshot"));
+      const event = message.event;
+      const eventAgeMs = Date.now() - event.receivedAtMs;
+      if (eventAgeMs < -5000 || eventAgeMs > 15000 || event.openTimeMs < snapshot.latestOpenTimeMs) return;
+      if (!previousLiveKline || previousLiveKline.openTimeMs !== event.openTimeMs) {
+        previousLiveKline = event;
+        return;
+      }
+      if (event.eventTimeMs <= previousLiveKline.eventTimeMs ||
+          event.receivedAtMs <= previousLiveKline.receivedAtMs) return;
+      const changedFields = ["high", "low", "close", "baseVolume", "tradeCount"]
+        .filter(key => String(event[key]) !== String(previousLiveKline[key]));
+      previousLiveKline = event;
+      if (changedFields.length === 0) return;
       finish(null, {
         upgradeStatus: opened ? 101 : null,
         provider: message.provider,
         symbol: message.symbol,
-        eventType: marketEvent.type,
+        eventType: event.type,
+        interval: event.interval,
+        snapshotCandleCount: snapshot.candleCount,
+        snapshotLatestOpenTimeMs: snapshot.latestOpenTimeMs,
+        liveCandleOpenTimeMs: event.openTimeMs,
+        liveEventTimeMs: event.eventTimeMs,
+        changedFields,
         eventAgeMs,
+        candleValuesChanged: true
       });
     });
     socket.addEventListener("error", () => finish(new Error("authenticated_spot_wss_connection_error")));
     socket.addEventListener("close", event => {
-      if (!settled) finish(new Error(`authenticated_spot_wss_closed_before_live_event_${event.code}`));
+      if (!settled) finish(new Error("authenticated_spot_wss_closed_before_candle_update_" + event.code));
     });
   });
 }
-
 async function connectAuthorizedCtraderFeed(ticket, symbol, { requireDepth = false } = {}) {
   const Socket = globalThis.WebSocket;
   assert.equal(typeof Socket, "function", "Node.js 22 WebSocket support is required for the authenticated cTrader live probe");

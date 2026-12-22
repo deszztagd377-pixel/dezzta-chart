@@ -123,3 +123,9 @@ export async function syncSpotCatalog(options: {
     source: "binance_public_exchange_info",
   };
 }
+
+
+/** Prefer BTC/USDT for the default first-run E2E path; never synthesize a catalogue entry. */
+export function selectPreferredSpotInstrument(instruments: SpotInstrument[]): SpotInstrument | null {
+  return instruments.find((item) => item.rawSymbol === 'BTCUSDT') ?? instruments[0] ?? null;
+}
