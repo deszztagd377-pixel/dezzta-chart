@@ -23,7 +23,7 @@ export function explainScannerPairEvidence(
       : `return equal to ${baseSymbol} over the observed candle interval`;
 
   if (!depth || !depth.ok) {
-    const reason = depth && !depth.ok ? depth.reason.replaceAll("_", " ") : "not received or expired";
+    const reason = depth && !depth.ok ? depth.reason.replace(/_/g, " ") : "not received or expired";
     return `${row.symbol}: ${comparison}; order-book evidence unavailable (${reason}), so liquidity imbalance is not inferred.`;
   }
   if (depth.symbol !== row.symbol) {
