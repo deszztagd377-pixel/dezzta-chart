@@ -86,7 +86,7 @@ describe('observed aggregate-level presence', () => {
     expect(current.bids[0].observedSinceMs).toBe(start);
 
     expect(store.publish(depth(11, {
-      receivedAtMs: start + 2_500,
+      receivedAtMs: start + 250,
       bids: [['100', '8'], ['99', '3']],
     }), identity)).toBe(true);
     current = store.getSnapshot().snapshots[0];
@@ -95,16 +95,26 @@ describe('observed aggregate-level presence', () => {
     expect(current.asks[0].observedSinceMs).toBe(start);
 
     expect(store.publish(depth(12, {
-      receivedAtMs: start + 3_000,
+      receivedAtMs: start + 500,
       bids: [['99', '3']],
     }), identity)).toBe(true);
     expect(store.publish(depth(13, {
-      receivedAtMs: start + 4_000,
+      receivedAtMs: start + 750,
       bids: [['100', '2'], ['99', '3']],
     }), identity)).toBe(true);
     current = store.getSnapshot().snapshots[0];
-    expect(current.bids[0].observedSinceMs).toBe(start + 4_000);
+    expect(current.bids[0].observedSinceMs).toBe(start + 750);
     expect(current.bids[1].observedSinceMs).toBe(start);
+  });
+
+  it('restarts aggregate-level presence after an observation gap longer than one second', () => {
+    const store = new ScannerDepthSnapshotStore();
+    const start = 1_800_000_000_000;
+    expect(store.publish(depth(10, { receivedAtMs: start }), identity)).toBe(true);
+    expect(store.publish(depth(11, { receivedAtMs: start + 1_001 }), identity)).toBe(true);
+    const current = store.getSnapshot().snapshots[0];
+    expect(current.bids[0].observedSinceMs).toBe(start + 1_001);
+    expect(current.asks[0].observedSinceMs).toBe(start + 1_001);
   });
 
   it('rejects a timestamp regression even when provider sequence increases', () => {
