@@ -75,6 +75,15 @@ interface Entry {
 
 export class SpotMarketDataSeriesStore {
   private readonly entries = new Map<string, Entry>();
+  private revision = 0;
+  private readonly listeners = new Set<() => void>();
+
+  getRevision = (): number => this.revision;
+
+  subscribeAll = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
 
   private entry(identity: SpotSeriesIdentity): Entry {
     const key = seriesKey(identity);
@@ -153,8 +162,12 @@ export class SpotMarketDataSeriesStore {
   }
 
   private emit(entry: Entry): void {
+    this.revision += 1;
     for (const listener of [...entry.listeners]) {
       try { listener(); } catch { /* One chart observer cannot block another. */ }
+    }
+    for (const listener of [...this.listeners]) {
+      try { listener(); } catch { /* One scanner observer cannot block another. */ }
     }
   }
 }
@@ -167,4 +180,14 @@ export function useSpotMarketDataSeriesSnapshot(identity: SpotSeriesIdentity): S
     spotMarketDataSeriesStore.subscribe(identity, listener), [key]);
   const getSnapshot = useCallback(() => spotMarketDataSeriesStore.getSnapshot(identity), [key]);
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+
+/** Re-render aggregate views when any pair's provider-backed series changes. */
+export function useSpotMarketDataSeriesRevision(): number {
+  return useSyncExternalStore(
+    spotMarketDataSeriesStore.subscribeAll,
+    spotMarketDataSeriesStore.getRevision,
+    spotMarketDataSeriesStore.getRevision,
+  );
 }

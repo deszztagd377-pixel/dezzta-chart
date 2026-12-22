@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { fetchSpotInstruments, type SpotInstrument } from "../services/spotMarketDataClient";
-import { spotMarketDataSeriesStore } from "../services/spotMarketDataSeriesStore";
+import { spotMarketDataSeriesStore, useSpotMarketDataSeriesRevision } from "../services/spotMarketDataSeriesStore";
 import { compareScannerPairs, type ScannerPairBar } from "../services/scannerPairMath";
 import { analyzeOrderBookSnapshot, describeOrderBookSnapshot } from "../services/scannerPairOrderBook";
 import { explainScannerPairEvidence } from "../services/scannerPairExplanation";
@@ -31,6 +31,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
   const [revision, setRevision] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const depthCache = useScannerDepthSnapshotCache();
+  const providerSeriesRevision = useSpotMarketDataSeriesRevision();
 
   // Re-evaluate cached-bar freshness while the scanner is visible. This is a
   // local clock only: it does not poll the API, open a socket, or consume quota.
@@ -90,7 +91,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
       });
     }
     return { bars, cachedSeriesCount };
-  }, [instruments, revision]);
+  }, [instruments, revision, providerSeriesRevision]);
 
   const availableBars = useMemo(() => cached.bars.filter(bar =>
     Number.isFinite(bar.latestTimestampMs) && nowMs >= bar.latestTimestampMs &&

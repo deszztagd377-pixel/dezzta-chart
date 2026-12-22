@@ -62,4 +62,18 @@ describe("canonical Spot market-data series store", () => {
     expect(store.getSnapshot(identity).status).toBe("stale");
     expect(store.getSnapshot(identity).candles).toHaveLength(1);
   });
+  it("notifies aggregate subscribers when any pair series changes", () => {
+    const store = new SpotMarketDataSeriesStore();
+    let notifications = 0;
+    store.subscribeAll(() => { notifications += 1; });
+    expect(store.getRevision()).toBe(0);
+    store.publishSnapshot(identity, [candle(1_700_000_040_000, "101")]);
+    expect(store.getRevision()).toBe(1);
+    store.publishUpdate(identity, candle(1_700_000_100_000, "102"));
+    expect(store.getRevision()).toBe(2);
+    store.markStale(identity);
+    expect(store.getRevision()).toBe(3);
+    expect(notifications).toBe(3);
+  });
+
 });
