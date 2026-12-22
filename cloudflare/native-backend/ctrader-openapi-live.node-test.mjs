@@ -96,6 +96,9 @@ test("connects to live cTrader JSON WebSocket using only view-only account permi
     T.SUBSCRIBE_SPOTS_REQ,
     T.SUBSCRIBE_DEPTH_REQ,
   ]);
+  const requestIds = FakeWebSocket.instances[0].sent.map(message => message.clientMsgId);
+  assert.equal(requestIds.every(id => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)), true);
+  assert.equal(new Set(requestIds).size, requestIds.length, "every provider request needs a unique cryptographic correlation ID");
   assert.equal(typeof adapter.newOrder, "undefined");
 });
 
