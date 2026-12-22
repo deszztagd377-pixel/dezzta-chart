@@ -22,7 +22,7 @@ describe("Binance public USDT scanner live smoke", () => {
 
     snapshot.rows.forEach((row, index) => {
       expect(row.rank).toBe(index + 1);
-      expect(row.ticker.symbol).toMatch(/^[A-Z0-9]{5,24}USDT$/);
+      expect(row.ticker.symbol).toMatch(/^[A-Z0-9]{1,20}USDT$/);
       expect(row.ticker.bidPrice).toBeGreaterThan(0);
       expect(row.ticker.askPrice).toBeGreaterThan(row.ticker.bidPrice);
       expect(row.metrics.spreadBps).toBeGreaterThan(0);
