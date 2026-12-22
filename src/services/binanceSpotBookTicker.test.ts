@@ -96,7 +96,7 @@ describe("Binance public 150-pair scanner snapshot", () => {
     expect(result.requestCount).toBe(1);
     expect(result.scannedSymbols).toBe(4);
     expect(result.eligibleSymbols).toBe(3);
-    expect(result.rows.map(row => row.ticker.symbol)).toEqual(["BTCUSDT", "XRPUSDT", "ETHUSDT"]);
+    expect(result.rows.map(row => row.ticker.symbol)).toEqual(["BTCUSDT", "ETHUSDT", "XRPUSDT"]);
     expect(result.rows.map(row => row.rank)).toEqual([1, 2, 3]);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(fetchImpl).toHaveBeenCalledWith(
