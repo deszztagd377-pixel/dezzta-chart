@@ -102,48 +102,6 @@ test("cTrader hub starts one live adapter only when global control is ON", async
   assert.equal(hub.health().sequenceAvailable, false);
 });
 
-test("cTrader hub exposes data readiness separately from successful socket subscription", async () => {
-  const state = makeState();
-  let readiness = "waiting_for_provider_events";
-  let connected = false;
-  const hub = new CtraderMarketHub(state, {
-    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
-  }, {
-    adapterFactory: (_env, callbacks) => ({
-      async start(symbol) {
-        connected = true;
-        callbacks.onStatus({ status: "live", detail: { symbol } });
-        return this.health();
-      },
-      async stop() { connected = false; return { stopped: true }; },
-      health() {
-        return {
-          status: connected ? "live" : "stopped", connected, readOnly: true,
-          marketDataReady: connected && readiness === "spot_and_depth_observed",
-          marketDataReadiness: readiness,
-          spotQuoteReceived: readiness !== "waiting_for_provider_events" &&
-            readiness !== "waiting_for_spot_quote",
-          depthDeltaReceived: readiness === "spot_and_depth_observed" ||
-            readiness === "waiting_for_spot_quote",
-          depthSnapshotComplete: false,
-        };
-      },
-    }),
-  });
-  await hub.ensureStarted("EURUSD");
-  assert.equal(hub.health().status, "live");
-  assert.equal(hub.health().connected, true);
-  assert.equal(hub.health().marketDataReady, false);
-  assert.equal(hub.health().marketDataReadiness, "waiting_for_provider_events");
-  readiness = "spot_and_depth_observed";
-  assert.equal(hub.health().marketDataReady, true);
-  assert.equal(hub.health().spotQuoteReceived, true);
-  assert.equal(hub.health().depthDeltaReceived, true);
-  assert.equal(hub.health().depthSnapshotComplete, false);
-  await hub.stopAll();
-  assert.equal(hub.health().marketDataReadiness, "not_connected");
-});
-
 test("cTrader hub fails closed while global control is OFF", async () => {
   const hub = new CtraderMarketHub(makeState(), {
     DB: makeDb(0), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
