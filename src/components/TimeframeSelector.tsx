@@ -30,7 +30,9 @@ const TimeframeSelector: React.FC<TimeframeSelectorProps> = ({
     if (timeframe.endsWith('w')) return timeframe.replace('w', 'W');
     return timeframe;
   };
-  const verifiedLabels = timeframes.filter(timeframe => verified.has(timeframe));
+  const verifiedLabels = timeframes.filter(timeframe =>
+    verified.has(timeframe) && (!timeframe.endsWith('s') || allowSecondTimeframes),
+  );
 
   return (
     <div className="timeframe-selector-wrap">
