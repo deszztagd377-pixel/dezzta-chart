@@ -17,6 +17,7 @@ describe("ScannerPairPanel", () => {
     expect(markup).toContain("Scanner Pair");
     expect(markup).toContain("READ-ONLY");
     expect(markup).toContain("Refresh cache");
+    expect(markup).toContain("Pair-specific evidence");
     expect(markup).toContain("tidak mengaktifkan WebSocket atau upstream");
     expect(markup).not.toContain("STREAM ON");
     expect(markup).not.toContain("GLOBAL ON");
