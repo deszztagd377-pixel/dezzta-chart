@@ -3,7 +3,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { fetchSpotInstruments, type SpotInstrument } from "../services/spotMarketDataClient";
 import { spotMarketDataSeriesStore } from "../services/spotMarketDataSeriesStore";
 import { compareScannerPairs, type ScannerPairBar } from "../services/scannerPairMath";
-import { analyzeOrderBookSnapshot } from "../services/scannerPairOrderBook";
+import { analyzeOrderBookSnapshot, describeOrderBookSnapshot } from "../services/scannerPairOrderBook";
 import { useScannerDepthSnapshotCache } from "../services/scannerPairDepthStore";
 import "./ScannerPairPanel.css";
 
@@ -206,7 +206,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
         ) : (
           <div className="scanner-pair__table-wrap">
             <table className="scanner-pair__table scanner-pair__depth-table">
-              <thead><tr><th>Pair</th><th>Spread (bps)</th><th>Bid depth</th><th>Ask depth</th><th>Imbalance</th><th>Top concentration B/A</th></tr></thead>
+              <thead><tr><th>Pair</th><th>Spread (bps)</th><th>Bid depth</th><th>Ask depth</th><th>Imbalance</th><th>Top concentration B/A</th><th>Interpretasi snapshot</th></tr></thead>
               <tbody>
                 {freshDepthRows.map(({ snapshot, analysis }) => analysis.ok ? (
                   <tr key={snapshot.canonicalInstrumentId}>
@@ -216,6 +216,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
                     <td>{formatDepth(analysis.askDepth)}</td>
                     <td>{formatPercent(analysis.depthImbalance * 100)}</td>
                     <td>{formatPercent(analysis.bidTopLevelConcentration * 100)} / {formatPercent(analysis.askTopLevelConcentration * 100)}</td>
+                    <td className="scanner-pair__interpretation">{describeOrderBookSnapshot(analysis)}</td>
                   </tr>
                 ) : null)}
               </tbody>

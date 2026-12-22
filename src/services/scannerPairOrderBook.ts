@@ -165,3 +165,25 @@ export function analyzeOrderBookSnapshot(
     askLevelsUsed: snapshot.asks.length,
   };
 }
+
+
+/**
+ * Produces a per-instrument explanation from the exact visible-book snapshot.
+ * This is descriptive only: one snapshot cannot establish spoofing, iceberg activity,
+ * queue persistence, absorption, or cancellation intent.
+ */
+export function describeOrderBookSnapshot(analysis: OrderBookAnalysis): string {
+  if (!analysis.ok) return `Snapshot tidak valid: ${analysis.reason.replace(/_/g, ' ')}.`;
+
+  const imbalancePct = analysis.depthImbalance * 100;
+  const sideDescription = Math.abs(imbalancePct) < 5
+    ? `Displayed depth relatif seimbang (bid ${analysis.bidDepth.toFixed(4)} vs ask ${analysis.askDepth.toFixed(4)}).`
+    : imbalancePct > 0
+      ? `Displayed bid lebih tebal ${imbalancePct.toFixed(1)}% dari total depth (bid ${analysis.bidDepth.toFixed(4)} vs ask ${analysis.askDepth.toFixed(4)}).`
+      : `Displayed ask lebih tebal ${Math.abs(imbalancePct).toFixed(1)}% dari total depth (ask ${analysis.askDepth.toFixed(4)} vs bid ${analysis.bidDepth.toFixed(4)}).`;
+  const spreadDescription = analysis.spreadBps === null
+    ? 'Spread dua sisi tidak tersedia pada snapshot ini.'
+    : `Spread teramati ${analysis.spreadBps.toFixed(3)} bps.`;
+  const concentrationDescription = `Level teratas memuat ${(analysis.bidTopLevelConcentration * 100).toFixed(1)}% depth bid dan ${(analysis.askTopLevelConcentration * 100).toFixed(1)}% depth ask.`;
+  return `${sideDescription} ${spreadDescription} ${concentrationDescription} Ini snapshot displayed size, bukan bukti order bertahan atau niat pelaku.`;
+}

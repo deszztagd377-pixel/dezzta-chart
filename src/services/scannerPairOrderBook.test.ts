@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeOrderBookSnapshot, type OrderBookSnapshot } from './scannerPairOrderBook';
+import { analyzeOrderBookSnapshot, describeOrderBookSnapshot, type OrderBookSnapshot } from './scannerPairOrderBook';
 
 const ID = '123e4567-e89b-12d3-a456-426614174000';
 const NOW = 1_800_000_000_000;
@@ -104,5 +104,29 @@ describe('analyzeOrderBookSnapshot', () => {
     expect(result.canonicalInstrumentId).toBe(ID);
     expect(result.symbol).toBe('ES');
     expect(result.sourceId).toBe('feed-a');
+  });
+});
+
+
+describe('describeOrderBookSnapshot', () => {
+  it('explains each pair using its observed bid/ask imbalance and spread', () => {
+    const balanced = analyzeOrderBookSnapshot(snapshot(), options);
+    expect(balanced.ok).toBe(true);
+    expect(describeOrderBookSnapshot(balanced)).toContain('relatif seimbang');
+    expect(describeOrderBookSnapshot(balanced)).toContain('200.000 bps');
+
+    const bidHeavy = analyzeOrderBookSnapshot(snapshot({
+      bids: [{ price: 99, size: 9 }, { price: 98, size: 1 }],
+      asks: [{ price: 101, size: 1 }],
+    }), options);
+    expect(bidHeavy.ok).toBe(true);
+    expect(describeOrderBookSnapshot(bidHeavy)).toContain('Displayed bid lebih tebal');
+    expect(describeOrderBookSnapshot(bidHeavy)).not.toBe(describeOrderBookSnapshot(balanced));
+  });
+
+  it('does not invent a two-sided spread for a one-sided book', () => {
+    const oneSided = analyzeOrderBookSnapshot(snapshot({ asks: [] }), options);
+    expect(oneSided.ok).toBe(true);
+    expect(describeOrderBookSnapshot(oneSided)).toContain('Spread dua sisi tidak tersedia');
   });
 });
