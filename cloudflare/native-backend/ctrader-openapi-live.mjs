@@ -104,6 +104,8 @@ export class CtraderOpenApiLiveAdapter {
     this.lastEventAtMs = null;
     this.lastError = null;
     this.receivedEvents = 0;
+    this.receivedSpotEvents = 0;
+    this.receivedDepthEvents = 0;
     this.depthQuotes = new Map();
     this.depthRevision = 0;
     this.lastDepthEventAtMs = null;
@@ -170,6 +172,8 @@ export class CtraderOpenApiLiveAdapter {
     this.accountId = config.accountId;
     this.activeSymbol = config.symbol;
     this.lastError = null;
+    this.receivedSpotEvents = 0;
+    this.receivedDepthEvents = 0;
     this.depthQuotes.clear();
     this.depthRevision = 0;
     this.lastDepthEventAtMs = null;
@@ -404,6 +408,8 @@ export class CtraderOpenApiLiveAdapter {
       const parsed = parseCtraderMarketDataMessage(JSON.stringify(message), { symbols: this.symbols, receivedAtMs: this.now() });
       this.lastEventAtMs = parsed.receivedAtMs;
       this.receivedEvents += 1;
+      if (parsed.type === "spot_quote") this.receivedSpotEvents += 1;
+      if (parsed.type === "depth_delta") this.receivedDepthEvents += 1;
       if (parsed.type === "depth_delta" && !this.applyDepthDelta(parsed)) {
         // Unit-level integrity checks may exercise the adapter without a
         // transport. In production, always close the live upstream on resync.
@@ -636,6 +642,14 @@ export class CtraderOpenApiLiveAdapter {
   }
 
   health() {
+    const connected = this.socket?.readyState === 1;
+    const spotQuoteReceived = this.receivedSpotEvents > 0;
+    const depthDeltaReceived = this.receivedDepthEvents > 0;
+    const marketDataReady = connected && spotQuoteReceived && depthDeltaReceived;
+    const marketDataReadiness = !connected ? "not_connected"
+      : marketDataReady ? "spot_and_depth_observed"
+        : spotQuoteReceived ? "waiting_for_depth_delta"
+          : depthDeltaReceived ? "waiting_for_spot_quote" : "waiting_for_provider_events";
     return {
       provider: "ctrader_open_api",
       status: this.status,
@@ -643,8 +657,15 @@ export class CtraderOpenApiLiveAdapter {
       accountIdConfigured: Boolean(this.accountId),
       symbol: this.activeSymbol,
       symbolId: this.activeSymbolId,
-      connected: this.socket?.readyState === 1,
+      connected,
       receivedEvents: this.receivedEvents,
+      receivedSpotEvents: this.receivedSpotEvents,
+      receivedDepthEvents: this.receivedDepthEvents,
+      spotQuoteReceived,
+      depthDeltaReceived,
+      marketDataReady,
+      marketDataReadiness,
+      depthSnapshotComplete: false,
       lastEventAtMs: this.lastEventAtMs,
       lastEventAgeMs: this.lastEventAtMs === null
         ? null : Math.max(0, this.now() - this.lastEventAtMs),
