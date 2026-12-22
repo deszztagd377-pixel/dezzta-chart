@@ -36,7 +36,11 @@ export function explainScannerPairEvidence(
   const spread = depth.spreadBps === null ? "spread unavailable" : `spread ${depth.spreadBps.toFixed(3)} bps`;
   const near = depth.depthBands?.find(band => band.distancePct === 0.5);
   const nearText = !near
-    ? "0.5% band unavailable"
+    ? depth.bidDepth > 0 && depth.askDepth === 0
+      ? "0.5% band one-sided/incomplete (bid side only; midpoint unavailable)"
+      : depth.askDepth > 0 && depth.bidDepth === 0
+        ? "0.5% band one-sided/incomplete (ask side only; midpoint unavailable)"
+        : "0.5% band unavailable"
     : near.imbalance === null
       ? `0.5% band one-sided/incomplete (bid ${near.bidDepth}, ask ${near.askDepth})`
       : `0.5% band imbalance ${signed(near.imbalance * 100, 2)}%`;
