@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import React, { act } from 'react';
+import React, { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FuturesContractDto } from '../types/instrumentCatalogApi';
@@ -66,16 +66,23 @@ describe('InstrumentCatalogPanel initial selection', () => {
 
   it('selects a verified first contract on initial load without enabling market data', async () => {
     await act(async () => {
-      root?.render(
-        <InstrumentCatalogPanel
-          apiBaseUrl="https://market-data.example.test"
-          selectedContract={null}
-          marketDataEnabled={false}
-          onMarketDataEnabledChange={onMarketDataEnabledChange}
-          onSelectContract={onSelectContract}
-          onClearSelection={onClearSelection}
-        />,
-      );
+      const Harness = () => {
+        const [selectedContract, setSelectedContract] = useState<FuturesContractDto | null>(null);
+        return (
+          <InstrumentCatalogPanel
+            apiBaseUrl="https://market-data.example.test"
+            selectedContract={selectedContract}
+            marketDataEnabled={false}
+            onMarketDataEnabledChange={onMarketDataEnabledChange}
+            onSelectContract={(contract) => {
+              onSelectContract(contract);
+              setSelectedContract(contract);
+            }}
+            onClearSelection={onClearSelection}
+          />
+        );
+      };
+      root?.render(<Harness />);
       await Promise.resolve();
       await Promise.resolve();
     });
