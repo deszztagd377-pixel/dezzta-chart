@@ -45,7 +45,7 @@ describe("ScannerSelectedPairStream", () => {
     const second = fakeConnection();
     const connect = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second);
     const order: string[] = [];
-    const requestTicket = vi.fn(async (_url, _token, symbol) => {
+    const requestTicket = vi.fn(async (_url: string, _token: string, symbol: string) => {
       order.push("ticket:" + symbol);
       return "b".repeat(64);
     });
