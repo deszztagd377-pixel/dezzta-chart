@@ -105,19 +105,21 @@ test("cTrader hub starts one live adapter only when global control is ON", async
 test("cTrader hub exposes data readiness separately from successful socket subscription", async () => {
   const state = makeState();
   let readiness = "waiting_for_provider_events";
+  let connected = false;
   const hub = new CtraderMarketHub(state, {
     DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
   }, {
     adapterFactory: (_env, callbacks) => ({
       async start(symbol) {
+        connected = true;
         callbacks.onStatus({ status: "live", detail: { symbol } });
         return this.health();
       },
-      async stop() { return { stopped: true }; },
+      async stop() { connected = false; return { stopped: true }; },
       health() {
         return {
-          status: "live", connected: true, readOnly: true,
-          marketDataReady: readiness === "spot_and_depth_observed",
+          status: connected ? "live" : "stopped", connected, readOnly: true,
+          marketDataReady: connected && readiness === "spot_and_depth_observed",
           marketDataReadiness: readiness,
           spotQuoteReceived: readiness !== "waiting_for_provider_events" &&
             readiness !== "waiting_for_spot_quote",
