@@ -32,7 +32,7 @@ export interface OrderBookDepthBand {
   distancePct: number;
   bidDepth: number;
   askDepth: number;
-  imbalance: number;
+  imbalance: number | null;
 }
 
 export type OrderBookExclusionReason =
@@ -165,7 +165,7 @@ export function analyzeOrderBookSnapshot(
           distancePct,
           bidDepth: bidBandDepth,
           askDepth: askBandDepth,
-          imbalance: bandTotal > 0 ? (bidBandDepth - askBandDepth) / bandTotal : 0,
+          imbalance: bandTotal > 0 ? (bidBandDepth - askBandDepth) / bandTotal : null,
         };
       });
   const bidTopLevelConcentration = bidDepth === 0 ? 0 : (snapshot.bids[0]?.size ?? 0) / bidDepth;
@@ -184,7 +184,7 @@ export function analyzeOrderBookSnapshot(
   if (![spreadBps, depthImbalance, bidTopLevelConcentration, askTopLevelConcentration]
       .every(value => value === null || Number.isFinite(value)) ||
       (depthBands && depthBands.some(band =>
-        ![band.bidDepth, band.askDepth, band.imbalance].every(Number.isFinite),
+        ![band.bidDepth, band.askDepth].every(Number.isFinite) || (band.imbalance !== null && !Number.isFinite(band.imbalance)),
       ))) return invalid('numeric_overflow');
 
   return {
