@@ -12,6 +12,9 @@ export interface ScannerDepthCache {
   snapshots: readonly OrderBookSnapshot[];
 }
 const EMPTY: ScannerDepthCache = Object.freeze({ revision: 0, snapshots: Object.freeze([]) });
+// Binance depth is normally emitted at 100 ms cadence. A gap longer than this
+// means continuous level presence was not observed and its timer must restart.
+const MAX_CONTIGUOUS_PRESENCE_GAP_MS = 1_000;
 
 function parseLevels(value: unknown): Array<{ price: number; size: number }> | null {
   if (!Array.isArray(value) || value.length > 50) return null;
@@ -64,8 +67,10 @@ export class ScannerDepthSnapshotStore {
       const previousByPrice = new Map((previous ?? []).map(level => [level.price, level]));
       return levels.map(level => {
         const old = previousByPrice.get(level.price);
+        const observationGapMs = Number(timestampMs) - Number(existing?.timestampMs ?? timestampMs);
         const observedSinceMs = old && Number.isSafeInteger(old.observedSinceMs) &&
-          (old.observedSinceMs as number) <= Number(timestampMs)
+          (old.observedSinceMs as number) <= Number(timestampMs) &&
+          observationGapMs >= 0 && observationGapMs <= MAX_CONTIGUOUS_PRESENCE_GAP_MS
           ? old.observedSinceMs as number : Number(timestampMs);
         return Object.freeze({ ...level, observedSinceMs });
       });
