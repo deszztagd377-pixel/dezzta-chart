@@ -59,6 +59,9 @@ jobs:
       - name: Validate production smoke script syntax
         run: node --check cloudflare/native-backend/public-wss-live-smoke.mjs
 
+      - name: Test deferred Global OFF cleanup policy
+        run: node --test cloudflare/native-backend/public-wss-smoke-policy.node-test.mjs
+
       - name: Verify strict mode rejects missing owner smoke inputs
         env:
           REQUIRE_AUTHENTICATED_SPOT_LIVE: "true"
@@ -150,7 +153,7 @@ jobs:
           CTRADER_SMOKE_SYMBOL: ${{ inputs.require_authenticated_ctrader_live && vars.CTRADER_SMOKE_SYMBOL || '' }}
           CTRADER_SMOKE_EXPECT_ENABLED: ${{ inputs.require_authenticated_ctrader_live && vars.CTRADER_SMOKE_EXPECT_ENABLED || 'false' }}
           REQUIRE_AUTHENTICATED_GLOBAL_OFF: ${{ inputs.require_authenticated_global_off }}
-          DEFER_GLOBAL_OFF_CLEANUP: ${{ inputs.require_authenticated_global_off }}
+          DEFER_GLOBAL_OFF_CLEANUP: ${{ inputs.require_authenticated_global_off && inputs.require_authenticated_spot_live && inputs.require_authenticated_ctrader_live }}
           GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ inputs.require_authenticated_global_off && secrets.GLOBAL_OFF_SMOKE_ID_TOKEN || '' }}
         run: node cloudflare/native-backend/public-wss-live-smoke.mjs
 
