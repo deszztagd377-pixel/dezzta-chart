@@ -10,6 +10,7 @@ import { explainBinanceSpotTopOfBookPair } from "../services/binanceSpotScannerE
 import { useScannerDepthSnapshotCache } from "../services/scannerPairDepthStore";
 import { startScannerSnapshotAutoRefresh } from "../services/scannerSnapshotAutoRefresh";
 import { assessBinanceSpotSnapshotFreshness } from "../services/binanceSpotSnapshotFreshness";
+import { ScannerSelectedPairStream } from "../services/scannerSelectedPairStream";
 import "./ScannerPairPanel.css";
 
 const MAX_BAR_AGE_MS = 180_000;
@@ -28,7 +29,7 @@ function formatDepth(value: number): string {
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 }).format(value);
 }
 
-const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({ apiBaseUrl, isActive }) => {
+const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: string; isActive: boolean }> = ({ apiBaseUrl, marketDataApiBaseUrl, isActive }) => {
   const { user, getIdToken } = useAuth();
   const [instruments, setInstruments] = useState<SpotInstrument[]>([]);
   const [baseId, setBaseId] = useState("");
@@ -43,11 +44,42 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
   const [topOfBookAutoRefresh, setTopOfBookAutoRefresh] = useState(false);
   const [topOfBookRanking, setTopOfBookRanking] = useState<BinanceSpotScannerRankingMode>("quote_notional");
   const [topOfBookPage, setTopOfBookPage] = useState(0);
+  const [scannerLiveStatus, setScannerLiveStatus] = useState<"closed" | "connecting" | "subscribed" | "error">("closed");
+  const [scannerLiveError, setScannerLiveError] = useState("");
+  const [scannerLiveEventCount, setScannerLiveEventCount] = useState(0);
   const topOfBookController = useRef<AbortController | null>(null);
   const refreshTopOfBookRef = useRef<() => Promise<void>>(async () => {});
   const [nowMs, setNowMs] = useState(() => Date.now());
   const depthCache = useScannerDepthSnapshotCache();
   const providerSeriesRevision = useSpotMarketDataSeriesRevision();
+  const selectedPairStream = useMemo(() => new ScannerSelectedPairStream({
+    httpApiBaseUrl: apiBaseUrl,
+    marketDataApiBaseUrl,
+    getIdToken,
+    onEvent: (event, instrument) => {
+      setScannerLiveEventCount(count => count + 1);
+      if (event.type === "kline") spotMarketDataSeriesStore.publishUpdate(instrument, event);
+      if (event.type === "depth_update") {
+        const selected = instruments.find(item => item.canonicalInstrumentId === instrument.canonicalInstrumentId);
+        if (selected) scannerDepthSnapshotStore.publish(event, {
+          canonicalInstrumentId: selected.canonicalInstrumentId,
+          rawSymbol: selected.rawSymbol,
+          venue: selected.venue,
+        });
+      }
+    },
+    onStatus: status => setScannerLiveStatus(status),
+    onError: reason => {
+      setScannerLiveError(reason.message);
+      setScannerLiveStatus("error");
+    },
+  }), [apiBaseUrl, marketDataApiBaseUrl, getIdToken, instruments]);
+
+  useEffect(() => () => {
+    void selectedPairStream.stop().catch(reason => {
+      setScannerLiveError(reason instanceof Error ? reason.message : "Scanner stream shutdown was not confirmed.");
+    });
+  }, [selectedPairStream, baseId, isActive]);
 
   // Re-evaluate cached-bar freshness while the scanner is visible. This is a
   // local clock only: it does not poll the API, open a socket, or consume quota.
@@ -263,6 +295,26 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
             <option value="imbalance">Imbalance absolut</option>
           </select>
         </label>
+        <button type="button" aria-label="Connect selected pair live stream" onClick={() => {
+          if (!baseInstrument || !isActive || !user) return;
+          setScannerLiveError("");
+          setScannerLiveEventCount(0);
+          setScannerLiveStatus("connecting");
+          void selectedPairStream.start(baseInstrument).catch(reason => {
+            setScannerLiveError(reason instanceof Error ? reason.message : "Selected-pair WSS connection failed.");
+            setScannerLiveStatus("error");
+          });
+        }} disabled={!isActive || !user || !baseInstrument || scannerLiveStatus === "connecting" || scannerLiveStatus === "subscribed"}>
+          {scannerLiveStatus === "connecting" ? "Connecting…" : scannerLiveStatus === "subscribed" ? "Pair stream live" : "Connect selected pair"}
+        </button>
+        <button type="button" aria-label="Stop selected pair live stream" onClick={() => {
+          void selectedPairStream.stop().catch(reason => {
+            setScannerLiveError(reason instanceof Error ? reason.message : "Selected-pair WSS shutdown was not confirmed.");
+            setScannerLiveStatus("error");
+          });
+        }} disabled={scannerLiveStatus === "closed"}>
+          Stop pair stream
+        </button>
         <button type="button" aria-label="Refresh cached pair data" onClick={() => setRevision(value => value + 1)} disabled={!isActive}>
           Refresh cache
         </button>
@@ -289,6 +341,11 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
         </div>
       )}
       {catalogSyncMessage && <p className="scanner-pair__message" role="status">{catalogSyncMessage}</p>}
+      <section className="scanner-pair__live-control" aria-label="Selected pair WebSocket status">
+        <p role="status">Selected pair WSS: <strong>{scannerLiveStatus.toUpperCase()}</strong> · {baseInstrument?.rawSymbol ?? "No pair selected"} · {scannerLiveEventCount} provider events</p>
+        {scannerLiveError && <p className="scanner-pair__message scanner-pair__message--error" role="alert">{scannerLiveError}</p>}
+        <p>Hanya pair terpilih yang berlangganan. Pair lain tidak membuka stream. Global server harus sudah ON secara manual di kontrol Spot.</p>
+      </section>
 
       <div className="scanner-pair__coverage" aria-live="polite">
         <span>Katalog: <strong>{instruments.length}</strong></span>
