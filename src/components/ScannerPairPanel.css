@@ -145,3 +145,7 @@
   font-weight: 700;
 }
 .scanner-pair__catalog-bootstrap button:disabled { opacity: .55; }
+
+.scanner-pair__auto-refresh { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; border: 1px solid #34475b; border-radius: 6px; padding: 0 10px; color: #c4d2e1; background: #111e2b; font-size: 10px; }
+.scanner-pair__auto-refresh input { width: 15px; height: 15px; accent-color: #42b883; }
+@media (max-width: 420px) { .scanner-pair__auto-refresh { flex-basis: 100%; justify-content: flex-start; } }
