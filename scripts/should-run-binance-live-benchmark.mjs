@@ -15,11 +15,11 @@ const LIVE_BENCHMARK_PATHS = new Set([
 export function shouldRunBinanceLiveBenchmark(changedFiles) {
   const paths = Array.isArray(changedFiles)
     ? changedFiles
-    : String(changedFiles ?? "").split(/\\r?\\n/);
+    : String(changedFiles ?? "").split(/\r?\n/);
   return paths.some(path => LIVE_BENCHMARK_PATHS.has(String(path).trim()));
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const changedFiles = process.argv.slice(2).join("\\n");
+  const changedFiles = process.argv.slice(2).join("\n");
   process.stdout.write(`run=${shouldRunBinanceLiveBenchmark(changedFiles)}\\n`);
 }
