@@ -179,7 +179,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
           <h2 id="scanner-pair-title">Scanner Pair</h2>
           <p>Perbandingan perubahan harga relatif dari candle Binance Spot yang sudah tersimpan.</p>
         </div>
-        <span className={`scanner-pair__status scanner-pair__status--${loadState}`}>
+        <span className={`scanner-pair__status scanner-pair__status--${loadState}`} role="status" aria-live="polite">
           {loadState === "loading" ? "LOADING" : loadState === "ready" ? "CACHE ONLY" : loadState === "error" ? "UNAVAILABLE" : "IDLE"}
         </span>
       </header>
@@ -190,15 +190,15 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
       <div className="scanner-pair__controls">
         <label>
           <span>Base pair</span>
-          <select value={baseId} disabled={!availableBars.length} onChange={event => setBaseId(event.target.value)}>
+          <select aria-label="Base pair selector" value={baseId} disabled={!availableBars.length} onChange={event => setBaseId(event.target.value)}>
             {!availableBars.length && <option value="">Belum ada cache candle yang segar</option>}
             {availableBars.map(bar => <option key={bar.canonicalInstrumentId} value={bar.canonicalInstrumentId}>{bar.symbol}</option>)}
           </select>
         </label>
-        <button type="button" onClick={() => setRevision(value => value + 1)} disabled={!isActive}>
+        <button type="button" aria-label="Refresh cached pair data" onClick={() => setRevision(value => value + 1)} disabled={!isActive}>
           Refresh cache
         </button>
-        <button type="button" onClick={() => void refreshTopOfBook()} disabled={!isActive || loadState !== "ready" || topOfBookState === "loading"}>
+        <button type="button" aria-label="Scan live Binance top of book" onClick={() => void refreshTopOfBook()} disabled={!isActive || loadState !== "ready" || topOfBookState === "loading"}>
           {topOfBookState === "loading" ? "Loading…" : "Scan live top-of-book"}
         </button>
       </div>
