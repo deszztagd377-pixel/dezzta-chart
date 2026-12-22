@@ -15,7 +15,8 @@ describe("pair-specific Binance Spot top-of-book explanation", () => {
     expect(explanation).toContain("6,000 USDT quote notional");
     expect(explanation).toContain("3,001 USDT quote notional");
     expect(explanation).toContain("spread");
-    expect(explanation).toContain("level-one bid/ask notional imbalance");
+    expect(explanation).toContain("bid-side best-level notional dominance");
+    expect(explanation).toContain("bid/ask shares 66.7%/33.3%");
     expect(explanation).toContain("not full depth");
   });
 
@@ -28,5 +29,17 @@ describe("pair-specific Binance Spot top-of-book explanation", () => {
     expect(ethText).toContain("ETHUSDT");
     expect(btcText).toContain("BTCUSDT");
     expect(ethText).not.toContain("BTCUSDT");
+  });
+  it("distinguishes bid-dominant, ask-dominant and near-balanced pairs from observed Level-1 notional", () => {
+    const bid = row("BIDUSDT", 100, 3, 101, 1);
+    const ask = row("ASKUSDT", 100, 1, 101, 3);
+    const balanced = row("EVENUSDT", 100, 1, 101, 1);
+    const bidText = explainBinanceSpotTopOfBookPair(bid.ticker, bid.metrics);
+    const askText = explainBinanceSpotTopOfBookPair(ask.ticker, ask.metrics);
+    const balancedText = explainBinanceSpotTopOfBookPair(balanced.ticker, balanced.metrics);
+    expect(bidText).toContain("bid-side best-level notional dominance");
+    expect(askText).toContain("ask-side best-level notional dominance");
+    expect(balancedText).toContain("near-balanced best-level notional");
+    expect(bidText).not.toBe(askText);
   });
 });
