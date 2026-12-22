@@ -19,7 +19,7 @@ describe("ScannerPairPanel", () => {
     expect(markup).toContain("Refresh cache");
     expect(markup).toContain('aria-label="Base pair selector"');
     expect(markup).toContain('aria-label="Refresh cached pair data"');
-    expect(markup).toContain('aria-label="Scan live Binance top of book"');
+    expect(markup).toContain('aria-label="Scan 150 USDT pairs"');
     expect(markup).toContain('role="status"');
     expect(markup).toContain("tidak mengaktifkan WebSocket atau upstream");
     expect(markup).not.toContain("STREAM ON");
