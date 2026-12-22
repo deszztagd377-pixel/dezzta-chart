@@ -328,6 +328,12 @@ jobs:
         if: ${{ always() && !cancelled() }}
         run: npm test
 
+      - name: Verify live Binance public REST scanner feed (single request)
+        if: ${{ always() && !cancelled() }}
+        env:
+          DEZZTA_BINANCE_LIVE_SMOKE: "true"
+        run: npx vitest run src/services/binanceSpotBookTicker.live-smoke.test.ts
+
       - name: Scan frontend source for server credentials before bundling
         if: ${{ always() && !cancelled() }}
         run: node scripts/check-frontend-bundle-secrets.mjs src
