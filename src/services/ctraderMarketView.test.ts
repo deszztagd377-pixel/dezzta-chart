@@ -18,8 +18,14 @@ describe("cTrader live market view", () => {
     const event = {
       provider: "ctrader_open_api", type: "depth_delta", symbol: "EURUSD",
       receivedAtMs: 1_796_500_000_001, sequenceAvailable: false,
+      depthChanges: {
+        added: [],
+        updated: [{ id: "101", side: "bid", price: "1.08760", size: "120", observedAtMs: 1_796_500_000_000, lastUpdatedAtMs: 1_796_500_000_001, updateCount: 2 }],
+        deleted: [{ id: "99", side: "ask", price: "1.08780", size: "90", observedAtMs: 1_796_499_997_000, removedAtMs: 1_796_500_000_001, observedDurationMs: 3_001 }],
+      },
       depth: {
         revision: 3,
+        quoteObservations: [{ quoteId: "101", side: "bid", price: "1.08760", size: "120", observedAtMs: 1_796_500_000_000, observedAgeMs: 1, lastUpdatedAtMs: 1_796_500_000_001, updateCount: 2 }],
         snapshotComplete: false,
         bids: [["1.08760", "100", "bid-1"], ["1.08755", "80", "bid-2"]],
         asks: [["1.08780", "90", "ask-1"]],
@@ -34,6 +40,12 @@ describe("cTrader live market view", () => {
         { price: "1.08755", size: "80", quoteId: "bid-2" },
       ],
       asks: [{ price: "1.08780", size: "90", quoteId: "ask-1" }],
+      quoteObservations: [{ quoteId: "101", side: "bid", price: "1.08760", size: "120", observedAgeMs: 1, updateCount: 2 }],
+      depthChanges: {
+        addedCount: 0,
+        updatedCount: 1,
+        deleted: [{ quoteId: "99", side: "ask", price: "1.08780", size: "90", observedDurationMs: 3_001 }],
+      },
       snapshotComplete: false,
       integrity: "provider_sequence_unavailable",
       receivedAtMs: 1_796_500_000_001,
@@ -58,4 +70,29 @@ describe("cTrader live market view", () => {
     expect(readCtraderMarketView(event)).toEqual({ kind: "unavailable" });
     expect(readCtraderMarketView(null)).toEqual({ kind: "unavailable" });
   });
+});
+
+
+it("ignores malformed quote-residence observations and deletion durations", () => {
+  const event = {
+    provider: "ctrader_open_api", type: "depth_delta", symbol: "EURUSD",
+    receivedAtMs: 100, sequenceAvailable: false,
+    depth: {
+      revision: 1, snapshotComplete: false, sequenceAvailable: false,
+      integrity: "provider_sequence_unavailable", bids: [], asks: [],
+      quoteObservations: [
+        { quoteId: "123", side: "bid", price: "1.1", size: "2", observedAgeMs: 500, updateCount: 1 },
+        { quoteId: "bad-id", side: "ask", price: "1.2", size: "3", observedAgeMs: 500, updateCount: 1 },
+      ],
+    },
+    depthChanges: { added: [], updated: [], deleted: [
+      { id: "124", side: "ask", price: "1.2", size: "3", observedDurationMs: 900 },
+      { id: "125", side: "bid", price: "1.1", size: "2", observedDurationMs: -1 },
+    ] },
+  } as unknown as CtraderMarketEvent;
+  const view = readCtraderMarketView(event);
+  expect(view.kind).toBe("depth");
+  if (view.kind !== "depth") return;
+  expect(view.quoteObservations).toHaveLength(1);
+  expect(view.depthChanges.deleted).toHaveLength(1);
 });
