@@ -17,6 +17,9 @@ function formatPercent(value: number): string {
 function formatPoints(value: number): string {
   return `${value >= 0 ? "+" : ""}${value.toFixed(3)} pp`;
 }
+function formatDepth(value: number): string {
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 }).format(value);
+}
 
 const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({ apiBaseUrl, isActive }) => {
   const { user, getIdToken } = useAuth();
@@ -189,6 +192,37 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
           </div>
         </>
       )}
+
+      <section className="scanner-pair__depth" aria-labelledby="scanner-pair-depth-title">
+        <header>
+          <div>
+            <h3 id="scanner-pair-depth-title">Order book depth · Binance Spot</h3>
+            <p>Snapshot provider tervalidasi; hanya data berumur maksimal 5 detik.</p>
+          </div>
+          <strong>{freshDepthRows.length} fresh</strong>
+        </header>
+        {freshDepthRows.length === 0 ? (
+          <p className="scanner-pair__depth-empty">Belum ada snapshot depth segar. Scanner tidak membuka stream tambahan; buka pair secara manual untuk menerima feed.</p>
+        ) : (
+          <div className="scanner-pair__table-wrap">
+            <table className="scanner-pair__table scanner-pair__depth-table">
+              <thead><tr><th>Pair</th><th>Spread (bps)</th><th>Bid depth</th><th>Ask depth</th><th>Imbalance</th><th>Top concentration B/A</th></tr></thead>
+              <tbody>
+                {freshDepthRows.map(({ snapshot, analysis }) => analysis.ok ? (
+                  <tr key={snapshot.canonicalInstrumentId}>
+                    <td>{analysis.symbol}</td>
+                    <td>{analysis.spreadBps === null ? "—" : analysis.spreadBps.toFixed(3)}</td>
+                    <td>{formatDepth(analysis.bidDepth)}</td>
+                    <td>{formatDepth(analysis.askDepth)}</td>
+                    <td>{formatPercent(analysis.depthImbalance * 100)}</td>
+                    <td>{formatPercent(analysis.bidTopLevelConcentration * 100)} / {formatPercent(analysis.askTopLevelConcentration * 100)}</td>
+                  </tr>
+                ) : null)}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <footer className="scanner-pair__footnote">
         Halaman ini tidak mengaktifkan WebSocket atau upstream. Data berasal dari cache candle yang sudah diterima sebelumnya; pair tanpa data segar dikeluarkan. Analitik order book memakai snapshot depth Binance tervalidasi yang terakhir diterima; snapshot kedaluwarsa otomatis dikeluarkan.
