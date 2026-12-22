@@ -4,6 +4,7 @@ import { fetchSpotInstruments, type SpotInstrument } from "../services/spotMarke
 import { spotMarketDataSeriesStore } from "../services/spotMarketDataSeriesStore";
 import { compareScannerPairs, type ScannerPairBar } from "../services/scannerPairMath";
 import { analyzeOrderBookSnapshot, describeOrderBookSnapshot } from "../services/scannerPairOrderBook";
+import { explainScannerPairEvidence } from "../services/scannerPairExplanation";
 import { useScannerDepthSnapshotCache } from "../services/scannerPairDepthStore";
 import "./ScannerPairPanel.css";
 
@@ -120,6 +121,11 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
     }),
   })), [depthCache, nowMs]);
   const freshDepthRows = depthRows.filter(row => row.analysis.ok);
+  const freshDepthByInstrument = useMemo(() => new Map(
+    freshDepthRows.flatMap(row => row.analysis.ok
+      ? [[row.analysis.canonicalInstrumentId, row.analysis] as const]
+      : []),
+  ), [freshDepthRows]);
 
   return (
     <section className="scanner-pair" aria-labelledby="scanner-pair-title">
@@ -177,7 +183,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
           </div>
           <div className="scanner-pair__table-wrap">
             <table className="scanner-pair__table">
-              <thead><tr><th>Rank</th><th>Pair</th><th>Return</th><th>Δ vs base</th></tr></thead>
+              <thead><tr><th>Rank</th><th>Pair</th><th>Return</th><th>Δ vs base</th><th>Pair-specific evidence</th></tr></thead>
               <tbody>
                 {result.rows.map((row, index) => (
                   <tr key={row.canonicalInstrumentId}>
@@ -185,6 +191,11 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
                     <td>{row.symbol}</td>
                     <td>{formatPercent(row.returnPct)}</td>
                     <td>{formatPoints(row.deltaVsBasePctPoints)}</td>
+                    <td className="scanner-pair__pair-evidence">{explainScannerPairEvidence(
+                      row,
+                      baseInstrument?.rawSymbol ?? "base pair",
+                      freshDepthByInstrument.get(row.canonicalInstrumentId) ?? null,
+                    )}</td>
                   </tr>
                 ))}
               </tbody>
