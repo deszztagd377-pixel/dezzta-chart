@@ -5,7 +5,7 @@ import { spotMarketDataSeriesStore, useSpotMarketDataSeriesRevision } from "../s
 import { compareScannerPairs, type ScannerPairBar } from "../services/scannerPairMath";
 import { analyzeOrderBookSnapshot, describeOrderBookSnapshot } from "../services/scannerPairOrderBook";
 import { explainScannerPairEvidence } from "../services/scannerPairExplanation";
-import { fetchBinanceSpotPublicScannerSnapshot, type BinanceSpotPublicScannerSnapshot } from "../services/binanceSpotBookTicker";
+import { fetchBinanceSpotPublicScannerSnapshot, rankBinanceSpotScannerRows, type BinanceSpotPublicScannerSnapshot, type BinanceSpotScannerRankingMode } from "../services/binanceSpotBookTicker";
 import { explainBinanceSpotTopOfBookPair } from "../services/binanceSpotScannerExplanation";
 import { useScannerDepthSnapshotCache } from "../services/scannerPairDepthStore";
 import { startScannerSnapshotAutoRefresh } from "../services/scannerSnapshotAutoRefresh";
@@ -40,6 +40,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
   const [topOfBookState, setTopOfBookState] = useState<LoadState>("idle");
   const [topOfBookError, setTopOfBookError] = useState("");
   const [topOfBookAutoRefresh, setTopOfBookAutoRefresh] = useState(false);
+  const [topOfBookRanking, setTopOfBookRanking] = useState<BinanceSpotScannerRankingMode>("quote_notional");
   const [topOfBookPage, setTopOfBookPage] = useState(0);
   const topOfBookController = useRef<AbortController | null>(null);
   const refreshTopOfBookRef = useRef<() => Promise<void>>(async () => {});
@@ -194,11 +195,20 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
     }
   }, [availableBars, baseId]);
 
-  const topOfBookPageCount = Math.max(1, Math.ceil((topOfBookSnapshot?.rows.length ?? 0) / TOP_OF_BOOK_PAGE_SIZE));
-  const topOfBookPageRows = topOfBookSnapshot?.rows.slice(
+  const rankedTopOfBookRows = useMemo(
+    () => rankBinanceSpotScannerRows(topOfBookSnapshot?.rows ?? [], topOfBookRanking),
+    [topOfBookSnapshot, topOfBookRanking],
+  );
+  const topOfBookPageCount = Math.max(1, Math.ceil(rankedTopOfBookRows.length / TOP_OF_BOOK_PAGE_SIZE));
+  const topOfBookPageRows = rankedTopOfBookRows.slice(
     topOfBookPage * TOP_OF_BOOK_PAGE_SIZE,
     (topOfBookPage + 1) * TOP_OF_BOOK_PAGE_SIZE,
-  ) ?? [];
+  );
+  const topOfBookRankingLabel = topOfBookRanking === "spread"
+    ? "spread terlebar"
+    : topOfBookRanking === "imbalance"
+      ? "absolute imbalance terbesar"
+      : "quote notional terbesar";
   const baseInstrument = instruments.find(item => item.canonicalInstrumentId === baseId);
   const excludedCount = result?.excluded.length ?? 0;
   const depthRows = useMemo(() => depthCache.snapshots.map(snapshot => ({
@@ -241,6 +251,14 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
             {availableBars.map(bar => <option key={bar.canonicalInstrumentId} value={bar.canonicalInstrumentId}>{bar.symbol}</option>)}
           </select>
         </label>
+        <label>
+          <span>Ranking top-of-book</span>
+          <select aria-label="Scanner ranking mode" value={topOfBookRanking} onChange={event => setTopOfBookRanking(event.target.value as BinanceSpotScannerRankingMode)}>
+            <option value="quote_notional">Likuiditas Level 1</option>
+            <option value="spread">Spread terlebar</option>
+            <option value="imbalance">Imbalance absolut</option>
+          </select>
+        </label>
         <button type="button" aria-label="Refresh cached pair data" onClick={() => setRevision(value => value + 1)} disabled={!isActive}>
           Refresh cache
         </button>
@@ -279,7 +297,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
         <header>
           <div>
             <h3 id="scanner-pair-live-book-title">USDT top-of-book snapshots · Binance Spot</h3>
-            <p>Snapshot publik Binance untuk simbol USDT Spot yang benar-benar dikembalikan, maksimal 3.000 baris. Pemindaian manual memakai satu request; auto refresh opsional berjalan setiap 15 detik hanya saat halaman aktif. Ini bukan full depth dan tidak membuka WebSocket.</p>
+            <p>Snapshot publik Binance untuk simbol USDT Spot yang benar-benar dikembalikan, maksimal 3.000 baris. Ranking dapat dipilih menurut quote notional, spread terlebar, atau absolute imbalance Level 1. Pemindaian manual memakai satu request; auto refresh opsional berjalan setiap 15 detik hanya saat halaman aktif. Ini bukan full depth dan tidak membuka WebSocket.</p>
           </div>
           <strong>{topOfBookSnapshot ? `${topOfBookSnapshot.rows.length} / ${topOfBookSnapshot.eligibleSymbols} eligible` : topOfBookState.toUpperCase()}</strong>
         </header>
@@ -289,7 +307,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
         )}
         {topOfBookSnapshot && (
           <>
-            <p className="scanner-pair__live-meta">Sumber: Binance public REST · {topOfBookSnapshot.requestCount} request · {topOfBookSnapshot.eligibleSymbols} simbol USDT valid dari {topOfBookSnapshot.scannedSymbols} simbol · {topOfBookSnapshot.rejectedRows} baris ditolak · ranking notional best-level · {new Date(topOfBookSnapshot.receivedAtMs).toLocaleTimeString()}</p>
+            <p className="scanner-pair__live-meta">Sumber: Binance public REST · {topOfBookSnapshot.requestCount} request · {topOfBookSnapshot.eligibleSymbols} simbol USDT valid dari {topOfBookSnapshot.scannedSymbols} simbol · {topOfBookSnapshot.rejectedRows} baris ditolak · ranking {topOfBookRankingLabel} · {new Date(topOfBookSnapshot.receivedAtMs).toLocaleTimeString()}</p>
             <div className="scanner-pair__table-wrap">
               <table className="scanner-pair__table scanner-pair__live-table">
                 <thead><tr><th>Rank</th><th>Pair</th><th>Spread (bps)</th><th>Best bid</th><th>Best ask</th><th>Bid notional</th><th>Ask notional</th><th>Top-level imbalance</th><th>Combined notional</th><th>Pair evidence</th></tr></thead>
@@ -313,7 +331,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
               </table>
             </div>
             <div className="scanner-pair__pagination" aria-label="Scanner result pages">
-              <span>Menampilkan {topOfBookSnapshot.rows.length === 0 ? 0 : topOfBookPage * TOP_OF_BOOK_PAGE_SIZE + 1}–{Math.min((topOfBookPage + 1) * TOP_OF_BOOK_PAGE_SIZE, topOfBookSnapshot.rows.length)} dari {topOfBookSnapshot.rows.length} pair valid · halaman {topOfBookPage + 1}/{topOfBookPageCount}</span>
+              <span>Menampilkan {rankedTopOfBookRows.length === 0 ? 0 : topOfBookPage * TOP_OF_BOOK_PAGE_SIZE + 1}–{Math.min((topOfBookPage + 1) * TOP_OF_BOOK_PAGE_SIZE, rankedTopOfBookRows.length)} dari {rankedTopOfBookRows.length} pair valid · halaman {topOfBookPage + 1}/{topOfBookPageCount}</span>
               <button type="button" aria-label="Previous scanner page" disabled={topOfBookPage === 0} onClick={() => setTopOfBookPage(page => Math.max(0, page - 1))}>Sebelumnya</button>
               <button type="button" aria-label="Next scanner page" disabled={topOfBookPage + 1 >= topOfBookPageCount} onClick={() => setTopOfBookPage(page => Math.min(topOfBookPageCount - 1, page + 1))}>Berikutnya</button>
             </div>
