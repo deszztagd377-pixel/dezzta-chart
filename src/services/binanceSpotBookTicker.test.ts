@@ -27,6 +27,16 @@ describe("Binance public bookTicker snapshot", () => {
     );
   });
 
+  it("passes cancellation through to fetch so inactive views can stop the request", async () => {
+    const controller = new AbortController();
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response("[]", { status: 200 }));
+    await fetchBinanceSpotBookTickerSnapshot({ instruments, signal: controller.signal, fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "https://data-api.binance.vision/api/v3/ticker/bookTicker",
+      expect.objectContaining({ signal: controller.signal }),
+    );
+  });
+
   it("reports missing catalogue symbols instead of fabricating values", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify([
       { symbol: "BTCUSDT", bidPrice: "60000", bidQty: "1", askPrice: "60001", askQty: "1" },
