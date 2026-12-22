@@ -130,3 +130,39 @@ describe('describeOrderBookSnapshot', () => {
     expect(describeOrderBookSnapshot(oneSided)).toContain('Spread dua sisi tidak tersedia');
   });
 });
+
+
+describe('distance-banded depth', () => {
+  it('calculates cumulative bid/ask depth and imbalance inside 0.5, 1, 2, 5 and 10 percent bands', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({
+      bids: [
+        { price: 99.8, size: 2 },
+        { price: 99.2, size: 3 },
+        { price: 98, size: 5 },
+        { price: 95, size: 7 },
+      ],
+      asks: [
+        { price: 100.2, size: 1 },
+        { price: 100.8, size: 4 },
+        { price: 102, size: 6 },
+        { price: 105, size: 8 },
+      ],
+    }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.depthBands?.map(band => band.distancePct)).toEqual([0.5, 1, 2, 5, 10]);
+    expect(result.depthBands?.[0]).toMatchObject({ bidDepth: 2, askDepth: 1 });
+    expect(result.depthBands?.[1]).toMatchObject({ bidDepth: 5, askDepth: 5 });
+    expect(result.depthBands?.[2]).toMatchObject({ bidDepth: 10, askDepth: 11 });
+    expect(result.depthBands?.[3]).toMatchObject({ bidDepth: 17, askDepth: 19 });
+    expect(result.depthBands?.[4]).toMatchObject({ bidDepth: 17, askDepth: 19 });
+    expect(result.depthBands?.[0].imbalance).toBeCloseTo(1 / 3);
+  });
+
+  it('does not invent distance bands when a two-sided midpoint is unavailable', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({ asks: [] }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.depthBands).toBeNull();
+  });
+});
