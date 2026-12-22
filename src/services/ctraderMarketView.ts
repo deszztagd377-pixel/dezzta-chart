@@ -139,3 +139,39 @@ export function readCtraderMarketView(event: CtraderMarketEvent | null): Ctrader
   }
   return { kind: "unavailable" };
 }
+
+
+/**
+ * Pair-specific evidence from cTrader provider observations.
+ * cTrader depth has no provider sequence/snapshot-complete marker in this feed;
+ * this summary never presents accumulated deltas as a verified full book.
+ */
+export function explainCtraderMarketEvidence(event: CtraderMarketEvent | null): string {
+  const view = readCtraderMarketView(event);
+  if (!event || view.kind === "unavailable") return "cTrader: market-data evidence is unavailable or failed validation.";
+  if (view.kind === "quote") {
+    if (view.bid === null || view.ask === null) {
+      return `${event.symbol}: one-sided spot quote; spread and bid/ask balance are unavailable.`;
+    }
+    const bid = Number(view.bid);
+    const ask = Number(view.ask);
+    if (!Number.isFinite(bid) || !Number.isFinite(ask) || bid <= 0 || ask <= bid) {
+      return `${event.symbol}: quote is crossed or numerically invalid; spread evidence withheld.`;
+    }
+    const spread = ask - bid;
+    const midpoint = (ask + bid) / 2;
+    return `${event.symbol}: provider spot quote bid ${view.bid} / ask ${view.ask}; spread ${spread.toPrecision(8)} (${(spread / midpoint * 10_000).toFixed(3)} bps). Quote only; no depth or sequence integrity is inferred.`;
+  }
+
+  const bidNotional = view.bids.reduce((total, level) => total + Number(level.price) * Number(level.size), 0);
+  const askNotional = view.asks.reduce((total, level) => total + Number(level.price) * Number(level.size), 0);
+  const total = bidNotional + askNotional;
+  const imbalance = total > 0 ? (bidNotional - askNotional) / total * 100 : null;
+  const maxAge = view.quoteObservations.reduce((maximum, quote) => Math.max(maximum, quote.observedAgeMs), 0);
+  const maxUpdates = view.quoteObservations.reduce((maximum, quote) => Math.max(maximum, quote.updateCount), 0);
+  const maxRemovedDuration = view.depthChanges.deleted.reduce((maximum, quote) => Math.max(maximum, quote.observedDurationMs), 0);
+  const balance = imbalance === null
+    ? "two-sided displayed notional unavailable"
+    : `observed bid/ask displayed notional ${bidNotional.toPrecision(8)}/${askNotional.toPrecision(8)}; imbalance ${imbalance.toFixed(2)}%`;
+  return `${event.symbol}: ${view.bids.length} bid and ${view.asks.length} ask levels currently observed; ${balance}; oldest current quote observation ${maxAge} ms; maximum quote update count ${maxUpdates}; longest removed-quote observation ${maxRemovedDuration} ms. Accumulated provider deltas only—not a complete snapshot, sequence-verified book, spoofing or iceberg proof.`;
+}
