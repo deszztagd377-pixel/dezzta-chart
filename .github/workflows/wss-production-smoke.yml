@@ -129,6 +129,7 @@ jobs:
           CTRADER_SMOKE_ID_TOKEN: "validation-only"
           CTRADER_SMOKE_SYMBOL: "BTCUSD"
           CTRADER_SMOKE_EXPECT_ENABLED: "true"
+          DEFER_GLOBAL_OFF_CLEANUP: "true"
           GLOBAL_OFF_SMOKE_ID_TOKEN: ""
         run: |
           set +e
