@@ -19,7 +19,7 @@ export function shouldRunBinanceLiveBenchmark(changedFiles) {
   return paths.some(path => LIVE_BENCHMARK_PATHS.has(String(path).trim()));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === new URL(process.argv[1], "file://").href) {
   const changedFiles = process.argv.slice(2).join("\n");
-  process.stdout.write(`run=${shouldRunBinanceLiveBenchmark(changedFiles)}\\n`);
+  process.stdout.write("run=" + shouldRunBinanceLiveBenchmark(changedFiles) + "\n");
 }
