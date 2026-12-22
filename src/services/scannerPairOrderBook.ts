@@ -26,6 +26,13 @@ export interface OrderBookValidationOptions {
   maxLevelsPerSide: number;
 }
 
+export interface OrderBookDepthBand {
+  distancePct: number;
+  bidDepth: number;
+  askDepth: number;
+  imbalance: number;
+}
+
 export type OrderBookExclusionReason =
   | 'invalid_identity'
   | 'invalid_symbol'
@@ -58,6 +65,7 @@ export type OrderBookAnalysis =
       depthImbalance: number;
       bidTopLevelConcentration: number;
       askTopLevelConcentration: number;
+      depthBands: readonly OrderBookDepthBand[] | null;
       bidLevelsUsed: number;
       askLevelsUsed: number;
     };
@@ -139,11 +147,31 @@ export function analyzeOrderBookSnapshot(
   const spreadBps = spread === null || mid === null || !Number.isFinite(mid) || mid <= 0
     ? null : (spread / mid) * 10_000;
   const depthImbalance = totalDepth === 0 ? 0 : (bidDepth - askDepth) / totalDepth;
+  const depthBands: OrderBookDepthBand[] | null = mid === null || !Number.isFinite(mid) || mid <= 0
+    ? null
+    : [0.5, 1, 2, 5, 10].map(distancePct => {
+        const bidBandDepth = sumDepth(snapshot.bids.filter(level =>
+          ((mid - level.price) / mid) * 100 <= distancePct,
+        ));
+        const askBandDepth = sumDepth(snapshot.asks.filter(level =>
+          ((level.price - mid) / mid) * 100 <= distancePct,
+        ));
+        const bandTotal = bidBandDepth + askBandDepth;
+        return {
+          distancePct,
+          bidDepth: bidBandDepth,
+          askDepth: askBandDepth,
+          imbalance: bandTotal > 0 ? (bidBandDepth - askBandDepth) / bandTotal : 0,
+        };
+      });
   const bidTopLevelConcentration = bidDepth === 0 ? 0 : (snapshot.bids[0]?.size ?? 0) / bidDepth;
   const askTopLevelConcentration = askDepth === 0 ? 0 : (snapshot.asks[0]?.size ?? 0) / askDepth;
 
   if (![spreadBps, depthImbalance, bidTopLevelConcentration, askTopLevelConcentration]
-      .every(value => value === null || Number.isFinite(value))) return invalid('numeric_overflow');
+      .every(value => value === null || Number.isFinite(value)) ||
+      (depthBands && depthBands.some(band =>
+        ![band.bidDepth, band.askDepth, band.imbalance].every(Number.isFinite),
+      ))) return invalid('numeric_overflow');
 
   return {
     ok: true,
@@ -161,6 +189,7 @@ export function analyzeOrderBookSnapshot(
     depthImbalance,
     bidTopLevelConcentration,
     askTopLevelConcentration,
+    depthBands: depthBands ? Object.freeze(depthBands) : null,
     bidLevelsUsed: snapshot.bids.length,
     askLevelsUsed: snapshot.asks.length,
   };
