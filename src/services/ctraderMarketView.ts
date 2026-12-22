@@ -175,3 +175,26 @@ export function explainCtraderMarketEvidence(event: CtraderMarketEvent | null): 
     : `observed bid/ask displayed notional ${bidNotional.toPrecision(8)}/${askNotional.toPrecision(8)}; imbalance ${imbalance.toFixed(2)}%`;
   return `${event.symbol}: ${view.bids.length} bid and ${view.asks.length} ask levels currently observed; ${balance}; oldest current quote observation ${maxAge} ms; maximum quote update count ${maxUpdates}; longest removed-quote observation ${maxRemovedDuration} ms. Accumulated provider deltas only—not a complete snapshot, sequence-verified book, spoofing or iceberg proof.`;
 }
+
+
+export type CtraderObservationFreshness =
+  | { status: "unavailable" }
+  | { status: "invalid" }
+  | { status: "fresh"; ageMs: number }
+  | { status: "stale"; ageMs: number };
+
+/** Local receive-time freshness; this is not provider or one-way network latency. */
+export function assessCtraderObservationFreshness(
+  event: CtraderMarketEvent | null,
+  nowMs: number,
+  maxAgeMs = 5_000,
+): CtraderObservationFreshness {
+  if (!event) return { status: "unavailable" };
+  const receivedAtMs = (event as Record<string, unknown>).receivedAtMs;
+  if (!Number.isSafeInteger(receivedAtMs) || Number(receivedAtMs) <= 0 ||
+      !Number.isSafeInteger(nowMs) || nowMs <= 0 ||
+      !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 1 || maxAgeMs > 60_000 ||
+      Number(receivedAtMs) > nowMs) return { status: "invalid" };
+  const ageMs = nowMs - Number(receivedAtMs);
+  return ageMs <= maxAgeMs ? { status: "fresh", ageMs } : { status: "stale", ageMs };
+}
