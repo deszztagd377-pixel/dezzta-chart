@@ -49,3 +49,38 @@ describe('ScannerDepthSnapshotStore', () => {
     expect(store.getSnapshot().snapshots).toHaveLength(0);
   });
 });
+
+
+describe('observed aggregate-level presence', () => {
+  it('preserves continuous price-level presence across fresh snapshots and resets after disappearance', () => {
+    const store = new ScannerDepthSnapshotStore();
+    const start = 1_800_000_000_000;
+    expect(store.publish(depth(10, { receivedAtMs: start }), identity)).toBe(true);
+    let current = store.getSnapshot().snapshots[0];
+    expect(current.bids[0].observedSinceMs).toBe(start);
+
+    expect(store.publish(depth(11, { receivedAtMs: start + 2_500 }), identity)).toBe(true);
+    current = store.getSnapshot().snapshots[0];
+    expect(current.bids[0].observedSinceMs).toBe(start);
+    expect(current.asks[0].observedSinceMs).toBe(start);
+
+    expect(store.publish(depth(12, {
+      receivedAtMs: start + 3_000,
+      bids: [['99', '3']],
+    }), identity)).toBe(true);
+    expect(store.publish(depth(13, {
+      receivedAtMs: start + 4_000,
+      bids: [['100', '2'], ['99', '3']],
+    }), identity)).toBe(true);
+    current = store.getSnapshot().snapshots[0];
+    expect(current.bids[0].observedSinceMs).toBe(start + 4_000);
+    expect(current.bids[1].observedSinceMs).toBe(start);
+  });
+
+  it('rejects a timestamp regression even when provider sequence increases', () => {
+    const store = new ScannerDepthSnapshotStore();
+    expect(store.publish(depth(10, { receivedAtMs: 1_800_000_000_100 }), identity)).toBe(true);
+    expect(store.publish(depth(11, { receivedAtMs: 1_800_000_000_099 }), identity)).toBe(false);
+    expect(store.getSnapshot().snapshots[0].sequence).toBe(10);
+  });
+});
