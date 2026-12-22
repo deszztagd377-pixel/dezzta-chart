@@ -159,6 +159,16 @@ describe('distance-banded depth', () => {
     expect(result.depthBands?.[0].imbalance).toBeCloseTo(1 / 3);
   });
 
+  it('keeps empty distance bands unknown instead of reporting neutral imbalance', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({
+      bids: [{ price: 99, size: 1 }],
+      asks: [{ price: 101, size: 1 }],
+    }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.depthBands?.[0]).toMatchObject({ bidDepth: 0, askDepth: 0, imbalance: null });
+  });
+
   it('does not invent distance bands when a two-sided midpoint is unavailable', () => {
     const result = analyzeOrderBookSnapshot(snapshot({ asks: [] }), options);
     expect(result.ok).toBe(true);
