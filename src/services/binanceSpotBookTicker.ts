@@ -139,6 +139,31 @@ export interface BinanceSpotPublicScannerRow {
   bestLevelQuoteNotional: number;
 }
 
+/** Re-ranks only observed Level 1 rows; no full-depth or directional inference. */
+export function rankBinanceSpotScannerRows(
+  rows: readonly BinanceSpotPublicScannerRow[],
+  mode: BinanceSpotScannerRankingMode,
+): BinanceSpotPublicScannerRow[] {
+  const sorted = [...rows].sort((left, right) => {
+    if (mode === "spread") {
+      return right.metrics.spreadBps - left.metrics.spreadBps ||
+        right.bestLevelQuoteNotional - left.bestLevelQuoteNotional ||
+        left.ticker.symbol.localeCompare(right.ticker.symbol);
+    }
+    if (mode === "imbalance") {
+      return Math.abs(right.metrics.imbalance) - Math.abs(left.metrics.imbalance) ||
+        right.bestLevelQuoteNotional - left.bestLevelQuoteNotional ||
+        left.ticker.symbol.localeCompare(right.ticker.symbol);
+    }
+    return right.bestLevelQuoteNotional - left.bestLevelQuoteNotional ||
+      left.metrics.spreadBps - right.metrics.spreadBps ||
+      left.ticker.symbol.localeCompare(right.ticker.symbol);
+  });
+  return sorted.map((row, index) => ({ ...row, rank: index + 1 }));
+}
+
+export type BinanceSpotScannerRankingMode = "quote_notional" | "spread" | "imbalance";
+
 export interface BinanceSpotPublicScannerSnapshot {
   source: "binance_spot_public_rest";
   requestCount: 1;
@@ -226,10 +251,9 @@ export async function fetchBinanceSpotPublicScannerSnapshot(options: {
     }
   }
 
-  const ranked = [...bySymbol.values()].sort((left, right) =>
-    right.bestLevelQuoteNotional - left.bestLevelQuoteNotional ||
-    left.metrics.spreadBps - right.metrics.spreadBps ||
-    left.ticker.symbol.localeCompare(right.ticker.symbol),
+  const ranked = rankBinanceSpotScannerRows(
+    [...bySymbol.values()],
+    "quote_notional",
   ).slice(0, BINANCE_SPOT_SCANNER_MAX_ROWS).map((row, index) => ({ ...row, rank: index + 1 }));
 
   if (ranked.length === 0) {
