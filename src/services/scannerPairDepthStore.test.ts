@@ -117,6 +117,26 @@ describe('observed aggregate-level presence', () => {
     expect(current.asks[0].observedSinceMs).toBe(start + 1_001);
   });
 
+
+  it('resets sequence and aggregate-level presence when a canonical instrument is remapped to another provider symbol', () => {
+    const store = new ScannerDepthSnapshotStore();
+    const start = 1_800_000_000_000;
+    expect(store.publish(depth(10, { receivedAtMs: start }), identity)).toBe(true);
+
+    const remappedIdentity = { ...identity, rawSymbol: 'ETHUSDT' };
+    expect(store.publish(depth(2, {
+      symbol: 'ETHUSDT',
+      receivedAtMs: start + 250,
+      bids: [['100', '4']],
+    }), remappedIdentity)).toBe(true);
+
+    const snapshots = store.getSnapshot().snapshots;
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0].symbol).toBe('ETHUSDT');
+    expect(snapshots[0].sequence).toBe(2);
+    expect(snapshots[0].bids[0].observedSinceMs).toBe(start + 250);
+  });
+
   it('rejects a timestamp regression even when provider sequence increases', () => {
     const store = new ScannerDepthSnapshotStore();
     expect(store.publish(depth(10, { receivedAtMs: 1_800_000_000_100 }), identity)).toBe(true);
