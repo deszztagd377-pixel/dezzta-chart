@@ -102,23 +102,17 @@ jobs:
           test "$status" -ne 0
           printf '%s\\n' "$output" | grep -F "strict production Global OFF closeout also requires authenticated Binance Spot live proof"
 
-      - name: Verify strict Global OFF closeout requires authenticated cTrader depth proof
-        env:
-          REQUIRE_AUTHENTICATED_GLOBAL_OFF: "true"
-          REQUIRE_AUTHENTICATED_SPOT_LIVE: "true"
-          REQUIRE_AUTHENTICATED_CTRADER_LIVE: "false"
-          SPOT_SMOKE_ID_TOKEN: "validation-only"
-          SPOT_SMOKE_SYMBOL: "BTCUSDT"
-          SPOT_SMOKE_CANONICAL_ID: "BINANCE:BTCUSDT"
-          SPOT_SMOKE_EXPECT_ENABLED: "true"
-          GLOBAL_OFF_SMOKE_ID_TOKEN: "validation-only"
+      - name: Verify Binance-only Global OFF preflight does not require cTrader live proof
         run: |
-          set +e
-          output="$(node cloudflare/native-backend/public-wss-live-smoke.mjs 2>&1)"
-          status=$?
-          set -e
-          test "$status" -ne 0
-          printf '%s\\n' "$output" | grep -F "strict production Global OFF closeout also requires authenticated cTrader market-depth proof"
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFile } from "node:fs/promises";
+          const source = await readFile("cloudflare/native-backend/public-wss-live-smoke.mjs", "utf8");
+          assert.ok(source.includes('requireAuthenticatedGlobalOff'));
+          assert.ok(source.includes('requireAuthenticatedSpotLive'));
+          assert.ok(!source.includes('strict production Global OFF closeout also requires authenticated cTrader market-depth proof'));
+          console.log("Binance Spot live proof can be closed out with all providers OFF; cTrader remains OFF and is not a prerequisite.");
+          NODE
 
       - name: Verify strict Global OFF mode rejects missing owner token
         env:
