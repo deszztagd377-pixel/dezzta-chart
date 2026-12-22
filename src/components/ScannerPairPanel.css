@@ -75,3 +75,44 @@
 .scanner-pair__live-book header > strong { flex: 0 0 auto; color: #b8c9d9; font-size: 10px; }
 .scanner-pair__live-meta { color: #8194a9; font-size: 10px; }
 .scanner-pair__live-table { min-width: 1120px; }
+
+
+/* Mobile-first scanner layout: controls stack cleanly and wide market tables
+   remain horizontally scrollable instead of compressing their data columns. */
+.scanner-pair__header > div { min-width: 0; }
+.scanner-pair__controls { flex-wrap: wrap; }
+.scanner-pair__controls label { flex: 1 1 100%; }
+.scanner-pair__controls select { width: 100%; min-width: 0; }
+.scanner-pair__controls button { flex: 1 1 0; min-width: 0; min-height: 40px; }
+.scanner-pair__table-wrap { max-width: 100%; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.scanner-pair__table th { position: sticky; top: 0; z-index: 1; background: #111e2b; }
+.scanner-pair__depth,
+.scanner-pair__live-book { min-width: 0; }
+.scanner-pair__depth > header,
+.scanner-pair__live-book > header { min-width: 0; }
+.scanner-pair__depth > header > div,
+.scanner-pair__live-book > header > div { min-width: 0; }
+.scanner-pair__empty,
+.scanner-pair__message,
+.scanner-pair__depth-empty { overflow-wrap: anywhere; }
+
+@media (max-width: 420px) {
+  .scanner-pair { padding: 12px 10px calc(18px + env(safe-area-inset-bottom)); }
+  .scanner-pair__header { gap: 7px; }
+  .scanner-pair__header h2 { font-size: 19px; }
+  .scanner-pair__header p:last-child { max-width: 30ch; }
+  .scanner-pair__status { padding: 4px 5px; font-size: 8px; }
+  .scanner-pair__controls { gap: 7px; }
+  .scanner-pair__controls button { flex-basis: 100%; }
+  .scanner-pair__coverage { gap: 7px 12px; }
+  .scanner-pair__summary { gap: 6px 10px; }
+  .scanner-pair__summary strong { font-size: 17px; }
+  .scanner-pair__table th,
+  .scanner-pair__table td { padding: 8px 7px; }
+  .scanner-pair__depth > header,
+  .scanner-pair__live-book > header { align-items: flex-start; }
+  .scanner-pair__depth header p,
+  .scanner-pair__live-book header p { max-width: 34ch; }
+  .scanner-pair__interpretation,
+  .scanner-pair__pair-evidence { min-width: 260px; }
+}
