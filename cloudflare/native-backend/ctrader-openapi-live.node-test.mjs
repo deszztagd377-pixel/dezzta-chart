@@ -722,3 +722,19 @@ test("tracks observed cTrader quote residence and updates without inventing pre-
   assert.equal(events[3].depth.quoteObservations[0].observedAtMs, 7_000,
     "a reappearing quote starts a new observed window");
 });
+
+
+test("resets observed quote residence statistics when a new cTrader session starts", async () => {
+  const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket });
+  adapter.depthQuoteDeleteCount = 4;
+  adapter.depthObservedLifetimeTotalMs = 12_000;
+  adapter.depthObservedLifetimeMaxMs = 8_000;
+  adapter.lastDepthChanges = { added: [{ id: "old" }], updated: [], deleted: [] };
+  await adapter.start();
+  assert.equal(adapter.health().depthQuoteDeleteCount, 0);
+  assert.equal(adapter.health().depthObservedLifetimeMeanMs, null);
+  assert.equal(adapter.health().depthObservedLifetimeMaxMs, null);
+  assert.deepEqual(adapter.depthSnapshot().quoteObservations, []);
+  assert.deepEqual(adapter.lastDepthChanges, { added: [], updated: [], deleted: [] });
+  await adapter.stop();
+});
