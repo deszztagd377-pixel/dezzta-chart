@@ -67,12 +67,21 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
 
   const disconnect = async () => {
     const current = connectionRef.current;
-    if (!current) { setStatus("closed"); return true; }
+    if (!current) {
+      setStatus("closed");
+      setLastEvent(null);
+      setLastQuoteEvent(null);
+      setLastDepthEvent(null);
+      return true;
+    }
     const confirmed = await current.closeAndWait(1_500);
     if (confirmed && connectionRef.current === current) {
       connectionRef.current = null;
       setActiveSymbol(null);
       setStatus("closed");
+      setLastEvent(null);
+      setLastQuoteEvent(null);
+      setLastDepthEvent(null);
     } else if (!confirmed) {
       setError("Penutupan stream belum terkonfirmasi; pair baru diblokir.");
     }
@@ -130,6 +139,9 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
           if (connectionRef.current === connection) {
             connectionRef.current = null;
             setActiveSymbol(null);
+            setLastEvent(null);
+            setLastQuoteEvent(null);
+            setLastDepthEvent(null);
           }
         },
       });
@@ -250,8 +262,8 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
               </div>
               <p className="ctrader-depth__integrity">Snapshot lengkap belum diverifikasi. Ini hanya level yang terakumulasi dari delta provider; sequence provider tidak tersedia.</p>
               <div className="ctrader-depth__grid">
-                {renderLevels("ASK", quoteView.asks)}
-                {renderLevels("BID", quoteView.bids)}
+                {renderLevels("ASK", depthView.asks)}
+                {renderLevels("BID", depthView.bids)}
               </div>
               <section className="ctrader-depth__residence" aria-label="Observed quote residence">
                 <div className="ctrader-depth__heading">
