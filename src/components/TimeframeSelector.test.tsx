@@ -4,39 +4,52 @@ import { describe, expect, it, vi } from 'vitest';
 import TimeframeSelector from './TimeframeSelector';
 
 describe('TimeframeSelector', () => {
-  it('exposes only the daily demo interval as selectable', () => {
+  it('does not mark a production interval available without a verified provider source', () => {
     const markup = renderToStaticMarkup(
       <TimeframeSelector selected="1d" onSelect={vi.fn()} />,
     );
-    const buttons = markup.match(/<button\b[^>]*>/g) ?? [];
-    const disabledButtons = buttons.filter((button) =>
-      /\sdisabled(?:="")?/.test(button),
-    );
+    const buttons = markup.match(/<button\\b[^>]*>/g) ?? [];
+    const disabledButtons = buttons.filter(button => /\\sdisabled(?:="")?/.test(button));
 
     expect(buttons).toHaveLength(18);
-    expect(disabledButtons).toHaveLength(17);
-    expect((markup.match(/aria-pressed="true"/g) ?? [])).toHaveLength(1);
-    expect(markup).toContain('>1D</button>');
-    expect(markup).toContain('SAMPLE DATA: DAILY ONLY');
-    expect(markup).toContain('Other intervals require a verified matching data source.');
+    expect(disabledButtons).toHaveLength(18);
+    expect(markup).toContain('NO VERIFIED LIVE INTERVALS');
+    expect(markup).not.toContain('SAMPLE DATA: DAILY ONLY');
   });
 
-  it('keeps second intervals unavailable when opted in without a verified live source', () => {
+  it('enables only intervals explicitly verified by a live provider', () => {
     const markup = renderToStaticMarkup(
-      <TimeframeSelector selected="1d" onSelect={vi.fn()} allowSecondTimeframes />,
+      <TimeframeSelector selected="1d" onSelect={vi.fn()} verifiedTimeframes={['1d', '5m']} />,
     );
-    const oneSecondButton = (markup.match(/<button[^>]*>1s<\/button>/) ?? [])[0];
+    const buttons = markup.match(/<button\\b[^>]*>/g) ?? [];
+    const enabledButtons = buttons.filter(button => !/\\sdisabled(?:="")?/.test(button));
 
-    expect(oneSecondButton).toBeDefined();
-    expect(oneSecondButton).toContain('disabled');
-    expect(markup).toContain('opted in, but remain unavailable');
+    expect(enabledButtons).toHaveLength(2);
+    expect(enabledButtons[0]).toContain('>5m</button>');
+    expect(enabledButtons[1]).toContain('>1D</button>');
+    expect(markup).toContain('VERIFIED LIVE INTERVALS: 5m, 1D');
   });
 
-  it('keeps unavailable intervals disabled even when another interval is selected', () => {
-    const markup = renderToStaticMarkup(
-      <TimeframeSelector selected="1d" onSelect={vi.fn()} />,
+  it('requires explicit opt-in as well as provider verification for second intervals', () => {
+    const optedOut = renderToStaticMarkup(
+      <TimeframeSelector selected="1d" onSelect={vi.fn()} verifiedTimeframes={['1s', '1d']} />,
     );
-    const oneSecondButton = (markup.match(/<button[^>]*>1s<\/button>/) ?? [])[0];
+    const optedIn = renderToStaticMarkup(
+      <TimeframeSelector selected="1d" onSelect={vi.fn()} allowSecondTimeframes verifiedTimeframes={['1s', '1d']} />,
+    );
+    const optedOutButton = (optedOut.match(/<button[^>]*>1s<\\/button>/) ?? [])[0];
+    const optedInButton = (optedIn.match(/<button[^>]*>1s<\\/button>/) ?? [])[0];
+
+    expect(optedOutButton).toContain('disabled');
+    expect(optedInButton).not.toContain('disabled');
+    expect(optedIn).toContain('VERIFIED LIVE INTERVALS: 1s, 1D');
+  });
+
+  it('keeps all unverified intervals disabled even when another interval is selected', () => {
+    const markup = renderToStaticMarkup(
+      <TimeframeSelector selected="1d" onSelect={vi.fn()} verifiedTimeframes={['1d']} />,
+    );
+    const oneSecondButton = (markup.match(/<button[^>]*>1s<\\/button>/) ?? [])[0];
 
     expect(oneSecondButton).toBeDefined();
     expect(oneSecondButton).toContain('disabled');
