@@ -21,7 +21,7 @@ describe('ScannerDepthSnapshotStore', () => {
     let notified = 0;
     store.subscribe(() => { notified += 1; });
     expect(store.publish(depth(10), identity)).toBe(true);
-    expect(store.getSnapshot().snapshots[0].bids[0]).toEqual({ price: 100, size: 2 });
+    expect(store.getSnapshot().snapshots[0].bids[0]).toEqual({ price: 100, size: 2, observedSinceMs: 1_800_000_000_000 });
     expect(notified).toBe(1);
   });
   it('rejects non-snapshot events, wrong symbols and malformed levels', () => {
@@ -29,6 +29,32 @@ describe('ScannerDepthSnapshotStore', () => {
     expect(store.publish(depth(10, { snapshot: false }), identity)).toBe(false);
     expect(store.publish(depth(10, { symbol: 'ETHUSDT' }), identity)).toBe(false);
     expect(store.publish(depth(10, { bids: [['bad', '2']] }), identity)).toBe(false);
+    expect(store.getSnapshot().snapshots).toHaveLength(0);
+  });
+  it('accepts a valid bid-only provider snapshot without fabricating asks', () => {
+    const store = new ScannerDepthSnapshotStore();
+    expect(store.publish(depth(10, { asks: [] }), identity)).toBe(true);
+    const snapshot = store.getSnapshot().snapshots[0];
+    expect(snapshot.bids).toHaveLength(2);
+    expect(snapshot.asks).toHaveLength(0);
+  });
+  it('accepts a valid ask-only provider snapshot without fabricating bids', () => {
+    const store = new ScannerDepthSnapshotStore();
+    expect(store.publish(depth(10, { bids: [] }), identity)).toBe(true);
+    const snapshot = store.getSnapshot().snapshots[0];
+    expect(snapshot.bids).toHaveLength(0);
+    expect(snapshot.asks).toHaveLength(2);
+  });
+  it('preserves one-sided provider depth without inventing the missing side', () => {
+    const store = new ScannerDepthSnapshotStore();
+    expect(store.publish(depth(10, { asks: [] }), identity)).toBe(true);
+    const snapshot = store.getSnapshot().snapshots[0];
+    expect(snapshot.bids.length).toBeGreaterThan(0);
+    expect(snapshot.asks).toEqual([]);
+  });
+  it('rejects a provider snapshot with both sides empty', () => {
+    const store = new ScannerDepthSnapshotStore();
+    expect(store.publish(depth(10, { bids: [], asks: [] }), identity)).toBe(false);
     expect(store.getSnapshot().snapshots).toHaveLength(0);
   });
   it('rejects duplicate and out-of-order sequence updates', () => {
@@ -47,5 +73,44 @@ describe('ScannerDepthSnapshotStore', () => {
     expect(store.getSnapshot().snapshots).toHaveLength(2);
     store.clear();
     expect(store.getSnapshot().snapshots).toHaveLength(0);
+  });
+});
+
+
+describe('observed aggregate-level presence', () => {
+  it('preserves continuous price-level presence across fresh snapshots and resets after disappearance', () => {
+    const store = new ScannerDepthSnapshotStore();
+    const start = 1_800_000_000_000;
+    expect(store.publish(depth(10, { receivedAtMs: start }), identity)).toBe(true);
+    let current = store.getSnapshot().snapshots[0];
+    expect(current.bids[0].observedSinceMs).toBe(start);
+
+    expect(store.publish(depth(11, {
+      receivedAtMs: start + 2_500,
+      bids: [['100', '8'], ['99', '3']],
+    }), identity)).toBe(true);
+    current = store.getSnapshot().snapshots[0];
+    expect(current.bids[0].size).toBe(8);
+    expect(current.bids[0].observedSinceMs).toBe(start);
+    expect(current.asks[0].observedSinceMs).toBe(start);
+
+    expect(store.publish(depth(12, {
+      receivedAtMs: start + 3_000,
+      bids: [['99', '3']],
+    }), identity)).toBe(true);
+    expect(store.publish(depth(13, {
+      receivedAtMs: start + 4_000,
+      bids: [['100', '2'], ['99', '3']],
+    }), identity)).toBe(true);
+    current = store.getSnapshot().snapshots[0];
+    expect(current.bids[0].observedSinceMs).toBe(start + 4_000);
+    expect(current.bids[1].observedSinceMs).toBe(start);
+  });
+
+  it('rejects a timestamp regression even when provider sequence increases', () => {
+    const store = new ScannerDepthSnapshotStore();
+    expect(store.publish(depth(10, { receivedAtMs: 1_800_000_000_100 }), identity)).toBe(true);
+    expect(store.publish(depth(11, { receivedAtMs: 1_800_000_000_099 }), identity)).toBe(false);
+    expect(store.getSnapshot().snapshots[0].sequence).toBe(10);
   });
 });

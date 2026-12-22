@@ -6,6 +6,8 @@
 export interface OrderBookLevel {
   price: number;
   size: number;
+  /** First consecutive snapshot timestamp at which this aggregate price level was observed. */
+  observedSinceMs?: number;
 }
 
 export interface OrderBookSnapshot {
@@ -24,6 +26,13 @@ export interface OrderBookValidationOptions {
   maxSnapshotAgeMs: number;
   maxFutureSkewMs: number;
   maxLevelsPerSide: number;
+}
+
+export interface OrderBookDepthBand {
+  distancePct: number;
+  bidDepth: number;
+  askDepth: number;
+  imbalance: number | null;
 }
 
 export type OrderBookExclusionReason =
@@ -55,9 +64,12 @@ export type OrderBookAnalysis =
       totalDepth: number;
       spread: number | null;
       spreadBps: number | null;
-      depthImbalance: number;
+      depthImbalance: number | null;
       bidTopLevelConcentration: number;
       askTopLevelConcentration: number;
+      depthBands: readonly OrderBookDepthBand[] | null;
+      maxBidLevelPresenceMs: number | null;
+      maxAskLevelPresenceMs: number | null;
       bidLevelsUsed: number;
       askLevelsUsed: number;
     };
@@ -138,12 +150,42 @@ export function analyzeOrderBookSnapshot(
   const mid = bestBid === undefined || bestAsk === undefined ? null : bestBid / 2 + bestAsk / 2;
   const spreadBps = spread === null || mid === null || !Number.isFinite(mid) || mid <= 0
     ? null : (spread / mid) * 10_000;
-  const depthImbalance = totalDepth === 0 ? 0 : (bidDepth - askDepth) / totalDepth;
+  const depthImbalance = bidDepth === 0 || askDepth === 0 ? null : (bidDepth - askDepth) / totalDepth;
+  const depthBands: OrderBookDepthBand[] | null = mid === null || !Number.isFinite(mid) || mid <= 0
+    ? null
+    : [0.5, 1, 2, 5, 10].map(distancePct => {
+        const bidBandDepth = sumDepth(snapshot.bids.filter(level =>
+          ((mid - level.price) / mid) * 100 <= distancePct,
+        ));
+        const askBandDepth = sumDepth(snapshot.asks.filter(level =>
+          ((level.price - mid) / mid) * 100 <= distancePct,
+        ));
+        const bandTotal = bidBandDepth + askBandDepth;
+        return {
+          distancePct,
+          bidDepth: bidBandDepth,
+          askDepth: askBandDepth,
+          imbalance: bidBandDepth > 0 && askBandDepth > 0 ? (bidBandDepth - askBandDepth) / bandTotal : null,
+        };
+      });
   const bidTopLevelConcentration = bidDepth === 0 ? 0 : (snapshot.bids[0]?.size ?? 0) / bidDepth;
   const askTopLevelConcentration = askDepth === 0 ? 0 : (snapshot.asks[0]?.size ?? 0) / askDepth;
+  const maxObservedPresence = (levels: readonly OrderBookLevel[]): number | null => {
+    if (!levels.length || levels.some(level =>
+      !Number.isSafeInteger(level.observedSinceMs) ||
+      (level.observedSinceMs as number) < 0 ||
+      (level.observedSinceMs as number) > snapshot.timestampMs,
+    )) return null;
+    return Math.max(...levels.map(level => snapshot.timestampMs - (level.observedSinceMs as number)));
+  };
+  const maxBidLevelPresenceMs = maxObservedPresence(snapshot.bids);
+  const maxAskLevelPresenceMs = maxObservedPresence(snapshot.asks);
 
   if (![spreadBps, depthImbalance, bidTopLevelConcentration, askTopLevelConcentration]
-      .every(value => value === null || Number.isFinite(value))) return invalid('numeric_overflow');
+      .every(value => value === null || Number.isFinite(value)) ||
+      (depthBands && depthBands.some(band =>
+        ![band.bidDepth, band.askDepth].every(Number.isFinite) || (band.imbalance !== null && !Number.isFinite(band.imbalance)),
+      ))) return invalid('numeric_overflow');
 
   return {
     ok: true,
@@ -161,6 +203,9 @@ export function analyzeOrderBookSnapshot(
     depthImbalance,
     bidTopLevelConcentration,
     askTopLevelConcentration,
+    depthBands: depthBands ? Object.freeze(depthBands) : null,
+    maxBidLevelPresenceMs,
+    maxAskLevelPresenceMs,
     bidLevelsUsed: snapshot.bids.length,
     askLevelsUsed: snapshot.asks.length,
   };
@@ -175,15 +220,50 @@ export function analyzeOrderBookSnapshot(
 export function describeOrderBookSnapshot(analysis: OrderBookAnalysis): string {
   if (!analysis.ok) return `Snapshot tidak valid: ${analysis.reason.replace(/_/g, ' ')}.`;
 
-  const imbalancePct = analysis.depthImbalance * 100;
-  const sideDescription = Math.abs(imbalancePct) < 5
-    ? `Displayed depth relatif seimbang (bid ${analysis.bidDepth.toFixed(4)} vs ask ${analysis.askDepth.toFixed(4)}).`
-    : imbalancePct > 0
-      ? `Displayed bid lebih tebal ${imbalancePct.toFixed(1)}% dari total depth (bid ${analysis.bidDepth.toFixed(4)} vs ask ${analysis.askDepth.toFixed(4)}).`
-      : `Displayed ask lebih tebal ${Math.abs(imbalancePct).toFixed(1)}% dari total depth (ask ${analysis.askDepth.toFixed(4)} vs bid ${analysis.bidDepth.toFixed(4)}).`;
+  const imbalancePct = analysis.depthImbalance === null ? null : analysis.depthImbalance * 100;
+  const sideDescription = imbalancePct === null
+    ? `Imbalance dua sisi belum dapat dihitung (bid ${analysis.bidDepth.toFixed(4)} vs ask ${analysis.askDepth.toFixed(4)}); salah satu sisi tidak memiliki depth terlihat.`
+    : Math.abs(imbalancePct) < 5
+      ? `Displayed depth relatif seimbang (bid ${analysis.bidDepth.toFixed(4)} vs ask ${analysis.askDepth.toFixed(4)}).`
+      : imbalancePct > 0
+        ? `Displayed bid lebih tebal ${imbalancePct.toFixed(1)}% dari total depth (bid ${analysis.bidDepth.toFixed(4)} vs ask ${analysis.askDepth.toFixed(4)}).`
+        : `Displayed ask lebih tebal ${Math.abs(imbalancePct).toFixed(1)}% dari total depth (ask ${analysis.askDepth.toFixed(4)} vs bid ${analysis.bidDepth.toFixed(4)}).`;
   const spreadDescription = analysis.spreadBps === null
     ? 'Spread dua sisi tidak tersedia pada snapshot ini.'
     : `Spread teramati ${analysis.spreadBps.toFixed(3)} bps.`;
   const concentrationDescription = `Level teratas memuat ${(analysis.bidTopLevelConcentration * 100).toFixed(1)}% depth bid dan ${(analysis.askTopLevelConcentration * 100).toFixed(1)}% depth ask.`;
-  return `${sideDescription} ${spreadDescription} ${concentrationDescription} Ini snapshot displayed size, bukan bukti order bertahan atau niat pelaku.`;
+  const bands = analysis.depthBands;
+  let distanceProfile = 'Profil jarak tidak tersedia tanpa midpoint dua sisi.';
+  if (bands?.length) {
+    const near = bands[0];
+    const outer = bands[bands.length - 1];
+    const bandSummary = (band: OrderBookDepthBand) => band.imbalance === null
+      ? band.bidDepth === 0 && band.askDepth === 0
+        ? 'no visible depth'
+        : `one-sided depth (bid ${band.bidDepth.toFixed(4)}, ask ${band.askDepth.toFixed(4)}); imbalance unavailable`
+      : `imbalance ${(band.imbalance * 100).toFixed(1)}%`;
+    if (near.imbalance === null || outer.imbalance === null) {
+      distanceProfile = `Profil band: 0.5% ${bandSummary(near)}; 10% ${bandSummary(outer)}.`;
+    } else {
+      const nearPct = near.imbalance * 100;
+      const outerPct = outer.imbalance * 100;
+      if (nearPct * outerPct < 0 && Math.abs(nearPct) >= 15 && Math.abs(outerPct) >= 15) {
+        distanceProfile = `Struktur depth berlawanan: band 0.5% ${nearPct.toFixed(1)}%, sedangkan band 10% ${outerPct.toFixed(1)}%.`;
+      } else if (Math.abs(nearPct) - Math.abs(outerPct) >= 10) {
+        distanceProfile = `Asimetri lebih terkonsentrasi dekat midpoint (0.5% ${nearPct.toFixed(1)}% vs 10% ${outerPct.toFixed(1)}%).`;
+      } else if (Math.abs(outerPct) - Math.abs(nearPct) >= 10) {
+        distanceProfile = `Asimetri lebih dominan di depth luar (0.5% ${nearPct.toFixed(1)}% vs 10% ${outerPct.toFixed(1)}%).`;
+      } else {
+        distanceProfile = `Profil imbalance relatif konsisten dari 0.5% (${nearPct.toFixed(1)}%) ke 10% (${outerPct.toFixed(1)}%).`;
+      }
+    }
+  }
+  const bidPresence = analysis.maxBidLevelPresenceMs === null
+    ? 'bid belum cukup riwayat'
+    : `bid ${(analysis.maxBidLevelPresenceMs / 1000).toFixed(1)}s`;
+  const askPresence = analysis.maxAskLevelPresenceMs === null
+    ? 'ask belum cukup riwayat'
+    : `ask ${(analysis.maxAskLevelPresenceMs / 1000).toFixed(1)}s`;
+  const presenceDescription = `Presence level harga agregat maksimum: ${bidPresence}, ${askPresence}.`;
+  return `${analysis.symbol} @ ${analysis.venue}: ${sideDescription} ${spreadDescription} ${concentrationDescription} ${distanceProfile} ${presenceDescription} Ini snapshot displayed size; bukan bukti order individual, spoofing, iceberg, atau niat pelaku.`;
 }

@@ -197,7 +197,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
         <header>
           <div>
             <h3 id="scanner-pair-depth-title">Order book depth · Binance Spot</h3>
-            <p>Snapshot provider tervalidasi; hanya data berumur maksimal 5 detik.</p>
+            <p>Snapshot provider tervalidasi per pair; imbalance hanya dihitung saat bid dan ask sama-sama terlihat. Band 0.5–10% dan presence memakai level yang benar-benar terlihat, maksimal umur 5 detik.</p>
           </div>
           <strong>{freshDepthRows.length} fresh</strong>
         </header>
@@ -206,7 +206,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
         ) : (
           <div className="scanner-pair__table-wrap">
             <table className="scanner-pair__table scanner-pair__depth-table">
-              <thead><tr><th>Pair</th><th>Spread (bps)</th><th>Bid depth</th><th>Ask depth</th><th>Imbalance</th><th>Top concentration B/A</th><th>Interpretasi snapshot</th></tr></thead>
+              <thead><tr><th>Pair</th><th>Spread (bps)</th><th>Bid depth</th><th>Ask depth</th><th>Imbalance</th><th>Top concentration B/A</th><th>Imbalance by distance</th><th>Observed price-level presence</th><th>Interpretasi snapshot</th></tr></thead>
               <tbody>
                 {freshDepthRows.map(({ snapshot, analysis }) => analysis.ok ? (
                   <tr key={snapshot.canonicalInstrumentId}>
@@ -214,8 +214,17 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
                     <td>{analysis.spreadBps === null ? "—" : analysis.spreadBps.toFixed(3)}</td>
                     <td>{formatDepth(analysis.bidDepth)}</td>
                     <td>{formatDepth(analysis.askDepth)}</td>
-                    <td>{formatPercent(analysis.depthImbalance * 100)}</td>
+                    <td>{analysis.depthImbalance === null ? "Incomplete · one-sided" : formatPercent(analysis.depthImbalance * 100)}</td>
                     <td>{formatPercent(analysis.bidTopLevelConcentration * 100)} / {formatPercent(analysis.askTopLevelConcentration * 100)}</td>
+                    <td className="scanner-pair__bands">{analysis.depthBands
+                      ? analysis.depthBands.map(band => (
+                        <span key={band.distancePct} className={band.imbalance === null ? "scanner-pair__bands--incomplete" : undefined}>{band.distancePct}%: {band.imbalance === null ? (band.bidDepth === 0 && band.askDepth === 0 ? "No visible depth" : "One-sided · incomplete") : formatPercent(band.imbalance * 100)}</span>
+                      ))
+                      : "Midpoint tidak tersedia"}</td>
+                    <td className="scanner-pair__bands">
+                      <span>Bid max: {analysis.maxBidLevelPresenceMs === null ? "—" : `${(analysis.maxBidLevelPresenceMs / 1000).toFixed(1)}s`}</span>
+                      <span>Ask max: {analysis.maxAskLevelPresenceMs === null ? "—" : `${(analysis.maxAskLevelPresenceMs / 1000).toFixed(1)}s`}</span>
+                    </td>
                     <td className="scanner-pair__interpretation">{describeOrderBookSnapshot(analysis)}</td>
                   </tr>
                 ) : null)}
@@ -226,7 +235,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
       </section>
 
       <footer className="scanner-pair__footnote">
-        Halaman ini tidak mengaktifkan WebSocket atau upstream. Data berasal dari cache candle yang sudah diterima sebelumnya; pair tanpa data segar dikeluarkan. Analitik order book memakai snapshot depth Binance tervalidasi yang terakhir diterima; snapshot kedaluwarsa otomatis dikeluarkan.
+        Halaman ini tidak mengaktifkan WebSocket atau upstream. Data berasal dari cache candle yang sudah diterima sebelumnya; pair tanpa data segar dikeluarkan. Analitik order book memakai snapshot depth Binance tervalidasi yang terakhir diterima; snapshot kedaluwarsa otomatis dikeluarkan. Band jarak dihitung relatif terhadap midpoint snapshot. Durasi observed price-level adalah keberadaan level harga agregat pada snapshot berurutan, bukan umur satu order individual dan bukan bukti iceberg atau spoofing.
       </footer>
     </section>
   );

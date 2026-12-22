@@ -66,15 +66,20 @@ describe('analyzeOrderBookSnapshot', () => {
     expect(analyzeOrderBookSnapshot(snapshot({ bids: [], asks: [] }), options)).toEqual({ ok: false, reason: 'empty_book' });
   });
 
-  it('supports a one-sided book without inventing a spread', () => {
-    const result = analyzeOrderBookSnapshot(snapshot({ asks: [] }), options);
+  it('supports a one-sided book without inventing a spread or hiding available-side presence', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({
+      bids: [{ price: 99, size: 2, observedSinceMs: NOW - 200 }],
+      asks: [],
+    }), options);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.spread).toBeNull();
     expect(result.spreadBps).toBeNull();
-    expect(result.depthImbalance).toBe(1);
+    expect(result.depthImbalance).toBeNull();
     expect(result.askDepth).toBe(0);
     expect(result.askTopLevelConcentration).toBe(0);
+    expect(result.maxBidLevelPresenceMs).toBe(100);
+    expect(result.maxAskLevelPresenceMs).toBeNull();
   });
 
   it('enforces configured level caps and guards aggregate quantity overflow', () => {
@@ -124,9 +129,115 @@ describe('describeOrderBookSnapshot', () => {
     expect(describeOrderBookSnapshot(bidHeavy)).not.toBe(describeOrderBookSnapshot(balanced));
   });
 
+  it('distinguishes near-midpoint bid depth from outer ask depth for each pair', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({
+      bids: [{ price: 99.8, size: 9 }, { price: 95, size: 1 }],
+      asks: [{ price: 100.2, size: 1 }, { price: 105, size: 30 }],
+    }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const explanation = describeOrderBookSnapshot(result);
+    expect(explanation).toContain('ES @ CME');
+    expect(explanation).toContain('Struktur depth berlawanan');
+    expect(explanation).toContain('band 0.5%');
+    expect(explanation).toContain('band 10%');
+  });
+
+  it('keeps one-sided depth explicit and does not fabricate a distance profile', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({ asks: [] }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const explanation = describeOrderBookSnapshot(result);
+    expect(explanation).toContain('Spread dua sisi tidak tersedia');
+    expect(explanation).toContain('Profil jarak tidak tersedia');
+  });
+
+  it('labels one-sided displayed depth as incomplete and preserves per-side presence', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({
+      bids: [{ price: 99, size: 2, observedSinceMs: NOW - 300 }],
+      asks: [],
+    }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const explanation = describeOrderBookSnapshot(result);
+    expect(explanation).toContain('Imbalance dua sisi belum dapat dihitung');
+    expect(explanation).toContain('bid 0.2s');
+    expect(explanation).toContain('ask belum cukup riwayat');
+  });
+
   it('does not invent a two-sided spread for a one-sided book', () => {
     const oneSided = analyzeOrderBookSnapshot(snapshot({ asks: [] }), options);
     expect(oneSided.ok).toBe(true);
     expect(describeOrderBookSnapshot(oneSided)).toContain('Spread dua sisi tidak tersedia');
   });
 });
+
+
+describe('distance-banded depth', () => {
+  it('calculates cumulative bid/ask depth and imbalance inside 0.5, 1, 2, 5 and 10 percent bands', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({
+      bids: [
+        { price: 99.8, size: 2 },
+        { price: 99.2, size: 3 },
+        { price: 98, size: 5 },
+        { price: 95, size: 7 },
+      ],
+      asks: [
+        { price: 100.2, size: 1 },
+        { price: 100.8, size: 4 },
+        { price: 102, size: 6 },
+        { price: 105, size: 8 },
+      ],
+    }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.depthBands?.map(band => band.distancePct)).toEqual([0.5, 1, 2, 5, 10]);
+    expect(result.depthBands?.[0]).toMatchObject({ bidDepth: 2, askDepth: 1 });
+    expect(result.depthBands?.[1]).toMatchObject({ bidDepth: 5, askDepth: 5 });
+    expect(result.depthBands?.[2]).toMatchObject({ bidDepth: 10, askDepth: 11 });
+    expect(result.depthBands?.[3]).toMatchObject({ bidDepth: 17, askDepth: 19 });
+    expect(result.depthBands?.[4]).toMatchObject({ bidDepth: 17, askDepth: 19 });
+    expect(result.depthBands?.[0].imbalance).toBeCloseTo(1 / 3);
+  });
+
+  it('keeps an empty near band unknown while reporting two-sided outer depth', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({
+      bids: [{ price: 99.8, size: 4 }],
+      asks: [{ price: 110, size: 3 }],
+    }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.depthBands?.[0]).toMatchObject({ bidDepth: 0, askDepth: 0, imbalance: null });
+    expect(result.depthBands?.[4]).toMatchObject({ bidDepth: 4, askDepth: 3 });
+  });
+
+  it('keeps empty distance bands unknown instead of reporting neutral imbalance', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({
+      bids: [{ price: 99, size: 1 }],
+      asks: [{ price: 101, size: 1 }],
+    }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.depthBands?.[0]).toMatchObject({ bidDepth: 0, askDepth: 0, imbalance: null });
+  });
+
+  it('does not invent distance bands when a two-sided midpoint is unavailable', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({ asks: [] }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.depthBands).toBeNull();
+  });
+});
+
+
+  it('reports continuous observed level presence without claiming individual order lifetime', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({
+      timestampMs: NOW,
+      bids: [{ price: 99, size: 2, observedSinceMs: NOW - 4_000 }],
+      asks: [{ price: 101, size: 3, observedSinceMs: NOW - 1_500 }],
+    }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.maxBidLevelPresenceMs).toBe(4_000);
+    expect(result.maxAskLevelPresenceMs).toBe(1_500);
+  });
