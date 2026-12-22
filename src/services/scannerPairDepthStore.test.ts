@@ -59,8 +59,12 @@ describe('observed aggregate-level presence', () => {
     let current = store.getSnapshot().snapshots[0];
     expect(current.bids[0].observedSinceMs).toBe(start);
 
-    expect(store.publish(depth(11, { receivedAtMs: start + 2_500 }), identity)).toBe(true);
+    expect(store.publish(depth(11, {
+      receivedAtMs: start + 2_500,
+      bids: [['100', '8'], ['99', '3']],
+    }), identity)).toBe(true);
     current = store.getSnapshot().snapshots[0];
+    expect(current.bids[0].size).toBe(8);
     expect(current.bids[0].observedSinceMs).toBe(start);
     expect(current.asks[0].observedSinceMs).toBe(start);
 
