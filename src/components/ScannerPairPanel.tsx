@@ -77,11 +77,13 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
     if (!isActive || instruments.length === 0 || topOfBookState === "loading") return;
     setTopOfBookState("loading");
     setTopOfBookError("");
+    setTopOfBookSnapshot(null);
     try {
       const snapshot = await fetchBinanceSpotBookTickerSnapshot({ instruments });
       setTopOfBookSnapshot(snapshot);
       setTopOfBookState("ready");
     } catch (reason) {
+      setTopOfBookSnapshot(null);
       setTopOfBookState("error");
       setTopOfBookError(reason instanceof Error ? reason.message : "Binance top-of-book snapshot unavailable.");
     }
