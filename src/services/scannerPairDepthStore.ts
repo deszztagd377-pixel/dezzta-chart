@@ -46,8 +46,8 @@ export class ScannerDepthSnapshotStore {
     const value = event as Record<string, unknown>;
     const sequence = value.finalUpdateId;
     const timestampMs = value.receivedAtMs;
-    if (!Number.isSafeInteger(sequence) || Number(sequence) < 0 ||
-        !Number.isSafeInteger(timestampMs) || Number(timestampMs) <= 0) return false;
+    if (typeof sequence !== 'number' || !Number.isSafeInteger(sequence) || sequence < 0 ||
+        typeof timestampMs !== 'number' || !Number.isSafeInteger(timestampMs) || timestampMs <= 0) return false;
     const bids = parseLevels(value.bids);
     const asks = parseLevels(value.asks);
     if (!bids || !asks || (!bids.length && !asks.length)) return false;
