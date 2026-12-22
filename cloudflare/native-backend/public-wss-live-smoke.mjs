@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import https from "node:https";
 import { randomBytes } from "node:crypto";
+import { shouldDeferGlobalOffCleanup } from "./public-wss-smoke-policy.mjs";
 
 const base = new URL(
   process.env.PUBLIC_WSS_BASE_URL ||
@@ -41,6 +42,16 @@ assert.ok(
   "DEFER_GLOBAL_OFF_CLEANUP must be a boolean string",
 );
 const deferGlobalOffCleanup = deferGlobalOffCleanupValue === "true";
+const expectedDeferredCleanup = shouldDeferGlobalOffCleanup({
+  requireGlobalOff: requireAuthenticatedGlobalOff,
+  requireSpotLive: requireAuthenticatedSpotLive,
+  requireCtraderLive: requireAuthenticatedCtraderLive,
+});
+assert.equal(
+  deferGlobalOffCleanup,
+  expectedDeferredCleanup,
+  "deferred cleanup is valid only for a combined authenticated Spot+cTrader live run with final Global OFF",
+);
 if (deferGlobalOffCleanup) {
   assert.equal(
     requireAuthenticatedGlobalOff,
