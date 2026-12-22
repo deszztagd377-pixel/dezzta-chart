@@ -26,6 +26,8 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
   isActiveRef.current = isActive;
   const normalizedSymbol = symbol.trim().toUpperCase();
   const marketView = readCtraderMarketView(lastEvent);
+  const formatObservedAge = (milliseconds: number) => milliseconds < 1_000
+    ? `${milliseconds} ms` : `${(milliseconds / 1_000).toFixed(1)} s`;
 
   const refreshServerState = useCallback(async () => {
     if (!user) return;
@@ -244,6 +246,27 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
                 {renderLevels("ASK", marketView.asks)}
                 {renderLevels("BID", marketView.bids)}
               </div>
+              <section className="ctrader-depth__residence" aria-label="Observed quote residence">
+                <div className="ctrader-depth__heading">
+                  <strong>Quote residence · observed since subscription</strong>
+                  <span>+{marketView.depthChanges.addedCount} / ↻{marketView.depthChanges.updatedCount} / −{marketView.depthChanges.deleted.length}</span>
+                </div>
+                <p className="ctrader-depth__integrity">Umur di bawah hanya dihitung sejak adapter mulai mengamati quote; bukan umur order sebelum koneksi. Ini bukan klasifikasi spoofing atau iceberg.</p>
+                {marketView.quoteObservations.length === 0
+                  ? <p className="ctrader-depth__empty">Belum ada quote ID yang dapat diamati.</p>
+                  : marketView.quoteObservations.slice(0, 10).map(quote => (
+                    <div className="ctrader-depth__observation" key={quote.quoteId}>
+                      <span>{quote.side.toUpperCase()} · {quote.price} × {quote.size}</span>
+                      <strong>{formatObservedAge(quote.observedAgeMs)} · {quote.updateCount} update</strong>
+                    </div>
+                  ))}
+                {marketView.depthChanges.deleted.map(quote => (
+                  <div className="ctrader-depth__observation" key={quote.quoteId}>
+                    <span>REMOVED {quote.side.toUpperCase()} · {quote.price} × {quote.size}</span>
+                    <strong>Observed {formatObservedAge(quote.observedDurationMs)}</strong>
+                  </div>
+                ))}
+              </section>
             </div>
           )}
           {lastEvent && marketView.kind === "unavailable" && (
