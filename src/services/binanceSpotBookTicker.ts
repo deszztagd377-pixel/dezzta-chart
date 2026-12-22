@@ -129,3 +129,113 @@ export function analyzeBinanceSpotTopOfBook(
     imbalance: (bidNotional - askNotional) / totalNotional,
   };
 }
+
+export interface BinanceSpotPublicScannerRow {
+  rank: number;
+  ticker: BinanceSpotBookTicker;
+  metrics: BinanceSpotTopOfBookAnalysis;
+  bestLevelQuoteNotional: number;
+}
+
+export interface BinanceSpotPublicScannerSnapshot {
+  source: "binance_spot_public_rest";
+  requestCount: 1;
+  receivedAtMs: number;
+  scannedSymbols: number;
+  eligibleSymbols: number;
+  rejectedRows: number;
+  rows: BinanceSpotPublicScannerRow[];
+}
+
+/**
+ * One manual public REST snapshot across live USDT Spot symbols. It never
+ * opens a socket. Results are ranked by best-bid plus best-ask quote notional,
+ * capped at 150. This is not full depth, 24h turnover, or price prediction.
+ */
+export async function fetchBinanceSpotPublicScannerSnapshot(options: {
+  signal?: AbortSignal;
+  fetchImpl?: typeof fetch;
+} = {}): Promise<BinanceSpotPublicScannerSnapshot> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const response = await fetchImpl("https://data-api.binance.vision/api/v3/ticker/bookTicker", {
+    method: "GET",
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+    signal: options.signal,
+  });
+  if (!response.ok) {
+    throw new Error(response.status === 429
+      ? "Binance public REST rate limit reached; wait before refreshing."
+      : "Binance public bookTicker request failed (HTTP " + response.status + ").");
+  }
+
+  const payload: unknown = await response.json();
+  if (!Array.isArray(payload) || payload.length > 10_000) {
+    throw new Error("Binance public bookTicker response has an invalid shape.");
+  }
+
+  const receivedAtMs = Date.now();
+  const bySymbol = new Map<string, BinanceSpotPublicScannerRow>();
+  let rejectedRows = 0;
+  for (const entry of payload) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
+    const row = entry as Record<string, unknown>;
+    if (typeof row.symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(row.symbol) ||
+        !row.symbol.endsWith("USDT")) continue;
+    if (bySymbol.has(row.symbol)) {
+      throw new Error("Binance public bookTicker response contains a duplicate USDT symbol.");
+    }
+
+    const bidPrice = positiveNumber(row.bidPrice);
+    const bidQuantity = positiveNumber(row.bidQty);
+    const askPrice = positiveNumber(row.askPrice);
+    const askQuantity = positiveNumber(row.askQty);
+    if (bidPrice === null || bidQuantity === null || askPrice === null || askQuantity === null ||
+        bidPrice >= askPrice) {
+      rejectedRows += 1;
+      continue;
+    }
+
+    const ticker: BinanceSpotBookTicker = {
+      symbol: row.symbol,
+      bidPrice,
+      bidQuantity,
+      askPrice,
+      askQuantity,
+      receivedAtMs,
+    };
+    try {
+      const metrics = analyzeBinanceSpotTopOfBook(ticker);
+      const bestLevelQuoteNotional = metrics.bidNotional + metrics.askNotional;
+      if (!Number.isFinite(bestLevelQuoteNotional) || bestLevelQuoteNotional <= 0) {
+        rejectedRows += 1;
+        continue;
+      }
+      bySymbol.set(row.symbol, { rank: 0, ticker, metrics, bestLevelQuoteNotional });
+    } catch {
+      rejectedRows += 1;
+    }
+  }
+
+  const ranked = [...bySymbol.values()].sort((left, right) =>
+    right.bestLevelQuoteNotional - left.bestLevelQuoteNotional ||
+    left.metrics.spreadBps - right.metrics.spreadBps ||
+    left.ticker.symbol.localeCompare(right.ticker.symbol),
+  ).slice(0, 150).map((row, index) => ({ ...row, rank: index + 1 }));
+
+  if (ranked.length === 0) {
+    throw new Error("Binance public REST returned no valid live USDT Spot top-of-book rows.");
+  }
+
+  return {
+    source: "binance_spot_public_rest",
+    requestCount: 1,
+    receivedAtMs,
+    scannedSymbols: payload.length,
+    eligibleSymbols: bySymbol.size,
+    rejectedRows,
+    rows: ranked,
+  };
+}
