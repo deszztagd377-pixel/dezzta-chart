@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { explainCtraderMarketEvidence, readCtraderMarketView } from "./ctraderMarketView";
+import { assessCtraderObservationFreshness, explainCtraderMarketEvidence, readCtraderMarketView } from "./ctraderMarketView";
 import type { CtraderMarketEvent } from "./ctraderWebSocketClient";
 
 describe("cTrader live market view", () => {
@@ -137,5 +137,30 @@ describe("pair-specific cTrader evidence", () => {
 
   it("does not invent an explanation for unavailable provider evidence", () => {
     expect(explainCtraderMarketEvidence(null)).toContain("unavailable");
+  });
+});
+
+
+describe("cTrader receive-time freshness", () => {
+  const event = {
+    provider: "ctrader_open_api", type: "spot_quote", symbol: "EURUSD",
+    bid: "1.08765", ask: "1.08779", receivedAtMs: 10_000,
+  } as CtraderMarketEvent;
+
+  it("classifies a current provider observation as fresh", () => {
+    expect(assessCtraderObservationFreshness(event, 15_000)).toEqual({ status: "fresh", ageMs: 5_000 });
+  });
+
+  it("marks observations older than the freshness threshold stale", () => {
+    expect(assessCtraderObservationFreshness(event, 15_001)).toEqual({ status: "stale", ageMs: 5_001 });
+  });
+
+  it("rejects future timestamps and invalid thresholds", () => {
+    expect(assessCtraderObservationFreshness(event, 9_999)).toEqual({ status: "invalid" });
+    expect(assessCtraderObservationFreshness(event, 15_000, 0)).toEqual({ status: "invalid" });
+  });
+
+  it("does not infer freshness when no provider event exists", () => {
+    expect(assessCtraderObservationFreshness(null, 15_000)).toEqual({ status: "unavailable" });
   });
 });
