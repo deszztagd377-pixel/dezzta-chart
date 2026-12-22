@@ -178,15 +178,17 @@ export async function fetchBinanceSpotPublicScannerSnapshot(options: {
 
   const receivedAtMs = Date.now();
   const bySymbol = new Map<string, BinanceSpotPublicScannerRow>();
+  const seenSymbols = new Set<string>();
   let rejectedRows = 0;
   for (const entry of payload) {
     if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
     const row = entry as Record<string, unknown>;
     if (typeof row.symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(row.symbol) ||
         !row.symbol.endsWith("USDT")) continue;
-    if (bySymbol.has(row.symbol)) {
+    if (seenSymbols.has(row.symbol)) {
       throw new Error("Binance public bookTicker response contains a duplicate USDT symbol.");
     }
+    seenSymbols.add(row.symbol);
 
     const bidPrice = positiveNumber(row.bidPrice);
     const bidQuantity = positiveNumber(row.bidQty);
