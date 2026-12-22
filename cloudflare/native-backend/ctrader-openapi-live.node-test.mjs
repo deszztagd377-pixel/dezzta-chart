@@ -144,6 +144,36 @@ test("normalizes real-format spot and depth events without fabricating provider 
   assert.equal(adapter.health().marketDataReadiness, "not_connected");
 });
 
+test("cTrader readiness reports spot-only and depth-only coverage and resets per session", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket });
+  await adapter.start();
+  const firstSocket = FakeWebSocket.instances.at(-1);
+  firstSocket.emit("message", { data: JSON.stringify({
+    payloadType: T.SPOT_EVENT,
+    payload: { ctidTraderAccountId: "98765", symbolId: "17", bid: "108765" },
+  }) });
+  assert.equal(adapter.health().marketDataReadiness, "waiting_for_depth_delta");
+  assert.equal(adapter.health().marketDataReady, false);
+  await adapter.stop();
+
+  await adapter.start();
+  const secondSocket = FakeWebSocket.instances.at(-1);
+  assert.equal(adapter.health().receivedSpotEvents, 0);
+  assert.equal(adapter.health().receivedDepthEvents, 0);
+  secondSocket.emit("message", { data: JSON.stringify({
+    payloadType: T.DEPTH_EVENT,
+    payload: {
+      ctidTraderAccountId: "98765", symbolId: "17",
+      newQuotes: [{ id: "201", bid: "108765", size: "100" }],
+      deletedQuotes: [],
+    },
+  }) });
+  assert.equal(adapter.health().marketDataReadiness, "waiting_for_spot_quote");
+  assert.equal(adapter.health().marketDataReady, false);
+  await adapter.stop();
+});
+
 test("closes cTrader feed and invalidates depth after a local receive-time regression", async () => {
   FakeWebSocket.instances = [];
   let receiveTime = 2_000;
