@@ -120,7 +120,7 @@ export class ScannerPairTradeFlowAccumulator {
       cvdBase: buyBaseVolume - sellBaseVolume,
       cvdQuote: buyQuoteNotional - sellQuoteNotional,
       firstReceivedAtMs: this.observations[0]?.receivedAtMs ?? null,
-      lastReceivedAtMs: this.observations.at(-1)?.receivedAtMs ?? null,
+      lastReceivedAtMs: this.observations.length ? this.observations[this.observations.length - 1].receivedAtMs : null,
       lastTradeId: this.lastTradeId?.toString() ?? null,
       revision: this.revision,
     };
