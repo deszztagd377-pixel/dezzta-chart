@@ -102,6 +102,45 @@ test("cTrader hub starts one live adapter only when global control is ON", async
   assert.equal(hub.health().sequenceAvailable, false);
 });
 
+test("cTrader connect upgrade failure closes the orphan upstream and persists OFF", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  let stops = 0;
+  const adapterFactory = () => {
+    let connected = false;
+    return {
+      async start() { connected = true; return this.health(); },
+      async stop() { stops += 1; connected = false; return { stopped: true }; },
+      health() { return { status: connected ? "live" : "stopped", connected, lastError: null }; },
+    };
+  };
+  const hub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory });
+  const previousPair = globalThis.WebSocketPair;
+  globalThis.WebSocketPair = class {
+    constructor() { throw new Error("injected_upgrade_construction_failure"); }
+  };
+  try {
+    await assert.rejects(() => hub.fetch(new Request("https://hub.internal/connect", {
+      method: "GET",
+      headers: {
+        upgrade: "websocket",
+        "sec-websocket-protocol": "dezzta.ctrader.v1",
+        "x-ctrader-symbol": "EURUSD",
+      },
+    })), /injected_upgrade_construction_failure/);
+  } finally {
+    if (previousPair === undefined) delete globalThis.WebSocketPair;
+    else globalThis.WebSocketPair = previousPair;
+  }
+  assert.equal(stops, 1);
+  assert.equal(hub.health().connected, false);
+  assert.equal(hub.health().status, "stopped");
+  assert.equal((await db.prepare("SELECT enabled FROM ctrader_market_data_control").first()).enabled, 0);
+  assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
+});
+
 test("cTrader hub fails closed while global control is OFF", async () => {
   const hub = new CtraderMarketHub(makeState(), {
     DB: makeDb(0), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
