@@ -6,6 +6,7 @@ import { compareScannerPairs, type ScannerPairBar } from "../services/scannerPai
 import { analyzeOrderBookSnapshot, describeOrderBookSnapshot } from "../services/scannerPairOrderBook";
 import { explainScannerPairEvidence } from "../services/scannerPairExplanation";
 import { fetchBinanceSpotPublicScannerSnapshot, type BinanceSpotPublicScannerSnapshot } from "../services/binanceSpotBookTicker";
+import { explainBinanceSpotTopOfBookPair } from "../services/binanceSpotScannerExplanation";
 import { useScannerDepthSnapshotCache } from "../services/scannerPairDepthStore";
 import "./ScannerPairPanel.css";
 
@@ -238,11 +239,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
                 <thead><tr><th>Rank</th><th>Pair</th><th>Spread (bps)</th><th>Best bid</th><th>Best ask</th><th>Bid notional</th><th>Ask notional</th><th>Top-level imbalance</th><th>Combined notional</th><th>Pair evidence</th></tr></thead>
                 <tbody>
                   {topOfBookPageRows.map(({ rank, ticker, metrics, bestLevelQuoteNotional }) => {
-                    const interpretation = metrics.imbalance > 0.15
-                      ? "Best bid quote notional is heavier than best ask."
-                      : metrics.imbalance < -0.15
-                        ? "Best ask quote notional is heavier than best bid."
-                        : "Best bid/ask quote notionals are relatively balanced.";
+                    const interpretation = explainBinanceSpotTopOfBookPair(ticker, metrics);
                     return <tr key={ticker.symbol}>
                       <td>{rank}</td>
                       <td>{ticker.symbol}</td>
