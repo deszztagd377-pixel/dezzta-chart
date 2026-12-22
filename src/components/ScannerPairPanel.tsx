@@ -5,7 +5,7 @@ import { spotMarketDataSeriesStore, useSpotMarketDataSeriesRevision } from "../s
 import { compareScannerPairs, type ScannerPairBar } from "../services/scannerPairMath";
 import { analyzeOrderBookSnapshot, describeOrderBookSnapshot } from "../services/scannerPairOrderBook";
 import { explainScannerPairEvidence } from "../services/scannerPairExplanation";
-import { analyzeBinanceSpotTopOfBook, fetchBinanceSpotBookTickerSnapshot, type BinanceSpotBookTickerSnapshot } from "../services/binanceSpotBookTicker";
+import { fetchBinanceSpotPublicScannerSnapshot, type BinanceSpotPublicScannerSnapshot } from "../services/binanceSpotBookTicker";
 import { useScannerDepthSnapshotCache } from "../services/scannerPairDepthStore";
 import "./ScannerPairPanel.css";
 
@@ -30,7 +30,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
   const [loadState, setLoadState] = useState<LoadState>("idle");
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
-  const [topOfBookSnapshot, setTopOfBookSnapshot] = useState<BinanceSpotBookTickerSnapshot | null>(null);
+  const [topOfBookSnapshot, setTopOfBookSnapshot] = useState<BinanceSpotPublicScannerSnapshot | null>(null);
   const [topOfBookState, setTopOfBookState] = useState<LoadState>("idle");
   const [topOfBookError, setTopOfBookError] = useState("");
   const topOfBookController = useRef<AbortController | null>(null);
@@ -90,7 +90,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
   }, [isActive]);
 
   const refreshTopOfBook = async () => {
-    if (!isActive || instruments.length === 0 || topOfBookState === "loading") return;
+    if (!isActive || topOfBookState === "loading") return;
     const controller = new AbortController();
     topOfBookController.current?.abort();
     topOfBookController.current = controller;
@@ -98,7 +98,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
     setTopOfBookError("");
     setTopOfBookSnapshot(null);
     try {
-      const snapshot = await fetchBinanceSpotBookTickerSnapshot({ instruments, signal: controller.signal });
+      const snapshot = await fetchBinanceSpotPublicScannerSnapshot({ signal: controller.signal });
       if (controller.signal.aborted) return;
       setTopOfBookSnapshot(snapshot);
       setTopOfBookState("ready");
@@ -198,8 +198,8 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
         <button type="button" aria-label="Refresh cached pair data" onClick={() => setRevision(value => value + 1)} disabled={!isActive}>
           Refresh cache
         </button>
-        <button type="button" aria-label="Scan live Binance top of book" onClick={() => void refreshTopOfBook()} disabled={!isActive || loadState !== "ready" || topOfBookState === "loading"}>
-          {topOfBookState === "loading" ? "Loading…" : "Scan live top-of-book"}
+        <button type="button" aria-label="Scan live Binance top of book" onClick={() => void refreshTopOfBook()} disabled={!isActive || topOfBookState === "loading"}>
+          {topOfBookState === "loading" ? "Loading…" : "Scan 150 USDT pairs"}
         </button>
       </div>
 
@@ -213,30 +213,30 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
       <section className="scanner-pair__live-book" aria-labelledby="scanner-pair-live-book-title">
         <header>
           <div>
-            <h3 id="scanner-pair-live-book-title">Live top-of-book · Binance Spot</h3>
-            <p>One public REST snapshot on manual refresh. Best bid/ask only; no extra WebSocket subscriptions or full-depth claim.</p>
+            <h3 id="scanner-pair-live-book-title">Live USDT top-of-book · Binance Spot</h3>
+            <p>Satu permintaan REST publik saat tombol ditekan. Maksimal 150 pair USDT, diurutkan menurut notional quote pada best bid + best ask; bukan full depth dan tidak membuka WebSocket.</p>
           </div>
-          <strong>{topOfBookSnapshot ? `${topOfBookSnapshot.returnedSymbols}/${topOfBookSnapshot.requestedSymbols} pairs` : topOfBookState.toUpperCase()}</strong>
+          <strong>{topOfBookSnapshot ? `${topOfBookSnapshot.rows.length} / 150 pair` : topOfBookState.toUpperCase()}</strong>
         </header>
         {topOfBookError && <p className="scanner-pair__message scanner-pair__message--error" role="alert">{topOfBookError}</p>}
         {!topOfBookSnapshot && topOfBookState !== "loading" && !topOfBookError && (
-          <p className="scanner-pair__depth-empty">Belum ada snapshot live. Tekan Scan live top-of-book untuk mengambil satu snapshot publik Binance.</p>
+          <p className="scanner-pair__depth-empty">Belum ada snapshot live. Tekan Scan 150 USDT pairs untuk mengambil satu snapshot publik Binance.</p>
         )}
         {topOfBookSnapshot && (
           <>
-            <p className="scanner-pair__live-meta">Sumber: Binance public REST · {topOfBookSnapshot.requestCount} request · diterima {new Date(topOfBookSnapshot.receivedAtMs).toLocaleTimeString()} · pair tidak ditemukan: {topOfBookSnapshot.missingSymbols.length}</p>
+            <p className="scanner-pair__live-meta">Sumber: Binance public REST · {topOfBookSnapshot.requestCount} request · {topOfBookSnapshot.eligibleSymbols} simbol USDT valid dari {topOfBookSnapshot.scannedSymbols} simbol · {topOfBookSnapshot.rejectedRows} baris ditolak · ranking notional best-level · {new Date(topOfBookSnapshot.receivedAtMs).toLocaleTimeString()}</p>
             <div className="scanner-pair__table-wrap">
               <table className="scanner-pair__table scanner-pair__live-table">
-                <thead><tr><th>Pair</th><th>Spread (bps)</th><th>Best bid</th><th>Best ask</th><th>Bid notional</th><th>Ask notional</th><th>Top-level imbalance</th><th>Pair evidence</th></tr></thead>
+                <thead><tr><th>Rank</th><th>Pair</th><th>Spread (bps)</th><th>Best bid</th><th>Best ask</th><th>Bid notional</th><th>Ask notional</th><th>Top-level imbalance</th><th>Combined notional</th><th>Pair evidence</th></tr></thead>
                 <tbody>
-                  {topOfBookSnapshot.tickers.map(ticker => {
-                    const metrics = analyzeBinanceSpotTopOfBook(ticker);
+                  {topOfBookSnapshot.rows.map(({ rank, ticker, metrics, bestLevelQuoteNotional }) => {
                     const interpretation = metrics.imbalance > 0.15
-                      ? "Bid-side quote notional is heavier at the best level."
+                      ? "Best bid quote notional is heavier than best ask."
                       : metrics.imbalance < -0.15
-                        ? "Ask-side quote notional is heavier at the best level."
-                        : "Best-level quote notionals are relatively balanced.";
+                        ? "Best ask quote notional is heavier than best bid."
+                        : "Best bid/ask quote notionals are relatively balanced.";
                     return <tr key={ticker.symbol}>
+                      <td>{rank}</td>
                       <td>{ticker.symbol}</td>
                       <td>{metrics.spreadBps.toFixed(3)}</td>
                       <td>{ticker.bidPrice} × {ticker.bidQuantity}</td>
@@ -244,7 +244,8 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
                       <td>{formatDepth(metrics.bidNotional)}</td>
                       <td>{formatDepth(metrics.askNotional)}</td>
                       <td>{formatPercent(metrics.imbalance * 100)}</td>
-                      <td className="scanner-pair__pair-evidence">{interpretation} Best level only; not proof of a wall, spoofing, or iceberg activity.</td>
+                      <td>{formatDepth(bestLevelQuoteNotional)}</td>
+                      <td className="scanner-pair__pair-evidence">{interpretation} Best level only; not full depth, a wall, spoofing, or iceberg proof.</td>
                     </tr>;
                   })}
                 </tbody>
@@ -337,7 +338,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
       </section>
 
       <footer className="scanner-pair__footnote">
-        Halaman ini tidak mengaktifkan WebSocket atau upstream. Data berasal dari cache candle yang sudah diterima sebelumnya; pair tanpa data segar dikeluarkan. Analitik order book memakai snapshot depth Binance tervalidasi yang terakhir diterima; snapshot kedaluwarsa otomatis dikeluarkan. Band jarak dihitung relatif terhadap midpoint snapshot. Durasi observed price-level adalah keberadaan level harga agregat pada snapshot berurutan, bukan umur satu order individual dan bukan bukti iceberg atau spoofing.
+        Halaman ini tidak mengaktifkan WebSocket atau upstream. Data berasal dari cache candle yang sudah diterima sebelumnya; pair tanpa data segar dikeluarkan. Scanner top-of-book memakai satu snapshot publik manual untuk maksimal 150 simbol USDT, sedangkan analitik order book penuh hanya memakai snapshot depth Binance tervalidasi yang terakhir diterima; snapshot kedaluwarsa otomatis dikeluarkan. Band jarak dihitung relatif terhadap midpoint snapshot. Durasi observed price-level adalah keberadaan level harga agregat pada snapshot berurutan, bukan umur satu order individual dan bukan bukti iceberg atau spoofing.
       </footer>
     </section>
   );
