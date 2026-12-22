@@ -176,6 +176,10 @@ jobs:
           node --check cloudflare/native-backend/ctrader-market-hub.mjs
           node --test cloudflare/native-backend/ctrader-market-hub.node-test.mjs
 
+      - name: Test Binance live benchmark path selection
+        if: ${{ always() && !cancelled() }}
+        run: node --test scripts/should-run-binance-live-benchmark.node-test.mjs
+
       - name: Decide whether Binance live benchmark is required for this change
         id: binance_live_benchmark_gate
         if: always()
@@ -195,22 +199,13 @@ jobs:
             exit 0
           fi
           changed_files="$(git diff --name-only "${BASE_SHA}...HEAD")"
-          printf 'Changed paths considered by live benchmark gate:\n%s\n' "$changed_files"
-          run_live=false
-          while IFS= read -r changed_file; do
-            case "$changed_file" in
-              .github/workflows/wss-production-smoke.yml|cloudflare/native-backend/binance-spot-adapter.mjs|cloudflare/native-backend/binance-spot-upstream.mjs|cloudflare/native-backend/benchmark-binance-spot-live.mjs)
-                run_live=true
-                break
-                ;;
-            esac
-          done <<< "$changed_files"
-          if [[ "$run_live" == true ]]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            echo "Live Binance benchmark gate: enabled (relevant feed/WSS path changed)."
+          printf 'Changed paths considered by live benchmark gate:\\n%s\\n' "$changed_files"
+          decision="$(node scripts/should-run-binance-live-benchmark.mjs "$changed_files")"
+          echo "$decision" >> "$GITHUB_OUTPUT"
+          if [[ "$decision" == "run=true" ]]; then
+            echo "Live Binance benchmark gate: enabled for Binance feed, Scanner Pair or depth-sync changes."
           else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "No Binance Spot feed implementation or WSS routing files changed; live benchmark remains skipped."
+            echo "Live Binance benchmark gate: skipped; no Binance feed, Scanner Pair or depth-sync source changed."
           fi
 
       - name: Benchmark real Binance Spot public WebSocket stream and depth synchronization
