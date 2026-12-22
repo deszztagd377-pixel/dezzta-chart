@@ -228,7 +228,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
         </header>
         {topOfBookError && <p className="scanner-pair__message scanner-pair__message--error" role="alert">{topOfBookError}</p>}
         {!topOfBookSnapshot && topOfBookState !== "loading" && !topOfBookError && (
-          <p className="scanner-pair__depth-empty">Belum ada snapshot live. Tekan Scan 150 USDT pairs untuk mengambil satu snapshot publik Binance.</p>
+          <p className="scanner-pair__depth-empty">Belum ada snapshot live. Tekan Scan up to 3,000 USDT pairs untuk mengambil satu snapshot publik Binance.</p>
         )}
         {topOfBookSnapshot && (
           <>
