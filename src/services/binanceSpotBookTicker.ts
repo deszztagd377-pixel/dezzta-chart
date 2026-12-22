@@ -1,0 +1,131 @@
+export interface BinanceSpotBookTicker {
+  symbol: string;
+  bidPrice: number;
+  bidQuantity: number;
+  askPrice: number;
+  askQuantity: number;
+  receivedAtMs: number;
+}
+
+export interface BinanceSpotBookTickerSnapshot {
+  source: "binance_spot_public_rest";
+  requestCount: 1;
+  receivedAtMs: number;
+  requestedSymbols: number;
+  returnedSymbols: number;
+  missingSymbols: string[];
+  tickers: BinanceSpotBookTicker[];
+}
+
+export interface BinanceSpotTopOfBookAnalysis {
+  spread: number;
+  spreadBps: number;
+  bidNotional: number;
+  askNotional: number;
+  imbalance: number;
+}
+
+function positiveNumber(value: unknown): number | null {
+  if (typeof value !== "string" || value.trim() === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+/**
+ * Fetches one public all-symbol bookTicker snapshot and filters it to the
+ * already-authorized app catalogue. This is REST polling on explicit user
+ * action, not a WebSocket subscription and not a full-depth order book.
+ */
+export async function fetchBinanceSpotBookTickerSnapshot(options: {
+  instruments: readonly { rawSymbol: string }[];
+  signal?: AbortSignal;
+  fetchImpl?: typeof fetch;
+}): Promise<BinanceSpotBookTickerSnapshot> {
+  if (!Array.isArray(options.instruments) || options.instruments.length < 1 ||
+      options.instruments.length > 150) {
+    throw new Error("Scanner catalogue must contain between 1 and 150 instruments.");
+  }
+  const symbols = options.instruments.map(item => item?.rawSymbol);
+  if (symbols.some(symbol => typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol))) {
+    throw new Error("Scanner catalogue contains an invalid Binance Spot symbol.");
+  }
+  const requested = new Set(symbols as string[]);
+  if (requested.size !== symbols.length) {
+    throw new Error("Scanner catalogue contains duplicate Binance Spot symbols.");
+  }
+
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const response = await fetchImpl("https://data-api.binance.vision/api/v3/ticker/bookTicker", {
+    method: "GET",
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+    signal: options.signal,
+  });
+  if (!response.ok) {
+    throw new Error(response.status === 429
+      ? "Binance public REST rate limit reached; wait before refreshing."
+      : `Binance public bookTicker request failed (HTTP ${response.status}).`);
+  }
+  const payload: unknown = await response.json();
+  if (!Array.isArray(payload) || payload.length > 10_000) {
+    throw new Error("Binance public bookTicker response has an invalid shape.");
+  }
+
+  const receivedAtMs = Date.now();
+  const bySymbol = new Map<string, BinanceSpotBookTicker>();
+  for (const entry of payload) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
+    const row = entry as Record<string, unknown>;
+    if (typeof row.symbol !== "string" || !requested.has(row.symbol)) continue;
+    if (bySymbol.has(row.symbol)) throw new Error("Binance bookTicker response contains a duplicate symbol.");
+    const bidPrice = positiveNumber(row.bidPrice);
+    const bidQuantity = positiveNumber(row.bidQty);
+    const askPrice = positiveNumber(row.askPrice);
+    const askQuantity = positiveNumber(row.askQty);
+    if (bidPrice === null || bidQuantity === null || askPrice === null || askQuantity === null ||
+        bidPrice >= askPrice) {
+      throw new Error(`Binance bookTicker data failed validation for ${row.symbol}.`);
+    }
+    bySymbol.set(row.symbol, {
+      symbol: row.symbol, bidPrice, bidQuantity, askPrice, askQuantity, receivedAtMs,
+    });
+  }
+
+  const tickers = symbols.flatMap(symbol => {
+    const ticker = bySymbol.get(symbol as string);
+    return ticker ? [ticker] : [];
+  });
+  return {
+    source: "binance_spot_public_rest",
+    requestCount: 1,
+    receivedAtMs,
+    requestedSymbols: symbols.length,
+    returnedSymbols: tickers.length,
+    missingSymbols: symbols.filter(symbol => !bySymbol.has(symbol as string)) as string[],
+    tickers,
+  };
+}
+
+/** Quote-notional imbalance at the best bid and best ask only, not full depth. */
+export function analyzeBinanceSpotTopOfBook(
+  ticker: BinanceSpotBookTicker,
+): BinanceSpotTopOfBookAnalysis {
+  const spread = ticker.askPrice - ticker.bidPrice;
+  const midpoint = (ticker.askPrice + ticker.bidPrice) / 2;
+  const bidNotional = ticker.bidPrice * ticker.bidQuantity;
+  const askNotional = ticker.askPrice * ticker.askQuantity;
+  const totalNotional = bidNotional + askNotional;
+  if (![spread, midpoint, bidNotional, askNotional, totalNotional].every(Number.isFinite) ||
+      spread <= 0 || midpoint <= 0 || bidNotional <= 0 || askNotional <= 0 || totalNotional <= 0) {
+    throw new Error("Top-of-book values are outside the supported numeric range.");
+  }
+  return {
+    spread,
+    spreadBps: spread / midpoint * 10_000,
+    bidNotional,
+    askNotional,
+    imbalance: (bidNotional - askNotional) / totalNotional,
+  };
+}
