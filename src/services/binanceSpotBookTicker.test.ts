@@ -124,7 +124,7 @@ describe("Binance public 150-pair scanner snapshot", () => {
     const rateLimited = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}", { status: 429 }));
     await expect(fetchBinanceSpotPublicScannerSnapshot({ fetchImpl: rateLimited })).rejects.toThrow("rate limit");
     const duplicate = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify([
-      { symbol: "BTCUSDT", bidPrice: "60000", bidQty: "1", askPrice: "60001", askQty: "1" },
+      { symbol: "BTCUSDT", bidPrice: "0", bidQty: "1", askPrice: "60001", askQty: "1" },
       { symbol: "BTCUSDT", bidPrice: "60000", bidQty: "1", askPrice: "60001", askQty: "1" },
     ]), { status: 200 }));
     await expect(fetchBinanceSpotPublicScannerSnapshot({ fetchImpl: duplicate })).rejects.toThrow("duplicate");
