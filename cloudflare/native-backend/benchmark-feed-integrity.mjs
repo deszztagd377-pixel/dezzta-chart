@@ -21,11 +21,13 @@ export function summarizeFeedIntegrity(interarrivalMs, exchangeClockAgeMs) {
       value => value > FEED_INTEGRITY_THRESHOLDS.interarrivalSpikeMs,
     ).length,
     interarrivalSampleCount: validInterarrival.length,
+    invalidInterarrivalSampleCount: interarrivalMs.length - validInterarrival.length,
     exchangeClockAgeThresholdMs: FEED_INTEGRITY_THRESHOLDS.exchangeClockAgeMs,
     exchangeClockAgeExceedanceCount: validExchangeAge.filter(
       value => value > FEED_INTEGRITY_THRESHOLDS.exchangeClockAgeMs,
     ).length,
     exchangeClockAgeSampleCount: validExchangeAge.length,
+    invalidExchangeClockAgeSampleCount: exchangeClockAgeMs.length - validExchangeAge.length,
     exchangeClockAgeInterpretation: "clock_difference_not_one_way_network_latency",
   };
 }

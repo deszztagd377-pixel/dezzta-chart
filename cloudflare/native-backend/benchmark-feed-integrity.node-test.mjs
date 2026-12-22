@@ -11,9 +11,11 @@ test("live feed integrity counts interarrival spikes and exchange clock-age outl
     interarrivalSpikeThresholdMs: 1_000,
     interarrivalSpikeCount: 2,
     interarrivalSampleCount: 4,
+    invalidInterarrivalSampleCount: 2,
     exchangeClockAgeThresholdMs: 5_000,
     exchangeClockAgeExceedanceCount: 1,
     exchangeClockAgeSampleCount: 4,
+    invalidExchangeClockAgeSampleCount: 1,
     exchangeClockAgeInterpretation: "clock_difference_not_one_way_network_latency",
   });
   assert.equal(FEED_INTEGRITY_THRESHOLDS.interarrivalSpikeMs, 1_000);
@@ -22,9 +24,19 @@ test("live feed integrity counts interarrival spikes and exchange clock-age outl
 test("live feed integrity handles empty samples without manufacturing observations", () => {
   const report = summarizeFeedIntegrity([], []);
   assert.equal(report.interarrivalSampleCount, 0);
+  assert.equal(report.invalidInterarrivalSampleCount, 0);
   assert.equal(report.interarrivalSpikeCount, 0);
   assert.equal(report.exchangeClockAgeSampleCount, 0);
+  assert.equal(report.invalidExchangeClockAgeSampleCount, 0);
   assert.equal(report.exchangeClockAgeExceedanceCount, 0);
+});
+
+test("live feed integrity reports rejected samples instead of silently hiding them", () => {
+  const report = summarizeFeedIntegrity([1, -1, Number.NaN, "4"], [10, Number.POSITIVE_INFINITY, "20"]);
+  assert.equal(report.interarrivalSampleCount, 1);
+  assert.equal(report.invalidInterarrivalSampleCount, 3);
+  assert.equal(report.exchangeClockAgeSampleCount, 1);
+  assert.equal(report.invalidExchangeClockAgeSampleCount, 2);
 });
 
 test("live feed integrity rejects malformed sample collections", () => {
