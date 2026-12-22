@@ -695,14 +695,14 @@ test("tracks observed cTrader quote residence and updates without inventing pre-
     payload: { ctidTraderAccountId: "98765", symbolId: "17", newQuotes, deletedQuotes },
   }));
 
-  sendDepth([{ id: "quote-1", bid: "108765", size: "250" }]);
+  sendDepth([{ id: "1001", bid: "108765", size: "250" }]);
   assert.equal(events[0].depth.quoteObservations[0].observedAtMs, 1_000);
   assert.equal(events[0].depth.quoteObservations[0].observedAgeMs, 0);
   assert.equal(events[0].depth.quoteObservations[0].updateCount, 1);
   assert.equal(events[0].depth.observationWindow, "observed_since_adapter_subscription");
 
   now = 3_500;
-  sendDepth([{ id: "quote-1", bid: "108765", size: "300" }]);
+  sendDepth([{ id: "1001", bid: "108765", size: "300" }]);
   const updated = events[1].depth.quoteObservations[0];
   assert.equal(updated.observedAtMs, 1_000, "same provider quote ID retains its observed start time");
   assert.equal(updated.observedAgeMs, 2_500);
@@ -710,7 +710,7 @@ test("tracks observed cTrader quote residence and updates without inventing pre-
   assert.equal(events[1].depthChanges.updated.length, 1);
 
   now = 6_000;
-  sendDepth([], ["quote-1"]);
+  sendDepth([], ["1001"]);
   assert.equal(events[2].depthChanges.deleted[0].observedDurationMs, 5_000);
   assert.equal(adapter.health().depthQuoteDeleteCount, 1);
   assert.equal(adapter.health().depthObservedLifetimeMeanMs, 5_000);
@@ -718,7 +718,7 @@ test("tracks observed cTrader quote residence and updates without inventing pre-
   assert.equal(adapter.depthQuotes.size, 0);
 
   now = 7_000;
-  sendDepth([{ id: "quote-1", bid: "108765", size: "125" }]);
+  sendDepth([{ id: "1001", bid: "108765", size: "125" }]);
   assert.equal(events[3].depth.quoteObservations[0].observedAtMs, 7_000,
     "a reappearing quote starts a new observed window");
 });
