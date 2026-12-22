@@ -346,10 +346,11 @@ export class CtraderMarketHub {
         return json({ error: "ctrader_market_data_disabled_during_connect" }, 503);
       }
 
+      let server = null;
       try {
         const pair = new WebSocketPair();
         const client = pair[0];
-        const server = pair[1];
+        server = pair[1];
         this.ctx.acceptWebSocket(server);
         server.send(JSON.stringify({
           type: "subscribed", provider: "ctrader_open_api",
@@ -361,7 +362,14 @@ export class CtraderMarketHub {
           headers: { "sec-websocket-protocol": "dezzta.ctrader.v1" },
         });
       } catch (error) {
+        // The provider may already be live even though downstream upgrade
+        // construction failed. Close any accepted server socket, then apply
+        // the normal last-client OFF path so no orphan upstream survives.
+        if (server && server.readyState !== 3) {
+          await closeWebSocketAndConfirm(server, 1011, "ctrader_connect_upgrade_failed");
+        }
         this.pairSwitchInProgress = false;
+        await this.disableAfterLastClient();
         throw error;
       }
     }
