@@ -206,7 +206,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
         ) : (
           <div className="scanner-pair__table-wrap">
             <table className="scanner-pair__table scanner-pair__depth-table">
-              <thead><tr><th>Pair</th><th>Spread (bps)</th><th>Bid depth</th><th>Ask depth</th><th>Imbalance</th><th>Top concentration B/A</th><th>Imbalance by distance</th><th>Observed level presence</th><th>Interpretasi snapshot</th></tr></thead>
+              <thead><tr><th>Pair</th><th>Spread (bps)</th><th>Bid depth</th><th>Ask depth</th><th>Imbalance</th><th>Top concentration B/A</th><th>Imbalance by distance</th><th>Observed price-level presence</th><th>Interpretasi snapshot</th></tr></thead>
               <tbody>
                 {freshDepthRows.map(({ snapshot, analysis }) => analysis.ok ? (
                   <tr key={snapshot.canonicalInstrumentId}>
@@ -234,7 +234,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
       </section>
 
       <footer className="scanner-pair__footnote">
-        Halaman ini tidak mengaktifkan WebSocket atau upstream. Data berasal dari cache candle yang sudah diterima sebelumnya; pair tanpa data segar dikeluarkan. Analitik order book memakai snapshot depth Binance tervalidasi yang terakhir diterima; snapshot kedaluwarsa otomatis dikeluarkan.
+        Halaman ini tidak mengaktifkan WebSocket atau upstream. Data berasal dari cache candle yang sudah diterima sebelumnya; pair tanpa data segar dikeluarkan. Analitik order book memakai snapshot depth Binance tervalidasi yang terakhir diterima; snapshot kedaluwarsa otomatis dikeluarkan. Band jarak dihitung relatif terhadap midpoint snapshot. Durasi observed price-level adalah keberadaan level harga agregat pada snapshot berurutan, bukan umur satu order individual dan bukan bukti iceberg atau spoofing.
       </footer>
     </section>
   );
