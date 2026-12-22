@@ -8,11 +8,13 @@ import { explainScannerPairEvidence } from "../services/scannerPairExplanation";
 import { fetchBinanceSpotPublicScannerSnapshot, type BinanceSpotPublicScannerSnapshot } from "../services/binanceSpotBookTicker";
 import { explainBinanceSpotTopOfBookPair } from "../services/binanceSpotScannerExplanation";
 import { useScannerDepthSnapshotCache } from "../services/scannerPairDepthStore";
+import { startScannerSnapshotAutoRefresh } from "../services/scannerSnapshotAutoRefresh";
 import "./ScannerPairPanel.css";
 
 const MAX_BAR_AGE_MS = 180_000;
 const MAX_LATEST_TIME_SKEW_MS = 60_000;
 const TOP_OF_BOOK_PAGE_SIZE = 50;
+const TOP_OF_BOOK_AUTO_REFRESH_MS = 15_000;
 type LoadState = "idle" | "loading" | "ready" | "error";
 
 function formatPercent(value: number): string {
@@ -37,8 +39,10 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
   const [topOfBookSnapshot, setTopOfBookSnapshot] = useState<BinanceSpotPublicScannerSnapshot | null>(null);
   const [topOfBookState, setTopOfBookState] = useState<LoadState>("idle");
   const [topOfBookError, setTopOfBookError] = useState("");
+  const [topOfBookAutoRefresh, setTopOfBookAutoRefresh] = useState(false);
   const [topOfBookPage, setTopOfBookPage] = useState(0);
   const topOfBookController = useRef<AbortController | null>(null);
+  const refreshTopOfBookRef = useRef<() => Promise<void>>(async () => {});
   const [nowMs, setNowMs] = useState(() => Date.now());
   const depthCache = useScannerDepthSnapshotCache();
   const providerSeriesRevision = useSpotMarketDataSeriesRevision();
@@ -86,6 +90,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
       setTopOfBookSnapshot(null);
       setTopOfBookState("idle");
       setTopOfBookError("");
+      setTopOfBookAutoRefresh(false);
       return;
     }
     return () => {
@@ -119,13 +124,12 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
   };
 
   const refreshTopOfBook = async () => {
-    if (!isActive || topOfBookState === "loading") return;
+    if (!isActive || topOfBookController.current) return;
     const controller = new AbortController();
     topOfBookController.current?.abort();
     topOfBookController.current = controller;
     setTopOfBookState("loading");
     setTopOfBookError("");
-    setTopOfBookSnapshot(null);
     try {
       const snapshot = await fetchBinanceSpotPublicScannerSnapshot({ signal: controller.signal });
       if (controller.signal.aborted) return;
@@ -134,13 +138,21 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
       setTopOfBookState("ready");
     } catch (reason) {
       if (controller.signal.aborted) return;
-      setTopOfBookSnapshot(null);
       setTopOfBookState("error");
       setTopOfBookError(reason instanceof Error ? reason.message : "Binance top-of-book snapshot unavailable.");
     } finally {
       if (topOfBookController.current === controller) topOfBookController.current = null;
     }
   };
+
+  refreshTopOfBookRef.current = refreshTopOfBook;
+  useEffect(() => {
+    if (!isActive || !topOfBookAutoRefresh) return;
+    return startScannerSnapshotAutoRefresh(
+      () => refreshTopOfBookRef.current(),
+      TOP_OF_BOOK_AUTO_REFRESH_MS,
+    );
+  }, [isActive, topOfBookAutoRefresh]);
 
   const cached = useMemo(() => {
     const bars: ScannerPairBar[] = [];
@@ -236,6 +248,10 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
         <button type="button" aria-label="Scan up to 3000 USDT pairs" onClick={() => void refreshTopOfBook()} disabled={!isActive || topOfBookState === "loading"}>
           {topOfBookState === "loading" ? "Loading…" : "Scan up to 3,000 USDT pairs"}
         </button>
+        <label className="scanner-pair__auto-refresh">
+          <input type="checkbox" aria-label="Auto-refresh Binance scanner every 15 seconds" checked={topOfBookAutoRefresh} disabled={!isActive} onChange={event => setTopOfBookAutoRefresh(event.target.checked)} />
+          <span>Auto refresh 15 detik · REST</span>
+        </label>
       </div>
 
       {isActive && user && apiBaseUrl.trim() && instruments.length === 0 && loadState !== "loading" && (
@@ -263,8 +279,8 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
       <section className="scanner-pair__live-book" aria-labelledby="scanner-pair-live-book-title">
         <header>
           <div>
-            <h3 id="scanner-pair-live-book-title">Live USDT top-of-book · Binance Spot</h3>
-            <p>Satu permintaan REST publik saat tombol ditekan. Memindai seluruh simbol USDT Spot yang benar-benar dikembalikan Binance, dengan batas maksimum 3.000 baris; bukan full depth dan tidak membuka WebSocket.</p>
+            <h3 id="scanner-pair-live-book-title">USDT top-of-book snapshots · Binance Spot</h3>
+            <p>Snapshot publik Binance untuk simbol USDT Spot yang benar-benar dikembalikan, maksimal 3.000 baris. Pemindaian manual memakai satu request; auto refresh opsional berjalan setiap 15 detik hanya saat halaman aktif. Ini bukan full depth dan tidak membuka WebSocket.</p>
           </div>
           <strong>{topOfBookSnapshot ? `${topOfBookSnapshot.rows.length} / ${topOfBookSnapshot.eligibleSymbols} eligible` : topOfBookState.toUpperCase()}</strong>
         </header>
@@ -389,7 +405,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
       </section>
 
       <footer className="scanner-pair__footnote">
-        Halaman ini tidak mengaktifkan WebSocket atau upstream. Data berasal dari cache candle yang sudah diterima sebelumnya; pair tanpa data segar dikeluarkan. Scanner top-of-book memakai satu snapshot publik manual untuk maksimal 3.000 simbol USDT (atau sebanyak simbol aktif yang benar-benar dikembalikan Binance), sedangkan analitik order book penuh hanya memakai snapshot depth Binance tervalidasi yang terakhir diterima; snapshot kedaluwarsa otomatis dikeluarkan. Band jarak dihitung relatif terhadap midpoint snapshot. Durasi observed price-level adalah keberadaan level harga agregat pada snapshot berurutan, bukan umur satu order individual dan bukan bukti iceberg atau spoofing.
+        Halaman ini tidak mengaktifkan WebSocket atau upstream. Data berasal dari cache candle yang sudah diterima sebelumnya; pair tanpa data segar dikeluarkan. Scanner top-of-book memakai satu snapshot publik manual atau satu request tiap 15 detik bila auto refresh diaktifkan secara eksplisit (maksimal 3.000 simbol USDT yang benar-benar dikembalikan Binance); auto refresh berhenti saat halaman tidak aktif. Analitik order book penuh hanya memakai snapshot depth Binance tervalidasi yang terakhir diterima; snapshot kedaluwarsa otomatis dikeluarkan. Band jarak dihitung relatif terhadap midpoint snapshot. Durasi observed price-level adalah keberadaan level harga agregat pada snapshot berurutan, bukan umur satu order individual dan bukan bukti iceberg atau spoofing.
       </footer>
     </section>
   );
