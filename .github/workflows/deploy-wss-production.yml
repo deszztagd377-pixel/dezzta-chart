@@ -102,12 +102,12 @@ jobs:
           if [ "$REQUIRE_AUTHENTICATED_CTRADER_LIVE" = "true" ]; then
             test -n "$CTRADER_SMOKE_ID_TOKEN" || { echo "::error::Missing owner-authorized CTRADER_SMOKE_ID_TOKEN"; exit 1; }
             test -n "$CTRADER_SMOKE_SYMBOL" || { echo "::error::Missing CTRADER_SMOKE_SYMBOL repository variable"; exit 1; }
-            else
+            test "$CTRADER_SMOKE_EXPECT_ENABLED" = "true" || { echo "::error::cTrader must already be intentionally ON before live depth proof"; exit 1; }
+          else
             test "$CTRADER_SMOKE_EXPECT_ENABLED" = "false" || { echo "::error::cTrader must remain OFF for Binance-only closeout"; exit 1; }
           fi
           test -n "$GLOBAL_OFF_SMOKE_ID_TOKEN" || { echo "::error::Missing owner-authorized GLOBAL_OFF_SMOKE_ID_TOKEN"; exit 1; }
           test "$SPOT_SMOKE_EXPECT_ENABLED" = "true" || { echo "::error::Binance Spot must already be intentionally ON before live proof"; exit 1; }
-          test "$CTRADER_SMOKE_EXPECT_ENABLED" = "true" || { echo "::error::cTrader must already be intentionally ON before live depth proof"; exit 1; }
 
       - name: Verify Binance, cTrader Market Depth, and persisted Global OFF
         env:
