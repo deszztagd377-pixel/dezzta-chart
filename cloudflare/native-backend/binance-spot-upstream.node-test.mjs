@@ -1285,5 +1285,6 @@ test("daily quota stop closes the feed even when D1 OFF persistence is unavailab
   assert.equal(confirmed, false, "do not report a confirmed server OFF without D1 read-back");
   assert.equal(upstream.running, false, "the provider socket is still stopped fail-closed");
   assert.equal(upstream.restartBlocked, true);
-  assert.equal(upstream.metrics.lastError, "spot_quota_global_off_unconfirmed");
+  assert.equal(upstream.metrics.lastControlError, "spot_quota_global_off_persist_failed");
+  assert.equal(upstream.metrics.quotaStopControlOffConfirmed, false);
 });
