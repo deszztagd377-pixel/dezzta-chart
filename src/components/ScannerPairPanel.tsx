@@ -9,6 +9,7 @@ import { fetchBinanceSpotPublicScannerSnapshot, rankBinanceSpotScannerRows, type
 import { explainBinanceSpotTopOfBookPair } from "../services/binanceSpotScannerExplanation";
 import { useScannerDepthSnapshotCache } from "../services/scannerPairDepthStore";
 import { startScannerSnapshotAutoRefresh } from "../services/scannerSnapshotAutoRefresh";
+import { assessBinanceSpotSnapshotFreshness } from "../services/binanceSpotSnapshotFreshness";
 import "./ScannerPairPanel.css";
 
 const MAX_BAR_AGE_MS = 180_000;
@@ -199,6 +200,9 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
     () => rankBinanceSpotScannerRows(topOfBookSnapshot?.rows ?? [], topOfBookRanking),
     [topOfBookSnapshot, topOfBookRanking],
   );
+  const topOfBookFreshness = topOfBookSnapshot
+    ? assessBinanceSpotSnapshotFreshness(topOfBookSnapshot.receivedAtMs, nowMs)
+    : null;
   const topOfBookPageCount = Math.max(1, Math.ceil(rankedTopOfBookRows.length / TOP_OF_BOOK_PAGE_SIZE));
   const topOfBookPageRows = rankedTopOfBookRows.slice(
     topOfBookPage * TOP_OF_BOOK_PAGE_SIZE,
@@ -307,7 +311,12 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
         )}
         {topOfBookSnapshot && (
           <>
-            <p className="scanner-pair__live-meta">Sumber: Binance public REST · {topOfBookSnapshot.requestCount} request · {topOfBookSnapshot.eligibleSymbols} simbol USDT valid dari {topOfBookSnapshot.scannedSymbols} simbol · {topOfBookSnapshot.rejectedRows} baris ditolak · ranking {topOfBookRankingLabel} · {new Date(topOfBookSnapshot.receivedAtMs).toLocaleTimeString()}</p>
+            <p className="scanner-pair__live-meta">Sumber: Binance public REST · status {topOfBookFreshness?.state.toUpperCase() ?? "INVALID"} · umur lokal {topOfBookFreshness?.ageMs === null || topOfBookFreshness?.ageMs === undefined ? "tidak valid" : (topOfBookFreshness.ageMs / 1000).toFixed(1) + " detik"} · {topOfBookSnapshot.requestCount} request · {topOfBookSnapshot.eligibleSymbols} simbol USDT valid dari {topOfBookSnapshot.scannedSymbols} simbol · {topOfBookSnapshot.rejectedRows} baris ditolak · ranking {topOfBookRankingLabel} · diterima {new Date(topOfBookSnapshot.receivedAtMs).toLocaleTimeString()}</p>
+            {topOfBookFreshness?.state !== "fresh" && (
+              <p className="scanner-pair__message scanner-pair__message--error" role="status">
+                Snapshot top-of-book sudah stale atau timestamp lokal tidak valid. Data tetap ditampilkan sebagai observasi historis, bukan kondisi live terkini. Ambil snapshot baru untuk memperbarui.
+              </p>
+            )}
             <div className="scanner-pair__table-wrap">
               <table className="scanner-pair__table scanner-pair__live-table">
                 <thead><tr><th>Rank</th><th>Pair</th><th>Spread (bps)</th><th>Best bid</th><th>Best ask</th><th>Bid notional</th><th>Ask notional</th><th>Top-level imbalance</th><th>Combined notional</th><th>Pair evidence</th></tr></thead>
