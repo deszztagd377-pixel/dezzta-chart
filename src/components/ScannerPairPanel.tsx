@@ -240,7 +240,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
 
       {isActive && user && apiBaseUrl.trim() && instruments.length === 0 && loadState !== "loading" && (
         <div className="scanner-pair__catalog-bootstrap">
-          <p>Katalog Binance Spot belum tersedia di Cloudflare D1. Sinkronisasi mengambil simbol Spot yang benar-benar aktif dari endpoint publik Binance dan hanya memperbarui metadata instrumen.</p>
+          <p>Katalog Binance Spot belum tersedia di Cloudflare D1. Sinkronisasi mengambil simbol Spot yang benar-benar aktif dari endpoint publik Binance dan hanya memperbarui metadata instrumen. Feed dan WebSocket tetap OFF sampai ON manual dilakukan secara terpisah.</p>
           <button
             type="button"
             aria-label="Sync Binance Spot catalogue"
