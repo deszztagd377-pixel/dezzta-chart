@@ -108,6 +108,10 @@ export class CtraderOpenApiLiveAdapter {
     this.depthRevision = 0;
     this.lastDepthEventAtMs = null;
     this.depthResyncRequired = false;
+    this.lastDepthChanges = { added: [], updated: [], deleted: [] };
+    this.depthQuoteDeleteCount = 0;
+    this.depthObservedLifetimeTotalMs = 0;
+    this.depthObservedLifetimeMaxMs = 0;
     this._closed = false;
     this._stopRequested = false;
   }
@@ -411,6 +415,7 @@ export class CtraderOpenApiLiveAdapter {
         this.onEvent({
           ...parsed,
           depth: parsed.type === "depth_delta" ? this.depthSnapshot() : undefined,
+          depthChanges: parsed.type === "depth_delta" ? this.lastDepthChanges : undefined,
           health: this.health(),
         });
       } catch {
@@ -437,8 +442,44 @@ export class CtraderOpenApiLiveAdapter {
       this.setStatus("resync_required", this.lastError);
       return false;
     }
-    for (const id of event.deletedQuotes) this.depthQuotes.delete(id);
-    for (const quote of event.newQuotes) this.depthQuotes.set(quote.id, quote);
+    const deleted = [];
+    for (const id of event.deletedQuotes) {
+      const previous = this.depthQuotes.get(id);
+      if (!previous) continue;
+      const observedAtMs = Number.isSafeInteger(previous.observedAtMs)
+        ? previous.observedAtMs : event.receivedAtMs;
+      const observedDurationMs = Math.max(0, event.receivedAtMs - observedAtMs);
+      deleted.push({
+        id, side: previous.side, price: previous.price, size: previous.size,
+        observedAtMs, removedAtMs: event.receivedAtMs, observedDurationMs,
+      });
+      this.depthQuotes.delete(id);
+    }
+    const added = [];
+    const updated = [];
+    for (const quote of event.newQuotes) {
+      const previous = this.depthQuotes.get(quote.id);
+      const next = {
+        ...quote,
+        observedAtMs: previous && Number.isSafeInteger(previous.observedAtMs)
+          ? previous.observedAtMs : event.receivedAtMs,
+        lastUpdatedAtMs: event.receivedAtMs,
+        updateCount: previous && Number.isSafeInteger(previous.updateCount)
+          ? previous.updateCount + 1 : 1,
+      };
+      this.depthQuotes.set(quote.id, next);
+      (previous ? updated : added).push({
+        id: quote.id, side: quote.side, price: quote.price, size: quote.size,
+        observedAtMs: next.observedAtMs, lastUpdatedAtMs: next.lastUpdatedAtMs,
+        updateCount: next.updateCount,
+      });
+    }
+    this.lastDepthChanges = { added, updated, deleted };
+    this.depthQuoteDeleteCount += deleted.length;
+    for (const item of deleted) {
+      this.depthObservedLifetimeTotalMs += item.observedDurationMs;
+      this.depthObservedLifetimeMaxMs = Math.max(this.depthObservedLifetimeMaxMs, item.observedDurationMs);
+    }
     if (this.depthQuotes.size > MAX_DEPTH_QUOTES) {
       this.depthQuotes.clear();
       this.depthResyncRequired = true;
@@ -466,6 +507,17 @@ export class CtraderOpenApiLiveAdapter {
       snapshotComplete: false,
       sequenceAvailable: false,
       integrity: "provider_sequence_unavailable",
+      quoteObservations: [...this.depthQuotes.values()].map(quote => ({
+        quoteId: quote.id,
+        side: quote.side,
+        price: quote.price,
+        size: quote.size,
+        observedAtMs: quote.observedAtMs,
+        observedAgeMs: Math.max(0, this.now() - quote.observedAtMs),
+        lastUpdatedAtMs: quote.lastUpdatedAtMs,
+        updateCount: quote.updateCount,
+      })),
+      observationWindow: "observed_since_adapter_subscription",
     };
   }
 
@@ -598,6 +650,11 @@ export class CtraderOpenApiLiveAdapter {
       depthIntegrity: this.depthResyncRequired
         ? "resync_required" : "provider_sequence_unavailable",
       depthSequenceAvailable: false,
+      depthQuoteDeleteCount: this.depthQuoteDeleteCount,
+      depthObservedLifetimeMeanMs: this.depthQuoteDeleteCount > 0
+        ? this.depthObservedLifetimeTotalMs / this.depthQuoteDeleteCount : null,
+      depthObservedLifetimeMaxMs: this.depthQuoteDeleteCount > 0
+        ? this.depthObservedLifetimeMaxMs : null,
       lastError: this.lastError,
     };
   }
