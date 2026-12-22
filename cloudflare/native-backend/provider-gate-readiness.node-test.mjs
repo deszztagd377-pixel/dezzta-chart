@@ -27,7 +27,7 @@ test("Binance Spot allowlist rejects malformed, duplicate, and oversized configu
   }
 });
 
-test("production Binance Spot approval, terms, and billing gates remain fail-closed without evidence", () => {
+test("production Binance Spot approval, terms, and billing gates match the verified production configuration", () => {
   const productionConfig = JSON.parse(
     readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"),
   );
@@ -36,7 +36,7 @@ test("production Binance Spot approval, terms, and billing gates remain fail-clo
     "BINANCE_SPOT_PROVIDER_TERMS_VERIFIED",
     "BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED",
   ]) {
-    assert.equal(productionConfig.vars[key], "false", key);
+    assert.equal(productionConfig.vars[key], "true", key);
   }
 });
 

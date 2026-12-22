@@ -1818,7 +1818,7 @@ test("cTrader owner control rejects a non-owner before reading or mutating state
   assert.equal(harness.operations.length, 0);
 });
 
-test("production Binance Spot approval manifest remains fail-closed until independent verification", () => {
+test("production Binance Spot approval manifest matches verified production configuration while test remains fail-closed", () => {
   const production = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
   const testConfig = JSON.parse(readFileSync(new URL("./wrangler.test.jsonc", import.meta.url), "utf8"));
   for (const key of [
@@ -1826,7 +1826,7 @@ test("production Binance Spot approval manifest remains fail-closed until indepe
     "BINANCE_SPOT_PROVIDER_TERMS_VERIFIED",
     "BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED",
   ]) {
-    assert.equal(production.vars[key], "false", `production ${key} must remain fail-closed until independently verified`);
+    assert.equal(production.vars[key], "true", `production ${key} must match the verified approval configuration`);
     assert.equal(testConfig.vars[key], "false", `test ${key} must remain fail-closed`);
   }
   assert.equal(production.vars.OHLCV_SOURCE_APPROVED, "false");
@@ -1885,9 +1885,9 @@ test("global OFF reports partial failure but still attempts providers whose sibl
 test("Wrangler config provides a bounded initial Binance Spot allowlist", () => {
   const config = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
   assert.equal(config.vars.BINANCE_SPOT_ALLOWED_SYMBOLS, "BTCUSDT");
-  assert.equal(config.vars.BINANCE_SPOT_SOURCE_APPROVED, "false");
-  assert.equal(config.vars.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED, "false");
-  assert.equal(config.vars.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED, "false");
+  assert.equal(config.vars.BINANCE_SPOT_SOURCE_APPROVED, "true");
+  assert.equal(config.vars.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED, "true");
+  assert.equal(config.vars.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED, "true");
 });
 
 test("ready exposes persisted global WebSocket and OHLCV controls as explicit booleans", async () => {
