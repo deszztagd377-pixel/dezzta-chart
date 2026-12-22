@@ -1234,3 +1234,56 @@ test("Binance Spot upstream rejects a malformed full allowlist instead of filter
     assert.equal(upstream.running, false);
   }
 });
+
+
+test("daily quota stop persists the Spot control row OFF before returning confirmed", async () => {
+  const ctx = makeContext();
+  const control = { enabled: 1, revision: 4, updatedAtMs: 0, updatedBy: "owner" };
+  const db = {
+    prepare(statement) {
+      let args = [];
+      const query = {
+        bind(...values) { args = values; return query; },
+        async run() {
+          if (statement.startsWith("UPDATE spot_market_data_control")) {
+            control.enabled = 0;
+            control.revision += 1;
+            control.updatedAtMs = args[0];
+            control.updatedBy = args[1];
+          }
+          return { success: true };
+        },
+        async first() {
+          if (statement.startsWith("SELECT enabled FROM spot_market_data_control")) {
+            return { enabled: control.enabled };
+          }
+          return null;
+        },
+      };
+      return query;
+    },
+  };
+  const upstream = new BinanceSpotUpstream(ctx, { DB: db });
+  upstream.running = true;
+  const confirmed = await upstream.stopForQuotaBudget("spot_daily_request_budget_exhausted");
+  assert.equal(confirmed, true);
+  assert.equal(upstream.running, false);
+  assert.equal(upstream.restartBlocked, true);
+  assert.equal(control.enabled, 0);
+  assert.equal(control.revision, 5);
+  assert.equal(control.updatedBy, "daily-quota-guard");
+  assert.equal((await ctx.storage.get("binanceSpotManualRestartRequired")).required, true);
+});
+
+test("daily quota stop closes the feed even when D1 OFF persistence is unavailable", async () => {
+  const ctx = makeContext();
+  const upstream = new BinanceSpotUpstream(ctx, {
+    DB: { prepare() { throw new Error("D1 unavailable"); } },
+  });
+  upstream.running = true;
+  const confirmed = await upstream.stopForQuotaBudget("account_daily_request_budget_exhausted");
+  assert.equal(confirmed, false, "do not report a confirmed server OFF without D1 read-back");
+  assert.equal(upstream.running, false, "the provider socket is still stopped fail-closed");
+  assert.equal(upstream.restartBlocked, true);
+  assert.equal(upstream.metrics.lastError, "spot_quota_global_off_unconfirmed");
+});
