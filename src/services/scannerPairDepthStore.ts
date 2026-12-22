@@ -1,0 +1,93 @@
+import { useSyncExternalStore } from 'react';
+import type { SpotMarketEvent } from './spotWebSocketClient';
+import type { OrderBookSnapshot } from './scannerPairOrderBook';
+
+export interface ScannerDepthIdentity {
+  canonicalInstrumentId: string;
+  rawSymbol: string;
+  venue: string;
+}
+export interface ScannerDepthCache {
+  revision: number;
+  snapshots: readonly OrderBookSnapshot[];
+}
+const EMPTY: ScannerDepthCache = Object.freeze({ revision: 0, snapshots: Object.freeze([]) });
+
+function parseLevels(value: unknown): Array<{ price: number; size: number }> | null {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 50) return null;
+  const levels: Array<{ price: number; size: number }> = [];
+  for (const row of value) {
+    if (!Array.isArray(row) || row.length < 2) return null;
+    const price = typeof row[0] === 'string' ? Number(row[0]) : Number.NaN;
+    const size = typeof row[1] === 'string' ? Number(row[1]) : Number.NaN;
+    if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(size) || size <= 0) return null;
+    levels.push({ price, size });
+  }
+  return levels;
+}
+
+export class ScannerDepthSnapshotStore {
+  private cache: ScannerDepthCache = EMPTY;
+  private listeners = new Set<() => void>();
+
+  getSnapshot = (): ScannerDepthCache => this.cache;
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  publish(event: SpotMarketEvent, identity: ScannerDepthIdentity): boolean {
+    if (event.type !== 'depth_update' || event.provider !== 'binance_spot' ||
+        event.symbol !== identity.rawSymbol || !/^[A-Z0-9]{5,24}$/.test(identity.rawSymbol) ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(identity.canonicalInstrumentId) ||
+        typeof identity.venue !== 'string' || !identity.venue.trim() ||
+        (event as Record<string, unknown>).snapshot !== true) return false;
+
+    const value = event as Record<string, unknown>;
+    const sequence = value.finalUpdateId;
+    const timestampMs = value.receivedAtMs;
+    if (!Number.isSafeInteger(sequence) || Number(sequence) < 0 ||
+        !Number.isSafeInteger(timestampMs) || Number(timestampMs) <= 0) return false;
+    const bids = parseLevels(value.bids);
+    const asks = parseLevels(value.asks);
+    if (!bids || !asks || (!bids.length && !asks.length)) return false;
+
+    const snapshot: OrderBookSnapshot = Object.freeze({
+      canonicalInstrumentId: identity.canonicalInstrumentId.toLowerCase(),
+      symbol: identity.rawSymbol,
+      sourceId: 'binance_spot',
+      venue: identity.venue,
+      sequence: Number(sequence),
+      timestampMs: Number(timestampMs),
+      bids: Object.freeze(bids),
+      asks: Object.freeze(asks),
+    });
+    const existing = this.cache.snapshots.find(item => item.canonicalInstrumentId === snapshot.canonicalInstrumentId);
+    if (existing && snapshot.sequence <= existing.sequence) return false;
+    const snapshots = this.cache.snapshots.filter(item => item.canonicalInstrumentId !== snapshot.canonicalInstrumentId);
+    snapshots.push(snapshot);
+    snapshots.sort((a, b) => a.symbol.localeCompare(b.symbol));
+    this.cache = Object.freeze({ revision: this.cache.revision + 1, snapshots: Object.freeze(snapshots.slice(-150)) });
+    for (const listener of [...this.listeners]) {
+      try { listener(); } catch { /* Isolate observers. */ }
+    }
+    return true;
+  }
+
+  clear(): void {
+    if (!this.cache.snapshots.length) return;
+    this.cache = Object.freeze({ revision: this.cache.revision + 1, snapshots: Object.freeze([]) });
+    for (const listener of [...this.listeners]) {
+      try { listener(); } catch { /* Isolate observers. */ }
+    }
+  }
+}
+
+export const scannerDepthSnapshotStore = new ScannerDepthSnapshotStore();
+export function useScannerDepthSnapshotCache(): ScannerDepthCache {
+  return useSyncExternalStore(
+    scannerDepthSnapshotStore.subscribe,
+    scannerDepthSnapshotStore.getSnapshot,
+    scannerDepthSnapshotStore.getSnapshot,
+  );
+}
