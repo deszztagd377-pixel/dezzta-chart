@@ -200,14 +200,14 @@ describe('distance-banded depth', () => {
     expect(result.depthBands?.[0].imbalance).toBeCloseTo(1 / 3);
   });
 
-  it('marks one-sided distance bands incomplete instead of reporting a 100% imbalance', () => {
+  it('keeps an empty near band unknown while reporting two-sided outer depth', () => {
     const result = analyzeOrderBookSnapshot(snapshot({
       bids: [{ price: 99.8, size: 4 }],
       asks: [{ price: 110, size: 3 }],
     }), options);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.depthBands?.[0]).toMatchObject({ bidDepth: 4, askDepth: 0, imbalance: null });
+    expect(result.depthBands?.[0]).toMatchObject({ bidDepth: 0, askDepth: 0, imbalance: null });
     expect(result.depthBands?.[4]).toMatchObject({ bidDepth: 4, askDepth: 3 });
   });
 
