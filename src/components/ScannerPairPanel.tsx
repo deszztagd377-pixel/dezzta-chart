@@ -198,7 +198,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
         <button type="button" aria-label="Refresh cached pair data" onClick={() => setRevision(value => value + 1)} disabled={!isActive}>
           Refresh cache
         </button>
-        <button type="button" aria-label="Scan live Binance top of book" onClick={() => void refreshTopOfBook()} disabled={!isActive || topOfBookState === "loading"}>
+        <button type="button" aria-label="Scan 150 USDT pairs" onClick={() => void refreshTopOfBook()} disabled={!isActive || topOfBookState === "loading"}>
           {topOfBookState === "loading" ? "Loading…" : "Scan 150 USDT pairs"}
         </button>
       </div>
