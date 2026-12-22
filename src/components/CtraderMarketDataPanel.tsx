@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { connectCtraderWebSocket, type CtraderMarketEvent, type CtraderWebSocketConnection, type CtraderStreamStatus } from "../services/ctraderWebSocketClient";
 import { requestCtraderWebSocketTicket } from "../services/ctraderWebSocketTicket";
-import { explainCtraderMarketEvidence, readCtraderMarketView, type CtraderDepthLevelView } from "../services/ctraderMarketView";
+import { assessCtraderObservationFreshness, explainCtraderMarketEvidence, readCtraderMarketView, type CtraderDepthLevelView } from "../services/ctraderMarketView";
 import { observeCtraderStreamBackground } from "../services/spotStreamLifecycle";
 import { getCtraderServerState, setCtraderServerEnabled, type CtraderServerState } from "../services/ctraderServerControl";
 import "./CtraderMarketDataPanel.css";
@@ -16,6 +16,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
   const [activeSymbol, setActiveSymbol] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [eventCount, setEventCount] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [lastEvent, setLastEvent] = useState<CtraderMarketEvent | null>(null);
   const [lastQuoteEvent, setLastQuoteEvent] = useState<CtraderMarketEvent | null>(null);
   const [lastDepthEvent, setLastDepthEvent] = useState<CtraderMarketEvent | null>(null);
@@ -29,6 +30,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
   const normalizedSymbol = symbol.trim().toUpperCase();
   const quoteView = readCtraderMarketView(lastQuoteEvent);
   const depthView = readCtraderMarketView(lastDepthEvent);
+  const observationFreshness = assessCtraderObservationFreshness(lastDepthEvent ?? lastQuoteEvent, nowMs);
   const formatObservedAge = (milliseconds: number) => milliseconds < 1_000
     ? `${milliseconds} ms` : `${(milliseconds / 1_000).toFixed(1)} s`;
 
@@ -43,6 +45,13 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
       setError(reason instanceof Error ? reason.message : "Status server cTrader tidak tersedia.");
     }
   }, [apiBaseUrl, getIdToken, user]);
+
+  useEffect(() => {
+    if (!isActive || (!lastDepthEvent && !lastQuoteEvent)) return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [isActive, lastDepthEvent, lastQuoteEvent]);
 
   useEffect(() => {
     if (isActive && authStatus === "signed-in" && user) void refreshServerState();
@@ -248,6 +257,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
           {error && <p role="alert">{error}</p>}
           <p>Pair aktif: {activeSymbol ?? "tidak ada"}</p>
           <p>Event diterima: {eventCount}</p>
+          <p role="status">Observasi: <strong>{observationFreshness.status.toUpperCase()}</strong>{observationFreshness.status === "fresh" || observationFreshness.status === "stale" ? ` · umur receive-time ${observationFreshness.ageMs} ms` : ""} · bukan estimasi one-way latency.</p>
           {quoteView.kind === "quote" && (
             <div className="ctrader-quote" aria-label="Live cTrader bid and ask">
               <div><span>Bid</span><strong>{quoteView.bid ?? "—"}</strong></div>
