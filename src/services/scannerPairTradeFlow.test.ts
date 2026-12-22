@@ -13,7 +13,7 @@ function trade(overrides: Record<string, unknown> = {}): SpotMarketEvent {
     provider: "binance_spot",
     symbol: "BTCUSDT",
     aggregate: true,
-    tradeId: "100",
+    tradeId: 100,
     price: "60000",
     quantity: "0.01",
     takerSide: "buy",
@@ -27,7 +27,7 @@ describe("ScannerPairTradeFlowAccumulator", () => {
     const flow = new ScannerPairTradeFlowAccumulator();
     expect(flow.publish(trade(), btc)).toBe(true);
     expect(flow.publish(trade({
-      tradeId: "101", takerSide: "sell", price: "61000", quantity: "0.02",
+      tradeId: 101, takerSide: "sell", price: "61000", quantity: "0.02",
       receivedAtMs: 1_800_000_000_100,
     }), btc)).toBe(true);
 
@@ -49,17 +49,17 @@ describe("ScannerPairTradeFlowAccumulator", () => {
     const flow = new ScannerPairTradeFlowAccumulator();
     expect(flow.publish(trade(), btc)).toBe(true);
     expect(flow.publish(trade(), btc)).toBe(false);
-    expect(flow.publish(trade({ tradeId: "99" }), btc)).toBe(false);
-    expect(flow.publish(trade({ tradeId: "102", aggregate: false }), btc)).toBe(false);
+    expect(flow.publish(trade({ tradeId: 99 }), btc)).toBe(false);
+    expect(flow.publish(trade({ tradeId: 102, aggregate: false }), btc)).toBe(false);
     expect(flow.snapshot().tradeCount).toBe(1);
   });
 
   it("rejects malformed quantities, price, identity and receive timestamps", () => {
     const flow = new ScannerPairTradeFlowAccumulator();
     expect(flow.publish(trade({ quantity: "0" }), btc)).toBe(false);
-    expect(flow.publish(trade({ price: "NaN", tradeId: "101" }), btc)).toBe(false);
-    expect(flow.publish(trade({ receivedAtMs: Number.NaN, tradeId: "101" }), btc)).toBe(false);
-    expect(flow.publish(trade({ symbol: "ETHUSDT", tradeId: "101" }), btc)).toBe(false);
+    expect(flow.publish(trade({ price: "NaN", tradeId: 101 }), btc)).toBe(false);
+    expect(flow.publish(trade({ receivedAtMs: Number.NaN, tradeId: 101 }), btc)).toBe(false);
+    expect(flow.publish(trade({ symbol: "ETHUSDT", tradeId: 101 }), btc)).toBe(false);
     expect(flow.publish(trade(), { ...btc, canonicalInstrumentId: "invalid" })).toBe(false);
     expect(flow.snapshot().tradeCount).toBe(0);
   });
@@ -71,16 +71,16 @@ describe("ScannerPairTradeFlowAccumulator", () => {
       canonicalInstrumentId: "223e4567-e89b-42d3-a456-426614174000",
       rawSymbol: "ETHUSDT",
     };
-    expect(flow.publish(trade({ symbol: "ETHUSDT", tradeId: "1" }), eth)).toBe(true);
+    expect(flow.publish(trade({ symbol: "ETHUSDT", tradeId: 1 }), eth)).toBe(true);
     expect(flow.snapshot().rawSymbol).toBe("ETHUSDT");
     expect(flow.snapshot().tradeCount).toBe(1);
   });
 
   it("keeps a bounded rolling window and advances only accepted trade IDs", () => {
     const flow = new ScannerPairTradeFlowAccumulator(2);
-    flow.publish(trade({ tradeId: "1" }), btc);
-    flow.publish(trade({ tradeId: "2", takerSide: "sell" }), btc);
-    flow.publish(trade({ tradeId: "3", takerSide: "sell" }), btc);
+    flow.publish(trade({ tradeId: 1 }), btc);
+    flow.publish(trade({ tradeId: 2, takerSide: "sell" }), btc);
+    flow.publish(trade({ tradeId: 3, takerSide: "sell" }), btc);
     expect(flow.snapshot().tradeCount).toBe(2);
     expect(flow.snapshot().lastTradeId).toBe("3");
     expect(flow.snapshot().cvdBase).toBe(-0.02);
