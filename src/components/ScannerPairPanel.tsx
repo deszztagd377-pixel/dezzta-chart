@@ -197,7 +197,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
         <header>
           <div>
             <h3 id="scanner-pair-depth-title">Order book depth · Binance Spot</h3>
-            <p>Snapshot provider tervalidasi; hanya data berumur maksimal 5 detik.</p>
+            <p>Snapshot provider tervalidasi per pair; band 0.5–10% dan presence dihitung dari level yang benar-benar terlihat, maksimal umur 5 detik.</p>
           </div>
           <strong>{freshDepthRows.length} fresh</strong>
         </header>

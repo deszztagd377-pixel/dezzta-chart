@@ -31,6 +31,25 @@ describe('ScannerDepthSnapshotStore', () => {
     expect(store.publish(depth(10, { bids: [['bad', '2']] }), identity)).toBe(false);
     expect(store.getSnapshot().snapshots).toHaveLength(0);
   });
+  it('accepts a valid bid-only provider snapshot without fabricating asks', () => {
+    const store = new ScannerDepthSnapshotStore();
+    expect(store.publish(depth(10, { asks: [] }), identity)).toBe(true);
+    const snapshot = store.getSnapshot().snapshots[0];
+    expect(snapshot.bids).toHaveLength(2);
+    expect(snapshot.asks).toHaveLength(0);
+  });
+  it('accepts a valid ask-only provider snapshot without fabricating bids', () => {
+    const store = new ScannerDepthSnapshotStore();
+    expect(store.publish(depth(10, { bids: [] }), identity)).toBe(true);
+    const snapshot = store.getSnapshot().snapshots[0];
+    expect(snapshot.bids).toHaveLength(0);
+    expect(snapshot.asks).toHaveLength(2);
+  });
+  it('rejects a provider snapshot with both sides empty', () => {
+    const store = new ScannerDepthSnapshotStore();
+    expect(store.publish(depth(10, { bids: [], asks: [] }), identity)).toBe(false);
+    expect(store.getSnapshot().snapshots).toHaveLength(0);
+  });
   it('rejects duplicate and out-of-order sequence updates', () => {
     const store = new ScannerDepthSnapshotStore();
     expect(store.publish(depth(10), identity)).toBe(true);

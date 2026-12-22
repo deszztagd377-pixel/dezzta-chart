@@ -14,7 +14,7 @@ export interface ScannerDepthCache {
 const EMPTY: ScannerDepthCache = Object.freeze({ revision: 0, snapshots: Object.freeze([]) });
 
 function parseLevels(value: unknown): Array<{ price: number; size: number }> | null {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 50) return null;
+  if (!Array.isArray(value) || value.length > 50) return null;
   const levels: Array<{ price: number; size: number }> = [];
   for (const row of value) {
     if (!Array.isArray(row) || row.length < 2) return null;

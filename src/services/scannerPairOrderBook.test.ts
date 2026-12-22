@@ -124,6 +124,29 @@ describe('describeOrderBookSnapshot', () => {
     expect(describeOrderBookSnapshot(bidHeavy)).not.toBe(describeOrderBookSnapshot(balanced));
   });
 
+  it('distinguishes near-midpoint bid depth from outer ask depth for each pair', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({
+      bids: [{ price: 99.8, size: 9 }, { price: 95, size: 1 }],
+      asks: [{ price: 100.2, size: 1 }, { price: 105, size: 30 }],
+    }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const explanation = describeOrderBookSnapshot(result);
+    expect(explanation).toContain('ES @ CME');
+    expect(explanation).toContain('Struktur depth berlawanan');
+    expect(explanation).toContain('band 0.5%');
+    expect(explanation).toContain('band 10%');
+  });
+
+  it('keeps one-sided depth explicit and does not fabricate a distance profile', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({ asks: [] }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const explanation = describeOrderBookSnapshot(result);
+    expect(explanation).toContain('Spread dua sisi tidak tersedia');
+    expect(explanation).toContain('Profil jarak tidak tersedia');
+  });
+
   it('does not invent a two-sided spread for a one-sided book', () => {
     const oneSided = analyzeOrderBookSnapshot(snapshot({ asks: [] }), options);
     expect(oneSided.ok).toBe(true);

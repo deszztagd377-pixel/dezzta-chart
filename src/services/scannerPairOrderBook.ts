@@ -230,5 +230,33 @@ export function describeOrderBookSnapshot(analysis: OrderBookAnalysis): string {
     ? 'Spread dua sisi tidak tersedia pada snapshot ini.'
     : `Spread teramati ${analysis.spreadBps.toFixed(3)} bps.`;
   const concentrationDescription = `Level teratas memuat ${(analysis.bidTopLevelConcentration * 100).toFixed(1)}% depth bid dan ${(analysis.askTopLevelConcentration * 100).toFixed(1)}% depth ask.`;
-  return `${sideDescription} ${spreadDescription} ${concentrationDescription} Ini snapshot displayed size, bukan bukti order bertahan atau niat pelaku.`;
+  const bands = analysis.depthBands;
+  let distanceProfile = 'Profil jarak tidak tersedia tanpa midpoint dua sisi.';
+  if (bands?.length) {
+    const near = bands[0];
+    const outer = bands[bands.length - 1];
+    if (near.imbalance === null && outer.imbalance === null) {
+      distanceProfile = 'Depth terlihat belum masuk ke band 0.5% maupun 10%.';
+    } else if (near.imbalance === null) {
+      distanceProfile = `Depth dekat 0.5% belum terlihat; imbalance band 10% ${(outer.imbalance! * 100).toFixed(1)}%.`;
+    } else if (outer.imbalance === null) {
+      distanceProfile = `Depth band 10% belum terlihat; imbalance band 0.5% ${(near.imbalance * 100).toFixed(1)}%.`;
+    } else {
+      const nearPct = near.imbalance * 100;
+      const outerPct = outer.imbalance * 100;
+      if (nearPct * outerPct < 0 && Math.abs(nearPct) >= 15 && Math.abs(outerPct) >= 15) {
+        distanceProfile = `Struktur depth berlawanan: band 0.5% ${nearPct.toFixed(1)}%, sedangkan band 10% ${outerPct.toFixed(1)}%.`;
+      } else if (Math.abs(nearPct) - Math.abs(outerPct) >= 10) {
+        distanceProfile = `Asimetri lebih terkonsentrasi dekat midpoint (0.5% ${nearPct.toFixed(1)}% vs 10% ${outerPct.toFixed(1)}%).`;
+      } else if (Math.abs(outerPct) - Math.abs(nearPct) >= 10) {
+        distanceProfile = `Asimetri lebih dominan di depth luar (0.5% ${nearPct.toFixed(1)}% vs 10% ${outerPct.toFixed(1)}%).`;
+      } else {
+        distanceProfile = `Profil imbalance relatif konsisten dari 0.5% (${nearPct.toFixed(1)}%) ke 10% (${outerPct.toFixed(1)}%).`;
+      }
+    }
+  }
+  const presenceDescription = analysis.maxBidLevelPresenceMs === null || analysis.maxAskLevelPresenceMs === null
+    ? 'Riwayat presence level agregat belum cukup.'
+    : `Presence level harga agregat maksimum: bid ${(analysis.maxBidLevelPresenceMs / 1000).toFixed(1)}s, ask ${(analysis.maxAskLevelPresenceMs / 1000).toFixed(1)}s.`;
+  return `${analysis.symbol} @ ${analysis.venue}: ${sideDescription} ${spreadDescription} ${concentrationDescription} ${distanceProfile} ${presenceDescription} Ini snapshot displayed size; bukan bukti order individual, spoofing, iceberg, atau niat pelaku.`;
 }
