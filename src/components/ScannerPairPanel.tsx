@@ -3,6 +3,8 @@ import { useAuth } from "../auth/AuthProvider";
 import { fetchSpotInstruments, type SpotInstrument } from "../services/spotMarketDataClient";
 import { spotMarketDataSeriesStore } from "../services/spotMarketDataSeriesStore";
 import { compareScannerPairs, type ScannerPairBar } from "../services/scannerPairMath";
+import { analyzeOrderBookSnapshot } from "../services/scannerPairOrderBook";
+import { useScannerDepthSnapshotCache } from "../services/scannerPairDepthStore";
 import "./ScannerPairPanel.css";
 
 const MAX_BAR_AGE_MS = 180_000;
@@ -24,6 +26,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const depthCache = useScannerDepthSnapshotCache();
 
   // Re-evaluate cached-bar freshness while the scanner is visible. This is a
   // local clock only: it does not poll the API, open a socket, or consume quota.
@@ -104,6 +107,16 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
 
   const baseInstrument = instruments.find(item => item.canonicalInstrumentId === baseId);
   const excludedCount = result?.excluded.length ?? 0;
+  const depthRows = useMemo(() => depthCache.snapshots.map(snapshot => ({
+    snapshot,
+    analysis: analyzeOrderBookSnapshot(snapshot, {
+      nowMs,
+      maxSnapshotAgeMs: 5_000,
+      maxFutureSkewMs: 500,
+      maxLevelsPerSide: 50,
+    }),
+  })), [depthCache, nowMs]);
+  const freshDepthRows = depthRows.filter(row => row.analysis.ok);
 
   return (
     <section className="scanner-pair" aria-labelledby="scanner-pair-title">
@@ -178,7 +191,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
       )}
 
       <footer className="scanner-pair__footnote">
-        Halaman ini tidak mengaktifkan WebSocket atau upstream. Data berasal dari cache candle yang sudah diterima sebelumnya; pair tanpa data segar dikeluarkan. Analitik order book memerlukan snapshot depth tervalidasi dan belum ditampilkan sebagai live.
+        Halaman ini tidak mengaktifkan WebSocket atau upstream. Data berasal dari cache candle yang sudah diterima sebelumnya; pair tanpa data segar dikeluarkan. Analitik order book memakai snapshot depth Binance tervalidasi yang terakhir diterima; snapshot kedaluwarsa otomatis dikeluarkan.
       </footer>
     </section>
   );

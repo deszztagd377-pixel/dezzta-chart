@@ -4,6 +4,7 @@ import { connectSpotWebSocket, type SpotMarketEvent, type SpotStreamStatus, type
 import { requestSpotWebSocketTicket } from '../services/spotWebSocketTicket';
 import { fetchSpotInstruments, selectPreferredSpotInstrument, syncSpotCatalog, type SpotInstrument } from '../services/spotMarketDataClient';
 import { spotMarketDataSeriesStore } from '../services/spotMarketDataSeriesStore';
+import { scannerDepthSnapshotStore } from '../services/scannerPairDepthStore';
 import { observeSpotStreamBackground, shouldRetrySpotStreamAfterControlCheck, waitForPreviousSpotStreamShutdown } from '../services/spotStreamLifecycle';
 import { canSpotStream } from '../services/marketStreamEligibility';
 import {
@@ -336,6 +337,13 @@ const SpotMarketDataPanel: React.FC<{
                 canonicalInstrumentId: selected.canonicalInstrumentId,
                 rawSymbol: selected.rawSymbol,
               }, event);
+            }
+            if (event.type === 'depth_update') {
+              scannerDepthSnapshotStore.publish(event, {
+                canonicalInstrumentId: selected.canonicalInstrumentId,
+                rawSymbol: selected.rawSymbol,
+                venue: selected.venue,
+              });
             }
             setEvents((current) => [event, ...current].slice(0, 30));
           },
