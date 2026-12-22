@@ -130,6 +130,8 @@ export function analyzeBinanceSpotTopOfBook(
   };
 }
 
+export const BINANCE_SPOT_SCANNER_MAX_ROWS = 3_000;
+
 export interface BinanceSpotPublicScannerRow {
   rank: number;
   ticker: BinanceSpotBookTicker;
@@ -150,7 +152,10 @@ export interface BinanceSpotPublicScannerSnapshot {
 /**
  * One manual public REST snapshot across live USDT Spot symbols. It never
  * opens a socket. Results are ranked by best-bid plus best-ask quote notional,
- * capped at 150. This is not full depth, 24h turnover, or price prediction.
+ * capped at BINANCE_SPOT_SCANNER_MAX_ROWS (3,000). The returned count is
+ * limited by the actual eligible live USDT symbols on the provider response;
+ * no missing or inactive instruments are fabricated. This is not full depth,
+ * 24h turnover, or price prediction.
  */
 export async function fetchBinanceSpotPublicScannerSnapshot(options: {
   signal?: AbortSignal;
@@ -225,7 +230,7 @@ export async function fetchBinanceSpotPublicScannerSnapshot(options: {
     right.bestLevelQuoteNotional - left.bestLevelQuoteNotional ||
     left.metrics.spreadBps - right.metrics.spreadBps ||
     left.ticker.symbol.localeCompare(right.ticker.symbol),
-  ).slice(0, 150).map((row, index) => ({ ...row, rank: index + 1 }));
+  ).slice(0, BINANCE_SPOT_SCANNER_MAX_ROWS).map((row, index) => ({ ...row, rank: index + 1 }));
 
   if (ranked.length === 0) {
     throw new Error("Binance public REST returned no valid live USDT Spot top-of-book rows.");

@@ -116,3 +116,7 @@
   .scanner-pair__interpretation,
   .scanner-pair__pair-evidence { min-width: 260px; }
 }
+
+.scanner-pair__pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 2px; color: #91a2b5; font-size: 10px; }
+.scanner-pair__pagination button { min-height: 34px; border: 1px solid #34475b; border-radius: 6px; padding: 0 10px; background: #111e2b; color: #e0e9f3; font-size: 10px; }
+.scanner-pair__pagination button:disabled { opacity: .45; }

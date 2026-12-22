@@ -11,6 +11,7 @@ import "./ScannerPairPanel.css";
 
 const MAX_BAR_AGE_MS = 180_000;
 const MAX_LATEST_TIME_SKEW_MS = 60_000;
+const TOP_OF_BOOK_PAGE_SIZE = 50;
 type LoadState = "idle" | "loading" | "ready" | "error";
 
 function formatPercent(value: number): string {
@@ -33,6 +34,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
   const [topOfBookSnapshot, setTopOfBookSnapshot] = useState<BinanceSpotPublicScannerSnapshot | null>(null);
   const [topOfBookState, setTopOfBookState] = useState<LoadState>("idle");
   const [topOfBookError, setTopOfBookError] = useState("");
+  const [topOfBookPage, setTopOfBookPage] = useState(0);
   const topOfBookController = useRef<AbortController | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const depthCache = useScannerDepthSnapshotCache();
@@ -101,6 +103,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
       const snapshot = await fetchBinanceSpotPublicScannerSnapshot({ signal: controller.signal });
       if (controller.signal.aborted) return;
       setTopOfBookSnapshot(snapshot);
+      setTopOfBookPage(0);
       setTopOfBookState("ready");
     } catch (reason) {
       if (controller.signal.aborted) return;
@@ -153,6 +156,11 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
     }
   }, [availableBars, baseId]);
 
+  const topOfBookPageCount = Math.max(1, Math.ceil((topOfBookSnapshot?.rows.length ?? 0) / TOP_OF_BOOK_PAGE_SIZE));
+  const topOfBookPageRows = topOfBookSnapshot?.rows.slice(
+    topOfBookPage * TOP_OF_BOOK_PAGE_SIZE,
+    (topOfBookPage + 1) * TOP_OF_BOOK_PAGE_SIZE,
+  ) ?? [];
   const baseInstrument = instruments.find(item => item.canonicalInstrumentId === baseId);
   const excludedCount = result?.excluded.length ?? 0;
   const depthRows = useMemo(() => depthCache.snapshots.map(snapshot => ({
@@ -198,8 +206,8 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
         <button type="button" aria-label="Refresh cached pair data" onClick={() => setRevision(value => value + 1)} disabled={!isActive}>
           Refresh cache
         </button>
-        <button type="button" aria-label="Scan 150 USDT pairs" onClick={() => void refreshTopOfBook()} disabled={!isActive || topOfBookState === "loading"}>
-          {topOfBookState === "loading" ? "Loading…" : "Scan 150 USDT pairs"}
+        <button type="button" aria-label="Scan up to 3000 USDT pairs" onClick={() => void refreshTopOfBook()} disabled={!isActive || topOfBookState === "loading"}>
+          {topOfBookState === "loading" ? "Loading…" : "Scan up to 3,000 USDT pairs"}
         </button>
       </div>
 
@@ -214,13 +222,13 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
         <header>
           <div>
             <h3 id="scanner-pair-live-book-title">Live USDT top-of-book · Binance Spot</h3>
-            <p>Satu permintaan REST publik saat tombol ditekan. Maksimal 150 pair USDT, diurutkan menurut notional quote pada best bid + best ask; bukan full depth dan tidak membuka WebSocket.</p>
+            <p>Satu permintaan REST publik saat tombol ditekan. Memindai seluruh simbol USDT Spot yang benar-benar dikembalikan Binance, dengan batas maksimum 3.000 baris; bukan full depth dan tidak membuka WebSocket.</p>
           </div>
-          <strong>{topOfBookSnapshot ? `${topOfBookSnapshot.rows.length} / 150 pair` : topOfBookState.toUpperCase()}</strong>
+          <strong>{topOfBookSnapshot ? `${topOfBookSnapshot.rows.length} / ${topOfBookSnapshot.eligibleSymbols} eligible` : topOfBookState.toUpperCase()}</strong>
         </header>
         {topOfBookError && <p className="scanner-pair__message scanner-pair__message--error" role="alert">{topOfBookError}</p>}
         {!topOfBookSnapshot && topOfBookState !== "loading" && !topOfBookError && (
-          <p className="scanner-pair__depth-empty">Belum ada snapshot live. Tekan Scan 150 USDT pairs untuk mengambil satu snapshot publik Binance.</p>
+          <p className="scanner-pair__depth-empty">Belum ada snapshot live. Tekan Scan up to 3,000 USDT pairs untuk mengambil satu snapshot publik Binance.</p>
         )}
         {topOfBookSnapshot && (
           <>
@@ -229,7 +237,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
               <table className="scanner-pair__table scanner-pair__live-table">
                 <thead><tr><th>Rank</th><th>Pair</th><th>Spread (bps)</th><th>Best bid</th><th>Best ask</th><th>Bid notional</th><th>Ask notional</th><th>Top-level imbalance</th><th>Combined notional</th><th>Pair evidence</th></tr></thead>
                 <tbody>
-                  {topOfBookSnapshot.rows.map(({ rank, ticker, metrics, bestLevelQuoteNotional }) => {
+                  {topOfBookPageRows.map(({ rank, ticker, metrics, bestLevelQuoteNotional }) => {
                     const interpretation = metrics.imbalance > 0.15
                       ? "Best bid quote notional is heavier than best ask."
                       : metrics.imbalance < -0.15
@@ -250,6 +258,11 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
                   })}
                 </tbody>
               </table>
+            </div>
+            <div className="scanner-pair__pagination" aria-label="Scanner result pages">
+              <span>Menampilkan {topOfBookSnapshot.rows.length === 0 ? 0 : topOfBookPage * TOP_OF_BOOK_PAGE_SIZE + 1}–{Math.min((topOfBookPage + 1) * TOP_OF_BOOK_PAGE_SIZE, topOfBookSnapshot.rows.length)} dari {topOfBookSnapshot.rows.length} pair valid · halaman {topOfBookPage + 1}/{topOfBookPageCount}</span>
+              <button type="button" aria-label="Previous scanner page" disabled={topOfBookPage === 0} onClick={() => setTopOfBookPage(page => Math.max(0, page - 1))}>Sebelumnya</button>
+              <button type="button" aria-label="Next scanner page" disabled={topOfBookPage + 1 >= topOfBookPageCount} onClick={() => setTopOfBookPage(page => Math.min(topOfBookPageCount - 1, page + 1))}>Berikutnya</button>
             </div>
           </>
         )}
@@ -338,7 +351,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
       </section>
 
       <footer className="scanner-pair__footnote">
-        Halaman ini tidak mengaktifkan WebSocket atau upstream. Data berasal dari cache candle yang sudah diterima sebelumnya; pair tanpa data segar dikeluarkan. Scanner top-of-book memakai satu snapshot publik manual untuk maksimal 150 simbol USDT, sedangkan analitik order book penuh hanya memakai snapshot depth Binance tervalidasi yang terakhir diterima; snapshot kedaluwarsa otomatis dikeluarkan. Band jarak dihitung relatif terhadap midpoint snapshot. Durasi observed price-level adalah keberadaan level harga agregat pada snapshot berurutan, bukan umur satu order individual dan bukan bukti iceberg atau spoofing.
+        Halaman ini tidak mengaktifkan WebSocket atau upstream. Data berasal dari cache candle yang sudah diterima sebelumnya; pair tanpa data segar dikeluarkan. Scanner top-of-book memakai satu snapshot publik manual untuk maksimal 3.000 simbol USDT (atau sebanyak simbol aktif yang benar-benar dikembalikan Binance), sedangkan analitik order book penuh hanya memakai snapshot depth Binance tervalidasi yang terakhir diterima; snapshot kedaluwarsa otomatis dikeluarkan. Band jarak dihitung relatif terhadap midpoint snapshot. Durasi observed price-level adalah keberadaan level harga agregat pada snapshot berurutan, bukan umur satu order individual dan bukan bukti iceberg atau spoofing.
       </footer>
     </section>
   );

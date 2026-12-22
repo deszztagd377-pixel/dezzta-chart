@@ -3,7 +3,7 @@ import { fetchBinanceSpotPublicScannerSnapshot } from "./binanceSpotBookTicker";
 
 const liveSmokeEnabled = process.env.DEZZTA_BINANCE_LIVE_SMOKE === "true";
 
-describe("Binance public USDT scanner live smoke", () => {
+describe("Binance public up-to-3,000 USDT scanner live smoke", () => {
   it.skipIf(!liveSmokeEnabled)("receives current public Spot bookTicker data in one REST request", async () => {
     const startedAtMs = Date.now();
     const snapshot = await fetchBinanceSpotPublicScannerSnapshot({
@@ -14,7 +14,7 @@ describe("Binance public USDT scanner live smoke", () => {
     expect(snapshot.requestCount).toBe(1);
     expect(snapshot.scannedSymbols).toBeGreaterThan(0);
     expect(snapshot.eligibleSymbols).toBeGreaterThanOrEqual(50);
-    expect(snapshot.rows.length).toBe(Math.min(150, snapshot.eligibleSymbols));
+    expect(snapshot.rows.length).toBe(Math.min(3_000, snapshot.eligibleSymbols));
     expect(snapshot.rows.length).toBeGreaterThanOrEqual(50);
     expect(snapshot.rejectedRows).toBeGreaterThanOrEqual(0);
     expect(snapshot.receivedAtMs).toBeGreaterThanOrEqual(startedAtMs);
