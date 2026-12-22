@@ -21,6 +21,11 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const hasFitContentRef = useRef(false);
   const identityKey = instrument.canonicalInstrumentId + ':' + instrument.rawSymbol;
+  const latestCandle = snapshot.candles[snapshot.candles.length - 1] ?? null;
+  const latestClose = latestCandle ? Number(latestCandle.close).toLocaleString(undefined, { maximumFractionDigits: 8 }) : '—';
+  const latestCandleTime = latestCandle
+    ? new Date(latestCandle.openTimeMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    : '—';
 
   useEffect(() => { hasFitContentRef.current = false; }, [identityKey]);
 
@@ -85,14 +90,15 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
       <header className="spot-main-chart__header">
         <div>
           <strong>{instrument.rawSymbol} · BINANCE SPOT · 1m</strong>
-          <span>{snapshot.status === 'ready' ? 'REAL PROVIDER DATA' : snapshot.status === 'stale' ? 'LAST VERIFIED DATA · STREAM OFF' : 'WAITING FOR VERIFIED DATA'}</span>
+          <span>{snapshot.status === 'ready' ? 'BINANCE SPOT · REAL PROVIDER DATA' : snapshot.status === 'stale' ? 'LAST VERIFIED DATA · STREAM OFF' : 'WAITING FOR VERIFIED DATA'}</span>
+          <span className="spot-main-chart__last-price" aria-live="polite">LAST CLOSE {latestClose} · {latestCandleTime}</span>
         </div>
         <button type="button" onClick={onBackToFutures}>FUTURES CHART</button>
       </header>
       <div className="spot-main-chart__canvas" ref={containerRef}>
         {snapshot.candles.length === 0 && <p>Belum ada candle asli yang diterima. Aktifkan Spot Stream untuk memuat data Binance.</p>}
       </div>
-      <footer>{snapshot.candles.length} candle asli · {snapshot.status === 'stale' ? 'stream tidak aktif' : 'interval 1 menit'} · Tidak ada data buatan.</footer>
+      <footer aria-live="polite">{snapshot.candles.length} candle asli · {latestCandle ? `Candle terakhir ${new Date(latestCandle.openTimeMs).toLocaleString()}` : 'menunggu snapshot'} · {snapshot.status === 'stale' ? 'STREAM OFF · data terakhir dipertahankan' : snapshot.status === 'ready' ? 'menunggu update kline Binance berikutnya' : 'belum ada data'} · Tidak ada data buatan.</footer>
     </section>
   );
 };
