@@ -31,6 +31,7 @@ const InstrumentCatalogPanel: React.FC<InstrumentCatalogPanelProps> = ({
   const [productName, setProductName] = useState('E-mini S&P 500 Futures');
   const [errorMessage, setErrorMessage] = useState('');
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [hasExplicitSelection, setHasExplicitSelection] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -53,6 +54,14 @@ const InstrumentCatalogPanel: React.FC<InstrumentCatalogPanelProps> = ({
 
     return () => controller.abort();
   }, [apiBaseUrl, root, refreshNonce]);
+
+  useEffect(() => {
+    if (status !== 'ready' || selectedContract || hasExplicitSelection || contracts.length === 0) return;
+    // Select only the first backend-verified contract so the chart has a real
+    // series identity on first load. This never enables its market-data feed.
+    setHasExplicitSelection(true);
+    onSelectContract(contracts[0]);
+  }, [status, selectedContract, hasExplicitSelection, contracts, onSelectContract]);
 
   const visibleContracts = useMemo(() => {
     const query = search.trim().toUpperCase();
@@ -120,7 +129,7 @@ const InstrumentCatalogPanel: React.FC<InstrumentCatalogPanelProps> = ({
             >
               MARKET DATA {marketDataEnabled ? 'ON' : 'OFF'}
             </button>
-            <button type="button" onClick={onClearSelection}>Clear</button>
+            <button type="button" onClick={() => { setHasExplicitSelection(true); onClearSelection(); }}>Clear</button>
           </div>
         </div>
       )}
@@ -171,7 +180,7 @@ const InstrumentCatalogPanel: React.FC<InstrumentCatalogPanelProps> = ({
               type="button"
               className={`instrument-catalog__item ${isSelected(contract) ? 'is-selected' : ''}`}
               key={`${contract.dataset}:${contract.publisher_id}:${contract.instrument_id}`}
-              onClick={() => onSelectContract(contract)}
+              onClick={() => { setHasExplicitSelection(true); onSelectContract(contract); }}
               aria-pressed={isSelected(contract)}
             >
               <span className="instrument-catalog__symbol">{contract.root}</span>
