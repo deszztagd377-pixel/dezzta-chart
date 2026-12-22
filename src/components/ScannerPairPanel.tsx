@@ -218,7 +218,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
                     <td>{formatPercent(analysis.bidTopLevelConcentration * 100)} / {formatPercent(analysis.askTopLevelConcentration * 100)}</td>
                     <td className="scanner-pair__bands">{analysis.depthBands
                       ? analysis.depthBands.map(band => (
-                        <span key={band.distancePct}>{band.distancePct}%: {formatPercent(band.imbalance * 100)}</span>
+                        <span key={band.distancePct}>{band.distancePct}%: {band.imbalance === null ? "No visible depth" : formatPercent(band.imbalance * 100)}</span>
                       ))
                       : "Midpoint tidak tersedia"}</td>
                     <td className="scanner-pair__bands">{analysis.maxBidLevelPresenceMs === null || analysis.maxAskLevelPresenceMs === null
