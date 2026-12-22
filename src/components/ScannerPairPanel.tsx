@@ -126,7 +126,6 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
   const refreshTopOfBook = async () => {
     if (!isActive || topOfBookController.current) return;
     const controller = new AbortController();
-    topOfBookController.current?.abort();
     topOfBookController.current = controller;
     setTopOfBookState("loading");
     setTopOfBookError("");
