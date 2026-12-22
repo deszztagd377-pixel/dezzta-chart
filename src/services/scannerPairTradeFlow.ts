@@ -79,9 +79,13 @@ export class ScannerPairTradeFlowAccumulator {
 
     const value = event as Record<string, unknown>;
     if (value.aggregate !== true || (value.takerSide !== "buy" && value.takerSide !== "sell") ||
-        typeof value.tradeId !== "string" || !/^(?:0|[1-9]\d*)$/.test(value.tradeId) ||
         !Number.isSafeInteger(value.receivedAtMs) || Number(value.receivedAtMs) <= 0) return false;
-    const tradeId = BigInt(value.tradeId);
+    const rawTradeId = value.tradeId;
+    const tradeId = typeof rawTradeId === "number" && Number.isSafeInteger(rawTradeId) && rawTradeId > 0
+      ? BigInt(rawTradeId)
+      : typeof rawTradeId === "string" && /^[1-9]\d*$/.test(rawTradeId)
+        ? BigInt(rawTradeId) : null;
+    if (tradeId === null) return false;
     if (this.lastTradeId !== null && tradeId <= this.lastTradeId) return false;
     const price = parsePositiveDecimal(value.price);
     const baseVolume = parsePositiveDecimal(value.quantity);
