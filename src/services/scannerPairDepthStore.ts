@@ -52,6 +52,23 @@ export class ScannerDepthSnapshotStore {
     const asks = parseLevels(value.asks);
     if (!bids || !asks || (!bids.length && !asks.length)) return false;
 
+    const existing = this.cache.snapshots.find(item =>
+      item.canonicalInstrumentId === identity.canonicalInstrumentId.toLowerCase(),
+    );
+    if (existing && (Number(sequence) <= existing.sequence || Number(timestampMs) < existing.timestampMs)) return false;
+    const preservePresence = (
+      levels: Array<{ price: number; size: number }>,
+      previous: readonly { price: number; size: number; observedSinceMs?: number }[] | undefined,
+    ) => {
+      const previousByPrice = new Map((previous ?? []).map(level => [level.price, level]));
+      return levels.map(level => {
+        const old = previousByPrice.get(level.price);
+        const observedSinceMs = old && Number.isSafeInteger(old.observedSinceMs) &&
+          (old.observedSinceMs as number) <= Number(timestampMs)
+          ? old.observedSinceMs as number : Number(timestampMs);
+        return Object.freeze({ ...level, observedSinceMs });
+      });
+    };
     const snapshot: OrderBookSnapshot = Object.freeze({
       canonicalInstrumentId: identity.canonicalInstrumentId.toLowerCase(),
       symbol: identity.rawSymbol,
@@ -59,11 +76,9 @@ export class ScannerDepthSnapshotStore {
       venue: identity.venue,
       sequence: Number(sequence),
       timestampMs: Number(timestampMs),
-      bids: Object.freeze(bids),
-      asks: Object.freeze(asks),
+      bids: Object.freeze(preservePresence(bids, existing?.bids)),
+      asks: Object.freeze(preservePresence(asks, existing?.asks)),
     });
-    const existing = this.cache.snapshots.find(item => item.canonicalInstrumentId === snapshot.canonicalInstrumentId);
-    if (existing && snapshot.sequence <= existing.sequence) return false;
     const snapshots = this.cache.snapshots.filter(item => item.canonicalInstrumentId !== snapshot.canonicalInstrumentId);
     snapshots.push(snapshot);
     snapshots.sort((a, b) => a.symbol.localeCompare(b.symbol));
