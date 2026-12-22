@@ -170,6 +170,7 @@ describe('distance-banded depth', () => {
 
   it('reports continuous observed level presence without claiming individual order lifetime', () => {
     const result = analyzeOrderBookSnapshot(snapshot({
+      timestampMs: NOW,
       bids: [{ price: 99, size: 2, observedSinceMs: NOW - 4_000 }],
       asks: [{ price: 101, size: 3, observedSinceMs: NOW - 1_500 }],
     }), options);
