@@ -7,7 +7,7 @@ import { analyzeOrderBookSnapshot, describeOrderBookSnapshot } from "../services
 import { explainScannerPairEvidence } from "../services/scannerPairExplanation";
 import { fetchBinanceSpotPublicScannerSnapshot, rankBinanceSpotScannerRows, type BinanceSpotPublicScannerSnapshot, type BinanceSpotScannerRankingMode } from "../services/binanceSpotBookTicker";
 import { explainBinanceSpotTopOfBookPair } from "../services/binanceSpotScannerExplanation";
-import { useScannerDepthSnapshotCache } from "../services/scannerPairDepthStore";
+import { scannerDepthSnapshotStore, useScannerDepthSnapshotCache } from "../services/scannerPairDepthStore";
 import { startScannerSnapshotAutoRefresh } from "../services/scannerSnapshotAutoRefresh";
 import { assessBinanceSpotSnapshotFreshness } from "../services/binanceSpotSnapshotFreshness";
 import { ScannerSelectedPairStream } from "../services/scannerSelectedPairStream";
