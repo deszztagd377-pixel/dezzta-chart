@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { fetchSpotInstruments, type SpotInstrument } from "../services/spotMarketDataClient";
 import { spotMarketDataSeriesStore, useSpotMarketDataSeriesRevision } from "../services/spotMarketDataSeriesStore";
@@ -33,6 +33,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
   const [topOfBookSnapshot, setTopOfBookSnapshot] = useState<BinanceSpotBookTickerSnapshot | null>(null);
   const [topOfBookState, setTopOfBookState] = useState<LoadState>("idle");
   const [topOfBookError, setTopOfBookError] = useState("");
+  const topOfBookController = useRef<AbortController | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const depthCache = useScannerDepthSnapshotCache();
   const providerSeriesRevision = useSpotMarketDataSeriesRevision();
@@ -73,19 +74,41 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
     return () => { active = false; controller.abort(); };
   }, [apiBaseUrl, getIdToken, isActive, user]);
 
+  useEffect(() => {
+    if (!isActive) {
+      topOfBookController.current?.abort();
+      topOfBookController.current = null;
+      setTopOfBookSnapshot(null);
+      setTopOfBookState("idle");
+      setTopOfBookError("");
+      return;
+    }
+    return () => {
+      topOfBookController.current?.abort();
+      topOfBookController.current = null;
+    };
+  }, [isActive]);
+
   const refreshTopOfBook = async () => {
     if (!isActive || instruments.length === 0 || topOfBookState === "loading") return;
+    const controller = new AbortController();
+    topOfBookController.current?.abort();
+    topOfBookController.current = controller;
     setTopOfBookState("loading");
     setTopOfBookError("");
     setTopOfBookSnapshot(null);
     try {
-      const snapshot = await fetchBinanceSpotBookTickerSnapshot({ instruments });
+      const snapshot = await fetchBinanceSpotBookTickerSnapshot({ instruments, signal: controller.signal });
+      if (controller.signal.aborted) return;
       setTopOfBookSnapshot(snapshot);
       setTopOfBookState("ready");
     } catch (reason) {
+      if (controller.signal.aborted) return;
       setTopOfBookSnapshot(null);
       setTopOfBookState("error");
       setTopOfBookError(reason instanceof Error ? reason.message : "Binance top-of-book snapshot unavailable.");
+    } finally {
+      if (topOfBookController.current === controller) topOfBookController.current = null;
     }
   };
 
