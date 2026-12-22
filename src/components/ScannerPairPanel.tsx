@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
-import { fetchSpotInstruments, type SpotInstrument } from "../services/spotMarketDataClient";
+import { fetchSpotInstruments, syncSpotCatalog, type SpotInstrument } from "../services/spotMarketDataClient";
 import { spotMarketDataSeriesStore, useSpotMarketDataSeriesRevision } from "../services/spotMarketDataSeriesStore";
 import { compareScannerPairs, type ScannerPairBar } from "../services/scannerPairMath";
 import { analyzeOrderBookSnapshot, describeOrderBookSnapshot } from "../services/scannerPairOrderBook";
@@ -31,6 +31,8 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
   const [baseId, setBaseId] = useState("");
   const [loadState, setLoadState] = useState<LoadState>("idle");
   const [error, setError] = useState("");
+  const [catalogSyncState, setCatalogSyncState] = useState<"idle" | "syncing">("idle");
+  const [catalogSyncMessage, setCatalogSyncMessage] = useState("");
   const [revision, setRevision] = useState(0);
   const [topOfBookSnapshot, setTopOfBookSnapshot] = useState<BinanceSpotPublicScannerSnapshot | null>(null);
   const [topOfBookState, setTopOfBookState] = useState<LoadState>("idle");
@@ -91,6 +93,30 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
       topOfBookController.current = null;
     };
   }, [isActive]);
+
+  const syncCatalog = async () => {
+    if (!user || !apiBaseUrl.trim() || catalogSyncState === "syncing") return;
+    setCatalogSyncState("syncing");
+    setCatalogSyncMessage("");
+    setError("");
+    try {
+      const idToken = await getIdToken();
+      const result = await syncSpotCatalog({ baseUrl: apiBaseUrl, idToken });
+      const items = await fetchSpotInstruments({ baseUrl: apiBaseUrl, idToken });
+      setInstruments(items);
+      setBaseId(current => items.some(item => item.canonicalInstrumentId === current)
+        ? current : items[0]?.canonicalInstrumentId ?? "");
+      setLoadState("ready");
+      setCatalogSyncMessage(
+        `Katalog Binance Spot tersinkron: ${result.symbolCount} simbol. Feed dan WebSocket tetap OFF sampai diaktifkan secara terpisah.`,
+      );
+    } catch (reason) {
+      setCatalogSyncMessage("");
+      setError(reason instanceof Error ? reason.message : "Sinkronisasi katalog Binance Spot gagal.");
+    } finally {
+      setCatalogSyncState("idle");
+    }
+  };
 
   const refreshTopOfBook = async () => {
     if (!isActive || topOfBookState === "loading") return;
@@ -211,6 +237,21 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
           {topOfBookState === "loading" ? "Loading…" : "Scan up to 3,000 USDT pairs"}
         </button>
       </div>
+
+      {isActive && user && apiBaseUrl.trim() && instruments.length === 0 && loadState !== "loading" && (
+        <div className="scanner-pair__catalog-bootstrap">
+          <p>Katalog Binance Spot belum tersedia di Cloudflare D1. Sinkronisasi mengambil simbol Spot yang benar-benar aktif dari endpoint publik Binance dan hanya memperbarui metadata instrumen. Feed dan WebSocket tetap OFF sampai ON manual dilakukan secara terpisah.</p>
+          <button
+            type="button"
+            aria-label="Sync Binance Spot catalogue"
+            onClick={() => void syncCatalog()}
+            disabled={catalogSyncState === "syncing"}
+          >
+            {catalogSyncState === "syncing" ? "Syncing catalogue…" : "Sync Binance Spot catalogue"}
+          </button>
+        </div>
+      )}
+      {catalogSyncMessage && <p className="scanner-pair__message" role="status">{catalogSyncMessage}</p>}
 
       <div className="scanner-pair__coverage" aria-live="polite">
         <span>Katalog: <strong>{instruments.length}</strong></span>

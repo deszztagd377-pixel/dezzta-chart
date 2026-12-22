@@ -1,14 +1,24 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const authState = vi.hoisted(() => ({
+  user: null as { uid: string } | null,
+  getIdToken: vi.fn(async () => "owner-token"),
+}));
 
 vi.mock("../auth/AuthProvider", () => ({
-  useAuth: () => ({ user: null, getIdToken: vi.fn() }),
+  useAuth: () => authState,
 }));
 
 import ScannerPairPanel from "./ScannerPairPanel";
 
 describe("ScannerPairPanel", () => {
+  beforeEach(() => {
+    authState.user = null;
+    authState.getIdToken.mockClear();
+  });
+
   it("renders a cache-only scanner and does not expose a feed activation control", () => {
     const markup = renderToStaticMarkup(
       <ScannerPairPanel apiBaseUrl="https://example.invalid" isActive />,
@@ -24,5 +34,18 @@ describe("ScannerPairPanel", () => {
     expect(markup).toContain("tidak mengaktifkan WebSocket atau upstream");
     expect(markup).not.toContain("STREAM ON");
     expect(markup).not.toContain("GLOBAL ON");
+  });
+
+  it("offers an explicit owner catalog bootstrap without enabling any feed", () => {
+    authState.user = { uid: "owner" };
+    const markup = renderToStaticMarkup(
+      <ScannerPairPanel apiBaseUrl="https://example.invalid" isActive />,
+    );
+
+    expect(markup).toContain('aria-label="Sync Binance Spot catalogue"');
+    expect(markup).toContain("metadata instrumen");
+    expect(markup).toContain("Feed dan WebSocket tetap OFF");
+    expect(markup).not.toContain("STREAM ON");
+    expect(authState.getIdToken).not.toHaveBeenCalled();
   });
 });
