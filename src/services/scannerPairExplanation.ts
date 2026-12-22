@@ -1,0 +1,48 @@
+import type { ScannerPairRow } from "./scannerPairMath";
+import type { OrderBookAnalysis } from "./scannerPairOrderBook";
+
+function signed(value: number, digits = 3): string {
+  return `${value >= 0 ? "+" : ""}${value.toFixed(digits)}`;
+}
+
+/**
+ * Builds a pair-specific explanation from observed candle returns and, only
+ * when identity matches, a fresh validated order-book snapshot.
+ * It does not infer spoofing, iceberg intent, or future price direction.
+ */
+export function explainScannerPairEvidence(
+  row: ScannerPairRow,
+  baseSymbol: string,
+  depth: OrderBookAnalysis | null,
+): string {
+  const relative = row.deltaVsBasePctPoints;
+  const comparison = relative > 0
+    ? `return ${signed(relative)} percentage points above ${baseSymbol}`
+    : relative < 0
+      ? `return ${signed(relative)} percentage points below ${baseSymbol}`
+      : `return equal to ${baseSymbol} over the observed candle interval`;
+
+  if (!depth || !depth.ok) {
+    const reason = depth && !depth.ok ? depth.reason.replaceAll("_", " ") : "not received or expired";
+    return `${row.symbol}: ${comparison}; order-book evidence unavailable (${reason}), so liquidity imbalance is not inferred.`;
+  }
+  if (depth.symbol !== row.symbol) {
+    return `${row.symbol}: ${comparison}; order-book identity does not match this pair, so depth metrics are withheld.`;
+  }
+
+  const imbalance = depth.depthImbalance === null
+    ? "two-sided imbalance incomplete"
+    : `visible depth imbalance ${signed(depth.depthImbalance * 100, 2)}%`;
+  const spread = depth.spreadBps === null ? "spread unavailable" : `spread ${depth.spreadBps.toFixed(3)} bps`;
+  const near = depth.depthBands?.find(band => band.distancePct === 0.5);
+  const nearText = !near
+    ? "0.5% band unavailable"
+    : near.imbalance === null
+      ? `0.5% band one-sided/incomplete (bid ${near.bidDepth}, ask ${near.askDepth})`
+      : `0.5% band imbalance ${signed(near.imbalance * 100, 2)}%`;
+  const presence = depth.maxBidLevelPresenceMs === null || depth.maxAskLevelPresenceMs === null
+    ? "aggregate level-presence duration incomplete"
+    : `aggregate level presence bid/ask ${(depth.maxBidLevelPresenceMs / 1000).toFixed(1)}/${(depth.maxAskLevelPresenceMs / 1000).toFixed(1)}s`;
+
+  return `${row.symbol}: ${comparison}; ${spread}; ${imbalance}; ${nearText}; ${presence}. Snapshot observations only—not proof of spoofing or iceberg orders.`;
+}
