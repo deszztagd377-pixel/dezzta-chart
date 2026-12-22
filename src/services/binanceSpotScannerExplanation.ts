@@ -23,5 +23,12 @@ export function explainBinanceSpotTopOfBookPair(
   const bidNotional = amount(metrics.bidNotional);
   const askNotional = amount(metrics.askNotional);
   const imbalance = signedPercent(metrics.imbalance * 100);
-  return `${ticker.symbol}: best bid ${amount(ticker.bidPrice)} × ${amount(ticker.bidQuantity)} (${bidNotional} USDT quote notional) versus best ask ${amount(ticker.askPrice)} × ${amount(ticker.askQuantity)} (${askNotional} USDT quote notional); spread ${metrics.spreadBps.toFixed(3)} bps; level-one bid/ask notional imbalance ${imbalance}; combined observed quote notional ${amount(metrics.bidNotional + metrics.askNotional)} USDT. Best level only—not full depth, a persistent wall, absorption, spoofing or iceberg evidence.`;
+  const bidSharePct = (1 + metrics.imbalance) * 50;
+  const askSharePct = (1 - metrics.imbalance) * 50;
+  const dominantSide = Math.abs(metrics.imbalance) < 0.05
+    ? "near-balanced best-level notional"
+    : metrics.imbalance > 0
+      ? "bid-side best-level notional dominance"
+      : "ask-side best-level notional dominance";
+  return `${ticker.symbol}: best bid ${amount(ticker.bidPrice)} × ${amount(ticker.bidQuantity)} (${bidNotional} USDT quote notional) versus best ask ${amount(ticker.askPrice)} × ${amount(ticker.askQuantity)} (${askNotional} USDT quote notional); spread ${metrics.spreadBps.toFixed(3)} bps; ${dominantSide} with bid/ask shares ${bidSharePct.toFixed(1)}%/${askSharePct.toFixed(1)}% of combined Level-1 quote notional (imbalance ${imbalance}); combined observed quote notional ${amount(metrics.bidNotional + metrics.askNotional)} USDT. Best level only—not full depth, a persistent wall, absorption, spoofing or iceberg evidence.`;
 }
