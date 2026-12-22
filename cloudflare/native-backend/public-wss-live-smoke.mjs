@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import https from "node:https";
 import { randomBytes } from "node:crypto";
-import { shouldDeferGlobalOffCleanup } from "./public-wss-smoke-policy.mjs";
+import { shouldAssertAllFeedsRemainOff, shouldDeferGlobalOffCleanup } from "./public-wss-smoke-policy.mjs";
 
 const base = new URL(
   process.env.PUBLIC_WSS_BASE_URL ||
@@ -430,6 +430,21 @@ assert.equal(
     ? "authenticated cTrader smoke requires the owner to have explicitly enabled cTrader"
     : "cTrader must remain OFF unless an authenticated smoke was explicitly armed",
 );
+if (shouldAssertAllFeedsRemainOff({
+  requireGlobalOff: requireAuthenticatedGlobalOff,
+  hasSpotSmokeInputs: spotSmokeInputs.some(Boolean),
+  hasCtraderSmokeInputs: ctraderSmokeInputs.some(Boolean),
+})) {
+  assert.equal(readiness.body.websocketServerEnabled, false,
+    "unauthenticated production readiness smoke must prove the global WebSocket server remains OFF");
+  assert.equal(readiness.body.ohlcv?.serverEnabled, false,
+    "unauthenticated production readiness smoke must prove OHLCV remains OFF");
+  assert.equal(spot.ingestEnabled, false,
+    "unauthenticated production readiness smoke must prove Binance Spot remains OFF");
+  assert.equal(ctrader.enabled, false,
+    "unauthenticated production readiness smoke must prove cTrader remains OFF");
+}
+
 const fakeTicket = Buffer.alloc(32, 0x61).toString("hex");
 const handshake = await request("/ws/spot-market-data", {
   connection: "Upgrade",
