@@ -66,3 +66,12 @@
   color: #b9c9d9;
   line-height: 1.45;
 }
+
+
+.scanner-pair__live-book { margin-top: 18px; border-top: 1px solid #263747; padding-top: 14px; }
+.scanner-pair__live-book > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.scanner-pair__live-book h3 { margin: 0; color: #dce6f2; font-size: 13px; }
+.scanner-pair__live-book header p { margin: 5px 0 0; color: #8194a9; font-size: 10px; line-height: 1.4; }
+.scanner-pair__live-book header > strong { flex: 0 0 auto; color: #b8c9d9; font-size: 10px; }
+.scanner-pair__live-meta { color: #8194a9; font-size: 10px; }
+.scanner-pair__live-table { min-width: 1120px; }

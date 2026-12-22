@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { fetchSpotInstruments, type SpotInstrument } from "../services/spotMarketDataClient";
 import { spotMarketDataSeriesStore, useSpotMarketDataSeriesRevision } from "../services/spotMarketDataSeriesStore";
 import { compareScannerPairs, type ScannerPairBar } from "../services/scannerPairMath";
 import { analyzeOrderBookSnapshot, describeOrderBookSnapshot } from "../services/scannerPairOrderBook";
 import { explainScannerPairEvidence } from "../services/scannerPairExplanation";
+import { analyzeBinanceSpotTopOfBook, fetchBinanceSpotBookTickerSnapshot, type BinanceSpotBookTickerSnapshot } from "../services/binanceSpotBookTicker";
 import { useScannerDepthSnapshotCache } from "../services/scannerPairDepthStore";
 import "./ScannerPairPanel.css";
 
@@ -29,6 +30,10 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
   const [loadState, setLoadState] = useState<LoadState>("idle");
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [topOfBookSnapshot, setTopOfBookSnapshot] = useState<BinanceSpotBookTickerSnapshot | null>(null);
+  const [topOfBookState, setTopOfBookState] = useState<LoadState>("idle");
+  const [topOfBookError, setTopOfBookError] = useState("");
+  const topOfBookController = useRef<AbortController | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const depthCache = useScannerDepthSnapshotCache();
   const providerSeriesRevision = useSpotMarketDataSeriesRevision();
@@ -68,6 +73,44 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
       });
     return () => { active = false; controller.abort(); };
   }, [apiBaseUrl, getIdToken, isActive, user]);
+
+  useEffect(() => {
+    if (!isActive) {
+      topOfBookController.current?.abort();
+      topOfBookController.current = null;
+      setTopOfBookSnapshot(null);
+      setTopOfBookState("idle");
+      setTopOfBookError("");
+      return;
+    }
+    return () => {
+      topOfBookController.current?.abort();
+      topOfBookController.current = null;
+    };
+  }, [isActive]);
+
+  const refreshTopOfBook = async () => {
+    if (!isActive || instruments.length === 0 || topOfBookState === "loading") return;
+    const controller = new AbortController();
+    topOfBookController.current?.abort();
+    topOfBookController.current = controller;
+    setTopOfBookState("loading");
+    setTopOfBookError("");
+    setTopOfBookSnapshot(null);
+    try {
+      const snapshot = await fetchBinanceSpotBookTickerSnapshot({ instruments, signal: controller.signal });
+      if (controller.signal.aborted) return;
+      setTopOfBookSnapshot(snapshot);
+      setTopOfBookState("ready");
+    } catch (reason) {
+      if (controller.signal.aborted) return;
+      setTopOfBookSnapshot(null);
+      setTopOfBookState("error");
+      setTopOfBookError(reason instanceof Error ? reason.message : "Binance top-of-book snapshot unavailable.");
+    } finally {
+      if (topOfBookController.current === controller) topOfBookController.current = null;
+    }
+  };
 
   const cached = useMemo(() => {
     const bars: ScannerPairBar[] = [];
@@ -132,7 +175,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
     <section className="scanner-pair" aria-labelledby="scanner-pair-title">
       <header className="scanner-pair__header">
         <div>
-          <p className="scanner-pair__eyebrow">READ-ONLY · CACHED MARKET DATA</p>
+          <p className="scanner-pair__eyebrow">READ-ONLY · LIVE REST + CACHED MARKET DATA</p>
           <h2 id="scanner-pair-title">Scanner Pair</h2>
           <p>Perbandingan perubahan harga relatif dari candle Binance Spot yang sudah tersimpan.</p>
         </div>
@@ -155,6 +198,9 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
         <button type="button" onClick={() => setRevision(value => value + 1)} disabled={!isActive}>
           Refresh cache
         </button>
+        <button type="button" onClick={() => void refreshTopOfBook()} disabled={!isActive || loadState !== "ready" || topOfBookState === "loading"}>
+          {topOfBookState === "loading" ? "Loading…" : "Scan live top-of-book"}
+        </button>
       </div>
 
       <div className="scanner-pair__coverage" aria-live="polite">
@@ -163,6 +209,50 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
         <span>Fresh: <strong>{availableBars.length}</strong></span>
         <span>Excluded: <strong>{excludedCount}</strong></span>
       </div>
+
+      <section className="scanner-pair__live-book" aria-labelledby="scanner-pair-live-book-title">
+        <header>
+          <div>
+            <h3 id="scanner-pair-live-book-title">Live top-of-book · Binance Spot</h3>
+            <p>One public REST snapshot on manual refresh. Best bid/ask only; no extra WebSocket subscriptions or full-depth claim.</p>
+          </div>
+          <strong>{topOfBookSnapshot ? `${topOfBookSnapshot.returnedSymbols}/${topOfBookSnapshot.requestedSymbols} pairs` : topOfBookState.toUpperCase()}</strong>
+        </header>
+        {topOfBookError && <p className="scanner-pair__message scanner-pair__message--error" role="alert">{topOfBookError}</p>}
+        {!topOfBookSnapshot && topOfBookState !== "loading" && !topOfBookError && (
+          <p className="scanner-pair__depth-empty">Belum ada snapshot live. Tekan Scan live top-of-book untuk mengambil satu snapshot publik Binance.</p>
+        )}
+        {topOfBookSnapshot && (
+          <>
+            <p className="scanner-pair__live-meta">Sumber: Binance public REST · {topOfBookSnapshot.requestCount} request · diterima {new Date(topOfBookSnapshot.receivedAtMs).toLocaleTimeString()} · pair tidak ditemukan: {topOfBookSnapshot.missingSymbols.length}</p>
+            <div className="scanner-pair__table-wrap">
+              <table className="scanner-pair__table scanner-pair__live-table">
+                <thead><tr><th>Pair</th><th>Spread (bps)</th><th>Best bid</th><th>Best ask</th><th>Bid notional</th><th>Ask notional</th><th>Top-level imbalance</th><th>Pair evidence</th></tr></thead>
+                <tbody>
+                  {topOfBookSnapshot.tickers.map(ticker => {
+                    const metrics = analyzeBinanceSpotTopOfBook(ticker);
+                    const interpretation = metrics.imbalance > 0.15
+                      ? "Bid-side quote notional is heavier at the best level."
+                      : metrics.imbalance < -0.15
+                        ? "Ask-side quote notional is heavier at the best level."
+                        : "Best-level quote notionals are relatively balanced.";
+                    return <tr key={ticker.symbol}>
+                      <td>{ticker.symbol}</td>
+                      <td>{metrics.spreadBps.toFixed(3)}</td>
+                      <td>{ticker.bidPrice} × {ticker.bidQuantity}</td>
+                      <td>{ticker.askPrice} × {ticker.askQuantity}</td>
+                      <td>{formatDepth(metrics.bidNotional)}</td>
+                      <td>{formatDepth(metrics.askNotional)}</td>
+                      <td>{formatPercent(metrics.imbalance * 100)}</td>
+                      <td className="scanner-pair__pair-evidence">{interpretation} Best level only; not proof of a wall, spoofing, or iceberg activity.</td>
+                    </tr>;
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
 
       {!availableBars.length && loadState === "ready" && (
         <div className="scanner-pair__empty">
