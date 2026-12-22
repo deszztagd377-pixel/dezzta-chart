@@ -81,6 +81,11 @@ test("connects to live cTrader JSON WebSocket using only view-only account permi
   const health = await adapter.start();
   assert.equal(health.status, "live");
   assert.equal(health.readOnly, true);
+  assert.equal(health.connected, true);
+  assert.equal(health.marketDataReady, false, "subscription ACK is not proof that provider market-data events arrived");
+  assert.equal(health.marketDataReadiness, "waiting_for_provider_events");
+  assert.equal(health.spotQuoteReceived, false);
+  assert.equal(health.depthDeltaReceived, false);
   assert.equal(health.symbolId, "17");
   assert.equal(FakeWebSocket.instances[0].url, "wss://live.ctraderapi.com:5036/");
   assert.deepEqual(FakeWebSocket.instances[0].sent.map(x => x.payloadType), [
@@ -128,7 +133,15 @@ test("normalizes real-format spot and depth events without fabricating provider 
   assert.equal(events[1].depth.integrity, "provider_sequence_unavailable");
   assert.equal(events[1].depth.bids.length, 1);
   assert.equal(events[1].depth.asks.length, 1);
+  const liveHealth = adapter.health();
+  assert.equal(liveHealth.marketDataReady, true);
+  assert.equal(liveHealth.marketDataReadiness, "spot_and_depth_observed");
+  assert.equal(liveHealth.receivedSpotEvents, 1);
+  assert.equal(liveHealth.receivedDepthEvents, 1);
+  assert.equal(liveHealth.depthSnapshotComplete, false, "cTrader depth deltas do not prove a complete book snapshot");
   await adapter.stop();
+  assert.equal(adapter.health().marketDataReady, false);
+  assert.equal(adapter.health().marketDataReadiness, "not_connected");
 });
 
 test("closes cTrader feed and invalidates depth after a local receive-time regression", async () => {
