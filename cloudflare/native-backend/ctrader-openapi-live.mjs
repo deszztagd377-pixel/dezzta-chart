@@ -174,6 +174,10 @@ export class CtraderOpenApiLiveAdapter {
     this.depthRevision = 0;
     this.lastDepthEventAtMs = null;
     this.depthResyncRequired = false;
+    this.lastDepthChanges = { added: [], updated: [], deleted: [] };
+    this.depthQuoteDeleteCount = 0;
+    this.depthObservedLifetimeTotalMs = 0;
+    this.depthObservedLifetimeMaxMs = 0;
     this.setStatus("connecting");
 
     try {
