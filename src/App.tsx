@@ -167,7 +167,7 @@ const App: React.FC = () => {
 
         {activeItem === 'scanner' && (
           <section className="content-panel is-active">
-            <ScannerPairPanel apiBaseUrl={httpApiBaseUrl} isActive={activeItem === 'scanner'} />
+            <ScannerPairPanel apiBaseUrl={httpApiBaseUrl} marketDataApiBaseUrl={PUBLIC_WSS_API_BASE_URL} isActive={activeItem === 'scanner'} />
           </section>
         )}
 
