@@ -6,6 +6,8 @@
 export interface OrderBookLevel {
   price: number;
   size: number;
+  /** First consecutive snapshot timestamp at which this aggregate price level was observed. */
+  observedSinceMs?: number;
 }
 
 export interface OrderBookSnapshot {
@@ -66,6 +68,8 @@ export type OrderBookAnalysis =
       bidTopLevelConcentration: number;
       askTopLevelConcentration: number;
       depthBands: readonly OrderBookDepthBand[] | null;
+      maxBidLevelPresenceMs: number | null;
+      maxAskLevelPresenceMs: number | null;
       bidLevelsUsed: number;
       askLevelsUsed: number;
     };
@@ -166,6 +170,16 @@ export function analyzeOrderBookSnapshot(
       });
   const bidTopLevelConcentration = bidDepth === 0 ? 0 : (snapshot.bids[0]?.size ?? 0) / bidDepth;
   const askTopLevelConcentration = askDepth === 0 ? 0 : (snapshot.asks[0]?.size ?? 0) / askDepth;
+  const maxObservedPresence = (levels: readonly OrderBookLevel[]): number | null => {
+    if (!levels.length || levels.some(level =>
+      !Number.isSafeInteger(level.observedSinceMs) ||
+      (level.observedSinceMs as number) < 0 ||
+      (level.observedSinceMs as number) > snapshot.timestampMs,
+    )) return null;
+    return Math.max(...levels.map(level => snapshot.timestampMs - (level.observedSinceMs as number)));
+  };
+  const maxBidLevelPresenceMs = maxObservedPresence(snapshot.bids);
+  const maxAskLevelPresenceMs = maxObservedPresence(snapshot.asks);
 
   if (![spreadBps, depthImbalance, bidTopLevelConcentration, askTopLevelConcentration]
       .every(value => value === null || Number.isFinite(value)) ||
@@ -190,6 +204,8 @@ export function analyzeOrderBookSnapshot(
     bidTopLevelConcentration,
     askTopLevelConcentration,
     depthBands: depthBands ? Object.freeze(depthBands) : null,
+    maxBidLevelPresenceMs,
+    maxAskLevelPresenceMs,
     bidLevelsUsed: snapshot.bids.length,
     askLevelsUsed: snapshot.asks.length,
   };
