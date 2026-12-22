@@ -1,0 +1,33 @@
+name: Publish DEZZTA CHART debug APK
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publish-debug-apk.yml"
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified Android build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dezzta-chart-android-debug-apk
+          run-id: 50820803830
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: apk
+      - name: Verify APK and publish public release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          APK="$(find apk -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          test -s "$APK"
+          sha256sum "$APK"
+          gh release create dezzta-debug-20261222 "$APK#DEZZTA_CHART-debug.apk" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "DEZZTA CHART Android Debug APK — 22 Dec 2026" \
+            --notes "Debug APK for device testing only. Built from PR #256 workflow run 50820803830. Not a final production/release APK. Package: com.dezzta.chart."
