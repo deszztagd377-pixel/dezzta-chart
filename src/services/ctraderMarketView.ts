@@ -50,7 +50,7 @@ function readQuoteObservations(value: unknown): CtraderQuoteObservationView[] {
   return value.slice(0, 20_000).flatMap(item => {
     if (typeof item !== "object" || item === null || Array.isArray(item)) return [];
     const quote = item as Record<string, unknown>;
-    if (typeof quote.quoteId !== "string" || !/^[1-9]\\d*$/.test(quote.quoteId) ||
+    if (typeof quote.quoteId !== "string" || !/^[1-9]\d*$/.test(quote.quoteId) ||
         (quote.side !== "bid" && quote.side !== "ask") ||
         !decimalText(quote.price, true) || !decimalText(quote.size, true) ||
         !Number.isSafeInteger(quote.observedAgeMs) || Number(quote.observedAgeMs) < 0 ||
@@ -71,7 +71,7 @@ function readRemovedQuotes(value: unknown): CtraderRemovedQuoteView[] {
   return value.slice(-10).flatMap(item => {
     if (typeof item !== "object" || item === null || Array.isArray(item)) return [];
     const quote = item as Record<string, unknown>;
-    if (typeof quote.id !== "string" || !/^[1-9]\\d*$/.test(quote.id) ||
+    if (typeof quote.id !== "string" || !/^[1-9]\d*$/.test(quote.id) ||
         (quote.side !== "bid" && quote.side !== "ask") ||
         !decimalText(quote.price, true) || !decimalText(quote.size, true) ||
         !Number.isSafeInteger(quote.observedDurationMs) || Number(quote.observedDurationMs) < 0) return [];
