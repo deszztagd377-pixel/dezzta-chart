@@ -93,6 +93,7 @@ export class BinanceSpotUpstream {
       connections: 0, reconnects: 0, receivedFrames: 0, acceptedEvents: 0,
       rejectedEvents: 0, upstreamErrors: 0, downstreamIngestErrors: 0,
       lastEventAtMs: null, lastError: null,
+      lastQuotaStopReason: null, quotaStopControlOffConfirmed: null, lastControlError: null,
     };
   }
 
@@ -777,6 +778,9 @@ export class BinanceSpotUpstream {
 
   async stopForQuotaBudget(reason) {
     this.restartBlocked = true;
+    this.metrics.lastQuotaStopReason = String(reason).slice(0, 120);
+    this.metrics.quotaStopControlOffConfirmed = null;
+    this.metrics.lastControlError = null;
     try {
       await this.ctx.storage.put("binanceSpotManualRestartRequired", {
         required: true,
@@ -807,12 +811,13 @@ export class BinanceSpotUpstream {
       ).first();
       controlOff = row?.enabled === 0;
     } catch {
-      this.noteError("spot_quota_global_off_persist_failed");
+      this.metrics.lastControlError = "spot_quota_global_off_persist_failed";
     }
 
     const stopped = await this.stop();
+    this.metrics.quotaStopControlOffConfirmed = controlOff;
+    if (!controlOff) this.metrics.lastControlError ||= "spot_quota_global_off_unconfirmed";
     if (!stopped) this.noteError("spot_quota_stop_cleanup_unconfirmed");
-    if (!controlOff) this.noteError("spot_quota_global_off_unconfirmed");
     return stopped && controlOff;
   }
 
