@@ -215,7 +215,8 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
                     <td>{formatDepth(analysis.bidDepth)}</td>
                     <td>{formatDepth(analysis.askDepth)}</td>
                     <td>{formatPercent(analysis.depthImbalance * 100)}</td>
-                    <td>{formatPercent(analysis.bidTopLevelConcentration * 100)} / {formatPercent(analysis.askTopLevelConcentration * 100)}</td>\n                    <td className="scanner-pair__interpretation">{describeOrderBookSnapshot(analysis)}</td>
+                    <td>{formatPercent(analysis.bidTopLevelConcentration * 100)} / {formatPercent(analysis.askTopLevelConcentration * 100)}</td>
+                    <td className="scanner-pair__interpretation">{describeOrderBookSnapshot(analysis)}</td>
                   </tr>
                 ) : null)}
               </tbody>
