@@ -48,6 +48,7 @@ export class ScannerDepthSnapshotStore {
     const timestampMs = value.receivedAtMs;
     if (typeof sequence !== 'number' || !Number.isSafeInteger(sequence) || sequence < 0 ||
         typeof timestampMs !== 'number' || !Number.isSafeInteger(timestampMs) || timestampMs <= 0) return false;
+    // A provider may publish a temporarily one-sided book; only a fully empty book is rejected below.
     const bids = parseLevels(value.bids);
     const asks = parseLevels(value.asks);
     if (!bids || !asks || (!bids.length && !asks.length)) return false;
