@@ -23,6 +23,16 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
   const [loadState, setLoadState] = useState<LoadState>("idle");
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Re-evaluate cached-bar freshness while the scanner is visible. This is a
+  // local clock only: it does not poll the API, open a socket, or consume quota.
+  useEffect(() => {
+    if (!isActive) return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 5_000);
+    return () => window.clearInterval(timer);
+  }, [isActive]);
 
   useEffect(() => {
     if (!isActive || !user || !apiBaseUrl.trim()) {
@@ -51,7 +61,6 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
     return () => { active = false; controller.abort(); };
   }, [apiBaseUrl, getIdToken, isActive, user]);
 
-  const nowMs = useMemo(() => Date.now(), [revision, instruments]);
   const cached = useMemo(() => {
     const bars: ScannerPairBar[] = [];
     let cachedSeriesCount = 0;
