@@ -41,6 +41,8 @@ describe('TimeframeSelector', () => {
     const optedInButton = (optedIn.match(/<button[^>]*>1s<\/button>/) ?? [])[0];
 
     expect(optedOutButton).toContain('disabled');
+    expect(optedOut).toContain('VERIFIED LIVE INTERVALS: 1D');
+    expect(optedOut).not.toContain('VERIFIED LIVE INTERVALS: 1s');
     expect(optedInButton).not.toContain('disabled');
     expect(optedIn).toContain('VERIFIED LIVE INTERVALS: 1s, 1D');
   });
