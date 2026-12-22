@@ -8,8 +8,8 @@ describe('TimeframeSelector', () => {
     const markup = renderToStaticMarkup(
       <TimeframeSelector selected="1d" onSelect={vi.fn()} />,
     );
-    const buttons = markup.match(/<button\\b[^>]*>/g) ?? [];
-    const disabledButtons = buttons.filter(button => /\\sdisabled(?:="")?/.test(button));
+    const buttons = markup.match(/<button\b[^>]*>/g) ?? [];
+    const disabledButtons = buttons.filter(button => /\sdisabled(?:="")?/.test(button));
 
     expect(buttons).toHaveLength(18);
     expect(disabledButtons).toHaveLength(18);
@@ -21,8 +21,8 @@ describe('TimeframeSelector', () => {
     const markup = renderToStaticMarkup(
       <TimeframeSelector selected="1d" onSelect={vi.fn()} verifiedTimeframes={['1d', '5m']} />,
     );
-    const buttons = markup.match(/<button\\b[^>]*>/g) ?? [];
-    const enabledButtons = buttons.filter(button => !/\\sdisabled(?:="")?/.test(button));
+    const buttons = markup.match(/<button\b[^>]*>/g) ?? [];
+    const enabledButtons = buttons.filter(button => !/\sdisabled(?:="")?/.test(button));
 
     expect(enabledButtons).toHaveLength(2);
     expect(enabledButtons[0]).toContain('>5m</button>');
@@ -37,8 +37,8 @@ describe('TimeframeSelector', () => {
     const optedIn = renderToStaticMarkup(
       <TimeframeSelector selected="1d" onSelect={vi.fn()} allowSecondTimeframes verifiedTimeframes={['1s', '1d']} />,
     );
-    const optedOutButton = (optedOut.match(/<button[^>]*>1s<\\/button>/) ?? [])[0];
-    const optedInButton = (optedIn.match(/<button[^>]*>1s<\\/button>/) ?? [])[0];
+    const optedOutButton = (optedOut.match(/<button[^>]*>1s<\/button>/) ?? [])[0];
+    const optedInButton = (optedIn.match(/<button[^>]*>1s<\/button>/) ?? [])[0];
 
     expect(optedOutButton).toContain('disabled');
     expect(optedInButton).not.toContain('disabled');
@@ -49,7 +49,7 @@ describe('TimeframeSelector', () => {
     const markup = renderToStaticMarkup(
       <TimeframeSelector selected="1d" onSelect={vi.fn()} verifiedTimeframes={['1d']} />,
     );
-    const oneSecondButton = (markup.match(/<button[^>]*>1s<\\/button>/) ?? [])[0];
+    const oneSecondButton = (markup.match(/<button[^>]*>1s<\/button>/) ?? [])[0];
 
     expect(oneSecondButton).toBeDefined();
     expect(oneSecondButton).toContain('disabled');
