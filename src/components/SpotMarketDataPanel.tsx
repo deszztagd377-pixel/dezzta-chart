@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { connectSpotWebSocket, type SpotMarketEvent, type SpotStreamStatus, type SpotWebSocketConnection } from '../services/spotWebSocketClient';
 import { requestSpotWebSocketTicket } from '../services/spotWebSocketTicket';
-import { fetchSpotInstruments, syncSpotCatalog, type SpotInstrument } from '../services/spotMarketDataClient';
+import { fetchSpotInstruments, selectPreferredSpotInstrument, syncSpotCatalog, type SpotInstrument } from '../services/spotMarketDataClient';
 import { spotMarketDataSeriesStore } from '../services/spotMarketDataSeriesStore';
 import { observeSpotStreamBackground, shouldRetrySpotStreamAfterControlCheck, waitForPreviousSpotStreamShutdown } from '../services/spotStreamLifecycle';
 import { canSpotStream } from '../services/marketStreamEligibility';
@@ -61,6 +61,24 @@ const SpotMarketDataPanel: React.FC<{
     () => instruments.find((item) => item.canonicalInstrumentId === selectedId) ?? null,
     [instruments, selectedId],
   );
+  const selectedPairIsOpenInMainChart = canSpotStream(chartInstrumentId, selected?.canonicalInstrumentId);
+  const streamBlockReason = !user
+    ? 'Login owner diperlukan untuk meminta tiket stream Binance.'
+    : !selected
+      ? 'Katalog Binance belum memuat instrumen yang diizinkan.'
+      : globalLoading
+        ? 'Sedang memeriksa status server Binance Spot.'
+        : !globalControl
+          ? 'Status server tidak tersedia; stream tetap OFF sampai status dapat diverifikasi.'
+          : !globalControl.enabled
+            ? 'Global Binance Spot OFF. Aktifkan GLOBAL ON setelah gerbang server menyatakan siap.'
+            : !globalControl.canEnable
+              ? 'Server/provider gate belum mengizinkan aktivasi stream.'
+              : !selectedPairIsOpenInMainChart
+                ? 'Tekan OPEN IN MAIN CHART dahulu agar hanya BTCUSDT yang dibuka untuk streaming.'
+                : enabled
+                  ? 'BTCUSDT stream ON; candle diperbarui hanya oleh kline Binance yang tervalidasi.'
+                  : 'Siap. Tekan STREAM ON untuk meminta snapshot dan kline Binance BTCUSDT.';
 
   useEffect(() => {
     if (!isActive || !user || !httpApiBaseUrl.trim()) {
@@ -192,7 +210,7 @@ const SpotMarketDataPanel: React.FC<{
       if (!active || controller.signal.aborted) return;
       setInstruments(items);
       setSelectedId((current) => items.some((item) => item.canonicalInstrumentId === current)
-        ? current : items[0]?.canonicalInstrumentId ?? '');
+        ? current : selectPreferredSpotInstrument(items)?.canonicalInstrumentId ?? '');
       setStatus(items.length ? 'closed' : 'unavailable');
       if (!items.length) setError('Katalog metadata kosong atau akun tidak memiliki instrumen yang diizinkan. Feed tetap OFF.');
     }).catch((reason: unknown) => {
@@ -401,16 +419,17 @@ const SpotMarketDataPanel: React.FC<{
             {item.rawSymbol} · {item.venue.toUpperCase()}
           </option>)}
         </select>
-        <button type="button" disabled={!selected || !user || !isActive || !canSpotStream(chartInstrumentId, selected.canonicalInstrumentId) || !globalControl?.enabled || !globalControl.canEnable}
+        <button type="button" disabled={!selected || !user || !isActive || !selectedPairIsOpenInMainChart || !globalControl?.enabled || !globalControl.canEnable}
           className={enabled ? 'is-enabled' : ''} onClick={() => setEnabled((value) => !value)}>
           {enabled ? 'STREAM OFF' : 'STREAM ON'}
         </button>
         <button type="button" disabled={!selected || !onOpenChart}
-          onClick={() => onOpenChart?.(chartInstrumentId === selected?.canonicalInstrumentId ? null : selected)}>
+          onClick={() => onOpenChart?.(selectedPairIsOpenInMainChart ? null : selected)}>
           {chartInstrumentId === selected?.canonicalInstrumentId ? 'BACK TO FUTURES' : 'OPEN IN MAIN CHART'}
         </button>
       </div>
-      {error && <p className="spot-market-panel__message" role="status">{error}</p>}
+      <p className="spot-market-panel__message" role="status" aria-live="polite">{streamBlockReason}</p>
+      {error && <p className="spot-market-panel__message" role="alert">{error}</p>}
       <div className="spot-market-panel__events" aria-live="polite">
         {events.length === 0 ? (
           <p>Belum ada event Spot terverifikasi. Stream hanya dimulai setelah diaktifkan dan server menyetujui akses.</p>
