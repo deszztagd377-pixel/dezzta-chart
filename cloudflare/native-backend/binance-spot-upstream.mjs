@@ -93,6 +93,7 @@ export class BinanceSpotUpstream {
       connections: 0, reconnects: 0, receivedFrames: 0, acceptedEvents: 0,
       rejectedEvents: 0, upstreamErrors: 0, downstreamIngestErrors: 0,
       lastEventAtMs: null, lastError: null,
+      lastQuotaStopReason: null, quotaStopControlOffConfirmed: null, lastControlError: null,
     };
   }
 
@@ -777,6 +778,9 @@ export class BinanceSpotUpstream {
 
   async stopForQuotaBudget(reason) {
     this.restartBlocked = true;
+    this.metrics.lastQuotaStopReason = String(reason).slice(0, 120);
+    this.metrics.quotaStopControlOffConfirmed = null;
+    this.metrics.lastControlError = null;
     try {
       await this.ctx.storage.put("binanceSpotManualRestartRequired", {
         required: true,
@@ -793,9 +797,28 @@ export class BinanceSpotUpstream {
         this.noteError("spot_quota_stop_latch_and_config_write_failed");
       }
     }
+
+    // Keep the provider control row consistent with the physical stop. The
+    // durable restart latch remains a second barrier if this D1 write fails.
+    let controlOff = false;
+    try {
+      if (!this.env.DB) throw new Error("spot_control_binding_unavailable");
+      await this.env.DB.prepare(
+        "UPDATE spot_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1",
+      ).bind(Date.now(), "daily-quota-guard").run();
+      const row = await this.env.DB.prepare(
+        "SELECT enabled FROM spot_market_data_control WHERE id=1",
+      ).first();
+      controlOff = row?.enabled === 0;
+    } catch {
+      this.metrics.lastControlError = "spot_quota_global_off_persist_failed";
+    }
+
     const stopped = await this.stop();
+    this.metrics.quotaStopControlOffConfirmed = controlOff;
+    if (!controlOff) this.metrics.lastControlError ||= "spot_quota_global_off_unconfirmed";
     if (!stopped) this.noteError("spot_quota_stop_cleanup_unconfirmed");
-    return stopped;
+    return stopped && controlOff;
   }
 
   async stop({ invalidateStart = true } = {}) {
