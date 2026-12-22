@@ -199,7 +199,7 @@ jobs:
           run_live=false
           while IFS= read -r changed_file; do
             case "$changed_file" in
-              .github/workflows/wss-production-smoke.yml|cloudflare/native-backend/binance-spot*|cloudflare/native-backend/spot-*|cloudflare/native-backend/benchmark-binance-spot-live.mjs|cloudflare/native-backend/worker.mjs|cloudflare/native-backend/wrangler.jsonc|src/services/spot*|src/services/scannerPairDepthStore.ts|src/services/scannerPairOrderBook.ts)
+              .github/workflows/wss-production-smoke.yml|cloudflare/native-backend/binance-spot-adapter.mjs|cloudflare/native-backend/binance-spot-upstream.mjs|cloudflare/native-backend/benchmark-binance-spot-live.mjs)
                 run_live=true
                 break
                 ;;
