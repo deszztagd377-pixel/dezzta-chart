@@ -214,11 +214,11 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
                     <td>{analysis.spreadBps === null ? "—" : analysis.spreadBps.toFixed(3)}</td>
                     <td>{formatDepth(analysis.bidDepth)}</td>
                     <td>{formatDepth(analysis.askDepth)}</td>
-                    <td>{formatPercent(analysis.depthImbalance * 100)}</td>
+                    <td>{analysis.depthImbalance === null ? "Incomplete · one-sided" : formatPercent(analysis.depthImbalance * 100)}</td>
                     <td>{formatPercent(analysis.bidTopLevelConcentration * 100)} / {formatPercent(analysis.askTopLevelConcentration * 100)}</td>
                     <td className="scanner-pair__bands">{analysis.depthBands
                       ? analysis.depthBands.map(band => (
-                        <span key={band.distancePct}>{band.distancePct}%: {band.imbalance === null ? "No visible depth" : formatPercent(band.imbalance * 100)}</span>
+                        <span key={band.distancePct} className={band.imbalance === null ? "scanner-pair__bands--incomplete" : undefined}>{band.distancePct}%: {band.imbalance === null ? (band.bidDepth === 0 && band.askDepth === 0 ? "No visible depth" : "One-sided · incomplete") : formatPercent(band.imbalance * 100)}</span>
                       ))
                       : "Midpoint tidak tersedia"}</td>
                     <td className="scanner-pair__bands">

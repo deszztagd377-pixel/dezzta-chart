@@ -64,7 +64,7 @@ export type OrderBookAnalysis =
       totalDepth: number;
       spread: number | null;
       spreadBps: number | null;
-      depthImbalance: number;
+      depthImbalance: number | null;
       bidTopLevelConcentration: number;
       askTopLevelConcentration: number;
       depthBands: readonly OrderBookDepthBand[] | null;
@@ -150,7 +150,7 @@ export function analyzeOrderBookSnapshot(
   const mid = bestBid === undefined || bestAsk === undefined ? null : bestBid / 2 + bestAsk / 2;
   const spreadBps = spread === null || mid === null || !Number.isFinite(mid) || mid <= 0
     ? null : (spread / mid) * 10_000;
-  const depthImbalance = totalDepth === 0 ? 0 : (bidDepth - askDepth) / totalDepth;
+  const depthImbalance = bidDepth === 0 || askDepth === 0 ? null : (bidDepth - askDepth) / totalDepth;
   const depthBands: OrderBookDepthBand[] | null = mid === null || !Number.isFinite(mid) || mid <= 0
     ? null
     : [0.5, 1, 2, 5, 10].map(distancePct => {
@@ -165,7 +165,7 @@ export function analyzeOrderBookSnapshot(
           distancePct,
           bidDepth: bidBandDepth,
           askDepth: askBandDepth,
-          imbalance: bandTotal > 0 ? (bidBandDepth - askBandDepth) / bandTotal : null,
+          imbalance: bidBandDepth > 0 && askBandDepth > 0 ? (bidBandDepth - askBandDepth) / bandTotal : null,
         };
       });
   const bidTopLevelConcentration = bidDepth === 0 ? 0 : (snapshot.bids[0]?.size ?? 0) / bidDepth;
@@ -220,12 +220,14 @@ export function analyzeOrderBookSnapshot(
 export function describeOrderBookSnapshot(analysis: OrderBookAnalysis): string {
   if (!analysis.ok) return `Snapshot tidak valid: ${analysis.reason.replace(/_/g, ' ')}.`;
 
-  const imbalancePct = analysis.depthImbalance * 100;
-  const sideDescription = Math.abs(imbalancePct) < 5
-    ? `Displayed depth relatif seimbang (bid ${analysis.bidDepth.toFixed(4)} vs ask ${analysis.askDepth.toFixed(4)}).`
-    : imbalancePct > 0
-      ? `Displayed bid lebih tebal ${imbalancePct.toFixed(1)}% dari total depth (bid ${analysis.bidDepth.toFixed(4)} vs ask ${analysis.askDepth.toFixed(4)}).`
-      : `Displayed ask lebih tebal ${Math.abs(imbalancePct).toFixed(1)}% dari total depth (ask ${analysis.askDepth.toFixed(4)} vs bid ${analysis.bidDepth.toFixed(4)}).`;
+  const imbalancePct = analysis.depthImbalance === null ? null : analysis.depthImbalance * 100;
+  const sideDescription = imbalancePct === null
+    ? `Imbalance dua sisi belum dapat dihitung (bid ${analysis.bidDepth.toFixed(4)} vs ask ${analysis.askDepth.toFixed(4)}); salah satu sisi tidak memiliki depth terlihat.`
+    : Math.abs(imbalancePct) < 5
+      ? `Displayed depth relatif seimbang (bid ${analysis.bidDepth.toFixed(4)} vs ask ${analysis.askDepth.toFixed(4)}).`
+      : imbalancePct > 0
+        ? `Displayed bid lebih tebal ${imbalancePct.toFixed(1)}% dari total depth (bid ${analysis.bidDepth.toFixed(4)} vs ask ${analysis.askDepth.toFixed(4)}).`
+        : `Displayed ask lebih tebal ${Math.abs(imbalancePct).toFixed(1)}% dari total depth (ask ${analysis.askDepth.toFixed(4)} vs bid ${analysis.bidDepth.toFixed(4)}).`;
   const spreadDescription = analysis.spreadBps === null
     ? 'Spread dua sisi tidak tersedia pada snapshot ini.'
     : `Spread teramati ${analysis.spreadBps.toFixed(3)} bps.`;
@@ -235,12 +237,13 @@ export function describeOrderBookSnapshot(analysis: OrderBookAnalysis): string {
   if (bands?.length) {
     const near = bands[0];
     const outer = bands[bands.length - 1];
-    if (near.imbalance === null && outer.imbalance === null) {
-      distanceProfile = 'Depth terlihat belum masuk ke band 0.5% maupun 10%.';
-    } else if (near.imbalance === null) {
-      distanceProfile = `Depth dekat 0.5% belum terlihat; imbalance band 10% ${(outer.imbalance! * 100).toFixed(1)}%.`;
-    } else if (outer.imbalance === null) {
-      distanceProfile = `Depth band 10% belum terlihat; imbalance band 0.5% ${(near.imbalance * 100).toFixed(1)}%.`;
+    const bandSummary = (band: OrderBookDepthBand) => band.imbalance === null
+      ? band.bidDepth === 0 && band.askDepth === 0
+        ? 'no visible depth'
+        : `one-sided depth (bid ${band.bidDepth.toFixed(4)}, ask ${band.askDepth.toFixed(4)}); imbalance unavailable`
+      : `imbalance ${(band.imbalance * 100).toFixed(1)}%`;
+    if (near.imbalance === null || outer.imbalance === null) {
+      distanceProfile = `Profil band: 0.5% ${bandSummary(near)}; 10% ${bandSummary(outer)}.`;
     } else {
       const nearPct = near.imbalance * 100;
       const outerPct = outer.imbalance * 100;
@@ -255,8 +258,12 @@ export function describeOrderBookSnapshot(analysis: OrderBookAnalysis): string {
       }
     }
   }
-  const presenceDescription = analysis.maxBidLevelPresenceMs === null || analysis.maxAskLevelPresenceMs === null
-    ? 'Riwayat presence level agregat belum cukup.'
-    : `Presence level harga agregat maksimum: bid ${(analysis.maxBidLevelPresenceMs / 1000).toFixed(1)}s, ask ${(analysis.maxAskLevelPresenceMs / 1000).toFixed(1)}s.`;
+  const bidPresence = analysis.maxBidLevelPresenceMs === null
+    ? 'bid belum cukup riwayat'
+    : `bid ${(analysis.maxBidLevelPresenceMs / 1000).toFixed(1)}s`;
+  const askPresence = analysis.maxAskLevelPresenceMs === null
+    ? 'ask belum cukup riwayat'
+    : `ask ${(analysis.maxAskLevelPresenceMs / 1000).toFixed(1)}s`;
+  const presenceDescription = `Presence level harga agregat maksimum: ${bidPresence}, ${askPresence}.`;
   return `${analysis.symbol} @ ${analysis.venue}: ${sideDescription} ${spreadDescription} ${concentrationDescription} ${distanceProfile} ${presenceDescription} Ini snapshot displayed size; bukan bukti order individual, spoofing, iceberg, atau niat pelaku.`;
 }

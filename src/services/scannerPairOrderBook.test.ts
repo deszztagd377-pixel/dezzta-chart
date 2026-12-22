@@ -75,7 +75,7 @@ describe('analyzeOrderBookSnapshot', () => {
     if (!result.ok) return;
     expect(result.spread).toBeNull();
     expect(result.spreadBps).toBeNull();
-    expect(result.depthImbalance).toBe(1);
+    expect(result.depthImbalance).toBeNull();
     expect(result.askDepth).toBe(0);
     expect(result.askTopLevelConcentration).toBe(0);
     expect(result.maxBidLevelPresenceMs).toBe(100);
@@ -152,6 +152,19 @@ describe('describeOrderBookSnapshot', () => {
     expect(explanation).toContain('Profil jarak tidak tersedia');
   });
 
+  it('labels one-sided displayed depth as incomplete and preserves per-side presence', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({
+      bids: [{ price: 99, size: 2, observedSinceMs: NOW - 300 }],
+      asks: [],
+    }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const explanation = describeOrderBookSnapshot(result);
+    expect(explanation).toContain('Imbalance dua sisi belum dapat dihitung');
+    expect(explanation).toContain('bid 0.2s');
+    expect(explanation).toContain('ask belum cukup riwayat');
+  });
+
   it('does not invent a two-sided spread for a one-sided book', () => {
     const oneSided = analyzeOrderBookSnapshot(snapshot({ asks: [] }), options);
     expect(oneSided.ok).toBe(true);
@@ -185,6 +198,17 @@ describe('distance-banded depth', () => {
     expect(result.depthBands?.[3]).toMatchObject({ bidDepth: 17, askDepth: 19 });
     expect(result.depthBands?.[4]).toMatchObject({ bidDepth: 17, askDepth: 19 });
     expect(result.depthBands?.[0].imbalance).toBeCloseTo(1 / 3);
+  });
+
+  it('marks one-sided distance bands incomplete instead of reporting a 100% imbalance', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({
+      bids: [{ price: 99.8, size: 4 }],
+      asks: [{ price: 110, size: 3 }],
+    }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.depthBands?.[0]).toMatchObject({ bidDepth: 4, askDepth: 0, imbalance: null });
+    expect(result.depthBands?.[4]).toMatchObject({ bidDepth: 4, askDepth: 3 });
   });
 
   it('keeps empty distance bands unknown instead of reporting neutral imbalance', () => {

@@ -45,6 +45,13 @@ describe('ScannerDepthSnapshotStore', () => {
     expect(snapshot.bids).toHaveLength(0);
     expect(snapshot.asks).toHaveLength(2);
   });
+  it('preserves one-sided provider depth without inventing the missing side', () => {
+    const store = new ScannerDepthSnapshotStore();
+    expect(store.publish(depth(10, { asks: [] }), identity)).toBe(true);
+    const snapshot = store.getSnapshot().snapshots[0];
+    expect(snapshot.bids.length).toBeGreaterThan(0);
+    expect(snapshot.asks).toEqual([]);
+  });
   it('rejects a provider snapshot with both sides empty', () => {
     const store = new ScannerDepthSnapshotStore();
     expect(store.publish(depth(10, { bids: [], asks: [] }), identity)).toBe(false);
