@@ -540,24 +540,15 @@ export class CtraderMarketHub {
   }
 
   health() {
-    const adapterHealth = this.adapter?.health() ?? null;
-    const connected = adapterHealth?.connected === true;
     return {
       provider: "ctrader_open_api",
-      status: adapterHealth?.status ?? this.lastStatus,
+      status: this.adapter ? this.adapter.health().status : this.lastStatus,
       symbol: this.activeSymbol,
-      connected,
+      connected: this.adapter?.health().connected === true,
       readOnly: true,
       sequenceAvailable: false,
-      marketDataReady: connected && adapterHealth?.marketDataReady === true,
-      marketDataReadiness: connected
-        ? adapterHealth?.marketDataReadiness ?? "provider_readiness_unreported"
-        : "not_connected",
-      spotQuoteReceived: adapterHealth?.spotQuoteReceived === true,
-      depthDeltaReceived: adapterHealth?.depthDeltaReceived === true,
-      depthSnapshotComplete: false,
-      lastError: adapterHealth?.lastError ?? this.lastError,
-      adapter: adapterHealth,
+      lastError: this.adapter?.health().lastError ?? this.lastError,
+      adapter: this.adapter?.health() ?? null,
     };
   }
 
