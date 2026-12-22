@@ -56,8 +56,13 @@ export class ScannerDepthSnapshotStore {
     const asks = parseLevels(value.asks);
     if (!bids || !asks || (!bids.length && !asks.length)) return false;
 
+    // Carry sequence continuity and observed-level presence only when the full
+    // provider identity is unchanged. A remapped symbol/venue must start a new
+    // observation window even if its canonical instrument ID is reused.
     const existing = this.cache.snapshots.find(item =>
-      item.canonicalInstrumentId === identity.canonicalInstrumentId.toLowerCase(),
+      item.canonicalInstrumentId === identity.canonicalInstrumentId.toLowerCase() &&
+      item.symbol === identity.rawSymbol &&
+      item.venue === identity.venue,
     );
     if (existing && (Number(sequence) <= existing.sequence || Number(timestampMs) < existing.timestampMs)) return false;
     const preservePresence = (
