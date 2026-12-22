@@ -7,6 +7,7 @@ import { spotMarketDataSeriesStore } from '../services/spotMarketDataSeriesStore
 import { scannerDepthSnapshotStore } from '../services/scannerPairDepthStore';
 import { observeSpotStreamBackground, shouldRetrySpotStreamAfterControlCheck, waitForPreviousSpotStreamShutdown } from '../services/spotStreamLifecycle';
 import { canSpotStream } from '../services/marketStreamEligibility';
+import { getSpotStreamBlockReason } from '../services/spotStreamPresentation';
 import {
   disableSpotGlobalUpstream,
   enableSpotGlobalUpstream,
@@ -63,23 +64,14 @@ const SpotMarketDataPanel: React.FC<{
     [instruments, selectedId],
   );
   const selectedPairIsOpenInMainChart = canSpotStream(chartInstrumentId, selected?.canonicalInstrumentId);
-  const streamBlockReason = !user
-    ? 'Login owner diperlukan untuk meminta tiket stream Binance.'
-    : !selected
-      ? 'Katalog Binance belum memuat instrumen yang diizinkan.'
-      : globalLoading
-        ? 'Sedang memeriksa status server Binance Spot.'
-        : !globalControl
-          ? 'Status server tidak tersedia; stream tetap OFF sampai status dapat diverifikasi.'
-          : !globalControl.enabled
-            ? 'Global Binance Spot OFF. Aktifkan GLOBAL ON setelah gerbang server menyatakan siap.'
-            : !globalControl.canEnable
-              ? 'Server/provider gate belum mengizinkan aktivasi stream.'
-              : !selectedPairIsOpenInMainChart
-                ? 'Tekan OPEN IN MAIN CHART dahulu agar hanya BTCUSDT yang dibuka untuk streaming.'
-                : enabled
-                  ? 'BTCUSDT stream ON; candle diperbarui hanya oleh kline Binance yang tervalidasi.'
-                  : 'Siap. Tekan STREAM ON untuk meminta snapshot dan kline Binance BTCUSDT.';
+  const streamBlockReason = getSpotStreamBlockReason({
+    authenticated: Boolean(user),
+    selectedSymbol: selected?.rawSymbol ?? null,
+    globalLoading,
+    globalControl,
+    selectedPairIsOpenInMainChart,
+    enabled,
+  });
 
   useEffect(() => {
     if (!isActive || !user || !httpApiBaseUrl.trim()) {
