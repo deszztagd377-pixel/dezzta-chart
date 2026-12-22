@@ -8,7 +8,7 @@ describe('TimeframeSelector', () => {
     const markup = renderToStaticMarkup(
       <TimeframeSelector selected="1d" onSelect={vi.fn()} />,
     );
-    const buttons = markup.match(/<button\b[^>]*>/g) ?? [];
+    const buttons = markup.match(/<button\b[^>]*>.*?<\/button>/g) ?? [];
     const disabledButtons = buttons.filter(button => /\sdisabled(?:="")?/.test(button));
 
     expect(buttons).toHaveLength(18);
@@ -21,7 +21,7 @@ describe('TimeframeSelector', () => {
     const markup = renderToStaticMarkup(
       <TimeframeSelector selected="1d" onSelect={vi.fn()} verifiedTimeframes={['1d', '5m']} />,
     );
-    const buttons = markup.match(/<button\b[^>]*>/g) ?? [];
+    const buttons = markup.match(/<button\b[^>]*>.*?<\/button>/g) ?? [];
     const enabledButtons = buttons.filter(button => !/\sdisabled(?:="")?/.test(button));
 
     expect(enabledButtons).toHaveLength(2);
