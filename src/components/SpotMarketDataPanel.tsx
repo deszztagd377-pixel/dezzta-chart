@@ -412,6 +412,7 @@ const SpotMarketDataPanel: React.FC<{
           onChange={(event) => {
             if (selected) spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
             setSelectedId(event.target.value);
+            setEnabled(false);
             setEvents([]);
           }}>
           {!instruments.length && <option value="">Tidak ada instrumen Spot berizin</option>}
