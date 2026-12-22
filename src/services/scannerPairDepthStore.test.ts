@@ -21,7 +21,7 @@ describe('ScannerDepthSnapshotStore', () => {
     let notified = 0;
     store.subscribe(() => { notified += 1; });
     expect(store.publish(depth(10), identity)).toBe(true);
-    expect(store.getSnapshot().snapshots[0].bids[0]).toEqual({ price: 100, size: 2 });
+    expect(store.getSnapshot().snapshots[0].bids[0]).toEqual({ price: 100, size: 2, observedSinceMs: 1_800_000_000_000 });
     expect(notified).toBe(1);
   });
   it('rejects non-snapshot events, wrong symbols and malformed levels', () => {
