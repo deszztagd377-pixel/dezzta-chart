@@ -1,0 +1,27 @@
+import type { BinanceSpotBookTicker, BinanceSpotTopOfBookAnalysis } from "./binanceSpotBookTicker";
+
+function amount(value: number): string {
+  return new Intl.NumberFormat("en-US", {
+    maximumFractionDigits: 6,
+    maximumSignificantDigits: 8,
+  }).format(value);
+}
+
+function signedPercent(value: number): string {
+  return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
+}
+
+/**
+ * Pair-specific description of the actual Binance best bid/ask snapshot.
+ * Uses only observed level-one quote quantities and prices; it does not
+ * infer full-depth liquidity, wall persistence, absorption, spoofing or intent.
+ */
+export function explainBinanceSpotTopOfBookPair(
+  ticker: BinanceSpotBookTicker,
+  metrics: BinanceSpotTopOfBookAnalysis,
+): string {
+  const bidNotional = amount(metrics.bidNotional);
+  const askNotional = amount(metrics.askNotional);
+  const imbalance = signedPercent(metrics.imbalance * 100);
+  return `${ticker.symbol}: best bid ${amount(ticker.bidPrice)} × ${amount(ticker.bidQuantity)} (${bidNotional} USDT quote notional) versus best ask ${amount(ticker.askPrice)} × ${amount(ticker.askQuantity)} (${askNotional} USDT quote notional); spread ${metrics.spreadBps.toFixed(3)} bps; level-one bid/ask notional imbalance ${imbalance}; combined observed quote notional ${amount(metrics.bidNotional + metrics.askNotional)} USDT. Best level only—not full depth, a persistent wall, absorption, spoofing or iceberg evidence.`;
+}
