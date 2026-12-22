@@ -139,6 +139,17 @@ jobs:
           test "$status" -ne 0
           printf '%s\\n' "$output" | grep -F "strict production Global OFF smoke requires GLOBAL_OFF_SMOKE_ID_TOKEN"
 
+      - name: Probe deployed public WSS readiness with all feeds OFF
+        if: github.event_name != 'workflow_dispatch'
+        timeout-minutes: 2
+        env:
+          PUBLIC_WSS_BASE_URL: https://dezzta-chart-public-wss.deszztagd377.workers.dev
+          REQUIRE_AUTHENTICATED_SPOT_LIVE: "false"
+          REQUIRE_AUTHENTICATED_CTRADER_LIVE: "false"
+          REQUIRE_AUTHENTICATED_GLOBAL_OFF: "false"
+          DEFER_GLOBAL_OFF_CLEANUP: "false"
+        run: node cloudflare/native-backend/public-wss-live-smoke.mjs
+
       - name: Probe deployed public WSS ingress
         if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 2
