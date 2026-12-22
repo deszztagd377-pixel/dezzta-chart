@@ -66,8 +66,11 @@ describe('analyzeOrderBookSnapshot', () => {
     expect(analyzeOrderBookSnapshot(snapshot({ bids: [], asks: [] }), options)).toEqual({ ok: false, reason: 'empty_book' });
   });
 
-  it('supports a one-sided book without inventing a spread', () => {
-    const result = analyzeOrderBookSnapshot(snapshot({ asks: [] }), options);
+  it('supports a one-sided book without inventing a spread or hiding available-side presence', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({
+      bids: [{ price: 99, size: 2, observedSinceMs: NOW - 200 }],
+      asks: [],
+    }), options);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.spread).toBeNull();
@@ -75,6 +78,8 @@ describe('analyzeOrderBookSnapshot', () => {
     expect(result.depthImbalance).toBe(1);
     expect(result.askDepth).toBe(0);
     expect(result.askTopLevelConcentration).toBe(0);
+    expect(result.maxBidLevelPresenceMs).toBe(100);
+    expect(result.maxAskLevelPresenceMs).toBeNull();
   });
 
   it('enforces configured level caps and guards aggregate quantity overflow', () => {

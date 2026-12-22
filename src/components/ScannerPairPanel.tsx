@@ -221,9 +221,10 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; isActive: boolean }> = ({
                         <span key={band.distancePct}>{band.distancePct}%: {band.imbalance === null ? "No visible depth" : formatPercent(band.imbalance * 100)}</span>
                       ))
                       : "Midpoint tidak tersedia"}</td>
-                    <td className="scanner-pair__bands">{analysis.maxBidLevelPresenceMs === null || analysis.maxAskLevelPresenceMs === null
-                      ? "Riwayat belum tersedia"
-                      : <>Bid max: {(analysis.maxBidLevelPresenceMs / 1000).toFixed(1)}s<br />Ask max: {(analysis.maxAskLevelPresenceMs / 1000).toFixed(1)}s</>}</td>
+                    <td className="scanner-pair__bands">
+                      <span>Bid max: {analysis.maxBidLevelPresenceMs === null ? "—" : `${(analysis.maxBidLevelPresenceMs / 1000).toFixed(1)}s`}</span>
+                      <span>Ask max: {analysis.maxAskLevelPresenceMs === null ? "—" : `${(analysis.maxAskLevelPresenceMs / 1000).toFixed(1)}s`}</span>
+                    </td>
                     <td className="scanner-pair__interpretation">{describeOrderBookSnapshot(analysis)}</td>
                   </tr>
                 ) : null)}
