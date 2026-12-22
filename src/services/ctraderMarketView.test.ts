@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readCtraderMarketView } from "./ctraderMarketView";
+import { explainCtraderMarketEvidence, readCtraderMarketView } from "./ctraderMarketView";
 import type { CtraderMarketEvent } from "./ctraderWebSocketClient";
 
 describe("cTrader live market view", () => {
@@ -95,4 +95,47 @@ it("ignores malformed quote-residence observations and deletion durations", () =
   if (view.kind !== "depth") return;
   expect(view.quoteObservations).toHaveLength(1);
   expect(view.depthChanges.deleted).toHaveLength(1);
+});
+
+
+describe("pair-specific cTrader evidence", () => {
+  it("explains quote spread from the selected pair's provider bid and ask", () => {
+    const event = {
+      provider: "ctrader_open_api", type: "spot_quote", symbol: "EURUSD",
+      bid: "1.08765", ask: "1.08779", receivedAtMs: 100,
+    } as CtraderMarketEvent;
+    const explanation = explainCtraderMarketEvidence(event);
+    expect(explanation).toContain("EURUSD");
+    expect(explanation).toContain("spread");
+    expect(explanation).toContain("Quote only");
+  });
+
+  it("reports observed depth balance and explicitly withholds complete-book claims", () => {
+    const event = {
+      provider: "ctrader_open_api", type: "depth_delta", symbol: "GBPUSD",
+      receivedAtMs: 200,
+      depth: {
+        revision: 2, bids: [["1.2500", "100", "1"]], asks: [["1.2510", "50", "2"]],
+        quoteObservations: [
+          { quoteId: "1", side: "bid", price: "1.2500", size: "100", observedAgeMs: 900, updateCount: 3 },
+          { quoteId: "2", side: "ask", price: "1.2510", size: "50", observedAgeMs: 300, updateCount: 1 },
+        ],
+        snapshotComplete: false, sequenceAvailable: false, integrity: "provider_sequence_unavailable",
+      },
+      depthChanges: { added: [], updated: [], deleted: [
+        { id: "3", side: "ask", price: "1.2520", size: "20", observedDurationMs: 1_500 },
+      ] },
+    } as unknown as CtraderMarketEvent;
+    const explanation = explainCtraderMarketEvidence(event);
+    expect(explanation).toContain("GBPUSD");
+    expect(explanation).toContain("imbalance");
+    expect(explanation).toContain("900 ms");
+    expect(explanation).toContain("1500");
+    expect(explanation).toContain("not a complete snapshot");
+    expect(explanation).not.toContain("spoofing detected");
+  });
+
+  it("does not invent an explanation for unavailable provider evidence", () => {
+    expect(explainCtraderMarketEvidence(null)).toContain("unavailable");
+  });
 });

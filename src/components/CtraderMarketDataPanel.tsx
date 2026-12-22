@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { connectCtraderWebSocket, type CtraderMarketEvent, type CtraderWebSocketConnection, type CtraderStreamStatus } from "../services/ctraderWebSocketClient";
 import { requestCtraderWebSocketTicket } from "../services/ctraderWebSocketTicket";
-import { readCtraderMarketView, type CtraderDepthLevelView } from "../services/ctraderMarketView";
+import { explainCtraderMarketEvidence, readCtraderMarketView, type CtraderDepthLevelView } from "../services/ctraderMarketView";
 import { observeCtraderStreamBackground } from "../services/spotStreamLifecycle";
 import { getCtraderServerState, setCtraderServerEnabled, type CtraderServerState } from "../services/ctraderServerControl";
 import "./CtraderMarketDataPanel.css";
@@ -254,6 +254,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
               <div><span>Ask</span><strong>{quoteView.ask ?? "—"}</strong></div>
             </div>
           )}
+          {(lastDepthEvent || lastQuoteEvent) && <p className="ctrader-depth__integrity" aria-live="polite">{explainCtraderMarketEvidence(lastDepthEvent ?? lastQuoteEvent)}</p>}
           {depthView.kind === "depth" && (
             <div className="ctrader-depth" aria-label="Live cTrader market depth">
               <div className="ctrader-depth__heading">
