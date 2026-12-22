@@ -30,6 +30,8 @@ describe("ScannerPairPanel", () => {
     expect(markup).toContain('aria-label="Base pair selector"');
     expect(markup).toContain('aria-label="Refresh cached pair data"');
     expect(markup).toContain('aria-label="Scan up to 3000 USDT pairs"');
+    expect(markup).toContain('aria-label="Auto-refresh Binance scanner every 15 seconds"');
+    expect(markup).toContain("Auto refresh 15 detik");
     expect(markup).toContain('role="status"');
     expect(markup).toContain("tidak mengaktifkan WebSocket atau upstream");
     expect(markup).not.toContain("STREAM ON");
