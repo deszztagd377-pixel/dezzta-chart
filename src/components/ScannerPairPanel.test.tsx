@@ -21,7 +21,7 @@ describe("ScannerPairPanel", () => {
 
   it("renders a cache-only scanner and does not expose a feed activation control", () => {
     const markup = renderToStaticMarkup(
-      <ScannerPairPanel apiBaseUrl="https://example.invalid" isActive />,
+      <ScannerPairPanel apiBaseUrl="https://example.invalid" marketDataApiBaseUrl="https://wss.example.invalid" isActive />,
     );
 
     expect(markup).toContain("Scanner Pair");
@@ -35,6 +35,9 @@ describe("ScannerPairPanel", () => {
     expect(markup).toContain("Spread terlebar");
     expect(markup).toContain("Imbalance absolut");
     expect(markup).toContain("Auto refresh 15 detik");
+    expect(markup).toContain("Connect selected pair");
+    expect(markup).toContain("Stop pair stream");
+    expect(markup).toContain("Selected pair WSS");
     expect(markup).toContain('role="status"');
     expect(markup).toContain("tidak mengaktifkan WebSocket atau upstream");
     expect(markup).not.toContain("STREAM ON");
