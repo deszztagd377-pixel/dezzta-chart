@@ -3,6 +3,7 @@ import { CandlestickSeries, createChart } from 'lightweight-charts';
 import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import type { SpotInstrument } from '../services/spotMarketDataClient';
 import './SpotCandlestickChart.css';
+import { decideSpotCandleRender, type SpotCandlePoint } from '../services/spotCandleRender';
 import { useSpotMarketDataSeriesSnapshot } from '../services/spotMarketDataSeriesStore';
 
 interface Props {
@@ -20,6 +21,7 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const hasFitContentRef = useRef(false);
+  const lastRenderedCandlesRef = useRef<readonly SpotCandlePoint[] | null>(null);
   const identityKey = instrument.canonicalInstrumentId + ':' + instrument.rawSymbol;
   const latestCandle = snapshot.candles[snapshot.candles.length - 1] ?? null;
   const latestClose = latestCandle ? Number(latestCandle.close).toLocaleString(undefined, { maximumFractionDigits: 8 }) : '—';
@@ -27,7 +29,10 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
     ? new Date(latestCandle.openTimeMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : '—';
 
-  useEffect(() => { hasFitContentRef.current = false; }, [identityKey]);
+  useEffect(() => {
+    hasFitContentRef.current = false;
+    lastRenderedCandlesRef.current = null;
+  }, [identityKey]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -64,6 +69,7 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
+      lastRenderedCandlesRef.current = null;
     };
   }, []);
 
@@ -78,7 +84,10 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
       low: Number(candle.low),
       close: Number(candle.close),
     }));
-    series.setData(data);
+    const decision = decideSpotCandleRender(lastRenderedCandlesRef.current, data);
+    if (decision.kind === "set") series.setData(data);
+    else if (decision.kind === "update") series.update(decision.candle);
+    if (decision.kind !== "none") lastRenderedCandlesRef.current = data;
     if (data.length && !hasFitContentRef.current) {
       chart.timeScale().fitContent();
       hasFitContentRef.current = true;
