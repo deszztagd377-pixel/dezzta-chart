@@ -17,6 +17,7 @@ export interface ScannerTradeFlowSnapshot extends ScannerTradeFlowIdentity {
   firstReceivedAtMs: number | null;
   lastReceivedAtMs: number | null;
   lastTradeId: string | null;
+  lastReceivedAtMs: number | null;
   revision: number;
 }
 
@@ -52,6 +53,7 @@ export class ScannerPairTradeFlowAccumulator {
   private identity: ScannerTradeFlowIdentity | null = null;
   private observations: TradeObservation[] = [];
   private lastTradeId: bigint | null = null;
+  private lastReceivedAtMs: number | null = null;
   private revision = 0;
 
   constructor(private readonly capacity = DEFAULT_WINDOW) {
@@ -65,17 +67,13 @@ export class ScannerPairTradeFlowAccumulator {
     this.identity = Object.freeze({ ...identity });
     this.observations = [];
     this.lastTradeId = null;
+    this.lastReceivedAtMs = null;
     this.revision += 1;
   }
 
   publish(event: SpotMarketEvent, identity: ScannerTradeFlowIdentity): boolean {
     if (!validIdentity(identity) || event.type !== "trade" ||
         event.provider !== "binance_spot" || event.symbol !== identity.rawSymbol) return false;
-    if (!this.identity ||
-        this.identity.canonicalInstrumentId !== identity.canonicalInstrumentId ||
-        this.identity.rawSymbol !== identity.rawSymbol) {
-      this.reset(identity);
-    }
 
     const value = event as Record<string, unknown>;
     if (value.aggregate !== true || (value.takerSide !== "buy" && value.takerSide !== "sell") ||
@@ -83,15 +81,23 @@ export class ScannerPairTradeFlowAccumulator {
     const rawTradeId = value.tradeId;
     const tradeId = typeof rawTradeId === "number" && Number.isSafeInteger(rawTradeId) && rawTradeId > 0
       ? BigInt(rawTradeId)
-      : typeof rawTradeId === "string" && /^[1-9]\d*$/.test(rawTradeId)
+      : typeof rawTradeId === "string" && /^[1-9]\\d*$/.test(rawTradeId)
         ? BigInt(rawTradeId) : null;
     if (tradeId === null) return false;
-    if (this.lastTradeId !== null && tradeId <= this.lastTradeId) return false;
     const price = parsePositiveDecimal(value.price);
     const baseVolume = parsePositiveDecimal(value.quantity);
     if (price === null || baseVolume === null) return false;
     const quoteNotional = price * baseVolume;
     if (!Number.isFinite(quoteNotional) || quoteNotional <= 0) return false;
+
+    const sameIdentity = this.identity !== null &&
+      this.identity.canonicalInstrumentId === identity.canonicalInstrumentId &&
+      this.identity.rawSymbol === identity.rawSymbol;
+    if (sameIdentity && (
+      (this.lastTradeId !== null && tradeId <= this.lastTradeId) ||
+      (this.lastReceivedAtMs !== null && Number(value.receivedAtMs) < this.lastReceivedAtMs)
+    )) return false;
+    if (!sameIdentity) this.reset(identity);
 
     this.observations.push({
       tradeId,
@@ -102,6 +108,7 @@ export class ScannerPairTradeFlowAccumulator {
     });
     if (this.observations.length > this.capacity) this.observations.shift();
     this.lastTradeId = tradeId;
+    this.lastReceivedAtMs = Number(value.receivedAtMs);
     this.revision += 1;
     return true;
   }
@@ -126,6 +133,7 @@ export class ScannerPairTradeFlowAccumulator {
       firstReceivedAtMs: this.observations[0]?.receivedAtMs ?? null,
       lastReceivedAtMs: this.observations.length ? this.observations[this.observations.length - 1].receivedAtMs : null,
       lastTradeId: this.lastTradeId?.toString() ?? null,
+      lastReceivedAtMs: this.lastReceivedAtMs,
       revision: this.revision,
     };
   }
