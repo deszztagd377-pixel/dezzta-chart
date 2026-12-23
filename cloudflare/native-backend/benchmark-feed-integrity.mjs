@@ -1,6 +1,7 @@
 export const FEED_INTEGRITY_THRESHOLDS = Object.freeze({
   interarrivalSpikeMs: 1_000,
   exchangeClockAgeMs: 5_000,
+  exchangeClockSkewMs: 5_000,
 });
 
 /**
@@ -23,6 +24,10 @@ export function summarizeFeedIntegrity(interarrivalMs, exchangeClockAgeMs) {
     interarrivalSampleCount: validInterarrival.length,
     invalidInterarrivalSampleCount: interarrivalMs.length - validInterarrival.length,
     exchangeClockAgeThresholdMs: FEED_INTEGRITY_THRESHOLDS.exchangeClockAgeMs,
+    exchangeClockSkewThresholdMs: FEED_INTEGRITY_THRESHOLDS.exchangeClockSkewMs,
+    exchangeClockSkewCount: validExchangeAge.filter(
+      value => value < -FEED_INTEGRITY_THRESHOLDS.exchangeClockSkewMs,
+    ).length,
     exchangeClockAgeExceedanceCount: validExchangeAge.filter(
       value => value > FEED_INTEGRITY_THRESHOLDS.exchangeClockAgeMs,
     ).length,
