@@ -427,7 +427,7 @@ const SpotMarketDataPanel: React.FC<{
             {item.rawSymbol} · {item.venue.toUpperCase()}
           </option>)}
         </select>
-        <button type="button" disabled={!selected || !user || !isActive || !selectedPairIsOpenInMainChart || !globalControl?.enabled || !globalControl.canEnable}
+        <button type="button" disabled={!selected || !user || !isActive || !selectedPairIsOpenInMainChart || !globalControl?.enabled || !globalControl.canEnable || globalBusy}
           className={enabled ? 'is-enabled' : ''} onClick={() => setEnabled((value) => !value)}>
           {enabled ? 'STREAM OFF' : 'STREAM ON'}
         </button>
