@@ -56,6 +56,7 @@ describe("explainScannerPairEvidence", () => {
     const message = explainScannerPairEvidence(row, "BTCUSDT", analysis);
     expect(message).toContain("canonical instrument identity does not match");
     expect(message).not.toContain("spread ");
+    expect(message).not.toContain("visible depth imbalance");
   });
 
   it("combines only matching observed spread, imbalance, near-band and level-presence evidence", () => {
