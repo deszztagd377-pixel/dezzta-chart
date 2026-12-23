@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type { UTCTimestamp } from "lightweight-charts";
 import { decideSpotCandleRender, type SpotCandlePoint } from "./spotCandleRender";
 
 const candle = (time: number, close = 10): SpotCandlePoint => ({
-  time, open: 9, high: Math.max(11, close), low: 8, close,
+  time: time as UTCTimestamp, open: 9, high: Math.max(11, close), low: 8, close,
 });
 
 describe("Spot chart incremental rendering", () => {
