@@ -41,6 +41,8 @@ export async function fetchSpotInstruments(options: {
       !Array.isArray(value.instruments) || value.instruments.length > 150) {
     throw new Error("Spot catalogue identity or size is invalid.");
   }
+  const canonicalIds = new Set<string>();
+  const rawSymbols = new Set<string>();
   return value.instruments.map((item): SpotInstrument => {
     if (typeof item !== "object" || item === null || Array.isArray(item)) throw new Error("Spot instrument entry is invalid.");
     const row = item as Record<string, unknown>;
@@ -49,7 +51,11 @@ export async function fetchSpotInstruments(options: {
         typeof row.rawSymbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(row.rawSymbol) ||
         typeof row.baseAsset !== "string" || typeof row.quoteAsset !== "string" ||
         row.rawSymbol !== row.baseAsset + row.quoteAsset ||
-        typeof row.venue !== "string") throw new Error("Spot instrument failed canonical identity validation.");
+        typeof row.venue !== "string" ||
+        canonicalIds.has(row.canonicalInstrumentId.toLowerCase()) ||
+        rawSymbols.has(row.rawSymbol)) throw new Error("Spot instrument failed canonical identity validation.");
+    canonicalIds.add(row.canonicalInstrumentId.toLowerCase());
+    rawSymbols.add(row.rawSymbol);
     return {
       canonicalInstrumentId: row.canonicalInstrumentId,
       symbol: typeof row.symbol === "string" ? row.symbol : row.rawSymbol,
@@ -114,7 +120,8 @@ export async function syncSpotCatalog(options: {
       !Number.isSafeInteger(value.symbolCount) || Number(value.symbolCount) < 1 ||
       Number(value.symbolCount) !== value.syncedSymbols.length ||
       value.marketDataControlChanged !== false || value.providerActivationChanged !== false ||
-      value.syncedSymbols.some(symbol => typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol))) {
+      value.syncedSymbols.some(symbol => typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol)) ||
+      new Set(value.syncedSymbols).size !== value.syncedSymbols.length) {
     throw new Error("Binance Spot catalogue sync response failed validation.");
   }
   return {
