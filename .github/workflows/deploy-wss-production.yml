@@ -8,11 +8,6 @@ on:
         required: true
         default: https://dezzta-chart-public-wss.deszztagd377.workers.dev
         type: string
-      require_authenticated_ctrader_live:
-        description: Require an owner-authorized live cTrader depth probe (optional for Binance-only closeout)
-        required: true
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -42,6 +37,26 @@ jobs:
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN repository or environment secret"; exit 1; }
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID repository or environment secret"; exit 1; }
+
+      - name: Require owner-authorized Binance, cTrader depth, and Global OFF proof inputs before deployment
+        env:
+          SPOT_SMOKE_ID_TOKEN: ${{ secrets.SPOT_SMOKE_ID_TOKEN }}
+          SPOT_SMOKE_SYMBOL: ${{ vars.SPOT_SMOKE_SYMBOL }}
+          SPOT_SMOKE_CANONICAL_ID: ${{ vars.SPOT_SMOKE_CANONICAL_ID }}
+          SPOT_SMOKE_EXPECT_ENABLED: ${{ vars.SPOT_SMOKE_EXPECT_ENABLED }}
+          CTRADER_SMOKE_ID_TOKEN: ${{ secrets.CTRADER_SMOKE_ID_TOKEN }}
+          CTRADER_SMOKE_SYMBOL: ${{ vars.CTRADER_SMOKE_SYMBOL }}
+          CTRADER_SMOKE_EXPECT_ENABLED: ${{ vars.CTRADER_SMOKE_EXPECT_ENABLED }}
+          GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ secrets.GLOBAL_OFF_SMOKE_ID_TOKEN }}
+        run: |
+          test -n "$SPOT_SMOKE_ID_TOKEN" || { echo "::error::Missing owner-authorized SPOT_SMOKE_ID_TOKEN"; exit 1; }
+          test -n "$SPOT_SMOKE_SYMBOL" || { echo "::error::Missing SPOT_SMOKE_SYMBOL repository variable"; exit 1; }
+          test -n "$SPOT_SMOKE_CANONICAL_ID" || { echo "::error::Missing SPOT_SMOKE_CANONICAL_ID repository variable"; exit 1; }
+          test "$SPOT_SMOKE_EXPECT_ENABLED" = "true" || { echo "::error::Binance Spot must already be intentionally ON before live proof"; exit 1; }
+          test -n "$CTRADER_SMOKE_ID_TOKEN" || { echo "::error::Missing owner-authorized CTRADER_SMOKE_ID_TOKEN"; exit 1; }
+          test -n "$CTRADER_SMOKE_SYMBOL" || { echo "::error::Missing CTRADER_SMOKE_SYMBOL repository variable"; exit 1; }
+          test "$CTRADER_SMOKE_EXPECT_ENABLED" = "true" || { echo "::error::cTrader must already be intentionally ON before live depth proof"; exit 1; }
+          test -n "$GLOBAL_OFF_SMOKE_ID_TOKEN" || { echo "::error::Missing owner-authorized GLOBAL_OFF_SMOKE_ID_TOKEN"; exit 1; }
 
       - name: Validate all three Worker deployments without publishing
         env:
@@ -84,31 +99,6 @@ jobs:
         with:
           node-version: 22
 
-      - name: Require owner-authorized live probe inputs
-        env:
-          SPOT_SMOKE_ID_TOKEN: ${{ secrets.SPOT_SMOKE_ID_TOKEN }}
-          SPOT_SMOKE_SYMBOL: ${{ vars.SPOT_SMOKE_SYMBOL }}
-          SPOT_SMOKE_CANONICAL_ID: ${{ vars.SPOT_SMOKE_CANONICAL_ID }}
-          REQUIRE_AUTHENTICATED_CTRADER_LIVE: ${{ inputs.require_authenticated_ctrader_live }}
-          CTRADER_SMOKE_ID_TOKEN: ${{ inputs.require_authenticated_ctrader_live && secrets.CTRADER_SMOKE_ID_TOKEN || '' }}
-          CTRADER_SMOKE_SYMBOL: ${{ inputs.require_authenticated_ctrader_live && vars.CTRADER_SMOKE_SYMBOL || '' }}
-          GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ secrets.GLOBAL_OFF_SMOKE_ID_TOKEN }}
-          SPOT_SMOKE_EXPECT_ENABLED: ${{ vars.SPOT_SMOKE_EXPECT_ENABLED }}
-          CTRADER_SMOKE_EXPECT_ENABLED: ${{ inputs.require_authenticated_ctrader_live && vars.CTRADER_SMOKE_EXPECT_ENABLED || 'false' }}
-        run: |
-          test -n "$SPOT_SMOKE_ID_TOKEN" || { echo "::error::Missing owner-authorized SPOT_SMOKE_ID_TOKEN"; exit 1; }
-          test -n "$SPOT_SMOKE_SYMBOL" || { echo "::error::Missing SPOT_SMOKE_SYMBOL repository variable"; exit 1; }
-          test -n "$SPOT_SMOKE_CANONICAL_ID" || { echo "::error::Missing SPOT_SMOKE_CANONICAL_ID repository variable"; exit 1; }
-          if [ "$REQUIRE_AUTHENTICATED_CTRADER_LIVE" = "true" ]; then
-            test -n "$CTRADER_SMOKE_ID_TOKEN" || { echo "::error::Missing owner-authorized CTRADER_SMOKE_ID_TOKEN"; exit 1; }
-            test -n "$CTRADER_SMOKE_SYMBOL" || { echo "::error::Missing CTRADER_SMOKE_SYMBOL repository variable"; exit 1; }
-            test "$CTRADER_SMOKE_EXPECT_ENABLED" = "true" || { echo "::error::cTrader must already be intentionally ON before live depth proof"; exit 1; }
-          else
-            test "$CTRADER_SMOKE_EXPECT_ENABLED" = "false" || { echo "::error::cTrader must remain OFF for Binance-only closeout"; exit 1; }
-          fi
-          test -n "$GLOBAL_OFF_SMOKE_ID_TOKEN" || { echo "::error::Missing owner-authorized GLOBAL_OFF_SMOKE_ID_TOKEN"; exit 1; }
-          test "$SPOT_SMOKE_EXPECT_ENABLED" = "true" || { echo "::error::Binance Spot must already be intentionally ON before live proof"; exit 1; }
-
       - name: Verify Binance, cTrader Market Depth, and persisted Global OFF
         env:
           PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url }}
@@ -117,10 +107,10 @@ jobs:
           SPOT_SMOKE_SYMBOL: ${{ vars.SPOT_SMOKE_SYMBOL }}
           SPOT_SMOKE_CANONICAL_ID: ${{ vars.SPOT_SMOKE_CANONICAL_ID }}
           SPOT_SMOKE_EXPECT_ENABLED: ${{ vars.SPOT_SMOKE_EXPECT_ENABLED }}
-          REQUIRE_AUTHENTICATED_CTRADER_LIVE: ${{ inputs.require_authenticated_ctrader_live }}
-          CTRADER_SMOKE_ID_TOKEN: ${{ inputs.require_authenticated_ctrader_live && secrets.CTRADER_SMOKE_ID_TOKEN || '' }}
-          CTRADER_SMOKE_SYMBOL: ${{ inputs.require_authenticated_ctrader_live && vars.CTRADER_SMOKE_SYMBOL || '' }}
-          CTRADER_SMOKE_EXPECT_ENABLED: ${{ inputs.require_authenticated_ctrader_live && vars.CTRADER_SMOKE_EXPECT_ENABLED || 'false' }}
+          REQUIRE_AUTHENTICATED_CTRADER_LIVE: "true"
+          CTRADER_SMOKE_ID_TOKEN: ${{ secrets.CTRADER_SMOKE_ID_TOKEN }}
+          CTRADER_SMOKE_SYMBOL: ${{ vars.CTRADER_SMOKE_SYMBOL }}
+          CTRADER_SMOKE_EXPECT_ENABLED: ${{ vars.CTRADER_SMOKE_EXPECT_ENABLED }}
           REQUIRE_AUTHENTICATED_GLOBAL_OFF: "true"
           DEFER_GLOBAL_OFF_CLEANUP: "true"
           GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ secrets.GLOBAL_OFF_SMOKE_ID_TOKEN }}
