@@ -146,7 +146,7 @@ export class ScannerTradeActivityAccumulator {
       baselineTradesPerSecond,
       activityMultiple,
       state,
-      lastReceivedAtMs: recent.at(-1)?.receivedAtMs ?? null,
+      lastReceivedAtMs: recent.length ? recent[recent.length - 1].receivedAtMs : null,
     };
   }
 }
