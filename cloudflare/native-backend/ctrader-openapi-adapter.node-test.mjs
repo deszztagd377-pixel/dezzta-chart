@@ -231,7 +231,7 @@ test("does not mix cTrader depth deltas from different account or symbol identit
   const book = applyCtraderDepthDelta(null, first);
   const otherAccount = parse({
     payloadType: 2155,
-    payload: { ctidTraderAccountId: "67890", symbolId: "77", newQuotes: [] },
+    payload: { ctidTraderAccountId: "67890", symbolId: "77", newQuotes: [{ id: "2", bid: "203450000", size: "100" }] },
   }, { symbols });
   assert.throws(() => applyCtraderDepthDelta(book, otherAccount), /identity changed/);
 });
