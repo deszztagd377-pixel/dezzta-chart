@@ -37,6 +37,19 @@ describe('ScannerDepthSnapshotStore', () => {
       ingestAgeMs: 125, receivedAtMs,
     });
   });
+  it('marks ingest age unavailable when the provider event clock is ahead of Worker receive time', () => {
+    const store = new ScannerDepthSnapshotStore();
+    const receivedAtMs = 1_800_000_000_000;
+    expect(store.publish(depth(10, {
+      receivedAtMs,
+      eventTimeMs: receivedAtMs + 25,
+      feedIntegrity: { sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
+    }), identity)).toBe(true);
+    expect(store.getSnapshot().snapshots[0].feedIntegrity).toMatchObject({
+      sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
+      ingestAgeMs: null, receivedAtMs,
+    });
+  });
   it('withholds malformed or missing feed-integrity counters without discarding valid depth', () => {
     const store = new ScannerDepthSnapshotStore();
     expect(store.publish(depth(10, {
