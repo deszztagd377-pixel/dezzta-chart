@@ -1883,9 +1883,9 @@ test("global OFF reports partial failure but still attempts providers whose sibl
 });
 
 
-test("Wrangler config provides a bounded initial Binance Spot allowlist", () => {
+test("Wrangler config selects all live trading Binance Spot symbols for catalogue sync", () => {
   const config = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(config.vars.BINANCE_SPOT_ALLOWED_SYMBOLS, "BTCUSDT");
+  assert.equal(config.vars.BINANCE_SPOT_ALLOWED_SYMBOLS, "ALL_TRADING_SPOT");
   assert.equal(config.vars.BINANCE_SPOT_SOURCE_APPROVED, "true");
   assert.equal(config.vars.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED, "true");
   assert.equal(config.vars.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED, "true");
