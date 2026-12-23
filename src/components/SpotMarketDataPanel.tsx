@@ -148,7 +148,7 @@ const SpotMarketDataPanel: React.FC<{
       // The remote state is unknown after a failed OFF request; block STREAM ON
       // until the owner status is fetched and verified again.
       setGlobalControl(null);
-      setGlobalError(reason instanceof Error ? reason.message : 'Global Spot shutdown tidak terkonfirmasi; local stream tetap OFF.');
+      setGlobalError(`Global Spot shutdown tidak terkonfirmasi; local stream tetap OFF. ${reason instanceof Error ? reason.message : 'Server OFF belum dapat diverifikasi.'}`);
     } finally {
       setGlobalBusy(false);
     }
