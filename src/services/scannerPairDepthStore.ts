@@ -92,7 +92,6 @@ export class ScannerDepthSnapshotStore {
     });
     const snapshots = this.cache.snapshots.filter(item =>
       item.canonicalInstrumentId !== snapshot.canonicalInstrumentId ||
-      item.symbol !== snapshot.symbol ||
       item.sourceId !== snapshot.sourceId ||
       item.venue !== snapshot.venue,
     );
