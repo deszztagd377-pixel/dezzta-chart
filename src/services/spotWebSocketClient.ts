@@ -47,6 +47,43 @@ function compareDecimalStrings(left: string, right: string): number {
   return leftValue < rightValue ? -1 : leftValue > rightValue ? 1 : 0;
 }
 
+function isDecimalString(value: unknown): value is string {
+  return typeof value === "string" && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value);
+}
+
+function isPositiveDecimalString(value: unknown): value is string {
+  return isDecimalString(value) && /[1-9]/.test(value);
+}
+
+function isValidKline(
+  event: Record<string, unknown>,
+  expectedSymbol: string,
+  requireLiveTimestamps: boolean,
+): boolean {
+  if (event.type !== "kline" || event.provider !== "binance_spot" ||
+      event.symbol !== expectedSymbol ||
+      !["open", "high", "low", "close"].every(key => isPositiveDecimalString(event[key])) ||
+      !isDecimalString(event.baseVolume)) {
+    return false;
+  }
+  if (requireLiveTimestamps &&
+      (event.interval !== "1m" ||
+       !Number.isSafeInteger(event.openTimeMs) || Number(event.openTimeMs) < 0 ||
+       !Number.isSafeInteger(event.eventTimeMs) || Number(event.eventTimeMs) < Number(event.openTimeMs) ||
+       !Number.isSafeInteger(event.receivedAtMs) || Number(event.receivedAtMs) < 0)) {
+    return false;
+  }
+  const open = event.open as string;
+  const high = event.high as string;
+  const low = event.low as string;
+  const close = event.close as string;
+  return compareDecimalStrings(high, low) >= 0 &&
+    compareDecimalStrings(high, open) >= 0 &&
+    compareDecimalStrings(high, close) >= 0 &&
+    compareDecimalStrings(low, open) <= 0 &&
+    compareDecimalStrings(low, close) <= 0;
+}
+
 function parseServerMessage(raw: unknown, expectedSymbol: string): { subscribed: boolean; event?: SpotMarketEvent; snapshot?: SpotMarketEvent[] } {
   if (typeof raw !== "string" || new TextEncoder().encode(raw).byteLength > 256 * 1024) {
     throw new Error("Spot WebSocket message is not a bounded text frame.");
@@ -113,6 +150,9 @@ function parseServerMessage(raw: unknown, expectedSymbol: string): { subscribed:
   if (event.provider !== "binance_spot" || event.symbol !== expectedSymbol ||
       !["trade", "kline", "book_ticker", "depth_update"].includes(String(event.type))) {
     throw new Error("Spot WebSocket event identity or type is invalid.");
+  }
+  if (event.type === "kline" && !isValidKline(event, expectedSymbol, true)) {
+    throw new Error("Spot live candle identity, timestamps, OHLC prices, or bounds are invalid.");
   }
   return { subscribed: false, event: event as SpotMarketEvent };
 }
