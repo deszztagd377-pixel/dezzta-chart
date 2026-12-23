@@ -60,6 +60,7 @@ export class CtraderMarketHub {
     this.activeSymbol = null;
     this.startPromise = null;
     this.startSymbol = null;
+    this.startQueue = Promise.resolve();
     this.stopPromise = null;
     this.lifecycleGeneration = 0;
     this.pairSwitchInProgress = false;
@@ -377,7 +378,21 @@ export class CtraderMarketHub {
     return json({ error: "not_found" }, 404);
   }
 
-  async ensureStarted(symbol, { deferSwitchFence = false } = {}) {
+  async ensureStarted(symbol, options = {}) {
+    // Serialize the entire lifecycle transition, including quota and OAuth awaits.
+    // Locking only after those awaits still permits concurrent pair switches to race.
+    const previous = this.startQueue;
+    let release;
+    this.startQueue = new Promise(resolve => { release = resolve; });
+    await previous;
+    try {
+      return await this.ensureStartedExclusive(symbol, options);
+    } finally {
+      release();
+    }
+  }
+
+  async ensureStartedExclusive(symbol, { deferSwitchFence = false } = {}) {
     if (this.stopPromise) await this.stopPromise;
     const lifecycleGeneration = this.lifecycleGeneration;
     if (await this.restartRequired()) throw new Error("ctrader_explicit_on_required_after_shutdown");
