@@ -59,16 +59,24 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
 
   const handleServerToggle = async (enabled: boolean) => {
     if (!user || serverBusy) return;
+    if (!enabled) {
+      // Invalidate any token/ticket request already in flight before OFF is
+      // requested. Its continuation checks this generation before opening a socket.
+      connectAttemptRef.current += 1;
+    }
     setServerBusy(true);
     setError(null);
     try {
+      // Close the local socket before waiting for the remote OFF response. The
+      // server request still performs the authoritative upstream shutdown.
+      if (!enabled) await disconnect();
       const token = await getIdToken();
       const next = await setCtraderServerEnabled(apiBaseUrl, token, enabled);
       setServerState(next);
-      if (!enabled) await disconnect();
     } catch (reason) {
+      if (!enabled) setServerState(null);
       setError(reason instanceof Error ? reason.message : "Kontrol global cTrader gagal.");
-      await refreshServerState();
+      if (enabled) await refreshServerState();
     } finally {
       setServerBusy(false);
     }
@@ -251,7 +259,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
             <input value={symbol} onChange={event => setSymbol(event.target.value.toUpperCase())} maxLength={32} autoCapitalize="characters" />
           </label>
           <div className="ctrader-market-data-panel__actions">
-            <button type="button" disabled={busy || !isActive || !serverState?.enabled || status === "connecting" || (status === "subscribed" && normalizedSymbol === activeSymbol)} onClick={() => void connect()}>Connect live</button>
+            <button type="button" disabled={busy || serverBusy || !isActive || !serverState?.enabled || status === "connecting" || (status === "subscribed" && normalizedSymbol === activeSymbol)} onClick={() => void connect()}>Connect live</button>
             <button type="button" disabled={busy || !connectionRef.current} onClick={() => void disconnect()}>Disconnect / OFF</button>
           </div>
           {error && <p role="alert">{error}</p>}
