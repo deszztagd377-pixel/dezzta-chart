@@ -132,16 +132,20 @@ const SpotMarketDataPanel: React.FC<{
     if (!user || globalBusy || globalControl?.enabled === false) return;
     setGlobalBusy(true);
     setGlobalError('');
+    // Stop the local selected-pair stream immediately. The effect cleanup
+    // cancels retries and closes the socket while the authenticated server
+    // OFF request is still in flight. A failed server request must not leave
+    // this app continuing to consume or display a live feed.
+    setEnabled(false);
+    if (selected) spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
+    setEvents([]);
+    setStatus(instruments.length ? 'closed' : 'unavailable');
     try {
       const idToken = await user.getIdToken();
       const state = await disableSpotGlobalUpstream(httpApiBaseUrl, idToken);
       setGlobalControl(state);
-      setEnabled(false);
-      if (selected) spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
-      setEvents([]);
-      setStatus(instruments.length ? 'closed' : 'unavailable');
     } catch (reason) {
-      setGlobalError(reason instanceof Error ? reason.message : 'Global Spot shutdown tidak terkonfirmasi.');
+      setGlobalError(reason instanceof Error ? reason.message : 'Global Spot shutdown tidak terkonfirmasi; local stream tetap OFF.');
     } finally {
       setGlobalBusy(false);
     }
