@@ -30,6 +30,48 @@ describe('analyzeOrderBookSnapshot', () => {
     expect(result.askDepth).toBe(5);
     expect(result.depthImbalance).toBeCloseTo((result.bidDepth - result.askDepth) / result.totalDepth);
     expect(result.bidTopLevelConcentration).toBeCloseTo(2 / result.bidDepth);
+    expect(result.largestBidLevel).toMatchObject({ price: 99, size: 2, quoteNotional: 198 });
+    expect(result.largestAskLevel).toMatchObject({ price: 102, size: 4, quoteNotional: 408 });
+  });
+
+  it('ranks the largest visible quote-notional level and reports distance and observed duration', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({
+      bids: [
+        { price: 99.8, size: 2, observedSinceMs: NOW - 1_500 },
+        { price: 99.5, size: 10, observedSinceMs: NOW - 2_500 },
+      ],
+      asks: [
+        { price: 100.2, size: 3, observedSinceMs: NOW - 500 },
+        { price: 100.5, size: 12, observedSinceMs: NOW - 3_000 },
+      ],
+    }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.largestBidLevel).toMatchObject({
+      price: 99.5, size: 10, quoteNotional: 995,
+      observedDurationMs: 2_400,
+    });
+    expect(result.largestAskLevel).toMatchObject({
+      price: 100.5, size: 12, quoteNotional: 1_206,
+      observedDurationMs: 2_900,
+    });
+    expect(result.largestBidLevel?.distancePct).toBeCloseTo(0.5);
+    expect(result.largestAskLevel?.distancePct).toBeCloseTo(0.5);
+  });
+
+  it('withholds midpoint distance for one-sided visible levels', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({ asks: [] }), options);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.largestBidLevel?.quoteNotional).toBe(198);
+    expect(result.largestBidLevel?.distancePct).toBeNull();
+  });
+
+  it('rejects quote-notional overflow instead of displaying infinity', () => {
+    expect(analyzeOrderBookSnapshot(snapshot({
+      bids: [{ price: Number.MAX_VALUE, size: 2 }],
+      asks: [],
+    }), options)).toEqual({ ok: false, reason: 'numeric_overflow' });
   });
 
   it('rejects malformed identity, source metadata and sequence', () => {
@@ -163,6 +205,8 @@ describe('describeOrderBookSnapshot', () => {
     expect(explanation).toContain('Imbalance dua sisi belum dapat dihitung');
     expect(explanation).toContain('bid 0.2s');
     expect(explanation).toContain('ask belum cukup riwayat');
+    expect(explanation).toContain('Level agregat terbesar yang terlihat');
+    expect(explanation).toContain('quote notional');
   });
 
   it('does not invent a two-sided spread for a one-sided book', () => {
