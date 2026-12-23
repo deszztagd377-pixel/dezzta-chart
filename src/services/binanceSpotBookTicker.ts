@@ -1,3 +1,5 @@
+const MAX_SPOT_BOOK_TICKER_CATALOGUE_INSTRUMENTS = 2_000;
+
 export interface BinanceSpotBookTicker {
   symbol: string;
   bidPrice: number;
@@ -42,8 +44,8 @@ export async function fetchBinanceSpotBookTickerSnapshot(options: {
   fetchImpl?: typeof fetch;
 }): Promise<BinanceSpotBookTickerSnapshot> {
   if (!Array.isArray(options.instruments) || options.instruments.length < 1 ||
-      options.instruments.length > 150) {
-    throw new Error("Scanner catalogue must contain between 1 and 150 instruments.");
+      options.instruments.length > MAX_SPOT_BOOK_TICKER_INSTRUMENTS) {
+    throw new Error("Scanner catalogue must contain between 1 and 2,000 instruments.");
   }
   const symbols = options.instruments.map(item => item?.rawSymbol);
   if (symbols.some(symbol => typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol))) {
