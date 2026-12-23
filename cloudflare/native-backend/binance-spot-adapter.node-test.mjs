@@ -65,6 +65,24 @@ test("depth bootstrap bridges snapshot id and applies exact decimal levels", () 
   assert.equal(book.partialDepth, true);
 });
 
+
+test("rejects zero-quantity REST snapshot levels while preserving zero-quantity delta deletions", () => {
+  for (const snapshot of [
+    { lastUpdateId: 100, bids: [["99", "0"]], asks: [["101", "3"]] },
+    { lastUpdateId: 100, bids: [["99", "2"]], asks: [["101", "0"]] },
+  ]) {
+    assert.throws(
+      () => createBinanceSpotDepthBook(snapshot, [], { symbol: "BTCUSDT" }),
+      /snapshot (bids|asks) quantity/,
+    );
+  }
+  const book = createBinanceSpotDepthBook({
+    lastUpdateId: 100, bids: [["99", "2"]], asks: [["101", "3"]],
+  }, [depthEvent(100, 101, [["99", "0"]])], { symbol: "BTCUSDT" });
+  assert.equal(book.status, "ready");
+  assert.deepEqual(book.bids, []);
+});
+
 test("depth bootstrap waits when no event bridges snapshot and rejects an initial gap", () => {
   const snapshot = { lastUpdateId: 100, bids: [], asks: [] };
   assert.equal(createBinanceSpotDepthBook(snapshot, [], { symbol: "BTCUSDT" }).status, "syncing");
