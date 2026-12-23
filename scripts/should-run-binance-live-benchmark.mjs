@@ -13,6 +13,7 @@ const LIVE_BENCHMARK_PATHS = new Set([
   "src/services/binanceSpotScannerExplanation.ts",
   "src/services/scannerPairDepthStore.ts",
   "src/services/scannerPairOrderBook.ts",
+  "src/services/scannerPairLiquidityChange.ts",
   "src/services/scannerPairExplanation.ts",
   "src/services/scannerPairTradeFlow.ts",
   "src/services/scannerPairTradeActivity.ts",
