@@ -13,6 +13,8 @@ test("live feed integrity counts interarrival spikes and exchange clock-age outl
     interarrivalSampleCount: 4,
     invalidInterarrivalSampleCount: 2,
     exchangeClockAgeThresholdMs: 5_000,
+    exchangeClockSkewThresholdMs: 5_000,
+    exchangeClockSkewCount: 0,
     exchangeClockAgeExceedanceCount: 1,
     exchangeClockAgeSampleCount: 4,
     invalidExchangeClockAgeSampleCount: 1,
@@ -42,4 +44,14 @@ test("live feed integrity reports rejected samples instead of silently hiding th
 test("live feed integrity rejects malformed sample collections", () => {
   assert.throws(() => summarizeFeedIntegrity(null, []), /must_be_arrays/);
   assert.throws(() => summarizeFeedIntegrity([], {}), /must_be_arrays/);
+});
+
+
+test("live feed integrity distinguishes a runner clock behind exchange time from stale exchange timestamps", () => {
+  const report = summarizeFeedIntegrity([], [-5_001, -5_000, -250, 100, 5_001]);
+  assert.equal(report.exchangeClockSkewThresholdMs, 5_000);
+  assert.equal(report.exchangeClockSkewCount, 1);
+  assert.equal(report.exchangeClockAgeExceedanceCount, 1);
+  assert.equal(report.exchangeClockAgeSampleCount, 5);
+  assert.equal(report.exchangeClockAgeInterpretation, "clock_difference_not_one_way_network_latency");
 });
