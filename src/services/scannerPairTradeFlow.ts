@@ -17,7 +17,6 @@ export interface ScannerTradeFlowSnapshot extends ScannerTradeFlowIdentity {
   firstReceivedAtMs: number | null;
   lastReceivedAtMs: number | null;
   lastTradeId: string | null;
-  lastReceivedAtMs: number | null;
   revision: number;
 }
 
@@ -133,7 +132,6 @@ export class ScannerPairTradeFlowAccumulator {
       firstReceivedAtMs: this.observations[0]?.receivedAtMs ?? null,
       lastReceivedAtMs: this.observations.length ? this.observations[this.observations.length - 1].receivedAtMs : null,
       lastTradeId: this.lastTradeId?.toString() ?? null,
-      lastReceivedAtMs: this.lastReceivedAtMs,
       revision: this.revision,
     };
   }
