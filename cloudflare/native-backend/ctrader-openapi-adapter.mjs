@@ -132,6 +132,9 @@ export function parseCtraderMarketDataMessage(input, {
       rawNewQuotes.length > 5000 || rawDeletedQuotes.length > 5000) {
     throw new TypeError("Invalid cTrader depth delta arrays");
   }
+  if (rawNewQuotes.length + rawDeletedQuotes.length === 0) {
+    throw new TypeError("Empty cTrader depth delta contains no quote changes");
+  }
   const newQuoteIds = new Set();
   const newQuotes = rawNewQuotes.map((raw, index) => {
     const quote = asObject(raw, `depth quote ${index}`);
