@@ -24,6 +24,26 @@ describe('ScannerDepthSnapshotStore', () => {
     expect(store.getSnapshot().snapshots[0].bids[0]).toEqual({ price: 100, size: 2, observedSinceMs: 1_800_000_000_000 });
     expect(notified).toBe(1);
   });
+  it('preserves validated upstream sequence counters and computes event ingest age', () => {
+    const store = new ScannerDepthSnapshotStore();
+    const receivedAtMs = 1_800_000_000_000;
+    expect(store.publish(depth(10, {
+      receivedAtMs,
+      eventTimeMs: receivedAtMs - 125,
+      feedIntegrity: { sequenceGaps: 1, duplicateOrReplayFrames: 2, outOfOrderFrames: 3 },
+    }), identity)).toBe(true);
+    expect(store.getSnapshot().snapshots[0].feedIntegrity).toEqual({
+      sequenceGaps: 1, duplicateOrReplayFrames: 2, outOfOrderFrames: 3,
+      ingestAgeMs: 125, receivedAtMs,
+    });
+  });
+  it('withholds malformed or missing feed-integrity counters without discarding valid depth', () => {
+    const store = new ScannerDepthSnapshotStore();
+    expect(store.publish(depth(10, {
+      feedIntegrity: { sequenceGaps: -1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
+    }), identity)).toBe(true);
+    expect(store.getSnapshot().snapshots[0].feedIntegrity).toBeNull();
+  });
   it('rejects non-snapshot events, wrong symbols and malformed levels', () => {
     const store = new ScannerDepthSnapshotStore();
     expect(store.publish(depth(10, { snapshot: false }), identity)).toBe(false);
