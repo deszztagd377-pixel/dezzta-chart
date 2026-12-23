@@ -23,7 +23,7 @@ describe("ScannerLiquidityChangeAccumulator", () => {
     expect(result).toMatchObject({
       state: "observed", previousSequence: 10, sequence: 11, intervalMs: 250,
       bid: {
-        netQuoteDelta: 97, addedQuote: 198, increasedQuote: 100,
+        netQuoteDelta: 298, addedQuote: 198, increasedQuote: 100,
         removedQuote: 0, decreasedQuote: 0, addedLevelCount: 1, changedLevelCount: 1,
       },
       ask: {
