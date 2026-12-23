@@ -31,6 +31,21 @@ interface TradeObservation {
 const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DECIMAL = /^(?:0|[1-9]\d*)(?:\.\d+)?$/;
 const DEFAULT_WINDOW = 2_000;
+const MAX_AGG_TRADE_ID = 18_446_744_073_709_551_615n;
+
+function parseAggregateTradeId(value: unknown): bigint | null {
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value > 0 ? BigInt(value) : null;
+  }
+  if (typeof value !== "string" || value.length > 20 || !/^[1-9]\d*$/.test(value)) return null;
+  try {
+    const parsed = BigInt(value);
+    return parsed <= MAX_AGG_TRADE_ID ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 
 function validIdentity(identity: ScannerTradeFlowIdentity): boolean {
   return CANONICAL_UUID.test(identity.canonicalInstrumentId) &&
@@ -77,11 +92,7 @@ export class ScannerPairTradeFlowAccumulator {
     const value = event as Record<string, unknown>;
     if (value.aggregate !== true || (value.takerSide !== "buy" && value.takerSide !== "sell") ||
         !Number.isSafeInteger(value.receivedAtMs) || Number(value.receivedAtMs) <= 0) return false;
-    const rawTradeId = value.tradeId;
-    const tradeId = typeof rawTradeId === "number" && Number.isSafeInteger(rawTradeId) && rawTradeId > 0
-      ? BigInt(rawTradeId)
-      : typeof rawTradeId === "string" && /^[1-9]\d*$/.test(rawTradeId)
-        ? BigInt(rawTradeId) : null;
+    const tradeId = parseAggregateTradeId(value.tradeId);
     if (tradeId === null) return false;
     const price = parsePositiveDecimal(value.price);
     const baseVolume = parsePositiveDecimal(value.quantity);

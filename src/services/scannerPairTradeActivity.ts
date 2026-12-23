@@ -34,6 +34,21 @@ const BASELINE_WINDOW_MS = 55_000;
 const RETENTION_MS = RECENT_WINDOW_MS + BASELINE_WINDOW_MS;
 const MIN_BASELINE_TRADES = 5;
 const SURGE_MULTIPLE = 2.5;
+const MAX_AGG_TRADE_ID = 18_446_744_073_709_551_615n;
+
+function parseAggregateTradeId(value: unknown): bigint | null {
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value > 0 ? BigInt(value) : null;
+  }
+  if (typeof value !== "string" || value.length > 20 || !/^[1-9]\d*$/.test(value)) return null;
+  try {
+    const parsed = BigInt(value);
+    return parsed <= MAX_AGG_TRADE_ID ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 
 function validIdentity(value: ScannerTradeActivityIdentity): boolean {
   return ID.test(value.canonicalInstrumentId) && /^[A-Z0-9]{5,24}$/.test(value.rawSymbol);
@@ -74,10 +89,7 @@ export class ScannerTradeActivityAccumulator {
     const value = event as Record<string, unknown>;
     if (value.aggregate !== true || (value.takerSide !== "buy" && value.takerSide !== "sell") ||
         !Number.isSafeInteger(value.receivedAtMs) || Number(value.receivedAtMs) <= 0) return false;
-    const rawId = value.tradeId;
-    const tradeId = typeof rawId === "number" && Number.isSafeInteger(rawId) && rawId > 0
-      ? BigInt(rawId)
-      : typeof rawId === "string" && /^[1-9]\d*$/.test(rawId) ? BigInt(rawId) : null;
+    const tradeId = parseAggregateTradeId(value.tradeId);
     const price = positiveDecimal(value.price);
     const quantity = positiveDecimal(value.quantity);
     if (tradeId === null || price === null || quantity === null ||

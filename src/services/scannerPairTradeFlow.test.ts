@@ -120,3 +120,16 @@ describe("ScannerPairTradeFlowAccumulator receive-time integrity", () => {
     expect(flow.snapshot()).toMatchObject({ rawSymbol: "BTCUSDT", tradeCount: 1, lastTradeId: "100" });
   });
 });
+
+
+describe("ScannerPairTradeFlowAccumulator aggregate trade ID bounds", () => {
+  it("accepts the unsigned 64-bit maximum and rejects values beyond it or unbounded strings", () => {
+    const flow = new ScannerPairTradeFlowAccumulator();
+    const maximum = "18446744073709551615";
+    expect(flow.publish(trade({ tradeId: maximum }), btc)).toBe(true);
+    expect(flow.publish(trade({ tradeId: "18446744073709551616", receivedAtMs: 1_800_000_000_001 }), btc)).toBe(false);
+    expect(flow.publish(trade({ tradeId: "9".repeat(10_000), receivedAtMs: 1_800_000_000_002 }), btc)).toBe(false);
+    expect(flow.publish(trade({ tradeId: Number.MAX_SAFE_INTEGER + 1, receivedAtMs: 1_800_000_000_003 }), btc)).toBe(false);
+    expect(flow.snapshot()).toMatchObject({ tradeCount: 1, lastTradeId: maximum });
+  });
+});
