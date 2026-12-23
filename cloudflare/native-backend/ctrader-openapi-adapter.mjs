@@ -138,7 +138,7 @@ export function parseCtraderMarketDataMessage(input, {
     const id = asUnsigned(quote.id, "depth quote id", {allowZero:false}).toString();
     if (newQuoteIds.has(id)) throw new TypeError("Duplicate cTrader depth quote ID in newQuotes");
     newQuoteIds.add(id);
-    const size = scaledInteger(quote.size, 2, "depth quote size");
+    const size = scaledInteger(quote.size, 2, "depth quote size", { allowZero: false });
     const hasBid = quote.bid !== undefined;
     const hasAsk = quote.ask !== undefined;
     if (hasBid === hasAsk) throw new TypeError("Depth quote must contain exactly one side: bid or ask");
