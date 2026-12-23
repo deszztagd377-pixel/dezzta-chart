@@ -168,6 +168,7 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
     expect(services.disableGlobal).toHaveBeenCalledOnce();
     expect(connection.closeAndWait).toHaveBeenCalledOnce();
     expect(button(container, "STREAM ON").textContent).toBe("STREAM ON");
+    expect(button(container, "STREAM ON").disabled).toBe(true);
 
     await act(async () => {
       remoteOff.reject(new Error("network unavailable"));
