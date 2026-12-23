@@ -501,7 +501,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
         ) : (
           <div className="scanner-pair__table-wrap">
             <table className="scanner-pair__table scanner-pair__depth-table">
-              <thead><tr><th>Pair</th><th>Spread (bps)</th><th>Bid depth</th><th>Ask depth</th><th>Imbalance</th><th>Top concentration B/A</th><th>Imbalance by distance</th><th>Observed price-level presence</th><th>Interpretasi snapshot</th></tr></thead>
+              <thead><tr><th>Pair</th><th>Spread (bps)</th><th>Bid depth</th><th>Ask depth</th><th>Imbalance</th><th>Top concentration B/A</th><th>Imbalance by distance</th><th>Largest visible level B/A</th><th>Observed price-level presence</th><th>Interpretasi snapshot</th></tr></thead>
               <tbody>
                 {freshDepthRows.map(({ snapshot, analysis }) => analysis.ok ? (
                   <tr key={snapshot.canonicalInstrumentId}>
@@ -516,6 +516,10 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
                         <span key={band.distancePct} className={band.imbalance === null ? "scanner-pair__bands--incomplete" : undefined}>{band.distancePct}%: {band.imbalance === null ? (band.bidDepth === 0 && band.askDepth === 0 ? "No visible depth" : "One-sided · incomplete") : formatPercent(band.imbalance * 100)}</span>
                       ))
                       : "Midpoint tidak tersedia"}</td>
+                    <td className="scanner-pair__bands">
+                      <span>Bid: {analysis.largestBidLevel ? `${formatDepth(analysis.largestBidLevel.quoteNotional)} quote · ${analysis.largestBidLevel.distancePct === null ? "—" : analysis.largestBidLevel.distancePct.toFixed(2) + "%"}` : "—"}</span>
+                      <span>Ask: {analysis.largestAskLevel ? `${formatDepth(analysis.largestAskLevel.quoteNotional)} quote · ${analysis.largestAskLevel.distancePct === null ? "—" : analysis.largestAskLevel.distancePct.toFixed(2) + "%"}` : "—"}</span>
+                    </td>
                     <td className="scanner-pair__bands">
                       <span>Bid max: {analysis.maxBidLevelPresenceMs === null ? "—" : `${(analysis.maxBidLevelPresenceMs / 1000).toFixed(1)}s`}</span>
                       <span>Ask max: {analysis.maxAskLevelPresenceMs === null ? "—" : `${(analysis.maxAskLevelPresenceMs / 1000).toFixed(1)}s`}</span>
