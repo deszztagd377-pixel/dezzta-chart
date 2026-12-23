@@ -2,7 +2,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign as signBytes } from "node:crypto";
-import worker, { checkSchema, connectSpotWebSocket, confirmProviderShutdowns, ctraderConfigReady, hasActiveOhlcvCatalogue, issueSpotWebSocketTicket, ohlcvControlPayload, ownerSpotUpstreamControl, ownerCtraderControl, syncBinanceSpotCatalog, verifyFirebaseIdToken } from "./worker.mjs";
+import worker, { checkSchema, connectSpotWebSocket, confirmProviderShutdowns, ctraderConfigReady, hasActiveOhlcvCatalogue, issueSpotWebSocketTicket, ohlcvControlPayload, ownerSpotUpstreamControl, ownerCtraderControl, syncBinanceSpotCatalog, listAuthorizedSpotInstruments, verifyFirebaseIdToken } from "./worker.mjs";
 import { parseBinanceSpotAllowlist } from "./binance-spot-allowlist.mjs";
 
 function request(path, { method = "GET", headers = {}, body } = {}) {
@@ -1971,4 +1971,29 @@ test("ALL_TRADING_SPOT allowlist rejects near-miss tokens rather than broadening
   for (const value of ["all_trading_spot", "ALL_TRADING_SPOT,BTCUSDT", "ALL_TRADING_SPOTX"]) {
     assert.equal(parseBinanceSpotAllowlist(value).valid, false, value);
   }
+});
+
+
+test("Spot instrument listing exposes the 2,000-symbol catalogue while remaining read-only", async () => {
+  const token = makeSignedFirebaseToken();
+  let query = "";
+  let bindings = [];
+  const db = {
+    prepare(sql) {
+      query = sql;
+      return {
+        bind(...values) { bindings = values; return this; },
+        async all() { return { results: [{ symbol: "BTCUSDT" }, { symbol: "ETHUSDT" }] }; },
+      };
+    },
+  };
+  const fetchImpl = makeFirebaseLookupFetch({ localId: "firebase-user-123", validSince: "0", disabled: false }, []);
+  const response = await listAuthorizedSpotInstruments(request("/v1/spot/instruments", {
+    headers: { Authorization: "Bearer " + token },
+  }), { DB: db, ...firebaseVerifierEnv }, fetchImpl);
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).instruments, [{ symbol: "BTCUSDT" }, { symbol: "ETHUSDT" }]);
+  assert.match(query, /LIMIT \?/);
+  assert.equal(bindings[3], 2_000);
+  assert.ok(!/UPDATE|INSERT|DELETE/i.test(query));
 });
