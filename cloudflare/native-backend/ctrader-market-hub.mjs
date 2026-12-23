@@ -447,8 +447,13 @@ export class CtraderMarketHub {
           await this.restartRequired()) {
         throw new Error("ctrader_global_off_interrupted_start");
       }
-      const adapter = this.adapterFactory(adapterEnv, {
+      // Fence callbacks to the exact adapter instance and lifecycle generation.
+      // Late provider callbacks must never cross a pair switch or Global OFF.
+      let adapter;
+      adapter = this.adapterFactory(adapterEnv, {
         onEvent: event => {
+          if (this.adapter !== adapter || this.lifecycleGeneration !== lifecycleGeneration ||
+              this.activeSymbol !== symbol || this.stopPromise) return;
           void this.handleAdapterEvent({
             type: "market_data", provider: "ctrader_open_api",
             dataset: event.type === "depth_delta" ? "DEPTH" : "SPOT",
@@ -457,6 +462,8 @@ export class CtraderMarketHub {
           });
         },
         onStatus: status => {
+          if (this.adapter !== adapter || this.lifecycleGeneration !== lifecycleGeneration ||
+              this.activeSymbol !== symbol || this.stopPromise) return;
           this.lastStatus = status.status;
           this.lastError = status.detail ?? null;
           this.broadcast({ type: "feed_status", provider: "ctrader_open_api", symbol, ...status });

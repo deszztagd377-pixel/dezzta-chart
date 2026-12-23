@@ -558,6 +558,70 @@ test("cTrader pair switch waits for downstream close confirmation before startin
   assert.equal(hub.health().symbol, "GBPUSD");
 });
 
+test("cTrader hub fences delayed callbacks from a stopped pair and stopped lifecycle", async () => {
+  const state = makeState();
+  const callbackSets = [];
+  const hub = new CtraderMarketHub(state, {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD,GBPUSD",
+  }, {
+    adapterFactory: (_env, callbacks) => {
+      callbackSets.push(callbacks);
+      let connected = false;
+      return {
+        async start() { connected = true; return this.health(); },
+        async stop() { connected = false; return { stopped: true }; },
+        health() { return { status: connected ? "live" : "stopped", connected, lastError: null }; },
+      };
+    },
+  });
+  const firstDownstream = {
+    readyState: 1,
+    sent: [],
+    send(value) { this.sent.push(JSON.parse(value)); },
+    close() { this.readyState = 3; },
+  };
+  state.sockets.push(firstDownstream);
+
+  await hub.ensureStarted("EURUSD");
+  const oldPairCallbacks = callbackSets[0];
+  await hub.ensureStarted("GBPUSD");
+
+  const replacementDownstream = {
+    readyState: 1,
+    sent: [],
+    send(value) { this.sent.push(JSON.parse(value)); },
+    close() { this.readyState = 3; },
+  };
+  state.sockets.push(replacementDownstream);
+
+  oldPairCallbacks.onEvent({ type: "depth_delta", symbol: "EURUSD", revision: 1 });
+  oldPairCallbacks.onStatus({ status: "disconnected", detail: "late_old_pair_status" });
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(replacementDownstream.sent.length, 0,
+    "callbacks from the previous adapter must not cross the pair boundary");
+  assert.equal(hub.health().symbol, "GBPUSD");
+  assert.equal(hub.health().connected, true);
+
+  const currentPairCallbacks = callbackSets[1];
+  currentPairCallbacks.onEvent({ type: "depth_delta", symbol: "GBPUSD", revision: 2 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(replacementDownstream.sent.some(item =>
+    item.type === "market_data" && item.symbol === "GBPUSD"
+  ), true, "the current adapter must continue publishing its own selected-pair events");
+
+  await hub.stopAll();
+  const sentAtStop = replacementDownstream.sent.length;
+  currentPairCallbacks.onEvent({ type: "depth_delta", symbol: "GBPUSD", revision: 3 });
+  currentPairCallbacks.onStatus({ status: "live", detail: "late_after_global_off" });
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(replacementDownstream.sent.length, sentAtStop,
+    "callbacks after confirmed Global OFF must not publish or mutate feed status");
+  assert.equal(hub.health().connected, false);
+  assert.equal(hub.health().status, "stopped");
+});
+
 test("cTrader quota shutdown waits for downstream close confirmation", async () => {
   const state = makeState();
   const hub = new CtraderMarketHub(state, {
