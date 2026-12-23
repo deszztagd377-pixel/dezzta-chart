@@ -55,6 +55,27 @@ describe("ScannerTradeActivityAccumulator", () => {
     expect(activity.snapshot(60_000).recentTradeCount).toBe(1);
   });
 
+  it("does not clear the active pair window when a different pair event is malformed", () => {
+    const activity = new ScannerTradeActivityAccumulator();
+    expect(activity.publish(trade({ tradeId: 100, receivedAtMs: 60_000 }), btc)).toBe(true);
+    const eth = {
+      canonicalInstrumentId: "223e4567-e89b-42d3-a456-426614174000",
+      rawSymbol: "ETHUSDT",
+    };
+    expect(activity.publish(trade({
+      symbol: "ETHUSDT", tradeId: 1, quantity: "0", receivedAtMs: 60_001,
+    }), eth)).toBe(false);
+    expect(activity.snapshot(60_001)).toMatchObject({
+      rawSymbol: "BTCUSDT", recentTradeCount: 1, lastReceivedAtMs: 60_000,
+    });
+    expect(activity.publish(trade({
+      symbol: "ETHUSDT", tradeId: 1, receivedAtMs: 60_002,
+    }), eth)).toBe(true);
+    expect(activity.snapshot(60_002)).toMatchObject({
+      rawSymbol: "ETHUSDT", recentTradeCount: 1,
+    });
+  });
+
   it("resets when selected pair changes and prunes expired observations", () => {
     const activity = new ScannerTradeActivityAccumulator();
     activity.reset(btc);
