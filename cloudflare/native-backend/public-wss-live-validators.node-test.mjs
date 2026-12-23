@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  isValidBinanceSpotKline,
+  isValidCtraderDepthMessage,
+} from "./public-wss-live-validators.mjs";
+
+const kline = (overrides = {}) => ({
+  type: "kline", provider: "binance_spot", symbol: "BTCUSDT", interval: "1m",
+  openTimeMs: 1_700_000_040_000, eventTimeMs: 1_700_000_041_000,
+  receivedAtMs: 1_700_000_041_010, open: "100", high: "102", low: "99",
+  close: "101", baseVolume: "0", ...overrides,
+});
+
+const depthMessage = (overrides = {}) => ({
+  provider: "ctrader_open_api", symbol: "XAUUSD", dataset: "DEPTH",
+  marketType: "broker-cfd", sequenceAvailable: false,
+  event: {
+    type: "depth_delta", provider: "ctrader_open_api", symbol: "XAUUSD",
+    sequenceAvailable: false, receivedAtMs: 1_700_000_041_000,
+    newQuotes: [{ id: "7001", side: "bid", price: "2034.5", size: "2" }],
+    deletedQuotes: [],
+    depth: {
+      bids: [["2034.5", "2", "7001"]], asks: [],
+      snapshotComplete: false, sequenceAvailable: false,
+      integrity: "provider_sequence_unavailable",
+    },
+  },
+  ...overrides,
+});
+
+test("Binance smoke accepts positive OHLC and a valid zero-volume interval", () => {
+  assert.equal(isValidBinanceSpotKline(kline(), "BTCUSDT"), true);
+});
+
+test("Binance smoke rejects zero or negative OHLC prices", () => {
+  for (const field of ["open", "high", "low", "close"]) {
+    assert.equal(isValidBinanceSpotKline(kline({ [field]: "0" }), "BTCUSDT"), false);
+    assert.equal(isValidBinanceSpotKline(kline({ [field]: "-1" }), "BTCUSDT"), false);
+  }
+});
+
+test("Binance smoke rejects inconsistent OHLC bounds and malformed volume", () => {
+  assert.equal(isValidBinanceSpotKline(kline({ high: "98" }), "BTCUSDT"), false);
+  assert.equal(isValidBinanceSpotKline(kline({ baseVolume: "-1" }), "BTCUSDT"), false);
+});
+
+test("cTrader smoke accepts a real-shaped depth delta and explicit missing sequence capability", () => {
+  assert.equal(isValidCtraderDepthMessage(depthMessage(), "XAUUSD", 1_700_000_042_000), true);
+});
+
+test("cTrader smoke rejects zero-size or malformed resting quotes", () => {
+  const message = depthMessage();
+  message.event.newQuotes[0].size = "0";
+  assert.equal(isValidCtraderDepthMessage(message, "XAUUSD", 1_700_000_042_000), false);
+});
+
+test("cTrader smoke rejects invalid book levels and falsely asserted sequence availability", () => {
+  const invalidBook = depthMessage();
+  invalidBook.event.depth.bids[0][1] = "0";
+  assert.equal(isValidCtraderDepthMessage(invalidBook, "XAUUSD", 1_700_000_042_000), false);
+  const falseSequence = depthMessage();
+  falseSequence.event.depth.sequenceAvailable = true;
+  assert.equal(isValidCtraderDepthMessage(falseSequence, "XAUUSD", 1_700_000_042_000), false);
+});
+
+test("cTrader smoke rejects empty and stale depth deltas", () => {
+  const empty = depthMessage();
+  empty.event.newQuotes = [];
+  empty.event.depth.bids = [];
+  assert.equal(isValidCtraderDepthMessage(empty, "XAUUSD", 1_700_000_042_000), false);
+  assert.equal(isValidCtraderDepthMessage(depthMessage(), "XAUUSD", 1_700_000_060_000), false);
+});
