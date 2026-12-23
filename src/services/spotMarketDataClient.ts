@@ -1,3 +1,5 @@
+const MAX_SPOT_CATALOGUE_INSTRUMENTS = 2_000;
+
 export interface SpotInstrument {
   canonicalInstrumentId: string;
   symbol: string;
@@ -38,7 +40,7 @@ export async function fetchSpotInstruments(options: {
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) throw new Error("Spot catalogue response is invalid.");
   const value = payload as Record<string, unknown>;
   if (value.provider !== "binance_spot" || value.dataset !== "SPOT" || value.marketType !== "spot" ||
-      !Array.isArray(value.instruments) || value.instruments.length > 150) {
+      !Array.isArray(value.instruments) || value.instruments.length > MAX_SPOT_CATALOGUE_INSTRUMENTS) {
     throw new Error("Spot catalogue identity or size is invalid.");
   }
   const canonicalIds = new Set<string>();

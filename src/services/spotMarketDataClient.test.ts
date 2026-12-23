@@ -77,8 +77,8 @@ describe("syncSpotCatalog owner metadata bootstrap", () => {
 
 
 describe("Spot catalogue size limit", () => {
-  it("accepts the configured maximum of 150 canonical instruments", async () => {
-    const instruments = Array.from({ length: 150 }, (_, index) => ({
+  it("accepts the configured maximum of 2,000 canonical instruments", async () => {
+    const instruments = Array.from({ length: 2_000 }, (_, index) => ({
       canonicalInstrumentId: `00000000-0000-8000-8000-${String(index + 1).padStart(12, "0")}`,
       symbol: `ASSET${String(index + 1).padStart(4, "0")}USDT`,
       rawSymbol: `ASSET${String(index + 1).padStart(4, "0")}USDT`,
@@ -89,7 +89,7 @@ describe("Spot catalogue size limit", () => {
     }), { status: 200 })));
     await expect(fetchSpotInstruments({
       baseUrl: "https://market.example.test", idToken: "owner-token",
-    })).resolves.toHaveLength(150);
+    })).resolves.toHaveLength(2_000);
   });
 
   it("rejects duplicate canonical IDs or Binance symbols in the instrument catalogue", async () => {
@@ -118,8 +118,8 @@ describe("Spot catalogue size limit", () => {
     })).rejects.toThrow("Spot instrument failed canonical identity validation.");
   });
 
-  it("rejects catalogue payloads above the 150-instrument server cap", async () => {
-    const instruments = Array.from({ length: 151 }, (_, index) => ({
+  it("rejects catalogue payloads above the 2,000-instrument server cap", async () => {
+    const instruments = Array.from({ length: 2_001 }, (_, index) => ({
       canonicalInstrumentId: `00000000-0000-8000-8000-${String(index + 1).padStart(12, "0")}`,
       symbol: `ASSET${String(index + 1).padStart(4, "0")}USDT`,
       rawSymbol: `ASSET${String(index + 1).padStart(4, "0")}USDT`,
