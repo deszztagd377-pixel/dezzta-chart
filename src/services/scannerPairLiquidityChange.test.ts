@@ -149,7 +149,11 @@ describe("ScannerLiquidityChangeAccumulator", () => {
     expect(tracker.publish(snapshot(13, start + 750, undefined, undefined, {
       sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
       ingestAgeMs: 3, receivedAtMs: start + 750,
-    }))).toMatchObject({ state: "observed", previousSequence: 12, sequence: 13 });
+    }))).toMatchObject({ state: "warming_up", previousSequence: null, sequence: 13 });
+    expect(tracker.publish(snapshot(14, start + 1_000, undefined, undefined, {
+      sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
+      ingestAgeMs: 3, receivedAtMs: start + 1_000,
+    }))).toMatchObject({ state: "observed", previousSequence: 13, sequence: 14 });
   });
 
   it("restarts the baseline after an observation gap longer than one second", () => {
