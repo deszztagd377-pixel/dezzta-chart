@@ -83,3 +83,17 @@ describe("ScannerTradeActivityAccumulator", () => {
     expect(() => activity.snapshot(Number.NaN)).toThrow(/clock is invalid/i);
   });
 });
+
+
+describe("ScannerTradeActivityAccumulator aggregate trade ID bounds", () => {
+  it("accepts the unsigned 64-bit maximum and rejects overflow or unbounded IDs", () => {
+    const activity = new ScannerTradeActivityAccumulator();
+    activity.reset(btc);
+    const maximum = "18446744073709551615";
+    expect(activity.publish(trade({ tradeId: maximum, receivedAtMs: 60_000 }), btc)).toBe(true);
+    expect(activity.publish(trade({ tradeId: "18446744073709551616", receivedAtMs: 60_001 }), btc)).toBe(false);
+    expect(activity.publish(trade({ tradeId: "9".repeat(10_000), receivedAtMs: 60_002 }), btc)).toBe(false);
+    expect(activity.publish(trade({ tradeId: Number.MAX_SAFE_INTEGER + 1, receivedAtMs: 60_003 }), btc)).toBe(false);
+    expect(activity.snapshot(60_003).recentTradeCount).toBe(1);
+  });
+});
