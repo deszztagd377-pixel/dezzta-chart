@@ -83,6 +83,20 @@ export class ScannerDepthSnapshotStore {
       item.venue === identity.venue,
     );
     if (existing && (Number(sequence) <= existing.sequence || Number(timestampMs) < existing.timestampMs)) return false;
+    // Feed-integrity counters are cumulative within an upstream session. Carry
+    // an observation window only when every counter is valid and unchanged
+    // from the preceding snapshot; any newly observed anomaly resets it.
+    const integrityCountersUnchanged = Boolean(
+      existing?.feedIntegrity && feedIntegrity &&
+      existing.feedIntegrity.sequenceGaps === feedIntegrity.sequenceGaps &&
+      existing.feedIntegrity.duplicateOrReplayFrames === feedIntegrity.duplicateOrReplayFrames &&
+      existing.feedIntegrity.outOfOrderFrames === feedIntegrity.outOfOrderFrames,
+    );
+    const observationGapMs = Number(timestampMs) - Number(existing?.timestampMs ?? timestampMs);
+    const continuousObservation = Boolean(
+      existing && integrityCountersUnchanged &&
+      observationGapMs >= 0 && observationGapMs <= MAX_CONTIGUOUS_PRESENCE_GAP_MS,
+    );
     const preservePresence = (
       levels: Array<{ price: number; size: number }>,
       previous: readonly { price: number; size: number; observedSinceMs?: number }[] | undefined,
@@ -90,10 +104,9 @@ export class ScannerDepthSnapshotStore {
       const previousByPrice = new Map((previous ?? []).map(level => [level.price, level]));
       return levels.map(level => {
         const old = previousByPrice.get(level.price);
-        const observationGapMs = Number(timestampMs) - Number(existing?.timestampMs ?? timestampMs);
-        const observedSinceMs = old && Number.isSafeInteger(old.observedSinceMs) &&
-          (old.observedSinceMs as number) <= Number(timestampMs) &&
-          observationGapMs >= 0 && observationGapMs <= MAX_CONTIGUOUS_PRESENCE_GAP_MS
+        const observedSinceMs = continuousObservation && old &&
+          Number.isSafeInteger(old.observedSinceMs) &&
+          (old.observedSinceMs as number) <= Number(timestampMs)
           ? old.observedSinceMs as number : Number(timestampMs);
         return Object.freeze({ ...level, observedSinceMs });
       });
