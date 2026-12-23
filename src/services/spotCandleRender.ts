@@ -1,5 +1,7 @@
+import type { UTCTimestamp } from "lightweight-charts";
+
 export interface SpotCandlePoint {
-  time: number;
+  time: UTCTimestamp;
   open: number;
   high: number;
   low: number;
