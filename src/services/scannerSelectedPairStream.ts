@@ -46,6 +46,7 @@ export class ScannerSelectedPairStream {
     if (generation !== this.generation) return false;
 
     const idToken = await this.options.getIdToken();
+    if (generation !== this.generation) return false;
     const requestTicket = this.options.requestTicket ?? requestSpotWebSocketTicket;
     const ticket = await requestTicket(
       this.options.httpApiBaseUrl,
