@@ -26,6 +26,7 @@ describe("ScannerPairPanel", () => {
 
     expect(markup).toContain("Scanner Pair");
     expect(markup).toContain("FEED INTEGRITY");
+    expect(markup).toContain("WAITING");
     expect(markup).toContain("READ-ONLY");
     expect(markup).toContain("Refresh cache");
     expect(markup).toContain('aria-label="Base pair selector"');
