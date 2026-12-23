@@ -36,7 +36,7 @@ export function decideSpotCandleRender(
   }
   if (previous.length > 0 && next.length === previous.length &&
       samePrefix(previous, next, previous.length - 1) &&
-      next[next.length - 1].time >= previous[previous.length - 1].time) {
+      next[next.length - 1].time === previous[previous.length - 1].time) {
     return { kind: "update", candle: next[next.length - 1] };
   }
   if (previous.length > 0 && next.length === previous.length + 1 &&
