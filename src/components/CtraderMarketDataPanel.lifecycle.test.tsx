@@ -1,0 +1,138 @@
+// @vitest-environment jsdom
+
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const auth = vi.hoisted(() => ({
+  user: { uid: "owner" },
+  status: "signed-in",
+  getIdToken: vi.fn(async () => "owner-token"),
+}));
+const services = vi.hoisted(() => ({
+  getServerState: vi.fn(),
+  setServerEnabled: vi.fn(),
+  requestTicket: vi.fn(),
+  connect: vi.fn(),
+  observeBackground: vi.fn(() => () => {}),
+}));
+
+vi.mock("../auth/AuthProvider", () => ({ useAuth: () => auth }));
+vi.mock("../services/ctraderWebSocketClient", () => ({
+  connectCtraderWebSocket: services.connect,
+}));
+vi.mock("../services/ctraderWebSocketTicket", () => ({
+  requestCtraderWebSocketTicket: services.requestTicket,
+}));
+vi.mock("../services/ctraderMarketView", () => ({
+  assessCtraderObservationFreshness: () => ({ status: "unavailable" }),
+  explainCtraderMarketEvidence: () => "No provider event yet.",
+  readCtraderMarketView: () => ({ kind: "unavailable" }),
+}));
+vi.mock("../services/spotStreamLifecycle", () => ({
+  observeCtraderStreamBackground: services.observeBackground,
+}));
+vi.mock("../services/ctraderServerControl", () => ({
+  getCtraderServerState: services.getServerState,
+  setCtraderServerEnabled: services.setServerEnabled,
+}));
+
+import CtraderMarketDataPanel from "./CtraderMarketDataPanel";
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(done => { resolve = done; });
+  return { promise, resolve };
+}
+function button(container: HTMLElement, label: string): HTMLButtonElement {
+  const found = [...container.querySelectorAll("button")].find(item => item.textContent?.trim() === label);
+  if (!found) throw new Error("Missing button: " + label);
+  return found;
+}
+function serverState(enabled: boolean, revision: number) {
+  return {
+    schema_version: 1,
+    provider: "ctrader_open_api",
+    enabled,
+    revision,
+    updatedAtMs: 1_800_000_000_000 + revision,
+    readiness: {
+      credentialsConfigured: true,
+      sourceApproved: true,
+      providerTermsVerified: true,
+      zeroCostBillingVerified: true,
+      symbolsConfigured: true,
+      missingConfiguration: [],
+      ready: true,
+    },
+  };
+}
+
+describe("CtraderMarketDataPanel global OFF lifecycle", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    auth.getIdToken.mockReset().mockResolvedValue("owner-token");
+    services.getServerState.mockReset().mockResolvedValue(serverState(true, 1));
+    services.setServerEnabled.mockReset().mockResolvedValue(serverState(false, 2));
+    services.requestTicket.mockReset();
+    services.connect.mockReset();
+    services.observeBackground.mockReset().mockReturnValue(() => {});
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("invalidates an in-flight ticket request before GLOBAL OFF can be followed by a late socket open", async () => {
+    const ticket = deferred<string>();
+    services.requestTicket.mockReturnValue(ticket.promise);
+
+    await act(async () => {
+      root.render(
+        <CtraderMarketDataPanel
+          apiBaseUrl="https://api.example.test"
+          marketDataApiBaseUrl="https://market.example.test"
+          isActive
+        />,
+      );
+    });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+    await act(async () => {
+      button(container, "Connect live").click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(services.requestTicket).toHaveBeenCalledWith(
+      "https://api.example.test",
+      "owner-token",
+      "EURUSD",
+    );
+
+    await act(async () => {
+      button(container, "GLOBAL OFF").click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(services.setServerEnabled).toHaveBeenCalledWith(
+      "https://api.example.test",
+      "owner-token",
+      false,
+    );
+
+    await act(async () => {
+      ticket.resolve("a".repeat(64));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(services.connect).not.toHaveBeenCalled();
+    expect(button(container, "Connect live").disabled).toBe(true);
+  });
+});
