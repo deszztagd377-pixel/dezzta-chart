@@ -23,7 +23,7 @@ import tempfile
 from pathlib import Path
 from uuid import uuid4
 from fastapi.testclient import TestClient
-from starlette.websockets import WebSocketDisconnect
+from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from dataclasses import replace
 
@@ -4152,6 +4152,15 @@ def test_offline_websocket_pending_release_is_recovered_by_lifespan_worker() -> 
 def test_production_websocket_ack_closes_when_consumer_lease_renewal_is_lost(monkeypatch) -> None:
     from app.ohlcv_redis_ack_lease import RedisOhlcvAckConsumerLease
 
+    close_calls = []
+    original_close = WebSocket.close
+
+    async def record_close(self, *args, **kwargs):
+        close_calls.append((kwargs.get("code"), kwargs.get("reason")))
+        return await original_close(self, *args, **kwargs)
+
+    monkeypatch.setattr(WebSocket, "close", record_close)
+
     async def lose_consumer_lease(self):
         return False
 
@@ -4200,6 +4209,7 @@ def test_production_websocket_ack_closes_when_consumer_lease_renewal_is_lost(mon
                 websocket.receive_json()
 
     assert disconnected.value.code == 1013
+    assert len(close_calls) == 1, "concurrent lease supervisors must issue one ASGI close transition"
 
 
 def _canonical_ticket_series_a():
@@ -4557,8 +4567,8 @@ def test_websocket_lease_refresh_schedule_precision_failure_closes_connection() 
     )
     assert any(
         isinstance(call, ast.Call)
-        and isinstance(call.func, ast.Attribute)
-        and call.func.attr == "close"
+        and isinstance(call.func, ast.Name)
+        and call.func.id == "close_websocket_once"
         and any(
             keyword.arg == "code"
             and isinstance(keyword.value, ast.Constant)

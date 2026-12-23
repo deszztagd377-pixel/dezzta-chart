@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import https from "node:https";
+import { isValidBinanceSpotKline, isValidCtraderDepthMessage } from "./public-wss-live-validators.mjs";
 import { randomBytes } from "node:crypto";
 import { shouldAssertAllFeedsRemainOff, shouldDeferGlobalOffCleanup } from "./public-wss-smoke-policy.mjs";
 
@@ -201,15 +202,8 @@ async function connectAuthorizedSpotFeed(ticket, symbol) {
       try { socket.close(1000, "production-kline-e2e-complete"); } catch {}
       if (error) reject(error); else resolve(proof);
     }
-    function validDecimal(value) {
-      return typeof value === "string" && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value);
-    }
     function validKline(event) {
-      return event && event.type === "kline" && event.provider === "binance_spot" &&
-        event.symbol === symbol && event.interval === "1m" &&
-        Number.isSafeInteger(event.openTimeMs) && Number.isSafeInteger(event.eventTimeMs) &&
-        Number.isSafeInteger(event.receivedAtMs) &&
-        ["open", "high", "low", "close", "baseVolume"].every(key => validDecimal(event[key]));
+      return isValidBinanceSpotKline(event, symbol);
     }
     socket.addEventListener("open", () => { opened = true; });
     socket.addEventListener("message", messageEvent => {
@@ -315,17 +309,12 @@ async function connectAuthorizedCtraderFeed(ticket, symbol, { requireDepth = fal
           message.sequenceAvailable !== false) {
         return finish(new Error("authenticated_ctrader_wss_invalid_live_event_identity"));
       }
-      if (event.type === "depth_delta" &&
-          (message.dataset !== "DEPTH" ||
-           !Array.isArray(event.newQuotes) || !Array.isArray(event.deletedQuotes) ||
-           event.newQuotes.length + event.deletedQuotes.length === 0 ||
-           !Array.isArray(event.depth?.bids) || !Array.isArray(event.depth?.asks) ||
-           event.depth?.sequenceAvailable !== false ||
-           event.depth?.integrity !== "provider_sequence_unavailable")) {
-        return finish(new Error("ctrader_depth_sequence_capability_must_remain_explicit"));
-      }
       const eventAgeMs = Date.now() - event.receivedAtMs;
       if (eventAgeMs < -5_000 || eventAgeMs > 15_000) return;
+      if (event.type === "depth_delta" &&
+          !isValidCtraderDepthMessage(message, symbol, Date.now())) {
+        return finish(new Error("ctrader_depth_delta_integrity_invalid"));
+      }
       finish(null, {
         upgradeStatus: opened ? 101 : null,
         provider: message.provider,

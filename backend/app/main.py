@@ -2376,9 +2376,29 @@ def create_app(
 
     @application.websocket("/ws/market-data")
     async def market_data_socket(websocket: WebSocket) -> None:
+        # Independent supervisors can detect lease loss in the same event-loop
+        # turn. Own the ASGI close transition once so a second supervisor cannot
+        # send websocket.close after the connection has entered DISCONNECTED.
+        close_requested = False
+
+        async def close_websocket_once(*, code: int, reason: str) -> bool:
+            nonlocal close_requested
+            if close_requested:
+                return False
+            state_name = getattr(getattr(websocket, "application_state", None), "name", None)
+            if state_name is not None and state_name not in {"CONNECTING", "CONNECTED"}:
+                close_requested = True
+                return False
+            close_requested = True
+            try:
+                await websocket.close(code=code, reason=reason)
+            except Exception:
+                return False
+            return True
+
         origin = websocket.headers.get("origin")
         if origin and origin not in config.cors_allowed_origins:
-            await websocket.close(code=4403, reason="Origin not allowed")
+            await close_websocket_once(code=4403, reason="Origin not allowed")
             return
 
         # Production client sockets are served only by a fully bootstrapped
@@ -2396,7 +2416,7 @@ def create_app(
                 if gateway_state == "not_configured"
                 else "Production market-data gateway is not ready"
             )
-            await websocket.close(code=1013, reason=reason)
+            await close_websocket_once(code=1013, reason=reason)
             return
 
         try:
@@ -2407,10 +2427,10 @@ def create_app(
             ):
                 raise RuntimeError("Production WebSocket Server Master is not shared.")
         except Exception:
-            await websocket.close(code=1013, reason="WebSocket server control unavailable")
+            await close_websocket_once(code=1013, reason="WebSocket server control unavailable")
             return
         if server_state.get("enabled") is not True:
-            await websocket.close(code=1012, reason="WebSocket server is disabled")
+            await close_websocket_once(code=1012, reason="WebSocket server is disabled")
             return
 
         connection_id = uuid4().hex
@@ -2418,10 +2438,10 @@ def create_app(
             try:
                 reserved = await shared_guard.acquire_websocket(connection_id)
             except Exception:
-                await websocket.close(code=1013, reason="Shared connection protection unavailable")
+                await close_websocket_once(code=1013, reason="Shared connection protection unavailable")
                 return
             if not reserved:
-                await websocket.close(code=1013, reason="WebSocket capacity reached")
+                await close_websocket_once(code=1013, reason="WebSocket capacity reached")
                 return
 
         principal = None
@@ -2442,13 +2462,13 @@ def create_app(
                     latest_server_state,
                     production=config.app_env.strip().lower() == "production",
                 ):
-                    await websocket.close(
+                    await close_websocket_once(
                         code=1012,
                         reason="WebSocket server disabled during connection admission",
                     )
                     return
             except Exception:
-                await websocket.close(
+                await close_websocket_once(
                     code=1013,
                     reason="WebSocket server control unavailable during connection admission",
                 )
@@ -2460,7 +2480,7 @@ def create_app(
                     timeout=5.0,
                 )
             except (asyncio.TimeoutError, ValueError):
-                await websocket.close(code=4401, reason="Authentication required")
+                await close_websocket_once(code=4401, reason="Authentication required")
                 return
             except WebSocketDisconnect:
                 return
@@ -2469,7 +2489,7 @@ def create_app(
             ticket_auth = False
             ticket_series_identity = None
             if not isinstance(auth_message, dict) or auth_message.get("type") != "auth":
-                await websocket.close(code=4401, reason="Authentication failed")
+                await close_websocket_once(code=4401, reason="Authentication failed")
                 return
             supplied_ticket = auth_message.get("ticket")
             if isinstance(supplied_ticket, str) and supplied_ticket:
@@ -2494,31 +2514,31 @@ def create_app(
                             expected_series_identity=ticket_series_identity,
                         )
                 except ValueError:
-                    await websocket.close(code=4400, reason="Canonical OHLCV ticket identity is invalid")
+                    await close_websocket_once(code=4400, reason="Canonical OHLCV ticket identity is invalid")
                     return
                 except Exception:
-                    await websocket.close(code=1013, reason="WebSocket ticket protection unavailable")
+                    await close_websocket_once(code=1013, reason="WebSocket ticket protection unavailable")
                     return
                 if not isinstance(subject, str) or not subject:
-                    await websocket.close(code=4401, reason="Authentication ticket is invalid or expired")
+                    await close_websocket_once(code=4401, reason="Authentication ticket is invalid or expired")
                     return
                 principal = VerifiedPrincipal(subject=subject, issuer="", audience="", auth_time=0)
                 ticket_auth = True
             else:
                 supplied_token = auth_message.get("token")
                 if config.app_env.strip().lower() == "production" or not isinstance(supplied_token, str) or not supplied_token:
-                    await websocket.close(code=4401, reason="Authentication ticket is required")
+                    await close_websocket_once(code=4401, reason="Authentication ticket is required")
                     return
                 try:
                     principal = await asyncio.to_thread(application.state.identity_verifier.verify, supplied_token)
                 except IdentityProviderUnavailable:
-                    await websocket.close(code=1013, reason="Identity verification unavailable")
+                    await close_websocket_once(code=1013, reason="Identity verification unavailable")
                     return
                 except IdentityVerificationError:
-                    await websocket.close(code=4401, reason="Authentication failed")
+                    await close_websocket_once(code=4401, reason="Authentication failed")
                     return
                 except Exception:
-                    await websocket.close(code=1013, reason="Identity verification unavailable")
+                    await close_websocket_once(code=1013, reason="Identity verification unavailable")
                     return
 
             # The Redis lease and durable receipt namespace already includes the
@@ -2531,7 +2551,7 @@ def create_app(
             lease_loop = asyncio.get_running_loop()
             lease_ttl = float(config.websocket_lease_seconds)
             if shared_guard is not None and (not math.isfinite(lease_ttl) or lease_ttl <= 0):
-                await websocket.close(code=1013, reason="Invalid WebSocket capacity lease")
+                await close_websocket_once(code=1013, reason="Invalid WebSocket capacity lease")
                 return
             account_lease_started = lease_loop.time()
             if shared_guard is not None:
@@ -2540,10 +2560,10 @@ def create_app(
                         connection_id, principal.subject
                     )
                 except Exception:
-                    await websocket.close(code=1013, reason="Shared connection protection unavailable")
+                    await close_websocket_once(code=1013, reason="Shared connection protection unavailable")
                     return
                 if not account_reserved:
-                    await websocket.close(code=1013, reason="Account WebSocket capacity reached")
+                    await close_websocket_once(code=1013, reason="Account WebSocket capacity reached")
                     return
 
 
@@ -2560,7 +2580,7 @@ def create_app(
                 if shared_guard is not None else float("inf")
             )
             if shared_guard is not None and lease_loop.time() >= connection_lease_deadline:
-                await websocket.close(code=1013, reason="WebSocket capacity lease acquisition arrived too late")
+                await close_websocket_once(code=1013, reason="WebSocket capacity lease acquisition arrived too late")
                 return
             next_connection_lease_refresh = (
                 _websocket_lease_next_refresh_at(
@@ -2582,7 +2602,7 @@ def create_app(
                     return True
                 async with lease_refresh_lock:
                     if lease_loop.time() >= connection_lease_deadline:
-                        await websocket.close(code=1013, reason="WebSocket capacity lease expired")
+                        await close_websocket_once(code=1013, reason="WebSocket capacity lease expired")
                         return False
                     # Another task may have renewed while this caller waited for the lock.
                     if lease_loop.time() < next_connection_lease_refresh:
@@ -2593,38 +2613,38 @@ def create_app(
                             connection_id, principal.subject
                         )
                     except Exception:
-                        await websocket.close(code=1013, reason="Shared connection protection unavailable")
+                        await close_websocket_once(code=1013, reason="Shared connection protection unavailable")
                         return False
                     if not lease_valid:
-                        await websocket.close(code=1013, reason="WebSocket capacity lease expired")
+                        await close_websocket_once(code=1013, reason="WebSocket capacity lease expired")
                         return False
                     candidate_deadline = _websocket_lease_deadline_from_start(
                         renewal_started, lease_ttl, lease_safety_margin
                     )
                     renewal_completed = lease_loop.time()
                     if renewal_completed >= candidate_deadline:
-                        await websocket.close(code=1013, reason="WebSocket capacity lease renewal arrived too late")
+                        await close_websocket_once(code=1013, reason="WebSocket capacity lease renewal arrived too late")
                         return False
                     try:
                         candidate_next_refresh = _websocket_lease_next_refresh_at(
                             renewal_completed, candidate_deadline, lease_refresh_interval
                         )
                     except ValueError:
-                        await websocket.close(code=1013, reason="WebSocket lease refresh schedule unavailable")
+                        await close_websocket_once(code=1013, reason="WebSocket lease refresh schedule unavailable")
                         return False
                     connection_lease_deadline = candidate_deadline
                     next_connection_lease_refresh = candidate_next_refresh
                     if pair_demand_lease is not None:
                         if pair_demand_registry is None:
-                            await websocket.close(code=1013, reason="Pair demand protection unavailable")
+                            await close_websocket_once(code=1013, reason="Pair demand protection unavailable")
                             return False
                         try:
                             pair_renewed = await pair_demand_registry.renew(pair_demand_lease)
                         except PairDemandUnavailable:
-                            await websocket.close(code=1013, reason="Pair demand renewal unavailable")
+                            await close_websocket_once(code=1013, reason="Pair demand renewal unavailable")
                             return False
                         if not pair_renewed:
-                            await websocket.close(code=1013, reason="Pair demand lease expired")
+                            await close_websocket_once(code=1013, reason="Pair demand lease expired")
                             return False
                     return True
 
@@ -2634,21 +2654,21 @@ def create_app(
                     return
                 now = lease_loop.time()
                 if now >= connection_lease_deadline:
-                    await websocket.close(code=1013, reason="WebSocket capacity lease expired")
+                    await close_websocket_once(code=1013, reason="WebSocket capacity lease expired")
                     raise WebSocketDisconnect(code=1013)
                 if now >= next_connection_lease_refresh:
                     if not await renew_connection_lease():
                         raise WebSocketDisconnect(code=1013)
                 remaining = connection_lease_deadline - lease_loop.time()
                 if remaining <= 0:
-                    await websocket.close(code=1013, reason="WebSocket capacity lease expired")
+                    await close_websocket_once(code=1013, reason="WebSocket capacity lease expired")
                     raise WebSocketDisconnect(code=1013)
                 send_task = asyncio.create_task(websocket.send_json(payload))
                 done, _ = await asyncio.wait({send_task}, timeout=remaining)
                 if send_task not in done:
                     send_task.cancel()
                     try:
-                        await websocket.close(code=1013, reason="WebSocket send exceeded connection lease")
+                        await close_websocket_once(code=1013, reason="WebSocket send exceeded connection lease")
                     except Exception:
                         pass
                     send_task.add_done_callback(consume_task_result)
@@ -2699,10 +2719,10 @@ def create_app(
                 try:
                     request = await asyncio.wait_for(websocket.receive_json(), timeout=10.0)
                 except asyncio.TimeoutError:
-                    await websocket.close(code=4408, reason="Subscription request timed out")
+                    await close_websocket_once(code=4408, reason="Subscription request timed out")
                     return
                 if not isinstance(request, dict) or request.get("type") != "market_data.subscribe" or request.get("version") != 1:
-                    await websocket.close(code=4400, reason="A version 1 OHLCV subscription is required")
+                    await close_websocket_once(code=4400, reason="A version 1 OHLCV subscription is required")
                     return
                 cursor_value = request.get("cursor")
                 request_cursor: int | None = None
@@ -2713,15 +2733,15 @@ def create_app(
                         or not cursor_value.isdigit()
                         or len(cursor_value) > 19
                     ):
-                        await websocket.close(code=4400, reason="Invalid durable replay cursor")
+                        await close_websocket_once(code=4400, reason="Invalid durable replay cursor")
                         return
                     request_cursor = int(cursor_value)
                     if request_cursor > MAX_SQLITE_CURSOR:
-                        await websocket.close(code=4400, reason="Invalid durable replay cursor")
+                        await close_websocket_once(code=4400, reason="Invalid durable replay cursor")
                         return
                 identity = request.get("series")
                 if not isinstance(identity, dict):
-                    await websocket.close(code=4400, reason="Exact OHLCV series identity is required")
+                    await close_websocket_once(code=4400, reason="Exact OHLCV series identity is required")
                     return
                 provider_id = identity.get("provider", "databento")
                 dataset = identity.get("dataset")
@@ -2762,14 +2782,14 @@ def create_app(
                     or len(canonical_id) != MAX_WEBSOCKET_CANONICAL_ID_LENGTH
                     or not canonical_id.strip()
                 ):
-                    await websocket.close(code=4400, reason="Invalid or unsupported OHLCV series identity")
+                    await close_websocket_once(code=4400, reason="Invalid or unsupported OHLCV series identity")
                     return
                 if not websocket_timeframe_allowed(
                     timeframe if isinstance(timeframe, str) else "",
                     second_timeframes_enabled=config.websocket_live_second_timeframes_enabled,
                     allowed_second_timeframes=config.websocket_live_second_timeframes,
                 ):
-                    await websocket.close(
+                    await close_websocket_once(
                         code=4403,
                         reason="Second-based live WebSocket timeframes are disabled",
                     )
@@ -2791,10 +2811,10 @@ def create_app(
                             "canonicalInstrumentId": canonical_id,
                         })
                     except ValueError:
-                        await websocket.close(code=4400, reason="Invalid ticket-bound OHLCV identity")
+                        await close_websocket_once(code=4400, reason="Invalid ticket-bound OHLCV identity")
                         return
                     if requested_ticket_identity != ticket_series_identity:
-                        await websocket.close(code=4403, reason="WebSocket ticket is bound to another OHLCV series")
+                        await close_websocket_once(code=4403, reason="WebSocket ticket is bound to another OHLCV series")
                         return
 
                 # Use the canonical resolver spelling for both the snapshot
@@ -2811,7 +2831,7 @@ def create_app(
                 try:
                     bucket_start_ns(0, timeframe)
                 except InvalidOhlcvBar:
-                    await websocket.close(code=4400, reason="Unsupported OHLCV timeframe")
+                    await close_websocket_once(code=4400, reason="Unsupported OHLCV timeframe")
                     return
                 if bucket_policy is None:
                     bucket_policy = bucket_policy_for_timeframe(timeframe)
@@ -2852,7 +2872,7 @@ def create_app(
                 except Exception:
                     authorized = False
                 if not authorized:
-                    await websocket.close(code=4403, reason="Instrument access denied")
+                    await close_websocket_once(code=4403, reason="Instrument access denied")
                     return
 
                 if pair_demand_registry is not None:
@@ -2871,10 +2891,10 @@ def create_app(
                             )
                         )
                     except Exception:
-                        await websocket.close(code=1013, reason="Pair demand protection unavailable")
+                        await close_websocket_once(code=1013, reason="Pair demand protection unavailable")
                         return
                 elif config.app_env.strip().lower() == "production":
-                    await websocket.close(code=1013, reason="Shared pair demand protection is required")
+                    await close_websocket_once(code=1013, reason="Shared pair demand protection is required")
                     return
 
                 if ack_protocol_enabled:
@@ -2915,7 +2935,7 @@ def create_app(
                         # if it expired while the DB was busy, fail closed.
                         await ack_lease.assert_owned()
                     except Exception:
-                        await websocket.close(code=1013, reason="ACK consumer protection unavailable")
+                        await close_websocket_once(code=1013, reason="ACK consumer protection unavailable")
                         return
 
                 # The synthetic fixture exercises route-level demand ownership
@@ -2934,7 +2954,7 @@ def create_app(
                             ),
                         )
                     except Exception:
-                        await websocket.close(code=1013, reason="Offline demand coordinator unavailable")
+                        await close_websocket_once(code=1013, reason="Offline demand coordinator unavailable")
                         return
 
                 # No await occurs between durable high-water capture, snapshot
@@ -3101,7 +3121,7 @@ def create_app(
                             try:
                                 ack_ledger.record_sent_event(replay_payload)
                             except OhlcvAckProtocolError:
-                                await websocket.close(code=1011, reason="ACK event contract unavailable")
+                                await close_websocket_once(code=1011, reason="ACK event contract unavailable")
                                 return
                     try:
                         stream_hub.merge_replay_boundary(
@@ -3115,7 +3135,7 @@ def create_app(
                             "requestedCursor": str(request_cursor),
                             "snapshotCursor": str(snapshot_cursor),
                         })
-                        await websocket.close(code=1013, reason="Resnapshot required")
+                        await close_websocket_once(code=1013, reason="Resnapshot required")
                         return
                     await send_with_connection_lease({
                         "type": "market_data.ohlcv.replay_complete",
@@ -3187,7 +3207,7 @@ def create_app(
                 try:
                     while True:
                         if subscription.overflowed:
-                            await websocket.close(code=1013, reason="OHLCV client queue overflow; reconnect and resnapshot")
+                            await close_websocket_once(code=1013, reason="OHLCV client queue overflow; reconnect and resnapshot")
                             return
                         queue_task = asyncio.create_task(subscription.queue.get())
                         done, _ = await asyncio.wait(
@@ -3200,33 +3220,33 @@ def create_app(
                         # revocation checks indefinitely.
                         if ack_lease is not None and loop.time() >= next_ack_lease_refresh:
                             if not await ack_lease.renew():
-                                await websocket.close(code=1013, reason="ACK consumer lease expired")
+                                await close_websocket_once(code=1013, reason="ACK consumer lease expired")
                                 return
                             next_ack_lease_refresh = loop.time() + max(1.0, config.websocket_lease_seconds / 3)
                         if loop.time() >= next_entitlement_check:
                             if ticket_auth:
-                                await websocket.close(code=1013, reason="WebSocket authentication renewal timed out")
+                                await close_websocket_once(code=1013, reason="WebSocket authentication renewal timed out")
                                 return
                             try:
                                 refreshed_principal = await asyncio.to_thread(application.state.identity_verifier.verify, supplied_token)
                             except IdentityProviderUnavailable:
-                                await websocket.close(code=1013, reason="Identity verification unavailable")
+                                await close_websocket_once(code=1013, reason="Identity verification unavailable")
                                 return
                             except IdentityVerificationError:
-                                await websocket.close(code=4401, reason="Authentication expired or revoked")
+                                await close_websocket_once(code=4401, reason="Authentication expired or revoked")
                                 return
                             except Exception:
-                                await websocket.close(code=1013, reason="Identity verification unavailable")
+                                await close_websocket_once(code=1013, reason="Identity verification unavailable")
                                 return
                             if refreshed_principal != principal:
-                                await websocket.close(code=4401, reason="Authenticated identity changed")
+                                await close_websocket_once(code=4401, reason="Authenticated identity changed")
                                 return
                             try:
                                 still_authorized = await asyncio.to_thread(has_series_access)
                             except Exception:
                                 still_authorized = False
                             if not still_authorized:
-                                await websocket.close(code=4403, reason="Instrument access revoked")
+                                await close_websocket_once(code=4403, reason="Instrument access revoked")
                                 return
                             next_entitlement_check = loop.time() + WEBSOCKET_AUTHORIZATION_RECHECK_SECONDS
                         if not done:
@@ -3245,7 +3265,7 @@ def create_app(
                                 return
                             if client_message == "ping":
                                 if not _allow_websocket_ping(ping_timestamps, loop.time()):
-                                    await websocket.close(code=1008, reason="WebSocket ping rate limit exceeded")
+                                    await close_websocket_once(code=1008, reason="WebSocket ping rate limit exceeded")
                                     return
                                 await send_with_connection_lease({"type": "market_data.pong", "version": 1})
                             else:
@@ -3261,7 +3281,7 @@ def create_app(
                                         or ack_series_key is None
                                         or ack_consumer_id is None
                                     ):
-                                        await websocket.close(code=1008, reason="Consumer ACK is not enabled for this session")
+                                        await close_websocket_once(code=1008, reason="Consumer ACK is not enabled for this session")
                                         return
                                     try:
                                         acknowledged_event, duplicate = ack_ledger.resolve_ack(control)
@@ -3307,7 +3327,7 @@ def create_app(
                                             "version": 1,
                                             "reason": "invalid_or_stale_ack",
                                         })
-                                        await websocket.close(code=1008, reason="Invalid durable ACK")
+                                        await close_websocket_once(code=1008, reason="Invalid durable ACK")
                                         return
                                     except OhlcvConsumerReceiptError:
                                         await send_with_connection_lease({
@@ -3315,16 +3335,16 @@ def create_app(
                                             "version": 1,
                                             "reason": "receipt_conflict_or_stale",
                                         })
-                                        await websocket.close(code=1008, reason="Durable ACK receipt rejected")
+                                        await close_websocket_once(code=1008, reason="Durable ACK receipt rejected")
                                         return
                                     except OhlcvAckConsumerLeaseError:
-                                        await websocket.close(code=1013, reason="ACK consumer lease unavailable")
+                                        await close_websocket_once(code=1013, reason="ACK consumer lease unavailable")
                                         return
                                     except Exception:
-                                        await websocket.close(code=1013, reason="Durable ACK storage unavailable")
+                                        await close_websocket_once(code=1013, reason="Durable ACK storage unavailable")
                                         return
                                 elif not ticket_auth or not isinstance(control, dict) or control.get("type") != "auth.renew" or not isinstance(control.get("ticket"), str):
-                                    await websocket.close(code=1008, reason="Unsupported client message")
+                                    await close_websocket_once(code=1008, reason="Unsupported client message")
                                     return
                                 else:
                                     try:
@@ -3339,7 +3359,7 @@ def create_app(
                                                 "canonicalInstrumentId": control.get("canonicalInstrumentId"),
                                             })
                                             if renewal_identity != ticket_series_identity:
-                                                await websocket.close(code=4403, reason="Renewal identity does not match the active series")
+                                                await close_websocket_once(code=4403, reason="Renewal identity does not match the active series")
                                                 return
                                         if renewal_identity is None:
                                             renewed_subject = await application.state.websocket_ticket_store.consume_websocket_ticket(
@@ -3351,27 +3371,27 @@ def create_app(
                                                 expected_series_identity=renewal_identity,
                                             )
                                     except ValueError:
-                                        await websocket.close(code=4400, reason="Canonical OHLCV renewal identity is invalid")
+                                        await close_websocket_once(code=4400, reason="Canonical OHLCV renewal identity is invalid")
                                         return
                                     except Exception:
-                                        await websocket.close(code=1013, reason="WebSocket ticket protection unavailable")
+                                        await close_websocket_once(code=1013, reason="WebSocket ticket protection unavailable")
                                         return
                                     if renewed_subject != principal.subject:
-                                        await websocket.close(code=4401, reason="Authentication renewal rejected")
+                                        await close_websocket_once(code=4401, reason="Authentication renewal rejected")
                                         return
                                     try:
                                         still_authorized = await asyncio.to_thread(has_series_access)
                                     except Exception:
                                         still_authorized = False
                                     if not still_authorized:
-                                        await websocket.close(code=4403, reason="Instrument access revoked")
+                                        await close_websocket_once(code=4403, reason="Instrument access revoked")
                                         return
                                     next_entitlement_check = loop.time() + WEBSOCKET_AUTHORIZATION_RECHECK_SECONDS
                                     await send_with_connection_lease({"type": "market_data.auth.renewed", "version": 1})
                             receive_task = asyncio.create_task(websocket.receive_text())
                         if queue_task in done:
                             if subscription.overflowed:
-                                await websocket.close(code=1013, reason="OHLCV client queue overflow; reconnect and resnapshot")
+                                await close_websocket_once(code=1013, reason="OHLCV client queue overflow; reconnect and resnapshot")
                                 return
                             queued_event = queue_task.result()
                             await send_with_connection_lease(queued_event)
@@ -3379,7 +3399,7 @@ def create_app(
                                 try:
                                     ack_ledger.record_sent_event(queued_event)
                                 except OhlcvAckProtocolError:
-                                    await websocket.close(code=1011, reason="ACK event contract unavailable")
+                                    await close_websocket_once(code=1011, reason="ACK event contract unavailable")
                                     return
                             queue_task = None
                         else:

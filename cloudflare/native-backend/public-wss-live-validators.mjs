@@ -1,0 +1,77 @@
+function isDecimalString(value) {
+  return typeof value === "string" && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value);
+}
+
+function compareDecimalStrings(left, right) {
+  const [leftWhole, leftFraction = ""] = left.split(".");
+  const [rightWhole, rightFraction = ""] = right.split(".");
+  const scale = Math.max(leftFraction.length, rightFraction.length);
+  const a = BigInt(leftWhole + leftFraction.padEnd(scale, "0"));
+  const b = BigInt(rightWhole + rightFraction.padEnd(scale, "0"));
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function isPositiveDecimalString(value) {
+  return isDecimalString(value) && /[1-9]/.test(value);
+}
+
+export function isValidBinanceSpotKline(event, symbol) {
+  if (!event || event.type !== "kline" || event.provider !== "binance_spot" ||
+      event.symbol !== symbol || event.interval !== "1m" ||
+      !Number.isSafeInteger(event.openTimeMs) || event.openTimeMs < 0 ||
+      !Number.isSafeInteger(event.eventTimeMs) || event.eventTimeMs < event.openTimeMs ||
+      !Number.isSafeInteger(event.receivedAtMs) || event.receivedAtMs < 0 ||
+      !["open", "high", "low", "close"].every(key => isPositiveDecimalString(event[key])) ||
+      !isDecimalString(event.baseVolume)) {
+    return false;
+  }
+  const { open, high, low, close } = event;
+  return compareDecimalStrings(high, low) >= 0 &&
+    compareDecimalStrings(high, open) >= 0 &&
+    compareDecimalStrings(high, close) >= 0 &&
+    compareDecimalStrings(low, open) <= 0 &&
+    compareDecimalStrings(low, close) <= 0;
+}
+
+function validDepthQuote(quote) {
+  return Boolean(quote && typeof quote === "object" && !Array.isArray(quote) &&
+    typeof quote.id === "string" && /^[1-9]\d*$/.test(quote.id) &&
+    (quote.side === "bid" || quote.side === "ask") &&
+    isPositiveDecimalString(quote.price) && isPositiveDecimalString(quote.size));
+}
+
+function validDepthSide(levels) {
+  return Array.isArray(levels) && levels.every(level =>
+    Array.isArray(level) && level.length === 3 &&
+    isPositiveDecimalString(level[0]) && isPositiveDecimalString(level[1]) &&
+    typeof level[2] === "string" && /^[1-9]\d*$/.test(level[2]));
+}
+
+export function isValidCtraderDepthMessage(message, symbol, nowMs = Date.now()) {
+  if (!message || message.provider !== "ctrader_open_api" || message.symbol !== symbol ||
+      message.dataset !== "DEPTH" || message.marketType !== "broker-cfd" ||
+      message.sequenceAvailable !== false || !message.event ||
+      typeof message.event !== "object" || Array.isArray(message.event)) {
+    return false;
+  }
+  const event = message.event;
+  if (event.type !== "depth_delta" || event.provider !== "ctrader_open_api" ||
+      event.symbol !== symbol || event.sequenceAvailable !== false ||
+      !Number.isSafeInteger(event.receivedAtMs) || event.receivedAtMs < 0 ||
+      !Number.isSafeInteger(nowMs) || nowMs < 0 ||
+      !Array.isArray(event.newQuotes) || !Array.isArray(event.deletedQuotes) ||
+      event.newQuotes.length + event.deletedQuotes.length === 0 ||
+      !event.newQuotes.every(validDepthQuote) ||
+      !event.deletedQuotes.every(id => typeof id === "string" && /^[1-9]\d*$/.test(id))) {
+    return false;
+  }
+  const depth = event.depth;
+  if (!depth || typeof depth !== "object" || Array.isArray(depth) ||
+      depth.snapshotComplete !== false || depth.sequenceAvailable !== false ||
+      depth.integrity !== "provider_sequence_unavailable" ||
+      !validDepthSide(depth.bids) || !validDepthSide(depth.asks)) {
+    return false;
+  }
+  const ageMs = nowMs - event.receivedAtMs;
+  return ageMs >= -5_000 && ageMs <= 15_000;
+}

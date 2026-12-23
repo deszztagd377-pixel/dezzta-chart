@@ -61,6 +61,8 @@ jobs:
 
       - name: Test deferred Global OFF cleanup policy
         run: node --test cloudflare/native-backend/public-wss-smoke-policy.node-test.mjs
+      - name: Test real-feed smoke event integrity validators
+        run: node --test cloudflare/native-backend/public-wss-live-validators.node-test.mjs
 
       - name: Verify strict mode rejects missing owner smoke inputs
         env:
