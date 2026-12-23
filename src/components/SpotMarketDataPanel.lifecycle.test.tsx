@@ -1,0 +1,180 @@
+// @vitest-environment jsdom
+
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const auth = vi.hoisted(() => ({
+  user: { getIdToken: vi.fn(async () => "owner-token") },
+  getIdToken: vi.fn(async () => "owner-token"),
+}));
+const services = vi.hoisted(() => ({
+  fetchInstruments: vi.fn(),
+  selectPreferred: vi.fn(),
+  syncCatalog: vi.fn(),
+  fetchGlobal: vi.fn(),
+  disableGlobal: vi.fn(),
+  enableGlobal: vi.fn(),
+  requestTicket: vi.fn(),
+  connect: vi.fn(),
+  waitForShutdown: vi.fn(),
+  observeBackground: vi.fn(() => () => {}),
+  markStale: vi.fn(),
+  publishSnapshot: vi.fn(),
+  publishUpdate: vi.fn(),
+  canStream: vi.fn(() => true),
+  blockReason: vi.fn(() => "Ready"),
+}));
+vi.mock("../auth/AuthProvider", () => ({ useAuth: () => auth }));
+vi.mock("../services/spotMarketDataClient", () => ({
+  fetchSpotInstruments: services.fetchInstruments,
+  selectPreferredSpotInstrument: services.selectPreferred,
+  syncSpotCatalog: services.syncCatalog,
+}));
+vi.mock("../services/spotMarketDataSeriesStore", () => ({
+  spotMarketDataSeriesStore: {
+    markStale: services.markStale,
+    publishSnapshot: services.publishSnapshot,
+    publishUpdate: services.publishUpdate,
+  },
+}));
+vi.mock("../services/scannerPairDepthStore", () => ({
+  scannerDepthSnapshotStore: { publish: vi.fn(() => true) },
+}));
+vi.mock("../services/spotStreamLifecycle", () => ({
+  observeSpotStreamBackground: services.observeBackground,
+  waitForPreviousSpotStreamShutdown: services.waitForShutdown,
+  shouldRetrySpotStreamAfterControlCheck: vi.fn(() => false),
+}));
+vi.mock("../services/marketStreamEligibility", () => ({
+  canSpotStream: services.canStream,
+}));
+vi.mock("../services/spotStreamPresentation", () => ({
+  getSpotStreamBlockReason: services.blockReason,
+}));
+vi.mock("../services/spotUpstreamControl", () => ({
+  disableSpotGlobalUpstream: services.disableGlobal,
+  enableSpotGlobalUpstream: services.enableGlobal,
+  fetchSpotGlobalControl: services.fetchGlobal,
+}));
+vi.mock("../services/spotWebSocketTicket", () => ({
+  requestSpotWebSocketTicket: services.requestTicket,
+}));
+vi.mock("../services/spotWebSocketClient", () => ({
+  connectSpotWebSocket: services.connect,
+}));
+
+import SpotMarketDataPanel from "./SpotMarketDataPanel";
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
+}
+function button(container: HTMLElement, label: string): HTMLButtonElement {
+  const found = [...container.querySelectorAll("button")].find(item => item.textContent?.trim() === label);
+  if (!found) throw new Error("Missing button: " + label);
+  return found;
+}
+const instrument = {
+  canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+  symbol: "BTC/USDT",
+  rawSymbol: "BTCUSDT",
+  baseAsset: "BTC",
+  quoteAsset: "USDT",
+  venue: "binance",
+};
+const control = (enabled: boolean) => ({
+  enabled,
+  canEnable: true,
+  revision: enabled ? 1 : 2,
+  updatedAtMs: 1_800_000_000_000,
+  knownShardCount: 0,
+});
+
+describe("SpotMarketDataPanel global OFF lifecycle", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  let connection: { close: ReturnType<typeof vi.fn>; closeAndWait: ReturnType<typeof vi.fn>; state: "subscribed" };
+
+  beforeEach(() => {
+    (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    auth.user.getIdToken.mockReset().mockResolvedValue("owner-token");
+    auth.getIdToken.mockReset().mockResolvedValue("owner-token");
+    services.fetchInstruments.mockReset().mockResolvedValue([instrument]);
+    services.selectPreferred.mockReset().mockReturnValue(instrument);
+    services.syncCatalog.mockReset();
+    services.fetchGlobal.mockReset().mockResolvedValue(control(true));
+    services.disableGlobal.mockReset();
+    services.enableGlobal.mockReset();
+    services.requestTicket.mockReset().mockResolvedValue("a".repeat(64));
+    services.connect.mockReset().mockImplementation((options: { onStatus?: (status: string) => void }) => {
+      connection = {
+        close: vi.fn(),
+        closeAndWait: vi.fn(async () => true),
+        state: "subscribed",
+      };
+      options.onStatus?.("subscribed");
+      return connection;
+    });
+    services.waitForShutdown.mockReset().mockImplementation(async (previous: typeof connection) => {
+      await previous.closeAndWait();
+    });
+    services.observeBackground.mockReset().mockReturnValue(() => {});
+    services.markStale.mockReset();
+    services.publishSnapshot.mockReset();
+    services.publishUpdate.mockReset();
+    services.canStream.mockReset().mockReturnValue(true);
+    services.blockReason.mockReset().mockReturnValue("Ready");
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("closes the local socket immediately while the authenticated global OFF request is still pending", async () => {
+    const remoteOff = deferred<ReturnType<typeof control>>();
+    services.disableGlobal.mockReturnValue(remoteOff.promise);
+
+    await act(async () => {
+      root.render(
+        <SpotMarketDataPanel
+          httpApiBaseUrl="https://api.example.test"
+          marketDataApiBaseUrl="https://market.example.test"
+          isActive
+        />,
+      );
+    });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+
+    await act(async () => {
+      button(container, "STREAM ON").click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(services.connect).toHaveBeenCalledOnce();
+
+    await act(async () => {
+      button(container, "GLOBAL OFF").click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(services.disableGlobal).toHaveBeenCalledOnce();
+    expect(connection.closeAndWait).toHaveBeenCalledOnce();
+    expect(button(container, "STREAM ON").textContent).toBe("STREAM ON");
+
+    await act(async () => {
+      remoteOff.reject(new Error("network unavailable"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(button(container, "STREAM ON").disabled).toBe(true);
+    expect(container.textContent).toContain("Global Spot shutdown tidak terkonfirmasi");
+  });
+});
