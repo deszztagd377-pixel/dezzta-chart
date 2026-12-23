@@ -15,7 +15,7 @@ function snapshot(sequence: number, timestampMs: number, bids = [{ price: 100, s
 describe("ScannerLiquidityChangeAccumulator", () => {
   it("warms on the first real snapshot and compares consecutive visible levels", () => {
     const tracker = new ScannerLiquidityChangeAccumulator();
-    expect(tracker.publish(snapshot(10, 1_800_000_000_000))?.state).toBe("warming_up");
+    expect(tracker.publish(snapshot(10, 1_800_000_000_000, [{ price: 100, size: 2 }], [{ price: 101, size: 3 }, { price: 102, size: 1 }]))?.state).toBe("warming_up");
     const result = tracker.publish(snapshot(11, 1_800_000_000_250,
       [{ price: 100, size: 3 }, { price: 99, size: 2 }],
       [{ price: 101, size: 2 }],
@@ -27,7 +27,7 @@ describe("ScannerLiquidityChangeAccumulator", () => {
         removedQuote: 0, decreasedQuote: 0, addedLevelCount: 1, changedLevelCount: 1,
       },
       ask: {
-        netQuoteDelta: -101, removedQuote: 303, decreasedQuote: 101,
+        netQuoteDelta: -203, removedQuote: 102, decreasedQuote: 101,
         addedQuote: 0, removedLevelCount: 1, changedLevelCount: 1,
       },
     });
