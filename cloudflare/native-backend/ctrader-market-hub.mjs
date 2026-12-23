@@ -59,6 +59,8 @@ export class CtraderMarketHub {
     this.adapter = null;
     this.activeSymbol = null;
     this.startPromise = null;
+    this.startSymbol = null;
+    this.startQueue = Promise.resolve();
     this.stopPromise = null;
     this.lifecycleGeneration = 0;
     this.pairSwitchInProgress = false;
@@ -376,7 +378,21 @@ export class CtraderMarketHub {
     return json({ error: "not_found" }, 404);
   }
 
-  async ensureStarted(symbol, { deferSwitchFence = false } = {}) {
+  async ensureStarted(symbol, options = {}) {
+    // Serialize the entire lifecycle transition, including quota and OAuth awaits.
+    // Locking only after those awaits still permits concurrent pair switches to race.
+    const previous = this.startQueue;
+    let release;
+    this.startQueue = new Promise(resolve => { release = resolve; });
+    await previous;
+    try {
+      return await this.ensureStartedExclusive(symbol, options);
+    } finally {
+      release();
+    }
+  }
+
+  async ensureStartedExclusive(symbol, { deferSwitchFence = false } = {}) {
     if (this.stopPromise) await this.stopPromise;
     const lifecycleGeneration = this.lifecycleGeneration;
     if (await this.restartRequired()) throw new Error("ctrader_explicit_on_required_after_shutdown");
@@ -384,8 +400,16 @@ export class CtraderMarketHub {
     if (lifecycleGeneration !== this.lifecycleGeneration || this.stopPromise) {
       throw new Error("ctrader_global_off_interrupted_start");
     }
-    if (this.startPromise) {
-      await this.startPromise;
+    while (this.startPromise) {
+      const pendingStart = this.startPromise;
+      const pendingSymbol = this.startSymbol;
+      try {
+        await pendingStart;
+      } catch (error) {
+        // A failed request for another pair must not prevent the queued pair
+        // from starting. A same-pair caller receives the original failure.
+        if (pendingSymbol === symbol) throw error;
+      }
       if (this.activeSymbol === symbol && this.adapter?.health().status === "live") {
         return this.adapter.health();
       }
@@ -455,8 +479,14 @@ export class CtraderMarketHub {
       }
     })();
     this.startPromise = operation;
+    this.startSymbol = symbol;
     try { return await operation; }
-    finally { if (this.startPromise === operation) this.startPromise = null; }
+    finally {
+      if (this.startPromise === operation) {
+        this.startPromise = null;
+        this.startSymbol = null;
+      }
+    }
   }
 
   broadcast(message) {
