@@ -54,7 +54,7 @@
 .scanner-pair__bands { min-width: 130px; text-align: left !important; white-space: normal !important; }
 .scanner-pair__bands span { display: block; color: #b9c9d9; line-height: 1.5; }
 
-.scanner-pair__depth-table { min-width: 1160px; }
+.scanner-pair__depth-table { min-width: 1320px; }
 
 .scanner-pair__bands .scanner-pair__bands--incomplete { color: #d7ad76; }
 
