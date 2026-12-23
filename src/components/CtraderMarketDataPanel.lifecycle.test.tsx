@@ -90,6 +90,56 @@ describe("CtraderMarketDataPanel global OFF lifecycle", () => {
     container.remove();
   });
 
+  it("closes an already-open local cTrader socket before waiting for server GLOBAL OFF", async () => {
+    const remoteOff = deferred<ReturnType<typeof serverState>>();
+    const connection = {
+      close: vi.fn(),
+      closeAndWait: vi.fn(async () => true),
+      state: "subscribed" as const,
+    };
+    services.requestTicket.mockResolvedValue("a".repeat(64));
+    services.connect.mockReturnValue(connection);
+    services.setServerEnabled.mockReturnValue(remoteOff.promise);
+
+    await act(async () => {
+      root.render(
+        <CtraderMarketDataPanel
+          apiBaseUrl="https://api.example.test"
+          marketDataApiBaseUrl="https://market.example.test"
+          isActive
+        />,
+      );
+    });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => {
+      button(container, "Connect live").click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(services.connect).toHaveBeenCalledOnce();
+
+    await act(async () => {
+      button(container, "GLOBAL OFF").click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(connection.closeAndWait).toHaveBeenCalledOnce();
+    expect(services.setServerEnabled).toHaveBeenCalledWith(
+      "https://api.example.test",
+      "owner-token",
+      false,
+    );
+    expect(button(container, "Connect live").disabled).toBe(true);
+
+    await act(async () => {
+      remoteOff.resolve(serverState(false, 2));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(button(container, "Connect live").disabled).toBe(true);
+  });
+
   it("invalidates an in-flight ticket request before GLOBAL OFF can be followed by a late socket open", async () => {
     const ticket = deferred<string>();
     services.requestTicket.mockReturnValue(ticket.promise);
