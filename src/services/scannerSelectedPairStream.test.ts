@@ -247,6 +247,69 @@ describe("ScannerSelectedPairStream", () => {
     expect(connect.mock.calls.map(call => call[0].symbol)).toEqual(["BTCUSDT", "SOLUSDT"]);
   });
 
+  it("cancels authentication in flight when the app backgrounds before a socket exists", async () => {
+    let releaseToken!: (token: string) => void;
+    let background!: () => void;
+    const getIdToken = vi.fn(() => new Promise<string>(resolve => { releaseToken = resolve; }));
+    const requestTicket = vi.fn();
+    const connect = vi.fn();
+    const removeObserver = vi.fn();
+    const observeBackground = vi.fn((callback: () => void) => {
+      background = callback;
+      return removeObserver;
+    });
+    const stream = new ScannerSelectedPairStream({
+      httpApiBaseUrl: "https://http.example.test",
+      marketDataApiBaseUrl: "https://wss.example.test",
+      getIdToken,
+      requestTicket,
+      connect,
+      observeBackground,
+      onEvent: vi.fn(),
+    });
+
+    const starting = stream.start(btc);
+    await vi.waitFor(() => expect(observeBackground).toHaveBeenCalledOnce());
+    expect(getIdToken).toHaveBeenCalledOnce();
+    background();
+    await vi.waitFor(() => expect(removeObserver).toHaveBeenCalledOnce());
+    releaseToken("owner-token");
+
+    await expect(starting).resolves.toBe(false);
+    expect(requestTicket).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it("cancels a pending ticket request when the app backgrounds before socket creation", async () => {
+    let releaseTicket!: (ticket: string) => void;
+    let background!: () => void;
+    const requestTicket = vi.fn(() => new Promise<string>(resolve => { releaseTicket = resolve; }));
+    const connect = vi.fn();
+    const removeObserver = vi.fn();
+    const observeBackground = vi.fn((callback: () => void) => {
+      background = callback;
+      return removeObserver;
+    });
+    const stream = new ScannerSelectedPairStream({
+      httpApiBaseUrl: "https://http.example.test",
+      marketDataApiBaseUrl: "https://wss.example.test",
+      getIdToken: async () => "owner-token",
+      requestTicket,
+      connect,
+      observeBackground,
+      onEvent: vi.fn(),
+    });
+
+    const starting = stream.start(btc);
+    await vi.waitFor(() => expect(requestTicket).toHaveBeenCalledOnce());
+    background();
+    await vi.waitFor(() => expect(removeObserver).toHaveBeenCalledOnce());
+    releaseTicket("g".repeat(64));
+
+    await expect(starting).resolves.toBe(false);
+    expect(connect).not.toHaveBeenCalled();
+  });
+
   it("rejects invalid pair identities before any network request", async () => {
     const requestTicket = vi.fn();
     const stream = new ScannerSelectedPairStream({
