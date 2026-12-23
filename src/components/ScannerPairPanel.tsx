@@ -296,6 +296,12 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
   useEffect(() => {
     setTradeActivitySnapshot(tradeActivityAccumulator.current.snapshot(nowMs));
   }, [nowMs]);
+  useEffect(() => {
+    if (isActive) return;
+    liquidityChangeAccumulator.current.reset();
+    setLiquidityChangeSnapshot(null);
+  }, [isActive]);
+
   const depthRows = useMemo(() => depthCache.snapshots.map(snapshot => ({
     snapshot,
     analysis: analyzeOrderBookSnapshot(snapshot, {
