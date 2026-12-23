@@ -1,0 +1,160 @@
+import type { OrderBookLevel, OrderBookSnapshot } from "./scannerPairOrderBook";
+
+export interface ScannerLiquidityLevelChange {
+  price: number;
+  quoteDelta: number;
+}
+
+export interface ScannerLiquiditySideChange {
+  netQuoteDelta: number;
+  addedQuote: number;
+  removedQuote: number;
+  increasedQuote: number;
+  decreasedQuote: number;
+  addedLevelCount: number;
+  removedLevelCount: number;
+  changedLevelCount: number;
+  largestIncrease: ScannerLiquidityLevelChange | null;
+  largestDecrease: ScannerLiquidityLevelChange | null;
+}
+
+export interface ScannerLiquidityChangeSnapshot {
+  state: "warming_up" | "observed";
+  canonicalInstrumentId: string;
+  symbol: string;
+  sourceId: string;
+  venue: string;
+  previousSequence: number | null;
+  sequence: number;
+  intervalMs: number | null;
+  timestampMs: number;
+  bid: ScannerLiquiditySideChange | null;
+  ask: ScannerLiquiditySideChange | null;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SYMBOL = /^[A-Z0-9]{5,24}$/;
+
+function validLevels(levels: readonly OrderBookLevel[], side: "bid" | "ask"): boolean {
+  if (!Array.isArray(levels) || levels.length > 50) return false;
+  let previousPrice = side === "bid" ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
+  for (const level of levels) {
+    if (!level || !Number.isFinite(level.price) || level.price <= 0 ||
+        !Number.isFinite(level.size) || level.size <= 0 ||
+        !Number.isFinite(level.price * level.size) || level.price * level.size <= 0 ||
+        (side === "bid" ? level.price >= previousPrice : level.price <= previousPrice)) return false;
+    previousPrice = level.price;
+  }
+  return true;
+}
+
+function totalQuote(levels: readonly OrderBookLevel[]): number {
+  return levels.reduce((sum, level) => sum + level.price * level.size, 0);
+}
+
+function compareSide(previous: readonly OrderBookLevel[], current: readonly OrderBookLevel[]): ScannerLiquiditySideChange {
+  const before = new Map(previous.map(level => [level.price, level.price * level.size]));
+  const after = new Map(current.map(level => [level.price, level.price * level.size]));
+  let addedQuote = 0;
+  let removedQuote = 0;
+  let increasedQuote = 0;
+  let decreasedQuote = 0;
+  let addedLevelCount = 0;
+  let removedLevelCount = 0;
+  let changedLevelCount = 0;
+  let largestIncrease: ScannerLiquidityLevelChange | null = null;
+  let largestDecrease: ScannerLiquidityLevelChange | null = null;
+
+  for (const [price, quote] of after) {
+    const oldQuote = before.get(price);
+    if (oldQuote === undefined) {
+      addedQuote += quote;
+      addedLevelCount += 1;
+      continue;
+    }
+    const delta = quote - oldQuote;
+    if (delta > 0) {
+      increasedQuote += delta;
+      changedLevelCount += 1;
+      if (!largestIncrease || delta > largestIncrease.quoteDelta) largestIncrease = { price, quoteDelta: delta };
+    } else if (delta < 0) {
+      decreasedQuote += -delta;
+      changedLevelCount += 1;
+      if (!largestDecrease || -delta > largestDecrease.quoteDelta) largestDecrease = { price, quoteDelta: -delta };
+    }
+  }
+  for (const [price, quote] of before) {
+    if (!after.has(price)) {
+      removedQuote += quote;
+      removedLevelCount += 1;
+    }
+  }
+  const netQuoteDelta = totalQuote(current) - totalQuote(previous);
+  return Object.freeze({
+    netQuoteDelta, addedQuote, removedQuote, increasedQuote, decreasedQuote,
+    addedLevelCount, removedLevelCount, changedLevelCount,
+    largestIncrease, largestDecrease,
+  });
+}
+
+/**
+ * Compares consecutive, validated provider depth snapshots for one selected pair.
+ * It measures displayed aggregate liquidity changes only; it cannot identify
+ * individual orders or infer spoofing, iceberg intent, or participant identity.
+ */
+export class ScannerLiquidityChangeAccumulator {
+  private previous: OrderBookSnapshot | null = null;
+
+  reset(): void {
+    this.previous = null;
+  }
+
+  publish(snapshot: OrderBookSnapshot): ScannerLiquidityChangeSnapshot | null {
+    if (!snapshot || !UUID.test(snapshot.canonicalInstrumentId) ||
+        !SYMBOL.test(snapshot.symbol) || !snapshot.sourceId.trim() || !snapshot.venue.trim() ||
+        !Number.isSafeInteger(snapshot.sequence) || snapshot.sequence < 0 ||
+        !Number.isSafeInteger(snapshot.timestampMs) || snapshot.timestampMs <= 0 ||
+        !validLevels(snapshot.bids, "bid") || !validLevels(snapshot.asks, "ask") ||
+        (!snapshot.bids.length && !snapshot.asks.length)) return null;
+
+    const previous = this.previous;
+    const sameIdentity = previous &&
+      previous.canonicalInstrumentId === snapshot.canonicalInstrumentId &&
+      previous.symbol === snapshot.symbol &&
+      previous.sourceId === snapshot.sourceId &&
+      previous.venue === snapshot.venue;
+    if (!sameIdentity) {
+      this.previous = snapshot;
+      return Object.freeze({
+        state: "warming_up",
+        canonicalInstrumentId: snapshot.canonicalInstrumentId,
+        symbol: snapshot.symbol,
+        sourceId: snapshot.sourceId,
+        venue: snapshot.venue,
+        previousSequence: null,
+        sequence: snapshot.sequence,
+        intervalMs: null,
+        timestampMs: snapshot.timestampMs,
+        bid: null,
+        ask: null,
+      });
+    }
+    if (snapshot.sequence <= previous.sequence || snapshot.timestampMs <= previous.timestampMs) return null;
+
+    const result: ScannerLiquidityChangeSnapshot = Object.freeze({
+      state: "observed",
+      canonicalInstrumentId: snapshot.canonicalInstrumentId,
+      symbol: snapshot.symbol,
+      sourceId: snapshot.sourceId,
+      venue: snapshot.venue,
+      previousSequence: previous.sequence,
+      sequence: snapshot.sequence,
+      intervalMs: snapshot.timestampMs - previous.timestampMs,
+      timestampMs: snapshot.timestampMs,
+      bid: compareSide(previous.bids, snapshot.bids),
+      ask: compareSide(previous.asks, snapshot.asks),
+    });
+    this.previous = snapshot;
+    return result;
+  }
+}
