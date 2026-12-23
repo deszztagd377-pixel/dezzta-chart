@@ -83,20 +83,25 @@ export class ScannerTradeActivityAccumulator {
   publish(event: SpotMarketEvent, identity: ScannerTradeActivityIdentity): boolean {
     if (!validIdentity(identity) || event.type !== "trade" || event.provider !== "binance_spot" ||
         event.symbol !== identity.rawSymbol) return false;
-    if (!this.identity || this.identity.canonicalInstrumentId !== identity.canonicalInstrumentId ||
-        this.identity.rawSymbol !== identity.rawSymbol) this.reset(identity);
-
+    const sameIdentity = this.identity !== null &&
+      this.identity.canonicalInstrumentId === identity.canonicalInstrumentId &&
+      this.identity.rawSymbol === identity.rawSymbol;
     const value = event as Record<string, unknown>;
     if (value.aggregate !== true || (value.takerSide !== "buy" && value.takerSide !== "sell") ||
         !Number.isSafeInteger(value.receivedAtMs) || Number(value.receivedAtMs) <= 0) return false;
     const tradeId = parseAggregateTradeId(value.tradeId);
     const price = positiveDecimal(value.price);
     const quantity = positiveDecimal(value.quantity);
-    if (tradeId === null || price === null || quantity === null ||
-        (this.lastTradeId !== null && tradeId <= this.lastTradeId) ||
-        (this.lastReceivedAtMs !== null && Number(value.receivedAtMs) < this.lastReceivedAtMs)) return false;
+    if (tradeId === null || price === null || quantity === null) return false;
     const quoteNotional = price * quantity;
     if (!Number.isFinite(quoteNotional) || quoteNotional <= 0) return false;
+    // Validate the complete event before changing pair state. A malformed event
+    // for a newly selected pair must not erase the last valid pair's baseline.
+    if (sameIdentity && (
+      (this.lastTradeId !== null && tradeId <= this.lastTradeId) ||
+      (this.lastReceivedAtMs !== null && Number(value.receivedAtMs) < this.lastReceivedAtMs)
+    )) return false;
+    if (!sameIdentity) this.reset(identity);
 
     this.observations.push({
       tradeId,
