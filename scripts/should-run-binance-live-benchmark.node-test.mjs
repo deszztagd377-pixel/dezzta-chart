@@ -6,6 +6,14 @@ test("runs the real Binance benchmark when Scanner Pair UI changes", () => {
   assert.equal(shouldRunBinanceLiveBenchmark(["src/components/ScannerPairPanel.tsx"]), true);
 });
 
+test("runs the real Binance benchmark when Scanner Pair CVD trade-flow accumulation changes", () => {
+  assert.equal(shouldRunBinanceLiveBenchmark(["src/services/scannerPairTradeFlow.ts"]), true);
+});
+
+test("runs the real Binance benchmark when Scanner Pair trade-activity accumulation changes", () => {
+  assert.equal(shouldRunBinanceLiveBenchmark(["src/services/scannerPairTradeActivity.ts"]), true);
+});
+
 test("runs the real Binance benchmark when validated depth cache changes", () => {
   assert.equal(shouldRunBinanceLiveBenchmark(["src/services/scannerPairDepthStore.ts"]), true);
 });
