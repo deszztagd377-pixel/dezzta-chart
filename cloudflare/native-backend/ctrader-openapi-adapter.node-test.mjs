@@ -71,13 +71,14 @@ test("parses depth quote deltas and converts size from cents to units", () => {
   assert.equal(result.sequenceAvailable, false);
 });
 
-test("accepts empty depth delta arrays omitted by JSON serialization", () => {
-  const result = parse({
-    payloadType: 2155,
-    payload: { ctidTraderAccountId: account, symbolId: "77" },
-  }, { symbols });
-  assert.deepEqual(result.newQuotes, []);
-  assert.deepEqual(result.deletedQuotes, []);
+test("rejects empty cTrader depth deltas instead of counting them as live depth evidence", () => {
+  for (const payload of [
+    { ctidTraderAccountId: account, symbolId: "77" },
+    { ctidTraderAccountId: account, symbolId: "77", newQuotes: [], deletedQuotes: [] },
+  ]) {
+    assert.throws(() => parse({ payloadType: 2155, payload }, { symbols }),
+      /Empty cTrader depth delta contains no quote changes/);
+  }
 });
 
 test("rejects unsupported payloads, unknown broker symbols and malformed prices", () => {
