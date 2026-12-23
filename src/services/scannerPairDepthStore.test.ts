@@ -29,6 +29,10 @@ describe('ScannerDepthSnapshotStore', () => {
     expect(store.publish(depth(10, { snapshot: false }), identity)).toBe(false);
     expect(store.publish(depth(10, { symbol: 'ETHUSDT' }), identity)).toBe(false);
     expect(store.publish(depth(10, { bids: [['bad', '2']] }), identity)).toBe(false);
+    expect(store.publish(depth(10, { bids: [['99', '2'], ['100', '3']] }), identity)).toBe(false);
+    expect(store.publish(depth(10, { bids: [['100', '2'], ['100', '3']] }), identity)).toBe(false);
+    expect(store.publish(depth(10, { asks: [['102', '2'], ['101', '3']] }), identity)).toBe(false);
+    expect(store.publish(depth(10, { asks: [['101', '2'], ['101', '3']] }), identity)).toBe(false);
     expect(store.getSnapshot().snapshots).toHaveLength(0);
   });
   it('accepts a valid bid-only provider snapshot without fabricating asks', () => {
@@ -144,3 +148,4 @@ describe('observed aggregate-level presence', () => {
     expect(store.getSnapshot().snapshots[0].sequence).toBe(10);
   });
 });
+
