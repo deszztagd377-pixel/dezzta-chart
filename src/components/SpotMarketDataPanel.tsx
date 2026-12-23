@@ -145,6 +145,9 @@ const SpotMarketDataPanel: React.FC<{
       const state = await disableSpotGlobalUpstream(httpApiBaseUrl, idToken);
       setGlobalControl(state);
     } catch (reason) {
+      // The remote state is unknown after a failed OFF request; block STREAM ON
+      // until the owner status is fetched and verified again.
+      setGlobalControl(null);
       setGlobalError(reason instanceof Error ? reason.message : 'Global Spot shutdown tidak terkonfirmasi; local stream tetap OFF.');
     } finally {
       setGlobalBusy(false);
