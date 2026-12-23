@@ -58,7 +58,9 @@ describe("explainScannerPairEvidence", () => {
     expect(message).toContain("visible depth imbalance");
     expect(message).toContain("0.5% band imbalance");
     expect(message).toContain("aggregate level presence bid/ask");
-    expect(message).toContain("not proof of spoofing or iceberg orders");
+    expect(message).toContain("largest visible bid level");
+    expect(message).toContain("largest visible ask level");
+    expect(message).toContain("participant identity");
   });
 
   it("does not label a one-sided book as a directional imbalance", () => {
