@@ -1,4 +1,5 @@
 const LIVE_BENCHMARK_PATHS = new Set([
+  "scripts/should-run-binance-live-benchmark.mjs",
   ".github/workflows/ci.yml",
   ".github/workflows/wss-production-smoke.yml",
   ".github/workflows/deploy-wss-production.yml",
