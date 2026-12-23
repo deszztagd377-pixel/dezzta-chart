@@ -8,8 +8,17 @@ const identity = {
   sourceId: "binance_spot",
   venue: "binance",
 };
-function snapshot(sequence: number, timestampMs: number, bids = [{ price: 100, size: 2 }], asks = [{ price: 101, size: 3 }]): OrderBookSnapshot {
-  return { ...identity, sequence, timestampMs, bids, asks };
+function snapshot(
+  sequence: number,
+  timestampMs: number,
+  bids = [{ price: 100, size: 2 }],
+  asks = [{ price: 101, size: 3 }],
+  feedIntegrity: OrderBookSnapshot["feedIntegrity"] = {
+    sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
+    ingestAgeMs: 1, receivedAtMs: timestampMs,
+  },
+): OrderBookSnapshot {
+  return { ...identity, sequence, timestampMs, feedIntegrity, bids, asks };
 }
 
 describe("ScannerLiquidityChangeAccumulator", () => {
@@ -82,6 +91,51 @@ describe("ScannerLiquidityChangeAccumulator", () => {
     ]))).toBeNull();
     expect(tracker.publish(snapshot(11, 1_800_000_000_250))).toMatchObject({
       state: "observed", previousSequence: 10, sequence: 11,
+    });
+  });
+
+
+
+  it("restarts the liquidity baseline when any cumulative feed-integrity counter changes", () => {
+    const tracker = new ScannerLiquidityChangeAccumulator();
+    const start = 1_800_000_000_000;
+    tracker.publish(snapshot(10, start));
+    const anomalous = snapshot(11, start + 250, undefined, undefined, {
+      sequenceGaps: 1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
+      ingestAgeMs: 1, receivedAtMs: start + 250,
+    });
+    expect(tracker.publish(anomalous)).toMatchObject({ state: "warming_up", previousSequence: null });
+    expect(tracker.publish(snapshot(12, start + 500, undefined, undefined, {
+      sequenceGaps: 1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
+      ingestAgeMs: 1, receivedAtMs: start + 500,
+    }))).toMatchObject({ state: "observed", previousSequence: 11, sequence: 12 });
+  });
+
+  it("requires valid, timestamp-aligned feed-integrity telemetry before reporting continuity", () => {
+    const tracker = new ScannerLiquidityChangeAccumulator();
+    const start = 1_800_000_000_000;
+    expect(tracker.publish(snapshot(10, start, undefined, undefined, null))?.state).toBe("warming_up");
+    expect(tracker.publish(snapshot(11, start + 250, undefined, undefined, null))?.state).toBe("warming_up");
+    expect(tracker.publish(snapshot(12, start + 500))?.state).toBe("warming_up");
+    expect(tracker.publish(snapshot(13, start + 750))?.state).toBe("observed");
+
+    const mismatched = new ScannerLiquidityChangeAccumulator();
+    mismatched.publish(snapshot(20, start));
+    expect(mismatched.publish(snapshot(21, start + 250, undefined, undefined, {
+      sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
+      ingestAgeMs: 1, receivedAtMs: start + 249,
+    }))?.state).toBe("warming_up");
+  });
+
+  it("restarts the baseline after an observation gap longer than one second", () => {
+    const tracker = new ScannerLiquidityChangeAccumulator();
+    const start = 1_800_000_000_000;
+    tracker.publish(snapshot(10, start));
+    expect(tracker.publish(snapshot(11, start + 1_001))).toMatchObject({
+      state: "warming_up", previousSequence: null, sequence: 11,
+    });
+    expect(tracker.publish(snapshot(12, start + 1_251))).toMatchObject({
+      state: "observed", previousSequence: 11, sequence: 12, intervalMs: 250,
     });
   });
 
