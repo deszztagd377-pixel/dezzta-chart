@@ -319,9 +319,8 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     }),
   })), [depthCache, nowMs]);
   const freshDepthRows = depthRows.filter(row => row.analysis.ok);
-  const selectedDepthFeedIntegrity = freshDepthRows.find(row =>
-    row.snapshot.canonicalInstrumentId === baseId,
-  )?.snapshot.feedIntegrity ?? null;
+  const selectedDepthRow = depthRows.find(row => row.snapshot.canonicalInstrumentId === baseId);
+  const selectedDepthFeedIntegrity = selectedDepthRow?.snapshot.feedIntegrity ?? null;
   const freshDepthByInstrument = useMemo(() => new Map(
     freshDepthRows.flatMap(row => row.analysis.ok
       ? [[row.analysis.canonicalInstrumentId, row.analysis] as const]
@@ -535,8 +534,8 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
           </div>
           <strong>{freshDepthRows.length} fresh</strong>
         </header>
-        <div className="scanner-pair__feed-integrity" data-state={selectedDepthFeedIntegrity ? "observed" : "unavailable"} aria-live="polite">
-          <strong>FEED INTEGRITY · {baseInstrument?.rawSymbol ?? "SELECT PAIR"}</strong>
+        <div className="scanner-pair__feed-integrity" data-state={!selectedDepthFeedIntegrity ? "unavailable" : selectedDepthRow?.analysis.ok ? "observed" : "stale"} aria-live="polite">
+          <strong>FEED INTEGRITY · {baseInstrument?.rawSymbol ?? "SELECT PAIR"} · {selectedDepthRow ? (selectedDepthRow.analysis.ok ? "FRESH" : "STALE") : "WAITING"}</strong>
           {selectedDepthFeedIntegrity ? (
             <>
               <span>Sequence gaps: {selectedDepthFeedIntegrity.sequenceGaps}</span>
