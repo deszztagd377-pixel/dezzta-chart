@@ -128,7 +128,7 @@ describe("ScannerSelectedPairStream", () => {
     });
 
     const starting = stream.start(btc);
-    await Promise.resolve();
+    await vi.waitFor(() => expect(requestTicket).toHaveBeenCalledOnce());
     await stream.stop();
     releaseTicket("d".repeat(64));
     await expect(starting).resolves.toBe(false);
