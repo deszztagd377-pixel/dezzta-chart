@@ -71,13 +71,14 @@ test("parses depth quote deltas and converts size from cents to units", () => {
   assert.equal(result.sequenceAvailable, false);
 });
 
-test("accepts empty depth delta arrays omitted by JSON serialization", () => {
-  const result = parse({
-    payloadType: 2155,
-    payload: { ctidTraderAccountId: account, symbolId: "77" },
-  }, { symbols });
-  assert.deepEqual(result.newQuotes, []);
-  assert.deepEqual(result.deletedQuotes, []);
+test("rejects empty cTrader depth deltas instead of counting them as live depth evidence", () => {
+  for (const payload of [
+    { ctidTraderAccountId: account, symbolId: "77" },
+    { ctidTraderAccountId: account, symbolId: "77", newQuotes: [], deletedQuotes: [] },
+  ]) {
+    assert.throws(() => parse({ payloadType: 2155, payload }, { symbols }),
+      /Empty cTrader depth delta contains no quote changes/);
+  }
 });
 
 test("rejects unsupported payloads, unknown broker symbols and malformed prices", () => {
@@ -107,6 +108,7 @@ test("rejects duplicate quote IDs within cTrader depth delta arrays", () => {
     payloadType: 2155,
     payload: {
       ctidTraderAccountId: account, symbolId: "77",
+      newQuotes: [{ id: "45", bid: "203450000", size: "100" }],
       deletedQuotes: ["44", "44"],
     },
   }, { symbols }), /Duplicate cTrader depth quote ID in deletedQuotes/);
@@ -229,7 +231,7 @@ test("does not mix cTrader depth deltas from different account or symbol identit
   const book = applyCtraderDepthDelta(null, first);
   const otherAccount = parse({
     payloadType: 2155,
-    payload: { ctidTraderAccountId: "67890", symbolId: "77", newQuotes: [] },
+    payload: { ctidTraderAccountId: "67890", symbolId: "77", newQuotes: [{ id: "2", bid: "203450000", size: "100" }] },
   }, { symbols });
   assert.throws(() => applyCtraderDepthDelta(book, otherAccount), /identity changed/);
 });
