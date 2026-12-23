@@ -36,6 +36,14 @@ describe("Spot chart incremental rendering", () => {
     expect(decideSpotCandleRender(previous, shifted).kind).toBe("set");
   });
 
+  it("uses setData when a same-length replacement advances the final timestamp", () => {
+    const previous = [candle(1)];
+    const next = [candle(2)];
+    expect(decideSpotCandleRender(previous, next)).toEqual({
+      kind: "set", data: next,
+    });
+  });
+
   it("uses setData for the initial snapshot and empty replacement", () => {
     const next = [candle(1)];
     expect(decideSpotCandleRender(null, next)).toEqual({ kind: "set", data: next });
