@@ -198,7 +198,11 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed_files="$(git diff --name-only "${BASE_SHA}...HEAD")"
+          if ! changed_files="$(git diff --name-only "${BASE_SHA}...HEAD")"; then
+            echo "::warning::Could not compute comparison diff; keeping the live Binance proof enabled."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           printf 'Changed paths considered by live benchmark gate:\\n%s\\n' "$changed_files"
           decision="$(node scripts/should-run-binance-live-benchmark.mjs "$changed_files")"
           echo "$decision" >> "$GITHUB_OUTPUT"
