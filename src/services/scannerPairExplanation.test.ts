@@ -68,7 +68,7 @@ describe("explainScannerPairEvidence", () => {
       canonicalInstrumentId: row.canonicalInstrumentId,
       symbol: "ETHUSDT", sourceId: "binance-spot", venue: "binance",
       sequence: 19, timestampMs: nowMs,
-      bids: [{ price: 99.9, size: 6_100, observedSinceMs: nowMs - 4_000 }],
+      bids: [{ price: 99.9, size: 12_100, observedSinceMs: nowMs - 4_000 }],
       asks: [{ price: 100.1, size: 5_900, observedSinceMs: nowMs - 2_000 }],
     }, {
       nowMs, maxSnapshotAgeMs: 5_000, maxFutureSkewMs: 500, maxLevelsPerSide: 50,
