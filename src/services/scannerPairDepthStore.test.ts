@@ -8,9 +8,13 @@ const identity = {
   venue: 'BINANCE_SPOT',
 };
 function depth(sequence: number, overrides: Record<string, unknown> = {}): SpotMarketEvent {
+  const receivedAtMs = typeof overrides.receivedAtMs === 'number'
+    ? overrides.receivedAtMs : 1_800_000_000_000;
   return {
     type: 'depth_update', provider: 'binance_spot', symbol: 'BTCUSDT',
-    snapshot: true, finalUpdateId: sequence, receivedAtMs: 1_800_000_000_000,
+    snapshot: true, finalUpdateId: sequence, receivedAtMs,
+    eventTimeMs: receivedAtMs - 1,
+    feedIntegrity: { sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
     bids: [['100', '2'], ['99', '3']], asks: [['101', '4'], ['102', '5']],
     ...overrides,
   } as SpotMarketEvent;
@@ -51,11 +55,15 @@ describe('ScannerDepthSnapshotStore', () => {
     });
   });
   it('withholds malformed or missing feed-integrity counters without discarding valid depth', () => {
-    const store = new ScannerDepthSnapshotStore();
-    expect(store.publish(depth(10, {
+    const malformed = new ScannerDepthSnapshotStore();
+    expect(malformed.publish(depth(10, {
       feedIntegrity: { sequenceGaps: -1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
     }), identity)).toBe(true);
-    expect(store.getSnapshot().snapshots[0].feedIntegrity).toBeNull();
+    expect(malformed.getSnapshot().snapshots[0].feedIntegrity).toBeNull();
+
+    const missing = new ScannerDepthSnapshotStore();
+    expect(missing.publish(depth(10, { feedIntegrity: undefined }), identity)).toBe(true);
+    expect(missing.getSnapshot().snapshots[0].feedIntegrity).toBeNull();
   });
   it('rejects non-snapshot events, wrong symbols and malformed levels', () => {
     const store = new ScannerDepthSnapshotStore();
@@ -142,6 +150,47 @@ describe('observed aggregate-level presence', () => {
     current = store.getSnapshot().snapshots[0];
     expect(current.bids[0].observedSinceMs).toBe(start + 750);
     expect(current.bids[1].observedSinceMs).toBe(start);
+  });
+
+  it('restarts aggregate-level presence when cumulative sequence-gap, replay or out-of-order counters increase', () => {
+    const cases = [
+      { sequenceGaps: 1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
+      { sequenceGaps: 0, duplicateOrReplayFrames: 1, outOfOrderFrames: 0 },
+      { sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 1 },
+    ];
+    for (const changedCounters of cases) {
+      const store = new ScannerDepthSnapshotStore();
+      const start = 1_800_000_000_000;
+      expect(store.publish(depth(10, { receivedAtMs: start }), identity)).toBe(true);
+      expect(store.publish(depth(11, {
+        receivedAtMs: start + 250,
+        feedIntegrity: changedCounters,
+      }), identity)).toBe(true);
+      let current = store.getSnapshot().snapshots[0];
+      expect(current.bids[0].observedSinceMs).toBe(start + 250);
+      expect(current.asks[0].observedSinceMs).toBe(start + 250);
+
+      expect(store.publish(depth(12, {
+        receivedAtMs: start + 500,
+        feedIntegrity: changedCounters,
+      }), identity)).toBe(true);
+      current = store.getSnapshot().snapshots[0];
+      expect(current.bids[0].observedSinceMs).toBe(start + 250);
+      expect(current.asks[0].observedSinceMs).toBe(start + 250);
+    }
+  });
+
+  it('restarts aggregate-level presence when integrity telemetry is missing or invalid', () => {
+    for (const telemetry of [undefined, { sequenceGaps: -1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 }]) {
+      const store = new ScannerDepthSnapshotStore();
+      const start = 1_800_000_000_000;
+      expect(store.publish(depth(10, { receivedAtMs: start }), identity)).toBe(true);
+      expect(store.publish(depth(11, {
+        receivedAtMs: start + 250,
+        feedIntegrity: telemetry,
+      }), identity)).toBe(true);
+      expect(store.getSnapshot().snapshots[0].bids[0].observedSinceMs).toBe(start + 250);
+    }
   });
 
   it('restarts aggregate-level presence after an observation gap longer than one second', () => {
