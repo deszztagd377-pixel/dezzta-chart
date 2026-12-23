@@ -207,6 +207,13 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     return startScannerSnapshotAutoRefresh(
       () => refreshTopOfBookRef.current(),
       TOP_OF_BOOK_AUTO_REFRESH_MS,
+      {
+        onLifecycleStop: () => {
+          topOfBookController.current?.abort();
+          topOfBookController.current = null;
+          setTopOfBookAutoRefresh(false);
+        },
+      },
     );
   }, [isActive, topOfBookAutoRefresh]);
 
