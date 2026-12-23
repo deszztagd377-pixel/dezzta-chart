@@ -263,6 +263,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     const selected = instruments.find(item => item.canonicalInstrumentId === baseId);
     if (!selected) {
       setTradeFlowSnapshot(null);
+      setTradeActivitySnapshot(null);
       return;
     }
     tradeFlowAccumulator.current.reset({
