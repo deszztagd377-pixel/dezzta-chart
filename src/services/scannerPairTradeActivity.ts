@@ -1,0 +1,152 @@
+import type { SpotMarketEvent } from "./spotWebSocketClient";
+
+export interface ScannerTradeActivityIdentity {
+  canonicalInstrumentId: string;
+  rawSymbol: string;
+}
+
+export interface ScannerTradeActivitySnapshot extends ScannerTradeActivityIdentity {
+  source: "binance_spot_aggTrade";
+  windowMs: number;
+  recentTradeCount: number;
+  tradesPerSecond: number;
+  baseVolumePerSecond: number;
+  quoteNotionalPerSecond: number;
+  cvdBase: number;
+  baselineTradesPerSecond: number;
+  activityMultiple: number | null;
+  state: "insufficient_baseline" | "normal" | "surge";
+  lastReceivedAtMs: number | null;
+}
+
+interface Observation {
+  tradeId: bigint;
+  receivedAtMs: number;
+  takerSide: "buy" | "sell";
+  baseVolume: number;
+  quoteNotional: number;
+}
+
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const DECIMAL = /^(?:0|[1-9]\d*)(?:\.\d+)?$/;
+const RECENT_WINDOW_MS = 5_000;
+const BASELINE_WINDOW_MS = 55_000;
+const RETENTION_MS = RECENT_WINDOW_MS + BASELINE_WINDOW_MS;
+const MIN_BASELINE_TRADES = 5;
+const SURGE_MULTIPLE = 2.5;
+
+function validIdentity(value: ScannerTradeActivityIdentity): boolean {
+  return ID.test(value.canonicalInstrumentId) && /^[A-Z0-9]{5,24}$/.test(value.rawSymbol);
+}
+function positiveDecimal(value: unknown): number | null {
+  if (typeof value !== "string" || !DECIMAL.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+/** Measures observed Binance aggTrade activity; it does not infer price direction or future movement. */
+export class ScannerTradeActivityAccumulator {
+  private identity: ScannerTradeActivityIdentity | null = null;
+  private observations: Observation[] = [];
+  private lastTradeId: bigint | null = null;
+  private lastReceivedAtMs: number | null = null;
+
+  constructor(private readonly capacity = 5_000) {
+    if (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 20_000) {
+      throw new Error("Scanner trade-activity capacity is invalid.");
+    }
+  }
+
+  reset(identity: ScannerTradeActivityIdentity): void {
+    if (!validIdentity(identity)) throw new Error("Scanner trade-activity identity is invalid.");
+    this.identity = Object.freeze({ ...identity });
+    this.observations = [];
+    this.lastTradeId = null;
+    this.lastReceivedAtMs = null;
+  }
+
+  publish(event: SpotMarketEvent, identity: ScannerTradeActivityIdentity): boolean {
+    if (!validIdentity(identity) || event.type !== "trade" || event.provider !== "binance_spot" ||
+        event.symbol !== identity.rawSymbol) return false;
+    if (!this.identity || this.identity.canonicalInstrumentId !== identity.canonicalInstrumentId ||
+        this.identity.rawSymbol !== identity.rawSymbol) this.reset(identity);
+
+    const value = event as Record<string, unknown>;
+    if (value.aggregate !== true || (value.takerSide !== "buy" && value.takerSide !== "sell") ||
+        !Number.isSafeInteger(value.receivedAtMs) || Number(value.receivedAtMs) <= 0) return false;
+    const rawId = value.tradeId;
+    const tradeId = typeof rawId === "number" && Number.isSafeInteger(rawId) && rawId > 0
+      ? BigInt(rawId)
+      : typeof rawId === "string" && /^[1-9]\d*$/.test(rawId) ? BigInt(rawId) : null;
+    const price = positiveDecimal(value.price);
+    const quantity = positiveDecimal(value.quantity);
+    if (tradeId === null || price === null || quantity === null ||
+        (this.lastTradeId !== null && tradeId <= this.lastTradeId) ||
+        (this.lastReceivedAtMs !== null && Number(value.receivedAtMs) < this.lastReceivedAtMs)) return false;
+    const quoteNotional = price * quantity;
+    if (!Number.isFinite(quoteNotional) || quoteNotional <= 0) return false;
+
+    this.observations.push({
+      tradeId,
+      receivedAtMs: Number(value.receivedAtMs),
+      takerSide: value.takerSide,
+      baseVolume: quantity,
+      quoteNotional,
+    });
+    this.lastTradeId = tradeId;
+    this.lastReceivedAtMs = Number(value.receivedAtMs);
+    if (this.observations.length > this.capacity) this.observations.splice(0, this.observations.length - this.capacity);
+    return true;
+  }
+
+  snapshot(nowMs: number): ScannerTradeActivitySnapshot {
+    if (!Number.isSafeInteger(nowMs) || nowMs < 0) throw new Error("Scanner trade-activity clock is invalid.");
+    if (!this.identity) {
+      return {
+        canonicalInstrumentId: "",
+        rawSymbol: "",
+        source: "binance_spot_aggTrade",
+        windowMs: RECENT_WINDOW_MS,
+        recentTradeCount: 0,
+        tradesPerSecond: 0,
+        baseVolumePerSecond: 0,
+        quoteNotionalPerSecond: 0,
+        cvdBase: 0,
+        baselineTradesPerSecond: 0,
+        activityMultiple: null,
+        state: "insufficient_baseline",
+        lastReceivedAtMs: null,
+      };
+    }
+    const cutoff = nowMs - RETENTION_MS;
+    this.observations = this.observations.filter(item => item.receivedAtMs >= cutoff && item.receivedAtMs <= nowMs);
+    const recentStart = nowMs - RECENT_WINDOW_MS;
+    const recent = this.observations.filter(item => item.receivedAtMs > recentStart);
+    const baseline = this.observations.filter(item => item.receivedAtMs <= recentStart);
+    const baseVolume = recent.reduce((sum, item) => sum + item.baseVolume, 0);
+    const quoteNotional = recent.reduce((sum, item) => sum + item.quoteNotional, 0);
+    const cvdBase = recent.reduce((sum, item) => sum + (item.takerSide === "buy" ? item.baseVolume : -item.baseVolume), 0);
+    const tradesPerSecond = recent.length / (RECENT_WINDOW_MS / 1000);
+    const baselineTradesPerSecond = baseline.length / (BASELINE_WINDOW_MS / 1000);
+    const activityMultiple = baseline.length >= MIN_BASELINE_TRADES && baselineTradesPerSecond > 0
+      ? tradesPerSecond / baselineTradesPerSecond : null;
+    const state = activityMultiple === null
+      ? "insufficient_baseline"
+      : activityMultiple >= SURGE_MULTIPLE && tradesPerSecond >= 1
+        ? "surge" : "normal";
+    return {
+      ...this.identity,
+      source: "binance_spot_aggTrade",
+      windowMs: RECENT_WINDOW_MS,
+      recentTradeCount: recent.length,
+      tradesPerSecond,
+      baseVolumePerSecond: baseVolume / (RECENT_WINDOW_MS / 1000),
+      quoteNotionalPerSecond: quoteNotional / (RECENT_WINDOW_MS / 1000),
+      cvdBase,
+      baselineTradesPerSecond,
+      activityMultiple,
+      state,
+      lastReceivedAtMs: recent.length ? recent[recent.length - 1].receivedAtMs : null,
+    };
+  }
+}

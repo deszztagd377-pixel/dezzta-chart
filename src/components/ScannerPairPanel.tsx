@@ -11,6 +11,7 @@ import { scannerDepthSnapshotStore, useScannerDepthSnapshotCache } from "../serv
 import { startScannerSnapshotAutoRefresh } from "../services/scannerSnapshotAutoRefresh";
 import { assessBinanceSpotSnapshotFreshness } from "../services/binanceSpotSnapshotFreshness";
 import { ScannerPairTradeFlowAccumulator, type ScannerTradeFlowSnapshot } from "../services/scannerPairTradeFlow";
+import { ScannerTradeActivityAccumulator, type ScannerTradeActivitySnapshot } from "../services/scannerPairTradeActivity";
 import { ScannerSelectedPairStream } from "../services/scannerSelectedPairStream";
 import "./ScannerPairPanel.css";
 
@@ -50,6 +51,8 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
   const [scannerLiveEventCount, setScannerLiveEventCount] = useState(0);
   const tradeFlowAccumulator = useRef(new ScannerPairTradeFlowAccumulator());
   const [tradeFlowSnapshot, setTradeFlowSnapshot] = useState<ScannerTradeFlowSnapshot | null>(null);
+  const tradeActivityAccumulator = useRef(new ScannerTradeActivityAccumulator());
+  const [tradeActivitySnapshot, setTradeActivitySnapshot] = useState<ScannerTradeActivitySnapshot | null>(null);
   const topOfBookController = useRef<AbortController | null>(null);
   const refreshTopOfBookRef = useRef<() => Promise<void>>(async () => {});
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -63,6 +66,9 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       setScannerLiveEventCount(count => count + 1);
       if (event.type === "trade" && tradeFlowAccumulator.current.publish(event, instrument)) {
         setTradeFlowSnapshot(tradeFlowAccumulator.current.snapshot());
+      }
+      if (event.type === "trade" && tradeActivityAccumulator.current.publish(event, instrument)) {
+        setTradeActivitySnapshot(tradeActivityAccumulator.current.snapshot(Date.now()));
       }
       if (event.type === "kline") spotMarketDataSeriesStore.publishUpdate(instrument, event);
       if (event.type === "depth_update") {
@@ -257,6 +263,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     const selected = instruments.find(item => item.canonicalInstrumentId === baseId);
     if (!selected) {
       setTradeFlowSnapshot(null);
+      setTradeActivitySnapshot(null);
       return;
     }
     tradeFlowAccumulator.current.reset({
@@ -264,7 +271,18 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       rawSymbol: selected.rawSymbol,
     });
     setTradeFlowSnapshot(tradeFlowAccumulator.current.snapshot());
+    tradeActivityAccumulator.current.reset({
+      canonicalInstrumentId: selected.canonicalInstrumentId,
+      rawSymbol: selected.rawSymbol,
+    });
+    setTradeActivitySnapshot(tradeActivityAccumulator.current.snapshot(Date.now()));
   }, [baseId, instruments]);
+
+  // Age the 5-second activity window even when no new trades arrive, so quiet
+  // or disconnected streams cannot leave stale metrics looking current.
+  useEffect(() => {
+    setTradeActivitySnapshot(tradeActivityAccumulator.current.snapshot(nowMs));
+  }, [nowMs]);
   const depthRows = useMemo(() => depthCache.snapshots.map(snapshot => ({
     snapshot,
     analysis: analyzeOrderBookSnapshot(snapshot, {
@@ -370,6 +388,13 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
           <span>Sell volume: {(tradeFlowSnapshot?.sellBaseVolume ?? 0).toLocaleString(undefined, { maximumFractionDigits: 8 })}</span>
           <span>CVD base: {(tradeFlowSnapshot?.cvdBase ?? 0).toLocaleString(undefined, { maximumFractionDigits: 8 })}</span>
           <span>CVD quote: {(tradeFlowSnapshot?.cvdQuote ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+          <div className="scanner-pair__activity" data-state={tradeActivitySnapshot?.state ?? "insufficient_baseline"}>
+            <strong>TRADE ACTIVITY · {tradeActivitySnapshot?.state === "surge" ? "SURGE OBSERVED" : tradeActivitySnapshot?.state === "normal" ? "BASELINE RANGE" : "BUILDING BASELINE"}</strong>
+            <span>Recent trades / sec: {(tradeActivitySnapshot?.tradesPerSecond ?? 0).toFixed(2)}</span>
+            <span>Quote notional / sec: {(tradeActivitySnapshot?.quoteNotionalPerSecond ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} USDT</span>
+            <span>Activity vs prior 55s: {tradeActivitySnapshot?.activityMultiple === null || tradeActivitySnapshot?.activityMultiple === undefined ? "insufficient baseline" : `${tradeActivitySnapshot.activityMultiple.toFixed(2)}×`}</span>
+            <small>5-second observed Binance aggTrade window versus the preceding 55 seconds. Surge means elevated trade frequency only; it is not a price-direction forecast.</small>
+          </div>
           <small>Source: Binance Spot aggTrade · rolling accepted-event window · resets on pair change. CVD is executed taker flow, not resting liquidity or participant identity.</small>
         </div>
       </section>
