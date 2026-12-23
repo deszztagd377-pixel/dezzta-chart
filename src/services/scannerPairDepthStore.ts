@@ -93,11 +93,7 @@ export class ScannerDepthSnapshotStore {
       bids: Object.freeze(preservePresence(bids, existing?.bids)),
       asks: Object.freeze(preservePresence(asks, existing?.asks)),
     });
-    const snapshots = this.cache.snapshots.filter(item =>
-      item.canonicalInstrumentId !== snapshot.canonicalInstrumentId ||
-      item.sourceId !== snapshot.sourceId ||
-      item.venue !== snapshot.venue,
-    );
+    const snapshots = this.cache.snapshots.filter(item => item.canonicalInstrumentId !== snapshot.canonicalInstrumentId);
     snapshots.push(snapshot);
     snapshots.sort((a, b) => a.symbol.localeCompare(b.symbol));
     this.cache = Object.freeze({ revision: this.cache.revision + 1, snapshots: Object.freeze(snapshots.slice(-150)) });
