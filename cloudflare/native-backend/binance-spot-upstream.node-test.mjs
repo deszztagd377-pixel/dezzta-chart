@@ -344,6 +344,38 @@ test("successful upstream start persists minimal restart configuration", async (
   assert.deepEqual(stored.get("binanceSpotUpstreamConfig"), { enabled: true, symbols: ["BTCUSDT"] });
 });
 
+test("ALL_TRADING_SPOT starts only a mapped selected symbol without enabling multi-pair WSS", async () => {
+  const stored = new Map();
+  const identity = {
+    canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+    symbol: "ETHUSDT", baseAsset: "ETH", quoteAsset: "USDT",
+  };
+  const env = {
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
+    BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT",
+    DB: {
+      prepare(sql) {
+        return {
+          bind() { return this; },
+          async first() {
+            if (sql.includes("spot_market_data_control")) return { enabled: 1 };
+            return identity;
+          },
+        };
+      },
+    },
+  };
+  const upstream = new BinanceSpotUpstream(makeContext(stored), env,
+    async () => new Response(JSON.stringify({ accepted: true })));
+  upstream.connect = async () => true;
+  const result = await upstream.start(["ETHUSDT"]);
+  assert.deepEqual(result, { ok: true });
+  assert.deepEqual(upstream.symbols, ["ETHUSDT"]);
+  assert.deepEqual(stored.get("binanceSpotUpstreamConfig"), { enabled: true, symbols: ["ETHUSDT"] });
+});
+
 test("failed Binance WebSocket handshake persists manual-stop latch and clears stale config", async () => {
   const stored = new Map([["binanceSpotUpstreamConfig", { enabled: true, symbols: ["BTCUSDT"] }]]);
   const env = {

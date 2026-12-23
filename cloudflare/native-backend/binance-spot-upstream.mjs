@@ -201,9 +201,14 @@ export class BinanceSpotUpstream {
     if (!parsedAllowlist.valid) {
       return { ok: false, status: 409, error: "spot_symbol_allowlist_invalid" };
     }
-    const allowlist = new Set(parsedAllowlist.symbols);
-    if (symbols.some(symbol => !allowlist.has(symbol))) {
-      return { ok: false, status: 403, error: "spot_symbol_not_allowlisted" };
+    // ALL_TRADING_SPOT is a catalogue mode, not an empty explicit allowlist.
+    // The active D1 provider mapping lookup below remains the authorization
+    // boundary for each requested symbol; MAX_SYMBOLS still limits WSS to one.
+    if (!parsedAllowlist.allTradingSpot) {
+      const allowlist = new Set(parsedAllowlist.symbols);
+      if (symbols.some(symbol => !allowlist.has(symbol))) {
+        return { ok: false, status: 403, error: "spot_symbol_not_allowlisted" };
+      }
     }
 
     const nowNs = (BigInt(Date.now()) * 1_000_000n).toString();
