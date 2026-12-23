@@ -52,9 +52,9 @@ test("returns false for an empty changed-file set; workflow handles missing base
 
 test("recognizes relevant paths in the newline-delimited exact-tree diff passed by CI", () => {
   assert.equal(shouldRunBinanceLiveBenchmark(
-    "README.md\\nsrc/services/scannerPairDepthStore.ts\\n",
+    "README.md\nsrc/services/scannerPairDepthStore.ts\n",
   ), true);
   assert.equal(shouldRunBinanceLiveBenchmark(
-    "README.md\\nsrc/components/SettingsPanel.css\\n",
+    "README.md\nsrc/components/SettingsPanel.css\n",
   ), false);
 });
