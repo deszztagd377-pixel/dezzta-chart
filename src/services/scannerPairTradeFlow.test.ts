@@ -45,6 +45,13 @@ describe("ScannerPairTradeFlowAccumulator", () => {
     });
   });
 
+  it("accepts decimal aggregate trade IDs supplied as strings without losing ordering", () => {
+    const flow = new ScannerPairTradeFlowAccumulator();
+    expect(flow.publish(trade({ tradeId: "9007199254740993" }), btc)).toBe(true);
+    expect(flow.publish(trade({ tradeId: "9007199254740994", receivedAtMs: 1_800_000_000_001 }), btc)).toBe(true);
+    expect(flow.snapshot().lastTradeId).toBe("9007199254740994");
+  });
+
   it("rejects duplicates, replays, out-of-order IDs and non-aggregate trade events", () => {
     const flow = new ScannerPairTradeFlowAccumulator();
     expect(flow.publish(trade(), btc)).toBe(true);
