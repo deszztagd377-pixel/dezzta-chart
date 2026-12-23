@@ -112,6 +112,17 @@ test("rejects duplicate quote IDs within cTrader depth delta arrays", () => {
   }, { symbols }), /Duplicate cTrader depth quote ID in deletedQuotes/);
 });
 
+test("rejects zero-sized cTrader depth quotes so they cannot appear as resting liquidity", () => {
+  assert.throws(() => parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account,
+      symbolId: "77",
+      newQuotes: [{ id: "7001", bid: "203450000", size: "0" }],
+    },
+  }, { symbols }), /Invalid depth quote size/);
+});
+
 test("rejects malformed depth side, duplicate sides and excessive frame size", () => {
   assert.throws(() => parse({
     payloadType: 2155,
