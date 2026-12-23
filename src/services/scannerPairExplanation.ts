@@ -47,6 +47,10 @@ export function explainScannerPairEvidence(
   const presence = depth.maxBidLevelPresenceMs === null || depth.maxAskLevelPresenceMs === null
     ? "aggregate level-presence duration incomplete"
     : `aggregate level presence bid/ask ${(depth.maxBidLevelPresenceMs / 1000).toFixed(1)}/${(depth.maxAskLevelPresenceMs / 1000).toFixed(1)}s`;
+  const largest = (side: "bid" | "ask", level: typeof depth.largestBidLevel) => !level
+    ? `${side} visible level unavailable`
+    : `largest visible ${side} level ${level.quoteNotional.toPrecision(6)} quote notional at ${level.distancePct === null ? "unknown distance" : level.distancePct.toFixed(2) + "% from midpoint"}`;
+  const largestLevels = `${largest("bid", depth.largestBidLevel)}; ${largest("ask", depth.largestAskLevel)}`;
 
-  return `${row.symbol}: ${comparison}; ${spread}; ${imbalance}; ${nearText}; ${presence}. Snapshot observations only—not proof of spoofing or iceberg orders.`;
+  return `${row.symbol}: ${comparison}; ${spread}; ${imbalance}; ${nearText}; ${presence}; ${largestLevels}. Snapshot observations only—not proof of individual order age, spoofing, iceberg activity or participant identity.`;
 }

@@ -34,6 +34,13 @@ export interface OrderBookDepthBand {
   askDepth: number;
   imbalance: number | null;
 }
+export interface OrderBookVisibleLevel {
+  price: number;
+  size: number;
+  quoteNotional: number;
+  distancePct: number | null;
+  observedDurationMs: number | null;
+}
 
 export type OrderBookExclusionReason =
   | 'invalid_identity'
@@ -72,6 +79,8 @@ export type OrderBookAnalysis =
       maxAskLevelPresenceMs: number | null;
       bidLevelsUsed: number;
       askLevelsUsed: number;
+      largestBidLevel: OrderBookVisibleLevel | null;
+      largestAskLevel: OrderBookVisibleLevel | null;
     };
 
 const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -180,6 +189,40 @@ export function analyzeOrderBookSnapshot(
   };
   const maxBidLevelPresenceMs = maxObservedPresence(snapshot.bids);
   const maxAskLevelPresenceMs = maxObservedPresence(snapshot.asks);
+  const largestVisibleLevel = (
+    levels: readonly OrderBookLevel[],
+    side: "bid" | "ask",
+  ): OrderBookVisibleLevel | null => {
+    if (!levels.length) return null;
+    let selected = levels[0];
+    let selectedNotional = selected.price * selected.size;
+    for (const level of levels.slice(1)) {
+      const notional = level.price * level.size;
+      if (notional > selectedNotional) {
+        selected = level;
+        selectedNotional = notional;
+      }
+    }
+    return {
+      price: selected.price,
+      size: selected.size,
+      quoteNotional: selectedNotional,
+      distancePct: mid === null
+        ? null
+        : side === "bid"
+          ? ((mid - selected.price) / mid) * 100
+          : ((selected.price - mid) / mid) * 100,
+      observedDurationMs: Number.isSafeInteger(selected.observedSinceMs) &&
+        (selected.observedSinceMs as number) >= 0 &&
+        (selected.observedSinceMs as number) <= snapshot.timestampMs
+        ? snapshot.timestampMs - (selected.observedSinceMs as number)
+        : null,
+    };
+  };
+  const allLevelNotionals = [...snapshot.bids, ...snapshot.asks].map(level => level.price * level.size);
+  if (allLevelNotionals.some(value => !Number.isFinite(value) || value <= 0)) return invalid("numeric_overflow");
+  const largestBidLevel = largestVisibleLevel(snapshot.bids, "bid");
+  const largestAskLevel = largestVisibleLevel(snapshot.asks, "ask");
 
   if (![spreadBps, depthImbalance, bidTopLevelConcentration, askTopLevelConcentration]
       .every(value => value === null || Number.isFinite(value)) ||
@@ -208,6 +251,8 @@ export function analyzeOrderBookSnapshot(
     maxAskLevelPresenceMs,
     bidLevelsUsed: snapshot.bids.length,
     askLevelsUsed: snapshot.asks.length,
+    largestBidLevel,
+    largestAskLevel,
   };
 }
 
@@ -265,5 +310,12 @@ export function describeOrderBookSnapshot(analysis: OrderBookAnalysis): string {
     ? 'ask belum cukup riwayat'
     : `ask ${(analysis.maxAskLevelPresenceMs / 1000).toFixed(1)}s`;
   const presenceDescription = `Presence level harga agregat maksimum: ${bidPresence}, ${askPresence}.`;
-  return `${analysis.symbol} @ ${analysis.venue}: ${sideDescription} ${spreadDescription} ${concentrationDescription} ${distanceProfile} ${presenceDescription} Ini snapshot displayed size; bukan bukti order individual, spoofing, iceberg, atau niat pelaku.`;
+  const visibleLevelText = (side: "bid" | "ask", level: OrderBookVisibleLevel | null) => {
+    if (!level) return `${side} tidak memiliki level terlihat`;
+    const distance = level.distancePct === null ? "jarak tidak tersedia" : `${level.distancePct.toFixed(3)}% dari midpoint`;
+    const age = level.observedDurationMs === null ? "durasi observasi belum cukup" : `teramati ${(level.observedDurationMs / 1000).toFixed(1)}s`;
+    return `${side} terbesar ${level.price} × ${level.size} (~${level.quoteNotional.toPrecision(8)} quote notional, ${distance}, ${age})`;
+  };
+  const largestLevels = `Level agregat terbesar yang terlihat: ${visibleLevelText("bid", analysis.largestBidLevel)}; ${visibleLevelText("ask", analysis.largestAskLevel)}.`;
+  return `${analysis.symbol} @ ${analysis.venue}: ${sideDescription} ${spreadDescription} ${concentrationDescription} ${distanceProfile} ${presenceDescription} ${largestLevels} Ini snapshot displayed size; bukan bukti order individual, spoofing, iceberg, atau identitas pelaku.`;
 }
