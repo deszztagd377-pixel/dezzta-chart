@@ -56,3 +56,16 @@ test("production WSS dispatch requires authenticated cTrader depth proof by defa
   const workflow = await readFile(new URL("../../.github/workflows/wss-production-smoke.yml", import.meta.url), "utf8");
   assert.match(workflow, /^      require_authenticated_ctrader_live:\n        description: Fail unless authenticated cTrader WSS upgrade and a real market-depth delta are observed\n        required: true\n        default: true\n        type: boolean$/m);
 });
+
+test("production WSS deployment requires both authenticated providers and Global OFF before any deploy", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/deploy-wss-production.yml", import.meta.url), "utf8");
+  const preflight = workflow.indexOf("Require owner-authorized Binance, cTrader depth, and Global OFF proof inputs before deployment");
+  const firstDeploy = workflow.indexOf("Validate all three Worker deployments without publishing");
+  assert.ok(preflight >= 0 && firstDeploy > preflight, "owner proof preflight must run before any Worker deployment");
+  assert.ok(workflow.includes("SPOT_SMOKE_EXPECT_ENABLED: ${{ vars.SPOT_SMOKE_EXPECT_ENABLED }}"));
+  assert.ok(workflow.includes("CTRADER_SMOKE_EXPECT_ENABLED: ${{ vars.CTRADER_SMOKE_EXPECT_ENABLED }}"));
+  assert.match(workflow, /REQUIRE_AUTHENTICATED_SPOT_LIVE: "true"/);
+  assert.match(workflow, /REQUIRE_AUTHENTICATED_CTRADER_LIVE: "true"/);
+  assert.match(workflow, /REQUIRE_AUTHENTICATED_GLOBAL_OFF: "true"/);
+  assert.doesNotMatch(workflow, /inputs\.require_authenticated_ctrader_live/);
+});
