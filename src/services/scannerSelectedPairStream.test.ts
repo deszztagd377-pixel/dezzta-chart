@@ -128,7 +128,7 @@ describe("ScannerSelectedPairStream", () => {
     });
 
     const starting = stream.start(btc);
-    await Promise.resolve();
+    await vi.waitFor(() => expect(requestTicket).toHaveBeenCalledOnce());
     await stream.stop();
     releaseTicket("d".repeat(64));
     await expect(starting).resolves.toBe(false);
@@ -153,6 +153,98 @@ describe("ScannerSelectedPairStream", () => {
     await stream.stop();
     expect(stream.state).toBe("closed");
     expect(connect).toHaveBeenCalledOnce();
+  });
+
+  it("retains the old connection after an unconfirmed close so shutdown can be retried", async () => {
+    const closeAndWait = vi.fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    const first = fakeConnection(closeAndWait);
+    const connect = vi.fn().mockReturnValue(first);
+    const requestTicket = vi.fn()
+      .mockResolvedValueOnce("a".repeat(64))
+      .mockResolvedValueOnce("b".repeat(64));
+    const stream = new ScannerSelectedPairStream({
+      httpApiBaseUrl: "https://http.example.test",
+      marketDataApiBaseUrl: "https://wss.example.test",
+      getIdToken: async () => "owner-token",
+      requestTicket,
+      connect,
+      observeBackground: () => () => {},
+      onEvent: vi.fn(),
+    });
+
+    await stream.start(btc);
+    await expect(stream.start(eth)).rejects.toThrow(/shutdown was not confirmed/i);
+    expect(stream.state).toBe("subscribed");
+    expect(requestTicket).toHaveBeenCalledOnce();
+
+    await expect(stream.stop()).resolves.toBeUndefined();
+    expect(closeAndWait).toHaveBeenCalledTimes(2);
+    expect(stream.state).toBe("closed");
+    expect(connect).toHaveBeenCalledOnce();
+  });
+
+  it("keeps background shutdown armed until a failed pair handoff is retried successfully", async () => {
+    const closeAndWait = vi.fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    const connection = fakeConnection(closeAndWait);
+    const removeObserver = vi.fn();
+    const stream = new ScannerSelectedPairStream({
+      httpApiBaseUrl: "https://http.example.test",
+      marketDataApiBaseUrl: "https://wss.example.test",
+      getIdToken: async () => "owner-token",
+      requestTicket: async () => "c".repeat(64),
+      connect: vi.fn().mockReturnValue(connection),
+      observeBackground: () => removeObserver,
+      onEvent: vi.fn(),
+    });
+
+    await stream.start(btc);
+    await expect(stream.start(eth)).rejects.toThrow(/shutdown was not confirmed/i);
+    expect(removeObserver).not.toHaveBeenCalled();
+
+    await stream.stop();
+    expect(removeObserver).toHaveBeenCalledOnce();
+    expect(stream.state).toBe("closed");
+  });
+
+  it("serializes concurrent pair switches behind one confirmed socket close", async () => {
+    let confirmClose!: (confirmed: boolean) => void;
+    const closeAndWait = vi.fn(() => new Promise<boolean>(resolve => {
+      confirmClose = resolve;
+    }));
+    const first = fakeConnection(closeAndWait);
+    const next = fakeConnection();
+    const connect = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(next);
+    const requestTicket = vi.fn(async (_url: string, _token: string, symbol: string) =>
+      symbol === "BTCUSDT" ? "a".repeat(64) : "b".repeat(64));
+    const stream = new ScannerSelectedPairStream({
+      httpApiBaseUrl: "https://http.example.test",
+      marketDataApiBaseUrl: "https://wss.example.test",
+      getIdToken: async () => "owner-token",
+      requestTicket,
+      connect,
+      observeBackground: () => () => {},
+      onEvent: vi.fn(),
+    });
+
+    await stream.start(btc);
+    const switchingToEth = stream.start(eth);
+    const switchingToSol = stream.start({
+      canonicalInstrumentId: "323e4567-e89b-42d3-a456-426614174000",
+      rawSymbol: "SOLUSDT",
+    });
+    await Promise.resolve();
+    expect(closeAndWait).toHaveBeenCalledOnce();
+    expect(requestTicket).toHaveBeenCalledOnce();
+
+    confirmClose(true);
+    await expect(switchingToEth).resolves.toBe(false);
+    await expect(switchingToSol).resolves.toBe(true);
+    expect(requestTicket.mock.calls.map(call => call[2])).toEqual(["BTCUSDT", "SOLUSDT"]);
+    expect(connect.mock.calls.map(call => call[0].symbol)).toEqual(["BTCUSDT", "SOLUSDT"]);
   });
 
   it("rejects invalid pair identities before any network request", async () => {

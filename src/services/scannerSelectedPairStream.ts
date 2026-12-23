@@ -26,8 +26,32 @@ export interface ScannerSelectedPairStreamOptions {
 
 export class ScannerSelectedPairStream {
   private connection: SpotWebSocketConnection | null = null;
+  private closingConnection: SpotWebSocketConnection | null = null;
+  private closePromise: Promise<void> | null = null;
   private removeBackgroundObserver: (() => void) | null = null;
   private generation = 0;
+
+  private async closeCurrentConnection(): Promise<void> {
+    const previous = this.connection;
+    if (!previous) return;
+    if (this.closingConnection === previous && this.closePromise) {
+      return this.closePromise;
+    }
+
+    this.closingConnection = previous;
+    const closing = waitForPreviousSpotStreamShutdown(previous)
+      .then(() => {
+        if (this.connection === previous) this.connection = null;
+      })
+      .finally(() => {
+        if (this.closingConnection === previous) {
+          this.closingConnection = null;
+          this.closePromise = null;
+        }
+      });
+    this.closePromise = closing;
+    return closing;
+  }
 
   constructor(private readonly options: ScannerSelectedPairStreamOptions) {}
 
@@ -38,12 +62,12 @@ export class ScannerSelectedPairStream {
     }
 
     const generation = ++this.generation;
+    // Keep the previous connection and its background observer until shutdown
+    // is confirmed. Concurrent pair changes share the same close promise.
+    await this.closeCurrentConnection();
+    if (generation !== this.generation) return false;
     this.removeBackgroundObserver?.();
     this.removeBackgroundObserver = null;
-    const previous = this.connection;
-    this.connection = null;
-    if (previous) await waitForPreviousSpotStreamShutdown(previous);
-    if (generation !== this.generation) return false;
 
     const idToken = await this.options.getIdToken();
     if (generation !== this.generation) return false;
@@ -90,11 +114,11 @@ export class ScannerSelectedPairStream {
 
   async stop(): Promise<void> {
     this.generation += 1;
+    // Retain the observer and connection if close confirmation fails so a
+    // later explicit stop can retry instead of orphaning a live socket.
+    await this.closeCurrentConnection();
     this.removeBackgroundObserver?.();
     this.removeBackgroundObserver = null;
-    const previous = this.connection;
-    this.connection = null;
-    if (previous) await waitForPreviousSpotStreamShutdown(previous);
     this.options.onStatus?.("closed");
   }
 
