@@ -90,3 +90,26 @@ describe("ScannerPairTradeFlowAccumulator", () => {
     expect(() => new ScannerPairTradeFlowAccumulator(0)).toThrow(/capacity is invalid/i);
   });
 });
+
+
+describe("ScannerPairTradeFlowAccumulator receive-time integrity", () => {
+  it("rejects a regressing receive timestamp even when aggregate trade IDs increase", () => {
+    const flow = new ScannerPairTradeFlowAccumulator();
+    const start = 1_800_000_000_000;
+    expect(flow.publish(trade({ tradeId: 100, receivedAtMs: start }), btc)).toBe(true);
+    expect(flow.publish(trade({ tradeId: 101, receivedAtMs: start - 1 }), btc)).toBe(false);
+    expect(flow.snapshot()).toMatchObject({ tradeCount: 1, lastTradeId: "100", lastReceivedAtMs: start });
+    expect(flow.publish(trade({ tradeId: 101, receivedAtMs: start + 1 }), btc)).toBe(true);
+  });
+
+  it("does not clear the active pair window when a different pair event is malformed", () => {
+    const flow = new ScannerPairTradeFlowAccumulator();
+    expect(flow.publish(trade({ tradeId: 100 }), btc)).toBe(true);
+    const eth = {
+      canonicalInstrumentId: "223e4567-e89b-42d3-a456-426614174000",
+      rawSymbol: "ETHUSDT",
+    };
+    expect(flow.publish(trade({ symbol: "ETHUSDT", tradeId: 1, quantity: "0" }), eth)).toBe(false);
+    expect(flow.snapshot()).toMatchObject({ rawSymbol: "BTCUSDT", tradeCount: 1, lastTradeId: "100" });
+  });
+});
