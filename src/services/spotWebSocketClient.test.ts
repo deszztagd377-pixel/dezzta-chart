@@ -81,6 +81,52 @@ describe("Spot downstream WebSocket client", () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
+  it("rejects zero or negative OHLC prices but accepts zero-volume candles", () => {
+    let socket!: FakeSocket;
+    const onSnapshot = vi.fn();
+    const onError = vi.fn();
+    connectSpotWebSocket({
+      baseUrl: "https://market.example.test", symbol: "BTCUSDT", ticket: "8".repeat(64),
+      onEvent: vi.fn(), onSnapshot, onError,
+      webSocketFactory: (url, protocols) => { socket = new FakeSocket(url, protocols); return socket as unknown as WebSocket; },
+    });
+    socket.readyState = 1;
+    socket.emit("message", { data: JSON.stringify({
+      type: "subscribed", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol: "BTCUSDT",
+    }) });
+    socket.emit("message", { data: JSON.stringify({
+      type: "market_data_snapshot", provider: "binance_spot", dataset: "SPOT",
+      marketType: "spot", symbol: "BTCUSDT", interval: "1m",
+      events: [{ type: "kline", provider: "binance_spot", symbol: "BTCUSDT",
+        openTimeMs: 1_700_000_040_000, open: "0", high: "0", low: "0",
+        close: "0", baseVolume: "0" }],
+    }) });
+    expect(onError).toHaveBeenCalledOnce();
+    expect(onError.mock.calls[0][0].message).toContain("non-positive OHLC price");
+
+    let validSocket!: FakeSocket;
+    const validError = vi.fn();
+    const validSnapshot = vi.fn();
+    connectSpotWebSocket({
+      baseUrl: "https://market.example.test", symbol: "BTCUSDT", ticket: "7".repeat(64),
+      onEvent: vi.fn(), onSnapshot: validSnapshot, onError: validError,
+      webSocketFactory: (url, protocols) => { validSocket = new FakeSocket(url, protocols); return validSocket as unknown as WebSocket; },
+    });
+    validSocket.readyState = 1;
+    validSocket.emit("message", { data: JSON.stringify({
+      type: "subscribed", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol: "BTCUSDT",
+    }) });
+    validSocket.emit("message", { data: JSON.stringify({
+      type: "market_data_snapshot", provider: "binance_spot", dataset: "SPOT",
+      marketType: "spot", symbol: "BTCUSDT", interval: "1m",
+      events: [{ type: "kline", provider: "binance_spot", symbol: "BTCUSDT",
+        openTimeMs: 1_700_000_040_000, open: "100", high: "102", low: "99",
+        close: "101", baseVolume: "0" }],
+    }) });
+    expect(validSnapshot).toHaveBeenCalledOnce();
+    expect(validError).not.toHaveBeenCalled();
+  });
+
   it("rejects an out-of-order Spot history snapshot", () => {
     let socket!: FakeSocket;
     const onError = vi.fn();
