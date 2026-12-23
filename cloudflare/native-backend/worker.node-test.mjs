@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign as signBytes } from "node:crypto";
 import worker, { checkSchema, connectSpotWebSocket, confirmProviderShutdowns, ctraderConfigReady, hasActiveOhlcvCatalogue, issueSpotWebSocketTicket, ohlcvControlPayload, ownerSpotUpstreamControl, ownerCtraderControl, syncBinanceSpotCatalog, verifyFirebaseIdToken } from "./worker.mjs";
+import { parseBinanceSpotAllowlist } from "./binance-spot-allowlist.mjs";
 
 function request(path, { method = "GET", headers = {}, body } = {}) {
   return new Request("https://native-backend.example.workers.dev" + path, { method, headers, body });
@@ -1915,4 +1916,59 @@ test("ready exposes persisted global WebSocket and OHLCV controls as explicit bo
   assert.equal(body.websocketServerEnabled, false);
   assert.equal(typeof body.ohlcv?.serverEnabled, "boolean");
   assert.equal(body.ohlcv.serverEnabled, false);
+});
+
+
+test("ALL_TRADING_SPOT imports every real active Spot symbol in bounded D1 batches without enabling streaming", async () => {
+  const token = makeSignedFirebaseToken();
+  const statements = [];
+  const batchSizes = [];
+  const db = {
+    prepare(sql) {
+      let bindings = [];
+      return { sql, bind(...values) { bindings = values; return { sql, bindings }; } };
+    },
+    async batch(items) { statements.push(...items); batchSizes.push(items.length); return items.map(() => ({ success: true })); },
+  };
+  const symbols = Array.from({ length: 65 }, (_, index) => {
+    const base = "ASSET" + String(index).padStart(3, "0");
+    return { symbol: base + "USDT", status: "TRADING", baseAsset: base, quoteAsset: "USDT", isSpotTradingAllowed: true };
+  });
+  symbols.push(
+    { symbol: "OLDUSDT", status: "BREAK", baseAsset: "OLD", quoteAsset: "USDT", isSpotTradingAllowed: true },
+    { symbol: "MARGINUSDT", status: "TRADING", baseAsset: "MARGIN", quoteAsset: "USDT", isSpotTradingAllowed: false },
+  );
+  const fetchImpl = makeFirebaseLookupFetch({ localId: "firebase-user-123", validSince: "0", disabled: false }, []);
+  const upstreamFetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("googleapis.com")) return fetchImpl(input, init);
+    assert.equal(url, "https://data-api.binance.vision/api/v3/exchangeInfo");
+    return new Response(JSON.stringify({ symbols }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const parsed = parseBinanceSpotAllowlist("ALL_TRADING_SPOT");
+  assert.deepEqual(parsed, { valid: true, symbols: [], allTradingSpot: true, reason: null });
+  const response = await syncBinanceSpotCatalog(request("/v1/owner/spot/catalog/sync", {
+    method: "POST", headers: { Authorization: "Bearer " + token },
+  }), {
+    DB: db, WEBSOCKET_OWNER_UID: "firebase-user-123",
+    BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT",
+    ...firebaseVerifierEnv,
+  }, upstreamFetch, Date.parse("2026-12-18T12:00:00.000Z"));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.catalogueMode, "all_trading_spot");
+  assert.equal(body.symbolCount, 65);
+  assert.equal(body.syncedSymbols.length, 65);
+  assert.deepEqual(body.syncedSymbols, [...body.syncedSymbols].sort());
+  assert.ok(batchSizes.length > 1);
+  assert.ok(batchSizes.every(size => size <= 90));
+  assert.equal(statements.length, 65 * 3);
+  assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instruments")).length, 65);
+  assert.ok(!statements.some(item => /spot_market_data_control|UPDATE.*enabled/i.test(item.sql)));
+});
+
+test("ALL_TRADING_SPOT allowlist rejects near-miss tokens rather than broadening scope", () => {
+  for (const value of ["all_trading_spot", "ALL_TRADING_SPOT,BTCUSDT", "ALL_TRADING_SPOTX"]) {
+    assert.equal(parseBinanceSpotAllowlist(value).valid, false, value);
+  }
 });
