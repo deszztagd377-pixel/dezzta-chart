@@ -223,7 +223,7 @@ export function applyCtraderDepthDelta(previous, event) {
   for (const quote of previousQuotes) {
     if (!quote || typeof quote.id !== "string" || !/^[1-9][0-9]*$/.test(quote.id) ||
         (quote.side !== "bid" && quote.side !== "ask") ||
-        !validDecimal(quote.price) || !validDecimal(quote.size) || quotes.has(quote.id)) {
+        !validDecimal(quote.price) || !validDecimal(quote.size) || quote.size === "0" || quotes.has(quote.id)) {
       throw new TypeError("Invalid or duplicate quote in previous cTrader depth book");
     }
     quotes.set(quote.id, quote);
@@ -240,7 +240,7 @@ export function applyCtraderDepthDelta(previous, event) {
   for (const quote of event.newQuotes) {
     if (!quote || typeof quote.id !== "string" || !/^[1-9][0-9]*$/.test(quote.id) ||
         newIds.has(quote.id) || (quote.side !== "bid" && quote.side !== "ask") ||
-        !validDecimal(quote.price) || !validDecimal(quote.size)) {
+        !validDecimal(quote.price) || !validDecimal(quote.size) || quote.size === "0") {
       throw new TypeError("Invalid or duplicate normalized cTrader depth quote");
     }
     newIds.add(quote.id);
