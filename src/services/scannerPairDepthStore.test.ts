@@ -144,3 +144,25 @@ describe('observed aggregate-level presence', () => {
     expect(store.getSnapshot().snapshots[0].sequence).toBe(10);
   });
 });
+
+
+describe('multi-venue depth cache identity', () => {
+  it('retains independent snapshots for the same canonical instrument across venues', () => {
+    const store = new ScannerDepthSnapshotStore();
+    const start = 1_800_000_000_000;
+    expect(store.publish(depth(10, { receivedAtMs: start }), identity)).toBe(true);
+    expect(store.publish(depth(4, { receivedAtMs: start + 10 }), {
+      ...identity, venue: 'CTRADER_LIVE',
+    })).toBe(true);
+
+    const snapshots = store.getSnapshot().snapshots;
+    expect(snapshots).toHaveLength(2);
+    expect(snapshots.map(item => item.venue).sort()).toEqual(['BINANCE_SPOT', 'CTRADER_LIVE']);
+
+    expect(store.publish(depth(11, { receivedAtMs: start + 20 }), identity)).toBe(true);
+    const updated = store.getSnapshot().snapshots;
+    expect(updated).toHaveLength(2);
+    expect(updated.find(item => item.venue === 'CTRADER_LIVE')?.sequence).toBe(4);
+    expect(updated.find(item => item.venue === 'BINANCE_SPOT')?.sequence).toBe(11);
+  });
+});
