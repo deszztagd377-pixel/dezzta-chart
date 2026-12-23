@@ -201,6 +201,18 @@ describe('describeOrderBookSnapshot', () => {
     expect(explanation).toContain('quote notional');
   });
 
+  it('labels large visible quote liquidity using the observed notional thresholds', () => {
+    const result = analyzeOrderBookSnapshot(snapshot({
+      timestampMs: NOW,
+      bids: [{ price: 99.9, size: 6_100, observedSinceMs: NOW - 4_000 }],
+      asks: [{ price: 100.1, size: 5_900, observedSinceMs: NOW - 2_000 }],
+    }), options);
+    expect(result.ok).toBe(true);
+    const explanation = describeOrderBookSnapshot(result);
+    expect(explanation).toContain('large visible liquidity (>=1M quote)');
+    expect(explanation).toContain('teramati 4.0s');
+  });
+
   it('does not invent a two-sided spread for a one-sided book', () => {
     const oneSided = analyzeOrderBookSnapshot(snapshot({ asks: [] }), options);
     expect(oneSided.ok).toBe(true);
