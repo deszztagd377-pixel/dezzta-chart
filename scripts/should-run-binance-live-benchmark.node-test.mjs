@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { shouldRunBinanceLiveBenchmark } from "./should-run-binance-live-benchmark.mjs";
 
+test("runs the real Binance benchmark when the benchmark gate implementation changes", () => {
+  assert.equal(shouldRunBinanceLiveBenchmark(["scripts/should-run-binance-live-benchmark.mjs"]), true);
+});
+
 test("runs the real Binance benchmark when Scanner Pair UI changes", () => {
   assert.equal(shouldRunBinanceLiveBenchmark(["src/components/ScannerPairPanel.tsx"]), true);
 });
