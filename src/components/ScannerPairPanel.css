@@ -149,3 +149,22 @@
 .scanner-pair__auto-refresh { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; border: 1px solid #34475b; border-radius: 6px; padding: 0 10px; color: #c4d2e1; background: #111e2b; font-size: 10px; }
 .scanner-pair__auto-refresh input { width: 15px; height: 15px; accent-color: #42b883; }
 @media (max-width: 420px) { .scanner-pair__auto-refresh { flex-basis: 100%; justify-content: flex-start; } }
+
+
+.scanner-pair__trade-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px 14px;
+  margin-top: 10px;
+  border: 1px solid #34475b;
+  border-radius: 7px;
+  padding: 10px;
+  background: #101d2a;
+  color: #b9c9d9;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.scanner-pair__trade-flow strong { flex: 1 1 100%; color: #dce6f2; font-size: 10px; letter-spacing: .3px; }
+.scanner-pair__trade-flow span { flex: 1 1 125px; }
+.scanner-pair__trade-flow small { flex: 1 1 100%; color: #8194a9; line-height: 1.45; }

@@ -10,6 +10,7 @@ import { explainBinanceSpotTopOfBookPair } from "../services/binanceSpotScannerE
 import { scannerDepthSnapshotStore, useScannerDepthSnapshotCache } from "../services/scannerPairDepthStore";
 import { startScannerSnapshotAutoRefresh } from "../services/scannerSnapshotAutoRefresh";
 import { assessBinanceSpotSnapshotFreshness } from "../services/binanceSpotSnapshotFreshness";
+import { ScannerPairTradeFlowAccumulator, type ScannerTradeFlowSnapshot } from "../services/scannerPairTradeFlow";
 import { ScannerSelectedPairStream } from "../services/scannerSelectedPairStream";
 import "./ScannerPairPanel.css";
 
@@ -47,6 +48,8 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
   const [scannerLiveStatus, setScannerLiveStatus] = useState<"closed" | "connecting" | "subscribed" | "error">("closed");
   const [scannerLiveError, setScannerLiveError] = useState("");
   const [scannerLiveEventCount, setScannerLiveEventCount] = useState(0);
+  const tradeFlowAccumulator = useRef(new ScannerPairTradeFlowAccumulator());
+  const [tradeFlowSnapshot, setTradeFlowSnapshot] = useState<ScannerTradeFlowSnapshot | null>(null);
   const topOfBookController = useRef<AbortController | null>(null);
   const refreshTopOfBookRef = useRef<() => Promise<void>>(async () => {});
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -58,6 +61,9 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     getIdToken,
     onEvent: (event, instrument) => {
       setScannerLiveEventCount(count => count + 1);
+      if (event.type === "trade" && tradeFlowAccumulator.current.publish(event, instrument)) {
+        setTradeFlowSnapshot(tradeFlowAccumulator.current.snapshot());
+      }
       if (event.type === "kline") spotMarketDataSeriesStore.publishUpdate(instrument, event);
       if (event.type === "depth_update") {
         const selected = instruments.find(item => item.canonicalInstrumentId === instrument.canonicalInstrumentId);
@@ -247,6 +253,18 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       : "quote notional terbesar";
   const baseInstrument = instruments.find(item => item.canonicalInstrumentId === baseId);
   const excludedCount = result?.excluded.length ?? 0;
+  useEffect(() => {
+    const selected = instruments.find(item => item.canonicalInstrumentId === baseId);
+    if (!selected) {
+      setTradeFlowSnapshot(null);
+      return;
+    }
+    tradeFlowAccumulator.current.reset({
+      canonicalInstrumentId: selected.canonicalInstrumentId,
+      rawSymbol: selected.rawSymbol,
+    });
+    setTradeFlowSnapshot(tradeFlowAccumulator.current.snapshot());
+  }, [baseId, instruments]);
   const depthRows = useMemo(() => depthCache.snapshots.map(snapshot => ({
     snapshot,
     analysis: analyzeOrderBookSnapshot(snapshot, {
@@ -345,6 +363,15 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
         <p role="status">Selected pair WSS: <strong>{scannerLiveStatus.toUpperCase()}</strong> · {baseInstrument?.rawSymbol ?? "No pair selected"} · {scannerLiveEventCount} provider events</p>
         {scannerLiveError && <p className="scanner-pair__message scanner-pair__message--error" role="alert">{scannerLiveError}</p>}
         <p>Hanya pair terpilih yang berlangganan. Pair lain tidak membuka stream. Global server harus sudah ON secara manual di kontrol Spot.</p>
+        <div className="scanner-pair__trade-flow" aria-live="polite" aria-label="Selected pair live trade flow">
+          <strong>{scannerLiveStatus === "subscribed" ? "LIVE AGG-TRADE FLOW" : scannerLiveEventCount > 0 ? "LAST SESSION AGG-TRADE FLOW" : "WAITING FOR LIVE AGG-TRADE FLOW"} · {tradeFlowSnapshot?.rawSymbol ?? baseInstrument?.rawSymbol ?? "—"}</strong>
+          <span>Trade count: {tradeFlowSnapshot?.tradeCount ?? 0}</span>
+          <span>Buy volume: {(tradeFlowSnapshot?.buyBaseVolume ?? 0).toLocaleString(undefined, { maximumFractionDigits: 8 })}</span>
+          <span>Sell volume: {(tradeFlowSnapshot?.sellBaseVolume ?? 0).toLocaleString(undefined, { maximumFractionDigits: 8 })}</span>
+          <span>CVD base: {(tradeFlowSnapshot?.cvdBase ?? 0).toLocaleString(undefined, { maximumFractionDigits: 8 })}</span>
+          <span>CVD quote: {(tradeFlowSnapshot?.cvdQuote ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+          <small>Source: Binance Spot aggTrade · rolling accepted-event window · resets on pair change. CVD is executed taker flow, not resting liquidity or participant identity.</small>
+        </div>
       </section>
 
       <div className="scanner-pair__coverage" aria-live="polite">
