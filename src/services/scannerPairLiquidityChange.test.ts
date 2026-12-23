@@ -59,7 +59,16 @@ describe("ScannerLiquidityChangeAccumulator", () => {
     tracker.publish(snapshot(10, 1_800_000_000_000));
     const remapped = { ...snapshot(2, 1_800_000_000_250), symbol: "ETHUSDT" };
     expect(tracker.publish(remapped)).toMatchObject({ state: "warming_up", previousSequence: null });
-    expect(tracker.publish({ ...remapped, sequence: 3, timestampMs: 1_800_000_000_500 })?.state).toBe("observed");
+    const resumedTimestampMs = 1_800_000_000_500;
+    const resumed = {
+      ...remapped,
+      sequence: 3,
+      timestampMs: resumedTimestampMs,
+      feedIntegrity: remapped.feedIntegrity
+        ? { ...remapped.feedIntegrity, receivedAtMs: resumedTimestampMs }
+        : null,
+    };
+    expect(tracker.publish(resumed)?.state).toBe("observed");
   });
 
   it("rejects malformed runtime metadata without throwing or advancing the baseline", () => {
