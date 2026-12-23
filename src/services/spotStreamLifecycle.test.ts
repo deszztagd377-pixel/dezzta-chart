@@ -39,6 +39,30 @@ describe("single-pair Spot stream handoff", () => {
       .rejects.toThrow(/previous Spot stream shutdown was not confirmed/i);
   });
 
+  it("coalesces concurrent close confirmations for the same socket", async () => {
+    let confirmClose!: (confirmed: boolean) => void;
+    const closeAndWait = vi.fn(() => new Promise<boolean>(resolve => {
+      confirmClose = resolve;
+    }));
+    const connection = { closeAndWait };
+    const first = waitForPreviousSpotStreamShutdown(connection);
+    const second = waitForPreviousSpotStreamShutdown(connection);
+    expect(closeAndWait).toHaveBeenCalledOnce();
+    confirmClose(true);
+    await expect(Promise.all([first, second])).resolves.toEqual([undefined, undefined]);
+  });
+
+  it("allows a later close retry after an unconfirmed shutdown", async () => {
+    const closeAndWait = vi.fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    const connection = { closeAndWait };
+    await expect(waitForPreviousSpotStreamShutdown(connection))
+      .rejects.toThrow(/shutdown was not confirmed/i);
+    await expect(waitForPreviousSpotStreamShutdown(connection)).resolves.toBeUndefined();
+    expect(closeAndWait).toHaveBeenCalledTimes(2);
+  });
+
   it("treats an absent previous connection as already clear", async () => {
     await expect(waitForPreviousSpotStreamShutdown(null)).resolves.toBeUndefined();
   });
