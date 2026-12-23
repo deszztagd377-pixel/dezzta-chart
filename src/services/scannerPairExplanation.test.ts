@@ -46,7 +46,7 @@ describe("explainScannerPairEvidence", () => {
     const analysis = depth("BTCUSDT");
     expect(analysis.ok).toBe(true);
     const message = explainScannerPairEvidence(row, "BTCUSDT", analysis);
-    expect(message).toContain("order-book identity does not match");
+    expect(message).toContain("order-book symbol or canonical instrument identity does not match");
     expect(message).not.toContain("spread ");
   });
 
