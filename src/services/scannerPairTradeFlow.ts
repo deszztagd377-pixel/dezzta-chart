@@ -80,7 +80,7 @@ export class ScannerPairTradeFlowAccumulator {
     const rawTradeId = value.tradeId;
     const tradeId = typeof rawTradeId === "number" && Number.isSafeInteger(rawTradeId) && rawTradeId > 0
       ? BigInt(rawTradeId)
-      : typeof rawTradeId === "string" && /^[1-9]\\d*$/.test(rawTradeId)
+      : typeof rawTradeId === "string" && /^[1-9]\d*$/.test(rawTradeId)
         ? BigInt(rawTradeId) : null;
     if (tradeId === null) return false;
     const price = parsePositiveDecimal(value.price);
