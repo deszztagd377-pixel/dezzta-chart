@@ -53,6 +53,20 @@ describe("ScannerLiquidityChangeAccumulator", () => {
     expect(tracker.publish({ ...remapped, sequence: 3, timestampMs: 1_800_000_000_500 })?.state).toBe("observed");
   });
 
+  it("rejects duplicate or unsorted price levels before comparing", () => {
+    const tracker = new ScannerLiquidityChangeAccumulator();
+    tracker.publish(snapshot(10, 1_800_000_000_000));
+    expect(tracker.publish(snapshot(11, 1_800_000_000_250, [
+      { price: 100, size: 1 }, { price: 100, size: 2 },
+    ]))).toBeNull();
+    expect(tracker.publish(snapshot(11, 1_800_000_000_250, [
+      { price: 99, size: 1 }, { price: 100, size: 2 },
+    ]))).toBeNull();
+    expect(tracker.publish(snapshot(11, 1_800_000_000_250))).toMatchObject({
+      state: "observed", previousSequence: 10, sequence: 11,
+    });
+  });
+
   it("clears its baseline when the selected pair is reset", () => {
     const tracker = new ScannerLiquidityChangeAccumulator();
     tracker.publish(snapshot(10, 1_800_000_000_000));
