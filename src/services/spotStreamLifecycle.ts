@@ -7,13 +7,30 @@ export function shouldRetrySpotStreamAfterControlCheck(
   return control.enabled && control.canEnable;
 }
 
+const pendingSpotCloseByConnection = new WeakMap<object, Promise<void>>();
+
 export async function waitForPreviousSpotStreamShutdown(
   connection: Pick<SpotWebSocketConnection, 'closeAndWait'> | null | undefined,
 ): Promise<void> {
   if (!connection) return;
-  const confirmed = await connection.closeAndWait(1_500);
-  if (!confirmed) {
-    throw new Error('Previous Spot stream shutdown was not confirmed; activation of the next pair is blocked.');
+  const key = connection as object;
+  const pending = pendingSpotCloseByConnection.get(key);
+  if (pending) return pending;
+
+  const closing = (async () => {
+    const confirmed = await connection.closeAndWait(1_500);
+    if (!confirmed) {
+      throw new Error('Previous Spot stream shutdown was not confirmed; activation of the next pair is blocked.');
+    }
+  })();
+  pendingSpotCloseByConnection.set(key, closing);
+  try {
+    await closing;
+  } finally {
+    // A failed close must be retryable; only coalesce concurrent waiters.
+    if (pendingSpotCloseByConnection.get(key) === closing) {
+      pendingSpotCloseByConnection.delete(key);
+    }
   }
 }
 
