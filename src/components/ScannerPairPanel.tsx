@@ -66,8 +66,6 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       setScannerLiveEventCount(count => count + 1);
       if (event.type === "trade" && tradeFlowAccumulator.current.publish(event, instrument)) {
         setTradeFlowSnapshot(tradeFlowAccumulator.current.snapshot());
-    tradeActivityAccumulator.current.reset({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
-    setTradeActivitySnapshot(tradeActivityAccumulator.current.snapshot(Date.now()));
       }
       if (event.type === "trade" && tradeActivityAccumulator.current.publish(event, instrument)) {
         setTradeActivitySnapshot(tradeActivityAccumulator.current.snapshot(Date.now()));
@@ -272,7 +270,18 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       rawSymbol: selected.rawSymbol,
     });
     setTradeFlowSnapshot(tradeFlowAccumulator.current.snapshot());
+    tradeActivityAccumulator.current.reset({
+      canonicalInstrumentId: selected.canonicalInstrumentId,
+      rawSymbol: selected.rawSymbol,
+    });
+    setTradeActivitySnapshot(tradeActivityAccumulator.current.snapshot(Date.now()));
   }, [baseId, instruments]);
+
+  // Age the 5-second activity window even when no new trades arrive, so quiet
+  // or disconnected streams cannot leave stale metrics looking current.
+  useEffect(() => {
+    setTradeActivitySnapshot(tradeActivityAccumulator.current.snapshot(nowMs));
+  }, [nowMs]);
   const depthRows = useMemo(() => depthCache.snapshots.map(snapshot => ({
     snapshot,
     analysis: analyzeOrderBookSnapshot(snapshot, {
