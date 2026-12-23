@@ -319,6 +319,8 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     }),
   })), [depthCache, nowMs]);
   const freshDepthRows = depthRows.filter(row => row.analysis.ok);
+  const selectedDepthRow = depthRows.find(row => row.snapshot.canonicalInstrumentId === baseId);
+  const selectedDepthFeedIntegrity = selectedDepthRow?.snapshot.feedIntegrity ?? null;
   const freshDepthByInstrument = useMemo(() => new Map(
     freshDepthRows.flatMap(row => row.analysis.ok
       ? [[row.analysis.canonicalInstrumentId, row.analysis] as const]
@@ -532,6 +534,18 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
           </div>
           <strong>{freshDepthRows.length} fresh</strong>
         </header>
+        <div className="scanner-pair__feed-integrity" data-state={!selectedDepthFeedIntegrity ? "unavailable" : selectedDepthRow?.analysis.ok ? "observed" : "stale"} aria-live="polite">
+          <strong>FEED INTEGRITY · {baseInstrument?.rawSymbol ?? "SELECT PAIR"} · {selectedDepthRow ? (selectedDepthRow.analysis.ok ? "FRESH" : "STALE") : "WAITING"}</strong>
+          {selectedDepthFeedIntegrity ? (
+            <>
+              <span>Sequence gaps: {selectedDepthFeedIntegrity.sequenceGaps}</span>
+              <span>Out-of-order: {selectedDepthFeedIntegrity.outOfOrderFrames}</span>
+              <span>Duplicate / replay: {selectedDepthFeedIntegrity.duplicateOrReplayFrames}</span>
+              <span>Event ingest age: {selectedDepthFeedIntegrity.ingestAgeMs === null ? "clock skew / unavailable" : selectedDepthFeedIntegrity.ingestAgeMs + " ms"}</span>
+            </>
+          ) : <span>Belum ada telemetry integrity dari snapshot depth pair aktif.</span>}
+          <small>Counter berasal dari sesi upstream Binance dan reset saat upstream reconnect. Event ingest age adalah waktu terima Worker dikurangi event timestamp bursa; bukan end-to-end client latency.</small>
+        </div>
         <div className="scanner-pair__liquidity-change" data-state={liquidityChangeSnapshot?.state ?? "waiting"} aria-live="polite">
           <strong>VISIBLE LIQUIDITY CHANGE · {liquidityChangeSnapshot?.symbol ?? baseInstrument?.rawSymbol ?? "SELECT PAIR"}</strong>
           {liquidityChangeSnapshot?.state === "observed" && liquidityChangeSnapshot.bid && liquidityChangeSnapshot.ask ? (

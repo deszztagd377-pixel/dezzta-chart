@@ -52,6 +52,21 @@ export class ScannerDepthSnapshotStore {
     const value = event as Record<string, unknown>;
     const sequence = value.finalUpdateId;
     const timestampMs = value.receivedAtMs;
+    const eventTimeMs = value.eventTimeMs;
+    const telemetry = value.feedIntegrity;
+    const feedIntegrity = typeof telemetry === 'object' && telemetry !== null && !Array.isArray(telemetry) &&
+      Number.isSafeInteger((telemetry as Record<string, unknown>).sequenceGaps) && Number((telemetry as Record<string, unknown>).sequenceGaps) >= 0 &&
+      Number.isSafeInteger((telemetry as Record<string, unknown>).duplicateOrReplayFrames) && Number((telemetry as Record<string, unknown>).duplicateOrReplayFrames) >= 0 &&
+      Number.isSafeInteger((telemetry as Record<string, unknown>).outOfOrderFrames) && Number((telemetry as Record<string, unknown>).outOfOrderFrames) >= 0 &&
+      typeof eventTimeMs === 'number' && Number.isSafeInteger(eventTimeMs) && eventTimeMs >= 0
+      ? Object.freeze({
+          sequenceGaps: Number((telemetry as Record<string, unknown>).sequenceGaps),
+          duplicateOrReplayFrames: Number((telemetry as Record<string, unknown>).duplicateOrReplayFrames),
+          outOfOrderFrames: Number((telemetry as Record<string, unknown>).outOfOrderFrames),
+          ingestAgeMs: Number(timestampMs) >= eventTimeMs ? Number(timestampMs) - eventTimeMs : null,
+          receivedAtMs: Number(timestampMs),
+        })
+      : null;
     if (typeof sequence !== 'number' || !Number.isSafeInteger(sequence) || sequence < 0 ||
         typeof timestampMs !== 'number' || !Number.isSafeInteger(timestampMs) || timestampMs <= 0) return false;
     // A provider may publish a temporarily one-sided book; only a fully empty book is rejected below.
@@ -90,6 +105,7 @@ export class ScannerDepthSnapshotStore {
       venue: identity.venue,
       sequence: Number(sequence),
       timestampMs: Number(timestampMs),
+      feedIntegrity,
       bids: Object.freeze(preservePresence(bids, existing?.bids)),
       asks: Object.freeze(preservePresence(asks, existing?.asks)),
     });

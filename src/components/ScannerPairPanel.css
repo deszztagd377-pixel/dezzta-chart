@@ -195,3 +195,26 @@
 .scanner-pair__liquidity-change small { color: #8194a9; line-height: 1.45; }
 .scanner-pair__liquidity-change[data-state="warming_up"],
 .scanner-pair__liquidity-change[data-state="waiting"] { border-color: #40566c; }
+
+
+.scanner-pair__feed-integrity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px 14px;
+  margin: 10px 0;
+  border: 1px solid #34475b;
+  border-radius: 7px;
+  padding: 10px;
+  background: #101d2a;
+  color: #b9c9d9;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.scanner-pair__feed-integrity strong,
+.scanner-pair__feed-integrity small { flex-basis: 100%; }
+.scanner-pair__feed-integrity strong { color: #dce6f2; letter-spacing: .3px; }
+.scanner-pair__feed-integrity small { color: #8194a9; line-height: 1.45; }
+.scanner-pair__feed-integrity[data-state="unavailable"] { border-color: #40566c; }
+
+.scanner-pair__feed-integrity[data-state="stale"] { border-color: #8c7848; }
