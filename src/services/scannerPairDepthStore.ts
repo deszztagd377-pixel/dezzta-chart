@@ -16,15 +16,18 @@ const EMPTY: ScannerDepthCache = Object.freeze({ revision: 0, snapshots: Object.
 // means continuous level presence was not observed and its timer must restart.
 const MAX_CONTIGUOUS_PRESENCE_GAP_MS = 1_000;
 
-function parseLevels(value: unknown): Array<{ price: number; size: number }> | null {
+function parseLevels(value: unknown, side: 'bid' | 'ask'): Array<{ price: number; size: number }> | null {
   if (!Array.isArray(value) || value.length > 50) return null;
   const levels: Array<{ price: number; size: number }> = [];
+  let previousPrice = side === 'bid' ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
   for (const row of value) {
     if (!Array.isArray(row) || row.length < 2) return null;
     const price = typeof row[0] === 'string' ? Number(row[0]) : Number.NaN;
     const size = typeof row[1] === 'string' ? Number(row[1]) : Number.NaN;
-    if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(size) || size <= 0) return null;
+    if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(size) || size <= 0 ||
+        (side === 'bid' ? price >= previousPrice : price <= previousPrice)) return null;
     levels.push({ price, size });
+    previousPrice = price;
   }
   return levels;
 }
@@ -52,8 +55,8 @@ export class ScannerDepthSnapshotStore {
     if (typeof sequence !== 'number' || !Number.isSafeInteger(sequence) || sequence < 0 ||
         typeof timestampMs !== 'number' || !Number.isSafeInteger(timestampMs) || timestampMs <= 0) return false;
     // A provider may publish a temporarily one-sided book; only a fully empty book is rejected below.
-    const bids = parseLevels(value.bids);
-    const asks = parseLevels(value.asks);
+    const bids = parseLevels(value.bids, 'bid');
+    const asks = parseLevels(value.asks, 'ask');
     if (!bids || !asks || (!bids.length && !asks.length)) return false;
 
     // Carry sequence continuity and observed-level presence only when the full
