@@ -228,4 +228,54 @@ describe("Spot downstream WebSocket client", () => {
     expect(onError.mock.calls[0][0].message).toContain("OHLC price bounds");
   });
 
+  it("rejects invalid live kline prices, bounds, timestamps and interval", () => {
+    const emitLiveKline = (event: Record<string, unknown>) => {
+      let socket!: FakeSocket;
+      const onEvent = vi.fn();
+      const onError = vi.fn();
+      const connection = connectSpotWebSocket({
+        baseUrl: "https://market.example.test", symbol: "BTCUSDT", ticket: "9".repeat(64),
+        onEvent, onError,
+        webSocketFactory: (url, protocols) => {
+          socket = new FakeSocket(url, protocols);
+          socket.readyState = 1;
+          return socket as unknown as WebSocket;
+        },
+      });
+      socket.emit("message", { data: JSON.stringify({
+        type: "subscribed", provider: "binance_spot", dataset: "SPOT",
+        marketType: "spot", symbol: "BTCUSDT",
+      }) });
+      socket.emit("message", { data: JSON.stringify({
+        type: "market_data", provider: "binance_spot", dataset: "SPOT",
+        marketType: "spot", symbol: "BTCUSDT", event,
+      }) });
+      return { connection, onEvent, onError };
+    };
+    const valid = {
+      type: "kline", provider: "binance_spot", symbol: "BTCUSDT", interval: "1m",
+      openTimeMs: 1_700_000_040_000, eventTimeMs: 1_700_000_041_000,
+      receivedAtMs: 1_700_000_041_010, open: "100", high: "102", low: "99",
+      close: "101", baseVolume: "0",
+    };
+    const accepted = emitLiveKline(valid);
+    expect(accepted.onEvent).toHaveBeenCalledOnce();
+    expect(accepted.onError).not.toHaveBeenCalled();
+
+    for (const invalid of [
+      { ...valid, open: "0" },
+      { ...valid, high: "98" },
+      { ...valid, low: "103" },
+      { ...valid, eventTimeMs: 1_700_000_039_999 },
+      { ...valid, receivedAtMs: -1 },
+      { ...valid, interval: "5m" },
+      { ...valid, baseVolume: "-1" },
+    ]) {
+      const rejected = emitLiveKline(invalid);
+      expect(rejected.onError).toHaveBeenCalledOnce();
+      expect(rejected.onEvent).not.toHaveBeenCalled();
+      expect(rejected.connection.state).toBe("closed");
+    }
+  });
+
 });
