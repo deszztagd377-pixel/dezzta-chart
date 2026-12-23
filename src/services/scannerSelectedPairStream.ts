@@ -69,6 +69,22 @@ export class ScannerSelectedPairStream {
     this.removeBackgroundObserver?.();
     this.removeBackgroundObserver = null;
 
+    // Arm background cancellation before any asynchronous authentication or
+    // ticket request. Otherwise the app can background while start() is pending
+    // and the socket may be opened after the global OFF lifecycle has fired.
+    const observeBackground = this.options.observeBackground ?? observeSpotStreamBackground;
+    const removeBackgroundObserver = observeBackground(() => {
+      if (generation !== this.generation) return;
+      void this.stop().catch(error => {
+        this.options.onError?.(error instanceof Error ? error : new Error("Scanner stream shutdown failed."));
+      });
+    });
+    if (generation !== this.generation) {
+      removeBackgroundObserver();
+      return false;
+    }
+    this.removeBackgroundObserver = removeBackgroundObserver;
+
     const idToken = await this.options.getIdToken();
     if (generation !== this.generation) return false;
     const requestTicket = this.options.requestTicket ?? requestSpotWebSocketTicket;
@@ -103,12 +119,6 @@ export class ScannerSelectedPairStream {
       },
     });
     this.connection = connection;
-    const observeBackground = this.options.observeBackground ?? observeSpotStreamBackground;
-    this.removeBackgroundObserver = observeBackground(() => {
-      void this.stop().catch(error => {
-        this.options.onError?.(error instanceof Error ? error : new Error("Scanner stream shutdown failed."));
-      });
-    });
     return true;
   }
 
