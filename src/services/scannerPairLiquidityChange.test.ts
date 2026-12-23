@@ -53,6 +53,24 @@ describe("ScannerLiquidityChangeAccumulator", () => {
     expect(tracker.publish({ ...remapped, sequence: 3, timestampMs: 1_800_000_000_500 })?.state).toBe("observed");
   });
 
+  it("rejects malformed runtime metadata without throwing or advancing the baseline", () => {
+    const tracker = new ScannerLiquidityChangeAccumulator();
+    tracker.publish(snapshot(10, 1_800_000_000_000));
+    const malformed = [
+      { ...snapshot(11, 1_800_000_000_250), sourceId: null },
+      { ...snapshot(11, 1_800_000_000_250), venue: 42 },
+      { ...snapshot(11, 1_800_000_000_250), symbol: null },
+      { ...snapshot(11, 1_800_000_000_250), canonicalInstrumentId: null },
+    ];
+    for (const value of malformed) {
+      expect(() => tracker.publish(value as unknown as OrderBookSnapshot)).not.toThrow();
+      expect(tracker.publish(value as unknown as OrderBookSnapshot)).toBeNull();
+    }
+    expect(tracker.publish(snapshot(11, 1_800_000_000_500))).toMatchObject({
+      state: "observed", previousSequence: 10, sequence: 11,
+    });
+  });
+
   it("rejects duplicate or unsorted price levels before comparing", () => {
     const tracker = new ScannerLiquidityChangeAccumulator();
     tracker.publish(snapshot(10, 1_800_000_000_000));
