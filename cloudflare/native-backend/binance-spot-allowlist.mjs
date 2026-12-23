@@ -1,4 +1,5 @@
 const MAX_BINANCE_SPOT_ALLOWLIST_SYMBOLS = 150;
+const ALL_TRADING_SPOT = "ALL_TRADING_SPOT";
 const SYMBOL_PATTERN = /^[A-Z0-9]{5,24}$/;
 
 /**
@@ -9,6 +10,9 @@ const SYMBOL_PATTERN = /^[A-Z0-9]{5,24}$/;
 export function parseBinanceSpotAllowlist(value) {
   if (typeof value !== "string" || value.length === 0) {
     return { valid: false, symbols: [], reason: "allowlist_missing" };
+  }
+  if (value === ALL_TRADING_SPOT) {
+    return { valid: true, symbols: [], allTradingSpot: true, reason: null };
   }
   const symbols = value.split(",").map(item => item.trim());
   if (symbols.length === 0 || symbols.length > MAX_BINANCE_SPOT_ALLOWLIST_SYMBOLS) {

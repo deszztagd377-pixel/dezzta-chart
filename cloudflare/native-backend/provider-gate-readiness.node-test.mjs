@@ -31,6 +31,7 @@ test("production Binance Spot approval, terms, and billing gates match the verif
   const productionConfig = JSON.parse(
     readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"),
   );
+  assert.equal(productionConfig.vars.BINANCE_SPOT_ALLOWED_SYMBOLS, "ALL_TRADING_SPOT");
   for (const key of [
     "BINANCE_SPOT_SOURCE_APPROVED",
     "BINANCE_SPOT_PROVIDER_TERMS_VERIFIED",
