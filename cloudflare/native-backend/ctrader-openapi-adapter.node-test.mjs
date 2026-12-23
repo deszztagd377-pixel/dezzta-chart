@@ -108,6 +108,7 @@ test("rejects duplicate quote IDs within cTrader depth delta arrays", () => {
     payloadType: 2155,
     payload: {
       ctidTraderAccountId: account, symbolId: "77",
+      newQuotes: [{ id: "45", bid: "203450000", size: "100" }],
       deletedQuotes: ["44", "44"],
     },
   }, { symbols }), /Duplicate cTrader depth quote ID in deletedQuotes/);
