@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { shouldAssertAllFeedsRemainOff, shouldDeferGlobalOffCleanup } from "./public-wss-smoke-policy.mjs";
 
 test("standalone Binance live smoke does not defer Global OFF when cTrader is not being probed", () => {
@@ -48,4 +49,10 @@ test("authenticated Global OFF closeout owns the final OFF assertion", () => {
   assert.equal(shouldAssertAllFeedsRemainOff({
     requireGlobalOff: true, hasSpotSmokeInputs: false, hasCtraderSmokeInputs: false,
   }), false);
+});
+
+
+test("production WSS dispatch requires authenticated cTrader depth proof by default", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/wss-production-smoke.yml", import.meta.url), "utf8");
+  assert.match(workflow, /^      require_authenticated_ctrader_live:\n        description: Fail unless authenticated cTrader WSS upgrade and a real market-depth delta are observed\n        required: true\n        default: true\n        type: boolean$/m);
 });
