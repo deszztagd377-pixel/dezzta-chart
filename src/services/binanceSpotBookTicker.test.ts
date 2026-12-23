@@ -72,14 +72,24 @@ describe("Binance public bookTicker snapshot", () => {
     expect(metrics.imbalance).toBeCloseTo(98 / 302, 8);
   });
 
-  it("rejects rate-limit responses and catalogue sizes outside the supported cap", async () => {
+  it("rejects rate limits and enforces the 2,000-instrument catalogue boundary", async () => {
     const rateLimited = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}", { status: 429 }));
     await expect(fetchBinanceSpotBookTickerSnapshot({ instruments, fetchImpl: rateLimited }))
       .rejects.toThrow("rate limit");
+    const maximumCatalogue = Array.from({ length: 2_000 }, (_, index) => ({
+      rawSymbol: "COIN" + String(index).padStart(4, "0") + "USDT",
+    }));
+    const accepted = await fetchBinanceSpotBookTickerSnapshot({
+      instruments: maximumCatalogue,
+      fetchImpl: vi.fn<typeof fetch>().mockResolvedValue(new Response("[]", { status: 200 })),
+    });
+    expect(accepted.requestedSymbols).toBe(2_000);
+    expect(accepted.returnedSymbols).toBe(0);
+    expect(accepted.missingSymbols).toHaveLength(2_000);
     await expect(fetchBinanceSpotBookTickerSnapshot({
-      instruments: Array.from({ length: 151 }, () => ({ rawSymbol: "BTCUSDT" })),
+      instruments: [...maximumCatalogue, { rawSymbol: "COIN2000USDT" }],
       fetchImpl: rateLimited,
-    })).rejects.toThrow("between 1 and 150");
+    })).rejects.toThrow("between 1 and 2,000");
   });
 });
 
