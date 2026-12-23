@@ -216,3 +216,5 @@
 .scanner-pair__feed-integrity strong { color: #dce6f2; letter-spacing: .3px; }
 .scanner-pair__feed-integrity small { color: #8194a9; line-height: 1.45; }
 .scanner-pair__feed-integrity[data-state="unavailable"] { border-color: #40566c; }
+
+.scanner-pair__feed-integrity[data-state="stale"] { border-color: #8c7848; }
