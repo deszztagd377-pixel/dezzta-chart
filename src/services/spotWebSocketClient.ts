@@ -87,11 +87,16 @@ function parseServerMessage(raw: unknown, expectedSymbol: string): { subscribed:
       const high = event.high as string;
       const low = event.low as string;
       const close = event.close as string;
-      if (compareDecimalStrings(high, low) < 0 ||
+      if ([open, high, low, close].some(price => compareDecimalStrings(price, "0") <= 0)) {
+        throw new Error("Spot historical candle contains a non-positive OHLC price.");
+      }
+      // Zero base volume is valid for a no-trade interval; only prices must be positive.
+      const validatedLow = event.low as string;
+      if (compareDecimalStrings(high, validatedLow) < 0 ||
           compareDecimalStrings(high, open) < 0 ||
           compareDecimalStrings(high, close) < 0 ||
-          compareDecimalStrings(low, open) > 0 ||
-          compareDecimalStrings(low, close) > 0) {
+          compareDecimalStrings(validatedLow, open) > 0 ||
+          compareDecimalStrings(validatedLow, close) > 0) {
         throw new Error("Spot historical candle violates OHLC price bounds.");
       }
       previousOpenTime = Number(event.openTimeMs);
