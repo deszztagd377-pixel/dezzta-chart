@@ -67,13 +67,16 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
     setServerBusy(true);
     setError(null);
     try {
+      // Close the local socket before waiting for the remote OFF response. The
+      // server request still performs the authoritative upstream shutdown.
+      if (!enabled) await disconnect();
       const token = await getIdToken();
       const next = await setCtraderServerEnabled(apiBaseUrl, token, enabled);
       setServerState(next);
-      if (!enabled) await disconnect();
     } catch (reason) {
+      if (!enabled) setServerState(null);
       setError(reason instanceof Error ? reason.message : "Kontrol global cTrader gagal.");
-      await refreshServerState();
+      if (enabled) await refreshServerState();
     } finally {
       setServerBusy(false);
     }
