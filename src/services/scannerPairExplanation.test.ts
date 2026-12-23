@@ -12,9 +12,9 @@ const row: ScannerPairRow = {
 };
 const nowMs = 1_800_000_000_000;
 
-function depth(symbol = "ETHUSDT") {
+function depth(symbol = "ETHUSDT", canonicalInstrumentId = row.canonicalInstrumentId) {
   return analyzeOrderBookSnapshot({
-    canonicalInstrumentId: row.canonicalInstrumentId,
+    canonicalInstrumentId,
     symbol,
     sourceId: "binance-spot",
     venue: "binance",
@@ -46,8 +46,17 @@ describe("explainScannerPairEvidence", () => {
     const analysis = depth("BTCUSDT");
     expect(analysis.ok).toBe(true);
     const message = explainScannerPairEvidence(row, "BTCUSDT", analysis);
-    expect(message).toContain("order-book identity does not match");
+    expect(message).toContain("order-book symbol or canonical instrument identity does not match");
     expect(message).not.toContain("spread ");
+  });
+
+  it("withholds depth when the canonical instrument identity differs despite a matching symbol", () => {
+    const analysis = depth("ETHUSDT", "123e4567-e89b-12d3-a456-426614174099");
+    expect(analysis.ok).toBe(true);
+    const message = explainScannerPairEvidence(row, "BTCUSDT", analysis);
+    expect(message).toContain("canonical instrument identity does not match");
+    expect(message).not.toContain("spread ");
+    expect(message).not.toContain("visible depth imbalance");
   });
 
   it("combines only matching observed spread, imbalance, near-band and level-presence evidence", () => {

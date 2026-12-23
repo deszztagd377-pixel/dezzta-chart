@@ -26,8 +26,9 @@ export function explainScannerPairEvidence(
     const reason = depth && !depth.ok ? depth.reason.replace(/_/g, " ") : "not received or expired";
     return `${row.symbol}: ${comparison}; order-book evidence unavailable (${reason}), so liquidity imbalance is not inferred.`;
   }
-  if (depth.symbol !== row.symbol) {
-    return `${row.symbol}: ${comparison}; order-book identity does not match this pair, so depth metrics are withheld.`;
+  if (depth.symbol !== row.symbol ||
+      depth.canonicalInstrumentId !== row.canonicalInstrumentId) {
+    return `${row.symbol}: ${comparison}; order-book symbol or canonical instrument identity does not match this pair, so depth metrics are withheld.`;
   }
 
   const imbalance = depth.depthImbalance === null
