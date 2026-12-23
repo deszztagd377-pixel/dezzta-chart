@@ -7,7 +7,9 @@ import { normalizeOhlcvSeriesIdentity } from "./ohlcv-contract.mjs";
 import { parseBinanceSpotAllowlist } from "./binance-spot-allowlist.mjs";
 const SERVICE = "dezzta-chart-native-backend";
 const BUILD = "native-d1-durable-spot-upstream-2026-12-13";
-const CATALOG_LIMIT = 500;
+const CATALOG_LIMIT = 2_000;
+const MAX_SYNCED_SPOT_SYMBOLS = 2_000;
+const SPOT_CATALOG_BATCH_STATEMENTS = 90;
 const TICKET_TTL_MS = 90_000;
 const FIREBASE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 
@@ -613,7 +615,7 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
   const allowlist = parseBinanceSpotAllowlist(env.BINANCE_SPOT_ALLOWED_SYMBOLS);
   const allowedSymbols = allowlist.symbols;
   if (!allowlist.valid) {
-    return json({ error: "spot_catalogue_allowlist_missing_or_exceeds_150" }, 409);
+    return json({ error: "spot_catalogue_allowlist_missing_or_malformed" }, 409);
   }
 
   let response;
@@ -654,10 +656,14 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
         row.symbol !== row.baseAsset + row.quoteAsset || row.baseAsset === row.quoteAsset) continue;
     sourceBySymbol.set(row.symbol, row);
   }
-  const selected = allowedSymbols.map(symbol => {
-    const row = sourceBySymbol.get(symbol);
-    return row ? { symbol, baseAsset: row.baseAsset, quoteAsset: row.quoteAsset } : null;
-  });
+  const selected = allowlist.allTradingSpot
+    ? [...sourceBySymbol.values()]
+      .map(row => ({ symbol: row.symbol, baseAsset: row.baseAsset, quoteAsset: row.quoteAsset }))
+      .sort((left, right) => left.symbol.localeCompare(right.symbol))
+    : allowedSymbols.map(symbol => {
+      const row = sourceBySymbol.get(symbol);
+      return row ? { symbol, baseAsset: row.baseAsset, quoteAsset: row.quoteAsset } : null;
+    });
   if (selected.some(row => row === null)) {
     return json({
       error: "allowlisted_binance_spot_symbol_not_trading_or_missing",
@@ -665,9 +671,20 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
     }, 409);
   }
 
-  const statements = [];
+  if (selected.length === 0) {
+    return json({ error: "binance_exchange_info_has_no_trading_spot_symbols" }, 409);
+  }
+  if (selected.length > MAX_SYNCED_SPOT_SYMBOLS) {
+    return json({ error: "spot_catalogue_exceeds_2000_symbol_sync_limit", symbolCount: selected.length }, 409);
+  }
+
+  let syncedSymbolCount = 0;
   try {
-    for (const item of selected) {
+    const symbolsPerBatch = Math.floor(SPOT_CATALOG_BATCH_STATEMENTS / 3);
+    for (let offset = 0; offset < selected.length; offset += symbolsPerBatch) {
+      const batchItems = selected.slice(offset, offset + symbolsPerBatch);
+      const statements = [];
+      for (const item of batchItems) {
       const canonicalId = await canonicalBinanceSpotInstrumentId(item.symbol);
       const name = item.baseAsset + "/" + item.quoteAsset;
       statements.push(env.DB.prepare(
@@ -688,13 +705,24 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
         "VALUES(?,?,'active',?,NULL) ON CONFLICT(subject_id,canonical_id) DO UPDATE SET " +
         "status='active',granted_at_ms=excluded.granted_at_ms,revoked_at_ms=NULL",
       ).bind(authentication.principal.subject, canonicalId, nowMs));
-    }
-    const results = await env.DB.batch(statements);
-    if (!Array.isArray(results) || results.length !== statements.length) {
-      return json({ error: "spot_catalogue_batch_unconfirmed" }, 503);
+      }
+      const results = await env.DB.batch(statements);
+      if (!Array.isArray(results) || results.length !== statements.length ||
+          results.some(result => result?.success === false)) {
+        return json({
+          error: "spot_catalogue_batch_unconfirmed",
+          syncedSymbolCount,
+          requestedSymbolCount: selected.length,
+        }, 503);
+      }
+      syncedSymbolCount += batchItems.length;
     }
   } catch {
-    return json({ error: "spot_catalogue_sync_failed" }, 503);
+    return json({
+      error: "spot_catalogue_sync_failed",
+      syncedSymbolCount,
+      requestedSymbolCount: selected.length,
+    }, 503);
   }
 
   return json({
@@ -704,6 +732,7 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
     source: "binance_public_exchange_info",
     syncedSymbols: selected.map(item => item.symbol),
     symbolCount: selected.length,
+    catalogueMode: allowlist.allTradingSpot ? "all_trading_spot" : "explicit_allowlist",
     entitlementSubject: authentication.principal.subject,
     marketDataControlChanged: false,
     providerActivationChanged: false,
