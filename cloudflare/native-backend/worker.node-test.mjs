@@ -1930,7 +1930,7 @@ test("ALL_TRADING_SPOT imports every real active Spot symbol in bounded D1 batch
     },
     async batch(items) { statements.push(...items); batchSizes.push(items.length); return items.map(() => ({ success: true })); },
   };
-  const symbols = Array.from({ length: 65 }, (_, index) => {
+  const symbols = Array.from({ length: 1_000 }, (_, index) => {
     const base = "ASSET" + String(index).padStart(3, "0");
     return { symbol: base + "USDT", status: "TRADING", baseAsset: base, quoteAsset: "USDT", isSpotTradingAllowed: true };
   });
@@ -1957,13 +1957,13 @@ test("ALL_TRADING_SPOT imports every real active Spot symbol in bounded D1 batch
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.catalogueMode, "all_trading_spot");
-  assert.equal(body.symbolCount, 65);
-  assert.equal(body.syncedSymbols.length, 65);
+  assert.equal(body.symbolCount, 1_000);
+  assert.equal(body.syncedSymbols.length, 1_000);
   assert.deepEqual(body.syncedSymbols, [...body.syncedSymbols].sort());
   assert.ok(batchSizes.length > 1);
   assert.ok(batchSizes.every(size => size <= 90));
-  assert.equal(statements.length, 65 * 3);
-  assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instruments")).length, 65);
+  assert.equal(statements.length, 1_000 * 3);
+  assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instruments")).length, 1_000);
   assert.ok(!statements.some(item => /spot_market_data_control|UPDATE.*enabled/i.test(item.sql)));
 });
 
