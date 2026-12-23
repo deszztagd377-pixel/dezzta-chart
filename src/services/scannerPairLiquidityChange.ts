@@ -45,8 +45,9 @@ function readFeedIntegrity(snapshot: OrderBookSnapshot): VerifiedFeedIntegrity |
       !Number.isSafeInteger(integrity.duplicateOrReplayFrames) || integrity.duplicateOrReplayFrames < 0 ||
       !Number.isSafeInteger(integrity.outOfOrderFrames) || integrity.outOfOrderFrames < 0 ||
       integrity.receivedAtMs !== snapshot.timestampMs ||
-      (integrity.ingestAgeMs !== null &&
-        (!Number.isSafeInteger(integrity.ingestAgeMs) || integrity.ingestAgeMs < 0))) return null;
+      (integrity.ingestAgeMs === null ||
+        !Number.isSafeInteger(integrity.ingestAgeMs) || integrity.ingestAgeMs < 0 ||
+        integrity.ingestAgeMs > MAX_CONTIGUOUS_SNAPSHOT_GAP_MS)) return null;
   return integrity;
 }
 
