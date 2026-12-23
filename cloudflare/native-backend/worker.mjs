@@ -7,7 +7,8 @@ import { normalizeOhlcvSeriesIdentity } from "./ohlcv-contract.mjs";
 import { parseBinanceSpotAllowlist } from "./binance-spot-allowlist.mjs";
 const SERVICE = "dezzta-chart-native-backend";
 const BUILD = "native-d1-durable-spot-upstream-2026-12-13";
-const CATALOG_LIMIT = 2_000;
+const CATALOG_LIMIT = 500;
+const SPOT_CATALOG_LIMIT = 2_000;
 const MAX_SYNCED_SPOT_SYMBOLS = 2_000;
 const SPOT_CATALOG_BATCH_STATEMENTS = 90;
 const TICKET_TTL_MS = 90_000;
@@ -753,8 +754,8 @@ async function listAuthorizedSpotInstruments(request, env) {
       "WHERE m.provider='binance_spot' AND m.dataset='SPOT' AND m.market_type='spot' " +
       "AND m.valid_from_ns<=? AND (m.valid_to_ns IS NULL OR m.valid_to_ns>?) " +
       "AND i.is_active=1 AND e.subject_id=? AND e.status='active' " +
-      "ORDER BY m.raw_symbol,m.canonical_id LIMIT 150",
-    ).bind(nowNs, nowNs, authentication.principal.subject).all();
+      "ORDER BY m.raw_symbol,m.canonical_id LIMIT ?",
+    ).bind(nowNs, nowNs, authentication.principal.subject, SPOT_CATALOG_LIMIT).all();
     return json({ provider: "binance_spot", dataset: "SPOT", marketType: "spot", instruments: result.results || [] });
   } catch { return json({ error: "spot_catalogue_unavailable" }, 503); }
 }
