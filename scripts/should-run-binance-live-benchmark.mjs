@@ -1,6 +1,7 @@
 const LIVE_BENCHMARK_PATHS = new Set([
   ".github/workflows/ci.yml",
   ".github/workflows/wss-production-smoke.yml",
+  ".github/workflows/deploy-wss-production.yml",
   "cloudflare/native-backend/binance-spot-adapter.mjs",
   "cloudflare/native-backend/binance-spot-upstream.mjs",
   "cloudflare/native-backend/benchmark-binance-spot-live.mjs",
