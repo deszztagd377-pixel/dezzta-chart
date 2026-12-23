@@ -548,7 +548,7 @@ export class BinanceSpotUpstream {
       return;
     }
     state.book = next;
-    await this.publishDepthSnapshot(symbol, next, event.eventTimeMs);
+    await this.publishDepthSnapshot(symbol, next, event.eventTimeMs, state);
   }
 
   async synchronizeDepth(symbol, state) {
@@ -601,7 +601,7 @@ export class BinanceSpotUpstream {
     state.buffer = state.buffer.filter(event => event.finalUpdateId > book.updateId);
     state.status = "publishing";
     state.book = book;
-    await this.publishDepthSnapshot(symbol, book, Date.now());
+    await this.publishDepthSnapshot(symbol, book, buffered.at(-1)?.eventTimeMs ?? Date.now(), state);
     let current = book;
     let resync = false;
     while (state.buffer.length > 0) {
@@ -615,7 +615,7 @@ export class BinanceSpotUpstream {
           break;
         }
         current = next;
-        await this.publishDepthSnapshot(symbol, current, queued[index].eventTimeMs);
+        await this.publishDepthSnapshot(symbol, current, queued[index].eventTimeMs, state);
       }
       if (resync) break;
     }
@@ -633,7 +633,7 @@ export class BinanceSpotUpstream {
     state.snapshotRetryAfterMs = 0;
   }
 
-  async publishDepthSnapshot(symbol, book, eventTimeMs) {
+  async publishDepthSnapshot(symbol, book, eventTimeMs, state) {
     const identity = this.identities.get(symbol);
     if (!identity || book.status !== "ready") throw new Error("spot_depth_identity_or_book_missing");
     const receivedAtMs = Date.now();
@@ -645,6 +645,11 @@ export class BinanceSpotUpstream {
       finalUpdateId: book.updateId,
       eventTimeMs: Number.isSafeInteger(eventTimeMs) ? eventTimeMs : receivedAtMs,
       receivedAtMs,
+      feedIntegrity: {
+        sequenceGaps: state.sequenceGaps,
+        duplicateOrReplayFrames: state.duplicateOrReplayFrames,
+        outOfOrderFrames: state.outOfOrderFrames,
+      },
       bids: book.bids.slice(0, 50),
       asks: book.asks.slice(0, 50),
       snapshot: true,
