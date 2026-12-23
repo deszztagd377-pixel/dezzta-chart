@@ -4567,8 +4567,8 @@ def test_websocket_lease_refresh_schedule_precision_failure_closes_connection() 
     )
     assert any(
         isinstance(call, ast.Call)
-        and isinstance(call.func, ast.Attribute)
-        and call.func.attr == "close"
+        and isinstance(call.func, ast.Name)
+        and call.func.id == "close_websocket_once"
         and any(
             keyword.arg == "code"
             and isinstance(keyword.value, ast.Constant)
