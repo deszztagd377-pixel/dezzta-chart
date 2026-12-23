@@ -204,7 +204,7 @@ describe('describeOrderBookSnapshot', () => {
   it('labels large visible quote liquidity using the observed notional thresholds', () => {
     const result = analyzeOrderBookSnapshot(snapshot({
       timestampMs: NOW,
-      bids: [{ price: 99.9, size: 6_100, observedSinceMs: NOW - 4_000 }],
+      bids: [{ price: 99.9, size: 12_100, observedSinceMs: NOW - 4_000 }],
       asks: [{ price: 100.1, size: 5_900, observedSinceMs: NOW - 2_000 }],
     }), options);
     expect(result.ok).toBe(true);
