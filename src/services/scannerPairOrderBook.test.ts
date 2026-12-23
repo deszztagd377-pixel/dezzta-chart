@@ -30,7 +30,7 @@ describe('analyzeOrderBookSnapshot', () => {
     expect(result.askDepth).toBe(5);
     expect(result.depthImbalance).toBeCloseTo((result.bidDepth - result.askDepth) / result.totalDepth);
     expect(result.bidTopLevelConcentration).toBeCloseTo(2 / result.bidDepth);
-    expect(result.largestBidLevel).toMatchObject({ price: 99, size: 2, quoteNotional: 198 });
+    expect(result.largestBidLevel).toMatchObject({ price: 98, size: 3, quoteNotional: 294 });
     expect(result.largestAskLevel).toMatchObject({ price: 102, size: 4, quoteNotional: 408 });
   });
 
@@ -63,7 +63,7 @@ describe('analyzeOrderBookSnapshot', () => {
     const result = analyzeOrderBookSnapshot(snapshot({ asks: [] }), options);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.largestBidLevel?.quoteNotional).toBe(198);
+    expect(result.largestBidLevel?.quoteNotional).toBe(294);
     expect(result.largestBidLevel?.distancePct).toBeNull();
   });
 
