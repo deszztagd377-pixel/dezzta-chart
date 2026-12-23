@@ -35,12 +35,17 @@ export interface ScannerLiquidityChangeSnapshot {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SYMBOL = /^[A-Z0-9]{5,24}$/;
 
-function validLevels(levels: readonly OrderBookLevel[]): boolean {
-  return Array.isArray(levels) && levels.length <= 50 && levels.every(level =>
-    level && Number.isFinite(level.price) && level.price > 0 &&
-    Number.isFinite(level.size) && level.size > 0 &&
-    Number.isFinite(level.price * level.size) && level.price * level.size > 0,
-  );
+function validLevels(levels: readonly OrderBookLevel[], side: "bid" | "ask"): boolean {
+  if (!Array.isArray(levels) || levels.length > 50) return false;
+  let previousPrice = side === "bid" ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
+  for (const level of levels) {
+    if (!level || !Number.isFinite(level.price) || level.price <= 0 ||
+        !Number.isFinite(level.size) || level.size <= 0 ||
+        !Number.isFinite(level.price * level.size) || level.price * level.size <= 0 ||
+        (side === "bid" ? level.price >= previousPrice : level.price <= previousPrice)) return false;
+    previousPrice = level.price;
+  }
+  return true;
 }
 
 function totalQuote(levels: readonly OrderBookLevel[]): number {
@@ -109,7 +114,8 @@ export class ScannerLiquidityChangeAccumulator {
         !SYMBOL.test(snapshot.symbol) || !snapshot.sourceId.trim() || !snapshot.venue.trim() ||
         !Number.isSafeInteger(snapshot.sequence) || snapshot.sequence < 0 ||
         !Number.isSafeInteger(snapshot.timestampMs) || snapshot.timestampMs <= 0 ||
-        !validLevels(snapshot.bids) || !validLevels(snapshot.asks)) return null;
+        !validLevels(snapshot.bids, "bid") || !validLevels(snapshot.asks, "ask") ||
+        (!snapshot.bids.length && !snapshot.asks.length)) return null;
 
     const previous = this.previous;
     const sameIdentity = previous &&
