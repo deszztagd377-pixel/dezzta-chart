@@ -1986,6 +1986,7 @@ test("Spot instrument listing exposes the 2,000-symbol catalogue while remaining
         async all() { return { results: [{ symbol: "BTCUSDT" }, { symbol: "ETHUSDT" }] }; },
       };
     },
+    async batch() { return []; },
   };
   const fetchImpl = makeFirebaseLookupFetch({ localId: "firebase-user-123", validSince: "0", disabled: false }, []);
   const response = await listAuthorizedSpotInstruments(request("/v1/spot/instruments", {
