@@ -63,6 +63,23 @@ describe("explainScannerPairEvidence", () => {
     expect(message).toContain("participant identity");
   });
 
+  it("classifies observed large-liquidity levels by quote notional and reports their observed presence", () => {
+    const analysis = analyzeOrderBookSnapshot({
+      canonicalInstrumentId: row.canonicalInstrumentId,
+      symbol: "ETHUSDT", sourceId: "binance-spot", venue: "binance",
+      sequence: 19, timestampMs: nowMs,
+      bids: [{ price: 99.9, size: 6_100, observedSinceMs: nowMs - 4_000 }],
+      asks: [{ price: 100.1, size: 5_900, observedSinceMs: nowMs - 2_000 }],
+    }, {
+      nowMs, maxSnapshotAgeMs: 5_000, maxFutureSkewMs: 500, maxLevelsPerSide: 50,
+    });
+    expect(analysis.ok).toBe(true);
+    const message = explainScannerPairEvidence(row, "BTCUSDT", analysis);
+    expect(message).toContain("large visible liquidity (>=1M quote)");
+    expect(message).toContain("observed presence 4.0s");
+    expect(message).toContain("from midpoint");
+  });
+
   it("does not label a one-sided book as a directional imbalance", () => {
     const oneSided = analyzeOrderBookSnapshot({
       canonicalInstrumentId: row.canonicalInstrumentId,
