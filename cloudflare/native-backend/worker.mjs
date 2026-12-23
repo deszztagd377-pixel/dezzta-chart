@@ -740,9 +740,9 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
   });
 }
 
-async function listAuthorizedSpotInstruments(request, env) {
+async function listAuthorizedSpotInstruments(request, env, fetchImpl = fetch) {
   if (!validDbBinding(env?.DB)) return json({ error: "spot_catalogue_unavailable" }, 503);
-  const authentication = await authenticateRequest(request, env);
+  const authentication = await authenticateRequest(request, env, fetchImpl);
   if (authentication.response) return authentication.response;
   const nowNs = (BigInt(Date.now()) * 1_000_000n).toString();
   try {
