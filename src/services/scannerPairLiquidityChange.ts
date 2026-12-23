@@ -110,8 +110,11 @@ export class ScannerLiquidityChangeAccumulator {
   }
 
   publish(snapshot: OrderBookSnapshot): ScannerLiquidityChangeSnapshot | null {
-    if (!snapshot || !UUID.test(snapshot.canonicalInstrumentId) ||
-        !SYMBOL.test(snapshot.symbol) || !snapshot.sourceId.trim() || !snapshot.venue.trim() ||
+    if (!snapshot || typeof snapshot !== "object" ||
+        typeof snapshot.canonicalInstrumentId !== "string" || !UUID.test(snapshot.canonicalInstrumentId) ||
+        typeof snapshot.symbol !== "string" || !SYMBOL.test(snapshot.symbol) ||
+        typeof snapshot.sourceId !== "string" || !snapshot.sourceId.trim() ||
+        typeof snapshot.venue !== "string" || !snapshot.venue.trim() ||
         !Number.isSafeInteger(snapshot.sequence) || snapshot.sequence < 0 ||
         !Number.isSafeInteger(snapshot.timestampMs) || snapshot.timestampMs <= 0 ||
         !validLevels(snapshot.bids, "bid") || !validLevels(snapshot.asks, "ask") ||
