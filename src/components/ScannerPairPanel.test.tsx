@@ -11,7 +11,8 @@ vi.mock("../auth/AuthProvider", () => ({
   useAuth: () => authState,
 }));
 
-import ScannerPairPanel from "./ScannerPairPanel";
+import ScannerPairPanel, { switchScannerSelectedPair } from "./ScannerPairPanel";
+import type { SpotInstrument } from "../services/spotMarketDataClient";
 
 describe("ScannerPairPanel", () => {
   beforeEach(() => {
@@ -44,6 +45,136 @@ describe("ScannerPairPanel", () => {
     expect(markup).toContain("tidak mengaktifkan WebSocket atau upstream");
     expect(markup).not.toContain("STREAM ON");
     expect(markup).not.toContain("GLOBAL ON");
+  });
+
+
+  it("closes the previous pair before activating the newly selected pair", async () => {
+    const instrument: SpotInstrument = {
+      canonicalInstrumentId: "223e4567-e89b-42d3-a456-426614174000",
+      symbol: "ETHUSDT",
+      rawSymbol: "ETHUSDT",
+      baseAsset: "ETH",
+      quoteAsset: "USDT",
+      venue: "binance_spot",
+    };
+    const order: string[] = [];
+    const stream = {
+      stop: vi.fn(async () => { order.push("stop-old-pair"); }),
+      start: vi.fn(async () => { order.push("start-new-pair"); return true; }),
+    };
+    const onSelectedPair = vi.fn(() => order.push("select-new-pair"));
+    const onStatus = vi.fn(status => order.push("status:" + status));
+
+    await switchScannerSelectedPair({
+      stream,
+      instrument,
+      resume: true,
+      isCurrent: () => true,
+      onSelectedPair,
+      onStatus,
+      onError: vi.fn(),
+    });
+
+    expect(order).toEqual([
+      "stop-old-pair",
+      "select-new-pair",
+      "status:connecting",
+      "start-new-pair",
+    ]);
+    expect(stream.start).toHaveBeenCalledWith(instrument);
+  });
+
+  it("does not restart a stream when the user had already left it OFF", async () => {
+    const instrument: SpotInstrument = {
+      canonicalInstrumentId: "223e4567-e89b-42d3-a456-426614174000",
+      symbol: "ETHUSDT",
+      rawSymbol: "ETHUSDT",
+      baseAsset: "ETH",
+      quoteAsset: "USDT",
+      venue: "binance_spot",
+    };
+    const stream = { stop: vi.fn().mockResolvedValue(undefined), start: vi.fn() };
+    const onSelectedPair = vi.fn();
+
+    await switchScannerSelectedPair({
+      stream,
+      instrument,
+      resume: false,
+      isCurrent: () => true,
+      onSelectedPair,
+      onStatus: vi.fn(),
+      onError: vi.fn(),
+    });
+
+    expect(stream.stop).toHaveBeenCalledOnce();
+    expect(onSelectedPair).toHaveBeenCalledOnce();
+    expect(stream.start).not.toHaveBeenCalled();
+  });
+
+  it("does not start a stale pair handoff after a newer OFF or pair-change intent", async () => {
+    const instrument: SpotInstrument = {
+      canonicalInstrumentId: "223e4567-e89b-42d3-a456-426614174000",
+      symbol: "ETHUSDT",
+      rawSymbol: "ETHUSDT",
+      baseAsset: "ETH",
+      quoteAsset: "USDT",
+      venue: "binance_spot",
+    };
+    let releaseStop!: () => void;
+    let current = true;
+    const stream = {
+      stop: vi.fn(() => new Promise<void>(resolve => { releaseStop = resolve; })),
+      start: vi.fn().mockResolvedValue(true),
+    };
+    const onSelectedPair = vi.fn();
+    const switching = switchScannerSelectedPair({
+      stream,
+      instrument,
+      resume: true,
+      isCurrent: () => current,
+      onSelectedPair,
+      onStatus: vi.fn(),
+      onError: vi.fn(),
+    });
+
+    current = false;
+    releaseStop();
+    await switching;
+
+    expect(onSelectedPair).not.toHaveBeenCalled();
+    expect(stream.start).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the previous socket shutdown cannot be confirmed", async () => {
+    const instrument: SpotInstrument = {
+      canonicalInstrumentId: "223e4567-e89b-42d3-a456-426614174000",
+      symbol: "ETHUSDT",
+      rawSymbol: "ETHUSDT",
+      baseAsset: "ETH",
+      quoteAsset: "USDT",
+      venue: "binance_spot",
+    };
+    const failure = new Error("socket shutdown was not confirmed");
+    const stream = {
+      stop: vi.fn().mockRejectedValue(failure),
+      start: vi.fn(),
+    };
+    const onSelectedPair = vi.fn();
+    const onError = vi.fn();
+
+    await switchScannerSelectedPair({
+      stream,
+      instrument,
+      resume: true,
+      isCurrent: () => true,
+      onSelectedPair,
+      onStatus: vi.fn(),
+      onError,
+    });
+
+    expect(onSelectedPair).not.toHaveBeenCalled();
+    expect(stream.start).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledWith(failure);
   });
 
   it("offers an explicit owner catalog bootstrap without enabling any feed", () => {

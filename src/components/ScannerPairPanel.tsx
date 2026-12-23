@@ -22,6 +22,31 @@ const TOP_OF_BOOK_PAGE_SIZE = 50;
 const TOP_OF_BOOK_AUTO_REFRESH_MS = 15_000;
 type LoadState = "idle" | "loading" | "ready" | "error";
 
+export async function switchScannerSelectedPair(options: {
+  stream: Pick<ScannerSelectedPairStream, "start" | "stop">;
+  instrument: SpotInstrument;
+  resume: boolean;
+  isCurrent: () => boolean;
+  onSelectedPair: () => void;
+  onStatus: (status: "closed" | "connecting" | "subscribed" | "error") => void;
+  onError: (error: Error) => void;
+}): Promise<void> {
+  try {
+    // Never request the next pair until the previous upstream socket is confirmed closed.
+    await options.stream.stop();
+    if (!options.isCurrent()) return;
+    options.onSelectedPair();
+    if (!options.resume) return;
+
+    options.onStatus("connecting");
+    const started = await options.stream.start(options.instrument);
+    if (options.isCurrent() && !started) options.onStatus("closed");
+  } catch (reason) {
+    if (!options.isCurrent()) return;
+    options.onError(reason instanceof Error ? reason : new Error("Selected-pair handoff failed."));
+  }
+}
+
 function formatPercent(value: number): string {
   return `${value >= 0 ? "+" : ""}${value.toFixed(3)}%`;
 }
@@ -50,6 +75,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
   const [scannerLiveStatus, setScannerLiveStatus] = useState<"closed" | "connecting" | "subscribed" | "error">("closed");
   const [scannerLiveError, setScannerLiveError] = useState("");
   const [scannerLiveEventCount, setScannerLiveEventCount] = useState(0);
+  const pairSwitchGeneration = useRef(0);
   const tradeFlowAccumulator = useRef(new ScannerPairTradeFlowAccumulator());
   const [tradeFlowSnapshot, setTradeFlowSnapshot] = useState<ScannerTradeFlowSnapshot | null>(null);
   const tradeActivityAccumulator = useRef(new ScannerTradeActivityAccumulator());
@@ -99,10 +125,11 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
   }), [apiBaseUrl, marketDataApiBaseUrl, getIdToken, instruments]);
 
   useEffect(() => () => {
+    pairSwitchGeneration.current += 1;
     void selectedPairStream.stop().catch(reason => {
       setScannerLiveError(reason instanceof Error ? reason.message : "Scanner stream shutdown was not confirmed.");
     });
-  }, [selectedPairStream, baseId, isActive]);
+  }, [selectedPairStream, isActive]);
 
   // Re-evaluate cached-bar freshness while the scanner is visible. This is a
   // local clock only: it does not poll the API, open a socket, or consume quota.
@@ -346,7 +373,25 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       <div className="scanner-pair__controls">
         <label>
           <span>Base pair</span>
-          <select aria-label="Base pair selector" value={baseId} disabled={!availableBars.length} onChange={event => setBaseId(event.target.value)}>
+          <select aria-label="Base pair selector" value={baseId} disabled={!availableBars.length} onChange={event => {
+            const nextId = event.target.value;
+            const nextInstrument = instruments.find(item => item.canonicalInstrumentId === nextId);
+            if (!nextInstrument || nextId === baseId) return;
+            const generation = ++pairSwitchGeneration.current;
+            const resume = scannerLiveStatus === "subscribed" || scannerLiveStatus === "connecting";
+            void switchScannerSelectedPair({
+              stream: selectedPairStream,
+              instrument: nextInstrument,
+              resume,
+              isCurrent: () => pairSwitchGeneration.current === generation && isActive,
+              onSelectedPair: () => setBaseId(nextId),
+              onStatus: setScannerLiveStatus,
+              onError: reason => {
+                setScannerLiveError(reason.message);
+                setScannerLiveStatus("error");
+              },
+            });
+          }}>
             {!availableBars.length && <option value="">Belum ada cache candle yang segar</option>}
             {availableBars.map(bar => <option key={bar.canonicalInstrumentId} value={bar.canonicalInstrumentId}>{bar.symbol}</option>)}
           </select>
@@ -361,6 +406,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
         </label>
         <button type="button" aria-label="Connect selected pair live stream" onClick={() => {
           if (!baseInstrument || !isActive || !user) return;
+          pairSwitchGeneration.current += 1;
           setScannerLiveError("");
           setScannerLiveEventCount(0);
           setScannerLiveStatus("connecting");
@@ -372,6 +418,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
           {scannerLiveStatus === "connecting" ? "Connecting…" : scannerLiveStatus === "subscribed" ? "Pair stream live" : "Connect selected pair"}
         </button>
         <button type="button" aria-label="Stop selected pair live stream" onClick={() => {
+          pairSwitchGeneration.current += 1;
           void selectedPairStream.stop().catch(reason => {
             setScannerLiveError(reason instanceof Error ? reason.message : "Selected-pair WSS shutdown was not confirmed.");
             setScannerLiveStatus("error");
