@@ -11,6 +11,8 @@ const LIVE_BENCHMARK_PATHS = new Set([
   "src/services/binanceSpotBookTicker.ts",
   "src/services/binanceSpotScannerExplanation.ts",
   "src/services/scannerPairDepthStore.ts",
+  "src/services/scannerPairTradeFlow.ts",
+  "src/services/scannerPairTradeActivity.ts",
 ]);
 
 export function shouldRunBinanceLiveBenchmark(changedFiles) {
