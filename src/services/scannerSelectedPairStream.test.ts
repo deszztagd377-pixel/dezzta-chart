@@ -185,6 +185,31 @@ describe("ScannerSelectedPairStream", () => {
     expect(connect).toHaveBeenCalledOnce();
   });
 
+  it("keeps background shutdown armed until a failed pair handoff is retried successfully", async () => {
+    const closeAndWait = vi.fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    const connection = fakeConnection(closeAndWait);
+    const removeObserver = vi.fn();
+    const stream = new ScannerSelectedPairStream({
+      httpApiBaseUrl: "https://http.example.test",
+      marketDataApiBaseUrl: "https://wss.example.test",
+      getIdToken: async () => "owner-token",
+      requestTicket: async () => "c".repeat(64),
+      connect: vi.fn().mockReturnValue(connection),
+      observeBackground: () => removeObserver,
+      onEvent: vi.fn(),
+    });
+
+    await stream.start(btc);
+    await expect(stream.start(eth)).rejects.toThrow(/shutdown was not confirmed/i);
+    expect(removeObserver).not.toHaveBeenCalled();
+
+    await stream.stop();
+    expect(removeObserver).toHaveBeenCalledOnce();
+    expect(stream.state).toBe("closed");
+  });
+
   it("serializes concurrent pair switches behind one confirmed socket close", async () => {
     let confirmClose!: (confirmed: boolean) => void;
     const closeAndWait = vi.fn(() => new Promise<boolean>(resolve => {
