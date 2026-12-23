@@ -775,3 +775,50 @@ test("concurrent cTrader pair switches serialize upstream ownership", async () =
   assert.equal(stopped.confirmed, true);
   assert.equal(metrics.activeAdapters, 0);
 });
+
+
+test("simultaneous initial cTrader starts never create multiple upstream adapters", async () => {
+  const metrics = { active: 0, maximum: 0, starts: [] };
+  const hub = new CtraderMarketHub(makeState(), {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD,GBPUSD,USDJPY",
+  }, {
+    adapterFactory: () => {
+      let connected = false;
+      return {
+        async start(symbol) {
+          connected = true;
+          metrics.active += 1;
+          metrics.maximum = Math.max(metrics.maximum, metrics.active);
+          metrics.starts.push(symbol);
+          await new Promise(resolve => setImmediate(resolve));
+          return this.health();
+        },
+        async stop() {
+          if (connected) {
+            await new Promise(resolve => setImmediate(resolve));
+            connected = false;
+            metrics.active -= 1;
+          }
+          return { stopped: true };
+        },
+        health() {
+          return { status: connected ? "live" : "stopped", connected, readOnly: true,
+            sequenceAvailable: false, lastError: null };
+        },
+      };
+    },
+  });
+
+  const results = await Promise.allSettled([
+    hub.ensureStarted("EURUSD"),
+    hub.ensureStarted("GBPUSD"),
+    hub.ensureStarted("USDJPY"),
+  ]);
+  assert.deepEqual(results.map(result => result.status), ["fulfilled", "fulfilled", "fulfilled"]);
+  assert.deepEqual(metrics.starts, ["EURUSD", "GBPUSD", "USDJPY"]);
+  assert.equal(metrics.maximum, 1);
+  assert.equal(metrics.active, 1);
+  const stopped = await hub.stopAll();
+  assert.equal(stopped.confirmed, true);
+  assert.equal(metrics.active, 0);
+});
