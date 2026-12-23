@@ -93,6 +93,7 @@ export class ScannerPairTradeFlowAccumulator {
     if (value.aggregate !== true || (value.takerSide !== "buy" && value.takerSide !== "sell") ||
         !Number.isSafeInteger(value.receivedAtMs) || Number(value.receivedAtMs) <= 0) return false;
     const tradeId = parseAggregateTradeId(value.tradeId);
+    if (tradeId === null) return false;
     const price = parsePositiveDecimal(value.price);
     const baseVolume = parsePositiveDecimal(value.quantity);
     if (price === null || baseVolume === null) return false;
