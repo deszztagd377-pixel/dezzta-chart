@@ -94,8 +94,6 @@ describe("ScannerLiquidityChangeAccumulator", () => {
     });
   });
 
-
-
   it("restarts the liquidity baseline when any cumulative feed-integrity counter changes", () => {
     const tracker = new ScannerLiquidityChangeAccumulator();
     const start = 1_800_000_000_000;
