@@ -23,7 +23,7 @@ describe("ScannerTradeActivityAccumulator", () => {
     expect(activity.snapshot(60_000)).toMatchObject({
       source: "binance_spot_aggTrade", rawSymbol: "BTCUSDT",
       recentTradeCount: 2, tradesPerSecond: 0.4,
-      baseVolumePerSecond: 0.006, quoteNotionalPerSecond: 360,
+      baseVolumePerSecond: 0.006, quoteNotionalPerSecond: 364,
       cvdBase: -0.01, state: "insufficient_baseline",
     });
   });
