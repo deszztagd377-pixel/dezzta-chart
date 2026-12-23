@@ -34,6 +34,38 @@ export interface ScannerLiquidityChangeSnapshot {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SYMBOL = /^[A-Z0-9]{5,24}$/;
+const MAX_CONTIGUOUS_SNAPSHOT_GAP_MS = 1_000;
+
+type VerifiedFeedIntegrity = NonNullable<OrderBookSnapshot["feedIntegrity"]>;
+
+function readFeedIntegrity(snapshot: OrderBookSnapshot): VerifiedFeedIntegrity | null {
+  const integrity = snapshot.feedIntegrity;
+  if (!integrity ||
+      !Number.isSafeInteger(integrity.sequenceGaps) || integrity.sequenceGaps < 0 ||
+      !Number.isSafeInteger(integrity.duplicateOrReplayFrames) || integrity.duplicateOrReplayFrames < 0 ||
+      !Number.isSafeInteger(integrity.outOfOrderFrames) || integrity.outOfOrderFrames < 0 ||
+      integrity.receivedAtMs !== snapshot.timestampMs ||
+      (integrity.ingestAgeMs === null ||
+        !Number.isSafeInteger(integrity.ingestAgeMs) || integrity.ingestAgeMs < 0 ||
+        integrity.ingestAgeMs > MAX_CONTIGUOUS_SNAPSHOT_GAP_MS)) return null;
+  return integrity;
+}
+
+function warmingUp(snapshot: OrderBookSnapshot): ScannerLiquidityChangeSnapshot {
+  return Object.freeze({
+    state: "warming_up",
+    canonicalInstrumentId: snapshot.canonicalInstrumentId,
+    symbol: snapshot.symbol,
+    sourceId: snapshot.sourceId,
+    venue: snapshot.venue,
+    previousSequence: null,
+    sequence: snapshot.sequence,
+    intervalMs: null,
+    timestampMs: snapshot.timestampMs,
+    bid: null,
+    ask: null,
+  });
+}
 
 function validLevels(levels: readonly OrderBookLevel[], side: "bid" | "ask"): boolean {
   if (!Array.isArray(levels) || levels.length > 50) return false;
@@ -128,21 +160,24 @@ export class ScannerLiquidityChangeAccumulator {
       previous.venue === snapshot.venue;
     if (!sameIdentity) {
       this.previous = snapshot;
-      return Object.freeze({
-        state: "warming_up",
-        canonicalInstrumentId: snapshot.canonicalInstrumentId,
-        symbol: snapshot.symbol,
-        sourceId: snapshot.sourceId,
-        venue: snapshot.venue,
-        previousSequence: null,
-        sequence: snapshot.sequence,
-        intervalMs: null,
-        timestampMs: snapshot.timestampMs,
-        bid: null,
-        ask: null,
-      });
+      return warmingUp(snapshot);
     }
     if (snapshot.sequence <= previous.sequence || snapshot.timestampMs <= previous.timestampMs) return null;
+
+    const previousIntegrity = readFeedIntegrity(previous);
+    const currentIntegrity = readFeedIntegrity(snapshot);
+    const intervalMs = snapshot.timestampMs - previous.timestampMs;
+    const continuityVerified = previousIntegrity !== null && currentIntegrity !== null &&
+      previousIntegrity.sequenceGaps === currentIntegrity.sequenceGaps &&
+      previousIntegrity.duplicateOrReplayFrames === currentIntegrity.duplicateOrReplayFrames &&
+      previousIntegrity.outOfOrderFrames === currentIntegrity.outOfOrderFrames &&
+      intervalMs <= MAX_CONTIGUOUS_SNAPSHOT_GAP_MS;
+    if (!continuityVerified) {
+      // Never present changes across an integrity anomaly, missing telemetry or
+      // an observation gap as continuously observed liquidity movement.
+      this.previous = snapshot;
+      return warmingUp(snapshot);
+    }
 
     const result: ScannerLiquidityChangeSnapshot = Object.freeze({
       state: "observed",
@@ -152,7 +187,7 @@ export class ScannerLiquidityChangeAccumulator {
       venue: snapshot.venue,
       previousSequence: previous.sequence,
       sequence: snapshot.sequence,
-      intervalMs: snapshot.timestampMs - previous.timestampMs,
+      intervalMs,
       timestampMs: snapshot.timestampMs,
       bid: compareSide(previous.bids, snapshot.bids),
       ask: compareSide(previous.asks, snapshot.asks),
