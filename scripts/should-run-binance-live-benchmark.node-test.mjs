@@ -33,6 +33,11 @@ test("runs the real Binance benchmark when its own CI gate changes", () => {
   assert.equal(shouldRunBinanceLiveBenchmark([".github/workflows/ci.yml"]), true);
 });
 
+
+test("runs the real Binance benchmark when the production WSS deployment workflow changes", () => {
+  assert.equal(shouldRunBinanceLiveBenchmark([".github/workflows/deploy-wss-production.yml"]), true);
+});
+
 test("does not spend live-feed benchmark time on unrelated documentation", () => {
   assert.equal(shouldRunBinanceLiveBenchmark(["docs/README.md"]), false);
 });
