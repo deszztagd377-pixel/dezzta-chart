@@ -286,6 +286,22 @@ test("rejects duplicate or malformed quote state when applying normalized cTrade
 });
 
 
+test("rejects zero-size quotes at the depth-book application boundary", async () => {
+  const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
+  const base = {
+    type: "depth_delta", provider: "ctrader_open_api", ctidTraderAccountId: account,
+    symbolId: "77", symbol: "XAUUSD", receivedAtMs: 1, deletedQuotes: [],
+  };
+  assert.throws(() => applyCtraderDepthDelta(null, {
+    ...base, newQuotes: [{ id: "92", side: "bid", price: "2034.5", size: "0" }],
+  }), /Invalid or duplicate normalized cTrader depth quote/);
+  assert.throws(() => applyCtraderDepthDelta({
+    provider: "ctrader_open_api", ctidTraderAccountId: account, symbolId: "77",
+    symbol: "XAUUSD", receivedAtMs: 0,
+    quotes: [{ id: "93", side: "bid", price: "2034.5", size: "0" }],
+  }, { ...base, newQuotes: [] }), /Invalid or duplicate quote in previous/);
+});
+
 test("accepts canonical decimal strings in retained cTrader depth quote state", async () => {
   const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
   const book = applyCtraderDepthDelta(null, {
