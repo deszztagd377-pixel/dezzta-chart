@@ -47,10 +47,19 @@ export function explainScannerPairEvidence(
   const presence = depth.maxBidLevelPresenceMs === null || depth.maxAskLevelPresenceMs === null
     ? "aggregate level-presence duration incomplete"
     : `aggregate level presence bid/ask ${(depth.maxBidLevelPresenceMs / 1000).toFixed(1)}/${(depth.maxAskLevelPresenceMs / 1000).toFixed(1)}s`;
-  const largest = (side: "bid" | "ask", level: typeof depth.largestBidLevel) => !level
-    ? `${side} visible level unavailable`
-    : `largest visible ${side} level ${level.quoteNotional.toPrecision(6)} quote notional at ${level.distancePct === null ? "unknown distance" : level.distancePct.toFixed(2) + "% from midpoint"}`;
+  const largest = (side: "bid" | "ask", level: typeof depth.largestBidLevel) => {
+    if (!level) return `${side} visible level unavailable`;
+    const sizeClass = level.quoteNotional >= 1_000_000
+      ? "large visible liquidity (>=1M quote)"
+      : level.quoteNotional >= 500_000
+        ? "notable visible liquidity (>=500k quote)"
+        : "below 500k observation threshold";
+    const distance = level.distancePct === null ? "distance unavailable" : `${level.distancePct.toFixed(2)}% from midpoint`;
+    const presence = level.observedDurationMs === null
+      ? "observed presence unavailable"
+      : `observed presence ${(level.observedDurationMs / 1000).toFixed(1)}s`;
+    return `largest visible ${side} level ${level.quoteNotional.toPrecision(6)} quote notional; ${sizeClass}; ${distance}; ${presence}`;
+  };
   const largestLevels = `${largest("bid", depth.largestBidLevel)}; ${largest("ask", depth.largestAskLevel)}`;
-
   return `${row.symbol}: ${comparison}; ${spread}; ${imbalance}; ${nearText}; ${presence}; ${largestLevels}. Snapshot observations only—not proof of individual order age, spoofing, iceberg activity or participant identity.`;
 }

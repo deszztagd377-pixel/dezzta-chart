@@ -323,7 +323,12 @@ export function describeOrderBookSnapshot(analysis: OrderBookAnalysis): string {
     if (!level) return `${side} tidak memiliki level terlihat`;
     const distance = level.distancePct === null ? "jarak tidak tersedia" : `${level.distancePct.toFixed(3)}% dari midpoint`;
     const age = level.observedDurationMs === null ? "durasi observasi belum cukup" : `teramati ${(level.observedDurationMs / 1000).toFixed(1)}s`;
-    return `${side} terbesar ${level.price} × ${level.size} (~${level.quoteNotional.toPrecision(8)} quote notional, ${distance}, ${age})`;
+    const sizeClass = level.quoteNotional >= 1_000_000
+      ? "large visible liquidity (>=1M quote)"
+      : level.quoteNotional >= 500_000
+        ? "notable visible liquidity (>=500k quote)"
+        : "below 500k observation threshold";
+    return `${side} terbesar ${level.price} × ${level.size} (~${level.quoteNotional.toPrecision(8)} quote notional, ${sizeClass}, ${distance}, ${age})`;
   };
   const largestLevels = `Level agregat terbesar yang terlihat: ${visibleLevelText("bid", analysis.largestBidLevel)}; ${visibleLevelText("ask", analysis.largestAskLevel)}.`;
   return `${analysis.symbol} @ ${analysis.venue}: ${sideDescription} ${spreadDescription} ${concentrationDescription} ${distanceProfile} ${presenceDescription} ${largestLevels} Ini snapshot displayed size; bukan bukti order individual, spoofing, iceberg, atau identitas pelaku.`;
