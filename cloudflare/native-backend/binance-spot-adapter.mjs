@@ -144,13 +144,13 @@ export function parseBinanceSpotMessage(input, {
   throw new TypeError("Unsupported Binance Spot event type");
 }
 
-function levels(value, label) {
+function levels(value, label, { allowZeroQuantity = true } = {}) {
   if (!Array.isArray(value) || value.length > 5000) throw new TypeError(`Invalid ${label}`);
   return value.map((level, index) => {
     if (!Array.isArray(level) || level.length !== 2) throw new TypeError(`Invalid ${label} level ${index}`);
     return Object.freeze([
       decimal(level[0], `${label} price`, { positive: true }),
-      decimal(level[1], `${label} quantity`),
+      decimal(level[1], `${label} quantity`, { positive: !allowZeroQuantity }),
     ]);
   });
 }
@@ -204,8 +204,8 @@ export function createBinanceSpotDepthBook(snapshot, bufferedEvents, { symbol: e
     throw new TypeError("Expected Spot symbol is required");
   }
   const lastUpdateId = uint(snapshot.lastUpdateId, "snapshot lastUpdateId");
-  const bids = new Map(levels(snapshot.bids, "snapshot bids"));
-  const asks = new Map(levels(snapshot.asks, "snapshot asks"));
+  const bids = new Map(levels(snapshot.bids, "snapshot bids", { allowZeroQuantity: false }));
+  const asks = new Map(levels(snapshot.asks, "snapshot asks", { allowZeroQuantity: false }));
   if (!Array.isArray(bufferedEvents)) throw new TypeError("Buffered depth events must be an array");
 
   // Preserve provider arrival order. Sorting can hide a real stream-ordering defect.
