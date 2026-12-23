@@ -10,6 +10,14 @@ export interface OrderBookLevel {
   observedSinceMs?: number;
 }
 
+export interface OrderBookFeedIntegrity {
+  sequenceGaps: number;
+  duplicateOrReplayFrames: number;
+  outOfOrderFrames: number;
+  ingestAgeMs: number | null;
+  receivedAtMs: number;
+}
+
 export interface OrderBookSnapshot {
   canonicalInstrumentId: string;
   symbol: string;
@@ -17,6 +25,7 @@ export interface OrderBookSnapshot {
   venue: string;
   sequence: number;
   timestampMs: number;
+  feedIntegrity?: OrderBookFeedIntegrity | null;
   bids: readonly OrderBookLevel[];
   asks: readonly OrderBookLevel[];
 }
