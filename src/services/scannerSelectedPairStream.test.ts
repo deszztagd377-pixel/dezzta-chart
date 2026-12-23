@@ -89,6 +89,30 @@ describe("ScannerSelectedPairStream", () => {
     expect(connect).toHaveBeenCalledOnce();
   });
 
+  it("does not request a pair ticket when OFF is requested while authentication is pending", async () => {
+    let releaseToken!: (token: string) => void;
+    const getIdToken = vi.fn(() => new Promise<string>(resolve => { releaseToken = resolve; }));
+    const requestTicket = vi.fn().mockResolvedValue("f".repeat(64));
+    const connect = vi.fn();
+    const stream = new ScannerSelectedPairStream({
+      httpApiBaseUrl: "https://http.example.test",
+      marketDataApiBaseUrl: "https://wss.example.test",
+      getIdToken,
+      requestTicket,
+      connect,
+      observeBackground: () => () => {},
+      onEvent: vi.fn(),
+    });
+
+    const starting = stream.start(btc);
+    await Promise.resolve();
+    await stream.stop();
+    releaseToken("owner-token");
+    await expect(starting).resolves.toBe(false);
+    expect(requestTicket).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
+  });
+
   it("does not open a socket when OFF is requested while the ticket is pending", async () => {
     let releaseTicket!: (ticket: string) => void;
     const requestTicket = vi.fn(() => new Promise<string>(resolve => { releaseTicket = resolve; }));
