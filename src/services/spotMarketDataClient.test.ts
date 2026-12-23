@@ -41,6 +41,18 @@ describe("syncSpotCatalog owner metadata bootstrap", () => {
       expect.objectContaining({ method: "POST", credentials: "omit", redirect: "error" }));
   });
 
+  it("rejects duplicate symbols in a successful owner catalogue sync response", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      provider: "binance_spot", dataset: "SPOT", marketType: "spot",
+      source: "binance_public_exchange_info", syncedSymbols: ["BTCUSDT", "BTCUSDT"],
+      symbolCount: 2, marketDataControlChanged: false, providerActivationChanged: false,
+    }), { status: 200 })));
+    const { syncSpotCatalog } = await import("./spotMarketDataClient");
+    await expect(syncSpotCatalog({
+      baseUrl: "https://market.example.test", idToken: "owner-token",
+    })).rejects.toThrow("Binance Spot catalogue sync response failed validation.");
+  });
+
   it("rejects non-owner access without treating it as a successful sync", async () => {
     vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(new Response(
       JSON.stringify({ error: "owner_access_required" }), { status: 403 },
@@ -68,7 +80,9 @@ describe("Spot catalogue size limit", () => {
   it("accepts the configured maximum of 150 canonical instruments", async () => {
     const instruments = Array.from({ length: 150 }, (_, index) => ({
       canonicalInstrumentId: `00000000-0000-8000-8000-${String(index + 1).padStart(12, "0")}`,
-      symbol: "BTCUSDT", rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT", venue: "binance",
+      symbol: `ASSET${String(index + 1).padStart(4, "0")}USDT`,
+      rawSymbol: `ASSET${String(index + 1).padStart(4, "0")}USDT`,
+      baseAsset: `ASSET${String(index + 1).padStart(4, "0")}`, quoteAsset: "USDT", venue: "binance",
     }));
     vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       provider: "binance_spot", dataset: "SPOT", marketType: "spot", instruments,
@@ -78,10 +92,38 @@ describe("Spot catalogue size limit", () => {
     })).resolves.toHaveLength(150);
   });
 
+  it("rejects duplicate canonical IDs or Binance symbols in the instrument catalogue", async () => {
+    const first = {
+      canonicalInstrumentId: "00000000-0000-8000-8000-000000000001",
+      symbol: "BTCUSDT", rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT", venue: "binance",
+    };
+    const duplicateId = {
+      ...first, symbol: "ETHUSDT", rawSymbol: "ETHUSDT", baseAsset: "ETH",
+    };
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      provider: "binance_spot", dataset: "SPOT", marketType: "spot", instruments: [first, duplicateId],
+    }), { status: 200 })));
+    await expect(fetchSpotInstruments({
+      baseUrl: "https://market.example.test", idToken: "owner-token",
+    })).rejects.toThrow("Spot instrument failed canonical identity validation.");
+
+    const duplicateSymbol = {
+      ...first, canonicalInstrumentId: "00000000-0000-8000-8000-000000000002",
+    };
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      provider: "binance_spot", dataset: "SPOT", marketType: "spot", instruments: [first, duplicateSymbol],
+    }), { status: 200 })));
+    await expect(fetchSpotInstruments({
+      baseUrl: "https://market.example.test", idToken: "owner-token",
+    })).rejects.toThrow("Spot instrument failed canonical identity validation.");
+  });
+
   it("rejects catalogue payloads above the 150-instrument server cap", async () => {
     const instruments = Array.from({ length: 151 }, (_, index) => ({
       canonicalInstrumentId: `00000000-0000-8000-8000-${String(index + 1).padStart(12, "0")}`,
-      symbol: "BTCUSDT", rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT", venue: "binance",
+      symbol: `ASSET${String(index + 1).padStart(4, "0")}USDT`,
+      rawSymbol: `ASSET${String(index + 1).padStart(4, "0")}USDT`,
+      baseAsset: `ASSET${String(index + 1).padStart(4, "0")}`, quoteAsset: "USDT", venue: "binance",
     }));
     vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       provider: "binance_spot", dataset: "SPOT", marketType: "spot", instruments,
