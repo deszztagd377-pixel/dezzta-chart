@@ -12,6 +12,7 @@ import { startScannerSnapshotAutoRefresh } from "../services/scannerSnapshotAuto
 import { assessBinanceSpotSnapshotFreshness } from "../services/binanceSpotSnapshotFreshness";
 import { ScannerPairTradeFlowAccumulator, type ScannerTradeFlowSnapshot } from "../services/scannerPairTradeFlow";
 import { ScannerTradeActivityAccumulator, type ScannerTradeActivitySnapshot } from "../services/scannerPairTradeActivity";
+import { ScannerLiquidityChangeAccumulator, type ScannerLiquidityChangeSnapshot } from "../services/scannerPairLiquidityChange";
 import { ScannerSelectedPairStream } from "../services/scannerSelectedPairStream";
 import "./ScannerPairPanel.css";
 
@@ -53,6 +54,8 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
   const [tradeFlowSnapshot, setTradeFlowSnapshot] = useState<ScannerTradeFlowSnapshot | null>(null);
   const tradeActivityAccumulator = useRef(new ScannerTradeActivityAccumulator());
   const [tradeActivitySnapshot, setTradeActivitySnapshot] = useState<ScannerTradeActivitySnapshot | null>(null);
+  const liquidityChangeAccumulator = useRef(new ScannerLiquidityChangeAccumulator());
+  const [liquidityChangeSnapshot, setLiquidityChangeSnapshot] = useState<ScannerLiquidityChangeSnapshot | null>(null);
   const topOfBookController = useRef<AbortController | null>(null);
   const refreshTopOfBookRef = useRef<() => Promise<void>>(async () => {});
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -73,11 +76,19 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       if (event.type === "kline") spotMarketDataSeriesStore.publishUpdate(instrument, event);
       if (event.type === "depth_update") {
         const selected = instruments.find(item => item.canonicalInstrumentId === instrument.canonicalInstrumentId);
-        if (selected) scannerDepthSnapshotStore.publish(event, {
+        if (selected && scannerDepthSnapshotStore.publish(event, {
           canonicalInstrumentId: selected.canonicalInstrumentId,
           rawSymbol: selected.rawSymbol,
           venue: selected.venue,
-        });
+        })) {
+          const latestSnapshot = scannerDepthSnapshotStore.getSnapshot().snapshots.find(item =>
+            item.canonicalInstrumentId === selected.canonicalInstrumentId.toLowerCase(),
+          );
+          if (latestSnapshot) {
+            const change = liquidityChangeAccumulator.current.publish(latestSnapshot);
+            if (change) setLiquidityChangeSnapshot(change);
+          }
+        }
       }
     },
     onStatus: status => setScannerLiveStatus(status),
@@ -276,6 +287,8 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       rawSymbol: selected.rawSymbol,
     });
     setTradeActivitySnapshot(tradeActivityAccumulator.current.snapshot(Date.now()));
+    liquidityChangeAccumulator.current.reset();
+    setLiquidityChangeSnapshot(null);
   }, [baseId, instruments]);
 
   // Age the 5-second activity window even when no new trades arrive, so quiet
@@ -506,6 +519,19 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
           </div>
           <strong>{freshDepthRows.length} fresh</strong>
         </header>
+        <div className="scanner-pair__liquidity-change" data-state={liquidityChangeSnapshot?.state ?? "waiting"} aria-live="polite">
+          <strong>VISIBLE LIQUIDITY CHANGE · {liquidityChangeSnapshot?.symbol ?? baseInstrument?.rawSymbol ?? "SELECT PAIR"}</strong>
+          {liquidityChangeSnapshot?.state === "observed" && liquidityChangeSnapshot.bid && liquidityChangeSnapshot.ask ? (
+            <>
+              <span>Bid net: {formatDepth(liquidityChangeSnapshot.bid.netQuoteDelta)} quote</span>
+              <span>Bid added / removed: {formatDepth(liquidityChangeSnapshot.bid.addedQuote)} / {formatDepth(liquidityChangeSnapshot.bid.removedQuote)}</span>
+              <span>Ask net: {formatDepth(liquidityChangeSnapshot.ask.netQuoteDelta)} quote</span>
+              <span>Ask added / removed: {formatDepth(liquidityChangeSnapshot.ask.addedQuote)} / {formatDepth(liquidityChangeSnapshot.ask.removedQuote)}</span>
+              <span>Sequence: {liquidityChangeSnapshot.previousSequence} → {liquidityChangeSnapshot.sequence} · {(liquidityChangeSnapshot.intervalMs ?? 0)} ms</span>
+            </>
+          ) : <span>{liquidityChangeSnapshot ? "Baseline captured; waiting for the next consecutive depth snapshot." : "Menunggu dua snapshot depth berurutan untuk pair aktif."}</span>}
+          <small>Perubahan quote notional pada level harga agregat yang terlihat di dua snapshot Binance berurutan. Penambahan/penarikan level bukan bukti spoofing, iceberg, atau identitas pelaku.</small>
+        </div>
         {freshDepthRows.length === 0 ? (
           <p className="scanner-pair__depth-empty">Belum ada snapshot depth segar. Scanner tidak membuka stream tambahan; buka pair secara manual untuk menerima feed.</p>
         ) : (
