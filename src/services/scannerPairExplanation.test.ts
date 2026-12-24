@@ -124,7 +124,7 @@ describe("explainScannerPairEvidence", () => {
         buyQuoteNotional: 200, sellQuoteNotional: 100, cvdBase: 1, cvdQuote: 100,
         firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastTradeId: "9001", revision: 12 },
       liquidityChange: { state: "observed", canonicalInstrumentId: row.canonicalInstrumentId,
-        symbol: row.symbol, sourceId: "binance_spot", venue: "binance", previousSequence: 16,
+        symbol: row.symbol, sourceId: "binance-spot", venue: "binance", previousSequence: 16,
         sequence: 17, intervalMs: 100, timestampMs: nowMs,
         bid: { netQuoteDelta: -50, addedQuote: 0, removedQuote: 25, increasedQuote: 0, decreasedQuote: 25,
           addedLevelCount: 0, removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null, largestDecrease: { price: 99.9, quoteDelta: 25 } },
@@ -148,7 +148,7 @@ describe("explainScannerPairEvidence", () => {
         buyQuoteNotional: 100, sellQuoteNotional: 300, cvdBase: -2, cvdQuote: -200,
         firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastTradeId: "9010", revision: 9 },
       liquidityChange: { state: "observed", canonicalInstrumentId: row.canonicalInstrumentId,
-        symbol: row.symbol, sourceId: "binance_spot", venue: "binance", previousSequence: 16,
+        symbol: row.symbol, sourceId: "binance-spot", venue: "binance", previousSequence: 16,
         sequence: 17, intervalMs: 100, timestampMs: nowMs,
         bid: { netQuoteDelta: -70, addedQuote: 0, removedQuote: 35, increasedQuote: 0, decreasedQuote: 35,
           addedLevelCount: 0, removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null, largestDecrease: { price: 99.9, quoteDelta: 35 } },
@@ -191,7 +191,7 @@ describe("explainScannerPairEvidence", () => {
     expect(analysis.ok).toBe(true);
     const message = explainScannerPairEvidence(row, "BTCUSDT", analysis, {
       liquidityChange: { state: "observed", canonicalInstrumentId: row.canonicalInstrumentId,
-        symbol: row.symbol, sourceId: "binance_spot", venue: "binance", previousSequence: 16,
+        symbol: row.symbol, sourceId: "binance-spot", venue: "binance", previousSequence: 16,
         sequence: 17, intervalMs: 100, timestampMs: nowMs,
         bid: { netQuoteDelta: Number.NaN, addedQuote: 0, removedQuote: 25, increasedQuote: 0, decreasedQuote: 25,
           addedLevelCount: 0, removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null, largestDecrease: { price: 99.9, quoteDelta: 25 } },
@@ -209,7 +209,7 @@ describe("explainScannerPairEvidence", () => {
     const message = explainScannerPairEvidence(row, "BTCUSDT", analysis, {
       liquidityChange: {
         state: "observed", canonicalInstrumentId: row.canonicalInstrumentId,
-        symbol: row.symbol, sourceId: "binance_spot", venue: "binance",
+        symbol: row.symbol, sourceId: "binance-spot", venue: "binance",
         previousSequence: 16, sequence: 17, intervalMs: 100, timestampMs: nowMs,
         bid: { netQuoteDelta: -999, addedQuote: 0, removedQuote: 25,
           increasedQuote: 0, decreasedQuote: 0, addedLevelCount: 0,
