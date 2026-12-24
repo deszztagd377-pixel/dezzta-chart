@@ -68,7 +68,15 @@ describe("ScannerPairTradeFlowAccumulator", () => {
     expect(flow.publish(trade({ receivedAtMs: Number.NaN, tradeId: 101 }), btc)).toBe(false);
     expect(flow.publish(trade({ symbol: "ETHUSDT", tradeId: 101 }), btc)).toBe(false);
     expect(flow.publish(trade(), { ...btc, canonicalInstrumentId: "invalid" })).toBe(false);
-    expect(flow.snapshot().tradeCount).toBe(0);
+    expect(flow.snapshot()).toMatchObject({
+      tradeCount: 0,
+      buyBaseVolume: 0,
+      sellBaseVolume: 0,
+      buyQuoteNotional: 0,
+      sellQuoteNotional: 0,
+      cvdBase: 0,
+      cvdQuote: 0,
+    });
   });
 
   it("resets observations when the selected canonical pair changes", () => {
