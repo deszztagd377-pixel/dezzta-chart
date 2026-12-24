@@ -22,8 +22,10 @@ function parseLevels(value: unknown, side: 'bid' | 'ask'): Array<{ price: number
   let previousPrice = side === 'bid' ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
   for (const row of value) {
     if (!Array.isArray(row) || row.length < 2) return null;
-    const price = typeof row[0] === 'string' ? Number(row[0]) : Number.NaN;
-    const size = typeof row[1] === 'string' ? Number(row[1]) : Number.NaN;
+    const decimal = (value: unknown): number => typeof value === 'string' &&
+      /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) ? Number(value) : Number.NaN;
+    const price = decimal(row[0]);
+    const size = decimal(row[1]);
     if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(size) || size <= 0 ||
         (side === 'bid' ? price >= previousPrice : price <= previousPrice)) return null;
     levels.push({ price, size });
