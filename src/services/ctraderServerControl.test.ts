@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getCtraderServerState, isCtraderOffActionDisabled, setCtraderServerEnabled } from "./ctraderServerControl";
+import { getCtraderOperationalState, getCtraderServerState, isCtraderOffActionDisabled, setCtraderServerEnabled } from "./ctraderServerControl";
 afterEach(() => vi.unstubAllGlobals());
 const state = {
   schema_version: 1, provider: "ctrader_open_api", enabled: false, revision: 1, updatedAtMs: 100,
@@ -7,6 +7,27 @@ const state = {
     zeroCostBillingVerified: true, symbolsConfigured: true, missingConfiguration: [], ready: true },
 };
 describe("cTrader owner server control", () => {
+  it("treats intentional OFF as healthy even while ON prerequisites remain incomplete", () => {
+    expect(getCtraderOperationalState({
+      enabled: false,
+      readiness: { ...state.readiness, credentialsConfigured: false, ready: false,
+        missingConfiguration: ["CTRADER_CLIENT_ID"] },
+    })).toBe("off_healthy");
+  });
+
+  it("does not mark ON as healthy when provider readiness is incomplete", () => {
+    expect(getCtraderOperationalState({
+      enabled: true,
+      readiness: { ...state.readiness, sourceApproved: false, ready: false,
+        missingConfiguration: ["CTRADER_SOURCE_APPROVED"] },
+    })).toBe("on_unready");
+    expect(getCtraderOperationalState({ enabled: true, readiness: state.readiness })).toBe("on_ready");
+  });
+
+  it("reports unknown when the server state has not been verified", () => {
+    expect(getCtraderOperationalState(null)).toBe("unknown");
+  });
+
   it("keeps manual cTrader OFF available even when persisted desired state is already OFF", () => {
     expect(isCtraderOffActionDisabled(null)).toBe(false);
     expect(isCtraderOffActionDisabled({ enabled: true })).toBe(false);

@@ -399,7 +399,7 @@ const SpotMarketDataPanel: React.FC<{
         <span className={`spot-market-panel__status spot-market-panel__status--${status}`}>{LABELS[status]}</span>
       </header>
       <div className="spot-market-panel__controls spot-market-panel__global-controls">
-        <span>GLOBAL: {globalLoading ? 'CHECKING' : globalControl ? (globalControl.enabled ? 'ON' : 'OFF') : 'UNAVAILABLE'}</span>
+        <span className="spot-market-panel__global-status" data-global-state={globalLoading ? 'loading' : globalControl ? (globalControl.enabled ? 'on' : 'off') : 'unknown'}>GLOBAL: {globalLoading ? 'CHECKING' : globalControl ? (globalControl.enabled ? 'ON' : 'OFF · HEALTHY') : 'UNAVAILABLE'}</span>
         <button type="button" disabled={!user || globalBusy || !isActive || !httpApiBaseUrl.trim()} onClick={() => void handleGlobalOff()}>
           {globalBusy ? 'STOPPING…' : 'GLOBAL OFF'}
         </button>

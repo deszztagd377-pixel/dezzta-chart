@@ -15,6 +15,17 @@ export interface CtraderServerState {
   updatedAtMs: number;
   readiness: CtraderReadiness;
 }
+
+export type CtraderOperationalState = "unknown" | "off_healthy" | "on_ready" | "on_unready";
+
+/** OFF is a healthy request-saving operating mode; ON readiness is evaluated separately. */
+export function getCtraderOperationalState(
+  state: Pick<CtraderServerState, "enabled" | "readiness"> | null,
+): CtraderOperationalState {
+  if (!state) return "unknown";
+  if (!state.enabled) return "off_healthy";
+  return state.readiness.ready ? "on_ready" : "on_unready";
+}
 export class CtraderServerControlError extends Error {
   constructor(message: string, readonly status: number | null = null) {
     super(message); this.name = "CtraderServerControlError";

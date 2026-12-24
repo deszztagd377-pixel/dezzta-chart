@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
-import { CtraderServerControlError, getCtraderServerState, isCtraderOffActionDisabled, setCtraderServerEnabled, type CtraderServerState } from "../services/ctraderServerControl";
+import { CtraderServerControlError, getCtraderOperationalState, getCtraderServerState, isCtraderOffActionDisabled, setCtraderServerEnabled, type CtraderServerState } from "../services/ctraderServerControl";
 import "./CtraderServerControl.css";
 interface Props { apiBaseUrl: string; }
 function errorText(error: unknown): string {
@@ -33,18 +33,21 @@ const CtraderServerControl: React.FC<Props> = ({ apiBaseUrl }) => {
     catch (reason) { setError(errorText(reason)); try { setState(await getCtraderServerState(apiBaseUrl, await getIdToken())); } catch {} }
     finally { setBusy(false); }
   };
+  const operationalState = getCtraderOperationalState(state);
   return <section className="ctrader-server-control" aria-labelledby="ctrader-server-control-title">
     <div className="ctrader-server-control__heading"><div><p>OWNER CONTROL</p><h3 id="ctrader-server-control-title">cTrader Open API</h3></div>
-      <strong>{busy ? "MEMUAT" : state ? (state.enabled ? "ON" : "OFF") : "UNKNOWN"}</strong></div>
+      <strong data-operational-state={operationalState}>{busy ? "MEMUAT" : operationalState === "off_healthy" ? "OFF · HEALTHY" : operationalState === "on_ready" ? "ON · READY" : operationalState === "on_unready" ? "ON · DEGRADED" : "UNKNOWN"}</strong></div>
     <p>Kontrol feed live Spot dan Market Depth cTrader. Stream hanya berjalan untuk pair aktif. Tidak ada feed sintetis.</p>
     {authStatus !== "signed-in" || !user ? <p role="status">Masuk dengan akun pemilik yang diotorisasi untuk mengatur cTrader.</p> : <>
-      {state && <div className="ctrader-server-control__gates">
+      {state && <div className="ctrader-server-control__gates" data-operational-state={operationalState}>
         {(["credentialsConfigured","sourceApproved","providerTermsVerified","zeroCostBillingVerified","symbolsConfigured"] as const).map(key =>
-          <span key={key} data-ready={state.readiness[key] ? "true" : "false"}>{key}: {state.readiness[key] ? "OK" : "BLOCKED"}</span>)}
+          <span key={key} data-ready={state.readiness[key] ? "true" : "false"}>{key}: {state.readiness[key] ? "OK" : operationalState === "off_healthy" ? "PENDING" : "BLOCKED"}</span>)}
       </div>}
       {state && !state.readiness.ready && <p role="status">
-        Konfigurasi cTrader yang masih dibutuhkan: {state.readiness.missingConfiguration.join(", ") || "periksa gate provider"}.
-        Isi hanya melalui Cloudflare Worker Secrets/Variables; jangan kirim kredensial ke chat.
+        {operationalState === "off_healthy"
+          ? <>Feed OFF dan sehat untuk menghemat request. Persyaratan ON yang belum lengkap: {state.readiness.missingConfiguration.join(", ") || "periksa gate provider"}.</>
+          : <>Konfigurasi cTrader yang masih dibutuhkan: {state.readiness.missingConfiguration.join(", ") || "periksa gate provider"}.</>}
+        {" "}Isi hanya melalui Cloudflare Worker Secrets/Variables; jangan kirim kredensial ke chat.
       </p>}
       {error && <p role="alert">{error}</p>}
       <div className="ctrader-server-control__actions">

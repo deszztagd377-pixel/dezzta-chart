@@ -3,7 +3,7 @@
 .ctrader-market-data-panel__heading p{font-size:10px;letter-spacing:.08em;opacity:.7;margin:0}
 .ctrader-market-data-panel__heading h3{font-size:16px;margin:4px 0}
 .ctrader-market-data-panel__heading strong{font-size:11px;padding:5px 8px;border-radius:7px;background:#252b35}
-.ctrader-market-data-panel__heading strong[data-status="subscribed"]{color:#8be0a5}
+.ctrader-market-data-panel__heading strong[data-status="subscribed"],.ctrader-market-data-panel__heading strong[data-status="off_healthy"]{color:#8be0a5}
 .ctrader-market-data-panel__heading strong[data-status="connecting"]{color:#f2c879}
 .ctrader-market-data-panel label{display:grid;gap:6px;margin:12px 0;font-size:12px}
 .ctrader-market-data-panel input{padding:9px;border:1px solid #4b5563;border-radius:8px;background:#10151d;color:inherit}
