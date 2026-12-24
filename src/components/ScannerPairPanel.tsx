@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { fetchSpotInstruments, syncSpotCatalog, type SpotInstrument } from "../services/spotMarketDataClient";
 import { spotMarketDataSeriesStore, useSpotMarketDataSeriesRevision } from "../services/spotMarketDataSeriesStore";
-import { compareScannerPairs, type ScannerPairBar } from "../services/scannerPairMath";
+import { buildScannerPairCatalogOptions, compareScannerPairs, resolveScannerPairSelection, type ScannerPairBar } from "../services/scannerPairMath";
 import { analyzeOrderBookSnapshot, describeOrderBookSnapshot } from "../services/scannerPairOrderBook";
 import { explainScannerPairEvidence } from "../services/scannerPairExplanation";
 import { fetchBinanceSpotPublicScannerSnapshot, rankBinanceSpotScannerRows, type BinanceSpotPublicScannerSnapshot, type BinanceSpotScannerRankingMode } from "../services/binanceSpotBookTicker";
@@ -155,8 +155,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       .then(items => {
         if (!active || controller.signal.aborted) return;
         setInstruments(items);
-        setBaseId(current => items.some(item => item.canonicalInstrumentId === current)
-          ? current : items[0]?.canonicalInstrumentId ?? "");
+        setBaseId(current => resolveScannerPairSelection(items, current));
         setLoadState("ready");
       })
       .catch(reason => {
@@ -194,8 +193,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       const result = await syncSpotCatalog({ baseUrl: apiBaseUrl, idToken });
       const items = await fetchSpotInstruments({ baseUrl: apiBaseUrl, idToken });
       setInstruments(items);
-      setBaseId(current => items.some(item => item.canonicalInstrumentId === current)
-        ? current : items[0]?.canonicalInstrumentId ?? "");
+      setBaseId(current => resolveScannerPairSelection(items, current));
       setLoadState("ready");
       setCatalogSyncMessage(
         `Katalog Binance Spot tersinkron: ${result.symbolCount} simbol. Feed dan WebSocket tetap OFF sampai diaktifkan secara terpisah.`,
@@ -273,6 +271,10 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     Number.isFinite(bar.latestTimestampMs) && nowMs >= bar.latestTimestampMs &&
     nowMs - bar.latestTimestampMs <= MAX_BAR_AGE_MS
   ), [cached.bars, nowMs]);
+  const selectablePairOptions = useMemo(() => buildScannerPairCatalogOptions(
+    instruments,
+    new Set(availableBars.map(bar => bar.canonicalInstrumentId)),
+  ), [instruments, availableBars]);
   const result = useMemo(() => baseId
     ? compareScannerPairs(availableBars, baseId, nowMs, {
         maxBarAgeMs: MAX_BAR_AGE_MS,
@@ -281,10 +283,10 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     : null, [availableBars, baseId, nowMs]);
 
   useEffect(() => {
-    if (availableBars.length && !availableBars.some(bar => bar.canonicalInstrumentId === baseId)) {
-      setBaseId(availableBars[0].canonicalInstrumentId);
+    if (instruments.length && !instruments.some(instrument => instrument.canonicalInstrumentId === baseId)) {
+      setBaseId(resolveScannerPairSelection(instruments, baseId));
     }
-  }, [availableBars, baseId]);
+  }, [instruments, baseId]);
 
   const rankedTopOfBookRows = useMemo(
     () => rankBinanceSpotScannerRows(topOfBookSnapshot?.rows ?? [], topOfBookRanking),
@@ -374,7 +376,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       <div className="scanner-pair__controls">
         <label>
           <span>Base pair</span>
-          <select aria-label="Base pair selector" value={baseId} disabled={!availableBars.length} onChange={event => {
+          <select aria-label="Base pair selector" value={baseId} disabled={!instruments.length} onChange={event => {
             const nextId = event.target.value;
             const nextInstrument = instruments.find(item => item.canonicalInstrumentId === nextId);
             if (!nextInstrument || nextId === baseId) return;
@@ -393,8 +395,12 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
               },
             });
           }}>
-            {!availableBars.length && <option value="">Belum ada cache candle yang segar</option>}
-            {availableBars.map(bar => <option key={bar.canonicalInstrumentId} value={bar.canonicalInstrumentId}>{bar.symbol}</option>)}
+            {!selectablePairOptions.length && <option value="">Katalog pair belum tersedia</option>}
+            {selectablePairOptions.map(option => (
+              <option key={option.canonicalInstrumentId} value={option.canonicalInstrumentId}>
+                {option.rawSymbol}{option.hasFreshBars ? "" : " · menunggu candle segar"}
+              </option>
+            ))}
           </select>
         </label>
         <label>
