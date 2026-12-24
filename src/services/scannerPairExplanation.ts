@@ -34,14 +34,26 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
     Math.abs(flow.cvdQuote - flowQuoteDelta) <= Number.EPSILON * Math.max(1, Math.abs(flowQuoteDelta)) * 8 &&
     Math.abs(flow.cvdBase - flowBaseDelta) <= Number.EPSILON * Math.max(1, Math.abs(flowBaseDelta)) * 8);
   const liquidity = context?.liquidityChange;
-  const validLiquiditySide = (side: NonNullable<typeof liquidity>["bid"]): boolean =>
-    Boolean(side && [side.netQuoteDelta, side.addedQuote, side.removedQuote,
-      side.increasedQuote, side.decreasedQuote].every(Number.isFinite) &&
-      [side.addedQuote, side.removedQuote, side.increasedQuote, side.decreasedQuote]
-        .every(value => value >= 0));
+  const validLiquiditySide = (side: NonNullable<typeof liquidity>["bid"]): boolean => {
+    if (!side || ![side.netQuoteDelta, side.addedQuote, side.removedQuote,
+      side.increasedQuote, side.decreasedQuote].every(Number.isFinite) ||
+      ![side.addedQuote, side.removedQuote, side.increasedQuote, side.decreasedQuote]
+        .every(value => value >= 0) ||
+      ![side.addedLevelCount, side.removedLevelCount, side.changedLevelCount]
+        .every(value => Number.isSafeInteger(value) && value >= 0)) return false;
+    const calculatedNet = side.addedQuote + side.increasedQuote - side.removedQuote - side.decreasedQuote;
+    const magnitude = side.addedQuote + side.increasedQuote + side.removedQuote + side.decreasedQuote;
+    const tolerance = Number.EPSILON * Math.max(1, magnitude, Math.abs(side.netQuoteDelta)) * 16;
+    if (Math.abs(side.netQuoteDelta - calculatedNet) > tolerance) return false;
+    const validLargest = (level: typeof side.largestIncrease, maximum: number): boolean =>
+      level === null || Boolean(level && Number.isFinite(level.price) && level.price > 0 &&
+        Number.isFinite(level.quoteDelta) && level.quoteDelta > 0 && level.quoteDelta <= maximum + tolerance);
+    return validLargest(side.largestIncrease, side.increasedQuote) &&
+      validLargest(side.largestDecrease, side.decreasedQuote);
+  };
   const liquidityMatches = Boolean(liquidity && liquidity.state === "observed" &&
     liquidity.canonicalInstrumentId === row.canonicalInstrumentId && liquidity.symbol === row.symbol &&
-    liquidity.sourceId === "binance_spot" && Number.isSafeInteger(liquidity.intervalMs) &&
+    liquidity.sourceId === "binance-spot" && Number.isSafeInteger(liquidity.intervalMs) &&
     (liquidity.intervalMs ?? 0) > 0 && Number.isSafeInteger(liquidity.previousSequence) &&
     Number.isSafeInteger(liquidity.sequence) && liquidity.sequence > liquidity.previousSequence! &&
     Number.isSafeInteger(liquidity.timestampMs) && liquidity.timestampMs > 0 &&

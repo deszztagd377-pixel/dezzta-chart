@@ -124,11 +124,11 @@ describe("explainScannerPairEvidence", () => {
         buyQuoteNotional: 200, sellQuoteNotional: 100, cvdBase: 1, cvdQuote: 100,
         firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastTradeId: "9001", revision: 12 },
       liquidityChange: { state: "observed", canonicalInstrumentId: row.canonicalInstrumentId,
-        symbol: row.symbol, sourceId: "binance_spot", venue: "binance", previousSequence: 16,
+        symbol: row.symbol, sourceId: "binance-spot", venue: "binance", previousSequence: 16,
         sequence: 17, intervalMs: 100, timestampMs: nowMs,
-        bid: { netQuoteDelta: -25, addedQuote: 0, removedQuote: 25, increasedQuote: 0, decreasedQuote: 25,
+        bid: { netQuoteDelta: -50, addedQuote: 0, removedQuote: 25, increasedQuote: 0, decreasedQuote: 25,
           addedLevelCount: 0, removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null, largestDecrease: { price: 99.9, quoteDelta: 25 } },
-        ask: { netQuoteDelta: -40, addedQuote: 0, removedQuote: 40, increasedQuote: 0, decreasedQuote: 40,
+        ask: { netQuoteDelta: -80, addedQuote: 0, removedQuote: 40, increasedQuote: 0, decreasedQuote: 40,
           addedLevelCount: 0, removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null, largestDecrease: { price: 100.1, quoteDelta: 40 } },
       },
     });
@@ -148,11 +148,11 @@ describe("explainScannerPairEvidence", () => {
         buyQuoteNotional: 100, sellQuoteNotional: 300, cvdBase: -2, cvdQuote: -200,
         firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastTradeId: "9010", revision: 9 },
       liquidityChange: { state: "observed", canonicalInstrumentId: row.canonicalInstrumentId,
-        symbol: row.symbol, sourceId: "binance_spot", venue: "binance", previousSequence: 16,
+        symbol: row.symbol, sourceId: "binance-spot", venue: "binance", previousSequence: 16,
         sequence: 17, intervalMs: 100, timestampMs: nowMs,
-        bid: { netQuoteDelta: -35, addedQuote: 0, removedQuote: 35, increasedQuote: 0, decreasedQuote: 35,
+        bid: { netQuoteDelta: -70, addedQuote: 0, removedQuote: 35, increasedQuote: 0, decreasedQuote: 35,
           addedLevelCount: 0, removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null, largestDecrease: { price: 99.9, quoteDelta: 35 } },
-        ask: { netQuoteDelta: 15, addedQuote: 15, removedQuote: 0, increasedQuote: 15, decreasedQuote: 0,
+        ask: { netQuoteDelta: 30, addedQuote: 15, removedQuote: 0, increasedQuote: 15, decreasedQuote: 0,
           addedLevelCount: 1, removedLevelCount: 0, changedLevelCount: 0, largestIncrease: { price: 100.1, quoteDelta: 15 }, largestDecrease: null },
       },
     });
@@ -191,7 +191,7 @@ describe("explainScannerPairEvidence", () => {
     expect(analysis.ok).toBe(true);
     const message = explainScannerPairEvidence(row, "BTCUSDT", analysis, {
       liquidityChange: { state: "observed", canonicalInstrumentId: row.canonicalInstrumentId,
-        symbol: row.symbol, sourceId: "binance_spot", venue: "binance", previousSequence: 16,
+        symbol: row.symbol, sourceId: "binance-spot", venue: "binance", previousSequence: 16,
         sequence: 17, intervalMs: 100, timestampMs: nowMs,
         bid: { netQuoteDelta: Number.NaN, addedQuote: 0, removedQuote: 25, increasedQuote: 0, decreasedQuote: 25,
           addedLevelCount: 0, removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null, largestDecrease: { price: 99.9, quoteDelta: 25 } },
@@ -201,6 +201,29 @@ describe("explainScannerPairEvidence", () => {
     });
     expect(message).not.toContain("consecutive depth snapshots");
     expect(message).not.toContain("visible bid net");
+  });
+
+  it("withholds liquidity telemetry when net quote delta contradicts its component changes", () => {
+    const analysis = depth();
+    expect(analysis.ok).toBe(true);
+    const message = explainScannerPairEvidence(row, "BTCUSDT", analysis, {
+      liquidityChange: {
+        state: "observed", canonicalInstrumentId: row.canonicalInstrumentId,
+        symbol: row.symbol, sourceId: "binance-spot", venue: "binance",
+        previousSequence: 16, sequence: 17, intervalMs: 100, timestampMs: nowMs,
+        bid: { netQuoteDelta: -999, addedQuote: 0, removedQuote: 25,
+          increasedQuote: 0, decreasedQuote: 0, addedLevelCount: 0,
+          removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null,
+          largestDecrease: null },
+        ask: { netQuoteDelta: -40, addedQuote: 0, removedQuote: 40,
+          increasedQuote: 0, decreasedQuote: 0, addedLevelCount: 0,
+          removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null,
+          largestDecrease: null },
+      },
+    });
+    expect(message).not.toContain("consecutive depth snapshots");
+    expect(message).not.toContain("visible bid net");
+    expect(message).not.toContain("co-occurred with lower visible");
   });
 
 });
