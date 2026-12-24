@@ -52,6 +52,15 @@ test("authenticated Global OFF closeout owns the final OFF assertion", () => {
 });
 
 
+test("manual production WSS smoke defaults to OFF-only checks; authenticated probes require deliberate opt-in", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/wss-production-smoke.yml", import.meta.url), "utf8");
+  for (const name of ["require_authenticated_spot_live", "require_authenticated_ctrader_live", "require_authenticated_global_off"]) {
+    const match = workflow.match(new RegExp("^      " + name + ":\\n[\\s\\S]*?        default: (true|false)", "m"));
+    assert.ok(match, name + " input must be declared");
+    assert.equal(match[1], "false", name + " must not arm a live provider or authenticated cleanup by default");
+  }
+});
+
 test("production WSS dispatch requires authenticated cTrader depth proof by default", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/wss-production-smoke.yml", import.meta.url), "utf8");
   assert.match(workflow, /^      require_authenticated_ctrader_live:\n        description: Fail unless authenticated cTrader WSS upgrade and a real market-depth delta are observed\n        required: true\n        default: true\n        type: boolean$/m);
