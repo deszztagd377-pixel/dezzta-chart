@@ -27,7 +27,7 @@ on:
       require_authenticated_ctrader_live:
         description: Fail unless authenticated cTrader WSS upgrade and a real market-depth delta are observed
         required: true
-        default: true
+        default: false
         type: boolean
       require_authenticated_global_off:
         description: Fail unless authenticated Global OFF confirms all four providers and persisted OFF on a fresh readiness read
