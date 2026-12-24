@@ -3,6 +3,10 @@ import type { OrderBookAnalysis } from "./scannerPairOrderBook";
 import type { ScannerTradeFlowSnapshot } from "./scannerPairTradeFlow";
 import type { ScannerLiquidityChangeSnapshot } from "./scannerPairLiquidityChange";
 
+function sameCanonicalInstrumentId(left: string, right: string): boolean {
+  return left.toLowerCase() === right.toLowerCase();
+}
+
 function signed(value: number, digits = 3): string {
   return `${value >= 0 ? "+" : ""}${value.toFixed(digits)}`;
 }
@@ -29,7 +33,7 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
   const flowBaseDelta = flowTotalsValid && flow
     ? flow.buyBaseVolume - flow.sellBaseVolume : Number.NaN;
   const flowMatches = Boolean(flow && flowTotalsValid &&
-    flow.canonicalInstrumentId === row.canonicalInstrumentId &&
+    sameCanonicalInstrumentId(flow.canonicalInstrumentId, row.canonicalInstrumentId) &&
     flow.rawSymbol === row.symbol && flow.source === "binance_spot_aggTrade" &&
     Math.abs(flow.cvdQuote - flowQuoteDelta) <= Number.EPSILON * Math.max(1, Math.abs(flowQuoteDelta)) * 8 &&
     Math.abs(flow.cvdBase - flowBaseDelta) <= Number.EPSILON * Math.max(1, Math.abs(flowBaseDelta)) * 8);
@@ -52,7 +56,7 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
       validLargest(side.largestDecrease, side.decreasedQuote);
   };
   const liquidityMatches = Boolean(liquidity && liquidity.state === "observed" &&
-    liquidity.canonicalInstrumentId === row.canonicalInstrumentId && liquidity.symbol === row.symbol &&
+    sameCanonicalInstrumentId(liquidity.canonicalInstrumentId, row.canonicalInstrumentId) && liquidity.symbol === row.symbol &&
     liquidity.sourceId === "binance-spot" && Number.isSafeInteger(liquidity.intervalMs) &&
     (liquidity.intervalMs ?? 0) > 0 && Number.isSafeInteger(liquidity.previousSequence) &&
     Number.isSafeInteger(liquidity.sequence) && liquidity.sequence > liquidity.previousSequence! &&
@@ -103,7 +107,7 @@ export function explainScannerPairEvidence(
     return `${row.symbol}: ${comparison}; order-book evidence unavailable (${reason}), so liquidity imbalance is not inferred.`;
   }
   if (depth.symbol !== row.symbol ||
-      depth.canonicalInstrumentId !== row.canonicalInstrumentId) {
+      !sameCanonicalInstrumentId(depth.canonicalInstrumentId, row.canonicalInstrumentId)) {
     return `${row.symbol}: ${comparison}; order-book symbol or canonical instrument identity does not match this pair, so depth metrics are withheld.`;
   }
 
