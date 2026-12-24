@@ -65,7 +65,9 @@ function parsePositiveDecimal(value: unknown): number | null {
  */
 export class ScannerPairTradeFlowAccumulator {
   private identity: ScannerTradeFlowIdentity | null = null;
-  private observations: TradeObservation[] = [];
+  private observations: Array<TradeObservation | undefined> = [];
+  private observationStart = 0;
+  private observationCount = 0;
   private lastTradeId: bigint | null = null;
   private lastReceivedAtMs: number | null = null;
   private buyBaseVolume = 0;
@@ -84,6 +86,8 @@ export class ScannerPairTradeFlowAccumulator {
     if (!validIdentity(identity)) throw new Error("Scanner trade-flow identity is invalid.");
     this.identity = Object.freeze({ ...identity });
     this.observations = [];
+    this.observationStart = 0;
+    this.observationCount = 0;
     this.lastTradeId = null;
     this.lastReceivedAtMs = null;
     this.buyBaseVolume = 0;
@@ -119,8 +123,8 @@ export class ScannerPairTradeFlowAccumulator {
     // Maintain rolling side totals incrementally. A per-event reduction over
     // the full 2,000-trade window made ingestion O(window) and could stall the
     // selected-pair stream during active markets.
-    const evicted = sameIdentity && this.observations.length >= this.capacity
-      ? this.observations[0] : null;
+    const evicted = sameIdentity && this.observationCount >= this.capacity
+      ? this.observations[this.observationStart] ?? null : null;
     const retainedBuyBase = Math.max(0, (sameIdentity ? this.buyBaseVolume : 0) -
       (evicted?.takerSide === "buy" ? evicted.baseVolume : 0));
     const retainedSellBase = Math.max(0, (sameIdentity ? this.sellBaseVolume : 0) -
@@ -137,14 +141,23 @@ export class ScannerPairTradeFlowAccumulator {
 
     if (!sameIdentity) this.reset(identity);
 
-    this.observations.push({
+    const observation: TradeObservation = {
       tradeId,
       receivedAtMs: Number(value.receivedAtMs),
       takerSide: value.takerSide,
       baseVolume,
       quoteNotional,
-    });
-    if (this.observations.length > this.capacity) this.observations.shift();
+    };
+    if (this.observationCount >= this.capacity) {
+      // Overwrite the oldest slot and advance the head: no Array.shift() or
+      // full-window element movement on a hot aggregate-trade stream.
+      this.observations[this.observationStart] = observation;
+      this.observationStart = (this.observationStart + 1) % this.capacity;
+    } else {
+      const index = (this.observationStart + this.observationCount) % this.capacity;
+      this.observations[index] = observation;
+      this.observationCount += 1;
+    }
     this.buyBaseVolume = nextBuyBase;
     this.sellBaseVolume = nextSellBase;
     this.buyQuoteNotional = nextBuyQuote;
@@ -156,18 +169,22 @@ export class ScannerPairTradeFlowAccumulator {
   }
 
   snapshot(): ScannerTradeFlowSnapshot {
+    const firstObservation = this.observationCount > 0
+      ? this.observations[this.observationStart] ?? null : null;
+    const lastIndex = (this.observationStart + this.observationCount - 1 + this.capacity) % this.capacity;
+    const lastObservation = this.observationCount > 0 ? this.observations[lastIndex] ?? null : null;
     return {
       ...(this.identity ?? { canonicalInstrumentId: "", rawSymbol: "" }),
       source: "binance_spot_aggTrade",
-      tradeCount: this.observations.length,
+      tradeCount: this.observationCount,
       buyBaseVolume: this.buyBaseVolume,
       sellBaseVolume: this.sellBaseVolume,
       buyQuoteNotional: this.buyQuoteNotional,
       sellQuoteNotional: this.sellQuoteNotional,
       cvdBase: this.buyBaseVolume - this.sellBaseVolume,
       cvdQuote: this.buyQuoteNotional - this.sellQuoteNotional,
-      firstReceivedAtMs: this.observations[0]?.receivedAtMs ?? null,
-      lastReceivedAtMs: this.observations.length ? this.observations[this.observations.length - 1].receivedAtMs : null,
+      firstReceivedAtMs: firstObservation?.receivedAtMs ?? null,
+      lastReceivedAtMs: lastObservation?.receivedAtMs ?? null,
       lastTradeId: this.lastTradeId?.toString() ?? null,
       revision: this.revision,
     };
