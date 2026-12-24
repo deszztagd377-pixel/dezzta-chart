@@ -33,6 +33,8 @@ vi.mock("../services/spotStreamLifecycle", () => ({
   observeCtraderStreamBackground: services.observeBackground,
 }));
 vi.mock("../services/ctraderServerControl", () => ({
+  getCtraderOperationalState: (state: { enabled: boolean; readiness: { ready: boolean } } | null) =>
+    !state ? "unknown" : !state.enabled ? "off_healthy" : state.readiness.ready ? "on_ready" : "on_unready",
   getCtraderServerState: services.getServerState,
   setCtraderServerEnabled: services.setServerEnabled,
 }));
