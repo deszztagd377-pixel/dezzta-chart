@@ -163,4 +163,34 @@ describe("explainScannerPairEvidence", () => {
     expect(message).not.toContain("selected-pair taker flow");
     expect(message).not.toContain("CVD +100.00");
   });
+  it("withholds internally inconsistent CVD totals instead of presenting malformed flow context", () => {
+    const analysis = depth();
+    expect(analysis.ok).toBe(true);
+    const message = explainScannerPairEvidence(row, "BTCUSDT", analysis, {
+      tradeFlow: { canonicalInstrumentId: row.canonicalInstrumentId, rawSymbol: row.symbol,
+        source: "binance_spot_aggTrade", tradeCount: 2, buyBaseVolume: 2, sellBaseVolume: 1,
+        buyQuoteNotional: 200, sellQuoteNotional: 100, cvdBase: 99, cvdQuote: 100,
+        firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastTradeId: "9002", revision: 2 },
+    });
+    expect(message).not.toContain("selected-pair taker flow");
+    expect(message).not.toContain("CVD +100.00");
+  });
+
+  it("withholds malformed depth-change telemetry with non-finite totals", () => {
+    const analysis = depth();
+    expect(analysis.ok).toBe(true);
+    const message = explainScannerPairEvidence(row, "BTCUSDT", analysis, {
+      liquidityChange: { state: "observed", canonicalInstrumentId: row.canonicalInstrumentId,
+        symbol: row.symbol, sourceId: "binance_spot", venue: "binance", previousSequence: 16,
+        sequence: 17, intervalMs: 100, timestampMs: nowMs,
+        bid: { netQuoteDelta: Number.NaN, addedQuote: 0, removedQuote: 25, increasedQuote: 0, decreasedQuote: 25,
+          addedLevelCount: 0, removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null, largestDecrease: { price: 99.9, quoteDelta: 25 } },
+        ask: { netQuoteDelta: 15, addedQuote: 15, removedQuote: 0, increasedQuote: 15, decreasedQuote: 0,
+          addedLevelCount: 1, removedLevelCount: 0, changedLevelCount: 0, largestIncrease: { price: 100.1, quoteDelta: 15 }, largestDecrease: null },
+      },
+    });
+    expect(message).not.toContain("consecutive depth snapshots");
+    expect(message).not.toContain("visible bid net");
+  });
+
 });

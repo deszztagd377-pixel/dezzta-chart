@@ -15,16 +15,37 @@ export interface ScannerPairObservedFlowContext {
 /** Adds executed-flow/depth context only for exact matching pair identity. */
 function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairObservedFlowContext): string | null {
   const flow = context?.tradeFlow;
-  const flowMatches = Boolean(flow && flow.canonicalInstrumentId === row.canonicalInstrumentId &&
+  const flowTotalsValid = Boolean(flow &&
+    [flow.buyBaseVolume, flow.sellBaseVolume, flow.buyQuoteNotional, flow.sellQuoteNotional]
+      .every(value => Number.isFinite(value) && value >= 0) &&
+    Number.isFinite(flow.cvdBase) && Number.isFinite(flow.cvdQuote) &&
+    Number.isSafeInteger(flow.tradeCount) && flow.tradeCount > 0 &&
+    Number.isSafeInteger(flow.revision) && flow.revision >= flow.tradeCount &&
+    Number.isSafeInteger(flow.firstReceivedAtMs) && Number(flow.firstReceivedAtMs) > 0 &&
+    Number.isSafeInteger(flow.lastReceivedAtMs) && Number(flow.lastReceivedAtMs) >= Number(flow.firstReceivedAtMs) &&
+    typeof flow.lastTradeId === "string" && /^[1-9]\\d{0,19}$/.test(flow.lastTradeId));
+  const flowQuoteDelta = flowTotalsValid && flow
+    ? flow.buyQuoteNotional - flow.sellQuoteNotional : Number.NaN;
+  const flowBaseDelta = flowTotalsValid && flow
+    ? flow.buyBaseVolume - flow.sellBaseVolume : Number.NaN;
+  const flowMatches = Boolean(flow && flowTotalsValid &&
+    flow.canonicalInstrumentId === row.canonicalInstrumentId &&
     flow.rawSymbol === row.symbol && flow.source === "binance_spot_aggTrade" &&
-    Number.isSafeInteger(flow.tradeCount) && flow.tradeCount > 0 && Number.isFinite(flow.cvdQuote) &&
-    Number.isFinite(flow.buyQuoteNotional) && Number.isFinite(flow.sellQuoteNotional));
+    Math.abs(flow.cvdQuote - flowQuoteDelta) <= Number.EPSILON * Math.max(1, Math.abs(flowQuoteDelta)) * 8 &&
+    Math.abs(flow.cvdBase - flowBaseDelta) <= Number.EPSILON * Math.max(1, Math.abs(flowBaseDelta)) * 8);
   const liquidity = context?.liquidityChange;
+  const validLiquiditySide = (side: NonNullable<typeof liquidity>["bid"]): boolean =>
+    Boolean(side && [side.netQuoteDelta, side.addedQuote, side.removedQuote,
+      side.increasedQuote, side.decreasedQuote].every(Number.isFinite) &&
+      [side.addedQuote, side.removedQuote, side.increasedQuote, side.decreasedQuote]
+        .every(value => value >= 0));
   const liquidityMatches = Boolean(liquidity && liquidity.state === "observed" &&
     liquidity.canonicalInstrumentId === row.canonicalInstrumentId && liquidity.symbol === row.symbol &&
     liquidity.sourceId === "binance_spot" && Number.isSafeInteger(liquidity.intervalMs) &&
-    (liquidity.intervalMs ?? 0) > 0 && liquidity.bid && liquidity.ask &&
-    Number.isFinite(liquidity.bid.netQuoteDelta) && Number.isFinite(liquidity.ask.netQuoteDelta));
+    (liquidity.intervalMs ?? 0) > 0 && Number.isSafeInteger(liquidity.previousSequence) &&
+    Number.isSafeInteger(liquidity.sequence) && liquidity.sequence > liquidity.previousSequence! &&
+    Number.isSafeInteger(liquidity.timestampMs) && liquidity.timestampMs > 0 &&
+    validLiquiditySide(liquidity.bid) && validLiquiditySide(liquidity.ask));
   if (!flowMatches && !liquidityMatches) return null;
   const parts: string[] = [];
   if (flowMatches && flow) {
