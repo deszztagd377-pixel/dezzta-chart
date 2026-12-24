@@ -227,3 +227,19 @@ describe("explainScannerPairEvidence", () => {
   });
 
 });
+
+
+describe("explainScannerPairEvidence canonical UUID identity", () => {
+  it("accepts case-varied UUIDs for matching depth and selected-pair flow", () => {
+    const analysis = depth("ETHUSDT", row.canonicalInstrumentId.toUpperCase());
+    expect(analysis.ok).toBe(true);
+    const message = explainScannerPairEvidence(row, "BTCUSDT", analysis, {
+      tradeFlow: { canonicalInstrumentId: row.canonicalInstrumentId.toUpperCase(), rawSymbol: row.symbol,
+        source: "binance_spot_aggTrade", tradeCount: 2, buyBaseVolume: 2, sellBaseVolume: 1,
+        buyQuoteNotional: 200, sellQuoteNotional: 100, cvdBase: 1, cvdQuote: 100,
+        firstReceivedAtMs: nowMs - 100, lastReceivedAtMs: nowMs, lastTradeId: "9002", revision: 2 },
+    });
+    expect(message).toContain("spread ");
+    expect(message).toContain("selected-pair taker flow 2 trades");
+  });
+});
