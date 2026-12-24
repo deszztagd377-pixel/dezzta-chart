@@ -135,7 +135,9 @@ export const BINANCE_SPOT_SCANNER_MAX_ROWS = 3_000;
 export interface BinanceSpotPublicScannerRow {
   rank: number;
   ticker: BinanceSpotBookTicker;
+  quoteAsset: string;
   metrics: BinanceSpotTopOfBookAnalysis;
+  /** Denominated in quoteAsset; compare only within the same quote asset. */
   bestLevelQuoteNotional: number;
 }
 
@@ -155,7 +157,8 @@ export function rankBinanceSpotScannerRows(
         right.bestLevelQuoteNotional - left.bestLevelQuoteNotional ||
         left.ticker.symbol.localeCompare(right.ticker.symbol);
     }
-    return right.bestLevelQuoteNotional - left.bestLevelQuoteNotional ||
+    return left.quoteAsset.localeCompare(right.quoteAsset) ||
+      right.bestLevelQuoteNotional - left.bestLevelQuoteNotional ||
       left.metrics.spreadBps - right.metrics.spreadBps ||
       left.ticker.symbol.localeCompare(right.ticker.symbol);
   });
@@ -175,17 +178,28 @@ export interface BinanceSpotPublicScannerSnapshot {
 }
 
 /**
- * One manual public REST snapshot across live USDT Spot symbols. It never
- * opens a socket. Results are ranked by best-bid plus best-ask quote notional,
- * capped at BINANCE_SPOT_SCANNER_MAX_ROWS (3,000). The returned count is
- * limited by the actual eligible live USDT symbols on the provider response;
- * no missing or inactive instruments are fabricated. This is not full depth,
- * 24h turnover, or price prediction.
+ * One manual public REST snapshot across the real, owner-synced Binance Spot
+ * catalogue. Quote assets come from exchangeInfo-backed instrument metadata;
+ * notional ranking is grouped by quote asset to avoid comparing unlike units.
+ * It never opens a socket and is capped at 3,000 returned rows.
  */
 export async function fetchBinanceSpotPublicScannerSnapshot(options: {
+  instruments: readonly { rawSymbol: string; quoteAsset: string }[];
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
-} = {}): Promise<BinanceSpotPublicScannerSnapshot> {
+}): Promise<BinanceSpotPublicScannerSnapshot> {
+  if (!Array.isArray(options.instruments) || options.instruments.length < 1 || options.instruments.length > 10_000) {
+    throw new Error("Scanner catalogue must contain between 1 and 10,000 instruments.");
+  }
+  const quoteAssetBySymbol = new Map<string, string>();
+  for (const instrument of options.instruments) {
+    if (!instrument || typeof instrument.rawSymbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(instrument.rawSymbol) ||
+        typeof instrument.quoteAsset !== "string" || !/^[A-Z0-9]{2,12}$/.test(instrument.quoteAsset)) {
+      throw new Error("Scanner catalogue contains invalid Binance Spot instrument metadata.");
+    }
+    if (quoteAssetBySymbol.has(instrument.rawSymbol)) throw new Error("Scanner catalogue contains a duplicate Binance Spot symbol.");
+    quoteAssetBySymbol.set(instrument.rawSymbol, instrument.quoteAsset);
+  }
   const fetchImpl = options.fetchImpl ?? fetch;
   const response = await fetchImpl("https://data-api.binance.vision/api/v3/ticker/bookTicker", {
     method: "GET",
@@ -213,10 +227,9 @@ export async function fetchBinanceSpotPublicScannerSnapshot(options: {
   for (const entry of payload) {
     if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
     const row = entry as Record<string, unknown>;
-    if (typeof row.symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(row.symbol) ||
-        !row.symbol.endsWith("USDT")) continue;
+    if (typeof row.symbol !== "string" || !quoteAssetBySymbol.has(row.symbol)) continue;
     if (seenSymbols.has(row.symbol)) {
-      throw new Error("Binance public bookTicker response contains a duplicate USDT symbol.");
+      throw new Error("Binance public bookTicker response contains a duplicate catalogue symbol.");
     }
     seenSymbols.add(row.symbol);
 
@@ -245,7 +258,7 @@ export async function fetchBinanceSpotPublicScannerSnapshot(options: {
         rejectedRows += 1;
         continue;
       }
-      bySymbol.set(row.symbol, { rank: 0, ticker, metrics, bestLevelQuoteNotional });
+      bySymbol.set(row.symbol, { rank: 0, ticker, quoteAsset: quoteAssetBySymbol.get(row.symbol)!, metrics, bestLevelQuoteNotional });
     } catch {
       rejectedRows += 1;
     }
@@ -257,7 +270,7 @@ export async function fetchBinanceSpotPublicScannerSnapshot(options: {
   ).slice(0, BINANCE_SPOT_SCANNER_MAX_ROWS).map((row, index) => ({ ...row, rank: index + 1 }));
 
   if (ranked.length === 0) {
-    throw new Error("Binance public REST returned no valid live USDT Spot top-of-book rows.");
+    throw new Error("Binance public REST returned no valid live catalogue Spot top-of-book rows.");
   }
 
   return {
