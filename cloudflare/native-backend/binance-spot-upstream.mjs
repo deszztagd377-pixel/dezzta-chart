@@ -424,7 +424,7 @@ export class BinanceSpotUpstream {
       return false;
     }
     this.pendingEvents += 1;
-    const task = this.eventQueue.then(() => this.handleMessage(data)).catch(error => {
+    const task = this.eventQueue.then(() => this.handleMessage(data, socket)).catch(error => {
       this.metrics.rejectedEvents += 1;
       this.noteError("frame_processing_failed:" + (error instanceof Error ? error.message : "unknown"));
     }).finally(() => { this.pendingEvents = Math.max(0, this.pendingEvents - 1); });
@@ -433,14 +433,19 @@ export class BinanceSpotUpstream {
     return true;
   }
 
-  async handleMessage(data) {
+  async handleMessage(data, sourceSocket = this.socket) {
+    const isCurrentSocket = () => !sourceSocket || (this.running && sourceSocket === this.socket);
+    if (!isCurrentSocket()) return;
     if (this.accountFramesRemainingInQuotaReservation <= 0) {
-      if (!(await this.accountDailyQuotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation))) {
+      const reserved = await this.accountDailyQuotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation);
+      if (!isCurrentSocket()) return;
+      if (!reserved) {
         await this.stopForQuotaBudget("account_daily_request_budget_exhausted");
         throw new Error("account_daily_request_budget_exhausted");
       }
       this.accountFramesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
     }
+    if (!isCurrentSocket()) return;
     this.accountFramesRemainingInQuotaReservation -= 1;
     let frame;
     if (typeof data === "string") {
@@ -463,7 +468,7 @@ export class BinanceSpotUpstream {
       throw new TypeError("Unmapped Binance Spot event symbol");
     }
     if (payload?.e === "depthUpdate") {
-      await this.handleDepthFrame(frame, symbol);
+      await this.handleDepthFrame(frame, symbol, sourceSocket);
       this.metrics.receivedFrames += 1;
       this.metrics.acceptedEvents += 1;
       this.metrics.lastEventAtMs = Date.now();
@@ -475,6 +480,7 @@ export class BinanceSpotUpstream {
       identity: this.identities.get(symbol),
       maxBytes: MAX_FRAME_BYTES,
     });
+    if (!isCurrentSocket()) return;
     const response = await this.ingestEnvelope(envelope);
     if (!response.ok) {
       this.metrics.downstreamIngestErrors += 1;
@@ -487,7 +493,9 @@ export class BinanceSpotUpstream {
     this.metrics.lastEventAtMs = Date.now();
   }
 
-  async handleDepthFrame(frame, symbol) {
+  async handleDepthFrame(frame, symbol, sourceSocket = this.socket) {
+    const isCurrentSocket = () => !sourceSocket || (this.running && sourceSocket === this.socket);
+    if (!isCurrentSocket()) return;
     const event = parseBinanceSpotMessage(frame, {
       allowedSymbols: new Set(this.symbols), maxBytes: MAX_FRAME_BYTES,
     });
@@ -517,10 +525,11 @@ export class BinanceSpotUpstream {
       }
       state.buffer.push(event);
       if (!state.syncPromise) {
-        state.syncPromise = this.synchronizeDepth(symbol, state).catch(error => {
+        state.syncPromise = this.synchronizeDepth(symbol, state, sourceSocket).catch(error => {
+          if (sourceSocket && (!this.running || sourceSocket !== this.socket)) return;
           state.status = "syncing";
           this.noteError("depth_sync_failed:" + (error instanceof Error ? error.message : "unknown"));
-          try { this.socket?.close(1013, "depth_sync_failed"); } catch {}
+          try { (sourceSocket ?? this.socket)?.close(1013, "depth_sync_failed"); } catch {}
         }).finally(() => { state.syncPromise = null; });
         this.ctx.waitUntil(state.syncPromise);
       }
@@ -533,6 +542,7 @@ export class BinanceSpotUpstream {
       // Do not republish an unchanged snapshot as if new market data had arrived.
       return;
     }
+    if (!isCurrentSocket()) return;
     const next = applyBinanceSpotDepthUpdate(state.book, event);
     if (next.status !== "ready") {
       state.sequenceGaps += 1;
@@ -541,20 +551,23 @@ export class BinanceSpotUpstream {
       this.lastPublishedTopOfBook.delete(symbol);
       state.buffer = [event];
       if (!state.syncPromise) {
-        state.syncPromise = this.synchronizeDepth(symbol, state).catch(error => {
+        state.syncPromise = this.synchronizeDepth(symbol, state, sourceSocket).catch(error => {
+          if (sourceSocket && (!this.running || sourceSocket !== this.socket)) return;
           state.status = "syncing";
           this.noteError("depth_resync_failed:" + (error instanceof Error ? error.message : "unknown"));
-          try { this.socket?.close(1013, "depth_resync_failed"); } catch {}
+          try { (sourceSocket ?? this.socket)?.close(1013, "depth_resync_failed"); } catch {}
         }).finally(() => { state.syncPromise = null; });
         this.ctx.waitUntil(state.syncPromise);
       }
       return;
     }
     state.book = next;
-    await this.publishDepthSnapshot(symbol, next, event.eventTimeMs, state);
+    await this.publishDepthSnapshot(symbol, next, event.eventTimeMs, state, sourceSocket);
   }
 
-  async synchronizeDepth(symbol, state) {
+  async synchronizeDepth(symbol, state, sourceSocket = this.socket) {
+    const isCurrentSocket = () => !sourceSocket || (this.running && sourceSocket === this.socket);
+    if (!isCurrentSocket()) return;
     // Keep one REST snapshot while waiting for the first depth event that bridges it.
     // Re-fetching on every short buffer window chases the live stream and can prevent
     // synchronization indefinitely even when the feed itself has no sequence gap.
@@ -563,10 +576,13 @@ export class BinanceSpotUpstream {
       // The REST snapshot is a real upstream request in addition to streamed
       // frames. Reserve it against both the account-wide D1 budget and this
       // Durable Object's local fuse before making the request.
-      if (!(await this.accountDailyQuotaGuard.reserveRequestUnits(1))) {
+      const accountRequestReserved = await this.accountDailyQuotaGuard.reserveRequestUnits(1);
+      if (!isCurrentSocket()) return;
+      if (!accountRequestReserved) {
         await this.stopForQuotaBudget("account_daily_depth_snapshot_request_budget_exhausted");
         throw new Error("account_daily_depth_snapshot_request_budget_exhausted");
       }
+      if (!isCurrentSocket()) return;
       if (!this.dailyQuotaGuard.reserveRequestUnits(1)) {
         await this.stopForQuotaBudget("spot_daily_depth_snapshot_request_budget_exhausted");
         throw new Error("spot_daily_depth_snapshot_request_budget_exhausted");
@@ -575,14 +591,17 @@ export class BinanceSpotUpstream {
         "https://data-api.binance.vision/api/v3/depth?symbol=" + encodeURIComponent(symbol) + "&limit=1000",
         { method: "GET", redirect: "error", headers: { accept: "application/json" } },
       );
+      if (!isCurrentSocket()) return;
       if (!response.ok) throw new Error("binance_depth_snapshot_http_" + response.status);
       const text = await response.text();
+      if (!isCurrentSocket()) return;
       if (new TextEncoder().encode(text).byteLength > 1_000_000) {
         throw new TypeError("Binance depth snapshot exceeds byte limit");
       }
       state.snapshot = JSON.parse(text);
     }
 
+    if (!isCurrentSocket()) return;
     const buffered = [...state.buffer];
     const book = createBinanceSpotDepthBook(state.snapshot, buffered, { symbol });
     if (book.status === "syncing") {
@@ -604,12 +623,14 @@ export class BinanceSpotUpstream {
     state.buffer = state.buffer.filter(event => event.finalUpdateId > book.updateId);
     state.status = "publishing";
     state.book = book;
-    await this.publishDepthSnapshot(symbol, book, buffered.at(-1)?.eventTimeMs ?? Date.now(), state);
+    await this.publishDepthSnapshot(symbol, book, buffered.at(-1)?.eventTimeMs ?? Date.now(), state, sourceSocket);
+    if (!isCurrentSocket()) return;
     let current = book;
     let resync = false;
     while (state.buffer.length > 0) {
       const queued = state.buffer.splice(0);
       for (let index = 0; index < queued.length; index += 1) {
+        if (!isCurrentSocket()) return;
         const next = applyBinanceSpotDepthUpdate(current, queued[index]);
         if (next.status !== "ready") {
           state.sequenceGaps += 1;
@@ -618,7 +639,8 @@ export class BinanceSpotUpstream {
           break;
         }
         current = next;
-        await this.publishDepthSnapshot(symbol, current, queued[index].eventTimeMs, state);
+        await this.publishDepthSnapshot(symbol, current, queued[index].eventTimeMs, state, sourceSocket);
+        if (!isCurrentSocket()) return;
       }
       if (resync) break;
     }
@@ -636,7 +658,8 @@ export class BinanceSpotUpstream {
     state.snapshotRetryAfterMs = 0;
   }
 
-  async publishDepthSnapshot(symbol, book, eventTimeMs, state) {
+  async publishDepthSnapshot(symbol, book, eventTimeMs, state, sourceSocket = this.socket) {
+    if (sourceSocket && (!this.running || sourceSocket !== this.socket)) return;
     const identity = this.identities.get(symbol);
     if (!identity || book.status !== "ready") throw new Error("spot_depth_identity_or_book_missing");
     const receivedAtMs = Date.now();
@@ -658,6 +681,7 @@ export class BinanceSpotUpstream {
       snapshot: true,
     }, identity, { allowedSymbols: new Set(this.symbols) });
     const response = await this.ingestEnvelope({ identity, event });
+    if (sourceSocket && (!this.running || sourceSocket !== this.socket)) return;
     if (!response.ok) {
       this.metrics.downstreamIngestErrors += 1;
       throw new Error("spot_depth_snapshot_ingest_rejected:" + response.status);
@@ -691,7 +715,9 @@ export class BinanceSpotUpstream {
       derivedFrom: "synchronized_depth_book",
       stream: "depth_book_derived",
     }, identity, { allowedSymbols: new Set(this.symbols) });
+    if (sourceSocket && (!this.running || sourceSocket !== this.socket)) return;
     const topResponse = await this.ingestEnvelope({ identity, event: topEvent });
+    if (sourceSocket && (!this.running || sourceSocket !== this.socket)) return;
     if (!topResponse.ok) {
       this.metrics.downstreamIngestErrors += 1;
       throw new Error("spot_derived_top_of_book_ingest_rejected:" + topResponse.status);

@@ -202,6 +202,114 @@ test("upstream event queue enforces its hard pending-event cap", () => {
   assert.equal(upstream.metrics.upstreamErrors, 1);
 });
 
+
+test("queued frames from a replaced upstream socket are discarded before processing", async () => {
+  const pending = [];
+  const ctx = {
+    storage: { async setAlarm() {}, async deleteAlarm() {} },
+    waitUntil(promise) { pending.push(promise); },
+  };
+  const upstream = new BinanceSpotUpstream(ctx, {});
+  const oldSocket = { readyState: 1 };
+  const newSocket = { readyState: 1 };
+  upstream.running = true;
+  upstream.socket = oldSocket;
+  let releaseQueue;
+  upstream.eventQueue = new Promise(resolve => { releaseQueue = resolve; });
+  const reserveFrames = async () => true;
+  upstream.accountDailyQuotaGuard = { reserveFrames };
+  let ingested = 0;
+  upstream.ingestEnvelope = async () => { ingested += 1; return new Response(JSON.stringify({ accepted: true })); };
+
+  const accepted = upstream.enqueueMessage(JSON.stringify({
+    e: "aggTrade", s: "BTCUSDT", a: "10", f: "10", l: "10",
+    p: "100", q: "1", T: 1_797_076_850_000, m: false,
+  }), oldSocket);
+  assert.equal(accepted, true);
+  upstream.socket = newSocket;
+  releaseQueue();
+  await Promise.all(pending);
+
+  assert.equal(ingested, 0);
+  assert.equal(upstream.pendingEvents, 0);
+});
+
+
+test("a socket replaced during asynchronous quota reservation cannot publish its queued frame", async () => {
+  const pending = [];
+  const ctx = {
+    storage: { async setAlarm() {}, async deleteAlarm() {} },
+    waitUntil(promise) { pending.push(promise); },
+  };
+  const upstream = new BinanceSpotUpstream(ctx, {});
+  const oldSocket = { readyState: 1 };
+  const newSocket = { readyState: 1 };
+  upstream.running = true;
+  upstream.socket = oldSocket;
+  let releaseReservation;
+  let reservationStarted;
+  const started = new Promise(resolve => { reservationStarted = resolve; });
+  upstream.accountDailyQuotaGuard = {
+    reserveFrames: () => {
+      reservationStarted();
+      return new Promise(resolve => { releaseReservation = resolve; });
+    },
+  };
+  let ingested = 0;
+  upstream.ingestEnvelope = async () => {
+    ingested += 1;
+    return new Response(JSON.stringify({ accepted: true }));
+  };
+
+  upstream.enqueueMessage(JSON.stringify({
+    e: "aggTrade", s: "BTCUSDT", a: "10", f: "10", l: "10",
+    p: "100", q: "1", T: 1_797_076_850_000, m: false,
+  }), oldSocket);
+  await started;
+  upstream.socket = newSocket;
+  releaseReservation(true);
+  await Promise.all(pending);
+
+  assert.equal(ingested, 0);
+  assert.equal(upstream.pendingEvents, 0);
+});
+
+
+test("an old depth-sync failure cannot close the replacement upstream socket", async () => {
+  const pending = [];
+  const ctx = {
+    storage: { async setAlarm() {}, async deleteAlarm() {} },
+    waitUntil(promise) { pending.push(promise); },
+  };
+  const upstream = new BinanceSpotUpstream(ctx, {});
+  let newSocketCloseCount = 0;
+  const oldSocket = { readyState: 1, close() {} };
+  const newSocket = { readyState: 1, close() { newSocketCloseCount += 1; } };
+  upstream.running = true;
+  upstream.socket = oldSocket;
+  upstream.symbols = ["BTCUSDT"];
+  upstream.depthStates.set("BTCUSDT", {
+    status: "syncing", buffer: [], book: null, snapshot: null,
+    snapshotRetryAfterMs: 0, syncPromise: null,
+    sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
+  });
+  upstream.accountDailyQuotaGuard = {
+    reserveRequestUnits: async () => {
+      upstream.socket = newSocket;
+      throw new Error("late old-session snapshot failure");
+    },
+  };
+
+  await upstream.handleDepthFrame(JSON.stringify({
+    e: "depthUpdate", E: 1_797_076_850_000, s: "BTCUSDT",
+    U: 100, u: 101, b: [["99", "1"]], a: [["101", "2"]],
+  }), "BTCUSDT", oldSocket);
+  await Promise.all(pending);
+
+  assert.equal(newSocketCloseCount, 0);
+  assert.equal(upstream.socket, newSocket);
+});
+
 test("upstream event queue serializes frame processing and releases capacity", async () => {
   const pending = [];
   const ctx = {
