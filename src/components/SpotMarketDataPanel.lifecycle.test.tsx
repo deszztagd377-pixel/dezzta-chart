@@ -178,8 +178,6 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
     expect(button(container, "STREAM ON").disabled).toBe(true);
     expect(container.textContent).toContain("Global Spot shutdown tidak terkonfirmasi");
   });
-});
-
 
   it("keeps manual GLOBAL OFF available after reopening when the server already reports OFF", async () => {
     services.fetchGlobal.mockResolvedValue(control(false));
@@ -235,3 +233,4 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
     expect(services.disableGlobal).toHaveBeenCalledOnce();
     expect(services.enableGlobal).not.toHaveBeenCalled();
   });
+});
