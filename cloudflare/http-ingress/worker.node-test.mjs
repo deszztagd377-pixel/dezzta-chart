@@ -183,7 +183,7 @@ test("HTTP E2E: validated Spot ticket Origin is preserved through ingress and or
     body,
   }), env);
   assert.equal(response.status, 503, "the native Spot handler must be reached and fail closed while its feed is OFF");
-  assert.deepEqual(await response.json(), { error: "spot_market_data_disabled" });
+  assert.deepEqual(await response.json(), { error: "spot_source_terms_or_zero_cost_billing_not_verified" });
   assert.deepEqual(seen, [{
     path: "/v1/auth/spot-websocket-ticket",
     origin: "https://localhost",
