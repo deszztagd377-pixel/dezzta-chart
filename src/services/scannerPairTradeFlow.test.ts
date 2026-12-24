@@ -90,7 +90,14 @@ describe("ScannerPairTradeFlowAccumulator", () => {
     flow.publish(trade({ tradeId: 3, takerSide: "sell" }), btc);
     expect(flow.snapshot().tradeCount).toBe(2);
     expect(flow.snapshot().lastTradeId).toBe("3");
-    expect(flow.snapshot().cvdBase).toBe(-0.02);
+    expect(flow.snapshot()).toMatchObject({
+      buyBaseVolume: 0,
+      sellBaseVolume: 0.02,
+      buyQuoteNotional: 0,
+      sellQuoteNotional: 1200,
+      cvdBase: -0.02,
+      cvdQuote: -1200,
+    });
   });
 
   it("rejects an invalid configured window", () => {
