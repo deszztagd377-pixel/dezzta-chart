@@ -148,6 +148,44 @@ test("HTTP E2E: ingress -> origin -> native backend serves health and explicit e
   assert.equal((await biquote.json()).error,"authentication_required");
 });
 
+test("HTTP E2E: validated Spot ticket Origin is preserved through ingress and origin", async () => {
+  const seen = [];
+  const env = { PRODUCTION_ORIGIN: { fetch: req => originWorker.fetch(req, {
+    FASTAPI_BACKEND: { fetch: req => {
+      seen.push({ path: new URL(req.url).pathname, origin: req.headers.get("Origin") });
+      return nativeBackendWorker.fetch(req, {
+        DB: { prepare() { return {}; }, batch() {} },
+        CORS_ALLOWED_ORIGINS: "https://dezzta-chart.vercel.app,https://localhost",
+      });
+    } },
+  }) } };
+  const body = JSON.stringify({
+    symbol: "BTCUSDT",
+    canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+  });
+  const response = await worker.fetch(request("/v1/auth/spot-websocket-ticket", {
+    method: "POST",
+    headers: {
+      Origin: "https://localhost",
+      "Content-Type": "application/json",
+    },
+    body,
+  }), env);
+  assert.equal(response.status, 401, "native backend must reach authentication after the request traverses both ingress layers");
+  assert.deepEqual(seen, [{
+    path: "/v1/auth/spot-websocket-ticket",
+    origin: "https://localhost",
+  }], "validated Capacitor Origin must reach the backend for ticket-origin binding");
+
+  const denied = await worker.fetch(request("/v1/auth/spot-websocket-ticket", {
+    method: "POST",
+    headers: { Origin: "https://untrusted.example", "Content-Type": "application/json" },
+    body,
+  }), env);
+  assert.equal(denied.status, 403);
+  assert.equal(seen.length, 1, "untrusted Origin must never reach the origin/backend");
+});
+
 test("HTTP ingress manifest exposes only the dedicated HTTP Worker", () => {
   const config=JSON.parse(readFileSync(new URL("./wrangler.jsonc",import.meta.url),"utf8"));
   assert.equal(config.name,"dezzta-chart-http-ingress");
