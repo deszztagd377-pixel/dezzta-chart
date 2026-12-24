@@ -236,7 +236,10 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     setTopOfBookState("loading");
     setTopOfBookError("");
     try {
-      const snapshot = await fetchBinanceSpotPublicScannerSnapshot({ signal: controller.signal });
+      const snapshot = await fetchBinanceSpotPublicScannerSnapshot({
+        instruments: instruments.map(instrument => ({ rawSymbol: instrument.rawSymbol, quoteAsset: instrument.quoteAsset })),
+        signal: controller.signal,
+      });
       if (controller.signal.aborted) return;
       setTopOfBookSnapshot(snapshot);
       setTopOfBookPage(0);
@@ -454,8 +457,8 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
         <button type="button" aria-label="Refresh cached pair data" onClick={() => setRevision(value => value + 1)} disabled={!isActive}>
           Refresh cache
         </button>
-        <button type="button" aria-label="Scan up to 3000 USDT pairs" onClick={() => void refreshTopOfBook()} disabled={!isActive || topOfBookState === "loading"}>
-          {topOfBookState === "loading" ? "Loading…" : "Scan up to 3,000 USDT pairs"}
+        <button type="button" aria-label="Scan Binance Spot catalogue pairs" onClick={() => void refreshTopOfBook()} disabled={!isActive || !instruments.length || topOfBookState === "loading"}>
+          {topOfBookState === "loading" ? "Loading…" : "Scan " + Math.min(instruments.length, 3_000).toLocaleString() + " catalogue pairs"}
         </button>
         <label className="scanner-pair__auto-refresh">
           <input type="checkbox" aria-label="Auto-refresh Binance scanner every 15 seconds" checked={topOfBookAutoRefresh} disabled={!isActive} onChange={event => setTopOfBookAutoRefresh(event.target.checked)} />
@@ -509,18 +512,18 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       <section className="scanner-pair__live-book" aria-labelledby="scanner-pair-live-book-title">
         <header>
           <div>
-            <h3 id="scanner-pair-live-book-title">USDT top-of-book snapshots · Binance Spot</h3>
-            <p>Snapshot publik Binance untuk simbol USDT Spot yang benar-benar dikembalikan, maksimal 3.000 baris. Ranking dapat dipilih menurut quote notional, spread terlebar, atau absolute imbalance Level 1. Pemindaian manual memakai satu request; auto refresh opsional berjalan setiap 15 detik hanya saat halaman aktif. Ini bukan full depth dan tidak membuka WebSocket.</p>
+            <h3 id="scanner-pair-live-book-title">All-catalog top-of-book snapshots · Binance Spot</h3>
+            <p>Satu snapshot publik mencakup simbol dari katalog Spot aktif yang disinkronkan dari exchangeInfo, lintas quote asset, maksimal 3.000 baris. Ranking quote notional dikelompokkan menurut quote asset agar satuan berbeda tidak dibandingkan; spread dan imbalance Level 1 dapat dibandingkan lintas pair. Ini bukan full depth dan tidak membuka WebSocket.</p>
           </div>
           <strong>{topOfBookSnapshot ? `${topOfBookSnapshot.rows.length} / ${topOfBookSnapshot.eligibleSymbols} eligible` : topOfBookState.toUpperCase()}</strong>
         </header>
         {topOfBookError && <p className="scanner-pair__message scanner-pair__message--error" role="alert">{topOfBookError}</p>}
         {!topOfBookSnapshot && topOfBookState !== "loading" && !topOfBookError && (
-          <p className="scanner-pair__depth-empty">Belum ada snapshot live. Tekan Scan up to 3,000 USDT pairs untuk mengambil satu snapshot publik Binance.</p>
+          <p className="scanner-pair__depth-empty">Belum ada snapshot live. Tekan Scan catalogue pairs untuk mengambil satu snapshot publik Binance.</p>
         )}
         {topOfBookSnapshot && (
           <>
-            <p className="scanner-pair__live-meta">Sumber: Binance public REST · status {topOfBookFreshness?.state.toUpperCase() ?? "INVALID"} · umur lokal {topOfBookFreshness?.ageMs === null || topOfBookFreshness?.ageMs === undefined ? "tidak valid" : (topOfBookFreshness.ageMs / 1000).toFixed(1) + " detik"} · {topOfBookSnapshot.requestCount} request · {topOfBookSnapshot.eligibleSymbols} simbol USDT valid dari {topOfBookSnapshot.scannedSymbols} simbol · {topOfBookSnapshot.rejectedRows} baris ditolak · ranking {topOfBookRankingLabel} · diterima {new Date(topOfBookSnapshot.receivedAtMs).toLocaleTimeString()}</p>
+            <p className="scanner-pair__live-meta">Sumber: Binance public REST · status {topOfBookFreshness?.state.toUpperCase() ?? "INVALID"} · umur lokal {topOfBookFreshness?.ageMs === null || topOfBookFreshness?.ageMs === undefined ? "tidak valid" : (topOfBookFreshness.ageMs / 1000).toFixed(1) + " detik"} · {topOfBookSnapshot.requestCount} request · {topOfBookSnapshot.eligibleSymbols} simbol katalog valid dari {topOfBookSnapshot.scannedSymbols} simbol · {topOfBookSnapshot.rejectedRows} baris ditolak · ranking {topOfBookRankingLabel} · diterima {new Date(topOfBookSnapshot.receivedAtMs).toLocaleTimeString()}</p>
             {topOfBookFreshness?.state !== "fresh" && (
               <p className="scanner-pair__message scanner-pair__message--error" role="status">
                 Snapshot top-of-book sudah stale atau timestamp lokal tidak valid. Data tetap ditampilkan sebagai observasi historis, bukan kondisi live terkini. Ambil snapshot baru untuk memperbarui.
@@ -528,14 +531,15 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
             )}
             <div className="scanner-pair__table-wrap">
               <table className="scanner-pair__table scanner-pair__live-table">
-                <thead><tr><th>Rank</th><th>Pair</th><th>Spread (bps)</th><th>Best bid</th><th>Best ask</th><th>Bid notional</th><th>Ask notional</th><th>Top-level imbalance</th><th>Combined notional</th><th>Regime observasi</th><th>Pair evidence</th></tr></thead>
+                <thead><tr><th>Rank</th><th>Pair</th><th>Quote</th><th>Spread (bps)</th><th>Best bid</th><th>Best ask</th><th>Bid notional</th><th>Ask notional</th><th>Top-level imbalance</th><th>Combined notional</th><th>Regime observasi</th><th>Pair evidence</th></tr></thead>
                 <tbody>
-                  {topOfBookPageRows.map(({ rank, ticker, metrics, bestLevelQuoteNotional }) => {
+                  {topOfBookPageRows.map(({ rank, ticker, quoteAsset, metrics, bestLevelQuoteNotional }) => {
                     const interpretation = explainBinanceSpotTopOfBookPair(ticker, metrics);
                     const regime = classifyBinanceSpotTopOfBookRegime(ticker.symbol, metrics);
                     return <tr key={ticker.symbol}>
                       <td>{rank}</td>
                       <td>{ticker.symbol}</td>
+                      <td>{quoteAsset}</td>
                       <td>{metrics.spreadBps.toFixed(3)}</td>
                       <td>{ticker.bidPrice} × {ticker.bidQuantity}</td>
                       <td>{ticker.askPrice} × {ticker.askQuantity}</td>
@@ -672,7 +676,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       </section>
 
       <footer className="scanner-pair__footnote">
-        Halaman ini tidak mengaktifkan WebSocket atau upstream. Data berasal dari cache candle yang sudah diterima sebelumnya; pair tanpa data segar dikeluarkan. Scanner top-of-book memakai satu snapshot publik manual atau satu request tiap 15 detik bila auto refresh diaktifkan secara eksplisit (maksimal 3.000 simbol USDT yang benar-benar dikembalikan Binance); auto refresh berhenti saat halaman tidak aktif. Analitik order book penuh hanya memakai snapshot depth Binance tervalidasi yang terakhir diterima; snapshot kedaluwarsa otomatis dikeluarkan. Band jarak dihitung relatif terhadap midpoint snapshot. Durasi observed price-level adalah keberadaan level harga agregat pada snapshot berurutan, bukan umur satu order individual dan bukan bukti iceberg atau spoofing.
+        Halaman ini tidak mengaktifkan WebSocket atau upstream. Data berasal dari cache candle yang sudah diterima sebelumnya; pair tanpa data segar dikeluarkan. Scanner top-of-book memakai satu snapshot publik manual atau satu request tiap 15 detik bila auto refresh diaktifkan secara eksplisit (maksimal 3.000 simbol katalog Spot yang benar-benar dikembalikan Binance lintas quote asset); auto refresh berhenti saat halaman tidak aktif. Analitik order book penuh hanya memakai snapshot depth Binance tervalidasi yang terakhir diterima; snapshot kedaluwarsa otomatis dikeluarkan. Band jarak dihitung relatif terhadap midpoint snapshot. Durasi observed price-level adalah keberadaan level harga agregat pada snapshot berurutan, bukan umur satu order individual dan bukan bukti iceberg atau spoofing.
       </footer>
     </section>
   );
