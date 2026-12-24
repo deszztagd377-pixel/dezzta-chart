@@ -1,4 +1,5 @@
 export function providerGateState({ configurationReady, enabled }) {
-  if (configurationReady !== true) return "blocked_fail_closed";
-  return enabled === true ? "ready_on" : "ready_off";
+  if (enabled === false) return "ready_off";
+  if (enabled !== true) return "unknown_fail_closed";
+  return configurationReady === true ? "ready_on" : "blocked_fail_closed";
 }
