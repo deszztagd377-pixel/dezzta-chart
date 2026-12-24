@@ -126,6 +126,10 @@ describe("ScannerPairTradeFlowAccumulator", () => {
       { takerSide: "sell", quantity: "0.04" },
       { takerSide: "buy", quantity: "0.05" },
       { takerSide: "sell", quantity: "0.06" },
+      { takerSide: "buy", quantity: "0.07" },
+      { takerSide: "sell", quantity: "0.08" },
+      { takerSide: "buy", quantity: "0.09" },
+      { takerSide: "sell", quantity: "0.10" },
     ] as const;
     events.forEach((event, index) => {
       expect(flow.publish(trade({
@@ -138,15 +142,15 @@ describe("ScannerPairTradeFlowAccumulator", () => {
 
     expect(flow.snapshot()).toMatchObject({
       tradeCount: 3,
-      buyBaseVolume: 0.05,
-      sellBaseVolume: 0.10,
-      buyQuoteNotional: 3_000,
-      sellQuoteNotional: 6_000,
-      cvdBase: -0.05,
-      cvdQuote: -3_000,
-      firstReceivedAtMs: start + 300,
-      lastReceivedAtMs: start + 500,
-      lastTradeId: "6",
+      buyBaseVolume: 0.09,
+      sellBaseVolume: 0.18,
+      buyQuoteNotional: 5_400,
+      sellQuoteNotional: 10_800,
+      cvdBase: -0.09,
+      cvdQuote: -5_400,
+      firstReceivedAtMs: start + 700,
+      lastReceivedAtMs: start + 900,
+      lastTradeId: "10",
     });
   });
 
