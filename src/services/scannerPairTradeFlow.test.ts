@@ -80,7 +80,15 @@ describe("ScannerPairTradeFlowAccumulator", () => {
     };
     expect(flow.publish(trade({ symbol: "ETHUSDT", tradeId: 1 }), eth)).toBe(true);
     expect(flow.snapshot().rawSymbol).toBe("ETHUSDT");
-    expect(flow.snapshot().tradeCount).toBe(1);
+    expect(flow.snapshot()).toMatchObject({
+      tradeCount: 1,
+      buyBaseVolume: 0.01,
+      sellBaseVolume: 0,
+      buyQuoteNotional: 600,
+      sellQuoteNotional: 0,
+      cvdBase: 0.01,
+      cvdQuote: 600,
+    });
   });
 
   it("keeps a bounded rolling window and advances only accepted trade IDs", () => {
