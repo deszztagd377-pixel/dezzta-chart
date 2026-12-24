@@ -84,21 +84,29 @@ describe("Binance public bookTicker snapshot", () => {
 });
 
 
+const scannerInstruments = [
+  { rawSymbol: "BTCUSDT", quoteAsset: "USDT" },
+  { rawSymbol: "ETHUSDT", quoteAsset: "USDT" },
+  { rawSymbol: "SOLBTC", quoteAsset: "BTC" },
+  { rawSymbol: "XRPUSDC", quoteAsset: "USDC" },
+];
+
 describe("Binance public 3,000-pair scanner snapshot", () => {
-  it("scans one all-symbol response and ranks valid USDT rows by best-level quote notional", async () => {
+  it("scans all catalogued quote assets in one request and groups notional ranking by quote asset", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify([
       { symbol: "BTCUSDT", bidPrice: "60000", bidQty: "0.5", askPrice: "60001", askQty: "0.4" },
       { symbol: "ETHUSDT", bidPrice: "2000", bidQty: "2", askPrice: "2001", askQty: "1" },
       { symbol: "SOLBTC", bidPrice: "0.001", bidQty: "5", askPrice: "0.0011", askQty: "4" },
-      { symbol: "XRPUSDT", bidPrice: "0.5", bidQty: "1000", askPrice: "0.501", askQty: "900" },
+      { symbol: "XRPUSDC", bidPrice: "0.5", bidQty: "1000", askPrice: "0.501", askQty: "900" },
     ]), { status: 200 }));
-    const result = await fetchBinanceSpotPublicScannerSnapshot({ fetchImpl });
+    const result = await fetchBinanceSpotPublicScannerSnapshot({ instruments: scannerInstruments, fetchImpl });
     expect(result.source).toBe("binance_spot_public_rest");
     expect(result.requestCount).toBe(1);
     expect(result.scannedSymbols).toBe(4);
-    expect(result.eligibleSymbols).toBe(3);
-    expect(result.rows.map(row => row.ticker.symbol)).toEqual(["BTCUSDT", "ETHUSDT", "XRPUSDT"]);
-    expect(result.rows.map(row => row.rank)).toEqual([1, 2, 3]);
+    expect(result.eligibleSymbols).toBe(4);
+    expect(result.rows.map(row => row.ticker.symbol)).toEqual(["SOLBTC", "XRPUSDC", "BTCUSDT", "ETHUSDT"]);
+    expect(result.rows.map(row => row.quoteAsset)).toEqual(["BTC", "USDC", "USDT", "USDT"]);
+    expect(result.rows.map(row => row.rank)).toEqual([1, 2, 3, 4]);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(fetchImpl).toHaveBeenCalledWith(
       "https://data-api.binance.vision/api/v3/ticker/bookTicker",
@@ -107,13 +115,16 @@ describe("Binance public 3,000-pair scanner snapshot", () => {
   });
 
   it("supports up to 3,000 real rows and counts invalid USDT quotes without fabricating replacements", async () => {
-    const payload = Array.from({ length: BINANCE_SPOT_SCANNER_MAX_ROWS + 2 }, (_, index) => ({
-      symbol: "COIN" + String(index).padStart(4, "0") + "USDT",
+    const generatedInstruments = Array.from({ length: BINANCE_SPOT_SCANNER_MAX_ROWS + 3 }, (_, index) => ({
+      rawSymbol: "COIN" + String(index).padStart(4, "0") + "USDT", quoteAsset: "USDT",
+    }));
+    const payload = generatedInstruments.slice(0, BINANCE_SPOT_SCANNER_MAX_ROWS + 2).map((instrument, index) => ({
+      symbol: instrument.rawSymbol,
       bidPrice: "1", bidQty: String(BINANCE_SPOT_SCANNER_MAX_ROWS + 3 - index), askPrice: "1.01", askQty: "100",
     }));
     payload.push({ symbol: "BADUSDT", bidPrice: "2", bidQty: "0", askPrice: "1", askQty: "1" });
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(payload), { status: 200 }));
-    const result = await fetchBinanceSpotPublicScannerSnapshot({ fetchImpl });
+    const result = await fetchBinanceSpotPublicScannerSnapshot({ instruments: generatedInstruments, fetchImpl });
     expect(BINANCE_SPOT_SCANNER_MAX_ROWS).toBe(3_000);
     expect(result.eligibleSymbols).toBe(3_002);
     expect(result.rows).toHaveLength(3_000);
@@ -124,15 +135,15 @@ describe("Binance public 3,000-pair scanner snapshot", () => {
 
   it("fails closed on rate limits, duplicate USDT symbols, and empty valid scans", async () => {
     const rateLimited = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}", { status: 429 }));
-    await expect(fetchBinanceSpotPublicScannerSnapshot({ fetchImpl: rateLimited })).rejects.toThrow("rate limit");
+    await expect(fetchBinanceSpotPublicScannerSnapshot({ instruments: scannerInstruments, fetchImpl: rateLimited })).rejects.toThrow("rate limit");
     const duplicate = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify([
       { symbol: "BTCUSDT", bidPrice: "0", bidQty: "1", askPrice: "60001", askQty: "1" },
       { symbol: "BTCUSDT", bidPrice: "60000", bidQty: "1", askPrice: "60001", askQty: "1" },
     ]), { status: 200 }));
-    await expect(fetchBinanceSpotPublicScannerSnapshot({ fetchImpl: duplicate })).rejects.toThrow("duplicate");
+    await expect(fetchBinanceSpotPublicScannerSnapshot({ instruments: scannerInstruments, fetchImpl: duplicate })).rejects.toThrow("duplicate");
     const empty = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify([
       { symbol: "BTCUSDT", bidPrice: "0", bidQty: "1", askPrice: "60001", askQty: "1" },
     ]), { status: 200 }));
-    await expect(fetchBinanceSpotPublicScannerSnapshot({ fetchImpl: empty })).rejects.toThrow("no valid live USDT");
+    await expect(fetchBinanceSpotPublicScannerSnapshot({ instruments: scannerInstruments, fetchImpl: empty })).rejects.toThrow("no valid live catalogue");
   });
 });
