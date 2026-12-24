@@ -189,3 +189,16 @@ describe("ScannerLiquidityChangeAccumulator finite quote totals", () => {
     expect(tracker.publish(snapshot(1, 1_800_000_000_000, bids, []))).toBeNull();
   });
 });
+
+
+describe("ScannerLiquidityChangeAccumulator canonical UUID identity", () => {
+  it("continues the same depth baseline when the UUID letter case changes", () => {
+    const tracker = new ScannerLiquidityChangeAccumulator();
+    const start = 1_800_000_000_000;
+    const upper = { ...snapshot(10, start), canonicalInstrumentId: identity.canonicalInstrumentId.toUpperCase() };
+    expect(tracker.publish(upper)?.state).toBe("warming_up");
+    expect(tracker.publish(snapshot(11, start + 250))).toMatchObject({
+      state: "observed", previousSequence: 10, sequence: 11, canonicalInstrumentId: identity.canonicalInstrumentId,
+    });
+  });
+});
