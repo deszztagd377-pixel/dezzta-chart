@@ -2,10 +2,11 @@ import type { BinanceSpotTopOfBookAnalysis } from "./binanceSpotBookTicker";
 
 export type ScannerSpreadRegime = "tight" | "contained" | "elevated" | "wide";
 export type ScannerTopLevelBalance = "balanced" | "bid_dominant" | "ask_dominant" | "mild_asymmetry";
-export type ScannerTopLevelNotionalBand = "below_10k" | "10k_to_100k" | "100k_to_1m" | "at_least_1m";
+export type ScannerTopLevelNotionalBand = "below_10k" | "10k_to_100k" | "100k_to_1m" | "at_least_1m" | "not_comparable";
 
 export interface BinanceSpotTopOfBookRegime {
   symbol: string;
+  quoteAsset: string;
   spreadRegime: ScannerSpreadRegime;
   balance: ScannerTopLevelBalance;
   notionalBand: ScannerTopLevelNotionalBand;
@@ -21,8 +22,10 @@ export interface BinanceSpotTopOfBookRegime {
 export function classifyBinanceSpotTopOfBookRegime(
   symbol: string,
   metrics: BinanceSpotTopOfBookAnalysis,
+  quoteAsset: string,
 ): BinanceSpotTopOfBookRegime | null {
-  if (typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol) || !metrics ||
+  if (typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol) ||
+      typeof quoteAsset !== "string" || !/^[A-Z0-9]{2,12}$/.test(quoteAsset) || !metrics ||
       !Number.isFinite(metrics.spread) || metrics.spread <= 0 ||
       !Number.isFinite(metrics.spreadBps) || metrics.spreadBps <= 0 ||
       !Number.isFinite(metrics.bidNotional) || metrics.bidNotional <= 0 ||
@@ -48,7 +51,10 @@ export function classifyBinanceSpotTopOfBookRegime(
       : metrics.imbalance <= -0.20
         ? "ask_dominant"
         : "mild_asymmetry";
-  const notionalBand: ScannerTopLevelNotionalBand = combinedQuoteNotional >= 1_000_000
+  const usdStableQuoteAssets = new Set(["USDT", "USDC", "FDUSD", "TUSD", "USDP", "BUSD", "DAI"]);
+  const notionalBand: ScannerTopLevelNotionalBand = !usdStableQuoteAssets.has(quoteAsset)
+    ? "not_comparable"
+    : combinedQuoteNotional >= 1_000_000
     ? "at_least_1m"
     : combinedQuoteNotional >= 100_000
       ? "100k_to_1m"
@@ -62,11 +68,14 @@ export function classifyBinanceSpotTopOfBookRegime(
     : balance === "bid_dominant" ? "notional Level-1 didominasi bid"
       : balance === "ask_dominant" ? "notional Level-1 didominasi ask"
         : "terdapat asimetri notional Level-1 ringan";
-  const notionalText = notionalBand === "at_least_1m" ? "≥1 juta USDT"
-    : notionalBand === "100k_to_1m" ? "100 ribu–1 juta USDT"
-      : notionalBand === "10k_to_100k" ? "10 ribu–100 ribu USDT" : "<10 ribu USDT";
+  const notionalText = notionalBand === "not_comparable"
+    ? `USD-equivalent band unavailable for ${quoteAsset} quote units without a conversion price`
+    : notionalBand === "at_least_1m" ? `≥1 juta ${quoteAsset}`
+      : notionalBand === "100k_to_1m" ? `100 ribu–1 juta ${quoteAsset}`
+        : notionalBand === "10k_to_100k" ? `10 ribu–100 ribu ${quoteAsset}` : `<10 ribu ${quoteAsset}`;
   return Object.freeze({
     symbol,
+    quoteAsset,
     spreadRegime,
     balance,
     notionalBand,
