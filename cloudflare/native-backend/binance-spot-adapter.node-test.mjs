@@ -21,6 +21,26 @@ test("trade parser preserves maker flag and derives taker side correctly", () =>
   assert.equal(parsed.price, "100.00");
 });
 
+test("aggregate trade parser preserves unsigned 64-bit IDs without Number precision loss", () => {
+  const parsed = parseBinanceSpotMessage({
+    e: "aggTrade", s: "BTCUSDT",
+    a: "9007199254740993", f: "9007199254740992", l: "9007199254740993",
+    p: "100.00", q: "0.25", T: 1797076850000, m: false,
+  }, { allowedSymbols });
+  assert.equal(parsed.tradeId, "9007199254740993");
+  assert.equal(parsed.firstTradeId, "9007199254740992");
+  assert.equal(parsed.lastTradeId, "9007199254740993");
+  assert.equal(parsed.takerSide, "buy");
+});
+
+test("aggregate trade parser rejects IDs outside the unsigned 64-bit provider range", () => {
+  assert.throws(() => parseBinanceSpotMessage({
+    e: "aggTrade", s: "BTCUSDT",
+    a: "18446744073709551616", f: "18446744073709551616", l: "18446744073709551616",
+    p: "100", q: "1", T: 1797076850000, m: false,
+  }, { allowedSymbols }), /Invalid trade id/);
+});
+
 test("combined stream unwraps kline and retains volume fields", () => {
   const parsed = parseBinanceSpotMessage({
     stream: "btcusdt@kline_1m",
@@ -248,9 +268,9 @@ test("Binance Spot adapter normalizes aggregate trade frames for lower-volume fl
   } };
   const event = parseBinanceSpotMessage(frame, { allowedSymbols: new Set(["BTCUSDT"]) });
   assert.equal(event.type, "trade");
-  assert.equal(event.tradeId, 77);
-  assert.equal(event.firstTradeId, 100);
-  assert.equal(event.lastTradeId, 104);
+  assert.equal(event.tradeId, "77");
+  assert.equal(event.firstTradeId, "100");
+  assert.equal(event.lastTradeId, "104");
   assert.equal(event.aggregate, true);
   assert.equal(event.takerSide, "sell");
   assert.equal(event.quantity, "2.5");
