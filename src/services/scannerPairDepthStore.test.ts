@@ -76,6 +76,14 @@ describe('ScannerDepthSnapshotStore', () => {
     expect(store.publish(depth(10, { asks: [['101', '2'], ['101', '3']] }), identity)).toBe(false);
     expect(store.getSnapshot().snapshots).toHaveLength(0);
   });
+  it('rejects exponent notation and whitespace in provider decimal levels', () => {
+    const store = new ScannerDepthSnapshotStore();
+    expect(store.publish(depth(10, { bids: [['1e2', '2']] }), identity)).toBe(false);
+    expect(store.publish(depth(10, { bids: [[' 100', '2']] }), identity)).toBe(false);
+    expect(store.publish(depth(10, { asks: [['101', '2e0']] }), identity)).toBe(false);
+    expect(store.getSnapshot().snapshots).toHaveLength(0);
+  });
+
   it('accepts a valid bid-only provider snapshot without fabricating asks', () => {
     const store = new ScannerDepthSnapshotStore();
     expect(store.publish(depth(10, { asks: [] }), identity)).toBe(true);
