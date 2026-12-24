@@ -49,6 +49,16 @@ export interface ScannerPairCatalogOption extends ScannerPairCatalogInstrument {
   hasFreshBars: boolean;
 }
 
+/** Preserve a valid user selection; fall back only when it leaves the catalogue. */
+export function resolveScannerPairSelection(
+  instruments: readonly ScannerPairCatalogInstrument[],
+  selectedInstrumentId: string,
+): string {
+  return instruments.some(instrument => instrument.canonicalInstrumentId === selectedInstrumentId)
+    ? selectedInstrumentId
+    : instruments[0]?.canonicalInstrumentId ?? "";
+}
+
 /**
  * Keep every catalog instrument selectable. Fresh cached candles determine
  * comparison eligibility, not whether a user can select and start that pair.
