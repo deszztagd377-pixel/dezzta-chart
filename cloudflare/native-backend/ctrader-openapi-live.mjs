@@ -54,6 +54,17 @@ function parseFrame(data) {
 function normalizeSymbol(value) {
   return String(value).toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
+function normalizeSymbolId(value) {
+  const text = typeof value === "number" && Number.isSafeInteger(value) ? String(value) : value;
+  if (typeof text !== "string" || text.length > 20 || !/^[0-9]+$/.test(text)) {
+    throw new Error("ctrader_symbol_id_invalid");
+  }
+  const parsed = BigInt(text);
+  if (parsed <= 0n || parsed > 18_446_744_073_709_551_615n) {
+    throw new Error("ctrader_symbol_id_invalid");
+  }
+  return parsed.toString();
+}
 function makeMessageId() {
   if (typeof globalThis.crypto?.randomUUID === "function") return globalThis.crypto.randomUUID();
   if (typeof globalThis.crypto?.getRandomValues !== "function") {
@@ -233,7 +244,7 @@ export class CtraderOpenApiLiveAdapter {
           !Number.isInteger(selected.digits) || selected.digits < 0 || selected.digits > 12) {
         throw new Error("ctrader_symbol_not_available:" + config.symbol);
       }
-      this.activeSymbolId = String(selected.symbolId);
+      this.activeSymbolId = normalizeSymbolId(selected.symbolId);
       this.symbols = new Map([[this.activeSymbolId, {
         symbolName: selected.symbolName ?? selected.name ?? config.symbol,
         digits: selected.digits,
