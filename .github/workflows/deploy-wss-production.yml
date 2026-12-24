@@ -74,6 +74,7 @@ jobs:
         run: |
           npx --yes wrangler@4 deploy --dry-run --config cloudflare/native-backend/wrangler.jsonc
           npx --yes wrangler@4 deploy --dry-run --config cloudflare/origin/wrangler.jsonc
+          npx --yes wrangler@4 deploy --dry-run --config cloudflare/http-ingress/wrangler.jsonc
           npx --yes wrangler@4 deploy --dry-run --config cloudflare/public-wss/wrangler.jsonc
 
       - name: Deploy native backend first
@@ -87,6 +88,12 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@4 deploy --config cloudflare/origin/wrangler.jsonc
+
+      - name: Deploy dedicated HTTP ingress after its origin binding is available
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 deploy --config cloudflare/http-ingress/wrangler.jsonc
 
       - name: Deploy public WSS ingress last
         env:
@@ -107,6 +114,30 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
+
+      - name: Verify deployed HTTP ingress health and Capacitor preflight
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          const base = new URL("https://dezzta-chart-http-ingress.deszztagd377.workers.dev");
+          const origin = "https://localhost";
+          const health = await fetch(new URL("/health", base), {
+            headers: { Origin: origin, Accept: "application/json" },
+          });
+          assert.equal(health.status, 200, "HTTP ingress health must be reachable after deployment");
+          assert.equal(health.headers.get("access-control-allow-origin"), origin);
+          const preflight = await fetch(new URL("/v1/auth/spot-websocket-ticket", base), {
+            method: "OPTIONS",
+            headers: {
+              Origin: origin,
+              "Access-Control-Request-Method": "POST",
+              "Access-Control-Request-Headers": "authorization,content-type",
+            },
+          });
+          assert.equal(preflight.status, 204, "Spot ticket preflight must be accepted for Capacitor");
+          assert.equal(preflight.headers.get("access-control-allow-origin"), origin);
+          console.log("HTTP ingress health and Capacitor CORS preflight verified.");
+          NODE
 
       - name: Verify deployed WSS readiness and selected provider mode
         env:
