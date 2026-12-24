@@ -2,7 +2,7 @@
 
 **Read-back date:** 24 December 2026  
 **Target branch at audit:** `work/cloudflare-native-backend`  
-**Target commit:** `103e665f7398b0363dcbba5d4c28a1385f91e6ec`  
+**Target commit:** `cb914d2df787cf92e6ca4c616a2fbfa196745f8a`  
 **Gate status:** 🟡 OPEN — **0/10 formally accepted**  
 **Stage boundary:** Gate 10 remains inside Stage 1. This dossier does not create a stage or award completion credit.
 
