@@ -207,3 +207,14 @@ describe("ScannerPairTradeFlowAccumulator finite aggregates", () => {
     expect(Number.isFinite(snapshot.cvdBase)).toBe(true);
   });
 });
+
+
+describe("ScannerPairTradeFlowAccumulator canonical UUID identity", () => {
+  it("keeps one rolling window when the same UUID changes letter case", () => {
+    const flow = new ScannerPairTradeFlowAccumulator();
+    const upper = { ...btc, canonicalInstrumentId: btc.canonicalInstrumentId.toUpperCase() };
+    expect(flow.publish(trade({ tradeId: 100 }), upper)).toBe(true);
+    expect(flow.publish(trade({ tradeId: 101, receivedAtMs: 1_800_000_000_001 }), btc)).toBe(true);
+    expect(flow.snapshot()).toMatchObject({ canonicalInstrumentId: btc.canonicalInstrumentId, tradeCount: 2, lastTradeId: "101" });
+  });
+});
