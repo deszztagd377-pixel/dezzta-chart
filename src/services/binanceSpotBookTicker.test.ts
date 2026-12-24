@@ -115,9 +115,12 @@ describe("Binance public 3,000-pair scanner snapshot", () => {
   });
 
   it("supports up to 3,000 real rows and counts invalid USDT quotes without fabricating replacements", async () => {
-    const generatedInstruments = Array.from({ length: BINANCE_SPOT_SCANNER_MAX_ROWS + 3 }, (_, index) => ({
-      rawSymbol: "COIN" + String(index).padStart(4, "0") + "USDT", quoteAsset: "USDT",
-    }));
+    const generatedInstruments = [
+      ...Array.from({ length: BINANCE_SPOT_SCANNER_MAX_ROWS + 2 }, (_, index) => ({
+        rawSymbol: "COIN" + String(index).padStart(4, "0") + "USDT", quoteAsset: "USDT",
+      })),
+      { rawSymbol: "BADUSDT", quoteAsset: "USDT" },
+    ];
     const payload = generatedInstruments.slice(0, BINANCE_SPOT_SCANNER_MAX_ROWS + 2).map((instrument, index) => ({
       symbol: instrument.rawSymbol,
       bidPrice: "1", bidQty: String(BINANCE_SPOT_SCANNER_MAX_ROWS + 3 - index), askPrice: "1.01", askQty: "100",
