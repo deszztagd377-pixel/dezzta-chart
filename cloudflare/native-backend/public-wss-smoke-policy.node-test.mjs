@@ -64,8 +64,9 @@ test("manual production WSS smoke defaults to OFF-only checks; authenticated pro
 test("production WSS dispatch retains strict cTrader depth proof when explicitly enabled", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/wss-production-smoke.yml", import.meta.url), "utf8");
   assert.match(workflow, /^      require_authenticated_ctrader_live:\n        description: Fail unless authenticated cTrader WSS upgrade and a real market-depth delta are observed\n        required: true\n        default: false\n        type: boolean$/m);
-  assert.match(workflow, /requireAuthenticatedCtraderLive/);
-  assert.match(workflow, /eventType === "depth_delta"/);
+  const smoke = await readFile(new URL("./public-wss-live-smoke.mjs", import.meta.url), "utf8");
+  assert.match(smoke, /requireAuthenticatedCtraderLive/);
+  assert.match(smoke, /eventType === "depth_delta"/);
 });
 
 test("production WSS deployment defaults to an OFF-only deploy without owner live credentials", async () => {
