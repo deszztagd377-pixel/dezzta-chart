@@ -154,7 +154,18 @@ test("HTTP E2E: validated Spot ticket Origin is preserved through ingress and or
     FASTAPI_BACKEND: { fetch: req => {
       seen.push({ path: new URL(req.url).pathname, origin: req.headers.get("Origin") });
       return nativeBackendWorker.fetch(req, {
-        DB: { prepare() { return {}; }, batch() {} },
+        DB: {
+          prepare(sql) {
+            return {
+              bind() { return this; },
+              async first() {
+                return sql.includes("spot_market_data_control") ? { enabled: 0 } : null;
+              },
+              async run() { return { success: true }; },
+            };
+          },
+          async batch() { return []; },
+        },
         CORS_ALLOWED_ORIGINS: "https://dezzta-chart.vercel.app,https://localhost",
       });
     } },
@@ -171,7 +182,8 @@ test("HTTP E2E: validated Spot ticket Origin is preserved through ingress and or
     },
     body,
   }), env);
-  assert.equal(response.status, 401, "native backend must reach authentication after the request traverses both ingress layers");
+  assert.equal(response.status, 503, "the native Spot handler must be reached and fail closed while its feed is OFF");
+  assert.deepEqual(await response.json(), { error: "spot_market_data_disabled" });
   assert.deepEqual(seen, [{
     path: "/v1/auth/spot-websocket-ticket",
     origin: "https://localhost",
