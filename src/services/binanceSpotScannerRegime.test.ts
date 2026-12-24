@@ -31,10 +31,10 @@ describe("classifyBinanceSpotTopOfBookRegime", () => {
   it("keeps balanced and mild-asymmetry cases distinct", () => {
     expect(classifyBinanceSpotTopOfBookRegime("ETHUSDT", metrics({
       bidNotional: 50_000, askNotional: 50_000, imbalance: 0,
-    }))?.balance).toBe("balanced");
+    }), "USDT")?.balance).toBe("balanced");
     expect(classifyBinanceSpotTopOfBookRegime("SOLUSDT", metrics({
       bidNotional: 54_000, askNotional: 46_000, imbalance: 0.08,
-    }))?.balance).toBe("mild_asymmetry");
+    }), "USDT")?.balance).toBe("mild_asymmetry");
   });
 
   it("covers contained and elevated spread boundaries and intermediate notional bands", () => {
@@ -53,7 +53,7 @@ describe("classifyBinanceSpotTopOfBookRegime", () => {
   });
 
   it("rejects malformed identity, non-finite values and inconsistent imbalance", () => {
-    expect(classifyBinanceSpotTopOfBookRegime("bad-symbol", metrics(), "USDT").toBeNull();
+    expect(classifyBinanceSpotTopOfBookRegime("bad-symbol", metrics(), "USDT")).toBeNull();
     expect(classifyBinanceSpotTopOfBookRegime("BTCUSDT", metrics({ spreadBps: Number.NaN }), "USDT")).toBeNull();
     expect(classifyBinanceSpotTopOfBookRegime("BTCUSDT", metrics({ spread: Number.NaN }), "USDT")).toBeNull();
     expect(classifyBinanceSpotTopOfBookRegime("BTCUSDT", metrics({ spread: -0.01 }), "USDT")).toBeNull();

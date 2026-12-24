@@ -9,7 +9,7 @@ function row(symbol: string, bidPrice: number, bidQuantity: number, askPrice: nu
 
 describe("pair-specific Binance Spot top-of-book explanation", () => {
   it("includes the observed symbol, quote notionals, spread and imbalance", () => {
-    const { ticker, metrics } = row("ETHUSDT", 3000, 2, 3001, 1);
+    const { ticker, metrics, quoteAsset } = row("ETHUSDT", 3000, 2, 3001, 1);
     const explanation = explainBinanceSpotTopOfBookPair(ticker, metrics, quoteAsset);
     expect(explanation).toContain("ETHUSDT");
     expect(explanation).toContain("6,000 USDT quote notional");
