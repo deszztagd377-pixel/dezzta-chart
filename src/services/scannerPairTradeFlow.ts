@@ -84,7 +84,7 @@ export class ScannerPairTradeFlowAccumulator {
 
   reset(identity: ScannerTradeFlowIdentity): void {
     if (!validIdentity(identity)) throw new Error("Scanner trade-flow identity is invalid.");
-    this.identity = Object.freeze({ ...identity });
+    this.identity = Object.freeze({ ...identity, canonicalInstrumentId: identity.canonicalInstrumentId.toLowerCase() });
     this.observations = [];
     this.observationStart = 0;
     this.observationCount = 0;
@@ -113,7 +113,7 @@ export class ScannerPairTradeFlowAccumulator {
     if (!Number.isFinite(quoteNotional) || quoteNotional <= 0) return false;
 
     const sameIdentity = this.identity !== null &&
-      this.identity.canonicalInstrumentId === identity.canonicalInstrumentId &&
+      this.identity.canonicalInstrumentId === identity.canonicalInstrumentId.toLowerCase() &&
       this.identity.rawSymbol === identity.rawSymbol;
     if (sameIdentity && (
       (this.lastTradeId !== null && tradeId <= this.lastTradeId) ||
