@@ -175,3 +175,17 @@ describe("ScannerLiquidityChangeAccumulator", () => {
     expect(tracker.publish(snapshot(1, 1_800_000_000_250))?.state).toBe("warming_up");
   });
 });
+
+
+describe("ScannerLiquidityChangeAccumulator finite quote totals", () => {
+  it("rejects a snapshot whose individually finite levels overflow when aggregated", () => {
+    const tracker = new ScannerLiquidityChangeAccumulator();
+    const bids = [
+      { price: 1e154, size: 1e154 },
+      { price: 9e153, size: 1e154 },
+    ];
+    expect(Number.isFinite(bids[0].price * bids[0].size)).toBe(true);
+    expect(Number.isFinite(bids[1].price * bids[1].size)).toBe(true);
+    expect(tracker.publish(snapshot(1, 1_800_000_000_000, bids, []))).toBeNull();
+  });
+});

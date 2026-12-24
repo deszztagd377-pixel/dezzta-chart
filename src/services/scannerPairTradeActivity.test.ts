@@ -118,3 +118,17 @@ describe("ScannerTradeActivityAccumulator aggregate trade ID bounds", () => {
     expect(activity.snapshot(60_003).recentTradeCount).toBe(1);
   });
 });
+
+
+describe("ScannerTradeActivityAccumulator finite aggregates", () => {
+  it("rejects an event that would overflow the observed activity volume", () => {
+    const activity = new ScannerTradeActivityAccumulator();
+    activity.reset(btc);
+    expect(activity.publish(trade({ tradeId: 1, price: "1", quantity: "1e308", receivedAtMs: 60_000 }), btc)).toBe(true);
+    expect(activity.publish(trade({ tradeId: 2, price: "1", quantity: "1e308", receivedAtMs: 60_001 }), btc)).toBe(false);
+    const snapshot = activity.snapshot(60_001);
+    expect(snapshot.recentTradeCount).toBe(1);
+    expect(Number.isFinite(snapshot.baseVolumePerSecond)).toBe(true);
+    expect(Number.isFinite(snapshot.cvdBase)).toBe(true);
+  });
+});

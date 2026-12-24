@@ -152,6 +152,12 @@ export class ScannerLiquidityChangeAccumulator {
         !validLevels(snapshot.bids, "bid") || !validLevels(snapshot.asks, "ask") ||
         (!snapshot.bids.length && !snapshot.asks.length)) return null;
 
+    // Individual price × size values can be finite while their aggregate is not.
+    // Reject such snapshots before they enter the consecutive-depth baseline.
+    const bidQuoteTotal = totalQuote(snapshot.bids);
+    const askQuoteTotal = totalQuote(snapshot.asks);
+    if (!Number.isFinite(bidQuoteTotal) || !Number.isFinite(askQuoteTotal)) return null;
+
     const previous = this.previous;
     const sameIdentity = previous &&
       previous.canonicalInstrumentId === snapshot.canonicalInstrumentId &&

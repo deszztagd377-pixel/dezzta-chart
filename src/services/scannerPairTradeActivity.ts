@@ -95,6 +95,17 @@ export class ScannerTradeActivityAccumulator {
     if (tradeId === null || price === null || quantity === null) return false;
     const quoteNotional = price * quantity;
     if (!Number.isFinite(quoteNotional) || quoteNotional <= 0) return false;
+
+    // Bound all retained positive aggregates so later rate/CVD snapshots cannot
+    // overflow even when every individual trade is finite.
+    const retained = sameIdentity
+      ? this.observations.slice(this.observations.length >= this.capacity ? 1 : 0)
+      : [];
+    const retainedBase = retained.reduce((sum, item) => sum + item.baseVolume, 0);
+    const retainedQuote = retained.reduce((sum, item) => sum + item.quoteNotional, 0);
+    if (!Number.isFinite(retainedBase + quantity) ||
+        !Number.isFinite(retainedQuote + quoteNotional)) return false;
+
     // Validate the complete event before changing pair state. A malformed event
     // for a newly selected pair must not erase the last valid pair's baseline.
     if (sameIdentity && (

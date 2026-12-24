@@ -133,3 +133,16 @@ describe("ScannerPairTradeFlowAccumulator aggregate trade ID bounds", () => {
     expect(flow.snapshot()).toMatchObject({ tradeCount: 1, lastTradeId: maximum });
   });
 });
+
+
+describe("ScannerPairTradeFlowAccumulator finite aggregates", () => {
+  it("rejects an event that would overflow a rolling CVD volume aggregate", () => {
+    const flow = new ScannerPairTradeFlowAccumulator();
+    expect(flow.publish(trade({ tradeId: 1, price: "1", quantity: "1e308" }), btc)).toBe(true);
+    expect(flow.publish(trade({ tradeId: 2, price: "1", quantity: "1e308", receivedAtMs: 1_800_000_000_001 }), btc)).toBe(false);
+    const snapshot = flow.snapshot();
+    expect(snapshot.tradeCount).toBe(1);
+    expect(Number.isFinite(snapshot.buyBaseVolume)).toBe(true);
+    expect(Number.isFinite(snapshot.cvdBase)).toBe(true);
+  });
+});
