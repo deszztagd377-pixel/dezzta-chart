@@ -64,6 +64,26 @@ class FakeWebSocket {
   }
 }
 
+class AmbiguousSymbolWebSocket extends FakeWebSocket {
+  send(raw) {
+    const request = JSON.parse(raw);
+    if (request.payloadType !== T.SYMBOLS_LIST_REQ) return super.send(raw);
+    this.sent.push(request);
+    queueMicrotask(() => this.emit("message", {
+      data: JSON.stringify({
+        clientMsgId: request.clientMsgId,
+        payloadType: T.SYMBOLS_LIST_RES,
+        payload: {
+          symbol: [
+            { symbolId: "17", symbolName: "EURUSD", digits: 5 },
+            { symbolId: "18", symbolName: "EUR/USD", digits: 5 },
+          ],
+        },
+      }),
+    }));
+  }
+}
+
 const env = {
   CTRADER_CLIENT_ID: "test-client",
   CTRADER_CLIENT_SECRET: "test-secret",
@@ -100,6 +120,18 @@ test("connects to live cTrader JSON WebSocket using only view-only account permi
   assert.equal(requestIds.every(id => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)), true);
   assert.equal(new Set(requestIds).size, requestIds.length, "every provider request needs a unique cryptographic correlation ID");
   assert.equal(typeof adapter.newOrder, "undefined");
+});
+
+test("fails closed when broker symbols collide after punctuation normalization", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: AmbiguousSymbolWebSocket });
+  await assert.rejects(() => adapter.start(), /ctrader_symbol_ambiguous:EURUSD/);
+  const socket = FakeWebSocket.instances.at(-1);
+  assert.equal(socket.readyState, 3, "ambiguous mapping must close the authenticated provider socket");
+  assert.equal(adapter.health().connected, false);
+  assert.equal(adapter.health().status, "error");
+  assert.equal(socket.sent.some(message => message.payloadType === T.SUBSCRIBE_SPOTS_REQ), false);
+  assert.equal(socket.sent.some(message => message.payloadType === T.SUBSCRIBE_DEPTH_REQ), false);
 });
 
 test("normalizes real-format spot and depth events without fabricating provider sequence IDs", async () => {
