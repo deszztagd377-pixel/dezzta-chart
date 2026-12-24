@@ -64,8 +64,8 @@ test("manual production WSS closeout defaults to authenticated Binance live proo
     "manual production closeout must not pass on readiness-only coverage");
   assert.equal(defaults.get("require_authenticated_global_off"), "true",
     "manual production closeout must prove owner Global OFF and persisted OFF state");
-  assert.equal(defaults.get("require_authenticated_ctrader_live"), "false",
-    "cTrader live proof remains an explicit separate opt-in until its production credentials and symbol mapping exist");
+  assert.equal(defaults.get("require_authenticated_ctrader_live"), "true",
+    "production closeout must require a real cTrader market-depth event rather than readiness-only coverage");
   const smoke = await readFile(new URL("./public-wss-live-smoke.mjs", import.meta.url), "utf8");
   assert.match(smoke, /strict production smoke requires SPOT_SMOKE_ID_TOKEN, SPOT_SMOKE_SYMBOL and SPOT_SMOKE_CANONICAL_ID/);
   assert.match(smoke, /strict production Global OFF smoke requires GLOBAL_OFF_SMOKE_ID_TOKEN/);
@@ -73,7 +73,7 @@ test("manual production WSS closeout defaults to authenticated Binance live proo
 
 test("production WSS dispatch retains strict cTrader depth proof when explicitly enabled", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/wss-production-smoke.yml", import.meta.url), "utf8");
-  assert.match(workflow, /^      require_authenticated_ctrader_live:\n        description: Fail unless authenticated cTrader WSS upgrade and a real market-depth delta are observed\n        required: true\n        default: false\n        type: boolean$/m);
+  assert.match(workflow, /^      require_authenticated_ctrader_live:\n        description: Fail unless authenticated cTrader WSS upgrade and a real market-depth delta are observed\n        required: true\n        default: true\n        type: boolean$/m);
   const smoke = await readFile(new URL("./public-wss-live-smoke.mjs", import.meta.url), "utf8");
   assert.match(smoke, /requireAuthenticatedCtraderLive/);
   assert.match(smoke, /eventType === "depth_delta"/);
