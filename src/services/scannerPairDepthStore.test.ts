@@ -109,6 +109,43 @@ describe('ScannerDepthSnapshotStore', () => {
     expect(store.publish(depth(9), identity)).toBe(false);
     expect(store.getSnapshot().snapshots[0].sequence).toBe(10);
   });
+  it('retains the newest 150 observations instead of evicting by alphabetical symbol order', () => {
+    const store = new ScannerDepthSnapshotStore();
+    const start = 1_800_000_000_000;
+
+    for (let index = 0; index < 150; index += 1) {
+      const rawSymbol = `COIN${String(index).padStart(3, '0')}`;
+      const canonicalInstrumentId = `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`;
+      expect(store.publish(depth(index + 1, {
+        symbol: rawSymbol,
+        receivedAtMs: start + index,
+      }), {
+        ...identity,
+        canonicalInstrumentId,
+        rawSymbol,
+      })).toBe(true);
+    }
+
+    // This newest symbol sorts before every existing symbol. It must survive
+    // the capacity trim even though an alphabetical tail slice would drop it.
+    expect(store.publish(depth(1, {
+      symbol: 'AAAUSDT',
+      receivedAtMs: start + 150,
+    }), {
+      ...identity,
+      canonicalInstrumentId: '00000000-0000-4000-8000-000000000151',
+      rawSymbol: 'AAAUSDT',
+    })).toBe(true);
+
+    const snapshots = store.getSnapshot().snapshots;
+    expect(snapshots).toHaveLength(150);
+    expect(snapshots.some(item => item.symbol === 'AAAUSDT')).toBe(true);
+    expect(snapshots.some(item => item.symbol === 'COIN000')).toBe(false);
+    expect(snapshots.map(item => item.symbol)).toEqual(
+      [...snapshots].map(item => item.symbol).sort((left, right) => left.localeCompare(right)),
+    );
+  });
+
   it('keeps distinct instruments isolated and clears only on explicit clear', () => {
     const store = new ScannerDepthSnapshotStore();
     expect(store.publish(depth(10), identity)).toBe(true);
