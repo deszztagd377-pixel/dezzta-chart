@@ -68,7 +68,15 @@ describe("ScannerPairTradeFlowAccumulator", () => {
     expect(flow.publish(trade({ receivedAtMs: Number.NaN, tradeId: 101 }), btc)).toBe(false);
     expect(flow.publish(trade({ symbol: "ETHUSDT", tradeId: 101 }), btc)).toBe(false);
     expect(flow.publish(trade(), { ...btc, canonicalInstrumentId: "invalid" })).toBe(false);
-    expect(flow.snapshot().tradeCount).toBe(0);
+    expect(flow.snapshot()).toMatchObject({
+      tradeCount: 0,
+      buyBaseVolume: 0,
+      sellBaseVolume: 0,
+      buyQuoteNotional: 0,
+      sellQuoteNotional: 0,
+      cvdBase: 0,
+      cvdQuote: 0,
+    });
   });
 
   it("resets observations when the selected canonical pair changes", () => {
@@ -80,7 +88,15 @@ describe("ScannerPairTradeFlowAccumulator", () => {
     };
     expect(flow.publish(trade({ symbol: "ETHUSDT", tradeId: 1 }), eth)).toBe(true);
     expect(flow.snapshot().rawSymbol).toBe("ETHUSDT");
-    expect(flow.snapshot().tradeCount).toBe(1);
+    expect(flow.snapshot()).toMatchObject({
+      tradeCount: 1,
+      buyBaseVolume: 0.01,
+      sellBaseVolume: 0,
+      buyQuoteNotional: 600,
+      sellQuoteNotional: 0,
+      cvdBase: 0.01,
+      cvdQuote: 600,
+    });
   });
 
   it("keeps a bounded rolling window and advances only accepted trade IDs", () => {
@@ -90,7 +106,52 @@ describe("ScannerPairTradeFlowAccumulator", () => {
     flow.publish(trade({ tradeId: 3, takerSide: "sell" }), btc);
     expect(flow.snapshot().tradeCount).toBe(2);
     expect(flow.snapshot().lastTradeId).toBe("3");
-    expect(flow.snapshot().cvdBase).toBe(-0.02);
+    expect(flow.snapshot()).toMatchObject({
+      buyBaseVolume: 0,
+      sellBaseVolume: 0.02,
+      buyQuoteNotional: 0,
+      sellQuoteNotional: 1200,
+      cvdBase: -0.02,
+      cvdQuote: -1200,
+    });
+  });
+
+  it("wraps the bounded ring buffer repeatedly without leaking evicted side totals", () => {
+    const flow = new ScannerPairTradeFlowAccumulator(3);
+    const start = 1_800_000_000_000;
+    const events = [
+      { takerSide: "buy", quantity: "0.01" },
+      { takerSide: "sell", quantity: "0.02" },
+      { takerSide: "buy", quantity: "0.03" },
+      { takerSide: "sell", quantity: "0.04" },
+      { takerSide: "buy", quantity: "0.05" },
+      { takerSide: "sell", quantity: "0.06" },
+      { takerSide: "buy", quantity: "0.07" },
+      { takerSide: "sell", quantity: "0.08" },
+      { takerSide: "buy", quantity: "0.09" },
+      { takerSide: "sell", quantity: "0.10" },
+    ] as const;
+    events.forEach((event, index) => {
+      expect(flow.publish(trade({
+        tradeId: index + 1,
+        takerSide: event.takerSide,
+        quantity: event.quantity,
+        receivedAtMs: start + index * 100,
+      }), btc)).toBe(true);
+    });
+
+    expect(flow.snapshot()).toMatchObject({
+      tradeCount: 3,
+      buyBaseVolume: 0.09,
+      sellBaseVolume: 0.18,
+      buyQuoteNotional: 5_400,
+      sellQuoteNotional: 10_800,
+      cvdBase: -0.09,
+      cvdQuote: -5_400,
+      firstReceivedAtMs: start + 700,
+      lastReceivedAtMs: start + 900,
+      lastTradeId: "10",
+    });
   });
 
   it("rejects an invalid configured window", () => {

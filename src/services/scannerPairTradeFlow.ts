@@ -65,9 +65,15 @@ function parsePositiveDecimal(value: unknown): number | null {
  */
 export class ScannerPairTradeFlowAccumulator {
   private identity: ScannerTradeFlowIdentity | null = null;
-  private observations: TradeObservation[] = [];
+  private observations: Array<TradeObservation | undefined> = [];
+  private observationStart = 0;
+  private observationCount = 0;
   private lastTradeId: bigint | null = null;
   private lastReceivedAtMs: number | null = null;
+  private buyBaseVolume = 0;
+  private sellBaseVolume = 0;
+  private buyQuoteNotional = 0;
+  private sellQuoteNotional = 0;
   private revision = 0;
 
   constructor(private readonly capacity = DEFAULT_WINDOW) {
@@ -80,8 +86,14 @@ export class ScannerPairTradeFlowAccumulator {
     if (!validIdentity(identity)) throw new Error("Scanner trade-flow identity is invalid.");
     this.identity = Object.freeze({ ...identity });
     this.observations = [];
+    this.observationStart = 0;
+    this.observationCount = 0;
     this.lastTradeId = null;
     this.lastReceivedAtMs = null;
+    this.buyBaseVolume = 0;
+    this.sellBaseVolume = 0;
+    this.buyQuoteNotional = 0;
+    this.sellQuoteNotional = 0;
     this.revision += 1;
   }
 
@@ -108,26 +120,48 @@ export class ScannerPairTradeFlowAccumulator {
       (this.lastReceivedAtMs !== null && Number(value.receivedAtMs) < this.lastReceivedAtMs)
     )) return false;
 
-    // Keep every rolling aggregate finite before accepting the event. Exclude
-    // the observation that the bounded buffer would evict.
-    const retained = sameIdentity
-      ? this.observations.slice(this.observations.length >= this.capacity ? 1 : 0)
-      : [];
-    const retainedBase = retained.reduce((sum, item) => sum + item.baseVolume, 0);
-    const retainedQuote = retained.reduce((sum, item) => sum + item.quoteNotional, 0);
-    if (!Number.isFinite(retainedBase + baseVolume) ||
-        !Number.isFinite(retainedQuote + quoteNotional)) return false;
+    // Maintain rolling side totals incrementally. A per-event reduction over
+    // the full 2,000-trade window made ingestion O(window) and could stall the
+    // selected-pair stream during active markets.
+    const evicted = sameIdentity && this.observationCount >= this.capacity
+      ? this.observations[this.observationStart] ?? null : null;
+    const retainedBuyBase = Math.max(0, (sameIdentity ? this.buyBaseVolume : 0) -
+      (evicted?.takerSide === "buy" ? evicted.baseVolume : 0));
+    const retainedSellBase = Math.max(0, (sameIdentity ? this.sellBaseVolume : 0) -
+      (evicted?.takerSide === "sell" ? evicted.baseVolume : 0));
+    const retainedBuyQuote = Math.max(0, (sameIdentity ? this.buyQuoteNotional : 0) -
+      (evicted?.takerSide === "buy" ? evicted.quoteNotional : 0));
+    const retainedSellQuote = Math.max(0, (sameIdentity ? this.sellQuoteNotional : 0) -
+      (evicted?.takerSide === "sell" ? evicted.quoteNotional : 0));
+    const nextBuyBase = retainedBuyBase + (value.takerSide === "buy" ? baseVolume : 0);
+    const nextSellBase = retainedSellBase + (value.takerSide === "sell" ? baseVolume : 0);
+    const nextBuyQuote = retainedBuyQuote + (value.takerSide === "buy" ? quoteNotional : 0);
+    const nextSellQuote = retainedSellQuote + (value.takerSide === "sell" ? quoteNotional : 0);
+    if (![nextBuyBase, nextSellBase, nextBuyQuote, nextSellQuote].every(Number.isFinite)) return false;
 
     if (!sameIdentity) this.reset(identity);
 
-    this.observations.push({
+    const observation: TradeObservation = {
       tradeId,
       receivedAtMs: Number(value.receivedAtMs),
       takerSide: value.takerSide,
       baseVolume,
       quoteNotional,
-    });
-    if (this.observations.length > this.capacity) this.observations.shift();
+    };
+    if (this.observationCount >= this.capacity) {
+      // Overwrite the oldest slot and advance the head: no Array.shift() or
+      // full-window element movement on a hot aggregate-trade stream.
+      this.observations[this.observationStart] = observation;
+      this.observationStart = (this.observationStart + 1) % this.capacity;
+    } else {
+      const index = (this.observationStart + this.observationCount) % this.capacity;
+      this.observations[index] = observation;
+      this.observationCount += 1;
+    }
+    this.buyBaseVolume = nextBuyBase;
+    this.sellBaseVolume = nextSellBase;
+    this.buyQuoteNotional = nextBuyQuote;
+    this.sellQuoteNotional = nextSellQuote;
     this.lastTradeId = tradeId;
     this.lastReceivedAtMs = Number(value.receivedAtMs);
     this.revision += 1;
@@ -135,24 +169,22 @@ export class ScannerPairTradeFlowAccumulator {
   }
 
   snapshot(): ScannerTradeFlowSnapshot {
-    const buy = this.observations.filter(item => item.takerSide === "buy");
-    const sell = this.observations.filter(item => item.takerSide === "sell");
-    const buyBaseVolume = buy.reduce((total, item) => total + item.baseVolume, 0);
-    const sellBaseVolume = sell.reduce((total, item) => total + item.baseVolume, 0);
-    const buyQuoteNotional = buy.reduce((total, item) => total + item.quoteNotional, 0);
-    const sellQuoteNotional = sell.reduce((total, item) => total + item.quoteNotional, 0);
+    const firstObservation = this.observationCount > 0
+      ? this.observations[this.observationStart] ?? null : null;
+    const lastIndex = (this.observationStart + this.observationCount - 1 + this.capacity) % this.capacity;
+    const lastObservation = this.observationCount > 0 ? this.observations[lastIndex] ?? null : null;
     return {
       ...(this.identity ?? { canonicalInstrumentId: "", rawSymbol: "" }),
       source: "binance_spot_aggTrade",
-      tradeCount: this.observations.length,
-      buyBaseVolume,
-      sellBaseVolume,
-      buyQuoteNotional,
-      sellQuoteNotional,
-      cvdBase: buyBaseVolume - sellBaseVolume,
-      cvdQuote: buyQuoteNotional - sellQuoteNotional,
-      firstReceivedAtMs: this.observations[0]?.receivedAtMs ?? null,
-      lastReceivedAtMs: this.observations.length ? this.observations[this.observations.length - 1].receivedAtMs : null,
+      tradeCount: this.observationCount,
+      buyBaseVolume: this.buyBaseVolume,
+      sellBaseVolume: this.sellBaseVolume,
+      buyQuoteNotional: this.buyQuoteNotional,
+      sellQuoteNotional: this.sellQuoteNotional,
+      cvdBase: this.buyBaseVolume - this.sellBaseVolume,
+      cvdQuote: this.buyQuoteNotional - this.sellQuoteNotional,
+      firstReceivedAtMs: firstObservation?.receivedAtMs ?? null,
+      lastReceivedAtMs: lastObservation?.receivedAtMs ?? null,
       lastTradeId: this.lastTradeId?.toString() ?? null,
       revision: this.revision,
     };
