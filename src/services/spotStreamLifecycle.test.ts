@@ -179,7 +179,7 @@ describe("cTrader background shutdown", () => {
     cleanup();
   });
 
-  it("rearms on network recovery but never starts a feed by itself", () => {
+  it("rearms only after foreground return, not on network recovery while hidden", () => {
     const doc = makeTarget();
     const win = makeTarget();
     const stop = vi.fn();
@@ -189,6 +189,11 @@ describe("cTrader background shutdown", () => {
     expect(stop).toHaveBeenCalledTimes(1);
     win.dispatch("online");
     win.dispatch("offline");
+    expect(stop).toHaveBeenCalledTimes(1);
+    doc.visibilityState = "visible";
+    doc.dispatch("visibilitychange");
+    doc.visibilityState = "hidden";
+    doc.dispatch("visibilitychange");
     expect(stop).toHaveBeenCalledTimes(2);
     cleanup();
   });

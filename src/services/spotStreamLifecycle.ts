@@ -109,12 +109,10 @@ export function observeCtraderStreamBackground(
   };
   const handlePageHide = () => stopOnce();
   const handleOffline = () => stopOnce();
-  const handleOnline = () => { stopped = false; };
 
   targets.document.addEventListener("visibilitychange", handleVisibilityChange);
   targets.window.addEventListener("pagehide", handlePageHide);
   targets.window.addEventListener("offline", handleOffline);
-  targets.window.addEventListener("online", handleOnline);
 
   if (targets.document.visibilityState !== "visible") stopOnce();
 
@@ -122,6 +120,5 @@ export function observeCtraderStreamBackground(
     targets.document.removeEventListener("visibilitychange", handleVisibilityChange);
     targets.window.removeEventListener("pagehide", handlePageHide);
     targets.window.removeEventListener("offline", handleOffline);
-    targets.window.removeEventListener("online", handleOnline);
   };
 }
