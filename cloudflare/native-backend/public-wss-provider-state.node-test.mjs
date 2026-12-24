@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { providerGateState } from "./public-wss-provider-state.mjs";
 
-test("an unconfigured provider remains blocked while OFF", () => {
-  assert.equal(providerGateState({ configurationReady: false, enabled: false }), "blocked_fail_closed");
+test("an intentionally OFF provider is healthy even when provider configuration is not armed", () => {
+  assert.equal(providerGateState({ configurationReady: false, enabled: false }), "ready_off");
 });
 
-test("an unconfigured provider cannot be represented as ready when ON", () => {
-  assert.equal(providerGateState({ configurationReady: false, enabled: true }), "blocked_fail_closed");
+test("an OFF provider with unavailable configuration remains a healthy OFF state", () => {
+  assert.equal(providerGateState({ configurationReady: null, enabled: false }), "ready_off");
 });
 
-test("a fully configured provider intentionally OFF is healthy ready_off", () => {
+test("a configured provider explicitly OFF is healthy ready_off", () => {
   assert.equal(providerGateState({ configurationReady: true, enabled: false }), "ready_off");
 });
 
@@ -19,28 +19,32 @@ test("a fully configured provider explicitly ON is ready_on", () => {
   assert.equal(providerGateState({ configurationReady: true, enabled: true }), "ready_on");
 });
 
-test("missing configuration readiness fails closed", () => {
-  assert.equal(providerGateState({ enabled: false }), "blocked_fail_closed");
+test("an unconfigured provider cannot be represented as ready when ON", () => {
+  assert.equal(providerGateState({ configurationReady: false, enabled: true }), "blocked_fail_closed");
 });
 
-test("null configuration readiness fails closed", () => {
-  assert.equal(providerGateState({ configurationReady: null, enabled: false }), "blocked_fail_closed");
+test("missing configuration readiness fails closed when provider is ON", () => {
+  assert.equal(providerGateState({ enabled: true }), "blocked_fail_closed");
 });
 
-test("truthy non-boolean configuration readiness fails closed", () => {
-  assert.equal(providerGateState({ configurationReady: "true", enabled: false }), "blocked_fail_closed");
+test("null configuration readiness fails closed when provider is ON", () => {
+  assert.equal(providerGateState({ configurationReady: null, enabled: true }), "blocked_fail_closed");
 });
 
-test("truthy non-boolean enabled value never reports ON", () => {
-  assert.equal(providerGateState({ configurationReady: true, enabled: "true" }), "ready_off");
+test("truthy non-boolean configuration readiness fails closed when provider is ON", () => {
+  assert.equal(providerGateState({ configurationReady: "true", enabled: true }), "blocked_fail_closed");
 });
 
-test("numeric enabled value never reports ON", () => {
-  assert.equal(providerGateState({ configurationReady: true, enabled: 1 }), "ready_off");
+test("truthy non-boolean enabled value never reports ON or healthy OFF", () => {
+  assert.equal(providerGateState({ configurationReady: true, enabled: "true" }), "unknown_fail_closed");
 });
 
-test("missing enabled state is treated as OFF, not as a live connection", () => {
-  assert.equal(providerGateState({ configurationReady: true }), "ready_off");
+test("numeric enabled value never reports ON or healthy OFF", () => {
+  assert.equal(providerGateState({ configurationReady: true, enabled: 1 }), "unknown_fail_closed");
+});
+
+test("missing enabled state fails closed instead of being assumed OFF", () => {
+  assert.equal(providerGateState({ configurationReady: true }), "unknown_fail_closed");
 });
 
 test("production smoke report applies the same OFF-aware state contract to both providers", async () => {
