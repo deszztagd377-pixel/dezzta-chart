@@ -7,6 +7,7 @@ import { analyzeOrderBookSnapshot, describeOrderBookSnapshot } from "../services
 import { explainScannerPairEvidence } from "../services/scannerPairExplanation";
 import { fetchBinanceSpotPublicScannerSnapshot, rankBinanceSpotScannerRows, type BinanceSpotPublicScannerSnapshot, type BinanceSpotScannerRankingMode } from "../services/binanceSpotBookTicker";
 import { explainBinanceSpotTopOfBookPair } from "../services/binanceSpotScannerExplanation";
+import { classifyBinanceSpotTopOfBookRegime } from "../services/binanceSpotScannerRegime";
 import { scannerDepthSnapshotStore, useScannerDepthSnapshotCache } from "../services/scannerPairDepthStore";
 import { startScannerSnapshotAutoRefresh } from "../services/scannerSnapshotAutoRefresh";
 import { assessBinanceSpotSnapshotFreshness } from "../services/binanceSpotSnapshotFreshness";
@@ -503,10 +504,11 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
             )}
             <div className="scanner-pair__table-wrap">
               <table className="scanner-pair__table scanner-pair__live-table">
-                <thead><tr><th>Rank</th><th>Pair</th><th>Spread (bps)</th><th>Best bid</th><th>Best ask</th><th>Bid notional</th><th>Ask notional</th><th>Top-level imbalance</th><th>Combined notional</th><th>Pair evidence</th></tr></thead>
+                <thead><tr><th>Rank</th><th>Pair</th><th>Spread (bps)</th><th>Best bid</th><th>Best ask</th><th>Bid notional</th><th>Ask notional</th><th>Top-level imbalance</th><th>Combined notional</th><th>Regime observasi</th><th>Pair evidence</th></tr></thead>
                 <tbody>
                   {topOfBookPageRows.map(({ rank, ticker, metrics, bestLevelQuoteNotional }) => {
                     const interpretation = explainBinanceSpotTopOfBookPair(ticker, metrics);
+                    const regime = classifyBinanceSpotTopOfBookRegime(ticker.symbol, metrics);
                     return <tr key={ticker.symbol}>
                       <td>{rank}</td>
                       <td>{ticker.symbol}</td>
@@ -517,6 +519,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
                       <td>{formatDepth(metrics.askNotional)}</td>
                       <td>{formatPercent(metrics.imbalance * 100)}</td>
                       <td>{formatDepth(bestLevelQuoteNotional)}</td>
+                      <td>{regime?.summary ?? "Regime tidak tersedia: metrik top-of-book tidak valid."}</td>
                       <td className="scanner-pair__pair-evidence">{interpretation} Best level only; not full depth, a wall, spoofing, or iceberg proof.</td>
                     </tr>;
                   })}
