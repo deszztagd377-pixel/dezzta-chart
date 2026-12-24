@@ -572,3 +572,33 @@ test("owner stop-all reports unconfirmed when downstream sockets remain open aft
   assert.equal(body.downstreamCloseRequests, 1);
   assert.equal(body.downstreamCloseFailures, 1);
 });
+
+test("Spot Global OFF clears its close-confirmation timer after downstream CLOSED", async () => {
+  const hub = harness();
+  const socket = {
+    readyState: 1,
+    addEventListener(type, listener) { if (type === "close") this.onClose = listener; },
+    close() {
+      this.readyState = 2;
+      setImmediate(() => { this.readyState = 3; this.onClose?.(); });
+    },
+  };
+  hub.ctx.getWebSockets = () => [socket];
+  hub.upstream.stop = async () => true;
+  const originalSetTimeout = globalThis.setTimeout;
+  const originalClearTimeout = globalThis.clearTimeout;
+  let created = 0;
+  let cleared = 0;
+  globalThis.setTimeout = (...args) => { created += 1; return originalSetTimeout(...args); };
+  globalThis.clearTimeout = handle => { cleared += 1; return originalClearTimeout(handle); };
+  try {
+    const response = await hub.stopAll();
+    assert.equal(response.status, 200);
+    assert.equal(socket.readyState, 3);
+    assert.equal(created, 1);
+    assert.equal(cleared, 1);
+  } finally {
+    globalThis.setTimeout = originalSetTimeout;
+    globalThis.clearTimeout = originalClearTimeout;
+  }
+});
