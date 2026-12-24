@@ -277,10 +277,13 @@ const worker = {
           redirect: "manual",
         });
       }
-      // The ingress is the sole CORS boundary for this HTTP-only route. Do not
-      // forward the browser origin to the internal backend, whose CORS policy
-      // is intentionally limited to the hosted web client.
-      upstreamRequest.headers.delete("Origin");
+      // The ingress remains the public CORS boundary. Preserve Origin only
+      // for the single-use Spot ticket endpoint: the backend binds the ticket
+      // to this validated browser/Capacitor origin and the WSS handshake must
+      // present the same value. All other HTTP routes keep Origin internal.
+      if (new URL(request.url).pathname !== "/v1/auth/spot-websocket-ticket") {
+        upstreamRequest.headers.delete("Origin");
+      }
       for (const name of [...upstreamRequest.headers.keys()]) {
         if (!UPSTREAM_HEADER_ALLOWLIST.has(name.toLowerCase())) {
           upstreamRequest.headers.delete(name);
