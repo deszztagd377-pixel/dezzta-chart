@@ -120,6 +120,30 @@ describe("ScannerTradeActivityAccumulator aggregate trade ID bounds", () => {
 });
 
 
+describe("ScannerTradeActivityAccumulator incremental volume guards", () => {
+  it("allows a new finite event after the bounded buffer evicts the prior observation", () => {
+    const activity = new ScannerTradeActivityAccumulator(1);
+    activity.reset(btc);
+    const large = "1" + "0".repeat(308);
+    expect(activity.publish(trade({ tradeId: 1, price: "1", quantity: large }), btc)).toBe(true);
+    expect(activity.publish(trade({ tradeId: 2, price: "1", quantity: large, receivedAtMs: 60_001 }), btc)).toBe(true);
+    expect(activity.snapshot(60_001)).toMatchObject({
+      recentTradeCount: 1,
+      baseVolumePerSecond: Number(large) / 5,
+    });
+  });
+
+  it("removes future-timestamp observations from retained overflow totals when the snapshot clock excludes them", () => {
+    const activity = new ScannerTradeActivityAccumulator(2);
+    activity.reset(btc);
+    const large = "1" + "0".repeat(308);
+    expect(activity.publish(trade({ tradeId: 1, price: "1", quantity: large, receivedAtMs: 60_000 }), btc)).toBe(true);
+    expect(activity.snapshot(59_999).recentTradeCount).toBe(0);
+    expect(activity.publish(trade({ tradeId: 2, price: "1", quantity: large, receivedAtMs: 60_001 }), btc)).toBe(true);
+    expect(activity.snapshot(60_001).recentTradeCount).toBe(1);
+  });
+});
+
 describe("ScannerTradeActivityAccumulator finite aggregates", () => {
   it("rejects an event that would overflow the observed activity volume", () => {
     const activity = new ScannerTradeActivityAccumulator();
