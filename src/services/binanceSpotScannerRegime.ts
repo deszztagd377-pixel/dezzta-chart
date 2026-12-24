@@ -23,6 +23,7 @@ export function classifyBinanceSpotTopOfBookRegime(
   metrics: BinanceSpotTopOfBookAnalysis,
 ): BinanceSpotTopOfBookRegime | null {
   if (typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol) || !metrics ||
+      !Number.isFinite(metrics.spread) || metrics.spread <= 0 ||
       !Number.isFinite(metrics.spreadBps) || metrics.spreadBps <= 0 ||
       !Number.isFinite(metrics.bidNotional) || metrics.bidNotional <= 0 ||
       !Number.isFinite(metrics.askNotional) || metrics.askNotional <= 0 ||

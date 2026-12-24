@@ -125,6 +125,35 @@ describe("scanner REST snapshot auto-refresh", () => {
     expect(onLifecycleStop).toHaveBeenCalledOnce();
   });
 
+  it("does not overlap slow REST refreshes", async () => {
+    vi.useFakeTimers();
+    let finish!: () => void;
+    const refresh = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+    startScannerSnapshotAutoRefresh(refresh);
+    await vi.advanceTimersByTimeAsync(SCANNER_SNAPSHOT_AUTO_REFRESH_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(SCANNER_SNAPSHOT_AUTO_REFRESH_INTERVAL_MS * 3);
+    expect(refresh).toHaveBeenCalledOnce();
+    finish();
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(SCANNER_SNAPSHOT_AUTO_REFRESH_INTERVAL_MS);
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports refresh failures without creating unhandled rejections or stopping future polling", async () => {
+    vi.useFakeTimers();
+    const failure = new Error("REST unavailable");
+    const refresh = vi.fn()
+      .mockRejectedValueOnce(failure)
+      .mockResolvedValue(undefined);
+    const onRefreshError = vi.fn();
+    startScannerSnapshotAutoRefresh(refresh, SCANNER_SNAPSHOT_AUTO_REFRESH_INTERVAL_MS, { onRefreshError });
+    await vi.advanceTimersByTimeAsync(SCANNER_SNAPSHOT_AUTO_REFRESH_INTERVAL_MS);
+    await Promise.resolve();
+    expect(onRefreshError).toHaveBeenCalledWith(failure);
+    await vi.advanceTimersByTimeAsync(SCANNER_SNAPSHOT_AUTO_REFRESH_INTERVAL_MS);
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
   it("rejects intervals shorter than the quota-conscious minimum", () => {
     expect(() => startScannerSnapshotAutoRefresh(() => {}, 1_000)).toThrow(
       "at least 15 seconds",
