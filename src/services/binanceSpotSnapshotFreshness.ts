@@ -11,8 +11,8 @@ export function assessBinanceSpotSnapshotFreshness(
   nowMs: number,
   maxAgeMs = 30_000,
 ): BinanceSpotSnapshotFreshness {
-  if (!Number.isFinite(receivedAtMs) || receivedAtMs < 0 ||
-      !Number.isFinite(nowMs) || nowMs < 0 ||
+  if (!Number.isSafeInteger(receivedAtMs) || receivedAtMs < 0 ||
+      !Number.isSafeInteger(nowMs) || nowMs < 0 ||
       !Number.isFinite(maxAgeMs) || maxAgeMs < 0 ||
       receivedAtMs > nowMs) {
     return { state: "invalid", ageMs: null };
