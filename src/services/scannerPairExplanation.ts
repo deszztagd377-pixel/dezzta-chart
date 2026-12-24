@@ -23,7 +23,7 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
     Number.isSafeInteger(flow.revision) && flow.revision >= flow.tradeCount &&
     Number.isSafeInteger(flow.firstReceivedAtMs) && Number(flow.firstReceivedAtMs) > 0 &&
     Number.isSafeInteger(flow.lastReceivedAtMs) && Number(flow.lastReceivedAtMs) >= Number(flow.firstReceivedAtMs) &&
-    typeof flow.lastTradeId === "string" && /^[1-9]\\d{0,19}$/.test(flow.lastTradeId));
+    typeof flow.lastTradeId === "string" && /^[1-9]\d{0,19}$/.test(flow.lastTradeId));
   const flowQuoteDelta = flowTotalsValid && flow
     ? flow.buyQuoteNotional - flow.sellQuoteNotional : Number.NaN;
   const flowBaseDelta = flowTotalsValid && flow
