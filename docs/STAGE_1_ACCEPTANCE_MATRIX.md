@@ -1,3 +1,18 @@
+# CURRENT ACCEPTANCE AUTHORITY — 24 December 2026
+
+This current-state addendum supersedes stale infrastructure assumptions in the historical entries below. See [Gate 10 current Cloudflare acceptance dossier](GATE10_CURRENT_CLOUDFLARE_ACCEPTANCE_2026-12-24.md) for the ten criterion-by-criterion statuses, proof boundaries, owner-controlled blockers, and five parallel workstreams.
+
+- **Gate 10:** 🟡 OPEN — **0/10 formally accepted**. No criterion is marked green from CI alone.
+- **Production architecture:** Cloudflare Workers + D1 + Durable Objects. Historical Redis/TLS/ACL and Vercel WebSocket notes below are not current deployment evidence and must not be treated as the active architecture.
+- **Production catalogue:** D1 read-back on 24 December 2026 returned 0 canonical instruments, 0 Binance Spot mappings, 0 Spot shards, and 0 cTrader provider mappings.
+- **Feed controls:** Spot, cTrader, WebSocket server, and OHLCV controls read OFF. This is intentional safe state, not proof of live ingestion.
+- **WSS:** `/health` and `/ready` returned HTTP 200; merged-commit WSS Smoke CI passed. The authenticated Binance ingress probe and Global OFF cleanup were skipped on the pull-request/push CI path. No authenticated 101 or real event is claimed.
+- **Android:** merged-commit debug APK build passed; no physical-device E2E is claimed.
+- **Stage 1:** remains OPEN pending Gate 10 and the subsequent Android E2E. The historical 30/40 (75%) value in older entries is not recomputed and must be treated as historical only.
+- **Stages 2–6:** not closed or scored by this addendum. No new stage is introduced.
+
+---
+
 ## Superseding Batch 130 reconciliation — 29 November 2026, PR #15 starting HEAD `31f59f3022219e6a96502dc5a5a1dcc683bea0d2`
 
 Six parallel evidence lanes were reviewed and recorded in [Batch 130 dossier](WORK_CYCLE_2026-11-29_BATCH130_PARALLEL_A_F_AUDIT.md): CI/release integrity, WebSocket protocol/security, Cloudflare ingress, backup/recovery, Android/Firebase, and operations/updates.
