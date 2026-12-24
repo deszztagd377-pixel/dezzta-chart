@@ -65,6 +65,8 @@ export class ScannerTradeActivityAccumulator {
   private observations: Observation[] = [];
   private lastTradeId: bigint | null = null;
   private lastReceivedAtMs: number | null = null;
+  private retainedBaseVolume = 0;
+  private retainedQuoteNotional = 0;
 
   constructor(private readonly capacity = 5_000) {
     if (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 20_000) {
@@ -78,6 +80,8 @@ export class ScannerTradeActivityAccumulator {
     this.observations = [];
     this.lastTradeId = null;
     this.lastReceivedAtMs = null;
+    this.retainedBaseVolume = 0;
+    this.retainedQuoteNotional = 0;
   }
 
   publish(event: SpotMarketEvent, identity: ScannerTradeActivityIdentity): boolean {
@@ -96,13 +100,15 @@ export class ScannerTradeActivityAccumulator {
     const quoteNotional = price * quantity;
     if (!Number.isFinite(quoteNotional) || quoteNotional <= 0) return false;
 
-    // Bound all retained positive aggregates so later rate/CVD snapshots cannot
-    // overflow even when every individual trade is finite.
-    const retained = sameIdentity
-      ? this.observations.slice(this.observations.length >= this.capacity ? 1 : 0)
-      : [];
-    const retainedBase = retained.reduce((sum, item) => sum + item.baseVolume, 0);
-    const retainedQuote = retained.reduce((sum, item) => sum + item.quoteNotional, 0);
+    // Maintain retained positive-volume guards incrementally. Reducing the
+    // entire 5,000-observation buffer for every aggTrade frame makes ingestion
+    // O(window) during the exact high-activity periods this scanner measures.
+    const evicted = sameIdentity && this.observations.length >= this.capacity
+      ? this.observations[0] : null;
+    const retainedBase = Math.max(0, (sameIdentity ? this.retainedBaseVolume : 0) -
+      (evicted?.baseVolume ?? 0));
+    const retainedQuote = Math.max(0, (sameIdentity ? this.retainedQuoteNotional : 0) -
+      (evicted?.quoteNotional ?? 0));
     if (!Number.isFinite(retainedBase + quantity) ||
         !Number.isFinite(retainedQuote + quoteNotional)) return false;
 
@@ -123,7 +129,9 @@ export class ScannerTradeActivityAccumulator {
     });
     this.lastTradeId = tradeId;
     this.lastReceivedAtMs = Number(value.receivedAtMs);
-    if (this.observations.length > this.capacity) this.observations.splice(0, this.observations.length - this.capacity);
+    if (this.observations.length > this.capacity) this.observations.shift();
+    this.retainedBaseVolume = retainedBase + quantity;
+    this.retainedQuoteNotional = retainedQuote + quoteNotional;
     return true;
   }
 
@@ -147,7 +155,14 @@ export class ScannerTradeActivityAccumulator {
       };
     }
     const cutoff = nowMs - RETENTION_MS;
-    this.observations = this.observations.filter(item => item.receivedAtMs >= cutoff && item.receivedAtMs <= nowMs);
+    const previous = this.observations;
+    const retained = previous.filter(item => item.receivedAtMs >= cutoff && item.receivedAtMs <= nowMs);
+    const removedCount = previous.length - retained.length;
+    for (const item of previous.slice(0, removedCount)) {
+      this.retainedBaseVolume = Math.max(0, this.retainedBaseVolume - item.baseVolume);
+      this.retainedQuoteNotional = Math.max(0, this.retainedQuoteNotional - item.quoteNotional);
+    }
+    this.observations = retained;
     const recentStart = nowMs - RECENT_WINDOW_MS;
     const recent = this.observations.filter(item => item.receivedAtMs > recentStart);
     const baseline = this.observations.filter(item => item.receivedAtMs <= recentStart);
