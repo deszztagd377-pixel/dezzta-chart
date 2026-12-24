@@ -98,6 +98,29 @@ describe("ScannerTradeActivityAccumulator", () => {
     expect(activity.snapshot(60_000).recentTradeCount).toBe(2);
   });
 
+  it("wraps the activity ring buffer repeatedly and computes the recent window in one pass", () => {
+    const activity = new ScannerTradeActivityAccumulator(3);
+    activity.reset(btc);
+    const start = 56_000;
+    for (let index = 0; index < 10; index += 1) {
+      expect(activity.publish(trade({
+        tradeId: index + 1,
+        takerSide: index % 2 === 0 ? "buy" : "sell",
+        receivedAtMs: start + index * 500,
+      }), btc)).toBe(true);
+    }
+
+    expect(activity.snapshot(60_000)).toMatchObject({
+      recentTradeCount: 3,
+      tradesPerSecond: 0.6,
+      baseVolumePerSecond: 0.006,
+      quoteNotionalPerSecond: 360,
+      cvdBase: -0.01,
+      lastReceivedAtMs: start + 9 * 500,
+      state: "insufficient_baseline",
+    });
+  });
+
   it("rejects invalid buffer capacities and clock values", () => {
     expect(() => new ScannerTradeActivityAccumulator(0)).toThrow(/capacity is invalid/i);
     const activity = new ScannerTradeActivityAccumulator();
