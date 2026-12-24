@@ -68,6 +68,10 @@ export class ScannerPairTradeFlowAccumulator {
   private observations: TradeObservation[] = [];
   private lastTradeId: bigint | null = null;
   private lastReceivedAtMs: number | null = null;
+  private buyBaseVolume = 0;
+  private sellBaseVolume = 0;
+  private buyQuoteNotional = 0;
+  private sellQuoteNotional = 0;
   private revision = 0;
 
   constructor(private readonly capacity = DEFAULT_WINDOW) {
@@ -82,6 +86,10 @@ export class ScannerPairTradeFlowAccumulator {
     this.observations = [];
     this.lastTradeId = null;
     this.lastReceivedAtMs = null;
+    this.buyBaseVolume = 0;
+    this.sellBaseVolume = 0;
+    this.buyQuoteNotional = 0;
+    this.sellQuoteNotional = 0;
     this.revision += 1;
   }
 
@@ -108,15 +116,24 @@ export class ScannerPairTradeFlowAccumulator {
       (this.lastReceivedAtMs !== null && Number(value.receivedAtMs) < this.lastReceivedAtMs)
     )) return false;
 
-    // Keep every rolling aggregate finite before accepting the event. Exclude
-    // the observation that the bounded buffer would evict.
-    const retained = sameIdentity
-      ? this.observations.slice(this.observations.length >= this.capacity ? 1 : 0)
-      : [];
-    const retainedBase = retained.reduce((sum, item) => sum + item.baseVolume, 0);
-    const retainedQuote = retained.reduce((sum, item) => sum + item.quoteNotional, 0);
-    if (!Number.isFinite(retainedBase + baseVolume) ||
-        !Number.isFinite(retainedQuote + quoteNotional)) return false;
+    // Maintain rolling side totals incrementally. A per-event reduction over
+    // the full 2,000-trade window made ingestion O(window) and could stall the
+    // selected-pair stream during active markets.
+    const evicted = sameIdentity && this.observations.length >= this.capacity
+      ? this.observations[0] : null;
+    const retainedBuyBase = Math.max(0, this.buyBaseVolume -
+      (evicted?.takerSide === "buy" ? evicted.baseVolume : 0));
+    const retainedSellBase = Math.max(0, this.sellBaseVolume -
+      (evicted?.takerSide === "sell" ? evicted.baseVolume : 0));
+    const retainedBuyQuote = Math.max(0, this.buyQuoteNotional -
+      (evicted?.takerSide === "buy" ? evicted.quoteNotional : 0));
+    const retainedSellQuote = Math.max(0, this.sellQuoteNotional -
+      (evicted?.takerSide === "sell" ? evicted.quoteNotional : 0));
+    const nextBuyBase = retainedBuyBase + (value.takerSide === "buy" ? baseVolume : 0);
+    const nextSellBase = retainedSellBase + (value.takerSide === "sell" ? baseVolume : 0);
+    const nextBuyQuote = retainedBuyQuote + (value.takerSide === "buy" ? quoteNotional : 0);
+    const nextSellQuote = retainedSellQuote + (value.takerSide === "sell" ? quoteNotional : 0);
+    if (![nextBuyBase, nextSellBase, nextBuyQuote, nextSellQuote].every(Number.isFinite)) return false;
 
     if (!sameIdentity) this.reset(identity);
 
@@ -128,6 +145,10 @@ export class ScannerPairTradeFlowAccumulator {
       quoteNotional,
     });
     if (this.observations.length > this.capacity) this.observations.shift();
+    this.buyBaseVolume = nextBuyBase;
+    this.sellBaseVolume = nextSellBase;
+    this.buyQuoteNotional = nextBuyQuote;
+    this.sellQuoteNotional = nextSellQuote;
     this.lastTradeId = tradeId;
     this.lastReceivedAtMs = Number(value.receivedAtMs);
     this.revision += 1;
@@ -135,12 +156,6 @@ export class ScannerPairTradeFlowAccumulator {
   }
 
   snapshot(): ScannerTradeFlowSnapshot {
-    const buy = this.observations.filter(item => item.takerSide === "buy");
-    const sell = this.observations.filter(item => item.takerSide === "sell");
-    const buyBaseVolume = buy.reduce((total, item) => total + item.baseVolume, 0);
-    const sellBaseVolume = sell.reduce((total, item) => total + item.baseVolume, 0);
-    const buyQuoteNotional = buy.reduce((total, item) => total + item.quoteNotional, 0);
-    const sellQuoteNotional = sell.reduce((total, item) => total + item.quoteNotional, 0);
     return {
       ...(this.identity ?? { canonicalInstrumentId: "", rawSymbol: "" }),
       source: "binance_spot_aggTrade",
