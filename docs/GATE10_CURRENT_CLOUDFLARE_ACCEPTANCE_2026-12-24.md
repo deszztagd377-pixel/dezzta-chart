@@ -2,7 +2,7 @@
 
 **Read-back date:** 24 December 2026  
 **Target branch at audit:** `work/cloudflare-native-backend`  
-**Target commit:** `cb914d2df787cf92e6ca4c616a2fbfa196745f8a`  
+**Target commit:** `7c37ce7aa3e8355cd53920bd1fb9361569c5965f`  
 **Gate status:** 🟡 OPEN — **0/10 formally accepted**  
 **Stage boundary:** Gate 10 remains inside Stage 1. This dossier does not create a stage or award completion credit.
 
@@ -20,8 +20,9 @@
 2. Public `/health` and `/ready` probes returned HTTP 200. These endpoints do not establish a WebSocket 101 upgrade or a market-data event.
 3. Latest read-only D1 production read-back on 24 December 2026 returned: `instruments=0`, `spot_provider_mappings=0`, `spot_instrument_shards=0`, and `provider_symbol_mappings=0`. No catalogue rows were written by this audit.
 4. The same D1 read-back returned `enabled=0` for each of `spot_market_data_control`, `ctrader_market_data_control`, `websocket_server_control`, and `ohlcv_server_control`. No feed control was changed.
-5. PR #376 is merged at the target commit. The merged WSS Smoke CI passed, but authenticated Binance ingress and Global OFF cleanup were skipped in the automated run. Android debug APK build passed; physical-device E2E has not run.
-6. cTrader adapter code and tests exist, but the production cTrader symbol mapping count is zero and the live depth event has not been observed.
+5. On target commit `7c37ce7aa3e8355cd53920bd1fb9361569c5965f`, Automated Tests run `51603382447`, Production WSS Smoke run `51603382516`, and Android APK Build run `51603382449` all completed successfully. The WSS smoke job passed readiness/fail-closed checks, but its authenticated ingress probe and post-live Global OFF cleanup steps were **skipped**; this is not authenticated live WSS acceptance. The Android debug APK build succeeded; physical-device E2E has not run.
+6. The most recent real Binance public-feed benchmark remains the separately recorded run `51601103081` (direct public Binance endpoint, not Cloudflare-to-APK). No fresh benchmark ran on this documentation-only target commit.
+7. cTrader adapter code and tests exist, but the production cTrader symbol mapping count is zero and the live depth event has not been observed.
 
 ## Ten Gate 10 criteria
 
