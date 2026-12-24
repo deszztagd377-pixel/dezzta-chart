@@ -149,11 +149,13 @@ export function rankBinanceSpotScannerRows(
   const sorted = [...rows].sort((left, right) => {
     if (mode === "spread") {
       return right.metrics.spreadBps - left.metrics.spreadBps ||
+        left.quoteAsset.localeCompare(right.quoteAsset) ||
         right.bestLevelQuoteNotional - left.bestLevelQuoteNotional ||
         left.ticker.symbol.localeCompare(right.ticker.symbol);
     }
     if (mode === "imbalance") {
       return Math.abs(right.metrics.imbalance) - Math.abs(left.metrics.imbalance) ||
+        left.quoteAsset.localeCompare(right.quoteAsset) ||
         right.bestLevelQuoteNotional - left.bestLevelQuoteNotional ||
         left.ticker.symbol.localeCompare(right.ticker.symbol);
     }
