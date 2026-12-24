@@ -323,6 +323,68 @@ test("live depth synchronization publishes an initial snapshot and recovers sequ
   }
 });
 
+test("drops duplicate and out-of-order frames while the initial depth snapshot is pending", async () => {
+  const tasks = [];
+  const published = [];
+  const ctx = {
+    storage: { async setAlarm() {}, async deleteAlarm() {} },
+    waitUntil(promise) { tasks.push(promise); },
+  };
+  const identity = {
+    provider: "binance_spot", dataset: "SPOT", marketType: "spot",
+    symbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT",
+    canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+  };
+  const upstream = new BinanceSpotUpstream(ctx, {}, async envelope => {
+    published.push(envelope);
+    return new Response(JSON.stringify({ accepted: true }), { status: 200 });
+  });
+  allowDepthSnapshotRequestBudget(upstream);
+  upstream.symbols = ["BTCUSDT"];
+  upstream.identities.set("BTCUSDT", identity);
+
+  let releaseSnapshot;
+  let markFetchStarted;
+  const fetchStarted = new Promise(resolve => { markFetchStarted = resolve; });
+  const snapshotResponse = new Promise(resolve => { releaseSnapshot = resolve; });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    markFetchStarted();
+    return snapshotResponse;
+  };
+  const frame = (first, final) => JSON.stringify({
+    stream: "btcusdt@depth@100ms",
+    data: {
+      e: "depthUpdate", E: 1_800_000_000_000, s: "BTCUSDT",
+      U: first, u: final, b: [["100", "3"]], a: [],
+    },
+  });
+
+  try {
+    await upstream.handleDepthFrame(frame(101, 101), "BTCUSDT");
+    await fetchStarted;
+    const state = upstream.depthStates.get("BTCUSDT");
+    await upstream.handleDepthFrame(frame(101, 101), "BTCUSDT");
+    await upstream.handleDepthFrame(frame(100, 100), "BTCUSDT");
+    assert.equal(state.buffer.length, 1, "replayed frames must not consume sync buffer capacity");
+    assert.equal(state.duplicateOrReplayFrames, 1);
+    assert.equal(state.outOfOrderFrames, 1);
+
+    releaseSnapshot(new Response(JSON.stringify({
+      lastUpdateId: 100,
+      bids: [["100", "1"]],
+      asks: [["101", "1"]],
+    }), { status: 200, headers: { "content-type": "application/json" } }));
+    await Promise.all([...tasks]);
+    assert.equal(state.status, "ready");
+    assert.equal(state.book.updateId, 101);
+    assert.equal(state.buffer.length, 0);
+    assert.equal(published.length, 2, "only the synchronized depth snapshot and its derived top-of-book are published");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("successful upstream start persists minimal restart configuration", async () => {
   const stored = new Map();
   const identity = {
