@@ -114,7 +114,8 @@ export class ScannerDepthSnapshotStore {
     const snapshot: OrderBookSnapshot = Object.freeze({
       canonicalInstrumentId: identity.canonicalInstrumentId.toLowerCase(),
       symbol: identity.rawSymbol,
-      sourceId: 'binance_spot',
+      // Keep the source ID aligned with the scanner explanation contract.
+      sourceId: 'binance-spot',
       venue: identity.venue,
       sequence: Number(sequence),
       timestampMs: Number(timestampMs),
