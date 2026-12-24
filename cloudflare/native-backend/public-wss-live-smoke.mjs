@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import https from "node:https";
+import { appendFile } from "node:fs/promises";
 import { isValidBinanceSpotKline, isValidCtraderDepthMessage } from "./public-wss-live-validators.mjs";
 import { randomBytes } from "node:crypto";
 import { shouldAssertAllFeedsRemainOff, shouldDeferGlobalOffCleanup } from "./public-wss-smoke-policy.mjs";
+import { providerGateState } from "./public-wss-provider-state.mjs";
 
 const base = new URL(
   process.env.PUBLIC_WSS_BASE_URL ||
@@ -399,10 +401,11 @@ assert.equal(
     ? "authenticated Spot smoke requires the owner to have explicitly enabled the feed"
     : "global Spot feed must remain OFF unless an authenticated smoke was explicitly armed",
 );
-const spotReady = spot.ingestEnabled === true &&
-  spot.sourceApproved === true &&
+const spotConfiguredReady = spot.sourceApproved === true &&
   spot.providerTermsVerified === true &&
   spot.zeroCostBillingVerified === true;
+const spotEnabled = spot.ingestEnabled === true;
+const spotReady = spotConfiguredReady && spotEnabled;
 const ctrader = readiness.body.ctrader || {};
 const ctraderReady = ctrader.ready === true &&
   ctrader.credentialsConfigured === true &&
@@ -637,15 +640,19 @@ if (requireAuthenticatedGlobalOff) {
   console.log(JSON.stringify({ probeStep: "authenticated_global_off_persisted", ...globalOffProof }));
 }
 
-console.log(JSON.stringify({
+const report = {
   probe: "deployed_public_wss_ingress_to_native_backend",
   endpoint: base.origin,
   health: health.status,
   readiness: readiness.status,
-  spotGateState: spotReady ? "all_gates_reported_ready" : "blocked_fail_closed",
+  spotGateState: providerGateState({ configurationReady: spotConfiguredReady, enabled: spotEnabled }),
+  spotConfigurationReady: spotConfiguredReady,
+  spotOperationalMode: spotEnabled ? "ON" : "OFF",
   spotRouteStatus: handshake.status,
   spotRouteError: handshake.body.error,
-  ctraderGateState: ctraderReady && ctraderEnabled ? "enabled" : "blocked_fail_closed",
+  ctraderGateState: providerGateState({ configurationReady: ctraderReady, enabled: ctraderEnabled }),
+  ctraderConfigurationReady: ctraderReady,
+  ctraderOperationalMode: ctraderEnabled ? "ON" : "OFF",
   ctraderRouteStatus: ctraderHandshake.status,
   ctraderRouteError: ctraderHandshake.body.error,
   websocketUpgradeEstablished: authorizedSpotProof?.upgradeStatus === 101 || authorizedCtraderProof?.upgradeStatus === 101,
@@ -668,4 +675,12 @@ console.log(JSON.stringify({
   note: authorizedSpotProof || authorizedCtraderProof
     ? "An authenticated RFC 6455 upgrade and real provider event were observed through the deployed public ingress."
     : "Unauthenticated fail-closed probes only; authenticated live upgrades were not attempted without owner-authorized smoke inputs.",
-}, null, 2));
+};
+console.log(JSON.stringify(report, null, 2));
+if (process.env.GITHUB_OUTPUT) {
+  await appendFile(
+    process.env.GITHUB_OUTPUT,
+    `spot_gate_state=${report.spotGateState}\nctrader_gate_state=${report.ctraderGateState}\n`,
+    "utf8",
+  );
+}
