@@ -7,6 +7,7 @@ export interface ScannerSnapshotLifecycleTargets {
 
 export interface ScannerSnapshotAutoRefreshOptions extends ScannerSnapshotLifecycleTargets {
   onLifecycleStop?: () => void;
+  onRefreshError?: (error: unknown) => void;
 }
 
 /**
@@ -27,6 +28,7 @@ export function startScannerSnapshotAutoRefresh(
   const windowTarget = options.window ?? (typeof window === "undefined" ? undefined : window);
   let stopped = false;
   let timer: ReturnType<typeof globalThis.setInterval> | null = null;
+  let refreshInFlight = false;
 
   const clearTimer = () => {
     if (timer === null) return;
@@ -67,9 +69,14 @@ export function startScannerSnapshotAutoRefresh(
   documentTarget?.addEventListener("visibilitychange", handleVisibilityChange);
   windowTarget?.addEventListener("pagehide", handlePageHide);
   timer = globalThis.setInterval(() => {
-    if (!stopped && (!documentTarget || documentTarget.visibilityState === "visible")) {
-      void refresh();
-    }
+    if (stopped || refreshInFlight || (documentTarget && documentTarget.visibilityState !== "visible")) return;
+    refreshInFlight = true;
+    void Promise.resolve()
+      .then(refresh)
+      .catch(error => {
+        try { options.onRefreshError?.(error); } catch { /* isolate observer failures */ }
+      })
+      .finally(() => { refreshInFlight = false; });
   }, intervalMs);
 
   return cleanup;
