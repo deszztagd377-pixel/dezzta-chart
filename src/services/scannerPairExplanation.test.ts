@@ -104,6 +104,7 @@ describe("explainScannerPairEvidence", () => {
     expect(message).toContain("two-sided imbalance incomplete");
     expect(message).toContain("0.5% band one-sided/incomplete");
   });
+
   it("adds selected-pair CVD and consecutive depth changes only for matching identity", () => {
     const analysis = depth();
     expect(analysis.ok).toBe(true);
@@ -124,8 +125,30 @@ describe("explainScannerPairEvidence", () => {
     expect(message).toContain("selected-pair taker flow 12 trades");
     expect(message).toContain("CVD +100.00 quote notional");
     expect(message).toContain("consecutive depth snapshots 16→17 over 100ms");
-    expect(message).toContain("positive taker-buy CVD co-occurred with lower visible ask depth");
+    expect(message).toContain("net taker-buy CVD co-occurred with lower visible ask depth");
     expect(message).toContain("not proof of absorption");
+  });
+
+  it("describes negative CVD as net taker-sell flow when visible bid depth also falls", () => {
+    const analysis = depth();
+    expect(analysis.ok).toBe(true);
+    const message = explainScannerPairEvidence(row, "BTCUSDT", analysis, {
+      tradeFlow: { canonicalInstrumentId: row.canonicalInstrumentId, rawSymbol: row.symbol,
+        source: "binance_spot_aggTrade", tradeCount: 9, buyBaseVolume: 1, sellBaseVolume: 3,
+        buyQuoteNotional: 100, sellQuoteNotional: 300, cvdBase: -2, cvdQuote: -200,
+        firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastTradeId: "9010", revision: 9 },
+      liquidityChange: { state: "observed", canonicalInstrumentId: row.canonicalInstrumentId,
+        symbol: row.symbol, sourceId: "binance_spot", venue: "binance", previousSequence: 16,
+        sequence: 17, intervalMs: 100, timestampMs: nowMs,
+        bid: { netQuoteDelta: -35, addedQuote: 0, removedQuote: 35, increasedQuote: 0, decreasedQuote: 35,
+          addedLevelCount: 0, removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null, largestDecrease: { price: 99.9, quoteDelta: 35 } },
+        ask: { netQuoteDelta: 15, addedQuote: 15, removedQuote: 0, increasedQuote: 15, decreasedQuote: 0,
+          addedLevelCount: 1, removedLevelCount: 0, changedLevelCount: 0, largestIncrease: { price: 100.1, quoteDelta: 15 }, largestDecrease: null },
+      },
+    });
+    expect(message).toContain("CVD -200.00 quote notional");
+    expect(message).toContain("net taker-sell CVD co-occurred with lower visible bid depth");
+    expect(message).not.toContain("negative taker-buy CVD");
   });
 
   it("withholds selected-pair flow context when canonical identity differs", () => {
