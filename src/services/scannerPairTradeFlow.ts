@@ -121,13 +121,13 @@ export class ScannerPairTradeFlowAccumulator {
     // selected-pair stream during active markets.
     const evicted = sameIdentity && this.observations.length >= this.capacity
       ? this.observations[0] : null;
-    const retainedBuyBase = Math.max(0, this.buyBaseVolume -
+    const retainedBuyBase = Math.max(0, (sameIdentity ? this.buyBaseVolume : 0) -
       (evicted?.takerSide === "buy" ? evicted.baseVolume : 0));
-    const retainedSellBase = Math.max(0, this.sellBaseVolume -
+    const retainedSellBase = Math.max(0, (sameIdentity ? this.sellBaseVolume : 0) -
       (evicted?.takerSide === "sell" ? evicted.baseVolume : 0));
-    const retainedBuyQuote = Math.max(0, this.buyQuoteNotional -
+    const retainedBuyQuote = Math.max(0, (sameIdentity ? this.buyQuoteNotional : 0) -
       (evicted?.takerSide === "buy" ? evicted.quoteNotional : 0));
-    const retainedSellQuote = Math.max(0, this.sellQuoteNotional -
+    const retainedSellQuote = Math.max(0, (sameIdentity ? this.sellQuoteNotional : 0) -
       (evicted?.takerSide === "sell" ? evicted.quoteNotional : 0));
     const nextBuyBase = retainedBuyBase + (value.takerSide === "buy" ? baseVolume : 0);
     const nextSellBase = retainedSellBase + (value.takerSide === "sell" ? baseVolume : 0);
