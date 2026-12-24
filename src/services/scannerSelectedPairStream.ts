@@ -85,41 +85,52 @@ export class ScannerSelectedPairStream {
     }
     this.removeBackgroundObserver = removeBackgroundObserver;
 
-    const idToken = await this.options.getIdToken();
-    if (generation !== this.generation) return false;
-    const requestTicket = this.options.requestTicket ?? requestSpotWebSocketTicket;
-    const ticket = await requestTicket(
-      this.options.httpApiBaseUrl,
-      idToken,
-      instrument.rawSymbol,
-      instrument.canonicalInstrumentId,
-    );
-    if (generation !== this.generation) return false;
+    try {
+      const idToken = await this.options.getIdToken();
+      if (generation !== this.generation) return false;
+      const requestTicket = this.options.requestTicket ?? requestSpotWebSocketTicket;
+      const ticket = await requestTicket(
+        this.options.httpApiBaseUrl,
+        idToken,
+        instrument.rawSymbol,
+        instrument.canonicalInstrumentId,
+      );
+      if (generation !== this.generation) return false;
 
-    const connect = this.options.connect ?? connectSpotWebSocket;
-    const connection = connect({
-      baseUrl: this.options.marketDataApiBaseUrl,
-      symbol: instrument.rawSymbol,
-      ticket,
-      onEvent: event => {
-        if (generation !== this.generation) return;
-        this.options.onEvent(event, instrument);
-      },
-      onStatus: status => {
-        if (generation === this.generation) this.options.onStatus?.(status);
-      },
-      onError: error => {
-        if (generation === this.generation) this.options.onError?.(error);
-      },
-      onClose: () => {
-        if (generation !== this.generation) return;
-        this.connection = null;
-        this.removeBackgroundObserver?.();
-        this.removeBackgroundObserver = null;
-      },
-    });
-    this.connection = connection;
-    return true;
+      const connect = this.options.connect ?? connectSpotWebSocket;
+      const connection = connect({
+        baseUrl: this.options.marketDataApiBaseUrl,
+        symbol: instrument.rawSymbol,
+        ticket,
+        onEvent: event => {
+          if (generation !== this.generation) return;
+          this.options.onEvent(event, instrument);
+        },
+        onStatus: status => {
+          if (generation === this.generation) this.options.onStatus?.(status);
+        },
+        onError: error => {
+          if (generation === this.generation) this.options.onError?.(error);
+        },
+        onClose: () => {
+          if (generation !== this.generation) return;
+          this.connection = null;
+          this.removeBackgroundObserver?.();
+          this.removeBackgroundObserver = null;
+        },
+      });
+      this.connection = connection;
+      return true;
+    } catch (error) {
+      // A stale generation has already been superseded by a newer pair or OFF.
+      // Ignore its late failure and leave the newer generation untouched.
+      if (generation !== this.generation) return false;
+      // A failed current setup must not retain an observer for a socket that
+      // never became active.
+      this.removeBackgroundObserver?.();
+      this.removeBackgroundObserver = null;
+      throw error;
+    }
   }
 
   async stop(): Promise<void> {
