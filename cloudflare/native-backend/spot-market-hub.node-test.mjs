@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { SpotMarketHub, normalizeBinanceRestKlineSnapshot, sendInitialSpotMessages } from "./spot-market-hub.mjs";
 
-function harness({ enabled = 0, approved = "false", terms = "false", zeroCost = "true", mapping = null } = {}) {
+function harness({ enabled = 0, approved = "false", terms = "false", zeroCost = "true", allowlist = "BTCUSDT", mapping = null } = {}) {
   const tables = new Map();
   const sql = {
     exec(statement, ...args) {
@@ -23,7 +23,7 @@ function harness({ enabled = 0, approved = "false", terms = "false", zeroCost = 
     },
   };
   const ctx={storage:{sql},getWebSockets(){return [];},waitUntil(promise){return promise;}};
-  const env={BINANCE_SPOT_SOURCE_APPROVED:approved,BINANCE_SPOT_PROVIDER_TERMS_VERIFIED:terms,BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED:zeroCost,BINANCE_SPOT_ALLOWED_SYMBOLS:"BTCUSDT",
+  const env={BINANCE_SPOT_SOURCE_APPROVED:approved,BINANCE_SPOT_PROVIDER_TERMS_VERIFIED:terms,BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED:zeroCost,BINANCE_SPOT_ALLOWED_SYMBOLS:allowlist,
     DB:{prepare:()=>({first:async()=>({enabled}),bind:()=>({first:async()=>mapping})})}};
   return new SpotMarketHub(ctx,env);
 }
@@ -41,6 +41,51 @@ test("Spot ingest requires an active canonical mapping", async()=>{
   const hub=harness({enabled:1,approved:"true",terms:"true"});
   const response=await hub.fetch(new Request("https://spot.internal/internal/ingest",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identity,event})}));
   assert.equal(response.status,403);
+});
+
+test("ALL_TRADING_SPOT accepts real catalogue symbols only when their canonical D1 mapping is active", async () => {
+  const hub = harness({
+    enabled: 1, approved: "true", terms: "true", allowlist: "ALL_TRADING_SPOT",
+    mapping: { canonicalId: identity.canonicalInstrumentId },
+  });
+  const response = await hub.fetch(new Request("https://spot.internal/internal/ingest", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ identity, event }),
+  }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).accepted, true);
+});
+
+test("explicit Binance Spot allowlists still reject symbols outside the configured list", async () => {
+  const otherIdentity = { ...identity, symbol: "ETHUSDT", baseAsset: "ETH",
+    canonicalInstrumentId: "223e4567-e89b-42d3-a456-426614174000" };
+  const otherEvent = { ...event, symbol: "ETHUSDT" };
+  const hub = harness({
+    enabled: 1, approved: "true", terms: "true", allowlist: "BTCUSDT",
+    mapping: { canonicalId: otherIdentity.canonicalInstrumentId },
+  });
+  const response = await hub.fetch(new Request("https://spot.internal/internal/ingest", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ identity: otherIdentity, event: otherEvent }),
+  }));
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    error: "invalid_spot_market_event",
+    detail: "Spot symbol is not in the explicit allow-list",
+  });
+});
+
+test("malformed Spot allowlists fail closed before accepting ingest", async () => {
+  const hub = harness({
+    enabled: 1, approved: "true", terms: "true", allowlist: "BTCUSDT,,ETHUSDT",
+    mapping: { canonicalId: identity.canonicalInstrumentId },
+  });
+  const response = await hub.fetch(new Request("https://spot.internal/internal/ingest", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ identity, event }),
+  }));
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "spot_symbol_allowlist_not_configured" });
 });
 
 test("depth and derived book_ticker events with the same update ID remain distinct", async () => {
