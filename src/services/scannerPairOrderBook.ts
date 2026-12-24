@@ -121,13 +121,13 @@ function validateSide(
   return true;
 }
 
-function validFeedIntegrity(value: unknown): value is OrderBookFeedIntegrity {
+function validFeedIntegrity(value: unknown, expectedReceivedAtMs: number): value is OrderBookFeedIntegrity {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const integrity = value as Record<string, unknown>;
   return Number.isSafeInteger(integrity.sequenceGaps) && Number(integrity.sequenceGaps) >= 0 &&
     Number.isSafeInteger(integrity.duplicateOrReplayFrames) && Number(integrity.duplicateOrReplayFrames) >= 0 &&
     Number.isSafeInteger(integrity.outOfOrderFrames) && Number(integrity.outOfOrderFrames) >= 0 &&
-    Number.isSafeInteger(integrity.receivedAtMs) && Number(integrity.receivedAtMs) > 0 &&
+    Number.isSafeInteger(integrity.receivedAtMs) && Number(integrity.receivedAtMs) === expectedReceivedAtMs &&
     (integrity.ingestAgeMs === null ||
       (Number.isSafeInteger(integrity.ingestAgeMs) && Number(integrity.ingestAgeMs) >= 0));
 }
@@ -161,7 +161,7 @@ export function analyzeOrderBookSnapshot(
   if (snapshot.timestampMs - options.nowMs > options.maxFutureSkewMs) return invalid('future_snapshot');
   if (options.nowMs - snapshot.timestampMs > options.maxSnapshotAgeMs) return invalid('stale_snapshot');
   if (snapshot.feedIntegrity !== undefined && snapshot.feedIntegrity !== null &&
-      !validFeedIntegrity(snapshot.feedIntegrity)) return invalid('invalid_feed_integrity');
+      !validFeedIntegrity(snapshot.feedIntegrity, snapshot.timestampMs)) return invalid('invalid_feed_integrity');
   if (!validateSide(snapshot.bids, 'bid', options.maxLevelsPerSide) ||
       !validateSide(snapshot.asks, 'ask', options.maxLevelsPerSide)) return invalid('invalid_levels');
   if (snapshot.bids.length === 0 && snapshot.asks.length === 0) return invalid('empty_book');
