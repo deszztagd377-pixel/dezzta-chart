@@ -16,6 +16,42 @@ class FakeSocket {
 }
 
 describe("Spot downstream WebSocket client", () => {
+
+  it("rejects late market frames immediately after close is requested, before transport close", async () => {
+    let socket!: FakeSocket;
+    const onEvent = vi.fn();
+    const onStatus = vi.fn();
+    const connection = connectSpotWebSocket({
+      baseUrl: "https://market.example.test",
+      symbol: "BTCUSDT",
+      ticket: "d".repeat(64),
+      onEvent,
+      onStatus,
+      webSocketFactory: (url, protocols) => {
+        socket = new FakeSocket(url, protocols);
+        socket.close = () => { socket.readyState = 2; };
+        return socket as unknown as WebSocket;
+      },
+    });
+    socket.readyState = 1;
+    socket.emit("message", { data: JSON.stringify({
+      type: "subscribed", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol: "BTCUSDT",
+    }) });
+    expect(connection.state).toBe("subscribed");
+
+    const closed = connection.closeAndWait(1_000);
+    expect(connection.state).toBe("closed");
+    socket.emit("message", { data: JSON.stringify({
+      type: "market_data", provider: "binance_spot", dataset: "SPOT", marketType: "spot",
+      symbol: "BTCUSDT", event: { type: "trade", provider: "binance_spot", symbol: "BTCUSDT", price: "100" },
+    }) });
+    expect(onEvent).not.toHaveBeenCalled();
+    socket.readyState = 3;
+    socket.emit("close", { code: 1000, reason: "closed" });
+    await expect(closed).resolves.toBe(true);
+    expect(onStatus).toHaveBeenLastCalledWith("closed");
+  });
+
   it("uses WSS, a one-use ticket, and validates the subscription before events", () => {
     let socket!: FakeSocket;
     const onEvent = vi.fn();
