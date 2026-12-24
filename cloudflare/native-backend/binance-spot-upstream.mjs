@@ -503,8 +503,11 @@ export class BinanceSpotUpstream {
       const previousBuffered = state.buffer.at(-1);
       if (previousBuffered && event.finalUpdateId < previousBuffered.finalUpdateId) {
         state.outOfOrderFrames += 1;
-      } else if (previousBuffered && event.finalUpdateId === previousBuffered.finalUpdateId) {
+        return;
+      }
+      if (previousBuffered && event.finalUpdateId === previousBuffered.finalUpdateId) {
         state.duplicateOrReplayFrames += 1;
+        return;
       }
       if (state.buffer.length >= 2_000) {
         state.buffer.length = 0;
