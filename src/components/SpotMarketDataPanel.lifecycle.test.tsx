@@ -179,3 +179,59 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
     expect(container.textContent).toContain("Global Spot shutdown tidak terkonfirmasi");
   });
 });
+
+
+  it("keeps manual GLOBAL OFF available after reopening when the server already reports OFF", async () => {
+    services.fetchGlobal.mockResolvedValue(control(false));
+    services.disableGlobal.mockResolvedValue(control(false));
+
+    await act(async () => {
+      root.render(
+        <SpotMarketDataPanel
+          httpApiBaseUrl="https://api.example.test"
+          marketDataApiBaseUrl="https://market.example.test"
+          isActive
+        />,
+      );
+    });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+
+    const off = button(container, "GLOBAL OFF");
+    expect(off.disabled).toBe(false);
+    await act(async () => {
+      off.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(services.disableGlobal).toHaveBeenCalledOnce();
+    expect(services.enableGlobal).not.toHaveBeenCalled();
+    expect(button(container, "GLOBAL OFF").disabled).toBe(false);
+  });
+
+  it("keeps manual GLOBAL OFF available when the global status read is unavailable", async () => {
+    services.fetchGlobal.mockRejectedValue(new Error("status unavailable"));
+    services.disableGlobal.mockResolvedValue(control(false));
+
+    await act(async () => {
+      root.render(
+        <SpotMarketDataPanel
+          httpApiBaseUrl="https://api.example.test"
+          marketDataApiBaseUrl="https://market.example.test"
+          isActive
+        />,
+      );
+    });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+
+    const off = button(container, "GLOBAL OFF");
+    expect(off.disabled).toBe(false);
+    await act(async () => {
+      off.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(services.disableGlobal).toHaveBeenCalledOnce();
+    expect(services.enableGlobal).not.toHaveBeenCalled();
+  });
