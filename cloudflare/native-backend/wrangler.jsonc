@@ -51,32 +51,6 @@
       }
     ]
   },
-  "migrations": [
-    {
-      "tag": "v1",
-      "new_sqlite_classes": [
-        "BiquoteQuoteHub"
-      ]
-    },
-    {
-      "tag": "v2",
-      "new_sqlite_classes": [
-        "OhlcvHub"
-      ]
-    },
-    {
-      "tag": "v3",
-      "new_sqlite_classes": [
-        "SpotMarketHub"
-      ]
-    },
-    {
-      "tag": "v4",
-      "new_sqlite_classes": [
-        "CtraderMarketHub"
-      ]
-    }
-  ],
   "d1_databases": [
     {
       "binding": "DB",
@@ -84,5 +58,23 @@
       "database_id": "9938dbbf-05dc-4492-a8ea-712ba6764717",
       "migrations_dir": "migrations"
     }
-  ]
+  ],
+  "exports": {
+    "BiquoteQuoteHub": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    },
+    "OhlcvHub": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    },
+    "SpotMarketHub": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    },
+    "CtraderMarketHub": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
+  }
 }
