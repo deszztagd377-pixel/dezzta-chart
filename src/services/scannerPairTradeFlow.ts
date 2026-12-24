@@ -107,6 +107,17 @@ export class ScannerPairTradeFlowAccumulator {
       (this.lastTradeId !== null && tradeId <= this.lastTradeId) ||
       (this.lastReceivedAtMs !== null && Number(value.receivedAtMs) < this.lastReceivedAtMs)
     )) return false;
+
+    // Keep every rolling aggregate finite before accepting the event. Exclude
+    // the observation that the bounded buffer would evict.
+    const retained = sameIdentity
+      ? this.observations.slice(this.observations.length >= this.capacity ? 1 : 0)
+      : [];
+    const retainedBase = retained.reduce((sum, item) => sum + item.baseVolume, 0);
+    const retainedQuote = retained.reduce((sum, item) => sum + item.quoteNotional, 0);
+    if (!Number.isFinite(retainedBase + baseVolume) ||
+        !Number.isFinite(retainedQuote + quoteNotional)) return false;
+
     if (!sameIdentity) this.reset(identity);
 
     this.observations.push({
