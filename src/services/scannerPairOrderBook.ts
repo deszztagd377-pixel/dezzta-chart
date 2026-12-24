@@ -152,8 +152,8 @@ export function analyzeOrderBookSnapshot(
   if (!validText(snapshot.symbol, 64)) return invalid('invalid_symbol');
   if (!validText(snapshot.sourceId, 64) || !validText(snapshot.venue, 64)) return invalid('invalid_source');
   if (!Number.isSafeInteger(snapshot.sequence) || snapshot.sequence < 0) return invalid('invalid_sequence');
-  if (!Number.isFinite(snapshot.timestampMs) || snapshot.timestampMs <= 0) return invalid('invalid_timestamp');
-  if (!options || !Number.isFinite(options.nowMs) || options.nowMs <= 0 ||
+  if (!Number.isSafeInteger(snapshot.timestampMs) || snapshot.timestampMs <= 0) return invalid('invalid_timestamp');
+  if (!options || !Number.isSafeInteger(options.nowMs) || options.nowMs <= 0 ||
       !Number.isFinite(options.maxSnapshotAgeMs) || options.maxSnapshotAgeMs < 0 ||
       !Number.isFinite(options.maxFutureSkewMs) || options.maxFutureSkewMs < 0 ||
       !Number.isSafeInteger(options.maxLevelsPerSide) || options.maxLevelsPerSide < 1 ||
