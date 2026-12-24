@@ -4,6 +4,7 @@ import { bindSpotMarketEventToInstrument, normalizeSpotInstrumentIdentity } from
 const DECIMAL = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
 const UINT = /^(0|[1-9][0-9]*)$/;
 const MAX_SAFE_ID = BigInt(Number.MAX_SAFE_INTEGER);
+const MAX_UINT64_ID = 18_446_744_073_709_551_615n;
 const MAX_DEPTH_BOOK_LEVELS_PER_SIDE = 5_000;
 
 function object(value, label) {
@@ -21,6 +22,18 @@ function uint(value, label) {
     throw new TypeError(`Invalid ${label}`);
   }
   return Number(text);
+}
+
+function aggregateTradeId(value, label) {
+  // Binance aggregate-trade IDs are unsigned 64-bit integers. Keep their
+  // decimal representation across JSON instead of coercing through Number.
+  const text = typeof value === "number" && Number.isSafeInteger(value) && value > 0
+    ? String(value)
+    : value;
+  if (typeof text !== "string" || !/^[1-9][0-9]*$/.test(text) || BigInt(text) > MAX_UINT64_ID) {
+    throw new TypeError(`Invalid ${label}`);
+  }
+  return BigInt(text).toString();
 }
 function symbol(value, allowedSymbols) {
   if (typeof value !== "string" || !/^[A-Z0-9]{5,24}$/.test(value) ||
@@ -63,9 +76,9 @@ export function parseBinanceSpotMessage(input, {
     if (typeof payload.m !== "boolean") throw new TypeError("Invalid trade maker flag");
     return Object.freeze({
       type: "trade", provider: "binance_spot", symbol: s,
-      tradeId: uint(event === "aggTrade" ? payload.a : payload.t, "trade id"),
-      firstTradeId: event === "aggTrade" ? uint(payload.f, "first aggregate trade id") : uint(payload.t, "trade id"),
-      lastTradeId: event === "aggTrade" ? uint(payload.l, "last aggregate trade id") : uint(payload.t, "trade id"),
+      tradeId: aggregateTradeId(event === "aggTrade" ? payload.a : payload.t, "trade id"),
+      firstTradeId: aggregateTradeId(event === "aggTrade" ? payload.f : payload.t, "first aggregate trade id"),
+      lastTradeId: aggregateTradeId(event === "aggTrade" ? payload.l : payload.t, "last aggregate trade id"),
       aggregate: event === "aggTrade",
       price: decimal(payload.p, "trade price", { positive: true }),
       quantity: decimal(payload.q, "trade quantity", { positive: true }),
