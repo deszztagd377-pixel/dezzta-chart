@@ -1,4 +1,5 @@
 import { bindSpotMarketEventToInstrument, normalizeSpotInstrumentIdentity } from "./spot-instrument-contract.mjs";
+import { parseBinanceSpotAllowlist } from "./binance-spot-allowlist.mjs";
 import { BinanceSpotUpstream } from "./binance-spot-upstream.mjs";
 import { parseBinanceSpotMessage } from "./binance-spot-adapter.mjs";
 
@@ -164,13 +165,14 @@ export class SpotMarketHub {
     let identity;
     let event;
     try {
-      const allowed = new Set(
-        (typeof this.env.BINANCE_SPOT_ALLOWED_SYMBOLS === "string"
-          ? this.env.BINANCE_SPOT_ALLOWED_SYMBOLS : "")
-          .split(",").map(value => value.trim())
-          .filter(value => /^[A-Z0-9]{5,24}$/.test(value)),
-      );
-      if (allowed.size === 0) return json({ error: "spot_symbol_allowlist_not_configured" }, 503);
+      const allowlist = parseBinanceSpotAllowlist(this.env.BINANCE_SPOT_ALLOWED_SYMBOLS);
+      if (!allowlist.valid) return json({ error: "spot_symbol_allowlist_not_configured" }, 503);
+      // ALL_TRADING_SPOT is a catalogue mode, not a literal symbol. In that
+      // mode, validate the requested symbol's shape here and let the active
+      // canonical D1 provider mapping below remain the authorization boundary.
+      const allowed = allowlist.allTradingSpot
+        ? new Set([body.identity?.symbol])
+        : new Set(allowlist.symbols);
       identity = normalizeSpotInstrumentIdentity(body.identity, { allowedSymbols: allowed });
       event = bindSpotMarketEventToInstrument(body.event, identity, { allowedSymbols: allowed });
       if (new TextEncoder().encode(JSON.stringify(event)).byteLength > MAX_EVENT_BYTES) {
