@@ -222,9 +222,13 @@ export class CtraderOpenApiLiveAdapter {
       });
       const available = Array.isArray(symbolsResponse.symbol) ? symbolsResponse.symbol : [];
       const wanted = normalizeSymbol(config.symbol);
-      const selected = available.find(item =>
+      const matches = available.filter(item =>
         normalizeSymbol(item.symbolName ?? item.name ?? "") === wanted
       );
+      if (matches.length > 1) {
+        throw new Error("ctrader_symbol_ambiguous:" + config.symbol);
+      }
+      const selected = matches[0];
       if (!selected || selected.symbolId === undefined ||
           !Number.isInteger(selected.digits) || selected.digits < 0 || selected.digits > 12) {
         throw new Error("ctrader_symbol_not_available:" + config.symbol);
