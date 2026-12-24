@@ -125,8 +125,20 @@ export class ScannerDepthSnapshotStore {
     });
     const snapshots = this.cache.snapshots.filter(item => item.canonicalInstrumentId !== snapshot.canonicalInstrumentId);
     snapshots.push(snapshot);
-    snapshots.sort((a, b) => a.symbol.localeCompare(b.symbol));
-    this.cache = Object.freeze({ revision: this.cache.revision + 1, snapshots: Object.freeze(snapshots.slice(-150)) });
+    // Capacity is a recency bound, not an alphabetical-symbol bound. Trim the
+    // oldest observations first, then sort the retained rows for stable UI order.
+    if (snapshots.length > 150) {
+      snapshots.sort((left, right) =>
+        right.timestampMs - left.timestampMs ||
+        left.canonicalInstrumentId.localeCompare(right.canonicalInstrumentId),
+      );
+      snapshots.length = 150;
+    }
+    snapshots.sort((left, right) =>
+      left.symbol.localeCompare(right.symbol) ||
+      left.canonicalInstrumentId.localeCompare(right.canonicalInstrumentId),
+    );
+    this.cache = Object.freeze({ revision: this.cache.revision + 1, snapshots: Object.freeze(snapshots) });
     for (const listener of [...this.listeners]) {
       try { listener(); } catch { /* Isolate observers. */ }
     }
