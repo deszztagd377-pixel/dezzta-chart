@@ -890,6 +890,13 @@ test("production Wrangler manifest keeps observability redacted and non-persiste
   assert.equal(manifest.vars?.OHLCV_PROVIDER_TERMS_VERIFIED, "false");
   assert.ok(manifest.durable_objects?.bindings?.some(binding =>
     binding.name === "SPOT_HUB" && binding.class_name === "SpotMarketHub"));
+  for (const className of ["BiquoteQuoteHub", "OhlcvHub", "SpotMarketHub", "CtraderMarketHub"]) {
+    assert.deepEqual(manifest.exports?.[className], {
+      type: "durable-object",
+      storage: "sqlite",
+    }, `production exports must preserve the provisioned SQLite namespace for ${className}`);
+  }
+  assert.equal(manifest.migrations, undefined, "declarative exports replace legacy migration tags");
   const spotHubSource = readFileSync(new URL("./spot-market-hub.mjs", import.meta.url), "utf8");
   assert.match(spotHubSource, /import\s*\{\s*BinanceSpotUpstream\s*\}\s*from\s*"\.\/binance-spot-upstream\.mjs"/);
   assert.match(spotHubSource, /new BinanceSpotUpstream\(/);
