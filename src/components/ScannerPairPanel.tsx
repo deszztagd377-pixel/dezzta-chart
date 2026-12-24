@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { fetchSpotInstruments, syncSpotCatalog, type SpotInstrument } from "../services/spotMarketDataClient";
 import { spotMarketDataSeriesStore, useSpotMarketDataSeriesRevision } from "../services/spotMarketDataSeriesStore";
@@ -94,7 +94,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
   const topOfBookController = useRef<AbortController | null>(null);
   const refreshTopOfBookRef = useRef<() => Promise<void>>(async () => {});
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const resetSelectedPairAccumulators = (instrument: SpotInstrument) => {
+  const resetSelectedPairAccumulators = useCallback((instrument: SpotInstrument) => {
     const pairKey = `${instrument.canonicalInstrumentId.toLowerCase()}:${instrument.rawSymbol}`;
     if (accumulatorPairKey.current === pairKey) return;
     accumulatorPairKey.current = pairKey;
@@ -108,7 +108,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     setTradeActivitySnapshot(tradeActivityAccumulator.current.snapshot(Date.now()));
     liquidityChangeAccumulator.current.reset();
     setLiquidityChangeSnapshot(null);
-  };
+  }, []);
   const depthCache = useScannerDepthSnapshotCache();
   const providerSeriesRevision = useSpotMarketDataSeriesRevision();
   const selectedPairStream = useMemo(() => new ScannerSelectedPairStream({
@@ -340,7 +340,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       return;
     }
     resetSelectedPairAccumulators(selected);
-  }, [baseId, instruments]);
+  }, [baseId, instruments, resetSelectedPairAccumulators]);
 
   // Age the 5-second activity window even when no new trades arrive, so quiet
   // or disconnected streams cannot leave stale metrics looking current.
