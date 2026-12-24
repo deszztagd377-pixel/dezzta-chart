@@ -52,13 +52,23 @@ test("authenticated Global OFF closeout owns the final OFF assertion", () => {
 });
 
 
-test("manual production WSS smoke defaults to OFF-only checks; authenticated probes require deliberate opt-in", async () => {
+test("manual production WSS closeout defaults to authenticated Binance live proof and persisted Global OFF; cTrader remains opt-in until owner configuration exists", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/wss-production-smoke.yml", import.meta.url), "utf8");
+  const defaults = new Map();
   for (const name of ["require_authenticated_spot_live", "require_authenticated_ctrader_live", "require_authenticated_global_off"]) {
     const match = workflow.match(new RegExp("^      " + name + ":\\n[\\s\\S]*?        default: (true|false)", "m"));
     assert.ok(match, name + " input must be declared");
-    assert.equal(match[1], "false", name + " must not arm a live provider or authenticated cleanup by default");
+    defaults.set(name, match[1]);
   }
+  assert.equal(defaults.get("require_authenticated_spot_live"), "true",
+    "manual production closeout must not pass on readiness-only coverage");
+  assert.equal(defaults.get("require_authenticated_global_off"), "true",
+    "manual production closeout must prove owner Global OFF and persisted OFF state");
+  assert.equal(defaults.get("require_authenticated_ctrader_live"), "false",
+    "cTrader live depth remains an explicit owner opt-in until its production credentials and canonical mappings are configured");
+  const smoke = await readFile(new URL("./public-wss-live-smoke.mjs", import.meta.url), "utf8");
+  assert.match(smoke, /strict production smoke requires SPOT_SMOKE_ID_TOKEN, SPOT_SMOKE_SYMBOL and SPOT_SMOKE_CANONICAL_ID/);
+  assert.match(smoke, /strict production Global OFF smoke requires GLOBAL_OFF_SMOKE_ID_TOKEN/);
 });
 
 test("production WSS dispatch retains strict cTrader depth proof when explicitly enabled", async () => {
