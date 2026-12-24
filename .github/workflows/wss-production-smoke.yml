@@ -64,6 +64,9 @@ jobs:
       - name: Test real-feed smoke event integrity validators
         run: node --test cloudflare/native-backend/public-wss-live-validators.node-test.mjs
 
+      - name: Test provider gate state keeps intentional OFF green
+        run: node --test cloudflare/native-backend/public-wss-provider-state.node-test.mjs
+
       - name: Verify strict mode rejects missing owner smoke inputs
         env:
           REQUIRE_AUTHENTICATED_SPOT_LIVE: "true"
@@ -220,10 +223,14 @@ jobs:
           READINESS_OUTCOME: ${{ steps.public_readiness.outcome || 'not_run' }}
           AUTHENTICATED_OUTCOME: ${{ steps.authenticated_ingress.outcome || 'not_run' }}
           GLOBAL_OFF_OUTCOME: ${{ steps.global_off_closeout.outcome || 'not_run' }}
+          SPOT_GATE_STATE: ${{ steps.authenticated_ingress.outputs.spot_gate_state || steps.public_readiness.outputs.spot_gate_state || 'not_run' }}
+          CTRADER_GATE_STATE: ${{ steps.authenticated_ingress.outputs.ctrader_gate_state || steps.public_readiness.outputs.ctrader_gate_state || 'not_run' }}
         run: |
           {
             echo "## Production WSS smoke coverage"
             echo "- Workflow event: ${EVENT_NAME}"
+            echo "- Binance Spot gate state: ${SPOT_GATE_STATE} (ready_off is an intentional, healthy OFF state)"
+            echo "- cTrader gate state: ${CTRADER_GATE_STATE} (ready_off is an intentional, healthy OFF state)"
             if [ "${READINESS_OUTCOME}" = "success" ] || [ "${EVENT_NAME}" = "workflow_dispatch" -a "${AUTHENTICATED_OUTCOME}" = "success" ]; then
               echo "- Public ingress/readiness: PASS"
             else
