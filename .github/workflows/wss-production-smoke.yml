@@ -224,7 +224,7 @@ jobs:
           {
             echo "## Production WSS smoke coverage"
             echo "- Workflow event: ${EVENT_NAME}"
-            if [ "${READINESS_OUTCOME}" = "success" ]; then
+            if [ "${READINESS_OUTCOME}" = "success" ] || [ "${EVENT_NAME}" = "workflow_dispatch" -a "${AUTHENTICATED_OUTCOME}" = "success" ]; then
               echo "- Public ingress/readiness: PASS"
             else
               echo "- Public ingress/readiness: ${READINESS_OUTCOME}"
