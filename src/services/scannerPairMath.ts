@@ -40,6 +40,30 @@ export interface ScannerPairOptions {
   maxLatestTimeSkewMs: number;
 }
 
+export interface ScannerPairCatalogInstrument {
+  canonicalInstrumentId: string;
+  rawSymbol: string;
+}
+
+export interface ScannerPairCatalogOption extends ScannerPairCatalogInstrument {
+  hasFreshBars: boolean;
+}
+
+/**
+ * Keep every catalog instrument selectable. Fresh cached candles determine
+ * comparison eligibility, not whether a user can select and start that pair.
+ */
+export function buildScannerPairCatalogOptions(
+  instruments: readonly ScannerPairCatalogInstrument[],
+  freshInstrumentIds: ReadonlySet<string>,
+): ScannerPairCatalogOption[] {
+  return instruments.map(instrument => ({
+    canonicalInstrumentId: instrument.canonicalInstrumentId,
+    rawSymbol: instrument.rawSymbol,
+    hasFreshBars: freshInstrumentIds.has(instrument.canonicalInstrumentId),
+  }));
+}
+
 const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /**
