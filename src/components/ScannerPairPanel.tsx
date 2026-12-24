@@ -461,7 +461,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
           {topOfBookState === "loading" ? "Loading…" : "Scan " + Math.min(instruments.length, 3_000).toLocaleString() + " catalogue pairs"}
         </button>
         <label className="scanner-pair__auto-refresh">
-          <input type="checkbox" aria-label="Auto-refresh Binance scanner every 15 seconds" checked={topOfBookAutoRefresh} disabled={!isActive} onChange={event => setTopOfBookAutoRefresh(event.target.checked)} />
+          <input type="checkbox" aria-label="Auto-refresh Binance scanner every 15 seconds" checked={topOfBookAutoRefresh} disabled={!isActive || !instruments.length} onChange={event => setTopOfBookAutoRefresh(event.target.checked)} />
           <span>Auto refresh 15 detik · REST</span>
         </label>
       </div>
