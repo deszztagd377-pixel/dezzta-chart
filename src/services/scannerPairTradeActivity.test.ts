@@ -179,3 +179,14 @@ describe("ScannerTradeActivityAccumulator finite aggregates", () => {
     expect(Number.isFinite(snapshot.cvdBase)).toBe(true);
   });
 });
+
+
+describe("ScannerTradeActivityAccumulator canonical UUID identity", () => {
+  it("keeps one activity window when the same UUID changes letter case", () => {
+    const activity = new ScannerTradeActivityAccumulator();
+    const upper = { ...btc, canonicalInstrumentId: btc.canonicalInstrumentId.toUpperCase() };
+    expect(activity.publish(trade({ tradeId: 1, receivedAtMs: 60_000 }), upper)).toBe(true);
+    expect(activity.publish(trade({ tradeId: 2, receivedAtMs: 60_001 }), btc)).toBe(true);
+    expect(activity.snapshot(60_001)).toMatchObject({ canonicalInstrumentId: btc.canonicalInstrumentId, recentTradeCount: 2 });
+  });
+});
