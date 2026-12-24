@@ -54,7 +54,7 @@ function readFeedIntegrity(snapshot: OrderBookSnapshot): VerifiedFeedIntegrity |
 function warmingUp(snapshot: OrderBookSnapshot): ScannerLiquidityChangeSnapshot {
   return Object.freeze({
     state: "warming_up",
-    canonicalInstrumentId: snapshot.canonicalInstrumentId,
+    canonicalInstrumentId: snapshot.canonicalInstrumentId.toLowerCase(),
     symbol: snapshot.symbol,
     sourceId: snapshot.sourceId,
     venue: snapshot.venue,
@@ -160,12 +160,12 @@ export class ScannerLiquidityChangeAccumulator {
 
     const previous = this.previous;
     const sameIdentity = previous &&
-      previous.canonicalInstrumentId === snapshot.canonicalInstrumentId &&
+      previous.canonicalInstrumentId.toLowerCase() === snapshot.canonicalInstrumentId.toLowerCase() &&
       previous.symbol === snapshot.symbol &&
       previous.sourceId === snapshot.sourceId &&
       previous.venue === snapshot.venue;
     if (!sameIdentity) {
-      this.previous = snapshot;
+      this.previous = { ...snapshot, canonicalInstrumentId: snapshot.canonicalInstrumentId.toLowerCase() };
       return warmingUp(snapshot);
     }
     if (snapshot.sequence <= previous.sequence || snapshot.timestampMs <= previous.timestampMs) return null;
