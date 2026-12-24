@@ -1,10 +1,52 @@
 import type { ScannerPairRow } from "./scannerPairMath";
 import type { OrderBookAnalysis } from "./scannerPairOrderBook";
+import type { ScannerTradeFlowSnapshot } from "./scannerPairTradeFlow";
+import type { ScannerLiquidityChangeSnapshot } from "./scannerPairLiquidityChange";
 
 function signed(value: number, digits = 3): string {
   return `${value >= 0 ? "+" : ""}${value.toFixed(digits)}`;
 }
 
+export interface ScannerPairObservedFlowContext {
+  tradeFlow?: ScannerTradeFlowSnapshot | null;
+  liquidityChange?: ScannerLiquidityChangeSnapshot | null;
+}
+
+/** Adds executed-flow/depth context only for exact matching pair identity. */
+function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairObservedFlowContext): string | null {
+  const flow = context?.tradeFlow;
+  const flowMatches = Boolean(flow && flow.canonicalInstrumentId === row.canonicalInstrumentId &&
+    flow.rawSymbol === row.symbol && flow.source === "binance_spot_aggTrade" &&
+    Number.isSafeInteger(flow.tradeCount) && flow.tradeCount > 0 && Number.isFinite(flow.cvdQuote) &&
+    Number.isFinite(flow.buyQuoteNotional) && Number.isFinite(flow.sellQuoteNotional));
+  const liquidity = context?.liquidityChange;
+  const liquidityMatches = Boolean(liquidity && liquidity.state === "observed" &&
+    liquidity.canonicalInstrumentId === row.canonicalInstrumentId && liquidity.symbol === row.symbol &&
+    liquidity.sourceId === "binance_spot" && Number.isSafeInteger(liquidity.intervalMs) &&
+    (liquidity.intervalMs ?? 0) > 0 && liquidity.bid && liquidity.ask &&
+    Number.isFinite(liquidity.bid.netQuoteDelta) && Number.isFinite(liquidity.ask.netQuoteDelta));
+  if (!flowMatches && !liquidityMatches) return null;
+  const parts: string[] = [];
+  if (flowMatches && flow) {
+    parts.push("selected-pair taker flow " + flow.tradeCount + " trades; CVD " + signed(flow.cvdQuote, 2) +
+      " quote notional (buy " + flow.buyQuoteNotional.toFixed(2) + ", sell " + flow.sellQuoteNotional.toFixed(2) + ")");
+  }
+  if (liquidityMatches && liquidity?.bid && liquidity.ask) {
+    parts.push("consecutive depth snapshots " + liquidity.previousSequence + "→" + liquidity.sequence +
+      " over " + liquidity.intervalMs + "ms; visible bid net " + signed(liquidity.bid.netQuoteDelta, 2) +
+      " quote and ask net " + signed(liquidity.ask.netQuoteDelta, 2) + " quote");
+    if (flowMatches && flow) {
+      if (flow.cvdQuote > 0 && liquidity.ask.netQuoteDelta < 0) {
+        parts.push("positive taker-buy CVD co-occurred with lower visible ask depth; this is not proof of absorption");
+      } else if (flow.cvdQuote < 0 && liquidity.bid.netQuoteDelta < 0) {
+        parts.push("negative taker-buy CVD co-occurred with lower visible bid depth; this is not proof of absorption");
+      } else {
+        parts.push("executed-flow and visible-depth changes are reported independently; no absorption inference is made");
+      }
+    }
+  }
+  return parts.join("; ");
+}
 /**
  * Builds a pair-specific explanation from observed candle returns and, only
  * when identity matches, a fresh validated order-book snapshot.
@@ -14,6 +56,7 @@ export function explainScannerPairEvidence(
   row: ScannerPairRow,
   baseSymbol: string,
   depth: OrderBookAnalysis | null,
+  flowContext?: ScannerPairObservedFlowContext,
 ): string {
   const relative = row.deltaVsBasePctPoints;
   const comparison = relative > 0
@@ -62,5 +105,7 @@ export function explainScannerPairEvidence(
     return `largest visible ${side} level ${level.quoteNotional.toPrecision(6)} quote notional; ${sizeClass}; ${distance}; ${presence}`;
   };
   const largestLevels = `${largest("bid", depth.largestBidLevel)}; ${largest("ask", depth.largestAskLevel)}`;
-  return `${row.symbol}: ${comparison}; ${spread}; ${imbalance}; ${nearText}; ${presence}; ${largestLevels}. Snapshot observations only—not proof of individual order age, spoofing, iceberg activity or participant identity.`;
+  const observedFlowContext = describeObservedFlowContext(row, flowContext);
+  const flowText = observedFlowContext ? ` ${observedFlowContext}.` : "";
+  return `${row.symbol}: ${comparison}; ${spread}; ${imbalance}; ${nearText}; ${presence}; ${largestLevels}.${flowText} Snapshot observations only—not proof of individual order age, spoofing, iceberg activity, absorption or participant identity.`;
 }
