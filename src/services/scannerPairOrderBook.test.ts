@@ -330,6 +330,11 @@ describe('order-book feed integrity telemetry', () => {
     }), options)).toEqual({ ok: false, reason: 'invalid_feed_integrity' });
   });
 
+  it('rejects fractional snapshot and evaluation timestamps', () => {
+    expect(analyzeOrderBookSnapshot(snapshot({ timestampMs: NOW + 0.5 }), options)).toEqual({ ok: false, reason: 'invalid_timestamp' });
+    expect(analyzeOrderBookSnapshot(snapshot(), { ...options, nowMs: NOW + 0.5 })).toEqual({ ok: false, reason: 'invalid_options' });
+  });
+
   it('rejects integrity telemetry whose receive timestamp does not identify this snapshot', () => {
     expect(analyzeOrderBookSnapshot(snapshot({
       feedIntegrity: {
