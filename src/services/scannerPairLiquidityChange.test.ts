@@ -200,5 +200,9 @@ describe("ScannerLiquidityChangeAccumulator canonical UUID identity", () => {
     expect(tracker.publish(snapshot(11, start + 250))).toMatchObject({
       state: "observed", previousSequence: 10, sequence: 11, canonicalInstrumentId: identity.canonicalInstrumentId,
     });
+    const uppercaseAgain = { ...snapshot(12, start + 500), canonicalInstrumentId: identity.canonicalInstrumentId.toUpperCase() };
+    expect(tracker.publish(uppercaseAgain)).toMatchObject({
+      state: "observed", previousSequence: 11, sequence: 12, canonicalInstrumentId: identity.canonicalInstrumentId,
+    });
   });
 });
