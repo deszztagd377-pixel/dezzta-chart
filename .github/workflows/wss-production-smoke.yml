@@ -142,6 +142,7 @@ jobs:
           printf '%s\\n' "$output" | grep -F "strict production Global OFF smoke requires GLOBAL_OFF_SMOKE_ID_TOKEN"
 
       - name: Probe deployed public WSS readiness with all feeds OFF
+        id: public_readiness
         if: github.event_name != 'workflow_dispatch'
         timeout-minutes: 2
         env:
@@ -153,6 +154,7 @@ jobs:
         run: node cloudflare/native-backend/public-wss-live-smoke.mjs
 
       - name: Probe deployed public WSS ingress
+        id: authenticated_ingress
         if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 2
         env:
@@ -172,6 +174,7 @@ jobs:
         run: node cloudflare/native-backend/public-wss-live-smoke.mjs
 
       - name: Enforce persisted Global OFF after live smoke, including failures
+        id: global_off_closeout
         if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.require_authenticated_global_off }}
         env:
           PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url }}
@@ -206,3 +209,46 @@ jobs:
           assert.equal(state.ctrader?.enabled, false);
           console.log("Global OFF confirmed and persisted after fresh readiness read.");
           NODE
+
+      - name: Publish exact WSS smoke coverage
+        if: always()
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REQUIRE_SPOT: ${{ inputs.require_authenticated_spot_live || 'false' }}
+          REQUIRE_CTRADER: ${{ inputs.require_authenticated_ctrader_live || 'false' }}
+          REQUIRE_GLOBAL_OFF: ${{ inputs.require_authenticated_global_off || 'false' }}
+          READINESS_OUTCOME: ${{ steps.public_readiness.outcome || 'not_run' }}
+          AUTHENTICATED_OUTCOME: ${{ steps.authenticated_ingress.outcome || 'not_run' }}
+          GLOBAL_OFF_OUTCOME: ${{ steps.global_off_closeout.outcome || 'not_run' }}
+        run: |
+          {
+            echo "## Production WSS smoke coverage"
+            echo "- Workflow event: ${EVENT_NAME}"
+            if [ "${READINESS_OUTCOME}" = "success" ] || [ "${EVENT_NAME}" = "workflow_dispatch" -a "${AUTHENTICATED_OUTCOME}" = "success" ]; then
+              echo "- Public ingress/readiness: PASS"
+            else
+              echo "- Public ingress/readiness: ${READINESS_OUTCOME}"
+            fi
+            if [ "${EVENT_NAME}" != "workflow_dispatch" ]; then
+              echo "- Authenticated Binance Spot live event: NOT RUN (CI default mode)"
+              echo "- Authenticated cTrader depth event: NOT RUN (CI default mode)"
+              echo "- Authenticated persisted Global OFF: NOT RUN (CI default mode)"
+              echo "- Acceptance boundary: readiness smoke only; this run does not prove authenticated live-provider acceptance."
+            else
+              if [ "${REQUIRE_SPOT}" = "true" ]; then
+                echo "- Authenticated Binance Spot live event: ${AUTHENTICATED_OUTCOME}"
+              else
+                echo "- Authenticated Binance Spot live event: NOT RUN (not explicitly selected)"
+              fi
+              if [ "${REQUIRE_CTRADER}" = "true" ]; then
+                echo "- Authenticated cTrader depth event: ${AUTHENTICATED_OUTCOME}"
+              else
+                echo "- Authenticated cTrader depth event: NOT RUN (not explicitly selected)"
+              fi
+              if [ "${REQUIRE_GLOBAL_OFF}" = "true" ]; then
+                echo "- Authenticated persisted Global OFF: ${GLOBAL_OFF_OUTCOME}"
+              else
+                echo "- Authenticated persisted Global OFF: NOT RUN (not explicitly selected)"
+              fi
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
