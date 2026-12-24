@@ -19,7 +19,9 @@ function signedPercent(value: number): string {
 export function explainBinanceSpotTopOfBookPair(
   ticker: BinanceSpotBookTicker,
   metrics: BinanceSpotTopOfBookAnalysis,
+  quoteAsset: string,
 ): string {
+  const quoteUnit = /^[A-Z0-9]{2,12}$/.test(quoteAsset) ? quoteAsset : "unverified quote asset";
   const bidNotional = amount(metrics.bidNotional);
   const askNotional = amount(metrics.askNotional);
   const imbalance = signedPercent(metrics.imbalance * 100);
@@ -30,5 +32,5 @@ export function explainBinanceSpotTopOfBookPair(
     : metrics.imbalance > 0
       ? "bid-side best-level notional dominance"
       : "ask-side best-level notional dominance";
-  return `${ticker.symbol}: best bid ${amount(ticker.bidPrice)} × ${amount(ticker.bidQuantity)} (${bidNotional} USDT quote notional) versus best ask ${amount(ticker.askPrice)} × ${amount(ticker.askQuantity)} (${askNotional} USDT quote notional); spread ${metrics.spreadBps.toFixed(3)} bps; ${dominantSide} with bid/ask shares ${bidSharePct.toFixed(1)}%/${askSharePct.toFixed(1)}% of combined Level-1 quote notional (imbalance ${imbalance}); combined observed quote notional ${amount(metrics.bidNotional + metrics.askNotional)} USDT. Best level only—not full depth, a persistent wall, absorption, spoofing or iceberg evidence.`;
+  return `${ticker.symbol}: best bid ${amount(ticker.bidPrice)} × ${amount(ticker.bidQuantity)} (${bidNotional} ${quoteUnit} quote notional) versus best ask ${amount(ticker.askPrice)} × ${amount(ticker.askQuantity)} (${askNotional} ${quoteUnit} quote notional); spread ${metrics.spreadBps.toFixed(3)} bps; ${dominantSide} with bid/ask shares ${bidSharePct.toFixed(1)}%/${askSharePct.toFixed(1)}% of combined Level-1 quote notional (imbalance ${imbalance}); combined observed quote notional ${amount(metrics.bidNotional + metrics.askNotional)} ${quoteUnit}. Best level only—not full depth, a persistent wall, absorption, spoofing or iceberg evidence.`;
 }

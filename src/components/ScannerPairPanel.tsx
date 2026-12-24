@@ -534,8 +534,8 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
                 <thead><tr><th>Rank</th><th>Pair</th><th>Quote</th><th>Spread (bps)</th><th>Best bid</th><th>Best ask</th><th>Bid notional</th><th>Ask notional</th><th>Top-level imbalance</th><th>Combined notional</th><th>Regime observasi</th><th>Pair evidence</th></tr></thead>
                 <tbody>
                   {topOfBookPageRows.map(({ rank, ticker, quoteAsset, metrics, bestLevelQuoteNotional }) => {
-                    const interpretation = explainBinanceSpotTopOfBookPair(ticker, metrics);
-                    const regime = classifyBinanceSpotTopOfBookRegime(ticker.symbol, metrics);
+                    const interpretation = explainBinanceSpotTopOfBookPair(ticker, metrics, quoteAsset);
+                    const regime = classifyBinanceSpotTopOfBookRegime(ticker.symbol, metrics, quoteAsset);
                     return <tr key={ticker.symbol}>
                       <td>{rank}</td>
                       <td>{ticker.symbol}</td>
