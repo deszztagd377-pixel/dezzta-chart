@@ -116,6 +116,40 @@ describe("ScannerPairTradeFlowAccumulator", () => {
     });
   });
 
+  it("wraps the bounded ring buffer repeatedly without leaking evicted side totals", () => {
+    const flow = new ScannerPairTradeFlowAccumulator(3);
+    const start = 1_800_000_000_000;
+    const events = [
+      { takerSide: "buy", quantity: "0.01" },
+      { takerSide: "sell", quantity: "0.02" },
+      { takerSide: "buy", quantity: "0.03" },
+      { takerSide: "sell", quantity: "0.04" },
+      { takerSide: "buy", quantity: "0.05" },
+      { takerSide: "sell", quantity: "0.06" },
+    ] as const;
+    events.forEach((event, index) => {
+      expect(flow.publish(trade({
+        tradeId: index + 1,
+        takerSide: event.takerSide,
+        quantity: event.quantity,
+        receivedAtMs: start + index * 100,
+      }), btc)).toBe(true);
+    });
+
+    expect(flow.snapshot()).toMatchObject({
+      tradeCount: 3,
+      buyBaseVolume: 0.05,
+      sellBaseVolume: 0.10,
+      buyQuoteNotional: 3_000,
+      sellQuoteNotional: 6_000,
+      cvdBase: -0.05,
+      cvdQuote: -3_000,
+      firstReceivedAtMs: start + 300,
+      lastReceivedAtMs: start + 500,
+      lastTradeId: "6",
+    });
+  });
+
   it("rejects an invalid configured window", () => {
     expect(() => new ScannerPairTradeFlowAccumulator(0)).toThrow(/capacity is invalid/i);
   });
