@@ -62,7 +62,9 @@ function positiveDecimal(value: unknown): number | null {
 /** Measures observed Binance aggTrade activity; it does not infer price direction or future movement. */
 export class ScannerTradeActivityAccumulator {
   private identity: ScannerTradeActivityIdentity | null = null;
-  private observations: Observation[] = [];
+  private observations: Array<Observation | undefined> = [];
+  private observationStart = 0;
+  private observationCount = 0;
   private lastTradeId: bigint | null = null;
   private lastReceivedAtMs: number | null = null;
   private retainedBaseVolume = 0;
@@ -77,7 +79,9 @@ export class ScannerTradeActivityAccumulator {
   reset(identity: ScannerTradeActivityIdentity): void {
     if (!validIdentity(identity)) throw new Error("Scanner trade-activity identity is invalid.");
     this.identity = Object.freeze({ ...identity });
-    this.observations = [];
+    this.observations = new Array(this.capacity);
+    this.observationStart = 0;
+    this.observationCount = 0;
     this.lastTradeId = null;
     this.lastReceivedAtMs = null;
     this.retainedBaseVolume = 0;
@@ -87,9 +91,6 @@ export class ScannerTradeActivityAccumulator {
   publish(event: SpotMarketEvent, identity: ScannerTradeActivityIdentity): boolean {
     if (!validIdentity(identity) || event.type !== "trade" || event.provider !== "binance_spot" ||
         event.symbol !== identity.rawSymbol) return false;
-    const sameIdentity = this.identity !== null &&
-      this.identity.canonicalInstrumentId === identity.canonicalInstrumentId &&
-      this.identity.rawSymbol === identity.rawSymbol;
     const value = event as Record<string, unknown>;
     if (value.aggregate !== true || (value.takerSide !== "buy" && value.takerSide !== "sell") ||
         !Number.isSafeInteger(value.receivedAtMs) || Number(value.receivedAtMs) <= 0) return false;
@@ -100,11 +101,19 @@ export class ScannerTradeActivityAccumulator {
     const quoteNotional = price * quantity;
     if (!Number.isFinite(quoteNotional) || quoteNotional <= 0) return false;
 
-    // Maintain retained positive-volume guards incrementally. Reducing the
-    // entire 5,000-observation buffer for every aggTrade frame makes ingestion
-    // O(window) during the exact high-activity periods this scanner measures.
-    const evicted = sameIdentity && this.observations.length >= this.capacity
-      ? this.observations[0] : null;
+    const sameIdentity = this.identity !== null &&
+      this.identity.canonicalInstrumentId === identity.canonicalInstrumentId &&
+      this.identity.rawSymbol === identity.rawSymbol;
+    if (sameIdentity && (
+      (this.lastTradeId !== null && tradeId <= this.lastTradeId) ||
+      (this.lastReceivedAtMs !== null && Number(value.receivedAtMs) < this.lastReceivedAtMs)
+    )) return false;
+
+    // Maintain bounded side-independent totals and overwrite the oldest slot
+    // in place. This avoids Array.shift() moving up to 5,000 observations on
+    // every full-window aggTrade frame.
+    const evicted = sameIdentity && this.observationCount >= this.capacity
+      ? this.observations[this.observationStart] ?? null : null;
     const retainedBase = Math.max(0, (sameIdentity ? this.retainedBaseVolume : 0) -
       (evicted?.baseVolume ?? 0));
     const retainedQuote = Math.max(0, (sameIdentity ? this.retainedQuoteNotional : 0) -
@@ -112,24 +121,25 @@ export class ScannerTradeActivityAccumulator {
     if (!Number.isFinite(retainedBase + quantity) ||
         !Number.isFinite(retainedQuote + quoteNotional)) return false;
 
-    // Validate the complete event before changing pair state. A malformed event
-    // for a newly selected pair must not erase the last valid pair's baseline.
-    if (sameIdentity && (
-      (this.lastTradeId !== null && tradeId <= this.lastTradeId) ||
-      (this.lastReceivedAtMs !== null && Number(value.receivedAtMs) < this.lastReceivedAtMs)
-    )) return false;
     if (!sameIdentity) this.reset(identity);
 
-    this.observations.push({
+    const observation: Observation = {
       tradeId,
       receivedAtMs: Number(value.receivedAtMs),
       takerSide: value.takerSide,
       baseVolume: quantity,
       quoteNotional,
-    });
+    };
+    if (this.observationCount >= this.capacity) {
+      this.observations[this.observationStart] = observation;
+      this.observationStart = (this.observationStart + 1) % this.capacity;
+    } else {
+      const index = (this.observationStart + this.observationCount) % this.capacity;
+      this.observations[index] = observation;
+      this.observationCount += 1;
+    }
     this.lastTradeId = tradeId;
     this.lastReceivedAtMs = Number(value.receivedAtMs);
-    if (this.observations.length > this.capacity) this.observations.shift();
     this.retainedBaseVolume = retainedBase + quantity;
     this.retainedQuoteNotional = retainedQuote + quoteNotional;
     return true;
@@ -154,25 +164,51 @@ export class ScannerTradeActivityAccumulator {
         lastReceivedAtMs: null,
       };
     }
+
+    // One pass computes retention, recent-window flow and baseline count.
+    // Avoid allocating separate retained/recent/baseline arrays and reducing
+    // the recent window three times for each UI snapshot.
     const cutoff = nowMs - RETENTION_MS;
-    const previous = this.observations;
-    const retained = previous.filter(item => item.receivedAtMs >= cutoff && item.receivedAtMs <= nowMs);
-    for (const item of previous) {
+    const recentStart = nowMs - RECENT_WINDOW_MS;
+    const retained: Observation[] = [];
+    let recentTradeCount = 0;
+    let baselineTradeCount = 0;
+    let recentBaseVolume = 0;
+    let recentQuoteNotional = 0;
+    let recentCvdBase = 0;
+    let lastRecentReceivedAtMs: number | null = null;
+
+    for (let offset = 0; offset < this.observationCount; offset += 1) {
+      const index = (this.observationStart + offset) % this.capacity;
+      const item = this.observations[index];
+      if (!item) continue;
       if (item.receivedAtMs < cutoff || item.receivedAtMs > nowMs) {
         this.retainedBaseVolume = Math.max(0, this.retainedBaseVolume - item.baseVolume);
         this.retainedQuoteNotional = Math.max(0, this.retainedQuoteNotional - item.quoteNotional);
+        continue;
+      }
+      retained.push(item);
+      if (item.receivedAtMs > recentStart) {
+        recentTradeCount += 1;
+        recentBaseVolume += item.baseVolume;
+        recentQuoteNotional += item.quoteNotional;
+        recentCvdBase += item.takerSide === "buy" ? item.baseVolume : -item.baseVolume;
+        lastRecentReceivedAtMs = item.receivedAtMs;
+      } else {
+        baselineTradeCount += 1;
       }
     }
-    this.observations = retained;
-    const recentStart = nowMs - RECENT_WINDOW_MS;
-    const recent = this.observations.filter(item => item.receivedAtMs > recentStart);
-    const baseline = this.observations.filter(item => item.receivedAtMs <= recentStart);
-    const baseVolume = recent.reduce((sum, item) => sum + item.baseVolume, 0);
-    const quoteNotional = recent.reduce((sum, item) => sum + item.quoteNotional, 0);
-    const cvdBase = recent.reduce((sum, item) => sum + (item.takerSide === "buy" ? item.baseVolume : -item.baseVolume), 0);
-    const tradesPerSecond = recent.length / (RECENT_WINDOW_MS / 1000);
-    const baselineTradesPerSecond = baseline.length / (BASELINE_WINDOW_MS / 1000);
-    const activityMultiple = baseline.length >= MIN_BASELINE_TRADES && baselineTradesPerSecond > 0
+
+    if (retained.length !== this.observationCount) {
+      this.observations = new Array(this.capacity);
+      retained.forEach((item, index) => { this.observations[index] = item; });
+      this.observationStart = 0;
+      this.observationCount = retained.length;
+    }
+
+    const tradesPerSecond = recentTradeCount / (RECENT_WINDOW_MS / 1000);
+    const baselineTradesPerSecond = baselineTradeCount / (BASELINE_WINDOW_MS / 1000);
+    const activityMultiple = baselineTradeCount >= MIN_BASELINE_TRADES && baselineTradesPerSecond > 0
       ? tradesPerSecond / baselineTradesPerSecond : null;
     const state = activityMultiple === null
       ? "insufficient_baseline"
@@ -182,15 +218,15 @@ export class ScannerTradeActivityAccumulator {
       ...this.identity,
       source: "binance_spot_aggTrade",
       windowMs: RECENT_WINDOW_MS,
-      recentTradeCount: recent.length,
+      recentTradeCount,
       tradesPerSecond,
-      baseVolumePerSecond: baseVolume / (RECENT_WINDOW_MS / 1000),
-      quoteNotionalPerSecond: quoteNotional / (RECENT_WINDOW_MS / 1000),
-      cvdBase,
+      baseVolumePerSecond: recentBaseVolume / (RECENT_WINDOW_MS / 1000),
+      quoteNotionalPerSecond: recentQuoteNotional / (RECENT_WINDOW_MS / 1000),
+      cvdBase: recentCvdBase,
       baselineTradesPerSecond,
       activityMultiple,
       state,
-      lastReceivedAtMs: recent.length ? recent[recent.length - 1].receivedAtMs : null,
+      lastReceivedAtMs: lastRecentReceivedAtMs,
     };
   }
 }
