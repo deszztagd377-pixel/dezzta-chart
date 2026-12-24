@@ -181,13 +181,13 @@ export class ScannerLiquidityChangeAccumulator {
     if (!continuityVerified) {
       // Never present changes across an integrity anomaly, missing telemetry or
       // an observation gap as continuously observed liquidity movement.
-      this.previous = snapshot;
+      this.previous = { ...snapshot, canonicalInstrumentId: snapshot.canonicalInstrumentId.toLowerCase() };
       return warmingUp(snapshot);
     }
 
     const result: ScannerLiquidityChangeSnapshot = Object.freeze({
       state: "observed",
-      canonicalInstrumentId: snapshot.canonicalInstrumentId,
+      canonicalInstrumentId: snapshot.canonicalInstrumentId.toLowerCase(),
       symbol: snapshot.symbol,
       sourceId: snapshot.sourceId,
       venue: snapshot.venue,
@@ -198,7 +198,7 @@ export class ScannerLiquidityChangeAccumulator {
       bid: compareSide(previous.bids, snapshot.bids),
       ask: compareSide(previous.asks, snapshot.asks),
     });
-    this.previous = snapshot;
+    this.previous = { ...snapshot, canonicalInstrumentId: snapshot.canonicalInstrumentId.toLowerCase() };
     return result;
   }
 }
