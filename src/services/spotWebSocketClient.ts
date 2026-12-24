@@ -225,8 +225,12 @@ export function connectSpotWebSocket(options: SpotWebSocketOptions): SpotWebSock
       return Promise.resolve(false);
     }
     cleanup();
+    // Fence incoming frames immediately when OFF/close is requested. Waiting
+    // for the transport close event leaves a window in which late frames can
+    // still mutate the selected-pair UI after the user has stopped the feed.
+    if (state !== "closed") notifyStatus("closed");
     if (socket.readyState === 3) {
-      if (state !== "closed") notifyStatus("closed");
+      notifyClose(1000, "Spot stream already closed");
       return Promise.resolve(true);
     }
     return new Promise((resolve) => {
