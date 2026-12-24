@@ -330,6 +330,15 @@ describe('order-book feed integrity telemetry', () => {
     }), options)).toEqual({ ok: false, reason: 'invalid_feed_integrity' });
   });
 
+  it('rejects integrity telemetry whose receive timestamp does not identify this snapshot', () => {
+    expect(analyzeOrderBookSnapshot(snapshot({
+      feedIntegrity: {
+        sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
+        ingestAgeMs: 0, receivedAtMs: NOW,
+      },
+    }), options)).toEqual({ ok: false, reason: 'invalid_feed_integrity' });
+  });
+
   it('keeps snapshots without integrity telemetry explicitly compatible', () => {
     expect(analyzeOrderBookSnapshot(snapshot({ feedIntegrity: undefined }), options).ok).toBe(true);
     expect(analyzeOrderBookSnapshot(snapshot({ feedIntegrity: null }), options).ok).toBe(true);
