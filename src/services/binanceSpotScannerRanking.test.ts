@@ -12,6 +12,7 @@ function row(
   bidQuantity: number,
   askPrice: number,
   askQuantity: number,
+  quoteAsset = "USDT",
 ): BinanceSpotPublicScannerRow {
   const ticker: BinanceSpotBookTicker = {
     symbol, bidPrice, bidQuantity, askPrice, askQuantity, receivedAtMs: 1_800_000_000_000,
@@ -20,6 +21,7 @@ function row(
   return {
     rank: 0,
     ticker,
+    quoteAsset,
     metrics,
     bestLevelQuoteNotional: metrics.bidNotional + metrics.askNotional,
   };
@@ -41,6 +43,15 @@ describe("Binance Spot scanner ranking modes", () => {
   it("ranks widest observed spread first", () => {
     const ranked = rankBinanceSpotScannerRows(rows, "spread");
     expect(ranked.map(item => item.ticker.symbol)).toEqual(["XRPUSDT", "ETHUSDT", "BTCUSDT"]);
+  });
+
+  it("keeps cross-quote notional values in separate ranking groups", () => {
+    const crossQuoteRows = [
+      row("BTCUSDT", 100, 100, 101, 100, "USDT"),
+      row("ETHBTC", 0.01, 1, 0.011, 1, "BTC"),
+    ];
+    const ranked = rankBinanceSpotScannerRows(crossQuoteRows, "spread");
+    expect(ranked.map(item => item.quoteAsset)).toEqual(["BTC", "USDT"]);
   });
 
   it("ranks the largest absolute Level 1 notional imbalance first", () => {
