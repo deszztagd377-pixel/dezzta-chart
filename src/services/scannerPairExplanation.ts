@@ -37,9 +37,9 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
       " quote and ask net " + signed(liquidity.ask.netQuoteDelta, 2) + " quote");
     if (flowMatches && flow) {
       if (flow.cvdQuote > 0 && liquidity.ask.netQuoteDelta < 0) {
-        parts.push("positive taker-buy CVD co-occurred with lower visible ask depth; this is not proof of absorption");
+        parts.push("net taker-buy CVD co-occurred with lower visible ask depth; this is not proof of absorption");
       } else if (flow.cvdQuote < 0 && liquidity.bid.netQuoteDelta < 0) {
-        parts.push("negative taker-buy CVD co-occurred with lower visible bid depth; this is not proof of absorption");
+        parts.push("net taker-sell CVD co-occurred with lower visible bid depth; this is not proof of absorption");
       } else {
         parts.push("executed-flow and visible-depth changes are reported independently; no absorption inference is made");
       }
