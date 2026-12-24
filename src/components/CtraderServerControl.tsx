@@ -36,7 +36,7 @@ const CtraderServerControl: React.FC<Props> = ({ apiBaseUrl }) => {
   const operationalState = getCtraderOperationalState(state);
   return <section className="ctrader-server-control" aria-labelledby="ctrader-server-control-title">
     <div className="ctrader-server-control__heading"><div><p>OWNER CONTROL</p><h3 id="ctrader-server-control-title">cTrader Open API</h3></div>
-      <strong data-operational-state={operationalState}>{busy ? "MEMUAT" : operationalState === "off_healthy" ? "OFF · HEALTHY" : operationalState === "on_ready" ? "ON · READY" : operationalState === "on_unready" ? "ON · DEGRADED" : "UNKNOWN"}</strong></div>
+      <strong data-operational-state={operationalState}>{busy ? "MEMUAT" : operationalState === "off_healthy" ? "OFF" : operationalState === "on_ready" ? "ON · READY" : operationalState === "on_unready" ? "ON · DEGRADED" : "UNKNOWN"}</strong></div>
     <p>Kontrol feed live Spot dan Market Depth cTrader. Stream hanya berjalan untuk pair aktif. Tidak ada feed sintetis.</p>
     {authStatus !== "signed-in" || !user ? <p role="status">Masuk dengan akun pemilik yang diotorisasi untuk mengatur cTrader.</p> : <>
       {state && <div className="ctrader-server-control__gates" data-operational-state={operationalState}>
