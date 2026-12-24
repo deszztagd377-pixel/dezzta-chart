@@ -13,6 +13,22 @@ vi.mock("../auth/AuthProvider", () => ({
 
 import ScannerPairPanel, { switchScannerSelectedPair } from "./ScannerPairPanel";
 import type { SpotInstrument } from "../services/spotMarketDataClient";
+import { scannerQuoteAssetLabel } from "./ScannerPairPanel";
+
+describe("scannerQuoteAssetLabel", () => {
+  it("uses the selected instrument quote asset instead of assuming USDT", () => {
+    expect(scannerQuoteAssetLabel({ quoteAsset: "USDT" })).toBe("USDT");
+    expect(scannerQuoteAssetLabel({ quoteAsset: "BTC" })).toBe("BTC");
+    expect(scannerQuoteAssetLabel({ quoteAsset: "FDUSD" })).toBe("FDUSD");
+  });
+
+  it("fails closed to a neutral label when quote metadata is missing or invalid", () => {
+    expect(scannerQuoteAssetLabel(null)).toBe("quote asset");
+    expect(scannerQuoteAssetLabel(undefined)).toBe("quote asset");
+    expect(scannerQuoteAssetLabel({ quoteAsset: "usdt" })).toBe("quote asset");
+    expect(scannerQuoteAssetLabel({ quoteAsset: "" })).toBe("quote asset");
+  });
+});
 
 describe("ScannerPairPanel", () => {
   beforeEach(() => {

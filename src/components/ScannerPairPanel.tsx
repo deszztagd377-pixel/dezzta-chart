@@ -54,6 +54,13 @@ function formatPercent(value: number): string {
 function formatPoints(value: number): string {
   return `${value >= 0 ? "+" : ""}${value.toFixed(3)} pp`;
 }
+export function scannerQuoteAssetLabel(instrument: Pick<SpotInstrument, "quoteAsset"> | null | undefined): string {
+  const quoteAsset = instrument?.quoteAsset;
+  return typeof quoteAsset === "string" && /^[A-Z0-9]{2,12}$/.test(quoteAsset)
+    ? quoteAsset
+    : "quote asset";
+}
+
 function formatDepth(value: number): string {
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 }).format(value);
 }
@@ -473,7 +480,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
           <div className="scanner-pair__activity" data-state={tradeActivitySnapshot?.state ?? "insufficient_baseline"}>
             <strong>TRADE ACTIVITY · {tradeActivitySnapshot?.state === "surge" ? "SURGE OBSERVED" : tradeActivitySnapshot?.state === "normal" ? "BASELINE RANGE" : "BUILDING BASELINE"}</strong>
             <span>Recent trades / sec: {(tradeActivitySnapshot?.tradesPerSecond ?? 0).toFixed(2)}</span>
-            <span>Quote notional / sec: {(tradeActivitySnapshot?.quoteNotionalPerSecond ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} USDT</span>
+            <span>Quote notional / sec ({scannerQuoteAssetLabel(baseInstrument)}): {(tradeActivitySnapshot?.quoteNotionalPerSecond ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
             <span>Activity vs prior 55s: {tradeActivitySnapshot?.activityMultiple === null || tradeActivitySnapshot?.activityMultiple === undefined ? "insufficient baseline" : `${tradeActivitySnapshot.activityMultiple.toFixed(2)}×`}</span>
             <small>5-second observed Binance aggTrade window versus the preceding 55 seconds. Surge means elevated trade frequency only; it is not a price-direction forecast.</small>
           </div>
