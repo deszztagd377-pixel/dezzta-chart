@@ -72,6 +72,16 @@ describe("explainScannerPairEvidence", () => {
     expect(message).toContain("participant identity");
   });
 
+
+  it("reports every observed 0.5%, 1%, 2%, 5% and 10% depth band separately", () => {
+    const analysis = depth();
+    expect(analysis.ok).toBe(true);
+    const message = explainScannerPairEvidence(row, "BTCUSDT", analysis);
+    for (const band of ["0.5%", "1%", "2%", "5%", "10%"]) {
+      expect(message).toContain(`${band}:`);
+    }
+  });
+
   it("classifies observed large-liquidity levels by quote notional and reports their observed presence", () => {
     const analysis = analyzeOrderBookSnapshot({
       canonicalInstrumentId: row.canonicalInstrumentId,

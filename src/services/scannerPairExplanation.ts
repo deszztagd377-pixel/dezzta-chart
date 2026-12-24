@@ -99,7 +99,8 @@ export function explainScannerPairEvidence(
     ? "two-sided imbalance incomplete"
     : `visible depth imbalance ${signed(depth.depthImbalance * 100, 2)}%`;
   const spread = depth.spreadBps === null ? "spread unavailable" : `spread ${depth.spreadBps.toFixed(3)} bps`;
-  const near = depth.depthBands?.find(band => band.distancePct === 0.5);
+  const bands = depth.depthBands ?? [];
+  const near = bands.find(band => band.distancePct === 0.5);
   const nearText = !near
     ? depth.bidDepth > 0 && depth.askDepth === 0
       ? "0.5% band one-sided/incomplete (bid side only; midpoint unavailable)"
@@ -109,6 +110,12 @@ export function explainScannerPairEvidence(
     : near.imbalance === null
       ? `0.5% band one-sided/incomplete (bid ${near.bidDepth}, ask ${near.askDepth})`
       : `0.5% band imbalance ${signed(near.imbalance * 100, 2)}%`;
+  const bandProfile = bands.length
+    ? `depth bands ${bands.map(band => band.imbalance === null
+        ? `${band.distancePct}%:incomplete(bid ${band.bidDepth.toFixed(4)}, ask ${band.askDepth.toFixed(4)})`
+        : `${band.distancePct}%:${signed(band.imbalance * 100, 2)}%`
+      ).join("; ")}`
+    : "depth-band profile unavailable";
   const presence = depth.maxBidLevelPresenceMs === null || depth.maxAskLevelPresenceMs === null
     ? "aggregate level-presence duration incomplete"
     : `aggregate level presence bid/ask ${(depth.maxBidLevelPresenceMs / 1000).toFixed(1)}/${(depth.maxAskLevelPresenceMs / 1000).toFixed(1)}s`;
@@ -128,5 +135,5 @@ export function explainScannerPairEvidence(
   const largestLevels = `${largest("bid", depth.largestBidLevel)}; ${largest("ask", depth.largestAskLevel)}`;
   const observedFlowContext = describeObservedFlowContext(row, flowContext);
   const flowText = observedFlowContext ? ` ${observedFlowContext}.` : "";
-  return `${row.symbol}: ${comparison}; ${spread}; ${imbalance}; ${nearText}; ${presence}; ${largestLevels}.${flowText} Snapshot observations only—not proof of individual order age, spoofing, iceberg activity, absorption or participant identity.`;
+  return `${row.symbol}: ${comparison}; ${spread}; ${imbalance}; ${nearText}; ${bandProfile}; ${presence}; ${largestLevels}.${flowText} Snapshot observations only—not proof of individual order age, spoofing, iceberg activity, absorption or participant identity.`;
 }
