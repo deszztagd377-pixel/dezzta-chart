@@ -47,6 +47,8 @@ describe("classifyBinanceSpotTopOfBookRegime", () => {
   it("rejects malformed identity, non-finite values and inconsistent imbalance", () => {
     expect(classifyBinanceSpotTopOfBookRegime("bad-symbol", metrics())).toBeNull();
     expect(classifyBinanceSpotTopOfBookRegime("BTCUSDT", metrics({ spreadBps: Number.NaN }))).toBeNull();
+    expect(classifyBinanceSpotTopOfBookRegime("BTCUSDT", metrics({ spread: Number.NaN }))).toBeNull();
+    expect(classifyBinanceSpotTopOfBookRegime("BTCUSDT", metrics({ spread: -0.01 }))).toBeNull();
     expect(classifyBinanceSpotTopOfBookRegime("BTCUSDT", metrics({ bidNotional: Number.MAX_VALUE, askNotional: Number.MAX_VALUE }))).toBeNull();
     expect(classifyBinanceSpotTopOfBookRegime("BTCUSDT", metrics({ imbalance: -0.5 }))).toBeNull();
   });
