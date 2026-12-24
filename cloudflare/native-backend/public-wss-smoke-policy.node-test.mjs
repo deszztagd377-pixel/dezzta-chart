@@ -97,3 +97,15 @@ test("authenticated WSS deployment mode still requires explicit owner tokens and
   assert.match(block, /SPOT_SMOKE_EXPECT_ENABLED.*true/);
   assert.match(block, /CTRADER_SMOKE_EXPECT_ENABLED.*true/);
 });
+
+test("Production WSS smoke summary separates readiness success from authenticated live acceptance", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/wss-production-smoke.yml", import.meta.url), "utf8");
+  assert.match(workflow, /name: Publish exact WSS smoke coverage/);
+  assert.match(workflow, /Authenticated Binance Spot live event: NOT RUN \\(CI default mode\\)/);
+  assert.match(workflow, /Authenticated cTrader depth event: NOT RUN \\(CI default mode\\)/);
+  assert.match(workflow, /Authenticated persisted Global OFF: NOT RUN \\(CI default mode\\)/);
+  assert.match(workflow, /does not prove authenticated live-provider acceptance/);
+  assert.match(workflow, /READINESS_OUTCOME/);
+  assert.match(workflow, /AUTHENTICATED_OUTCOME/);
+  assert.match(workflow, /GLOBAL_OFF_OUTCOME/);
+});
