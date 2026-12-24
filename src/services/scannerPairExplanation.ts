@@ -53,7 +53,7 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
   };
   const liquidityMatches = Boolean(liquidity && liquidity.state === "observed" &&
     liquidity.canonicalInstrumentId === row.canonicalInstrumentId && liquidity.symbol === row.symbol &&
-    liquidity.sourceId === "binance_spot" && Number.isSafeInteger(liquidity.intervalMs) &&
+    liquidity.sourceId === "binance-spot" && Number.isSafeInteger(liquidity.intervalMs) &&
     (liquidity.intervalMs ?? 0) > 0 && Number.isSafeInteger(liquidity.previousSequence) &&
     Number.isSafeInteger(liquidity.sequence) && liquidity.sequence > liquidity.previousSequence! &&
     Number.isSafeInteger(liquidity.timestampMs) && liquidity.timestampMs > 0 &&
