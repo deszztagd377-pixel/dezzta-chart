@@ -56,7 +56,7 @@ function normalizeSymbol(value) {
 }
 function normalizeSymbolId(value) {
   const text = typeof value === "number" && Number.isSafeInteger(value) ? String(value) : value;
-  if (typeof text !== "string" || !/^[0-9]+$/.test(text)) {
+  if (typeof text !== "string" || text.length > 20 || !/^[0-9]+$/.test(text)) {
     throw new Error("ctrader_symbol_id_invalid");
   }
   const parsed = BigInt(text);
