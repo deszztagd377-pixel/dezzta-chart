@@ -203,4 +203,27 @@ describe("explainScannerPairEvidence", () => {
     expect(message).not.toContain("visible bid net");
   });
 
+  it("withholds liquidity telemetry when net quote delta contradicts its component changes", () => {
+    const analysis = depth();
+    expect(analysis.ok).toBe(true);
+    const message = explainScannerPairEvidence(row, "BTCUSDT", analysis, {
+      liquidityChange: {
+        state: "observed", canonicalInstrumentId: row.canonicalInstrumentId,
+        symbol: row.symbol, sourceId: "binance_spot", venue: "binance",
+        previousSequence: 16, sequence: 17, intervalMs: 100, timestampMs: nowMs,
+        bid: { netQuoteDelta: -999, addedQuote: 0, removedQuote: 25,
+          increasedQuote: 0, decreasedQuote: 0, addedLevelCount: 0,
+          removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null,
+          largestDecrease: null },
+        ask: { netQuoteDelta: -40, addedQuote: 0, removedQuote: 40,
+          increasedQuote: 0, decreasedQuote: 0, addedLevelCount: 0,
+          removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null,
+          largestDecrease: null },
+      },
+    });
+    expect(message).not.toContain("consecutive depth snapshots");
+    expect(message).not.toContain("visible bid net");
+    expect(message).not.toContain("co-occurred with lower visible");
+  });
+
 });
