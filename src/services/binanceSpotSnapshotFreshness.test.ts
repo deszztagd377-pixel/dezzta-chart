@@ -14,6 +14,11 @@ describe("Binance Spot scanner snapshot freshness", () => {
     });
   });
 
+  it("rejects fractional millisecond timestamps instead of treating them as real receive times", () => {
+    expect(assessBinanceSpotSnapshotFreshness(10_000.5, 40_000).state).toBe("invalid");
+    expect(assessBinanceSpotSnapshotFreshness(10_000, 40_000.5).state).toBe("invalid");
+  });
+
   it("rejects invalid or future receive timestamps", () => {
     expect(assessBinanceSpotSnapshotFreshness(Number.NaN, 40_000).state).toBe("invalid");
     expect(assessBinanceSpotSnapshotFreshness(40_001, 40_000).state).toBe("invalid");
