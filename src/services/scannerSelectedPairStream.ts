@@ -122,13 +122,13 @@ export class ScannerSelectedPairStream {
       this.connection = connection;
       return true;
     } catch (error) {
-      // A failed auth/ticket/transport setup must not leave a background
-      // observer attached to a stream that never became active. Do not tear
-      // down a newer generation if another pair/explicit OFF superseded it.
-      if (generation === this.generation) {
-        this.removeBackgroundObserver?.();
-        this.removeBackgroundObserver = null;
-      }
+      // A stale generation has already been superseded by a newer pair or OFF.
+      // Ignore its late failure and leave the newer generation untouched.
+      if (generation !== this.generation) return false;
+      // A failed current setup must not retain an observer for a socket that
+      // never became active.
+      this.removeBackgroundObserver?.();
+      this.removeBackgroundObserver = null;
       throw error;
     }
   }
