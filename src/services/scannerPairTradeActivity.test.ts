@@ -110,7 +110,7 @@ describe("ScannerTradeActivityAccumulator", () => {
       }), btc)).toBe(true);
     }
 
-    expect(activity.snapshot(60_000)).toMatchObject({
+    expect(activity.snapshot(61_000)).toMatchObject({
       recentTradeCount: 3,
       tradesPerSecond: 0.6,
       baseVolumePerSecond: 0.006,
