@@ -129,7 +129,7 @@ const SpotMarketDataPanel: React.FC<{
   };
 
   const handleGlobalOff = async () => {
-    if (!user || globalBusy || globalControl?.enabled === false) return;
+    if (!user || globalBusy || !httpApiBaseUrl.trim()) return;
     setGlobalBusy(true);
     setGlobalError('');
     // Stop the local selected-pair stream immediately. The effect cleanup
@@ -400,7 +400,7 @@ const SpotMarketDataPanel: React.FC<{
       </header>
       <div className="spot-market-panel__controls spot-market-panel__global-controls">
         <span>GLOBAL: {globalLoading ? 'CHECKING' : globalControl ? (globalControl.enabled ? 'ON' : 'OFF') : 'UNAVAILABLE'}</span>
-        <button type="button" disabled={!globalControl?.enabled || globalBusy || !isActive} onClick={() => void handleGlobalOff()}>
+        <button type="button" disabled={!user || globalBusy || !isActive || !httpApiBaseUrl.trim()} onClick={() => void handleGlobalOff()}>
           {globalBusy ? 'STOPPING…' : 'GLOBAL OFF'}
         </button>
         <button type="button" disabled={!globalControl?.canEnable || globalControl.enabled || globalBusy || !isActive}
