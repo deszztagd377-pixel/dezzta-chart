@@ -104,4 +104,40 @@ describe("explainScannerPairEvidence", () => {
     expect(message).toContain("two-sided imbalance incomplete");
     expect(message).toContain("0.5% band one-sided/incomplete");
   });
+  it("adds selected-pair CVD and consecutive depth changes only for matching identity", () => {
+    const analysis = depth();
+    expect(analysis.ok).toBe(true);
+    const message = explainScannerPairEvidence(row, "BTCUSDT", analysis, {
+      tradeFlow: { canonicalInstrumentId: row.canonicalInstrumentId, rawSymbol: row.symbol,
+        source: "binance_spot_aggTrade", tradeCount: 12, buyBaseVolume: 2, sellBaseVolume: 1,
+        buyQuoteNotional: 200, sellQuoteNotional: 100, cvdBase: 1, cvdQuote: 100,
+        firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastTradeId: "9001", revision: 12 },
+      liquidityChange: { state: "observed", canonicalInstrumentId: row.canonicalInstrumentId,
+        symbol: row.symbol, sourceId: "binance_spot", venue: "binance", previousSequence: 16,
+        sequence: 17, intervalMs: 100, timestampMs: nowMs,
+        bid: { netQuoteDelta: -25, addedQuote: 0, removedQuote: 25, increasedQuote: 0, decreasedQuote: 25,
+          addedLevelCount: 0, removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null, largestDecrease: { price: 99.9, quoteDelta: 25 } },
+        ask: { netQuoteDelta: -40, addedQuote: 0, removedQuote: 40, increasedQuote: 0, decreasedQuote: 40,
+          addedLevelCount: 0, removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null, largestDecrease: { price: 100.1, quoteDelta: 40 } },
+      },
+    });
+    expect(message).toContain("selected-pair taker flow 12 trades");
+    expect(message).toContain("CVD +100.00 quote notional");
+    expect(message).toContain("consecutive depth snapshots 16→17 over 100ms");
+    expect(message).toContain("positive taker-buy CVD co-occurred with lower visible ask depth");
+    expect(message).toContain("not proof of absorption");
+  });
+
+  it("withholds selected-pair flow context when canonical identity differs", () => {
+    const analysis = depth();
+    expect(analysis.ok).toBe(true);
+    const message = explainScannerPairEvidence(row, "BTCUSDT", analysis, {
+      tradeFlow: { canonicalInstrumentId: "223e4567-e89b-42d3-a456-426614174000", rawSymbol: row.symbol,
+        source: "binance_spot_aggTrade", tradeCount: 12, buyBaseVolume: 2, sellBaseVolume: 1,
+        buyQuoteNotional: 200, sellQuoteNotional: 100, cvdBase: 1, cvdQuote: 100,
+        firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastTradeId: "9001", revision: 12 },
+    });
+    expect(message).not.toContain("selected-pair taker flow");
+    expect(message).not.toContain("CVD +100.00");
+  });
 });
