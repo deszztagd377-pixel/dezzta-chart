@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { fetchSpotInstruments, syncSpotCatalog, type SpotInstrument } from "../services/spotMarketDataClient";
 import { spotMarketDataSeriesStore, useSpotMarketDataSeriesRevision } from "../services/spotMarketDataSeriesStore";
@@ -90,9 +90,25 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
   const [tradeActivitySnapshot, setTradeActivitySnapshot] = useState<ScannerTradeActivitySnapshot | null>(null);
   const liquidityChangeAccumulator = useRef(new ScannerLiquidityChangeAccumulator());
   const [liquidityChangeSnapshot, setLiquidityChangeSnapshot] = useState<ScannerLiquidityChangeSnapshot | null>(null);
+  const accumulatorPairKey = useRef("");
   const topOfBookController = useRef<AbortController | null>(null);
   const refreshTopOfBookRef = useRef<() => Promise<void>>(async () => {});
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const resetSelectedPairAccumulators = useCallback((instrument: SpotInstrument) => {
+    const pairKey = `${instrument.canonicalInstrumentId.toLowerCase()}:${instrument.rawSymbol}`;
+    if (accumulatorPairKey.current === pairKey) return;
+    accumulatorPairKey.current = pairKey;
+    const identity = {
+      canonicalInstrumentId: instrument.canonicalInstrumentId,
+      rawSymbol: instrument.rawSymbol,
+    };
+    tradeFlowAccumulator.current.reset(identity);
+    setTradeFlowSnapshot(tradeFlowAccumulator.current.snapshot());
+    tradeActivityAccumulator.current.reset(identity);
+    setTradeActivitySnapshot(tradeActivityAccumulator.current.snapshot(Date.now()));
+    liquidityChangeAccumulator.current.reset();
+    setLiquidityChangeSnapshot(null);
+  }, []);
   const depthCache = useScannerDepthSnapshotCache();
   const providerSeriesRevision = useSpotMarketDataSeriesRevision();
   const selectedPairStream = useMemo(() => new ScannerSelectedPairStream({
@@ -317,23 +333,14 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
   useEffect(() => {
     const selected = instruments.find(item => item.canonicalInstrumentId === baseId);
     if (!selected) {
+      accumulatorPairKey.current = "";
       setTradeFlowSnapshot(null);
       setTradeActivitySnapshot(null);
+      setLiquidityChangeSnapshot(null);
       return;
     }
-    tradeFlowAccumulator.current.reset({
-      canonicalInstrumentId: selected.canonicalInstrumentId,
-      rawSymbol: selected.rawSymbol,
-    });
-    setTradeFlowSnapshot(tradeFlowAccumulator.current.snapshot());
-    tradeActivityAccumulator.current.reset({
-      canonicalInstrumentId: selected.canonicalInstrumentId,
-      rawSymbol: selected.rawSymbol,
-    });
-    setTradeActivitySnapshot(tradeActivityAccumulator.current.snapshot(Date.now()));
-    liquidityChangeAccumulator.current.reset();
-    setLiquidityChangeSnapshot(null);
-  }, [baseId, instruments]);
+    resetSelectedPairAccumulators(selected);
+  }, [baseId, instruments, resetSelectedPairAccumulators]);
 
   // Age the 5-second activity window even when no new trades arrive, so quiet
   // or disconnected streams cannot leave stale metrics looking current.
@@ -394,7 +401,11 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
               instrument: nextInstrument,
               resume,
               isCurrent: () => pairSwitchGeneration.current === generation && isActive,
-              onSelectedPair: () => setBaseId(nextId),
+              onSelectedPair: () => {
+                // Reset pair-scoped metrics synchronously before the next socket can emit.
+                resetSelectedPairAccumulators(nextInstrument);
+                setBaseId(nextId);
+              },
               onStatus: setScannerLiveStatus,
               onError: reason => {
                 setScannerLiveError(reason.message);

@@ -78,7 +78,10 @@ describe("ScannerPairPanel", () => {
       stop: vi.fn(async () => { order.push("stop-old-pair"); }),
       start: vi.fn(async () => { order.push("start-new-pair"); return true; }),
     };
-    const onSelectedPair = vi.fn(() => order.push("select-new-pair"));
+    const onSelectedPair = vi.fn(() => {
+      order.push("reset-pair-metrics");
+      order.push("select-new-pair");
+    });
     const onStatus = vi.fn(status => order.push("status:" + status));
 
     await switchScannerSelectedPair({
@@ -93,6 +96,7 @@ describe("ScannerPairPanel", () => {
 
     expect(order).toEqual([
       "stop-old-pair",
+      "reset-pair-metrics",
       "select-new-pair",
       "status:connecting",
       "start-new-pair",
