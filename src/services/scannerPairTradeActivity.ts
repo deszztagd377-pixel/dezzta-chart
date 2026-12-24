@@ -157,10 +157,11 @@ export class ScannerTradeActivityAccumulator {
     const cutoff = nowMs - RETENTION_MS;
     const previous = this.observations;
     const retained = previous.filter(item => item.receivedAtMs >= cutoff && item.receivedAtMs <= nowMs);
-    const removedCount = previous.length - retained.length;
-    for (const item of previous.slice(0, removedCount)) {
-      this.retainedBaseVolume = Math.max(0, this.retainedBaseVolume - item.baseVolume);
-      this.retainedQuoteNotional = Math.max(0, this.retainedQuoteNotional - item.quoteNotional);
+    for (const item of previous) {
+      if (item.receivedAtMs < cutoff || item.receivedAtMs > nowMs) {
+        this.retainedBaseVolume = Math.max(0, this.retainedBaseVolume - item.baseVolume);
+        this.retainedQuoteNotional = Math.max(0, this.retainedQuoteNotional - item.quoteNotional);
+      }
     }
     this.observations = retained;
     const recentStart = nowMs - RECENT_WINDOW_MS;
