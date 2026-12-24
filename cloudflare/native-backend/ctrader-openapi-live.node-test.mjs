@@ -84,6 +84,23 @@ class AmbiguousSymbolWebSocket extends FakeWebSocket {
   }
 }
 
+class LeadingZeroSymbolWebSocket extends FakeWebSocket {
+  send(raw) {
+    const request = JSON.parse(raw);
+    if (request.payloadType !== T.SYMBOLS_LIST_REQ) return super.send(raw);
+    this.sent.push(request);
+    queueMicrotask(() => this.emit("message", {
+      data: JSON.stringify({
+        clientMsgId: request.clientMsgId,
+        payloadType: T.SYMBOLS_LIST_RES,
+        payload: {
+          symbol: [{ symbolId: "00017", symbolName: "EURUSD", digits: 5 }],
+        },
+      }),
+    }));
+  }
+}
+
 const env = {
   CTRADER_CLIENT_ID: "test-client",
   CTRADER_CLIENT_SECRET: "test-secret",
@@ -132,6 +149,21 @@ test("fails closed when broker symbols collide after punctuation normalization",
   assert.equal(adapter.health().status, "error");
   assert.equal(socket.sent.some(message => message.payloadType === T.SUBSCRIBE_SPOTS_REQ), false);
   assert.equal(socket.sent.some(message => message.payloadType === T.SUBSCRIBE_DEPTH_REQ), false);
+});
+
+test("canonicalizes broker symbol IDs before building the event lookup and subscriptions", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: LeadingZeroSymbolWebSocket });
+  const health = await adapter.start();
+  assert.equal(health.symbolId, "17");
+  const socket = FakeWebSocket.instances.at(-1);
+  const spotSubscription = socket.sent.find(message => message.payloadType === T.SUBSCRIBE_SPOTS_REQ);
+  const depthSubscription = socket.sent.find(message => message.payloadType === T.SUBSCRIBE_DEPTH_REQ);
+  assert.deepEqual(spotSubscription.payload.symbolId, ["17"]);
+  assert.deepEqual(depthSubscription.payload.symbolId, ["17"]);
+  assert.equal(adapter.symbols.has("17"), true);
+  assert.equal(adapter.symbols.has("00017"), false);
+  await adapter.stop();
 });
 
 test("normalizes real-format spot and depth events without fabricating provider sequence IDs", async () => {
