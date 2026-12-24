@@ -29,11 +29,16 @@ async function closeWebSocketAndConfirm(socket, code, reason) {
     return false;
   }
   if (socket.readyState === 3) return true;
-  const timedOut = new Promise(resolve =>
-    setTimeout(() => resolve(false), SOCKET_CLOSE_CONFIRM_TIMEOUT_MS),
-  );
-  await Promise.race([closed, timedOut]);
-  return socket.readyState === 3;
+  let timeoutId;
+  try {
+    const timedOut = new Promise(resolve => {
+      timeoutId = setTimeout(() => resolve(false), SOCKET_CLOSE_CONFIRM_TIMEOUT_MS);
+    });
+    await Promise.race([closed, timedOut]);
+    return socket.readyState === 3;
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+  }
 }
 
 /**

@@ -886,3 +886,35 @@ test("simultaneous initial cTrader starts never create multiple upstream adapter
   assert.equal(stopped.confirmed, true);
   assert.equal(metrics.active, 0);
 });
+
+test("cTrader Global OFF clears its close-confirmation timer after downstream CLOSED", async () => {
+  const state = makeState();
+  const socket = {
+    readyState: 1,
+    addEventListener(type, listener) { if (type === "close") this.onClose = listener; },
+    close() {
+      this.readyState = 2;
+      setImmediate(() => { this.readyState = 3; this.onClose?.(); });
+    },
+  };
+  state.sockets.push(socket);
+  const hub = new CtraderMarketHub(state, {
+    DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory: fakeAdapterFactory });
+  const originalSetTimeout = globalThis.setTimeout;
+  const originalClearTimeout = globalThis.clearTimeout;
+  let created = 0;
+  let cleared = 0;
+  globalThis.setTimeout = (...args) => { created += 1; return originalSetTimeout(...args); };
+  globalThis.clearTimeout = handle => { cleared += 1; return originalClearTimeout(handle); };
+  try {
+    const result = await hub.stopAll();
+    assert.equal(result.confirmed, true);
+    assert.equal(socket.readyState, 3);
+    assert.equal(created, 1);
+    assert.equal(cleared, 1);
+  } finally {
+    globalThis.setTimeout = originalSetTimeout;
+    globalThis.clearTimeout = originalClearTimeout;
+  }
+});
