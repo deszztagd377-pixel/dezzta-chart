@@ -126,9 +126,9 @@ describe("explainScannerPairEvidence", () => {
       liquidityChange: { state: "observed", canonicalInstrumentId: row.canonicalInstrumentId,
         symbol: row.symbol, sourceId: "binance_spot", venue: "binance", previousSequence: 16,
         sequence: 17, intervalMs: 100, timestampMs: nowMs,
-        bid: { netQuoteDelta: -25, addedQuote: 0, removedQuote: 25, increasedQuote: 0, decreasedQuote: 25,
+        bid: { netQuoteDelta: -50, addedQuote: 0, removedQuote: 25, increasedQuote: 0, decreasedQuote: 25,
           addedLevelCount: 0, removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null, largestDecrease: { price: 99.9, quoteDelta: 25 } },
-        ask: { netQuoteDelta: -40, addedQuote: 0, removedQuote: 40, increasedQuote: 0, decreasedQuote: 40,
+        ask: { netQuoteDelta: -80, addedQuote: 0, removedQuote: 40, increasedQuote: 0, decreasedQuote: 40,
           addedLevelCount: 0, removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null, largestDecrease: { price: 100.1, quoteDelta: 40 } },
       },
     });
@@ -150,9 +150,9 @@ describe("explainScannerPairEvidence", () => {
       liquidityChange: { state: "observed", canonicalInstrumentId: row.canonicalInstrumentId,
         symbol: row.symbol, sourceId: "binance_spot", venue: "binance", previousSequence: 16,
         sequence: 17, intervalMs: 100, timestampMs: nowMs,
-        bid: { netQuoteDelta: -35, addedQuote: 0, removedQuote: 35, increasedQuote: 0, decreasedQuote: 35,
+        bid: { netQuoteDelta: -70, addedQuote: 0, removedQuote: 35, increasedQuote: 0, decreasedQuote: 35,
           addedLevelCount: 0, removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null, largestDecrease: { price: 99.9, quoteDelta: 35 } },
-        ask: { netQuoteDelta: 15, addedQuote: 15, removedQuote: 0, increasedQuote: 15, decreasedQuote: 0,
+        ask: { netQuoteDelta: 30, addedQuote: 15, removedQuote: 0, increasedQuote: 15, decreasedQuote: 0,
           addedLevelCount: 1, removedLevelCount: 0, changedLevelCount: 0, largestIncrease: { price: 100.1, quoteDelta: 15 }, largestDecrease: null },
       },
     });
