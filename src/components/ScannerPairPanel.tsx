@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { fetchSpotInstruments, syncSpotCatalog, type SpotInstrument } from "../services/spotMarketDataClient";
 import { spotMarketDataSeriesStore, useSpotMarketDataSeriesRevision } from "../services/spotMarketDataSeriesStore";
-import { buildScannerPairCatalogOptions, compareScannerPairs, type ScannerPairBar } from "../services/scannerPairMath";
+import { buildScannerPairCatalogOptions, compareScannerPairs, resolveScannerPairSelection, type ScannerPairBar } from "../services/scannerPairMath";
 import { analyzeOrderBookSnapshot, describeOrderBookSnapshot } from "../services/scannerPairOrderBook";
 import { explainScannerPairEvidence } from "../services/scannerPairExplanation";
 import { fetchBinanceSpotPublicScannerSnapshot, rankBinanceSpotScannerRows, type BinanceSpotPublicScannerSnapshot, type BinanceSpotScannerRankingMode } from "../services/binanceSpotBookTicker";
@@ -155,8 +155,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       .then(items => {
         if (!active || controller.signal.aborted) return;
         setInstruments(items);
-        setBaseId(current => items.some(item => item.canonicalInstrumentId === current)
-          ? current : items[0]?.canonicalInstrumentId ?? "");
+        setBaseId(current => resolveScannerPairSelection(items, current));
         setLoadState("ready");
       })
       .catch(reason => {
@@ -194,8 +193,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       const result = await syncSpotCatalog({ baseUrl: apiBaseUrl, idToken });
       const items = await fetchSpotInstruments({ baseUrl: apiBaseUrl, idToken });
       setInstruments(items);
-      setBaseId(current => items.some(item => item.canonicalInstrumentId === current)
-        ? current : items[0]?.canonicalInstrumentId ?? "");
+      setBaseId(current => resolveScannerPairSelection(items, current));
       setLoadState("ready");
       setCatalogSyncMessage(
         `Katalog Binance Spot tersinkron: ${result.symbolCount} simbol. Feed dan WebSocket tetap OFF sampai diaktifkan secara terpisah.`,
@@ -285,10 +283,10 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     : null, [availableBars, baseId, nowMs]);
 
   useEffect(() => {
-    if (availableBars.length && !availableBars.some(bar => bar.canonicalInstrumentId === baseId)) {
-      setBaseId(availableBars[0].canonicalInstrumentId);
+    if (instruments.length && !instruments.some(instrument => instrument.canonicalInstrumentId === baseId)) {
+      setBaseId(resolveScannerPairSelection(instruments, baseId));
     }
-  }, [availableBars, baseId]);
+  }, [instruments, baseId]);
 
   const rankedTopOfBookRows = useMemo(
     () => rankBinanceSpotScannerRows(topOfBookSnapshot?.rows ?? [], topOfBookRanking),
