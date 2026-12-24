@@ -106,6 +106,7 @@ test("Production WSS smoke summary separates readiness success from authenticate
   assert.match(workflow, /Authenticated persisted Global OFF: NOT RUN \(CI default mode\)/);
   assert.match(workflow, /does not prove authenticated live-provider acceptance/);
   assert.match(workflow, /READINESS_OUTCOME/);
+  assert.match(workflow, /EVENT_NAME.*workflow_dispatch.*AUTHENTICATED_OUTCOME/);
   assert.match(workflow, /AUTHENTICATED_OUTCOME/);
   assert.match(workflow, /GLOBAL_OFF_OUTCOME/);
 });
