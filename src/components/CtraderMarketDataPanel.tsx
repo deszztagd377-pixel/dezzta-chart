@@ -4,7 +4,7 @@ import { connectCtraderWebSocket, type CtraderMarketEvent, type CtraderWebSocket
 import { requestCtraderWebSocketTicket } from "../services/ctraderWebSocketTicket";
 import { assessCtraderObservationFreshness, explainCtraderMarketEvidence, readCtraderMarketView, type CtraderDepthLevelView } from "../services/ctraderMarketView";
 import { observeCtraderStreamBackground } from "../services/spotStreamLifecycle";
-import { getCtraderServerState, setCtraderServerEnabled, type CtraderServerState } from "../services/ctraderServerControl";
+import { getCtraderOperationalState, getCtraderServerState, setCtraderServerEnabled, type CtraderServerState } from "../services/ctraderServerControl";
 import "./CtraderMarketDataPanel.css";
 
 interface Props { apiBaseUrl: string; marketDataApiBaseUrl: string; isActive: boolean; }
@@ -238,7 +238,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
     <section className="ctrader-market-data-panel" aria-labelledby="ctrader-market-data-title">
       <div className="ctrader-market-data-panel__heading">
         <div><p>LIVE BROKER FEED</p><h3 id="ctrader-market-data-title">cTrader Spot + Market Depth</h3></div>
-        <strong data-status={status}>{status.toUpperCase()}</strong>
+        <strong data-status={getCtraderOperationalState(serverState) === "off_healthy" ? "off_healthy" : status}>{getCtraderOperationalState(serverState) === "off_healthy" ? "OFF" : status.toUpperCase()}</strong>
       </div>
       <p>Open API live. Hanya satu pair aktif; pair sebelumnya harus terkonfirmasi berhenti sebelum pair baru dibuka.</p>
       {authStatus !== "signed-in" || !user
