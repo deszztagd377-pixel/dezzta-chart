@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildScannerPairCatalogOptions, compareScannerPairs, type ScannerPairBar } from './scannerPairMath';
+import { buildScannerPairCatalogOptions, compareScannerPairs, resolveScannerPairSelection, type ScannerPairBar } from './scannerPairMath';
 
 const BASE = '123e4567-e89b-12d3-a456-426614174000';
 const NQ = '123e4567-e89b-12d3-a456-426614174001';
@@ -13,6 +13,22 @@ function bar(id: string, symbol: string, previous: number, latest: number, ts = 
   };
 }
 const options = { maxBarAgeMs: 120_000, maxLatestTimeSkewMs: 2_000 };
+
+describe('resolveScannerPairSelection', () => {
+  const catalogue = [
+    { canonicalInstrumentId: BASE, rawSymbol: 'BTCUSDT' },
+    { canonicalInstrumentId: NQ, rawSymbol: 'ETHUSDT' },
+  ];
+
+  it('preserves a selected catalogue pair even when it has no fresh candle cache', () => {
+    expect(resolveScannerPairSelection(catalogue, NQ)).toBe(NQ);
+  });
+
+  it('falls back only when the selected pair is no longer in the catalogue', () => {
+    expect(resolveScannerPairSelection(catalogue, GC)).toBe(BASE);
+    expect(resolveScannerPairSelection([], GC)).toBe('');
+  });
+});
 
 describe('buildScannerPairCatalogOptions', () => {
   it('keeps catalog pairs selectable even when they have no fresh cached candles', () => {
