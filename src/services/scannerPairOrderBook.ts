@@ -63,7 +63,8 @@ export type OrderBookExclusionReason =
   | 'invalid_levels'
   | 'crossed_book'
   | 'empty_book'
-  | 'numeric_overflow';
+  | 'numeric_overflow'
+  | 'invalid_feed_integrity';
 
 export type OrderBookAnalysis =
   | { ok: false; reason: OrderBookExclusionReason }
@@ -120,6 +121,17 @@ function validateSide(
   return true;
 }
 
+function validFeedIntegrity(value: unknown, expectedReceivedAtMs: number): value is OrderBookFeedIntegrity {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const integrity = value as Record<string, unknown>;
+  return Number.isSafeInteger(integrity.sequenceGaps) && Number(integrity.sequenceGaps) >= 0 &&
+    Number.isSafeInteger(integrity.duplicateOrReplayFrames) && Number(integrity.duplicateOrReplayFrames) >= 0 &&
+    Number.isSafeInteger(integrity.outOfOrderFrames) && Number(integrity.outOfOrderFrames) >= 0 &&
+    Number.isSafeInteger(integrity.receivedAtMs) && Number(integrity.receivedAtMs) === expectedReceivedAtMs &&
+    (integrity.ingestAgeMs === null ||
+      (Number.isSafeInteger(integrity.ingestAgeMs) && Number(integrity.ingestAgeMs) >= 0));
+}
+
 function sumDepth(levels: readonly OrderBookLevel[]): number {
   let total = 0;
   for (const level of levels) total += level.size;
@@ -148,6 +160,8 @@ export function analyzeOrderBookSnapshot(
       options.maxLevelsPerSide > MAX_SAFE_LEVELS) return invalid('invalid_options');
   if (snapshot.timestampMs - options.nowMs > options.maxFutureSkewMs) return invalid('future_snapshot');
   if (options.nowMs - snapshot.timestampMs > options.maxSnapshotAgeMs) return invalid('stale_snapshot');
+  if (snapshot.feedIntegrity !== undefined && snapshot.feedIntegrity !== null &&
+      !validFeedIntegrity(snapshot.feedIntegrity, snapshot.timestampMs)) return invalid('invalid_feed_integrity');
   if (!validateSide(snapshot.bids, 'bid', options.maxLevelsPerSide) ||
       !validateSide(snapshot.asks, 'ask', options.maxLevelsPerSide)) return invalid('invalid_levels');
   if (snapshot.bids.length === 0 && snapshot.asks.length === 0) return invalid('empty_book');
