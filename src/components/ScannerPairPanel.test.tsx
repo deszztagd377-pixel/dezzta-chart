@@ -206,7 +206,8 @@ describe("ScannerPairPanel", () => {
     );
 
     expect(markup).toContain('aria-label="Sync Binance Spot catalogue"');
-    expect(markup).toContain("metadata instrumen");
+    expect(markup).toContain("katalog publik exchangeInfo");
+    expect(markup).toContain("tanpa membuat ID kanonis atau menulis D1");
     expect(markup).toContain("Feed dan WebSocket tetap OFF");
     expect(markup).not.toContain("STREAM ON");
     expect(authState.getIdToken).not.toHaveBeenCalled();
