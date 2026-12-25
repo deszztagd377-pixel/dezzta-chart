@@ -87,7 +87,7 @@ VALUES ('test-provider', 'test-dataset', 'INVALID', 'missing-instrument', '0', 0
         )
         for table in control_tables:
             with self.subTest(table=table):
-                dump = self.build_schema_dump() + f"\\nUPDATE {table} SET id=2 WHERE id=1;\\n"
+                dump = self.build_schema_dump() + f"\nUPDATE {table} SET id=2 WHERE id=1;\n"
                 with self.assertRaisesRegex(ValueError, f"backup_control_identity_invalid:{table}"):
                     verify_dump_text(dump)
 
@@ -101,7 +101,7 @@ VALUES ('test-provider', 'test-dataset', 'INVALID', 'missing-instrument', '0', 0
         for assignment, error in invalid_updates:
             with self.subTest(assignment=assignment):
                 dump = self.build_schema_dump() + (
-                    "\\nUPDATE websocket_server_control SET " + assignment + " WHERE id=1;\\n"
+                    "\nUPDATE websocket_server_control SET " + assignment + " WHERE id=1;\n"
                 )
                 with self.assertRaisesRegex(ValueError, f"{error}:websocket_server_control"):
                     verify_dump_text(dump)
