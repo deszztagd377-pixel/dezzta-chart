@@ -181,6 +181,7 @@ const App: React.FC = () => {
           <section className="content-panel is-active" aria-label="Market Detail in This Pair">
             <MarketDetailPanel
               pairLabel={selectedSpotChart?.rawSymbol ?? selectedContract?.raw_symbol ?? null}
+              spotInstrument={selectedSpotChart}
               onOpenWatchlist={() => setActiveItem('watchlist')}
             />
           </section>
