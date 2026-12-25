@@ -188,7 +188,16 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
         ) : (
           <div className="spot-order-flow-unavailable">
             <strong>FOOTPRINT PRO · NOT CONNECTED</strong>
-            <span>Trade-level bid/ask events are not available in this chart feed. Footprint stays OFF; no simulated cells or volume delta are shown.</span>
+            <span>Trade-level bid/ask events are not available in this chart feed. Layout preview only; no executed volume, delta or price-level values are simulated.</span>
+            <div className="spot-footprint-preview" aria-label="Footprint layout preview, no market data">
+              <div className="spot-footprint-preview__head"><span>BID VOL</span><span>PRICE</span><span>ASK VOL</span></div>
+              {Array.from({ length: 5 }, (_, index) => (
+                <div className="spot-footprint-preview__row" key={index}>
+                  <i aria-hidden="true"/><span>—</span><i aria-hidden="true"/><small>NO EVENT DATA</small>
+                </div>
+              ))}
+              <div className="spot-footprint-preview__state">VISUAL LAYOUT PREVIEW · WAITING FOR VERIFIED TRADE EVENTS</div>
+            </div>
           </div>
         )}
       </div>
