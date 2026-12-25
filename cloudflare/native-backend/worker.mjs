@@ -141,10 +141,12 @@ async function verifyFirebaseIdToken(token, env, fetchImpl = fetch) {
   const user = Array.isArray(lookup.users) && lookup.users.length === 1
     ? lookup.users[0]
     : null;
-  const validSince = user && typeof user.validSince === "string"
-    ? Number(user.validSince)
+  const validSinceRaw = user?.validSince;
+  const validSince = typeof validSinceRaw === "string" &&
+      /^(0|[1-9][0-9]*)$/.test(validSinceRaw)
+    ? Number(validSinceRaw)
     : NaN;
-  if (!user || user.localId !== claims.sub || user.disabled === true ||
+  if (!user || user.localId !== claims.sub || user.disabled !== false ||
       !Number.isSafeInteger(validSince) || claims.auth_time < validSince) {
     throw new Error("firebase_user_disabled_revoked_or_missing");
   }
