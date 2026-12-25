@@ -62,9 +62,9 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
     });
     chartRef.current = chart;
     candleSeriesRef.current = chart.addSeries(CandlestickSeries, {
-      upColor: '#26a69a', downColor: '#ef5350',
-      borderUpColor: '#26a69a', borderDownColor: '#ef5350',
-      wickUpColor: '#26a69a', wickDownColor: '#ef5350',
+      upColor: '#00d3a6', downColor: '#ff416f',
+      borderUpColor: '#00d3a6', borderDownColor: '#ff416f',
+      wickUpColor: '#00d3a6', wickDownColor: '#ff416f',
     });
     smaSeriesRef.current = chart.addSeries(LineSeries, {
       color: '#f5c451', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: 'SMA 20',
@@ -168,6 +168,7 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
         <button type="button" aria-pressed={gridEnabled} onClick={() => setGridEnabled(value => !value)}>Grid</button>
         <button type="button" aria-pressed={volumeEnabled} onClick={() => setVolumeEnabled(value => !value)}>Volume</button>
         <button type="button" onClick={() => chartRef.current?.timeScale().fitContent()}>Fit chart</button>
+        <button type="button" onClick={onBackToFutures}>Back</button>
       </div>
       <div className="spot-main-chart__canvas" ref={containerRef}>
         {snapshot.candles.length === 0 && <p>Belum ada candle asli yang diterima. Aktifkan Spot Stream untuk memuat data Binance.</p>}
