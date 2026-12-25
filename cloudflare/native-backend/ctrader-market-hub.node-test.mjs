@@ -954,3 +954,36 @@ test("cTrader stops before broadcast when either active-time quota reservation h
     assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
   }
 });
+
+test("cTrader OFF latch fences a fresh hub instance when durable storage is retained", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  let adapterCreations = 0;
+  const adapterFactory = (...args) => {
+    adapterCreations += 1;
+    return fakeAdapterFactory(...args);
+  };
+
+  const firstHub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory });
+  await firstHub.ensureStarted("EURUSD");
+  const stopped = await firstHub.stopAll();
+  assert.equal(stopped.confirmed, true);
+  assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
+
+  // Reconstruct the hub with the same durable-storage backing. This verifies
+  // instance re-creation semantics in the unit harness; it does not claim to
+  // simulate a Cloudflare platform eviction or production restore.
+  db.setEnabled(1);
+  const nextHub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory });
+
+  await assert.rejects(
+    () => nextHub.ensureStarted("EURUSD"),
+    /explicit_on_required_after_shutdown/,
+  );
+  assert.equal(adapterCreations, 1, "the fresh instance must not create another provider adapter");
+  assert.equal(nextHub.health().connected, false);
+});
