@@ -100,7 +100,10 @@ jobs:
         env:
           REQUIRE_AUTHENTICATED_GLOBAL_OFF: "true"
           REQUIRE_AUTHENTICATED_SPOT_LIVE: "false"
-          REQUIRE_AUTHENTICATED_CTRADER_LIVE: "false"
+          REQUIRE_AUTHENTICATED_CTRADER_LIVE: "true"
+          CTRADER_SMOKE_ID_TOKEN: "validation-only"
+          CTRADER_SMOKE_SYMBOL: "EURUSD"
+          CTRADER_SMOKE_EXPECT_ENABLED: "true"
           GLOBAL_OFF_SMOKE_ID_TOKEN: "validation-only"
         run: |
           set +e
