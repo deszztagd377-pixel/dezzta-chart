@@ -288,6 +288,7 @@ jobs:
           print(f"D1 migration chain PASS: {len(migrations)} migrations; OHLCV and Spot controls default OFF")
           PY
           python cloudflare/native-backend/d1-gate10-contract-test.py
+          python -m unittest scripts.test_verify_d1_backup_dump
 
       - name: Run Cloudflare Durable Object runtime integration suites
         if: ${{ always() && !cancelled() }}

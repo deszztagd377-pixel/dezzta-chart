@@ -1,0 +1,58 @@
+import sqlite3
+import unittest
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from verify_d1_backup_dump import verify_dump_text
+
+
+class D1BackupDumpVerificationTests(unittest.TestCase):
+    def build_schema_dump(self):
+        db = sqlite3.connect(":memory:")
+        db.execute("PRAGMA foreign_keys = ON")
+        for migration in sorted((ROOT / "cloudflare/native-backend/migrations").glob("*.sql")):
+            db.executescript(migration.read_text(encoding="utf-8"))
+        dump = "\n".join(db.iterdump())
+        db.close()
+        return dump
+
+    def test_all_eleven_migrations_restore_and_pass_integrity(self):
+        result = verify_dump_text(self.build_schema_dump())
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["integrity"], "ok")
+        self.assertEqual(result["required_tables"], 17)
+        self.assertEqual(result["foreign_key_violations"], 0)
+        self.assertEqual(set(result["control_row_counts"]), {
+            "websocket_server_control", "ohlcv_server_control",
+            "spot_market_data_control", "ctrader_market_data_control",
+        })
+
+    def test_empty_or_oversized_dump_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "backup_dump_empty"):
+            verify_dump_text("  ")
+        with self.assertRaisesRegex(ValueError, "backup_dump_exceeds_size_limit"):
+            verify_dump_text("SELECT 1;", max_bytes=2)
+
+    def test_incomplete_schema_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "backup_schema_incomplete"):
+            verify_dump_text("CREATE TABLE unrelated(id INTEGER);")
+
+    def test_malformed_sql_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "backup_restore_sql_invalid"):
+            verify_dump_text("CREATE TABLE broken(")
+
+    def test_foreign_key_violations_are_rejected_after_restore(self):
+        dump = self.build_schema_dump() + """
+PRAGMA foreign_keys = OFF;
+INSERT INTO provider_symbol_mappings
+  (provider, dataset, raw_symbol, canonical_id, valid_from_ns, created_at_ms)
+VALUES ('test-provider', 'test-dataset', 'INVALID', 'missing-instrument', '0', 0);
+"""
+        with self.assertRaisesRegex(ValueError, "backup_foreign_key_integrity_failed"):
+            verify_dump_text(dump)
+
+
+if __name__ == "__main__":
+    unittest.main()

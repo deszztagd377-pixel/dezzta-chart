@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Validate a decrypted D1 SQL export in an isolated in-memory SQLite restore.
+
+The caller is responsible for obtaining the export and decrypting it with the
+owner-controlled key process. This utility never uploads, deploys, or changes
+a Cloudflare database and never prints row contents.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sqlite3
+from pathlib import Path
+
+MAX_DUMP_BYTES = 512 * 1024 * 1024
+REQUIRED_TABLES = {
+    "instruments",
+    "provider_symbol_mappings",
+    "instrument_entitlements",
+    "websocket_tickets",
+    "websocket_server_control",
+    "active_quote_hubs",
+    "provider_hub_leases",
+    "ohlcv_provider_mappings",
+    "ohlcv_websocket_tickets",
+    "ohlcv_server_control",
+    "spot_provider_mappings",
+    "spot_market_data_control",
+    "spot_websocket_tickets",
+    "spot_instrument_shards",
+    "ctrader_market_data_control",
+    "ctrader_websocket_tickets",
+    "account_market_data_daily_quota",
+}
+
+
+def verify_dump_text(sql_dump: str, *, max_bytes: int = MAX_DUMP_BYTES) -> dict:
+    if not isinstance(sql_dump, str) or not sql_dump.strip():
+        raise ValueError("backup_dump_empty")
+    encoded = sql_dump.encode("utf-8")
+    if len(encoded) > max_bytes:
+        raise ValueError("backup_dump_exceeds_size_limit")
+    if "\x00" in sql_dump:
+        raise ValueError("backup_dump_contains_nul")
+
+    restored = sqlite3.connect(":memory:")
+    try:
+        restored.execute("PRAGMA foreign_keys = ON")
+        try:
+            restored.executescript(sql_dump)
+        except sqlite3.Error as exc:
+            raise ValueError("backup_restore_sql_invalid") from exc
+
+        tables = {
+            row[0] for row in restored.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        missing = sorted(REQUIRED_TABLES - tables)
+        if missing:
+            raise ValueError("backup_schema_incomplete:" + ",".join(missing))
+
+        integrity = restored.execute("PRAGMA integrity_check").fetchone()
+        if not integrity or integrity[0] != "ok":
+            raise ValueError("backup_sqlite_integrity_failed")
+
+        foreign_key_violations = list(restored.execute("PRAGMA foreign_key_check"))
+        if foreign_key_violations:
+            raise ValueError("backup_foreign_key_integrity_failed")
+
+        control_tables = (
+            "websocket_server_control",
+            "ohlcv_server_control",
+            "spot_market_data_control",
+            "ctrader_market_data_control",
+        )
+        control_rows = {}
+        for table in control_tables:
+            count = restored.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            if count != 1:
+                raise ValueError(f"backup_control_cardinality_invalid:{table}")
+            control_rows[table] = count
+
+        return {
+            "valid": True,
+            "table_count": len(tables),
+            "required_tables": len(REQUIRED_TABLES),
+            "foreign_key_violations": 0,
+            "integrity": "ok",
+            "control_row_counts": control_rows,
+        }
+    finally:
+        restored.close()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dump", required=True, type=Path,
+                        help="Path to the decrypted D1 SQL export")
+    args = parser.parse_args()
+    try:
+        size = args.dump.stat().st_size
+        if size <= 0 or size > MAX_DUMP_BYTES:
+            raise ValueError("backup_dump_size_invalid")
+        result = verify_dump_text(args.dump.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError) as exc:
+        print(json.dumps({"valid": False, "error": str(exc)}, sort_keys=True))
+        return 1
+    print(json.dumps(result, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
