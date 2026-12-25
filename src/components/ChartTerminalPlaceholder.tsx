@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, CandlestickChart, Crosshair, Maximize2, MoveUpRight, Waves } from 'lucide-react';
+import { Activity, Crosshair, Maximize2, MoveUpRight, Waves } from 'lucide-react';
 import './ChartTerminalPlaceholder.css';
 
 type TimeframeGroup = 'seconds' | 'minutes' | 'hours' | 'days';
@@ -27,7 +27,7 @@ const ChartTerminalPlaceholder: React.FC = () => {
         {(['seconds', 'minutes', 'hours', 'days'] as TimeframeGroup[]).map((item) => (
           <button key={item} type="button" className={group === item ? 'is-active' : ''} aria-pressed={group === item}
             onClick={() => { setGroup(item); setInterval(intervals[item][0]); }}>
-            {item === 'seconds' ? <Activity size={17}/> : item === 'minutes' ? <CandlestickChart size={17}/> : item === 'hours' ? <Waves size={17}/> : <span>▦</span>}
+            {item === 'seconds' ? <Activity size={17}/> : item === 'minutes' ? <Activity size={17}/> : item === 'hours' ? <Waves size={17}/> : <span>▦</span>}
             {item[0].toUpperCase() + item.slice(1)}
           </button>
         ))}
@@ -48,7 +48,7 @@ const ChartTerminalPlaceholder: React.FC = () => {
         <button type="button" aria-pressed={tool === 'cursor'} className={tool === 'cursor' ? 'is-active' : ''} onClick={() => setTool('cursor')} aria-label="Cursor"><Crosshair size={17}/></button>
         <button type="button" aria-pressed={tool === 'measure'} className={tool === 'measure' ? 'is-active' : ''} onClick={() => setTool('measure')} aria-label="Measure"><MoveUpRight size={17}/></button>
         <button type="button" aria-pressed={tool === 'levels'} className={tool === 'levels' ? 'is-active' : ''} onClick={() => setTool('levels')} aria-label="Price levels"><Waves size={17}/></button>
-        <button type="button" aria-pressed={tool === 'layout'} className={tool === 'layout' ? 'is-active' : ''} onClick={() => setTool('layout')} aria-label="Chart layout"><CandlestickChart size={17}/></button>
+        <button type="button" aria-pressed={tool === 'layout'} className={tool === 'layout' ? 'is-active' : ''} onClick={() => setTool('layout')} aria-label="Chart layout"><Activity size={17}/></button>
         <span/>
         <button type="button" className="chart-terminal__depth" disabled><Activity size={15}/> Depth</button>
         <button type="button" aria-label="Expand chart"><Maximize2 size={17}/></button>
