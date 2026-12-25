@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { lstat, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -16,6 +16,13 @@ const SCANNED_EXTENSIONS = new Set([
 ]);
 
 async function collectFiles(directory) {
+  const metadata = await lstat(directory);
+  if (metadata.isSymbolicLink()) {
+    throw new Error('Symbolic links are not allowed in frontend scan inputs.');
+  }
+  if (!metadata.isDirectory()) {
+    throw new Error('Frontend scan input must be a directory.');
+  }
   const entries = await readdir(directory, { withFileTypes: true });
   const files = [];
   for (const entry of entries) {
