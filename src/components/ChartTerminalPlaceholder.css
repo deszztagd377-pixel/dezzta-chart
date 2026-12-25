@@ -11,10 +11,10 @@
 .chart-terminal__intervals::-webkit-scrollbar{display:none}
 .chart-terminal__intervals button{flex:0 0 auto;min-width:40px;padding:0 8px;border:1px solid rgba(49,118,210,.28);border-radius:8px;background:#08162f;color:#9db8dc;font-size:10px;font-weight:750}
 .chart-terminal__intervals button.is-active{border-color:#1aa9ff;background:linear-gradient(120deg,#087df0,#3849c8);color:white;box-shadow:0 0 11px rgba(0,130,255,.25)}
-.chart-terminal__market-strip{display:grid;grid-template-columns:auto minmax(90px,1.5fr) repeat(4,minmax(0,1fr));align-items:center;gap:7px;padding:7px 9px;border:1px solid rgba(27,132,255,.3);border-radius:11px;background:linear-gradient(110deg,#0b1932,#0d1530 58%,#0b2034)}
+.chart-terminal__market-strip{display:grid;grid-template-columns:38px minmax(106px,1.65fr) repeat(4,minmax(0,.72fr));align-items:center;gap:7px;padding:7px 9px;border:1px solid rgba(27,132,255,.3);border-radius:11px;background:linear-gradient(110deg,#0b1932,#0d1530 58%,#0b2034)}
 .chart-terminal__coin{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#f7931a;color:white;font-size:24px;font-weight:900}
 .chart-terminal__pair,.chart-terminal__market-strip>div:not(.chart-terminal__coin){display:grid;gap:3px;min-width:0}
-.chart-terminal__pair strong{font-size:13px;white-space:nowrap}
+.chart-terminal__pair strong{font-size:13px;white-space:nowrap}.chart-terminal__pair-values{display:flex;align-items:baseline;gap:8px}.chart-terminal__pair-values b{color:#d9f5ff;font-size:12px;font-variant-numeric:tabular-nums}.chart-terminal__pair-values em{color:#91a9c9;font-size:9px;font-style:normal;font-weight:800}
 .chart-terminal__pair small,.chart-terminal__market-strip small{color:#829fc5;font-size:7px;font-weight:800;letter-spacing:.35px;white-space:nowrap}
 .chart-terminal__market-strip>div:not(.chart-terminal__coin) strong{font-size:10px;font-variant-numeric:tabular-nums}
 .chart-terminal__toolbar{display:flex;align-items:center;gap:5px;padding:6px 8px;border-bottom:1px solid rgba(38,131,240,.24)}
@@ -36,5 +36,19 @@
 .chart-terminal__insights article>span{color:#37caff;font-size:15px;font-weight:900}
 .chart-terminal__insights strong{font-size:7px;text-align:center;white-space:nowrap}
 .chart-terminal__insights small{color:#809abb;font-size:6px;font-weight:800}
-@media(max-width:380px){.chart-terminal__market-strip{gap:4px;padding:6px}.chart-terminal__coin{width:31px;height:31px;font-size:20px}.chart-terminal__pair strong{font-size:11px}.chart-terminal__pair small,.chart-terminal__market-strip small{font-size:6px}.chart-terminal__market-strip>div:not(.chart-terminal__coin) strong{font-size:9px}.chart-terminal__timeframe-groups button{min-height:48px}.chart-terminal__insights strong{font-size:6px}}
+@media(max-width:380px){.chart-terminal__market-strip{grid-template-columns:32px minmax(94px,1.55fr) repeat(4,minmax(0,.68fr));gap:4px;padding:6px}.chart-terminal__coin{width:31px;height:31px;font-size:20px}.chart-terminal__pair strong{font-size:11px}.chart-terminal__pair small,.chart-terminal__market-strip small{font-size:5.5px;letter-spacing:.1px}.chart-terminal__pair-values b{font-size:10px}.chart-terminal__pair-values em{font-size:8px}.chart-terminal__market-strip>div:not(.chart-terminal__coin) strong{font-size:8px}.chart-terminal__timeframe-groups button{min-height:48px}.chart-terminal__insights strong{font-size:6px}}
 @media(prefers-reduced-motion:reduce){.chart-terminal button{transition:none!important}}
+
+/* Measured reference proportions: compact controls, six-part market strip, chart and five insight tiles. */
+.chart-terminal{gap:0;padding:0 8px 5px;background:radial-gradient(ellipse at 8% 0%,rgba(0,105,255,.12),transparent 34%),linear-gradient(180deg,#030918 0%,#020714 100%)}
+.chart-terminal__preset-row{min-height:43px;padding:4px 6px;border-radius:13px}
+.chart-terminal__timeframe-groups{padding:5px 5px 3px;gap:3px}
+.chart-terminal__timeframe-groups button{min-height:58px;border-radius:10px}
+.chart-terminal__intervals{padding:3px 5px 6px}
+.chart-terminal__market-strip{min-height:66px;margin-top:1px;border-radius:12px}
+.chart-terminal__toolbar{min-height:45px;padding:5px 2px}
+.chart-terminal__toolbar button{min-width:34px;min-height:35px}
+.chart-terminal__plot{min-height:180px;border:1px solid rgba(35,118,220,.22);border-radius:10px;background:#020817}
+.chart-terminal__insights{margin-top:6px;padding:6px 0 2px;border:0;background:transparent}
+.chart-terminal__insights article{min-height:64px;border-radius:10px}
+@media(max-width:380px){.chart-terminal{padding-left:6px;padding-right:6px}.chart-terminal__market-strip{min-height:62px}.chart-terminal__toolbar{gap:4px}.chart-terminal__toolbar button{min-width:30px;padding:0 5px}.chart-terminal__insights article{min-height:58px}}
