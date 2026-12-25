@@ -56,15 +56,22 @@ export class ScannerDepthSnapshotStore {
     const timestampMs = value.receivedAtMs;
     const eventTimeMs = value.eventTimeMs;
     const telemetry = value.feedIntegrity;
-    const feedIntegrity = typeof telemetry === 'object' && telemetry !== null && !Array.isArray(telemetry) &&
-      Number.isSafeInteger((telemetry as Record<string, unknown>).sequenceGaps) && Number((telemetry as Record<string, unknown>).sequenceGaps) >= 0 &&
-      Number.isSafeInteger((telemetry as Record<string, unknown>).duplicateOrReplayFrames) && Number((telemetry as Record<string, unknown>).duplicateOrReplayFrames) >= 0 &&
-      Number.isSafeInteger((telemetry as Record<string, unknown>).outOfOrderFrames) && Number((telemetry as Record<string, unknown>).outOfOrderFrames) >= 0 &&
+    const telemetryRecord = typeof telemetry === 'object' && telemetry !== null && !Array.isArray(telemetry)
+      ? telemetry as Record<string, unknown> : null;
+    const upstreamSessionId = telemetryRecord?.upstreamSessionId;
+    const feedIntegrity = telemetryRecord !== null &&
+      typeof upstreamSessionId === 'string' &&
+      upstreamSessionId.length > 0 &&
+      upstreamSessionId.length <= 128 &&
+      Number.isSafeInteger(telemetryRecord.sequenceGaps) && Number(telemetryRecord.sequenceGaps) >= 0 &&
+      Number.isSafeInteger(telemetryRecord.duplicateOrReplayFrames) && Number(telemetryRecord.duplicateOrReplayFrames) >= 0 &&
+      Number.isSafeInteger(telemetryRecord.outOfOrderFrames) && Number(telemetryRecord.outOfOrderFrames) >= 0 &&
       typeof eventTimeMs === 'number' && Number.isSafeInteger(eventTimeMs) && eventTimeMs >= 0
       ? Object.freeze({
-          sequenceGaps: Number((telemetry as Record<string, unknown>).sequenceGaps),
-          duplicateOrReplayFrames: Number((telemetry as Record<string, unknown>).duplicateOrReplayFrames),
-          outOfOrderFrames: Number((telemetry as Record<string, unknown>).outOfOrderFrames),
+          upstreamSessionId: upstreamSessionId,
+          sequenceGaps: Number(telemetryRecord.sequenceGaps),
+          duplicateOrReplayFrames: Number(telemetryRecord.duplicateOrReplayFrames),
+          outOfOrderFrames: Number(telemetryRecord.outOfOrderFrames),
           ingestAgeMs: Number(timestampMs) >= eventTimeMs ? Number(timestampMs) - eventTimeMs : null,
           receivedAtMs: Number(timestampMs),
         })
@@ -90,6 +97,7 @@ export class ScannerDepthSnapshotStore {
     // from the preceding snapshot; any newly observed anomaly resets it.
     const integrityCountersUnchanged = Boolean(
       existing?.feedIntegrity && feedIntegrity &&
+      existing.feedIntegrity.upstreamSessionId === feedIntegrity.upstreamSessionId &&
       existing.feedIntegrity.sequenceGaps === feedIntegrity.sequenceGaps &&
       existing.feedIntegrity.duplicateOrReplayFrames === feedIntegrity.duplicateOrReplayFrames &&
       existing.feedIntegrity.outOfOrderFrames === feedIntegrity.outOfOrderFrames,

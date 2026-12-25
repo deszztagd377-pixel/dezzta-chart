@@ -14,7 +14,7 @@ function depth(sequence: number, overrides: Record<string, unknown> = {}): SpotM
     type: 'depth_update', provider: 'binance_spot', symbol: 'BTCUSDT',
     snapshot: true, finalUpdateId: sequence, receivedAtMs,
     eventTimeMs: receivedAtMs - 1,
-    feedIntegrity: { sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
+    feedIntegrity: { upstreamSessionId: 'session-1', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
     bids: [['100', '2'], ['99', '3']], asks: [['101', '4'], ['102', '5']],
     ...overrides,
   } as SpotMarketEvent;
@@ -34,10 +34,10 @@ describe('ScannerDepthSnapshotStore', () => {
     expect(store.publish(depth(10, {
       receivedAtMs,
       eventTimeMs: receivedAtMs - 125,
-      feedIntegrity: { sequenceGaps: 1, duplicateOrReplayFrames: 2, outOfOrderFrames: 3 },
+      feedIntegrity: { upstreamSessionId: 'session-1', sequenceGaps: 1, duplicateOrReplayFrames: 2, outOfOrderFrames: 3 },
     }), identity)).toBe(true);
     expect(store.getSnapshot().snapshots[0].feedIntegrity).toEqual({
-      sequenceGaps: 1, duplicateOrReplayFrames: 2, outOfOrderFrames: 3,
+      upstreamSessionId: 'session-1', sequenceGaps: 1, duplicateOrReplayFrames: 2, outOfOrderFrames: 3,
       ingestAgeMs: 125, receivedAtMs,
     });
   });
@@ -47,10 +47,10 @@ describe('ScannerDepthSnapshotStore', () => {
     expect(store.publish(depth(10, {
       receivedAtMs,
       eventTimeMs: receivedAtMs + 25,
-      feedIntegrity: { sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
+      feedIntegrity: { upstreamSessionId: 'session-1', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
     }), identity)).toBe(true);
     expect(store.getSnapshot().snapshots[0].feedIntegrity).toMatchObject({
-      sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
+      upstreamSessionId: 'session-1', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
       ingestAgeMs: null, receivedAtMs,
     });
   });
@@ -197,11 +197,29 @@ describe('observed aggregate-level presence', () => {
     expect(current.bids[1].observedSinceMs).toBe(start);
   });
 
+  it('restarts aggregate-level presence when the upstream reconnects into a new session', () => {
+    const store = new ScannerDepthSnapshotStore();
+    const start = 1_800_000_000_000;
+    expect(store.publish(depth(10, { receivedAtMs: start }), identity)).toBe(true);
+    expect(store.publish(depth(11, {
+      receivedAtMs: start + 250,
+      feedIntegrity: {
+        upstreamSessionId: 'session-2',
+        sequenceGaps: 0,
+        duplicateOrReplayFrames: 0,
+        outOfOrderFrames: 0,
+      },
+    }), identity)).toBe(true);
+    const current = store.getSnapshot().snapshots[0];
+    expect(current.bids[0].observedSinceMs).toBe(start + 250);
+    expect(current.asks[0].observedSinceMs).toBe(start + 250);
+  });
+
   it('restarts aggregate-level presence when cumulative sequence-gap, replay or out-of-order counters increase', () => {
     const cases = [
-      { sequenceGaps: 1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
-      { sequenceGaps: 0, duplicateOrReplayFrames: 1, outOfOrderFrames: 0 },
-      { sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 1 },
+      { upstreamSessionId: 'session-1', sequenceGaps: 1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
+      { upstreamSessionId: 'session-1', sequenceGaps: 0, duplicateOrReplayFrames: 1, outOfOrderFrames: 0 },
+      { upstreamSessionId: 'session-1', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 1 },
     ];
     for (const changedCounters of cases) {
       const store = new ScannerDepthSnapshotStore();

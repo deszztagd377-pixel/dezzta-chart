@@ -358,6 +358,7 @@ test("live depth synchronization publishes an initial snapshot and recovers sequ
   });
   allowDepthSnapshotRequestBudget(upstream);
   upstream.symbols = ["BTCUSDT"];
+  upstream.upstreamSessionId = "depth-sync-test-session";
   upstream.identities.set("BTCUSDT", identity);
 
   let snapshotId = 100;
@@ -387,6 +388,7 @@ test("live depth synchronization publishes an initial snapshot and recovers sequ
     assert.equal(published[0].event.snapshot, true);
     assert.equal(published[0].event.finalUpdateId, 101);
     assert.deepEqual(published[0].event.feedIntegrity, {
+      upstreamSessionId: upstream.upstreamSessionId,
       sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
     });
     assert.equal(published[1].event.type, "book_ticker");
@@ -424,6 +426,7 @@ test("live depth synchronization publishes an initial snapshot and recovers sequ
     await upstream.handleDepthFrame(frame(105, 105, "5"), "BTCUSDT");
     await Promise.all([...tasks]);
     assert.deepEqual(published.at(-2).event.feedIntegrity, {
+      upstreamSessionId: upstream.upstreamSessionId,
       sequenceGaps: state.sequenceGaps,
       duplicateOrReplayFrames: state.duplicateOrReplayFrames,
       outOfOrderFrames: state.outOfOrderFrames,
@@ -1581,5 +1584,39 @@ test("late Binance WebSocket upgrade after stop is closed and never attached", a
     assert.deepEqual(upstream.symbols, []);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("each successful Binance upstream connection receives a distinct depth session identity", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  upstream.running = true;
+  upstream.symbols = ["BTCUSDT"];
+  upstream.activeQuotaReservedUntilMs = Date.now() + 60_000;
+  const sockets = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    const socket = {
+      readyState: 0,
+      accept() { this.readyState = 1; },
+      addEventListener() {},
+      close() { this.readyState = 3; },
+    };
+    sockets.push(socket);
+    return { status: 101, webSocket: socket };
+  };
+  try {
+    assert.equal(await upstream.connect(), true);
+    const firstSession = upstream.upstreamSessionId;
+    assert.equal(typeof firstSession, "string");
+    assert.ok(firstSession.length > 0);
+    sockets[0].readyState = 3;
+    upstream.socket = null;
+    assert.equal(await upstream.connect(), true);
+    assert.notEqual(upstream.upstreamSessionId, firstSession);
+    assert.equal(upstream.socket, sockets[1]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await upstream.stop();
   }
 });
