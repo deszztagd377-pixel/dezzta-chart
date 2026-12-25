@@ -84,3 +84,20 @@
 .instrument-catalog__selection-actions button { min-height:36px; }
 .instrument-catalog__footnote { margin-top:14px; }
 @media(max-width:420px){.instrument-catalog{padding:15px 10px calc(22px + env(safe-area-inset-bottom))}.instrument-catalog__item{gap:8px;padding:9px}.instrument-catalog__details strong{font-size:12px}}
+
+
+/* DEZZTA gradient finish — watchlist and instrument catalogue. */
+.instrument-catalog{background:radial-gradient(ellipse at 8% 0%,rgba(0,118,255,.15),transparent 35%),radial-gradient(ellipse at 100% 22%,rgba(106,48,217,.09),transparent 34%),linear-gradient(180deg,#071226,#040916);color:#eaf4ff}
+.instrument-catalog__heading{border-bottom-color:rgba(45,132,240,.25)}
+.instrument-catalog__eyebrow{color:#3bcaff}
+.instrument-catalog__status{border-color:rgba(43,154,255,.32);background:linear-gradient(120deg,rgba(0,113,255,.15),rgba(73,50,178,.13));color:#a7e5ff}
+.instrument-catalog__root-tabs button{border-color:rgba(60,133,222,.24);background:linear-gradient(140deg,#0c1c38,#111b3b);color:#9eb8dc;transition:background .16s ease,border-color .16s ease,transform .16s ease}
+.instrument-catalog__root-tabs button.is-active{border-color:rgba(38,170,255,.82);background:linear-gradient(120deg,#086edc,#2544b4 62%,#5435a5);color:#f1fbff;box-shadow:0 0 14px rgba(0,119,255,.18),inset 0 1px rgba(255,255,255,.15)}
+.instrument-catalog__search input{border-color:rgba(60,143,240,.3);background:linear-gradient(110deg,#091a33,#101b3b);color:#eff8ff}
+.instrument-catalog__item{border-color:rgba(48,132,226,.27);background:linear-gradient(135deg,rgba(13,34,64,.98),rgba(9,17,37,.98) 68%,rgba(31,24,67,.68));transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+.instrument-catalog__item:active{transform:scale(.99)}
+.instrument-catalog__item.is-selected{border-color:rgba(36,174,255,.78);background:linear-gradient(125deg,rgba(0,91,188,.35),rgba(49,38,133,.32));box-shadow:0 0 15px rgba(0,112,255,.12),inset 0 1px rgba(255,255,255,.04)}
+.instrument-catalog__symbol{border-color:rgba(38,172,255,.35);background:linear-gradient(145deg,rgba(0,131,255,.25),rgba(87,48,196,.2));color:#8deaff}
+.instrument-catalog__selection{border-color:rgba(40,155,255,.32);border-radius:12px;background:linear-gradient(130deg,rgba(0,78,143,.23),rgba(34,24,91,.22))}
+.instrument-catalog__selection-actions button{border-color:rgba(42,151,255,.42);background:linear-gradient(120deg,#086bd5,#3542a6);color:white}
+@media(prefers-reduced-motion:no-preference){.instrument-catalog__item:focus-within{box-shadow:0 0 16px rgba(0,117,255,.11)}}
