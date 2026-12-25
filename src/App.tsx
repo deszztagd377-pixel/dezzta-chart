@@ -84,7 +84,7 @@ const App: React.FC = () => {
 
   return (
     <div className="app-container">
-      <Header />
+      <Header onOpenAnalysis={() => setActiveItem('pair-detail')} />
       {marketFeedShutdownWarning && (
         <p role="alert" className="market-feed-shutdown-warning">{marketFeedShutdownWarning}</p>
       )}
