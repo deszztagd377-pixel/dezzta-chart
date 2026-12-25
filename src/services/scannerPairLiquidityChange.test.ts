@@ -14,6 +14,7 @@ function snapshot(
   bids = [{ price: 100, size: 2 }],
   asks = [{ price: 101, size: 3 }],
   feedIntegrity: OrderBookSnapshot["feedIntegrity"] = {
+    upstreamSessionId: "session-1",
     sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
     ingestAgeMs: 1, receivedAtMs: timestampMs,
   },
@@ -108,11 +109,13 @@ describe("ScannerLiquidityChangeAccumulator", () => {
     const start = 1_800_000_000_000;
     tracker.publish(snapshot(10, start));
     const anomalous = snapshot(11, start + 250, undefined, undefined, {
+      upstreamSessionId: "session-1",
       sequenceGaps: 1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
       ingestAgeMs: 1, receivedAtMs: start + 250,
     });
     expect(tracker.publish(anomalous)).toMatchObject({ state: "warming_up", previousSequence: null });
     expect(tracker.publish(snapshot(12, start + 500, undefined, undefined, {
+      upstreamSessionId: "session-1",
       sequenceGaps: 1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
       ingestAgeMs: 1, receivedAtMs: start + 500,
     }))).toMatchObject({ state: "observed", previousSequence: 11, sequence: 12 });
@@ -129,6 +132,7 @@ describe("ScannerLiquidityChangeAccumulator", () => {
     const mismatched = new ScannerLiquidityChangeAccumulator();
     mismatched.publish(snapshot(20, start));
     expect(mismatched.publish(snapshot(21, start + 250, undefined, undefined, {
+      upstreamSessionId: "session-1",
       sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
       ingestAgeMs: 1, receivedAtMs: start + 249,
     }))?.state).toBe("warming_up");
@@ -139,18 +143,22 @@ describe("ScannerLiquidityChangeAccumulator", () => {
     const start = 1_800_000_000_000;
     tracker.publish(snapshot(10, start));
     expect(tracker.publish(snapshot(11, start + 250, undefined, undefined, {
+      upstreamSessionId: "session-1",
       sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
       ingestAgeMs: 1_001, receivedAtMs: start + 250,
     }))?.state).toBe("warming_up");
     expect(tracker.publish(snapshot(12, start + 500, undefined, undefined, {
+      upstreamSessionId: "session-1",
       sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
       ingestAgeMs: null, receivedAtMs: start + 500,
     }))?.state).toBe("warming_up");
     expect(tracker.publish(snapshot(13, start + 750, undefined, undefined, {
+      upstreamSessionId: "session-1",
       sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
       ingestAgeMs: 3, receivedAtMs: start + 750,
     }))).toMatchObject({ state: "warming_up", previousSequence: null, sequence: 13 });
     expect(tracker.publish(snapshot(14, start + 1_000, undefined, undefined, {
+      upstreamSessionId: "session-1",
       sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
       ingestAgeMs: 3, receivedAtMs: start + 1_000,
     }))).toMatchObject({ state: "observed", previousSequence: 13, sequence: 14 });
@@ -165,6 +173,27 @@ describe("ScannerLiquidityChangeAccumulator", () => {
     });
     expect(tracker.publish(snapshot(12, start + 1_251))).toMatchObject({
       state: "observed", previousSequence: 11, sequence: 12, intervalMs: 250,
+    });
+  });
+
+  it("restarts liquidity observation when the upstream session changes even if counters reset to zero", () => {
+    const tracker = new ScannerLiquidityChangeAccumulator();
+    const start = 1_800_000_000_000;
+    tracker.publish(snapshot(10, start));
+    const reconnected = snapshot(11, start + 250, undefined, undefined, {
+      upstreamSessionId: "session-2",
+      sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
+      ingestAgeMs: 1, receivedAtMs: start + 250,
+    });
+    expect(tracker.publish(reconnected)).toMatchObject({
+      state: "warming_up", previousSequence: null, sequence: 11,
+    });
+    expect(tracker.publish(snapshot(12, start + 500, undefined, undefined, {
+      upstreamSessionId: "session-2",
+      sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
+      ingestAgeMs: 1, receivedAtMs: start + 500,
+    }))).toMatchObject({
+      state: "observed", previousSequence: 11, sequence: 12,
     });
   });
 
