@@ -163,3 +163,16 @@
 .spot-indicator-tabs button[aria-selected=true]{background:linear-gradient(120deg,#087be9,#4338ad 68%,#087d87);border-color:rgba(73,204,255,.72);color:#fff;box-shadow:0 0 13px rgba(0,132,255,.18)}
 @media(max-width:380px){.spot-chart-toolbar button,.spot-chart-intervals button,.spot-indicator-tabs button{min-height:34px}}
 @media(prefers-reduced-motion:reduce){.spot-chart-toolbar button,.spot-chart-intervals button,.spot-indicator-tabs button{transition:none}}
+
+
+/* Reference interval rail: separate second and time-based ranges without enabling unverified feeds. */
+.spot-chart-intervals{display:grid;gap:5px;padding:6px 8px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;background:linear-gradient(105deg,#06132a,#10183a 58%,#082337);border-bottom:1px solid rgba(43,139,255,.24)}
+.spot-chart-intervals::-webkit-scrollbar{display:none}
+.spot-chart-interval-group{display:flex;align-items:center;gap:5px;min-width:max-content}
+.spot-chart-interval-group>span{flex:0 0 34px;color:#5c9bc9;font-size:7px;font-weight:900;letter-spacing:.7px}
+.spot-chart-interval-group button{min-width:34px;min-height:29px;padding:0 7px;border:1px solid rgba(57,126,213,.25);border-radius:8px;background:linear-gradient(145deg,#0b1b38,#0b1229);color:#9db8d9;font-size:9px;font-weight:750}
+.spot-chart-interval-group button.is-active{border-color:#24aaff;background:linear-gradient(125deg,#087fe9,#3349c1 62%,#5737a8);color:#fff;box-shadow:0 0 12px rgba(0,126,255,.22),inset 0 1px rgba(255,255,255,.15)}
+.spot-chart-interval-group button:disabled{opacity:.58;cursor:not-allowed}
+.spot-chart-interval-group button:focus-visible{outline:2px solid #48cfff;outline-offset:2px}
+@media(max-width:380px){.spot-chart-intervals{padding:5px 6px;gap:4px}.spot-chart-interval-group{gap:4px}.spot-chart-interval-group>span{flex-basis:29px;font-size:6px}.spot-chart-interval-group button{min-width:30px;min-height:27px;padding:0 5px;font-size:8px}}
+@media(prefers-reduced-motion:reduce){.spot-chart-interval-group button{transition:none!important}}
