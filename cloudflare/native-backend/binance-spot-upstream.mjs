@@ -87,6 +87,7 @@ export class BinanceSpotUpstream {
     this.depthStates = new Map();
     this.lastPublishedTopOfBook = new Map();
     this.connectedAtMs = null;
+    this.upstreamSessionId = null;
     this.symbols = [];
     this.identities = new Map();
     this.metrics = {
@@ -376,6 +377,7 @@ export class BinanceSpotUpstream {
     socket.accept();
     this.socket = socket;
     this.connectedAtMs = Date.now();
+    this.upstreamSessionId = crypto.randomUUID();
     this.metrics.connections += 1;
     this.metrics.reconnects = Math.max(0, this.metrics.connections - 1);
     this.reconnectDelayMs = MIN_RECONNECT_MS;
@@ -696,6 +698,7 @@ export class BinanceSpotUpstream {
       eventTimeMs: Number.isSafeInteger(eventTimeMs) ? eventTimeMs : receivedAtMs,
       receivedAtMs,
       feedIntegrity: {
+        upstreamSessionId: this.upstreamSessionId,
         sequenceGaps: state.sequenceGaps,
         duplicateOrReplayFrames: state.duplicateOrReplayFrames,
         outOfOrderFrames: state.outOfOrderFrames,
