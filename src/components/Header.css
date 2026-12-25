@@ -46,3 +46,14 @@
 .header-analysis:focus-visible{outline:2px solid #48cfff;outline-offset:3px}
 .header-feed-state,.header-provider{user-select:none}
 @media(prefers-reduced-motion:reduce){.header-analysis{transition:none}}
+
+
+.header{background:linear-gradient(100deg,#030a1c 0%,#0a1633 48%,#071b31 100%);box-shadow:0 5px 20px rgba(0,0,0,.16)}
+.header-mark{filter:drop-shadow(0 0 7px rgba(0,126,255,.2))}
+.header-title{background:linear-gradient(100deg,#f4f8ff 0%,#a8dfff 48%,#f1f6ff 100%);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.header-title span{-webkit-text-fill-color:#70dfff}
+.header-feed-state,.header-provider{min-height:26px;box-shadow:inset 0 1px rgba(255,255,255,.035)}
+.header-analysis{transition:transform .16s ease,filter .16s ease,box-shadow .16s ease}
+.header-analysis:hover{box-shadow:0 0 13px rgba(0,142,255,.18)}
+@media(max-width:360px){.header{min-height:54px}.header-feed-state,.header-provider{min-height:24px}}
+@media(prefers-reduced-motion:reduce){.header-analysis{transition:none}}
