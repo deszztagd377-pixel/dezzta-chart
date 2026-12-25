@@ -75,9 +75,9 @@ jobs:
           node -e 'const config=JSON.parse(require("node:fs").readFileSync("capacitor.config.json","utf8")); if(config.androidScheme!=="https") process.exit(1); console.log("Capacitor Android origin pinned to https://localhost")'
           npx cap add android
           npx cap sync android
-          # Add Google's public Maven Central mirror ahead of Central. This
-          # preserves the original repositories as fallback and mitigates
-          # transient HTTP 429 responses without changing dependency versions.
+          # Use Google's public Maven Central mirror as the repository target.
+          # The GitHub runner is currently receiving HTTP 429 from repo.maven.apache.org;
+          # retaining it as a fallback would keep the same failure path.
           python - <<'PY'
           from pathlib import Path
           root = Path("android")
@@ -85,15 +85,45 @@ jobs:
           changed = 0
           for path in [*root.rglob("*.gradle"), *root.rglob("*.gradle.kts")]:
               source = path.read_text(encoding="utf-8")
-              if "mavenCentral()" not in source or mirror in source:
+              if "mavenCentral()" not in source:
                   continue
-              source = source.replace("mavenCentral()", mirror + "\n        mavenCentral()")
+              source = source.replace("mavenCentral()", mirror)
               path.write_text(source, encoding="utf-8")
               changed += 1
           if changed == 0:
               raise SystemExit("No generated Gradle Maven Central repository declarations were updated")
-          print(f"Configured Google Maven Central mirror in {changed} generated Gradle files")
+          print(f"Replaced Maven Central with Google mirror in {changed} generated Gradle files")
           PY
+          # Some Capacitor/Android plugins declare repositories in settings or
+          # buildscript scopes that are not consistently covered by generated
+          # project files. Rewrite those repository URLs too at Gradle runtime.
+          cat > "$RUNNER_TEMP/dezzta-maven-mirror.init.gradle" <<'GRADLE'
+          import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+          def mirrorUri = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+          def redirectCentral = { repositories ->
+              repositories.all { repository ->
+                  if (repository instanceof MavenArtifactRepository &&
+                      repository.url.toString().startsWith("https://repo.maven.apache.org/maven2")) {
+                      repository.url = mirrorUri
+                  }
+              }
+          }
+
+          settingsEvaluated { settings ->
+              redirectCentral(settings.pluginManagement.repositories)
+              try {
+                  redirectCentral(settings.dependencyResolutionManagement.repositories)
+              } catch (MissingPropertyException ignored) {
+                  // Older Gradle settings may not expose dependencyResolutionManagement.
+              }
+          }
+
+          gradle.beforeProject { project ->
+              redirectCentral(project.repositories)
+              redirectCentral(project.buildscript.repositories)
+          }
+          GRADLE
           test -s dist/assets/sql-wasm.wasm
           test -s android/app/src/main/assets/capacitor.plugins.json
           cat android/app/src/main/assets/capacitor.plugins.json
@@ -109,7 +139,7 @@ jobs:
           chmod +x ./gradlew
           for attempt in 1 2 3 4 5; do
             log_file="$RUNNER_TEMP/gradle-assemble-debug.log"
-            if ./gradlew --no-daemon --stacktrace assembleDebug 2>&1 | tee "$log_file"; then
+            if ./gradlew --no-daemon --max-workers=2 --no-parallel -I "$RUNNER_TEMP/dezzta-maven-mirror.init.gradle" --stacktrace assembleDebug 2>&1 | tee "$log_file"; then
               exit 0
             fi
             if ! grep -Eqi 'Too Many Requests|status code (429|5[0-9][0-9])|HTTP (429|5[0-9][0-9])' "$log_file"; then
