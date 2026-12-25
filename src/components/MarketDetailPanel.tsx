@@ -50,6 +50,7 @@ const SpotCandleSnapshot: React.FC<{ instrument: SpotInstrument }> = ({ instrume
 const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenWatchlist }) => {
   const [tab, setTab] = useState<AnalysisTab>('analysis');
   const [selectedModule, setSelectedModule] = useState<string | null>(null);
+  const [insightExpanded, setInsightExpanded] = useState(false);
   const visibleModules = modules.filter(module => tab === 'analysis'
     ? module.group === 'analysis'
     : tab === 'tools' ? module.group === 'tools'
@@ -124,6 +125,16 @@ const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenW
           <small>Provider integrity telemetry required</small>
         </article>
       </div>
+      <article className="pair-detail__insight" aria-label="DEZZTA Insight">
+        <header><span className="pair-detail__insight-mark"><Activity size={15}/></span><div><small>DEZZTA INTELLIGENCE</small><strong>DEZZTA Insight</strong></div><span className="pair-detail__insight-state">AWAITING EVENTS</span></header>
+        <p>Market interpretation is intentionally withheld until verified trade and depth events are available for {pairLabel ?? 'the selected instrument'}.</p>
+        {insightExpanded && <div className="pair-detail__insight-detail">
+          <span><b>Available now:</b> provider-backed candle snapshot, when received.</span>
+          <span><b>Not yet available:</b> aggressor-side flow, bid/ask depth, absorption and liquidity migration.</span>
+          <span><b>Integrity rule:</b> no synthetic values are used to fill missing observations.</span>
+        </div>}
+        <button type="button" aria-expanded={insightExpanded} onClick={() => setInsightExpanded(value => !value)}>{insightExpanded ? 'Hide evidence details' : 'View evidence details'} <ChevronDown size={13}/></button>
+      </article>
       <p className="pair-detail__footnote">Candle updates are reflected from the selected pair's provider-backed series. Depth, liquidity, absorption, CVD and trade-flow metrics remain unavailable until their own verified event streams are connected. Navigation does not activate a market feed.</p>
     </section>
   );
