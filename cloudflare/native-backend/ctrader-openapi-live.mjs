@@ -386,14 +386,16 @@ export class CtraderOpenApiLiveAdapter {
       if (!pendingEntry) return;
       this.pending.delete(message.clientMsgId);
     } else {
-      // Retain compatibility with provider responses that omit clientMsgId;
-      // only those may use the unambiguous expected-payload fallback.
-      for (const [id, entry] of this.pending) {
-        if (entry.expectedType === message.payloadType) {
-          pendingEntry = entry;
-          this.pending.delete(id);
-          break;
-        }
+      // Retain compatibility with responses that omit clientMsgId only when
+      // exactly one in-flight request expects this payload type. Never guess
+      // between concurrent requests with the same response type.
+      const matchingEntries = [...this.pending.entries()].filter(
+        ([, entry]) => entry.expectedType === message.payloadType,
+      );
+      if (matchingEntries.length === 1) {
+        const [id, entry] = matchingEntries[0];
+        pendingEntry = entry;
+        this.pending.delete(id);
       }
     }
     if (pendingEntry) {
