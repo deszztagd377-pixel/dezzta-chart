@@ -1,18 +1,25 @@
-import React from 'react';
-import { Activity, ArrowUpRight, Droplets, Gauge, Layers, RadioTower, ShieldCheck, Waves } from 'lucide-react';
+import React, { useState } from 'react';
+import { Activity, ArrowUpRight, BarChart3, BookOpen, ChevronDown, ChevronRight, CircleHelp, Droplets, Gauge, Layers, PlayCircle, RadioTower, ShieldCheck, Waves, Whale, Wrench } from 'lucide-react';
 import type { SpotInstrument } from '../services/spotMarketDataClient';
 import { useSpotMarketDataSeriesSnapshot } from '../services/spotMarketDataSeriesStore';
 import './MarketDetailPanel.css';
 
 interface Props { pairLabel: string | null; spotInstrument: SpotInstrument | null; onOpenWatchlist: () => void; }
+type AnalysisTab = 'analysis' | 'tools' | 'studies' | 'more';
 
 const modules = [
-  { title: 'Market Depth', detail: 'Bid/ask ladder and depth distribution', icon: Layers },
-  { title: 'Liquidity DNA', detail: 'Liquidity thickness, stability and spread profile', icon: Droplets },
-  { title: 'Absorption Observatory', detail: 'Aggressive flow versus observed price response', icon: Waves },
-  { title: 'Market Pressure', detail: 'Order-book imbalance and trade-flow context', icon: Gauge },
-  { title: 'Microstructure Pulse', detail: 'Trades/sec, volume/sec and update cadence', icon: Activity },
-  { title: 'Feed Integrity', detail: 'Latency, sequence continuity and freshness', icon: ShieldCheck },
+  { title: 'Liquidity DNA', detail: 'Liquidity thickness, stability and spread profile', icon: Droplets, group: 'analysis' },
+  { title: 'Absorption Observatory', detail: 'Aggressive flow versus observed price response', icon: Waves, group: 'analysis' },
+  { title: 'Liquidity Migration', detail: 'Track verified changes in resting liquidity', icon: Activity, group: 'analysis' },
+  { title: 'Market Pressure', detail: 'Order-book imbalance and trade-flow context', icon: Gauge, group: 'analysis' },
+  { title: 'Microstructure Pulse', detail: 'Trades/sec, volume/sec and update cadence', icon: Activity, group: 'analysis' },
+  { title: 'Whale Tracker', detail: 'Large observed executions and resting orders', icon: Whale, group: 'analysis' },
+  { title: 'Footprint Pro', detail: 'Bid/ask executed volume by price level', icon: BarChart3, group: 'tools' },
+  { title: 'Liquidity Heatmap', detail: 'Historical resting-liquidity distribution', icon: Droplets, group: 'tools' },
+  { title: 'Volume Profile', detail: 'Volume distribution across traded prices', icon: BarChart3, group: 'tools' },
+  { title: 'Market Replay', detail: 'Replay verified market events in sequence', icon: PlayCircle, group: 'tools' },
+  { title: 'Feed Integrity', detail: 'Latency, sequence continuity and freshness', icon: ShieldCheck, group: 'studies' },
+  { title: 'Market Depth', detail: 'Bid/ask ladder and depth distribution', icon: Layers, group: 'studies' },
 ];
 
 const SpotCandleSnapshot: React.FC<{ instrument: SpotInstrument }> = ({ instrument }) => {
@@ -35,39 +42,91 @@ const SpotCandleSnapshot: React.FC<{ instrument: SpotInstrument }> = ({ instrume
           <div><small>CANDLE TIME</small><strong>{new Date(latest.openTimeMs).toLocaleTimeString()}</strong></div>
         </div>
       ) : <p>No verified Binance Spot candle has been received for this pair.</p>}
-      <small>Source: Binance Spot kline snapshot · This is candle data, not order-book depth or trade-level order flow.</small>
+      <small>Source: Binance Spot kline snapshot · Candle data only, not order-book depth or trade-level order flow.</small>
     </article>
   );
 };
 
-const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenWatchlist }) => (
-  <section className="pair-detail" aria-label="Market Detail in This Pair">
-    <header className="pair-detail__header">
-      <div>
-        <p className="pair-detail__eyebrow">DEZZTA · PAIR INTELLIGENCE</p>
-        <h2>Market Detail in This Pair</h2>
-        <p className="pair-detail__pair">{pairLabel ?? 'No active pair selected'}</p>
-      </div>
-      <span className="pair-detail__state"><i/> Depth and trade snapshot pending</span>
-    </header>
-    {!pairLabel && <div className="pair-detail__empty">
-      <div className="pair-detail__empty-mark"><RadioTower size={24}/></div>
-      <strong>Select a pair to inspect its market structure</strong>
-      <p>Choose an instrument in Watchlist or open a Spot pair from Markets. No prices or liquidity values are fabricated.</p>
-      <button type="button" onClick={onOpenWatchlist}>Open Watchlist <ArrowUpRight size={14}/></button>
-    </div>}
-    {spotInstrument && <SpotCandleSnapshot instrument={spotInstrument}/>}
-    <div className="pair-detail__grid">{modules.map(({ title, detail, icon: Icon }) => (
-      <article className="pair-detail__card" key={title}>
-        <div className="pair-detail__card-icon"><Icon size={18}/></div>
-        <div className="pair-detail__card-copy">
-          <strong>{title}</strong><span>{detail}</span>
-          <small>Requires verified order-book or trade-level source</small>
+const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenWatchlist }) => {
+  const [tab, setTab] = useState<AnalysisTab>('analysis');
+  const [selectedModule, setSelectedModule] = useState<string | null>(null);
+  const visibleModules = modules.filter(module => tab === 'analysis'
+    ? module.group === 'analysis'
+    : tab === 'tools' ? module.group === 'tools'
+      : tab === 'studies' ? module.group === 'studies' : true);
+
+  return (
+    <section className="pair-detail" aria-label="Market Detail in This Pair">
+      <header className="pair-detail__header">
+        <div className="pair-detail__brand">
+          <p className="pair-detail__eyebrow">DEZZTA CHART · PREMIUM ANALYSIS TERMINAL</p>
+          <h2>Market Intelligence</h2>
+          <p className="pair-detail__pair">{pairLabel ?? 'No active pair selected'} · READ-ONLY ANALYSIS</p>
         </div>
-      </article>
-    ))}</div>
-    <p className="pair-detail__footnote">Candle updates are reflected from the selected pair's provider-backed series. Depth, liquidity, absorption and trade-flow metrics remain unavailable until their own verified event streams are connected. Navigation does not activate a market feed.</p>
-  </section>
-);
+        <span className="pair-detail__state"><i/> VERIFIED DATA GATES</span>
+      </header>
+
+      <nav className="pair-detail__tabs" aria-label="Analysis sections">
+        <button type="button" className={tab === 'analysis' ? 'is-active' : ''} aria-pressed={tab === 'analysis'} onClick={() => { setTab('analysis'); setSelectedModule(null); }}><Activity size={14}/> Analysis</button>
+        <button type="button" className={tab === 'tools' ? 'is-active' : ''} aria-pressed={tab === 'tools'} onClick={() => { setTab('tools'); setSelectedModule(null); }}><Wrench size={14}/> Tools</button>
+        <button type="button" className={tab === 'studies' ? 'is-active' : ''} aria-pressed={tab === 'studies'} onClick={() => { setTab('studies'); setSelectedModule(null); }}><BookOpen size={14}/> Studies</button>
+        <button type="button" className={tab === 'more' ? 'is-active' : ''} aria-pressed={tab === 'more'} onClick={() => { setTab('more'); setSelectedModule(null); }}><ChevronDown size={14}/> More</button>
+      </nav>
+
+      {!pairLabel && <div className="pair-detail__empty">
+        <div className="pair-detail__empty-mark"><RadioTower size={24}/></div>
+        <strong>Select a pair to inspect its market structure</strong>
+        <p>Choose an instrument in Watchlist or open a Spot pair from Markets. No prices or liquidity values are fabricated.</p>
+        <button type="button" onClick={onOpenWatchlist}>Open Watchlist <ArrowUpRight size={14}/></button>
+      </div>}
+      {spotInstrument && <SpotCandleSnapshot instrument={spotInstrument}/>}
+
+      <div className="pair-detail__section-heading">
+        <div><small>MARKET INTELLIGENCE MODULES</small><strong>{tab === 'analysis' ? 'Analysis' : tab === 'tools' ? 'Professional Tools' : tab === 'studies' ? 'Market Studies' : 'All Modules'}</strong></div>
+        <span>EVENT DATA REQUIRED</span>
+      </div>
+      <div className="pair-detail__feature-grid">
+        {visibleModules.map(({ title, detail, icon: Icon }) => (
+          <button type="button" className={`pair-detail__feature ${selectedModule === title ? 'is-selected' : ''}`} key={title}
+            aria-expanded={selectedModule === title} onClick={() => setSelectedModule(current => current === title ? null : title)}>
+            <span className="pair-detail__feature-icon"><Icon size={21}/></span>
+            <strong>{title}</strong>
+            <small>{detail}</small>
+            <span className="pair-detail__feature-status">SOURCE PENDING <ChevronRight size={12}/></span>
+          </button>
+        ))}
+      </div>
+      {selectedModule && <article className="pair-detail__module-detail" aria-live="polite">
+        <div><CircleHelp size={16}/><strong>{selectedModule}</strong></div>
+        <p>{modules.find(module => module.title === selectedModule)?.detail}. This module remains unavailable until its required authenticated event source is connected and verified. No simulated readings are displayed.</p>
+        <span>STATUS · WAITING FOR VERIFIED PROVIDER EVENTS</span>
+      </article>}
+
+      <div className="pair-detail__metric-grid">
+        <article className="pair-detail__metric-card pair-detail__metric-card--depth">
+          <header><Layers size={15}/><strong>Market Depth</strong><span>OFFLINE</span></header>
+          <div className="pair-detail__empty-ladder"><span>Bid queue unavailable</span><span>Ask queue unavailable</span></div>
+          <small>Authenticated depth stream required</small>
+        </article>
+        <article className="pair-detail__metric-card">
+          <header><Gauge size={15}/><strong>Order Flow</strong><span>OFFLINE</span></header>
+          <div className="pair-detail__empty-flow"><span>Executed bid/ask volume unavailable</span></div>
+          <small>Trade-level event stream required</small>
+        </article>
+        <article className="pair-detail__metric-card">
+          <header><Activity size={15}/><strong>CVD Analysis</strong><span>OFFLINE</span></header>
+          <div className="pair-detail__empty-flow"><span>No verified aggressor-side trades</span></div>
+          <small>Trade classification source required</small>
+        </article>
+        <article className="pair-detail__metric-card">
+          <header><ShieldCheck size={15}/><strong>Feed Integrity</strong><span>WAITING</span></header>
+          <div className="pair-detail__empty-flow"><span>Latency and sequence metrics unavailable</span></div>
+          <small>Provider integrity telemetry required</small>
+        </article>
+      </div>
+      <p className="pair-detail__footnote">Candle updates are reflected from the selected pair's provider-backed series. Depth, liquidity, absorption, CVD and trade-flow metrics remain unavailable until their own verified event streams are connected. Navigation does not activate a market feed.</p>
+    </section>
+  );
+};
 
 export default MarketDetailPanel;
