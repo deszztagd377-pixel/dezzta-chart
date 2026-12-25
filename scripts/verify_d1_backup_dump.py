@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
+import tempfile
 from pathlib import Path
 
 MAX_DUMP_BYTES = 512 * 1024 * 1024
@@ -75,7 +76,13 @@ def verify_dump_text(sql_dump: str, *, max_bytes: int = MAX_DUMP_BYTES) -> dict:
             "ctrader_market_data_control",
         )
         control_rows = {}
+        required_control_columns = {"id", "enabled", "revision", "updated_at_ms"}
         for table in control_tables:
+            columns = {
+                row[1] for row in restored.execute(f"PRAGMA table_info({table})")
+            }
+            if not required_control_columns.issubset(columns):
+                raise ValueError(f"backup_control_schema_invalid:{table}")
             rows = restored.execute(
                 f"SELECT enabled FROM {table} ORDER BY id"
             ).fetchall()
@@ -97,16 +104,48 @@ def verify_dump_text(sql_dump: str, *, max_bytes: int = MAX_DUMP_BYTES) -> dict:
         restored.close()
 
 
+def verify_encrypted_dump_file(encrypted_path: str | Path, passphrase: bytes) -> dict:
+    """Authenticate, decrypt privately, and validate an encrypted D1 SQL export."""
+    from app.backup_encryption import decrypt_backup_file
+    from cryptography.exceptions import InvalidTag
+
+    encrypted = Path(encrypted_path).expanduser()
+    encrypted_size = encrypted.stat().st_size
+    if encrypted_size <= 0 or encrypted_size > MAX_DUMP_BYTES + 52:
+        raise ValueError("backup_dump_size_invalid")
+    with tempfile.TemporaryDirectory(prefix="dezzta-d1-restore-") as directory:
+        plaintext = Path(directory) / "d1-export.sql"
+        try:
+            decrypt_backup_file(encrypted, plaintext, passphrase)
+        except InvalidTag:
+            raise ValueError("backup_authentication_failed") from None
+        if plaintext.stat().st_size <= 0 or plaintext.stat().st_size > MAX_DUMP_BYTES:
+            raise ValueError("backup_dump_size_invalid")
+        try:
+            sql_dump = plaintext.read_text(encoding="utf-8")
+        except UnicodeError as exc:
+            raise ValueError("backup_restore_encoding_invalid") from exc
+        return verify_dump_text(sql_dump)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dump", required=True, type=Path,
-                        help="Path to the decrypted D1 SQL export")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--dump", type=Path,
+                        help="Path to a decrypted D1 SQL export")
+    source.add_argument("--encrypted-dump", type=Path,
+                        help="Path to an authenticated encrypted D1 SQL export")
     args = parser.parse_args()
     try:
-        size = args.dump.stat().st_size
-        if size <= 0 or size > MAX_DUMP_BYTES:
-            raise ValueError("backup_dump_size_invalid")
-        result = verify_dump_text(args.dump.read_text(encoding="utf-8"))
+        if args.encrypted_dump is not None:
+            from getpass import getpass
+            passphrase = getpass("D1 backup passphrase: ").encode("utf-8")
+            result = verify_encrypted_dump_file(args.encrypted_dump, passphrase)
+        else:
+            size = args.dump.stat().st_size
+            if size <= 0 or size > MAX_DUMP_BYTES:
+                raise ValueError("backup_dump_size_invalid")
+            result = verify_dump_text(args.dump.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, ValueError) as exc:
         print(json.dumps({"valid": False, "error": str(exc)}, sort_keys=True))
         return 1

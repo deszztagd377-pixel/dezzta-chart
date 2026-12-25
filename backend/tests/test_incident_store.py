@@ -20,6 +20,22 @@ def test_journal_persists_and_deduplicates_active_incident(tmp_path):
     assert rows[0]["first_seen_utc"]==first["first_seen_utc"]
 
 
+def test_backward_clock_does_not_regress_last_seen_ordering(tmp_path):
+    store = SQLiteIncidentStore(str(tmp_path / "incidents.sqlite3"))
+    first = store.record_incident(
+        fingerprint="alert_delivery_degraded", category="alert_delivery",
+        severity="warning", summary_code="delivery_attention", now_utc=_at(10),
+    )
+    second = store.record_incident(
+        fingerprint="alert_delivery_degraded", category="alert_delivery",
+        severity="critical", summary_code="delivery_attention", now_utc=_at(2),
+    )
+    assert second["incident_id"] == first["incident_id"]
+    assert second["last_seen_utc"] == first["last_seen_utc"]
+    assert second["severity"] == "critical"
+    assert second["occurrence_count"] == 2
+
+
 def test_acknowledgement_stops_escalation_and_new_occurrence_reopens(tmp_path):
     store=SQLiteIncidentStore(str(tmp_path/"incidents.sqlite3"))
     incident=store.record_incident(fingerprint="alert_delivery_degraded",category="alert_delivery",

@@ -56,6 +56,17 @@ class D1BackupDumpVerificationTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, f"backup_control_not_off:{table}"):
                     verify_dump_text(dump)
 
+    def test_missing_global_control_columns_are_rejected_explicitly(self):
+        dump = self.build_schema_dump() + """
+DROP TABLE websocket_server_control;
+CREATE TABLE websocket_server_control (
+    id INTEGER PRIMARY KEY,
+    active INTEGER NOT NULL
+);
+"""
+        with self.assertRaisesRegex(ValueError, "backup_control_schema_invalid:websocket_server_control"):
+            verify_dump_text(dump)
+
     def test_foreign_key_violations_are_rejected_after_restore(self):
         dump = self.build_schema_dump() + """
 PRAGMA foreign_keys = OFF;
