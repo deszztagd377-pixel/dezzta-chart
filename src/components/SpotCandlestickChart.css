@@ -20,3 +20,26 @@
 .spot-order-flow-unavailable{display:grid;gap:4px;padding:9px 2px 1px}
 .spot-order-flow-unavailable strong{color:#e1bd79;font-size:9px;letter-spacing:.4px}
 .spot-order-flow-unavailable span{color:#8298b3;font-size:9px;line-height:1.4}
+
+
+/* Chart workspace finishing: prioritize plot area and keep controls legible at 360px. */
+.spot-main-chart { background:radial-gradient(ellipse at 80% 0%,rgba(0,112,190,.09),transparent 38%),#080d14; }
+.spot-main-chart__header { min-height:58px; }
+.spot-main-chart__header>div { gap:4px; }
+.spot-main-chart__header strong { color:#edf5fb; font-size:11px; }
+.spot-main-chart__header span { line-height:1.35; }
+.spot-main-chart__canvas { min-height:240px; background:linear-gradient(180deg,rgba(10,20,32,.18),transparent 35%); }
+.spot-indicator-workspace { padding:8px 10px 8px; }
+.spot-indicator-tabs button { min-height:38px; line-height:1.25; white-space:normal; }
+.spot-indicator-controls { min-height:38px; }
+.spot-indicator-controls label { min-height:30px; padding:0 3px; }
+.spot-order-flow-unavailable { min-height:48px; }
+.spot-main-chart footer { min-height:34px; overflow-wrap:anywhere; }
+@media(max-width:380px){
+ .spot-main-chart__header { padding:9px 9px; gap:5px; }
+ .spot-main-chart__header strong { font-size:10px; }
+ .spot-main-chart__header button { padding:7px 6px; font-size:8px; }
+ .spot-indicator-tabs { gap:5px; }
+ .spot-indicator-tabs button { padding:4px 5px; font-size:8px; letter-spacing:.25px; }
+ .spot-main-chart__canvas { min-height:220px; }
+}
