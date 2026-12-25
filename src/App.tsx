@@ -99,29 +99,31 @@ const App: React.FC = () => {
       </div>
 
       <main className="main-content">
-        {activeItem === 'chart' && (
-          <section className="content-panel is-active" aria-label="Chart workspace">
-            <div className="chart-workspace">
-              {selectedSpotChart ? (
-                <SpotCandlestickChart
-                  instrument={selectedSpotChart}
-                  onBackToFutures={() => setSelectedSpotChart(null)}
-                />
-              ) : (
-                <CandlestickChart
-                  isActive={isChartActive}
-                  timeframe={timeframe}
-                  showGrid={showGrid}
-                  selectedContract={selectedContract}
-                  pairEnabled={selectedContractEnabled}
-                  secondTimeframesEnabled={secondTimeframesEnabled}
-                  marketDataApiBaseUrl={marketDataApiBaseUrl}
-                  httpApiBaseUrl={httpApiBaseUrl}
-                />
-              )}
-            </div>
-          </section>
-        )}
+        <section
+          className={`content-panel ${isChartActive ? 'is-active' : 'is-inactive'}`}
+          aria-label="Chart workspace"
+          aria-hidden={!isChartActive}
+        >
+          <div className="chart-workspace">
+            {selectedSpotChart ? (
+              <SpotCandlestickChart
+                instrument={selectedSpotChart}
+                onBackToFutures={() => setSelectedSpotChart(null)}
+              />
+            ) : (
+              <CandlestickChart
+                isActive={isChartActive}
+                timeframe={timeframe}
+                showGrid={showGrid}
+                selectedContract={selectedContract}
+                pairEnabled={selectedContractEnabled}
+                secondTimeframesEnabled={secondTimeframesEnabled}
+                marketDataApiBaseUrl={marketDataApiBaseUrl}
+                httpApiBaseUrl={httpApiBaseUrl}
+              />
+            )}
+          </div>
+        </section>
 
         {activeItem === 'watchlist' && (
           <section className="content-panel is-active" aria-label="Watchlist">
