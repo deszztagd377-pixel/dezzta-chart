@@ -2005,3 +2005,96 @@ test("Spot instrument listing exposes the 2,000-symbol catalogue while remaining
   assert.equal(bindings[3], 2_000);
   assert.ok(!/UPDATE|INSERT|DELETE/i.test(query));
 });
+
+
+test("Binance Spot ticket binds the exact HTTP Origin to the downstream WSS handshake", async () => {
+  const originalFetch = globalThis.fetch;
+  const ticketOrigin = "https://chart-a.example.net";
+  const mismatchedOrigin = "https://chart-b.example.net";
+  const canonicalId = "123e4567-e89b-42d3-a456-426614174000";
+  let storedTicketOrigin = null;
+  let forwardedOrigin = null;
+  const db = {
+    prepare(sql) {
+      let bindings = [];
+      return {
+        bind(...values) { bindings = values; return this; },
+        async first() {
+          if (sql.includes("SELECT enabled FROM spot_market_data_control")) return { enabled: 1 };
+          if (sql.includes("SELECT m.canonical_id AS canonicalInstrumentId")) {
+            return { canonicalInstrumentId: canonicalId };
+          }
+          if (sql.includes("UPDATE spot_websocket_tickets")) {
+            return bindings[2] === storedTicketOrigin
+              ? { subject: "firebase-user-123", canonicalId, symbol: "BTCUSDT" }
+              : null;
+          }
+          if (sql.includes("SELECT 1 AS allowed")) return { allowed: 1 };
+          if (sql.includes("INSERT INTO spot_instrument_shards")) return { canonical_id: canonicalId };
+          throw new Error("Unexpected D1 query in Spot Origin round-trip test: " + sql);
+        },
+        async run() {
+          if (sql.includes("INSERT INTO spot_websocket_tickets")) storedTicketOrigin = bindings[4];
+          return { success: true };
+        },
+      };
+    },
+    async batch() { return []; },
+  };
+  const namespace = {
+    idFromName(value) { return value; },
+    get() {
+      return { fetch: async upstream => {
+        forwardedOrigin = upstream.headers.get("Origin");
+        return new Response("hub accepted", { status: 200 });
+      } };
+    },
+  };
+  const env = {
+    DB: db,
+    SPOT_HUB: namespace,
+    ...firebaseVerifierEnv,
+    CORS_ALLOWED_ORIGINS: ticketOrigin + "," + mismatchedOrigin,
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
+  };
+
+  globalThis.fetch = makeFirebaseLookupFetch({
+    localId: "firebase-user-123", disabled: false, validSince: "0",
+  });
+  try {
+    const ticketResponse = await issueSpotWebSocketTicket(request("/v1/auth/spot-websocket-ticket", {
+      method: "POST",
+      headers: {
+        Origin: ticketOrigin,
+        Authorization: "Bearer " + makeSignedFirebaseToken(),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ symbol: "BTCUSDT", canonicalInstrumentId: canonicalId }),
+    }), env);
+    assert.equal(ticketResponse.status, 200);
+    const { ticket } = await ticketResponse.json();
+    assert.match(ticket, /^[a-f0-9]{64}$/);
+    assert.equal(storedTicketOrigin, ticketOrigin);
+
+    const connect = origin => connectSpotWebSocket(request("/ws/spot-market-data", {
+      headers: {
+        Origin: origin,
+        Upgrade: "websocket",
+        "sec-websocket-protocol": "dezzta.spot.v1, dezzta.spot-ticket." + ticket,
+      },
+    }), env);
+
+    const mismatched = await connect(mismatchedOrigin);
+    assert.equal(mismatched.status, 401);
+    assert.deepEqual(await mismatched.json(), { error: "spot_ticket_invalid_expired_or_consumed" });
+    assert.equal(forwardedOrigin, null);
+
+    const matching = await connect(ticketOrigin);
+    assert.equal(matching.status, 200);
+    assert.equal(forwardedOrigin, ticketOrigin);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
