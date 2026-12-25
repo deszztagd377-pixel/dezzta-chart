@@ -125,7 +125,7 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
       <div className="spot-indicator-workspace">
         <div className="spot-indicator-tabs" role="tablist" aria-label="Indicator categories">
           <button type="button" role="tab" aria-selected={indicatorTab === 'basic'} className={indicatorTab === 'basic' ? 'active' : ''} onClick={() => setIndicatorTab('basic')}>BASIC INDICATOR</button>
-          <button type="button" role="tab" aria-selected={indicatorTab === 'order-flow'} className={indicatorTab === 'order-flow' ? 'active' : ''} onClick={() => setIndicatorTab('order-flow')}>ORDER FLOW PRO</button>
+          <button type="button" role="tab" aria-selected={indicatorTab === 'order-flow'} className={indicatorTab === 'order-flow' ? 'active' : ''} onClick={() => setIndicatorTab('order-flow')}>ORDER FLOW PROFESSIONAL INDICATOR</button>
         </div>
         {indicatorTab === 'basic' ? (
           <div className="spot-indicator-controls" role="group" aria-label="Basic indicators">
