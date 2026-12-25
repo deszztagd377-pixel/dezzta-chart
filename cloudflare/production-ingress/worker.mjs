@@ -84,10 +84,14 @@ function configuredOrigin(value) {
   // private/local-host checks so localhost. and backend.local. cannot bypass
   // the same restrictions applied to their undotted forms.
   const hostname = origin.hostname.toLowerCase().replace(/\.$/, "");
+  const nonPublicHostSuffixes = [
+    ".localhost", ".local", ".internal", ".lan", ".test", ".invalid",
+    ".example", ".workers.dev", ".home.arpa", ".onion", ".alt",
+  ];
   if (origin.protocol !== "https:" || origin.port !== "" || !hostname || hostname.endsWith(".") || origin.username || origin.password ||
       origin.search || origin.hash || (origin.pathname !== "/" && origin.pathname !== "") ||
-      hostname === "localhost" || hostname.endsWith(".localhost") ||
-      hostname.endsWith(".local") || hostname.endsWith(".workers.dev") ||
+      hostname === "localhost" || hostname === "local" || hostname === "home.arpa" ||
+      nonPublicHostSuffixes.some(suffix => hostname.endsWith(suffix)) ||
       hostname.startsWith("127.") || hostname === "0.0.0.0" ||
       hostname.startsWith("10.") || hostname.startsWith("192.168.") ||
       /^172\.(1[6-9]|2[0-9]|3[01])\./.test(hostname) ||
