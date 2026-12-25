@@ -46,36 +46,38 @@ export function installMarketFeedLifecycleShutdown({
   const MAX_SHUTDOWN_RETRIES = 2;
 
   const scheduleShutdownRetry = () => {
-    if (disposed || !offRequired || shutdownRetryTimer !== null ||
+    // A bounded OFF retry must survive listener cleanup: the first shutdown
+    // request may still be in flight when the WebView unmounts.
+    if (!offRequired || shutdownRetryTimer !== null ||
         shutdownRetryCount >= MAX_SHUTDOWN_RETRIES) return;
     shutdownRetryCount += 1;
     offRequestSent = false;
     shutdownRetryTimer = windowTarget.setTimeout(() => {
       shutdownRetryTimer = null;
-      if (offRequired && !disposed) sendGlobalOff();
+      if (offRequired) sendGlobalOff(true);
     }, shutdownRetryCount === 1 ? 500 : 1_500);
   };
 
   const runShutdown = async (token: string) => {
     try {
       const result = await shutdown(apiBaseUrl, token);
-      if (!disposed) {
-        onShutdownResult?.(result);
-        const fullyConfirmed = result.websocketOffConfirmed && result.ohlcvOffConfirmed &&
-          result.spotOffConfirmed && result.ctraderOffConfirmed;
-        if (fullyConfirmed) shutdownRetryCount = 0;
-        else scheduleShutdownRetry();
-      }
-    } catch (error) {
-      if (!disposed) {
-        onShutdownError?.(error);
+      const fullyConfirmed = result.websocketOffConfirmed && result.ohlcvOffConfirmed &&
+        result.spotOffConfirmed && result.ctraderOffConfirmed;
+      if (!disposed) onShutdownResult?.(result);
+      if (fullyConfirmed) {
+        shutdownRetryCount = 0;
+        offRequired = false;
+      } else {
         scheduleShutdownRetry();
       }
+    } catch (error) {
+      if (!disposed) onShutdownError?.(error);
+      scheduleShutdownRetry();
     }
   };
 
-  const sendGlobalOff = () => {
-    if (disposed || offRequestSent) return;
+  const sendGlobalOff = (allowAfterDispose = false) => {
+    if ((disposed && !allowAfterDispose) || offRequestSent) return;
     offRequired = true;
     offRequestSent = true;
 
@@ -89,10 +91,8 @@ export function installMarketFeedLifecycleShutdown({
     void getIdToken()
       .then(runShutdown)
       .catch(error => {
-        if (!disposed) {
-          onShutdownError?.(error);
-          scheduleShutdownRetry();
-        }
+        if (!disposed) onShutdownError?.(error);
+        scheduleShutdownRetry();
       });
   };
 
@@ -103,10 +103,6 @@ export function installMarketFeedLifecycleShutdown({
     }
 
     // Returning to the foreground refreshes credentials, never feed state.
-    offRequired = false;
-    shutdownRetryCount = 0;
-    if (shutdownRetryTimer !== null) windowTarget.clearTimeout(shutdownRetryTimer);
-    shutdownRetryTimer = null;
     offRequired = false;
     shutdownRetryCount = 0;
     if (shutdownRetryTimer !== null) windowTarget.clearTimeout(shutdownRetryTimer);
@@ -136,8 +132,8 @@ export function installMarketFeedLifecycleShutdown({
     // authenticated global OFF before dropping the cached token/listeners.
     sendGlobalOff();
     disposed = true;
-    if (shutdownRetryTimer !== null) windowTarget.clearTimeout(shutdownRetryTimer);
-    shutdownRetryTimer = null;
+    // Keep an already-scheduled bounded OFF retry alive after unmount. It is
+    // the only work allowed to continue once listeners and token cache stop.
     windowTarget.clearInterval(tokenRefreshTimer);
     documentTarget.removeEventListener("visibilitychange", handleVisibility);
     windowTarget.removeEventListener("pagehide", sendGlobalOff);
