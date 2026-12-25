@@ -107,7 +107,7 @@ function parseMessage(raw: unknown, expectedSymbol: string): { subscribed: boole
       throw new Error("cTrader depth must preserve provider sequence limits and a bounded valid depth book.");
     }
     const levels = [...depth.bids, ...depth.asks] as [string, string, string][];
-    const levelById = new Map(levels.map(level => [level[2], level]));
+    const levelById = new Map(levels.map(level => [level[2], level] as const));
     if (levelById.size !== levels.length) {
       throw new Error("cTrader depth book contains duplicate quote IDs.");
     }
