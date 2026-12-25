@@ -128,3 +128,37 @@ test("Binance smoke rejects taker-buy volume greater than total candle volume", 
   assert.equal(isValidBinanceSpotKline(kline({ takerBuyQuoteVolume: "1262.5001" }), "BTCUSDT"), false);
   assert.equal(isValidBinanceSpotKline(kline({ baseVolume: "0", takerBuyBaseVolume: "0" }), "BTCUSDT"), true);
 });
+
+
+test("cTrader WSS depth validator rejects unsorted book sides and oversized provider deltas", () => {
+  const unsortedBids = depthMessage();
+  unsortedBids.event.depth.bids = [
+    ["2034.4", "1", "7002"],
+    ["2034.5", "2", "7001"],
+  ];
+  assert.equal(isValidCtraderDepthMessage(unsortedBids, "XAUUSD", 1_700_000_042_000), false);
+
+  const unsortedAsks = depthMessage();
+  unsortedAsks.event.newQuotes = [];
+  unsortedAsks.event.deletedQuotes = ["7001"];
+  unsortedAsks.event.depth.bids = [];
+  unsortedAsks.event.depth.asks = [
+    ["2034.7", "1", "7003"],
+    ["2034.6", "1", "7002"],
+  ];
+  assert.equal(isValidCtraderDepthMessage(unsortedAsks, "XAUUSD", 1_700_000_042_000), false);
+
+  const oversizedDelta = depthMessage();
+  oversizedDelta.event.newQuotes = Array.from({ length: 5_001 }, (_, index) => ({
+    id: String(index + 1), side: "bid", price: "2034.5", size: "1",
+  }));
+  assert.equal(isValidCtraderDepthMessage(oversizedDelta, "XAUUSD", 1_700_000_042_000), false);
+
+  const oversizedBook = depthMessage();
+  oversizedBook.event.newQuotes = [];
+  oversizedBook.event.deletedQuotes = ["7001"];
+  oversizedBook.event.depth.bids = Array.from({ length: 20_001 }, (_, index) => [
+    "2034.5", "1", String(index + 1),
+  ]);
+  assert.equal(isValidCtraderDepthMessage(oversizedBook, "XAUUSD", 1_700_000_042_000), false);
+});
