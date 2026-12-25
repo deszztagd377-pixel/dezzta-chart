@@ -442,6 +442,40 @@ test("does not let an unknown response correlation ID settle another pending req
   await adapter.stop();
 });
 
+test("does not guess between concurrent requests when a response omits its correlation ID", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket, timeoutMs: 1000 });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  const first = adapter.request(9998, T.SYMBOLS_LIST_RES, {});
+  const firstRequest = socket.sent.at(-1);
+  const second = adapter.request(9998, T.SYMBOLS_LIST_RES, {});
+  const secondRequest = socket.sent.at(-1);
+
+  socket.emit("message", { data: JSON.stringify({
+    payloadType: T.SYMBOLS_LIST_RES,
+    payload: { symbol: [{ symbolId: "999", symbolName: "AMBIGUOUS", digits: 2 }] },
+  }) });
+  assert.equal(adapter.pending.size, 2, "an uncorrelated response must not consume either ambiguous request");
+
+  socket.emit("message", { data: JSON.stringify({
+    clientMsgId: firstRequest.clientMsgId,
+    payloadType: T.SYMBOLS_LIST_RES,
+    payload: { symbol: [{ symbolId: "17", symbolName: "EURUSD", digits: 5 }] },
+  }) });
+  socket.emit("message", { data: JSON.stringify({
+    clientMsgId: secondRequest.clientMsgId,
+    payloadType: T.SYMBOLS_LIST_RES,
+    payload: { symbol: [{ symbolId: "18", symbolName: "GBPUSD", digits: 5 }] },
+  }) });
+
+  const [firstResponse, secondResponse] = await Promise.all([first, second]);
+  assert.equal(firstResponse.symbol[0].symbolId, "17");
+  assert.equal(secondResponse.symbol[0].symbolId, "18");
+  assert.equal(adapter.pending.size, 0);
+  await adapter.stop();
+});
+
 test("rejects a pending request immediately on ProtoErrorRes", async () => {
   class ProtocolErrorSocket extends FakeWebSocket {
     send(raw) {
