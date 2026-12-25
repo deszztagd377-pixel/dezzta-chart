@@ -98,3 +98,21 @@ test('fails closed on a symlinked directory instead of skipping its contents', a
     await rm(outside, { recursive: true, force: true });
   }
 });
+
+
+test('fails closed when the scan root itself is a symbolic link', async () => {
+  const parent = await mkdtemp(path.join(os.tmpdir(), 'dezzta-bundle-symlink-root-'));
+  const target = path.join(parent, 'real-dist');
+  const link = path.join(parent, 'dist');
+  try {
+    await mkdir(target);
+    await writeFile(path.join(target, 'app.js'), 'const app = true;', 'utf8');
+    await symlink(target, link, 'dir');
+    await assert.rejects(
+      () => scanFrontendBundle(link),
+      /Symbolic links are not allowed/,
+    );
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
