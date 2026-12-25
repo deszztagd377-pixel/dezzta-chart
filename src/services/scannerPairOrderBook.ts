@@ -127,7 +127,7 @@ function validFeedIntegrity(value: unknown, expectedReceivedAtMs: number): value
   const integrity = value as Record<string, unknown>;
   return typeof integrity.upstreamSessionId === 'string' &&
     integrity.upstreamSessionId.trim().length > 0 && integrity.upstreamSessionId.length <= 128 &&
-    !/[\\u0000-\\u001f\\u007f]/.test(integrity.upstreamSessionId) &&
+    !/[\u0000-\u001f\u007f]/.test(integrity.upstreamSessionId) &&
     Number.isSafeInteger(integrity.sequenceGaps) && Number(integrity.sequenceGaps) >= 0 &&
     Number.isSafeInteger(integrity.duplicateOrReplayFrames) && Number(integrity.duplicateOrReplayFrames) >= 0 &&
     Number.isSafeInteger(integrity.outOfOrderFrames) && Number(integrity.outOfOrderFrames) >= 0 &&
