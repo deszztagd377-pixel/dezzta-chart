@@ -17,6 +17,14 @@ describe('hybrid mobile workspace layout',()=>{
   expect(app).toContain(') : selectedContract ? (');
   expect(app).toContain('setSelectedSpotChart((current) => current ?? preferred)');
   expect(app).toContain('Selecting metadata never enables');
+  const chartTerminal = readFileSync(new URL('./components/ChartTerminalPlaceholder.tsx', import.meta.url), 'utf8');
+  const chartTerminalCss = readFileSync(new URL('./components/ChartTerminalPlaceholder.css', import.meta.url), 'utf8');
+  expect(chartTerminal).toContain('BINANCE SPOT · REFERENCE ONLY');
+  expect(chartTerminal).toContain('24H VOL');
+  expect(chartTerminal).toContain('NO VERIFIED MARKET DATA');
+  expect(chartTerminalCss).toContain('grid-template-columns:38px minmax(106px,1.65fr) repeat(4,minmax(0,.72fr))');
+  expect(chartTerminalCss).toContain('.chart-terminal__insights article{min-height:64px');
+  expect(chartTerminalCss).toContain('@media(max-width:380px)');
   expect(css).toContain('.markets-workspace');
   expect(css).toContain('radial-gradient(ellipse at 12% -8%');
   expect(css).toContain('markets-workspace__intro');
