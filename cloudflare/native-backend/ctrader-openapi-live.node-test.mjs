@@ -970,3 +970,48 @@ test("manual OFF recovers when transport close is confirmed after the bounded ti
   assert.equal(retry.stopped, true);
   assert.equal(retry.transportCloseConfirmed, true);
 });
+
+test("late transport open after timeout stays fenced and cannot restart heartbeat", async () => {
+  class LateOpenSocket {
+    static instances = [];
+    constructor(url) {
+      this.url = url;
+      this.readyState = 0;
+      this.listeners = new Map();
+      this.closeCalls = 0;
+      LateOpenSocket.instances.push(this);
+    }
+    addEventListener(name, callback) {
+      const listeners = this.listeners.get(name) ?? [];
+      listeners.push(callback);
+      this.listeners.set(name, listeners);
+    }
+    emit(name, event) {
+      for (const callback of this.listeners.get(name) ?? []) callback(event);
+    }
+    send() {}
+    close() {
+      this.closeCalls += 1;
+      // Deliberately withhold the close event to simulate a transport whose
+      // open/close callbacks arrive out of order.
+    }
+  }
+
+  LateOpenSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env,
+    WebSocketImpl: LateOpenSocket,
+    timeoutMs: 5,
+    closeConfirmTimeoutMs: 5,
+  });
+  await assert.rejects(() => adapter.start(), /ctrader_websocket_open_timeout/);
+  const socket = LateOpenSocket.instances.at(-1);
+  assert.equal(adapter.health().status, "stop_unconfirmed");
+  assert.equal(adapter.heartbeatTimer, null);
+
+  socket.readyState = 1;
+  socket.emit("open", {});
+  assert.equal(adapter.heartbeatTimer, null, "late open must not arm an upstream heartbeat");
+  assert.equal(socket.closeCalls, 2, "late stale socket must receive another close request");
+  assert.equal(adapter.health().status, "stop_unconfirmed");
+});
