@@ -12,6 +12,9 @@ describe('hybrid mobile workspace layout',()=>{
   expect((nav.match(/id: '/g) ?? [])).toHaveLength(5);
   expect(app).toContain('onOpenAnalysis={() => setActiveItem(\'pair-detail\')}');
   expect(app).toContain('aria-label="Chart workspace"');
+  expect(app).toContain('selectPreferredSpotInstrument(instruments)');
+  expect(app).toContain('setSelectedSpotChart((current) => current ?? preferred)');
+  expect(app).toContain('Selecting metadata never enables');
   expect(css).toContain('.markets-workspace');
   expect(css).toContain('radial-gradient(ellipse at 12% -8%');
   expect(css).toContain('markets-workspace__intro');
