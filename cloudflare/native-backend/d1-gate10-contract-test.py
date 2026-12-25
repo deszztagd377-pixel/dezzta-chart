@@ -1,0 +1,126 @@
+import sqlite3
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+MIGRATIONS = sorted((ROOT / "migrations").glob("*.sql"))
+assert len(MIGRATIONS) == 11, f"Expected 11 D1 migrations, got {len(MIGRATIONS)}"
+
+db = sqlite3.connect(":memory:")
+db.execute("PRAGMA foreign_keys = ON")
+for migration in MIGRATIONS:
+    db.executescript(migration.read_text(encoding="utf-8"))
+
+canonical_id = "11111111-1111-4111-8111-111111111111"
+db.execute(
+    "INSERT INTO instruments VALUES (?, 'crypto', 'spot', 'BTCUSDT', "
+    "'Bitcoin / Tether Spot', 'binance', 'BTC', 'USDT', 1, 1, 1)",
+    (canonical_id,),
+)
+
+# The legacy active hub table is a singleton: a second id must be rejected.
+db.execute(
+    "INSERT INTO active_quote_hubs(id, canonical_id, updated_at_ms, lease_token) "
+    "VALUES (1, ?, 1000, 'lease-one')",
+    (canonical_id,),
+)
+second_canonical_id = "22222222-2222-4222-8222-222222222222"
+db.execute(
+    "INSERT INTO instruments VALUES (?, 'crypto', 'spot', 'ETHUSDT', "
+    "'Ether / Tether Spot', 'binance', 'ETH', 'USDT', 1, 1, 1)",
+    (second_canonical_id,),
+)
+try:
+    db.execute(
+        "INSERT INTO active_quote_hubs(id, canonical_id, updated_at_ms, lease_token) "
+        "VALUES (2, ?, 1001, 'lease-two')",
+        (second_canonical_id,),
+    )
+except sqlite3.IntegrityError:
+    pass
+else:
+    raise AssertionError("active_quote_hubs accepted a second global hub")
+
+# A stale owner cannot delete a lease after a newer owner has replaced its token.
+db.execute(
+    "INSERT INTO provider_hub_leases(hub_key, lease_token, updated_at_ms) "
+    "VALUES ('biquote:indicative:global', 'old-token', 1000)"
+)
+db.execute(
+    "UPDATE provider_hub_leases SET lease_token='new-token', updated_at_ms=2000 "
+    "WHERE hub_key='biquote:indicative:global'"
+)
+stale_delete = db.execute(
+    "DELETE FROM provider_hub_leases WHERE hub_key=? AND lease_token=?",
+    ("biquote:indicative:global", "old-token"),
+)
+assert stale_delete.rowcount == 0, "stale lease owner deleted a newer lease"
+current = db.execute(
+    "SELECT lease_token FROM provider_hub_leases WHERE hub_key=?",
+    ("biquote:indicative:global",),
+).fetchone()
+assert current == ("new-token",), current
+current_delete = db.execute(
+    "DELETE FROM provider_hub_leases WHERE hub_key=? AND lease_token=?",
+    ("biquote:indicative:global", "new-token"),
+)
+assert current_delete.rowcount == 1, "current lease owner could not release its lease"
+
+# A Spot downstream ticket is single-use and cannot be replayed.
+ticket_hash = "a" * 64
+db.execute(
+    "INSERT INTO spot_websocket_tickets "
+    "(ticket_hash, subject_id, canonical_id, raw_symbol, origin, expires_at_ms, consumed_at_ms, created_at_ms) "
+    "VALUES (?, 'subject-test', ?, 'BTCUSDT', 'https://app.example', 5000, NULL, 1000)",
+    (ticket_hash, canonical_id),
+)
+consume = db.execute(
+    "UPDATE spot_websocket_tickets SET consumed_at_ms=? "
+    "WHERE ticket_hash=? AND consumed_at_ms IS NULL AND expires_at_ms>? ",
+    (2000, ticket_hash, 1500),
+)
+assert consume.rowcount == 1, "valid ticket was not consumed exactly once"
+replay = db.execute(
+    "UPDATE spot_websocket_tickets SET consumed_at_ms=? "
+    "WHERE ticket_hash=? AND consumed_at_ms IS NULL AND expires_at_ms>? ",
+    (2500, ticket_hash, 1500),
+)
+assert replay.rowcount == 0, "consumed ticket was replayable"
+
+# D1 entitlement state and daily-quota CHECK constraints reject invalid writes.
+db.execute(
+    "INSERT INTO instrument_entitlements(subject_id, canonical_id, status, granted_at_ms, revoked_at_ms) "
+    "VALUES ('subject-test', ?, 'active', 1000, NULL)",
+    (canonical_id,),
+)
+try:
+    db.execute(
+        "UPDATE instrument_entitlements SET status='revoked' "
+        "WHERE subject_id='subject-test' AND canonical_id=?",
+        (canonical_id,),
+    )
+except sqlite3.IntegrityError:
+    pass
+else:
+    raise AssertionError("revoked entitlement accepted a NULL revoked_at_ms")
+db.execute(
+    "UPDATE instrument_entitlements SET status='revoked', revoked_at_ms=2000 "
+    "WHERE subject_id='subject-test' AND canonical_id=?",
+    (canonical_id,),
+)
+db.execute(
+    "INSERT INTO account_market_data_daily_quota(day_utc, reserved_request_units, reserved_active_ms, exhausted, updated_at_ms) "
+    "VALUES ('2026-12-25', 10, 1000, 0, 2000)"
+)
+try:
+    db.execute(
+        "UPDATE account_market_data_daily_quota SET reserved_request_units=-1 "
+        "WHERE day_utc='2026-12-25'"
+    )
+except sqlite3.IntegrityError:
+    pass
+else:
+    raise AssertionError("daily quota accepted a negative request reservation")
+
+assert not list(db.execute("PRAGMA foreign_key_check")), "D1 foreign-key violations detected"
+assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+print("PASS: D1/DO lease fencing, singleton hub, one-time ticket, entitlement and quota constraints")
