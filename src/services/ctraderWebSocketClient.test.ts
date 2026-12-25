@@ -33,7 +33,13 @@ describe("cTrader live WebSocket client", () => {
       type: "market_data", provider: "ctrader_open_api", marketType: "broker-cfd", dataset: "DEPTH",
       symbol: "EURUSD", sequenceAvailable: false,
       event: { provider: "ctrader_open_api", type: "depth_delta", symbol: "EURUSD",
-        depth: { revision: 1, bids: [], asks: [], snapshotComplete: false, sequenceAvailable: false, integrity: "provider_sequence_unavailable" } },
+        receivedAtMs: 1_700_000_000_100, sequenceAvailable: false,
+        newQuotes: [{ id: "9001", side: "bid", price: "1.08765", size: "2" }],
+        deletedQuotes: [],
+        depth: { revision: 1, bids: [["1.08765", "2", "9001"]], asks: [],
+          quoteObservations: [{ quoteId: "9001", side: "bid", price: "1.08765", size: "2",
+            observedAtMs: 1_700_000_000_100, observedAgeMs: 0, lastUpdatedAtMs: 1_700_000_000_100, updateCount: 1 }],
+          snapshotComplete: false, sequenceAvailable: false, integrity: "provider_sequence_unavailable" } },
     }) });
     expect(connection.state).toBe("subscribed");
     expect(events).toHaveLength(1);
@@ -145,6 +151,50 @@ describe("cTrader live WebSocket client", () => {
           snapshotComplete: false, sequenceAvailable: false, integrity: "provider_sequence_unavailable" } },
     }) });
     expect(onError).toHaveBeenCalledOnce();
+  });
+
+
+  it("rejects cTrader depth quote observations that duplicate or disagree with book levels", () => {
+    const makeClient = () => {
+      let socket: FakeSocket | undefined;
+      const onError = vi.fn();
+      const connection = connectCtraderWebSocket({
+        baseUrl: "https://market.example.test", symbol: "EURUSD", ticket: "7".repeat(64),
+        onEvent: vi.fn(), onError,
+        webSocketFactory: (url, protocols) => (socket = new FakeSocket(url, protocols)) as unknown as WebSocket,
+      });
+      socket?.emit("message", { data: JSON.stringify({
+        type: "subscribed", provider: "ctrader_open_api", dataset: "SPOT_AND_DEPTH",
+        symbol: "EURUSD", readOnly: true,
+      }) });
+      return { socket, onError, connection };
+    };
+    const baseEvent = {
+      provider: "ctrader_open_api", type: "depth_delta", symbol: "EURUSD",
+      receivedAtMs: 1_700_000_000_100, sequenceAvailable: false,
+      newQuotes: [{ id: "9001", side: "bid", price: "1.08765", size: "2" }],
+      deletedQuotes: [],
+      depth: {
+        revision: 1, bids: [["1.08765", "2", "9001"]], asks: [],
+        quoteObservations: [{ quoteId: "9001", side: "bid", price: "1.08765", size: "2",
+          observedAtMs: 1_700_000_000_100, observedAgeMs: 0, lastUpdatedAtMs: 1_700_000_000_100, updateCount: 1 }],
+        snapshotComplete: false, sequenceAvailable: false, integrity: "provider_sequence_unavailable",
+      },
+    };
+    for (const event of [
+      { ...baseEvent, depth: { ...baseEvent.depth, bids: [["1.08765", "2", "9001"], ["1.08765", "2", "9001"]] } },
+      { ...baseEvent, depth: { ...baseEvent.depth, quoteObservations: [] } },
+      { ...baseEvent, deletedQuotes: ["9001"] },
+      { ...baseEvent, newQuotes: [baseEvent.newQuotes[0], baseEvent.newQuotes[0]] },
+    ]) {
+      const client = makeClient();
+      client.socket?.emit("message", { data: JSON.stringify({
+        type: "market_data", provider: "ctrader_open_api", marketType: "broker-cfd",
+        dataset: "DEPTH", symbol: "EURUSD", sequenceAvailable: false, event,
+      }) });
+      expect(client.onError).toHaveBeenCalledOnce();
+      expect(client.connection.state).toBe("closed");
+    }
   });
 
 });

@@ -67,20 +67,85 @@ function parseMessage(raw: unknown, expectedSymbol: string): { subscribed: boole
   }
   if (event.type === "depth_delta") {
     const depth = event.depth as Record<string, unknown> | null;
-    const validLevel = (level: unknown): boolean => Array.isArray(level) &&
-      level.length === 3 &&
-      typeof level[0] === "string" && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(level[0]) &&
-      typeof level[1] === "string" && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(level[1]) &&
+    const validDecimal = (value: unknown): value is string =>
+      typeof value === "string" && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) && /[1-9]/.test(value);
+    const validLevel = (level: unknown): level is [string, string, string] => Array.isArray(level) &&
+      level.length === 3 && validDecimal(level[0]) && validDecimal(level[1]) &&
       typeof level[2] === "string" && /^[1-9]\d*$/.test(level[2]);
+    const validQuote = (quote: unknown): quote is { id: string; side: "bid" | "ask"; price: string; size: string } =>
+      typeof quote === "object" && quote !== null && !Array.isArray(quote) &&
+      typeof (quote as Record<string, unknown>).id === "string" &&
+      /^[1-9]\d*$/.test((quote as Record<string, unknown>).id as string) &&
+      ((quote as Record<string, unknown>).side === "bid" || (quote as Record<string, unknown>).side === "ask") &&
+      validDecimal((quote as Record<string, unknown>).price) &&
+      validDecimal((quote as Record<string, unknown>).size);
+    const newQuotes = event.newQuotes;
+    const deletedQuotes = event.deletedQuotes;
+    if (!Number.isSafeInteger(event.receivedAtMs) || Number(event.receivedAtMs) < 0 ||
+        !Array.isArray(newQuotes) || newQuotes.length > 5_000 ||
+        !Array.isArray(deletedQuotes) || deletedQuotes.length > 5_000 ||
+        !newQuotes.every(validQuote) ||
+        !deletedQuotes.every(id => typeof id === "string" && /^[1-9]\d*$/.test(id))) {
+      throw new Error("cTrader depth delta identity and quote arrays are invalid.");
+    }
+    const newIds = newQuotes.map(quote => quote.id);
+    const deletedIds = deletedQuotes as string[];
+    if (new Set(newIds).size !== newIds.length ||
+        new Set(deletedIds).size !== deletedIds.length ||
+        newIds.some(id => deletedIds.includes(id))) {
+      throw new Error("cTrader depth delta contains duplicate or overlapping quote IDs.");
+    }
     if (!depth || typeof depth !== "object" ||
         depth.sequenceAvailable !== false ||
         depth.integrity !== "provider_sequence_unavailable" ||
         depth.snapshotComplete !== false ||
         !Number.isSafeInteger(depth.revision) || Number(depth.revision) < 0 ||
         !Array.isArray(depth.bids) || !Array.isArray(depth.asks) ||
-        depth.bids.length > 20_000 || depth.asks.length > 20_000 ||
-        !depth.bids.every(validLevel) || !depth.asks.every(validLevel)) {
+        depth.bids.length + depth.asks.length > 20_000 ||
+        !depth.bids.every(validLevel) || !depth.asks.every(validLevel) ||
+        !Array.isArray(depth.quoteObservations) || depth.quoteObservations.length > 20_000) {
       throw new Error("cTrader depth must preserve provider sequence limits and a bounded valid depth book.");
+    }
+    const levels = [...depth.bids, ...depth.asks] as [string, string, string][];
+    const levelById = new Map(levels.map(level => [level[2], level] as const));
+    if (levelById.size !== levels.length) {
+      throw new Error("cTrader depth book contains duplicate quote IDs.");
+    }
+    const observations = depth.quoteObservations as unknown[];
+    const observationById = new Map<string, Record<string, unknown>>();
+    for (const item of observations) {
+      if (typeof item !== "object" || item === null || Array.isArray(item)) {
+        throw new Error("cTrader depth quote observation is invalid.");
+      }
+      const observation = item as Record<string, unknown>;
+      const id = observation.quoteId;
+      if (typeof id !== "string" || !/^[1-9]\d*$/.test(id) ||
+          observationById.has(id) ||
+          (observation.side !== "bid" && observation.side !== "ask") ||
+          !validDecimal(observation.price) || !validDecimal(observation.size) ||
+          !Number.isSafeInteger(observation.observedAtMs) || Number(observation.observedAtMs) < 0 ||
+          !Number.isSafeInteger(observation.observedAgeMs) || Number(observation.observedAgeMs) < 0 ||
+          !Number.isSafeInteger(observation.lastUpdatedAtMs) ||
+          Number(observation.lastUpdatedAtMs) < Number(observation.observedAtMs) ||
+          Number(observation.lastUpdatedAtMs) > Number(event.receivedAtMs) ||
+          !Number.isSafeInteger(observation.updateCount) || Number(observation.updateCount) < 1) {
+        throw new Error("cTrader depth quote observation integrity is invalid.");
+      }
+      const level = levelById.get(id);
+      if (!level || level[0] !== observation.price || level[1] !== observation.size ||
+          level[2] !== id || (observation.side === "bid" ? !depth.bids.includes(level) : !depth.asks.includes(level))) {
+        throw new Error("cTrader depth quote observation does not match its book level.");
+      }
+      observationById.set(id, observation);
+    }
+    if (observationById.size !== levelById.size ||
+        newQuotes.some(quote => {
+          const observation = observationById.get(quote.id);
+          return !observation || observation.side !== quote.side ||
+            observation.price !== quote.price || observation.size !== quote.size;
+        }) ||
+        deletedIds.some(id => levelById.has(id))) {
+      throw new Error("cTrader depth delta does not reconcile with its observed quote book.");
     }
   }
   return { subscribed: false, event: event as CtraderMarketEvent };
