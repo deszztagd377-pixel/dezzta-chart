@@ -330,6 +330,14 @@ export class CtraderOpenApiLiveAdapter {
         if (!wasClosing) {
           this.lastError = error.message;
           this.setStatus("disconnected", error.message);
+        } else if (this.status === "stop_unconfirmed") {
+          // A close event can arrive after the bounded confirmation timeout.
+          // Recover the terminal state from the transport's actual close event
+          // so a late-but-real close does not leave OFF permanently unconfirmed.
+          if (this._stopRequested && this.lastError === "ctrader_websocket_close_unconfirmed") {
+            this.lastError = null;
+          }
+          this.setStatus(this._stopRequested ? "stopped" : "disconnected", this.lastError);
         }
       });
     });
