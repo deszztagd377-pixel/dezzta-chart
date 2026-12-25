@@ -165,6 +165,32 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
     cleanup();
   });
 
+  it("keeps retrying an unconfirmed Global OFF after the app returns to foreground", async () => {
+    const partial = {
+      websocketOffConfirmed: true, ohlcvOffConfirmed: false,
+      spotOffConfirmed: true, ctraderOffConfirmed: true,
+    };
+    const complete = {
+      websocketOffConfirmed: true, ohlcvOffConfirmed: true,
+      spotOffConfirmed: true, ctraderOffConfirmed: true,
+    };
+    const shutdown = vi.fn().mockResolvedValueOnce(partial).mockResolvedValueOnce(complete);
+    const cleanup = installMarketFeedLifecycleShutdown({
+      apiBaseUrl: "https://http.example.test",
+      getIdToken: async () => "owner-token",
+      shutdown,
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise(resolve => setTimeout(resolve, 650));
+    expect(shutdown).toHaveBeenCalledTimes(2);
+    cleanup();
+  });
+
   it("retries one transient Global OFF transport failure without enabling any feed", async () => {
     const complete = {
       websocketOffConfirmed: true, ohlcvOffConfirmed: true,
