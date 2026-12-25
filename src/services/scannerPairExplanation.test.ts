@@ -243,3 +243,44 @@ describe("explainScannerPairEvidence canonical UUID identity", () => {
     expect(message).toContain("selected-pair taker flow 2 trades");
   });
 });
+
+
+describe("independent selected-pair trade-flow context", () => {
+  const matchingFlow = {
+    canonicalInstrumentId: row.canonicalInstrumentId,
+    rawSymbol: row.symbol,
+    source: "binance_spot_aggTrade" as const,
+    tradeCount: 3,
+    buyBaseVolume: 2,
+    sellBaseVolume: 1,
+    buyQuoteNotional: 240,
+    sellQuoteNotional: 120,
+    cvdBase: 1,
+    cvdQuote: 120,
+    firstReceivedAtMs: nowMs - 300,
+    lastReceivedAtMs: nowMs,
+    lastTradeId: "9011",
+    revision: 3,
+  };
+
+  it("retains matching real trade-flow evidence when depth is absent", () => {
+    const message = explainScannerPairEvidence(row, "BTCUSDT", null, { tradeFlow: matchingFlow });
+
+    expect(message).toContain("order-book evidence unavailable");
+    expect(message).toContain("Independent pair-flow context");
+    expect(message).toContain("selected-pair taker flow 3 trades");
+    expect(message).toContain("CVD +120.00 quote notional");
+    expect(message).not.toContain("visible depth imbalance");
+  });
+
+  it("retains matching flow while withholding a depth snapshot from another instrument", () => {
+    const wrongDepth = depth("BTCUSDT", "123e4567-e89b-42d3-a456-426614174099");
+    expect(wrongDepth.ok).toBe(true);
+    const message = explainScannerPairEvidence(row, "BTCUSDT", wrongDepth, { tradeFlow: matchingFlow });
+
+    expect(message).toContain("depth metrics are withheld");
+    expect(message).toContain("selected-pair taker flow 3 trades");
+    expect(message).toContain("CVD +120.00 quote notional");
+    expect(message).not.toContain("spread ");
+  });
+});
