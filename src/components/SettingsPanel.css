@@ -280,3 +280,11 @@
 .settings-panel__reset{border-color:rgba(54,146,255,.34);background:linear-gradient(120deg,#102b4c,#20234b);color:#c9eaff;transition:filter .16s ease,transform .16s ease}
 .settings-panel__reset:active{transform:translateY(1px);filter:brightness(1.15)}
 .settings-panel__cache-result{border-color:rgba(53,210,176,.28);background:linear-gradient(120deg,rgba(0,138,132,.12),rgba(0,88,180,.08))}
+
+/* Settings controls: high-contrast focus and tactile feedback on Android. */
+.settings-panel__global-off,.settings-panel__reset,.settings-panel__cache-clear,.settings-panel__cache-cancel{transition:filter .15s ease,transform .15s ease,border-color .15s ease,box-shadow .15s ease}
+.settings-panel__global-off:not(:disabled):active,.settings-panel__reset:not(:disabled):active,.settings-panel__cache-clear:not(:disabled):active,.settings-panel__cache-cancel:not(:disabled):active{transform:translateY(1px);filter:brightness(1.14)}
+.settings-panel__global-off:focus-visible,.settings-panel__reset:focus-visible,.settings-panel__cache-clear:focus-visible,.settings-panel__cache-cancel:focus-visible,.settings-panel__toggle input:focus-visible{outline:2px solid #48cfff;outline-offset:3px}
+.settings-panel__toggle{border-radius:9px;transition:background .15s ease}
+.settings-panel__toggle:active{background:linear-gradient(90deg,rgba(0,119,255,.09),rgba(77,52,173,.07))}
+@media(prefers-reduced-motion:reduce){.settings-panel__global-off,.settings-panel__reset,.settings-panel__cache-clear,.settings-panel__cache-cancel,.settings-panel__toggle{transition:none}}
