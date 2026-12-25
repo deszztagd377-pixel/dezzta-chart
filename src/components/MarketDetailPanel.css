@@ -222,3 +222,101 @@
 .pair-detail__pair{margin-top:3px;font-size:8px}
 .pair-detail__state{flex:0 0 auto;padding:5px 6px;font-size:6px}
 @media(max-width:360px){.pair-detail__brand-mark{flex-basis:32px;width:32px;height:29px}.pair-detail__header h2{font-size:11px}.pair-detail__state{font-size:5px;padding:4px}}
+
+
+/* Final interaction and density pass against the supplied DEZZTA terminal reference. */
+.pair-detail__tabs button,
+.pair-detail__feature,
+.pair-detail__empty button,
+.pair-detail__back {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.pair-detail__tabs button {
+  position: relative;
+  overflow: hidden;
+  transition: color .16s ease, border-color .16s ease, background .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.pair-detail__tabs button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(115deg,rgba(37,192,255,.15),rgba(126,75,255,.12),rgba(0,226,203,.10));
+  transition: opacity .16s ease;
+}
+.pair-detail__tabs button.is-active::after { opacity: 1; }
+.pair-detail__tabs button:active,
+.pair-detail__empty button:active,
+.pair-detail__back:active { transform: translateY(1px) scale(.985); }
+.pair-detail__feature {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease, filter .16s ease;
+}
+.pair-detail__feature::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(circle at 88% 0%,rgba(30,190,255,.2),transparent 48%),
+    linear-gradient(135deg,rgba(0,111,255,.16),rgba(112,54,218,.13) 58%,rgba(0,203,190,.08));
+  transition: opacity .18s ease;
+}
+.pair-detail__feature:hover::before,
+.pair-detail__feature.is-selected::before { opacity: 1; }
+.pair-detail__feature:active { transform: scale(.975); filter: brightness(1.12); }
+.pair-detail__feature-status { min-height: 12px; }
+.pair-detail__metric-card {
+  position: relative;
+  overflow: hidden;
+  box-shadow: inset 0 1px rgba(255,255,255,.035), 0 5px 18px rgba(0,0,0,.12);
+}
+.pair-detail__metric-card::after {
+  content: "";
+  position: absolute;
+  top: -35px;
+  right: -32px;
+  width: 88px;
+  height: 88px;
+  border: 1px solid rgba(65,158,255,.12);
+  border-radius: 50%;
+  box-shadow: 0 0 24px rgba(27,111,255,.08);
+  pointer-events: none;
+}
+.pair-detail__metric-card--scanner { background:linear-gradient(145deg,#0c2144,#10143a 68%,#102c3b); }
+.pair-detail__metric-card--depth { background:linear-gradient(145deg,#092b37,#0a1830 58%,#24132f); }
+.pair-detail__replay {
+  border: 1px solid rgba(46,137,255,.34);
+  border-radius: 13px;
+  background: linear-gradient(110deg,rgba(8,33,68,.96),rgba(18,18,54,.96) 60%,rgba(7,40,48,.92));
+  box-shadow: inset 0 1px rgba(255,255,255,.04), 0 8px 22px rgba(0,0,0,.15);
+}
+.pair-detail__insight {
+  border: 1px solid rgba(108,67,255,.42);
+  background: linear-gradient(105deg,rgba(54,25,119,.45),rgba(8,38,82,.9) 55%,rgba(4,62,76,.65));
+}
+@media (min-width: 560px) {
+  .pair-detail { max-width: 980px; margin: 0 auto; padding-left:18px; padding-right:18px; }
+  .pair-detail__feature-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
+  .pair-detail__metric-grid { gap:10px; }
+}
+@media (max-width: 380px) {
+  .pair-detail__tabs { gap:4px; }
+  .pair-detail__tabs button { min-height:36px; font-size:8px; }
+  .pair-detail__feature-grid { gap:5px; }
+  .pair-detail__feature { min-height:104px; padding:8px 6px 7px; }
+  .pair-detail__metric-grid { gap:6px; }
+  .pair-detail__metric-card { min-height:112px; padding:8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pair-detail__tabs button,
+  .pair-detail__tabs button::after,
+  .pair-detail__feature,
+  .pair-detail__feature::before { transition:none !important; }
+}
