@@ -1,8 +1,8 @@
 import React from 'react';
-import { Activity, BarChart3, LineChart, Settings } from 'lucide-react';
+import { Activity, BarChart3, LineChart, RadioTower, Settings } from 'lucide-react';
 import './BottomNav.css';
 
-export type NavItem = 'watchlist' | 'chart' | 'scanner' | 'settings';
+export type NavItem = 'watchlist' | 'chart' | 'markets' | 'scanner' | 'settings';
 
 interface BottomNavProps {
   activeItem: NavItem;
@@ -13,6 +13,7 @@ const BottomNav: React.FC<BottomNavProps> = ({ activeItem, onSelect }) => {
   const navItems = [
     { id: 'watchlist' as NavItem, label: 'Watchlist', icon: BarChart3 },
     { id: 'chart' as NavItem, label: 'Chart', icon: LineChart },
+    { id: 'markets' as NavItem, label: 'Markets', icon: RadioTower },
     { id: 'scanner' as NavItem, label: 'Scanner', icon: Activity },
     { id: 'settings' as NavItem, label: 'Settings', icon: Settings },
   ];
@@ -31,7 +32,7 @@ const BottomNav: React.FC<BottomNavProps> = ({ activeItem, onSelect }) => {
             aria-label={item.label}
             aria-current={isActive ? 'page' : undefined}
           >
-            <Icon size={20} strokeWidth={isActive ? 2.5 : 2} />
+            <Icon size={19} strokeWidth={isActive ? 2.4 : 1.9} />
             <span className="nav-label">{item.label}</span>
           </button>
         );
