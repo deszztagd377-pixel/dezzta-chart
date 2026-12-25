@@ -180,7 +180,7 @@ describe("ScannerLiquidityChangeAccumulator", () => {
     const tracker = new ScannerLiquidityChangeAccumulator();
     const start = 1_800_000_000_000;
     tracker.publish(snapshot(10, start));
-    for (const [index, upstreamSessionId] of ["   ", "\\t", "session-\\u0000bad"].entries()) {
+    for (const [index, upstreamSessionId] of ["   ", "\t", "session-\u0000bad"].entries()) {
       const sequence = 11 + index;
       const timestampMs = start + 250 * (index + 1);
       expect(tracker.publish(snapshot(sequence, timestampMs, undefined, undefined, {
