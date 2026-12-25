@@ -46,8 +46,9 @@ describe("compareBinanceSpotTopOfBookSnapshots", () => {
     expect(result?.changes[0]).toMatchObject({
       symbol: "BTCUSDT", quoteAsset: "USDT", bidNotionalDelta: 10_000,
       askNotionalDelta: -5_000, combinedNotionalDelta: 5_000,
-      spreadBpsDelta: expect.closeTo(1, 3), bidPriceDeltaPct: 1,
+      bidPriceDeltaPct: 1,
     });
+    expect(result?.changes[0].spreadBpsDelta).toBeCloseTo(1, 3);
   });
 
   it("returns a baseline state when no previous observation exists", () => {
