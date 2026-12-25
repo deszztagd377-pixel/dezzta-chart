@@ -26,6 +26,16 @@ describe('MarketDetailPanel', () => {
     expect(html).not.toContain('842.7');
   });
 
+
+
+  it('renders the reference back control when chart navigation is provided', () => {
+    const html = renderToStaticMarkup(
+      <MarketDetailPanel pairLabel="BTCUSDT" spotInstrument={null} onOpenWatchlist={vi.fn()} onBackToChart={vi.fn()} />,
+    );
+    expect(html).toContain('aria-label="Back to chart"');
+    expect(html).toContain('pair-detail__back');
+  });
+
   it('provides an explicit route to pair selection when no pair is active', () => {
     const html = renderToStaticMarkup(
       <MarketDetailPanel pairLabel={null} spotInstrument={null} onOpenWatchlist={vi.fn()} />,
