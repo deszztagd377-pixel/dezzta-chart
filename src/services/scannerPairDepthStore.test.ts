@@ -247,8 +247,8 @@ describe('observed aggregate-level presence', () => {
     for (const telemetry of [
       undefined,
       { upstreamSessionId: '   ', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
-      { upstreamSessionId: '\\t', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
-      { upstreamSessionId: 'session-\\u0000bad', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
+      { upstreamSessionId: '\t', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
+      { upstreamSessionId: 'session-\u0000bad', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
       { upstreamSessionId: 'session-1', sequenceGaps: -1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
     ]) {
       const store = new ScannerDepthSnapshotStore();
