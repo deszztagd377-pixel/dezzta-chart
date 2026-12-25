@@ -1,4 +1,5 @@
 import sqlite3
+import tempfile
 import unittest
 from pathlib import Path
 import sys
@@ -69,27 +70,31 @@ CREATE TABLE websocket_server_control (
         with self.assertRaisesRegex(ValueError, "backup_control_schema_invalid:websocket_server_control"):
             verify_dump_text(dump)
 
-    def test_encrypted_d1_dump_authenticates_and_restores(self, tmp_path):
-        plaintext = tmp_path / "d1-export.sql"
-        encrypted = tmp_path / "d1-export.sql.enc"
-        plaintext.write_text(self.build_schema_dump(), encoding="utf-8")
-        encrypt_backup_file(plaintext, encrypted, b"gate10-test-passphrase-32-bytes")
-        result = verify_encrypted_dump_file(encrypted, b"gate10-test-passphrase-32-bytes")
-        self.assertTrue(result["valid"])
-        self.assertEqual(result["integrity"], "ok")
+    def test_encrypted_d1_dump_authenticates_and_restores(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp_path = Path(directory)
+            plaintext = tmp_path / "d1-export.sql"
+            encrypted = tmp_path / "d1-export.sql.enc"
+            plaintext.write_text(self.build_schema_dump(), encoding="utf-8")
+            encrypt_backup_file(plaintext, encrypted, b"gate10-test-passphrase-32-bytes")
+            result = verify_encrypted_dump_file(encrypted, b"gate10-test-passphrase-32-bytes")
+            self.assertTrue(result["valid"])
+            self.assertEqual(result["integrity"], "ok")
 
-    def test_encrypted_d1_dump_rejects_wrong_passphrase_and_tampering(self, tmp_path):
-        plaintext = tmp_path / "d1-export.sql"
-        encrypted = tmp_path / "d1-export.sql.enc"
-        plaintext.write_text(self.build_schema_dump(), encoding="utf-8")
-        encrypt_backup_file(plaintext, encrypted, b"gate10-test-passphrase-32-bytes")
-        with self.assertRaisesRegex(ValueError, "backup_authentication_failed"):
-            verify_encrypted_dump_file(encrypted, b"wrong-passphrase-32-bytes-long")
-        damaged = bytearray(encrypted.read_bytes())
-        damaged[len(damaged) // 2] ^= 1
-        encrypted.write_bytes(damaged)
-        with self.assertRaisesRegex(ValueError, "backup_authentication_failed"):
-            verify_encrypted_dump_file(encrypted, b"gate10-test-passphrase-32-bytes")
+    def test_encrypted_d1_dump_rejects_wrong_passphrase_and_tampering(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp_path = Path(directory)
+            plaintext = tmp_path / "d1-export.sql"
+            encrypted = tmp_path / "d1-export.sql.enc"
+            plaintext.write_text(self.build_schema_dump(), encoding="utf-8")
+            encrypt_backup_file(plaintext, encrypted, b"gate10-test-passphrase-32-bytes")
+            with self.assertRaisesRegex(ValueError, "backup_authentication_failed"):
+                verify_encrypted_dump_file(encrypted, b"wrong-passphrase-32-bytes-long")
+            damaged = bytearray(encrypted.read_bytes())
+            damaged[len(damaged) // 2] ^= 1
+            encrypted.write_bytes(damaged)
+            with self.assertRaisesRegex(ValueError, "backup_authentication_failed"):
+                verify_encrypted_dump_file(encrypted, b"gate10-test-passphrase-32-bytes")
 
     def test_foreign_key_violations_are_rejected_after_restore(self):
         dump = self.build_schema_dump() + """
