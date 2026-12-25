@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, ArrowUpRight, BarChart3, BookOpen, ChevronDown, ChevronRight, CircleHelp, Droplets, Gauge, Layers, PlayCircle, RadioTower, ShieldCheck, Waves, Whale, Wrench } from 'lucide-react';
+import { Activity, ArrowUpRight, BarChart3, BookOpen, ChevronDown, ChevronRight, CircleHelp, Droplets, Gauge, Layers, PlayCircle, RadioTower, ShieldCheck, Waves, Wrench } from 'lucide-react';
 import type { SpotInstrument } from '../services/spotMarketDataClient';
 import { useSpotMarketDataSeriesSnapshot } from '../services/spotMarketDataSeriesStore';
 import './MarketDetailPanel.css';
@@ -13,7 +13,7 @@ const modules = [
   { title: 'Liquidity Migration', detail: 'Track verified changes in resting liquidity', icon: Activity, group: 'analysis' },
   { title: 'Market Pressure', detail: 'Order-book imbalance and trade-flow context', icon: Gauge, group: 'analysis' },
   { title: 'Microstructure Pulse', detail: 'Trades/sec, volume/sec and update cadence', icon: Activity, group: 'analysis' },
-  { title: 'Whale Tracker', detail: 'Large observed executions and resting orders', icon: Whale, group: 'analysis' },
+  { title: 'Whale Tracker', detail: 'Large observed executions and resting orders', icon: Activity, group: 'analysis' },
   { title: 'Footprint Pro', detail: 'Bid/ask executed volume by price level', icon: BarChart3, group: 'tools' },
   { title: 'Liquidity Heatmap', detail: 'Historical resting-liquidity distribution', icon: Droplets, group: 'tools' },
   { title: 'Volume Profile', detail: 'Volume distribution across traded prices', icon: BarChart3, group: 'tools' },
