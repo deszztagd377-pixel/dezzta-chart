@@ -45,7 +45,7 @@ describe("native cTrader Durable Object runtime", () => {
     });
   });
 
-  it("keeps the explicit OFF restart latch when the named Durable Object is reacquired", async () => {
+  it("keeps the explicit OFF restart latch across a subsequent start request", async () => {
     const id = env.CTRADER_HUB.idFromName("runtime-test:ctrader-off-latch-rehydration");
     const firstStub = env.CTRADER_HUB.get(id);
 
@@ -66,10 +66,9 @@ describe("native cTrader Durable Object runtime", () => {
       downstreamCloseFailures: 0,
     });
 
-    // Reacquire the same named Durable Object stub. Its durable storage must
-    // keep the provider fenced even while D1 says ON.
-    const rehydratedStub = env.CTRADER_HUB.get(id);
-    const start = await rehydratedStub.fetch("https://ctrader-hub.internal/internal/start", {
+    // A later start request against the same Durable Object must remain fenced
+    // by the persisted latch even while D1 says ON. This does not simulate eviction.
+    const start = await firstStub.fetch("https://ctrader-hub.internal/internal/start", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ symbol: "EURUSD" }),
