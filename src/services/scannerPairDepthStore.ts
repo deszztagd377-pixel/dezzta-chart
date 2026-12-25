@@ -63,7 +63,7 @@ export class ScannerDepthSnapshotStore {
       typeof upstreamSessionId === 'string' &&
       upstreamSessionId.trim().length > 0 &&
       upstreamSessionId.length <= 128 &&
-      !/[\\u0000-\\u001f\\u007f]/.test(upstreamSessionId) &&
+      !/[\u0000-\u001f\u007f]/.test(upstreamSessionId) &&
       Number.isSafeInteger(telemetryRecord.sequenceGaps) && Number(telemetryRecord.sequenceGaps) >= 0 &&
       Number.isSafeInteger(telemetryRecord.duplicateOrReplayFrames) && Number(telemetryRecord.duplicateOrReplayFrames) >= 0 &&
       Number.isSafeInteger(telemetryRecord.outOfOrderFrames) && Number(telemetryRecord.outOfOrderFrames) >= 0 &&
