@@ -89,6 +89,30 @@ test("cTrader smoke rejects duplicate quote IDs and add/delete overlap", () => {
   assert.equal(isValidCtraderDepthMessage(overlapping, "XAUUSD", 1_700_000_042_000), false);
 });
 
+test("cTrader smoke requires every added or updated quote to match the resulting book", () => {
+  const missing = depthMessage();
+  missing.event.depth.bids = [];
+  assert.equal(isValidCtraderDepthMessage(missing, "XAUUSD", 1_700_000_042_000), false);
+
+  const wrongPrice = depthMessage();
+  wrongPrice.event.depth.bids[0][0] = "2034.6";
+  assert.equal(isValidCtraderDepthMessage(wrongPrice, "XAUUSD", 1_700_000_042_000), false);
+
+  const wrongSize = depthMessage();
+  wrongSize.event.depth.bids[0][1] = "3";
+  assert.equal(isValidCtraderDepthMessage(wrongSize, "XAUUSD", 1_700_000_042_000), false);
+});
+
+test("cTrader smoke requires deleted quote IDs to be absent and book IDs to be globally unique", () => {
+  const deletedStillPresent = depthMessage();
+  deletedStillPresent.event.newQuotes = [];
+  deletedStillPresent.event.deletedQuotes = ["7001"];
+  assert.equal(isValidCtraderDepthMessage(deletedStillPresent, "XAUUSD", 1_700_000_042_000), false);
+
+  const duplicateAcrossSides = depthMessage();
+  duplicateAcrossSides.event.depth.asks = [["2034.7", "1", "7001"]];
+  assert.equal(isValidCtraderDepthMessage(duplicateAcrossSides, "XAUUSD", 1_700_000_042_000), false);
+});
 
 test("Binance smoke rejects incomplete kline integrity fields and invalid candle times", () => {
   for (const overrides of [
