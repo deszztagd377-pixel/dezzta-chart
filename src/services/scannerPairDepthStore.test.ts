@@ -34,7 +34,7 @@ describe('ScannerDepthSnapshotStore', () => {
     expect(store.publish(depth(10, {
       receivedAtMs,
       eventTimeMs: receivedAtMs - 125,
-      feedIntegrity: { sequenceGaps: 1, duplicateOrReplayFrames: 2, outOfOrderFrames: 3 },
+      feedIntegrity: { upstreamSessionId: 'session-1', sequenceGaps: 1, duplicateOrReplayFrames: 2, outOfOrderFrames: 3 },
     }), identity)).toBe(true);
     expect(store.getSnapshot().snapshots[0].feedIntegrity).toEqual({
       upstreamSessionId: 'session-1', sequenceGaps: 1, duplicateOrReplayFrames: 2, outOfOrderFrames: 3,
@@ -47,7 +47,7 @@ describe('ScannerDepthSnapshotStore', () => {
     expect(store.publish(depth(10, {
       receivedAtMs,
       eventTimeMs: receivedAtMs + 25,
-      feedIntegrity: { sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
+      feedIntegrity: { upstreamSessionId: 'session-1', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
     }), identity)).toBe(true);
     expect(store.getSnapshot().snapshots[0].feedIntegrity).toMatchObject({
       upstreamSessionId: 'session-1', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
@@ -217,9 +217,9 @@ describe('observed aggregate-level presence', () => {
 
   it('restarts aggregate-level presence when cumulative sequence-gap, replay or out-of-order counters increase', () => {
     const cases = [
-      { sequenceGaps: 1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
-      { sequenceGaps: 0, duplicateOrReplayFrames: 1, outOfOrderFrames: 0 },
-      { sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 1 },
+      { upstreamSessionId: 'session-1', sequenceGaps: 1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
+      { upstreamSessionId: 'session-1', sequenceGaps: 0, duplicateOrReplayFrames: 1, outOfOrderFrames: 0 },
+      { upstreamSessionId: 'session-1', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 1 },
     ];
     for (const changedCounters of cases) {
       const store = new ScannerDepthSnapshotStore();
