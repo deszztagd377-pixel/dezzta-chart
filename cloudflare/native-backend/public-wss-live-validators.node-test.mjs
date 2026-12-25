@@ -76,7 +76,8 @@ test("cTrader smoke reconciles provider delta IDs and values with the resulting 
   assert.equal(isValidCtraderDepthMessage(mismatchedAddition, "XAUUSD", 1_700_000_042_000), false);
 
   const deletedStillPresent = depthMessage();
-  deletedStillPresent.event.deletedQuotes = ["7001"];
+  deletedStillPresent.event.deletedQuotes = ["7002"];
+  deletedStillPresent.event.depth.asks = [["2034.6", "1", "7002"]];
   assert.equal(isValidCtraderDepthMessage(deletedStillPresent, "XAUUSD", 1_700_000_042_000), false);
 
   const duplicateBookId = depthMessage();
