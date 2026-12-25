@@ -153,3 +153,19 @@
 .pair-detail__feature-grid { align-items:stretch; }
 .pair-detail__metric-card { min-width:0; }
 @media(prefers-reduced-motion:reduce){.pair-detail__feature{transition:none!important}.pair-detail__feature:active{transform:none}}
+
+
+/* Market Replay visual shell: controls remain disabled until a real event log exists. */
+.pair-detail__replay{display:grid;gap:9px;margin-top:11px;padding:12px;border:1px solid rgba(36,151,255,.3);border-radius:13px;background:radial-gradient(ellipse at 0% 0%,rgba(0,137,255,.14),transparent 48%),linear-gradient(120deg,#09172e,#101735 62%,#0a2231);box-shadow:inset 0 1px rgba(255,255,255,.035)}
+.pair-detail__replay>header,.pair-detail__replay>footer,.pair-detail__replay>header>div{display:flex;align-items:center;gap:8px;min-width:0}
+.pair-detail__replay>header{justify-content:space-between}
+.pair-detail__replay>header>div{color:#69d9ff}
+.pair-detail__replay>header strong{color:#edf6ff;font-size:11px}
+.pair-detail__replay>header>span{padding:4px 6px;border:1px solid rgba(221,177,91,.25);border-radius:7px;color:#dfbd82;font-size:7px;font-weight:900}
+.pair-detail__replay>p{margin:0;color:#9fb4d0;font-size:9px;line-height:1.5}
+.pair-detail__replay-track{display:grid;place-items:center;min-height:42px;border:1px dashed rgba(66,143,218,.3);border-radius:8px;background:linear-gradient(90deg,rgba(0,122,211,.06),rgba(102,66,190,.07),rgba(0,168,176,.05));color:#718eaf;font-size:7px;font-weight:850;letter-spacing:.8px}
+.pair-detail__replay>footer{flex-wrap:wrap}
+.pair-detail__replay>footer button{min-height:32px;padding:0 10px;border:1px solid rgba(83,138,204,.2);border-radius:8px;background:rgba(12,28,52,.72);color:#7186a2;font-size:8px;font-weight:800}
+.pair-detail__replay>footer button:disabled{opacity:.55}
+.pair-detail__replay>footer small{margin-left:auto;color:#d5ad70;font-size:7px;font-weight:900;letter-spacing:.6px}
+@media(prefers-reduced-motion:reduce){.pair-detail__replay *{transition:none!important;animation:none!important}}
