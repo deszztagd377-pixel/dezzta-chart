@@ -43,6 +43,16 @@ class D1BackupDumpVerificationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "backup_restore_sql_invalid"):
             verify_dump_text("CREATE TABLE broken(")
 
+    def test_foreign_key_violations_are_rejected_after_restore(self):
+        dump = self.build_schema_dump() + """
+PRAGMA foreign_keys = OFF;
+INSERT INTO provider_symbol_mappings
+  (provider, dataset, raw_symbol, canonical_id, valid_from_ns, created_at_ms)
+VALUES ('test-provider', 'test-dataset', 'INVALID', 'missing-instrument', '0', 0);
+"""
+        with self.assertRaisesRegex(ValueError, "backup_foreign_key_integrity_failed"):
+            verify_dump_text(dump)
+
 
 if __name__ == "__main__":
     unittest.main()
