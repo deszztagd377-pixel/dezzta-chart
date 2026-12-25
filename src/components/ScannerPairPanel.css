@@ -328,3 +328,10 @@
 .scanner-pair__table tbody tr:focus-within{background:linear-gradient(90deg,rgba(0,117,255,.13),rgba(92,51,181,.1))}
 .scanner-pair__table-wrap{box-shadow:inset 0 1px rgba(255,255,255,.025),0 8px 20px rgba(0,0,0,.12)}
 @media(max-width:360px){.scanner-pair__table th,.scanner-pair__table td{padding:7px 6px;font-size:9px}.scanner-pair__summary strong{font-size:19px}}
+
+/* Scanner controls and data rows: responsive tactile feedback, no fabricated states. */
+.scanner-pair__controls select,.scanner-pair__controls button,.scanner-pair__pagination button,.scanner-pair__catalog-bootstrap button{min-height:40px;border-radius:9px}
+.scanner-pair__controls button:not(:disabled):active,.scanner-pair__pagination button:not(:disabled):active,.scanner-pair__catalog-bootstrap button:not(:disabled):active{transform:translateY(1px);filter:brightness(1.16)}
+.scanner-pair__controls select:focus-visible,.scanner-pair__controls button:focus-visible,.scanner-pair__pagination button:focus-visible,.scanner-pair__catalog-bootstrap button:focus-visible{outline:2px solid #48cfff;outline-offset:2px}
+.scanner-pair__status{backdrop-filter:blur(8px)}
+@media(prefers-reduced-motion:reduce){.scanner-pair__controls button,.scanner-pair__pagination button,.scanner-pair__catalog-bootstrap button,.scanner-pair__table tbody tr{transition:none}}
