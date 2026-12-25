@@ -38,6 +38,13 @@ assert.ok(
   "REQUIRE_AUTHENTICATED_GLOBAL_OFF must be a boolean string",
 );
 const requireAuthenticatedGlobalOff = requireGlobalOffValue === "true";
+if (requireAuthenticatedGlobalOff) {
+  assert.equal(
+    requireAuthenticatedCtraderLive,
+    true,
+    "strict production Global OFF closeout also requires authenticated cTrader market-depth proof",
+  );
+}
 const deferGlobalOffCleanupValue = process.env.DEFER_GLOBAL_OFF_CLEANUP;
 assert.ok(
   deferGlobalOffCleanupValue === undefined || deferGlobalOffCleanupValue === "" ||
