@@ -141,4 +141,4 @@
 .pair-detail__empty-flow,.pair-detail__empty-ladder{background:linear-gradient(100deg,rgba(0,154,133,.08),rgba(16,27,66,.42) 52%,rgba(209,52,105,.07));border-color:rgba(55,135,223,.2)}
 .pair-detail__snapshot{background:linear-gradient(120deg,rgba(0,96,188,.28),rgba(52,34,129,.22) 65%,rgba(0,146,160,.12))}
 .pair-detail__footnote{background:linear-gradient(100deg,rgba(0,105,205,.12),rgba(82,48,170,.08));border-left-color:#32c4ff}
-@media(max-width:360px){.pair-detail__feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pair-detail__feature{min-height:100px}.pair-detail__metric-grid{gap:6px}}
+@media(max-width:360px){.pair-detail__feature-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.pair-detail__feature{min-height:100px;padding:7px 5px}.pair-detail__feature>strong{font-size:7px}.pair-detail__feature>small{font-size:6px}.pair-detail__metric-grid{gap:6px}}
