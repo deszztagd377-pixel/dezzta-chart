@@ -67,6 +67,9 @@ describe('MarketDetailPanel visual interaction affordances', () => {
     expect(html).toContain('aria-label="Analysis sections"');
     expect(html).toContain('aria-pressed="true"');
     expect(html).toContain('pair-detail__feature-grid');
+    expect(html).toContain('pair-detail__feature-grid--shortcuts');
+    expect(html).toContain('Footprint Pro');
+    expect(html).toContain('Liquidity Heatmap');
     expect(html).toContain('pair-detail__metric-grid');
     expect(html).toContain('pair-detail__replay');
   });
