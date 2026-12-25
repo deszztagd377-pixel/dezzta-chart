@@ -5,7 +5,14 @@ import { spotMarketDataSeriesStore, useSpotMarketDataSeriesRevision } from "../s
 import { buildScannerPairCatalogOptions, compareScannerPairs, resolveScannerPairSelection, type ScannerPairBar } from "../services/scannerPairMath";
 import { analyzeOrderBookSnapshot, describeOrderBookSnapshot } from "../services/scannerPairOrderBook";
 import { explainScannerPairEvidence } from "../services/scannerPairExplanation";
-import { fetchBinanceSpotPublicScannerSnapshot, rankBinanceSpotScannerRows, type BinanceSpotPublicScannerSnapshot, type BinanceSpotScannerRankingMode } from "../services/binanceSpotBookTicker";
+import {
+  fetchBinanceSpotPublicCatalog,
+  fetchBinanceSpotPublicScannerSnapshot,
+  rankBinanceSpotScannerRows,
+  type BinanceSpotPublicCatalogInstrument,
+  type BinanceSpotPublicScannerSnapshot,
+  type BinanceSpotScannerRankingMode,
+} from "../services/binanceSpotBookTicker";
 import { explainBinanceSpotTopOfBookPair } from "../services/binanceSpotScannerExplanation";
 import { classifyBinanceSpotTopOfBookRegime } from "../services/binanceSpotScannerRegime";
 import { scannerDepthSnapshotStore, useScannerDepthSnapshotCache } from "../services/scannerPairDepthStore";
@@ -75,6 +82,8 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
   const [catalogSyncMessage, setCatalogSyncMessage] = useState("");
   const [revision, setRevision] = useState(0);
   const [topOfBookSnapshot, setTopOfBookSnapshot] = useState<BinanceSpotPublicScannerSnapshot | null>(null);
+  const [publicScannerCatalog, setPublicScannerCatalog] = useState<BinanceSpotPublicCatalogInstrument[] | null>(null);
+  const [topOfBookCatalogSource, setTopOfBookCatalogSource] = useState<"owner_d1" | "public_exchange_info" | null>(null);
   const [topOfBookState, setTopOfBookState] = useState<LoadState>("idle");
   const [topOfBookError, setTopOfBookError] = useState("");
   const [topOfBookAutoRefresh, setTopOfBookAutoRefresh] = useState(false);
@@ -195,6 +204,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       topOfBookController.current?.abort();
       topOfBookController.current = null;
       setTopOfBookSnapshot(null);
+      setTopOfBookCatalogSource(null);
       setTopOfBookState("idle");
       setTopOfBookError("");
       setTopOfBookAutoRefresh(false);
@@ -236,12 +246,30 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     setTopOfBookState("loading");
     setTopOfBookError("");
     try {
+      let scannerInstruments: readonly { rawSymbol: string; quoteAsset: string }[];
+      let catalogueSource: "owner_d1" | "public_exchange_info";
+      if (instruments.length > 0) {
+        scannerInstruments = instruments.map(instrument => ({
+          rawSymbol: instrument.rawSymbol,
+          quoteAsset: instrument.quoteAsset,
+        }));
+        catalogueSource = "owner_d1";
+      } else {
+        const publicCatalog = publicScannerCatalog ?? (
+          await fetchBinanceSpotPublicCatalog({ signal: controller.signal })
+        ).instruments;
+        if (controller.signal.aborted) return;
+        if (publicScannerCatalog === null) setPublicScannerCatalog([...publicCatalog]);
+        scannerInstruments = publicCatalog;
+        catalogueSource = "public_exchange_info";
+      }
       const snapshot = await fetchBinanceSpotPublicScannerSnapshot({
-        instruments: instruments.map(instrument => ({ rawSymbol: instrument.rawSymbol, quoteAsset: instrument.quoteAsset })),
+        instruments: scannerInstruments,
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
       setTopOfBookSnapshot(snapshot);
+      setTopOfBookCatalogSource(catalogueSource);
       setTopOfBookPage(0);
       setTopOfBookState("ready");
     } catch (reason) {
@@ -457,18 +485,22 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
         <button type="button" aria-label="Refresh cached pair data" onClick={() => setRevision(value => value + 1)} disabled={!isActive}>
           Refresh cache
         </button>
-        <button type="button" aria-label="Scan Binance Spot catalogue pairs" onClick={() => void refreshTopOfBook()} disabled={!isActive || !instruments.length || topOfBookState === "loading"}>
-          {topOfBookState === "loading" ? "Loading…" : "Scan " + Math.min(instruments.length, 3_000).toLocaleString() + " catalogue pairs"}
+        <button type="button" aria-label="Scan Binance Spot catalogue pairs" onClick={() => void refreshTopOfBook()} disabled={!isActive || topOfBookState === "loading"}>
+          {topOfBookState === "loading"
+            ? "Loading…"
+            : instruments.length
+              ? "Scan " + Math.min(instruments.length, 3_000).toLocaleString() + " catalogue pairs"
+              : "Scan public Binance Spot pairs"}
         </button>
         <label className="scanner-pair__auto-refresh">
-          <input type="checkbox" aria-label="Auto-refresh Binance scanner every 15 seconds" checked={topOfBookAutoRefresh} disabled={!isActive || !instruments.length} onChange={event => setTopOfBookAutoRefresh(event.target.checked)} />
+          <input type="checkbox" aria-label="Auto-refresh Binance scanner every 15 seconds" checked={topOfBookAutoRefresh} disabled={!isActive} onChange={event => setTopOfBookAutoRefresh(event.target.checked)} />
           <span>Auto refresh 15 detik · REST</span>
         </label>
       </div>
 
       {isActive && user && apiBaseUrl.trim() && instruments.length === 0 && loadState !== "loading" && (
         <div className="scanner-pair__catalog-bootstrap">
-          <p>Katalog Binance Spot belum tersedia di Cloudflare D1. Sinkronisasi mengambil simbol Spot yang benar-benar aktif dari endpoint publik Binance dan hanya memperbarui metadata instrumen. Feed dan WebSocket tetap OFF sampai ON manual dilakukan secara terpisah.</p>
+          <p>Katalog kanonis Binance Spot belum tersedia di Cloudflare D1. Pemindaian Level 1 tetap dapat memakai katalog publik exchangeInfo tanpa membuat ID kanonis atau menulis D1; pemilihan pair, candle, depth penuh, dan selected-pair WSS tetap menunggu sinkronisasi owner ke D1. Feed dan WebSocket tetap OFF sampai ON manual dilakukan secara terpisah.</p>
           <button
             type="button"
             aria-label="Sync Binance Spot catalogue"
@@ -523,7 +555,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
         )}
         {topOfBookSnapshot && (
           <>
-            <p className="scanner-pair__live-meta">Sumber: Binance public REST · status {topOfBookFreshness?.state.toUpperCase() ?? "INVALID"} · umur lokal {topOfBookFreshness?.ageMs === null || topOfBookFreshness?.ageMs === undefined ? "tidak valid" : (topOfBookFreshness.ageMs / 1000).toFixed(1) + " detik"} · {topOfBookSnapshot.requestCount} request · {topOfBookSnapshot.eligibleSymbols} simbol katalog valid dari {topOfBookSnapshot.scannedSymbols} simbol · {topOfBookSnapshot.rejectedRows} baris ditolak · ranking {topOfBookRankingLabel} · diterima {new Date(topOfBookSnapshot.receivedAtMs).toLocaleTimeString()}</p>
+            <p className="scanner-pair__live-meta">Sumber: Binance public REST · katalog {topOfBookCatalogSource === "owner_d1" ? "owner-synced D1" : "public exchangeInfo"} · status {topOfBookFreshness?.state.toUpperCase() ?? "INVALID"} · umur lokal {topOfBookFreshness?.ageMs === null || topOfBookFreshness?.ageMs === undefined ? "tidak valid" : (topOfBookFreshness.ageMs / 1000).toFixed(1) + " detik"} · {topOfBookSnapshot.requestCount} request · {topOfBookSnapshot.eligibleSymbols} simbol katalog valid dari {topOfBookSnapshot.scannedSymbols} simbol · {topOfBookSnapshot.rejectedRows} baris ditolak · ranking {topOfBookRankingLabel} · diterima {new Date(topOfBookSnapshot.receivedAtMs).toLocaleTimeString()}</p>
             {topOfBookFreshness?.state !== "fresh" && (
               <p className="scanner-pair__message scanner-pair__message--error" role="status">
                 Snapshot top-of-book sudah stale atau timestamp lokal tidak valid. Data tetap ditampilkan sebagai observasi historis, bukan kondisi live terkini. Ambil snapshot baru untuk memperbarui.
@@ -676,7 +708,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       </section>
 
       <footer className="scanner-pair__footnote">
-        Halaman ini tidak mengaktifkan WebSocket atau upstream. Data berasal dari cache candle yang sudah diterima sebelumnya; pair tanpa data segar dikeluarkan. Scanner top-of-book memakai satu snapshot publik manual atau satu request tiap 15 detik bila auto refresh diaktifkan secara eksplisit (maksimal 3.000 simbol katalog Spot yang benar-benar dikembalikan Binance lintas quote asset); auto refresh berhenti saat halaman tidak aktif. Analitik order book penuh hanya memakai snapshot depth Binance tervalidasi yang terakhir diterima; snapshot kedaluwarsa otomatis dikeluarkan. Band jarak dihitung relatif terhadap midpoint snapshot. Durasi observed price-level adalah keberadaan level harga agregat pada snapshot berurutan, bukan umur satu order individual dan bukan bukti iceberg atau spoofing.
+        Halaman ini tidak mengaktifkan WebSocket atau upstream. Scanner top-of-book memakai katalog owner-synced D1 bila tersedia; jika D1 kosong, fallback membaca katalog publik exchangeInfo Binance tanpa membuat canonical ID atau menulis D1. Satu snapshot bookTicker manual atau satu request tiap 15 detik hanya berjalan setelah opt-in dan berhenti saat halaman tidak aktif. Maksimal 3.000 baris Level 1 yang benar-benar dikembalikan Binance ditampilkan lintas quote asset; ranking notional dikelompokkan menurut quote asset. Pemilihan pair, candle, depth penuh, dan selected-pair WSS tetap memerlukan instrumen kanonis D1. Analitik order book penuh hanya memakai snapshot depth Binance tervalidasi yang terakhir diterima; snapshot kedaluwarsa otomatis dikeluarkan. Band jarak dihitung relatif terhadap midpoint snapshot. Durasi observed price-level adalah keberadaan level harga agregat pada snapshot berurutan, bukan umur satu order individual dan bukan bukti iceberg atau spoofing.
       </footer>
     </section>
   );
