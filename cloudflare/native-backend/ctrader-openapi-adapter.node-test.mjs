@@ -112,6 +112,14 @@ test("rejects duplicate quote IDs within cTrader depth delta arrays", () => {
       deletedQuotes: ["44", "44"],
     },
   }, { symbols }), /Duplicate cTrader depth quote ID in deletedQuotes/);
+  assert.throws(() => parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account, symbolId: "77",
+      newQuotes: [{ id: "46", bid: "203450000", size: "100" }],
+      deletedQuotes: ["46"],
+    },
+  }, { symbols }), /cannot be both added and deleted in one event/);
 });
 
 test("rejects zero-sized cTrader depth quotes so they cannot appear as resting liquidity", () => {
@@ -334,4 +342,19 @@ test("cTrader market parser enforces the positive signed 64-bit account ID bound
       /Invalid cTrader account id/,
     );
   }
+});
+
+
+test("cTrader depth application rejects a quote ID added and deleted in the same event", async () => {
+  const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
+  assert.throws(() => applyCtraderDepthDelta(null, {
+    type: "depth_delta",
+    provider: "ctrader_open_api",
+    ctidTraderAccountId: account,
+    symbolId: "77",
+    symbol: "XAUUSD",
+    receivedAtMs: 1,
+    newQuotes: [{ id: "94", side: "bid", price: "2034.5", size: "1" }],
+    deletedQuotes: ["94"],
+  }), /cannot be both added and deleted in one event/);
 });

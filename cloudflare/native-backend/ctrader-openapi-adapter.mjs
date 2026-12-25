@@ -158,6 +158,9 @@ export function parseCtraderMarketDataMessage(input, {
     if (deletedQuoteIds.has(normalizedId)) {
       throw new TypeError("Duplicate cTrader depth quote ID in deletedQuotes");
     }
+    if (newQuoteIds.has(normalizedId)) {
+      throw new TypeError("cTrader depth quote ID cannot be both added and deleted in one event");
+    }
     deletedQuoteIds.add(normalizedId);
     return normalizedId;
   });
@@ -231,10 +234,14 @@ export function applyCtraderDepthDelta(previous, event) {
     }
     quotes.set(quote.id, quote);
   }
+  const eventNewIds = new Set(event.newQuotes.map(quote => quote?.id));
   const deletedIds = new Set();
   for (const id of event.deletedQuotes) {
     if (typeof id !== "string" || !/^[1-9][0-9]*$/.test(id) || deletedIds.has(id)) {
       throw new TypeError("Invalid or duplicate cTrader deleted quote ID");
+    }
+    if (eventNewIds.has(id)) {
+      throw new TypeError("cTrader depth quote ID cannot be both added and deleted in one event");
     }
     deletedIds.add(id);
     quotes.delete(id);
