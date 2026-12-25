@@ -193,3 +193,16 @@ body { overflow: hidden; background: #080d14; color: #e5edf7; }
   height: 34px;
   overflow: visible;
 }
+
+.app-container :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid #75dfcd;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-container *, .app-container *::before, .app-container *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
