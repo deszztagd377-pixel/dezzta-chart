@@ -4,13 +4,18 @@ import { describe, expect, it, vi } from 'vitest';
 import MarketDetailPanel from './MarketDetailPanel';
 
 describe('MarketDetailPanel', () => {
-  it('does not present depth or trade metrics as available without verified streams', () => {
+  it('renders interactive analysis tabs without fabricating market metrics', () => {
     const html = renderToStaticMarkup(
       <MarketDetailPanel pairLabel="BTCUSDT" spotInstrument={null} onOpenWatchlist={vi.fn()} />,
     );
-    expect(html).toContain('Depth and trade snapshot pending');
-    expect(html).toContain('Requires verified order-book or trade-level source');
-    expect(html).not.toContain('LIVE SNAPSHOT');
+    expect(html).toContain('Analysis');
+    expect(html).toContain('Tools');
+    expect(html).toContain('Studies');
+    expect(html).toContain('Market Depth');
+    expect(html).toContain('OFFLINE');
+    expect(html).toContain('Authenticated depth stream required');
+    expect(html).not.toContain('98.7%');
+    expect(html).not.toContain('842.7');
   });
 
   it('provides an explicit route to pair selection when no pair is active', () => {
