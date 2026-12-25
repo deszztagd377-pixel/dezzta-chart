@@ -5,7 +5,7 @@
   background: #0d1520; border-bottom: 1px solid rgba(148,170,195,.16); position: relative; z-index: 10;
 }
 .header-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.header-mark { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border: 1px solid rgba(103,213,194,.35); border-radius: 10px; background: rgba(103,213,194,.09); color: #75dfcd; }
+.header-mark { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border: 1px solid rgba(103,213,194,.35); border-radius: 10px; background: rgba(103,213,194,.09); color: #75dfcd; font-size: 18px; font-weight: 900; letter-spacing: -1px; }
 .header-brand__copy { display: grid; gap: 3px; min-width: 0; }
 .header-title { margin: 0; color: #edf5fb; font-size: 14px; line-height: 1; font-weight: 850; letter-spacing: 1.3px; white-space: nowrap; }
 .header-title span { color: #75dfcd; }
