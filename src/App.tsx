@@ -9,6 +9,7 @@ import SpotMarketDataPanel from './components/SpotMarketDataPanel';
 import CtraderMarketDataPanel from './components/CtraderMarketDataPanel';
 import { canBiquoteStream } from './services/marketStreamEligibility';
 import SpotCandlestickChart from './components/SpotCandlestickChart';
+import ChartTerminalPlaceholder from './components/ChartTerminalPlaceholder';
 import InstrumentCatalogPanel from './components/InstrumentCatalogPanel';
 import ScannerPairPanel from './components/ScannerPairPanel';
 import SettingsPanel from './components/SettingsPanel';
@@ -140,7 +141,7 @@ const App: React.FC = () => {
                 instrument={selectedSpotChart}
                 onBackToFutures={() => setSelectedSpotChart(null)}
               />
-            ) : (
+            ) : selectedContract ? (
               <CandlestickChart
                 isActive={isChartActive}
                 timeframe={timeframe}
@@ -151,6 +152,8 @@ const App: React.FC = () => {
                 marketDataApiBaseUrl={marketDataApiBaseUrl}
                 httpApiBaseUrl={httpApiBaseUrl}
               />
+            ) : (
+              <ChartTerminalPlaceholder />
             )}
           </div>
         </section>
