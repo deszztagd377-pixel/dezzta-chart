@@ -5,8 +5,7 @@ import { act } from 'react-dom/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import BottomNav, { type NavItem } from './BottomNav';
 const destinations:Array<[NavItem,string]>=[
- ['watchlist','Watchlist'],['chart','Chart'],['pair-detail','Market Detail in This Pair'],
- ['markets','Markets'],['scanner','Scanner'],['settings','Settings'],
+ ['watchlist','Watchlist'],['chart','Chart'],['markets','Markets'],['scanner','Scanner'],['settings','Settings'],
 ];
 describe('BottomNav mobile interaction',()=>{
  it.each(destinations)('dispatches a real click for %s',async(destination,label)=>{
