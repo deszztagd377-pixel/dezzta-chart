@@ -112,8 +112,9 @@ export function compareBinanceSpotTopOfBookSnapshots(
     }));
   }
 
+  // Never rank raw notional deltas across different quote denominations.
   changes.sort((left, right) =>
-    Math.abs(right.combinedNotionalDelta) - Math.abs(left.combinedNotionalDelta) ||
+    left.quoteAsset.localeCompare(right.quoteAsset) ||
     left.symbol.localeCompare(right.symbol),
   );
   return Object.freeze({
