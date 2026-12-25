@@ -358,3 +358,30 @@ test("cTrader depth application rejects a quote ID added and deleted in the same
     deletedQuotes: ["94"],
   }), /cannot be both added and deleted in one event/);
 });
+
+
+test("rejects a cTrader quote ID changing bid/ask side without a delete event", async () => {
+  const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
+  const first = parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account, symbolId: "77",
+      newQuotes: [{ id: "501", bid: "203450000", size: "100" }],
+    },
+  }, { symbols, receivedAtMs: 100 });
+  const previous = applyCtraderDepthDelta(null, first);
+  const sideFlip = parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account, symbolId: "77",
+      newQuotes: [{ id: "501", ask: "203460000", size: "100" }],
+    },
+  }, { symbols, receivedAtMs: 200 });
+
+  assert.throws(
+    () => applyCtraderDepthDelta(previous, sideFlip),
+    /quote side changed without a preceding delete/,
+  );
+  assert.deepEqual(previous.bids, [{ price: "2034.5", size: "1" }]);
+  assert.deepEqual(previous.asks, []);
+});
