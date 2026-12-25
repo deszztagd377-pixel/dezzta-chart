@@ -60,11 +60,11 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
     const chart = createChart(container, {
       width: Math.max(container.clientWidth, 1),
       height: Math.max(container.clientHeight, 220),
-      layout: { background: { color: '#0d1117' }, textColor: '#c9d1d9' },
-      grid: { vertLines: { color: '#202a36' }, horzLines: { color: '#202a36' } },
-      rightPriceScale: { borderColor: '#303b49' },
-      timeScale: { borderColor: '#303b49', timeVisible: true, secondsVisible: false },
-      crosshair: { mode: 1 },
+      layout: { background: { color: '#030817' }, textColor: '#9bb2d5', fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif', fontSize: 10 },
+      grid: { vertLines: { color: 'rgba(48, 91, 151, 0.18)' }, horzLines: { color: 'rgba(48, 91, 151, 0.18)' } },
+      rightPriceScale: { borderColor: 'rgba(45, 105, 185, 0.38)', textColor: '#8ea9ce' },
+      timeScale: { borderColor: 'rgba(45, 105, 185, 0.3)', timeVisible: true, secondsVisible: false, rightOffset: 5 },
+      crosshair: { mode: 1, vertLine: { color: 'rgba(62, 190, 255, 0.62)', width: 1, style: 2, labelBackgroundColor: '#07518d' }, horzLine: { color: 'rgba(62, 190, 255, 0.5)', width: 1, style: 2, labelBackgroundColor: '#07518d' } },
     });
     chartRef.current = chart;
     candleSeriesRef.current = chart.addSeries(CandlestickSeries, {
@@ -219,7 +219,7 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
           {snapshot.candles.length === 0 && <p>Belum ada candle asli yang diterima. Aktifkan Spot Stream untuk memuat data Binance.</p>}
         </div>
       </div>
-      <footer aria-live="polite">{snapshot.candles.length} candle asli · {latestCandle ? `Candle terakhir ${new Date(latestCandle.openTimeMs).toLocaleString()}` : 'menunggu snapshot'} · {drawingTool === 'horizontal' ? 'Pilih posisi pada chart untuk menambah level harga.' : 'Tap ＋ Price level untuk menandai harga.'} · {snapshot.status === 'stale' ? 'STREAM OFF · data terakhir dipertahankan' : snapshot.status === 'ready' ? 'menunggu update kline Binance berikutnya' : 'belum ada data'} · Tidak ada data buatan.</footer>
+      <footer aria-live="polite">{snapshot.candles.length} candle asli · {latestCandle ? `Candle terakhir ${new Date(latestCandle.openTimeMs).toLocaleString()}` : 'menunggu snapshot'} · {drawingTool === 'horizontal' ? 'Pilih posisi pada chart untuk menambah level harga.' : 'Pilih alat garis horizontal untuk menandai level harga.'} · {snapshot.status === 'stale' ? 'STREAM OFF · data terakhir dipertahankan' : snapshot.status === 'ready' ? 'menunggu update kline Binance berikutnya' : 'belum ada data'} · Tidak ada data buatan.</footer>
     </section>
   );
 };
