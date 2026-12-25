@@ -125,7 +125,9 @@ function validateSide(
 function validFeedIntegrity(value: unknown, expectedReceivedAtMs: number): value is OrderBookFeedIntegrity {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const integrity = value as Record<string, unknown>;
-  return Number.isSafeInteger(integrity.sequenceGaps) && Number(integrity.sequenceGaps) >= 0 &&
+  return typeof integrity.upstreamSessionId === 'string' &&
+    integrity.upstreamSessionId.length > 0 && integrity.upstreamSessionId.length <= 128 &&
+    Number.isSafeInteger(integrity.sequenceGaps) && Number(integrity.sequenceGaps) >= 0 &&
     Number.isSafeInteger(integrity.duplicateOrReplayFrames) && Number(integrity.duplicateOrReplayFrames) >= 0 &&
     Number.isSafeInteger(integrity.outOfOrderFrames) && Number(integrity.outOfOrderFrames) >= 0 &&
     Number.isSafeInteger(integrity.receivedAtMs) && Number(integrity.receivedAtMs) === expectedReceivedAtMs &&
