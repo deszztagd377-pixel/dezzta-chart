@@ -935,3 +935,38 @@ test("resets observed quote residence statistics when a new cTrader session star
   assert.deepEqual(adapter.lastDepthChanges, { added: [], updated: [], deleted: [] });
   await adapter.stop();
 });
+
+
+test("manual OFF recovers when transport close is confirmed after the bounded timeout", async () => {
+  class DelayedCloseSocket extends FakeWebSocket {
+    close(code = 1000, reason = "") {
+      this.readyState = 2;
+      setTimeout(() => {
+        this.readyState = 3;
+        this.emit("close", { code, reason });
+      }, 25);
+    }
+  }
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: DelayedCloseSocket, closeConfirmTimeoutMs: 5,
+  });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+
+  const firstStop = await adapter.stop();
+  assert.equal(firstStop.stopped, false);
+  assert.equal(firstStop.transportCloseConfirmed, false);
+  assert.equal(adapter.health().status, "stop_unconfirmed");
+
+  await new Promise(resolve => setTimeout(resolve, 35));
+  assert.equal(socket.readyState, 3);
+  assert.equal(adapter.socket, null);
+  assert.equal(adapter.health().status, "stopped");
+  assert.equal(adapter.health().connected, false);
+  assert.equal(adapter.health().lastError, null);
+
+  const retry = await adapter.stop();
+  assert.equal(retry.stopped, true);
+  assert.equal(retry.transportCloseConfirmed, true);
+});
