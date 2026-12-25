@@ -87,7 +87,18 @@ VALUES ('test-provider', 'test-dataset', 'INVALID', 'missing-instrument', '0', 0
         )
         for table in control_tables:
             with self.subTest(table=table):
-                dump = self.build_schema_dump() + f"\nUPDATE {table} SET id=2 WHERE id=1;\n"
+                # Rebuild without the migration CHECK(id=1) so the validator's
+                # own singleton-identity check is exercised independently.
+                dump = self.build_schema_dump() + f"""
+DROP TABLE {table};
+CREATE TABLE {table} (
+    id INTEGER PRIMARY KEY,
+    enabled INTEGER NOT NULL,
+    revision INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL
+);
+INSERT INTO {table} (id, enabled, revision, updated_at_ms) VALUES (2, 0, 0, 0);
+"""
                 with self.assertRaisesRegex(ValueError, f"backup_control_identity_invalid:{table}"):
                     verify_dump_text(dump)
 
