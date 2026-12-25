@@ -8,6 +8,9 @@ describe('hybrid mobile workspace layout',()=>{
   expect(app).toContain('Market Feeds');
   expect(app).toContain('MarketDetailPanel');
   expect(app).toContain('Market Detail in This Pair');
+  const nav = readFileSync(new URL('./components/BottomNav.tsx', import.meta.url), 'utf8');
+  expect((nav.match(/id: '/g) ?? [])).toHaveLength(5);
+  expect(app).toContain('onOpenAnalysis={() => setActiveItem(\'pair-detail\')}');
   expect(app).toContain('aria-label="Chart workspace"');
   expect(css).toContain('.markets-workspace');
   expect(css).not.toMatch(/grid-template-rows:\s*minmax\(320px,\s*1fr\)\s+auto\s+auto\s+auto/);
