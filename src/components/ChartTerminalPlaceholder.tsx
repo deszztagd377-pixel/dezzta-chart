@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, Crosshair, Maximize2, MoveUpRight, Waves } from 'lucide-react';
+import { Activity, BarChart3, CalendarDays, ChevronDown, Clock3, Crosshair, Maximize2, MoveUpRight, Star, Waves, Zap } from 'lucide-react';
 import './ChartTerminalPlaceholder.css';
 
 type TimeframeGroup = 'seconds' | 'minutes' | 'hours' | 'days';
@@ -19,15 +19,15 @@ const ChartTerminalPlaceholder: React.FC = () => {
   return (
     <section className="chart-terminal" aria-label="DEZZTA Spot chart terminal">
       <div className="chart-terminal__preset-row">
-        <button type="button" className="chart-terminal__preset is-active"><Activity size={14}/> Timeframe</button>
-        <button type="button" className="chart-terminal__preset"><span>★</span> Preset</button>
-        <button type="button" className="chart-terminal__more">More⌄</button>
+        <button type="button" className="chart-terminal__preset is-active"><Clock3 size={14}/> Timeframe</button>
+        <button type="button" className="chart-terminal__preset"><Star size={14}/> Preset</button>
+        <button type="button" className="chart-terminal__more">More <ChevronDown size={12}/></button>
       </div>
       <div className="chart-terminal__timeframe-groups" role="group" aria-label="Timeframe category">
         {(['seconds', 'minutes', 'hours', 'days'] as TimeframeGroup[]).map((item) => (
           <button key={item} type="button" className={group === item ? 'is-active' : ''} aria-pressed={group === item}
             onClick={() => { setGroup(item); setInterval(intervals[item][0]); }}>
-            {item === 'seconds' ? <Activity size={17}/> : item === 'minutes' ? <Activity size={17}/> : item === 'hours' ? <Waves size={17}/> : <span>▦</span>}
+            {item === 'seconds' ? <Zap size={17}/> : item === 'minutes' ? <BarChart3 size={17}/> : item === 'hours' ? <Clock3 size={17}/> : <CalendarDays size={17}/>}
             {item[0].toUpperCase() + item.slice(1)}
           </button>
         ))}
