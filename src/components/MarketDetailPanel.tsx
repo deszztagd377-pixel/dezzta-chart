@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Activity, ArrowUpRight, BarChart3, BookOpen, ChevronDown, ChevronRight, CircleHelp, Droplets, Gauge, Layers, PlayCircle, RadioTower, ShieldCheck, Waves, Wrench } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowUpRight, BarChart3, BookOpen, ChevronDown, ChevronRight, CircleHelp, Droplets, Gauge, Layers, PlayCircle, RadioTower, ShieldCheck, Waves, Wrench } from 'lucide-react';
 import type { SpotInstrument } from '../services/spotMarketDataClient';
 import { useSpotMarketDataSeriesSnapshot } from '../services/spotMarketDataSeriesStore';
 import './MarketDetailPanel.css';
 
-interface Props { pairLabel: string | null; spotInstrument: SpotInstrument | null; onOpenWatchlist: () => void; }
+interface Props { pairLabel: string | null; spotInstrument: SpotInstrument | null; onOpenWatchlist: () => void; onBackToChart?: () => void; }
 type AnalysisTab = 'analysis' | 'tools' | 'studies' | 'more';
 
 const modules = [
@@ -47,7 +47,7 @@ const SpotCandleSnapshot: React.FC<{ instrument: SpotInstrument }> = ({ instrume
   );
 };
 
-const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenWatchlist }) => {
+const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenWatchlist, onBackToChart }) => {
   const [tab, setTab] = useState<AnalysisTab>('analysis');
   const [selectedModule, setSelectedModule] = useState<string | null>(null);
   const [insightExpanded, setInsightExpanded] = useState(false);
@@ -59,6 +59,7 @@ const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenW
   return (
     <section className="pair-detail" aria-label="Market Detail in This Pair">
       <header className="pair-detail__header">
+        {onBackToChart && <button type="button" className="pair-detail__back" onClick={onBackToChart} aria-label="Back to chart"><ArrowLeft size={17}/></button>}
         <div className="pair-detail__brand">
           <p className="pair-detail__eyebrow">DEZZTA CHART · PREMIUM ANALYSIS TERMINAL</p>
           <h2>Market Intelligence</h2>
