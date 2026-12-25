@@ -124,6 +124,16 @@ const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenW
           <div className="pair-detail__empty-flow"><span>Latency and sequence metrics unavailable</span></div>
           <small>Provider integrity telemetry required</small>
         </article>
+        <article className="pair-detail__metric-card">
+          <header><Droplets size={15}/><strong>Liquidity Profile</strong><span>OFFLINE</span></header>
+          <div className="pair-detail__empty-flow"><span>Liquidity distribution unavailable</span></div>
+          <small>Verified market-depth history required</small>
+        </article>
+        <article className="pair-detail__metric-card">
+          <header><Waves size={15}/><strong>Spread Trend</strong><span>OFFLINE</span></header>
+          <div className="pair-detail__empty-flow"><span>Spread history unavailable</span></div>
+          <small>Timestamped bid/ask quote stream required</small>
+        </article>
       </div>
       <article className="pair-detail__insight" aria-label="DEZZTA Insight">
         <header><span className="pair-detail__insight-mark"><Activity size={15}/></span><div><small>DEZZTA INTELLIGENCE</small><strong>DEZZTA Insight</strong></div><span className="pair-detail__insight-state">AWAITING EVENTS</span></header>
