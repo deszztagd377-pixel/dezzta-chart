@@ -7,7 +7,10 @@ export const ACCOUNT_DAILY_QUOTA_POLICY = Object.freeze({
 });
 
 function utcDay(nowMs) {
-  if (!Number.isFinite(nowMs) || nowMs < 0) throw new TypeError("invalid_quota_clock");
+  if (typeof nowMs !== "number" || !Number.isSafeInteger(nowMs) ||
+      nowMs < 0 || nowMs > 253_402_300_799_999) {
+    throw new TypeError("invalid_quota_clock");
+  }
   return new Date(nowMs).toISOString().slice(0, 10);
 }
 
@@ -24,7 +27,9 @@ export class AccountDailyQuotaGuard {
   async reserveRequestUnits(units, nowMs = Date.now()) {
     if (!this.available || !Number.isSafeInteger(units) || units < 1 ||
         units > ACCOUNT_DAILY_QUOTA_POLICY.maxRequestUnitsPerUtcDay) return false;
-    const day = utcDay(nowMs);
+    let day;
+    try { day = utcDay(nowMs); }
+    catch { return false; }
     try {
       const result = await this.db.prepare(
         "INSERT INTO account_market_data_daily_quota(day_utc,reserved_request_units,reserved_active_ms,exhausted,updated_at_ms) " +
@@ -51,12 +56,17 @@ export class AccountDailyQuotaGuard {
   }
 
   async reserveActiveWindow(nowMs = Date.now()) {
-    if (!this.available || !Number.isFinite(nowMs) || nowMs < 0) {
+    if (!this.available) {
       return { ok: false, reason: "account_quota_storage_unavailable", untilMs: null, reservedMs: 0 };
     }
-    const nextUtcDay = Date.parse(utcDay(nowMs) + "T00:00:00.000Z") + 86_400_000;
+    let day;
+    try { day = utcDay(nowMs); }
+    catch { return { ok: false, reason: "invalid_quota_clock", untilMs: null, reservedMs: 0 }; }
+    const nextUtcDay = Date.parse(day + "T00:00:00.000Z") + 86_400_000;
+    if (!Number.isSafeInteger(nextUtcDay) || nextUtcDay <= nowMs) {
+      return { ok: false, reason: "invalid_quota_clock", untilMs: null, reservedMs: 0 };
+    }
     const reservedMs = Math.min(ACCOUNT_DAILY_QUOTA_POLICY.activeReservationWindowMs, Math.max(1, nextUtcDay - nowMs));
-    const day = utcDay(nowMs);
     try {
       const result = await this.db.prepare(
         "INSERT INTO account_market_data_daily_quota(day_utc,reserved_request_units,reserved_active_ms,exhausted,updated_at_ms) " +
