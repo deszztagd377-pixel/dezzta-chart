@@ -102,13 +102,19 @@ export function explainScannerPairEvidence(
       ? `return ${signed(relative)} percentage points below ${baseSymbol}`
       : `return equal to ${baseSymbol} over the observed candle interval`;
 
+  // Executed trade flow and consecutive depth deltas are independent observations.
+  // Preserve a matching pair's flow context even when its current depth snapshot is
+  // missing, stale, invalid, or belongs to another instrument.
+  const observedFlowContext = describeObservedFlowContext(row, flowContext);
+  const flowText = observedFlowContext ? ` Independent pair-flow context: ${observedFlowContext}.` : "";
+
   if (!depth || !depth.ok) {
     const reason = depth && !depth.ok ? depth.reason.replace(/_/g, " ") : "not received or expired";
-    return `${row.symbol}: ${comparison}; order-book evidence unavailable (${reason}), so liquidity imbalance is not inferred.`;
+    return `${row.symbol}: ${comparison}; order-book evidence unavailable (${reason}), so liquidity imbalance is not inferred.${flowText}`;
   }
   if (depth.symbol !== row.symbol ||
       !sameCanonicalInstrumentId(depth.canonicalInstrumentId, row.canonicalInstrumentId)) {
-    return `${row.symbol}: ${comparison}; order-book symbol or canonical instrument identity does not match this pair, so depth metrics are withheld.`;
+    return `${row.symbol}: ${comparison}; order-book symbol or canonical instrument identity does not match this pair, so depth metrics are withheld.${flowText}`;
   }
 
   const imbalance = depth.depthImbalance === null
@@ -149,7 +155,5 @@ export function explainScannerPairEvidence(
     return `largest visible ${side} level ${level.quoteNotional.toPrecision(6)} quote notional; ${sizeClass}; ${distance}; ${presence}`;
   };
   const largestLevels = `${largest("bid", depth.largestBidLevel)}; ${largest("ask", depth.largestAskLevel)}`;
-  const observedFlowContext = describeObservedFlowContext(row, flowContext);
-  const flowText = observedFlowContext ? ` ${observedFlowContext}.` : "";
   return `${row.symbol}: ${comparison}; ${spread}; ${imbalance}; ${nearText}; ${bandProfile}; ${presence}; ${largestLevels}.${flowText} Snapshot observations only—not proof of individual order age, spoofing, iceberg activity, absorption or participant identity.`;
 }
