@@ -81,7 +81,7 @@ describe("compareBinanceSpotTopOfBookSnapshots", () => {
     expect(compareBinanceSpotTopOfBookSnapshots(previous, inconsistentMetrics)).toBeNull();
   });
 
-  it("orders largest absolute combined quote-notional changes first", () => {
+  it("keeps changes grouped by quote denomination instead of ranking unlike units", () => {
     const previous = snapshot(1_800_000_000_000);
     const current = snapshot(previous.receivedAtMs + 1_000, {
       rows: [
@@ -96,6 +96,6 @@ describe("compareBinanceSpotTopOfBookSnapshots", () => {
       ],
     });
     const result = compareBinanceSpotTopOfBookSnapshots(previous, current);
-    expect(result?.changes.map(change => change.symbol)).toEqual(["BTCUSDT", "ETHBTC"]);
+    expect(result?.changes.map(change => change.symbol)).toEqual(["ETHBTC", "BTCUSDT"]);
   });
 });
