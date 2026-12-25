@@ -918,3 +918,39 @@ test("cTrader Global OFF clears its close-confirmation timer after downstream CL
     globalThis.clearTimeout = originalClearTimeout;
   }
 });
+
+
+test("cTrader stops before broadcast when either active-time quota reservation has expired", async () => {
+  for (const expired of [
+    {
+      field: "accountActiveQuotaReservedUntilMs",
+      reason: "account_daily_active_duration_budget_exhausted",
+    },
+    {
+      field: "activeQuotaReservedUntilMs",
+      reason: "ctrader_daily_active_duration_budget_exhausted",
+    },
+  ]) {
+    const state = makeState();
+    const db = makeDb(1);
+    const hub = new CtraderMarketHub(state, {
+      DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+    }, { adapterFactory: fakeAdapterFactory });
+    await hub.ensureStarted("EURUSD");
+    let broadcastCalls = 0;
+    hub.broadcast = () => { broadcastCalls += 1; };
+    hub[expired.field] = Date.now() - 1;
+
+    assert.equal(await hub.handleAdapterEvent({
+      type: "depth_delta", symbol: "EURUSD", revision: 1,
+    }), false);
+    assert.equal(broadcastCalls, 0);
+    assert.equal(hub.health().status, "quota_stopped");
+    assert.equal(hub.health().lastError, expired.reason);
+    assert.equal(
+      (await db.prepare("SELECT enabled FROM ctrader_market_data_control WHERE id=1").first()).enabled,
+      0,
+    );
+    assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
+  }
+});
