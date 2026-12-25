@@ -1894,6 +1894,7 @@ def create_app(
             subscription = None
             demand_lease = None
             ack_lease = None
+            ack_lease_refresh_task = None
             ack_ledger = None
             ack_series_key = None
             try:
@@ -2093,6 +2094,28 @@ def create_app(
                         # Confirm the lease survived the SQLite fence allocation;
                         # if it expired while the DB was busy, fail closed.
                         await ack_lease.assert_owned()
+
+                        # Refresh the ACK lease during snapshot/replay delivery as
+                        # well as the steady-state receive loop. A large replay can
+                        # outlast the lease TTL before that receive loop is reached.
+                        async def refresh_ack_lease_during_setup() -> None:
+                            interval = max(1.0, config.websocket_lease_seconds / 3)
+                            while True:
+                                await asyncio.sleep(interval)
+                                if ack_lease is None or not await ack_lease.renew():
+                                    try:
+                                        await websocket.close(
+                                            code=1013,
+                                            reason="ACK consumer lease expired",
+                                        )
+                                    except Exception:
+                                        pass
+                                    return
+
+                        ack_lease_refresh_task = asyncio.create_task(
+                            refresh_ack_lease_during_setup(),
+                            name="dezzta-ack-lease-refresh",
+                        )
                     except Exception:
                         await websocket.close(code=1013, reason="ACK consumer protection unavailable")
                         return
@@ -2360,10 +2383,6 @@ def create_app(
                 loop = asyncio.get_running_loop()
                 next_entitlement_check = loop.time() + WEBSOCKET_AUTHORIZATION_RECHECK_SECONDS
                 next_lease_refresh = loop.time() + max(1.0, config.websocket_lease_seconds / 3)
-                next_ack_lease_refresh = (
-                    loop.time() + max(1.0, config.websocket_lease_seconds / 3)
-                    if ack_lease is not None else float("inf")
-                )
                 try:
                     while True:
                         if subscription.overflowed:
@@ -2372,7 +2391,7 @@ def create_app(
                         queue_task = asyncio.create_task(subscription.queue.get())
                         done, _ = await asyncio.wait(
                             {receive_task, queue_task},
-                            timeout=max(0.0, min(next_entitlement_check, next_lease_refresh, next_ack_lease_refresh) - loop.time()),
+                            timeout=max(0.0, min(next_entitlement_check, next_lease_refresh) - loop.time()),
                             return_when=asyncio.FIRST_COMPLETED,
                         )
                         # Revalidate on a monotonic deadline independent of market
@@ -2388,11 +2407,6 @@ def create_app(
                                 await websocket.close(code=1013, reason="WebSocket capacity lease expired")
                                 return
                             next_lease_refresh = loop.time() + max(1.0, config.websocket_lease_seconds / 3)
-                        if ack_lease is not None and loop.time() >= next_ack_lease_refresh:
-                            if not await ack_lease.renew():
-                                await websocket.close(code=1013, reason="ACK consumer lease expired")
-                                return
-                            next_ack_lease_refresh = loop.time() + max(1.0, config.websocket_lease_seconds / 3)
                         if loop.time() >= next_entitlement_check:
                             if ticket_auth:
                                 await websocket.close(code=1013, reason="WebSocket authentication renewal timed out")
@@ -2477,9 +2491,6 @@ def create_app(
                                             raise OhlcvAckConsumerLeaseLost(
                                                 "ACK consumer lease was lost during receipt commit."
                                             )
-                                        next_ack_lease_refresh = (
-                                            loop.time() + max(1.0, config.websocket_lease_seconds / 3)
-                                        )
                                         if not duplicate:
                                             ack_ledger.commit_ack(acknowledged_event)
                                         await websocket.send_json({
@@ -2596,6 +2607,12 @@ def create_app(
             finally:
                 if subscription is not None:
                     stream_hub.unsubscribe(subscription.stream_id)
+                if ack_lease_refresh_task is not None:
+                    ack_lease_refresh_task.cancel()
+                    try:
+                        await ack_lease_refresh_task
+                    except asyncio.CancelledError:
+                        pass
                 if ack_lease is not None:
                     try:
                         await ack_lease.release()
