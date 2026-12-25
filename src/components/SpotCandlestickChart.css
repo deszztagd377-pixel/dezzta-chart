@@ -102,3 +102,15 @@
 .spot-chart-stage .spot-main-chart__canvas.is-drawing-level{cursor:crosshair}
 @media(max-width:360px){.spot-chart-drawing-tools{flex-basis:34px;padding:8px 3px}.spot-chart-drawing-tools button{width:27px;flex-basis:27px;min-height:27px}}
 @media(prefers-reduced-motion:reduce){.spot-chart-drawing-tools button{transition:none}}
+
+
+/* Footprint geometry preview only: empty cells are not market observations. */
+.spot-footprint-preview{display:grid;gap:4px;margin-top:7px;padding:7px;border:1px solid rgba(46,132,228,.25);border-radius:9px;background:linear-gradient(135deg,rgba(5,20,43,.94),rgba(20,17,53,.84) 58%,rgba(5,31,42,.9))}
+.spot-footprint-preview__head,.spot-footprint-preview__row{display:grid;grid-template-columns:1fr 48px 1fr;align-items:center;gap:5px}
+.spot-footprint-preview__head{padding:0 3px 4px;border-bottom:1px solid rgba(75,137,216,.2);color:#80a9d5;font-size:6px;font-weight:900;letter-spacing:.65px;text-align:center}
+.spot-footprint-preview__row{position:relative;min-height:19px}
+.spot-footprint-preview__row>i{height:17px;border:1px solid rgba(36,178,143,.18);border-radius:4px;background:linear-gradient(90deg,rgba(0,184,145,.14),rgba(0,184,145,.035))}
+.spot-footprint-preview__row>i:nth-of-type(2){border-color:rgba(239,76,112,.18);background:linear-gradient(90deg,rgba(239,76,112,.035),rgba(239,76,112,.14))}
+.spot-footprint-preview__row>span{color:#7892b4;font-family:ui-monospace,monospace;font-size:8px;text-align:center}
+.spot-footprint-preview__row>small{position:absolute;left:0;right:0;color:rgba(164,187,216,.48);font-size:5px;font-weight:800;letter-spacing:.8px;text-align:center;pointer-events:none}
+.spot-footprint-preview__state{padding-top:4px;border-top:1px solid rgba(75,137,216,.16);color:#d4ad6b;font-size:6px;font-weight:900;letter-spacing:.35px;text-align:center}
