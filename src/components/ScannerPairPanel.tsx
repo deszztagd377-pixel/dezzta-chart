@@ -18,6 +18,7 @@ import { classifyBinanceSpotTopOfBookRegime } from "../services/binanceSpotScann
 import { scannerDepthSnapshotStore, useScannerDepthSnapshotCache } from "../services/scannerPairDepthStore";
 import { startScannerSnapshotAutoRefresh } from "../services/scannerSnapshotAutoRefresh";
 import { assessBinanceSpotSnapshotFreshness } from "../services/binanceSpotSnapshotFreshness";
+import { compareBinanceSpotTopOfBookSnapshots, type BinanceSpotTopOfBookChangeSet } from "../services/binanceSpotTopOfBookChange";
 import { ScannerPairTradeFlowAccumulator, type ScannerTradeFlowSnapshot } from "../services/scannerPairTradeFlow";
 import { ScannerTradeActivityAccumulator, type ScannerTradeActivitySnapshot } from "../services/scannerPairTradeActivity";
 import { ScannerLiquidityChangeAccumulator, type ScannerLiquidityChangeSnapshot } from "../services/scannerPairLiquidityChange";
@@ -71,6 +72,9 @@ export function scannerQuoteAssetLabel(instrument: Pick<SpotInstrument, "quoteAs
 function formatDepth(value: number): string {
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 }).format(value);
 }
+function formatSignedDepth(value: number): string {
+  return `${value >= 0 ? "+" : ""}${formatDepth(value)}`;
+}
 
 const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: string; isActive: boolean }> = ({ apiBaseUrl, marketDataApiBaseUrl, isActive }) => {
   const { user, getIdToken } = useAuth();
@@ -82,6 +86,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
   const [catalogSyncMessage, setCatalogSyncMessage] = useState("");
   const [revision, setRevision] = useState(0);
   const [topOfBookSnapshot, setTopOfBookSnapshot] = useState<BinanceSpotPublicScannerSnapshot | null>(null);
+  const [topOfBookChangeSet, setTopOfBookChangeSet] = useState<BinanceSpotTopOfBookChangeSet | null>(null);
   const [publicScannerCatalog, setPublicScannerCatalog] = useState<BinanceSpotPublicCatalogInstrument[] | null>(null);
   const [topOfBookCatalogSource, setTopOfBookCatalogSource] = useState<"owner_d1" | "public_exchange_info" | null>(null);
   const [topOfBookState, setTopOfBookState] = useState<LoadState>("idle");
@@ -204,6 +209,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       topOfBookController.current?.abort();
       topOfBookController.current = null;
       setTopOfBookSnapshot(null);
+      setTopOfBookChangeSet(null);
       setTopOfBookCatalogSource(null);
       setTopOfBookState("idle");
       setTopOfBookError("");
@@ -268,6 +274,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
+      setTopOfBookChangeSet(compareBinanceSpotTopOfBookSnapshots(topOfBookSnapshot, snapshot));
       setTopOfBookSnapshot(snapshot);
       setTopOfBookCatalogSource(catalogueSource);
       setTopOfBookPage(0);
@@ -349,6 +356,9 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
   const topOfBookFreshness = topOfBookSnapshot
     ? assessBinanceSpotSnapshotFreshness(topOfBookSnapshot.receivedAtMs, nowMs)
     : null;
+  const topOfBookChangeBySymbol = useMemo(() => new Map(
+    (topOfBookChangeSet?.changes ?? []).map(change => [change.symbol, change] as const),
+  ), [topOfBookChangeSet]);
   const topOfBookPageCount = Math.max(1, Math.ceil(rankedTopOfBookRows.length / TOP_OF_BOOK_PAGE_SIZE));
   const topOfBookPageRows = rankedTopOfBookRows.slice(
     topOfBookPage * TOP_OF_BOOK_PAGE_SIZE,
@@ -563,7 +573,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
             )}
             <div className="scanner-pair__table-wrap">
               <table className="scanner-pair__table scanner-pair__live-table">
-                <thead><tr><th>Rank</th><th>Pair</th><th>Quote</th><th>Spread (bps)</th><th>Best bid</th><th>Best ask</th><th>Bid notional</th><th>Ask notional</th><th>Top-level imbalance</th><th>Combined notional</th><th>Regime observasi</th><th>Pair evidence</th></tr></thead>
+                <thead><tr><th>Rank</th><th>Pair</th><th>Quote</th><th>Spread (bps)</th><th>Best bid</th><th>Best ask</th><th>Bid notional</th><th>Ask notional</th><th>Top-level imbalance</th><th>Combined notional</th><th>Δ since prior snapshot</th><th>Regime observasi</th><th>Pair evidence</th></tr></thead>
                 <tbody>
                   {topOfBookPageRows.map(({ rank, ticker, quoteAsset, metrics, bestLevelQuoteNotional }) => {
                     const interpretation = explainBinanceSpotTopOfBookPair(ticker, metrics, quoteAsset);
@@ -579,6 +589,12 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
                       <td>{formatDepth(metrics.askNotional)}</td>
                       <td>{formatPercent(metrics.imbalance * 100)}</td>
                       <td>{formatDepth(bestLevelQuoteNotional)}</td>
+                      <td className="scanner-pair__pair-evidence">{(() => {
+                        const change = topOfBookChangeBySymbol.get(ticker.symbol);
+                        if (!topOfBookChangeSet) return "Baseline: belum ada snapshot pembanding.";
+                        if (!change) return "Tidak ada observasi pair pembanding dengan quote asset yang sama.";
+                        return `Observed ${ (change.intervalMs / 1000).toFixed(1) }s · bid ${formatSignedDepth(change.bidNotionalDelta)} ${quoteAsset} · ask ${formatSignedDepth(change.askNotionalDelta)} ${quoteAsset} · combined ${formatSignedDepth(change.combinedNotionalDelta)} ${quoteAsset} · imbalance Δ ${formatPoints(change.imbalanceDelta * 100)} · spread Δ ${formatSignedDepth(change.spreadBpsDelta)} bps · bid/ask price Δ ${formatPercent(change.bidPriceDeltaPct)} / ${formatPercent(change.askPriceDeltaPct)}`;
+                      })()}</td>
                       <td>{regime?.summary ?? "Regime tidak tersedia: metrik top-of-book tidak valid."}</td>
                       <td className="scanner-pair__pair-evidence">{interpretation} Best level only; not full depth, a wall, spoofing, or iceberg proof.</td>
                     </tr>;
