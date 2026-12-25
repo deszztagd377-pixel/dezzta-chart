@@ -69,10 +69,10 @@ const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenW
       </header>
 
       <nav className="pair-detail__tabs" aria-label="Analysis sections">
-        <button type="button" className={tab === 'analysis' ? 'is-active' : ''} aria-pressed={tab === 'analysis'} onClick={() => { setTab('analysis'); setSelectedModule(null); }}><Activity size={14}/> Analysis</button>
+        <button type="button" className={tab === 'analysis' ? 'is-active' : ''} aria-pressed={tab === 'analysis'} onClick={() => { setTab('analysis'); setSelectedModule(null); }}><Activity size={14}/> Analytics</button>
         <button type="button" className={tab === 'tools' ? 'is-active' : ''} aria-pressed={tab === 'tools'} onClick={() => { setTab('tools'); setSelectedModule(null); }}><Wrench size={14}/> Tools</button>
-        <button type="button" className={tab === 'studies' ? 'is-active' : ''} aria-pressed={tab === 'studies'} onClick={() => { setTab('studies'); setSelectedModule(null); }}><BookOpen size={14}/> Studies</button>
-        <button type="button" className={tab === 'more' ? 'is-active' : ''} aria-pressed={tab === 'more'} onClick={() => { setTab('more'); setSelectedModule(null); }}><ChevronDown size={14}/> More</button>
+        <button type="button" className={tab === 'studies' ? 'is-active' : ''} aria-pressed={tab === 'studies'} onClick={() => { setTab('studies'); setSelectedModule(null); }}><BookOpen size={14}/> Indicators</button>
+        <button type="button" className={tab === 'more' ? 'is-active' : ''} aria-pressed={tab === 'more'} onClick={() => { setTab('more'); setSelectedModule(null); }}><Layers size={14}/> Layout</button>
       </nav>
 
       {!pairLabel && <div className="pair-detail__empty">
@@ -84,7 +84,7 @@ const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenW
       {spotInstrument && <SpotCandleSnapshot instrument={spotInstrument}/>}
 
       <div className="pair-detail__section-heading">
-        <div><small>MARKET INTELLIGENCE MODULES</small><strong>{tab === 'analysis' ? 'Analysis' : tab === 'tools' ? 'Professional Tools' : tab === 'studies' ? 'Market Studies' : 'All Modules'}</strong></div>
+        <div><small>MARKET INTELLIGENCE MODULES</small><strong>{tab === 'analysis' ? 'Analytics' : tab === 'tools' ? 'Professional Tools' : tab === 'studies' ? 'Indicators' : 'All Modules'}</strong></div>
         <span>EVENT DATA REQUIRED</span>
       </div>
       <div className="pair-detail__feature-grid">
@@ -105,6 +105,11 @@ const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenW
       </article>}
 
       <div className="pair-detail__metric-grid">
+        <article className="pair-detail__metric-card pair-detail__metric-card--scanner">
+          <header><Activity size={15}/><strong>Scanner Pair</strong><span>WAITING</span></header>
+          <div className="pair-detail__empty-flow"><span>Pair ranking and movers unavailable</span></div>
+          <small>Verified multi-pair quote and trade feed required</small>
+        </article>
         <article className="pair-detail__metric-card pair-detail__metric-card--depth">
           <header><Layers size={15}/><strong>Market Depth</strong><span>OFFLINE</span></header>
           <div className="pair-detail__empty-ladder"><span>Bid queue unavailable</span><span>Ask queue unavailable</span></div>
