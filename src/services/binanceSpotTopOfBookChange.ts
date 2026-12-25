@@ -41,7 +41,27 @@ function validSnapshot(snapshot: BinanceSpotPublicScannerSnapshot): boolean {
           .every(Number.isFinite) ||
         row.ticker.bidPrice <= 0 || row.ticker.askPrice <= row.ticker.bidPrice ||
         row.metrics.bidNotional <= 0 || row.metrics.askNotional <= 0 ||
-        row.metrics.spreadBps <= 0 || row.metrics.imbalance < -1 || row.metrics.imbalance > 1) return false;
+        row.metrics.spreadBps <= 0 || row.metrics.imbalance < -1 || row.metrics.imbalance > 1 ||
+        row.ticker.receivedAtMs !== snapshot.receivedAtMs ||
+        !Number.isFinite(row.metrics.spread) || row.metrics.spread <= 0 ||
+        !Number.isFinite(row.bestLevelQuoteNotional) || row.bestLevelQuoteNotional <= 0) return false;
+    const midpoint = row.ticker.bidPrice / 2 + row.ticker.askPrice / 2;
+    const expectedSpread = row.ticker.askPrice - row.ticker.bidPrice;
+    const expectedBidNotional = row.ticker.bidPrice * row.ticker.bidQuantity;
+    const expectedAskNotional = row.ticker.askPrice * row.ticker.askQuantity;
+    const expectedTotal = expectedBidNotional + expectedAskNotional;
+    const expectedImbalance = (expectedBidNotional - expectedAskNotional) / expectedTotal;
+    const close = (left: number, right: number) =>
+      Math.abs(left - right) <= Math.max(1e-9, Math.abs(right) * 1e-9);
+    if (![row.ticker.bidQuantity, row.ticker.askQuantity, midpoint, expectedSpread,
+      expectedBidNotional, expectedAskNotional, expectedTotal, expectedImbalance].every(Number.isFinite) ||
+        row.ticker.bidQuantity <= 0 || row.ticker.askQuantity <= 0 ||
+        !close(row.metrics.spread, expectedSpread) ||
+        !close(row.metrics.spreadBps, expectedSpread / midpoint * 10_000) ||
+        !close(row.metrics.bidNotional, expectedBidNotional) ||
+        !close(row.metrics.askNotional, expectedAskNotional) ||
+        !close(row.metrics.imbalance, expectedImbalance) ||
+        !close(row.bestLevelQuoteNotional, expectedTotal)) return false;
     seen.add(row.ticker.symbol);
   }
   return true;
