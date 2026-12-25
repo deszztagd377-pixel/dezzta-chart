@@ -186,3 +186,7 @@
 .pair-detail__brand{flex:1 1 auto}
 @media(max-width:370px){.pair-detail__back{flex-basis:31px;width:31px;min-height:31px}}
 @media(prefers-reduced-motion:reduce){.pair-detail__back{transition:none!important}}
+
+
+/* The analysis workspace owns its compact brand bar when the global chart header is hidden. */
+.pair-detail{padding-top:calc(12px + env(safe-area-inset-top,0px))}
