@@ -740,8 +740,18 @@ export async function commitCanonicalEvent(storage, series, event, now = Date.no
   }
   const identityJson = canonicalSeriesIdentityJson(series);
   const identityDigest = await sha256Hex(identityJson);
-  const legacyCursor = await storage.get("sequence:" + series.seriesKey);
-  const bootstrapHighWater = legacyCursor === undefined ? SNAPSHOT_WATERMARK : legacyCursor;
+  // SQLite is authoritative after bootstrap; legacy KV is read only for new series.
+  const existingState = storage.sql.exec(
+    "SELECT generation_id, high_water FROM series_state WHERE series_key = ?",
+    series.seriesKey,
+  ).toArray();
+  if (existingState.length > 1) throw new Error("Series state primary-key invariant failed.");
+  const legacyCursor = existingState.length
+    ? undefined
+    : await storage.get("sequence:" + series.seriesKey);
+  const bootstrapHighWater = existingState.length
+    ? existingState[0].high_water
+    : legacyCursor === undefined ? SNAPSHOT_WATERMARK : legacyCursor;
   if (!Number.isSafeInteger(bootstrapHighWater) || bootstrapHighWater < SNAPSHOT_WATERMARK ||
       bootstrapHighWater > 1_000_000_000) throw new Error("Legacy sequence cursor cannot be safely bootstrapped.");
   return storage.transactionSync(() => {
