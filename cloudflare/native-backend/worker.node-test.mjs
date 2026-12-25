@@ -10,7 +10,7 @@ function request(path, { method = "GET", headers = {}, body } = {}) {
 }
 
 function makeDb(
-  tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets"],
+  tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets", "account_market_data_daily_quota"],
   missingColumns = [],
 ) {
   return {
@@ -104,7 +104,7 @@ test("ready fails closed without D1 or a complete schema", async () => {
     status: "not_ready",
     reason: "d1_schema_incomplete",
     tables: ["instruments"],
-    missingTables: ["provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets"],
+    missingTables: ["provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets", "account_market_data_daily_quota"],
     missingColumns: [],
   });
 });
@@ -143,7 +143,7 @@ test("ready fails closed when the active quote-hub lease migration is missing", 
   assert.deepEqual(await response.json(), {
     status: "not_ready",
     reason: "d1_schema_incomplete",
-    tables: ["active_quote_hubs", "ctrader_market_data_control", "ctrader_websocket_tickets", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_hub_leases", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
+    tables: ["account_market_data_daily_quota", "active_quote_hubs", "ctrader_market_data_control", "ctrader_websocket_tickets", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_hub_leases", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
     missingTables: [],
     missingColumns: ["active_quote_hubs.lease_token", "provider_hub_leases.hub_key", "provider_hub_leases.lease_token", "provider_hub_leases.updated_at_ms"],
   });
@@ -411,10 +411,20 @@ test("unknown routes and methods are rejected", async () => {
 test("schema readiness checks exact required table set", async () => {
   assert.deepEqual(await checkSchema(makeDb()), {
     ready: true,
-    tables: ["active_quote_hubs", "ctrader_market_data_control", "ctrader_websocket_tickets", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_hub_leases", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
+    tables: ["account_market_data_daily_quota", "active_quote_hubs", "ctrader_market_data_control", "ctrader_websocket_tickets", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_hub_leases", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
     missingTables: [],
     missingColumns: [],
   });
+});
+
+test("schema readiness fails closed when the daily market-data quota migration is absent", async () => {
+  const tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets",
+    "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings",
+    "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control",
+    "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets"];
+  const schema = await checkSchema(makeDb(tables));
+  assert.equal(schema.ready, false);
+  assert.deepEqual(schema.missingTables, ["account_market_data_daily_quota"]);
 });
 
 test("OHLCV WebSocket remains OFF by default and never falls through to BIQUOTE", async () => {
