@@ -28,6 +28,19 @@ describe('MarketDetailPanel', () => {
 
 
 
+
+  it('renders the reference Analytics, Tools, Indicators and Layout navigation labels', () => {
+    const html = renderToStaticMarkup(
+      <MarketDetailPanel pairLabel="BTCUSDT" spotInstrument={null} onOpenWatchlist={vi.fn()} />,
+    );
+    expect(html).toContain('Analytics');
+    expect(html).toContain('Tools');
+    expect(html).toContain('Indicators');
+    expect(html).toContain('Layout');
+    expect(html).toContain('Scanner Pair');
+    expect(html).toContain('Pair ranking and movers unavailable');
+  });
+
   it('renders the reference back control when chart navigation is provided', () => {
     const html = renderToStaticMarkup(
       <MarketDetailPanel pairLabel="BTCUSDT" spotInstrument={null} onOpenWatchlist={vi.fn()} onBackToChart={vi.fn()} />,
