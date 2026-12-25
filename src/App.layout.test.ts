@@ -25,6 +25,15 @@ describe('hybrid mobile workspace layout',()=>{
   expect(chartTerminalCss).toContain('grid-template-columns:38px minmax(106px,1.65fr) repeat(4,minmax(0,.72fr))');
   expect(chartTerminalCss).toContain('.chart-terminal__insights article{min-height:64px');
   expect(chartTerminalCss).toContain('@media(max-width:380px)');
+  const analytics = readFileSync(new URL('./components/MarketDetailPanel.tsx', import.meta.url), 'utf8');
+  const analyticsCss = readFileSync(new URL('./components/MarketDetailPanel.css', import.meta.url), 'utf8');
+  expect(analytics).not.toContain('Premium Analysis Terminal');
+  expect(analytics).toContain('pair-detail__metric-card--depth');
+  expect(analytics).toContain('pair-detail__metric-card--liquidity');
+  expect(analytics).toContain('pair-detail__metric-card--integrity');
+  expect(analyticsCss).toContain('grid-template-columns:repeat(5,minmax(0,1fr))');
+  expect(analyticsCss).toContain('.pair-detail__depth-balance');
+  expect(analyticsCss).toContain('.pair-detail__pulse-empty');
   expect(css).toContain('.markets-workspace');
   expect(css).toContain('radial-gradient(ellipse at 12% -8%');
   expect(css).toContain('markets-workspace__intro');
