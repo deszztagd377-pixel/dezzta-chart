@@ -37,6 +37,6 @@ test("Gate 10 alert is deduplicated, records recovery, and uses least-privilege 
   assert.match(workflow, /gh issue comment/);
   assert.match(workflow, /gh issue close/);
   assert.match(workflow, /if: failure\(\)/);
-  assert.match(workflow, /if: success\\(\\) && env\\.URL !=/);
+  assert.match(workflow, /if: success\(\) && env\.URL !=/);
   assert.doesNotMatch(workflow, /secrets\.|CLOUDFLARE_API_TOKEN|D1_BACKUP_PASSPHRASE/);
 });
