@@ -320,3 +320,19 @@
   .pair-detail__feature,
   .pair-detail__feature::before { transition:none !important; }
 }
+
+
+/* Reference alignment: five compact analysis shortcuts above the two-column intelligence grid. */
+.pair-detail__feature-grid--shortcuts { grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; }
+.pair-detail__feature-grid--shortcuts .pair-detail__feature { min-height:94px; align-content:center; justify-items:center; gap:5px; padding:7px 3px; border-radius:11px; text-align:center; }
+.pair-detail__feature-grid--shortcuts .pair-detail__feature-icon { width:32px; height:32px; }
+.pair-detail__feature-grid--shortcuts .pair-detail__feature-icon svg { width:18px; height:18px; }
+.pair-detail__feature-grid--shortcuts .pair-detail__feature strong { font-size:8px; line-height:1.25; text-align:center; }
+.pair-detail__feature-grid--shortcuts .pair-detail__feature small,
+.pair-detail__feature-grid--shortcuts .pair-detail__feature-status { display:none; }
+@media(max-width:380px) {
+  .pair-detail__feature-grid--shortcuts { gap:4px; }
+  .pair-detail__feature-grid--shortcuts .pair-detail__feature { min-height:84px; padding:6px 2px; }
+  .pair-detail__feature-grid--shortcuts .pair-detail__feature strong { font-size:7px; }
+  .pair-detail__feature-grid--shortcuts .pair-detail__feature-icon { width:28px; height:28px; }
+}
