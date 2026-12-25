@@ -65,6 +65,16 @@ export function isValidCtraderDepthMessage(message, symbol, nowMs = Date.now()) 
       !event.deletedQuotes.every(id => typeof id === "string" && /^[1-9]\d*$/.test(id))) {
     return false;
   }
+  const newQuoteIds = event.newQuotes.map(quote => quote.id);
+  const deletedQuoteIds = event.deletedQuotes;
+  if (new Set(newQuoteIds).size !== newQuoteIds.length ||
+      new Set(deletedQuoteIds).size !== deletedQuoteIds.length) {
+    return false;
+  }
+  const deletedIdSet = new Set(deletedQuoteIds);
+  if (newQuoteIds.some(id => deletedIdSet.has(id))) {
+    return false;
+  }
   const depth = event.depth;
   if (!depth || typeof depth !== "object" || Array.isArray(depth) ||
       depth.snapshotComplete !== false || depth.sequenceAvailable !== false ||
