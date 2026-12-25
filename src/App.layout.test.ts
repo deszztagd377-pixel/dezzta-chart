@@ -13,6 +13,8 @@ describe('hybrid mobile workspace layout',()=>{
   expect(app).toContain('onOpenAnalysis={() => setActiveItem(\'pair-detail\')}');
   expect(app).toContain('aria-label="Chart workspace"');
   expect(app).toContain('selectPreferredSpotInstrument(instruments)');
+  expect(app).toContain('<ChartTerminalPlaceholder />');
+  expect(app).toContain(') : selectedContract ? (');
   expect(app).toContain('setSelectedSpotChart((current) => current ?? preferred)');
   expect(app).toContain('Selecting metadata never enables');
   expect(css).toContain('.markets-workspace');
