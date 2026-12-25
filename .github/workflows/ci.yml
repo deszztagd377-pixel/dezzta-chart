@@ -286,8 +286,8 @@ jobs:
           assert not violations, f"D1 foreign-key violations: {violations}"
           assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
           print(f"D1 migration chain PASS: {len(migrations)} migrations; OHLCV and Spot controls default OFF")
-          python cloudflare/native-backend/d1-gate10-contract-test.py
           PY
+          python cloudflare/native-backend/d1-gate10-contract-test.py
 
       - name: Run Cloudflare Durable Object runtime integration suites
         if: ${{ always() && !cancelled() }}
