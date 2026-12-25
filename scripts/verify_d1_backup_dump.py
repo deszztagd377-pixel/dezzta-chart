@@ -84,12 +84,18 @@ def verify_dump_text(sql_dump: str, *, max_bytes: int = MAX_DUMP_BYTES) -> dict:
             if not required_control_columns.issubset(columns):
                 raise ValueError(f"backup_control_schema_invalid:{table}")
             rows = restored.execute(
-                f"SELECT enabled FROM {table} ORDER BY id"
+                f"SELECT id, enabled, revision, updated_at_ms FROM {table} ORDER BY id"
             ).fetchall()
             if len(rows) != 1:
                 raise ValueError(f"backup_control_cardinality_invalid:{table}")
-            if rows[0][0] != 0:
+            control_id, enabled, revision, updated_at_ms = rows[0]
+            if control_id != 1:
+                raise ValueError(f"backup_control_identity_invalid:{table}")
+            if enabled != 0:
                 raise ValueError(f"backup_control_not_off:{table}")
+            if (type(revision) is not int or revision < 0 or
+                    type(updated_at_ms) is not int or updated_at_ms < 0):
+                raise ValueError(f"backup_control_metadata_invalid:{table}")
             control_rows[table] = len(rows)
 
         return {
