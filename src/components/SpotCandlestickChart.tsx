@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CandlestickSeries, HistogramSeries, LineSeries, createChart } from 'lightweight-charts';
-import type { IChartApi, IPriceLine, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
+import type { IChartApi, IPriceLine, ISeriesApi, Time, UTCTimestamp } from 'lightweight-charts';
 import type { SpotInstrument } from '../services/spotMarketDataClient';
 import './SpotCandlestickChart.css';
 import { decideSpotCandleRender, type SpotCandlePoint } from '../services/spotCandleRender';
@@ -144,7 +144,7 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
     const chart = chartRef.current;
     const series = candleSeriesRef.current;
     if (!chart || !series) return;
-    const onChartClick = (param: import('lightweight-charts').MouseEventParams<UTCTimestamp>) => {
+    const onChartClick = (param: import('lightweight-charts').MouseEventParams<Time>) => {
       if (drawingTool !== 'horizontal' || !param.point) return;
       const price = series.coordinateToPrice(param.point.y);
       if (price === null || !Number.isFinite(price)) return;
