@@ -66,6 +66,25 @@ test("cTrader smoke rejects invalid book levels and falsely asserted sequence av
   assert.equal(isValidCtraderDepthMessage(falseSequence, "XAUUSD", 1_700_000_042_000), false);
 });
 
+test("cTrader smoke reconciles provider delta IDs and values with the resulting local book", () => {
+  const missingAddition = depthMessage();
+  missingAddition.event.depth.bids = [];
+  assert.equal(isValidCtraderDepthMessage(missingAddition, "XAUUSD", 1_700_000_042_000), false);
+
+  const mismatchedAddition = depthMessage();
+  mismatchedAddition.event.depth.bids[0][1] = "3";
+  assert.equal(isValidCtraderDepthMessage(mismatchedAddition, "XAUUSD", 1_700_000_042_000), false);
+
+  const deletedStillPresent = depthMessage();
+  deletedStillPresent.event.deletedQuotes = ["7002"];
+  deletedStillPresent.event.depth.asks = [["2034.6", "1", "7002"]];
+  assert.equal(isValidCtraderDepthMessage(deletedStillPresent, "XAUUSD", 1_700_000_042_000), false);
+
+  const duplicateBookId = depthMessage();
+  duplicateBookId.event.depth.asks = [["2034.6", "1", "7001"]];
+  assert.equal(isValidCtraderDepthMessage(duplicateBookId, "XAUUSD", 1_700_000_042_000), false);
+});
+
 test("cTrader smoke rejects empty and stale depth deltas", () => {
   const empty = depthMessage();
   empty.event.newQuotes = [];
