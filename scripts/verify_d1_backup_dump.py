@@ -107,6 +107,7 @@ def verify_dump_text(sql_dump: str, *, max_bytes: int = MAX_DUMP_BYTES) -> dict:
 def verify_encrypted_dump_file(encrypted_path: str | Path, passphrase: bytes) -> dict:
     """Authenticate, decrypt privately, and validate an encrypted D1 SQL export."""
     from app.backup_encryption import decrypt_backup_file
+    from cryptography.exceptions import InvalidTag
 
     encrypted = Path(encrypted_path).expanduser()
     encrypted_size = encrypted.stat().st_size
@@ -116,11 +117,8 @@ def verify_encrypted_dump_file(encrypted_path: str | Path, passphrase: bytes) ->
         plaintext = Path(directory) / "d1-export.sql"
         try:
             decrypt_backup_file(encrypted, plaintext, passphrase)
-        except Exception as exc:
-            from cryptography.exceptions import InvalidTag
-            if isinstance(exc, InvalidTag):
-                raise ValueError("backup_authentication_failed") from None
-            raise
+        except InvalidTag:
+            raise ValueError("backup_authentication_failed") from None
         if plaintext.stat().st_size <= 0 or plaintext.stat().st_size > MAX_DUMP_BYTES:
             raise ValueError("backup_dump_size_invalid")
         try:
