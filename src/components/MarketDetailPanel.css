@@ -210,3 +210,15 @@
 .pair-detail__tabs button:active{filter:brightness(1.18);transform:translateY(1px)}
 @media(max-width:360px){.pair-detail__tabs{gap:3px;padding:3px}.pair-detail__tabs button{min-height:37px;gap:2px;font-size:8px}.pair-detail__tabs button svg{width:12px;height:12px}.pair-detail__feature-grid{gap:5px}.pair-detail__feature{min-height:98px;padding:7px 5px}.pair-detail__feature>strong{font-size:8px}.pair-detail__feature>small{font-size:6px}.pair-detail__metric-grid{gap:5px}}
 @media(prefers-reduced-motion:reduce){.pair-detail__tabs button{transition:none!important}}
+
+
+/* Compact branded analysis title bar matching the supplied DEZZTA reference. */
+.pair-detail__header{justify-content:flex-start;flex-wrap:nowrap;gap:8px;min-width:0}
+.pair-detail__brand-mark{display:grid;place-items:center;flex:0 0 39px;width:39px;height:34px;color:#168fff;filter:drop-shadow(0 0 7px rgba(0,133,255,.55))}
+.pair-detail__brand-mark svg{width:100%;height:100%}
+.pair-detail__brand{flex:1 1 auto;min-width:0}
+.pair-detail__eyebrow{margin-bottom:3px;color:#54caff;font-size:8px;font-weight:900;letter-spacing:1px}
+.pair-detail__header h2{font-size:13px;line-height:1.25;letter-spacing:.05px;font-weight:850}
+.pair-detail__pair{margin-top:3px;font-size:8px}
+.pair-detail__state{flex:0 0 auto;padding:5px 6px;font-size:6px}
+@media(max-width:360px){.pair-detail__brand-mark{flex-basis:32px;width:32px;height:29px}.pair-detail__header h2{font-size:11px}.pair-detail__state{font-size:5px;padding:4px}}
