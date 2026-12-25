@@ -13,6 +13,9 @@ describe('hybrid mobile workspace layout',()=>{
   expect(app).toContain('onOpenAnalysis={() => setActiveItem(\'pair-detail\')}');
   expect(app).toContain('aria-label="Chart workspace"');
   expect(css).toContain('.markets-workspace');
+  expect(css).toContain('radial-gradient(ellipse at 12% -8%');
+  expect(css).toContain('markets-workspace__intro');
+  expect(css).toContain('prefers-reduced-motion:reduce');
   expect(css).not.toMatch(/grid-template-rows:\s*minmax\(320px,\s*1fr\)\s+auto\s+auto\s+auto/);
  });
 });
