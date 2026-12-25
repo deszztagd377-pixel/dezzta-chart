@@ -39,3 +39,10 @@
 .header-analysis { display:grid; grid-template-columns:repeat(2,5px); grid-template-rows:repeat(2,5px); gap:3px; place-content:center; width:31px; height:31px; border:1px solid rgba(37,190,255,.28); border-radius:8px; background:rgba(0,115,255,.1); }
 .header-analysis span { border:1.5px solid #5be2ff; border-radius:1px; box-shadow:0 0 5px rgba(0,184,255,.38); }
 @media(max-width:370px){.header{padding-left:8px;padding-right:7px;gap:5px}.header-mark{width:32px;flex-basis:32px}.header-title{font-size:12px}.header-brand__copy small{font-size:6px}.header-feed-state,.header-provider{padding:0 5px;font-size:6px}.header-actions{gap:3px}}
+
+/* Touch-first finish: tactile header actions without implying feed activity. */
+.header-analysis{transition:transform .16s ease,border-color .16s ease,background .16s ease,box-shadow .16s ease}
+.header-analysis:active{transform:scale(.95);border-color:rgba(68,207,255,.72);background:linear-gradient(135deg,rgba(0,132,255,.25),rgba(88,56,190,.22))}
+.header-analysis:focus-visible{outline:2px solid #48cfff;outline-offset:3px}
+.header-feed-state,.header-provider{user-select:none}
+@media(prefers-reduced-motion:reduce){.header-analysis{transition:none}}
