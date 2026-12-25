@@ -176,3 +176,18 @@
 .spot-chart-interval-group button:focus-visible{outline:2px solid #48cfff;outline-offset:2px}
 @media(max-width:380px){.spot-chart-intervals{padding:5px 6px;gap:4px}.spot-chart-interval-group{gap:4px}.spot-chart-interval-group>span{flex-basis:29px;font-size:6px}.spot-chart-interval-group button{min-width:30px;min-height:27px;padding:0 5px;font-size:8px}}
 @media(prefers-reduced-motion:reduce){.spot-chart-interval-group button{transition:none!important}}
+
+
+/* Timeframe category rail and provider-gated interval choices from the chart reference. */
+.spot-chart-timeframe{display:grid;gap:5px;padding:6px 8px;border-bottom:1px solid rgba(39,122,224,.22);background:linear-gradient(105deg,#071329,#10183a 58%,#082337)}
+.spot-chart-timeframe__categories{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:3px;border:1px solid rgba(48,130,228,.2);border-radius:10px;background:rgba(3,12,29,.7)}
+.spot-chart-timeframe__categories button{min-width:0;min-height:34px;padding:0 4px;border:1px solid transparent;border-radius:8px;background:transparent;color:#9ab3d5;font-size:9px;font-weight:800}
+.spot-chart-timeframe__categories button.is-active{border-color:rgba(43,180,255,.76);background:linear-gradient(125deg,#087fe9,#3448c4 65%,#6139ac);color:#fff;box-shadow:0 0 12px rgba(0,125,255,.24),inset 0 1px rgba(255,255,255,.14)}
+.spot-chart-intervals{display:flex;align-items:center;gap:5px;min-width:0;padding:0;overflow-x:auto;border:0;background:transparent;scrollbar-width:none}
+.spot-chart-intervals::-webkit-scrollbar{display:none}
+.spot-chart-intervals button{flex:1 0 34px;min-width:34px;min-height:29px;padding:0 5px;border:1px solid rgba(80,129,203,.22);border-radius:8px;background:linear-gradient(145deg,#0b1b38,#0a1229);color:#9bb6d8;font-size:9px;font-weight:750}
+.spot-chart-intervals button.is-active{border-color:#078cff;background:linear-gradient(135deg,#087dff,#334cdb 62%,#623ab4);color:#fff;box-shadow:0 0 11px rgba(0,126,255,.25)}
+.spot-chart-intervals button:disabled{opacity:.55;cursor:not-allowed}
+.spot-chart-timeframe__categories button:focus-visible,.spot-chart-intervals button:focus-visible{outline:2px solid #48cfff;outline-offset:2px}
+@media(max-width:360px){.spot-chart-timeframe{padding:5px 6px}.spot-chart-timeframe__categories button{min-height:31px;font-size:8px}.spot-chart-intervals{gap:4px}.spot-chart-intervals button{min-width:31px;flex-basis:31px;min-height:27px;font-size:8px}}
+@media(prefers-reduced-motion:reduce){.spot-chart-timeframe button{transition:none!important}}
