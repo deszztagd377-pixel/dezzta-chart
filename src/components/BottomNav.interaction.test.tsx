@@ -8,6 +8,7 @@ import BottomNav, { type NavItem } from './BottomNav';
 const destinations: Array<[NavItem, string]> = [
   ['watchlist', 'Watchlist'],
   ['chart', 'Chart'],
+  ['markets', 'Markets'],
   ['scanner', 'Scanner'],
   ['settings', 'Settings'],
 ];
@@ -18,22 +19,12 @@ describe('BottomNav mobile interaction', () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
-
     try {
-      await act(async () => {
-        root.render(<BottomNav activeItem="chart" onSelect={onSelect} />);
-      });
-
-      const button = container.querySelector<HTMLButtonElement>(
-        `button[aria-label="${label}"]`,
-      );
+      await act(async () => { root.render(<BottomNav activeItem="chart" onSelect={onSelect} />); });
+      const button = container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
       expect(button).not.toBeNull();
       expect(button?.disabled).toBe(false);
-
-      await act(async () => {
-        button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      });
-
+      await act(async () => { button?.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
       expect(onSelect).toHaveBeenCalledTimes(1);
       expect(onSelect).toHaveBeenCalledWith(destination);
     } finally {
