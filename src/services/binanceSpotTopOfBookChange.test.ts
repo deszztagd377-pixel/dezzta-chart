@@ -4,7 +4,7 @@ import { compareBinanceSpotTopOfBookSnapshots } from "./binanceSpotTopOfBookChan
 
 function snapshot(receivedAtMs: number, overrides: Partial<BinanceSpotPublicScannerSnapshot> = {}): BinanceSpotPublicScannerSnapshot {
   const row = (symbol: string, quoteAsset: string, bidNotional: number, askNotional: number,
-    spreadBps: number, imbalance: number, bidPrice: number, askPrice: number) => ({
+    bidPrice: number, askPrice: number) => ({
     rank: 1,
     ticker: { symbol, bidPrice, bidQuantity: bidNotional / bidPrice,
       askPrice, askQuantity: askNotional / askPrice, receivedAtMs },
@@ -21,8 +21,8 @@ function snapshot(receivedAtMs: number, overrides: Partial<BinanceSpotPublicScan
     eligibleSymbols: 2,
     rejectedRows: 0,
     rows: [
-      row("BTCUSDT", "USDT", 60_000, 40_000, 1, 0.2, 100, 100.01),
-      row("ETHBTC", "BTC", 0.8, 0.6, 4, 0.142857142857, 0.04, 0.040016),
+      row("BTCUSDT", "USDT", 60_000, 40_000, 100, 100.01),
+      row("ETHBTC", "BTC", 0.8, 0.6, 0.04, 0.040016),
     ],
     ...overrides,
   };
