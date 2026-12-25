@@ -135,6 +135,17 @@ const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenW
           <small>Timestamped bid/ask quote stream required</small>
         </article>
       </div>
+      <article className="pair-detail__replay" aria-label="Market Replay">
+        <header><div><PlayCircle size={16}/><strong>Market Replay</strong></div><span>WAITING FOR EVENTS</span></header>
+        <p>Replay is locked until a verified, timestamped trade and depth event history is available.</p>
+        <div className="pair-detail__replay-track" role="status">NO VERIFIED EVENT TIMELINE</div>
+        <footer>
+          <button type="button" disabled aria-label="Previous replay event">Previous</button>
+          <button type="button" disabled aria-label="Play market replay">Play</button>
+          <button type="button" disabled aria-label="Next replay event">Next</button>
+          <small>NO EVENT LOG</small>
+        </footer>
+      </article>
       <article className="pair-detail__insight" aria-label="DEZZTA Insight">
         <header><span className="pair-detail__insight-mark"><Activity size={15}/></span><div><small>DEZZTA INTELLIGENCE</small><strong>DEZZTA Insight</strong></div><span className="pair-detail__insight-state">AWAITING EVENTS</span></header>
         <p>Market interpretation is intentionally withheld until verified trade and depth events are available for {pairLabel ?? 'the selected instrument'}.</p>
