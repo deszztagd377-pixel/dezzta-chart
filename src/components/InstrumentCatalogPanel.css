@@ -101,3 +101,10 @@
 .instrument-catalog__selection{border-color:rgba(40,155,255,.32);border-radius:12px;background:linear-gradient(130deg,rgba(0,78,143,.23),rgba(34,24,91,.22))}
 .instrument-catalog__selection-actions button{border-color:rgba(42,151,255,.42);background:linear-gradient(120deg,#086bd5,#3542a6);color:white}
 @media(prefers-reduced-motion:no-preference){.instrument-catalog__item:focus-within{box-shadow:0 0 16px rgba(0,117,255,.11)}}
+
+/* Catalogue controls: consistent tactile states for touch and keyboard navigation. */
+.instrument-catalog__root-tabs button,.instrument-catalog__selection-actions button{transition:transform .15s ease,filter .15s ease,border-color .15s ease,box-shadow .15s ease}
+.instrument-catalog__root-tabs button:not(:disabled):active,.instrument-catalog__selection-actions button:not(:disabled):active{transform:translateY(1px);filter:brightness(1.16)}
+.instrument-catalog__root-tabs button:focus-visible,.instrument-catalog__selection-actions button:focus-visible,.instrument-catalog__search input:focus-visible{outline:2px solid #48cfff;outline-offset:2px}
+.instrument-catalog__item:focus-visible{border-color:rgba(65,194,255,.9);box-shadow:0 0 0 2px rgba(65,194,255,.16),0 0 16px rgba(0,121,255,.12)}
+@media(prefers-reduced-motion:reduce){.instrument-catalog__root-tabs button,.instrument-catalog__selection-actions button,.instrument-catalog__item{transition:none}}
