@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, Layers, LineChart, Radio, Settings, Star, type LucideIcon } from 'lucide-react';
+import { Activity, LineChart, Radio, Settings, Star, type LucideIcon } from 'lucide-react';
 import './BottomNav.css';
 
 export type NavItem = 'watchlist' | 'chart' | 'pair-detail' | 'markets' | 'scanner' | 'settings';
@@ -7,7 +7,6 @@ interface BottomNavProps { activeItem: NavItem; onSelect: (item: NavItem) => voi
 const navItems: Array<{ id: NavItem; label: string; accessibleLabel: string; icon: LucideIcon }> = [
   { id: 'watchlist', label: 'Watchlist', accessibleLabel: 'Watchlist', icon: Star },
   { id: 'chart', label: 'Chart', accessibleLabel: 'Chart', icon: LineChart },
-  { id: 'pair-detail', label: 'Pair Detail', accessibleLabel: 'Market Detail in This Pair', icon: Layers },
   { id: 'markets', label: 'Markets', accessibleLabel: 'Markets', icon: Radio },
   { id: 'scanner', label: 'Scanner', accessibleLabel: 'Scanner', icon: Activity },
   { id: 'settings', label: 'Settings', accessibleLabel: 'Settings', icon: Settings },
