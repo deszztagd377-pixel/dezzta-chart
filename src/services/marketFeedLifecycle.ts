@@ -40,17 +40,43 @@ export function installMarketFeedLifecycleShutdown({
     }
   };
 
+  let offRequired = false;
+  let shutdownRetryCount = 0;
+  let shutdownRetryTimer: number | null = null;
+  const MAX_SHUTDOWN_RETRIES = 2;
+
+  const scheduleShutdownRetry = () => {
+    if (disposed || !offRequired || shutdownRetryTimer !== null ||
+        shutdownRetryCount >= MAX_SHUTDOWN_RETRIES) return;
+    shutdownRetryCount += 1;
+    offRequestSent = false;
+    shutdownRetryTimer = windowTarget.setTimeout(() => {
+      shutdownRetryTimer = null;
+      if (offRequired && !disposed) sendGlobalOff();
+    }, shutdownRetryCount === 1 ? 500 : 1_500);
+  };
+
   const runShutdown = async (token: string) => {
     try {
       const result = await shutdown(apiBaseUrl, token);
-      if (!disposed) onShutdownResult?.(result);
+      if (!disposed) {
+        onShutdownResult?.(result);
+        const fullyConfirmed = result.websocketOffConfirmed && result.ohlcvOffConfirmed &&
+          result.spotOffConfirmed && result.ctraderOffConfirmed;
+        if (fullyConfirmed) shutdownRetryCount = 0;
+        else scheduleShutdownRetry();
+      }
     } catch (error) {
-      if (!disposed) onShutdownError?.(error);
+      if (!disposed) {
+        onShutdownError?.(error);
+        scheduleShutdownRetry();
+      }
     }
   };
 
   const sendGlobalOff = () => {
     if (disposed || offRequestSent) return;
+    offRequired = true;
     offRequestSent = true;
 
     const token = cachedToken;
@@ -63,7 +89,10 @@ export function installMarketFeedLifecycleShutdown({
     void getIdToken()
       .then(runShutdown)
       .catch(error => {
-        if (!disposed) onShutdownError?.(error);
+        if (!disposed) {
+          onShutdownError?.(error);
+          scheduleShutdownRetry();
+        }
       });
   };
 
@@ -74,6 +103,14 @@ export function installMarketFeedLifecycleShutdown({
     }
 
     // Returning to the foreground refreshes credentials, never feed state.
+    offRequired = false;
+    shutdownRetryCount = 0;
+    if (shutdownRetryTimer !== null) windowTarget.clearTimeout(shutdownRetryTimer);
+    shutdownRetryTimer = null;
+    offRequired = false;
+    shutdownRetryCount = 0;
+    if (shutdownRetryTimer !== null) windowTarget.clearTimeout(shutdownRetryTimer);
+    shutdownRetryTimer = null;
     offRequestSent = false;
     void refreshOffToken();
   };
@@ -99,6 +136,8 @@ export function installMarketFeedLifecycleShutdown({
     // authenticated global OFF before dropping the cached token/listeners.
     sendGlobalOff();
     disposed = true;
+    if (shutdownRetryTimer !== null) windowTarget.clearTimeout(shutdownRetryTimer);
+    shutdownRetryTimer = null;
     windowTarget.clearInterval(tokenRefreshTimer);
     documentTarget.removeEventListener("visibilitychange", handleVisibility);
     windowTarget.removeEventListener("pagehide", sendGlobalOff);
