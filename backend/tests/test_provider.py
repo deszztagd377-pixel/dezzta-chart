@@ -121,12 +121,13 @@ def test_error_message_alone_does_not_mark_live():
         m, service, _ = manager(lambda: FakeLive(records=[error]))
         await m.start()
         assert await wait_for(lambda: service.counters.get("rejected_unsupported_record", 0) == 1)
-        state = m.state
+        status = m.status()
         counters = dict(service.counters)
         await m.stop()
-        return state, counters
-    state, counters = asyncio.run(go())
-    assert state == "connecting"
+        return status, counters
+    status, counters = asyncio.run(go())
+    assert status["state"] == "connecting"
+    assert status["connected"] is False
     assert counters["rejected_unsupported_record"] == 1
 
 
