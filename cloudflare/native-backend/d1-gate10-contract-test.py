@@ -23,11 +23,17 @@ db.execute(
     "VALUES (1, ?, 1000, 'lease-one')",
     (canonical_id,),
 )
+second_canonical_id = "22222222-2222-4222-8222-222222222222"
+db.execute(
+    "INSERT INTO instruments VALUES (?, 'crypto', 'spot', 'ETHUSDT', "
+    "'Ether / Tether Spot', 'binance', 'ETH', 'USDT', 1, 1, 1)",
+    (second_canonical_id,),
+)
 try:
     db.execute(
         "INSERT INTO active_quote_hubs(id, canonical_id, updated_at_ms, lease_token) "
         "VALUES (2, ?, 1001, 'lease-two')",
-        (canonical_id,),
+        (second_canonical_id,),
     )
 except sqlite3.IntegrityError:
     pass
