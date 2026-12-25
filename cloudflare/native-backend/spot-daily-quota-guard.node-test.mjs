@@ -112,3 +112,12 @@ test("Spot quota guard fails closed when SQLite is unavailable", () => {
   assert.equal(guard.reserveActiveWindow().ok, false);
   assert.equal(guard.status().available, false);
 });
+
+test("Spot quota rejects non-integer, boolean, negative, and out-of-range clocks without throwing", () => {
+  const guard = new SpotDailyQuotaGuard(memorySql());
+  for (const invalid of [true, false, "1766059200000", 1.5, -1, Number.MAX_SAFE_INTEGER, Infinity, NaN]) {
+    assert.equal(guard.reserveRequestUnits(1, invalid), false);
+    assert.equal(guard.reserveActiveWindow(invalid).reason, "invalid_quota_clock");
+    assert.equal(guard.status(invalid).available, false);
+  }
+});

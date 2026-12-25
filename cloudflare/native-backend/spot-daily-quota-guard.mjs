@@ -10,7 +10,10 @@ export const SPOT_DAILY_QUOTA_POLICY = Object.freeze({
 const TABLE = "spot_daily_usage";
 
 function dayKey(nowMs) {
-  if (!Number.isFinite(nowMs) || nowMs < 0) throw new TypeError("invalid_quota_clock");
+  if (typeof nowMs !== "number" || !Number.isSafeInteger(nowMs) ||
+      nowMs < 0 || nowMs > 253_402_300_799_999) {
+    throw new TypeError("invalid_quota_clock");
+  }
   return new Date(nowMs).toISOString().slice(0, 10);
 }
 
@@ -39,7 +42,9 @@ export class SpotDailyQuotaGuard {
   reserveRequestUnits(units, nowMs = Date.now()) {
     if (!this.available || !Number.isSafeInteger(units) || units < 1 ||
         units > SPOT_DAILY_QUOTA_POLICY.maxRequestUnitsPerUtcDay) return false;
-    const day = dayKey(nowMs);
+    let day;
+    try { day = dayKey(nowMs); }
+    catch { return false; }
     try {
       const result = one(this.sql,
         "INSERT INTO spot_daily_usage(day_utc,reserved_request_units,reserved_active_ms,exhausted) VALUES(?,?,0,0) " +
@@ -64,16 +69,21 @@ export class SpotDailyQuotaGuard {
   }
 
   reserveActiveWindow(nowMs = Date.now()) {
-    if (!this.available || !Number.isFinite(nowMs) || nowMs < 0) {
+    if (!this.available) {
       return { ok: false, reason: "quota_storage_unavailable", untilMs: null, reservedMs: 0 };
     }
-    const nextUtcDay = Date.parse(dayKey(nowMs) + "T00:00:00.000Z") + 86_400_000;
+    let day;
+    try { day = dayKey(nowMs); }
+    catch { return { ok: false, reason: "invalid_quota_clock", untilMs: null, reservedMs: 0 }; }
+    const nextUtcDay = Date.parse(day + "T00:00:00.000Z") + 86_400_000;
+    if (!Number.isSafeInteger(nextUtcDay) || nextUtcDay <= nowMs) {
+      return { ok: false, reason: "invalid_quota_clock", untilMs: null, reservedMs: 0 };
+    }
     const untilMidnightMs = Math.max(1, nextUtcDay - nowMs);
     const reservedMs = Math.min(
       SPOT_DAILY_QUOTA_POLICY.activeReservationWindowMs,
       untilMidnightMs,
     );
-    const day = dayKey(nowMs);
     try {
       const result = one(this.sql,
         "INSERT INTO spot_daily_usage(day_utc,reserved_request_units,reserved_active_ms,exhausted) VALUES(?,0,?,0) " +
@@ -94,9 +104,11 @@ export class SpotDailyQuotaGuard {
   }
 
   status(nowMs = Date.now()) {
-    if (!this.available) return { available: false, dayUtc: dayKey(nowMs), exhausted: true };
+    if (!this.available) return { available: false, dayUtc: null, exhausted: true };
+    let day;
+    try { day = dayKey(nowMs); }
+    catch { return { available: false, dayUtc: null, exhausted: true }; }
     try {
-      const day = dayKey(nowMs);
       const row = one(this.sql,
         "SELECT reserved_request_units AS requestUnits,reserved_active_ms AS activeMs,exhausted " +
         "FROM spot_daily_usage WHERE day_utc=?", day,

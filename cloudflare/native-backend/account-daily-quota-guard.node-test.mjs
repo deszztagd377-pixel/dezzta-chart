@@ -77,3 +77,13 @@ test("missing D1 quota binding fails closed", async () => {
   assert.equal(await guard.reserveFrames(), false);
   assert.equal((await guard.reserveActiveWindow()).ok, false);
 });
+
+test("account quota rejects non-integer, boolean, negative, and out-of-range clocks without throwing", async () => {
+  const guard = new AccountDailyQuotaGuard(sharedD1());
+  for (const invalid of [true, false, "1766059200000", 1.5, -1, Number.MAX_SAFE_INTEGER, Infinity, NaN]) {
+    assert.equal(await guard.reserveRequestUnits(1, invalid), false);
+    const result = await guard.reserveActiveWindow(invalid);
+    assert.equal(result.ok, false);
+    assert.equal(result.reason, "invalid_quota_clock");
+  }
+});
