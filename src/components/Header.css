@@ -22,3 +22,20 @@
 .header-mark i { position:absolute; right:-5px; bottom:-7px; width:20px; height:20px; border:2px solid rgba(103,213,194,.65); border-radius:50%; }
 .header-mode { border-color:rgba(74,166,255,.34); background:linear-gradient(110deg,rgba(0,113,220,.14),rgba(103,213,194,.08)); color:#a8dcff; }
 @media(max-width:370px){.header{padding-left:10px;padding-right:10px}.header-brand__copy small{font-size:6px;letter-spacing:.9px}.header-mode{font-size:7px;padding:5px 7px}}
+
+
+/* Reference header: logo, explicit feed state, venue identity and dashboard shortcut. */
+.header { min-height:58px; padding-left:12px; padding-right:10px; background:linear-gradient(100deg,#030a1b,#09142d 56%,#06152b); border-bottom-color:rgba(0,115,255,.38); }
+.header-mark { width:40px; height:34px; flex-basis:40px; border:0; border-radius:0; background:transparent; color:#087fff; box-shadow:none; }
+.header-mark svg { width:100%; height:100%; filter:drop-shadow(0 0 6px rgba(0,141,255,.62)); }
+.header-brand { gap:8px; }
+.header-title { font-size:14px; font-style:italic; letter-spacing:.75px; }
+.header-title span { color:#eef7ff; }
+.header-brand__copy small { color:#9bb2d5; font-size:7px; letter-spacing:.3px; }
+.header-actions { display:flex; align-items:center; gap:5px; flex:0 0 auto; }
+.header-feed-state,.header-provider { display:flex; align-items:center; gap:4px; min-height:28px; padding:0 7px; border:1px solid rgba(47,132,236,.34); border-radius:999px; background:rgba(0,83,171,.12); color:#a9d8ff; font-size:7px; font-weight:850; white-space:nowrap; }
+.header-feed-state i { width:6px; height:6px; border-radius:50%; background:#d9a64d; box-shadow:0 0 6px rgba(217,166,77,.55); }
+.header-provider { color:#e4d6a5; border-color:rgba(227,185,55,.28); }
+.header-analysis { display:grid; grid-template-columns:repeat(2,5px); grid-template-rows:repeat(2,5px); gap:3px; place-content:center; width:31px; height:31px; border:1px solid rgba(37,190,255,.28); border-radius:8px; background:rgba(0,115,255,.1); }
+.header-analysis span { border:1.5px solid #5be2ff; border-radius:1px; box-shadow:0 0 5px rgba(0,184,255,.38); }
+@media(max-width:370px){.header{padding-left:8px;padding-right:7px;gap:5px}.header-mark{width:32px;flex-basis:32px}.header-title{font-size:12px}.header-brand__copy small{font-size:6px}.header-feed-state,.header-provider{padding:0 5px;font-size:6px}.header-actions{gap:3px}}
