@@ -42,8 +42,9 @@ function readFeedIntegrity(snapshot: OrderBookSnapshot): VerifiedFeedIntegrity |
   const integrity = snapshot.feedIntegrity;
   if (!integrity ||
       typeof integrity.upstreamSessionId !== "string" ||
-      integrity.upstreamSessionId.length === 0 ||
+      integrity.upstreamSessionId.trim().length === 0 ||
       integrity.upstreamSessionId.length > 128 ||
+      /[\u0000-\u001f\u007f]/.test(integrity.upstreamSessionId) ||
       !Number.isSafeInteger(integrity.sequenceGaps) || integrity.sequenceGaps < 0 ||
       !Number.isSafeInteger(integrity.duplicateOrReplayFrames) || integrity.duplicateOrReplayFrames < 0 ||
       !Number.isSafeInteger(integrity.outOfOrderFrames) || integrity.outOfOrderFrames < 0 ||
