@@ -5,7 +5,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from verify_d1_backup_dump import verify_dump_text
+sys.path.insert(0, str(ROOT / "backend"))
+from verify_d1_backup_dump import verify_dump_text, verify_encrypted_dump_file
+from app.backup_encryption import encrypt_backup_file
 
 
 class D1BackupDumpVerificationTests(unittest.TestCase):
@@ -55,6 +57,41 @@ class D1BackupDumpVerificationTests(unittest.TestCase):
                 dump = self.build_schema_dump() + f"\nUPDATE {table} SET enabled=1 WHERE id=1;\n"
                 with self.assertRaisesRegex(ValueError, f"backup_control_not_off:{table}"):
                     verify_dump_text(dump)
+
+    def test_missing_global_control_columns_are_rejected_explicitly(self):
+        dump = self.build_schema_dump() + """
+DROP TABLE websocket_server_control;
+CREATE TABLE websocket_server_control (
+    id INTEGER PRIMARY KEY,
+    active INTEGER NOT NULL
+);
+"""
+        with self.assertRaisesRegex(ValueError, "backup_control_schema_invalid:websocket_server_control"):
+            verify_dump_text(dump)
+
+    def test_encrypted_d1_dump_authenticates_and_restores(self, tmp_path):
+        plaintext = tmp_path / "d1-export.sql"
+        encrypted = tmp_path / "d1-export.sql.enc"
+        plaintext.write_text(self.build_schema_dump(), encoding="utf-8")
+        encrypt_backup_file(plaintext, encrypted, b"gate10-test-passphrase-32-bytes")
+        result = verify_encrypted_dump_file(encrypted, b"gate10-test-passphrase-32-bytes")
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["integrity"], "ok")
+
+    def test_encrypted_d1_dump_rejects_wrong_passphrase_and_tampering(self, tmp_path):
+        from cryptography.exceptions import InvalidTag
+
+        plaintext = tmp_path / "d1-export.sql"
+        encrypted = tmp_path / "d1-export.sql.enc"
+        plaintext.write_text(self.build_schema_dump(), encoding="utf-8")
+        encrypt_backup_file(plaintext, encrypted, b"gate10-test-passphrase-32-bytes")
+        with self.assertRaises(InvalidTag):
+            verify_encrypted_dump_file(encrypted, b"wrong-passphrase-32-bytes-long")
+        damaged = bytearray(encrypted.read_bytes())
+        damaged[len(damaged) // 2] ^= 1
+        encrypted.write_bytes(damaged)
+        with self.assertRaises(InvalidTag):
+            verify_encrypted_dump_file(encrypted, b"gate10-test-passphrase-32-bytes")
 
     def test_foreign_key_violations_are_rejected_after_restore(self):
         dump = self.build_schema_dump() + """
