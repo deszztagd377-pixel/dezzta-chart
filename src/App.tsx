@@ -43,6 +43,12 @@ const App: React.FC = () => {
   const [selectedContractEnabled, setSelectedContractEnabled] = useState(false);
   const [selectedSpotChart, setSelectedSpotChart] = useState<SpotInstrument | null>(null);
 
+  const [marketFeedShutdownWarning, setMarketFeedShutdownWarning] = useState<string | null>(null);
+
+  const httpApiBaseUrl = import.meta.env.VITE_HTTP_API_BASE_URL?.trim() || PUBLIC_HTTP_API_BASE_URL;
+  const marketDataApiBaseUrl = import.meta.env.VITE_MARKET_DATA_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
+  const biquoteApiBaseUrl = import.meta.env.VITE_BIQUOTE_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
+
   // The Chart destination opens on the verified Spot instrument when the
   // authenticated catalogue is available. Selecting metadata never enables
   // a stream; the user must still turn the feed on explicitly from Markets.
@@ -70,11 +76,6 @@ const App: React.FC = () => {
       controller.abort();
     };
   }, [getIdToken, httpApiBaseUrl, user]);
-  const [marketFeedShutdownWarning, setMarketFeedShutdownWarning] = useState<string | null>(null);
-
-  const httpApiBaseUrl = import.meta.env.VITE_HTTP_API_BASE_URL?.trim() || PUBLIC_HTTP_API_BASE_URL;
-  const marketDataApiBaseUrl = import.meta.env.VITE_MARKET_DATA_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
-  const biquoteApiBaseUrl = import.meta.env.VITE_BIQUOTE_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
 
   useEffect(() => {
     if (!user || !httpApiBaseUrl.trim()) return;
