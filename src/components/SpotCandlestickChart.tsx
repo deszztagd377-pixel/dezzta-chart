@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CandlestickSeries, HistogramSeries, LineSeries, createChart } from 'lightweight-charts';
-import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
+import type { IChartApi, IPriceLine, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import type { SpotInstrument } from '../services/spotMarketDataClient';
 import './SpotCandlestickChart.css';
 import { decideSpotCandleRender, type SpotCandlePoint } from '../services/spotCandleRender';
@@ -8,6 +8,7 @@ import { useSpotMarketDataSeriesSnapshot } from '../services/spotMarketDataSerie
 import { calculateEma, calculateSma } from '../services/spotBasicIndicators';
 
 type IndicatorTab = 'basic' | 'order-flow';
+type DrawingTool = 'cursor' | 'horizontal';
 
 interface Props {
   instrument: SpotInstrument;
@@ -27,6 +28,8 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
   const emaSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
   const hasFitContentRef = useRef(false);
+  const priceLinesRef = useRef<IPriceLine[]>([]);
+  const [drawingTool, setDrawingTool] = useState<DrawingTool>('cursor');
   const lastRenderedCandlesRef = useRef<readonly SpotCandlePoint[] | null>(null);
   const [indicatorTab, setIndicatorTab] = useState<IndicatorTab>('basic');
   const [smaEnabled, setSmaEnabled] = useState(false);
@@ -40,6 +43,9 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
   const latestCandleTime = latestCandle
     ? new Date(latestCandle.openTimeMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : '—';
+  const latestHigh = latestCandle ? Number(latestCandle.high).toLocaleString(undefined, { maximumFractionDigits: 8 }) : '—';
+  const latestLow = latestCandle ? Number(latestCandle.low).toLocaleString(undefined, { maximumFractionDigits: 8 }) : '—';
+  const latestVolume = latestCandle ? Number(latestCandle.baseVolume).toLocaleString(undefined, { maximumFractionDigits: 6 }) : '—';
 
   useEffect(() => {
     hasFitContentRef.current = false;
@@ -91,6 +97,7 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
       emaSeriesRef.current = null;
       volumeSeriesRef.current = null;
       lastRenderedCandlesRef.current = null;
+      priceLinesRef.current = [];
     };
   }, []);
 
@@ -132,6 +139,22 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
     });
   }, [gridEnabled, crosshairEnabled]);
 
+  useEffect(() => {
+    const chart = chartRef.current;
+    const series = candleSeriesRef.current;
+    if (!chart || !series) return;
+    const onChartClick = (param: import('lightweight-charts').MouseEventParams<UTCTimestamp>) => {
+      if (drawingTool !== 'horizontal' || !param.point) return;
+      const price = series.coordinateToPrice(param.point.y);
+      if (price === null || !Number.isFinite(price)) return;
+      const line = series.createPriceLine({ price, color: '#36c9ff', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'DEZZTA LEVEL' });
+      priceLinesRef.current.push(line);
+      setDrawingTool('cursor');
+    };
+    chart.subscribeClick(onChartClick);
+    return () => chart.unsubscribeClick(onChartClick);
+  }, [drawingTool]);
+
   return (
     <section className="spot-main-chart" aria-label={`Binance Spot chart for ${instrument.rawSymbol}`}>
       <header className="spot-main-chart__header">
@@ -142,6 +165,12 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
         </div>
         <span className="spot-chart-provider">BINANCE · 1M</span>
       </header>
+      <div className="spot-chart-market-stats" aria-label="Latest verified candle statistics">
+        <div><span>LAST</span><strong>{latestClose}</strong></div>
+        <div><span>HIGH</span><strong>{latestHigh}</strong></div>
+        <div><span>LOW</span><strong>{latestLow}</strong></div>
+        <div><span>BASE VOL</span><strong>{latestVolume}</strong></div>
+      </div>
       <div className="spot-chart-intervals" role="group" aria-label="Spot chart interval">
         {['1s','2s','3s','5s','10s','15s','30s','45s','1m'].map(interval => <button key={interval} type="button" disabled={interval !== '1m'} className={interval === '1m' ? 'is-active' : ''} aria-pressed={interval === '1m'} title={interval === '1m' ? 'Verified Binance Spot kline interval' : 'Interval source not verified'}>{interval}</button>)}
       </div>
@@ -163,6 +192,12 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
           </div>
         )}
       </div>
+      <div className="spot-chart-drawing-tools" role="toolbar" aria-label="Drawing tools">
+        <span>DRAW</span>
+        <button type="button" aria-pressed={drawingTool === 'cursor'} onClick={() => setDrawingTool('cursor')}>Cursor</button>
+        <button type="button" aria-pressed={drawingTool === 'horizontal'} onClick={() => setDrawingTool('horizontal')}>＋ Price level</button>
+        <button type="button" onClick={() => { const series = candleSeriesRef.current; if (series) priceLinesRef.current.forEach(line => series.removePriceLine(line)); priceLinesRef.current = []; }}>Clear levels</button>
+      </div>
       <div className="spot-chart-toolbar" role="toolbar" aria-label="Chart controls">
         <button type="button" aria-pressed={crosshairEnabled} onClick={() => setCrosshairEnabled(value => !value)}>Crosshair</button>
         <button type="button" aria-pressed={gridEnabled} onClick={() => setGridEnabled(value => !value)}>Grid</button>
@@ -170,10 +205,10 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
         <button type="button" onClick={() => chartRef.current?.timeScale().fitContent()}>Fit chart</button>
         <button type="button" onClick={onBackToFutures}>Back</button>
       </div>
-      <div className="spot-main-chart__canvas" ref={containerRef}>
+      <div className={`spot-main-chart__canvas ${drawingTool === 'horizontal' ? 'is-drawing-level' : ''}`} ref={containerRef}>
         {snapshot.candles.length === 0 && <p>Belum ada candle asli yang diterima. Aktifkan Spot Stream untuk memuat data Binance.</p>}
       </div>
-      <footer aria-live="polite">{snapshot.candles.length} candle asli · {latestCandle ? `Candle terakhir ${new Date(latestCandle.openTimeMs).toLocaleString()}` : 'menunggu snapshot'} · {snapshot.status === 'stale' ? 'STREAM OFF · data terakhir dipertahankan' : snapshot.status === 'ready' ? 'menunggu update kline Binance berikutnya' : 'belum ada data'} · Tidak ada data buatan.</footer>
+      <footer aria-live="polite">{snapshot.candles.length} candle asli · {latestCandle ? `Candle terakhir ${new Date(latestCandle.openTimeMs).toLocaleString()}` : 'menunggu snapshot'} · {drawingTool === 'horizontal' ? 'Pilih posisi pada chart untuk menambah level harga.' : 'Tap ＋ Price level untuk menandai harga.'} · {snapshot.status === 'stale' ? 'STREAM OFF · data terakhir dipertahankan' : snapshot.status === 'ready' ? 'menunggu update kline Binance berikutnya' : 'belum ada data'} · Tidak ada data buatan.</footer>
     </section>
   );
 };
