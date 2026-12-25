@@ -1,8 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import worker from "./worker.mjs";
 
 const base = "https://origin.internal";
+const config = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
+
+test("origin manifest enables low-sampled, query-redacted logs and traces", () => {
+  assert.equal(config.name, "dezzta-chart-wss-origin");
+  assert.equal(config.observability.enabled, true);
+  assert.equal(config.observability.redact_query_string, true);
+  assert.deepEqual(config.observability.logs, {
+    enabled: true, head_sampling_rate: 0.01, invocation_logs: true, persist: true,
+  });
+  assert.deepEqual(config.observability.traces, {
+    enabled: true, head_sampling_rate: 0.01, persist: true,
+  });
+});
 
 function binding(fetch) {
   return { FASTAPI_BACKEND: { fetch } };
