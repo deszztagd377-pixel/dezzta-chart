@@ -84,7 +84,7 @@ export class ScannerDepthSnapshotStore {
       item.symbol === identity.rawSymbol &&
       item.venue === identity.venue,
     );
-    if (existing && (Number(sequence) <= existing.sequence || Number(timestampMs) < existing.timestampMs)) return false;
+    if (existing && (Number(sequence) <= existing.sequence || Number(timestampMs) <= existing.timestampMs)) return false;
     // Feed-integrity counters are cumulative within an upstream session. Carry
     // an observation window only when every counter is valid and unchanged
     // from the preceding snapshot; any newly observed anomaly resets it.
