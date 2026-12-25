@@ -1,10 +1,13 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { CandlestickSeries, createChart } from 'lightweight-charts';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CandlestickSeries, LineSeries, createChart } from 'lightweight-charts';
 import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import type { SpotInstrument } from '../services/spotMarketDataClient';
 import './SpotCandlestickChart.css';
 import { decideSpotCandleRender, type SpotCandlePoint } from '../services/spotCandleRender';
 import { useSpotMarketDataSeriesSnapshot } from '../services/spotMarketDataSeriesStore';
+import { calculateEma, calculateSma } from '../services/spotBasicIndicators';
+
+type IndicatorTab = 'basic' | 'order-flow';
 
 interface Props {
   instrument: SpotInstrument;
@@ -19,9 +22,14 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
   const snapshot = useSpotMarketDataSeriesSnapshot(identity);
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
-  const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
+  const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
+  const smaSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
+  const emaSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
   const hasFitContentRef = useRef(false);
   const lastRenderedCandlesRef = useRef<readonly SpotCandlePoint[] | null>(null);
+  const [indicatorTab, setIndicatorTab] = useState<IndicatorTab>('basic');
+  const [smaEnabled, setSmaEnabled] = useState(false);
+  const [emaEnabled, setEmaEnabled] = useState(false);
   const identityKey = instrument.canonicalInstrumentId + ':' + instrument.rawSymbol;
   const latestCandle = snapshot.candles[snapshot.candles.length - 1] ?? null;
   const latestClose = latestCandle ? Number(latestCandle.close).toLocaleString(undefined, { maximumFractionDigits: 8 }) : '—';
@@ -32,6 +40,8 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
   useEffect(() => {
     hasFitContentRef.current = false;
     lastRenderedCandlesRef.current = null;
+    setSmaEnabled(false);
+    setEmaEnabled(false);
   }, [identityKey]);
 
   useEffect(() => {
@@ -47,15 +57,17 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
       crosshair: { mode: 1 },
     });
     chartRef.current = chart;
-    const series = chart.addSeries(CandlestickSeries, {
-      upColor: '#26a69a',
-      downColor: '#ef5350',
-      borderUpColor: '#26a69a',
-      borderDownColor: '#ef5350',
-      wickUpColor: '#26a69a',
-      wickDownColor: '#ef5350',
+    candleSeriesRef.current = chart.addSeries(CandlestickSeries, {
+      upColor: '#26a69a', downColor: '#ef5350',
+      borderUpColor: '#26a69a', borderDownColor: '#ef5350',
+      wickUpColor: '#26a69a', wickDownColor: '#ef5350',
     });
-    seriesRef.current = series;
+    smaSeriesRef.current = chart.addSeries(LineSeries, {
+      color: '#f5c451', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: 'SMA 20',
+    });
+    emaSeriesRef.current = chart.addSeries(LineSeries, {
+      color: '#58b8ff', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: 'EMA 20',
+    });
     const resize = () => chart.applyOptions({
       width: Math.max(container.clientWidth, 1),
       height: Math.max(container.clientHeight, 220),
@@ -68,31 +80,37 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
       window.removeEventListener('resize', resize);
       chart.remove();
       chartRef.current = null;
-      seriesRef.current = null;
+      candleSeriesRef.current = null;
+      smaSeriesRef.current = null;
+      emaSeriesRef.current = null;
       lastRenderedCandlesRef.current = null;
     };
   }, []);
 
   useEffect(() => {
     const chart = chartRef.current;
-    const series = seriesRef.current;
-    if (!chart || !series) return;
+    const candles = candleSeriesRef.current;
+    const sma = smaSeriesRef.current;
+    const ema = emaSeriesRef.current;
+    if (!chart || !candles || !sma || !ema) return;
     const data = snapshot.candles.map((candle) => ({
       time: Math.floor(candle.openTimeMs / 1000) as UTCTimestamp,
-      open: Number(candle.open),
-      high: Number(candle.high),
-      low: Number(candle.low),
-      close: Number(candle.close),
+      open: Number(candle.open), high: Number(candle.high),
+      low: Number(candle.low), close: Number(candle.close),
     }));
     const decision = decideSpotCandleRender(lastRenderedCandlesRef.current, data);
-    if (decision.kind === "set") series.setData(data);
-    else if (decision.kind === "update") series.update(decision.candle);
-    if (decision.kind !== "none") lastRenderedCandlesRef.current = data;
+    if (decision.kind === 'set') candles.setData(data);
+    else if (decision.kind === 'update') candles.update(decision.candle);
+    if (decision.kind !== 'none') lastRenderedCandlesRef.current = data;
+
+    const closes = data.map(({ time, close }) => ({ time, close }));
+    sma.setData(smaEnabled ? calculateSma(closes, 20) : []);
+    ema.setData(emaEnabled ? calculateEma(closes, 20) : []);
     if (data.length && !hasFitContentRef.current) {
       chart.timeScale().fitContent();
       hasFitContentRef.current = true;
     }
-  }, [snapshot.candles, snapshot.revision]);
+  }, [snapshot.candles, snapshot.revision, smaEnabled, emaEnabled]);
 
   return (
     <section className="spot-main-chart" aria-label={`Binance Spot chart for ${instrument.rawSymbol}`}>
@@ -104,6 +122,24 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
         </div>
         <button type="button" onClick={onBackToFutures}>FUTURES CHART</button>
       </header>
+      <div className="spot-indicator-workspace">
+        <div className="spot-indicator-tabs" role="tablist" aria-label="Indicator categories">
+          <button type="button" role="tab" aria-selected={indicatorTab === 'basic'} className={indicatorTab === 'basic' ? 'active' : ''} onClick={() => setIndicatorTab('basic')}>BASIC INDICATOR</button>
+          <button type="button" role="tab" aria-selected={indicatorTab === 'order-flow'} className={indicatorTab === 'order-flow' ? 'active' : ''} onClick={() => setIndicatorTab('order-flow')}>ORDER FLOW PRO</button>
+        </div>
+        {indicatorTab === 'basic' ? (
+          <div className="spot-indicator-controls" role="group" aria-label="Basic indicators">
+            <label><input type="checkbox" checked={smaEnabled} onChange={event => setSmaEnabled(event.target.checked)} /> SMA 20</label>
+            <label><input type="checkbox" checked={emaEnabled} onChange={event => setEmaEnabled(event.target.checked)} /> EMA 20</label>
+            <span>Calculated from verified Binance Spot candle closes.</span>
+          </div>
+        ) : (
+          <div className="spot-order-flow-unavailable">
+            <strong>FOOTPRINT PRO · NOT CONNECTED</strong>
+            <span>Trade-level bid/ask events are not available in this chart feed. Footprint stays OFF; no simulated cells or volume delta are shown.</span>
+          </div>
+        )}
+      </div>
       <div className="spot-main-chart__canvas" ref={containerRef}>
         {snapshot.candles.length === 0 && <p>Belum ada candle asli yang diterima. Aktifkan Spot Stream untuk memuat data Binance.</p>}
       </div>
