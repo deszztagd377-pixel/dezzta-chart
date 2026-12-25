@@ -330,6 +330,9 @@ export class BinanceSpotUpstream {
 
   async connect() {
     if (!this.running) return false;
+    // A stop may happen while the provider's HTTP Upgrade request is pending.
+    // Fence that late 101 response before it can become the active upstream.
+    const connectGeneration = this.lifecycleGeneration;
     if (this.socket) {
       if (this.socket.readyState === 1) return true;
       if (this.socket.readyState !== 3) {
@@ -357,6 +360,15 @@ export class BinanceSpotUpstream {
     }
 
     const socket = response.webSocket;
+    if (!this.running || this.lifecycleGeneration !== connectGeneration) {
+      try {
+        socket.accept();
+        await closeWebSocketAndConfirm(socket, 1000, "stale_upgrade_after_stop");
+      } catch {
+        try { socket.close(1000, "stale_upgrade_after_stop"); } catch {}
+      }
+      return false;
+    }
     this.depthStates = new Map(this.symbols.map(symbol => [
       symbol, { status: "syncing", buffer: [], book: null, snapshot: null, snapshotRetryAfterMs: 0, syncPromise: null, sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
     ]));
