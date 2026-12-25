@@ -292,6 +292,19 @@ describe('distance-banded depth', () => {
 
 
 describe('order-book feed integrity telemetry', () => {
+  it('rejects blank and control-character upstream session identities', () => {
+    for (const upstreamSessionId of ['   ', '\t', 'session-\u0000bad']) {
+      const result = analyzeOrderBookSnapshot(snapshot({
+        feedIntegrity: {
+          upstreamSessionId,
+          sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
+          ingestAgeMs: 1, receivedAtMs: NOW,
+        },
+      }), options);
+      expect(result).toEqual({ ok: false, reason: 'invalid_feed_integrity' });
+    }
+  });
+
   it('accepts well-formed integrity counters and explicit unknown ingest age', () => {
     const result = analyzeOrderBookSnapshot(snapshot({
       feedIntegrity: {
