@@ -38,11 +38,11 @@ const ChartTerminalPlaceholder: React.FC = () => {
       </div>
       <div className="chart-terminal__market-strip">
         <div className="chart-terminal__coin">₿</div>
-        <div className="chart-terminal__pair"><strong>BTC/USDT</strong><small>BINANCE SPOT · READ-ONLY</small></div>
-        <div><small>LAST PRICE</small><strong>—</strong></div>
-        <div><small>24H CHANGE</small><strong>—</strong></div>
+        <div className="chart-terminal__pair"><strong>BTC/USDT</strong><small>BINANCE SPOT · REFERENCE ONLY</small><div className="chart-terminal__pair-values"><b>—</b><em>—</em></div></div>
         <div><small>24H VOL</small><strong>—</strong></div>
         <div><small>SPREAD</small><strong>—</strong></div>
+        <div><small>HIGH</small><strong>—</strong></div>
+        <div><small>LOW</small><strong>—</strong></div>
       </div>
       <div className="chart-terminal__toolbar" role="group" aria-label="Chart tools">
         <button type="button" aria-pressed={tool === 'cursor'} className={tool === 'cursor' ? 'is-active' : ''} onClick={() => setTool('cursor')} aria-label="Cursor"><Crosshair size={17}/></button>
