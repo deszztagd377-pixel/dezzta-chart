@@ -78,10 +78,6 @@ const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenW
       </div>}
       {spotInstrument && <SpotCandleSnapshot instrument={spotInstrument}/>}
 
-      <div className="pair-detail__section-heading">
-        <div><small>MARKET INTELLIGENCE MODULES</small><strong>{tab === 'analysis' ? 'Analytics' : tab === 'tools' ? 'Professional Tools' : tab === 'studies' ? 'Indicators' : 'All Modules'}</strong></div>
-        <span>EVENT DATA REQUIRED</span>
-      </div>
       <div className={`pair-detail__feature-grid ${tab === "analysis" ? "pair-detail__feature-grid--shortcuts" : ""}`}>
         {displayedModules.map(({ title, detail, icon: Icon }) => (
           <button type="button" className={`pair-detail__feature ${selectedModule === title ? 'is-selected' : ''}`} key={title}
