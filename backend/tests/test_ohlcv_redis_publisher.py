@@ -160,6 +160,9 @@ class FakeRedisStream:
         self.fail_after_append_once = False
         self.unavailable = False
 
+    def time(self):
+        return (1_234, 567_890)
+
     def xadd(self, name, fields, *, id):
         if self.unavailable:
             raise ConnectionError("redis unavailable")
@@ -534,3 +537,20 @@ def test_publisher_checkpoint_rebase_rejects_snapshot_outside_retained_window(tm
             4, expected_cursor=0, now_ms=30_000,
         )
     assert checkpoint.state()["published_cursor"] == 0
+
+
+def test_publisher_uses_redis_server_time_when_no_clock_is_injected(tmp_path):
+    store, checkpoint, redis, _ = setup_publisher(tmp_path)
+    assert append_bar(store) == "inserted"
+    publisher = RedisOhlcvPublisher(
+        store,
+        checkpoint,
+        redis,
+        owner="redis-time-publisher",
+        lease_ttl_ms=5_000,
+    )
+
+    result = publisher.publish_available()
+
+    assert result["published"] == 1
+    assert checkpoint.state()["updated_at_ms"] == 1_234_567
