@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CandlestickSeries, LineSeries, createChart } from 'lightweight-charts';
+import { CandlestickSeries, HistogramSeries, LineSeries, createChart } from 'lightweight-charts';
 import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import type { SpotInstrument } from '../services/spotMarketDataClient';
 import './SpotCandlestickChart.css';
@@ -25,11 +25,15 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const smaSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
   const emaSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
+  const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
   const hasFitContentRef = useRef(false);
   const lastRenderedCandlesRef = useRef<readonly SpotCandlePoint[] | null>(null);
   const [indicatorTab, setIndicatorTab] = useState<IndicatorTab>('basic');
   const [smaEnabled, setSmaEnabled] = useState(false);
   const [emaEnabled, setEmaEnabled] = useState(false);
+  const [volumeEnabled, setVolumeEnabled] = useState(true);
+  const [gridEnabled, setGridEnabled] = useState(true);
+  const [crosshairEnabled, setCrosshairEnabled] = useState(true);
   const identityKey = instrument.canonicalInstrumentId + ':' + instrument.rawSymbol;
   const latestCandle = snapshot.candles[snapshot.candles.length - 1] ?? null;
   const latestClose = latestCandle ? Number(latestCandle.close).toLocaleString(undefined, { maximumFractionDigits: 8 }) : '—';
@@ -68,6 +72,8 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
     emaSeriesRef.current = chart.addSeries(LineSeries, {
       color: '#58b8ff', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: 'EMA 20',
     });
+    volumeSeriesRef.current = chart.addSeries(HistogramSeries, { priceScaleId: 'volume', priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false });
+    chart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.84, bottom: 0 }, visible: false });
     const resize = () => chart.applyOptions({
       width: Math.max(container.clientWidth, 1),
       height: Math.max(container.clientHeight, 220),
@@ -83,6 +89,7 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
       candleSeriesRef.current = null;
       smaSeriesRef.current = null;
       emaSeriesRef.current = null;
+      volumeSeriesRef.current = null;
       lastRenderedCandlesRef.current = null;
     };
   }, []);
@@ -92,7 +99,8 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
     const candles = candleSeriesRef.current;
     const sma = smaSeriesRef.current;
     const ema = emaSeriesRef.current;
-    if (!chart || !candles || !sma || !ema) return;
+    const volume = volumeSeriesRef.current;
+    if (!chart || !candles || !sma || !ema || !volume) return;
     const data = snapshot.candles.map((candle) => ({
       time: Math.floor(candle.openTimeMs / 1000) as UTCTimestamp,
       open: Number(candle.open), high: Number(candle.high),
@@ -106,11 +114,23 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
     const closes = data.map(({ time, close }) => ({ time, close }));
     sma.setData(smaEnabled ? calculateSma(closes, 20) : []);
     ema.setData(emaEnabled ? calculateEma(closes, 20) : []);
+    volume.setData(volumeEnabled ? snapshot.candles.map(candle => ({
+      time: Math.floor(candle.openTimeMs / 1000) as UTCTimestamp,
+      value: Number(candle.baseVolume),
+      color: Number(candle.close) >= Number(candle.open) ? 'rgba(0,211,166,.72)' : 'rgba(255,67,105,.72)',
+    })).filter(point => Number.isFinite(point.value) && point.value >= 0) : []);
     if (data.length && !hasFitContentRef.current) {
       chart.timeScale().fitContent();
       hasFitContentRef.current = true;
     }
-  }, [snapshot.candles, snapshot.revision, smaEnabled, emaEnabled]);
+  }, [snapshot.candles, snapshot.revision, smaEnabled, emaEnabled, volumeEnabled]);
+
+  useEffect(() => {
+    chartRef.current?.applyOptions({
+      grid: { vertLines: { visible: gridEnabled }, horzLines: { visible: gridEnabled } },
+      crosshair: { mode: crosshairEnabled ? 1 : 0 },
+    });
+  }, [gridEnabled, crosshairEnabled]);
 
   return (
     <section className="spot-main-chart" aria-label={`Binance Spot chart for ${instrument.rawSymbol}`}>
@@ -120,8 +140,11 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
           <span>{snapshot.status === 'ready' ? 'BINANCE SPOT · REAL PROVIDER DATA' : snapshot.status === 'stale' ? 'LAST VERIFIED DATA · STREAM OFF' : 'WAITING FOR VERIFIED DATA'}</span>
           <span className="spot-main-chart__last-price" aria-live="polite">LAST CLOSE {latestClose} · {latestCandleTime}</span>
         </div>
-        <button type="button" onClick={onBackToFutures}>FUTURES CHART</button>
+        <span className="spot-chart-provider">BINANCE · 1M</span>
       </header>
+      <div className="spot-chart-intervals" role="group" aria-label="Spot chart interval">
+        {['1s','2s','3s','5s','10s','15s','30s','45s','1m'].map(interval => <button key={interval} type="button" disabled={interval !== '1m'} className={interval === '1m' ? 'is-active' : ''} aria-pressed={interval === '1m'} title={interval === '1m' ? 'Verified Binance Spot kline interval' : 'Interval source not verified'}>{interval}</button>)}
+      </div>
       <div className="spot-indicator-workspace">
         <div className="spot-indicator-tabs" role="tablist" aria-label="Indicator categories">
           <button type="button" role="tab" aria-selected={indicatorTab === 'basic'} className={indicatorTab === 'basic' ? 'active' : ''} onClick={() => setIndicatorTab('basic')}>BASIC INDICATOR</button>
@@ -139,6 +162,12 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
             <span>Trade-level bid/ask events are not available in this chart feed. Footprint stays OFF; no simulated cells or volume delta are shown.</span>
           </div>
         )}
+      </div>
+      <div className="spot-chart-toolbar" role="toolbar" aria-label="Chart controls">
+        <button type="button" aria-pressed={crosshairEnabled} onClick={() => setCrosshairEnabled(value => !value)}>Crosshair</button>
+        <button type="button" aria-pressed={gridEnabled} onClick={() => setGridEnabled(value => !value)}>Grid</button>
+        <button type="button" aria-pressed={volumeEnabled} onClick={() => setVolumeEnabled(value => !value)}>Volume</button>
+        <button type="button" onClick={() => chartRef.current?.timeScale().fitContent()}>Fit chart</button>
       </div>
       <div className="spot-main-chart__canvas" ref={containerRef}>
         {snapshot.candles.length === 0 && <p>Belum ada candle asli yang diterima. Aktifkan Spot Stream untuk memuat data Binance.</p>}
