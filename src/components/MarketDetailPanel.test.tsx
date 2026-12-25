@@ -16,6 +16,9 @@ describe('MarketDetailPanel', () => {
     expect(html).toContain('Authenticated depth stream required');
     expect(html).toContain('Liquidity Profile');
     expect(html).toContain('Spread Trend');
+    expect(html).toContain('Market Replay');
+    expect(html).toContain('NO VERIFIED EVENT TIMELINE');
+    expect(html).toContain('Play market replay');
     expect(html).toContain('DEZZTA Insight');
     expect(html).toContain('AWAITING EVENTS');
     expect(html).toContain('View evidence details');
