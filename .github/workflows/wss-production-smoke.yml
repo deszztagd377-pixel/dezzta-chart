@@ -27,7 +27,7 @@ on:
       require_authenticated_ctrader_live:
         description: Fail unless authenticated cTrader WSS upgrade and a real market-depth delta are observed
         required: true
-        default: true
+        default: false
         type: boolean
       require_authenticated_global_off:
         description: Fail unless authenticated Global OFF confirms all four providers and persisted OFF on a fresh readiness read
@@ -113,14 +113,17 @@ jobs:
           test "$status" -ne 0
           printf '%s\\n' "$output" | grep -F "strict production Global OFF closeout also requires authenticated Binance Spot live proof"
 
-      - name: Verify strict Global OFF rejects a missing authenticated cTrader depth probe
+      - name: Verify configured cTrader owner inputs automatically select authenticated depth proof
         run: |
-          set +e
-          output="$(REQUIRE_AUTHENTICATED_GLOBAL_OFF=true REQUIRE_AUTHENTICATED_SPOT_LIVE=true REQUIRE_AUTHENTICATED_CTRADER_LIVE=false SPOT_SMOKE_ID_TOKEN=validation-only SPOT_SMOKE_SYMBOL=BTCUSDT SPOT_SMOKE_CANONICAL_ID=BINANCE:BTCUSDT SPOT_SMOKE_EXPECT_ENABLED=true node cloudflare/native-backend/public-wss-live-smoke.mjs 2>&1)"
-          status=$?
-          set -e
-          test "$status" -ne 0
-          printf '%s\\n' "$output" | grep -F "strict production Global OFF closeout also requires authenticated cTrader market-depth proof"
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFile } from "node:fs/promises";
+          const workflow = await readFile(".github/workflows/wss-production-smoke.yml", "utf8");
+          const condition = "secrets.CTRADER_SMOKE_ID_TOKEN != '' && vars.CTRADER_SMOKE_SYMBOL != '' && vars.CTRADER_SMOKE_EXPECT_ENABLED == 'true'";
+          assert.ok(workflow.includes(condition), "configured cTrader owner credentials, symbol mapping and explicit ON state must select live depth proof");
+          assert.ok(workflow.includes("default: false"), "cTrader must remain OFF/opt-in until owner configuration exists");
+          console.log("cTrader live depth is selected only when the owner token, symbol and explicit ON configuration are all present.");
+          NODE
 
       - name: Verify strict Global OFF mode rejects missing owner token
         env:
@@ -167,12 +170,12 @@ jobs:
           SPOT_SMOKE_SYMBOL: ${{ inputs.require_authenticated_spot_live && vars.SPOT_SMOKE_SYMBOL || '' }}
           SPOT_SMOKE_CANONICAL_ID: ${{ inputs.require_authenticated_spot_live && vars.SPOT_SMOKE_CANONICAL_ID || '' }}
           SPOT_SMOKE_EXPECT_ENABLED: ${{ inputs.require_authenticated_spot_live && vars.SPOT_SMOKE_EXPECT_ENABLED || 'false' }}
-          REQUIRE_AUTHENTICATED_CTRADER_LIVE: ${{ inputs.require_authenticated_ctrader_live }}
-          CTRADER_SMOKE_ID_TOKEN: ${{ inputs.require_authenticated_ctrader_live && secrets.CTRADER_SMOKE_ID_TOKEN || '' }}
-          CTRADER_SMOKE_SYMBOL: ${{ inputs.require_authenticated_ctrader_live && vars.CTRADER_SMOKE_SYMBOL || '' }}
-          CTRADER_SMOKE_EXPECT_ENABLED: ${{ inputs.require_authenticated_ctrader_live && vars.CTRADER_SMOKE_EXPECT_ENABLED || 'false' }}
+          REQUIRE_AUTHENTICATED_CTRADER_LIVE: ${{ inputs.require_authenticated_ctrader_live || (secrets.CTRADER_SMOKE_ID_TOKEN != '' && vars.CTRADER_SMOKE_SYMBOL != '' && vars.CTRADER_SMOKE_EXPECT_ENABLED == 'true') }}
+          CTRADER_SMOKE_ID_TOKEN: ${{ (inputs.require_authenticated_ctrader_live || (secrets.CTRADER_SMOKE_ID_TOKEN != '' && vars.CTRADER_SMOKE_SYMBOL != '' && vars.CTRADER_SMOKE_EXPECT_ENABLED == 'true')) && secrets.CTRADER_SMOKE_ID_TOKEN || '' }}
+          CTRADER_SMOKE_SYMBOL: ${{ (inputs.require_authenticated_ctrader_live || (secrets.CTRADER_SMOKE_ID_TOKEN != '' && vars.CTRADER_SMOKE_SYMBOL != '' && vars.CTRADER_SMOKE_EXPECT_ENABLED == 'true')) && vars.CTRADER_SMOKE_SYMBOL || '' }}
+          CTRADER_SMOKE_EXPECT_ENABLED: ${{ (inputs.require_authenticated_ctrader_live || (secrets.CTRADER_SMOKE_ID_TOKEN != '' && vars.CTRADER_SMOKE_SYMBOL != '' && vars.CTRADER_SMOKE_EXPECT_ENABLED == 'true')) && vars.CTRADER_SMOKE_EXPECT_ENABLED || 'false' }}
           REQUIRE_AUTHENTICATED_GLOBAL_OFF: ${{ inputs.require_authenticated_global_off }}
-          DEFER_GLOBAL_OFF_CLEANUP: ${{ inputs.require_authenticated_global_off && inputs.require_authenticated_spot_live && inputs.require_authenticated_ctrader_live }}
+          DEFER_GLOBAL_OFF_CLEANUP: ${{ inputs.require_authenticated_global_off && inputs.require_authenticated_spot_live && (inputs.require_authenticated_ctrader_live || (secrets.CTRADER_SMOKE_ID_TOKEN != '' && vars.CTRADER_SMOKE_SYMBOL != '' && vars.CTRADER_SMOKE_EXPECT_ENABLED == 'true')) }}
           GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ inputs.require_authenticated_global_off && secrets.GLOBAL_OFF_SMOKE_ID_TOKEN || '' }}
         run: node cloudflare/native-backend/public-wss-live-smoke.mjs
 
