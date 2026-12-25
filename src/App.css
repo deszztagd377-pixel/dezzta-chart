@@ -16,7 +16,9 @@ body { overflow: hidden; background: #080d14; color: #e5edf7; }
 .timeframe-selector-slot { flex: 0 0 auto; width: 100%; background: var(--surface-1); border-bottom: 1px solid var(--line); }
 .timeframe-selector-slot.is-hidden { display: none; }
 .main-content { flex: 1; min-height: 0; width: 100%; position: relative; overflow: hidden; }
-.content-panel { position: absolute; inset: 0; min-width: 0; min-height: 0; overflow: hidden; }\n.content-panel.is-inactive { visibility: hidden; pointer-events: none; }\n.content-panel.is-active { visibility: visible; pointer-events: auto; }
+.content-panel { position: absolute; inset: 0; min-width: 0; min-height: 0; overflow: hidden; }
+.content-panel.is-inactive { visibility: hidden; pointer-events: none; }
+.content-panel.is-active { visibility: visible; pointer-events: auto; }
 .chart-workspace { width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; background: var(--surface-0); }
 .markets-workspace {
   width: 100%; height: 100%; overflow-y: auto; overscroll-behavior-y: contain;
