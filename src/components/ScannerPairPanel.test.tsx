@@ -49,6 +49,8 @@ describe("ScannerPairPanel", () => {
     expect(markup).toContain('aria-label="Base pair selector"');
     expect(markup).toContain('aria-label="Refresh cached pair data"');
     expect(markup).toContain('aria-label="Scan Binance Spot catalogue pairs"');
+    expect(markup).toContain("Scan public Binance Spot pairs");
+    expect(markup).toContain("katalog publik exchangeInfo");
     expect(markup).toContain('aria-label="Auto-refresh Binance scanner every 15 seconds"');
     expect(markup).toContain('aria-label="Scanner ranking mode"');
     expect(markup).toContain("Spread terlebar");
