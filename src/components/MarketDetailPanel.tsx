@@ -60,9 +60,12 @@ const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenW
     <section className="pair-detail" aria-label="Market Detail in This Pair">
       <header className="pair-detail__header">
         {onBackToChart && <button type="button" className="pair-detail__back" onClick={onBackToChart} aria-label="Back to chart"><ArrowLeft size={17}/></button>}
+        <span className="pair-detail__brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 32" role="presentation"><path d="M3 5h18c9 0 16 5 16 11S30 27 21 27H3l9-7h9c4 0 7-2 7-4s-3-4-7-4h-9L3 5Z" fill="currentColor"/><path d="M2 13h11l-7 6H0l2-6Z" fill="#42d8ff"/><path d="M8 26h12l-5 4H3l5-4Z" fill="#247bff"/></svg>
+        </span>
         <div className="pair-detail__brand">
-          <p className="pair-detail__eyebrow">DEZZTA CHART · PREMIUM ANALYSIS TERMINAL</p>
-          <h2>Market Intelligence</h2>
+          <p className="pair-detail__eyebrow">DEZZTA CHART</p>
+          <h2>Premium Analysis Terminal</h2>
           <p className="pair-detail__pair">{pairLabel ?? 'No active pair selected'} · READ-ONLY ANALYSIS</p>
         </div>
         <span className="pair-detail__state"><i/> VERIFIED DATA GATES</span>
