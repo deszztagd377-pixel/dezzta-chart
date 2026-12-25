@@ -436,6 +436,18 @@ export class BinanceSpotUpstream {
   async handleMessage(data, sourceSocket = this.socket) {
     const isCurrentSocket = () => !sourceSocket || (this.running && sourceSocket === this.socket);
     if (!isCurrentSocket()) return;
+    const quotaCheckAtMs = Date.now();
+    if (!Number.isSafeInteger(this.accountActiveQuotaReservedUntilMs) ||
+        quotaCheckAtMs >= this.accountActiveQuotaReservedUntilMs) {
+      await this.stopForQuotaBudget("account_daily_active_duration_budget_exhausted");
+      throw new Error("account_daily_active_duration_budget_exhausted");
+    }
+    if (!Number.isSafeInteger(this.activeQuotaReservedUntilMs) ||
+        quotaCheckAtMs >= this.activeQuotaReservedUntilMs) {
+      await this.stopForQuotaBudget("spot_daily_active_duration_budget_exhausted");
+      throw new Error("spot_daily_active_duration_budget_exhausted");
+    }
+    if (!isCurrentSocket()) return;
     if (this.accountFramesRemainingInQuotaReservation <= 0) {
       const reserved = await this.accountDailyQuotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation);
       if (!isCurrentSocket()) return;

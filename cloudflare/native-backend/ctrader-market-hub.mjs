@@ -173,6 +173,17 @@ export class CtraderMarketHub {
 
   async handleAdapterEvent(message) {
     if (this.quotaStopInProgress || !this.adapter) return false;
+    const quotaCheckAtMs = Date.now();
+    if (!Number.isSafeInteger(this.accountActiveQuotaReservedUntilMs) ||
+        quotaCheckAtMs >= this.accountActiveQuotaReservedUntilMs) {
+      await this.stopForQuota("account_daily_active_duration_budget_exhausted");
+      return false;
+    }
+    if (!Number.isSafeInteger(this.activeQuotaReservedUntilMs) ||
+        quotaCheckAtMs >= this.activeQuotaReservedUntilMs) {
+      await this.stopForQuota("ctrader_daily_active_duration_budget_exhausted");
+      return false;
+    }
     if (this.accountFramesRemainingInQuotaReservation <= 0) {
       if (!(await this.accountQuotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation, Date.now()))) {
         await this.stopForQuota("account_daily_request_budget_exhausted");

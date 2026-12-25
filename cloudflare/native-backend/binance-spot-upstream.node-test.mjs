@@ -246,6 +246,8 @@ test("a socket replaced during asynchronous quota reservation cannot publish its
   const newSocket = { readyState: 1 };
   upstream.running = true;
   upstream.socket = oldSocket;
+  upstream.accountActiveQuotaReservedUntilMs = Date.now() + 60_000;
+  upstream.activeQuotaReservedUntilMs = Date.now() + 60_000;
   let releaseReservation;
   let reservationStarted;
   const started = new Promise(resolve => { reservationStarted = resolve; });
@@ -1500,4 +1502,45 @@ test("daily quota stop closes the feed even when D1 OFF persistence is unavailab
   assert.equal(upstream.restartBlocked, true);
   assert.equal(upstream.metrics.lastControlError, "spot_quota_global_off_persist_failed");
   assert.equal(upstream.metrics.quotaStopControlOffConfirmed, false);
+});
+
+
+test("Binance Spot stops before ingest when either active-time quota reservation has expired", async () => {
+  for (const expired of [
+    {
+      field: "accountActiveQuotaReservedUntilMs",
+      reason: "account_daily_active_duration_budget_exhausted",
+    },
+    {
+      field: "activeQuotaReservedUntilMs",
+      reason: "spot_daily_active_duration_budget_exhausted",
+    },
+  ]) {
+    const upstream = new BinanceSpotUpstream(makeContext(), {});
+    const socket = { readyState: 1 };
+    upstream.running = true;
+    upstream.socket = socket;
+    upstream.symbols = ["BTCUSDT"];
+    upstream.accountFramesRemainingInQuotaReservation = 1;
+    upstream.accountActiveQuotaReservedUntilMs = Date.now() + 60_000;
+    upstream.activeQuotaReservedUntilMs = Date.now() + 60_000;
+    upstream[expired.field] = Date.now() - 1;
+    let stopReason = null;
+    let ingestCalls = 0;
+    upstream.stopForQuotaBudget = async reason => {
+      stopReason = reason;
+      return true;
+    };
+    upstream.ingestEnvelope = async () => {
+      ingestCalls += 1;
+      return Response.json({ accepted: true });
+    };
+
+    await assert.rejects(
+      () => upstream.handleMessage("{}", socket),
+      new RegExp(expired.reason),
+    );
+    assert.equal(stopReason, expired.reason);
+    assert.equal(ingestCalls, 0);
+  }
 });
