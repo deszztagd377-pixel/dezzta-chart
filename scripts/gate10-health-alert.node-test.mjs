@@ -12,11 +12,22 @@ test("Gate 10 health monitor is scheduled and supports a non-mutating manual dri
   assert.match(workflow, /case "\$URL" in https:/);
 });
 
-test("Gate 10 health monitor checks certificate validity and HTTP 200", () => {
+test("Unconfigured health URL skips cleanly instead of opening a false incident", () => {
+  assert.match(workflow, /if \[ -z "\$\{URL:-\}" \]; then[\s\S]*?exit 0/);
+  assert.match(workflow, /skipped without creating a false incident/);
+});
+
+test("Gate 10 health monitor checks certificate validity and HTTPS HTTP 200", () => {
   assert.match(workflow, /openssl s_client/);
   assert.match(workflow, /openssl x509 -noout -checkend 1209600/);
-  assert.match(workflow, /curl --silent --show-error --output \/dev\/null/);
+  assert.match(workflow, /curl --proto '=https' --tlsv1\.2/);
+  assert.match(workflow, /curl --proto '=https' --tlsv1\.2 --silent --show-error --output \/dev\/null/);
   assert.match(workflow, /test "\$CODE" = "200"/);
+});
+
+test("Controlled drill preserves a configured non-default HTTPS port", () => {
+  assert.match(workflow, /ORIGIN="\$\(python3 -c .*p\.netloc/);
+  assert.match(workflow, /TARGET="\$ORIGIN\/__gate10_controlled_health_drill__"/);
 });
 
 test("Gate 10 alert is deduplicated, records recovery, and uses least-privilege issue permission", () => {
