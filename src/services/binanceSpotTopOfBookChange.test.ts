@@ -9,7 +9,8 @@ function snapshot(receivedAtMs: number, overrides: Partial<BinanceSpotPublicScan
     ticker: { symbol, bidPrice, bidQuantity: bidNotional / bidPrice,
       askPrice, askQuantity: askNotional / askPrice, receivedAtMs },
     quoteAsset,
-    metrics: { spread: askPrice - bidPrice, spreadBps, bidNotional, askNotional, imbalance },
+    metrics: { spread: askPrice - bidPrice, spreadBps: (askPrice - bidPrice) / ((askPrice + bidPrice) / 2) * 10_000,
+      bidNotional, askNotional, imbalance: (bidNotional - askNotional) / (bidNotional + askNotional) },
     bestLevelQuoteNotional: bidNotional + askNotional,
   });
   return {
@@ -32,8 +33,10 @@ describe("compareBinanceSpotTopOfBookSnapshots", () => {
     const previous = snapshot(1_800_000_000_000);
     const current = snapshot(1_800_000_015_000, {
       rows: [
-        { ...previous.rows[0], ticker: { ...previous.rows[0].ticker, bidPrice: 101, askPrice: 101.02 },
-          metrics: { ...previous.rows[0].metrics, bidNotional: 70_000, askNotional: 35_000, spreadBps: 2, imbalance: 1 / 3 } },
+        { ...previous.rows[0], ticker: { ...previous.rows[0].ticker, bidPrice: 101, bidQuantity: 70_000 / 101,
+          askPrice: 101.0202020202, askQuantity: 35_000 / 101.0202020202 },
+          metrics: { spread: 101.0202020202 - 101, spreadBps: 2,
+            bidNotional: 70_000, askNotional: 35_000, imbalance: 1 / 3 }, },
         { ...previous.rows[1], quoteAsset: "USDT" },
       ],
     });
@@ -42,7 +45,7 @@ describe("compareBinanceSpotTopOfBookSnapshots", () => {
     expect(result?.changes[0]).toMatchObject({
       symbol: "BTCUSDT", quoteAsset: "USDT", bidNotionalDelta: 10_000,
       askNotionalDelta: -5_000, combinedNotionalDelta: 5_000,
-      spreadBpsDelta: 1, bidPriceDeltaPct: 1,
+      spreadBpsDelta: expect.closeTo(1, 3), bidPriceDeltaPct: 1,
     });
   });
 
@@ -73,8 +76,14 @@ describe("compareBinanceSpotTopOfBookSnapshots", () => {
     const previous = snapshot(1_800_000_000_000);
     const current = snapshot(previous.receivedAtMs + 1_000, {
       rows: [
-        { ...previous.rows[0], metrics: { ...previous.rows[0].metrics, bidNotional: 61_000 } },
-        { ...previous.rows[1], metrics: { ...previous.rows[1].metrics, askNotional: 20 } },
+        { ...previous.rows[0], ticker: { ...previous.rows[0].ticker, bidQuantity: 61_000 / previous.rows[0].ticker.bidPrice },
+          metrics: { ...previous.rows[0].metrics, bidNotional: 61_000,
+            imbalance: (61_000 - previous.rows[0].metrics.askNotional) / (61_000 + previous.rows[0].metrics.askNotional) },
+          bestLevelQuoteNotional: 61_000 + previous.rows[0].metrics.askNotional },
+        { ...previous.rows[1], ticker: { ...previous.rows[1].ticker, askQuantity: 20 / previous.rows[1].ticker.askPrice },
+          metrics: { ...previous.rows[1].metrics, askNotional: 20,
+            imbalance: (previous.rows[1].metrics.bidNotional - 20) / (previous.rows[1].metrics.bidNotional + 20) },
+          bestLevelQuoteNotional: previous.rows[1].metrics.bidNotional + 20 },
       ],
     });
     const result = compareBinanceSpotTopOfBookSnapshots(previous, current);
