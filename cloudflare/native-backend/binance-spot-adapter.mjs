@@ -110,10 +110,16 @@ export function parseBinanceSpotMessage(input, {
     };
     if (compare(high, low) < 0 || compare(high, open) < 0 || compare(high, close) < 0 ||
         compare(low, open) > 0 || compare(low, close) > 0) throw new TypeError("Invalid kline OHLC range");
+    const openTimeMs = timestamp(k.t, "kline open time");
+    const closeTimeMs = timestamp(k.T, "kline close time");
+    if (k.i === "1m" &&
+        (openTimeMs % 60_000 !== 0 || closeTimeMs !== openTimeMs + 59_999)) {
+      throw new TypeError("Invalid one-minute kline time range");
+    }
     return Object.freeze({
       type: "kline", provider: "binance_spot", symbol: s, interval: k.i,
-      openTimeMs: timestamp(k.t, "kline open time"),
-      closeTimeMs: timestamp(k.T, "kline close time"),
+      openTimeMs,
+      closeTimeMs,
       open, high, low, close, baseVolume: volume,
       quoteVolume: decimal(k.q, "kline quote volume"),
       tradeCount: uint(k.n, "kline trade count"),
