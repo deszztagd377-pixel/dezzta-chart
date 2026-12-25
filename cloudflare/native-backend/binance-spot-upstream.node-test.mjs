@@ -387,6 +387,7 @@ test("live depth synchronization publishes an initial snapshot and recovers sequ
     assert.equal(published[0].event.snapshot, true);
     assert.equal(published[0].event.finalUpdateId, 101);
     assert.deepEqual(published[0].event.feedIntegrity, {
+      upstreamSessionId: upstream.upstreamSessionId,
       sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
     });
     assert.equal(published[1].event.type, "book_ticker");
@@ -424,6 +425,7 @@ test("live depth synchronization publishes an initial snapshot and recovers sequ
     await upstream.handleDepthFrame(frame(105, 105, "5"), "BTCUSDT");
     await Promise.all([...tasks]);
     assert.deepEqual(published.at(-2).event.feedIntegrity, {
+      upstreamSessionId: upstream.upstreamSessionId,
       sequenceGaps: state.sequenceGaps,
       duplicateOrReplayFrames: state.duplicateOrReplayFrames,
       outOfOrderFrames: state.outOfOrderFrames,
