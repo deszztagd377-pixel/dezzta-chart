@@ -17,7 +17,7 @@ const MarketDetailPanel:React.FC<Props>=({pairLabel,onOpenWatchlist})=>(
    <p className="pair-detail__pair">{pairLabel??'No active pair selected'}</p>
   </div><span className="pair-detail__state"><i/> Awaiting verified snapshot</span></header>
   {!pairLabel&&<div className="pair-detail__empty">
-   <div className="pair-detail__empty-mark"><RadioTower size={24}/></div>
+   <div className="pair-detail__empty-mark"><Radio size={24}/></div>
    <strong>Select a pair to inspect its market structure</strong>
    <p>Choose an instrument in Watchlist or open a Spot pair from Markets. No prices or liquidity values are fabricated.</p>
    <button type="button" onClick={onOpenWatchlist}>Open Watchlist <ArrowUpRight size={14}/></button>
