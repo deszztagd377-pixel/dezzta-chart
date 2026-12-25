@@ -63,19 +63,6 @@ const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenW
 
   return (
     <section className="pair-detail" aria-label="Market Detail in This Pair">
-      <header className="pair-detail__header">
-        {onBackToChart && <button type="button" className="pair-detail__back" onClick={onBackToChart} aria-label="Back to chart"><ArrowLeft size={17}/></button>}
-        <span className="pair-detail__brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 40 32" role="presentation"><path d="M3 5h18c9 0 16 5 16 11S30 27 21 27H3l9-7h9c4 0 7-2 7-4s-3-4-7-4h-9L3 5Z" fill="currentColor"/><path d="M2 13h11l-7 6H0l2-6Z" fill="#42d8ff"/><path d="M8 26h12l-5 4H3l5-4Z" fill="#247bff"/></svg>
-        </span>
-        <div className="pair-detail__brand">
-          <p className="pair-detail__eyebrow">DEZZTA CHART</p>
-          <h2>Premium Analysis Terminal</h2>
-          <p className="pair-detail__pair">{pairLabel ?? 'No active pair selected'} · READ-ONLY ANALYSIS</p>
-        </div>
-        <span className="pair-detail__state"><i/> VERIFIED DATA GATES</span>
-      </header>
-
       <nav className="pair-detail__tabs" aria-label="Analysis sections">
         <button type="button" className={tab === 'analysis' ? 'is-active' : ''} aria-pressed={tab === 'analysis'} onClick={() => { setTab('analysis'); setSelectedModule(null); }}><Activity size={14}/> Analytics</button>
         <button type="button" className={tab === 'tools' ? 'is-active' : ''} aria-pressed={tab === 'tools'} onClick={() => { setTab('tools'); setSelectedModule(null); }}><Wrench size={14}/> Tools</button>
@@ -113,40 +100,39 @@ const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenW
       </article>}
 
       <div className="pair-detail__metric-grid">
-        <article className="pair-detail__metric-card pair-detail__metric-card--scanner">
-          <header><Activity size={15}/><strong>Scanner Pair</strong><span>WAITING</span></header>
-          <div className="pair-detail__empty-flow"><span>Pair ranking and movers unavailable</span></div>
-          <small>Verified multi-pair quote and trade feed required</small>
-        </article>
         <article className="pair-detail__metric-card pair-detail__metric-card--depth">
           <header><Layers size={15}/><strong>Market Depth</strong><span>OFFLINE</span></header>
           <div className="pair-detail__empty-ladder"><span>Bid queue unavailable</span><span>Ask queue unavailable</span></div>
+          <div className="pair-detail__depth-balance"><i/><i/></div>
           <small>Authenticated depth stream required</small>
         </article>
-        <article className="pair-detail__metric-card">
-          <header><Gauge size={15}/><strong>Order Flow</strong><span>OFFLINE</span></header>
-          <div className="pair-detail__empty-flow"><span>Executed bid/ask volume unavailable</span></div>
-          <small>Trade-level event stream required</small>
+        <article className="pair-detail__metric-card pair-detail__metric-card--scanner">
+          <header><Activity size={15}/><strong>Scanner Pair</strong><span>WAITING</span></header>
+          <div className="pair-detail__scanner-empty">
+            <span>Pair ranking and movers unavailable</span>
+            <span>Verified catalogue required</span>
+          </div>
+          <small>Verified multi-pair quote and trade feed required</small>
         </article>
-        <article className="pair-detail__metric-card">
-          <header><Activity size={15}/><strong>CVD Analysis</strong><span>OFFLINE</span></header>
-          <div className="pair-detail__empty-flow"><span>No verified aggressor-side trades</span></div>
-          <small>Trade classification source required</small>
+        <article className="pair-detail__metric-card pair-detail__metric-card--liquidity">
+          <header><Droplets size={15}/><strong>Liquidity DNA</strong><span>WAITING</span></header>
+          <div className="pair-detail__liquidity-empty"><strong>—</strong><span>Score unavailable</span></div>
+          <small>Historical market-depth observations required</small>
         </article>
-        <article className="pair-detail__metric-card">
+        <article className="pair-detail__metric-card pair-detail__metric-card--pressure">
+          <header><Gauge size={15}/><strong>Market Pressure</strong><span>OFFLINE</span></header>
+          <div className="pair-detail__pressure-empty"><span>Buy pressure —</span><span>Sell pressure —</span></div>
+          <small>Order-book imbalance and trade flow required</small>
+        </article>
+        <article className="pair-detail__metric-card pair-detail__metric-card--pulse">
+          <header><Activity size={15}/><strong>Microstructure Pulse</strong><span>WAITING</span></header>
+          <div className="pair-detail__pulse-empty"><span>Trades/sec <b>—</b></span><span>Volume/sec <b>—</b></span><span>Spread <b>—</b></span></div>
+          <small>Verified trade and quote events required</small>
+        </article>
+        <article className="pair-detail__metric-card pair-detail__metric-card--integrity">
           <header><ShieldCheck size={15}/><strong>Feed Integrity</strong><span>WAITING</span></header>
-          <div className="pair-detail__empty-flow"><span>Latency and sequence metrics unavailable</span></div>
-          <small>Provider integrity telemetry required</small>
-        </article>
-        <article className="pair-detail__metric-card">
-          <header><Droplets size={15}/><strong>Liquidity Profile</strong><span>OFFLINE</span></header>
-          <div className="pair-detail__empty-flow"><span>Liquidity distribution unavailable</span></div>
-          <small>Verified market-depth history required</small>
-        </article>
-        <article className="pair-detail__metric-card">
-          <header><Waves size={15}/><strong>Spread Trend</strong><span>OFFLINE</span></header>
-          <div className="pair-detail__empty-flow"><span>Spread history unavailable</span></div>
-          <small>Timestamped bid/ask quote stream required</small>
+          <div className="pair-detail__integrity-empty"><span>Status</span><b>NOT VERIFIED</b><span>Latency — · Seq gap —</span></div>
+          <small>Provider telemetry required</small>
         </article>
       </div>
       <article className="pair-detail__replay" aria-label="Market Replay">
