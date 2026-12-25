@@ -293,7 +293,7 @@ describe('distance-banded depth', () => {
 
 describe('order-book feed integrity telemetry', () => {
   it('rejects blank and control-character upstream session identities', () => {
-    for (const upstreamSessionId of ['   ', '\\t', 'session-\\u0000bad']) {
+    for (const upstreamSessionId of ['   ', '\t', 'session-\u0000bad']) {
       const result = analyzeOrderBookSnapshot(snapshot({
         feedIntegrity: {
           upstreamSessionId,
