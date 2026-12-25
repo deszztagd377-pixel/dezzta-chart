@@ -72,3 +72,20 @@
  .spot-chart-toolbar { gap:4px; padding-left:5px; padding-right:5px; }
  .spot-chart-toolbar button { padding:0 6px; }
 }
+
+
+/* E2E chart finishing: verified OHLCV ribbon and usable price-level tools. */
+.spot-chart-market-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:7px 8px;background:linear-gradient(100deg,#071329,#0a1830 55%,#09172a);border-bottom:1px solid rgba(39,122,224,.2)}
+.spot-chart-market-stats>div{display:grid;gap:4px;min-width:0;padding:5px 6px;border:1px solid rgba(62,135,220,.16);border-radius:7px;background:rgba(8,22,43,.72)}
+.spot-chart-market-stats span{color:#7795bc;font-size:7px;font-weight:850;letter-spacing:.65px}
+.spot-chart-market-stats strong{overflow:hidden;color:#e4f2ff;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:clamp(9px,2.7vw,12px);font-variant-numeric:tabular-nums;text-overflow:ellipsis;white-space:nowrap}
+.spot-chart-market-stats>div:first-child strong{color:#4cdbbf}
+.spot-chart-market-stats>div:nth-child(2) strong{color:#75d8b3}
+.spot-chart-market-stats>div:nth-child(3) strong{color:#ff829b}
+.spot-chart-drawing-tools{display:flex;align-items:center;gap:5px;min-height:36px;padding:5px 8px;overflow-x:auto;border-bottom:1px solid rgba(49,127,222,.2);background:linear-gradient(90deg,#061126,#0b1530);scrollbar-width:none}
+.spot-chart-drawing-tools::-webkit-scrollbar{display:none}
+.spot-chart-drawing-tools>span{flex:0 0 auto;padding:0 4px;color:#4bbef5;font-size:7px;font-weight:900;letter-spacing:.8px}
+.spot-chart-drawing-tools button{flex:0 0 auto;min-height:26px;padding:0 8px;border:1px solid rgba(63,135,223,.25);border-radius:7px;background:#0d2040;color:#a9d9ff;font-size:8px;font-weight:750}
+.spot-chart-drawing-tools button[aria-pressed="true"]{border-color:#23b9ff;background:linear-gradient(120deg,rgba(0,116,255,.34),rgba(58,55,183,.3));color:#e5f8ff;box-shadow:0 0 10px rgba(0,137,255,.16)}
+.spot-main-chart__canvas.is-drawing-level{cursor:crosshair}
+@media(max-width:360px){.spot-chart-market-stats{gap:3px;padding:6px 5px}.spot-chart-market-stats>div{padding:4px 4px}.spot-chart-market-stats span{font-size:6px}.spot-chart-drawing-tools{padding-left:5px;padding-right:5px}}
