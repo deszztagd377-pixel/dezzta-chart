@@ -15,7 +15,7 @@ const BottomNav: React.FC<BottomNavProps> = ({ activeItem, onSelect }) => (
   <nav className="bottom-nav" aria-label="Main navigation">
     {navItems.map(item => {
       const Icon = item.icon;
-      const isActive = activeItem === item.id;
+      const isActive = activeItem === item.id || (activeItem === 'pair-detail' && item.id === 'chart');
       return <button type="button" key={item.id} className={`nav-item ${isActive ? 'active' : ''}`}
         onClick={() => onSelect(item.id)} aria-label={item.accessibleLabel} aria-current={isActive ? 'page' : undefined}>
         <Icon size={19} strokeWidth={isActive ? 2.4 : 1.9} /><span className="nav-label">{item.label}</span>
