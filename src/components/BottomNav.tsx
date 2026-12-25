@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, BarChart3, LineChart, RadioTower, Settings } from 'lucide-react';
+import { Activity, BarChart3, LineChart, Radio, Settings } from 'lucide-react';
 import './BottomNav.css';
 
 export type NavItem = 'watchlist' | 'chart' | 'markets' | 'scanner' | 'settings';
