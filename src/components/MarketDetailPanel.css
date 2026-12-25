@@ -128,3 +128,17 @@
 .pair-detail__insight>button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:34px;border:1px solid rgba(58,155,255,.34);border-radius:8px;background:linear-gradient(110deg,rgba(0,111,224,.28),rgba(74,48,171,.28));color:#c9edff;font-size:8px;font-weight:800}
 .pair-detail__insight>button:active{filter:brightness(1.2);transform:translateY(1px)}
 @media(prefers-reduced-motion:reduce){.pair-detail__insight>button{transition:none}}
+
+
+/* Analysis dashboard finishing pass: distinct modules, metric cards and evidence states. */
+.pair-detail{background:radial-gradient(ellipse at 0% 0%,rgba(0,118,255,.13),transparent 34%),radial-gradient(ellipse at 100% 16%,rgba(104,48,219,.1),transparent 32%),linear-gradient(180deg,#071226,#040916);color:#eaf4ff}
+.pair-detail__tabs{background:linear-gradient(100deg,#091a35,#15183c 60%,#09283a);border:1px solid rgba(49,139,242,.25);border-radius:11px;padding:5px}
+.pair-detail__tabs button{background:linear-gradient(145deg,#0d2140,#171c43 70%,#0d2a3a);border-color:rgba(60,137,233,.25);color:#9db8dc;min-height:35px}
+.pair-detail__tabs button.is-active{background:linear-gradient(120deg,#087be8,#3548c5 58%,#6339b2);border-color:#35baff;color:#fff;box-shadow:0 0 13px rgba(0,122,255,.2)}
+.pair-detail__feature{background:linear-gradient(145deg,rgba(10,34,69,.98),rgba(8,15,37,.98) 68%,rgba(37,25,79,.82));border-color:rgba(48,139,242,.32)}
+.pair-detail__feature.is-selected{background:linear-gradient(135deg,rgba(0,111,219,.42),rgba(77,47,169,.35) 70%,rgba(0,160,175,.12));border-color:#39baff}
+.pair-detail__metric-card{background:linear-gradient(145deg,#0d2346 0%,#10183a 62%,#092b3b 100%);border-color:rgba(48,140,244,.3);box-shadow:inset 0 1px rgba(255,255,255,.04),0 7px 18px rgba(0,0,0,.12)}
+.pair-detail__empty-flow,.pair-detail__empty-ladder{background:linear-gradient(100deg,rgba(0,154,133,.08),rgba(16,27,66,.42) 52%,rgba(209,52,105,.07));border-color:rgba(55,135,223,.2)}
+.pair-detail__snapshot{background:linear-gradient(120deg,rgba(0,96,188,.28),rgba(52,34,129,.22) 65%,rgba(0,146,160,.12))}
+.pair-detail__footnote{background:linear-gradient(100deg,rgba(0,105,205,.12),rgba(82,48,170,.08));border-left-color:#32c4ff}
+@media(max-width:360px){.pair-detail__feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pair-detail__feature{min-height:100px}.pair-detail__metric-grid{gap:6px}}
