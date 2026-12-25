@@ -316,9 +316,18 @@ export class CtraderOpenApiLiveAdapter {
       });
       socket.addEventListener("close", event => {
         const error = new Error("ctrader_websocket_closed:" + (event.code ?? 1006));
+        const wasClosing = this._closed;
+        this.stopHeartbeat();
         this.failPending(error);
         if (!settled) finish(error);
-        if (!this._closed) {
+        if (this.socket === socket) this.socket = null;
+        this.activeSymbol = null;
+        this.activeSymbolId = null;
+        this.symbols.clear();
+        this.depthQuotes.clear();
+        this.lastDepthChanges = { added: [], updated: [], deleted: [] };
+        this._closed = true;
+        if (!wasClosing) {
           this.lastError = error.message;
           this.setStatus("disconnected", error.message);
         }
@@ -479,7 +488,15 @@ export class CtraderOpenApiLiveAdapter {
     const deleted = [];
     for (const id of event.deletedQuotes) {
       const previous = this.depthQuotes.get(id);
-      if (!previous) continue;
+      if (!previous) {
+        // With no provider sequence or authoritative snapshot, an unknown
+        // delete proves the local view may have missed an earlier add.
+        this.depthQuotes.clear();
+        this.depthResyncRequired = true;
+        this.lastError = "ctrader_depth_delete_for_unknown_quote";
+        this.setStatus("resync_required", this.lastError);
+        return false;
+      }
       const observedAtMs = Number.isSafeInteger(previous.observedAtMs)
         ? previous.observedAtMs : event.receivedAtMs;
       const observedDurationMs = Math.max(0, event.receivedAtMs - observedAtMs);
