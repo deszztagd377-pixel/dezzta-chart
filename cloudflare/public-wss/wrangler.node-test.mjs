@@ -21,10 +21,10 @@ test("public WSS manifest exposes workers.dev while keeping preview and custom r
   assert.equal(config.observability.enabled, true);
   assert.equal(config.observability.redact_query_string, true);
   assert.deepEqual(config.observability.logs, {
-    enabled: true, head_sampling_rate: 0.01, invocation_logs: true, persist: true,
+    enabled: true, head_sampling_rate: 0.01, invocation_logs: true, persist: false,
   });
   assert.deepEqual(config.observability.traces, {
-    enabled: true, head_sampling_rate: 0.01, persist: true,
+    enabled: true, head_sampling_rate: 0.01, persist: false,
   });
   // Wrangler custom resource limits require the Standard Usage Model. The
   // Free-plan public ingress must rely on platform defaults, not a fictitious
