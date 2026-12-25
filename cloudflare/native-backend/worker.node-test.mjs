@@ -868,6 +868,32 @@ test("Firebase verifier rejects a disabled account after signature verification"
   );
 });
 
+test("Firebase verifier rejects an account lookup that omits the disabled flag", async () => {
+  const token = makeSignedFirebaseToken();
+  await assert.rejects(
+    () => verifyFirebaseIdToken(token, firebaseVerifierEnv,
+      makeFirebaseLookupFetch({
+        localId: "firebase-user-123",
+        validSince: String(Math.floor(Date.now() / 1000) - 60),
+      })),
+    /firebase_user_disabled_revoked_or_missing/,
+  );
+});
+
+test("Firebase verifier rejects non-canonical validSince values", async () => {
+  const token = makeSignedFirebaseToken();
+  for (const validSince of ["01", "1e3", " 123", "-1", "1.0", ""]) {
+    await assert.rejects(
+      () => verifyFirebaseIdToken(token, firebaseVerifierEnv,
+        makeFirebaseLookupFetch({
+          localId: "firebase-user-123", disabled: false, validSince,
+        })),
+      /firebase_user_disabled_revoked_or_missing/,
+      validSince,
+    );
+  }
+});
+
 test("Firebase verifier rejects a token whose auth_time predates validSince revocation state", async () => {
   const now = Math.floor(Date.now() / 1000);
   const token = makeSignedFirebaseToken();
