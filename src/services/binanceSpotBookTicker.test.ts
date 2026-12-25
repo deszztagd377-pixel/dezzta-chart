@@ -2,11 +2,67 @@ import { describe, expect, it, vi } from "vitest";
 import {
   analyzeBinanceSpotTopOfBook,
   fetchBinanceSpotBookTickerSnapshot,
+  fetchBinanceSpotPublicCatalog,
   fetchBinanceSpotPublicScannerSnapshot,
   BINANCE_SPOT_SCANNER_MAX_ROWS,
 } from "./binanceSpotBookTicker";
 
 const instruments = [{ rawSymbol: "BTCUSDT" }, { rawSymbol: "ETHUSDT" }];
+
+describe("Binance public Spot exchangeInfo catalogue", () => {
+  it("returns only active Spot-enabled symbols from the real public catalogue", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      symbols: [
+        { symbol: "ETHUSDT", status: "TRADING", isSpotTradingAllowed: true, baseAsset: "ETH", quoteAsset: "USDT" },
+        { symbol: "BTCUSDT", status: "TRADING", isSpotTradingAllowed: true, baseAsset: "BTC", quoteAsset: "USDT" },
+        { symbol: "HALTEDUSDT", status: "HALT", isSpotTradingAllowed: true, baseAsset: "HALTED", quoteAsset: "USDT" },
+        { symbol: "MARGINUSDT", status: "TRADING", isSpotTradingAllowed: false, baseAsset: "MARGIN", quoteAsset: "USDT" },
+      ],
+    }), { status: 200 }));
+    const result = await fetchBinanceSpotPublicCatalog({ fetchImpl });
+
+    expect(result.source).toBe("binance_public_exchange_info");
+    expect(result.requestCount).toBe(1);
+    expect(result.scannedSymbols).toBe(4);
+    expect(result.eligibleSymbols).toBe(2);
+    expect(result.instruments).toEqual([
+      { rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT" },
+      { rawSymbol: "ETHUSDT", baseAsset: "ETH", quoteAsset: "USDT" },
+    ]);
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT",
+      expect.objectContaining({
+        method: "GET",
+        credentials: "omit",
+        cache: "no-store",
+        redirect: "error",
+      }),
+    );
+  });
+
+  it("rejects duplicate active symbols and malformed exchangeInfo payloads", async () => {
+    const duplicate = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      symbols: [
+        { symbol: "BTCUSDT", status: "TRADING", isSpotTradingAllowed: true, baseAsset: "BTC", quoteAsset: "USDT" },
+        { symbol: "BTCUSDT", status: "TRADING", isSpotTradingAllowed: true, baseAsset: "BTC", quoteAsset: "USDT" },
+      ],
+    }), { status: 200 }));
+    await expect(fetchBinanceSpotPublicCatalog({ fetchImpl: duplicate })).rejects.toThrow("duplicate");
+
+    const malformed = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ symbols: "not-an-array" }), { status: 200 }));
+    await expect(fetchBinanceSpotPublicCatalog({ fetchImpl: malformed })).rejects.toThrow("symbol list is invalid");
+  });
+
+  it("fails closed when the public catalogue is rate-limited or contains no active Spot symbols", async () => {
+    const rateLimited = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}", { status: 429 }));
+    await expect(fetchBinanceSpotPublicCatalog({ fetchImpl: rateLimited })).rejects.toThrow("rate limit");
+
+    const empty = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      symbols: [{ symbol: "HALTEDUSDT", status: "HALT", isSpotTradingAllowed: true, baseAsset: "HALTED", quoteAsset: "USDT" }],
+    }), { status: 200 }));
+    await expect(fetchBinanceSpotPublicCatalog({ fetchImpl: empty })).rejects.toThrow("no valid active Spot");
+  });
+});
 
 describe("Binance public bookTicker snapshot", () => {
   it("uses one unauthenticated REST request and filters to the app catalogue", async () => {
