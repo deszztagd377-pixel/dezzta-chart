@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const workflow = await readFile(new URL("../.github/workflows/gate10-health-alert.yml", import.meta.url), "utf8");
+
+test("Gate 10 health monitor is scheduled and supports a non-mutating manual drill", () => {
+  assert.match(workflow, /^  schedule:\n    - cron: ["']\*\/30 \* \* \* \*["']/m);
+  assert.match(workflow, /workflow_dispatch:[\s\S]*?drill:[\s\S]*?default: false/);
+  assert.match(workflow, /__gate10_controlled_health_drill__/);
+  assert.match(workflow, /GATE10_HEALTH_URL/);
+  assert.match(workflow, /case "\$URL" in https:/);
+});
+
+test("Unconfigured health URL skips cleanly instead of opening a false incident", () => {
+  assert.match(workflow, /if \[ -z "\$\{URL:-\}" \]; then[\s\S]*?exit 0/);
+  assert.match(workflow, /skipped without creating a false incident/);
+});
+
+test("Gate 10 health monitor checks certificate validity and HTTPS HTTP 200", () => {
+  assert.match(workflow, /openssl s_client/);
+  assert.match(workflow, /openssl x509 -noout -checkend 1209600/);
+  assert.match(workflow, /curl --proto '=https' --tlsv1\.2/);
+  assert.match(workflow, /curl --proto '=https' --tlsv1\.2 --silent --show-error --output \/dev\/null/);
+  assert.match(workflow, /test "\$CODE" = "200"/);
+});
+
+test("Controlled drill preserves a configured non-default HTTPS port", () => {
+  assert.match(workflow, /ORIGIN="\$\(python3 -c .*p\.netloc/);
+  assert.match(workflow, /TARGET="\$ORIGIN\/__gate10_controlled_health_drill__"/);
+});
+
+test("Gate 10 alert is deduplicated, records recovery, and uses least-privilege issue permission", () => {
+  assert.match(workflow, /permissions:\n  contents: read\n  issues: write/);
+  assert.match(workflow, /gh issue list/);
+  assert.match(workflow, /gh issue create/);
+  assert.match(workflow, /gh issue comment/);
+  assert.match(workflow, /gh issue close/);
+  assert.match(workflow, /if: failure\(\)/);
+  assert.match(workflow, /if: success\(\) && env\.URL !=/);
+  assert.doesNotMatch(workflow, /secrets\.|CLOUDFLARE_API_TOKEN|D1_BACKUP_PASSPHRASE/);
+});

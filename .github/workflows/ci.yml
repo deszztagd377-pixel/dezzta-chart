@@ -334,6 +334,14 @@ jobs:
         if: ${{ always() && !cancelled() }}
         run: node --test scripts/d1-encrypted-offhost-backup-workflow.node-test.mjs
 
+      - name: Test Gate 10 identity and revocation smoke policy
+        if: ${{ always() && !cancelled() }}
+        run: node --test scripts/gate10-identity-smoke.node-test.mjs
+
+      - name: Test Gate 10 health and recovery alert policy
+        if: ${{ always() && !cancelled() }}
+        run: node --test scripts/gate10-health-alert.node-test.mjs
+
       - name: Test synthetic Worker in pinned local workerd runtime
         if: ${{ always() && !cancelled() }}
         run: npm run test:cloudflare-runtime

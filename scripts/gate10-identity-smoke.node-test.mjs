@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const workflow = await readFile(new URL("../.github/workflows/gate10-identity-smoke.yml", import.meta.url), "utf8");
+
+test("Gate 10 identity smoke is manual, read-only, and HTTPS-only", () => {
+  assert.match(workflow, /^on:\n  workflow_dispatch:/m);
+  assert.doesNotMatch(workflow, /^  (push|pull_request|schedule):/m);
+  assert.match(workflow, /GATE10_AUTH_BASE_URL/);
+  assert.match(workflow, /case "\$BASE_URL" in https:\/\//);
+  assert.match(workflow, /GET-only probes/);
+  assert.doesNotMatch(workflow, /\/v1\/owner\/websocket\/server"[^\n]*POST|--request POST|--data/);
+});
+
+test("Gate 10 identity smoke checks owner, non-owner, missing, malformed, revoked and expired tokens", () => {
+  for (const name of ["GATE10_AUTH_OWNER_TOKEN", "GATE10_AUTH_OTHER_TOKEN", "GATE10_AUTH_REVOKED_TOKEN", "GATE10_AUTH_EXPIRED_TOKEN"]) {
+    assert.ok(workflow.includes(name), `missing required secret ${name}`);
+  }
+  for (const expectation of [
+    '"/v1/auth/session" "$TOKEN_OWNER" 200',
+    '"/v1/owner/websocket/server" "$TOKEN_OWNER" 200',
+    '"/v1/auth/session" "$TOKEN_OTHER" 200',
+    '"/v1/owner/websocket/server" "$TOKEN_OTHER" 403',
+    '"/v1/auth/session" "" 401',
+    '"/v1/auth/session" "not.a.valid.firebase.token" 401',
+    '"/v1/auth/session" "$TOKEN_REVOKED" 401',
+    '"/v1/auth/session" "$TOKEN_EXPIRED" 401',
+  ]) assert.ok(workflow.includes(expectation), `missing assertion: ${expectation}`);
+  assert.match(workflow, /--output \/dev\/null/);
+  assert.doesNotMatch(workflow, /--verbose|set -x|echo "\$TOKEN/);
+});
+
+test("Gate 10 identity smoke does not enable or disable market feeds", () => {
+  assert.match(workflow, /No feed control was changed/);
+  assert.doesNotMatch(workflow, /market-feeds\/on|market-feeds\/off|--request POST|--request PUT/);
+});

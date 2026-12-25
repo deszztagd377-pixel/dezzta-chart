@@ -1,0 +1,59 @@
+name: DEZZTA CHART - Gate 10 Identity and Revocation Smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate10-identity-smoke
+  cancel-in-progress: false
+
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BASE_URL: ${{ vars.GATE10_AUTH_BASE_URL }}
+      TOKEN_OWNER: ${{ secrets.GATE10_AUTH_OWNER_TOKEN }}
+      TOKEN_OTHER: ${{ secrets.GATE10_AUTH_OTHER_TOKEN }}
+      TOKEN_REVOKED: ${{ secrets.GATE10_AUTH_REVOKED_TOKEN }}
+      TOKEN_EXPIRED: ${{ secrets.GATE10_AUTH_EXPIRED_TOKEN }}
+    steps:
+      - name: Validate owner authentication and authorization without changing controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$BASE_URL" in https://*) ;; *) echo "::error::GATE10_AUTH_BASE_URL must be HTTPS"; exit 1;; esac
+          for name in TOKEN_OWNER TOKEN_OTHER TOKEN_REVOKED TOKEN_EXPIRED; do
+            if [ -z "${!name:-}" ]; then echo "::error::Missing required repository secret: GATE10_AUTH_${name#TOKEN_}"; exit 1; fi
+          done
+          base="${BASE_URL%/}"
+          request_status() {
+            local path="$1" token="$2" code
+            local args=(--silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 20)
+            if [ -n "$token" ]; then args+=(--header "Authorization: Bearer $token"); fi
+            code="$(curl "${args[@]}" "$base$path")"
+            printf '%s %s\n' "$path" "$code"
+            printf '%s' "$code"
+          }
+          expect() {
+            local label="$1" path="$2" token="$3" expected="$4" actual
+            actual="$(request_status "$path" "$token" | tail -n 1)"
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::$label expected HTTP $expected, received $actual"
+              return 1
+            fi
+            echo "PASS $label -> HTTP $actual"
+          }
+          # GET-only probes: these endpoints do not mutate feed controls.
+          expect "owner session" "/v1/auth/session" "$TOKEN_OWNER" 200
+          expect "owner control authorization" "/v1/owner/websocket/server" "$TOKEN_OWNER" 200
+          expect "other account authentication" "/v1/auth/session" "$TOKEN_OTHER" 200
+          expect "other account denied owner control" "/v1/owner/websocket/server" "$TOKEN_OTHER" 403
+          expect "missing token rejected" "/v1/auth/session" "" 401
+          expect "malformed token rejected" "/v1/auth/session" "not.a.valid.firebase.token" 401
+          expect "revoked token rejected" "/v1/auth/session" "$TOKEN_REVOKED" 401
+          expect "expired token rejected" "/v1/auth/session" "$TOKEN_EXPIRED" 401
+          echo "Gate #20 runtime identity/revocation smoke passed. No feed control was changed."

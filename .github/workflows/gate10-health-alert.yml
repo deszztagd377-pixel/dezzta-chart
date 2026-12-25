@@ -1,0 +1,76 @@
+name: DEZZTA CHART - Gate 10 Health and Recovery Alert
+
+on:
+  workflow_dispatch:
+    inputs:
+      drill:
+        description: "true = trigger a controlled 404 alert drill; no production state is changed"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "*/30 * * * *"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: gate10-health-alert
+  cancel-in-progress: false
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      URL: ${{ vars.GATE10_HEALTH_URL }}
+      DRILL: ${{ inputs.drill || false }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Verify HTTPS certificate and health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${URL:-}" ]; then
+            echo "::notice::GATE10_HEALTH_URL is not configured; health probe is skipped without creating a false incident."
+            echo "Gate 10 health probe: not configured." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          case "$URL" in https://*) ;; *) echo "::error::GATE10_HEALTH_URL must be an HTTPS URL"; exit 1;; esac
+          HOST="$(python3 -c 'from urllib.parse import urlparse; import os; print(urlparse(os.environ["URL"]).hostname or "")')"
+          PORT="$(python3 -c 'from urllib.parse import urlparse; import os; print(urlparse(os.environ["URL"]).port or 443)')"
+          ORIGIN="$(python3 -c 'from urllib.parse import urlparse; import os; p=urlparse(os.environ["URL"]); print(f"{p.scheme}://{p.netloc}")')"
+          test -n "$HOST" || { echo "::error::GATE10_HEALTH_URL has no hostname"; exit 1; }
+          echo | openssl s_client -connect "$HOST:$PORT" -servername "$HOST" -verify_return_error 2>/dev/null | openssl x509 -noout -checkend 1209600
+          TARGET="$URL"
+          if [ "$DRILL" = "true" ]; then
+            TARGET="$ORIGIN/__gate10_controlled_health_drill__"
+          fi
+          CODE="$(curl --proto '=https' --tlsv1.2 --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 20 "$TARGET")"
+          echo "health_http_status=$CODE observed_at=$(date -u +%FT%TZ)" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$CODE" = "200"
+
+      - name: Open or update deduplicated health incident
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          N="$(gh issue list --repo "$GH_REPO" --state open --search "GATE10 ALERT in:title" --json number --jq '.[0].number // empty')"
+          if [ -z "$N" ]; then
+            gh issue create --repo "$GH_REPO" --title "GATE10 ALERT: health or TLS check failed" --body "Automated Gate 10 health/TLS check failed (drill=$DRILL). Run: $RUN_URL"
+          else
+            gh issue comment "$N" --repo "$GH_REPO" --body "Health/TLS check still failing (drill=$DRILL). Run: $RUN_URL"
+          fi
+
+      - name: Record recovery and close incident
+        if: success() && env.URL != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          N="$(gh issue list --repo "$GH_REPO" --state open --search "GATE10 ALERT in:title" --json number --jq '.[0].number // empty')"
+          if [ -n "$N" ]; then
+            gh issue comment "$N" --repo "$GH_REPO" --body "Health/TLS check recovered. Run: $RUN_URL"
+            gh issue close "$N" --repo "$GH_REPO"
+          fi
