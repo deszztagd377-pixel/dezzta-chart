@@ -11,10 +11,10 @@ test("origin manifest enables low-sampled, query-redacted logs and traces", () =
   assert.equal(config.observability.enabled, true);
   assert.equal(config.observability.redact_query_string, true);
   assert.deepEqual(config.observability.logs, {
-    enabled: true, head_sampling_rate: 0.01, invocation_logs: true, persist: true,
+    enabled: true, head_sampling_rate: 0.01, invocation_logs: true, persist: false,
   });
   assert.deepEqual(config.observability.traces, {
-    enabled: true, head_sampling_rate: 0.01, persist: true,
+    enabled: true, head_sampling_rate: 0.01, persist: false,
   });
 });
 
