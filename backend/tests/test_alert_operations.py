@@ -111,3 +111,84 @@ def test_local_reporter_recovers_after_worker_error_without_leaking_details(capl
         "state": "healthy",
     }
     assert secret_message not in " ".join(record.message for record in caplog.records)
+
+
+def test_degraded_incident_write_is_retried_without_duplicate_attention_logs(caplog):
+    class FlakyStore:
+        def __init__(self):
+            self.calls = 0
+
+        def record_incident(self, **fields):
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("private database detail must not be logged")
+
+    logger = logging.getLogger("test.dezzta.alert_operations.retry_write")
+    store = FlakyStore()
+    reporter = LocalAlertReporter(logger, incident_store=store)
+    batch = dict(claimed=1, delivered=0, retry_scheduled=1, terminal_failed=0, lease_lost=0)
+
+    with caplog.at_level(logging.WARNING, logger=logger.name):
+        reporter.report_batch(**batch)
+        reporter.report_batch(**batch)
+
+    assert store.calls == 2
+    assert sum('"event":"alert_delivery_attention"' in r.message for r in caplog.records) == 1
+    assert any('"event":"incident_journal_write_failed"' in r.message for r in caplog.records)
+    assert "private database detail" not in " ".join(r.message for r in caplog.records)
+
+
+def test_recovery_resolution_is_retried_until_the_incident_journal_confirms(caplog):
+    class FlakyStore:
+        def __init__(self):
+            self.resolve_calls = 0
+
+        def record_incident(self, **fields):
+            return None
+
+        def resolve_category(self, category):
+            self.resolve_calls += 1
+            if self.resolve_calls == 1:
+                raise RuntimeError("private resolution detail")
+            return 1
+
+    logger = logging.getLogger("test.dezzta.alert_operations.retry_recovery")
+    store = FlakyStore()
+    reporter = LocalAlertReporter(logger, incident_store=store)
+    degraded = dict(claimed=1, delivered=0, retry_scheduled=0, terminal_failed=1, lease_lost=0)
+    healthy = dict(claimed=0, delivered=0, retry_scheduled=0, terminal_failed=0, lease_lost=0)
+
+    with caplog.at_level(logging.INFO, logger=logger.name):
+        reporter.report_batch(**degraded)
+        reporter.report_batch(**healthy)
+        assert not any('"event":"alert_delivery_recovered"' in r.message for r in caplog.records)
+        reporter.report_batch(**healthy)
+
+    assert store.resolve_calls == 2
+    assert sum('"event":"alert_delivery_recovered"' in r.message for r in caplog.records) == 1
+    assert "private resolution detail" not in " ".join(r.message for r in caplog.records)
+
+
+def test_worker_error_incident_write_retries_for_the_same_error(caplog):
+    class FlakyStore:
+        def __init__(self):
+            self.calls = 0
+
+        def record_incident(self, **fields):
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("secret storage error")
+
+    logger = logging.getLogger("test.dezzta.alert_operations.retry_worker_error")
+    store = FlakyStore()
+    reporter = LocalAlertReporter(logger, incident_store=store)
+    error = RuntimeError("sensitive provider payload")
+
+    with caplog.at_level(logging.ERROR, logger=logger.name):
+        reporter.report_error(error)
+        reporter.report_error(error)
+
+    assert store.calls == 2
+    assert sum('"event":"alert_delivery_worker_error"' in r.message for r in caplog.records) == 1
+    assert "sensitive provider payload" not in " ".join(r.message for r in caplog.records)
+    assert "secret storage error" not in " ".join(r.message for r in caplog.records)
