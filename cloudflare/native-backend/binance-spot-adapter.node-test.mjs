@@ -302,3 +302,24 @@ test("depth update accepts an overlapping range that covers the next required up
   assert.deepEqual(overlapping.bids, [["100", "1.75"]]);
   assert.deepEqual(overlapping.asks, [["102", "2.75"]]);
 });
+
+
+test("one-minute Binance kline timestamps must align to the UTC minute boundary", () => {
+  const base = {
+    e: "kline", E: 1_797_076_850_000, k: {
+      s: "BTCUSDT", i: "1m", t: 1_797_076_800_000, T: 1_797_076_859_999,
+      o: "100", h: "105", l: "99", c: "104", v: "12.5", q: "1300",
+      n: 42, V: "7.5", Q: "780", x: false,
+    },
+  };
+  assert.equal(parseBinanceSpotMessage(base, { allowedSymbols }).openTimeMs, 1_797_076_800_000);
+  for (const k of [
+    { ...base.k, t: base.k.t + 1 },
+    { ...base.k, T: base.k.T - 1 },
+  ]) {
+    assert.throws(
+      () => parseBinanceSpotMessage({ ...base, k }, { allowedSymbols }),
+      /Invalid one-minute kline time range/,
+    );
+  }
+});
