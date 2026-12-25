@@ -73,3 +73,14 @@
     overflow-wrap: anywhere;
   }
 }
+
+
+/* Hybrid Pro visual system */
+.spot-market-panel { border-color:rgba(148,170,195,.16); border-radius:12px; background:#0e1722; color:#e5edf7; padding:14px; gap:12px; }
+.spot-market-panel__header strong { font-size:12px; color:#e5edf7; }
+.spot-market-panel__header>div span,.spot-market-panel footer { color:#91a5ba; }
+.spot-market-panel__controls select { border-color:rgba(148,170,195,.2); border-radius:9px; background:#0a111a; color:#e5edf7; }
+.spot-market-panel__controls button { border-color:rgba(148,170,195,.2); border-radius:9px; background:#17283a; color:#e5edf7; min-height:40px; }
+.spot-market-panel__controls button.is-enabled { border-color:#8b6240; background:#33271e; color:#f0c28b; }
+.spot-market-panel__event { border:1px solid rgba(148,170,195,.1); border-radius:8px; background:#0a111a; }
+.spot-market-panel__global-status[data-global-state="off"],.spot-market-panel__global-status[data-global-state="on"] { color:#8fe1c9; }

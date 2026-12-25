@@ -233,3 +233,16 @@
 .settings-panel__cache-confirm p {
   color: #fcd34d;
 }
+
+
+/* Hybrid Pro visual system */
+.settings-panel { max-width:920px; padding:20px 16px calc(28px + env(safe-area-inset-bottom)); color:#e5edf7; }
+.settings-panel__eyebrow { color:#75cdbd; letter-spacing:1.15px; }
+.settings-panel__heading h2 { font-size:23px; letter-spacing:-.4px; }
+.settings-panel__intro,.settings-panel__note { color:#91a5ba; }
+.settings-panel__section { border-color:rgba(148,170,195,.16); border-radius:12px; background:#0e1722; }
+.settings-panel__section-heading h3 { color:#e5edf7; }
+.settings-panel__toggle input { accent-color:#67d5c2; }
+.settings-panel__reset { border-color:rgba(148,170,195,.2); border-radius:10px; background:#142131; color:#e5edf7; }
+.settings-panel__global-off { border-color:#76424a; border-radius:10px; background:#2b1920; }
+.settings-panel__cache-clear,.settings-panel__cache-cancel { border-color:rgba(148,170,195,.2); border-radius:10px; background:#142131; color:#e5edf7; }

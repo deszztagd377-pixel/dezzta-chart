@@ -52,3 +52,19 @@
 .instrument-catalog__spinner { width:17px; height:17px; border:2px solid #334453; border-top-color:#75cfe0; border-radius:50%; animation:catalog-spin .8s linear infinite; }
 @keyframes catalog-spin { to { transform:rotate(360deg); } }
 .instrument-catalog__footnote { margin-top:20px; border-left:2px solid #475569; padding-left:10px; color:#8997a8; font-size:10px; line-height:1.6; }
+
+
+/* Hybrid Pro visual system */
+.instrument-catalog { max-width:920px; padding:20px 16px calc(28px + env(safe-area-inset-bottom)); color:#e5edf7; }
+.instrument-catalog__eyebrow { color:#75cdbd; letter-spacing:1.15px; }
+.instrument-catalog h2 { font-size:23px; letter-spacing:-.4px; }
+.instrument-catalog__status { border-color:rgba(148,170,195,.22); background:rgba(148,170,195,.05); }
+.instrument-catalog__root-tabs button { border-color:rgba(148,170,195,.17); border-radius:10px; background:#111d2b; color:#9aadc1; }
+.instrument-catalog__root-tabs button.is-active { border-color:rgba(103,213,194,.4); background:rgba(103,213,194,.1); color:#91e4d5; box-shadow:none; }
+.instrument-catalog__search input { border-color:rgba(148,170,195,.2); border-radius:10px; background:#0e1722; }
+.instrument-catalog__search input:focus { border-color:#67d5c2; box-shadow:0 0 0 2px rgba(103,213,194,.13); }
+.instrument-catalog__item { border-color:rgba(148,170,195,.16); border-radius:11px; background:#0e1722; }
+.instrument-catalog__item.is-selected { border-color:rgba(103,213,194,.4); background:rgba(103,213,194,.07); }
+.instrument-catalog__selection { border-color:rgba(148,170,195,.16); border-radius:12px; background:#0e1722; }
+.instrument-catalog__selection .instrument-catalog__market-toggle.is-on { border-color:#3a8e7d; background:#12382f; color:#9be8d7; }
+.instrument-catalog__footnote { color:#8298ae; }

@@ -1,1 +1,11 @@
 .spot-main-chart{display:flex;flex-direction:column;min-width:0;min-height:0;width:100%;height:100%;background:#0d1117;color:#d6deea}.spot-main-chart__header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid #263342;background:#101720}.spot-main-chart__header>div{display:flex;flex-direction:column;gap:3px;min-width:0}.spot-main-chart__header strong{font-size:11px;letter-spacing:.35px}.spot-main-chart__header span,.spot-main-chart footer{font-size:9px;color:#8d9bad}.spot-main-chart__header button{flex:0 0 auto;border:1px solid #40536b;border-radius:5px;background:#26364a;color:#dce8f5;padding:7px 9px;font-size:9px;font-weight:700}.spot-main-chart__canvas{position:relative;flex:1;min-height:220px;width:100%;overflow:hidden}.spot-main-chart__canvas>p{position:absolute;inset:0;display:grid;place-items:center;padding:20px;text-align:center;color:#8d9bad;font-size:11px;line-height:1.5;pointer-events:none}.spot-main-chart footer{padding:7px 10px;border-top:1px solid #263342;line-height:1.4}.spot-main-chart__last-price{color:#39c8f5!important;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px!important;font-variant-numeric:tabular-nums;letter-spacing:.1px}
+
+
+/* Hybrid Pro visual system */
+.spot-main-chart { background:#080d14; color:#e5edf7; }
+.spot-main-chart__header { padding:11px 14px; border-bottom-color:rgba(148,170,195,.16); background:#0e1722; }
+.spot-main-chart__header strong { font-size:12px; letter-spacing:.45px; }
+.spot-main-chart__header span,.spot-main-chart footer { color:#91a5ba; }
+.spot-main-chart__header button { min-height:36px; border-color:rgba(103,213,194,.25); border-radius:8px; background:rgba(103,213,194,.09); color:#91e4d5; }
+.spot-main-chart__last-price { color:#91e4d5!important; }
+.spot-main-chart footer { padding:9px 14px; border-top-color:rgba(148,170,195,.16); }
