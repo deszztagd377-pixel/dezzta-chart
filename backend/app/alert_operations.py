@@ -21,6 +21,7 @@ class LocalAlertReporter:
         self._incident_store = incident_store
         self._last_state: tuple[Any, ...] | None = None
         self._journal_reconciled = False
+        self._incident_recorded = False
 
     @staticmethod
     def _validate_counts(**counts: int) -> None:
@@ -55,16 +56,18 @@ class LocalAlertReporter:
         if any(degraded_flags):
             signature = ("degraded", *degraded_flags)
             if signature != self._last_state:
-                self._record_incident(
-                    fingerprint="alert_delivery_degraded", category="alert_delivery",
-                    severity="critical" if terminal_failed > 0 or lease_lost > 0 else "warning",
-                    summary_code="delivery_attention",
-                )
+                self._incident_recorded = False
                 self._logger.warning(json.dumps({
                     "event": "alert_delivery_attention",
                     "state": "degraded",
                     **counts,
                 }, separators=(",", ":"), sort_keys=True))
+            if not self._incident_recorded:
+                self._incident_recorded = self._record_incident(
+                    fingerprint="alert_delivery_degraded", category="alert_delivery",
+                    severity="critical" if terminal_failed > 0 or lease_lost > 0 else "warning",
+                    summary_code="delivery_attention",
+                )
             self._last_state = signature
             return
 
@@ -81,7 +84,8 @@ class LocalAlertReporter:
                         "event": "alert_delivery_recovered",
                         "state": "healthy",
                     }, separators=(",", ":"), sort_keys=True))
-            self._last_state = None
+                self._last_state = None
+                self._incident_recorded = False
 
     def report_error(self, error: Exception) -> None:
         if not isinstance(error, Exception):
@@ -92,29 +96,32 @@ class LocalAlertReporter:
             if char.isascii() and (char.isalnum() or char == "_")
         )[:64] or "UnknownError"
         signature = ("worker_error", error_code)
-        if signature == self._last_state:
-            return
-        self._record_incident(
-            fingerprint=f"alert_delivery_worker:{error_code.lower()}", category="alert_delivery",
-            severity="critical", summary_code="worker_error",
-        )
-        self._logger.error(json.dumps({
-            "event": "alert_delivery_worker_error",
-            "state": "error",
-            "error_code": error_code,
-        }, separators=(",", ":"), sort_keys=True))
+        if signature != self._last_state:
+            self._incident_recorded = False
+            self._logger.error(json.dumps({
+                "event": "alert_delivery_worker_error",
+                "state": "error",
+                "error_code": error_code,
+            }, separators=(",", ":"), sort_keys=True))
+        if not self._incident_recorded:
+            self._incident_recorded = self._record_incident(
+                fingerprint=f"alert_delivery_worker:{error_code.lower()}", category="alert_delivery",
+                severity="critical", summary_code="worker_error",
+            )
         self._last_state = signature
 
-    def _record_incident(self, **fields: str) -> None:
+    def _record_incident(self, **fields: str) -> bool:
         if self._incident_store is None:
-            return
+            return True
         try:
             self._incident_store.record_incident(**fields)
+            return True
         except Exception as exc:
             self._logger.error(json.dumps({
                 "event": "incident_journal_write_failed",
                 "error_code": type(exc).__name__[:64],
             }, separators=(",", ":"), sort_keys=True))
+            return False
 
     def _resolve_incidents(self, category: str) -> int | None:
         if self._incident_store is None:
