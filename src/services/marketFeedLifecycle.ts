@@ -113,6 +113,8 @@ export function installMarketFeedLifecycleShutdown({
     void refreshOffToken();
   };
 
+  const handlePageHide = () => sendGlobalOff();
+
   const handlePageShow = (event: PageTransitionEvent) => {
     if (!event.persisted) return;
     // A BFCache restore never re-enables feeds or cancels an unconfirmed OFF.
@@ -126,7 +128,7 @@ export function installMarketFeedLifecycleShutdown({
   }, 45 * 60 * 1000);
 
   documentTarget.addEventListener("visibilitychange", handleVisibility);
-  windowTarget.addEventListener("pagehide", sendGlobalOff);
+  windowTarget.addEventListener("pagehide", handlePageHide);
   windowTarget.addEventListener("pageshow", handlePageShow);
 
   return () => {
@@ -138,7 +140,7 @@ export function installMarketFeedLifecycleShutdown({
     // the only work allowed to continue once listeners and token cache stop.
     windowTarget.clearInterval(tokenRefreshTimer);
     documentTarget.removeEventListener("visibilitychange", handleVisibility);
-    windowTarget.removeEventListener("pagehide", sendGlobalOff);
+    windowTarget.removeEventListener("pagehide", handlePageHide);
     windowTarget.removeEventListener("pageshow", handlePageShow);
     cachedToken = null;
     onCachedTokenChange?.(null);
