@@ -1,10 +1,10 @@
 import React from 'react';
-import { Activity, Layers, LineChart, Radio, Settings, Star } from 'lucide-react';
+import { Activity, Layers, LineChart, Radio, Settings, Star, type LucideIcon } from 'lucide-react';
 import './BottomNav.css';
 
 export type NavItem = 'watchlist' | 'chart' | 'pair-detail' | 'markets' | 'scanner' | 'settings';
 interface BottomNavProps { activeItem: NavItem; onSelect: (item: NavItem) => void; }
-const navItems: Array<{ id: NavItem; label: string; accessibleLabel: string; icon: React.ComponentType<{ size?: number; strokeWidth?: number }> }> = [
+const navItems: Array<{ id: NavItem; label: string; accessibleLabel: string; icon: LucideIcon }> = [
   { id: 'watchlist', label: 'Watchlist', accessibleLabel: 'Watchlist', icon: Star },
   { id: 'chart', label: 'Chart', accessibleLabel: 'Chart', icon: LineChart },
   { id: 'pair-detail', label: 'Pair Detail', accessibleLabel: 'Market Detail in This Pair', icon: Layers },
