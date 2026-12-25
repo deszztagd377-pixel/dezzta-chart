@@ -41,6 +41,9 @@ type VerifiedFeedIntegrity = NonNullable<OrderBookSnapshot["feedIntegrity"]>;
 function readFeedIntegrity(snapshot: OrderBookSnapshot): VerifiedFeedIntegrity | null {
   const integrity = snapshot.feedIntegrity;
   if (!integrity ||
+      typeof integrity.upstreamSessionId !== "string" ||
+      integrity.upstreamSessionId.length === 0 ||
+      integrity.upstreamSessionId.length > 128 ||
       !Number.isSafeInteger(integrity.sequenceGaps) || integrity.sequenceGaps < 0 ||
       !Number.isSafeInteger(integrity.duplicateOrReplayFrames) || integrity.duplicateOrReplayFrames < 0 ||
       !Number.isSafeInteger(integrity.outOfOrderFrames) || integrity.outOfOrderFrames < 0 ||
@@ -174,6 +177,7 @@ export class ScannerLiquidityChangeAccumulator {
     const currentIntegrity = readFeedIntegrity(snapshot);
     const intervalMs = snapshot.timestampMs - previous.timestampMs;
     const continuityVerified = previousIntegrity !== null && currentIntegrity !== null &&
+      previousIntegrity.upstreamSessionId === currentIntegrity.upstreamSessionId &&
       previousIntegrity.sequenceGaps === currentIntegrity.sequenceGaps &&
       previousIntegrity.duplicateOrReplayFrames === currentIntegrity.duplicateOrReplayFrames &&
       previousIntegrity.outOfOrderFrames === currentIntegrity.outOfOrderFrames &&
