@@ -155,3 +155,11 @@
 .spot-footprint-preview__row small { grid-column:1/-1; color:#657f9f; font-size:6px; letter-spacing:.8px; }
 .spot-footprint-preview__state { padding-top:5px; border-top:1px solid rgba(73,132,197,.16); color:#83a4c9; font-size:7px; line-height:1.4; text-align:center; }
 @media(prefers-reduced-motion:reduce){.spot-main-chart *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Chart controls: clear active states and larger touch targets on narrow devices. */
+.spot-chart-toolbar button,.spot-chart-intervals button,.spot-indicator-tabs button{min-height:36px;border-radius:8px;transition:background .15s ease,border-color .15s ease,filter .15s ease,transform .15s ease}
+.spot-chart-toolbar button:not(:disabled):active,.spot-chart-intervals button:not(:disabled):active,.spot-indicator-tabs button:not(:disabled):active{transform:translateY(1px);filter:brightness(1.16)}
+.spot-chart-toolbar button:focus-visible,.spot-chart-intervals button:focus-visible,.spot-indicator-tabs button:focus-visible{outline:2px solid #48cfff;outline-offset:2px}
+.spot-indicator-tabs button[aria-selected=true]{background:linear-gradient(120deg,#087be9,#4338ad 68%,#087d87);border-color:rgba(73,204,255,.72);color:#fff;box-shadow:0 0 13px rgba(0,132,255,.18)}
+@media(max-width:380px){.spot-chart-toolbar button,.spot-chart-intervals button,.spot-indicator-tabs button{min-height:34px}}
+@media(prefers-reduced-motion:reduce){.spot-chart-toolbar button,.spot-chart-intervals button,.spot-indicator-tabs button{transition:none}}
