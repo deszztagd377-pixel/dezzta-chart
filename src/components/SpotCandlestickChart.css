@@ -89,3 +89,16 @@
 .spot-chart-drawing-tools button[aria-pressed="true"]{border-color:#23b9ff;background:linear-gradient(120deg,rgba(0,116,255,.34),rgba(58,55,183,.3));color:#e5f8ff;box-shadow:0 0 10px rgba(0,137,255,.16)}
 .spot-main-chart__canvas.is-drawing-level{cursor:crosshair}
 @media(max-width:360px){.spot-chart-market-stats{gap:3px;padding:6px 5px}.spot-chart-market-stats>div{padding:4px 4px}.spot-chart-market-stats span{font-size:6px}.spot-chart-drawing-tools{padding-left:5px;padding-right:5px}}
+
+
+/* Reference composition: dedicated vertical drawing rail beside the live plot. */
+.spot-chart-stage{display:flex;flex:1 1 auto;min-width:0;min-height:220px;background:#030817}
+.spot-chart-stage .spot-main-chart__canvas{flex:1 1 auto;min-width:0;min-height:220px}
+.spot-chart-drawing-tools{display:flex;flex:0 0 38px;flex-direction:column;align-items:center;gap:7px;min-height:220px;padding:9px 4px;border-right:1px solid rgba(38,133,255,.27);border-bottom:0;background:linear-gradient(180deg,#07152d 0%,#10153a 48%,#071b2c 100%)}
+.spot-chart-drawing-tools>span{writing-mode:vertical-rl;transform:rotate(180deg);padding:2px 0 5px;color:#47caff;font-size:6px;font-weight:900;letter-spacing:1px}
+.spot-chart-drawing-tools button{display:grid;place-items:center;flex:0 0 29px;width:29px;min-height:29px;padding:0;border:1px solid rgba(59,143,245,.28);border-radius:8px;background:linear-gradient(145deg,#10284a,#171d48 70%,#102b3c);color:#b9e8ff;font-size:14px;font-weight:800;transition:transform .15s ease,filter .15s ease,border-color .15s ease}
+.spot-chart-drawing-tools button[aria-pressed="true"]{border-color:#28bfff;background:linear-gradient(145deg,#087be9,#4935b5);color:#fff;box-shadow:0 0 12px rgba(0,143,255,.24)}
+.spot-chart-drawing-tools button:active{transform:scale(.94);filter:brightness(1.2)}
+.spot-chart-stage .spot-main-chart__canvas.is-drawing-level{cursor:crosshair}
+@media(max-width:360px){.spot-chart-drawing-tools{flex-basis:34px;padding:8px 3px}.spot-chart-drawing-tools button{width:27px;flex-basis:27px;min-height:27px}}
+@media(prefers-reduced-motion:reduce){.spot-chart-drawing-tools button{transition:none}}
