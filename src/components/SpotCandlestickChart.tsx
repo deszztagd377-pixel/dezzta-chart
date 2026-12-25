@@ -40,7 +40,7 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
     const chart = createChart(container, {
       width: Math.max(container.clientWidth, 1),
       height: Math.max(container.clientHeight, 220),
-      layout: { background: { color: '#0d1117' }, textColor: '#c9d1d9' },
+      layout: { background: { color: '#0d1117' }, textColor: '#c9d1d9' },\n      attributionLogo: false,
       grid: { vertLines: { color: '#202a36' }, horzLines: { color: '#202a36' } },
       rightPriceScale: { borderColor: '#303b49' },
       timeScale: { borderColor: '#303b49', timeVisible: true, secondsVisible: false },
