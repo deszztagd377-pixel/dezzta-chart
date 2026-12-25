@@ -26,7 +26,9 @@ export interface BinanceSpotTopOfBookAnalysis {
 }
 
 function positiveNumber(value: unknown): number | null {
-  if (typeof value !== "string" || value.trim() === "") return null;
+  // Binance returns canonical decimal strings. Reject whitespace, signs,
+  // exponent notation and leading-zero variants instead of coercing them.
+  if (typeof value !== "string" || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
