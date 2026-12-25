@@ -14,8 +14,12 @@ describe('MarketDetailPanel', () => {
     expect(html).toContain('Market Depth');
     expect(html).toContain('OFFLINE');
     expect(html).toContain('Authenticated depth stream required');
-    expect(html).toContain('Liquidity Profile');
-    expect(html).toContain('Spread Trend');
+    expect(html).toContain('Liquidity DNA');
+    expect(html).toContain('Market Pressure');
+    expect(html).toContain('Microstructure Pulse');
+    expect(html).toContain('Feed Integrity');
+    expect(html).not.toContain('Liquidity Profile');
+    expect(html).not.toContain('Spread Trend');
     expect(html).toContain('Market Replay');
     expect(html).toContain('NO VERIFIED EVENT TIMELINE');
     expect(html).toContain('Play market replay');
@@ -41,12 +45,13 @@ describe('MarketDetailPanel', () => {
     expect(html).toContain('Pair ranking and movers unavailable');
   });
 
-  it('renders the reference back control when chart navigation is provided', () => {
+  it('does not add a duplicate back/title bar above the reference tabs', () => {
     const html = renderToStaticMarkup(
       <MarketDetailPanel pairLabel="BTCUSDT" spotInstrument={null} onOpenWatchlist={vi.fn()} onBackToChart={vi.fn()} />,
     );
-    expect(html).toContain('aria-label="Back to chart"');
-    expect(html).toContain('pair-detail__back');
+    expect(html).toContain('aria-label="Analysis sections"');
+    expect(html).not.toContain('aria-label="Back to chart"');
+    expect(html).not.toContain('Premium Analysis Terminal');
   });
 
   it('provides an explicit route to pair selection when no pair is active', () => {
