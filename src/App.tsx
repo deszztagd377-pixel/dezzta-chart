@@ -16,7 +16,7 @@ import MarketDetailPanel from './components/MarketDetailPanel';
 import TimeframeSelector from './components/TimeframeSelector';
 import type { Timeframe } from './types';
 import type { FuturesContractDto } from './types/instrumentCatalogApi';
-import type { SpotInstrument } from './services/spotMarketDataClient';
+import { fetchSpotInstruments, selectPreferredSpotInstrument, type SpotInstrument } from './services/spotMarketDataClient';
 import {
   readBooleanPreference,
   writeBooleanPreference,
@@ -30,7 +30,7 @@ const PUBLIC_HTTP_API_BASE_URL = 'https://dezzta-chart-http-ingress.deszztagd377
 
 const App: React.FC = () => {
   const [timeframe, setTimeframe] = useState<Timeframe>('1d');
-  const { user } = useAuth();
+  const { user, getIdToken } = useAuth();
   const [activeItem, setActiveItem] = useState<NavItem>('chart');
   const [showGrid, setShowGrid] = useState<boolean>(() =>
     readBooleanPreference(() => window.localStorage, SHOW_GRID_STORAGE_KEY, true),
@@ -41,6 +41,34 @@ const App: React.FC = () => {
   const [selectedContract, setSelectedContract] = useState<FuturesContractDto | null>(null);
   const [selectedContractEnabled, setSelectedContractEnabled] = useState(false);
   const [selectedSpotChart, setSelectedSpotChart] = useState<SpotInstrument | null>(null);
+
+  // The Chart destination opens on the verified Spot instrument when the
+  // authenticated catalogue is available. Selecting metadata never enables
+  // a stream; the user must still turn the feed on explicitly from Markets.
+  useEffect(() => {
+    if (!user || !httpApiBaseUrl.trim()) return;
+    const controller = new AbortController();
+    let active = true;
+    void getIdToken()
+      .then((idToken) => fetchSpotInstruments({
+        baseUrl: httpApiBaseUrl,
+        idToken,
+        signal: controller.signal,
+      }))
+      .then((instruments) => {
+        if (!active || controller.signal.aborted) return;
+        const preferred = selectPreferredSpotInstrument(instruments);
+        if (preferred) setSelectedSpotChart((current) => current ?? preferred);
+      })
+      .catch(() => {
+        // Keep the explicit no-data/fallback state; never invent a pair or
+        // silently enable a market-data subscription when the catalogue fails.
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [getIdToken, httpApiBaseUrl, user]);
   const [marketFeedShutdownWarning, setMarketFeedShutdownWarning] = useState<string | null>(null);
 
   const httpApiBaseUrl = import.meta.env.VITE_HTTP_API_BASE_URL?.trim() || PUBLIC_HTTP_API_BASE_URL;
