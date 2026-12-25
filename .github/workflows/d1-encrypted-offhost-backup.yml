@@ -1,0 +1,99 @@
+name: DEZZTA CHART - Encrypted off-host D1 backup
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_remote_export:
+        description: Explicitly authorize a read-only export of the configured production D1 database
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  encrypted-backup:
+    name: Export, encrypt and independently restore-check D1
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Require explicit confirmation and owner-held backup secrets
+        env:
+          CONFIRM_REMOTE_EXPORT: ${{ inputs.confirm_remote_export }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_BACKUP_PASSPHRASE: ${{ secrets.D1_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test "$CONFIRM_REMOTE_EXPORT" = "true" || { echo "::error::Remote D1 export requires explicit workflow_dispatch confirmation."; exit 1; }
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_D1_READ_TOKEN (Account D1 Read only)."; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID."; exit 1; }
+          python - <<'PY'
+          import os
+          if len(os.environ["D1_BACKUP_PASSPHRASE"].encode("utf-8")) < 32:
+              raise SystemExit("D1_BACKUP_PASSPHRASE must contain at least 32 UTF-8 bytes.")
+          PY
+
+      - name: Install pinned Wrangler and authenticated-encryption dependency
+        run: |
+          npm install --global wrangler@4.33.1
+          python -m pip install --disable-pip-version-check "cryptography==50.0.0"
+
+      - name: Export remote D1, encrypt, and verify isolated restore
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_BACKUP_PASSPHRASE: ${{ secrets.D1_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          plaintext="$RUNNER_TEMP/dezzta-d1-export.sql"
+          encrypted="$RUNNER_TEMP/dezzta-d1-backup.sql.enc"
+          report="$RUNNER_TEMP/dezzta-d1-backup-verification.json"
+          trap 'rm -f "$plaintext"' EXIT
+          wrangler --config cloudflare/native-backend/wrangler.jsonc d1 export dezzta-chart-native --remote --skip-confirmation --output "$plaintext"
+          test -s "$plaintext"
+          PYTHONPATH=backend python - "$plaintext" "$encrypted" "$report" <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+          from app.backup_encryption import encrypt_backup_file
+          from scripts.verify_d1_backup_dump import verify_encrypted_dump_file
+          source, destination, report_path = map(Path, sys.argv[1:])
+          key = os.environ["D1_BACKUP_PASSPHRASE"].encode("utf-8")
+          encrypt_backup_file(source, destination, key)
+          result = verify_encrypted_dump_file(destination, key)
+          if result.get("valid") is not True or result.get("integrity") != "ok" or result.get("foreign_key_violations") != 0:
+              raise SystemExit("encrypted D1 restore verification failed")
+          report_path.write_text(json.dumps(result, sort_keys=True) + "\n", encoding="utf-8")
+          report_path.chmod(0o600)
+          PY
+          rm -f "$plaintext"
+          sha256sum "$encrypted" > "$encrypted.sha256"
+          echo "Encrypted D1 backup authenticated and restored into isolated in-memory SQLite; plaintext export removed."
+
+      - name: Upload encrypted backup artifact only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dezzta-encrypted-d1-backup
+          path: |
+            ${{ runner.temp }}/dezzta-d1-backup.sql.enc
+            ${{ runner.temp }}/dezzta-d1-backup.sql.enc.sha256
+            ${{ runner.temp }}/dezzta-d1-backup-verification.json
+          if-no-files-found: error
+          retention-days: 90

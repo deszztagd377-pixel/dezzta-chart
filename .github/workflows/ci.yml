@@ -330,6 +330,10 @@ jobs:
         if: ${{ always() && !cancelled() }}
         run: node --test scripts/report-npm-audit.node-test.mjs
 
+      - name: Test encrypted off-host D1 backup workflow policy
+        if: ${{ always() && !cancelled() }}
+        run: node --test scripts/d1-encrypted-offhost-backup-workflow.node-test.mjs
+
       - name: Test synthetic Worker in pinned local workerd runtime
         if: ${{ always() && !cancelled() }}
         run: npm run test:cloudflare-runtime
