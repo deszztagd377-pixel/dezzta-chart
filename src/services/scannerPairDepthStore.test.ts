@@ -268,6 +268,16 @@ describe('observed aggregate-level presence', () => {
     expect(snapshots[0].bids[0].observedSinceMs).toBe(start + 250);
   });
 
+
+  it('rejects equal receive timestamps when provider sequence increases', () => {
+    const store = new ScannerDepthSnapshotStore();
+    const receivedAtMs = 1_800_000_000_100;
+    expect(store.publish(depth(10, { receivedAtMs }), identity)).toBe(true);
+    expect(store.publish(depth(11, { receivedAtMs }), identity)).toBe(false);
+    expect(store.getSnapshot().snapshots[0].sequence).toBe(10);
+    expect(store.getSnapshot().snapshots[0].timestampMs).toBe(receivedAtMs);
+  });
+
   it('rejects a timestamp regression even when provider sequence increases', () => {
     const store = new ScannerDepthSnapshotStore();
     expect(store.publish(depth(10, { receivedAtMs: 1_800_000_000_100 }), identity)).toBe(true);
