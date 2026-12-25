@@ -4396,3 +4396,13 @@ def test_websocket_send_timeout_closes_even_if_send_suppresses_cancellation(monk
                 websocket.receive_json()
 
     assert disconnected.value.code == 1013
+
+
+def test_ack_consumer_lease_refresh_starts_before_replay_delivery() -> None:
+    """A large replay must not outlive the ACK lease before the receive loop starts."""
+    source = Path(main_module.__file__).read_text(encoding="utf-8")
+    lease_check = source.index("await ack_lease.assert_owned()")
+    heartbeat_start = source.index("ack_lease_refresh_task = asyncio.create_task")
+    replay_start = source.index("replay_result = await asyncio.to_thread(")
+    assert lease_check < heartbeat_start < replay_start
+    assert "ack_lease_refresh_task.cancel()" in source
