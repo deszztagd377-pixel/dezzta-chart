@@ -136,3 +136,22 @@
 .spot-chart-stage .spot-main-chart__canvas.is-drawing-level{cursor:crosshair}
 .spot-main-chart footer{background:linear-gradient(100deg,#06132a,#0b1630);border-top-color:rgba(45,139,242,.24)}
 @media(max-width:360px){.spot-chart-stage .spot-chart-drawing-tools{flex-basis:34px;padding:8px 3px}.spot-chart-stage .spot-chart-drawing-tools button{width:27px;flex-basis:27px;min-height:27px}.spot-chart-stage,.spot-chart-stage .spot-main-chart__canvas{min-height:220px}}
+
+
+/* Final chart polish: match the navy/electric-blue reference and expose clear focus states. */
+.spot-main-chart__canvas { background:linear-gradient(180deg,#030817 0%,#050d20 100%); }
+.spot-main-chart__canvas.is-drawing-level { cursor:crosshair; }
+.spot-chart-drawing-tools { background:linear-gradient(180deg,#091a35,#071126); border-color:rgba(39,132,255,.3); }
+.spot-chart-drawing-tools button { min-width:34px; min-height:36px; border:1px solid rgba(61,145,235,.2); border-radius:8px; background:linear-gradient(145deg,#10264a,#111a3a); color:#a9dfff; }
+.spot-chart-drawing-tools button[aria-pressed="true"] { border-color:#078cff; background:linear-gradient(135deg,#087dff,#334cdb); color:#fff; box-shadow:0 0 12px rgba(0,126,255,.24); }
+.spot-chart-drawing-tools button:focus-visible,.spot-chart-toolbar button:focus-visible,.spot-chart-intervals button:focus-visible,.spot-indicator-tabs button:focus-visible { outline:2px solid #48cfff; outline-offset:2px; }
+.spot-chart-market-stats strong { font-variant-numeric:tabular-nums; }
+.spot-footprint-preview { display:grid; gap:5px; margin-top:5px; padding:8px; border:1px solid rgba(55,132,221,.22); border-radius:9px; background:linear-gradient(135deg,rgba(7,20,43,.96),rgba(16,18,48,.92)); }
+.spot-footprint-preview__head,.spot-footprint-preview__row { display:grid; grid-template-columns:1fr .7fr 1fr; align-items:center; gap:6px; text-align:center; }
+.spot-footprint-preview__head { color:#7fa5d3; font-size:7px; font-weight:850; letter-spacing:.5px; }
+.spot-footprint-preview__row { position:relative; min-height:21px; }
+.spot-footprint-preview__row i { height:14px; border:1px solid rgba(73,132,197,.16); border-radius:3px; background:linear-gradient(90deg,rgba(0,148,255,.08),rgba(0,148,255,.02)); }
+.spot-footprint-preview__row span { color:#829bb9; font:700 9px ui-monospace,monospace; }
+.spot-footprint-preview__row small { grid-column:1/-1; color:#657f9f; font-size:6px; letter-spacing:.8px; }
+.spot-footprint-preview__state { padding-top:5px; border-top:1px solid rgba(73,132,197,.16); color:#83a4c9; font-size:7px; line-height:1.4; text-align:center; }
+@media(prefers-reduced-motion:reduce){.spot-main-chart *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
