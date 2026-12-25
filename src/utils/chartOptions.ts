@@ -33,7 +33,6 @@ export function buildChartOptions(
     rightPriceScale: {
       borderColor: '#374151',
     },
-    attributionLogo: false,
     timeScale: {
       borderColor: '#374151',
       barSpacing: 12,

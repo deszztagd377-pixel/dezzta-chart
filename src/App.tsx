@@ -12,6 +12,7 @@ import SpotCandlestickChart from './components/SpotCandlestickChart';
 import InstrumentCatalogPanel from './components/InstrumentCatalogPanel';
 import ScannerPairPanel from './components/ScannerPairPanel';
 import SettingsPanel from './components/SettingsPanel';
+import MarketDetailPanel from './components/MarketDetailPanel';
 import TimeframeSelector from './components/TimeframeSelector';
 import type { Timeframe } from './types';
 import type { FuturesContractDto } from './types/instrumentCatalogApi';
@@ -79,6 +80,7 @@ const App: React.FC = () => {
 
   const isChartActive = activeItem === 'chart';
   const isMarketsActive = activeItem === 'markets';
+  const isPairDetailActive = activeItem === 'pair-detail';
 
   return (
     <div className="app-container">
@@ -172,6 +174,15 @@ const App: React.FC = () => {
                 isActive={isMarketsActive}
               />
             </div>
+          </section>
+        )}
+
+        {isPairDetailActive && (
+          <section className="content-panel is-active" aria-label="Market Detail in This Pair">
+            <MarketDetailPanel
+              pairLabel={selectedSpotChart?.rawSymbol ?? selectedContract?.raw_symbol ?? null}
+              onOpenWatchlist={() => setActiveItem('watchlist')}
+            />
           </section>
         )}
 

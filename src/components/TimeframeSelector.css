@@ -62,3 +62,12 @@
   line-height: 1.4;
   letter-spacing: 0.15px;
 }
+
+/* Hybrid Pro interval finish: clear gradient state without enabling unverified intervals. */
+.timeframe-selector-wrap{background:linear-gradient(115deg,#0a1424 0%,#11162b 54%,#0b1a28 100%);border-bottom-color:rgba(65,128,230,.22)}
+.timeframe-selector{gap:6px;padding:9px 10px 7px}
+.timeframe-button{min-height:34px;border:1px solid rgba(119,153,205,.12);border-radius:10px;background:rgba(16,29,50,.68);color:#a9bad2}
+.timeframe-button.active{border-color:rgba(54,147,255,.85);background:linear-gradient(135deg,#0878ff 0%,#2455d8 52%,#6244d8 100%);color:#fff;box-shadow:0 0 16px rgba(0,112,255,.28),inset 0 1px 0 rgba(255,255,255,.2)}
+.timeframe-button:not(:disabled):active{transform:translateY(1px)}
+.timeframe-button.unavailable,.timeframe-button:disabled{border-color:rgba(119,153,205,.07);background:rgba(9,16,29,.45);color:#71839d;opacity:.48}
+.timeframe-data-note{color:#8399b7;letter-spacing:.2px}
