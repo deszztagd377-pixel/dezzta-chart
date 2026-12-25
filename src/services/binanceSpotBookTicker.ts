@@ -132,6 +132,103 @@ export function analyzeBinanceSpotTopOfBook(
 
 export const BINANCE_SPOT_SCANNER_MAX_ROWS = 3_000;
 
+export interface BinanceSpotPublicCatalogInstrument {
+  rawSymbol: string;
+  baseAsset: string;
+  quoteAsset: string;
+}
+
+export interface BinanceSpotPublicCatalogSnapshot {
+  source: "binance_public_exchange_info";
+  requestCount: 1;
+  receivedAtMs: number;
+  scannedSymbols: number;
+  eligibleSymbols: number;
+  rejectedRows: number;
+  instruments: BinanceSpotPublicCatalogInstrument[];
+}
+
+/**
+ * Read the real public Binance Spot catalogue without creating app/D1 identities.
+ * This fallback is only for Level-1 REST scanning; canonical D1 instruments are
+ * still required for selected-pair depth streams and cached candle comparisons.
+ */
+export async function fetchBinanceSpotPublicCatalog(options: {
+  signal?: AbortSignal;
+  fetchImpl?: typeof fetch;
+} = {}): Promise<BinanceSpotPublicCatalogSnapshot> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const response = await fetchImpl(
+    "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT",
+    {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+      signal: options.signal,
+    },
+  );
+  if (!response.ok) {
+    throw new Error(response.status === 429
+      ? "Binance public REST rate limit reached while reading exchangeInfo."
+      : `Binance public exchangeInfo request failed (HTTP ${response.status}).`);
+  }
+
+  const payload: unknown = await response.json();
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    throw new Error("Binance public exchangeInfo response has an invalid shape.");
+  }
+  const symbols = (payload as Record<string, unknown>).symbols;
+  if (!Array.isArray(symbols) || symbols.length > 10_000) {
+    throw new Error("Binance public exchangeInfo symbol list is invalid or exceeds the supported cap.");
+  }
+
+  const seen = new Set<string>();
+  const instruments: BinanceSpotPublicCatalogInstrument[] = [];
+  let rejectedRows = 0;
+  for (const entry of symbols) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      rejectedRows += 1;
+      continue;
+    }
+    const row = entry as Record<string, unknown>;
+    if (row.status !== "TRADING" || row.isSpotTradingAllowed !== true) continue;
+
+    if (
+      typeof row.symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(row.symbol) ||
+      typeof row.baseAsset !== "string" || !/^[A-Z0-9]{2,12}$/.test(row.baseAsset) ||
+      typeof row.quoteAsset !== "string" || !/^[A-Z0-9]{2,12}$/.test(row.quoteAsset)
+    ) {
+      rejectedRows += 1;
+      continue;
+    }
+    if (seen.has(row.symbol)) {
+      throw new Error("Binance public exchangeInfo contains a duplicate active Spot symbol.");
+    }
+    seen.add(row.symbol);
+    instruments.push({
+      rawSymbol: row.symbol,
+      baseAsset: row.baseAsset,
+      quoteAsset: row.quoteAsset,
+    });
+  }
+
+  instruments.sort((left, right) => left.rawSymbol.localeCompare(right.rawSymbol));
+  if (instruments.length === 0) {
+    throw new Error("Binance public exchangeInfo returned no valid active Spot symbols.");
+  }
+  return {
+    source: "binance_public_exchange_info",
+    requestCount: 1,
+    receivedAtMs: Date.now(),
+    scannedSymbols: symbols.length,
+    eligibleSymbols: instruments.length,
+    rejectedRows,
+    instruments,
+  };
+}
+
 export interface BinanceSpotPublicScannerRow {
   rank: number;
   ticker: BinanceSpotBookTicker;
