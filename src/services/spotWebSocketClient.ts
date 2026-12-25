@@ -63,14 +63,21 @@ function isValidKline(
   if (event.type !== "kline" || event.provider !== "binance_spot" ||
       event.symbol !== expectedSymbol ||
       !["open", "high", "low", "close"].every(key => isPositiveDecimalString(event[key])) ||
-      !isDecimalString(event.baseVolume)) {
+      !["baseVolume", "quoteVolume", "takerBuyBaseVolume", "takerBuyQuoteVolume"]
+        .every(key => isDecimalString(event[key])) ||
+      !Number.isSafeInteger(event.tradeCount) || Number(event.tradeCount) < 0) {
     return false;
   }
   if (requireLiveTimestamps &&
       (event.interval !== "1m" ||
        !Number.isSafeInteger(event.openTimeMs) || Number(event.openTimeMs) < 0 ||
+       !Number.isSafeInteger(event.closeTimeMs) || Number(event.closeTimeMs) < Number(event.openTimeMs) ||
        !Number.isSafeInteger(event.eventTimeMs) || Number(event.eventTimeMs) < Number(event.openTimeMs) ||
        !Number.isSafeInteger(event.receivedAtMs) || Number(event.receivedAtMs) < 0)) {
+    return false;
+  }
+  if (compareDecimalStrings(event.takerBuyBaseVolume as string, event.baseVolume as string) > 0 ||
+      compareDecimalStrings(event.takerBuyQuoteVolume as string, event.quoteVolume as string) > 0) {
     return false;
   }
   const open = event.open as string;
