@@ -1,5 +1,5 @@
 function isDecimalString(value) {
-  return typeof value === "string" && /^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(value);
+  return typeof value === "string" && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value);
 }
 
 function compareDecimalStrings(left, right) {
@@ -40,7 +40,7 @@ export function isValidBinanceSpotKline(event, symbol) {
 
 function validDepthQuote(quote) {
   return Boolean(quote && typeof quote === "object" && !Array.isArray(quote) &&
-    typeof quote.id === "string" && /^[1-9]\\d*$/.test(quote.id) &&
+    typeof quote.id === "string" && /^[1-9]\d*$/.test(quote.id) &&
     (quote.side === "bid" || quote.side === "ask") &&
     isPositiveDecimalString(quote.price) && isPositiveDecimalString(quote.size));
 }
@@ -49,7 +49,7 @@ function validDepthSide(levels) {
   return Array.isArray(levels) && levels.every(level =>
     Array.isArray(level) && level.length === 3 &&
     isPositiveDecimalString(level[0]) && isPositiveDecimalString(level[1]) &&
-    typeof level[2] === "string" && /^[1-9]\\d*$/.test(level[2]));
+    typeof level[2] === "string" && /^[1-9]\d*$/.test(level[2]));
 }
 
 function depthBookMatchesEvent(event, depth) {
@@ -87,7 +87,7 @@ export function isValidCtraderDepthMessage(message, symbol, nowMs = Date.now()) 
       !Array.isArray(event.newQuotes) || !Array.isArray(event.deletedQuotes) ||
       event.newQuotes.length + event.deletedQuotes.length === 0 ||
       !event.newQuotes.every(validDepthQuote) ||
-      !event.deletedQuotes.every(id => typeof id === "string" && /^[1-9]\\d*$/.test(id))) {
+      !event.deletedQuotes.every(id => typeof id === "string" && /^[1-9]\d*$/.test(id))) {
     return false;
   }
   const newQuoteIds = event.newQuotes.map(quote => quote.id);
