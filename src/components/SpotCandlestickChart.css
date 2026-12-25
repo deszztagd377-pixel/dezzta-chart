@@ -114,3 +114,25 @@
 .spot-footprint-preview__row>span{color:#7892b4;font-family:ui-monospace,monospace;font-size:8px;text-align:center}
 .spot-footprint-preview__row>small{position:absolute;left:0;right:0;color:rgba(164,187,216,.48);font-size:5px;font-weight:800;letter-spacing:.8px;text-align:center;pointer-events:none}
 .spot-footprint-preview__state{padding-top:4px;border-top:1px solid rgba(75,137,216,.16);color:#d4ad6b;font-size:6px;font-weight:900;letter-spacing:.35px;text-align:center}
+
+
+/* Final layout override: one horizontal tool rail + plot, no legacy horizontal toolbar collision. */
+.spot-main-chart{background:radial-gradient(ellipse at 78% 0%,rgba(0,119,255,.13),transparent 38%),linear-gradient(180deg,#071126 0%,#030817 100%);color:#e9f4ff}
+.spot-main-chart__header{background:linear-gradient(105deg,#07152e 0%,#10183a 58%,#09263a 100%);border-bottom:1px solid rgba(35,145,255,.32)}
+.spot-chart-market-stats{background:linear-gradient(105deg,#08172f,#10183a 58%,#082337)}
+.spot-chart-market-stats>div{background:linear-gradient(145deg,rgba(13,37,72,.9),rgba(12,18,46,.86));border-color:rgba(51,143,255,.25)}
+.spot-chart-intervals{background:linear-gradient(105deg,#07152d,#101a3b 58%,#092337)}
+.spot-indicator-workspace{background:linear-gradient(110deg,#08172e,#11183b 58%,#092538);border-bottom-color:rgba(45,143,246,.25)}
+.spot-indicator-tabs button{background:linear-gradient(145deg,#0c2141,#171d45 70%,#0d2a3a);border-color:rgba(63,146,244,.3);color:#a7bfdf}
+.spot-indicator-tabs button.active{background:linear-gradient(120deg,#087be8,#3548c5 58%,#6638b5);border-color:#37baff;color:#fff;box-shadow:0 0 14px rgba(0,128,255,.24),inset 0 1px rgba(255,255,255,.16)}
+.spot-chart-toolbar{background:linear-gradient(100deg,#07152d,#11183a 58%,#092337);border-color:rgba(48,138,239,.25)}
+.spot-chart-stage{display:flex;flex:1 1 0;min-height:240px;min-width:0;overflow:hidden;background:radial-gradient(ellipse at 50% 0%,rgba(0,107,198,.08),transparent 55%),#030817}
+.spot-chart-stage .spot-main-chart__canvas{flex:1 1 0;width:0;min-width:0;min-height:240px;background:transparent}
+.spot-chart-stage .spot-chart-drawing-tools{display:flex;flex:0 0 38px;flex-direction:column;align-items:center;justify-content:flex-start;gap:7px;min-height:240px;padding:9px 4px;border:0;border-right:1px solid rgba(42,137,245,.3);border-radius:0;background:linear-gradient(180deg,#081a36,#11183d 55%,#09283a)}
+.spot-chart-stage .spot-chart-drawing-tools>span{writing-mode:vertical-rl;transform:rotate(180deg);padding:2px 0 6px;color:#4bd4ff;font-size:6px;font-weight:900;letter-spacing:1px}
+.spot-chart-stage .spot-chart-drawing-tools button{display:grid;place-items:center;flex:0 0 29px;width:29px;min-height:29px;padding:0;border:1px solid rgba(68,151,255,.34);border-radius:8px;background:linear-gradient(145deg,#12345c,#202052 70%,#104054);color:#c5edff;font-size:14px;font-weight:800}
+.spot-chart-stage .spot-chart-drawing-tools button[aria-pressed=true]{border-color:#37c6ff;background:linear-gradient(145deg,#087fe9,#5739b8);color:white;box-shadow:0 0 13px rgba(0,147,255,.25)}
+.spot-chart-stage .spot-chart-drawing-tools button:active{transform:scale(.94);filter:brightness(1.2)}
+.spot-chart-stage .spot-main-chart__canvas.is-drawing-level{cursor:crosshair}
+.spot-main-chart footer{background:linear-gradient(100deg,#06132a,#0b1630);border-top-color:rgba(45,139,242,.24)}
+@media(max-width:360px){.spot-chart-stage .spot-chart-drawing-tools{flex-basis:34px;padding:8px 3px}.spot-chart-stage .spot-chart-drawing-tools button{width:27px;flex-basis:27px;min-height:27px}.spot-chart-stage,.spot-chart-stage .spot-main-chart__canvas{min-height:220px}}
