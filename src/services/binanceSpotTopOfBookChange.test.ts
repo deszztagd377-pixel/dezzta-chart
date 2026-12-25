@@ -36,7 +36,8 @@ describe("compareBinanceSpotTopOfBookSnapshots", () => {
         { ...previous.rows[0], ticker: { ...previous.rows[0].ticker, bidPrice: 101, bidQuantity: 70_000 / 101,
           askPrice: 101.0202020202, askQuantity: 35_000 / 101.0202020202 },
           metrics: { spread: 101.0202020202 - 101, spreadBps: 2,
-            bidNotional: 70_000, askNotional: 35_000, imbalance: 1 / 3 }, },
+            bidNotional: 70_000, askNotional: 35_000, imbalance: 1 / 3 },
+          bestLevelQuoteNotional: 105_000 },
         { ...previous.rows[1], quoteAsset: "USDT" },
       ],
     });
@@ -70,6 +71,14 @@ describe("compareBinanceSpotTopOfBookSnapshots", () => {
       rows: [{ ...previous.rows[0], metrics: { ...previous.rows[0].metrics, bidNotional: Number.NaN } }],
     });
     expect(compareBinanceSpotTopOfBookSnapshots(previous, invalid)).toBeNull();
+    const wrongReceiveTime = snapshot(previous.receivedAtMs + 1, {
+      rows: [{ ...previous.rows[0], ticker: { ...previous.rows[0].ticker, receivedAtMs: previous.receivedAtMs } }],
+    });
+    expect(compareBinanceSpotTopOfBookSnapshots(previous, wrongReceiveTime)).toBeNull();
+    const inconsistentMetrics = snapshot(previous.receivedAtMs + 1, {
+      rows: [{ ...previous.rows[0], metrics: { ...previous.rows[0].metrics, spreadBps: 99 } }],
+    });
+    expect(compareBinanceSpotTopOfBookSnapshots(previous, inconsistentMetrics)).toBeNull();
   });
 
   it("orders largest absolute combined quote-notional changes first", () => {
