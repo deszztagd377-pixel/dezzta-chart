@@ -76,7 +76,13 @@ def verify_dump_text(sql_dump: str, *, max_bytes: int = MAX_DUMP_BYTES) -> dict:
             "ctrader_market_data_control",
         )
         control_rows = {}
+        required_control_columns = {"id", "enabled", "revision", "updated_at_ms"}
         for table in control_tables:
+            columns = {
+                row[1] for row in restored.execute(f"PRAGMA table_info({table})")
+            }
+            if not required_control_columns.issubset(columns):
+                raise ValueError(f"backup_control_schema_invalid:{table}")
             rows = restored.execute(
                 f"SELECT enabled FROM {table} ORDER BY id"
             ).fetchall()
@@ -108,7 +114,13 @@ def verify_encrypted_dump_file(encrypted_path: str | Path, passphrase: bytes) ->
         raise ValueError("backup_dump_size_invalid")
     with tempfile.TemporaryDirectory(prefix="dezzta-d1-restore-") as directory:
         plaintext = Path(directory) / "d1-export.sql"
-        decrypt_backup_file(encrypted, plaintext, passphrase)
+        try:
+            decrypt_backup_file(encrypted, plaintext, passphrase)
+        except Exception as exc:
+            from cryptography.exceptions import InvalidTag
+            if isinstance(exc, InvalidTag):
+                raise ValueError("backup_authentication_failed") from None
+            raise
         if plaintext.stat().st_size <= 0 or plaintext.stat().st_size > MAX_DUMP_BYTES:
             raise ValueError("backup_dump_size_invalid")
         try:
