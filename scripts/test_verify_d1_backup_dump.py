@@ -52,7 +52,7 @@ class D1BackupDumpVerificationTests(unittest.TestCase):
         )
         for table in control_tables:
             with self.subTest(table=table):
-                dump = self.build_schema_dump() + f"\\nUPDATE {table} SET enabled=1 WHERE id=1;\\n"
+                dump = self.build_schema_dump() + f"\nUPDATE {table} SET enabled=1 WHERE id=1;\n"
                 with self.assertRaisesRegex(ValueError, f"backup_control_not_off:{table}"):
                     verify_dump_text(dump)
 
