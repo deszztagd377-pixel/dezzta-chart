@@ -190,3 +190,23 @@
 
 /* The analysis workspace owns its compact brand bar when the global chart header is hidden. */
 .pair-detail{padding-top:calc(12px + env(safe-area-inset-top,0px))}
+
+
+/* Supplied reference alignment: luminous segmented tabs and three-column feature tiles. */
+.pair-detail__tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:11px;padding:4px;border:1px solid rgba(39,126,236,.24);border-radius:13px;background:linear-gradient(105deg,#06132b,#10183a 58%,#071d31)}
+.pair-detail__tabs button{min-height:40px;border:1px solid transparent;border-radius:9px;background:transparent;color:#a8bddc;font-size:9px;font-weight:800;white-space:nowrap}
+.pair-detail__tabs button.is-active{border-color:rgba(47,182,255,.78);background:linear-gradient(125deg,#087fe9 0%,#3547c5 62%,#693bb6 100%);color:#fff;box-shadow:0 0 15px rgba(0,130,255,.27),inset 0 1px rgba(255,255,255,.18)}
+.pair-detail__feature-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.pair-detail__feature{min-height:104px;padding:8px 7px;border-color:rgba(48,139,242,.34);border-radius:13px;background:linear-gradient(145deg,#0b1d3c 0%,#071229 68%,#15133b 100%)}
+.pair-detail__feature-icon{width:30px;height:30px;border-radius:9px;background:linear-gradient(145deg,rgba(0,137,255,.12),rgba(116,55,220,.12))}
+.pair-detail__feature>strong{font-size:9px;line-height:1.2}
+.pair-detail__feature>small{min-height:25px;font-size:7px}
+.pair-detail__feature-status{font-size:6px;letter-spacing:.2px}
+.pair-detail__metric-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.pair-detail__metric-card--scanner{background:linear-gradient(145deg,#0b2141,#10183a 64%,#092b3b)}
+.pair-detail__metric-card--scanner header{color:#35c9ff}
+.pair-detail__metric-card--scanner .pair-detail__empty-flow{min-height:38px}
+.pair-detail__metric-card--scanner header span{border-color:rgba(221,177,91,.3);color:#e1bd79}
+.pair-detail__tabs button:active{filter:brightness(1.18);transform:translateY(1px)}
+@media(max-width:360px){.pair-detail__tabs{gap:3px;padding:3px}.pair-detail__tabs button{min-height:37px;gap:2px;font-size:8px}.pair-detail__tabs button svg{width:12px;height:12px}.pair-detail__feature-grid{gap:5px}.pair-detail__feature{min-height:98px;padding:7px 5px}.pair-detail__feature>strong{font-size:8px}.pair-detail__feature>small{font-size:6px}.pair-detail__metric-grid{gap:5px}}
+@media(prefers-reduced-motion:reduce){.pair-detail__tabs button{transition:none!important}}
