@@ -314,6 +314,41 @@ test("closes the upstream socket after a post-open transport error", async () =>
   assert.equal(adapter.heartbeatTimer, null);
 });
 
+test("cleans heartbeat and active depth state after an unsolicited provider socket close", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket, heartbeatIntervalMs: 5, closeConfirmTimeoutMs: 50,
+  });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  adapter.applyDepthDelta({
+    type: "depth_delta", receivedAtMs: Date.now(),
+    newQuotes: [{ id: "701", side: "bid", price: "1.08", size: "2" }],
+    deletedQuotes: [],
+  });
+  assert.equal(adapter.health().depthQuoteCount, 1);
+  socket.close(1006, "provider_disconnect");
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(adapter.socket, null);
+  assert.equal(adapter.activeSymbolId, null);
+  assert.equal(adapter.heartbeatTimer, null);
+  assert.equal(adapter.health().depthQuoteCount, 0);
+  assert.equal(adapter.health().connected, false);
+  assert.equal(adapter.health().status, "disconnected");
+});
+
+test("fails closed when cTrader deletes a quote absent from the observed local book", async () => {
+  const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket });
+  await adapter.start();
+  const receivedAtMs = Date.now();
+  assert.equal(adapter.applyDepthDelta({
+    type: "depth_delta", receivedAtMs, newQuotes: [], deletedQuotes: ["999999"],
+  }), false);
+  assert.equal(adapter.health().depthIntegrity, "resync_required");
+  assert.equal(adapter.health().lastError, "ctrader_depth_delete_for_unknown_quote");
+  await adapter.stop();
+});
+
 test("does not report OFF when the upstream WebSocket never confirms closure", async () => {
   FakeWebSocket.instances = [];
   const adapter = new CtraderOpenApiLiveAdapter({
