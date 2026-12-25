@@ -71,3 +71,18 @@ test("cTrader smoke rejects empty and stale depth deltas", () => {
   assert.equal(isValidCtraderDepthMessage(empty, "XAUUSD", 1_700_000_042_000), false);
   assert.equal(isValidCtraderDepthMessage(depthMessage(), "XAUUSD", 1_700_000_060_000), false);
 });
+
+test("cTrader smoke rejects duplicate quote IDs and add/delete overlap", () => {
+  const duplicateAdds = depthMessage();
+  duplicateAdds.event.newQuotes.push({ ...duplicateAdds.event.newQuotes[0] });
+  assert.equal(isValidCtraderDepthMessage(duplicateAdds, "XAUUSD", 1_700_000_042_000), false);
+
+  const duplicateDeletes = depthMessage();
+  duplicateDeletes.event.newQuotes = [];
+  duplicateDeletes.event.deletedQuotes = ["7001", "7001"];
+  assert.equal(isValidCtraderDepthMessage(duplicateDeletes, "XAUUSD", 1_700_000_042_000), false);
+
+  const overlapping = depthMessage();
+  overlapping.event.deletedQuotes = ["7001"];
+  assert.equal(isValidCtraderDepthMessage(overlapping, "XAUUSD", 1_700_000_042_000), false);
+});
