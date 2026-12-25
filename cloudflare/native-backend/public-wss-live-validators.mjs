@@ -45,11 +45,24 @@ function validDepthQuote(quote) {
     isPositiveDecimalString(quote.price) && isPositiveDecimalString(quote.size));
 }
 
-function validDepthSide(levels) {
-  return Array.isArray(levels) && levels.every(level =>
-    Array.isArray(level) && level.length === 3 &&
-    isPositiveDecimalString(level[0]) && isPositiveDecimalString(level[1]) &&
-    typeof level[2] === "string" && /^[1-9]\d*$/.test(level[2]));
+const MAX_DEPTH_LEVELS = 20_000;
+const MAX_DEPTH_DELTA_QUOTES = 5_000;
+
+function validDepthSide(levels, side) {
+  if (!Array.isArray(levels) || levels.length > MAX_DEPTH_LEVELS ||
+      (side !== "bid" && side !== "ask")) return false;
+  let previousPrice = null;
+  for (const level of levels) {
+    if (!Array.isArray(level) || level.length !== 3 ||
+        !isPositiveDecimalString(level[0]) || !isPositiveDecimalString(level[1]) ||
+        typeof level[2] !== "string" || !/^[1-9]\d*$/.test(level[2])) return false;
+    if (previousPrice !== null) {
+      const order = compareDecimalStrings(previousPrice, level[0]);
+      if ((side === "bid" && order < 0) || (side === "ask" && order > 0)) return false;
+    }
+    previousPrice = level[0];
+  }
+  return true;
 }
 
 export function isValidCtraderDepthMessage(message, symbol, nowMs = Date.now()) {
@@ -65,6 +78,8 @@ export function isValidCtraderDepthMessage(message, symbol, nowMs = Date.now()) 
       !Number.isSafeInteger(event.receivedAtMs) || event.receivedAtMs < 0 ||
       !Number.isSafeInteger(nowMs) || nowMs < 0 ||
       !Array.isArray(event.newQuotes) || !Array.isArray(event.deletedQuotes) ||
+      event.newQuotes.length > MAX_DEPTH_DELTA_QUOTES ||
+      event.deletedQuotes.length > MAX_DEPTH_DELTA_QUOTES ||
       event.newQuotes.length + event.deletedQuotes.length === 0 ||
       !event.newQuotes.every(validDepthQuote) ||
       !event.deletedQuotes.every(id => typeof id === "string" && /^[1-9]\d*$/.test(id))) {
@@ -84,7 +99,7 @@ export function isValidCtraderDepthMessage(message, symbol, nowMs = Date.now()) 
   if (!depth || typeof depth !== "object" || Array.isArray(depth) ||
       depth.snapshotComplete !== false || depth.sequenceAvailable !== false ||
       depth.integrity !== "provider_sequence_unavailable" ||
-      !validDepthSide(depth.bids) || !validDepthSide(depth.asks)) {
+      !validDepthSide(depth.bids, "bid") || !validDepthSide(depth.asks, "ask")) {
     return false;
   }
   // Reconcile provider deltas with the resulting local book, not merely IDs
