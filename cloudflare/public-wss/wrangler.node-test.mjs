@@ -18,7 +18,14 @@ test("public WSS manifest exposes workers.dev while keeping preview and custom r
   assert.equal(config.preview_urls, false);
   assert.equal(config.routes, undefined);
 
-  assert.deepEqual(config.observability, { enabled: false });
+  assert.equal(config.observability.enabled, true);
+  assert.equal(config.observability.redact_query_string, true);
+  assert.deepEqual(config.observability.logs, {
+    enabled: true, head_sampling_rate: 0.01, invocation_logs: true, persist: true,
+  });
+  assert.deepEqual(config.observability.traces, {
+    enabled: true, head_sampling_rate: 0.01, persist: true,
+  });
   // Wrangler custom resource limits require the Standard Usage Model. The
   // Free-plan public ingress must rely on platform defaults, not a fictitious
   // subrequest cap that is unsupported for this billing model.
