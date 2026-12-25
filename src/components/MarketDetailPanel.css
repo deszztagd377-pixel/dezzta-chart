@@ -29,3 +29,23 @@
 .pair-detail__snapshot-values strong{overflow-wrap:anywhere;color:#e3edf8;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-variant-numeric:tabular-nums}
 .pair-detail__snapshot>p{margin:0;color:#9aacc5;font-size:10px}
 .pair-detail__snapshot>small{display:block}
+
+
+/* Hybrid Pro Pair Detail: evidence-first hierarchy for narrow Android screens. */
+.pair-detail { background:radial-gradient(ellipse at 88% 0%,rgba(24,91,139,.12),transparent 38%),#080d14; }
+.pair-detail__header { align-items:center; padding:2px 1px 12px; border-bottom:1px solid rgba(148,170,195,.13); }
+.pair-detail__header h2 { font-size:20px; letter-spacing:-.55px; }
+.pair-detail__eyebrow { color:#76d8c6; }
+.pair-detail__state { border-color:rgba(213,164,77,.24); background:rgba(213,164,77,.06); color:#d9b875; }
+.pair-detail__snapshot { border-color:rgba(77,183,214,.28); background:linear-gradient(120deg,rgba(13,49,65,.55),rgba(14,24,40,.94)); box-shadow:inset 0 1px rgba(255,255,255,.025); }
+.pair-detail__snapshot-values strong { font-size:clamp(10px,2.9vw,13px); }
+.pair-detail__grid { gap:8px; }
+.pair-detail__card { position:relative; overflow:hidden; min-height:112px; align-items:flex-start; padding:12px 10px; background:linear-gradient(145deg,#111e2c,#0c1521 78%); }
+.pair-detail__card::after { content:""; position:absolute; right:-24px; top:-30px; width:76px; height:76px; border:1px solid rgba(74,155,211,.09); border-radius:50%; pointer-events:none; }
+.pair-detail__card-icon { flex-basis:31px; width:31px; height:31px; border-radius:9px; }
+.pair-detail__card-copy { gap:6px; }
+.pair-detail__card-copy strong { font-size:10px; }
+.pair-detail__card-copy span { font-size:9px; }
+.pair-detail__card-copy small { color:#c9a66b; }
+.pair-detail__footnote { padding:10px 11px; border-left:2px solid rgba(103,213,194,.38); border-radius:0 8px 8px 0; background:rgba(103,213,194,.035); }
+@media(max-width:380px){.pair-detail__card{min-height:108px}.pair-detail__card-copy small{font-size:7px}}
