@@ -176,6 +176,27 @@ describe("ScannerLiquidityChangeAccumulator", () => {
     });
   });
 
+  it("rejects blank or control-character upstream session identities", () => {
+    const tracker = new ScannerLiquidityChangeAccumulator();
+    const start = 1_800_000_000_000;
+    tracker.publish(snapshot(10, start));
+    for (const [index, upstreamSessionId] of ["   ", "\t", "session-\u0000bad"].entries()) {
+      const sequence = 11 + index;
+      const timestampMs = start + 250 * (index + 1);
+      expect(tracker.publish(snapshot(sequence, timestampMs, undefined, undefined, {
+        upstreamSessionId,
+        sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
+        ingestAgeMs: 1, receivedAtMs: timestampMs,
+      }))).toMatchObject({ state: "warming_up", previousSequence: null, sequence });
+    }
+    expect(tracker.publish(snapshot(14, start + 1_000))).toMatchObject({
+      state: "warming_up", previousSequence: null, sequence: 14,
+    });
+    expect(tracker.publish(snapshot(15, start + 1_250))).toMatchObject({
+      state: "observed", previousSequence: 14, sequence: 15,
+    });
+  });
+
   it("restarts liquidity observation when the upstream session changes even if counters reset to zero", () => {
     const tracker = new ScannerLiquidityChangeAccumulator();
     const start = 1_800_000_000_000;
