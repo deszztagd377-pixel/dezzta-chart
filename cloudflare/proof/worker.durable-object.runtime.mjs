@@ -1272,4 +1272,33 @@ describe("synthetic Cloudflare Durable Object runtime", () => {
     });
   });
 
+  it("keeps SQLite authoritative after bootstrap when legacy KV becomes corrupt", async () => {
+    const seriesKey = "synthetic:DEMO:LEGACYRECOVERY:1m";
+    const stub = coordinatorStub(seriesKey);
+    await runInDurableObject(stub, async (_instance, state) => {
+      await state.storage.put("sequence:" + seriesKey, 77);
+    });
+
+    const first = await emit(seriesKey, 78);
+    expect(first.status).toBe(200);
+    expect(first.payload).toMatchObject({ accepted: true, sequence: "78" });
+
+    await runInDurableObject(stub, async (_instance, state) => {
+      await state.storage.put("sequence:" + seriesKey, -1);
+    });
+    const second = await emit(seriesKey, 79);
+    expect(second.status).toBe(200);
+    expect(second.payload).toMatchObject({ accepted: true, sequence: "79" });
+
+    await evictDurableObject(stub);
+    const persisted = await runInDurableObject(stub, async (_instance, state) => ({
+      state: state.storage.sql.exec(
+        "SELECT high_water FROM series_state WHERE series_key = ?", seriesKey,
+      ).toArray(),
+      legacyCursor: await state.storage.get("sequence:" + seriesKey),
+    }));
+    expect(persisted.state).toEqual([{ high_water: 79 }]);
+    expect(persisted.legacyCursor).toBe(-1);
+  });
+
 });
