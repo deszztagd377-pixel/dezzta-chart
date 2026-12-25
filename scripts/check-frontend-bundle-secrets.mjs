@@ -20,6 +20,9 @@ async function collectFiles(directory) {
   const files = [];
   for (const entry of entries) {
     const fullPath = path.join(directory, entry.name);
+    if (entry.isSymbolicLink()) {
+      throw new Error('Symbolic links are not allowed in frontend scan inputs.');
+    }
     if (entry.isDirectory()) files.push(...await collectFiles(fullPath));
     else if (entry.isFile() && SCANNED_EXTENSIONS.has(path.extname(entry.name))) files.push(fullPath);
   }
