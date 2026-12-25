@@ -140,6 +140,102 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
     cleanup();
   });
 
+  it("retries a partial Global OFF confirmation while the page remains hidden", async () => {
+    const partial = {
+      websocketOffConfirmed: true, ohlcvOffConfirmed: false,
+      spotOffConfirmed: true, ctraderOffConfirmed: true,
+    };
+    const complete = {
+      websocketOffConfirmed: true, ohlcvOffConfirmed: true,
+      spotOffConfirmed: true, ctraderOffConfirmed: true,
+    };
+    const shutdown = vi.fn().mockResolvedValueOnce(partial).mockResolvedValueOnce(complete);
+    const cleanup = installMarketFeedLifecycleShutdown({
+      apiBaseUrl: "https://http.example.test",
+      getIdToken: async () => "owner-token",
+      shutdown,
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(shutdown).toHaveBeenCalledTimes(1);
+    await new Promise(resolve => setTimeout(resolve, 600));
+    expect(shutdown).toHaveBeenCalledTimes(2);
+    cleanup();
+  });
+
+  it("keeps retrying an unconfirmed Global OFF after the app returns to foreground", async () => {
+    const partial = {
+      websocketOffConfirmed: true, ohlcvOffConfirmed: false,
+      spotOffConfirmed: true, ctraderOffConfirmed: true,
+    };
+    const complete = {
+      websocketOffConfirmed: true, ohlcvOffConfirmed: true,
+      spotOffConfirmed: true, ctraderOffConfirmed: true,
+    };
+    const shutdown = vi.fn().mockResolvedValueOnce(partial).mockResolvedValueOnce(complete);
+    const cleanup = installMarketFeedLifecycleShutdown({
+      apiBaseUrl: "https://http.example.test",
+      getIdToken: async () => "owner-token",
+      shutdown,
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise(resolve => setTimeout(resolve, 650));
+    expect(shutdown).toHaveBeenCalledTimes(2);
+    cleanup();
+  });
+
+  it("retries one transient Global OFF transport failure without enabling any feed", async () => {
+    const complete = {
+      websocketOffConfirmed: true, ohlcvOffConfirmed: true,
+      spotOffConfirmed: true, ctraderOffConfirmed: true,
+    };
+    const shutdown = vi.fn().mockRejectedValueOnce(new Error("temporary network failure"))
+      .mockResolvedValueOnce(complete);
+    const cleanup = installMarketFeedLifecycleShutdown({
+      apiBaseUrl: "https://http.example.test",
+      getIdToken: async () => "owner-token",
+      shutdown,
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    window.dispatchEvent(new Event("pagehide"));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(shutdown).toHaveBeenCalledTimes(1);
+    await new Promise(resolve => setTimeout(resolve, 600));
+    expect(shutdown).toHaveBeenCalledTimes(2);
+    cleanup();
+  });
+
+
+  it("keeps a bounded Global OFF retry alive when cleanup follows a failed shutdown", async () => {
+    const failure = new Error("temporary shutdown transport failure");
+    const shutdown = vi.fn()
+      .mockRejectedValueOnce(failure)
+      .mockResolvedValueOnce({
+        websocketOffConfirmed: true, ohlcvOffConfirmed: true,
+        spotOffConfirmed: true, ctraderOffConfirmed: true,
+      });
+    const getIdToken = vi.fn().mockResolvedValue("owner-token");
+    const cleanup = installMarketFeedLifecycleShutdown({
+      apiBaseUrl: "https://http.example.test",
+      getIdToken,
+      shutdown,
+    });
+
+    await new Promise(resolve => setTimeout(resolve, 0));
+    cleanup();
+    await new Promise(resolve => setTimeout(resolve, 650));
+
+    expect(shutdown).toHaveBeenCalledTimes(2);
+    expect(shutdown.mock.calls.every(call => call[0] === "https://http.example.test")).toBe(true);
+  });
+
   it("uses a one-time token fallback if pagehide occurs before token caching completes", async () => {
     const shutdown = vi.fn().mockResolvedValue({
       websocketOffConfirmed: true,
