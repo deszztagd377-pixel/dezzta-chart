@@ -87,6 +87,22 @@ export function isValidCtraderDepthMessage(message, symbol, nowMs = Date.now()) 
       !validDepthSide(depth.bids) || !validDepthSide(depth.asks)) {
     return false;
   }
+  // Reconcile provider deltas with the resulting local book, not merely IDs
+  // within the delta arrays. This prevents a stale or mismatched book being
+  // accepted as current depth.
+  const bookQuotes = new Map();
+  for (const [side, levels] of [["bid", depth.bids], ["ask", depth.asks]]) {
+    for (const [price, size, id] of levels) {
+      if (bookQuotes.has(id)) return false;
+      bookQuotes.set(id, { side, price, size });
+    }
+  }
+  for (const quote of event.newQuotes) {
+    const observed = bookQuotes.get(quote.id);
+    if (!observed || observed.side !== quote.side ||
+        observed.price !== quote.price || observed.size !== quote.size) return false;
+  }
+  if (deletedQuoteIds.some(id => bookQuotes.has(id))) return false;
   const ageMs = nowMs - event.receivedAtMs;
   return ageMs >= -5_000 && ageMs <= 15_000;
 }
