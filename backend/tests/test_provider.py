@@ -120,7 +120,7 @@ def test_error_message_alone_does_not_mark_live():
         error = SimpleNamespace(err="invalid subscription", code=5, is_last=True)
         m, service, _ = manager(lambda: FakeLive(records=[error]))
         await m.start()
-        await asyncio.sleep(0.1)
+        assert await wait_for(lambda: service.counters.get("rejected_unsupported_record", 0) == 1)
         state = m.state
         counters = dict(service.counters)
         await m.stop()
