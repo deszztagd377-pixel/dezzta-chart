@@ -1,5 +1,5 @@
 function isDecimalString(value) {
-  return typeof value === "string" && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value);
+  return typeof value === "string" && /^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(value);
 }
 
 function compareDecimalStrings(left, right) {
@@ -40,7 +40,7 @@ export function isValidBinanceSpotKline(event, symbol) {
 
 function validDepthQuote(quote) {
   return Boolean(quote && typeof quote === "object" && !Array.isArray(quote) &&
-    typeof quote.id === "string" && /^[1-9]\d*$/.test(quote.id) &&
+    typeof quote.id === "string" && /^[1-9]\\d*$/.test(quote.id) &&
     (quote.side === "bid" || quote.side === "ask") &&
     isPositiveDecimalString(quote.price) && isPositiveDecimalString(quote.size));
 }
@@ -49,7 +49,27 @@ function validDepthSide(levels) {
   return Array.isArray(levels) && levels.every(level =>
     Array.isArray(level) && level.length === 3 &&
     isPositiveDecimalString(level[0]) && isPositiveDecimalString(level[1]) &&
-    typeof level[2] === "string" && /^[1-9]\d*$/.test(level[2]));
+    typeof level[2] === "string" && /^[1-9]\\d*$/.test(level[2]));
+}
+
+function depthBookMatchesEvent(event, depth) {
+  const book = new Map();
+  for (const [side, levels] of [["bid", depth.bids], ["ask", depth.asks]]) {
+    for (const [price, size, id] of levels) {
+      if (book.has(id)) return false;
+      book.set(id, { side, price, size });
+    }
+  }
+  for (const quote of event.newQuotes) {
+    const current = book.get(quote.id);
+    if (!current || current.side !== quote.side ||
+        compareDecimalStrings(current.price, quote.price) !== 0 ||
+        compareDecimalStrings(current.size, quote.size) !== 0) return false;
+  }
+  for (const id of event.deletedQuotes) {
+    if (book.has(id)) return false;
+  }
+  return true;
 }
 
 export function isValidCtraderDepthMessage(message, symbol, nowMs = Date.now()) {
@@ -67,7 +87,7 @@ export function isValidCtraderDepthMessage(message, symbol, nowMs = Date.now()) 
       !Array.isArray(event.newQuotes) || !Array.isArray(event.deletedQuotes) ||
       event.newQuotes.length + event.deletedQuotes.length === 0 ||
       !event.newQuotes.every(validDepthQuote) ||
-      !event.deletedQuotes.every(id => typeof id === "string" && /^[1-9]\d*$/.test(id))) {
+      !event.deletedQuotes.every(id => typeof id === "string" && /^[1-9]\\d*$/.test(id))) {
     return false;
   }
   const newQuoteIds = event.newQuotes.map(quote => quote.id);
@@ -84,7 +104,8 @@ export function isValidCtraderDepthMessage(message, symbol, nowMs = Date.now()) 
   if (!depth || typeof depth !== "object" || Array.isArray(depth) ||
       depth.snapshotComplete !== false || depth.sequenceAvailable !== false ||
       depth.integrity !== "provider_sequence_unavailable" ||
-      !validDepthSide(depth.bids) || !validDepthSide(depth.asks)) {
+      !validDepthSide(depth.bids) || !validDepthSide(depth.asks) ||
+      !depthBookMatchesEvent(event, depth)) {
     return false;
   }
   const ageMs = nowMs - event.receivedAtMs;
