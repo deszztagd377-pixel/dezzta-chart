@@ -57,11 +57,15 @@ export class ScannerDepthSnapshotStore {
     const eventTimeMs = value.eventTimeMs;
     const telemetry = value.feedIntegrity;
     const feedIntegrity = typeof telemetry === 'object' && telemetry !== null && !Array.isArray(telemetry) &&
+      typeof (telemetry as Record<string, unknown>).upstreamSessionId === 'string' &&
+      (telemetry as Record<string, unknown>).upstreamSessionId.length > 0 &&
+      (telemetry as Record<string, unknown>).upstreamSessionId.length <= 128 &&
       Number.isSafeInteger((telemetry as Record<string, unknown>).sequenceGaps) && Number((telemetry as Record<string, unknown>).sequenceGaps) >= 0 &&
       Number.isSafeInteger((telemetry as Record<string, unknown>).duplicateOrReplayFrames) && Number((telemetry as Record<string, unknown>).duplicateOrReplayFrames) >= 0 &&
       Number.isSafeInteger((telemetry as Record<string, unknown>).outOfOrderFrames) && Number((telemetry as Record<string, unknown>).outOfOrderFrames) >= 0 &&
       typeof eventTimeMs === 'number' && Number.isSafeInteger(eventTimeMs) && eventTimeMs >= 0
       ? Object.freeze({
+          upstreamSessionId: (telemetry as Record<string, unknown>).upstreamSessionId as string,
           sequenceGaps: Number((telemetry as Record<string, unknown>).sequenceGaps),
           duplicateOrReplayFrames: Number((telemetry as Record<string, unknown>).duplicateOrReplayFrames),
           outOfOrderFrames: Number((telemetry as Record<string, unknown>).outOfOrderFrames),
@@ -90,6 +94,7 @@ export class ScannerDepthSnapshotStore {
     // from the preceding snapshot; any newly observed anomaly resets it.
     const integrityCountersUnchanged = Boolean(
       existing?.feedIntegrity && feedIntegrity &&
+      existing.feedIntegrity.upstreamSessionId === feedIntegrity.upstreamSessionId &&
       existing.feedIntegrity.sequenceGaps === feedIntegrity.sequenceGaps &&
       existing.feedIntegrity.duplicateOrReplayFrames === feedIntegrity.duplicateOrReplayFrames &&
       existing.feedIntegrity.outOfOrderFrames === feedIntegrity.outOfOrderFrames,
