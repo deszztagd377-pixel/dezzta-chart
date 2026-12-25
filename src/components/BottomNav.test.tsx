@@ -16,7 +16,6 @@ describe('BottomNav', () => {
     const markup = renderToStaticMarkup(
       <BottomNav activeItem="chart" onSelect={vi.fn()} />,
     );
-
     expect(markup).toContain('aria-label="Main navigation"');
     for (const label of Object.values(labels)) expect(markup).toContain(label);
     expect((markup.match(/<button\b/g) ?? [])).toHaveLength(5);
@@ -29,7 +28,7 @@ describe('BottomNav', () => {
         <BottomNav activeItem={activeItem} onSelect={vi.fn()} />,
       );
       expect((markup.match(/aria-current="page"/g) ?? [])).toHaveLength(1);
-      expect(markup).toContain(\`aria-label="\${labels[activeItem]}" aria-current="page"\`);
+      expect(markup).toContain('aria-label="' + labels[activeItem] + '" aria-current="page"');
     },
   );
 });
