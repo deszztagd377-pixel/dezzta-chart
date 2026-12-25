@@ -65,7 +65,7 @@ jobs:
           fi
 
       - name: Record recovery and close incident
-        if: success()
+        if: success() && env.URL != ''
         shell: bash
         run: |
           set -euo pipefail
