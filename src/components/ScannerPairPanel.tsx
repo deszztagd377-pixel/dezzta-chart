@@ -406,6 +406,9 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
   const freshDepthRows = depthRows.filter(row => row.analysis.ok);
   const selectedDepthRow = depthRows.find(row => row.snapshot.canonicalInstrumentId === baseId);
   const selectedDepthFeedIntegrity = selectedDepthRow?.snapshot.feedIntegrity ?? null;
+  const hasTradeFlowObservation = (tradeFlowSnapshot?.tradeCount ?? 0) > 0;
+  const hasLiveActivityWindow = scannerLiveStatus === "subscribed" &&
+    tradeActivitySnapshot?.canonicalInstrumentId === baseId.toLowerCase();
   const freshDepthByInstrument = useMemo(() => new Map(
     freshDepthRows.flatMap(row => row.analysis.ok
       ? [[row.analysis.canonicalInstrumentId, row.analysis] as const]
@@ -528,16 +531,16 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
         <p>Hanya pair terpilih yang berlangganan. Pair lain tidak membuka stream. Global server harus sudah ON secara manual di kontrol Spot.</p>
         <div className="scanner-pair__trade-flow" aria-live="polite" aria-label="Selected pair live trade flow">
           <strong>{scannerLiveStatus === "subscribed" ? "LIVE AGG-TRADE FLOW" : scannerLiveEventCount > 0 ? "LAST SESSION AGG-TRADE FLOW" : "WAITING FOR LIVE AGG-TRADE FLOW"} · {tradeFlowSnapshot?.rawSymbol ?? baseInstrument?.rawSymbol ?? "—"}</strong>
-          <span>Trade count: {tradeFlowSnapshot?.tradeCount ?? 0}</span>
-          <span>Buy volume: {(tradeFlowSnapshot?.buyBaseVolume ?? 0).toLocaleString(undefined, { maximumFractionDigits: 8 })}</span>
-          <span>Sell volume: {(tradeFlowSnapshot?.sellBaseVolume ?? 0).toLocaleString(undefined, { maximumFractionDigits: 8 })}</span>
-          <span>CVD base: {(tradeFlowSnapshot?.cvdBase ?? 0).toLocaleString(undefined, { maximumFractionDigits: 8 })}</span>
-          <span>CVD quote: {(tradeFlowSnapshot?.cvdQuote ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+          <span>Trade count: {hasTradeFlowObservation ? tradeFlowSnapshot?.tradeCount : "—"}</span>
+          <span>Buy volume: {hasTradeFlowObservation ? tradeFlowSnapshot?.buyBaseVolume.toLocaleString(undefined, { maximumFractionDigits: 8 }) : "—"}</span>
+          <span>Sell volume: {hasTradeFlowObservation ? tradeFlowSnapshot?.sellBaseVolume.toLocaleString(undefined, { maximumFractionDigits: 8 }) : "—"}</span>
+          <span>CVD base: {hasTradeFlowObservation ? tradeFlowSnapshot?.cvdBase.toLocaleString(undefined, { maximumFractionDigits: 8 }) : "—"}</span>
+          <span>CVD quote: {hasTradeFlowObservation ? tradeFlowSnapshot?.cvdQuote.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "—"}</span>
           <div className="scanner-pair__activity" data-state={tradeActivitySnapshot?.state ?? "insufficient_baseline"}>
-            <strong>TRADE ACTIVITY · {tradeActivitySnapshot?.state === "surge" ? "SURGE OBSERVED" : tradeActivitySnapshot?.state === "normal" ? "BASELINE RANGE" : "BUILDING BASELINE"}</strong>
-            <span>Recent trades / sec: {(tradeActivitySnapshot?.tradesPerSecond ?? 0).toFixed(2)}</span>
-            <span>Quote notional / sec ({scannerQuoteAssetLabel(baseInstrument)}): {(tradeActivitySnapshot?.quoteNotionalPerSecond ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
-            <span>Activity vs prior 55s: {tradeActivitySnapshot?.activityMultiple === null || tradeActivitySnapshot?.activityMultiple === undefined ? "insufficient baseline" : `${tradeActivitySnapshot.activityMultiple.toFixed(2)}×`}</span>
+            <strong>TRADE ACTIVITY · {!hasLiveActivityWindow ? "WAITING FOR ACTIVE STREAM" : tradeActivitySnapshot?.state === "surge" ? "SURGE OBSERVED" : tradeActivitySnapshot?.state === "normal" ? "BASELINE RANGE" : "BUILDING BASELINE"}</strong>
+            <span>Recent trades / sec: {hasLiveActivityWindow ? tradeActivitySnapshot?.tradesPerSecond.toFixed(2) : "—"}</span>
+            <span>Quote notional / sec ({scannerQuoteAssetLabel(baseInstrument)}): {hasLiveActivityWindow ? tradeActivitySnapshot?.quoteNotionalPerSecond.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "—"}</span>
+            <span>Activity vs prior 55s: {!hasLiveActivityWindow ? "waiting for active stream" : tradeActivitySnapshot?.activityMultiple === null || tradeActivitySnapshot?.activityMultiple === undefined ? "insufficient baseline" : `${tradeActivitySnapshot.activityMultiple.toFixed(2)}×`}</span>
             <small>5-second observed Binance aggTrade window versus the preceding 55 seconds. Surge means elevated trade frequency only; it is not a price-direction forecast.</small>
           </div>
           <small>Source: Binance Spot aggTrade · rolling accepted-event window · resets on pair change. CVD is executed taker flow, not resting liquidity or participant identity.</small>

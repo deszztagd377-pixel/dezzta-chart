@@ -59,6 +59,10 @@ describe("ScannerPairPanel", () => {
     expect(markup).toContain("Connect selected pair");
     expect(markup).toContain("Stop pair stream");
     expect(markup).toContain("Selected pair WSS");
+    expect(markup).toContain("Trade count: —");
+    expect(markup).toContain("Buy volume: —");
+    expect(markup).toContain("Recent trades / sec: —");
+    expect(markup).toContain("WAITING FOR ACTIVE STREAM");
     expect(markup).toContain('role="status"');
     expect(markup).toContain("tidak mengaktifkan WebSocket atau upstream");
     expect(markup).not.toContain("STREAM ON");
