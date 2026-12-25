@@ -30,3 +30,13 @@
 .nav-item.active{background-image:linear-gradient(145deg,rgba(0,128,255,.43),rgba(78,54,197,.31) 58%,rgba(0,203,211,.16))}
 .nav-item:focus-visible{outline-offset:-2px}
 @media(prefers-reduced-motion:reduce){.nav-item{transition:none;transform:none!important}}
+
+
+.bottom-nav{background:linear-gradient(180deg,rgba(7,16,39,.98),rgba(2,7,21,.995));border-top:1px solid rgba(35,132,255,.42);box-shadow:0 -8px 28px rgba(0,62,177,.13),inset 0 1px rgba(124,181,255,.055)}
+.nav-item{position:relative;overflow:hidden;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.nav-item::before{content:"";position:absolute;inset:2px;border-radius:10px;background:linear-gradient(135deg,rgba(0,140,255,.18),rgba(107,58,220,.13) 58%,rgba(0,208,201,.1));opacity:0;transition:opacity .16s ease;pointer-events:none}
+.nav-item.active::before{opacity:1}
+.nav-item>*{position:relative}
+.nav-item.active .nav-label{color:#d8f6ff;text-shadow:0 0 9px rgba(65,199,255,.25)}
+.nav-item:not(.active):hover{color:#b7dfff}
+@media(prefers-reduced-motion:reduce){.nav-item::before{transition:none}}
