@@ -183,6 +183,7 @@ const App: React.FC = () => {
               pairLabel={selectedSpotChart?.rawSymbol ?? selectedContract?.raw_symbol ?? null}
               spotInstrument={selectedSpotChart}
               onOpenWatchlist={() => setActiveItem('watchlist')}
+              onBackToChart={() => setActiveItem('chart')}
             />
           </section>
         )}
