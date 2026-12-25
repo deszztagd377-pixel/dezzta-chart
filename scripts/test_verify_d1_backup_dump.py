@@ -79,18 +79,16 @@ CREATE TABLE websocket_server_control (
         self.assertEqual(result["integrity"], "ok")
 
     def test_encrypted_d1_dump_rejects_wrong_passphrase_and_tampering(self, tmp_path):
-        from cryptography.exceptions import InvalidTag
-
         plaintext = tmp_path / "d1-export.sql"
         encrypted = tmp_path / "d1-export.sql.enc"
         plaintext.write_text(self.build_schema_dump(), encoding="utf-8")
         encrypt_backup_file(plaintext, encrypted, b"gate10-test-passphrase-32-bytes")
-        with self.assertRaises(InvalidTag):
+        with self.assertRaisesRegex(ValueError, "backup_authentication_failed"):
             verify_encrypted_dump_file(encrypted, b"wrong-passphrase-32-bytes-long")
         damaged = bytearray(encrypted.read_bytes())
         damaged[len(damaged) // 2] ^= 1
         encrypted.write_bytes(damaged)
-        with self.assertRaises(InvalidTag):
+        with self.assertRaisesRegex(ValueError, "backup_authentication_failed"):
             verify_encrypted_dump_file(encrypted, b"gate10-test-passphrase-32-bytes")
 
     def test_foreign_key_violations_are_rejected_after_restore(self):
