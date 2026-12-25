@@ -169,3 +169,10 @@
 .pair-detail__replay>footer button:disabled{opacity:.55}
 .pair-detail__replay>footer small{margin-left:auto;color:#d5ad70;font-size:7px;font-weight:900;letter-spacing:.6px}
 @media(prefers-reduced-motion:reduce){.pair-detail__replay *{transition:none!important;animation:none!important}}
+
+/* Analysis modules: touch feedback, keyboard focus and reduced-motion support. */
+.pair-detail__tabs button,.pair-detail__feature,.pair-detail__insight>button{transition:transform .15s ease,background .15s ease,border-color .15s ease,box-shadow .15s ease,filter .15s ease}
+.pair-detail__tabs button:not(:disabled):active,.pair-detail__feature:not(:disabled):active,.pair-detail__insight>button:not(:disabled):active{transform:translateY(1px);filter:brightness(1.13)}
+.pair-detail__tabs button:focus-visible,.pair-detail__feature:focus-visible,.pair-detail__insight>button:focus-visible{outline:2px solid #48cfff;outline-offset:2px}
+.pair-detail__feature[aria-expanded=true]{border-color:rgba(56,196,255,.78);background:linear-gradient(135deg,rgba(0,112,218,.32),rgba(66,46,160,.29) 66%,rgba(0,156,166,.13));box-shadow:0 0 15px rgba(0,126,255,.14),inset 0 1px rgba(255,255,255,.06)}
+@media(prefers-reduced-motion:reduce){.pair-detail__tabs button,.pair-detail__feature,.pair-detail__insight>button{transition:none}}
