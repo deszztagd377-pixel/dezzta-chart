@@ -192,12 +192,6 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
           </div>
         )}
       </div>
-      <div className="spot-chart-drawing-tools" role="toolbar" aria-label="Drawing tools">
-        <span>DRAW</span>
-        <button type="button" aria-pressed={drawingTool === 'cursor'} onClick={() => setDrawingTool('cursor')}>Cursor</button>
-        <button type="button" aria-pressed={drawingTool === 'horizontal'} onClick={() => setDrawingTool('horizontal')}>＋ Price level</button>
-        <button type="button" onClick={() => { const series = candleSeriesRef.current; if (series) priceLinesRef.current.forEach(line => series.removePriceLine(line)); priceLinesRef.current = []; }}>Clear levels</button>
-      </div>
       <div className="spot-chart-toolbar" role="toolbar" aria-label="Chart controls">
         <button type="button" aria-pressed={crosshairEnabled} onClick={() => setCrosshairEnabled(value => !value)}>Crosshair</button>
         <button type="button" aria-pressed={gridEnabled} onClick={() => setGridEnabled(value => !value)}>Grid</button>
@@ -205,8 +199,16 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
         <button type="button" onClick={() => chartRef.current?.timeScale().fitContent()}>Fit chart</button>
         <button type="button" onClick={onBackToFutures}>Back</button>
       </div>
-      <div className={`spot-main-chart__canvas ${drawingTool === 'horizontal' ? 'is-drawing-level' : ''}`} ref={containerRef}>
-        {snapshot.candles.length === 0 && <p>Belum ada candle asli yang diterima. Aktifkan Spot Stream untuk memuat data Binance.</p>}
+      <div className="spot-chart-stage">
+        <div className="spot-chart-drawing-tools" role="toolbar" aria-label="Vertical drawing tools">
+          <span>TOOLS</span>
+          <button type="button" aria-label="Cursor" title="Cursor" aria-pressed={drawingTool === 'cursor'} onClick={() => setDrawingTool('cursor')}>↖</button>
+          <button type="button" aria-label="Horizontal price level" title="Horizontal price level" aria-pressed={drawingTool === 'horizontal'} onClick={() => setDrawingTool('horizontal')}>—</button>
+          <button type="button" aria-label="Clear price levels" title="Clear price levels" onClick={() => { const series = candleSeriesRef.current; if (series) priceLinesRef.current.forEach(line => series.removePriceLine(line)); priceLinesRef.current = []; }}>⌫</button>
+        </div>
+        <div className={`spot-main-chart__canvas ${drawingTool === 'horizontal' ? 'is-drawing-level' : ''}`} ref={containerRef}>
+          {snapshot.candles.length === 0 && <p>Belum ada candle asli yang diterima. Aktifkan Spot Stream untuk memuat data Binance.</p>}
+        </div>
       </div>
       <footer aria-live="polite">{snapshot.candles.length} candle asli · {latestCandle ? `Candle terakhir ${new Date(latestCandle.openTimeMs).toLocaleString()}` : 'menunggu snapshot'} · {drawingTool === 'horizontal' ? 'Pilih posisi pada chart untuk menambah level harga.' : 'Tap ＋ Price level untuk menandai harga.'} · {snapshot.status === 'stale' ? 'STREAM OFF · data terakhir dipertahankan' : snapshot.status === 'ready' ? 'menunggu update kline Binance berikutnya' : 'belum ada data'} · Tidak ada data buatan.</footer>
     </section>
