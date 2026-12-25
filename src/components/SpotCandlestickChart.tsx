@@ -32,6 +32,7 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
   const [drawingTool, setDrawingTool] = useState<DrawingTool>('cursor');
   const lastRenderedCandlesRef = useRef<readonly SpotCandlePoint[] | null>(null);
   const [indicatorTab, setIndicatorTab] = useState<IndicatorTab>('basic');
+  const [intervalCategory, setIntervalCategory] = useState<'seconds' | 'minutes' | 'hours' | 'days'>('minutes');
   const [smaEnabled, setSmaEnabled] = useState(false);
   const [emaEnabled, setEmaEnabled] = useState(false);
   const [volumeEnabled, setVolumeEnabled] = useState(true);
@@ -171,17 +172,18 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
         <div><span>LOW</span><strong>{latestLow}</strong></div>
         <div><span>BASE VOL</span><strong>{latestVolume}</strong></div>
       </div>
-      <div className="spot-chart-intervals" aria-label="Spot chart intervals">
-        <div className="spot-chart-interval-group" role="group" aria-label="Seconds intervals">
-          <span>SEC</span>
-          {['1s','2s','3s','5s','10s','15s','30s','45s'].map(interval => (
-            <button key={interval} type="button" disabled aria-pressed={false} title="Seconds interval is not yet verified by the active provider contract">{interval}</button>
-          ))}
+      <div className="spot-chart-timeframe" aria-label="Timeframe selection">
+        <div className="spot-chart-timeframe__categories" role="group" aria-label="Timeframe category">
+          <button type="button" className={intervalCategory === 'seconds' ? 'is-active' : ''} aria-pressed={intervalCategory === 'seconds'} onClick={() => setIntervalCategory('seconds')}>Seconds</button>
+          <button type="button" className={intervalCategory === 'minutes' ? 'is-active' : ''} aria-pressed={intervalCategory === 'minutes'} onClick={() => setIntervalCategory('minutes')}>Minutes</button>
+          <button type="button" className={intervalCategory === 'hours' ? 'is-active' : ''} aria-pressed={intervalCategory === 'hours'} onClick={() => setIntervalCategory('hours')}>Hours</button>
+          <button type="button" className={intervalCategory === 'days' ? 'is-active' : ''} aria-pressed={intervalCategory === 'days'} onClick={() => setIntervalCategory('days')}>Days</button>
         </div>
-        <div className="spot-chart-interval-group" role="group" aria-label="Minute and higher intervals">
-          <span>TIME</span>
-          {['1m','3m','5m','15m','1h','4h','1D'].map(interval => (
-            <button key={interval} type="button" disabled={interval !== '1m'} className={interval === '1m' ? 'is-active' : ''} aria-pressed={interval === '1m'} title={interval === '1m' ? 'Verified Binance Spot kline interval' : 'Interval source not verified'}>{interval}</button>
+        <div className="spot-chart-intervals" role="group" aria-label={`${intervalCategory} chart intervals`}>
+          {(intervalCategory === 'seconds' ? ['1s','2s','3s','5s','10s','15s','30s','45s'] :
+            intervalCategory === 'minutes' ? ['1m','3m','5m','15m'] :
+              intervalCategory === 'hours' ? ['1h','4h','12h'] : ['1D','1W']).map(interval => (
+            <button key={interval} type="button" disabled={interval !== '1m'} className={interval === '1m' ? 'is-active' : ''} aria-pressed={interval === '1m'} title={interval === '1m' ? 'Verified Binance Spot kline interval' : 'Interval source not verified by the active provider contract'}>{interval}</button>
           ))}
         </div>
       </div>
