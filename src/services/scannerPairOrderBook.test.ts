@@ -295,6 +295,7 @@ describe('order-book feed integrity telemetry', () => {
   it('accepts well-formed integrity counters and explicit unknown ingest age', () => {
     const result = analyzeOrderBookSnapshot(snapshot({
       feedIntegrity: {
+        upstreamSessionId: 'session-1',
         sequenceGaps: 0, duplicateOrReplayFrames: 1, outOfOrderFrames: 0,
         ingestAgeMs: null, receivedAtMs: NOW - 100,
       },
@@ -318,6 +319,7 @@ describe('order-book feed integrity telemetry', () => {
   it('rejects malformed ingest age and receive timestamp telemetry', () => {
     expect(analyzeOrderBookSnapshot(snapshot({
       feedIntegrity: {
+        upstreamSessionId: 'session-1',
         sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
         ingestAgeMs: -1, receivedAtMs: NOW,
       },
