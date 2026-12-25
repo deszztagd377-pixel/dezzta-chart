@@ -57,3 +57,17 @@ describe('MarketDetailPanel', () => {
     expect(html).toContain('Open Watchlist');
   });
 });
+
+
+describe('MarketDetailPanel visual interaction affordances', () => {
+  it('keeps all four section controls accessible and exposes selected module state', () => {
+    const html = renderToStaticMarkup(
+      <MarketDetailPanel pairLabel="BTCUSDT" spotInstrument={null} onOpenWatchlist={vi.fn()} />,
+    );
+    expect(html).toContain('aria-label="Analysis sections"');
+    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain('pair-detail__feature-grid');
+    expect(html).toContain('pair-detail__metric-grid');
+    expect(html).toContain('pair-detail__replay');
+  });
+});
