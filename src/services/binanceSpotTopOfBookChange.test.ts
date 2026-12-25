@@ -34,11 +34,11 @@ describe("compareBinanceSpotTopOfBookSnapshots", () => {
     const current = snapshot(1_800_000_015_000, {
       rows: [
         { ...previous.rows[0], ticker: { ...previous.rows[0].ticker, bidPrice: 101, bidQuantity: 70_000 / 101,
-          askPrice: 101.0202020202, askQuantity: 35_000 / 101.0202020202 },
+          askPrice: 101.0202020202, askQuantity: 35_000 / 101.0202020202, receivedAtMs: 1_800_000_015_000 },
           metrics: { spread: 101.0202020202 - 101, spreadBps: 2,
             bidNotional: 70_000, askNotional: 35_000, imbalance: 1 / 3 },
           bestLevelQuoteNotional: 105_000 },
-        { ...previous.rows[1], quoteAsset: "USDT" },
+        { ...previous.rows[1], quoteAsset: "USDT", ticker: { ...previous.rows[1].ticker, receivedAtMs: 1_800_000_015_000 } },
       ],
     });
     const result = compareBinanceSpotTopOfBookSnapshots(previous, current);
@@ -86,11 +86,11 @@ describe("compareBinanceSpotTopOfBookSnapshots", () => {
     const previous = snapshot(1_800_000_000_000);
     const current = snapshot(previous.receivedAtMs + 1_000, {
       rows: [
-        { ...previous.rows[0], ticker: { ...previous.rows[0].ticker, bidQuantity: 61_000 / previous.rows[0].ticker.bidPrice },
+        { ...previous.rows[0], ticker: { ...previous.rows[0].ticker, receivedAtMs: previous.receivedAtMs + 1_000, bidQuantity: 61_000 / previous.rows[0].ticker.bidPrice },
           metrics: { ...previous.rows[0].metrics, bidNotional: 61_000,
             imbalance: (61_000 - previous.rows[0].metrics.askNotional) / (61_000 + previous.rows[0].metrics.askNotional) },
           bestLevelQuoteNotional: 61_000 + previous.rows[0].metrics.askNotional },
-        { ...previous.rows[1], ticker: { ...previous.rows[1].ticker, askQuantity: 20 / previous.rows[1].ticker.askPrice },
+        { ...previous.rows[1], ticker: { ...previous.rows[1].ticker, receivedAtMs: previous.receivedAtMs + 1_000, askQuantity: 20 / previous.rows[1].ticker.askPrice },
           metrics: { ...previous.rows[1].metrics, askNotional: 20,
             imbalance: (previous.rows[1].metrics.bidNotional - 20) / (previous.rows[1].metrics.bidNotional + 20) },
           bestLevelQuoteNotional: previous.rows[1].metrics.bidNotional + 20 },
