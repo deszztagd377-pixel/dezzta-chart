@@ -11,6 +11,7 @@ export interface OrderBookLevel {
 }
 
 export interface OrderBookFeedIntegrity {
+  upstreamSessionId: string;
   sequenceGaps: number;
   duplicateOrReplayFrames: number;
   outOfOrderFrames: number;
