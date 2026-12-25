@@ -56,16 +56,19 @@ export class ScannerDepthSnapshotStore {
     const timestampMs = value.receivedAtMs;
     const eventTimeMs = value.eventTimeMs;
     const telemetry = value.feedIntegrity;
-    const feedIntegrity = typeof telemetry === 'object' && telemetry !== null && !Array.isArray(telemetry) &&
-      typeof (telemetry as Record<string, unknown>).upstreamSessionId === 'string' &&
-      (telemetry as Record<string, unknown>).upstreamSessionId.length > 0 &&
-      (telemetry as Record<string, unknown>).upstreamSessionId.length <= 128 &&
-      Number.isSafeInteger((telemetry as Record<string, unknown>).sequenceGaps) && Number((telemetry as Record<string, unknown>).sequenceGaps) >= 0 &&
-      Number.isSafeInteger((telemetry as Record<string, unknown>).duplicateOrReplayFrames) && Number((telemetry as Record<string, unknown>).duplicateOrReplayFrames) >= 0 &&
-      Number.isSafeInteger((telemetry as Record<string, unknown>).outOfOrderFrames) && Number((telemetry as Record<string, unknown>).outOfOrderFrames) >= 0 &&
+    const telemetryRecord = typeof telemetry === 'object' && telemetry !== null && !Array.isArray(telemetry)
+      ? telemetry as Record<string, unknown> : null;
+    const upstreamSessionId = telemetryRecord?.upstreamSessionId;
+    const feedIntegrity = telemetryRecord !== null &&
+      typeof upstreamSessionId === 'string' &&
+      upstreamSessionId.length > 0 &&
+      upstreamSessionId.length <= 128 &&
+      Number.isSafeInteger(telemetryRecord.sequenceGaps) && Number(telemetryRecord.sequenceGaps) >= 0 &&
+      Number.isSafeInteger(telemetryRecord.duplicateOrReplayFrames) && Number((telemetry as Record<string, unknown>).duplicateOrReplayFrames) >= 0 &&
+      Number.isSafeInteger(telemetryRecord.outOfOrderFrames) && Number((telemetry as Record<string, unknown>).outOfOrderFrames) >= 0 &&
       typeof eventTimeMs === 'number' && Number.isSafeInteger(eventTimeMs) && eventTimeMs >= 0
       ? Object.freeze({
-          upstreamSessionId: (telemetry as Record<string, unknown>).upstreamSessionId as string,
+          upstreamSessionId: upstreamSessionId,
           sequenceGaps: Number((telemetry as Record<string, unknown>).sequenceGaps),
           duplicateOrReplayFrames: Number((telemetry as Record<string, unknown>).duplicateOrReplayFrames),
           outOfOrderFrames: Number((telemetry as Record<string, unknown>).outOfOrderFrames),
