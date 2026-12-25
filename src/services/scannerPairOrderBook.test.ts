@@ -305,10 +305,10 @@ describe('order-book feed integrity telemetry', () => {
 
   it('rejects negative, fractional, unsafe and non-finite integrity counters', () => {
     for (const feedIntegrity of [
-      { sequenceGaps: -1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0, ingestAgeMs: 0, receivedAtMs: NOW },
-      { sequenceGaps: 0.5, duplicateOrReplayFrames: 0, outOfOrderFrames: 0, ingestAgeMs: 0, receivedAtMs: NOW },
-      { sequenceGaps: Number.MAX_SAFE_INTEGER + 1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0, ingestAgeMs: 0, receivedAtMs: NOW },
-      { sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: Infinity, ingestAgeMs: 0, receivedAtMs: NOW },
+      { upstreamSessionId: 'session-1', sequenceGaps: -1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0, ingestAgeMs: 0, receivedAtMs: NOW },
+      { upstreamSessionId: 'session-1', sequenceGaps: 0.5, duplicateOrReplayFrames: 0, outOfOrderFrames: 0, ingestAgeMs: 0, receivedAtMs: NOW },
+      { upstreamSessionId: 'session-1', sequenceGaps: Number.MAX_SAFE_INTEGER + 1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0, ingestAgeMs: 0, receivedAtMs: NOW },
+      { upstreamSessionId: 'session-1', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: Infinity, ingestAgeMs: 0, receivedAtMs: NOW },
     ]) {
       expect(analyzeOrderBookSnapshot(snapshot({ feedIntegrity }), options)).toEqual({
         ok: false, reason: 'invalid_feed_integrity',
@@ -326,7 +326,7 @@ describe('order-book feed integrity telemetry', () => {
     }), options)).toEqual({ ok: false, reason: 'invalid_feed_integrity' });
     expect(analyzeOrderBookSnapshot(snapshot({
       feedIntegrity: {
-        sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
+        upstreamSessionId: 'session-1', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
         ingestAgeMs: null, receivedAtMs: Number.NaN,
       },
     }), options)).toEqual({ ok: false, reason: 'invalid_feed_integrity' });
@@ -340,7 +340,7 @@ describe('order-book feed integrity telemetry', () => {
   it('rejects integrity telemetry whose receive timestamp does not identify this snapshot', () => {
     expect(analyzeOrderBookSnapshot(snapshot({
       feedIntegrity: {
-        sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
+        upstreamSessionId: 'session-1', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
         ingestAgeMs: 0, receivedAtMs: NOW,
       },
     }), options)).toEqual({ ok: false, reason: 'invalid_feed_integrity' });
