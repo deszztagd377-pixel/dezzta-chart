@@ -102,19 +102,21 @@ export function installMarketFeedLifecycleShutdown({
       return;
     }
 
-    // Returning to the foreground refreshes credentials, never feed state.
-    offRequired = false;
-    shutdownRetryCount = 0;
-    if (shutdownRetryTimer !== null) windowTarget.clearTimeout(shutdownRetryTimer);
-    shutdownRetryTimer = null;
-    offRequestSent = false;
+    // Returning to the foreground never sends ON. If OFF was not yet
+    // confirmed, keep its bounded retry alive across the foreground transition.
+    if (!offRequired) {
+      shutdownRetryCount = 0;
+      if (shutdownRetryTimer !== null) windowTarget.clearTimeout(shutdownRetryTimer);
+      shutdownRetryTimer = null;
+      offRequestSent = false;
+    }
     void refreshOffToken();
   };
 
   const handlePageShow = (event: PageTransitionEvent) => {
     if (!event.persisted) return;
-    // A BFCache restore starts a new page lifecycle, but never re-enables feeds.
-    offRequestSent = false;
+    // A BFCache restore never re-enables feeds or cancels an unconfirmed OFF.
+    if (!offRequired) offRequestSent = false;
     void refreshOffToken();
   };
 
