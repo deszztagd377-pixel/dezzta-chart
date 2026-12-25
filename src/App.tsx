@@ -119,8 +119,8 @@ const App: React.FC = () => {
       )}
 
       <div
-        className={`timeframe-selector-slot ${isChartActive && !selectedSpotChart ? '' : 'is-hidden'}`}
-        aria-hidden={!isChartActive || Boolean(selectedSpotChart)}
+        className={`timeframe-selector-slot ${isChartActive && !selectedSpotChart && selectedContract ? '' : 'is-hidden'}`}
+        aria-hidden={!isChartActive || Boolean(selectedSpotChart) || !selectedContract}
       >
         <TimeframeSelector
           selected={timeframe}
