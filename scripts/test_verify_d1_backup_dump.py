@@ -78,5 +78,34 @@ VALUES ('test-provider', 'test-dataset', 'INVALID', 'missing-instrument', '0', 0
             verify_dump_text(dump)
 
 
+    def test_control_rows_must_use_the_singleton_identity(self):
+        control_tables = (
+            "websocket_server_control",
+            "ohlcv_server_control",
+            "spot_market_data_control",
+            "ctrader_market_data_control",
+        )
+        for table in control_tables:
+            with self.subTest(table=table):
+                dump = self.build_schema_dump() + f"\\nUPDATE {table} SET id=2 WHERE id=1;\\n"
+                with self.assertRaisesRegex(ValueError, f"backup_control_identity_invalid:{table}"):
+                    verify_dump_text(dump)
+
+    def test_control_revision_and_timestamp_must_be_non_negative_integers(self):
+        invalid_updates = (
+            ("revision=-1", "backup_control_metadata_invalid"),
+            ("updated_at_ms=-1", "backup_control_metadata_invalid"),
+            ("revision='invalid'", "backup_control_metadata_invalid"),
+            ("updated_at_ms='invalid'", "backup_control_metadata_invalid"),
+        )
+        for assignment, error in invalid_updates:
+            with self.subTest(assignment=assignment):
+                dump = self.build_schema_dump() + (
+                    "\\nUPDATE websocket_server_control SET " + assignment + " WHERE id=1;\\n"
+                )
+                with self.assertRaisesRegex(ValueError, f"{error}:websocket_server_control"):
+                    verify_dump_text(dump)
+
+
 if __name__ == "__main__":
     unittest.main()
