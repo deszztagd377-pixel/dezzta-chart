@@ -7,9 +7,11 @@ import {
 
 const kline = (overrides = {}) => ({
   type: "kline", provider: "binance_spot", symbol: "BTCUSDT", interval: "1m",
-  openTimeMs: 1_700_000_040_000, eventTimeMs: 1_700_000_041_000,
-  receivedAtMs: 1_700_000_041_010, open: "100", high: "102", low: "99",
-  close: "101", baseVolume: "0", ...overrides,
+  openTimeMs: 1_700_000_040_000, closeTimeMs: 1_700_000_099_999,
+  eventTimeMs: 1_700_000_041_000, receivedAtMs: 1_700_000_041_010,
+  open: "100", high: "102", low: "99", close: "101",
+  baseVolume: "12.5", quoteVolume: "1262.5", tradeCount: 123,
+  takerBuyBaseVolume: "5", takerBuyQuoteVolume: "505", ...overrides,
 });
 
 const depthMessage = (overrides = {}) => ({
@@ -85,4 +87,25 @@ test("cTrader smoke rejects duplicate quote IDs and add/delete overlap", () => {
   const overlapping = depthMessage();
   overlapping.event.deletedQuotes = ["7001"];
   assert.equal(isValidCtraderDepthMessage(overlapping, "XAUUSD", 1_700_000_042_000), false);
+});
+
+
+test("Binance smoke rejects incomplete kline integrity fields and invalid candle times", () => {
+  for (const overrides of [
+    { tradeCount: undefined },
+    { tradeCount: -1 },
+    { tradeCount: Number.MAX_SAFE_INTEGER + 1 },
+    { closeTimeMs: 1_700_000_039_999 },
+    { eventTimeMs: 1_700_000_039_999 },
+    { quoteVolume: "not-a-number" },
+    { takerBuyBaseVolume: "1e3" },
+  ]) {
+    assert.equal(isValidBinanceSpotKline(kline(overrides), "BTCUSDT"), false);
+  }
+});
+
+test("Binance smoke rejects taker-buy volume greater than total candle volume", () => {
+  assert.equal(isValidBinanceSpotKline(kline({ takerBuyBaseVolume: "12.5001" }), "BTCUSDT"), false);
+  assert.equal(isValidBinanceSpotKline(kline({ takerBuyQuoteVolume: "1262.5001" }), "BTCUSDT"), false);
+  assert.equal(isValidBinanceSpotKline(kline({ baseVolume: "0", takerBuyBaseVolume: "0" }), "BTCUSDT"), true);
 });
