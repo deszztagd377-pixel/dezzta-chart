@@ -171,8 +171,19 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
         <div><span>LOW</span><strong>{latestLow}</strong></div>
         <div><span>BASE VOL</span><strong>{latestVolume}</strong></div>
       </div>
-      <div className="spot-chart-intervals" role="group" aria-label="Spot chart interval">
-        {['1s','2s','3s','5s','10s','15s','30s','45s','1m'].map(interval => <button key={interval} type="button" disabled={interval !== '1m'} className={interval === '1m' ? 'is-active' : ''} aria-pressed={interval === '1m'} title={interval === '1m' ? 'Verified Binance Spot kline interval' : 'Interval source not verified'}>{interval}</button>)}
+      <div className="spot-chart-intervals" aria-label="Spot chart intervals">
+        <div className="spot-chart-interval-group" role="group" aria-label="Seconds intervals">
+          <span>SEC</span>
+          {['1s','2s','3s','5s','10s','15s','30s','45s'].map(interval => (
+            <button key={interval} type="button" disabled aria-pressed={false} title="Seconds interval is not yet verified by the active provider contract">{interval}</button>
+          ))}
+        </div>
+        <div className="spot-chart-interval-group" role="group" aria-label="Minute and higher intervals">
+          <span>TIME</span>
+          {['1m','3m','5m','15m','1h','4h','1D'].map(interval => (
+            <button key={interval} type="button" disabled={interval !== '1m'} className={interval === '1m' ? 'is-active' : ''} aria-pressed={interval === '1m'} title={interval === '1m' ? 'Verified Binance Spot kline interval' : 'Interval source not verified'}>{interval}</button>
+          ))}
+        </div>
       </div>
       <div className="spot-indicator-workspace">
         <div className="spot-indicator-tabs" role="tablist" aria-label="Indicator categories">
