@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, ArrowLeft, ArrowUpRight, BarChart3, BookOpen, ChevronDown, ChevronRight, CircleHelp, Droplets, Gauge, Layers, PlayCircle, RadioTower, ShieldCheck, Waves, Wrench } from 'lucide-react';
+import { Activity, ArrowUpRight, BarChart3, BookOpen, ChevronDown, ChevronRight, CircleHelp, Droplets, Gauge, Layers, PlayCircle, RadioTower, ShieldCheck, Waves, Wrench } from 'lucide-react';
 import type { SpotInstrument } from '../services/spotMarketDataClient';
 import { useSpotMarketDataSeriesSnapshot } from '../services/spotMarketDataSeriesStore';
 import './MarketDetailPanel.css';
@@ -48,7 +48,7 @@ const SpotCandleSnapshot: React.FC<{ instrument: SpotInstrument }> = ({ instrume
   );
 };
 
-const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenWatchlist, onBackToChart }) => {
+const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenWatchlist }) => {
   const [tab, setTab] = useState<AnalysisTab>('analysis');
   const [selectedModule, setSelectedModule] = useState<string | null>(null);
   const [insightExpanded, setInsightExpanded] = useState(false);
