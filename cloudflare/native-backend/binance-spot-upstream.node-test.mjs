@@ -246,6 +246,8 @@ test("a socket replaced during asynchronous quota reservation cannot publish its
   const newSocket = { readyState: 1 };
   upstream.running = true;
   upstream.socket = oldSocket;
+  upstream.accountActiveQuotaReservedUntilMs = Date.now() + 60_000;
+  upstream.activeQuotaReservedUntilMs = Date.now() + 60_000;
   let releaseReservation;
   let reservationStarted;
   const started = new Promise(resolve => { reservationStarted = resolve; });
