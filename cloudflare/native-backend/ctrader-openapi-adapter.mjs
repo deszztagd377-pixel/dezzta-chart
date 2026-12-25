@@ -254,6 +254,10 @@ export function applyCtraderDepthDelta(previous, event) {
       throw new TypeError("Invalid or duplicate normalized cTrader depth quote");
     }
     newIds.add(quote.id);
+    const previousQuote = quotes.get(quote.id);
+    if (previousQuote && previousQuote.side !== quote.side) {
+      throw new TypeError("cTrader depth quote side changed without a preceding delete");
+    }
     quotes.set(quote.id, Object.freeze({ ...quote }));
   }
   // Bound retained broker quote IDs so a malformed or unexpectedly long
