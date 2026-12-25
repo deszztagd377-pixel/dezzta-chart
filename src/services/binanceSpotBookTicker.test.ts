@@ -118,14 +118,20 @@ describe("Binance public bookTicker snapshot", () => {
 
 
 
-  it("rejects non-canonical numeric strings instead of coercing malformed REST values", async () => {
-    for (const malformed of [" 60000", "+60000", "6e4", "060000", "60000 "]) {
-      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify([
-        { symbol: "BTCUSDT", bidPrice: malformed, bidQty: "1", askPrice: "60001", askQty: "1" },
-      ]), { status: 200 }));
-      await expect(fetchBinanceSpotBookTickerSnapshot({
-        instruments: [{ rawSymbol: "BTCUSDT" }], fetchImpl,
-      })).rejects.toThrow("failed validation");
+  it("rejects non-canonical numeric strings in every Binance quote field", async () => {
+    const malformedValues = [" 60000", "+60000", "6e4", "060000", "60000 "];
+    for (const field of ["bidPrice", "bidQty", "askPrice", "askQty"] as const) {
+      for (const malformed of malformedValues) {
+        const row = {
+          symbol: "BTCUSDT", bidPrice: "60000", bidQty: "1",
+          askPrice: "60001", askQty: "1",
+        };
+        row[field] = malformed;
+        const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify([row]), { status: 200 }));
+        await expect(fetchBinanceSpotBookTickerSnapshot({
+          instruments: [{ rawSymbol: "BTCUSDT" }], fetchImpl,
+        })).rejects.toThrow("failed validation");
+      }
     }
   });
 
