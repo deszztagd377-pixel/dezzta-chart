@@ -55,7 +55,7 @@ function validDepthSide(levels, side) {
   for (const level of levels) {
     if (!Array.isArray(level) || level.length !== 3 ||
         !isPositiveDecimalString(level[0]) || !isPositiveDecimalString(level[1]) ||
-        typeof level[2] !== "string" || !/^[1-9]\\d*$/.test(level[2])) return false;
+        typeof level[2] !== "string" || !/^[1-9]\d*$/.test(level[2])) return false;
     if (previousPrice !== null) {
       const order = compareDecimalStrings(previousPrice, level[0]);
       if ((side === "bid" && order < 0) || (side === "ask" && order > 0)) return false;
