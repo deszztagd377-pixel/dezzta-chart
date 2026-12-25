@@ -290,9 +290,11 @@ describe("Spot downstream WebSocket client", () => {
     };
     const valid = {
       type: "kline", provider: "binance_spot", symbol: "BTCUSDT", interval: "1m",
-      openTimeMs: 1_700_000_040_000, eventTimeMs: 1_700_000_041_000,
-      receivedAtMs: 1_700_000_041_010, open: "100", high: "102", low: "99",
-      close: "101", baseVolume: "0",
+      openTimeMs: 1_700_000_040_000, closeTimeMs: 1_700_000_099_999,
+      eventTimeMs: 1_700_000_041_000, receivedAtMs: 1_700_000_041_010,
+      open: "100", high: "102", low: "99", close: "101",
+      baseVolume: "12.5", quoteVolume: "1262.5", tradeCount: 123,
+      takerBuyBaseVolume: "5", takerBuyQuoteVolume: "505",
     };
     const accepted = emitLiveKline(valid);
     expect(accepted.onEvent).toHaveBeenCalledOnce();
@@ -311,6 +313,21 @@ describe("Spot downstream WebSocket client", () => {
       expect(rejected.onError).toHaveBeenCalledOnce();
       expect(rejected.onEvent).not.toHaveBeenCalled();
       expect(rejected.connection.state).toBe("closed");
+    }
+
+
+    for (const invalid of [
+      { ...valid, tradeCount: undefined },
+      { ...valid, tradeCount: -1 },
+      { ...valid, tradeCount: Number.MAX_SAFE_INTEGER + 1 },
+      { ...valid, closeTimeMs: valid.openTimeMs - 1 },
+      { ...valid, quoteVolume: "1e3" },
+      { ...valid, takerBuyBaseVolume: "12.5001" },
+      { ...valid, takerBuyQuoteVolume: "1262.5001" },
+    ]) {
+      const rejected = emitLiveKline(invalid);
+      expect(rejected.onError).toHaveBeenCalledOnce();
+      expect(rejected.onEvent).not.toHaveBeenCalled();
     }
   });
 
