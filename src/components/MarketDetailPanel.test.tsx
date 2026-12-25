@@ -8,9 +8,9 @@ describe('MarketDetailPanel', () => {
     const html = renderToStaticMarkup(
       <MarketDetailPanel pairLabel="BTCUSDT" spotInstrument={null} onOpenWatchlist={vi.fn()} />,
     );
-    expect(html).toContain('Analysis');
+    expect(html).toContain('Analytics');
     expect(html).toContain('Tools');
-    expect(html).toContain('Studies');
+    expect(html).toContain('Indicators');
     expect(html).toContain('Market Depth');
     expect(html).toContain('OFFLINE');
     expect(html).toContain('Authenticated depth stream required');
