@@ -218,3 +218,60 @@
 .scanner-pair__feed-integrity[data-state="unavailable"] { border-color: #40566c; }
 
 .scanner-pair__feed-integrity[data-state="stale"] { border-color: #8c7848; }
+
+/* Hybrid Pro visual hierarchy: separate evidence groups without hiding data. */
+.scanner-pair {
+  padding: 18px 14px calc(24px + env(safe-area-inset-bottom));
+  background: #080d14;
+  color: #e5edf7;
+}
+.scanner-pair__header { margin-bottom: 18px; }
+.scanner-pair__eyebrow { color: #75cdbd; letter-spacing: 1.15px; }
+.scanner-pair__header h2 { font-size: 23px; letter-spacing: -.4px; }
+.scanner-pair__header p:last-child { max-width: 42ch; color: #91a5ba; font-size: 11px; line-height: 1.55; }
+.scanner-pair__status { border-color: rgba(103,213,194,.28); border-radius: 999px; background: rgba(103,213,194,.07); color: #8bdccc; }
+.scanner-pair__controls { gap: 9px; margin: 16px 0; }
+.scanner-pair__controls select,
+.scanner-pair__controls button,
+.scanner-pair__pagination button,
+.scanner-pair__catalog-bootstrap button {
+  min-height: 42px; border: 1px solid rgba(148,170,195,.2); border-radius: 9px;
+  background: #142131; color: #e5edf7; font-size: 11px;
+}
+.scanner-pair__coverage { gap: 8px 16px; padding: 12px 2px; border-color: rgba(148,170,195,.16); color: #91a5ba; }
+.scanner-pair__summary { margin: 18px 0 12px; }
+.scanner-pair__summary strong { font-size: 21px; }
+.scanner-pair__live-control,
+.scanner-pair__trade-flow,
+.scanner-pair__activity,
+.scanner-pair__liquidity-change,
+.scanner-pair__feed-integrity,
+.scanner-pair__depth,
+.scanner-pair__live-book {
+  border: 1px solid rgba(148,170,195,.16); border-radius: 12px; background: #0e1722;
+  padding: 13px; margin-top: 12px;
+}
+.scanner-pair__depth,
+.scanner-pair__live-book { padding: 14px; }
+.scanner-pair__depth h3,
+.scanner-pair__live-book h3 { font-size: 13px; letter-spacing: -.1px; }
+.scanner-pair__depth header p,
+.scanner-pair__live-book header p { max-width: 48ch; font-size: 10px; line-height: 1.55; }
+.scanner-pair__table-wrap { border-color: rgba(148,170,195,.16); border-radius: 9px; }
+.scanner-pair__table th { background: #152334; color: #9db0c4; }
+.scanner-pair__table td { color: #d8e4ef; }
+.scanner-pair__table tbody tr:nth-child(even) { background: rgba(148,170,195,.035); }
+.scanner-pair__message,
+.scanner-pair__empty,
+.scanner-pair__depth-empty { border-radius: 9px; line-height: 1.55; }
+@media (max-width: 420px) {
+  .scanner-pair { padding: 14px 10px calc(20px + env(safe-area-inset-bottom)); }
+  .scanner-pair__header h2 { font-size: 21px; }
+  .scanner-pair__live-control,
+  .scanner-pair__trade-flow,
+  .scanner-pair__activity,
+  .scanner-pair__liquidity-change,
+  .scanner-pair__feed-integrity,
+  .scanner-pair__depth,
+  .scanner-pair__live-book { padding: 10px; border-radius: 10px; }
+}
