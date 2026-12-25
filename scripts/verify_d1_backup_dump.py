@@ -76,10 +76,14 @@ def verify_dump_text(sql_dump: str, *, max_bytes: int = MAX_DUMP_BYTES) -> dict:
         )
         control_rows = {}
         for table in control_tables:
-            count = restored.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-            if count != 1:
+            rows = restored.execute(
+                f"SELECT enabled FROM {table} ORDER BY id"
+            ).fetchall()
+            if len(rows) != 1:
                 raise ValueError(f"backup_control_cardinality_invalid:{table}")
-            control_rows[table] = count
+            if rows[0][0] != 0:
+                raise ValueError(f"backup_control_not_off:{table}")
+            control_rows[table] = len(rows)
 
         return {
             "valid": True,

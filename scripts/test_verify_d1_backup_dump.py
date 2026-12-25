@@ -43,6 +43,19 @@ class D1BackupDumpVerificationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "backup_restore_sql_invalid"):
             verify_dump_text("CREATE TABLE broken(")
 
+    def test_restored_backup_with_any_global_control_enabled_is_rejected(self):
+        control_tables = (
+            "websocket_server_control",
+            "ohlcv_server_control",
+            "spot_market_data_control",
+            "ctrader_market_data_control",
+        )
+        for table in control_tables:
+            with self.subTest(table=table):
+                dump = self.build_schema_dump() + f"\nUPDATE {table} SET enabled=1 WHERE id=1;\n"
+                with self.assertRaisesRegex(ValueError, f"backup_control_not_off:{table}"):
+                    verify_dump_text(dump)
+
     def test_foreign_key_violations_are_rejected_after_restore(self):
         dump = self.build_schema_dump() + """
 PRAGMA foreign_keys = OFF;
