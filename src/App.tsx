@@ -152,7 +152,7 @@ const App: React.FC = () => {
               </div>
               <BiquoteQuotePanel
                 apiBaseUrl={biquoteApiBaseUrl}
-                isActive={canBiquoteStream(isMarketsActive, Boolean(selectedSpotChart), selectedContractEnabled)}
+                isActive={isMarketsActive && canBiquoteStream(true, Boolean(selectedSpotChart), selectedContractEnabled)}
               />
               <SpotMarketDataPanel
                 httpApiBaseUrl={httpApiBaseUrl}
