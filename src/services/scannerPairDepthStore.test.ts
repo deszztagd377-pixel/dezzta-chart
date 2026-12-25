@@ -47,7 +47,7 @@ describe('ScannerDepthSnapshotStore', () => {
     expect(store.publish(depth(10, {
       receivedAtMs,
       eventTimeMs: receivedAtMs + 25,
-      feedIntegrity: { sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
+      feedIntegrity: { upstreamSessionId: 'session-1', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
     }), identity)).toBe(true);
     expect(store.getSnapshot().snapshots[0].feedIntegrity).toMatchObject({
       upstreamSessionId: 'session-1', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
