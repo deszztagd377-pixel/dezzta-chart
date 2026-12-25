@@ -8,6 +8,7 @@ interface Props { pairLabel: string | null; spotInstrument: SpotInstrument | nul
 type AnalysisTab = 'analysis' | 'tools' | 'studies' | 'more';
 
 const modules = [
+  { title: 'Scanner Pair', detail: 'Verified multi-pair spread and order-book ranking', icon: RadioTower, group: 'analysis' },
   { title: 'Liquidity DNA', detail: 'Liquidity thickness, stability and spread profile', icon: Droplets, group: 'analysis' },
   { title: 'Absorption Observatory', detail: 'Aggressive flow versus observed price response', icon: Waves, group: 'analysis' },
   { title: 'Liquidity Migration', detail: 'Track verified changes in resting liquidity', icon: Activity, group: 'analysis' },
@@ -55,6 +56,10 @@ const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenW
     ? module.group === 'analysis'
     : tab === 'tools' ? module.group === 'tools'
       : tab === 'studies' ? module.group === 'studies' : true);
+  const shortcutTitles = ['Scanner Pair', 'Liquidity DNA', 'Footprint Pro', 'Liquidity Heatmap', 'Market Replay'];
+  const displayedModules = tab === 'analysis'
+    ? modules.filter(module => shortcutTitles.includes(module.title))
+    : visibleModules;
 
   return (
     <section className="pair-detail" aria-label="Market Detail in This Pair">
@@ -90,8 +95,8 @@ const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenW
         <div><small>MARKET INTELLIGENCE MODULES</small><strong>{tab === 'analysis' ? 'Analytics' : tab === 'tools' ? 'Professional Tools' : tab === 'studies' ? 'Indicators' : 'All Modules'}</strong></div>
         <span>EVENT DATA REQUIRED</span>
       </div>
-      <div className="pair-detail__feature-grid">
-        {visibleModules.map(({ title, detail, icon: Icon }) => (
+      <div className={`pair-detail__feature-grid ${tab === "analysis" ? "pair-detail__feature-grid--shortcuts" : ""}`}>
+        {displayedModules.map(({ title, detail, icon: Icon }) => (
           <button type="button" className={`pair-detail__feature ${selectedModule === title ? 'is-selected' : ''}`} key={title}
             aria-expanded={selectedModule === title} onClick={() => setSelectedModule(current => current === title ? null : title)}>
             <span className="pair-detail__feature-icon"><Icon size={21}/></span>
