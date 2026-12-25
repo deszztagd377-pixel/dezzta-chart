@@ -1544,3 +1544,42 @@ test("Binance Spot stops before ingest when either active-time quota reservation
     assert.equal(ingestCalls, 0);
   }
 });
+
+test("late Binance WebSocket upgrade after stop is closed and never attached", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  upstream.running = true;
+  upstream.symbols = ["BTCUSDT"];
+
+  let resolveUpgrade;
+  const upgradePending = new Promise(resolve => { resolveUpgrade = resolve; });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => upgradePending;
+
+  const socket = {
+    readyState: 0,
+    accepted: false,
+    closeCalls: 0,
+    accept() { this.accepted = true; this.readyState = 1; },
+    addEventListener() {},
+    close() { this.closeCalls += 1; this.readyState = 3; },
+  };
+
+  try {
+    const connecting = upstream.connect();
+    await Promise.resolve();
+    assert.equal(upstream.socket, null);
+
+    assert.equal(await upstream.stop(), true);
+    assert.equal(upstream.running, false);
+
+    resolveUpgrade({ status: 101, webSocket: socket });
+    assert.equal(await connecting, false);
+    assert.equal(socket.accepted, true);
+    assert.equal(socket.closeCalls, 1);
+    assert.equal(socket.readyState, 3);
+    assert.equal(upstream.socket, null);
+    assert.deepEqual(upstream.symbols, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
