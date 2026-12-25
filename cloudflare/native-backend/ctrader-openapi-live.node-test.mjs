@@ -442,6 +442,24 @@ test("does not let an unknown response correlation ID settle another pending req
   await adapter.stop();
 });
 
+test("accepts an uncorrelated response only when exactly one request matches its type", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket, timeoutMs: 1000 });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  const pending = adapter.request(9997, T.SYMBOLS_LIST_RES, {});
+
+  socket.emit("message", { data: JSON.stringify({
+    payloadType: T.SYMBOLS_LIST_RES,
+    payload: { symbol: [{ symbolId: "17", symbolName: "EURUSD", digits: 5 }] },
+  }) });
+
+  const response = await pending;
+  assert.equal(response.symbol[0].symbolId, "17");
+  assert.equal(adapter.pending.size, 0);
+  await adapter.stop();
+});
+
 test("does not guess between concurrent requests when a response omits its correlation ID", async () => {
   FakeWebSocket.instances = [];
   const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket, timeoutMs: 1000 });
