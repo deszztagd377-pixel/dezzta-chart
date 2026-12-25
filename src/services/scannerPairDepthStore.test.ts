@@ -244,7 +244,13 @@ describe('observed aggregate-level presence', () => {
   });
 
   it('restarts aggregate-level presence when integrity telemetry is missing or invalid', () => {
-    for (const telemetry of [undefined, { sequenceGaps: -1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 }]) {
+    for (const telemetry of [
+      undefined,
+      { upstreamSessionId: '   ', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
+      { upstreamSessionId: '\\t', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
+      { upstreamSessionId: 'session-\\u0000bad', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
+      { upstreamSessionId: 'session-1', sequenceGaps: -1, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
+    ]) {
       const store = new ScannerDepthSnapshotStore();
       const start = 1_800_000_000_000;
       expect(store.publish(depth(10, { receivedAtMs: start }), identity)).toBe(true);
