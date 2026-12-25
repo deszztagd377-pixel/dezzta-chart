@@ -116,6 +116,38 @@ describe("Binance public bookTicker snapshot", () => {
     })).rejects.toThrow("duplicate");
   });
 
+
+
+  it("rejects non-canonical numeric strings in every Binance quote field", async () => {
+    const malformedValues = [" 60000", "+60000", "6e4", "060000", "60000 "];
+    for (const field of ["bidPrice", "bidQty", "askPrice", "askQty"] as const) {
+      for (const malformed of malformedValues) {
+        const row = {
+          symbol: "BTCUSDT", bidPrice: "60000", bidQty: "1",
+          askPrice: "60001", askQty: "1",
+        };
+        row[field] = malformed;
+        const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify([row]), { status: 200 }));
+        await expect(fetchBinanceSpotBookTickerSnapshot({
+          instruments: [{ rawSymbol: "BTCUSDT" }], fetchImpl,
+        })).rejects.toThrow("failed validation");
+      }
+    }
+  });
+
+  it("counts non-canonical scanner quotes as rejected provider rows", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify([
+      { symbol: "BTCUSDT", bidPrice: " 60000", bidQty: "1", askPrice: "60001", askQty: "1" },
+      { symbol: "ETHUSDT", bidPrice: "2000", bidQty: "2", askPrice: "2001", askQty: "1" },
+      { symbol: "SOLBTC", bidPrice: "0.001", bidQty: "5", askPrice: "0.0011", askQty: "4" },
+      { symbol: "XRPUSDC", bidPrice: "0.5", bidQty: "1000", askPrice: "0.501", askQty: "900" },
+    ]), { status: 200 }));
+    const result = await fetchBinanceSpotPublicScannerSnapshot({ instruments: scannerInstruments, fetchImpl });
+    expect(result.eligibleSymbols).toBe(3);
+    expect(result.rejectedRows).toBe(1);
+    expect(result.rows.some(row => row.ticker.symbol === "BTCUSDT")).toBe(false);
+  });
+
   it("computes spread and quote-notional imbalance from best bid/ask only", () => {
     const metrics = analyzeBinanceSpotTopOfBook({
       symbol: "BTCUSDT", bidPrice: 100, bidQuantity: 2,
