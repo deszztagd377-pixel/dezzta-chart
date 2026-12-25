@@ -30,7 +30,7 @@ test("backup uses owner-held key, authenticated encryption, and isolated restore
 });
 
 test("only ciphertext, checksum, and non-sensitive verification metadata are uploaded", () => {
-  const removePlaintext = workflow.indexOf('rm -f "$plaintext"');
+  const removePlaintext = workflow.lastIndexOf('rm -f "$plaintext"');
   const upload = workflow.indexOf("Upload encrypted backup artifact only");
   assert.ok(removePlaintext > workflow.indexOf("encrypt_backup_file"), "plaintext must be removed after encryption");
   assert.ok(upload > removePlaintext, "upload must occur only after plaintext removal");
