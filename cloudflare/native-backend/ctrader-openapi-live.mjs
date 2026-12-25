@@ -291,6 +291,13 @@ export class CtraderOpenApiLiveAdapter {
         else resolve();
       };
       socket.addEventListener("open", () => {
+        // An open event can arrive after the bounded open timeout and close
+        // request. Never revive heartbeat or accept a socket that has already
+        // been fenced as stale by the lifecycle controller.
+        if (this._closed || this.socket !== socket) {
+          try { socket.close(1000, "stale_ctrader_open"); } catch {}
+          return;
+        }
         this.startHeartbeat();
         finish();
       });
