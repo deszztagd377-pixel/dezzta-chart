@@ -68,3 +68,19 @@
 .instrument-catalog__selection { border-color:rgba(148,170,195,.16); border-radius:12px; background:#0e1722; }
 .instrument-catalog__selection .instrument-catalog__market-toggle.is-on { border-color:#3a8e7d; background:#12382f; color:#9be8d7; }
 .instrument-catalog__footnote { color:#8298ae; }
+
+/* Watchlist / instrument catalogue: fast scanning with clear selection state. */
+.instrument-catalog { background:radial-gradient(ellipse at 88% 0%,rgba(20,91,137,.10),transparent 38%); }
+.instrument-catalog__heading { padding-bottom:12px; border-bottom:1px solid rgba(148,170,195,.13); }
+.instrument-catalog__status { border-radius:999px; padding:5px 8px; font-size:8px; }
+.instrument-catalog__root-tabs { gap:7px; }
+.instrument-catalog__root-tabs button { min-height:38px; font-weight:800; letter-spacing:.35px; }
+.instrument-catalog__search input { min-height:42px; }
+.instrument-catalog__list { gap:8px; }
+.instrument-catalog__item { min-height:62px; padding:10px; transition:border-color .16s ease,background .16s ease; }
+.instrument-catalog__item:focus-visible { outline:2px solid #75dfcd; outline-offset:2px; }
+.instrument-catalog__symbol { border:1px solid rgba(103,213,194,.14); background:linear-gradient(145deg,#172b3a,#15212e); }
+.instrument-catalog__selection { align-items:flex-start; }
+.instrument-catalog__selection-actions button { min-height:36px; }
+.instrument-catalog__footnote { margin-top:14px; }
+@media(max-width:420px){.instrument-catalog{padding:15px 10px calc(22px + env(safe-area-inset-bottom))}.instrument-catalog__item{gap:8px;padding:9px}.instrument-catalog__details strong{font-size:12px}}
