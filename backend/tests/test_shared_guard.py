@@ -305,6 +305,48 @@ def test_close_releases_redis_client():
     assert redis.closed
 
 
+def test_websocket_lease_scripts_use_redis_server_time_not_client_clock():
+    for script in (WEBSOCKET_LEASE_SCRIPT, WEBSOCKET_RENEW_SCRIPT):
+        assert "redis.replicate_commands()" in script
+        assert "redis.call('TIME')" in script
+        assert "local now_ms = tonumber(redis_time[1])" in script
+        assert "ARGV[5]" not in script
+
+
+@pytest.mark.skipif(not os.getenv("REDIS_TEST_URL"), reason="CI Redis integration service is not configured")
+def test_real_redis_lease_score_uses_server_time_and_requires_both_scope_leases():
+    from redis.asyncio import Redis
+
+    async def exercise():
+        redis = Redis.from_url(os.environ["REDIS_TEST_URL"], decode_responses=True)
+        suffix = uuid4().hex
+        global_key = f"dezzta:{{guard-ws}}:global:clock:{suffix}"
+        account_key = f"dezzta:{{guard-ws}}:account:clock:{suffix}"
+        connection_id = f"clock-{suffix}"
+        try:
+            acquired = await redis.eval(
+                WEBSOCKET_LEASE_SCRIPT, 2, global_key, account_key,
+                30_000, 2, 1, connection_id,
+            )
+            assert int(acquired) == 1
+            seconds, microseconds = await redis.time()
+            server_now_ms = int(seconds) * 1000 + int(microseconds) // 1000
+            expiry = int(await redis.zscore(global_key, connection_id))
+            assert server_now_ms + 29_000 <= expiry <= server_now_ms + 30_000
+
+            await redis.delete(account_key)
+            renewed = await redis.eval(
+                WEBSOCKET_RENEW_SCRIPT, 2, global_key, account_key,
+                30_000, connection_id,
+            )
+            assert int(renewed) == 0
+        finally:
+            await redis.delete(global_key, account_key)
+            await redis.aclose()
+
+    asyncio.run(exercise())
+
+
 @pytest.mark.skipif(not os.getenv("REDIS_TEST_URL"), reason="CI Redis integration service is not configured")
 def test_redis_lua_scripts_enforce_http_and_websocket_limits():
     from redis.asyncio import Redis
