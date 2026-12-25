@@ -1583,3 +1583,46 @@ test("late Binance WebSocket upgrade after stop is closed and never attached", a
     globalThis.fetch = originalFetch;
   }
 });
+
+test("each successful Binance upstream connection receives a distinct depth session identity", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  upstream.running = true;
+  upstream.symbols = ["BTCUSDT"];
+  upstream.activeQuotaReservedUntilMs = Date.now() + 60_000;
+
+  const sockets = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    const listeners = new Map();
+    const socket = {
+      readyState: 0,
+      accept() { this.readyState = 1; },
+      addEventListener(type, listener) {
+        const entries = listeners.get(type) ?? [];
+        entries.push(listener);
+        listeners.set(type, entries);
+      },
+      close() { this.readyState = 3; },
+    };
+    sockets.push(socket);
+    return { status: 101, webSocket: socket };
+  };
+
+  try {
+    assert.equal(await upstream.connect(), true);
+    const firstSession = upstream.upstreamSessionId;
+    assert.equal(typeof firstSession, "string");
+    assert.ok(firstSession.length > 0);
+
+    sockets[0].readyState = 3;
+    upstream.socket = null;
+    assert.equal(await upstream.connect(), true);
+    const secondSession = upstream.upstreamSessionId;
+    assert.equal(typeof secondSession, "string");
+    assert.notEqual(secondSession, firstSession);
+    assert.equal(upstream.socket, sockets[1]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await upstream.stop();
+  }
+});
