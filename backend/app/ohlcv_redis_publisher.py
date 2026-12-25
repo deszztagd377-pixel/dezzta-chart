@@ -614,7 +614,7 @@ class RedisOhlcvPublisher:
         self.owner = owner
         self.lease_ttl_ms = lease_ttl_ms
         self.batch_size = batch_size
-        self.clock_ms = clock_ms or (lambda: time.time_ns() // 1_000_000)
+        self.clock_ms = clock_ms or self._redis_server_time_ms
         state = checkpoint.state()
         if state is None:
             raise RuntimeError("Initialize the publisher checkpoint from a verified snapshot first.")
@@ -623,6 +623,20 @@ class RedisOhlcvPublisher:
             stream_key=state["stream_key"],
             source_id=state["source_id"],
         )
+
+    def _redis_server_time_ms(self) -> int:
+        """Use Redis TIME as the shared lease clock instead of host wall time."""
+        server_time = self.appender.redis.time()
+        if (
+            not isinstance(server_time, (tuple, list))
+            or len(server_time) != 2
+            or type(server_time[0]) is not int
+            or type(server_time[1]) is not int
+            or server_time[0] < 0
+            or not 0 <= server_time[1] < 1_000_000
+        ):
+            raise RuntimeError("Redis TIME returned an invalid server timestamp.")
+        return server_time[0] * 1_000 + server_time[1] // 1_000
 
     def publish_available(self, *, max_events: int | None = None) -> dict[str, Any]:
         """Publish one bounded page; return only after every cursor is checkpointed."""
