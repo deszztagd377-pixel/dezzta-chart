@@ -358,6 +358,7 @@ test("live depth synchronization publishes an initial snapshot and recovers sequ
   });
   allowDepthSnapshotRequestBudget(upstream);
   upstream.symbols = ["BTCUSDT"];
+  upstream.upstreamSessionId = "depth-sync-test-session";
   upstream.identities.set("BTCUSDT", identity);
 
   let snapshotId = 100;
