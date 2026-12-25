@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { scanFrontendBundle } from './check-frontend-bundle-secrets.mjs';
@@ -64,4 +64,37 @@ test('fails closed when the bundle directory does not exist', async () => {
   await assert.rejects(
     () => scanFrontendBundle(path.join(os.tmpdir(), 'dezzta-nonexistent-bundle-directory')),
   );
+});
+
+
+test('fails closed on a symlinked file instead of skipping or following it', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'dezzta-bundle-symlink-file-'));
+  const outside = await mkdtemp(path.join(os.tmpdir(), 'dezzta-bundle-symlink-target-'));
+  try {
+    await writeFile(path.join(outside, 'credential.js'), 'const marker = "DATABENTO_API_KEY";', 'utf8');
+    await symlink(path.join(outside, 'credential.js'), path.join(root, 'linked.js'));
+    await assert.rejects(
+      () => scanFrontendBundle(root),
+      /Symbolic links are not allowed/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
+});
+
+test('fails closed on a symlinked directory instead of skipping its contents', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'dezzta-bundle-symlink-dir-'));
+  const outside = await mkdtemp(path.join(os.tmpdir(), 'dezzta-bundle-symlink-dir-target-'));
+  try {
+    await writeFile(path.join(outside, 'app.js'), 'const app = true;', 'utf8');
+    await symlink(outside, path.join(root, 'linked-assets'), 'dir');
+    await assert.rejects(
+      () => scanFrontendBundle(root),
+      /Symbolic links are not allowed/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
 });
