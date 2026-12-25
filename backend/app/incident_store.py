@@ -109,6 +109,9 @@ class SQLiteIncidentStore:
             ).fetchone()
             if row:
                 acknowledged = row["status"] == "acknowledged"
+                # A process clock can move backwards after restart or host
+                # failover. Never regress the durable ordering cursor.
+                last_seen_stamp = max(row["last_seen_utc"], stamp)
                 rank = max(_SEVERITY[row["severity"]], _SEVERITY[severity])
                 severity_value = next(k for k,v in _SEVERITY.items() if v == rank)
                 connection.execute("""
@@ -118,7 +121,7 @@ class SQLiteIncidentStore:
                         escalation_count=CASE WHEN ? THEN 0 ELSE escalation_count END,
                         next_escalation_utc=CASE WHEN ? THEN ? ELSE next_escalation_utc END
                     WHERE incident_id=?
-                """, (severity_value,summary_code,stamp,int(acknowledged),int(acknowledged),
+                """, (severity_value,summary_code,last_seen_stamp,int(acknowledged),int(acknowledged),
                       (now+timedelta(seconds=_DELAYS[0])).isoformat(),row["incident_id"]))
                 updated=connection.execute("SELECT * FROM operator_incidents WHERE incident_id=?",(row["incident_id"],)).fetchone()
                 connection.commit()
