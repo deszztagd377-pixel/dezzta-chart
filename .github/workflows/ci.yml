@@ -824,7 +824,9 @@ jobs:
         continue-on-error: true
         run: |
           if command -v trivy >/dev/null 2>&1 && docker image inspect dezzta-chart-backend:ci >/dev/null 2>&1; then
-            trivy image --format json --output trivy-current.json --severity HIGH,CRITICAL --pkg-types os,library dezzta-chart-backend:ci
+            fresh_trivy_cache="$RUNNER_TEMP/trivy-fresh-db"
+            trivy image --cache-dir "$fresh_trivy_cache" --download-db-only
+            trivy image --cache-dir "$fresh_trivy_cache" --skip-db-update --format json --output trivy-current.json --severity HIGH,CRITICAL --pkg-types os,library --exit-code 1 dezzta-chart-backend:ci
           else
             echo "Current image or Trivy binary unavailable; JSON report not produced."
           fi
@@ -837,6 +839,10 @@ jobs:
           path: trivy-current.json
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Enforce fresh container vulnerability report
+        if: always()
+        run: python backend/scripts/verify_trivy_report.py --report trivy-current.json --artifact dezzta-chart-backend:ci
 
       # Keep the audit as a required security gate, but enforce it only after
       # independent tests/build/scans have had a chance to produce diagnostics.
