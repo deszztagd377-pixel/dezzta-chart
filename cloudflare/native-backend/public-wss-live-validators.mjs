@@ -124,7 +124,7 @@ export function isValidCtraderDepthMessage(message, symbol, nowMs = Date.now()) 
   const observedIds = new Set();
   for (const observation of depth.quoteObservations) {
     if (!observation || typeof observation !== "object" || Array.isArray(observation) ||
-        typeof observation.quoteId !== "string" || !/^[1-9]\\d*$/.test(observation.quoteId) ||
+        typeof observation.quoteId !== "string" || !/^[1-9]\d*$/.test(observation.quoteId) ||
         observedIds.has(observation.quoteId) ||
         (observation.side !== "bid" && observation.side !== "ask") ||
         !isPositiveDecimalString(observation.price) || !isPositiveDecimalString(observation.size) ||
