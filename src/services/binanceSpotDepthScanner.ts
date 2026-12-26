@@ -15,6 +15,7 @@ export interface BinanceSpotDepthWallObservation {
   price: string;
   quoteNotional: number;
   firstObservedAtMs: number;
+  lastObservedAtMs: number;
 }
 
 export interface BinanceSpotDepthWall {
@@ -51,7 +52,7 @@ export interface BinanceSpotDepthAnalysis {
 }
 
 const DISTANCE_BANDS = [0.5, 1, 2, 5, 10] as const;
-const DECIMAL = /^(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$/;
+const DECIMAL = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
 const MAX_LEVELS_PER_SIDE = 5_000;
 const DEFAULT_WALL_THRESHOLD = 500_000;
 const DEFAULT_MAX_OBSERVATION_GAP_MS = 5_000;
@@ -95,9 +96,8 @@ function validateLevels(
 /**
  * Analyze one real, sequence-synchronized Binance Spot depth book.
  * This is intentionally a per-active-symbol calculation, not an all-pairs
- * depth subscription. Wall residence is reported only when the caller passes
- * a previous observation from a consecutive snapshot within the gap limit.
- * A wall is an observed resting quote, not proof of spoofing or intent.
+ * depth subscription. Wall residence is reported only across consecutive
+ * observations within the configured gap. A wall is not proof of spoofing.
  */
 export function analyzeBinanceSpotDepth(
   snapshot: BinanceSpotDepthBookSnapshot,
@@ -163,8 +163,12 @@ export function analyzeBinanceSpotDepth(
   for (const observation of options.previousWallObservations ?? []) {
     if (!observation || (observation.side !== "bid" && observation.side !== "ask") ||
         typeof observation.price !== "string" || !DECIMAL.test(observation.price) ||
+        !Number.isFinite(observation.quoteNotional) || observation.quoteNotional <= 0 ||
         !Number.isSafeInteger(observation.firstObservedAtMs) ||
-        observation.firstObservedAtMs <= 0 || observation.firstObservedAtMs > options.receivedAtMs) {
+        !Number.isSafeInteger(observation.lastObservedAtMs) ||
+        observation.firstObservedAtMs <= 0 ||
+        observation.lastObservedAtMs < observation.firstObservedAtMs ||
+        observation.lastObservedAtMs > options.receivedAtMs) {
       throw new TypeError("Invalid prior wall observation.");
     }
     const key = observation.side + ":" + observation.price;
@@ -182,8 +186,8 @@ export function analyzeBinanceSpotDepth(
       const key = side + ":" + level.priceText;
       const prior = previous.get(key);
       const isConsecutive = prior !== undefined &&
-        options.receivedAtMs - prior.firstObservedAtMs <= maxGap &&
-        options.receivedAtMs >= prior.firstObservedAtMs;
+        options.receivedAtMs - prior.lastObservedAtMs <= maxGap &&
+        options.receivedAtMs >= prior.lastObservedAtMs;
       const firstObservedAtMs = isConsecutive ? prior.firstObservedAtMs : options.receivedAtMs;
       walls.push({
         side,
@@ -194,7 +198,13 @@ export function analyzeBinanceSpotDepth(
         observation: isConsecutive ? "continuing" : "new",
         observedForMs: options.receivedAtMs - firstObservedAtMs,
       });
-      nextWallObservations.push({ side, price: level.priceText, quoteNotional, firstObservedAtMs });
+      nextWallObservations.push({
+        side,
+        price: level.priceText,
+        quoteNotional,
+        firstObservedAtMs,
+        lastObservedAtMs: options.receivedAtMs,
+      });
     }
   }
   walls.sort((left, right) =>
@@ -215,7 +225,7 @@ export function analyzeBinanceSpotDepth(
     walls,
     nextWallObservations,
     wallThresholdQuoteNotional: threshold,
-    observationWindow: options.previousWallObservations?.length
+    observationWindow: walls.some(wall => wall.observation === "continuing")
       ? "consecutive_observations"
       : "single_snapshot",
   };
