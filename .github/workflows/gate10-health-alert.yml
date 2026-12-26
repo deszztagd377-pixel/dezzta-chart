@@ -140,7 +140,11 @@ jobs:
                       raise SystemExit("cTrader depth sequence fields contradict each other")
                   if readiness is not None and not isinstance(readiness, str):
                       raise SystemExit("readiness endpoint reported an invalid cTrader marketDataReadiness value")
-                  if freshness is True and readiness == "provider_data_stale":
+                  if freshness is True and (
+                      readiness == "provider_data_stale" or threshold is None or
+                      spot_age is None or depth_age is None or
+                      spot_age > threshold or depth_age > threshold
+                  ):
                       raise SystemExit("cTrader freshness fields contradict each other")
                   print("ctrader_market_data_freshness=" + (
                       "fresh" if freshness is True else "stale" if freshness is False
