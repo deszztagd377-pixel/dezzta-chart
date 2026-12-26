@@ -94,6 +94,20 @@ class RedisOhlcvConsumerLease:
                     self.key, self._token, nx=True, px=self.ttl_ms,
                 )
             except Exception as exc:
+                # SET NX can commit while its response is lost. Confirm only
+                # this lease object's unpredictable token before accepting
+                # ownership; a different or unreadable value remains blocked.
+                try:
+                    observed = self.redis.get(self.key)
+                except Exception as verify_exc:
+                    raise RedisOhlcvConsumerLeaseUnavailable(
+                        "Redis consumer ownership could not be confirmed after an ambiguous SET."
+                    ) from verify_exc
+                if observed == self._token or observed == self._token.encode("utf-8"):
+                    self._acquired = True
+                    self._lost.clear()
+                    self._stop.clear()
+                    return
                 raise RedisOhlcvConsumerLeaseUnavailable(
                     "Redis consumer ownership could not be acquired."
                 ) from exc
