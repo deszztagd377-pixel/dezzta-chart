@@ -270,7 +270,7 @@ test("closes cTrader feed and invalidates depth after a local receive-time regre
   }) });
 
   const invalidatedHealth = adapter.health();
-  assert.equal(invalidatedHealth.connected, true, "the close handshake may still be pending in this turn");
+  assert.equal(invalidatedHealth.connected, false, "invalid depth closes the upstream immediately");
   assert.equal(invalidatedHealth.depthBookUsable, false);
   assert.equal(invalidatedHealth.marketDataReady, false,
     "an invalidated local depth book must never be advertised as market-data ready");
