@@ -140,6 +140,7 @@ async function run() {
   let adapter;
   let measurementHealth = null;
   let measurementEventCounts = null;
+  let measurementDurationMs = 0;
   let collectingMeasurement = true;
   const adapterStatuses = [];
 
@@ -208,6 +209,8 @@ async function run() {
         break;
       }
     }
+    measurementDurationMs = performance.now() - started;
+    measurementDurationMs ||= performance.now() - started;
     measurementHealth = adapter.health();
     measurementEventCounts = { ...eventTypes };
     collectingMeasurement = false;
@@ -263,7 +266,8 @@ async function run() {
     endpoint: process.env.CTRADER_ENDPOINT || "wss://live.ctraderapi.com:5036",
     symbol: SYMBOL,
     started_at_utc: startWall,
-    measured_duration_ms: Number(elapsedMs.toFixed(2)),
+    measured_duration_ms: Number(measurementDurationMs.toFixed(2)),
+    total_execution_duration_ms: Number(elapsedMs.toFixed(2)),
     phases: {
       initial_connect_ms: startError ? null : Number(((adapterStatuses.find(item => item.status === "live")?.at_ms) ?? null)),
       reconnect_connect_ms: reconnectStartedMs === null ? null : (() => { const live = adapterStatuses.filter(item => item.status === "live")[1]; return live ? Number((live.at_ms - reconnectStartedMs).toFixed(2)) : null; })(),
@@ -276,7 +280,7 @@ async function run() {
       event_types: measuredEventTypes,
     },
     throughput: {
-      events_per_second: Number((totalEvents / Math.max(0.001, DURATION_MS / 1000)).toFixed(3)),
+      events_per_second: Number((totalEvents / Math.max(0.001, measurementDurationMs / 1000)).toFixed(3)),
       depth_deltas_per_second: Number((measuredEventTypes.depth_delta / Math.max(0.001, DURATION_MS / 1000)).toFixed(3)),
       approximate_serialized_event_bytes: bytesApprox,
     },
