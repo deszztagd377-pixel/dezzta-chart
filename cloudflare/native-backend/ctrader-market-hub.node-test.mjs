@@ -445,6 +445,66 @@ test("cTrader serializes concurrent provider events while renewing shared frame 
   assert.equal(broadcasts, 2, "each accepted event is delivered exactly once");
 });
 
+test("cTrader drops a queued old-pair event after the replacement adapter starts", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  let releaseReservation;
+  let signalReservationStarted;
+  const reservationStarted = new Promise(resolve => { signalReservationStarted = resolve; });
+  let holdReservation = false;
+  const accountQuotaGuard = {
+    available: true,
+    async reserveActiveWindow(now) { return { ok: true, untilMs: now + 300_000 }; },
+    async reserveFrames() {
+      if (holdReservation) {
+        await new Promise(resolve => {
+          releaseReservation = resolve;
+          signalReservationStarted();
+        });
+      }
+      return true;
+    },
+  };
+  const quotaGuard = {
+    reserveActiveWindow(now) { return { ok: true, untilMs: now + 300_000 }; },
+    reserveFrames() { return true; },
+  };
+  const adapters = [];
+  const adapterFactory = (_env, callbacks) => {
+    let connected = false;
+    const adapter = {
+      callbacks,
+      async start() { connected = true; return this.health(); },
+      async stop() { connected = false; return { stopped: true }; },
+      health() { return { status: connected ? "live" : "stopped", connected, lastError: null }; },
+    };
+    adapters.push(adapter);
+    return adapter;
+  };
+  const hub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD,GBPUSD",
+  }, { adapterFactory, accountQuotaGuard, quotaGuard });
+  await hub.ensureStarted("EURUSD");
+  hub.accountFramesRemainingInQuotaReservation = 0;
+  hub.framesRemainingInQuotaReservation = 1;
+  let broadcasts = 0;
+  hub.broadcast = () => { broadcasts += 1; };
+  holdReservation = true;
+
+  const pendingOldPairEvent = hub.handleAdapterEvent({
+    type: "depth_delta", symbol: "EURUSD", revision: 4,
+  });
+  await reservationStarted;
+  holdReservation = false;
+  await hub.ensureStarted("GBPUSD");
+  assert.equal(hub.health().symbol, "GBPUSD");
+  releaseReservation();
+
+  assert.equal(await pendingOldPairEvent, false);
+  assert.equal(broadcasts, 0, "a queued EURUSD frame must not cross into the GBPUSD lifecycle");
+  assert.equal(hub.health().symbol, "GBPUSD");
+});
+
 test("cTrader drops a provider event whose quota reservation completes after Global OFF", async () => {
   const state = makeState();
   const db = makeDb(1);

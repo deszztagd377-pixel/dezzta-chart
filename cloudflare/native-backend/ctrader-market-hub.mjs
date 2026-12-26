@@ -178,24 +178,30 @@ export class CtraderMarketHub {
   }
 
   async handleAdapterEvent(message) {
-    // Provider callbacks may arrive concurrently. Serialize quota reservations
-    // and downstream delivery so two frames cannot consume one reservation slot.
+    // Capture ownership when the provider callback arrives, before waiting in
+    // the queue. Otherwise an old queued frame could inherit a replacement
+    // adapter's identity after a pair switch.
+    const context = {
+      adapter: this.adapter,
+      activeSymbol: this.activeSymbol,
+      lifecycleGeneration: this.lifecycleGeneration,
+    };
     const previous = this.eventQueue;
     let release;
     this.eventQueue = new Promise(resolve => { release = resolve; });
     await previous;
     try {
-      return await this.handleAdapterEventExclusive(message);
+      return await this.handleAdapterEventExclusive(message, context);
     } finally {
       release();
     }
   }
 
-  async handleAdapterEventExclusive(message) {
-    const adapter = this.adapter;
-    const activeSymbol = this.activeSymbol;
-    const lifecycleGeneration = this.lifecycleGeneration;
-    if (this.quotaStopInProgress || !adapter) return false;
+  async handleAdapterEventExclusive(message, context) {
+    const { adapter, activeSymbol, lifecycleGeneration } = context;
+    if (this.quotaStopInProgress || !adapter || this.adapter !== adapter ||
+        this.activeSymbol !== activeSymbol || this.lifecycleGeneration !== lifecycleGeneration ||
+        this.stopPromise) return false;
     const quotaCheckAtMs = Date.now();
     if (!Number.isSafeInteger(this.accountActiveQuotaReservedUntilMs) ||
         quotaCheckAtMs >= this.accountActiveQuotaReservedUntilMs) {
