@@ -92,6 +92,30 @@ test("Spot ingest requires an active canonical mapping", async()=>{
   assert.equal(response.status,403);
 });
 
+test("Spot ingest rejects missing, invalid, and future provider event timestamps", async () => {
+  const invalidEvents = [
+    { ...event, eventTimeMs: undefined },
+    { ...event, eventTimeMs: 0 },
+    { ...event, eventTimeMs: 1_700_000_000_000.5 },
+    { ...event, eventTimeMs: event.receivedAtMs + 1 },
+  ];
+  for (const invalidEvent of invalidEvents) {
+    const hub = harness({
+      enabled: 1, approved: "true", terms: "true",
+      mapping: { canonicalId: identity.canonicalInstrumentId },
+    });
+    const response = await hub.fetch(new Request("https://spot.internal/internal/ingest", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ identity, event: invalidEvent }),
+    }));
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), {
+      error: "invalid_spot_market_event",
+      detail: "Invalid provider event timestamp",
+    });
+  }
+});
+
 test("ALL_TRADING_SPOT accepts real catalogue symbols only when their canonical D1 mapping is active", async () => {
   const hub = harness({
     enabled: 1, approved: "true", terms: "true", allowlist: "ALL_TRADING_SPOT",
