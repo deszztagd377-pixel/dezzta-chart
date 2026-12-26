@@ -221,7 +221,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           REQUIRE_SPOT: ${{ inputs.require_authenticated_spot_live || 'false' }}
-          REQUIRE_CTRADER: ${{ inputs.require_authenticated_ctrader_live || 'false' }}
+          REQUIRE_CTRADER: ${{ inputs.require_authenticated_ctrader_live || (secrets.CTRADER_SMOKE_ID_TOKEN != '' && vars.CTRADER_SMOKE_SYMBOL != '' && vars.CTRADER_SMOKE_EXPECT_ENABLED == 'true') }}
           REQUIRE_GLOBAL_OFF: ${{ inputs.require_authenticated_global_off || 'false' }}
           READINESS_OUTCOME: ${{ steps.public_readiness.outcome || 'not_run' }}
           AUTHENTICATED_OUTCOME: ${{ steps.authenticated_ingress.outcome || 'not_run' }}
