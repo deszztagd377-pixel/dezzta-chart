@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     env:
-      URL: ${{ vars.GATE10_HEALTH_URL }}
+      URL: ${{ vars.GATE10_HEALTH_URL || 'https://dezzta-chart-public-wss.deszztagd377.workers.dev/health' }}
       DRILL: ${{ inputs.drill || false }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
