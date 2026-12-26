@@ -34,13 +34,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${URL:-}" ]; then
-            if [ "$DRILL" = "true" ]; then
-              echo "::error::Controlled health drill requires GATE10_HEALTH_URL to be configured."
-              exit 1
-            fi
-            echo "::notice::GATE10_HEALTH_URL is not configured; health probe is skipped without creating a false incident."
-            echo "Gate 10 health probe: not configured." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            echo "::error::Gate 10 health probe requires GATE10_HEALTH_URL or the deployed public WSS default."
+            exit 1
           fi
           case "$URL" in https://*) ;; *) echo "::error::GATE10_HEALTH_URL must be an HTTPS URL"; exit 1;; esac
           python3 - "$URL" <<'PY'
