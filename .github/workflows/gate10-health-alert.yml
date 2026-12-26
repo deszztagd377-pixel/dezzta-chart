@@ -34,6 +34,10 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${URL:-}" ]; then
+            if [ "$DRILL" = "true" ]; then
+              echo "::error::Controlled health drill requires GATE10_HEALTH_URL to be configured."
+              exit 1
+            fi
             echo "::notice::GATE10_HEALTH_URL is not configured; health probe is skipped without creating a false incident."
             echo "Gate 10 health probe: not configured." >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -65,6 +69,11 @@ jobs:
           trap 'rm -f "$BODY_FILE"' EXIT
           CODE="$(curl --proto '=https' --tlsv1.2 --silent --show-error --output "$BODY_FILE" --write-out '%{http_code}' --max-time 20 "$TARGET")"
           echo "health_http_status=$CODE observed_at=$(date -u +%FT%TZ)" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$DRILL" = "true" ]; then
+            test "$CODE" = "404" || { echo "::error::Controlled health drill expected HTTP 404, received $CODE."; exit 1; }
+            echo "Controlled 404 observed; intentionally failing this run to exercise incident delivery." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           test "$CODE" = "200"
           python3 - "$BODY_FILE" <<'PY'
           import json
@@ -80,7 +89,7 @@ jobs:
           PY
 
       - name: Open or update deduplicated health incident
-        if: failure()
+        if: failure() && env.URL != ''
         shell: bash
         run: |
           set -euo pipefail
