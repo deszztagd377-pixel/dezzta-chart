@@ -25,7 +25,8 @@ export function classifyBinanceSpotTopOfBookRegime(
   quoteAsset: string,
 ): BinanceSpotTopOfBookRegime | null {
   if (typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol) ||
-      typeof quoteAsset !== "string" || !/^[A-Z0-9]{2,12}$/.test(quoteAsset) || !metrics ||
+      typeof quoteAsset !== "string" || !/^[A-Z0-9]{2,12}$/.test(quoteAsset) ||
+      symbol.length <= quoteAsset.length || !symbol.endsWith(quoteAsset) || !metrics ||
       !Number.isFinite(metrics.spread) || metrics.spread <= 0 ||
       !Number.isFinite(metrics.spreadBps) || metrics.spreadBps <= 0 ||
       !Number.isFinite(metrics.bidNotional) || metrics.bidNotional <= 0 ||
