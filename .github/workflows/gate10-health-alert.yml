@@ -130,6 +130,8 @@ jobs:
                                        ("marketDataFreshnessThresholdMs", threshold)):
                       if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value < 0):
                           raise SystemExit(f"readiness endpoint reported invalid cTrader {field}")
+                  if threshold == 0:
+                      raise SystemExit("readiness endpoint reported a zero cTrader freshness threshold")
                   if depth_sequence_available is not None and not isinstance(depth_sequence_available, bool):
                       raise SystemExit("readiness endpoint reported an invalid cTrader depthSequenceAvailable value")
                   if depth_snapshot_complete is not None and not isinstance(depth_snapshot_complete, bool):
