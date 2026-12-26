@@ -734,7 +734,7 @@ export class CtraderOpenApiLiveAdapter {
       lastSpotEventAgeMs !== null && lastSpotEventAgeMs <= this.marketDataFreshnessMs &&
       lastDepthEventAgeMs !== null && lastDepthEventAgeMs <= this.marketDataFreshnessMs;
     const marketDataReadiness = !connected ? "not_connected"
-      : marketDataReady && marketDataFresh ? "spot_and_depth_fresh"
+      : marketDataReady && marketDataFresh ? "spot_and_depth_observed"
         : marketDataReady ? "provider_data_stale"
           : spotQuoteReceived ? "waiting_for_depth_delta"
             : depthDeltaReceived ? "waiting_for_spot_quote" : "waiting_for_provider_events";
