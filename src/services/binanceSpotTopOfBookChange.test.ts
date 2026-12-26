@@ -82,6 +82,16 @@ describe("compareBinanceSpotTopOfBookSnapshots", () => {
     expect(compareBinanceSpotTopOfBookSnapshots(previous, inconsistentMetrics)).toBeNull();
   });
 
+  it("rejects a quote asset that is not the symbol suffix before comparing deltas", () => {
+    const previous = snapshot(1_800_000_000_000);
+    const receivedAtMs = previous.receivedAtMs + 1_000;
+    const mismatched = snapshot(receivedAtMs, {
+      rows: [{ ...previous.rows[0], quoteAsset: "BTC",
+        ticker: { ...previous.rows[0].ticker, receivedAtMs } }],
+    });
+    expect(compareBinanceSpotTopOfBookSnapshots(previous, mismatched)).toBeNull();
+  });
+
   it("keeps changes grouped by quote denomination instead of ranking unlike units", () => {
     const previous = snapshot(1_800_000_000_000);
     const current = snapshot(previous.receivedAtMs + 1_000, {
