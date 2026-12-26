@@ -117,17 +117,20 @@ export function analyzeBinanceSpotTopOfBook(
   ticker: BinanceSpotBookTicker,
 ): BinanceSpotTopOfBookAnalysis {
   const spread = ticker.askPrice - ticker.bidPrice;
-  const midpoint = (ticker.askPrice + ticker.bidPrice) / 2;
+  // Halve before adding so valid high-magnitude prices do not overflow midpoint.
+  const midpoint = ticker.askPrice / 2 + ticker.bidPrice / 2;
   const bidNotional = ticker.bidPrice * ticker.bidQuantity;
   const askNotional = ticker.askPrice * ticker.askQuantity;
   const totalNotional = bidNotional + askNotional;
-  if (![spread, midpoint, bidNotional, askNotional, totalNotional].every(Number.isFinite) ||
-      spread <= 0 || midpoint <= 0 || bidNotional <= 0 || askNotional <= 0 || totalNotional <= 0) {
+  const spreadBps = spread / midpoint * 10_000;
+  if (![spread, midpoint, bidNotional, askNotional, totalNotional, spreadBps].every(Number.isFinite) ||
+      spread <= 0 || midpoint <= 0 || bidNotional <= 0 || askNotional <= 0 || totalNotional <= 0 ||
+      spreadBps <= 0) {
     throw new Error("Top-of-book values are outside the supported numeric range.");
   }
   return {
     spread,
-    spreadBps: spread / midpoint * 10_000,
+    spreadBps,
     bidNotional,
     askNotional,
     imbalance: (bidNotional - askNotional) / totalNotional,

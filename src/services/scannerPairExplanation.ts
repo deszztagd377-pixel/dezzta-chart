@@ -4,7 +4,10 @@ import type { ScannerTradeFlowSnapshot } from "./scannerPairTradeFlow";
 import type { ScannerLiquidityChangeSnapshot } from "./scannerPairLiquidityChange";
 
 function sameCanonicalInstrumentId(left: string, right: string): boolean {
-  return left.toLowerCase() === right.toLowerCase();
+  // Provider/runtime payloads can cross an untyped JSON boundary. Treat malformed
+  // identity values as non-matching instead of throwing during scanner rendering.
+  return typeof left === "string" && typeof right === "string" &&
+    left.toLowerCase() === right.toLowerCase();
 }
 
 function signed(value: number, digits = 3): string {
@@ -57,8 +60,11 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
         .every(value => Number.isSafeInteger(value) && value >= 0)) return false;
     const calculatedNet = side.addedQuote + side.increasedQuote - side.removedQuote - side.decreasedQuote;
     const magnitude = side.addedQuote + side.increasedQuote + side.removedQuote + side.decreasedQuote;
+    // Finite inputs can still overflow when aggregated; never let Infinity/NaN
+    // pass the consistency tolerance and leak into the rendered explanation.
+    if (!Number.isFinite(calculatedNet) || !Number.isFinite(magnitude)) return false;
     const tolerance = Number.EPSILON * Math.max(1, magnitude, Math.abs(side.netQuoteDelta)) * 16;
-    if (Math.abs(side.netQuoteDelta - calculatedNet) > tolerance) return false;
+    if (!Number.isFinite(tolerance) || Math.abs(side.netQuoteDelta - calculatedNet) > tolerance) return false;
     const validLargest = (level: typeof side.largestIncrease, maximum: number): boolean =>
       level === null || Boolean(level && Number.isFinite(level.price) && level.price > 0 &&
         Number.isFinite(level.quoteDelta) && level.quoteDelta > 0 && level.quoteDelta <= maximum + tolerance);
