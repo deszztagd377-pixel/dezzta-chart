@@ -727,7 +727,8 @@ export class CtraderOpenApiLiveAdapter {
     const nowMs = this.now();
     const spotQuoteReceived = this.receivedSpotEvents > 0;
     const depthDeltaReceived = this.receivedDepthEvents > 0;
-    const marketDataReady = connected && spotQuoteReceived && depthDeltaReceived;
+    const depthBookUsable = !this.depthResyncRequired;
+    const marketDataReady = connected && spotQuoteReceived && depthDeltaReceived && depthBookUsable;
     const lastEventAgeMs = this.lastEventAtMs === null
       ? null : Math.max(0, nowMs - this.lastEventAtMs);
     const lastSpotEventAgeMs = this.lastSpotEventAtMs === null
@@ -738,10 +739,11 @@ export class CtraderOpenApiLiveAdapter {
       lastSpotEventAgeMs !== null && lastSpotEventAgeMs <= this.marketDataFreshnessMs &&
       lastDepthEventAgeMs !== null && lastDepthEventAgeMs <= this.marketDataFreshnessMs;
     const marketDataReadiness = !connected ? "not_connected"
-      : marketDataReady && marketDataFresh ? "spot_and_depth_observed"
-        : marketDataReady ? "provider_data_stale"
-          : spotQuoteReceived ? "waiting_for_depth_delta"
-            : depthDeltaReceived ? "waiting_for_spot_quote" : "waiting_for_provider_events";
+      : this.depthResyncRequired ? "depth_resync_required"
+        : marketDataReady && marketDataFresh ? "spot_and_depth_observed"
+          : marketDataReady ? "provider_data_stale"
+            : spotQuoteReceived ? "waiting_for_depth_delta"
+              : depthDeltaReceived ? "waiting_for_spot_quote" : "waiting_for_provider_events";
     return {
       provider: "ctrader_open_api",
       status: this.status,
@@ -756,6 +758,7 @@ export class CtraderOpenApiLiveAdapter {
       spotQuoteReceived,
       depthDeltaReceived,
       marketDataReady,
+      depthBookUsable,
       marketDataFresh,
       marketDataFreshnessThresholdMs: this.marketDataFreshnessMs,
       marketDataReadiness,
