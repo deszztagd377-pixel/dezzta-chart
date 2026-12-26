@@ -290,7 +290,11 @@ test("rejects duplicate or malformed quote state when applying normalized cTrade
     ...event,
     newQuotes: [event.newQuotes[0], event.newQuotes[0]],
   }), /Invalid or duplicate normalized/);
-  assert.throws(() => applyCtraderDepthDelta(null, {
+  assert.throws(() => applyCtraderDepthDelta({
+    provider: "ctrader_open_api", ctidTraderAccountId: account, symbolId: "77",
+    symbol: "XAUUSD", receivedAtMs: 1,
+    quotes: [{ id: "1", side: "bid", price: "2034.5", size: "1" }],
+  }, {
     ...event, deletedQuotes: ["1", "1"],
   }), /Invalid or duplicate cTrader deleted quote ID/);
 });
