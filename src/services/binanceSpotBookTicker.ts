@@ -284,6 +284,9 @@ export interface BinanceSpotPublicScannerRow {
   metrics: BinanceSpotTopOfBookAnalysis;
   /** Denominated in quoteAsset; compare only within the same quote asset. */
   bestLevelQuoteNotional: number;
+}
+
+export interface BinanceSpotPublicScannerResultRow extends BinanceSpotPublicScannerRow {
   context: BinanceSpotScannerContext;
 }
 
@@ -368,7 +371,7 @@ export interface BinanceSpotPublicScannerSnapshot {
   scannedSymbols: number;
   eligibleSymbols: number;
   rejectedRows: number;
-  rows: BinanceSpotPublicScannerRow[];
+  rows: BinanceSpotPublicScannerResultRow[];
 }
 
 /**
