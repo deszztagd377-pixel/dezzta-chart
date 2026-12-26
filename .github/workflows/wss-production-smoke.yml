@@ -27,7 +27,7 @@ on:
       require_authenticated_ctrader_live:
         description: Fail unless authenticated cTrader WSS upgrade and a real market-depth delta are observed
         required: true
-        default: false
+        default: true
         type: boolean
       require_authenticated_global_off:
         description: Fail unless authenticated Global OFF confirms all four providers and persisted OFF on a fresh readiness read
@@ -121,7 +121,7 @@ jobs:
           const workflow = await readFile(".github/workflows/wss-production-smoke.yml", "utf8");
           const condition = "secrets.CTRADER_SMOKE_ID_TOKEN != '' && vars.CTRADER_SMOKE_SYMBOL != '' && vars.CTRADER_SMOKE_EXPECT_ENABLED == 'true'";
           assert.ok(workflow.includes(condition), "configured cTrader owner credentials, symbol mapping and explicit ON state must select live depth proof");
-          assert.ok(workflow.includes("default: false"), "cTrader must remain OFF/opt-in until owner configuration exists");
+          assert.ok(workflow.includes("default: true"), "combined production WSS smoke must require the authenticated cTrader depth probe by default");
           console.log("cTrader live depth is selected only when the owner token, symbol and explicit ON configuration are all present.");
           NODE
 

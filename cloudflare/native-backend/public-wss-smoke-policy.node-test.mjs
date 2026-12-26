@@ -122,3 +122,17 @@ test("Production WSS smoke summary separates readiness success from authenticate
   assert.match(workflow, /AUTHENTICATED_OUTCOME/);
   assert.match(workflow, /GLOBAL_OFF_OUTCOME/);
 });
+
+
+test("combined production WSS smoke policy requires real Binance and cTrader proof before Global OFF closeout", () => {
+  assert.equal(shouldDeferGlobalOffCleanup({
+    requireGlobalOff: true,
+    requireSpotLive: true,
+    requireCtraderLive: true,
+  }), true);
+  assert.equal(shouldDeferGlobalOffCleanup({
+    requireGlobalOff: true,
+    requireSpotLive: true,
+    requireCtraderLive: false,
+  }), false);
+});
