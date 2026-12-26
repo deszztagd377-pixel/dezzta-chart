@@ -138,6 +138,9 @@ async function run() {
   let lastEventAt = null;
   let lastDepthChanges = { added: 0, updated: 0, deleted: 0 };
   let adapter;
+  let measurementHealth = null;
+  let measurementEventCounts = null;
+  let collectingMeasurement = true;
   const adapterStatuses = [];
 
   adapter = new CtraderOpenApiLiveAdapter({
@@ -148,6 +151,7 @@ async function run() {
     marketDataFreshnessMs: 30_000,
     onStatus: item => adapterStatuses.push({ status: item.status, at_ms: Number((performance.now() - started).toFixed(3)) }),
     onEvent: event => {
+      if (!collectingMeasurement) return;
       const received = performance.now();
       const handlerStarted = received;
       if (previousReceive !== null) interarrival.push(received - previousReceive);
@@ -204,7 +208,13 @@ async function run() {
         break;
       }
     }
+    measurementHealth = adapter.health();
+    measurementEventCounts = { ...eventTypes };
+    collectingMeasurement = false;
   } catch (error) {
+    measurementHealth = adapter.health();
+    measurementEventCounts = { ...eventTypes };
+    collectingMeasurement = false;
     startError = safeError(error);
     errors.push(startError);
   } finally {
@@ -244,8 +254,9 @@ async function run() {
   }
 
   const elapsedMs = performance.now() - started;
-  const finalHealth = adapter.health();
-  const totalEvents = eventTypes.spot_quote + eventTypes.depth_delta;
+  const finalHealth = measurementHealth || adapter.health();
+  const measuredEventTypes = measurementEventCounts || { ...eventTypes };
+  const totalEvents = measuredEventTypes.spot_quote + measuredEventTypes.depth_delta;
   const report = {
     benchmark: "ctrader_open_api_live_readonly_depth",
     data_source: "authenticated_live_ctrader_open_api",
@@ -255,18 +266,18 @@ async function run() {
     measured_duration_ms: Number(elapsedMs.toFixed(2)),
     phases: {
       initial_connect_ms: startError ? null : Number(((adapterStatuses.find(item => item.status === "live")?.at_ms) ?? null)),
-      reconnect_connect_ms: reconnectStartedMs === null ? null : Number((performance.now() - reconnectStartedMs).toFixed(2)),
+      reconnect_connect_ms: reconnectStartedMs === null ? null : (() => { const live = adapterStatuses.filter(item => item.status === "live")[1]; return live ? Number((live.at_ms - reconnectStartedMs).toFixed(2)) : null; })(),
       reconnect_status: reconnectStatus,
     },
     events: {
       total: totalEvents,
-      spot_quote: eventTypes.spot_quote,
-      depth_delta: eventTypes.depth_delta,
-      event_types: eventTypes,
+      spot_quote: measuredEventTypes.spot_quote,
+      depth_delta: measuredEventTypes.depth_delta,
+      event_types: measuredEventTypes,
     },
     throughput: {
-      events_per_second: Number((totalEvents / Math.max(0.001, elapsedMs / 1000)).toFixed(3)),
-      depth_deltas_per_second: Number((eventTypes.depth_delta / Math.max(0.001, elapsedMs / 1000)).toFixed(3)),
+      events_per_second: Number((totalEvents / Math.max(0.001, DURATION_MS / 1000)).toFixed(3)),
+      depth_deltas_per_second: Number((measuredEventTypes.depth_delta / Math.max(0.001, DURATION_MS / 1000)).toFixed(3)),
       approximate_serialized_event_bytes: bytesApprox,
     },
     latency: {
