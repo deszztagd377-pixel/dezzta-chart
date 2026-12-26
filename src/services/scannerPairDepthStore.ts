@@ -83,6 +83,9 @@ export class ScannerDepthSnapshotStore {
     const bids = parseLevels(value.bids, 'bid');
     const asks = parseLevels(value.asks, 'ask');
     if (!bids || !asks || (!bids.length && !asks.length)) return false;
+    // A locked or crossed two-sided book is invalid provider state; do not cache it
+    // or allow it to seed aggregate-level presence and liquidity-change analysis.
+    if (bids.length && asks.length && bids[0].price >= asks[0].price) return false;
 
     // Carry sequence continuity and observed-level presence only when the full
     // provider identity is unchanged. A remapped symbol/venue must start a new
