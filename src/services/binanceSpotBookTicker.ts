@@ -258,6 +258,8 @@ function assertRankableScannerRows(rows: readonly BinanceSpotPublicScannerRow[])
     if (!row || typeof row !== "object" || !ticker || typeof ticker !== "object" ||
         typeof ticker.symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(ticker.symbol) ||
         typeof row.quoteAsset !== "string" || !/^[A-Z0-9]{2,12}$/.test(row.quoteAsset) ||
+        ticker.symbol.length <= row.quoteAsset.length ||
+        !ticker.symbol.endsWith(row.quoteAsset) ||
         !Number.isSafeInteger(ticker.receivedAtMs) || ticker.receivedAtMs <= 0 ||
         seen.has(ticker.symbol)) {
       throw new Error("Scanner ranking input contains invalid or duplicate pair identity.");
