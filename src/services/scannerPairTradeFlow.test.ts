@@ -33,6 +33,7 @@ describe("ScannerPairTradeFlowAccumulator", () => {
 
     expect(flow.snapshot()).toMatchObject({
       source: "binance_spot_aggTrade",
+      windowMs: 60_000,
       rawSymbol: "BTCUSDT",
       tradeCount: 2,
       buyBaseVolume: 0.01,
@@ -154,8 +155,42 @@ describe("ScannerPairTradeFlowAccumulator", () => {
     });
   });
 
-  it("rejects an invalid configured window", () => {
+  it("expires stale CVD observations after an idle gap even when a new event arrives", () => {
+    const flow = new ScannerPairTradeFlowAccumulator(2_000, 60_000);
+    const start = 1_800_000_000_000;
+    expect(flow.publish(trade({ tradeId: 1, receivedAtMs: start, takerSide: "buy", quantity: "0.01" }), btc)).toBe(true);
+    expect(flow.publish(trade({ tradeId: 2, receivedAtMs: start + 100, takerSide: "sell", quantity: "0.02" }), btc)).toBe(true);
+    expect(flow.publish(trade({ tradeId: 3, receivedAtMs: start + 60_101, takerSide: "buy", quantity: "0.03" }), btc)).toBe(true);
+
+    expect(flow.snapshot()).toMatchObject({
+      windowMs: 60_000,
+      tradeCount: 1,
+      buyBaseVolume: 0.03,
+      sellBaseVolume: 0,
+      buyQuoteNotional: 1_800,
+      sellQuoteNotional: 0,
+      cvdBase: 0.03,
+      cvdQuote: 1_800,
+      firstReceivedAtMs: start + 60_101,
+      lastReceivedAtMs: start + 60_101,
+      lastTradeId: "3",
+    });
+  });
+
+  it("retains an observation exactly on the rolling-window cutoff", () => {
+    const flow = new ScannerPairTradeFlowAccumulator(10, 60_000);
+    const start = 1_800_000_000_000;
+    flow.publish(trade({ tradeId: 1, receivedAtMs: start }), btc);
+    flow.publish(trade({ tradeId: 2, receivedAtMs: start + 60_000 }), btc);
+    expect(flow.snapshot()).toMatchObject({ tradeCount: 2, firstReceivedAtMs: start });
+    flow.publish(trade({ tradeId: 3, receivedAtMs: start + 60_001 }), btc);
+    expect(flow.snapshot()).toMatchObject({ tradeCount: 2, firstReceivedAtMs: start + 60_000 });
+  });
+
+  it("rejects invalid configured count and time windows", () => {
     expect(() => new ScannerPairTradeFlowAccumulator(0)).toThrow(/capacity is invalid/i);
+    expect(() => new ScannerPairTradeFlowAccumulator(10, 0)).toThrow(/time window is invalid/i);
+    expect(() => new ScannerPairTradeFlowAccumulator(10, 3_600_001)).toThrow(/time window is invalid/i);
   });
 });
 

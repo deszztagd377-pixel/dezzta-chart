@@ -571,7 +571,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
             <span>Activity vs prior 55s: {!hasLiveActivityWindow ? "waiting for active stream" : tradeActivitySnapshot?.activityMultiple === null || tradeActivitySnapshot?.activityMultiple === undefined ? "insufficient baseline" : `${tradeActivitySnapshot.activityMultiple.toFixed(2)}×`}</span>
             <small>5-second observed Binance aggTrade window versus the preceding 55 seconds. Surge means elevated trade frequency only; it is not a price-direction forecast.</small>
           </div>
-          <small>Source: Binance Spot aggTrade · rolling accepted-event window · resets on pair change. CVD is executed taker flow, not resting liquidity or participant identity.</small>
+          <small>Source: Binance Spot aggTrade · 60-second rolling accepted-event window · resets on pair change. CVD is executed taker flow, not resting liquidity or participant identity.</small>
         </div>
       </section>
 

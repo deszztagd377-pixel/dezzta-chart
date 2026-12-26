@@ -43,6 +43,7 @@ describe("ScannerPairPanel", () => {
 
     expect(markup).toContain("Scanner Pair");
     expect(markup).toContain("FEED INTEGRITY");
+    expect(markup).toContain("60-second rolling accepted-event window");
     expect(markup).toContain("WAITING");
     expect(markup).toContain("READ-ONLY");
     expect(markup).toContain("Refresh cache");
