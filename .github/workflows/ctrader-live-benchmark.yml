@@ -35,8 +35,7 @@ concurrency:
 
 jobs:
   policy:
-    name: Validate cTrader benchmark policy on code changes
-    if: github.event_name == 'push'
+    name: Validate cTrader benchmark policy on push and dispatch
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
