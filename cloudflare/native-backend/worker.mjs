@@ -1211,9 +1211,11 @@ function ctraderConfigReady(env) {
   const rawSymbols = typeof env?.CTRADER_ALLOWED_SYMBOLS === "string"
     ? env.CTRADER_ALLOWED_SYMBOLS.split(",").map(value => value.trim())
     : [];
+  const normalizedSymbols = rawSymbols.map(value => value.toUpperCase().replace(/[^A-Z0-9]/g, ""));
   const symbolsValid = rawSymbols.length > 0 &&
     rawSymbols.every(value => /^[A-Za-z0-9._-]{1,32}$/.test(value)) &&
-    new Set(rawSymbols).size === rawSymbols.length;
+    normalizedSymbols.every(value => value.length > 0) &&
+    new Set(normalizedSymbols).size === normalizedSymbols.length;
   const missingConfiguration = [
     ...required.filter(key => typeof env?.[key] !== "string" || !env[key].trim()),
     ...(accountIdValid ? [] : ["CTRADER_ACCOUNT_ID"]),
