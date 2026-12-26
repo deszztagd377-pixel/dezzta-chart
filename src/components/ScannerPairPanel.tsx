@@ -31,6 +31,22 @@ const TOP_OF_BOOK_PAGE_SIZE = 50;
 const TOP_OF_BOOK_AUTO_REFRESH_MS = 15_000;
 type LoadState = "idle" | "loading" | "ready" | "error";
 
+export async function stopScannerPairStream(options: {
+  stream: Pick<ScannerSelectedPairStream, "stop">;
+  isMounted: () => boolean;
+  onStatus: (status: "closed" | "error") => void;
+  onError: (error: Error) => void;
+}): Promise<void> {
+  try {
+    await options.stream.stop();
+    if (options.isMounted()) options.onStatus("closed");
+  } catch (reason) {
+    const error = reason instanceof Error ? reason : new Error("Scanner stream shutdown was not confirmed.");
+    if (options.isMounted()) options.onStatus("error");
+    options.onError(error);
+  }
+}
+
 export async function switchScannerSelectedPair(options: {
   stream: Pick<ScannerSelectedPairStream, "start" | "stop">;
   instrument: SpotInstrument;
@@ -97,6 +113,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
   const [scannerLiveStatus, setScannerLiveStatus] = useState<"closed" | "connecting" | "subscribed" | "error">("closed");
   const [scannerLiveError, setScannerLiveError] = useState("");
   const [scannerLiveEventCount, setScannerLiveEventCount] = useState(0);
+  const isMounted = useRef(false);
   const pairSwitchGeneration = useRef(0);
   const tradeFlowAccumulator = useRef(new ScannerPairTradeFlowAccumulator());
   const [tradeFlowSnapshot, setTradeFlowSnapshot] = useState<ScannerTradeFlowSnapshot | null>(null);
@@ -162,10 +179,21 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     },
   }), [apiBaseUrl, marketDataApiBaseUrl, getIdToken, instruments]);
 
+  useEffect(() => {
+    isMounted.current = true;
+    return () => { isMounted.current = false; };
+  }, []);
+
   useEffect(() => () => {
     pairSwitchGeneration.current += 1;
-    void selectedPairStream.stop().catch(reason => {
-      setScannerLiveError(reason instanceof Error ? reason.message : "Scanner stream shutdown was not confirmed.");
+    void stopScannerPairStream({
+      stream: selectedPairStream,
+      isMounted: () => isMounted.current,
+      onStatus: setScannerLiveStatus,
+      onError: reason => {
+        if (isMounted.current) setScannerLiveError(reason.message);
+        else console.error("Scanner stream shutdown was not confirmed after unmount.", reason);
+      },
     });
   }, [selectedPairStream, isActive]);
 
