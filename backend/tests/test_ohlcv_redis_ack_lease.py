@@ -14,6 +14,7 @@ from app.ohlcv_redis_ack_lease import (
 class FakeRedis:
     def __init__(self):
         self.values = {}
+        self.fail_eval = False
 
     async def set(self, key, value, *, nx=False, px=None):
         if nx and key in self.values:
@@ -22,6 +23,8 @@ class FakeRedis:
         return True
 
     async def eval(self, script, numkeys, key, *args):
+        if self.fail_eval:
+            raise ConnectionError("redis response unavailable")
         current = self.values.get(key)
         if "PEXPIRE" in script:
             return 1 if current == args[0] else 0
@@ -113,5 +116,36 @@ def test_stale_lease_release_never_deletes_successor_owner():
 
         assert await first.release() is False
         assert redis.values[first.key] == successor_token
+
+    asyncio.run(scenario())
+
+
+def test_ack_consumer_lease_renewal_outage_invalidates_local_ownership():
+    async def scenario():
+        redis = FakeRedis()
+        lease = make_lease(redis)
+        await lease.acquire()
+        redis.fail_eval = True
+
+        assert await lease.renew() is False
+        assert lease._acquired is False
+        # A later Redis recovery must not silently resurrect this socket's lease.
+        redis.fail_eval = False
+        with pytest.raises(OhlcvAckConsumerLeaseLost):
+            await lease.assert_owned()
+
+    asyncio.run(scenario())
+
+
+def test_ack_consumer_lease_ownership_probe_outage_invalidates_local_ownership():
+    async def scenario():
+        redis = FakeRedis()
+        lease = make_lease(redis)
+        await lease.acquire()
+        redis.fail_eval = True
+
+        with pytest.raises(OhlcvAckConsumerLeaseUnavailable):
+            await lease.assert_owned()
+        assert lease._acquired is False
 
     asyncio.run(scenario())
