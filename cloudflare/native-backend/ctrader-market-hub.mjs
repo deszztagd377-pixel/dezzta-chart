@@ -66,6 +66,7 @@ export class CtraderMarketHub {
     this.startPromise = null;
     this.startSymbol = null;
     this.startQueue = Promise.resolve();
+    this.eventQueue = Promise.resolve();
     this.stopPromise = null;
     this.lifecycleGeneration = 0;
     this.pairSwitchInProgress = false;
@@ -172,7 +173,30 @@ export class CtraderMarketHub {
   }
 
   async handleAdapterEvent(message) {
-    if (this.quotaStopInProgress || !this.adapter) return false;
+    // Capture ownership when the provider callback arrives, before waiting in
+    // the queue. Otherwise an old queued frame could inherit a replacement
+    // adapter's identity after a pair switch.
+    const context = {
+      adapter: this.adapter,
+      activeSymbol: this.activeSymbol,
+      lifecycleGeneration: this.lifecycleGeneration,
+    };
+    const previous = this.eventQueue;
+    let release;
+    this.eventQueue = new Promise(resolve => { release = resolve; });
+    await previous;
+    try {
+      return await this.handleAdapterEventExclusive(message, context);
+    } finally {
+      release();
+    }
+  }
+
+  async handleAdapterEventExclusive(message, context) {
+    const { adapter, activeSymbol, lifecycleGeneration } = context;
+    if (this.quotaStopInProgress || !adapter || this.adapter !== adapter ||
+        this.activeSymbol !== activeSymbol || this.lifecycleGeneration !== lifecycleGeneration ||
+        this.stopPromise) return false;
     const quotaCheckAtMs = Date.now();
     if (!Number.isSafeInteger(this.accountActiveQuotaReservedUntilMs) ||
         quotaCheckAtMs >= this.accountActiveQuotaReservedUntilMs) {
@@ -198,6 +222,9 @@ export class CtraderMarketHub {
       }
       this.framesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
     }
+    if (this.adapter !== adapter || this.activeSymbol !== activeSymbol ||
+        this.lifecycleGeneration !== lifecycleGeneration || this.stopPromise ||
+        this.quotaStopInProgress) return false;
     this.accountFramesRemainingInQuotaReservation -= 1;
     this.framesRemainingInQuotaReservation -= 1;
     this.broadcast(message);

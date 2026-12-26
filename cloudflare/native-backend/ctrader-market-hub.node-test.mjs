@@ -402,6 +402,160 @@ test("cTrader live feed stops and latches global OFF when the next frame reserva
   assert.equal(hub.health().status, "quota_stopped");
 });
 
+test("cTrader serializes concurrent provider events while renewing shared frame quota", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  let accountReservations = 0;
+  let providerReservations = 0;
+  let connected = false;
+  const accountQuotaGuard = {
+    available: true,
+    async reserveActiveWindow(now) { return { ok: true, untilMs: now + 300_000 }; },
+    async reserveFrames() { accountReservations += 1; await Promise.resolve(); return true; },
+  };
+  const quotaGuard = {
+    reserveActiveWindow(now) { return { ok: true, untilMs: now + 300_000 }; },
+    reserveFrames() { providerReservations += 1; return true; },
+  };
+  const adapterFactory = () => ({
+    async start() { connected = true; return this.health(); },
+    async stop() { connected = false; return { stopped: true }; },
+    health() { return { status: connected ? "live" : "stopped", connected, lastError: null }; },
+  });
+  const hub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory, accountQuotaGuard, quotaGuard });
+  await hub.ensureStarted("EURUSD");
+  accountReservations = 0;
+  providerReservations = 0;
+  hub.accountFramesRemainingInQuotaReservation = 0;
+  hub.framesRemainingInQuotaReservation = 0;
+  let broadcasts = 0;
+  hub.broadcast = () => { broadcasts += 1; };
+
+  const results = await Promise.all([
+    hub.handleAdapterEvent({ type: "depth_delta", symbol: "EURUSD", revision: 1 }),
+    hub.handleAdapterEvent({ type: "depth_delta", symbol: "EURUSD", revision: 2 }),
+  ]);
+  assert.deepEqual(results, [true, true]);
+  assert.equal(accountReservations, 1);
+  assert.equal(providerReservations, 1);
+  assert.equal(hub.accountFramesRemainingInQuotaReservation, 998);
+  assert.equal(hub.framesRemainingInQuotaReservation, 998);
+  assert.equal(broadcasts, 2, "each accepted event is delivered exactly once");
+});
+
+test("cTrader drops a queued old-pair event after the replacement adapter starts", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  let releaseReservation;
+  let signalReservationStarted;
+  const reservationStarted = new Promise(resolve => { signalReservationStarted = resolve; });
+  let holdReservation = false;
+  const accountQuotaGuard = {
+    available: true,
+    async reserveActiveWindow(now) { return { ok: true, untilMs: now + 300_000 }; },
+    async reserveFrames() {
+      if (holdReservation) {
+        await new Promise(resolve => {
+          releaseReservation = resolve;
+          signalReservationStarted();
+        });
+      }
+      return true;
+    },
+  };
+  const quotaGuard = {
+    reserveActiveWindow(now) { return { ok: true, untilMs: now + 300_000 }; },
+    reserveFrames() { return true; },
+  };
+  const adapters = [];
+  const adapterFactory = (_env, callbacks) => {
+    let connected = false;
+    const adapter = {
+      callbacks,
+      async start() { connected = true; return this.health(); },
+      async stop() { connected = false; return { stopped: true }; },
+      health() { return { status: connected ? "live" : "stopped", connected, lastError: null }; },
+    };
+    adapters.push(adapter);
+    return adapter;
+  };
+  const hub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD,GBPUSD",
+  }, { adapterFactory, accountQuotaGuard, quotaGuard });
+  await hub.ensureStarted("EURUSD");
+  hub.accountFramesRemainingInQuotaReservation = 0;
+  hub.framesRemainingInQuotaReservation = 1;
+  let broadcasts = 0;
+  hub.broadcast = () => { broadcasts += 1; };
+  holdReservation = true;
+
+  const pendingOldPairEvent = hub.handleAdapterEvent({
+    type: "depth_delta", symbol: "EURUSD", revision: 4,
+  });
+  await reservationStarted;
+  holdReservation = false;
+  await hub.ensureStarted("GBPUSD");
+  assert.equal(hub.health().symbol, "GBPUSD");
+  releaseReservation();
+
+  assert.equal(await pendingOldPairEvent, false);
+  assert.equal(broadcasts, 0, "a queued EURUSD frame must not cross into the GBPUSD lifecycle");
+  assert.equal(hub.health().symbol, "GBPUSD");
+});
+
+test("cTrader drops a provider event whose quota reservation completes after Global OFF", async () => {
+  const state = makeState();
+  const db = makeDb(1);
+  let releaseReservation;
+  let signalReservationStarted;
+  const reservationStarted = new Promise(resolve => { signalReservationStarted = resolve; });
+  let holdReservation = false;
+  let connected = false;
+  const accountQuotaGuard = {
+    available: true,
+    async reserveActiveWindow(now) { return { ok: true, untilMs: now + 300_000 }; },
+    async reserveFrames() {
+      if (holdReservation) {
+        await new Promise(resolve => {
+          releaseReservation = resolve;
+          signalReservationStarted();
+        });
+      }
+      return true;
+    },
+  };
+  const quotaGuard = {
+    reserveActiveWindow(now) { return { ok: true, untilMs: now + 300_000 }; },
+    reserveFrames() { return true; },
+  };
+  const adapterFactory = () => ({
+    async start() { connected = true; return this.health(); },
+    async stop() { connected = false; return { stopped: true }; },
+    health() { return { status: connected ? "live" : "stopped", connected, lastError: null }; },
+  });
+  const hub = new CtraderMarketHub(state, {
+    DB: db, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory, accountQuotaGuard, quotaGuard });
+  await hub.ensureStarted("EURUSD");
+  hub.accountFramesRemainingInQuotaReservation = 0;
+  hub.framesRemainingInQuotaReservation = 1;
+  let broadcasts = 0;
+  hub.broadcast = () => { broadcasts += 1; };
+  holdReservation = true;
+
+  const pendingEvent = hub.handleAdapterEvent({
+    type: "depth_delta", symbol: "EURUSD", revision: 3,
+  });
+  await reservationStarted;
+  const stopped = await hub.stopAll();
+  assert.equal(stopped.confirmed, true);
+  releaseReservation();
+  assert.equal(await pendingEvent, false);
+  assert.equal(broadcasts, 0, "no provider event may reach downstream after Global OFF");
+});
+
 test("cTrader hub rejects symbols outside the configured broker allowlist", async () => {
   const hub = new CtraderMarketHub(makeState(), {
     DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: "EURUSD",
