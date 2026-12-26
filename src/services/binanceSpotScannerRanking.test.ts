@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   analyzeBinanceSpotTopOfBook,
+  BINANCE_SPOT_SCANNER_MAX_ROWS,
   rankBinanceSpotScannerRows,
   type BinanceSpotBookTicker,
   type BinanceSpotPublicScannerRow,
