@@ -43,3 +43,12 @@ test("Gate 10 alert is deduplicated, records recovery, and uses least-privilege 
   assert.match(workflow, /if: success\(\) && env\.URL !=/);
   assert.doesNotMatch(workflow, /secrets\.|CLOUDFLARE_API_TOKEN|D1_BACKUP_PASSPHRASE/);
 });
+
+
+
+test("Gate 10 health URL rejects userinfo, query, fragment and invalid authority", () => {
+  assert.match(workflow, /urlsplit\(sys\.argv\[1\]\)/);
+  assert.match(workflow, /parsed\.username is not None or parsed\.password is not None/);
+  assert.match(workflow, /parsed\.query or parsed\.fragment/);
+  assert.match(workflow, /1 <= port <= 65535/);
+});
