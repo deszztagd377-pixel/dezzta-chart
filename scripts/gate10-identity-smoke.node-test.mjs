@@ -36,3 +36,16 @@ test("Gate 10 identity smoke does not enable or disable market feeds", () => {
   assert.match(workflow, /No feed control was changed/);
   assert.doesNotMatch(workflow, /market-feeds\/on|market-feeds\/off|--request POST|--request PUT/);
 });
+
+
+
+test("Gate 10 identity smoke validates authenticated session and owner-control JSON contracts", () => {
+  assert.match(workflow, /authenticated session response contract is invalid/);
+  assert.match(workflow, /payload\.get\("authenticated"\) is not True/);
+  assert.match(workflow, /"subject", "issuer", "audience"/);
+  assert.match(workflow, /owner control response contract is invalid/);
+  assert.match(workflow, /payload\.get\("schema_version"\) != 1/);
+  assert.match(workflow, /type\(payload\.get\("enabled"\)\) is not bool/);
+  assert.match(workflow, /type\(payload\.get\("revision"\)\) is not int/);
+  assert.match(workflow, /rm -f "\$body_file"/);
+});
