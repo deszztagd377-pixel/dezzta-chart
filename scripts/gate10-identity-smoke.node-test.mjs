@@ -4,11 +4,12 @@ import test from "node:test";
 
 const workflow = await readFile(new URL("../.github/workflows/gate10-identity-smoke.yml", import.meta.url), "utf8");
 
-test("Gate 10 identity smoke is manual, read-only, and HTTPS-only", () => {
+test("Gate 10 identity smoke is manual, read-only, HTTPS-only, and enforces TLS 1.2", () => {
   assert.match(workflow, /^on:\n  workflow_dispatch:/m);
   assert.doesNotMatch(workflow, /^  (push|pull_request|schedule):/m);
   assert.match(workflow, /GATE10_AUTH_BASE_URL/);
   assert.match(workflow, /case "\$BASE_URL" in https:\/\//);
+  assert.match(workflow, /local args=\(--proto '=https' --tlsv1\.2/);
   assert.match(workflow, /GET-only probes/);
   assert.doesNotMatch(workflow, /\/v1\/owner\/websocket\/server"[^\n]*POST|--request POST|--data/);
 });
