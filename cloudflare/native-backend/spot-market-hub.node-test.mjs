@@ -37,6 +37,55 @@ test("Spot ingest fails closed while approval/terms/control are OFF", async()=>{
   assert.equal(response.status,409);
 });
 
+test("Spot ingest drops a provider event when its D1 mapping lookup completes after Global OFF", async () => {
+  const hub = harness({
+    enabled: 1, approved: "true", terms: "true",
+    mapping: { canonicalId: identity.canonicalInstrumentId },
+  });
+  let releaseMapping;
+  let signalMappingStarted;
+  const mappingStarted = new Promise(resolve => { signalMappingStarted = resolve; });
+  const originalPrepare = hub.env.DB.prepare;
+  hub.env.DB.prepare = statement => {
+    if (statement.startsWith("SELECT canonical_id AS canonicalId")) {
+      return {
+        bind() {
+          return {
+            async first() {
+              await new Promise(resolve => {
+                releaseMapping = resolve;
+                signalMappingStarted();
+              });
+              return { canonicalId: identity.canonicalInstrumentId };
+            },
+          };
+        },
+      };
+    }
+    return originalPrepare(statement);
+  };
+  hub.upstream.stop = async () => true;
+  let broadcasts = 0;
+  hub.broadcast = () => { broadcasts += 1; };
+
+  const pendingIngest = hub.fetch(new Request("https://spot.internal/internal/ingest", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ identity, event }),
+  }));
+  await mappingStarted;
+  const stopped = await hub.stopAll();
+  assert.equal((await stopped.json()).confirmed, true);
+  releaseMapping();
+
+  const response = await pendingIngest;
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), {
+    error: "spot_market_data_disabled_during_ingest",
+  });
+  assert.equal(broadcasts, 0);
+  assert.equal(hub.eventsByInstrument.size, 0);
+});
+
 test("Spot ingest requires an active canonical mapping", async()=>{
   const hub=harness({enabled:1,approved:"true",terms:"true"});
   const response=await hub.fetch(new Request("https://spot.internal/internal/ingest",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identity,event})}));
