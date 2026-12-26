@@ -79,6 +79,12 @@ describe("Binance Spot scanner ranking modes", () => {
       .toThrow("ranking mode is unsupported");
   });
 
+  it("rejects quote-asset identities that do not match the provider symbol suffix", () => {
+    const mismatchedQuoteAsset = { ...rows[0], quoteAsset: "BTC" };
+    expect(() => rankBinanceSpotScannerRows([mismatchedQuoteAsset], "spread"))
+      .toThrow("invalid or duplicate pair identity");
+  });
+
   it("rejects crossed books and row counts above the scanner cap", () => {
     const crossed = {
       ...rows[0],
