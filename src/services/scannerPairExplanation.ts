@@ -27,6 +27,7 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
     [flow.buyBaseVolume, flow.sellBaseVolume, flow.buyQuoteNotional, flow.sellQuoteNotional]
       .every(value => Number.isFinite(value) && value >= 0) &&
     Number.isFinite(flow.cvdBase) && Number.isFinite(flow.cvdQuote) &&
+    Number.isSafeInteger(flow.windowMs) && flow.windowMs > 0 &&
     Number.isSafeInteger(flow.tradeCount) && flow.tradeCount > 0 &&
     Number.isSafeInteger(flow.revision) && flow.revision >= flow.tradeCount &&
     Number.isSafeInteger(flow.firstReceivedAtMs) && Number(flow.firstReceivedAtMs) > 0 &&
@@ -79,7 +80,7 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
   if (!flowMatches && !liquidityMatches) return null;
   const parts: string[] = [];
   if (flowMatches && flow) {
-    parts.push("selected-pair taker flow " + flow.tradeCount + " trades; CVD " + signed(flow.cvdQuote, 2) +
+    parts.push("selected-pair taker flow " + flow.tradeCount + " trades over " + (flow.windowMs / 1000).toFixed(0) + "s; CVD " + signed(flow.cvdQuote, 2) +
       " quote notional (buy " + flow.buyQuoteNotional.toFixed(2) + ", sell " + flow.sellQuoteNotional.toFixed(2) + ")");
   }
   if (liquidityMatches && liquidity?.bid && liquidity.ask) {
