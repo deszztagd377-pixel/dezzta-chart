@@ -320,6 +320,7 @@ test("ready exposes live cTrader freshness and depth-integrity telemetry without
   assert.equal(body.ctrader.depthSequenceAvailable, false);
   assert.equal(body.ctrader.depthSnapshotComplete, false);
   assert.equal(body.ctrader.depthIntegrity, "provider_sequence_unavailable");
+  assert.equal(body.ctrader.runtimeDepthIntegrityReady, false);
 });
 
 test("ready does not claim cTrader runtime market data readiness when provider events are stale", async () => {

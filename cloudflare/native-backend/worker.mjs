@@ -1553,6 +1553,12 @@ async function handleRequest(request, env) {
         ctraderMarketDataReadiness === "spot_and_depth_observed";
       const ctraderDepthIntegrity = ["provider_sequence_unavailable", "resync_required", "sequence_valid"]
         .includes(ctraderRuntime?.depthIntegrity) ? ctraderRuntime.depthIntegrity : null;
+      // Fresh spot+depth observations do not prove a complete, gap-free book.
+      // Gate 10 must keep cTrader depth integrity separate from transport freshness.
+      const ctraderRuntimeDepthIntegrityReady =
+        ctraderRuntime?.depthSequenceAvailable === true &&
+        ctraderRuntime?.depthSnapshotComplete === true &&
+        ctraderDepthIntegrity === "sequence_valid";
       return json({ status: "ready", service: SERVICE, storage: "d1", schema: "native-v2",
         firebaseVerifierConfigured: true, ownerControlConfigured: true,
         websocket: "durable-object", websocketServerEnabled: websocketControl?.enabled === 1,
@@ -1575,7 +1581,8 @@ async function handleRequest(request, env) {
             ? ctraderRuntime.depthSequenceAvailable : null,
           depthSnapshotComplete: typeof ctraderRuntime?.depthSnapshotComplete === "boolean"
             ? ctraderRuntime.depthSnapshotComplete : null,
-          depthIntegrity: ctraderDepthIntegrity },
+          depthIntegrity: ctraderDepthIntegrity,
+          runtimeDepthIntegrityReady: ctraderRuntimeDepthIntegrityReady },
         ohlcv: { serverEnabled: ohlcvControl?.enabled === 1,
           sourceApproved: env.OHLCV_SOURCE_APPROVED === "true",
           providerTermsVerified: env.OHLCV_PROVIDER_TERMS_VERIFIED === "true" } });
