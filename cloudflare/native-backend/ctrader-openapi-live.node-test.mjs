@@ -268,6 +268,14 @@ test("closes cTrader feed and invalidates depth after a local receive-time regre
     ...depthFrame,
     payload: { ...depthFrame.payload, newQuotes: [{ id: "1002", ask: "108779", size: "125" }] },
   }) });
+
+  const invalidatedHealth = adapter.health();
+  assert.equal(invalidatedHealth.connected, true, "the close handshake may still be pending in this turn");
+  assert.equal(invalidatedHealth.depthBookUsable, false);
+  assert.equal(invalidatedHealth.marketDataReady, false,
+    "an invalidated local depth book must never be advertised as market-data ready");
+  assert.equal(invalidatedHealth.marketDataReadiness, "depth_resync_required");
+
   await new Promise(resolve => setTimeout(resolve, 0));
 
   assert.equal(events.length, 1, "out-of-order depth must not be published downstream");
