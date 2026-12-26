@@ -20,6 +20,7 @@ class FakeRedisLeaseClient:
 
     def __init__(self, *, block_renewal: bool = False) -> None:
         self.values: dict[str, str] = {}
+        self.fail_set_after_commit = False
         self.renewal_started = threading.Event()
         self.allow_renewal = threading.Event()
         if not block_renewal:
@@ -29,7 +30,13 @@ class FakeRedisLeaseClient:
         if nx and key in self.values:
             return None
         self.values[key] = value
+        if self.fail_set_after_commit:
+            self.fail_set_after_commit = False
+            raise ConnectionError("SET response lost after commit")
         return True
+
+    def get(self, key: str):
+        return self.values.get(key)
 
     def eval(self, script: str, numkeys: int, key: str, token: str, *args):
         assert numkeys == 1
@@ -217,3 +224,32 @@ def test_snapshot_generation_scopes_lease_keys():
         first.release()
         second.release()
         redis.close()
+
+
+
+def test_ambiguous_lease_acquisition_confirms_exact_token():
+    redis = FakeRedisLeaseClient()
+    redis.fail_set_after_commit = True
+    lease = RedisOhlcvConsumerLease(redis, group_name="ambiguous-set", ttl_ms=3000)
+
+    lease.acquire()
+
+    assert lease._acquired is True
+    lease.assert_owned()
+    assert lease.release() is True
+    assert lease.key not in redis.values
+
+
+def test_ambiguous_lease_acquisition_does_not_claim_successor_token():
+    class CompetingOwnerRedis(FakeRedisLeaseClient):
+        def set(self, key: str, value: str, *, nx: bool = False, px: int | None = None):
+            self.values[key] = "successor-token"
+            raise ConnectionError("ambiguous SET response")
+
+    redis = CompetingOwnerRedis()
+    lease = RedisOhlcvConsumerLease(redis, group_name="competing-set", ttl_ms=3000)
+
+    with pytest.raises(RedisOhlcvConsumerLeaseUnavailable):
+        lease.acquire()
+    assert lease._acquired is False
+    assert redis.values[lease.key] == "successor-token"
