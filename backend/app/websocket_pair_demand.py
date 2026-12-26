@@ -83,6 +83,11 @@ if removed == 1 then
 end
 return removed
 """
+_CONFIRM_RELEASE_SCRIPT = r"""
+-- dezzta:pair-demand:confirm-release:v1
+if redis.call('ZSCORE', KEYS[1], ARGV[1]) then return 0 end
+return 1
+"""
 _ACTIVE_IDENTITIES_SCRIPT = r"""
 -- dezzta:pair-demand:active-identities:v1
 local t = redis.call('TIME')
@@ -269,6 +274,18 @@ class RedisPairDemandRegistry:
                 _RELEASE_SCRIPT, 2, self.key, self.identity_key, lease.member,
             )
         except Exception as exc:
+            # A release may commit in Redis while its response is lost. Confirm
+            # that this unique member is absent before reporting success.
+            try:
+                confirmed = await self._redis.eval(
+                    _CONFIRM_RELEASE_SCRIPT, 1, self.key, lease.member,
+                )
+            except Exception as verify_exc:
+                raise PairDemandUnavailable(
+                    "Pair demand release could not be confirmed after an ambiguous Redis response"
+                ) from verify_exc
+            if type(confirmed) is int and confirmed == 1:
+                return True
             raise PairDemandUnavailable("Pair demand release was not confirmed") from exc
         if type(result) is not int or result not in (0, 1):
             raise PairDemandUnavailable("Redis returned an invalid release result")
