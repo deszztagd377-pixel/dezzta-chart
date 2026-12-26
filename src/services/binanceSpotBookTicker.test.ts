@@ -160,14 +160,18 @@ describe("Binance public bookTicker snapshot", () => {
     expect(metrics.imbalance).toBeCloseTo(98 / 302, 8);
   });
 
-  it("rejects rate-limit responses and catalogue sizes outside the supported cap", async () => {
+  it("rejects rate-limit responses and catalogue sizes above the 10,000-instrument cap", async () => {
     const rateLimited = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}", { status: 429 }));
     await expect(fetchBinanceSpotBookTickerSnapshot({ instruments, fetchImpl: rateLimited }))
       .rejects.toThrow("rate limit");
+    const overCap = Array.from({ length: 10_001 }, (_, index) => ({
+      rawSymbol: "COIN" + String(index).padStart(5, "0") + "USDT",
+    }));
     await expect(fetchBinanceSpotBookTickerSnapshot({
-      instruments: Array.from({ length: 151 }, () => ({ rawSymbol: "BTCUSDT" })),
+      instruments: overCap,
       fetchImpl: rateLimited,
-    })).rejects.toThrow("between 1 and 150");
+    })).rejects.toThrow("between 1 and 10,000");
+    expect(rateLimited).toHaveBeenCalledTimes(1);
   });
 });
 
