@@ -21,7 +21,9 @@ export function explainBinanceSpotTopOfBookPair(
   metrics: BinanceSpotTopOfBookAnalysis,
   quoteAsset: string,
 ): string {
-  const quoteUnit = /^[A-Z0-9]{2,12}$/.test(quoteAsset) ? quoteAsset : "unverified quote asset";
+  const quoteUnit = typeof quoteAsset === "string" && /^[A-Z0-9]{2,12}$/.test(quoteAsset) &&
+    ticker.symbol.length > quoteAsset.length && ticker.symbol.endsWith(quoteAsset)
+    ? quoteAsset : "unverified quote asset";
   const bidNotional = amount(metrics.bidNotional);
   const askNotional = amount(metrics.askNotional);
   const imbalance = signedPercent(metrics.imbalance * 100);
