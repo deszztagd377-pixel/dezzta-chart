@@ -38,7 +38,6 @@ describe("compareBinanceSpotTopOfBookSnapshots", () => {
           metrics: { spread: 101.0202020202 - 101, spreadBps: 2,
             bidNotional: 70_000, askNotional: 35_000, imbalance: 1 / 3 },
           bestLevelQuoteNotional: 105_000 },
-        { ...previous.rows[1], quoteAsset: "USDT", ticker: { ...previous.rows[1].ticker, receivedAtMs: 1_800_000_015_000 } },
       ],
     });
     const result = compareBinanceSpotTopOfBookSnapshots(previous, current);
@@ -80,6 +79,16 @@ describe("compareBinanceSpotTopOfBookSnapshots", () => {
       rows: [{ ...previous.rows[0], metrics: { ...previous.rows[0].metrics, spreadBps: 99 } }],
     });
     expect(compareBinanceSpotTopOfBookSnapshots(previous, inconsistentMetrics)).toBeNull();
+  });
+
+  it("rejects a quote asset that is not the symbol suffix before comparing deltas", () => {
+    const previous = snapshot(1_800_000_000_000);
+    const receivedAtMs = previous.receivedAtMs + 1_000;
+    const mismatched = snapshot(receivedAtMs, {
+      rows: [{ ...previous.rows[0], quoteAsset: "BTC",
+        ticker: { ...previous.rows[0].ticker, receivedAtMs } }],
+    });
+    expect(compareBinanceSpotTopOfBookSnapshots(previous, mismatched)).toBeNull();
   });
 
   it("keeps changes grouped by quote denomination instead of ranking unlike units", () => {

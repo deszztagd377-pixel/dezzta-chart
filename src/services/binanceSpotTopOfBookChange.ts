@@ -35,6 +35,7 @@ function validSnapshot(snapshot: BinanceSpotPublicScannerSnapshot): boolean {
     if (!row || typeof row.ticker?.symbol !== "string" ||
         !/^[A-Z0-9]{5,24}$/.test(row.ticker.symbol) ||
         typeof row.quoteAsset !== "string" || !/^[A-Z0-9]{2,12}$/.test(row.quoteAsset) ||
+        row.ticker.symbol.length <= row.quoteAsset.length || !row.ticker.symbol.endsWith(row.quoteAsset) ||
         seen.has(row.ticker.symbol) ||
         ![row.ticker.bidPrice, row.ticker.askPrice, row.metrics?.bidNotional,
           row.metrics?.askNotional, row.metrics?.spreadBps, row.metrics?.imbalance]
