@@ -99,3 +99,15 @@ test("Gate 10 reports cTrader market-data freshness separately from provider rea
   assert.match(workflow, /cTrader freshness fields contradict each other/);
   assert.match(workflow, /not isinstance\(value, int\) or isinstance\(value, bool\) or value < 0/);
 });
+
+
+test("Gate 10 exposes cTrader depth completeness and sequence capability without overstating either", () => {
+  assert.match(workflow, /depth_sequence_available = provider\.get\("depthSequenceAvailable"\)/);
+  assert.match(workflow, /depth_integrity = provider\.get\("depthIntegrity"\)/);
+  assert.match(workflow, /depth_snapshot_complete = provider\.get\("depthSnapshotComplete"\)/);
+  assert.match(workflow, /ctrader_depth_sequence_available=/);
+  assert.match(workflow, /ctrader_depth_snapshot_complete=/);
+  assert.match(workflow, /ctrader_depth_integrity=/);
+  assert.match(workflow, /provider_sequence_unavailable/);
+  assert.match(workflow, /cTrader depth sequence fields contradict each other/);
+});
