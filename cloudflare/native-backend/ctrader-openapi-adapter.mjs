@@ -244,6 +244,9 @@ export function applyCtraderDepthDelta(previous, event) {
       throw new TypeError("cTrader depth quote ID cannot be both added and deleted in one event");
     }
     deletedIds.add(id);
+    if (!quotes.has(id)) {
+      throw new TypeError("cTrader depth delete references an unknown quote ID");
+    }
     quotes.delete(id);
   }
   const newIds = new Set();
