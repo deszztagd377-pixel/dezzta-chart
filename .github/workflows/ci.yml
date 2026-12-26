@@ -176,6 +176,43 @@ jobs:
           node --check cloudflare/native-backend/ctrader-market-hub.mjs
           node --test cloudflare/native-backend/ctrader-market-hub.node-test.mjs
 
+      - name: Test cTrader live benchmark metrics and entrypoint
+        if: ${{ always() && !cancelled() }}
+        run: |
+          node --check cloudflare/native-backend/benchmark-ctrader-live.mjs
+          node --test cloudflare/native-backend/benchmark-ctrader-live.node-test.mjs
+
+      - name: Detect authenticated cTrader benchmark credentials
+        id: ctrader_live_benchmark_credentials
+        if: ${{ always() && !cancelled() }}
+        env:
+          CTRADER_CLIENT_ID: ${{ secrets.CTRADER_CLIENT_ID }}
+          CTRADER_CLIENT_SECRET: ${{ secrets.CTRADER_CLIENT_SECRET }}
+          CTRADER_ACCESS_TOKEN: ${{ secrets.CTRADER_ACCESS_TOKEN }}
+          CTRADER_ACCOUNT_ID: ${{ secrets.CTRADER_ACCOUNT_ID }}
+          CTRADER_SYMBOL: ${{ vars.CTRADER_BENCHMARK_SYMBOL }}
+        run: |
+          if [[ -n "${CTRADER_CLIENT_ID}" && -n "${CTRADER_CLIENT_SECRET}" && -n "${CTRADER_ACCESS_TOKEN}" && -n "${CTRADER_ACCOUNT_ID}" && -n "${CTRADER_SYMBOL}" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "Authenticated cTrader live benchmark: configured."
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Authenticated cTrader live benchmark: skipped; owner credentials/symbol mapping are not configured."
+          fi
+
+      - name: Benchmark authenticated live cTrader spot and market-depth stream
+        if: ${{ always() && steps.ctrader_live_benchmark_credentials.outputs.configured == 'true' }}
+        timeout-minutes: 3
+        env:
+          CTRADER_CLIENT_ID: ${{ secrets.CTRADER_CLIENT_ID }}
+          CTRADER_CLIENT_SECRET: ${{ secrets.CTRADER_CLIENT_SECRET }}
+          CTRADER_ACCESS_TOKEN: ${{ secrets.CTRADER_ACCESS_TOKEN }}
+          CTRADER_ACCOUNT_ID: ${{ secrets.CTRADER_ACCOUNT_ID }}
+          CTRADER_SYMBOL: ${{ vars.CTRADER_BENCHMARK_SYMBOL }}
+          CTRADER_BENCHMARK_DURATION_MS: "30000"
+          CTRADER_BENCHMARK_OUTPUT: ctrader-live-depth-benchmark.json
+        run: node cloudflare/native-backend/benchmark-ctrader-live.mjs
+
       - name: Test Binance live benchmark path selection
         if: ${{ always() && !cancelled() }}
         run: node --test scripts/should-run-binance-live-benchmark.node-test.mjs
