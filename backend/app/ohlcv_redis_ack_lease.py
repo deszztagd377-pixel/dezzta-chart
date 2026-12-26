@@ -105,6 +105,10 @@ class RedisOhlcvAckConsumerLease:
                 _CHECK_SCRIPT, 1, self.key, self._token,
             ) or 0)
         except Exception as exc:
+            # An ambiguous Redis read cannot preserve local ownership. The
+            # WebSocket caller closes this session on this exception; invalidate
+            # the token locally so no later path can reuse stale authority.
+            self._acquired = False
             raise OhlcvAckConsumerLeaseUnavailable(
                 "ACK consumer lease ownership is temporarily unverifiable."
             ) from exc
@@ -120,6 +124,9 @@ class RedisOhlcvAckConsumerLease:
                 _RENEW_SCRIPT, 1, self.key, self._token, self.ttl_ms,
             ) or 0)
         except Exception:
+            # Redis may have applied PEXPIRE while its response was lost. Since
+            # ownership cannot be proven, fail closed and let the TTL expire.
+            self._acquired = False
             return False
         if renewed != 1:
             self._acquired = False
