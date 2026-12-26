@@ -139,13 +139,13 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
         symbol: requestedSymbol,
         ticket,
         onStatus: next => {
-          if (connectionRef.current === connection || connectionRef.current === null) setStatus(next);
+          if (connectionRef.current === connection) setStatus(next);
         },
         onError: reason => {
-          if (connectionRef.current === connection || connectionRef.current === null) setError(reason.message);
+          if (connectionRef.current === connection) setError(reason.message);
         },
         onEvent: event => {
-          if (connectionRef.current === connection || connectionRef.current === null) {
+          if (connectionRef.current === connection) {
             setEventCount(value => value + 1);
             setLastEvent(event);
             if (event.type === "spot_quote") setLastQuoteEvent(event);
