@@ -240,11 +240,53 @@ export interface BinanceSpotPublicScannerRow {
   bestLevelQuoteNotional: number;
 }
 
-/** Re-ranks only observed Level 1 rows; no full-depth or directional inference. */
+function scannerMetricMatches(actual: number, expected: number): boolean {
+  return Number.isFinite(actual) && Number.isFinite(expected) &&
+    Math.abs(actual - expected) <= Number.EPSILON * Math.max(1, Math.abs(actual), Math.abs(expected)) * 16;
+}
+
+/** Reject untrusted/inconsistent Level-1 rows before they can enter rankings. */
+function assertRankableScannerRows(rows: readonly BinanceSpotPublicScannerRow[]): void {
+  if (!Array.isArray(rows) || rows.length > BINANCE_SPOT_SCANNER_MAX_ROWS) {
+    throw new Error("Scanner ranking input exceeds the supported row limit.");
+  }
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const ticker = row?.ticker;
+    if (!row || typeof row !== "object" || !ticker || typeof ticker !== "object" ||
+        typeof ticker.symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(ticker.symbol) ||
+        typeof row.quoteAsset !== "string" || !/^[A-Z0-9]{2,12}$/.test(row.quoteAsset) ||
+        !Number.isSafeInteger(ticker.receivedAtMs) || ticker.receivedAtMs <= 0 ||
+        seen.has(ticker.symbol)) {
+      throw new Error("Scanner ranking input contains invalid or duplicate pair identity.");
+    }
+    seen.add(ticker.symbol);
+    let expected: BinanceSpotTopOfBookAnalysis;
+    try {
+      expected = analyzeBinanceSpotTopOfBook(ticker);
+    } catch {
+      throw new Error("Scanner ranking input contains invalid best bid/ask values.");
+    }
+    if (!row.metrics || !scannerMetricMatches(row.metrics.spread, expected.spread) ||
+        !scannerMetricMatches(row.metrics.spreadBps, expected.spreadBps) ||
+        !scannerMetricMatches(row.metrics.bidNotional, expected.bidNotional) ||
+        !scannerMetricMatches(row.metrics.askNotional, expected.askNotional) ||
+        !scannerMetricMatches(row.metrics.imbalance, expected.imbalance) ||
+        !scannerMetricMatches(row.bestLevelQuoteNotional, expected.bidNotional + expected.askNotional)) {
+      throw new Error("Scanner ranking metrics do not match the observed best bid/ask.");
+    }
+  }
+}
+
+/** Re-ranks only validated observed Level 1 rows; no full-depth or directional inference. */
 export function rankBinanceSpotScannerRows(
   rows: readonly BinanceSpotPublicScannerRow[],
   mode: BinanceSpotScannerRankingMode,
 ): BinanceSpotPublicScannerRow[] {
+  if (mode !== "quote_notional" && mode !== "spread" && mode !== "imbalance") {
+    throw new Error("Scanner ranking mode is unsupported.");
+  }
+  assertRankableScannerRows(rows);
   const sorted = [...rows].sort((left, right) => {
     if (mode === "spread") {
       return right.metrics.spreadBps - left.metrics.spreadBps ||
