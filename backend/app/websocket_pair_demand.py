@@ -39,6 +39,16 @@ for _, entry in ipairs(entries) do
 end
 return count
 """
+_CONFIRM_ACQUIRE_SCRIPT = r"""
+-- dezzta:pair-demand:confirm-acquire:v1
+local score = redis.call('ZSCORE', KEYS[1], ARGV[1])
+if not score then return 0 end
+local t = redis.call('TIME')
+local now_ms = (tonumber(t[1]) * 1000) + math.floor(tonumber(t[2]) / 1000)
+if tonumber(score) <= now_ms then return 0 end
+if redis.call('HGET', KEYS[2], ARGV[2]) == ARGV[3] then return 1 end
+return 0
+"""
 _RENEW_SCRIPT = r"""
 -- dezzta:pair-demand:renew:v1
 local t = redis.call('TIME')
@@ -221,6 +231,20 @@ class RedisPairDemandRegistry:
                 member, digest, self._ttl_ms, identity_json,
             )
         except Exception as exc:
+            # The Lua acquisition can commit before its response is lost.
+            # Confirm the exact random member, live Redis-time expiry, and
+            # matching canonical identity before returning a usable lease.
+            try:
+                confirmed = await self._redis.eval(
+                    _CONFIRM_ACQUIRE_SCRIPT, 2, self.key, self.identity_key,
+                    member, digest, identity_json,
+                )
+            except Exception as verify_exc:
+                raise PairDemandUnavailable(
+                    "Pair demand acquisition could not be confirmed after an ambiguous Redis response"
+                ) from verify_exc
+            if type(confirmed) is int and confirmed == 1:
+                return PairDemandLease(lease_id, digest, member)
             raise PairDemandUnavailable("Pair demand acquisition was not confirmed") from exc
         if type(result) is not int or result < 0:
             raise PairDemandUnavailable("Redis returned an invalid active pair count")
