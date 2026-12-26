@@ -21,6 +21,8 @@ class FakeRedisLeaseClient:
     def __init__(self, *, block_renewal: bool = False) -> None:
         self.values: dict[str, str] = {}
         self.fail_set_after_commit = False
+        self.fail_release_after_commit = False
+        self.fail_release_before_commit = False
         self.renewal_started = threading.Event()
         self.allow_renewal = threading.Event()
         if not block_renewal:
@@ -49,8 +51,14 @@ class FakeRedisLeaseClient:
                 return 1
             return -1 if current is None else 0
         if "DEL" in script:
+            if self.fail_release_before_commit:
+                self.fail_release_before_commit = False
+                raise ConnectionError("DEL failed before commit")
             if self.values.get(key) == token:
                 del self.values[key]
+                if self.fail_release_after_commit:
+                    self.fail_release_after_commit = False
+                    raise ConnectionError("DEL response lost after commit")
                 return 1
             return 0
         current = self.values.get(key)
@@ -253,3 +261,26 @@ def test_ambiguous_lease_acquisition_does_not_claim_successor_token():
         lease.acquire()
     assert lease._acquired is False
     assert redis.values[lease.key] == "successor-token"
+
+
+
+def test_ambiguous_replica_lease_release_confirms_committed_delete():
+    redis = FakeRedisLeaseClient()
+    lease = RedisOhlcvConsumerLease(redis, group_name="release-committed", ttl_ms=3000)
+    lease.acquire()
+    redis.fail_release_after_commit = True
+
+    assert lease.release() is True
+    assert lease._acquired is False
+    assert lease.key not in redis.values
+
+
+def test_ambiguous_replica_lease_release_keeps_unconfirmed_claim():
+    redis = FakeRedisLeaseClient()
+    lease = RedisOhlcvConsumerLease(redis, group_name="release-unconfirmed", ttl_ms=3000)
+    lease.acquire()
+    redis.fail_release_before_commit = True
+
+    assert lease.release() is False
+    assert lease._acquired is True
+    assert redis.values[lease.key] == lease._token
