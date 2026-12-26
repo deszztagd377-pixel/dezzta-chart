@@ -117,6 +117,7 @@ export class BinanceSpotUpstream {
           status: state.status,
           lastUpdateId: state.book?.updateId ?? null,
           sequenceGaps: state.sequenceGaps,
+          invalidBookStates: state.invalidBookStates ?? 0,
           duplicateOrReplayFrames: state.duplicateOrReplayFrames,
           outOfOrderFrames: state.outOfOrderFrames,
         }])),
@@ -371,7 +372,7 @@ export class BinanceSpotUpstream {
       return false;
     }
     this.depthStates = new Map(this.symbols.map(symbol => [
-      symbol, { status: "syncing", buffer: [], book: null, snapshot: null, snapshotRetryAfterMs: 0, syncPromise: null, sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
+      symbol, { status: "syncing", buffer: [], book: null, snapshot: null, snapshotRetryAfterMs: 0, syncPromise: null, sequenceGaps: 0, invalidBookStates: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
     ]));
     this.lastPublishedTopOfBook.clear();
     socket.accept();
@@ -530,7 +531,7 @@ export class BinanceSpotUpstream {
     }
     let state = this.depthStates.get(symbol);
     if (!state) {
-      state = { status: "syncing", buffer: [], book: null, snapshot: null, snapshotRetryAfterMs: 0, syncPromise: null, sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 };
+      state = { status: "syncing", buffer: [], book: null, snapshot: null, snapshotRetryAfterMs: 0, syncPromise: null, sequenceGaps: 0, invalidBookStates: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 };
       this.depthStates.set(symbol, state);
     }
     if (state.status !== "ready") {
@@ -571,7 +572,8 @@ export class BinanceSpotUpstream {
     if (!isCurrentSocket()) return;
     const next = applyBinanceSpotDepthUpdate(state.book, event);
     if (next.status !== "ready") {
-      state.sequenceGaps += 1;
+      if (next.reason === "sequence_gap") state.sequenceGaps += 1;
+      else state.invalidBookStates = (state.invalidBookStates ?? 0) + 1;
       state.status = "syncing";
       state.book = null;
       this.lastPublishedTopOfBook.delete(symbol);
@@ -659,7 +661,8 @@ export class BinanceSpotUpstream {
         if (!isCurrentSocket()) return;
         const next = applyBinanceSpotDepthUpdate(current, queued[index]);
         if (next.status !== "ready") {
-          state.sequenceGaps += 1;
+          if (next.reason === "sequence_gap") state.sequenceGaps += 1;
+          else state.invalidBookStates = (state.invalidBookStates ?? 0) + 1;
           state.buffer.unshift(...queued.slice(index));
           resync = true;
           break;
