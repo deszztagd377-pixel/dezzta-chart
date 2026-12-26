@@ -714,10 +714,8 @@ test("cTrader health separates previously observed market data from fresh spot a
 });
 
 test("cTrader market-data freshness window rejects invalid configuration", () => {
-  expect(() => new CtraderOpenApiLiveAdapter({ env, marketDataFreshnessMs: 0 }))
-    .toThrow(/freshness_window_invalid/);
-  expect(() => new CtraderOpenApiLiveAdapter({ env, marketDataFreshnessMs: 300_001 }))
-    .toThrow(/freshness_window_invalid/);
+  assert.throws(() => new CtraderOpenApiLiveAdapter({ env, marketDataFreshnessMs: 0 }), /freshness_window_invalid/);
+  assert.throws(() => new CtraderOpenApiLiveAdapter({ env, marketDataFreshnessMs: 300_001 }), /freshness_window_invalid/);
 });
 
 test("cTrader health reports receive-time age without inventing sequence data", async () => {
