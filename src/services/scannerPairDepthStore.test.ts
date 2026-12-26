@@ -76,6 +76,13 @@ describe('ScannerDepthSnapshotStore', () => {
     expect(store.publish(depth(10, { asks: [['101', '2'], ['101', '3']] }), identity)).toBe(false);
     expect(store.getSnapshot().snapshots).toHaveLength(0);
   });
+  it('rejects locked and crossed two-sided books without mutating the cache', () => {
+    const store = new ScannerDepthSnapshotStore();
+    expect(store.publish(depth(10, { bids: [['101', '2']], asks: [['101', '3']] }), identity)).toBe(false);
+    expect(store.publish(depth(10, { bids: [['102', '2']], asks: [['101', '3']] }), identity)).toBe(false);
+    expect(store.getSnapshot().snapshots).toHaveLength(0);
+  });
+
   it('rejects exponent notation and whitespace in provider decimal levels', () => {
     const store = new ScannerDepthSnapshotStore();
     expect(store.publish(depth(10, { bids: [['1e2', '2']] }), identity)).toBe(false);
