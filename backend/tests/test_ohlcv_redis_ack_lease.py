@@ -14,13 +14,20 @@ from app.ohlcv_redis_ack_lease import (
 class FakeRedis:
     def __init__(self):
         self.values = {}
+        self.fail_set_after_commit = False
         self.fail_eval = False
 
     async def set(self, key, value, *, nx=False, px=None):
         if nx and key in self.values:
             return None
         self.values[key] = value
+        if self.fail_set_after_commit:
+            self.fail_set_after_commit = False
+            raise ConnectionError("SET response lost after commit")
         return True
+
+    async def get(self, key):
+        return self.values.get(key)
 
     async def eval(self, script, numkeys, key, *args):
         if self.fail_eval:
@@ -147,5 +154,37 @@ def test_ack_consumer_lease_ownership_probe_outage_invalidates_local_ownership()
         with pytest.raises(OhlcvAckConsumerLeaseUnavailable):
             await lease.assert_owned()
         assert lease._acquired is False
+
+    asyncio.run(scenario())
+
+
+def test_ack_consumer_lease_confirms_ambiguous_set_before_failing():
+    async def scenario():
+        redis = FakeRedis()
+        redis.fail_set_after_commit = True
+        lease = make_lease(redis)
+
+        await lease.acquire()
+        assert lease._acquired is True
+        await lease.assert_owned()
+        assert await lease.release() is True
+        assert lease.key not in redis.values
+
+    asyncio.run(scenario())
+
+
+def test_ack_consumer_lease_does_not_claim_after_ambiguous_set_by_another_owner():
+    async def scenario():
+        class AmbiguousOtherOwnerRedis(FakeRedis):
+            async def set(self, key, value, *, nx=False, px=None):
+                self.values[key] = "different-owner-token"
+                raise ConnectionError("ambiguous SET")
+        redis = AmbiguousOtherOwnerRedis()
+        lease = make_lease(redis)
+
+        with pytest.raises(OhlcvAckConsumerLeaseUnavailable):
+            await lease.acquire()
+        assert lease._acquired is False
+        assert redis.values[lease.key] == "different-owner-token"
 
     asyncio.run(scenario())
