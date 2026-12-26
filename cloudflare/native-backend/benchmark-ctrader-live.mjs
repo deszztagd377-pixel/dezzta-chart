@@ -137,6 +137,7 @@ async function run() {
   let lastDepthRevision = 0;
   let lastEventAt = null;
   let lastDepthChanges = { added: 0, updated: 0, deleted: 0 };
+  const depthChangeTotals = { added: 0, updated: 0, deleted: 0 };
   let adapter;
   let measurementHealth = null;
   let measurementEventCounts = null;
@@ -160,7 +161,6 @@ async function run() {
       eventTypes[event.type] = (eventTypes[event.type] || 0) + 1;
       lastEventAt = event.receivedAtMs;
       bytesApprox += Buffer.byteLength(JSON.stringify(event));
-      handlerMs.push(performance.now() - handlerStarted);
       if (Number.isSafeInteger(event.receivedAtMs)) {
         eventAgeMs.push(Math.max(0, Date.now() - event.receivedAtMs));
       }
@@ -188,7 +188,11 @@ async function run() {
           updated: changes.updated?.length ?? 0,
           deleted: changes.deleted?.length ?? 0,
         };
+        depthChangeTotals.added += lastDepthChanges.added;
+        depthChangeTotals.updated += lastDepthChanges.updated;
+        depthChangeTotals.deleted += lastDepthChanges.deleted;
       }
+      handlerMs.push(performance.now() - handlerStarted);
     },
   });
 
@@ -293,8 +297,8 @@ async function run() {
     order_book: {
       quote_count_end: finalHealth.depthQuoteCount,
       quote_count_peak: maxQuoteCount,
-      bid_levels_peak: maxBidLevels,
-      ask_levels_peak: maxAskLevels,
+      bid_quote_rows_peak: maxBidLevels,
+      ask_quote_rows_peak: maxAskLevels,
       best_bid_end: bestBid,
       best_ask_end: bestAsk,
       spread_samples: spreadSamples.length,
@@ -304,6 +308,7 @@ async function run() {
         ? Number((spreadSamples.filter(item => item.relative_bps !== null).reduce((sum, item) => sum + item.relative_bps, 0) /
           spreadSamples.filter(item => item.relative_bps !== null).length).toFixed(4)) : null,
       last_delta_changes: lastDepthChanges,
+      total_delta_changes: depthChangeTotals,
       revision_end: finalHealth.depthRevision,
       revision_peak: lastDepthRevision,
       integrity: finalHealth.depthIntegrity,
