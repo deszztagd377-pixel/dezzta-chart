@@ -1567,7 +1567,7 @@ test("owner catalog sync rejects duplicate provider symbols before any D1 write"
       return new Response(JSON.stringify({ users: [{ localId: "firebase-user-123", validSince: "0", disabled: false }] }));
     }
     const symbol = { symbol: "BTCUSDT", status: "TRADING", baseAsset: "BTC", quoteAsset: "USDT", isSpotTradingAllowed: true };
-    return new Response(JSON.stringify({ symbols: [symbol, { ...symbol, quoteAsset: "USDC" }] }), { status: 200 });
+    return new Response(JSON.stringify({ symbols: [symbol, { ...symbol }] }), { status: 200 });
   };
   const db = {
     prepare(sql) { return { bind() { return { sql }; } }; },
