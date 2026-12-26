@@ -22,10 +22,10 @@ function depth(sequence: number, overrides: Record<string, unknown> = {}): SpotM
 describe('ScannerDepthSnapshotStore', () => {
   it('rejects provider depth events with missing, invalid, or future event time', () => {
     const store = new ScannerDepthSnapshotStore();
-    assert.equal(store.publish(depth(1, { eventTimeMs: undefined }), identity), false);
-    assert.equal(store.publish(depth(1, { eventTimeMs: -1 }), identity), false);
-    assert.equal(store.publish(depth(1, { eventTimeMs: 1_800_000_000_001 }), identity), false);
-    assert.equal(store.getSnapshot().snapshots.length, 0);
+    expect(store.publish(depth(1, { eventTimeMs: undefined }), identity)).toBe(false);
+    expect(store.publish(depth(1, { eventTimeMs: -1 }), identity)).toBe(false);
+    expect(store.publish(depth(1, { eventTimeMs: 1_800_000_000_001 }), identity)).toBe(false);
+    expect(store.getSnapshot().snapshots).toHaveLength(0);
   });
 
   it('stores a real provider snapshot and notifies subscribers', () => {
@@ -49,18 +49,15 @@ describe('ScannerDepthSnapshotStore', () => {
       ingestAgeMs: 125, receivedAtMs,
     });
   });
-  it('marks ingest age unavailable when the provider event clock is ahead of Worker receive time', () => {
+  it('rejects provider depth events whose event clock is ahead of Worker receive time', () => {
     const store = new ScannerDepthSnapshotStore();
     const receivedAtMs = 1_800_000_000_000;
     expect(store.publish(depth(10, {
       receivedAtMs,
       eventTimeMs: receivedAtMs + 25,
       feedIntegrity: { upstreamSessionId: 'session-1', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0 },
-    }), identity)).toBe(true);
-    expect(store.getSnapshot().snapshots[0].feedIntegrity).toMatchObject({
-      upstreamSessionId: 'session-1', sequenceGaps: 0, duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
-      ingestAgeMs: null, receivedAtMs,
-    });
+    }), identity)).toBe(false);
+    expect(store.getSnapshot().snapshots).toHaveLength(0);
   });
   it('withholds malformed or missing feed-integrity counters without discarding valid depth', () => {
     const malformed = new ScannerDepthSnapshotStore();
