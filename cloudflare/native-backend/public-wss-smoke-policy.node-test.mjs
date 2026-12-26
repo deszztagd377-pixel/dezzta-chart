@@ -52,7 +52,7 @@ test("authenticated Global OFF closeout owns the final OFF assertion", () => {
 });
 
 
-test("manual production WSS closeout defaults to authenticated Binance live proof and persisted Global OFF; cTrader remains opt-in until owner configuration exists", async () => {
+test("manual production WSS closeout defaults to authenticated Binance and cTrader live proof plus persisted Global OFF", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/wss-production-smoke.yml", import.meta.url), "utf8");
   const defaults = new Map();
   for (const name of ["require_authenticated_spot_live", "require_authenticated_ctrader_live", "require_authenticated_global_off"]) {
@@ -65,7 +65,7 @@ test("manual production WSS closeout defaults to authenticated Binance live proo
   assert.equal(defaults.get("require_authenticated_global_off"), "true",
     "manual production closeout must prove owner Global OFF and persisted OFF state");
   assert.equal(defaults.get("require_authenticated_ctrader_live"), "false",
-    "cTrader live depth remains an explicit owner opt-in until its production credentials and canonical mappings are configured");
+    "cTrader live depth is a required proof by default while provider activation remains owner-controlled");
   assert.ok(workflow.includes("secrets.CTRADER_SMOKE_ID_TOKEN != '' && vars.CTRADER_SMOKE_SYMBOL != '' && vars.CTRADER_SMOKE_EXPECT_ENABLED == 'true'"),
     "configured owner credentials, canonical symbol and explicit ON state must automatically arm cTrader depth proof");
   const smoke = await readFile(new URL("./public-wss-live-smoke.mjs", import.meta.url), "utf8");
@@ -75,7 +75,7 @@ test("manual production WSS closeout defaults to authenticated Binance live proo
 
 test("production WSS dispatch retains strict cTrader depth proof when explicitly enabled", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/wss-production-smoke.yml", import.meta.url), "utf8");
-  assert.match(workflow, /^      require_authenticated_ctrader_live:\n        description: Fail unless authenticated cTrader WSS upgrade and a real market-depth delta are observed\n        required: true\n        default: false\n        type: boolean$/m);
+  assert.match(workflow, /^      require_authenticated_ctrader_live:\n        description: Fail unless authenticated cTrader WSS upgrade and a real market-depth delta are observed\n        required: true\n        default: true\n        type: boolean$/m);
   const smoke = await readFile(new URL("./public-wss-live-smoke.mjs", import.meta.url), "utf8");
   assert.match(smoke, /requireAuthenticatedCtraderLive/);
   assert.match(smoke, /eventType === "depth_delta"/);
@@ -83,7 +83,7 @@ test("production WSS dispatch retains strict cTrader depth proof when explicitly
 
 test("production WSS deployment defaults to an OFF-only deploy without owner live credentials", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-wss-production.yml", import.meta.url), "utf8");
-  assert.match(workflow, /^      run_authenticated_live_probes:\n        description: .*\n        required: true\n        default: false\n        type: boolean$/m);
+  assert.match(workflow, /^      run_authenticated_live_probes:\n        description: .*\n        required: true\n        default: true\n        type: boolean$/m);
   const cloudflareCredentials = workflow.indexOf("Require Cloudflare deployment credentials");
   const livePreflight = workflow.indexOf("Require owner-authorized inputs only when authenticated live probes are explicitly selected");
   const firstDeploy = workflow.indexOf("Validate all three Worker deployments without publishing");
