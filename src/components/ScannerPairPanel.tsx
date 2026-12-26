@@ -445,7 +445,12 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     }),
   })), [depthCache, nowMs]);
   const freshDepthRows = depthRows.filter(row => row.analysis.ok);
-  const selectedDepthRow = depthRows.find(row => row.snapshot.canonicalInstrumentId === baseId);
+  const selectedDepthSnapshot = baseInstrument
+    ? findSelectedPairDepthSnapshot(depthCache.snapshots, baseInstrument)
+    : undefined;
+  const selectedDepthRow = selectedDepthSnapshot
+    ? depthRows.find(row => row.snapshot === selectedDepthSnapshot)
+    : undefined;
   const selectedDepthFeedIntegrity = selectedDepthRow?.snapshot.feedIntegrity ?? null;
   const hasTradeFlowObservation = (tradeFlowSnapshot?.tradeCount ?? 0) > 0;
   const hasLiveActivityWindow = scannerLiveStatus === "subscribed" &&
