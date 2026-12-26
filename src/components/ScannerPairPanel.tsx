@@ -646,7 +646,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
                       row,
                       baseInstrument?.rawSymbol ?? "base pair",
                       freshDepthByInstrument.get(row.canonicalInstrumentId) ?? null,
-                      { tradeFlow: tradeFlowSnapshot, liquidityChange: liquidityChangeSnapshot },
+                      { tradeFlow: tradeFlowSnapshot, liquidityChange: liquidityChangeSnapshot, nowMs },
                     )}</td>
                   </tr>
                 ))}
