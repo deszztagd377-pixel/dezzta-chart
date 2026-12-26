@@ -59,4 +59,36 @@ describe("Binance Spot scanner ranking modes", () => {
     expect(ranked.map(item => item.ticker.symbol)).toEqual(["ETHUSDT", "XRPUSDT", "BTCUSDT"]);
     expect(ranked[0].metrics.imbalance).toBeGreaterThan(0);
   });
+
+  it("rejects inconsistent metrics rather than ranking forged scanner observations", () => {
+    const forged = { ...rows[0], metrics: { ...rows[0].metrics, bidNotional: 999_999 } };
+    expect(() => rankBinanceSpotScannerRows([forged], "quote_notional"))
+      .toThrow("do not match the observed best bid/ask");
+  });
+
+  it("rejects duplicate symbols, invalid receive timestamps and unsupported modes", () => {
+    expect(() => rankBinanceSpotScannerRows([rows[0], rows[0]], "spread"))
+      .toThrow("invalid or duplicate pair identity");
+    const invalidTimestamp = {
+      ...rows[0],
+      ticker: { ...rows[0].ticker, receivedAtMs: Number.NaN },
+    };
+    expect(() => rankBinanceSpotScannerRows([invalidTimestamp], "spread"))
+      .toThrow("invalid or duplicate pair identity");
+    expect(() => rankBinanceSpotScannerRows(rows, "unsupported" as never))
+      .toThrow("ranking mode is unsupported");
+  });
+
+  it("rejects crossed books and row counts above the scanner cap", () => {
+    const crossed = {
+      ...rows[0],
+      ticker: { ...rows[0].ticker, askPrice: rows[0].ticker.bidPrice },
+    };
+    expect(() => rankBinanceSpotScannerRows([crossed], "spread"))
+      .toThrow("invalid best bid/ask values");
+    expect(() => rankBinanceSpotScannerRows(
+      Array.from({ length: BINANCE_SPOT_SCANNER_MAX_ROWS + 1 }, () => rows[0]),
+      "spread",
+    )).toThrow("supported row limit");
+  });
 });
