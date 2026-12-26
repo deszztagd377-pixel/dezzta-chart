@@ -999,7 +999,10 @@ test("Spot downstream handshake reports global OFF before inspecting ticket mate
     headers: { Upgrade: "websocket" },
   }), { DB: db, SPOT_HUB: namespace });
   assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), { error: "spot_market_data_disabled_or_zero_cost_gate_missing" });
+  assert.deepEqual(await response.json(), {
+    error: "spot_market_data_disabled_or_zero_cost_gate_missing",
+    reason: "market_data_disabled",
+  });
 });
 
 test("Spot downstream handshake requires explicit zero-cost billing verification", async () => {
@@ -1021,7 +1024,10 @@ test("Spot downstream handshake requires explicit zero-cost billing verification
     BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "false",
   });
   assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), { error: "spot_market_data_disabled_or_zero_cost_gate_missing" });
+  assert.deepEqual(await response.json(), {
+    error: "spot_market_data_disabled_or_zero_cost_gate_missing",
+    reason: "zero_cost_billing_not_verified",
+  });
 });
 
 test("Spot downstream handshake routes to the canonical-instrument shard for on-demand activation", async () => {
