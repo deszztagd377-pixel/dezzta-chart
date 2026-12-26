@@ -28,6 +28,7 @@ const MAX_PENDING = 16;
 const MAX_DEPTH_QUOTES = 20_000;
 const DEFAULT_ENDPOINT = "wss://live.ctraderapi.com:5036";
 const MAX_FRAME_BYTES = 256 * 1024;
+const DEFAULT_MARKET_DATA_FRESHNESS_MS = 30_000;
 
 function requiredText(value, name) {
   if (typeof value !== "string" || !value.trim()) throw new Error("missing_" + name);
@@ -101,6 +102,7 @@ export class CtraderOpenApiLiveAdapter {
     timeoutMs = 12_000,
     heartbeatIntervalMs = 10_000,
     closeConfirmTimeoutMs = 1_500,
+    marketDataFreshnessMs = DEFAULT_MARKET_DATA_FRESHNESS_MS,
   } = {}) {
     this.env = env ?? {};
     this.WebSocketImpl = WebSocketImpl;
@@ -111,6 +113,10 @@ export class CtraderOpenApiLiveAdapter {
     this.timeoutMs = timeoutMs;
     this.heartbeatIntervalMs = heartbeatIntervalMs;
     this.closeConfirmTimeoutMs = closeConfirmTimeoutMs;
+    if (!Number.isSafeInteger(marketDataFreshnessMs) || marketDataFreshnessMs < 1 || marketDataFreshnessMs > 300_000) {
+      throw new Error("ctrader_market_data_freshness_window_invalid");
+    }
+    this.marketDataFreshnessMs = marketDataFreshnessMs;
     this.heartbeatTimer = null;
     this.socket = null;
     this.pending = new Map();
@@ -120,6 +126,7 @@ export class CtraderOpenApiLiveAdapter {
     this.accountId = null;
     this.status = "stopped";
     this.lastEventAtMs = null;
+    this.lastSpotEventAtMs = null;
     this.lastError = null;
     this.receivedEvents = 0;
     this.receivedSpotEvents = 0;
@@ -194,6 +201,7 @@ export class CtraderOpenApiLiveAdapter {
     // session only; carrying them across reconnects would expose stale evidence.
     this.receivedEvents = 0;
     this.lastEventAtMs = null;
+    this.lastSpotEventAtMs = null;
     this.receivedSpotEvents = 0;
     this.receivedDepthEvents = 0;
     this.depthQuotes.clear();
@@ -470,7 +478,10 @@ export class CtraderOpenApiLiveAdapter {
       const parsed = parseCtraderMarketDataMessage(JSON.stringify(message), { symbols: this.symbols, receivedAtMs: this.now() });
       this.lastEventAtMs = parsed.receivedAtMs;
       this.receivedEvents += 1;
-      if (parsed.type === "spot_quote") this.receivedSpotEvents += 1;
+      if (parsed.type === "spot_quote") {
+        this.receivedSpotEvents += 1;
+        this.lastSpotEventAtMs = parsed.receivedAtMs;
+      }
       if (parsed.type === "depth_delta") this.receivedDepthEvents += 1;
       if (parsed.type === "depth_delta" && !this.applyDepthDelta(parsed)) {
         // Unit-level integrity checks may exercise the adapter without a
@@ -713,13 +724,24 @@ export class CtraderOpenApiLiveAdapter {
 
   health() {
     const connected = this.socket?.readyState === 1;
+    const nowMs = this.now();
     const spotQuoteReceived = this.receivedSpotEvents > 0;
     const depthDeltaReceived = this.receivedDepthEvents > 0;
     const marketDataReady = connected && spotQuoteReceived && depthDeltaReceived;
+    const lastEventAgeMs = this.lastEventAtMs === null
+      ? null : Math.max(0, nowMs - this.lastEventAtMs);
+    const lastSpotEventAgeMs = this.lastSpotEventAtMs === null
+      ? null : Math.max(0, nowMs - this.lastSpotEventAtMs);
+    const lastDepthEventAgeMs = this.lastDepthEventAtMs === null
+      ? null : Math.max(0, nowMs - this.lastDepthEventAtMs);
+    const marketDataFresh = marketDataReady &&
+      lastSpotEventAgeMs !== null && lastSpotEventAgeMs <= this.marketDataFreshnessMs &&
+      lastDepthEventAgeMs !== null && lastDepthEventAgeMs <= this.marketDataFreshnessMs;
     const marketDataReadiness = !connected ? "not_connected"
-      : marketDataReady ? "spot_and_depth_observed"
-        : spotQuoteReceived ? "waiting_for_depth_delta"
-          : depthDeltaReceived ? "waiting_for_spot_quote" : "waiting_for_provider_events";
+      : marketDataReady && marketDataFresh ? "spot_and_depth_observed"
+        : marketDataReady ? "provider_data_stale"
+          : spotQuoteReceived ? "waiting_for_depth_delta"
+            : depthDeltaReceived ? "waiting_for_spot_quote" : "waiting_for_provider_events";
     return {
       provider: "ctrader_open_api",
       status: this.status,
@@ -734,11 +756,15 @@ export class CtraderOpenApiLiveAdapter {
       spotQuoteReceived,
       depthDeltaReceived,
       marketDataReady,
+      marketDataFresh,
+      marketDataFreshnessThresholdMs: this.marketDataFreshnessMs,
       marketDataReadiness,
       depthSnapshotComplete: false,
       lastEventAtMs: this.lastEventAtMs,
-      lastEventAgeMs: this.lastEventAtMs === null
-        ? null : Math.max(0, this.now() - this.lastEventAtMs),
+      lastEventAgeMs,
+      lastSpotEventAtMs: this.lastSpotEventAtMs,
+      lastSpotEventAgeMs,
+      lastDepthEventAgeMs,
       depthRevision: this.depthRevision,
       depthQuoteCount: this.depthQuotes.size,
       depthLastEventAtMs: this.lastDepthEventAtMs,
