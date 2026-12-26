@@ -38,7 +38,7 @@ def snapshots(count=0, active=0):
     return request, websocket
 
 
-@pytest.mark.parametrize("invalid_now", [True, False, "900", "nan", float("nan"), float("inf"), -1])
+@pytest.mark.parametrize("invalid_now", [True, False, "900", "nan", float("nan"), float("inf"), -1, 10**10000])
 @pytest.mark.parametrize("operation", ["flush", "snapshot"])
 def test_metrics_collector_rejects_non_numeric_or_invalid_timestamps_before_io(
     tmp_path, invalid_now, operation,
