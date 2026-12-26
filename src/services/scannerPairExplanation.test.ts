@@ -372,3 +372,42 @@ describe("explainScannerPairEvidence live-context freshness", () => {
     expect(message).not.toContain("consecutive depth snapshots");
   });
 });
+
+
+describe("explainScannerPairEvidence malformed runtime identity", () => {
+  it("withholds malformed depth identity without throwing", () => {
+    const malformed = depth() as unknown as { ok: true; symbol: string; canonicalInstrumentId: unknown };
+    malformed.canonicalInstrumentId = null;
+    expect(() => explainScannerPairEvidence(row, "BTCUSDT", malformed as never)).not.toThrow();
+    const message = explainScannerPairEvidence(row, "BTCUSDT", malformed as never);
+    expect(message).toContain("canonical instrument identity does not match");
+    expect(message).not.toContain("visible depth imbalance");
+  });
+
+  it("withholds malformed flow and liquidity identities without throwing", () => {
+    const malformedFlow = {
+      canonicalInstrumentId: 17, rawSymbol: row.symbol, source: "binance_spot_aggTrade",
+      windowMs: 60_000, tradeCount: 2, buyBaseVolume: 2, sellBaseVolume: 1,
+      buyQuoteNotional: 200, sellQuoteNotional: 100, cvdBase: 1, cvdQuote: 100,
+      firstReceivedAtMs: nowMs - 100, lastReceivedAtMs: nowMs, lastTradeId: "9001", revision: 2,
+    };
+    const malformedLiquidity = {
+      state: "observed", canonicalInstrumentId: null, symbol: row.symbol,
+      sourceId: "binance-spot", venue: "binance", previousSequence: 16,
+      sequence: 17, intervalMs: 100, timestampMs: nowMs,
+      bid: null, ask: null,
+    };
+    expect(() => explainScannerPairEvidence(row, "BTCUSDT", null, {
+      tradeFlow: malformedFlow as never,
+      liquidityChange: malformedLiquidity as never,
+      nowMs,
+    })).not.toThrow();
+    const message = explainScannerPairEvidence(row, "BTCUSDT", null, {
+      tradeFlow: malformedFlow as never,
+      liquidityChange: malformedLiquidity as never,
+      nowMs,
+    });
+    expect(message).not.toContain("selected-pair taker flow");
+    expect(message).not.toContain("consecutive depth snapshots");
+  });
+});
