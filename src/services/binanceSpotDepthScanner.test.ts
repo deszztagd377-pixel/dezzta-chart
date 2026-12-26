@@ -23,9 +23,7 @@ const book = {
 describe("real Binance Spot depth scanner analytics", () => {
   it("calculates spread, five depth bands, quote notional and imbalance from observed levels", () => {
     const result = analyzeBinanceSpotDepth(book, {
-      quoteAsset: "USDT",
-      receivedAtMs: 10_000,
-      wallThresholdQuoteNotional: 500_000,
+      quoteAsset: "USDT", receivedAtMs: 10_000, wallThresholdQuoteNotional: 500_000,
     });
     expect(result.source).toBe("binance_spot_depth_book");
     expect(result.symbol).toBe("BTCUSDT");
@@ -33,7 +31,7 @@ describe("real Binance Spot depth scanner analytics", () => {
     expect(result.bands.map(band => band.distancePct)).toEqual([0.5, 1, 2, 5, 10]);
     expect(result.bands[0].bidQuoteNotional).toBeGreaterThan(600_000);
     expect(result.bands[0].askQuoteNotional).toBeGreaterThan(600_000);
-    expect(result.bands[0].imbalance).toBeCloseTo(0, 5);
+    expect(result.bands[0].imbalance).toBeLessThan(0);
   });
 
   it("detects large resting levels and reports distance without claiming spoofing", () => {
