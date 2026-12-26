@@ -8,12 +8,15 @@ a Cloudflare database and never prints row contents.
 from __future__ import annotations
 
 import argparse
+from datetime import date
 import json
 import sqlite3
 import tempfile
 from pathlib import Path
 
 MAX_DUMP_BYTES = 512 * 1024 * 1024
+MAX_DAILY_QUOTA_REQUEST_UNITS = 40_000
+MAX_DAILY_QUOTA_ACTIVE_MS = 4 * 60 * 60 * 1_000
 REQUIRED_TABLES = {
     "instruments",
     "provider_symbol_mappings",
@@ -98,6 +101,23 @@ def verify_dump_text(sql_dump: str, *, max_bytes: int = MAX_DUMP_BYTES) -> dict:
                 raise ValueError(f"backup_control_metadata_invalid:{table}")
             control_rows[table] = len(rows)
 
+        quota_rows = restored.execute(
+            "SELECT day_utc, reserved_request_units, reserved_active_ms, exhausted, updated_at_ms "
+            "FROM account_market_data_daily_quota ORDER BY day_utc"
+        ).fetchall()
+        for day_utc, request_units, active_ms, exhausted, updated_at_ms in quota_rows:
+            try:
+                canonical_day = date.fromisoformat(day_utc).isoformat()
+            except (TypeError, ValueError):
+                raise ValueError("backup_daily_quota_day_invalid") from None
+            if (canonical_day != day_utc or type(request_units) is not int or
+                    request_units < 0 or request_units > MAX_DAILY_QUOTA_REQUEST_UNITS or
+                    type(active_ms) is not int or active_ms < 0 or
+                    active_ms > MAX_DAILY_QUOTA_ACTIVE_MS or
+                    type(exhausted) is not int or exhausted not in (0, 1) or
+                    type(updated_at_ms) is not int or updated_at_ms < 0):
+                raise ValueError("backup_daily_quota_metadata_invalid")
+
         return {
             "valid": True,
             "table_count": len(tables),
@@ -105,6 +125,7 @@ def verify_dump_text(sql_dump: str, *, max_bytes: int = MAX_DUMP_BYTES) -> dict:
             "foreign_key_violations": 0,
             "integrity": "ok",
             "control_row_counts": control_rows,
+            "daily_quota_rows": len(quota_rows),
         }
     finally:
         restored.close()
