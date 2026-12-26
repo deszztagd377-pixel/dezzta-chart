@@ -284,3 +284,80 @@ describe("independent selected-pair trade-flow context", () => {
     expect(message).not.toContain("spread ");
   });
 });
+
+
+describe("explainScannerPairEvidence live-context freshness", () => {
+  const freshFlow = {
+    canonicalInstrumentId: row.canonicalInstrumentId,
+    rawSymbol: row.symbol,
+    source: "binance_spot_aggTrade" as const,
+    tradeCount: 2,
+    buyBaseVolume: 2,
+    sellBaseVolume: 1,
+    buyQuoteNotional: 200,
+    sellQuoteNotional: 100,
+    cvdBase: 1,
+    cvdQuote: 100,
+    firstReceivedAtMs: nowMs - 100,
+    lastReceivedAtMs: nowMs - 100,
+    lastTradeId: "9020",
+    revision: 2,
+  };
+
+  it("withholds CVD when the last real trade is older than the live freshness window", () => {
+    const message = explainScannerPairEvidence(row, "BTCUSDT", null, {
+      tradeFlow: freshFlow,
+      nowMs: nowMs + 5_001,
+    });
+    expect(message).toContain("order-book evidence unavailable");
+    expect(message).not.toContain("selected-pair taker flow");
+    expect(message).not.toContain("CVD +100.00");
+  });
+
+  it("withholds consecutive-depth change context when its last snapshot is stale", () => {
+    const message = explainScannerPairEvidence(row, "BTCUSDT", null, {
+      liquidityChange: {
+        state: "observed",
+        canonicalInstrumentId: row.canonicalInstrumentId,
+        symbol: row.symbol,
+        sourceId: "binance-spot",
+        venue: "binance",
+        previousSequence: 16,
+        sequence: 17,
+        intervalMs: 100,
+        timestampMs: nowMs - 5_001,
+        bid: { netQuoteDelta: -25, addedQuote: 0, removedQuote: 25, increasedQuote: 0, decreasedQuote: 0,
+          addedLevelCount: 0, removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null, largestDecrease: { price: 99.9, quoteDelta: 25 } },
+        ask: { netQuoteDelta: 15, addedQuote: 15, removedQuote: 0, increasedQuote: 0, decreasedQuote: 0,
+          addedLevelCount: 1, removedLevelCount: 0, changedLevelCount: 0, largestIncrease: { price: 100.1, quoteDelta: 15 }, largestDecrease: null },
+      },
+      nowMs,
+    });
+    expect(message).not.toContain("consecutive depth snapshots");
+    expect(message).not.toContain("visible bid net");
+  });
+
+  it("rejects future-dated flow and depth context against the local receive clock", () => {
+    const message = explainScannerPairEvidence(row, "BTCUSDT", null, {
+      tradeFlow: { ...freshFlow, lastReceivedAtMs: nowMs + 1, firstReceivedAtMs: nowMs + 1 },
+      liquidityChange: {
+        state: "observed",
+        canonicalInstrumentId: row.canonicalInstrumentId,
+        symbol: row.symbol,
+        sourceId: "binance-spot",
+        venue: "binance",
+        previousSequence: 16,
+        sequence: 17,
+        intervalMs: 100,
+        timestampMs: nowMs + 1,
+        bid: { netQuoteDelta: -25, addedQuote: 0, removedQuote: 25, increasedQuote: 0, decreasedQuote: 0,
+          addedLevelCount: 0, removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null, largestDecrease: { price: 99.9, quoteDelta: 25 } },
+        ask: { netQuoteDelta: 15, addedQuote: 15, removedQuote: 0, increasedQuote: 0, decreasedQuote: 0,
+          addedLevelCount: 1, removedLevelCount: 0, changedLevelCount: 0, largestIncrease: { price: 100.1, quoteDelta: 15 }, largestDecrease: null },
+      },
+      nowMs,
+    });
+    expect(message).not.toContain("selected-pair taker flow");
+    expect(message).not.toContain("consecutive depth snapshots");
+  });
+});
