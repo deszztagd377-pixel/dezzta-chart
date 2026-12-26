@@ -1528,6 +1528,29 @@ async function handleRequest(request, env) {
         !spotProviderTermsVerified ? "provider_terms_not_verified" :
         !spotZeroCostBillingVerified ? "zero_cost_billing_not_verified" :
         !spotIngestEnabled ? "market_data_disabled" : null;
+      // Gate 10 reads the cTrader Durable Object's existing health snapshot only.
+      // This GET never starts a provider session or changes the persisted OFF state.
+      let ctraderRuntime = null;
+      try {
+        const ctraderStub = env.CTRADER_HUB.get(env.CTRADER_HUB.idFromName("ctrader:market-data:global:v1"));
+        const runtimeResponse = await ctraderStub.fetch("https://ctrader-hub.internal/internal/health");
+        if (runtimeResponse.ok) {
+          const runtimePayload = await runtimeResponse.json();
+          if (runtimePayload && typeof runtimePayload === "object" &&
+              runtimePayload.adapter && typeof runtimePayload.adapter === "object") {
+            ctraderRuntime = runtimePayload.adapter;
+          }
+        }
+      } catch {
+        ctraderRuntime = null;
+      }
+      const safeAge = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+      const ctraderMarketDataFresh = typeof ctraderRuntime?.marketDataFresh === "boolean"
+        ? ctraderRuntime.marketDataFresh : null;
+      const ctraderMarketDataReadiness = typeof ctraderRuntime?.marketDataReadiness === "string"
+        ? ctraderRuntime.marketDataReadiness : null;
+      const ctraderDepthIntegrity = ["provider_sequence_unavailable", "resync_required", "sequence_valid"]
+        .includes(ctraderRuntime?.depthIntegrity) ? ctraderRuntime.depthIntegrity : null;
       return json({ status: "ready", service: SERVICE, storage: "d1", schema: "native-v2",
         firebaseVerifierConfigured: true, ownerControlConfigured: true,
         websocket: "durable-object", websocketServerEnabled: websocketControl?.enabled === 1,
@@ -1538,7 +1561,18 @@ async function handleRequest(request, env) {
           zeroCostBillingVerified: spotZeroCostBillingVerified },
         ctrader: { status: ctraderEnabled && ctraderReadiness.ready && ctraderBindingConfigured ? "ready" : "blocked",
           reason: !ctraderBindingConfigured ? "durable_object_binding_missing" : !ctraderEnabled ? "market_data_disabled" : !ctraderReadiness.ready ? "credentials_or_provider_gates_missing" : null,
-          bindingConfigured: ctraderBindingConfigured, enabled: ctraderEnabled, ...ctraderReadiness },
+          bindingConfigured: ctraderBindingConfigured, enabled: ctraderEnabled, ...ctraderReadiness,
+          runtimeHealthAvailable: ctraderRuntime !== null,
+          marketDataFresh: ctraderMarketDataFresh,
+          marketDataReadiness: ctraderMarketDataReadiness,
+          lastSpotEventAgeMs: safeAge(ctraderRuntime?.lastSpotEventAgeMs),
+          lastDepthEventAgeMs: safeAge(ctraderRuntime?.lastDepthEventAgeMs),
+          marketDataFreshnessThresholdMs: safeAge(ctraderRuntime?.marketDataFreshnessThresholdMs),
+          depthSequenceAvailable: typeof ctraderRuntime?.depthSequenceAvailable === "boolean"
+            ? ctraderRuntime.depthSequenceAvailable : null,
+          depthSnapshotComplete: typeof ctraderRuntime?.depthSnapshotComplete === "boolean"
+            ? ctraderRuntime.depthSnapshotComplete : null,
+          depthIntegrity: ctraderDepthIntegrity },
         ohlcv: { serverEnabled: ohlcvControl?.enabled === 1,
           sourceApproved: env.OHLCV_SOURCE_APPROVED === "true",
           providerTermsVerified: env.OHLCV_PROVIDER_TERMS_VERIFIED === "true" } });
