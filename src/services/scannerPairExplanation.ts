@@ -34,9 +34,12 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
     Number.isSafeInteger(flow.tradeCount) && flow.tradeCount > 0 &&
     Number.isSafeInteger(flow.revision) && flow.revision >= flow.tradeCount &&
     Number.isSafeInteger(flow.firstReceivedAtMs) && Number(flow.firstReceivedAtMs) > 0 &&
-    Number.isSafeInteger(flow.lastReceivedAtMs) && Number(flow.lastReceivedAtMs) >= Number(flow.firstReceivedAtMs) &&
-    Number.isSafeInteger(flow.lastProviderEventTimeMs) && Number(flow.lastProviderEventTimeMs) > 0 &&
-    Number.isSafeInteger(flow.lastIngestAgeMs) && Number(flow.lastIngestAgeMs) >= 0 &&
+    typeof flow.lastReceivedAtMs === "number" && Number.isSafeInteger(flow.lastReceivedAtMs) &&
+    flow.lastReceivedAtMs >= Number(flow.firstReceivedAtMs) &&
+    typeof flow.lastProviderEventTimeMs === "number" && Number.isSafeInteger(flow.lastProviderEventTimeMs) &&
+    flow.lastProviderEventTimeMs > 0 &&
+    typeof flow.lastIngestAgeMs === "number" && Number.isSafeInteger(flow.lastIngestAgeMs) &&
+    flow.lastIngestAgeMs >= 0 &&
     flow.lastProviderEventTimeMs <= flow.lastReceivedAtMs &&
     flow.lastIngestAgeMs === flow.lastReceivedAtMs - flow.lastProviderEventTimeMs &&
     typeof flow.lastTradeId === "string" && /^[1-9]\d{0,19}$/.test(flow.lastTradeId));
