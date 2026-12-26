@@ -60,8 +60,11 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
         .every(value => Number.isSafeInteger(value) && value >= 0)) return false;
     const calculatedNet = side.addedQuote + side.increasedQuote - side.removedQuote - side.decreasedQuote;
     const magnitude = side.addedQuote + side.increasedQuote + side.removedQuote + side.decreasedQuote;
+    // Finite inputs can still overflow when aggregated; never let Infinity/NaN
+    // pass the consistency tolerance and leak into the rendered explanation.
+    if (!Number.isFinite(calculatedNet) || !Number.isFinite(magnitude)) return false;
     const tolerance = Number.EPSILON * Math.max(1, magnitude, Math.abs(side.netQuoteDelta)) * 16;
-    if (Math.abs(side.netQuoteDelta - calculatedNet) > tolerance) return false;
+    if (!Number.isFinite(tolerance) || Math.abs(side.netQuoteDelta - calculatedNet) > tolerance) return false;
     const validLargest = (level: typeof side.largestIncrease, maximum: number): boolean =>
       level === null || Boolean(level && Number.isFinite(level.price) && level.price > 0 &&
         Number.isFinite(level.quoteDelta) && level.quoteDelta > 0 && level.quoteDelta <= maximum + tolerance);
