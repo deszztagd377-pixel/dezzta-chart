@@ -140,7 +140,11 @@ export class ScannerDepthSnapshotStore {
       bids: Object.freeze(preservePresence(bids, existing?.bids)),
       asks: Object.freeze(preservePresence(asks, existing?.asks)),
     });
-    const snapshots = this.cache.snapshots.filter(item => item.canonicalInstrumentId !== snapshot.canonicalInstrumentId);
+    const snapshots = this.cache.snapshots.filter(item =>
+      item.canonicalInstrumentId !== snapshot.canonicalInstrumentId ||
+      item.symbol !== snapshot.symbol ||
+      item.venue !== snapshot.venue,
+    );
     snapshots.push(snapshot);
     // Capacity is a recency bound, not an alphabetical-symbol bound. Trim the
     // oldest observations first, then sort the retained rows for stable UI order.
