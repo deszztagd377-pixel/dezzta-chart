@@ -96,8 +96,12 @@ export function evaluateBenchmark(report, { minDepthEvents = MIN_DEPTH_EVENTS } 
   if (report.events.depth_delta < minDepthEvents) failures.push("insufficient_depth_delta_events");
   if (report.order_book.quote_count_end < 1) failures.push("empty_depth_book");
   if (report.readiness.depth_book_usable !== true) failures.push("depth_book_invalidated");
+  if (report.readiness.market_data_ready !== true) failures.push("market_data_not_ready");
+  if (report.readiness.market_data_fresh !== true) failures.push("market_data_stale");
   if (report.shutdown.unsubscribe_confirmed !== true) failures.push("unsubscribe_not_confirmed");
   if (report.shutdown.transport_close_confirmed !== true) failures.push("transport_close_not_confirmed");
+  if (report.shutdown.reconnect_unsubscribe_confirmed !== true) failures.push("reconnect_unsubscribe_not_confirmed");
+  if (report.shutdown.reconnect_transport_close_confirmed !== true) failures.push("reconnect_transport_close_not_confirmed");
   if (report.reconnect.status !== "reconnected_and_stopped") failures.push("reconnect_cycle_failed");
   if (report.errors.length) failures.push("provider_or_transport_errors");
   report.acceptance = {
@@ -250,7 +254,9 @@ async function run() {
       reconnectStatus = reconnectHealth.receivedSpotEvents > 0 && reconnectHealth.receivedDepthEvents > 0
         ? "reconnected_and_stopped" : "reconnected_without_both_event_types";
       reconnectStop = await withTimeout(adapter.stop(), MAX_STOP_MS, "ctrader_benchmark_reconnect_stop_timeout");
-      if (reconnectStop.transportCloseConfirmed !== true) reconnectStatus = "reconnect_close_unconfirmed";
+      if (reconnectStop.unsubscribeConfirmed !== true || reconnectStop.transportCloseConfirmed !== true) {
+        reconnectStatus = "reconnect_cleanup_unconfirmed";
+      }
     } catch (error) {
       reconnectError = safeError(error);
       errors.push(reconnectError);
