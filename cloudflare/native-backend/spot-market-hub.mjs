@@ -149,11 +149,18 @@ export class SpotMarketHub {
   }
 
   async ingest(request) {
+    const lifecycleGeneration = this.lifecycleGeneration;
+    if (this.shutdownInProgress) {
+      return json({ error: "spot_market_data_disabled_during_ingest" }, 409);
+    }
     if (this.env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
         this.env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
         this.env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true" ||
         !(await this.enabled())) {
       return json({ error: "spot_source_unapproved_or_disabled" }, 409);
+    }
+    if (this.shutdownInProgress || lifecycleGeneration !== this.lifecycleGeneration) {
+      return json({ error: "spot_market_data_disabled_during_ingest" }, 409);
     }
     let body;
     try { body = await request.json(); }
@@ -202,8 +209,16 @@ export class SpotMarketHub {
         identity.symbol, identity.baseAsset, identity.quoteAsset,
         identity.canonicalInstrumentId, nowNs, nowNs,
       ).first();
+      // D1 mapping lookup yields. A Global OFF may complete while this request
+      // is suspended; do not cache or publish a frame from the old generation.
+      if (this.shutdownInProgress || lifecycleGeneration !== this.lifecycleGeneration) {
+        return json({ error: "spot_market_data_disabled_during_ingest" }, 409);
+      }
       mapping = { canonicalId: row?.canonicalId ?? null, expiresAtMs: nowMs + 30_000 };
       this.mappingCache.set(mappingKey, mapping);
+    }
+    if (this.shutdownInProgress || lifecycleGeneration !== this.lifecycleGeneration) {
+      return json({ error: "spot_market_data_disabled_during_ingest" }, 409);
     }
     if (mapping.canonicalId !== identity.canonicalInstrumentId) {
       return json({ error: "spot_provider_mapping_inactive" }, 403);
