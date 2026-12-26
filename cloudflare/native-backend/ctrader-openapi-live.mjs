@@ -301,7 +301,13 @@ export class CtraderOpenApiLiveAdapter {
         this.startHeartbeat();
         finish();
       });
-      socket.addEventListener("message", event => this.handleFrame(event.data));
+      socket.addEventListener("message", event => {
+        // A provider can deliver a queued frame after OFF or after a new pair
+        // has replaced this transport. Never let an obsolete socket publish
+        // into the current adapter session.
+        if (this._closed || this._stopRequested || this.socket !== socket) return;
+        this.handleFrame(event.data);
+      });
       socket.addEventListener("error", () => {
         const error = new Error("ctrader_websocket_transport_error");
         this.failPending(error);
