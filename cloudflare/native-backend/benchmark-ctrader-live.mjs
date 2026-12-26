@@ -210,11 +210,11 @@ async function run() {
       }
     }
     measurementDurationMs = performance.now() - started;
-    measurementDurationMs ||= performance.now() - started;
     measurementHealth = adapter.health();
     measurementEventCounts = { ...eventTypes };
     collectingMeasurement = false;
   } catch (error) {
+    measurementDurationMs = performance.now() - started;
     measurementHealth = adapter.health();
     measurementEventCounts = { ...eventTypes };
     collectingMeasurement = false;
