@@ -242,3 +242,22 @@ describe("Binance public 3,000-pair scanner snapshot", () => {
     await expect(fetchBinanceSpotPublicScannerSnapshot({ instruments: scannerInstruments, fetchImpl: empty })).rejects.toThrow("no valid live catalogue");
   });
 });
+
+
+describe("Binance top-of-book numeric boundaries", () => {
+  it("computes midpoint without overflowing when valid bid and ask prices are both large", () => {
+    const metrics = analyzeBinanceSpotTopOfBook({
+      symbol: "BTCUSDT",
+      bidPrice: 9e307,
+      bidQuantity: 1e-308,
+      askPrice: 9.1e307,
+      askQuantity: 1e-308,
+      receivedAtMs: 1_800_000_000_000,
+    });
+    expect(Number.isFinite(metrics.spread)).toBe(true);
+    expect(Number.isFinite(metrics.spreadBps)).toBe(true);
+    expect(metrics.spreadBps).toBeGreaterThan(0);
+    expect(Number.isFinite(metrics.bidNotional)).toBe(true);
+    expect(Number.isFinite(metrics.askNotional)).toBe(true);
+  });
+});
