@@ -114,6 +114,50 @@ jobs:
                   raise SystemExit(f"readiness endpoint reported an invalid {provider_name} provider reason")
               print(f"{provider_name}_provider_status=" + provider["status"])
               print(f"{provider_name}_provider_reason=" + str(provider["reason"] or "none"))
+              if provider_name == "ctrader":
+                  freshness = provider.get("marketDataFresh")
+                  readiness = provider.get("marketDataReadiness")
+                  spot_age = provider.get("lastSpotEventAgeMs")
+                  depth_age = provider.get("lastDepthEventAgeMs")
+                  threshold = provider.get("marketDataFreshnessThresholdMs")
+                  depth_sequence_available = provider.get("depthSequenceAvailable")
+                  depth_integrity = provider.get("depthIntegrity")
+                  depth_snapshot_complete = provider.get("depthSnapshotComplete")
+                  if freshness is not None and not isinstance(freshness, bool):
+                      raise SystemExit("readiness endpoint reported an invalid cTrader marketDataFresh value")
+                  for field, value in (("lastSpotEventAgeMs", spot_age),
+                                       ("lastDepthEventAgeMs", depth_age),
+                                       ("marketDataFreshnessThresholdMs", threshold)):
+                      if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value < 0):
+                          raise SystemExit(f"readiness endpoint reported invalid cTrader {field}")
+                  if threshold == 0:
+                      raise SystemExit("readiness endpoint reported a zero cTrader freshness threshold")
+                  if depth_sequence_available is not None and not isinstance(depth_sequence_available, bool):
+                      raise SystemExit("readiness endpoint reported an invalid cTrader depthSequenceAvailable value")
+                  if depth_snapshot_complete is not None and not isinstance(depth_snapshot_complete, bool):
+                      raise SystemExit("readiness endpoint reported an invalid cTrader depthSnapshotComplete value")
+                  if depth_integrity is not None and depth_integrity not in ("provider_sequence_unavailable", "resync_required", "sequence_valid"):
+                      raise SystemExit("readiness endpoint reported an invalid cTrader depthIntegrity value")
+                  if depth_sequence_available is True and depth_integrity == "provider_sequence_unavailable":
+                      raise SystemExit("cTrader depth sequence fields contradict each other")
+                  if readiness is not None and not isinstance(readiness, str):
+                      raise SystemExit("readiness endpoint reported an invalid cTrader marketDataReadiness value")
+                  if freshness is True and (
+                      readiness == "provider_data_stale" or threshold is None or
+                      spot_age is None or depth_age is None or
+                      spot_age > threshold or depth_age > threshold
+                  ):
+                      raise SystemExit("cTrader freshness fields contradict each other")
+                  print("ctrader_market_data_freshness=" + (
+                      "fresh" if freshness is True else "stale" if freshness is False
+                      else "not_exposed"))
+                  print("ctrader_market_data_readiness=" + str(readiness or "not_exposed"))
+                  print("ctrader_last_spot_event_age_ms=" + str(spot_age if spot_age is not None else "unknown"))
+                  print("ctrader_last_depth_event_age_ms=" + str(depth_age if depth_age is not None else "unknown"))
+                  print("ctrader_freshness_threshold_ms=" + str(threshold if threshold is not None else "unknown"))
+                  print("ctrader_depth_sequence_available=" + str(depth_sequence_available if depth_sequence_available is not None else "not_exposed"))
+                  print("ctrader_depth_snapshot_complete=" + str(depth_snapshot_complete if depth_snapshot_complete is not None else "not_exposed"))
+                  print("ctrader_depth_integrity=" + str(depth_integrity or "not_exposed"))
           PY
 
       - name: Open or update deduplicated health incident

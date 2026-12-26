@@ -86,3 +86,31 @@ test("Gate 10 readiness probe is read-only and does not activate either provider
   assert.match(workflow, /\$ORIGIN\/ready/);
   assert.match(workflow, /provider_name\}_provider_status=/);
 });
+
+
+test("Gate 10 reports cTrader market-data freshness separately from provider readiness", () => {
+  assert.match(workflow, /freshness = provider\.get\("marketDataFresh"\)/);
+  assert.match(workflow, /readiness = provider\.get\("marketDataReadiness"\)/);
+  assert.match(workflow, /lastSpotEventAgeMs/);
+  assert.match(workflow, /lastDepthEventAgeMs/);
+  assert.match(workflow, /marketDataFreshnessThresholdMs/);
+  assert.match(workflow, /ctrader_market_data_freshness=/);
+  assert.match(workflow, /not_exposed/);
+  assert.match(workflow, /cTrader freshness fields contradict each other/);
+  assert.match(workflow, /spot_age > threshold or depth_age > threshold/);
+  assert.match(workflow, /threshold is None or/);
+  assert.match(workflow, /threshold == 0/);
+  assert.match(workflow, /not isinstance\(value, int\) or isinstance\(value, bool\) or value < 0/);
+});
+
+
+test("Gate 10 exposes cTrader depth completeness and sequence capability without overstating either", () => {
+  assert.match(workflow, /depth_sequence_available = provider\.get\("depthSequenceAvailable"\)/);
+  assert.match(workflow, /depth_integrity = provider\.get\("depthIntegrity"\)/);
+  assert.match(workflow, /depth_snapshot_complete = provider\.get\("depthSnapshotComplete"\)/);
+  assert.match(workflow, /ctrader_depth_sequence_available=/);
+  assert.match(workflow, /ctrader_depth_snapshot_complete=/);
+  assert.match(workflow, /ctrader_depth_integrity=/);
+  assert.match(workflow, /provider_sequence_unavailable/);
+  assert.match(workflow, /cTrader depth sequence fields contradict each other/);
+});
