@@ -4,7 +4,10 @@ import type { ScannerTradeFlowSnapshot } from "./scannerPairTradeFlow";
 import type { ScannerLiquidityChangeSnapshot } from "./scannerPairLiquidityChange";
 
 function sameCanonicalInstrumentId(left: string, right: string): boolean {
-  return left.toLowerCase() === right.toLowerCase();
+  // Provider/runtime payloads can cross an untyped JSON boundary. Treat malformed
+  // identity values as non-matching instead of throwing during scanner rendering.
+  return typeof left === "string" && typeof right === "string" &&
+    left.toLowerCase() === right.toLowerCase();
 }
 
 function signed(value: number, digits = 3): string {
