@@ -1,3 +1,5 @@
+export const BINANCE_SPOT_SCANNER_MAX_INSTRUMENTS = 10_000;
+
 export interface BinanceSpotBookTicker {
   symbol: string;
   bidPrice: number;
@@ -44,8 +46,8 @@ export async function fetchBinanceSpotBookTickerSnapshot(options: {
   fetchImpl?: typeof fetch;
 }): Promise<BinanceSpotBookTickerSnapshot> {
   if (!Array.isArray(options.instruments) || options.instruments.length < 1 ||
-      options.instruments.length > 150) {
-    throw new Error("Scanner catalogue must contain between 1 and 150 instruments.");
+      options.instruments.length > BINANCE_SPOT_SCANNER_MAX_INSTRUMENTS) {
+    throw new Error(`Scanner catalogue must contain between 1 and ${BINANCE_SPOT_SCANNER_MAX_INSTRUMENTS.toLocaleString("en-US")} instruments.`);
   }
   const symbols = options.instruments.map(item => item?.rawSymbol);
   if (symbols.some(symbol => typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol))) {
@@ -182,7 +184,7 @@ export async function fetchBinanceSpotPublicCatalog(options: {
     throw new Error("Binance public exchangeInfo response has an invalid shape.");
   }
   const symbols = (payload as Record<string, unknown>).symbols;
-  if (!Array.isArray(symbols) || symbols.length > 10_000) {
+  if (!Array.isArray(symbols) || symbols.length > BINANCE_SPOT_SCANNER_MAX_INSTRUMENTS) {
     throw new Error("Binance public exchangeInfo symbol list is invalid or exceeds the supported cap.");
   }
 
@@ -249,7 +251,7 @@ function scannerMetricMatches(actual: number, expected: number): boolean {
 function assertRankableScannerRows(rows: readonly BinanceSpotPublicScannerRow[]): void {
   // The provider catalogue may contain up to 10,000 eligible instruments;
   // the public snapshot applies the stricter 3,000-row display cap afterward.
-  if (!Array.isArray(rows) || rows.length > 10_000) {
+  if (!Array.isArray(rows) || rows.length > BINANCE_SPOT_SCANNER_MAX_INSTRUMENTS) {
     throw new Error("Scanner ranking input exceeds the supported row limit.");
   }
   const seen = new Set<string>();
@@ -335,8 +337,8 @@ export async function fetchBinanceSpotPublicScannerSnapshot(options: {
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
 }): Promise<BinanceSpotPublicScannerSnapshot> {
-  if (!Array.isArray(options.instruments) || options.instruments.length < 1 || options.instruments.length > 10_000) {
-    throw new Error("Scanner catalogue must contain between 1 and 10,000 instruments.");
+  if (!Array.isArray(options.instruments) || options.instruments.length < 1 || options.instruments.length > BINANCE_SPOT_SCANNER_MAX_INSTRUMENTS) {
+    throw new Error(`Scanner catalogue must contain between 1 and ${BINANCE_SPOT_SCANNER_MAX_INSTRUMENTS.toLocaleString("en-US")} instruments.`);
   }
   const quoteAssetBySymbol = new Map<string, string>();
   for (const instrument of options.instruments) {
