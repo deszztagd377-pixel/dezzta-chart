@@ -41,18 +41,12 @@ describe("Scanner Pair large visible depth levels", () => {
     if (!analysis.ok) return;
     expect(analysis.largeVisibleLevels).toHaveLength(2);
     expect(analysis.largeVisibleLevels[0]).toMatchObject({
-      side: "ask",
-      price: 100.1,
-      quoteNotional: 600_600,
-      threshold: ">=500k quote",
-      observedDurationMs: 1_500,
+      side: "ask", price: 100.1, quoteNotional: 600_600,
+      threshold: ">=500k quote", observedDurationMs: 1_500,
     });
     expect(analysis.largeVisibleLevels[1]).toMatchObject({
-      side: "bid",
-      price: 99.9,
-      quoteNotional: 599_400,
-      threshold: ">=500k quote",
-      observedDurationMs: 2_500,
+      side: "bid", price: 99.9, quoteNotional: 599_400,
+      threshold: ">=500k quote", observedDurationMs: 2_500,
     });
     expect(analysis.largeVisibleLevels.every(level => level.distancePct !== null)).toBe(true);
   });
@@ -65,9 +59,7 @@ describe("Scanner Pair large visible depth levels", () => {
     expect(analysis.ok).toBe(true);
     if (!analysis.ok) return;
     expect(analysis.largeVisibleLevels[0]).toMatchObject({
-      side: "bid",
-      threshold: ">=1M quote",
-      observedDurationMs: null,
+      side: "bid", threshold: ">=1M quote", observedDurationMs: null,
     });
     expect(analysis.largeVisibleLevels[1].observedDurationMs).toBeNull();
   });
@@ -75,6 +67,7 @@ describe("Scanner Pair large visible depth levels", () => {
   it("feeds pair-specific large-level evidence into the existing Scanner Pair interpretation", () => {
     const analysis = analyzeOrderBookSnapshot(snapshot(), options);
     expect(analysis.ok).toBe(true);
+    if (!analysis.ok) return;
     const explanation = describeOrderBookSnapshot(analysis);
     expect(explanation).toContain("BTCUSDT @ binance_spot");
     expect(explanation).toContain("Large visible price levels (>=500k quote");
