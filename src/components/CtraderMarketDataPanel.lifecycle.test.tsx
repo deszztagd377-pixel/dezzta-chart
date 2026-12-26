@@ -187,4 +187,57 @@ describe("CtraderMarketDataPanel global OFF lifecycle", () => {
     expect(services.connect).not.toHaveBeenCalled();
     expect(button(container, "Connect live").disabled).toBe(true);
   });
+  it("ignores late status, error and market events after the socket has been disconnected", async () => {
+    const connection = {
+      close: vi.fn(),
+      closeAndWait: vi.fn(async () => true),
+      state: "subscribed" as const,
+    };
+    services.requestTicket.mockResolvedValue("b".repeat(64));
+    services.connect.mockReturnValue(connection);
+
+    await act(async () => {
+      root.render(
+        <CtraderMarketDataPanel
+          apiBaseUrl="https://api.example.test"
+          marketDataApiBaseUrl="https://market.example.test"
+          isActive
+        />,
+      );
+    });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => {
+      button(container, "Connect live").click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const callbacks = services.connect.mock.calls[0][0];
+    await act(async () => {
+      button(container, "Disconnect / OFF").click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(connection.closeAndWait).toHaveBeenCalledOnce();
+    expect(container.textContent).toContain("Event diterima: 0");
+
+    await act(async () => {
+      callbacks.onStatus("subscribed");
+      callbacks.onError(new Error("late-detached-session-error"));
+      callbacks.onEvent({
+        provider: "ctrader_open_api",
+        type: "spot_quote",
+        symbol: "EURUSD",
+        sequenceAvailable: false,
+        receivedAtMs: 1_800_000_000_000,
+        bid: "1.08765",
+        ask: "1.08779",
+      });
+    });
+
+    expect(container.textContent).toContain("Event diterima: 0");
+    expect(container.textContent).not.toContain("late-detached-session-error");
+    expect(container.querySelector(".ctrader-market-data-panel__heading strong")?.textContent).toBe("CLOSED");
+  });
+
 });
