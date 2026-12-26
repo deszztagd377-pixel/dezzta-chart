@@ -73,7 +73,7 @@ function isValidKline(
        !Number.isSafeInteger(event.openTimeMs) || Number(event.openTimeMs) < 0 ||
        !Number.isSafeInteger(event.closeTimeMs) || Number(event.closeTimeMs) < Number(event.openTimeMs) ||
        !Number.isSafeInteger(event.eventTimeMs) || Number(event.eventTimeMs) < Number(event.openTimeMs) ||
-       !Number.isSafeInteger(event.receivedAtMs) || Number(event.receivedAtMs) < 0)) {
+       !Number.isSafeInteger(event.receivedAtMs) || Number(event.receivedAtMs) < Number(event.eventTimeMs))) {
     return false;
   }
   if (compareDecimalStrings(event.takerBuyBaseVolume as string, event.baseVolume as string) > 0 ||
