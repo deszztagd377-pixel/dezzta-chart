@@ -1043,6 +1043,33 @@ test("late transport open after timeout stays fenced and cannot restart heartbea
   assert.equal(adapter.health().status, "stop_unconfirmed");
 });
 
+test("resets receive counters and timestamps when a new authenticated session starts", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket });
+  await adapter.start();
+  const firstSocket = FakeWebSocket.instances.at(-1);
+  firstSocket.emit("message", { data: JSON.stringify({
+    payloadType: T.SPOT_EVENT,
+    payload: {
+      ctidTraderAccountId: "98765", symbolId: "17",
+      bid: "108765", ask: "108779", timestamp: "1760000000000",
+    },
+  }) });
+  assert.equal(adapter.health().receivedEvents, 1);
+  assert.equal(adapter.health().receivedSpotEvents, 1);
+  assert.notEqual(adapter.health().lastEventAtMs, null);
+
+  await adapter.stop();
+  await adapter.start();
+  const health = adapter.health();
+  assert.equal(health.receivedEvents, 0);
+  assert.equal(health.receivedSpotEvents, 0);
+  assert.equal(health.receivedDepthEvents, 0);
+  assert.equal(health.lastEventAtMs, null);
+  assert.equal(health.lastEventAgeMs, null);
+  await adapter.stop();
+});
+
 test("drops delayed provider frames from a previous socket after a new session starts", async () => {
   FakeWebSocket.instances = [];
   const events = [];
