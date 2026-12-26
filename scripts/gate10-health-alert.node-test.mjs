@@ -53,3 +53,9 @@ test("Gate 10 health URL rejects userinfo, query, fragment and invalid authority
   assert.match(workflow, /1 <= port <= 65535/);
   assert.match(workflow, /port = parsed\.port if parsed\.port is not None else 443/);
 });
+
+test("controlled health drill requires the exact expected HTTP 404 before exercising alert delivery", () => {
+  assert.match(workflow, /if \[ "\$DRILL" = "true" \]; then[\s\S]*?test "\$CODE" = "404"/);
+  assert.match(workflow, /Controlled 404 observed; intentionally failing this run to exercise incident delivery/);
+  assert.match(workflow, /exit 1[\s\S]*?test "\$CODE" = "200"/);
+});
