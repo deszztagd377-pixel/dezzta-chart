@@ -56,6 +56,23 @@ test("combined stream unwraps kline and retains volume fields", () => {
   assert.equal(parsed.closed, false);
 });
 
+test("kline rejects taker-buy base or quote volume above total volume", () => {
+  const base = {
+    e: "kline", E: 1797076850000, k: {
+      s: "BTCUSDT", i: "1m", t: 1797076800000, T: 1797076859999,
+      o: "100", h: "105", l: "99", c: "104", v: "12.5", q: "1300",
+      n: 42, V: "7.5", Q: "780", x: false,
+    },
+  };
+  assert.throws(() => parseBinanceSpotMessage({
+    ...base, k: { ...base.k, V: "12.5001" },
+  }, { allowedSymbols }), /taker-buy volume exceeds total volume/);
+  assert.throws(() => parseBinanceSpotMessage({
+    ...base, k: { ...base.k, Q: "1300.01" },
+  }, { allowedSymbols }), /taker-buy volume exceeds total volume/);
+  assert.doesNotThrow(() => parseBinanceSpotMessage(base, { allowedSymbols }));
+});
+
 test("book ticker validates bid and ask decimal fields", () => {
   const parsed = parseBinanceSpotMessage({
     e: "bookTicker", s: "BTCUSDT", u: 100, b: "99.9", B: "2.0", a: "100.1", A: "3.0",
