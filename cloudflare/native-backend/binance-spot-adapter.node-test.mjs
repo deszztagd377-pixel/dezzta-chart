@@ -148,6 +148,20 @@ test("depth update ignores duplicates and detects missing update ranges", () => 
   assert.equal(gap.reason, "sequence_gap");
 });
 
+test("sequence-contiguous depth updates that lock or cross the two-sided book require resynchronization", () => {
+  const book = createBinanceSpotDepthBook({
+    lastUpdateId: 100, bids: [["99", "2"]], asks: [["101", "3"]],
+  }, [depthEvent(100, 101)], { symbol: "BTCUSDT" });
+  const crossed = applyBinanceSpotDepthUpdate(book, depthEvent(
+    102, 102, [["99", "0"], ["101", "4"]], [["101", "0"], ["100.5", "3"]],
+  ));
+  assert.deepEqual(crossed, {
+    status: "resync_required", reason: "crossed_book", updateId: 101,
+  });
+  assert.deepEqual(book.bids, [["99", "2"]], "the previously accepted snapshot remains immutable");
+  assert.deepEqual(book.asks, [["101", "3"]], "the previously accepted snapshot remains immutable");
+});
+
 test("depth updates are numerically sorted without floating-point conversion", () => {
   const book = createBinanceSpotDepthBook({
     lastUpdateId: 100, bids: [["9.9", "1"], ["10.01", "2"]], asks: [["11", "1"]],

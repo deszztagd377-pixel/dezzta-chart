@@ -332,6 +332,39 @@ test("upstream event queue serializes frame processing and releases capacity", a
   assert.equal(upstream.pendingEvents, 0);
 });
 
+test("crossed depth updates are counted as invalid book state, not sequence gaps", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {});
+  upstream.running = true;
+  upstream.symbols = ["BTCUSDT"];
+  upstream.depthStates.set("BTCUSDT", {
+    status: "ready",
+    buffer: [],
+    book: {
+      status: "ready", symbol: "BTCUSDT", updateId: 100,
+      bids: [["100", "1"]], asks: [["101", "1"]], partialDepth: true,
+    },
+    snapshot: null,
+    snapshotRetryAfterMs: 0,
+    syncPromise: null,
+    sequenceGaps: 0,
+    invalidBookStates: 0,
+    duplicateOrReplayFrames: 0,
+    outOfOrderFrames: 0,
+  });
+  upstream.synchronizeDepth = async () => {};
+  await upstream.handleDepthFrame(JSON.stringify({
+    e: "depthUpdate", E: 1_800_000_000_000, s: "BTCUSDT",
+    U: 101, u: 101, b: [["101", "1"]], a: [],
+  }), "BTCUSDT");
+  const state = upstream.depthStates.get("BTCUSDT");
+  assert.equal(state.status, "syncing");
+  assert.equal(state.sequenceGaps, 0);
+  assert.equal(state.invalidBookStates, 1);
+  const health = await (await upstream.fetch(new Request("https://internal/internal/health"))).json();
+  assert.equal(health.depthIntegrity.BTCUSDT.sequenceGaps, 0);
+  assert.equal(health.depthIntegrity.BTCUSDT.invalidBookStates, 1);
+});
+
 test("live depth synchronization publishes an initial snapshot and recovers sequence gaps", async () => {
   const tasks = [];
   const published = [];
@@ -419,7 +452,7 @@ test("live depth synchronization publishes an initial snapshot and recovers sequ
       "duplicate and out-of-order frames must not republish an unchanged depth snapshot");
     const health = await (await upstream.fetch(new Request("https://internal/internal/health"))).json();
     assert.deepEqual(health.depthIntegrity.BTCUSDT, {
-      status: "ready", lastUpdateId: 104, sequenceGaps: 1,
+      status: "ready", lastUpdateId: 104, sequenceGaps: 1, invalidBookStates: 0,
       duplicateOrReplayFrames: 1, outOfOrderFrames: 1,
     });
 

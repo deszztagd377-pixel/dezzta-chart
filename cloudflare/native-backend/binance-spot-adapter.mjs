@@ -283,9 +283,19 @@ export function applyBinanceSpotDepthUpdate(book, event) {
   const asks = new Map(book.asks);
   applyLevels(bids, event.bids, true);
   applyLevels(asks, event.asks, false);
+  const nextBids = sortedLevels(bids, true);
+  const nextAsks = sortedLevels(asks, false);
+  if (nextBids.length > 0 && nextAsks.length > 0 &&
+      compareDecimalStrings(nextBids[0][0], nextAsks[0][0]) >= 0) {
+    // A sequence-contiguous update that produces a locked/crossed two-sided
+    // book is still unusable market state. Do not publish it as synchronized.
+    return Object.freeze({
+      status: "resync_required", reason: "crossed_book", updateId: book.updateId,
+    });
+  }
   return Object.freeze({
     status: "ready", symbol: book.symbol, updateId: event.finalUpdateId,
-    bids: sortedLevels(bids, true), asks: sortedLevels(asks, false),
+    bids: nextBids, asks: nextAsks,
     partialDepth: true,
   });
 }
