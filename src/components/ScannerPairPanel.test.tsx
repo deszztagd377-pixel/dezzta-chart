@@ -11,9 +11,41 @@ vi.mock("../auth/AuthProvider", () => ({
   useAuth: () => authState,
 }));
 
-import ScannerPairPanel, { stopScannerPairStream, switchScannerSelectedPair } from "./ScannerPairPanel";
+import ScannerPairPanel, { findSelectedPairDepthSnapshot, stopScannerPairStream, switchScannerSelectedPair } from "./ScannerPairPanel";
 import type { SpotInstrument } from "../services/spotMarketDataClient";
 import { scannerQuoteAssetLabel } from "./ScannerPairPanel";
+
+describe("findSelectedPairDepthSnapshot", () => {
+  const canonicalInstrumentId = "223e4567-e89b-42d3-a456-426614174000";
+  const instrument = {
+    canonicalInstrumentId,
+    rawSymbol: "BTCUSDT",
+    venue: "binance_spot",
+  };
+  const snapshot = (venue: string, symbol = "BTCUSDT") => ({
+    canonicalInstrumentId,
+    symbol,
+    sourceId: venue,
+    venue,
+    sequence: 10,
+    timestampMs: 1_800_000_000_000,
+    bids: [{ price: 100, size: 1 }],
+    asks: [{ price: 101, size: 1 }],
+  });
+
+  it("selects the exact venue and symbol when multiple venues share one canonical instrument", () => {
+    const ctrader = snapshot("ctrader");
+    const binance = snapshot("binance_spot");
+    expect(findSelectedPairDepthSnapshot([ctrader, binance], instrument)).toBe(binance);
+  });
+
+  it("does not fall back to another venue or a different symbol", () => {
+    expect(findSelectedPairDepthSnapshot([
+      snapshot("ctrader"),
+      snapshot("binance_spot", "BTCFDUSD"),
+    ], instrument)).toBeUndefined();
+  });
+});
 
 describe("scannerQuoteAssetLabel", () => {
   it("uses the selected instrument quote asset instead of assuming USDT", () => {
