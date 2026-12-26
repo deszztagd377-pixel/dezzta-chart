@@ -64,8 +64,8 @@ test("manual production WSS closeout defaults to authenticated Binance and cTrad
     "manual production closeout must not pass on readiness-only coverage");
   assert.equal(defaults.get("require_authenticated_global_off"), "true",
     "manual production closeout must prove owner Global OFF and persisted OFF state");
-  assert.equal(defaults.get("require_authenticated_ctrader_live"), "false",
-    "cTrader live depth is a required proof by default while provider activation remains owner-controlled");
+  assert.equal(defaults.get("require_authenticated_ctrader_live"), "true",
+    "combined production closeout must require an authenticated cTrader depth event by default");
   assert.ok(workflow.includes("secrets.CTRADER_SMOKE_ID_TOKEN != '' && vars.CTRADER_SMOKE_SYMBOL != '' && vars.CTRADER_SMOKE_EXPECT_ENABLED == 'true'"),
     "configured owner credentials, canonical symbol and explicit ON state must automatically arm cTrader depth proof");
   const smoke = await readFile(new URL("./public-wss-live-smoke.mjs", import.meta.url), "utf8");
