@@ -67,6 +67,44 @@ CREATE TABLE websocket_server_control (
         with self.assertRaisesRegex(ValueError, "backup_control_schema_invalid:websocket_server_control"):
             verify_dump_text(dump)
 
+    def test_daily_quota_restore_accepts_policy_boundaries(self):
+        dump = self.build_schema_dump() + """
+INSERT INTO account_market_data_daily_quota
+  (day_utc, reserved_request_units, reserved_active_ms, exhausted, updated_at_ms)
+VALUES ('2026-12-26', 40000, 14400000, 1, 1000);
+"""
+        result = verify_dump_text(dump)
+        self.assertEqual(result["daily_quota_rows"], 1)
+
+    def test_daily_quota_restore_rejects_values_above_runtime_policy(self):
+        invalid_rows = (
+            ("2026-12-26", 40001, 0, 0, 1000),
+            ("2026-12-26", 0, 14400001, 0, 1000),
+        )
+        for row in invalid_rows:
+            with self.subTest(row=row):
+                dump = self.build_schema_dump() + (
+                    "\\nINSERT INTO account_market_data_daily_quota "
+                    "(day_utc, reserved_request_units, reserved_active_ms, exhausted, updated_at_ms) "
+                    f"VALUES {row!r};\\n"
+                )
+                with self.assertRaisesRegex(ValueError, "backup_daily_quota_metadata_invalid"):
+                    verify_dump_text(dump)
+
+    def test_daily_quota_restore_rejects_noncanonical_day_and_negative_timestamp(self):
+        invalid_statements = (
+            "INSERT INTO account_market_data_daily_quota "
+            "(day_utc, reserved_request_units, reserved_active_ms, exhausted, updated_at_ms) "
+            "VALUES ('2026-2-6', 1, 1, 0, 1000);",
+            "INSERT INTO account_market_data_daily_quota "
+            "(day_utc, reserved_request_units, reserved_active_ms, exhausted, updated_at_ms) "
+            "VALUES ('2026-12-26', 1, 1, 0, -1);",
+        )
+        for statement in invalid_statements:
+            with self.subTest(statement=statement):
+                with self.assertRaises(ValueError):
+                    verify_dump_text(self.build_schema_dump() + "\\n" + statement)
+
     def test_foreign_key_violations_are_rejected_after_restore(self):
         dump = self.build_schema_dump() + """
 PRAGMA foreign_keys = OFF;
