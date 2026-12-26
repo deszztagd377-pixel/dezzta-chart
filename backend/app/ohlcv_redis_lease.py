@@ -225,7 +225,17 @@ class RedisOhlcvConsumerLease:
                     _RELEASE_SCRIPT, 1, self.key, self._token,
                 )
             except Exception:
+                # A token-checked DEL can commit even when its reply is lost.
+                # Confirm absence before treating shutdown as complete; if our
+                # token remains, preserve the claim for retry/TTL recovery.
                 self._lost.set()
-                return False
+                try:
+                    observed = self.redis.get(self.key)
+                except Exception:
+                    return False
+                if observed == self._token or observed == self._token.encode("utf-8"):
+                    return False
+                self._acquired = False
+                return True
             self._acquired = False
             return int(released or 0) == 1
