@@ -35,9 +35,12 @@ jobs:
             body_file="$(mktemp)"
             local args=(--proto '=https' --tlsv1.2 --silent --show-error --output "$body_file" --write-out '%{http_code}' --max-time 20)
             if [ -n "$token" ]; then args+=(--header "Authorization: Bearer $token"); fi
-            code="$(curl "${args[@]}" "$base$path")"
+            if ! code="$(curl "${args[@]}" "$base$path")"; then
+              rm -f "$body_file"
+              return 1
+            fi
             if [ "$code" = "200" ]; then
-              python3 - "$path" "$body_file" <<'PY'
+              if ! python3 - "$path" "$body_file" <<'PY'
           import json
           import sys
           from pathlib import Path
@@ -57,6 +60,10 @@ jobs:
                       type(payload.get("revision")) is not int or payload["revision"] < 0):
                   raise SystemExit("owner control response contract is invalid")
           PY
+              then
+                rm -f "$body_file"
+                return 1
+              fi
             fi
             rm -f "$body_file"
             printf '%s %s\\n' "$path" "$code"
