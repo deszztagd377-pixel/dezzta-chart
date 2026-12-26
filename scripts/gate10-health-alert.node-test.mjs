@@ -99,6 +99,7 @@ test("Gate 10 reports cTrader market-data freshness separately from provider rea
   assert.match(workflow, /cTrader freshness fields contradict each other/);
   assert.match(workflow, /spot_age > threshold or depth_age > threshold/);
   assert.match(workflow, /threshold is None or/);
+  assert.match(workflow, /threshold == 0/);
   assert.match(workflow, /not isinstance\(value, int\) or isinstance\(value, bool\) or value < 0/);
 });
 
