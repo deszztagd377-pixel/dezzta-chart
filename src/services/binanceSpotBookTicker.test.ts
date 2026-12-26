@@ -199,6 +199,10 @@ describe("Binance public 3,000-pair scanner snapshot", () => {
     expect(result.rows.map(row => row.ticker.symbol)).toEqual(["SOLBTC", "XRPUSDC", "BTCUSDT", "ETHUSDT"]);
     expect(result.rows.map(row => row.quoteAsset)).toEqual(["BTC", "USDC", "USDT", "USDT"]);
     expect(result.rows.map(row => row.rank)).toEqual([1, 2, 3, 4]);
+    expect(result.rows.map(row => row.context.evidence.quoteAsset)).toEqual(["BTC", "USDC", "USDT", "USDT"]);
+    expect(result.rows.map(row => row.context.limitation)).toEqual(Array(4).fill("top_of_book_only_no_full_depth_or_spoofing_proof"));
+    expect(result.rows.find(row => row.ticker.symbol === "BTCUSDT")?.context.explanation).toContain("BTCUSDT");
+    expect(result.rows.find(row => row.ticker.symbol === "BTCUSDT")?.context.spreadRegime).toBe("tight");
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(fetchImpl).toHaveBeenCalledWith(
       "https://data-api.binance.vision/api/v3/ticker/bookTicker",
