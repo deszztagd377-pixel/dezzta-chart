@@ -140,6 +140,10 @@ jobs:
                       raise SystemExit("readiness endpoint reported an invalid cTrader depthIntegrity value")
                   if depth_sequence_available is True and depth_integrity == "provider_sequence_unavailable":
                       raise SystemExit("cTrader depth sequence fields contradict each other")
+                  if depth_sequence_available is False and depth_integrity == "sequence_valid":
+                      raise SystemExit("cTrader depth integrity claims a sequence that the provider does not expose")
+                  if depth_snapshot_complete is True and depth_integrity == "resync_required":
+                      raise SystemExit("cTrader depth snapshot completeness contradicts resync-required state")
                   if readiness is not None and not isinstance(readiness, str):
                       raise SystemExit("readiness endpoint reported an invalid cTrader marketDataReadiness value")
                   if freshness is True and (
