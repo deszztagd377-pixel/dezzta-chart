@@ -77,13 +77,12 @@ test("Gate 10 checks backend readiness separately from process liveness", () => 
   assert.match(workflow, /not isinstance\(provider, dict\)/);
   assert.match(workflow, /provider\.get\("status"\) not in \("ready", "blocked"\)/);
   assert.match(workflow, /provider\["reason"\] is not None and not isinstance\(provider\["reason"\], str\)/);
-  assert.match(workflow, /spot_provider_reason=/);
-  assert.match(workflow, /ctrader_provider_reason=/);
+  assert.match(workflow, /provider_name\}_provider_status=/);
+  assert.match(workflow, /provider_name\}_provider_reason=/);
 });
 
 test("Gate 10 readiness probe is read-only and does not activate either provider", () => {
   assert.doesNotMatch(workflow, /market-feeds\/on|market-feeds\/off|--request POST|--request PUT/);
   assert.match(workflow, /\$ORIGIN\/ready/);
-  assert.match(workflow, /spot_provider_status=/);
-  assert.match(workflow, /ctrader_provider_status=/);
+  assert.match(workflow, /provider_name\}_provider_status=/);
 });
