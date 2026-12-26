@@ -302,10 +302,10 @@ export class CtraderOpenApiLiveAdapter {
         finish();
       });
       socket.addEventListener("message", event => {
-        // A provider can deliver a queued frame after OFF or after a new pair
-        // has replaced this transport. Never let an obsolete socket publish
-        // into the current adapter session.
-        if (this._closed || this._stopRequested || this.socket !== socket) return;
+        // Ignore frames from a replaced transport. During OFF, matching
+        // unsubscribe ACKs must still pass through handleFrame; market events
+        // are fenced there after pending request responses are settled.
+        if (this.socket !== socket) return;
         this.handleFrame(event.data);
       });
       socket.addEventListener("error", () => {
@@ -439,6 +439,10 @@ export class CtraderOpenApiLiveAdapter {
       }
       return;
     }
+
+    // OFF still accepts correlated unsubscribe acknowledgements above, but
+    // must never publish a queued provider market event after shutdown starts.
+    if (this._closed || this._stopRequested) return;
 
     if (message.payloadType === TYPE.ACCOUNT_DISCONNECT_EVENT) {
       this.closeAfterProviderFailure(1011, "account_disconnected",
