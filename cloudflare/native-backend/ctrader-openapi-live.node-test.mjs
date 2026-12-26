@@ -438,6 +438,33 @@ test("refreshes cTrader OAuth tokens and returns the rotated refresh token", asy
   assert.equal(tokens.expiresIn, 2628000);
 });
 
+test("cTrader OAuth token exchange rejects whitespace-only credentials and trims token boundaries", async () => {
+  await assert.rejects(exchangeCtraderAuthorizationCode({
+    clientId: "client", clientSecret: "secret", redirectUri: "https://example.test/callback",
+    code: "one-time-code",
+    fetchImpl: async () => new Response(JSON.stringify({
+      accessToken: "   ", refreshToken: "refresh", expiresIn: 3600,
+    }), { status: 200 }),
+  }), /ctrader_token_exchange_invalid_response/);
+  const tokens = await exchangeCtraderAuthorizationCode({
+    clientId: "client", clientSecret: "secret", redirectUri: "https://example.test/callback",
+    code: "one-time-code",
+    fetchImpl: async () => new Response(JSON.stringify({
+      accessToken: " access ", refreshToken: " refresh ", expiresIn: 3600,
+    }), { status: 200 }),
+  });
+  assert.deepEqual([tokens.accessToken, tokens.refreshToken], ["access", "refresh"]);
+});
+
+test("cTrader OAuth refresh rejects whitespace-only rotated tokens", async () => {
+  await assert.rejects(refreshCtraderAccessToken({
+    clientId: "client", clientSecret: "secret", refreshToken: "old-refresh",
+    fetchImpl: async () => new Response(JSON.stringify({
+      accessToken: "new-access", refreshToken: "   ", expiresIn: 3600, tokenType: "bearer",
+    }), { status: 200 }),
+  }), /ctrader_token_refresh_invalid_response/);
+});
+
 test("sends protocol heartbeat on an idle live connection and stops its timer", async () => {
   FakeWebSocket.instances = [];
   const adapter = new CtraderOpenApiLiveAdapter({

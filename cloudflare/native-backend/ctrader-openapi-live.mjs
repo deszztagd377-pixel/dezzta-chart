@@ -768,13 +768,14 @@ export async function exchangeCtraderAuthorizationCode({
   });
   if (!response.ok) throw new Error("ctrader_token_exchange_http_" + response.status);
   const body = await response.json();
-  if (typeof body.accessToken !== "string" || typeof body.refreshToken !== "string" ||
+  if (typeof body.accessToken !== "string" || !body.accessToken.trim() ||
+      typeof body.refreshToken !== "string" || !body.refreshToken.trim() ||
       !Number.isSafeInteger(body.expiresIn) || body.expiresIn <= 0) {
     throw new Error("ctrader_token_exchange_invalid_response");
   }
   return {
-    accessToken: body.accessToken,
-    refreshToken: body.refreshToken,
+    accessToken: body.accessToken.trim(),
+    refreshToken: body.refreshToken.trim(),
     expiresIn: body.expiresIn,
     tokenType: body.tokenType,
   };
@@ -801,15 +802,15 @@ export async function refreshCtraderAccessToken({
   });
   if (!response.ok) throw new Error("ctrader_token_refresh_http_" + response.status);
   const body = await response.json();
-  if (typeof body.accessToken !== "string" || !body.accessToken ||
-      typeof body.refreshToken !== "string" || !body.refreshToken ||
+  if (typeof body.accessToken !== "string" || !body.accessToken.trim() ||
+      typeof body.refreshToken !== "string" || !body.refreshToken.trim() ||
       !Number.isSafeInteger(body.expiresIn) || body.expiresIn <= 0 ||
       (body.tokenType !== undefined && body.tokenType !== "bearer")) {
     throw new Error("ctrader_token_refresh_invalid_response");
   }
   return {
-    accessToken: body.accessToken,
-    refreshToken: body.refreshToken,
+    accessToken: body.accessToken.trim(),
+    refreshToken: body.refreshToken.trim(),
     expiresIn: body.expiresIn,
     tokenType: body.tokenType || "bearer",
   };
