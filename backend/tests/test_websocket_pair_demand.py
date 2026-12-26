@@ -20,6 +20,7 @@ class FakeRedis:
         self.members: dict[str, int] = {}
         self.identities: dict[str, str] = {}
         self.fail = False
+        self.fail_after_acquire = False
         self.invalid_result = False
 
     async def eval(self, script, numkeys, *args):
@@ -27,6 +28,15 @@ class FakeRedis:
             raise OSError("redis unavailable")
         if self.invalid_result:
             return True
+        if "pair-demand:confirm-acquire:v1" in script:
+            assert numkeys == 2
+            key, identity_key, member, digest, identity_json = args
+            self._purge()
+            return int(
+                member in self.members
+                and self.members[member] > self.now_ms
+                and self.identities.get(digest) == identity_json
+            )
         if "pair-demand:acquire:v1" in script:
             assert numkeys == 2
             key, identity_key, member, digest, ttl_ms, identity_json = args
@@ -35,6 +45,9 @@ class FakeRedis:
             self._purge()
             self.members[member] = self.now_ms + int(ttl_ms)
             self.identities[digest] = identity_json
+            if self.fail_after_acquire:
+                self.fail_after_acquire = False
+                raise OSError("acquire response lost after Redis commit")
             return self._distinct_pairs()
         if "pair-demand:renew:v1" in script:
             assert numkeys == 1
@@ -248,5 +261,22 @@ def test_redis_pair_demand_registry_real_redis_integration():
         finally:
             await client.delete(key)
             await client.aclose()
+
+    asyncio.run(run())
+
+
+
+def test_pair_demand_acquire_confirms_committed_lease_after_lost_response():
+    async def run():
+        redis = FakeRedis()
+        registry = RedisPairDemandRegistry(redis)
+        redis.fail_after_acquire = True
+
+        lease = await registry.acquire(identity("BTC-USDT"))
+
+        assert lease.member in redis.members
+        assert await registry.active_pair_count() == 1
+        assert await registry.release(lease) is True
+        assert await registry.active_pair_count() == 0
 
     asyncio.run(run())
