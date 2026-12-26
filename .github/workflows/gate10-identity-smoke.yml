@@ -32,7 +32,7 @@ jobs:
           base="${BASE_URL%/}"
           request_status() {
             local path="$1" token="$2" code
-            local args=(--silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 20)
+            local args=(--proto '=https' --tlsv1.2 --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 20)
             if [ -n "$token" ]; then args+=(--header "Authorization: Bearer $token"); fi
             code="$(curl "${args[@]}" "$base$path")"
             printf '%s %s\n' "$path" "$code"
