@@ -36,8 +36,8 @@ function buildUrl(baseUrl: string): string {
   base.hash = "";
   return base.toString();
 }
-function parseMessage(raw: unknown, expectedSymbol: string): { subscribed: boolean; event?: CtraderMarketEvent } {
-  if (typeof raw !== "string" || new TextEncoder().encode(raw).byteLength > 256 * 1024) {
+function parseMessage(raw: unknown, expectedSymbol: string, maxMessageBytes: number): { subscribed: boolean; event?: CtraderMarketEvent } {
+  if (typeof raw !== "string" || new TextEncoder().encode(raw).byteLength > maxMessageBytes) {
     throw new Error("cTrader WebSocket message is not a bounded text frame.");
   }
   let value: unknown;
@@ -124,7 +124,8 @@ function parseMessage(raw: unknown, expectedSymbol: string): { subscribed: boole
           (observation.side !== "bid" && observation.side !== "ask") ||
           !validDecimal(observation.price) || !validDecimal(observation.size) ||
           !Number.isSafeInteger(observation.observedAtMs) || Number(observation.observedAtMs) < 0 ||
-          !Number.isSafeInteger(observation.observedAgeMs) || Number(observation.observedAgeMs) < 0 ||
+          !Number.isSafeInteger(observation.observedAgeMs) ||
+          Number(observation.observedAgeMs) !== Math.max(0, Number(event.receivedAtMs) - Number(observation.observedAtMs)) ||
           !Number.isSafeInteger(observation.lastUpdatedAtMs) ||
           Number(observation.lastUpdatedAtMs) < Number(observation.observedAtMs) ||
           Number(observation.lastUpdatedAtMs) > Number(event.receivedAtMs) ||
@@ -187,7 +188,7 @@ export function connectCtraderWebSocket(options: CtraderWebSocketOptions): Ctrad
       if (typeof message.data === "string" && new TextEncoder().encode(message.data).byteLength > maxMessageBytes) {
         throw new Error("cTrader WebSocket frame exceeds the configured byte limit.");
       }
-      const parsed = parseMessage(message.data, options.symbol);
+      const parsed = parseMessage(message.data, options.symbol, maxMessageBytes);
       if (parsed.subscribed) {
         subscribed = true;
         cleanup();
