@@ -21,6 +21,8 @@ class FakeRedis:
         self.identities: dict[str, str] = {}
         self.fail = False
         self.fail_after_acquire = False
+        self.fail_after_release = False
+        self.fail_release_before_commit = False
         self.invalid_result = False
 
     async def eval(self, script, numkeys, *args):
@@ -28,6 +30,10 @@ class FakeRedis:
             raise OSError("redis unavailable")
         if self.invalid_result:
             return True
+        if "pair-demand:confirm-release:v1" in script:
+            assert numkeys == 1
+            key, member = args
+            return int(member not in self.members)
         if "pair-demand:confirm-acquire:v1" in script:
             assert numkeys == 2
             key, identity_key, member, digest, identity_json = args
@@ -62,10 +68,16 @@ class FakeRedis:
             assert numkeys == 2
             key, identity_key, member = args
             assert identity_key == key + ":identities"
+            if self.fail_release_before_commit:
+                self.fail_release_before_commit = False
+                raise OSError("release response lost before commit")
             removed = self.members.pop(member, None) is not None
             digest = member.split("|", 1)[1]
             if not any(item.split("|", 1)[1] == digest for item in self.members):
                 self.identities.pop(digest, None)
+            if self.fail_after_release:
+                self.fail_after_release = False
+                raise OSError("release response lost after commit")
             return 1 if removed else 0
         if "pair-demand:active-identities:v1" in script:
             assert numkeys == 2
@@ -278,5 +290,35 @@ def test_pair_demand_acquire_confirms_committed_lease_after_lost_response():
         assert await registry.active_pair_count() == 1
         assert await registry.release(lease) is True
         assert await registry.active_pair_count() == 0
+
+    asyncio.run(run())
+
+
+
+def test_pair_demand_release_confirms_commit_after_lost_response():
+    async def run():
+        redis = FakeRedis()
+        registry = RedisPairDemandRegistry(redis)
+        lease = await registry.acquire(identity("BTC-USDT"))
+        redis.fail_after_release = True
+
+        assert await registry.release(lease) is True
+        assert lease.member not in redis.members
+        assert await registry.active_pair_count() == 0
+
+    asyncio.run(run())
+
+
+def test_pair_demand_release_does_not_report_success_before_commit():
+    async def run():
+        redis = FakeRedis()
+        registry = RedisPairDemandRegistry(redis)
+        lease = await registry.acquire(identity("BTC-USDT"))
+        redis.fail_release_before_commit = True
+
+        with pytest.raises(PairDemandUnavailable):
+            await registry.release(lease)
+        assert lease.member in redis.members
+        assert await registry.active_pair_count() == 1
 
     asyncio.run(run())
