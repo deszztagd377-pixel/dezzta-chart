@@ -341,3 +341,94 @@ test("OHLCV ingest reserves its full row-write estimate after validation and rep
   assert.deepEqual(reservations, [7], "reserve one quota-ledger row plus six ingest mutation statements");
   assert.equal(statements.filter(({ statement }) => /^(INSERT|UPDATE|DELETE)/.test(statement.trim())).length, 6);
 });
+
+test("OHLCV ingest drops an in-flight provider event when internal OFF begins during mapping lookup", async () => {
+  const { OhlcvHub } = await import("./ohlcv-hub.mjs");
+  const hub = Object.create(OhlcvHub.prototype);
+  const series = {
+    provider: "test", dataset: "test", publisherId: 1, instrumentId: 1,
+    seriesType: "contract", rawSymbol: "TEST", timeframe: "1m",
+    bucketPolicy: "UTC_LEGACY", calendarId: "", calendarVersion: "",
+    canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+  };
+  const bar = {
+    provider: "test", dataset: "test", publisherId: 1, instrumentId: 1,
+    seriesType: "contract", rawSymbol: "TEST", timeframe: "1m",
+    bucketPolicy: "UTC_LEGACY", calendarId: "", calendarVersion: "",
+    tsStartNs: "1000000000", open: "1", high: "2", low: "1", close: "1.5",
+    volume: "10", tsEventNs: "1000000001", tsReceivedNs: "1000000002",
+    tsProviderOutNs: null, sequence: 1, sequenceOrigin: "provider",
+    origin: "provider", completeness: "complete",
+  };
+  hub.env = { OHLCV_SOURCE_APPROVED: "true", OHLCV_PROVIDER_TERMS_VERIFIED: "true" };
+  hub.mappingCache = new Map();
+  hub.serverEnabled = async () => true;
+  let releaseMapping;
+  let signalMappingStarted;
+  const mappingStarted = new Promise(resolve => { signalMappingStarted = resolve; });
+  hub.isIngestMappingActive = async () => {
+    await new Promise(resolve => { releaseMapping = resolve; signalMappingStarted(); });
+    return true;
+  };
+  let reservations = 0;
+  const statements = [];
+  hub.reserveDailyRows = () => { reservations += 1; return true; };
+  hub.sql = { exec(statement) { statements.push(statement); return { toArray: () => [] }; } };
+  hub.ctx = {
+    getWebSockets: () => [],
+    storage: { async deleteAlarm() {} },
+  };
+
+  const pendingIngest = hub.ingest(new Request("https://internal.test/ingest", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ series, bar }),
+  }));
+  await mappingStarted;
+  const stopped = await hub.fetch(new Request("https://internal.test/internal/stop", { method: "POST" }));
+  assert.equal(stopped.status, 200);
+  assert.equal((await stopped.json()).confirmed, true);
+  releaseMapping();
+
+  const response = await pendingIngest;
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), { error: "ohlcv_server_disabled_during_ingest" });
+  assert.equal(reservations, 0, "OFF must fence the quota reservation and all later writes");
+  assert.equal(statements.some(statement => /^(INSERT|UPDATE|DELETE)/.test(statement.trim())), false);
+});
+
+test("OHLCV ingest rechecks the persisted server switch after provider mapping resolves", async () => {
+  const { OhlcvHub } = await import("./ohlcv-hub.mjs");
+  const hub = Object.create(OhlcvHub.prototype);
+  const series = {
+    provider: "test", dataset: "test", publisherId: 1, instrumentId: 1,
+    seriesType: "contract", rawSymbol: "TEST", timeframe: "1m",
+    bucketPolicy: "UTC_LEGACY", calendarId: "", calendarVersion: "",
+    canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+  };
+  const bar = {
+    provider: "test", dataset: "test", publisherId: 1, instrumentId: 1,
+    seriesType: "contract", rawSymbol: "TEST", timeframe: "1m",
+    bucketPolicy: "UTC_LEGACY", calendarId: "", calendarVersion: "",
+    tsStartNs: "1000000000", open: "1", high: "2", low: "1", close: "1.5",
+    volume: "10", tsEventNs: "1000000001", tsReceivedNs: "1000000002",
+    tsProviderOutNs: null, sequence: 1, sequenceOrigin: "provider",
+    origin: "provider", completeness: "complete",
+  };
+  hub.env = { OHLCV_SOURCE_APPROVED: "true", OHLCV_PROVIDER_TERMS_VERIFIED: "true" };
+  hub.mappingCache = new Map();
+  let checks = 0;
+  hub.serverEnabled = async () => { checks += 1; return checks === 1; };
+  hub.isIngestMappingActive = async () => true;
+  let reservations = 0;
+  hub.reserveDailyRows = () => { reservations += 1; return true; };
+  hub.sql = { exec() { return { toArray: () => [] }; } };
+
+  const response = await hub.ingest(new Request("https://internal.test/ingest", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ series, bar }),
+  }));
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), { error: "ohlcv_server_disabled_during_ingest" });
+  assert.equal(checks, 2);
+  assert.equal(reservations, 0);
+});
