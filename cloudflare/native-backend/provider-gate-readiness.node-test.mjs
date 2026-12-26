@@ -94,7 +94,12 @@ test("cTrader readiness rejects absent or invalid symbol configuration", () => {
     CTRADER_PROVIDER_TERMS_VERIFIED: "true",
     CTRADER_ZERO_COST_BILLING_VERIFIED: "true",
   };
-  for (const symbols of ["", "EURUSD,,GBPUSD", "EURUSD,EURUSD", "@@@"]) {
-    assert.equal(ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: symbols }).ready, false);
+  for (const symbols of [
+    "", "EURUSD,,GBPUSD", "EURUSD,EURUSD", "@@@", "---",
+    "EURUSD,EUR.USD", "EURUSD,eur_usd", "EURUSD,EUR-USD",
+  ]) {
+    const readiness = ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: symbols });
+    assert.equal(readiness.ready, false, symbols);
+    assert.ok(readiness.missingConfiguration.includes("CTRADER_ALLOWED_SYMBOLS"), symbols);
   }
 });
