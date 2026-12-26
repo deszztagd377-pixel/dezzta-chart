@@ -1581,7 +1581,8 @@ async function handleRequest(request, env) {
             ? ctraderRuntime.depthSequenceAvailable : null,
           depthSnapshotComplete: typeof ctraderRuntime?.depthSnapshotComplete === "boolean"
             ? ctraderRuntime.depthSnapshotComplete : null,
-          depthIntegrity: ctraderDepthIntegrity },
+          depthIntegrity: ctraderDepthIntegrity,
+          runtimeDepthIntegrityReady: ctraderRuntimeDepthIntegrityReady },
         ohlcv: { serverEnabled: ohlcvControl?.enabled === 1,
           sourceApproved: env.OHLCV_SOURCE_APPROVED === "true",
           providerTermsVerified: env.OHLCV_PROVIDER_TERMS_VERIFIED === "true" } });
