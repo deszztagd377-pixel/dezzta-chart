@@ -190,6 +190,10 @@ export class CtraderOpenApiLiveAdapter {
     this.accountId = config.accountId;
     this.activeSymbol = config.symbol;
     this.lastError = null;
+    // Health counters and receive timestamps describe this authenticated socket
+    // session only; carrying them across reconnects would expose stale evidence.
+    this.receivedEvents = 0;
+    this.lastEventAtMs = null;
     this.receivedSpotEvents = 0;
     this.receivedDepthEvents = 0;
     this.depthQuotes.clear();
