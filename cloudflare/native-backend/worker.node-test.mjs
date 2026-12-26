@@ -1557,6 +1557,36 @@ test("owner catalog sync imports only allowlisted live Binance Spot metadata and
   assert.ok(calls.some(call => call.url === "https://data-api.binance.vision/api/v3/exchangeInfo"));
 });
 
+test("owner catalog sync rejects duplicate provider symbols before any D1 write", async () => {
+  const token = makeSignedFirebaseToken();
+  let batches = 0;
+  const fetchImpl = async input => {
+    const url = String(input);
+    if (url === FIREBASE_JWKS_TEST_URL) return new Response(JSON.stringify({ keys: [firebaseTestJwk] }));
+    if (url.startsWith("https://identitytoolkit.googleapis.com/")) {
+      return new Response(JSON.stringify({ users: [{ localId: "firebase-user-123", validSince: "0", disabled: false }] }));
+    }
+    const symbol = { symbol: "BTCUSDT", status: "TRADING", baseAsset: "BTC", quoteAsset: "USDT", isSpotTradingAllowed: true };
+    return new Response(JSON.stringify({ symbols: [symbol, { ...symbol, quoteAsset: "USDC" }] }), { status: 200 });
+  };
+  const db = {
+    prepare(sql) { return { bind() { return { sql }; } }; },
+    async batch() { batches += 1; return []; },
+  };
+  const response = await syncBinanceSpotCatalog(request("/v1/owner/spot/catalog/sync", {
+    method: "POST", headers: { Authorization: "Bearer " + token },
+  }), {
+    DB: db, WEBSOCKET_OWNER_UID: "firebase-user-123",
+    BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT",
+    ...firebaseVerifierEnv,
+  }, fetchImpl);
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), {
+    error: "binance_exchange_info_duplicate_symbol", symbol: "BTCUSDT",
+  });
+  assert.equal(batches, 0);
+});
+
 test("owner catalog sync rejects non-owner before contacting Binance", async () => {
   const token = makeSignedFirebaseToken();
   const calls = [];
