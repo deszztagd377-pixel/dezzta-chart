@@ -185,3 +185,30 @@ def test_concurrent_store_instances_deduplicate_active_incident_writes(tmp_path)
     assert len(rows) == 1
     assert rows[0]["status"] == "open"
     assert rows[0]["occurrence_count"] == workers * writes_per_worker
+
+
+
+@pytest.mark.parametrize("invalid_timestamp", ["2026-12-26T00:00:00Z", 0, False, []])
+def test_incident_store_rejects_non_datetime_timestamps(tmp_path, invalid_timestamp):
+    store = SQLiteIncidentStore(str(tmp_path / "incidents.sqlite3"))
+    with pytest.raises(ValueError, match="Incident timestamp must be a datetime"):
+        store.record_incident(
+            fingerprint="alert_delivery_degraded",
+            category="alert_delivery",
+            severity="warning",
+            summary_code="delivery_attention",
+            now_utc=invalid_timestamp,
+        )
+
+
+@pytest.mark.parametrize("invalid_severity", [[], {}, None, 1])
+def test_incident_store_rejects_non_string_severity_without_type_error(tmp_path, invalid_severity):
+    store = SQLiteIncidentStore(str(tmp_path / "incidents.sqlite3"))
+    with pytest.raises(ValueError, match="Incident severity is invalid"):
+        store.record_incident(
+            fingerprint="alert_delivery_degraded",
+            category="alert_delivery",
+            severity=invalid_severity,
+            summary_code="delivery_attention",
+            now_utc=_at(),
+        )
