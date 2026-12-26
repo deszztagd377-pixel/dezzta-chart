@@ -123,6 +123,7 @@ function parseServerMessage(raw: unknown, expectedSymbol: string): { subscribed:
       if (event.type !== "kline" || event.provider !== "binance_spot" ||
           event.symbol !== expectedSymbol || !Number.isSafeInteger(event.openTimeMs) ||
           Number(event.openTimeMs) <= previousOpenTime ||
+          Number(event.openTimeMs) % 60_000 !== 0 ||
           !numericFields.every(key => typeof event[key] === "string" &&
             /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(event[key] as string))) {
         throw new Error("Spot historical candle identity, order, or OHLC values are invalid.");
