@@ -440,8 +440,8 @@ test("cTrader serializes concurrent provider events while renewing shared frame 
   assert.deepEqual(results, [true, true]);
   assert.equal(accountReservations, 1);
   assert.equal(providerReservations, 1);
-  assert.equal(hub.accountFramesRemainingInQuotaReservation, 48);
-  assert.equal(hub.framesRemainingInQuotaReservation, 48);
+  assert.equal(hub.accountFramesRemainingInQuotaReservation, 998);
+  assert.equal(hub.framesRemainingInQuotaReservation, 998);
   assert.equal(broadcasts, 2, "each accepted event is delivered exactly once");
 });
 
