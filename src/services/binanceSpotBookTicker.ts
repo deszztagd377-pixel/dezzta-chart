@@ -247,7 +247,9 @@ function scannerMetricMatches(actual: number, expected: number): boolean {
 
 /** Reject untrusted/inconsistent Level-1 rows before they can enter rankings. */
 function assertRankableScannerRows(rows: readonly BinanceSpotPublicScannerRow[]): void {
-  if (!Array.isArray(rows) || rows.length > BINANCE_SPOT_SCANNER_MAX_ROWS) {
+  // The provider catalogue may contain up to 10,000 eligible instruments;
+  // the public snapshot applies the stricter 3,000-row display cap afterward.
+  if (!Array.isArray(rows) || rows.length > 10_000) {
     throw new Error("Scanner ranking input exceeds the supported row limit.");
   }
   const seen = new Set<string>();
