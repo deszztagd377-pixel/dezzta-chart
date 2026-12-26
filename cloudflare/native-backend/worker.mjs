@@ -663,6 +663,9 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
         typeof row.baseAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(row.baseAsset) ||
         typeof row.quoteAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(row.quoteAsset) ||
         row.symbol !== row.baseAsset + row.quoteAsset || row.baseAsset === row.quoteAsset) continue;
+    if (sourceBySymbol.has(row.symbol)) {
+      return json({ error: "binance_exchange_info_duplicate_symbol", symbol: row.symbol }, 502);
+    }
     sourceBySymbol.set(row.symbol, row);
   }
   const selected = allowlist.allTradingSpot
