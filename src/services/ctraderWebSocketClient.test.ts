@@ -46,6 +46,52 @@ describe("cTrader live WebSocket client", () => {
     expect((events[0] as any).type).toBe("depth_delta");
     expect(onStatus).toHaveBeenCalledWith("subscribed");
   });
+  it("rejects depth observations whose reported time-in-book age is inconsistent", () => {
+    let socket: FakeSocket | undefined;
+    const onError = vi.fn();
+    const connection = connectCtraderWebSocket({
+      baseUrl: "https://market.example.test", symbol: "EURUSD", ticket: "a".repeat(64),
+      onEvent: vi.fn(), onError,
+      webSocketFactory: (url, protocols) => (socket = new FakeSocket(url, protocols)) as unknown as WebSocket,
+    });
+    socket?.emit("message", { data: JSON.stringify({
+      type: "subscribed", provider: "ctrader_open_api", dataset: "SPOT_AND_DEPTH",
+      symbol: "EURUSD", readOnly: true,
+    }) });
+    const receivedAtMs = 1_700_000_000_200;
+    const event = {
+      provider: "ctrader_open_api", type: "depth_delta", symbol: "EURUSD",
+      receivedAtMs, sequenceAvailable: false,
+      newQuotes: [{ id: "9001", side: "bid", price: "1.08765", size: "2" }],
+      deletedQuotes: [],
+      depth: { revision: 1, bids: [["1.08765", "2", "9001"]], asks: [],
+        quoteObservations: [{ quoteId: "9001", side: "bid", price: "1.08765", size: "2",
+          observedAtMs: 1_700_000_000_100, observedAgeMs: 99, lastUpdatedAtMs: receivedAtMs, updateCount: 1 }],
+        snapshotComplete: false, sequenceAvailable: false, integrity: "provider_sequence_unavailable" },
+    };
+    socket?.emit("message", { data: JSON.stringify({
+      type: "market_data", provider: "ctrader_open_api", marketType: "broker-cfd",
+      dataset: "DEPTH", symbol: "EURUSD", sequenceAvailable: false, event,
+    }) });
+    expect(onError).toHaveBeenCalledOnce();
+    expect(connection.state).toBe("closed");
+  });
+
+  it("enforces the caller-configured cTrader WebSocket frame byte limit", () => {
+    let socket: FakeSocket | undefined;
+    const onError = vi.fn();
+    connectCtraderWebSocket({
+      baseUrl: "https://market.example.test", symbol: "EURUSD", ticket: "c".repeat(64),
+      maxMessageBytes: 1_024, onEvent: vi.fn(), onError,
+      webSocketFactory: (url, protocols) => (socket = new FakeSocket(url, protocols)) as unknown as WebSocket,
+    });
+    socket?.emit("message", { data: JSON.stringify({ type: "subscribed",
+      provider: "ctrader_open_api", dataset: "SPOT_AND_DEPTH", symbol: "EURUSD",
+      readOnly: true, padding: "x".repeat(1_100) }) });
+    expect(onError).toHaveBeenCalledOnce();
+    expect(onError.mock.calls[0][0].message).toContain("bounded text frame");
+  });
+
   it("accepts the adapter's real spot_quote event type", () => {
     let socket: FakeSocket | undefined;
     const events: unknown[] = [];
