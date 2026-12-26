@@ -11,7 +11,7 @@ vi.mock("../auth/AuthProvider", () => ({
   useAuth: () => authState,
 }));
 
-import ScannerPairPanel, { switchScannerSelectedPair } from "./ScannerPairPanel";
+import ScannerPairPanel, { stopScannerPairStream, switchScannerSelectedPair } from "./ScannerPairPanel";
 import type { SpotInstrument } from "../services/spotMarketDataClient";
 import { scannerQuoteAssetLabel } from "./ScannerPairPanel";
 
@@ -215,5 +215,46 @@ describe("ScannerPairPanel", () => {
     expect(markup).toContain("Feed dan WebSocket tetap OFF");
     expect(markup).not.toContain("STREAM ON");
     expect(authState.getIdToken).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("stopScannerPairStream", () => {
+  it("marks the stream closed only after upstream shutdown is confirmed", async () => {
+    const order: string[] = [];
+    await stopScannerPairStream({
+      stream: { stop: vi.fn(async () => { order.push("upstream-closed"); }) },
+      isMounted: () => true,
+      onStatus: status => order.push("status:" + status),
+      onError: vi.fn(),
+    });
+    expect(order).toEqual(["upstream-closed", "status:closed"]);
+  });
+
+  it("reports a failed shutdown instead of leaving the UI marked live", async () => {
+    const failure = new Error("upstream close failed");
+    const onStatus = vi.fn();
+    const onError = vi.fn();
+    await stopScannerPairStream({
+      stream: { stop: vi.fn().mockRejectedValue(failure) },
+      isMounted: () => true,
+      onStatus,
+      onError,
+    });
+    expect(onStatus).toHaveBeenCalledWith("error");
+    expect(onError).toHaveBeenCalledWith(failure);
+  });
+
+  it("does not update component state after unmount", async () => {
+    const onStatus = vi.fn();
+    const onError = vi.fn();
+    await stopScannerPairStream({
+      stream: { stop: vi.fn().mockResolvedValue(undefined) },
+      isMounted: () => false,
+      onStatus,
+      onError,
+    });
+    expect(onStatus).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
   });
 });
