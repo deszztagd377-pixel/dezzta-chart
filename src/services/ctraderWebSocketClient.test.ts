@@ -89,7 +89,7 @@ describe("cTrader live WebSocket client", () => {
       provider: "ctrader_open_api", dataset: "SPOT_AND_DEPTH", symbol: "EURUSD",
       readOnly: true, padding: "x".repeat(1_100) }) });
     expect(onError).toHaveBeenCalledOnce();
-    expect(onError.mock.calls[0][0].message).toContain("bounded text frame");
+    expect(onError.mock.calls[0][0].message).toContain("configured byte limit");
   });
 
   it("accepts the adapter's real spot_quote event type", () => {
