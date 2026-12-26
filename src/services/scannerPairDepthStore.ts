@@ -140,9 +140,11 @@ export class ScannerDepthSnapshotStore {
       bids: Object.freeze(preservePresence(bids, existing?.bids)),
       asks: Object.freeze(preservePresence(asks, existing?.asks)),
     });
+    // Keep one current mapping per canonical instrument and venue. A symbol
+    // remap on the same venue replaces its prior snapshot, while another
+    // venue remains independently observable.
     const snapshots = this.cache.snapshots.filter(item =>
       item.canonicalInstrumentId !== snapshot.canonicalInstrumentId ||
-      item.symbol !== snapshot.symbol ||
       item.venue !== snapshot.venue,
     );
     snapshots.push(snapshot);
