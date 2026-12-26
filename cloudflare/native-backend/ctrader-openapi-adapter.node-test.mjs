@@ -385,3 +385,62 @@ test("rejects a cTrader quote ID changing bid/ask side without a delete event", 
   assert.deepEqual(previous.bids, [{ price: "2034.5", size: "1" }]);
   assert.deepEqual(previous.asks, []);
 });
+
+
+test("cTrader depth reducer rejects deletes for quote IDs absent from the observed book", async () => {
+  const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
+  const first = parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account,
+      symbolId: "77",
+      newQuotes: [{ id: "9001", bid: "203450000", size: "100" }],
+      deletedQuotes: [],
+    },
+  }, { symbols, receivedAtMs: 100 });
+  const previous = applyCtraderDepthDelta(null, first);
+  const unknownDelete = parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account,
+      symbolId: "77",
+      newQuotes: [],
+      deletedQuotes: ["9999"],
+    },
+  }, { symbols, receivedAtMs: 200 });
+  assert.throws(
+    () => applyCtraderDepthDelta(previous, unknownDelete),
+    /delete references an unknown quote ID/,
+  );
+  assert.deepEqual(previous.quotes.map(quote => quote.id), ["9001"]);
+});
+
+test("cTrader depth reducer removes a known quote and preserves the remaining side", async () => {
+  const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
+  const first = parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account,
+      symbolId: "77",
+      newQuotes: [
+        { id: "9101", bid: "203450000", size: "100" },
+        { id: "9102", ask: "203460000", size: "200" },
+      ],
+      deletedQuotes: [],
+    },
+  }, { symbols, receivedAtMs: 100 });
+  const previous = applyCtraderDepthDelta(null, first);
+  const removeBid = parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account,
+      symbolId: "77",
+      newQuotes: [],
+      deletedQuotes: ["9101"],
+    },
+  }, { symbols, receivedAtMs: 200 });
+  const next = applyCtraderDepthDelta(previous, removeBid);
+  assert.deepEqual(next.bids, []);
+  assert.deepEqual(next.asks, [{ price: "2034.61", size: "2" }]);
+  assert.deepEqual(previous.bids, [{ price: "2034.5", size: "1" }]);
+});
