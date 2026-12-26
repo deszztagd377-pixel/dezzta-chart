@@ -64,6 +64,26 @@ test("cTrader readiness requires each provider approval, terms, and zero-cost ga
   }
 });
 
+test("cTrader account IDs must be positive signed-64-bit decimal identifiers", () => {
+  const base = {
+    CTRADER_CLIENT_ID: "test-client-id",
+    CTRADER_CLIENT_SECRET: "test-client-secret",
+    CTRADER_REFRESH_TOKEN: "test-refresh-token",
+    CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+    CTRADER_SOURCE_APPROVED: "true",
+    CTRADER_PROVIDER_TERMS_VERIFIED: "true",
+    CTRADER_ZERO_COST_BILLING_VERIFIED: "true",
+  };
+  for (const accountId of ["", "0", "-1", "1.5", "abc", "9223372036854775808"]) {
+    const readiness = ctraderConfigReady({ ...base, CTRADER_ACCOUNT_ID: accountId });
+    assert.equal(readiness.accountIdValid, false, accountId);
+    assert.equal(readiness.ready, false, accountId);
+    assert.ok(readiness.missingConfiguration.includes("CTRADER_ACCOUNT_ID"), accountId);
+  }
+  const maxSigned64 = ctraderConfigReady({ ...base, CTRADER_ACCOUNT_ID: "9223372036854775807" });
+  assert.equal(maxSigned64.accountIdValid, true);
+});
+
 test("cTrader readiness rejects absent or invalid symbol configuration", () => {
   const base = {
     CTRADER_CLIENT_ID: "test-client-id",

@@ -121,6 +121,59 @@ except sqlite3.IntegrityError:
 else:
     raise AssertionError("daily quota accepted a negative request reservation")
 
+# cTrader control and ticket contracts are fail-closed and single-use.
+ctrader_control = db.execute(
+    "SELECT enabled, revision, updated_at_ms, updated_by FROM ctrader_market_data_control WHERE id=1"
+).fetchone()
+assert ctrader_control == (0, 0, 0, None), ctrader_control
+try:
+    db.execute("UPDATE ctrader_market_data_control SET enabled=2 WHERE id=1")
+except sqlite3.IntegrityError:
+    pass
+else:
+    raise AssertionError("cTrader control accepted an invalid enabled value")
+try:
+    db.execute(
+        "INSERT INTO ctrader_market_data_control(id,enabled,revision,updated_at_ms,updated_by) "
+        "VALUES (2,0,0,0,NULL)"
+    )
+except sqlite3.IntegrityError:
+    pass
+else:
+    raise AssertionError("cTrader control accepted a second global control row")
+
+ctrader_ticket = "b" * 64
+db.execute(
+    "INSERT INTO ctrader_websocket_tickets "
+    "(ticket_hash,subject_id,raw_symbol,origin,expires_at_ms,consumed_at_ms,created_at_ms) "
+    "VALUES (?, 'owner-test', 'EURUSD', 'https://app.example', 5000, NULL, 1000)",
+    (ctrader_ticket,),
+)
+ctrader_consume = db.execute(
+    "UPDATE ctrader_websocket_tickets SET consumed_at_ms=? "
+    "WHERE ticket_hash=? AND consumed_at_ms IS NULL AND expires_at_ms>? RETURNING subject_id,raw_symbol",
+    (2000, ctrader_ticket, 1500),
+).fetchone()
+assert ctrader_consume == ("owner-test", "EURUSD"), ctrader_consume
+ctrader_replay = db.execute(
+    "UPDATE ctrader_websocket_tickets SET consumed_at_ms=? "
+    "WHERE ticket_hash=? AND consumed_at_ms IS NULL AND expires_at_ms>? RETURNING subject_id",
+    (2500, ctrader_ticket, 1500),
+).fetchone()
+assert ctrader_replay is None, "cTrader ticket was replayable"
+db.execute(
+    "INSERT INTO ctrader_websocket_tickets "
+    "(ticket_hash,subject_id,raw_symbol,origin,expires_at_ms,consumed_at_ms,created_at_ms) "
+    "VALUES (?, 'owner-test', 'GBPUSD', 'https://app.example', 1000, NULL, 500)",
+    ("c" * 64,),
+)
+expired_consume = db.execute(
+    "UPDATE ctrader_websocket_tickets SET consumed_at_ms=? "
+    "WHERE ticket_hash=? AND consumed_at_ms IS NULL AND expires_at_ms>? RETURNING subject_id",
+    (2000, "c" * 64, 1500),
+).fetchone()
+assert expired_consume is None, "expired cTrader ticket was accepted"
+
 assert not list(db.execute("PRAGMA foreign_key_check")), "D1 foreign-key violations detected"
 assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 print("PASS: D1/DO lease fencing, singleton hub, one-time ticket, entitlement and quota constraints")
