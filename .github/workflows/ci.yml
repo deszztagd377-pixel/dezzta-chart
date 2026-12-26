@@ -175,6 +175,8 @@ jobs:
           node --test cloudflare/native-backend/ctrader-openapi-live.node-test.mjs
           node --check cloudflare/native-backend/ctrader-market-hub.mjs
           node --test cloudflare/native-backend/ctrader-market-hub.node-test.mjs
+          node --check cloudflare/native-backend/benchmark-ctrader-live.mjs
+          node --test cloudflare/native-backend/benchmark-ctrader-live.node-test.mjs
 
       - name: Test Binance live benchmark path selection
         if: ${{ always() && !cancelled() }}
