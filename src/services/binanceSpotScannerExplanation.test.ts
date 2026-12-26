@@ -27,6 +27,13 @@ describe("pair-specific Binance Spot top-of-book explanation", () => {
     expect(explanation).not.toContain("USDT quote notional");
   });
 
+  it("does not label quote notional with a denomination that conflicts with the pair symbol", () => {
+    const { ticker, metrics } = row("BTCUSDT", 100, 2, 101, 1, "BTC");
+    const explanation = explainBinanceSpotTopOfBookPair(ticker, metrics, "BTC");
+    expect(explanation).toContain("unverified quote asset quote notional");
+    expect(explanation).not.toContain(" BTC quote notional");
+  });
+
   it("produces pair-specific values rather than reusing one generic direction label", () => {
     const eth = row("ETHUSDT", 3000, 2, 3001, 1);
     const btc = row("BTCUSDT", 90000, 0.1, 90010, 0.2);
