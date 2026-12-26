@@ -118,6 +118,29 @@ export function isValidCtraderDepthMessage(message, symbol, nowMs = Date.now()) 
         observed.price !== quote.price || observed.size !== quote.size) return false;
   }
   if (deletedQuoteIds.some(id => bookQuotes.has(id))) return false;
+  if (!Array.isArray(depth.quoteObservations) ||
+      depth.quoteObservations.length > MAX_DEPTH_LEVELS ||
+      depth.quoteObservations.length !== bookQuotes.size) return false;
+  const observedIds = new Set();
+  for (const observation of depth.quoteObservations) {
+    if (!observation || typeof observation !== "object" || Array.isArray(observation) ||
+        typeof observation.quoteId !== "string" || !/^[1-9]\\d*$/.test(observation.quoteId) ||
+        observedIds.has(observation.quoteId) ||
+        (observation.side !== "bid" && observation.side !== "ask") ||
+        !isPositiveDecimalString(observation.price) || !isPositiveDecimalString(observation.size) ||
+        !Number.isSafeInteger(observation.observedAtMs) || observation.observedAtMs < 0 ||
+        !Number.isSafeInteger(observation.observedAgeMs) ||
+        observation.observedAgeMs !== Math.max(0, event.receivedAtMs - observation.observedAtMs) ||
+        !Number.isSafeInteger(observation.lastUpdatedAtMs) ||
+        observation.lastUpdatedAtMs < observation.observedAtMs ||
+        observation.lastUpdatedAtMs > event.receivedAtMs ||
+        !Number.isSafeInteger(observation.updateCount) || observation.updateCount < 1) return false;
+    const quote = bookQuotes.get(observation.quoteId);
+    if (!quote || quote.side !== observation.side || quote.price !== observation.price ||
+        quote.size !== observation.size) return false;
+    observedIds.add(observation.quoteId);
+  }
+  if (event.newQuotes.some(quote => !observedIds.has(quote.id))) return false;
   const ageMs = nowMs - event.receivedAtMs;
   return ageMs >= -5_000 && ageMs <= 15_000;
 }
