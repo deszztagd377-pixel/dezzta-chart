@@ -22,7 +22,7 @@ export function isValidBinanceSpotKline(event, symbol) {
       !Number.isSafeInteger(event.closeTimeMs) ||
       event.openTimeMs % 60_000 !== 0 || event.closeTimeMs !== event.openTimeMs + 59_999 ||
       !Number.isSafeInteger(event.eventTimeMs) || event.eventTimeMs < event.openTimeMs ||
-      !Number.isSafeInteger(event.receivedAtMs) || event.receivedAtMs < 0 ||
+      !Number.isSafeInteger(event.receivedAtMs) || event.receivedAtMs < event.eventTimeMs ||
       !Number.isSafeInteger(event.tradeCount) || event.tradeCount < 0 ||
       !["open", "high", "low", "close"].every(key => isPositiveDecimalString(event[key])) ||
       !["baseVolume", "quoteVolume", "takerBuyBaseVolume", "takerBuyQuoteVolume"]
