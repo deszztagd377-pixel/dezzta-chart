@@ -120,7 +120,7 @@ describe("explainScannerPairEvidence", () => {
     expect(analysis.ok).toBe(true);
     const message = explainScannerPairEvidence(row, "BTCUSDT", analysis, {
       tradeFlow: { canonicalInstrumentId: row.canonicalInstrumentId, rawSymbol: row.symbol,
-        source: "binance_spot_aggTrade", tradeCount: 12, buyBaseVolume: 2, sellBaseVolume: 1,
+        source: "binance_spot_aggTrade", windowMs: 60_000, tradeCount: 12, buyBaseVolume: 2, sellBaseVolume: 1,
         buyQuoteNotional: 200, sellQuoteNotional: 100, cvdBase: 1, cvdQuote: 100,
         firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastTradeId: "9001", revision: 12 },
       liquidityChange: { state: "observed", canonicalInstrumentId: row.canonicalInstrumentId,
@@ -291,6 +291,7 @@ describe("explainScannerPairEvidence live-context freshness", () => {
     canonicalInstrumentId: row.canonicalInstrumentId,
     rawSymbol: row.symbol,
     source: "binance_spot_aggTrade" as const,
+    windowMs: 60_000,
     tradeCount: 2,
     buyBaseVolume: 2,
     sellBaseVolume: 1,
