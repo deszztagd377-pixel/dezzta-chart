@@ -52,6 +52,11 @@ describe("classifyBinanceSpotTopOfBookRegime", () => {
     expect(result?.summary).toContain("USD-equivalent band unavailable");
   });
 
+  it("rejects a quote asset that is not the symbol suffix", () => {
+    expect(classifyBinanceSpotTopOfBookRegime("BTCUSDT", metrics(), "BTC")).toBeNull();
+    expect(classifyBinanceSpotTopOfBookRegime("BTCUSDT", metrics(), "USDT")).not.toBeNull();
+  });
+
   it("rejects malformed identity, non-finite values and inconsistent imbalance", () => {
     expect(classifyBinanceSpotTopOfBookRegime("bad-symbol", metrics(), "USDT")).toBeNull();
     expect(classifyBinanceSpotTopOfBookRegime("BTCUSDT", metrics({ spreadBps: Number.NaN }), "USDT")).toBeNull();
