@@ -120,5 +120,7 @@ test("Production WSS smoke summary separates readiness success from authenticate
   assert.match(workflow, /READINESS_OUTCOME/);
   assert.match(workflow, /EVENT_NAME.*workflow_dispatch.*AUTHENTICATED_OUTCOME/);
   assert.match(workflow, /AUTHENTICATED_OUTCOME/);
+  assert.match(workflow, /REQUIRE_CTRADER: \\\$\\{\\{ inputs\\.require_authenticated_ctrader_live \\|\\| \\(secrets\\.CTRADER_SMOKE_ID_TOKEN != '' && vars\\.CTRADER_SMOKE_SYMBOL != '' && vars\\.CTRADER_SMOKE_EXPECT_ENABLED == 'true'\\) \\}\\}/,
+    "the smoke summary must mirror automatic owner-authorized cTrader depth selection");
   assert.match(workflow, /GLOBAL_OFF_OUTCOME/);
 });
