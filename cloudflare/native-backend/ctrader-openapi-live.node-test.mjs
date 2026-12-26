@@ -685,6 +685,41 @@ test("cTrader OFF bounds unsubscribe acknowledgement wait before closing the ups
   assert.ok(elapsed < 500, "OFF must not wait for the full provider request timeout");
 });
 
+test("cTrader health separates previously observed market data from fresh spot and depth events", () => {
+  let now = 20_000;
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket, now: () => now, marketDataFreshnessMs: 1_000,
+  });
+  adapter.socket = { readyState: 1 };
+  adapter.receivedSpotEvents = 1;
+  adapter.receivedDepthEvents = 1;
+  adapter.lastEventAtMs = 19_900;
+  adapter.lastSpotEventAtMs = 19_900;
+  adapter.lastDepthEventAtMs = 19_800;
+
+  const fresh = adapter.health();
+  assert.equal(fresh.marketDataReady, true);
+  assert.equal(fresh.marketDataFresh, true);
+  assert.equal(fresh.marketDataReadiness, "spot_and_depth_fresh");
+  assert.equal(fresh.lastSpotEventAgeMs, 100);
+  assert.equal(fresh.lastDepthEventAgeMs, 200);
+
+  now = 21_001;
+  const stale = adapter.health();
+  assert.equal(stale.marketDataReady, true, "historical provider events remain distinguishable from current freshness");
+  assert.equal(stale.marketDataFresh, false);
+  assert.equal(stale.marketDataReadiness, "provider_data_stale");
+  assert.equal(stale.lastSpotEventAgeMs, 1_101);
+  assert.equal(stale.lastDepthEventAgeMs, 1_201);
+});
+
+test("cTrader market-data freshness window rejects invalid configuration", () => {
+  expect(() => new CtraderOpenApiLiveAdapter({ env, marketDataFreshnessMs: 0 }))
+    .toThrow(/freshness_window_invalid/);
+  expect(() => new CtraderOpenApiLiveAdapter({ env, marketDataFreshnessMs: 300_001 }))
+    .toThrow(/freshness_window_invalid/);
+});
+
 test("cTrader health reports receive-time age without inventing sequence data", async () => {
   let now = 10_000;
   const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket, now: () => now });
