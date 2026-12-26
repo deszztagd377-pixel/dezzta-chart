@@ -29,6 +29,12 @@ class D1BackupDumpVerificationTests(unittest.TestCase):
             "spot_market_data_control", "ctrader_market_data_control",
         })
 
+    def test_dump_size_limit_cannot_be_disabled_or_raised_above_hard_cap(self):
+        for invalid_limit in (True, False, 0, -1, 1.5, "512", 512 * 1024 * 1024 + 1):
+            with self.subTest(invalid_limit=invalid_limit):
+                with self.assertRaisesRegex(ValueError, "backup_dump_size_limit_invalid"):
+                    verify_dump_text("SELECT 1;", max_bytes=invalid_limit)
+
     def test_empty_or_oversized_dump_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "backup_dump_empty"):
             verify_dump_text("  ")
