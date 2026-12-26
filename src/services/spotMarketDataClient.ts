@@ -51,9 +51,11 @@ export async function fetchSpotInstruments(options: {
     if (typeof row.canonicalInstrumentId !== "string" ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.canonicalInstrumentId) ||
         typeof row.rawSymbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(row.rawSymbol) ||
-        typeof row.baseAsset !== "string" || typeof row.quoteAsset !== "string" ||
+        typeof row.baseAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(row.baseAsset) ||
+        typeof row.quoteAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(row.quoteAsset) ||
         row.rawSymbol !== row.baseAsset + row.quoteAsset ||
-        typeof row.venue !== "string" ||
+        (row.symbol !== undefined && row.symbol !== row.rawSymbol) ||
+        row.venue !== "binance" ||
         canonicalIds.has(row.canonicalInstrumentId.toLowerCase()) ||
         rawSymbols.has(row.rawSymbol)) throw new Error("Spot instrument failed canonical identity validation.");
     canonicalIds.add(row.canonicalInstrumentId.toLowerCase());

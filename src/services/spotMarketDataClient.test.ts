@@ -92,6 +92,26 @@ describe("Spot catalogue size limit", () => {
     })).resolves.toHaveLength(2_000);
   });
 
+  it("rejects display-symbol, asset and venue identities that disagree with the provider mapping", async () => {
+    const valid = {
+      canonicalInstrumentId: "00000000-0000-8000-8000-000000000011",
+      symbol: "BTCUSDT", rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT", venue: "binance",
+    };
+    for (const invalid of [
+      { ...valid, symbol: "BTCUSD" },
+      { ...valid, baseAsset: "BTC@" },
+      { ...valid, quoteAsset: "" },
+      { ...valid, venue: "unknown" },
+    ]) {
+      vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+        provider: "binance_spot", dataset: "SPOT", marketType: "spot", instruments: [invalid],
+      }), { status: 200 })));
+      await expect(fetchSpotInstruments({
+        baseUrl: "https://market.example.test", idToken: "owner-token",
+      })).rejects.toThrow("Spot instrument failed canonical identity validation.");
+    }
+  });
+
   it("rejects duplicate canonical IDs or Binance symbols in the instrument catalogue", async () => {
     const first = {
       canonicalInstrumentId: "00000000-0000-8000-8000-000000000001",
