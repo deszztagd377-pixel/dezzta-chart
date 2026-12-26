@@ -411,3 +411,49 @@ describe("explainScannerPairEvidence malformed runtime identity", () => {
     expect(message).not.toContain("consecutive depth snapshots");
   });
 });
+
+
+describe("explainScannerPairEvidence overflowed liquidity aggregates", () => {
+  it("withholds finite components whose aggregate arithmetic overflows", () => {
+    const message = explainScannerPairEvidence(row, "BTCUSDT", null, {
+      liquidityChange: {
+        state: "observed",
+        canonicalInstrumentId: row.canonicalInstrumentId,
+        symbol: row.symbol,
+        sourceId: "binance-spot",
+        venue: "binance",
+        previousSequence: 16,
+        sequence: 17,
+        intervalMs: 100,
+        timestampMs: nowMs,
+        bid: {
+          netQuoteDelta: 0,
+          addedQuote: Number.MAX_VALUE,
+          removedQuote: 0,
+          increasedQuote: Number.MAX_VALUE,
+          decreasedQuote: 0,
+          addedLevelCount: 1,
+          removedLevelCount: 0,
+          changedLevelCount: 1,
+          largestIncrease: null,
+          largestDecrease: null,
+        },
+        ask: {
+          netQuoteDelta: 0,
+          addedQuote: 0,
+          removedQuote: 0,
+          increasedQuote: 0,
+          decreasedQuote: 0,
+          addedLevelCount: 0,
+          removedLevelCount: 0,
+          changedLevelCount: 0,
+          largestIncrease: null,
+          largestDecrease: null,
+        },
+      },
+      nowMs,
+    });
+    expect(message).not.toContain("consecutive depth snapshots");
+    expect(message).not.toContain("visible bid net");
+  });
+});
