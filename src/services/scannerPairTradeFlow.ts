@@ -7,6 +7,7 @@ export interface ScannerTradeFlowIdentity {
 
 export interface ScannerTradeFlowSnapshot extends ScannerTradeFlowIdentity {
   source: "binance_spot_aggTrade";
+  windowMs: number;
   tradeCount: number;
   buyBaseVolume: number;
   sellBaseVolume: number;
@@ -31,6 +32,8 @@ interface TradeObservation {
 const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DECIMAL = /^(?:0|[1-9]\d*)(?:\.\d+)?$/;
 const DEFAULT_WINDOW = 2_000;
+const DEFAULT_WINDOW_MS = 60_000;
+const MAX_WINDOW_MS = 3_600_000;
 const MAX_AGG_TRADE_ID = 18_446_744_073_709_551_615n;
 
 function parseAggregateTradeId(value: unknown): bigint | null {
@@ -76,9 +79,15 @@ export class ScannerPairTradeFlowAccumulator {
   private sellQuoteNotional = 0;
   private revision = 0;
 
-  constructor(private readonly capacity = DEFAULT_WINDOW) {
+  constructor(
+    private readonly capacity = DEFAULT_WINDOW,
+    private readonly windowMs = DEFAULT_WINDOW_MS,
+  ) {
     if (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 20_000) {
       throw new Error("Scanner trade-flow window capacity is invalid.");
+    }
+    if (!Number.isSafeInteger(windowMs) || windowMs < 1 || windowMs > MAX_WINDOW_MS) {
+      throw new Error("Scanner trade-flow time window is invalid.");
     }
   }
 
@@ -120,10 +129,31 @@ export class ScannerPairTradeFlowAccumulator {
       (this.lastReceivedAtMs !== null && Number(value.receivedAtMs) < this.lastReceivedAtMs)
     )) return false;
 
-    // Maintain rolling side totals incrementally. A per-event reduction over
-    // the full 2,000-trade window made ingestion O(window) and could stall the
-    // selected-pair stream during active markets.
-    const evicted = sameIdentity && this.observationCount >= this.capacity
+    const receivedAtMs = Number(value.receivedAtMs);
+    if (!sameIdentity) this.reset(identity);
+
+    // CVD is bounded by both count and receive time. Without time expiry, one
+    // new trade after a long idle period could revive stale flow from the
+    // previous session while its newest event still passed the UI freshness gate.
+    const cutoffMs = receivedAtMs - this.windowMs;
+    while (this.observationCount > 0) {
+      const oldest = this.observations[this.observationStart] ?? null;
+      if (oldest && oldest.receivedAtMs >= cutoffMs) break;
+      if (oldest?.takerSide === "buy") {
+        this.buyBaseVolume = Math.max(0, this.buyBaseVolume - oldest.baseVolume);
+        this.buyQuoteNotional = Math.max(0, this.buyQuoteNotional - oldest.quoteNotional);
+      } else if (oldest?.takerSide === "sell") {
+        this.sellBaseVolume = Math.max(0, this.sellBaseVolume - oldest.baseVolume);
+        this.sellQuoteNotional = Math.max(0, this.sellQuoteNotional - oldest.quoteNotional);
+      }
+      this.observations[this.observationStart] = undefined;
+      this.observationStart = (this.observationStart + 1) % this.capacity;
+      this.observationCount -= 1;
+    }
+
+    // Maintain rolling side totals incrementally; ordinary event ingestion is
+    // O(1), with work proportional only to observations expiring at this event.
+    const evicted = this.observationCount >= this.capacity
       ? this.observations[this.observationStart] ?? null : null;
     const retainedBuyBase = Math.max(0, (sameIdentity ? this.buyBaseVolume : 0) -
       (evicted?.takerSide === "buy" ? evicted.baseVolume : 0));
@@ -139,11 +169,9 @@ export class ScannerPairTradeFlowAccumulator {
     const nextSellQuote = retainedSellQuote + (value.takerSide === "sell" ? quoteNotional : 0);
     if (![nextBuyBase, nextSellBase, nextBuyQuote, nextSellQuote].every(Number.isFinite)) return false;
 
-    if (!sameIdentity) this.reset(identity);
-
     const observation: TradeObservation = {
       tradeId,
-      receivedAtMs: Number(value.receivedAtMs),
+      receivedAtMs,
       takerSide: value.takerSide,
       baseVolume,
       quoteNotional,
@@ -176,6 +204,7 @@ export class ScannerPairTradeFlowAccumulator {
     return {
       ...(this.identity ?? { canonicalInstrumentId: "", rawSymbol: "" }),
       source: "binance_spot_aggTrade",
+      windowMs: this.windowMs,
       tradeCount: this.observationCount,
       buyBaseVolume: this.buyBaseVolume,
       sellBaseVolume: this.sellBaseVolume,
