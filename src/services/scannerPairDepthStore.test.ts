@@ -83,6 +83,14 @@ describe('ScannerDepthSnapshotStore', () => {
     expect(store.getSnapshot().snapshots).toHaveLength(0);
   });
 
+  it('rejects price-size products that overflow quote notional before caching the snapshot', () => {
+    const store = new ScannerDepthSnapshotStore();
+    expect(store.publish(depth(10, {
+      bids: [['1' + '0'.repeat(308), '1' + '0'.repeat(308)]],
+    }), identity)).toBe(false);
+    expect(store.getSnapshot().snapshots).toHaveLength(0);
+  });
+
   it('rejects exponent notation and whitespace in provider decimal levels', () => {
     const store = new ScannerDepthSnapshotStore();
     expect(store.publish(depth(10, { bids: [['1e2', '2']] }), identity)).toBe(false);
