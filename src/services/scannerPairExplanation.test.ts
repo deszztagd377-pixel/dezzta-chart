@@ -144,7 +144,7 @@ describe("explainScannerPairEvidence", () => {
     expect(analysis.ok).toBe(true);
     const message = explainScannerPairEvidence(row, "BTCUSDT", analysis, {
       tradeFlow: { canonicalInstrumentId: row.canonicalInstrumentId, rawSymbol: row.symbol,
-        source: "binance_spot_aggTrade", tradeCount: 9, buyBaseVolume: 1, sellBaseVolume: 3,
+        source: "binance_spot_aggTrade", windowMs: 60_000, tradeCount: 9, buyBaseVolume: 1, sellBaseVolume: 3,
         buyQuoteNotional: 100, sellQuoteNotional: 300, cvdBase: -2, cvdQuote: -200,
         firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastTradeId: "9010", revision: 9 },
       liquidityChange: { state: "observed", canonicalInstrumentId: row.canonicalInstrumentId,
@@ -166,7 +166,7 @@ describe("explainScannerPairEvidence", () => {
     expect(analysis.ok).toBe(true);
     const message = explainScannerPairEvidence(row, "BTCUSDT", analysis, {
       tradeFlow: { canonicalInstrumentId: "223e4567-e89b-42d3-a456-426614174000", rawSymbol: row.symbol,
-        source: "binance_spot_aggTrade", tradeCount: 12, buyBaseVolume: 2, sellBaseVolume: 1,
+        source: "binance_spot_aggTrade", windowMs: 60_000, tradeCount: 12, buyBaseVolume: 2, sellBaseVolume: 1,
         buyQuoteNotional: 200, sellQuoteNotional: 100, cvdBase: 1, cvdQuote: 100,
         firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastTradeId: "9001", revision: 12 },
     });
@@ -178,7 +178,7 @@ describe("explainScannerPairEvidence", () => {
     expect(analysis.ok).toBe(true);
     const message = explainScannerPairEvidence(row, "BTCUSDT", analysis, {
       tradeFlow: { canonicalInstrumentId: row.canonicalInstrumentId, rawSymbol: row.symbol,
-        source: "binance_spot_aggTrade", tradeCount: 2, buyBaseVolume: 2, sellBaseVolume: 1,
+        source: "binance_spot_aggTrade", windowMs: 60_000, tradeCount: 2, buyBaseVolume: 2, sellBaseVolume: 1,
         buyQuoteNotional: 200, sellQuoteNotional: 100, cvdBase: 99, cvdQuote: 100,
         firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastTradeId: "9002", revision: 2 },
     });
@@ -235,7 +235,7 @@ describe("explainScannerPairEvidence canonical UUID identity", () => {
     expect(analysis.ok).toBe(true);
     const message = explainScannerPairEvidence(row, "BTCUSDT", analysis, {
       tradeFlow: { canonicalInstrumentId: row.canonicalInstrumentId.toUpperCase(), rawSymbol: row.symbol,
-        source: "binance_spot_aggTrade", tradeCount: 2, buyBaseVolume: 2, sellBaseVolume: 1,
+        source: "binance_spot_aggTrade", windowMs: 60_000, tradeCount: 2, buyBaseVolume: 2, sellBaseVolume: 1,
         buyQuoteNotional: 200, sellQuoteNotional: 100, cvdBase: 1, cvdQuote: 100,
         firstReceivedAtMs: nowMs - 100, lastReceivedAtMs: nowMs, lastTradeId: "9002", revision: 2 },
     });
@@ -250,6 +250,7 @@ describe("independent selected-pair trade-flow context", () => {
     canonicalInstrumentId: row.canonicalInstrumentId,
     rawSymbol: row.symbol,
     source: "binance_spot_aggTrade" as const,
+    windowMs: 60_000,
     tradeCount: 3,
     buyBaseVolume: 2,
     sellBaseVolume: 1,
