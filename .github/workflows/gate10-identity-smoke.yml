@@ -26,6 +26,19 @@ jobs:
         run: |
           set -euo pipefail
           case "$BASE_URL" in https://*) ;; *) echo "::error::GATE10_AUTH_BASE_URL must be HTTPS"; exit 1;; esac
+          python3 - "$BASE_URL" <<'PY'
+          import sys
+          from urllib.parse import urlsplit
+          try:
+              parsed = urlsplit(sys.argv[1])
+              port = parsed.port if parsed.port is not None else 443
+          except ValueError:
+              raise SystemExit("GATE10_AUTH_BASE_URL has an invalid authority or port.")
+          if (parsed.scheme != "https" or not parsed.hostname or
+                  parsed.username is not None or parsed.password is not None or
+                  parsed.query or parsed.fragment or not 1 <= port <= 65535):
+              raise SystemExit("GATE10_AUTH_BASE_URL must be HTTPS without userinfo, query, or fragment.")
+          PY
           for name in TOKEN_OWNER TOKEN_OTHER TOKEN_REVOKED TOKEN_EXPIRED; do
             if [ -z "${!name:-}" ]; then echo "::error::Missing required repository secret: GATE10_AUTH_${name#TOKEN_}"; exit 1; fi
           done
