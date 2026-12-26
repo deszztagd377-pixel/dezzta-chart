@@ -19,7 +19,12 @@ class IncidentCapacityError(RuntimeError):
 
 
 def _utc(value=None):
-    result = value or datetime.now(timezone.utc)
+    if value is None:
+        result = datetime.now(timezone.utc)
+    elif isinstance(value, datetime):
+        result = value
+    else:
+        raise ValueError("Incident timestamp must be a datetime.")
     if result.tzinfo is None or result.utcoffset() is None:
         raise ValueError("Incident timestamps must be timezone-aware.")
     return result.astimezone(timezone.utc).replace(microsecond=0)
@@ -80,9 +85,9 @@ class SQLiteIncidentStore:
     def _validate(fingerprint, category, severity, summary_code):
         if not isinstance(fingerprint, str) or not _FINGERPRINT.fullmatch(fingerprint):
             raise ValueError("Incident fingerprint is invalid.")
-        if category != "alert_delivery":
+        if not isinstance(category, str) or category != "alert_delivery":
             raise ValueError("Incident category is invalid.")
-        if severity not in _SEVERITY:
+        if not isinstance(severity, str) or severity not in _SEVERITY:
             raise ValueError("Incident severity is invalid.")
         if not isinstance(summary_code, str) or not _CODE.fullmatch(summary_code):
             raise ValueError("Incident summary code is invalid.")
