@@ -51,6 +51,10 @@ export interface OrderBookVisibleLevel {
   distancePct: number | null;
   observedDurationMs: number | null;
 }
+export interface OrderBookLargeVisibleLevel extends OrderBookVisibleLevel {
+  side: "bid" | "ask";
+  threshold: ">=1M quote" | ">=500k quote";
+}
 
 export type OrderBookExclusionReason =
   | 'invalid_identity'
@@ -92,10 +96,12 @@ export type OrderBookAnalysis =
       askLevelsUsed: number;
       largestBidLevel: OrderBookVisibleLevel | null;
       largestAskLevel: OrderBookVisibleLevel | null;
+      largeVisibleLevels: readonly OrderBookLargeVisibleLevel[];
     };
 
 const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_SAFE_LEVELS = 1_000;
+const LARGE_LEVEL_THRESHOLD_QUOTE = 500_000;
 
 function invalid(reason: OrderBookExclusionReason): OrderBookAnalysis {
   return { ok: false, reason };
@@ -216,6 +222,24 @@ export function analyzeOrderBookSnapshot(
   };
   const maxBidLevelPresenceMs = maxObservedPresence(snapshot.bids);
   const maxAskLevelPresenceMs = maxObservedPresence(snapshot.asks);
+  const visibleLevel = (
+    level: OrderBookLevel,
+    side: "bid" | "ask",
+  ): OrderBookVisibleLevel => ({
+    price: level.price,
+    size: level.size,
+    quoteNotional: level.price * level.size,
+    distancePct: mid === null
+      ? null
+      : side === "bid"
+        ? ((mid - level.price) / mid) * 100
+        : ((level.price - mid) / mid) * 100,
+    observedDurationMs: Number.isSafeInteger(level.observedSinceMs) &&
+      (level.observedSinceMs as number) >= 0 &&
+      (level.observedSinceMs as number) <= snapshot.timestampMs
+      ? snapshot.timestampMs - (level.observedSinceMs as number)
+      : null,
+  });
   const largestVisibleLevel = (
     levels: readonly OrderBookLevel[],
     side: "bid" | "ask",
@@ -230,26 +254,28 @@ export function analyzeOrderBookSnapshot(
         selectedNotional = notional;
       }
     }
-    return {
-      price: selected.price,
-      size: selected.size,
-      quoteNotional: selectedNotional,
-      distancePct: mid === null
-        ? null
-        : side === "bid"
-          ? ((mid - selected.price) / mid) * 100
-          : ((selected.price - mid) / mid) * 100,
-      observedDurationMs: Number.isSafeInteger(selected.observedSinceMs) &&
-        (selected.observedSinceMs as number) >= 0 &&
-        (selected.observedSinceMs as number) <= snapshot.timestampMs
-        ? snapshot.timestampMs - (selected.observedSinceMs as number)
-        : null,
-    };
+    return visibleLevel(selected, side);
   };
   const allLevelNotionals = [...snapshot.bids, ...snapshot.asks].map(level => level.price * level.size);
   if (allLevelNotionals.some(value => !Number.isFinite(value) || value <= 0)) return invalid("numeric_overflow");
   const largestBidLevel = largestVisibleLevel(snapshot.bids, "bid");
   const largestAskLevel = largestVisibleLevel(snapshot.asks, "ask");
+  const largeVisibleLevels: OrderBookLargeVisibleLevel[] = [
+    ...snapshot.bids.map(level => ({ level, side: "bid" as const })),
+    ...snapshot.asks.map(level => ({ level, side: "ask" as const })),
+  ].flatMap(({ level, side }) => {
+    const quoteNotional = level.price * level.size;
+    if (quoteNotional < LARGE_LEVEL_THRESHOLD_QUOTE) return [];
+    return [{
+      ...visibleLevel(level, side),
+      side,
+      threshold: quoteNotional >= 1_000_000 ? ">=1M quote" as const : ">=500k quote" as const,
+    }];
+  }).sort((left, right) =>
+    right.quoteNotional - left.quoteNotional ||
+    left.side.localeCompare(right.side) ||
+    left.price - right.price,
+  );
 
   if (![spreadBps, depthImbalance, bidTopLevelConcentration, askTopLevelConcentration]
       .every(value => value === null || Number.isFinite(value)) ||
@@ -280,6 +306,7 @@ export function analyzeOrderBookSnapshot(
     askLevelsUsed: snapshot.asks.length,
     largestBidLevel,
     largestAskLevel,
+    largeVisibleLevels: Object.freeze(largeVisibleLevels),
   };
 }
 
@@ -349,5 +376,12 @@ export function describeOrderBookSnapshot(analysis: OrderBookAnalysis): string {
     return `${side} terbesar ${level.price} × ${level.size} (~${level.quoteNotional.toPrecision(8)} quote notional, ${sizeClass}, ${distance}, ${age})`;
   };
   const largestLevels = `Level agregat terbesar yang terlihat: ${visibleLevelText("bid", analysis.largestBidLevel)}; ${visibleLevelText("ask", analysis.largestAskLevel)}.`;
-  return `${analysis.symbol} @ ${analysis.venue}: ${sideDescription} ${spreadDescription} ${concentrationDescription} ${distanceProfile} ${presenceDescription} ${largestLevels} Ini snapshot displayed size; bukan bukti order individual, spoofing, iceberg, atau identitas pelaku.`;
+  const largeLevels = analysis.largeVisibleLevels.length
+    ? `Large visible price levels (>=500k quote; displayed aggregate, not individual orders): ${analysis.largeVisibleLevels.slice(0, 5).map(level => {
+        const distance = level.distancePct === null ? "distance unavailable" : `${level.distancePct.toFixed(3)}% from midpoint`;
+        const age = level.observedDurationMs === null ? "observation history unavailable" : `observed ${(level.observedDurationMs / 1000).toFixed(1)}s`;
+        return `${level.side} ${level.price} × ${level.size} (~${level.quoteNotional.toPrecision(8)} quote, ${level.threshold}, ${distance}, ${age})`;
+      }).join("; ")}${analysis.largeVisibleLevels.length > 5 ? `; ${analysis.largeVisibleLevels.length - 5} more visible levels` : ""}.`
+    : "No displayed price level reaches the >=500k quote observation threshold in this snapshot.";
+  return `${analysis.symbol} @ ${analysis.venue}: ${sideDescription} ${spreadDescription} ${concentrationDescription} ${distanceProfile} ${presenceDescription} ${largestLevels} ${largeLevels} Ini snapshot displayed size; bukan bukti order individual, spoofing, iceberg, atau identitas pelaku.`;
 }
