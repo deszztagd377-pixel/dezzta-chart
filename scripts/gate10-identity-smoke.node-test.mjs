@@ -48,4 +48,5 @@ test("Gate 10 identity smoke validates authenticated session and owner-control J
   assert.match(workflow, /type\(payload\.get\("enabled"\)\) is not bool/);
   assert.match(workflow, /type\(payload\.get\("revision"\)\) is not int/);
   assert.match(workflow, /rm -f "\$body_file"/);
+  assert.ok(workflow.includes(String.raw`printf '%s %s\n'`), "HTTP status output must end with a newline");
 });
