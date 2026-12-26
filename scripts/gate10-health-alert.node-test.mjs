@@ -114,3 +114,11 @@ test("Gate 10 exposes cTrader depth completeness and sequence capability without
   assert.match(workflow, /provider_sequence_unavailable/);
   assert.match(workflow, /cTrader depth sequence fields contradict each other/);
 });
+
+
+test("Gate 10 rejects contradictory cTrader depth sequence and snapshot state", () => {
+  assert.match(workflow, /depth_sequence_available is False and depth_integrity == "sequence_valid"/);
+  assert.match(workflow, /depth_snapshot_complete is True and depth_integrity == "resync_required"/);
+  assert.match(workflow, /provider does not expose/);
+  assert.match(workflow, /snapshot completeness contradicts resync-required state/);
+});
