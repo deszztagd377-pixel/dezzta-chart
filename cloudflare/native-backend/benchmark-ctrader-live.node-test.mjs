@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { evaluateBenchmark, percentile, summarizeSamples } from "./benchmark-ctrader-live.mjs";
+
+test("cTrader benchmark latency statistics are deterministic", () => {
+  assert.equal(percentile([1, 2, 3, 4, 5], 0.95), 5);
+  assert.deepEqual(summarizeSamples([2, 4]), {
+    samples: 2, min_ms: 2, p50_ms: 2, p95_ms: 4, p99_ms: 4, max_ms: 4, mean_ms: 3,
+  });
+  assert.equal(summarizeSamples([]).p95_ms, null);
+});
+
+test("cTrader benchmark fails closed when provider proof is incomplete", () => {
+  const report = {
+    events: { spot_quote: 1, depth_delta: 2 },
+    order_book: { quote_count_end: 1 },
+    readiness: { depth_book_usable: false },
+    shutdown: { unsubscribe_confirmed: false, transport_close_confirmed: true },
+    reconnect: { status: "reconnect_failed" },
+    errors: ["depth_resync_required"],
+  };
+  evaluateBenchmark(report, { minDepthEvents: 10 });
+  assert.equal(report.acceptance.status, "FAIL");
+  assert.ok(report.acceptance.failures.includes("insufficient_depth_delta_events"));
+  assert.ok(report.acceptance.failures.includes("depth_book_invalidated"));
+  assert.ok(report.acceptance.failures.includes("unsubscribe_not_confirmed"));
+  assert.ok(report.acceptance.failures.includes("reconnect_cycle_failed"));
+});
+
+test("cTrader benchmark passes only with real event, depth, reconnect and clean shutdown evidence", () => {
+  const report = {
+    events: { spot_quote: 3, depth_delta: 25 },
+    order_book: { quote_count_end: 12 },
+    readiness: { depth_book_usable: true },
+    shutdown: { unsubscribe_confirmed: true, transport_close_confirmed: true },
+    reconnect: { status: "reconnected_and_stopped" },
+    errors: [],
+  };
+  evaluateBenchmark(report, { minDepthEvents: 10 });
+  assert.equal(report.acceptance.status, "PASS");
+  assert.deepEqual(report.acceptance.failures, []);
+});
