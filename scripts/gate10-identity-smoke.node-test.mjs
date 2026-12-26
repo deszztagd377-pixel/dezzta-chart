@@ -28,7 +28,7 @@ test("Gate 10 identity smoke checks owner, non-owner, missing, malformed, revoke
     '"/v1/auth/session" "$TOKEN_REVOKED" 401',
     '"/v1/auth/session" "$TOKEN_EXPIRED" 401',
   ]) assert.ok(workflow.includes(expectation), `missing assertion: ${expectation}`);
-  assert.match(workflow, /--output \/dev\/null/);
+  assert.match(workflow, /--output "\$body_file"/);
   assert.doesNotMatch(workflow, /--verbose|set -x|echo "\$TOKEN/);
 });
 
