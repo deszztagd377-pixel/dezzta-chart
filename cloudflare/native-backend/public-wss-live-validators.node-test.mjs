@@ -45,6 +45,11 @@ test("Binance smoke rejects zero or negative OHLC prices", () => {
   }
 });
 
+test("Binance smoke rejects misaligned or incorrectly sized one-minute candle windows", () => {
+  assert.equal(isValidBinanceSpotKline(kline({ openTimeMs: 1_700_000_040_001 }), "BTCUSDT"), false);
+  assert.equal(isValidBinanceSpotKline(kline({ closeTimeMs: 1_700_000_099_998 }), "BTCUSDT"), false);
+});
+
 test("Binance smoke rejects inconsistent OHLC bounds and malformed volume", () => {
   assert.equal(isValidBinanceSpotKline(kline({ high: "98" }), "BTCUSDT"), false);
   assert.equal(isValidBinanceSpotKline(kline({ baseVolume: "-1" }), "BTCUSDT"), false);
