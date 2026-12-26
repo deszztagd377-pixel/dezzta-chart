@@ -34,13 +34,22 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
     Number.isSafeInteger(flow.tradeCount) && flow.tradeCount > 0 &&
     Number.isSafeInteger(flow.revision) && flow.revision >= flow.tradeCount &&
     Number.isSafeInteger(flow.firstReceivedAtMs) && Number(flow.firstReceivedAtMs) > 0 &&
-    Number.isSafeInteger(flow.lastReceivedAtMs) && Number(flow.lastReceivedAtMs) >= Number(flow.firstReceivedAtMs) &&
+    typeof flow.lastReceivedAtMs === "number" && Number.isSafeInteger(flow.lastReceivedAtMs) &&
+    flow.lastReceivedAtMs >= Number(flow.firstReceivedAtMs) &&
+    typeof flow.lastProviderEventTimeMs === "number" && Number.isSafeInteger(flow.lastProviderEventTimeMs) &&
+    flow.lastProviderEventTimeMs > 0 &&
+    typeof flow.lastIngestAgeMs === "number" && Number.isSafeInteger(flow.lastIngestAgeMs) &&
+    flow.lastIngestAgeMs >= 0 &&
+    flow.lastProviderEventTimeMs <= flow.lastReceivedAtMs &&
+    flow.lastIngestAgeMs === flow.lastReceivedAtMs - flow.lastProviderEventTimeMs &&
     typeof flow.lastTradeId === "string" && /^[1-9]\d{0,19}$/.test(flow.lastTradeId));
-  const flowFresh = context?.nowMs === undefined ||
-    (Number.isSafeInteger(context.nowMs) && context.nowMs >= 0 &&
-      Number.isSafeInteger(flow?.lastReceivedAtMs) &&
-      Number(flow?.lastReceivedAtMs) <= context.nowMs &&
-      context.nowMs - Number(flow?.lastReceivedAtMs) <= MAX_LIVE_CONTEXT_AGE_MS);
+  const flowFresh = Number.isSafeInteger(flow?.lastIngestAgeMs) &&
+    Number(flow?.lastIngestAgeMs) <= MAX_LIVE_CONTEXT_AGE_MS &&
+    (context?.nowMs === undefined ||
+      (Number.isSafeInteger(context.nowMs) && context.nowMs >= 0 &&
+        Number.isSafeInteger(flow?.lastReceivedAtMs) &&
+        Number(flow?.lastReceivedAtMs) <= context.nowMs &&
+        context.nowMs - Number(flow?.lastReceivedAtMs) <= MAX_LIVE_CONTEXT_AGE_MS));
   const flowQuoteDelta = flowTotalsValid && flow
     ? flow.buyQuoteNotional - flow.sellQuoteNotional : Number.NaN;
   const flowBaseDelta = flowTotalsValid && flow
@@ -87,7 +96,8 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
   const parts: string[] = [];
   if (flowMatches && flow) {
     parts.push("selected-pair taker flow " + flow.tradeCount + " trades over " + (flow.windowMs / 1000).toFixed(0) + "s; CVD " + signed(flow.cvdQuote, 2) +
-      " quote notional (buy " + flow.buyQuoteNotional.toFixed(2) + ", sell " + flow.sellQuoteNotional.toFixed(2) + ")");
+      " quote notional (buy " + flow.buyQuoteNotional.toFixed(2) + ", sell " + flow.sellQuoteNotional.toFixed(2) +
+      "); provider event age " + flow.lastIngestAgeMs + "ms");
   }
   if (liquidityMatches && liquidity?.bid && liquidity.ask) {
     parts.push("consecutive depth snapshots " + liquidity.previousSequence + "→" + liquidity.sequence +

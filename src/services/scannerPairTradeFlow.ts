@@ -17,6 +17,8 @@ export interface ScannerTradeFlowSnapshot extends ScannerTradeFlowIdentity {
   cvdQuote: number;
   firstReceivedAtMs: number | null;
   lastReceivedAtMs: number | null;
+  lastProviderEventTimeMs: number | null;
+  lastIngestAgeMs: number | null;
   lastTradeId: string | null;
   revision: number;
 }
@@ -24,6 +26,8 @@ export interface ScannerTradeFlowSnapshot extends ScannerTradeFlowIdentity {
 interface TradeObservation {
   tradeId: bigint;
   receivedAtMs: number;
+  eventTimeMs: number;
+  ingestAgeMs: number;
   takerSide: "buy" | "sell";
   baseVolume: number;
   quoteNotional: number;
@@ -73,6 +77,7 @@ export class ScannerPairTradeFlowAccumulator {
   private observationCount = 0;
   private lastTradeId: bigint | null = null;
   private lastReceivedAtMs: number | null = null;
+  private lastProviderEventTimeMs: number | null = null;
   private buyBaseVolume = 0;
   private sellBaseVolume = 0;
   private buyQuoteNotional = 0;
@@ -99,6 +104,7 @@ export class ScannerPairTradeFlowAccumulator {
     this.observationCount = 0;
     this.lastTradeId = null;
     this.lastReceivedAtMs = null;
+    this.lastProviderEventTimeMs = null;
     this.buyBaseVolume = 0;
     this.sellBaseVolume = 0;
     this.buyQuoteNotional = 0;
@@ -112,7 +118,9 @@ export class ScannerPairTradeFlowAccumulator {
 
     const value = event as Record<string, unknown>;
     if (value.aggregate !== true || (value.takerSide !== "buy" && value.takerSide !== "sell") ||
-        !Number.isSafeInteger(value.receivedAtMs) || Number(value.receivedAtMs) <= 0) return false;
+        !Number.isSafeInteger(value.receivedAtMs) || Number(value.receivedAtMs) <= 0 ||
+        !Number.isSafeInteger(value.eventTimeMs) || Number(value.eventTimeMs) <= 0 ||
+        Number(value.eventTimeMs) > Number(value.receivedAtMs)) return false;
     const tradeId = parseAggregateTradeId(value.tradeId);
     if (tradeId === null) return false;
     const price = parsePositiveDecimal(value.price);
@@ -126,7 +134,8 @@ export class ScannerPairTradeFlowAccumulator {
       this.identity.rawSymbol === identity.rawSymbol;
     if (sameIdentity && (
       (this.lastTradeId !== null && tradeId <= this.lastTradeId) ||
-      (this.lastReceivedAtMs !== null && Number(value.receivedAtMs) < this.lastReceivedAtMs)
+      (this.lastReceivedAtMs !== null && Number(value.receivedAtMs) < this.lastReceivedAtMs) ||
+      (this.lastProviderEventTimeMs !== null && Number(value.eventTimeMs) < this.lastProviderEventTimeMs)
     )) return false;
 
     const receivedAtMs = Number(value.receivedAtMs);
@@ -172,6 +181,8 @@ export class ScannerPairTradeFlowAccumulator {
     const observation: TradeObservation = {
       tradeId,
       receivedAtMs,
+      eventTimeMs: Number(value.eventTimeMs),
+      ingestAgeMs: receivedAtMs - Number(value.eventTimeMs),
       takerSide: value.takerSide,
       baseVolume,
       quoteNotional,
@@ -192,6 +203,7 @@ export class ScannerPairTradeFlowAccumulator {
     this.sellQuoteNotional = nextSellQuote;
     this.lastTradeId = tradeId;
     this.lastReceivedAtMs = Number(value.receivedAtMs);
+    this.lastProviderEventTimeMs = Number(value.eventTimeMs);
     this.revision += 1;
     return true;
   }
@@ -214,6 +226,8 @@ export class ScannerPairTradeFlowAccumulator {
       cvdQuote: this.buyQuoteNotional - this.sellQuoteNotional,
       firstReceivedAtMs: firstObservation?.receivedAtMs ?? null,
       lastReceivedAtMs: lastObservation?.receivedAtMs ?? null,
+      lastProviderEventTimeMs: lastObservation?.eventTimeMs ?? null,
+      lastIngestAgeMs: lastObservation?.ingestAgeMs ?? null,
       lastTradeId: this.lastTradeId?.toString() ?? null,
       revision: this.revision,
     };

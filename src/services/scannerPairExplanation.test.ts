@@ -122,7 +122,7 @@ describe("explainScannerPairEvidence", () => {
       tradeFlow: { canonicalInstrumentId: row.canonicalInstrumentId, rawSymbol: row.symbol,
         source: "binance_spot_aggTrade", windowMs: 60_000, tradeCount: 12, buyBaseVolume: 2, sellBaseVolume: 1,
         buyQuoteNotional: 200, sellQuoteNotional: 100, cvdBase: 1, cvdQuote: 100,
-        firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastTradeId: "9001", revision: 12 },
+        firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastProviderEventTimeMs: (nowMs) - 35, lastIngestAgeMs: 35, lastTradeId: "9001", revision: 12 },
       liquidityChange: { state: "observed", canonicalInstrumentId: row.canonicalInstrumentId,
         symbol: row.symbol, sourceId: "binance-spot", venue: "binance", previousSequence: 16,
         sequence: 17, intervalMs: 100, timestampMs: nowMs,
@@ -134,6 +134,7 @@ describe("explainScannerPairEvidence", () => {
     });
     expect(message).toContain("selected-pair taker flow 12 trades");
     expect(message).toContain("CVD +100.00 quote notional");
+    expect(message).toContain("provider event age 35ms");
     expect(message).toContain("consecutive depth snapshots 16→17 over 100ms");
     expect(message).toContain("net taker-buy CVD co-occurred with lower visible ask depth");
     expect(message).toContain("not proof of absorption");
@@ -146,7 +147,7 @@ describe("explainScannerPairEvidence", () => {
       tradeFlow: { canonicalInstrumentId: row.canonicalInstrumentId, rawSymbol: row.symbol,
         source: "binance_spot_aggTrade", windowMs: 60_000, tradeCount: 9, buyBaseVolume: 1, sellBaseVolume: 3,
         buyQuoteNotional: 100, sellQuoteNotional: 300, cvdBase: -2, cvdQuote: -200,
-        firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastTradeId: "9010", revision: 9 },
+        firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastProviderEventTimeMs: (nowMs) - 35, lastIngestAgeMs: 35, lastTradeId: "9010", revision: 9 },
       liquidityChange: { state: "observed", canonicalInstrumentId: row.canonicalInstrumentId,
         symbol: row.symbol, sourceId: "binance-spot", venue: "binance", previousSequence: 16,
         sequence: 17, intervalMs: 100, timestampMs: nowMs,
@@ -168,7 +169,7 @@ describe("explainScannerPairEvidence", () => {
       tradeFlow: { canonicalInstrumentId: "223e4567-e89b-42d3-a456-426614174000", rawSymbol: row.symbol,
         source: "binance_spot_aggTrade", windowMs: 60_000, tradeCount: 12, buyBaseVolume: 2, sellBaseVolume: 1,
         buyQuoteNotional: 200, sellQuoteNotional: 100, cvdBase: 1, cvdQuote: 100,
-        firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastTradeId: "9001", revision: 12 },
+        firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastProviderEventTimeMs: (nowMs) - 35, lastIngestAgeMs: 35, lastTradeId: "9001", revision: 12 },
     });
     expect(message).not.toContain("selected-pair taker flow");
     expect(message).not.toContain("CVD +100.00");
@@ -180,7 +181,7 @@ describe("explainScannerPairEvidence", () => {
       tradeFlow: { canonicalInstrumentId: row.canonicalInstrumentId, rawSymbol: row.symbol,
         source: "binance_spot_aggTrade", windowMs: 60_000, tradeCount: 2, buyBaseVolume: 2, sellBaseVolume: 1,
         buyQuoteNotional: 200, sellQuoteNotional: 100, cvdBase: 99, cvdQuote: 100,
-        firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastTradeId: "9002", revision: 2 },
+        firstReceivedAtMs: nowMs - 900, lastReceivedAtMs: nowMs, lastProviderEventTimeMs: (nowMs) - 35, lastIngestAgeMs: 35, lastTradeId: "9002", revision: 2 },
     });
     expect(message).not.toContain("selected-pair taker flow");
     expect(message).not.toContain("CVD +100.00");
@@ -237,7 +238,7 @@ describe("explainScannerPairEvidence canonical UUID identity", () => {
       tradeFlow: { canonicalInstrumentId: row.canonicalInstrumentId.toUpperCase(), rawSymbol: row.symbol,
         source: "binance_spot_aggTrade", windowMs: 60_000, tradeCount: 2, buyBaseVolume: 2, sellBaseVolume: 1,
         buyQuoteNotional: 200, sellQuoteNotional: 100, cvdBase: 1, cvdQuote: 100,
-        firstReceivedAtMs: nowMs - 100, lastReceivedAtMs: nowMs, lastTradeId: "9002", revision: 2 },
+        firstReceivedAtMs: nowMs - 100, lastReceivedAtMs: nowMs, lastProviderEventTimeMs: (nowMs) - 35, lastIngestAgeMs: 35, lastTradeId: "9002", revision: 2 },
     });
     expect(message).toContain("spread ");
     expect(message).toContain("selected-pair taker flow 2 trades");
@@ -259,8 +260,7 @@ describe("independent selected-pair trade-flow context", () => {
     cvdBase: 1,
     cvdQuote: 120,
     firstReceivedAtMs: nowMs - 300,
-    lastReceivedAtMs: nowMs,
-    lastTradeId: "9011",
+    lastReceivedAtMs: nowMs, lastProviderEventTimeMs: (nowMs) - 35, lastIngestAgeMs: 35, lastTradeId: "9011",
     revision: 3,
   };
 
@@ -301,8 +301,7 @@ describe("explainScannerPairEvidence live-context freshness", () => {
     cvdBase: 1,
     cvdQuote: 100,
     firstReceivedAtMs: nowMs - 100,
-    lastReceivedAtMs: nowMs - 100,
-    lastTradeId: "9020",
+    lastReceivedAtMs: nowMs - 100, lastProviderEventTimeMs: (nowMs - 100) - 35, lastIngestAgeMs: 35, lastTradeId: "9020",
     revision: 2,
   };
 
@@ -321,6 +320,15 @@ describe("explainScannerPairEvidence live-context freshness", () => {
       nowMs: nowMs + 5_001,
     });
     expect(message).toContain("order-book evidence unavailable");
+    expect(message).not.toContain("selected-pair taker flow");
+    expect(message).not.toContain("CVD +100.00");
+  });
+
+  it("withholds CVD when provider-to-receive event age exceeds the live freshness window", () => {
+    const message = explainScannerPairEvidence(row, "BTCUSDT", null, {
+      tradeFlow: { ...freshFlow, lastProviderEventTimeMs: nowMs - 5_001, lastIngestAgeMs: 5_001 },
+      nowMs,
+    });
     expect(message).not.toContain("selected-pair taker flow");
     expect(message).not.toContain("CVD +100.00");
   });
@@ -389,7 +397,7 @@ describe("explainScannerPairEvidence malformed runtime identity", () => {
       canonicalInstrumentId: 17, rawSymbol: row.symbol, source: "binance_spot_aggTrade",
       windowMs: 60_000, tradeCount: 2, buyBaseVolume: 2, sellBaseVolume: 1,
       buyQuoteNotional: 200, sellQuoteNotional: 100, cvdBase: 1, cvdQuote: 100,
-      firstReceivedAtMs: nowMs - 100, lastReceivedAtMs: nowMs, lastTradeId: "9001", revision: 2,
+      firstReceivedAtMs: nowMs - 100, lastReceivedAtMs: nowMs, lastProviderEventTimeMs: (nowMs) - 35, lastIngestAgeMs: 35, lastTradeId: "9001", revision: 2,
     };
     const malformedLiquidity = {
       state: "observed", canonicalInstrumentId: null, symbol: row.symbol,
