@@ -80,6 +80,18 @@ class RedisOhlcvAckConsumerLease:
                 self.key, self._token, nx=True, px=self.ttl_ms,
             )
         except Exception as exc:
+            # SET NX may have committed before its response was lost. Confirm
+            # only this instance's unpredictable token; never infer ownership
+            # from a non-empty key or a successful connection alone.
+            try:
+                observed = await self.redis.get(self.key)
+            except Exception as verify_exc:
+                raise OhlcvAckConsumerLeaseUnavailable(
+                    "ACK consumer lease acquisition could not be confirmed after an ambiguous Redis SET."
+                ) from verify_exc
+            if observed == self._token or observed == self._token.encode("utf-8"):
+                self._acquired = True
+                return
             raise OhlcvAckConsumerLeaseUnavailable(
                 "ACK consumer lease could not be acquired."
             ) from exc
