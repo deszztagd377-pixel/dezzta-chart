@@ -40,13 +40,13 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
     flow.lastProviderEventTimeMs <= flow.lastReceivedAtMs &&
     flow.lastIngestAgeMs === flow.lastReceivedAtMs - flow.lastProviderEventTimeMs &&
     typeof flow.lastTradeId === "string" && /^[1-9]\d{0,19}$/.test(flow.lastTradeId));
-  const flowFresh = context?.nowMs === undefined ||
-    (Number.isSafeInteger(context.nowMs) && context.nowMs >= 0 &&
-      Number.isSafeInteger(flow?.lastReceivedAtMs) &&
-      Number(flow?.lastReceivedAtMs) <= context.nowMs &&
-      context.nowMs - Number(flow?.lastReceivedAtMs) <= MAX_LIVE_CONTEXT_AGE_MS &&
-      Number.isSafeInteger(flow?.lastIngestAgeMs) &&
-      Number(flow?.lastIngestAgeMs) <= MAX_LIVE_CONTEXT_AGE_MS);
+  const flowFresh = Number.isSafeInteger(flow?.lastIngestAgeMs) &&
+    Number(flow?.lastIngestAgeMs) <= MAX_LIVE_CONTEXT_AGE_MS &&
+    (context?.nowMs === undefined ||
+      (Number.isSafeInteger(context.nowMs) && context.nowMs >= 0 &&
+        Number.isSafeInteger(flow?.lastReceivedAtMs) &&
+        Number(flow?.lastReceivedAtMs) <= context.nowMs &&
+        context.nowMs - Number(flow?.lastReceivedAtMs) <= MAX_LIVE_CONTEXT_AGE_MS));
   const flowQuoteDelta = flowTotalsValid && flow
     ? flow.buyQuoteNotional - flow.sellQuoteNotional : Number.NaN;
   const flowBaseDelta = flowTotalsValid && flow
