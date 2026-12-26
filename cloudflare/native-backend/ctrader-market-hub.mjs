@@ -162,11 +162,6 @@ export class CtraderMarketHub {
       }
       this.accountFramesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
     }
-    // The account reservation awaits. If OFF or pair switch happened while it
-    // was suspended, stop before reserving provider quota or publishing data.
-    if (this.adapter !== adapter || this.activeSymbol !== activeSymbol ||
-        this.lifecycleGeneration !== lifecycleGeneration || this.stopPromise ||
-        this.quotaStopInProgress) return false;
     if (this.framesRemainingInQuotaReservation <= 0) {
       if (!this.quotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation, now)) {
         await this.stopForQuota("ctrader_daily_request_budget_exhausted");
