@@ -104,8 +104,16 @@ jobs:
           if payload.get("storage") != "d1" or payload.get("schema") != "native-v2" or payload.get("websocket") != "durable-object":
               raise SystemExit("readiness endpoint reported an unexpected backend contract")
           print("readiness_payload_status=ready")
-          print("spot_provider_status=" + str((payload.get("spot") or {}).get("status", "unknown")))
-          print("ctrader_provider_status=" + str((payload.get("ctrader") or {}).get("status", "unknown")))
+          for provider_name in ("spot", "ctrader"):
+              provider = payload.get(provider_name)
+              if not isinstance(provider, dict):
+                  raise SystemExit(f"readiness endpoint omitted the {provider_name} provider-state object")
+              if provider.get("status") not in ("ready", "blocked"):
+                  raise SystemExit(f"readiness endpoint reported an invalid {provider_name} provider status")
+              if "reason" not in provider or (provider["reason"] is not None and not isinstance(provider["reason"], str)):
+                  raise SystemExit(f"readiness endpoint reported an invalid {provider_name} provider reason")
+              print(f"{provider_name}_provider_status=" + provider["status"])
+              print(f"{provider_name}_provider_reason=" + str(provider["reason"] or "none"))
           PY
 
       - name: Open or update deduplicated health incident
