@@ -17,12 +17,15 @@ test("Unconfigured health URL skips cleanly instead of opening a false incident"
   assert.match(workflow, /skipped without creating a false incident/);
 });
 
-test("Gate 10 health monitor checks certificate validity and HTTPS HTTP 200", () => {
+test("Gate 10 health monitor checks TLS, HTTP 200, valid JSON, and semantic health status", () => {
   assert.match(workflow, /openssl s_client/);
   assert.match(workflow, /openssl x509 -noout -checkend 1209600/);
   assert.match(workflow, /curl --proto '=https' --tlsv1\.2/);
-  assert.match(workflow, /curl --proto '=https' --tlsv1\.2 --silent --show-error --output \/dev\/null/);
+  assert.match(workflow, /--output "\$BODY_FILE"/);
   assert.match(workflow, /test "\$CODE" = "200"/);
+  assert.match(workflow, /json\.loads\(Path\(sys\.argv\[1\]\)\.read_text/);
+  assert.match(workflow, /payload\.get\("status"\) != "ok"/);
+  assert.match(workflow, /trap 'rm -f "\$BODY_FILE"' EXIT/);
 });
 
 test("Controlled drill preserves a configured non-default HTTPS port", () => {
