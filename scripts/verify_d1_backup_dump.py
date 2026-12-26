@@ -39,6 +39,8 @@ REQUIRED_TABLES = {
 
 
 def verify_dump_text(sql_dump: str, *, max_bytes: int = MAX_DUMP_BYTES) -> dict:
+    if type(max_bytes) is not int or not 1 <= max_bytes <= MAX_DUMP_BYTES:
+        raise ValueError("backup_dump_size_limit_invalid")
     if not isinstance(sql_dump, str) or not sql_dump.strip():
         raise ValueError("backup_dump_empty")
     encoded = sql_dump.encode("utf-8")
