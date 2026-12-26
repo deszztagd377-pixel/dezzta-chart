@@ -48,9 +48,23 @@ jobs:
           if [ "$DRILL" = "true" ]; then
             TARGET="$ORIGIN/__gate10_controlled_health_drill__"
           fi
-          CODE="$(curl --proto '=https' --tlsv1.2 --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 20 "$TARGET")"
+          BODY_FILE="$(mktemp)"
+          trap 'rm -f "$BODY_FILE"' EXIT
+          CODE="$(curl --proto '=https' --tlsv1.2 --silent --show-error --output "$BODY_FILE" --write-out '%{http_code}' --max-time 20 "$TARGET")"
           echo "health_http_status=$CODE observed_at=$(date -u +%FT%TZ)" | tee -a "$GITHUB_STEP_SUMMARY"
           test "$CODE" = "200"
+          python3 - "$BODY_FILE" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          try:
+              payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+              raise SystemExit(f"health endpoint returned invalid JSON: {type(exc).__name__}")
+          if not isinstance(payload, dict) or payload.get("status") != "ok":
+              raise SystemExit("health endpoint did not report status=ok")
+          print("health_payload_status=ok")
+          PY
 
       - name: Open or update deduplicated health incident
         if: failure()
