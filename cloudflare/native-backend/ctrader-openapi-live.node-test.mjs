@@ -1042,3 +1042,31 @@ test("late transport open after timeout stays fenced and cannot restart heartbea
   assert.equal(socket.closeCalls, 2, "late stale socket must receive another close request");
   assert.equal(adapter.health().status, "stop_unconfirmed");
 });
+
+test("drops delayed provider frames from a previous socket after a new session starts", async () => {
+  FakeWebSocket.instances = [];
+  const events = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket, onEvent: event => events.push(event),
+  });
+
+  await adapter.start();
+  const previousSocket = FakeWebSocket.instances.at(-1);
+  await adapter.stop();
+  await adapter.start();
+  const currentSocket = FakeWebSocket.instances.at(-1);
+  assert.notEqual(currentSocket, previousSocket);
+
+  previousSocket.emit("message", { data: JSON.stringify({
+    payloadType: T.SPOT_EVENT,
+    payload: {
+      ctidTraderAccountId: "98765", symbolId: "17",
+      bid: "108765", ask: "108779", timestamp: "1760000000000",
+    },
+  }) });
+
+  assert.equal(events.length, 0, "a stale transport must not publish into the replacement session");
+  assert.equal(adapter.health().receivedSpotEvents, 0);
+  assert.equal(adapter.health().receivedEvents, 0);
+  await adapter.stop();
+});

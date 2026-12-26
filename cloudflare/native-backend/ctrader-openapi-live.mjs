@@ -301,7 +301,13 @@ export class CtraderOpenApiLiveAdapter {
         this.startHeartbeat();
         finish();
       });
-      socket.addEventListener("message", event => this.handleFrame(event.data));
+      socket.addEventListener("message", event => {
+        // Ignore frames from a replaced transport. During OFF, matching
+        // unsubscribe ACKs must still pass through handleFrame; market events
+        // are fenced there after pending request responses are settled.
+        if (this.socket !== socket) return;
+        this.handleFrame(event.data);
+      });
       socket.addEventListener("error", () => {
         const error = new Error("ctrader_websocket_transport_error");
         this.failPending(error);
@@ -433,6 +439,10 @@ export class CtraderOpenApiLiveAdapter {
       }
       return;
     }
+
+    // OFF still accepts correlated unsubscribe acknowledgements above, but
+    // must never publish a queued provider market event after shutdown starts.
+    if (this._closed || this._stopRequested) return;
 
     if (message.payloadType === TYPE.ACCOUNT_DISCONNECT_EVENT) {
       this.closeAfterProviderFailure(1011, "account_disconnected",
