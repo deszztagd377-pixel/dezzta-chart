@@ -14,8 +14,9 @@ test("cTrader benchmark fails closed when provider proof is incomplete", () => {
   const report = {
     events: { spot_quote: 1, depth_delta: 2 },
     order_book: { quote_count_end: 1 },
-    readiness: { depth_book_usable: false },
-    shutdown: { unsubscribe_confirmed: false, transport_close_confirmed: true },
+    readiness: { depth_book_usable: false, market_data_ready: false, market_data_fresh: false },
+    shutdown: { unsubscribe_confirmed: false, transport_close_confirmed: true,
+      reconnect_unsubscribe_confirmed: false, reconnect_transport_close_confirmed: false },
     reconnect: { status: "reconnect_failed" },
     errors: ["depth_resync_required"],
   };
@@ -23,7 +24,11 @@ test("cTrader benchmark fails closed when provider proof is incomplete", () => {
   assert.equal(report.acceptance.status, "FAIL");
   assert.ok(report.acceptance.failures.includes("insufficient_depth_delta_events"));
   assert.ok(report.acceptance.failures.includes("depth_book_invalidated"));
+  assert.ok(report.acceptance.failures.includes("market_data_not_ready"));
+  assert.ok(report.acceptance.failures.includes("market_data_stale"));
   assert.ok(report.acceptance.failures.includes("unsubscribe_not_confirmed"));
+  assert.ok(report.acceptance.failures.includes("reconnect_unsubscribe_not_confirmed"));
+  assert.ok(report.acceptance.failures.includes("reconnect_transport_close_not_confirmed"));
   assert.ok(report.acceptance.failures.includes("reconnect_cycle_failed"));
 });
 
@@ -31,8 +36,9 @@ test("cTrader benchmark passes only with real event, depth, reconnect and clean 
   const report = {
     events: { spot_quote: 3, depth_delta: 25 },
     order_book: { quote_count_end: 12 },
-    readiness: { depth_book_usable: true },
-    shutdown: { unsubscribe_confirmed: true, transport_close_confirmed: true },
+    readiness: { depth_book_usable: true, market_data_ready: true, market_data_fresh: true },
+    shutdown: { unsubscribe_confirmed: true, transport_close_confirmed: true,
+      reconnect_unsubscribe_confirmed: true, reconnect_transport_close_confirmed: true },
     reconnect: { status: "reconnected_and_stopped" },
     errors: [],
   };

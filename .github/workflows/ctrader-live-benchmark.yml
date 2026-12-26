@@ -1,6 +1,14 @@
 name: DEZZTA CHART - cTrader Live Benchmark
 
 on:
+  push:
+    branches:
+      - work/cloudflare-native-backend
+    paths:
+      - .github/workflows/ctrader-live-benchmark.yml
+      - cloudflare/native-backend/benchmark-ctrader-live.mjs
+      - cloudflare/native-backend/benchmark-ctrader-live.node-test.mjs
+      - cloudflare/native-backend/ctrader-openapi-live.mjs
   workflow_dispatch:
     inputs:
       confirm_live_readonly_benchmark:
@@ -26,7 +34,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  policy:
+    name: Validate cTrader benchmark policy on code changes
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout selected commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Run cTrader benchmark policy tests
+        run: node --test cloudflare/native-backend/benchmark-ctrader-live.node-test.mjs
+
   benchmark:
+    if: github.event_name == 'workflow_dispatch'
     name: Authenticated cTrader read-only market-depth benchmark
     runs-on: ubuntu-latest
     timeout-minutes: 10
