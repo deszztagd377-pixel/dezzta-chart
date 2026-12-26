@@ -20,6 +20,14 @@ function depth(sequence: number, overrides: Record<string, unknown> = {}): SpotM
   } as SpotMarketEvent;
 }
 describe('ScannerDepthSnapshotStore', () => {
+  it('rejects provider depth events with missing, invalid, or future event time', () => {
+    const store = new ScannerDepthSnapshotStore();
+    assert.equal(store.publish(depth(1, { eventTimeMs: undefined }), identity), false);
+    assert.equal(store.publish(depth(1, { eventTimeMs: -1 }), identity), false);
+    assert.equal(store.publish(depth(1, { eventTimeMs: 1_800_000_000_001 }), identity), false);
+    assert.equal(store.getSnapshot().snapshots.length, 0);
+  });
+
   it('stores a real provider snapshot and notifies subscribers', () => {
     const store = new ScannerDepthSnapshotStore();
     let notified = 0;
