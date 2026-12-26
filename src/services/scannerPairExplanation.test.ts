@@ -306,6 +306,15 @@ describe("explainScannerPairEvidence live-context freshness", () => {
     revision: 2,
   };
 
+  it("withholds CVD when its configured rolling window is invalid", () => {
+    const message = explainScannerPairEvidence(row, "BTCUSDT", null, {
+      tradeFlow: { ...freshFlow, windowMs: 0 },
+      nowMs,
+    });
+    expect(message).not.toContain("selected-pair taker flow");
+    expect(message).not.toContain("CVD +100.00");
+  });
+
   it("withholds CVD when the last real trade is older than the live freshness window", () => {
     const message = explainScannerPairEvidence(row, "BTCUSDT", null, {
       tradeFlow: freshFlow,
