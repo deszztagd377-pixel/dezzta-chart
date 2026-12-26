@@ -31,7 +31,10 @@ def _validated_timestamp(value: float | None) -> float:
     elif isinstance(value, bool) or not isinstance(value, (int, float)):
         raise MetricsCollectorError("invalid_timestamp")
     else:
-        stamp = float(value)
+        try:
+            stamp = float(value)
+        except (OverflowError, ValueError):
+            raise MetricsCollectorError("invalid_timestamp") from None
     if not math.isfinite(stamp) or stamp < 0:
         raise MetricsCollectorError("invalid_timestamp")
     return stamp
