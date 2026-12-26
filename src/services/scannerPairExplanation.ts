@@ -14,7 +14,11 @@ function signed(value: number, digits = 3): string {
 export interface ScannerPairObservedFlowContext {
   tradeFlow?: ScannerTradeFlowSnapshot | null;
   liquidityChange?: ScannerLiquidityChangeSnapshot | null;
+  /** Local receive clock used to suppress stale live context after a feed stops. */
+  nowMs?: number;
 }
+
+const MAX_LIVE_CONTEXT_AGE_MS = 5_000;
 
 /** Adds executed-flow/depth context only for exact matching pair identity. */
 function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairObservedFlowContext): string | null {
@@ -28,11 +32,16 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
     Number.isSafeInteger(flow.firstReceivedAtMs) && Number(flow.firstReceivedAtMs) > 0 &&
     Number.isSafeInteger(flow.lastReceivedAtMs) && Number(flow.lastReceivedAtMs) >= Number(flow.firstReceivedAtMs) &&
     typeof flow.lastTradeId === "string" && /^[1-9]\d{0,19}$/.test(flow.lastTradeId));
+  const flowFresh = context?.nowMs === undefined ||
+    (Number.isSafeInteger(context.nowMs) && context.nowMs >= 0 &&
+      Number.isSafeInteger(flow?.lastReceivedAtMs) &&
+      Number(flow?.lastReceivedAtMs) <= context.nowMs &&
+      context.nowMs - Number(flow?.lastReceivedAtMs) <= MAX_LIVE_CONTEXT_AGE_MS);
   const flowQuoteDelta = flowTotalsValid && flow
     ? flow.buyQuoteNotional - flow.sellQuoteNotional : Number.NaN;
   const flowBaseDelta = flowTotalsValid && flow
     ? flow.buyBaseVolume - flow.sellBaseVolume : Number.NaN;
-  const flowMatches = Boolean(flow && flowTotalsValid &&
+  const flowMatches = Boolean(flow && flowFresh && flowTotalsValid &&
     sameCanonicalInstrumentId(flow.canonicalInstrumentId, row.canonicalInstrumentId) &&
     flow.rawSymbol === row.symbol && flow.source === "binance_spot_aggTrade" &&
     Math.abs(flow.cvdQuote - flowQuoteDelta) <= Number.EPSILON * Math.max(1, Math.abs(flowQuoteDelta)) * 8 &&
@@ -55,7 +64,12 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
     return validLargest(side.largestIncrease, side.increasedQuote) &&
       validLargest(side.largestDecrease, side.decreasedQuote);
   };
-  const liquidityMatches = Boolean(liquidity && liquidity.state === "observed" &&
+  const liquidityFresh = context?.nowMs === undefined ||
+    (Number.isSafeInteger(context.nowMs) && context.nowMs >= 0 &&
+      Number.isSafeInteger(liquidity?.timestampMs) &&
+      Number(liquidity?.timestampMs) <= context.nowMs &&
+      context.nowMs - Number(liquidity?.timestampMs) <= MAX_LIVE_CONTEXT_AGE_MS);
+  const liquidityMatches = Boolean(liquidity && liquidityFresh && liquidity.state === "observed" &&
     sameCanonicalInstrumentId(liquidity.canonicalInstrumentId, row.canonicalInstrumentId) && liquidity.symbol === row.symbol &&
     liquidity.sourceId === "binance-spot" && Number.isSafeInteger(liquidity.intervalMs) &&
     (liquidity.intervalMs ?? 0) > 0 && Number.isSafeInteger(liquidity.previousSequence) &&
