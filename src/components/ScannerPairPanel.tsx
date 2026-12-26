@@ -3,7 +3,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { fetchSpotInstruments, syncSpotCatalog, type SpotInstrument } from "../services/spotMarketDataClient";
 import { spotMarketDataSeriesStore, useSpotMarketDataSeriesRevision } from "../services/spotMarketDataSeriesStore";
 import { buildScannerPairCatalogOptions, compareScannerPairs, resolveScannerPairSelection, type ScannerPairBar } from "../services/scannerPairMath";
-import { analyzeOrderBookSnapshot, describeOrderBookSnapshot } from "../services/scannerPairOrderBook";
+import { analyzeOrderBookSnapshot, describeOrderBookSnapshot, type OrderBookSnapshot } from "../services/scannerPairOrderBook";
 import { explainScannerPairEvidence } from "../services/scannerPairExplanation";
 import {
   fetchBinanceSpotPublicCatalog,
@@ -78,6 +78,18 @@ function formatPercent(value: number): string {
 function formatPoints(value: number): string {
   return `${value >= 0 ? "+" : ""}${value.toFixed(3)} pp`;
 }
+export function findSelectedPairDepthSnapshot(
+  snapshots: readonly OrderBookSnapshot[],
+  instrument: Pick<SpotInstrument, "canonicalInstrumentId" | "rawSymbol" | "venue">,
+): OrderBookSnapshot | undefined {
+  const canonicalInstrumentId = instrument.canonicalInstrumentId.toLowerCase();
+  return snapshots.find(snapshot =>
+    snapshot.canonicalInstrumentId === canonicalInstrumentId &&
+    snapshot.symbol === instrument.rawSymbol &&
+    snapshot.venue === instrument.venue,
+  );
+}
+
 export function scannerQuoteAssetLabel(instrument: Pick<SpotInstrument, "quoteAsset"> | null | undefined): string {
   const quoteAsset = instrument?.quoteAsset;
   return typeof quoteAsset === "string" && /^[A-Z0-9]{2,12}$/.test(quoteAsset)
@@ -162,8 +174,9 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
           rawSymbol: selected.rawSymbol,
           venue: selected.venue,
         })) {
-          const latestSnapshot = scannerDepthSnapshotStore.getSnapshot().snapshots.find(item =>
-            item.canonicalInstrumentId === selected.canonicalInstrumentId.toLowerCase(),
+          const latestSnapshot = findSelectedPairDepthSnapshot(
+            scannerDepthSnapshotStore.getSnapshot().snapshots,
+            selected,
           );
           if (latestSnapshot) {
             const change = liquidityChangeAccumulator.current.publish(latestSnapshot);
@@ -432,7 +445,12 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     }),
   })), [depthCache, nowMs]);
   const freshDepthRows = depthRows.filter(row => row.analysis.ok);
-  const selectedDepthRow = depthRows.find(row => row.snapshot.canonicalInstrumentId === baseId);
+  const selectedDepthSnapshot = baseInstrument
+    ? findSelectedPairDepthSnapshot(depthCache.snapshots, baseInstrument)
+    : undefined;
+  const selectedDepthRow = selectedDepthSnapshot
+    ? depthRows.find(row => row.snapshot === selectedDepthSnapshot)
+    : undefined;
   const selectedDepthFeedIntegrity = selectedDepthRow?.snapshot.feedIntegrity ?? null;
   const hasTradeFlowObservation = (tradeFlowSnapshot?.tradeCount ?? 0) > 0;
   const hasLiveActivityWindow = scannerLiveStatus === "subscribed" &&
