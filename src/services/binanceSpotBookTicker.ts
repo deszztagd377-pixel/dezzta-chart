@@ -324,7 +324,11 @@ export interface BinanceSpotPublicScannerSnapshot {
   requestCount: 1;
   receivedAtMs: number;
   scannedSymbols: number;
+  /** Number of instruments in the authoritative catalogue supplied to this scan. */
+  catalogSymbols: number;
   eligibleSymbols: number;
+  /** Catalogue symbols absent from the provider response; never inferred or filled. */
+  missingSymbols: string[];
   rejectedRows: number;
   rows: BinanceSpotPublicScannerRow[];
 }
@@ -416,6 +420,7 @@ export async function fetchBinanceSpotPublicScannerSnapshot(options: {
     }
   }
 
+  const missingSymbols = [...quoteAssetBySymbol.keys()].filter(symbol => !seenSymbols.has(symbol));
   const ranked = rankBinanceSpotScannerRows(
     [...bySymbol.values()],
     "quote_notional",
@@ -430,7 +435,9 @@ export async function fetchBinanceSpotPublicScannerSnapshot(options: {
     requestCount: 1,
     receivedAtMs,
     scannedSymbols: payload.length,
+    catalogSymbols: quoteAssetBySymbol.size,
     eligibleSymbols: bySymbol.size,
+    missingSymbols,
     rejectedRows,
     rows: ranked,
   };
