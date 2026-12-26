@@ -700,7 +700,7 @@ test("cTrader health separates previously observed market data from fresh spot a
   const fresh = adapter.health();
   assert.equal(fresh.marketDataReady, true);
   assert.equal(fresh.marketDataFresh, true);
-  assert.equal(fresh.marketDataReadiness, "spot_and_depth_fresh");
+  assert.equal(fresh.marketDataReadiness, "spot_and_depth_observed");
   assert.equal(fresh.lastSpotEventAgeMs, 100);
   assert.equal(fresh.lastDepthEventAgeMs, 200);
 
