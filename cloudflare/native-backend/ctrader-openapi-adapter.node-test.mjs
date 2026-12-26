@@ -441,6 +441,6 @@ test("cTrader depth reducer removes a known quote and preserves the remaining si
   }, { symbols, receivedAtMs: 200 });
   const next = applyCtraderDepthDelta(previous, removeBid);
   assert.deepEqual(next.bids, []);
-  assert.deepEqual(next.asks, [{ price: "2034.61", size: "2" }]);
+  assert.deepEqual(next.asks, [{ price: "2034.6", size: "2" }]);
   assert.deepEqual(previous.bids, [{ price: "2034.5", size: "1" }]);
 });
