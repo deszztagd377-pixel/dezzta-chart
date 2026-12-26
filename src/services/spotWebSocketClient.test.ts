@@ -329,6 +329,7 @@ describe("Spot downstream WebSocket client", () => {
       { ...valid, low: "103" },
       { ...valid, eventTimeMs: 1_700_000_039_999 },
       { ...valid, receivedAtMs: -1 },
+      { ...valid, receivedAtMs: valid.eventTimeMs - 1 },
       { ...valid, interval: "5m" },
       { ...valid, baseVolume: "-1" },
     ]) {
