@@ -24,6 +24,9 @@ const depthMessage = (overrides = {}) => ({
     deletedQuotes: [],
     depth: {
       bids: [["2034.5", "2", "7001"]], asks: [],
+      quoteObservations: [{ quoteId: "7001", side: "bid", price: "2034.5", size: "2",
+        observedAtMs: 1_700_000_041_000, observedAgeMs: 0,
+        lastUpdatedAtMs: 1_700_000_041_000, updateCount: 1 }],
       snapshotComplete: false, sequenceAvailable: false,
       integrity: "provider_sequence_unavailable",
     },
