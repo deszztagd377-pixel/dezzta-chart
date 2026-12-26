@@ -233,6 +233,50 @@ export async function fetchBinanceSpotPublicCatalog(options: {
   };
 }
 
+export interface BinanceSpotScannerContext {
+  spreadRegime: "tight" | "moderate" | "wide";
+  liquiditySide: "bid_heavy" | "balanced" | "ask_heavy";
+  explanation: string;
+  evidence: {
+    spreadBps: number;
+    topBidNotional: number;
+    topAskNotional: number;
+    imbalance: number;
+    quoteAsset: string;
+  };
+  limitation: "top_of_book_only_no_full_depth_or_spoofing_proof";
+}
+
+/** Pair-specific interpretation derived only from this row's live L1 values. */
+export function describeBinanceSpotScannerContext(
+  row: Pick<BinanceSpotPublicScannerRow, "ticker" | "quoteAsset" | "metrics">,
+): BinanceSpotScannerContext {
+  const { spreadBps, bidNotional, askNotional, imbalance } = row.metrics;
+  if (![spreadBps, bidNotional, askNotional, imbalance].every(Number.isFinite) ||
+      spreadBps < 0 || bidNotional <= 0 || askNotional <= 0 || imbalance < -1 || imbalance > 1) {
+    throw new Error("Scanner context requires validated finite top-of-book metrics.");
+  }
+  const spreadRegime = spreadBps <= 2 ? "tight" : spreadBps <= 10 ? "moderate" : "wide";
+  const liquiditySide = imbalance >= 0.25 ? "bid_heavy" : imbalance <= -0.25 ? "ask_heavy" : "balanced";
+  const spreadText = spreadRegime === "tight"
+    ? "spread relatif rapat pada top-of-book"
+    : spreadRegime === "moderate"
+      ? "spread top-of-book berada pada rentang menengah"
+      : "spread top-of-book relatif lebar";
+  const sideText = liquiditySide === "bid_heavy"
+    ? "notional bid terbaik lebih dominan"
+    : liquiditySide === "ask_heavy"
+      ? "notional ask terbaik lebih dominan"
+      : "notional bid dan ask terbaik relatif seimbang";
+  return {
+    spreadRegime,
+    liquiditySide,
+    explanation: `${row.ticker.symbol}: ${spreadText} (${spreadBps.toFixed(2)} bps); ${sideText} (imbalance ${(imbalance * 100).toFixed(1)}%). Nilai level terbaik: bid ${bidNotional.toPrecision(5)} dan ask ${askNotional.toPrecision(5)} ${row.quoteAsset}.`,
+    evidence: { spreadBps, topBidNotional: bidNotional, topAskNotional: askNotional, imbalance, quoteAsset: row.quoteAsset },
+    limitation: "top_of_book_only_no_full_depth_or_spoofing_proof",
+  };
+}
+
 export interface BinanceSpotPublicScannerRow {
   rank: number;
   ticker: BinanceSpotBookTicker;
@@ -240,6 +284,7 @@ export interface BinanceSpotPublicScannerRow {
   metrics: BinanceSpotTopOfBookAnalysis;
   /** Denominated in quoteAsset; compare only within the same quote asset. */
   bestLevelQuoteNotional: number;
+  context: BinanceSpotScannerContext;
 }
 
 function scannerMetricMatches(actual: number, expected: number): boolean {
@@ -429,6 +474,6 @@ export async function fetchBinanceSpotPublicScannerSnapshot(options: {
     scannedSymbols: payload.length,
     eligibleSymbols: bySymbol.size,
     rejectedRows,
-    rows: ranked,
+    rows: ranked.map(row => ({ ...row, context: describeBinanceSpotScannerContext(row) })),
   };
 }
