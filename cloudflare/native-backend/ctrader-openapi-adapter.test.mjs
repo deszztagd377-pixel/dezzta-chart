@@ -7,11 +7,11 @@ const previous = Object.freeze({
   symbolId: "42",
   symbol: "EURUSD",
   quotes: Object.freeze([
-    Object.freeze({ id: "7001", side: "bid", price: "1.08000", size: "2500" }),
-    Object.freeze({ id: "7002", side: "ask", price: "1.08010", size: "1500" }),
+    Object.freeze({ id: "7001", side: "bid", price: "1.08", size: "2500" }),
+    Object.freeze({ id: "7002", side: "ask", price: "1.0801", size: "1500" }),
   ]),
-  bids: Object.freeze([{ price: "1.08000", size: "2500" }]),
-  asks: Object.freeze([{ price: "1.08010", size: "1500" }]),
+  bids: Object.freeze([{ price: "1.08", size: "2500" }]),
+  asks: Object.freeze([{ price: "1.0801", size: "1500" }]),
   bookStatus: "delta_accumulating",
   snapshotComplete: false,
   receivedAtMs: 1000,
@@ -41,7 +41,7 @@ describe("cTrader depth delta integrity", () => {
     const next = applyCtraderDepthDelta(previous, delta({ deletedQuotes: ["7001"] }));
     expect(next.quotes.map(quote => quote.id)).toEqual(["7002"]);
     expect(next.bids).toEqual([]);
-    expect(next.asks).toEqual([{ price: "1.08010", size: "1500" }]);
+    expect(next.asks).toEqual([{ price: "1.0801", size: "1500" }]);
     expect(next.snapshotComplete).toBe(false);
   });
 
