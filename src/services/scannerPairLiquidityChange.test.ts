@@ -218,6 +218,17 @@ describe("ScannerLiquidityChangeAccumulator", () => {
     });
   });
 
+  it("rejects locked and crossed books without advancing the valid liquidity baseline", () => {
+    const tracker = new ScannerLiquidityChangeAccumulator();
+    const start = 1_800_000_000_000;
+    expect(tracker.publish(snapshot(10, start))?.state).toBe("warming_up");
+    expect(tracker.publish(snapshot(11, start + 250, [{ price: 101, size: 2 }], [{ price: 101, size: 3 }]))).toBeNull();
+    expect(tracker.publish(snapshot(11, start + 500, [{ price: 102, size: 2 }], [{ price: 101, size: 3 }]))).toBeNull();
+    expect(tracker.publish(snapshot(11, start + 750))).toMatchObject({
+      state: "observed", previousSequence: 10, sequence: 11,
+    });
+  });
+
   it("clears its baseline when the selected pair is reset", () => {
     const tracker = new ScannerLiquidityChangeAccumulator();
     tracker.publish(snapshot(10, 1_800_000_000_000));
