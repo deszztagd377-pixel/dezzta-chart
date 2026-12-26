@@ -1549,6 +1549,8 @@ async function handleRequest(request, env) {
         ? ctraderRuntime.marketDataFresh : null;
       const ctraderMarketDataReadiness = typeof ctraderRuntime?.marketDataReadiness === "string"
         ? ctraderRuntime.marketDataReadiness : null;
+      const ctraderRuntimeMarketDataReady = ctraderMarketDataFresh === true &&
+        ctraderMarketDataReadiness === "spot_and_depth_observed";
       const ctraderDepthIntegrity = ["provider_sequence_unavailable", "resync_required", "sequence_valid"]
         .includes(ctraderRuntime?.depthIntegrity) ? ctraderRuntime.depthIntegrity : null;
       return json({ status: "ready", service: SERVICE, storage: "d1", schema: "native-v2",
@@ -1565,6 +1567,7 @@ async function handleRequest(request, env) {
           runtimeHealthAvailable: ctraderRuntime !== null,
           marketDataFresh: ctraderMarketDataFresh,
           marketDataReadiness: ctraderMarketDataReadiness,
+          runtimeMarketDataReady: ctraderRuntimeMarketDataReady,
           lastSpotEventAgeMs: safeAge(ctraderRuntime?.lastSpotEventAgeMs),
           lastDepthEventAgeMs: safeAge(ctraderRuntime?.lastDepthEventAgeMs),
           marketDataFreshnessThresholdMs: safeAge(ctraderRuntime?.marketDataFreshnessThresholdMs),

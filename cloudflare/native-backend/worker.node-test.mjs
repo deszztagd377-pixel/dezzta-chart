@@ -313,12 +313,67 @@ test("ready exposes live cTrader freshness and depth-integrity telemetry without
   assert.equal(body.ctrader.runtimeHealthAvailable, true);
   assert.equal(body.ctrader.marketDataFresh, true);
   assert.equal(body.ctrader.marketDataReadiness, "spot_and_depth_observed");
+  assert.equal(body.ctrader.runtimeMarketDataReady, true);
   assert.equal(body.ctrader.lastSpotEventAgeMs, 120);
   assert.equal(body.ctrader.lastDepthEventAgeMs, 240);
   assert.equal(body.ctrader.marketDataFreshnessThresholdMs, 30_000);
   assert.equal(body.ctrader.depthSequenceAvailable, false);
   assert.equal(body.ctrader.depthSnapshotComplete, false);
   assert.equal(body.ctrader.depthIntegrity, "provider_sequence_unavailable");
+});
+
+test("ready does not claim cTrader runtime market data readiness when provider events are stale", async () => {
+  const namespace = {
+    idFromName() { return "id"; },
+    get() {
+      return {
+        fetch: async () => new Response(JSON.stringify({
+          provider: "ctrader_open_api",
+          status: "live",
+          connected: true,
+          adapter: {
+            marketDataFresh: false,
+            marketDataReadiness: "provider_data_stale",
+            lastSpotEventAgeMs: 45_000,
+            lastDepthEventAgeMs: 46_000,
+            marketDataFreshnessThresholdMs: 30_000,
+            depthSequenceAvailable: false,
+            depthSnapshotComplete: false,
+            depthIntegrity: "provider_sequence_unavailable",
+          },
+        })),
+      };
+    },
+  };
+  const db = makeDb();
+  const prepare = db.prepare.bind(db);
+  db.prepare = sql => {
+    const statement = prepare(sql);
+    const first = statement.first.bind(statement);
+    statement.first = async () => {
+      if (sql.includes("ctrader_market_data_control")) return { enabled: 1 };
+      if (sql.includes("spot_market_data_control")) return { enabled: 0 };
+      return first();
+    };
+    return statement;
+  };
+  const response = await worker.fetch(request("/ready"), {
+    DB: db, QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace, CTRADER_HUB: namespace,
+    FIREBASE_PROJECT_ID: "project-test", FIREBASE_WEB_API_KEY: "a".repeat(32),
+    WEBSOCKET_OWNER_UID: "owner-test", CORS_ALLOWED_ORIGINS: "https://app.example.test",
+    CTRADER_CLIENT_ID: "client", CTRADER_CLIENT_SECRET: "secret",
+    CTRADER_REFRESH_TOKEN: "view-only-refresh-token", CTRADER_ACCOUNT_ID: "12345",
+    CTRADER_ALLOWED_SYMBOLS: "EURUSD", CTRADER_SOURCE_APPROVED: "true",
+    CTRADER_PROVIDER_TERMS_VERIFIED: "true", CTRADER_ZERO_COST_BILLING_VERIFIED: "true",
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.ctrader.runtimeHealthAvailable, true);
+  assert.equal(body.ctrader.marketDataFresh, false);
+  assert.equal(body.ctrader.marketDataReadiness, "provider_data_stale");
+  assert.equal(body.ctrader.runtimeMarketDataReady, false);
+  assert.equal(body.ctrader.lastSpotEventAgeMs, 45_000);
+  assert.equal(body.ctrader.lastDepthEventAgeMs, 46_000);
 });
 
 test("legacy futures catalogue reports definitions unavailable without inventing contracts", async () => {
