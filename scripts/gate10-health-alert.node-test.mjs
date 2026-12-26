@@ -12,9 +12,10 @@ test("Gate 10 health monitor is scheduled and supports a non-mutating manual dri
   assert.match(workflow, /case "\$URL" in https:/);
 });
 
-test("Unconfigured health URL skips cleanly instead of opening a false incident", () => {
-  assert.match(workflow, /if \[ -z "\$\{URL:-\}" \]; then[\s\S]*?exit 0/);
+test("Unconfigured health URL skips normal probes but cannot silently pass a requested drill", () => {
+  assert.match(workflow, /if \[ -z "\$\{URL:-\}" \]; then[\s\S]*?if \[ "\$DRILL" = "true" \]; then[\s\S]*?Controlled health drill requires GATE10_HEALTH_URL[\s\S]*?exit 1/);
   assert.match(workflow, /skipped without creating a false incident/);
+  assert.match(workflow, /if: failure\(\) && env\.URL != ''/);
 });
 
 test("Gate 10 health monitor checks TLS, HTTP 200, valid JSON, and semantic health status", () => {
