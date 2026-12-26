@@ -31,7 +31,7 @@ export function summarizeCtraderBenchmark(samples) {
       samples: durations.length,
       mean: mean(durations),
       p95: percentile(durations, 0.95),
-      max: durations.length ? Number(Math.max(...durations).toFixed(3)) : null,
+      max: durations.length ? Number(durations.reduce((max, value) => Math.max(max, value), -Infinity).toFixed(3)) : null,
     },
   };
 }
@@ -77,6 +77,7 @@ async function run() {
   let callbackFailures = 0;
   let adapter;
   let initialHealth;
+  let measurementHealth = null;
   let stopResult = null;
   let benchmarkError = null;
 
@@ -112,7 +113,10 @@ async function run() {
 
   try {
     initialHealth = await adapter.start(symbol);
+    const measurementStarted = performance.now();
     await new Promise(resolve => setTimeout(resolve, durationMs));
+    measurementHealth = adapter.health();
+    var measuredWindowMs = performance.now() - measurementStarted;
   } catch (error) {
     benchmarkError = error instanceof Error ? error.message : "ctrader_benchmark_failed";
   } finally {
@@ -131,9 +135,10 @@ async function run() {
     endpoint: env.CTRADER_ENDPOINT,
     symbol,
     started_at_utc: startedAt,
-    measured_duration_ms: Number(elapsedMs.toFixed(2)),
+    setup_and_shutdown_inclusive_duration_ms: Number(elapsedMs.toFixed(2)),
+    measured_duration_ms: Number((measuredWindowMs ?? 0).toFixed(2)),
     events: {
-      total: finalHealth?.receivedEvents ?? 0,
+      total: measurementHealth?.receivedEvents ?? finalHealth?.receivedEvents ?? 0,
       spot_quotes: spotEvents,
       depth_deltas: depthEvents,
       depth_quote_additions: depthAdded,
@@ -147,22 +152,22 @@ async function run() {
       max_visible_ask_levels: maxVisibleAskLevels,
       max_visible_quotes: maxVisibleQuotes,
       last_visible_quote_count: lastDepthQuoteCount,
-      revision: finalHealth?.depthRevision ?? 0,
-      provider_sequence_available: finalHealth?.depthSequenceAvailable ?? false,
-      authoritative_snapshot_complete: finalHealth?.depthSnapshotComplete ?? false,
-      integrity: finalHealth?.depthIntegrity ?? "not_observed",
-      resync_required: finalHealth?.depthBookUsable === false,
-      quote_delete_count: finalHealth?.depthQuoteDeleteCount ?? 0,
-      observed_quote_lifetime_mean_ms: finalHealth?.depthObservedLifetimeMeanMs ?? null,
-      observed_quote_lifetime_max_ms: finalHealth?.depthObservedLifetimeMaxMs ?? null,
+      revision: measurementHealth?.depthRevision ?? 0,
+      provider_sequence_available: measurementHealth?.depthSequenceAvailable ?? false,
+      authoritative_snapshot_complete: measurementHealth?.depthSnapshotComplete ?? false,
+      integrity: measurementHealth?.depthIntegrity ?? "not_observed",
+      resync_required: measurementHealth?.depthBookUsable === false,
+      quote_delete_count: measurementHealth?.depthQuoteDeleteCount ?? 0,
+      observed_quote_lifetime_mean_ms: measurementHealth?.depthObservedLifetimeMeanMs ?? null,
+      observed_quote_lifetime_max_ms: measurementHealth?.depthObservedLifetimeMaxMs ?? null,
     },
     timing: summarizeCtraderBenchmark({ interarrivalMs, eventProcessingMs }),
     readiness: {
       initial: initialHealth?.marketDataReadiness ?? "not_started",
-      final: finalHealth?.marketDataReadiness ?? "not_started",
-      market_data_ready: finalHealth?.marketDataReady === true,
-      market_data_fresh: finalHealth?.marketDataFresh === true,
-      freshness_threshold_ms: finalHealth?.marketDataFreshnessThresholdMs ?? null,
+      at_measurement_end: measurementHealth?.marketDataReadiness ?? "not_started",
+      market_data_ready: measurementHealth?.marketDataReady === true,
+      market_data_fresh: measurementHealth?.marketDataFresh === true,
+      freshness_threshold_ms: measurementHealth?.marketDataFreshnessThresholdMs ?? null,
     },
     lifecycle: {
       statuses,
@@ -192,9 +197,9 @@ async function run() {
   assert.ok(depthEvents > 0, "no authenticated live cTrader depth delta observed");
   assert.ok(maxVisibleQuotes > 0, "live cTrader depth deltas produced no visible book quotes");
   assert.equal(callbackFailures, 0, "market-data event callback failed");
-  assert.equal(finalHealth?.marketDataReady, true, "adapter did not reach marketDataReady");
-  assert.equal(finalHealth?.marketDataFresh, true, "market data became stale during benchmark");
-  assert.equal(finalHealth?.depthBookUsable, true, "depth book was invalidated and requires resync");
+  assert.equal(measurementHealth?.marketDataReady, true, "adapter did not reach marketDataReady");
+  assert.equal(measurementHealth?.marketDataFresh, true, "market data became stale during benchmark");
+  assert.equal(measurementHealth?.depthBookUsable, true, "depth book was invalidated and requires resync");
   assert.equal(stopResult?.unsubscribeConfirmed, true, "cTrader spot/depth unsubscribe was not confirmed");
   assert.equal(stopResult?.transportCloseConfirmed, true, "cTrader WebSocket close was not confirmed");
   assert.equal(stopResult?.stopped, true, "cTrader adapter did not stop cleanly");
