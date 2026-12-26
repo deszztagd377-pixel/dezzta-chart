@@ -51,4 +51,5 @@ test("Gate 10 health URL rejects userinfo, query, fragment and invalid authority
   assert.match(workflow, /parsed\.username is not None or parsed\.password is not None/);
   assert.match(workflow, /parsed\.query or parsed\.fragment/);
   assert.match(workflow, /1 <= port <= 65535/);
+  assert.match(workflow, /port = parsed\.port if parsed\.port is not None else 443/);
 });
