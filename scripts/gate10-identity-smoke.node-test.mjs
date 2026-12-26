@@ -50,3 +50,11 @@ test("Gate 10 identity smoke validates authenticated session and owner-control J
   assert.match(workflow, /rm -f "\$body_file"/);
   assert.ok(workflow.includes(String.raw`printf '%s %s\n'`), "HTTP status output must end with a newline");
 });
+
+test("Gate 10 identity base URL rejects userinfo, query, fragment and invalid ports", () => {
+  assert.match(workflow, /urlsplit\(sys\.argv\[1\]\)/);
+  assert.match(workflow, /parsed\.username is not None or parsed\.password is not None/);
+  assert.match(workflow, /parsed\.query or parsed\.fragment/);
+  assert.match(workflow, /1 <= port <= 65535/);
+  assert.match(workflow, /GATE10_AUTH_BASE_URL must be HTTPS without userinfo, query, or fragment/);
+});
