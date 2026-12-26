@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   analyzeBinanceSpotTopOfBook,
-  BINANCE_SPOT_SCANNER_MAX_ROWS,
   rankBinanceSpotScannerRows,
   type BinanceSpotBookTicker,
   type BinanceSpotPublicScannerRow,
@@ -88,7 +87,7 @@ describe("Binance Spot scanner ranking modes", () => {
     expect(() => rankBinanceSpotScannerRows([crossed], "spread"))
       .toThrow("invalid best bid/ask values");
     expect(() => rankBinanceSpotScannerRows(
-      Array.from({ length: BINANCE_SPOT_SCANNER_MAX_ROWS + 1 }, () => rows[0]),
+      Array.from({ length: 10_001 }, (_, index) => row("PAIR" + String(index).padStart(5, "0"), 100, 1, 101, 1)),
       "spread",
     )).toThrow("supported row limit");
   });
