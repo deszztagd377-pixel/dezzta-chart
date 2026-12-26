@@ -324,6 +324,15 @@ describe("explainScannerPairEvidence live-context freshness", () => {
     expect(message).not.toContain("CVD +100.00");
   });
 
+  it("withholds CVD when provider-to-receive event age exceeds the live freshness window", () => {
+    const message = explainScannerPairEvidence(row, "BTCUSDT", null, {
+      tradeFlow: { ...freshFlow, lastProviderEventTimeMs: nowMs - 5_001, lastIngestAgeMs: 5_001 },
+      nowMs,
+    });
+    expect(message).not.toContain("selected-pair taker flow");
+    expect(message).not.toContain("CVD +100.00");
+  });
+
   it("withholds consecutive-depth change context when its last snapshot is stale", () => {
     const message = explainScannerPairEvidence(row, "BTCUSDT", null, {
       liquidityChange: {
