@@ -38,7 +38,6 @@ describe("compareBinanceSpotTopOfBookSnapshots", () => {
           metrics: { spread: 101.0202020202 - 101, spreadBps: 2,
             bidNotional: 70_000, askNotional: 35_000, imbalance: 1 / 3 },
           bestLevelQuoteNotional: 105_000 },
-        { ...previous.rows[1], quoteAsset: "USDT", ticker: { ...previous.rows[1].ticker, receivedAtMs: 1_800_000_015_000 } },
       ],
     });
     const result = compareBinanceSpotTopOfBookSnapshots(previous, current);
