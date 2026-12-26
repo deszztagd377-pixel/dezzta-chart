@@ -35,6 +35,10 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
     Number.isSafeInteger(flow.revision) && flow.revision >= flow.tradeCount &&
     Number.isSafeInteger(flow.firstReceivedAtMs) && Number(flow.firstReceivedAtMs) > 0 &&
     Number.isSafeInteger(flow.lastReceivedAtMs) && Number(flow.lastReceivedAtMs) >= Number(flow.firstReceivedAtMs) &&
+    Number.isSafeInteger(flow.lastProviderEventTimeMs) && Number(flow.lastProviderEventTimeMs) > 0 &&
+    Number.isSafeInteger(flow.lastIngestAgeMs) && Number(flow.lastIngestAgeMs) >= 0 &&
+    flow.lastProviderEventTimeMs <= flow.lastReceivedAtMs &&
+    flow.lastIngestAgeMs === flow.lastReceivedAtMs - flow.lastProviderEventTimeMs &&
     typeof flow.lastTradeId === "string" && /^[1-9]\d{0,19}$/.test(flow.lastTradeId));
   const flowFresh = context?.nowMs === undefined ||
     (Number.isSafeInteger(context.nowMs) && context.nowMs >= 0 &&
@@ -87,7 +91,8 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
   const parts: string[] = [];
   if (flowMatches && flow) {
     parts.push("selected-pair taker flow " + flow.tradeCount + " trades over " + (flow.windowMs / 1000).toFixed(0) + "s; CVD " + signed(flow.cvdQuote, 2) +
-      " quote notional (buy " + flow.buyQuoteNotional.toFixed(2) + ", sell " + flow.sellQuoteNotional.toFixed(2) + ")");
+      " quote notional (buy " + flow.buyQuoteNotional.toFixed(2) + ", sell " + flow.sellQuoteNotional.toFixed(2) +
+      "); provider event age " + flow.lastIngestAgeMs + "ms");
   }
   if (liquidityMatches && liquidity?.bid && liquidity.ask) {
     parts.push("consecutive depth snapshots " + liquidity.previousSequence + "→" + liquidity.sequence +
