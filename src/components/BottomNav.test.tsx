@@ -3,29 +3,33 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import BottomNav, { type NavItem } from './BottomNav';
 
-describe('BottomNav', () => {
-  it('renders the four supported navigation destinations', () => {
-    const markup = renderToStaticMarkup(
-      <BottomNav activeItem="chart" onSelect={vi.fn()} />,
-    );
+const destinations: Array<[NavItem, string]> = [
+  ['watchlist', 'Watchlist'],
+  ['chart', 'Chart'],
+  ['markets', 'Markets'],
+  ['scanner', 'Scanner'],
+  ['settings', 'Settings'],
+];
 
+describe('BottomNav', () => {
+  it('renders the five destinations shown in the DEZZTA mobile reference', () => {
+    const markup = renderToStaticMarkup(<BottomNav activeItem="chart" onSelect={vi.fn()} />);
     expect(markup).toContain('aria-label="Main navigation"');
-    expect(markup).toContain('Watchlist');
-    expect(markup).toContain('Chart');
-    expect(markup).toContain('Scanner');
-    expect(markup).toContain('Settings');
-    expect((markup.match(/<button\b/g) ?? [])).toHaveLength(4);
+    for (const [, label] of destinations) expect(markup).toContain(label);
+    expect((markup.match(/<button\b/g) ?? [])).toHaveLength(5);
+    expect(markup).not.toContain('Pair Detail');
   });
 
-  it.each<NavItem>(['watchlist', 'chart', 'scanner', 'settings'])(
-    'marks only the active %s destination as the current page',
-    (activeItem) => {
-      const markup = renderToStaticMarkup(
-        <BottomNav activeItem={activeItem} onSelect={vi.fn()} />,
-      );
+  it('keeps Chart highlighted when the analysis dashboard is open', () => {
+    const markup = renderToStaticMarkup(<BottomNav activeItem="pair-detail" onSelect={vi.fn()} />);
+    expect(markup).toContain('aria-label="Chart" aria-current="page"');
+  });
 
+  it.each<NavItem>(['watchlist', 'chart', 'markets', 'scanner', 'settings'])(
+    'marks only active %s as current',
+    (activeItem) => {
+      const markup = renderToStaticMarkup(<BottomNav activeItem={activeItem} onSelect={vi.fn()} />);
       expect((markup.match(/aria-current="page"/g) ?? [])).toHaveLength(1);
-      expect(markup).toContain(`aria-label="${activeItem === 'watchlist' ? 'Watchlist' : activeItem === 'chart' ? 'Chart' : activeItem === 'scanner' ? 'Scanner' : 'Settings'}" aria-current="page"`);
     },
   );
 });

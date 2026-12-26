@@ -9,13 +9,15 @@ import SpotMarketDataPanel from './components/SpotMarketDataPanel';
 import CtraderMarketDataPanel from './components/CtraderMarketDataPanel';
 import { canBiquoteStream } from './services/marketStreamEligibility';
 import SpotCandlestickChart from './components/SpotCandlestickChart';
+import ChartTerminalPlaceholder from './components/ChartTerminalPlaceholder';
 import InstrumentCatalogPanel from './components/InstrumentCatalogPanel';
 import ScannerPairPanel from './components/ScannerPairPanel';
 import SettingsPanel from './components/SettingsPanel';
+import MarketDetailPanel from './components/MarketDetailPanel';
 import TimeframeSelector from './components/TimeframeSelector';
 import type { Timeframe } from './types';
 import type { FuturesContractDto } from './types/instrumentCatalogApi';
-import type { SpotInstrument } from './services/spotMarketDataClient';
+import { fetchSpotInstruments, selectPreferredSpotInstrument, type SpotInstrument } from './services/spotMarketDataClient';
 import {
   readBooleanPreference,
   writeBooleanPreference,
@@ -29,32 +31,52 @@ const PUBLIC_HTTP_API_BASE_URL = 'https://dezzta-chart-http-ingress.deszztagd377
 
 const App: React.FC = () => {
   const [timeframe, setTimeframe] = useState<Timeframe>('1d');
-  const { user } = useAuth();
+  const { user, getIdToken } = useAuth();
   const [activeItem, setActiveItem] = useState<NavItem>('chart');
   const [showGrid, setShowGrid] = useState<boolean>(() =>
     readBooleanPreference(() => window.localStorage, SHOW_GRID_STORAGE_KEY, true),
   );
-  // Opt-in only; no second interval is selectable until its live source is verified.
   const [secondTimeframesEnabled, setSecondTimeframesEnabled] = useState<boolean>(() =>
     readBooleanPreference(() => window.localStorage, SECOND_TIMEFRAMES_ENABLED_STORAGE_KEY, false),
   );
   const [selectedContract, setSelectedContract] = useState<FuturesContractDto | null>(null);
-  // Selecting a pair never starts market-data traffic; explicit pair ON is required.
   const [selectedContractEnabled, setSelectedContractEnabled] = useState(false);
   const [selectedSpotChart, setSelectedSpotChart] = useState<SpotInstrument | null>(null);
+
   const [marketFeedShutdownWarning, setMarketFeedShutdownWarning] = useState<string | null>(null);
 
-  // REST/control requests and WebSocket transport use separate audited ingress hosts.
-  // Build-time values override the stable workers.dev fallbacks when supplied.
-  const httpApiBaseUrl =
-    import.meta.env.VITE_HTTP_API_BASE_URL?.trim() || PUBLIC_HTTP_API_BASE_URL;
-  const marketDataApiBaseUrl =
-    import.meta.env.VITE_MARKET_DATA_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
-  const biquoteApiBaseUrl =
-    import.meta.env.VITE_BIQUOTE_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
+  const httpApiBaseUrl = import.meta.env.VITE_HTTP_API_BASE_URL?.trim() || PUBLIC_HTTP_API_BASE_URL;
+  const marketDataApiBaseUrl = import.meta.env.VITE_MARKET_DATA_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
+  const biquoteApiBaseUrl = import.meta.env.VITE_BIQUOTE_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
 
-  // App background/exit sends one authenticated global OFF. Foregrounding
-  // refreshes the token only; it never turns any market feed back ON.
+  // The Chart destination opens on the verified Spot instrument when the
+  // authenticated catalogue is available. Selecting metadata never enables
+  // a stream; the user must still turn the feed on explicitly from Markets.
+  useEffect(() => {
+    if (!user || !httpApiBaseUrl.trim()) return;
+    const controller = new AbortController();
+    let active = true;
+    void getIdToken()
+      .then((idToken) => fetchSpotInstruments({
+        baseUrl: httpApiBaseUrl,
+        idToken,
+        signal: controller.signal,
+      }))
+      .then((instruments) => {
+        if (!active || controller.signal.aborted) return;
+        const preferred = selectPreferredSpotInstrument(instruments);
+        if (preferred) setSelectedSpotChart((current) => current ?? preferred);
+      })
+      .catch(() => {
+        // Keep the explicit no-data/fallback state; never invent a pair or
+        // silently enable a market-data subscription when the catalogue fails.
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [getIdToken, httpApiBaseUrl, user]);
+
   useEffect(() => {
     if (!user || !httpApiBaseUrl.trim()) return;
     return installMarketFeedLifecycleShutdown({
@@ -63,13 +85,13 @@ const App: React.FC = () => {
       onShutdownResult: (result) => {
         const failed = Object.entries(result)
           .filter(([, confirmed]) => confirmed !== true)
-          .map(([provider]) => provider.replace("OffConfirmed", ""));
+          .map(([provider]) => provider.replace('OffConfirmed', ''));
         setMarketFeedShutdownWarning(
-          failed.length ? `Global OFF belum terkonfirmasi: ${failed.join(", ")}.` : null,
+          failed.length ? `Global OFF belum terkonfirmasi: ${failed.join(', ')}.` : null,
         );
       },
       onShutdownError: () => {
-        setMarketFeedShutdownWarning("Permintaan global OFF gagal dikonfirmasi. Periksa status server sebelum mengaktifkan feed kembali.");
+        setMarketFeedShutdownWarning('Permintaan global OFF gagal dikonfirmasi. Periksa status server sebelum mengaktifkan feed kembali.');
       },
     });
   }, [httpApiBaseUrl, user]);
@@ -87,19 +109,19 @@ const App: React.FC = () => {
   }, [secondTimeframesEnabled]);
 
   const isChartActive = activeItem === 'chart';
+  const isMarketsActive = activeItem === 'markets';
+  const isPairDetailActive = activeItem === 'pair-detail';
 
   return (
     <div className="app-container">
-      <Header />
+      {activeItem !== 'pair-detail' && <Header onOpenAnalysis={() => setActiveItem('pair-detail')} />}
       {marketFeedShutdownWarning && (
-        <p role="alert" className="market-feed-shutdown-warning">
-          {marketFeedShutdownWarning}
-        </p>
+        <p role="alert" className="market-feed-shutdown-warning">{marketFeedShutdownWarning}</p>
       )}
 
       <div
-        className={`timeframe-selector-slot ${isChartActive && !selectedSpotChart ? '' : 'is-hidden'}`}
-        aria-hidden={!isChartActive || Boolean(selectedSpotChart)}
+        className={`timeframe-selector-slot ${isChartActive && !selectedSpotChart && selectedContract ? '' : 'is-hidden'}`}
+        aria-hidden={!isChartActive || Boolean(selectedSpotChart) || !selectedContract}
       >
         <TimeframeSelector
           selected={timeframe}
@@ -111,6 +133,7 @@ const App: React.FC = () => {
       <main className="main-content">
         <section
           className={`content-panel ${isChartActive ? 'is-active' : 'is-inactive'}`}
+          aria-label="Chart workspace"
           aria-hidden={!isChartActive}
         >
           <div className="chart-workspace">
@@ -119,7 +142,7 @@ const App: React.FC = () => {
                 instrument={selectedSpotChart}
                 onBackToFutures={() => setSelectedSpotChart(null)}
               />
-            ) : (
+            ) : selectedContract ? (
               <CandlestickChart
                 isActive={isChartActive}
                 timeframe={timeframe}
@@ -130,24 +153,14 @@ const App: React.FC = () => {
                 marketDataApiBaseUrl={marketDataApiBaseUrl}
                 httpApiBaseUrl={httpApiBaseUrl}
               />
+            ) : (
+              <ChartTerminalPlaceholder />
             )}
-            <BiquoteQuotePanel
-              apiBaseUrl={biquoteApiBaseUrl}
-              isActive={canBiquoteStream(isChartActive, Boolean(selectedSpotChart), selectedContractEnabled)}
-            />
-            <SpotMarketDataPanel
-              httpApiBaseUrl={httpApiBaseUrl}
-              marketDataApiBaseUrl={marketDataApiBaseUrl}
-              isActive={isChartActive}
-              chartInstrumentId={selectedSpotChart?.canonicalInstrumentId ?? null}
-              onOpenChart={setSelectedSpotChart}
-            />
-            <CtraderMarketDataPanel apiBaseUrl={httpApiBaseUrl} marketDataApiBaseUrl={marketDataApiBaseUrl} isActive={isChartActive} />
           </div>
         </section>
 
         {activeItem === 'watchlist' && (
-          <section className="content-panel is-active">
+          <section className="content-panel is-active" aria-label="Watchlist">
             <InstrumentCatalogPanel
               apiBaseUrl={httpApiBaseUrl}
               selectedContract={selectedContract}
@@ -165,14 +178,56 @@ const App: React.FC = () => {
           </section>
         )}
 
+        {activeItem === 'markets' && (
+          <section className="content-panel is-active" aria-label="Market data providers">
+            <div className="markets-workspace">
+              <div className="markets-workspace__intro">
+                <p className="markets-workspace__eyebrow">PROVIDER CONTROL CENTER</p>
+                <h2>Market Feeds</h2>
+                <p>Kontrol sumber data dan status koneksi. Feed tetap OFF sampai diaktifkan secara eksplisit.</p>
+              </div>
+              <BiquoteQuotePanel
+                apiBaseUrl={biquoteApiBaseUrl}
+                isActive={isMarketsActive && canBiquoteStream(true, Boolean(selectedSpotChart), selectedContractEnabled)}
+              />
+              <SpotMarketDataPanel
+                httpApiBaseUrl={httpApiBaseUrl}
+                marketDataApiBaseUrl={marketDataApiBaseUrl}
+                isActive={isMarketsActive}
+                chartInstrumentId={selectedSpotChart?.canonicalInstrumentId ?? null}
+                onOpenChart={(instrument) => {
+                  setSelectedSpotChart(instrument);
+                  setActiveItem('chart');
+                }}
+              />
+              <CtraderMarketDataPanel
+                apiBaseUrl={httpApiBaseUrl}
+                marketDataApiBaseUrl={marketDataApiBaseUrl}
+                isActive={isMarketsActive}
+              />
+            </div>
+          </section>
+        )}
+
+        {isPairDetailActive && (
+          <section className="content-panel is-active" aria-label="Market Detail in This Pair">
+            <MarketDetailPanel
+              pairLabel={selectedSpotChart?.rawSymbol ?? selectedContract?.raw_symbol ?? null}
+              spotInstrument={selectedSpotChart}
+              onOpenWatchlist={() => setActiveItem('watchlist')}
+              onBackToChart={() => setActiveItem('chart')}
+            />
+          </section>
+        )}
+
         {activeItem === 'scanner' && (
-          <section className="content-panel is-active">
+          <section className="content-panel is-active" aria-label="Scanner Pair">
             <ScannerPairPanel apiBaseUrl={httpApiBaseUrl} marketDataApiBaseUrl={marketDataApiBaseUrl} isActive={activeItem === 'scanner'} />
           </section>
         )}
 
         {activeItem === 'settings' && (
-          <section className="content-panel is-active">
+          <section className="content-panel is-active" aria-label="Settings">
             <SettingsPanel
               showGrid={showGrid}
               onShowGridChange={setShowGrid}

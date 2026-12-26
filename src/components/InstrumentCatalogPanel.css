@@ -52,3 +52,59 @@
 .instrument-catalog__spinner { width:17px; height:17px; border:2px solid #334453; border-top-color:#75cfe0; border-radius:50%; animation:catalog-spin .8s linear infinite; }
 @keyframes catalog-spin { to { transform:rotate(360deg); } }
 .instrument-catalog__footnote { margin-top:20px; border-left:2px solid #475569; padding-left:10px; color:#8997a8; font-size:10px; line-height:1.6; }
+
+
+/* Hybrid Pro visual system */
+.instrument-catalog { max-width:920px; padding:20px 16px calc(28px + env(safe-area-inset-bottom)); color:#e5edf7; }
+.instrument-catalog__eyebrow { color:#75cdbd; letter-spacing:1.15px; }
+.instrument-catalog h2 { font-size:23px; letter-spacing:-.4px; }
+.instrument-catalog__status { border-color:rgba(148,170,195,.22); background:rgba(148,170,195,.05); }
+.instrument-catalog__root-tabs button { border-color:rgba(148,170,195,.17); border-radius:10px; background:#111d2b; color:#9aadc1; }
+.instrument-catalog__root-tabs button.is-active { border-color:rgba(103,213,194,.4); background:rgba(103,213,194,.1); color:#91e4d5; box-shadow:none; }
+.instrument-catalog__search input { border-color:rgba(148,170,195,.2); border-radius:10px; background:#0e1722; }
+.instrument-catalog__search input:focus { border-color:#67d5c2; box-shadow:0 0 0 2px rgba(103,213,194,.13); }
+.instrument-catalog__item { border-color:rgba(148,170,195,.16); border-radius:11px; background:#0e1722; }
+.instrument-catalog__item.is-selected { border-color:rgba(103,213,194,.4); background:rgba(103,213,194,.07); }
+.instrument-catalog__selection { border-color:rgba(148,170,195,.16); border-radius:12px; background:#0e1722; }
+.instrument-catalog__selection .instrument-catalog__market-toggle.is-on { border-color:#3a8e7d; background:#12382f; color:#9be8d7; }
+.instrument-catalog__footnote { color:#8298ae; }
+
+/* Watchlist / instrument catalogue: fast scanning with clear selection state. */
+.instrument-catalog { background:radial-gradient(ellipse at 88% 0%,rgba(20,91,137,.10),transparent 38%); }
+.instrument-catalog__heading { padding-bottom:12px; border-bottom:1px solid rgba(148,170,195,.13); }
+.instrument-catalog__status { border-radius:999px; padding:5px 8px; font-size:8px; }
+.instrument-catalog__root-tabs { gap:7px; }
+.instrument-catalog__root-tabs button { min-height:38px; font-weight:800; letter-spacing:.35px; }
+.instrument-catalog__search input { min-height:42px; }
+.instrument-catalog__list { gap:8px; }
+.instrument-catalog__item { min-height:62px; padding:10px; transition:border-color .16s ease,background .16s ease; }
+.instrument-catalog__item:focus-visible { outline:2px solid #75dfcd; outline-offset:2px; }
+.instrument-catalog__symbol { border:1px solid rgba(103,213,194,.14); background:linear-gradient(145deg,#172b3a,#15212e); }
+.instrument-catalog__selection { align-items:flex-start; }
+.instrument-catalog__selection-actions button { min-height:36px; }
+.instrument-catalog__footnote { margin-top:14px; }
+@media(max-width:420px){.instrument-catalog{padding:15px 10px calc(22px + env(safe-area-inset-bottom))}.instrument-catalog__item{gap:8px;padding:9px}.instrument-catalog__details strong{font-size:12px}}
+
+
+/* DEZZTA gradient finish — watchlist and instrument catalogue. */
+.instrument-catalog{background:radial-gradient(ellipse at 8% 0%,rgba(0,118,255,.15),transparent 35%),radial-gradient(ellipse at 100% 22%,rgba(106,48,217,.09),transparent 34%),linear-gradient(180deg,#071226,#040916);color:#eaf4ff}
+.instrument-catalog__heading{border-bottom-color:rgba(45,132,240,.25)}
+.instrument-catalog__eyebrow{color:#3bcaff}
+.instrument-catalog__status{border-color:rgba(43,154,255,.32);background:linear-gradient(120deg,rgba(0,113,255,.15),rgba(73,50,178,.13));color:#a7e5ff}
+.instrument-catalog__root-tabs button{border-color:rgba(60,133,222,.24);background:linear-gradient(140deg,#0c1c38,#111b3b);color:#9eb8dc;transition:background .16s ease,border-color .16s ease,transform .16s ease}
+.instrument-catalog__root-tabs button.is-active{border-color:rgba(38,170,255,.82);background:linear-gradient(120deg,#086edc,#2544b4 62%,#5435a5);color:#f1fbff;box-shadow:0 0 14px rgba(0,119,255,.18),inset 0 1px rgba(255,255,255,.15)}
+.instrument-catalog__search input{border-color:rgba(60,143,240,.3);background:linear-gradient(110deg,#091a33,#101b3b);color:#eff8ff}
+.instrument-catalog__item{border-color:rgba(48,132,226,.27);background:linear-gradient(135deg,rgba(13,34,64,.98),rgba(9,17,37,.98) 68%,rgba(31,24,67,.68));transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+.instrument-catalog__item:active{transform:scale(.99)}
+.instrument-catalog__item.is-selected{border-color:rgba(36,174,255,.78);background:linear-gradient(125deg,rgba(0,91,188,.35),rgba(49,38,133,.32));box-shadow:0 0 15px rgba(0,112,255,.12),inset 0 1px rgba(255,255,255,.04)}
+.instrument-catalog__symbol{border-color:rgba(38,172,255,.35);background:linear-gradient(145deg,rgba(0,131,255,.25),rgba(87,48,196,.2));color:#8deaff}
+.instrument-catalog__selection{border-color:rgba(40,155,255,.32);border-radius:12px;background:linear-gradient(130deg,rgba(0,78,143,.23),rgba(34,24,91,.22))}
+.instrument-catalog__selection-actions button{border-color:rgba(42,151,255,.42);background:linear-gradient(120deg,#086bd5,#3542a6);color:white}
+@media(prefers-reduced-motion:no-preference){.instrument-catalog__item:focus-within{box-shadow:0 0 16px rgba(0,117,255,.11)}}
+
+/* Catalogue controls: consistent tactile states for touch and keyboard navigation. */
+.instrument-catalog__root-tabs button,.instrument-catalog__selection-actions button{transition:transform .15s ease,filter .15s ease,border-color .15s ease,box-shadow .15s ease}
+.instrument-catalog__root-tabs button:not(:disabled):active,.instrument-catalog__selection-actions button:not(:disabled):active{transform:translateY(1px);filter:brightness(1.16)}
+.instrument-catalog__root-tabs button:focus-visible,.instrument-catalog__selection-actions button:focus-visible,.instrument-catalog__search input:focus-visible{outline:2px solid #48cfff;outline-offset:2px}
+.instrument-catalog__item:focus-visible{border-color:rgba(65,194,255,.9);box-shadow:0 0 0 2px rgba(65,194,255,.16),0 0 16px rgba(0,121,255,.12)}
+@media(prefers-reduced-motion:reduce){.instrument-catalog__root-tabs button,.instrument-catalog__selection-actions button,.instrument-catalog__item{transition:none}}

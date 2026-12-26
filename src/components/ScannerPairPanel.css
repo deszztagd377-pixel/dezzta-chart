@@ -218,3 +218,120 @@
 .scanner-pair__feed-integrity[data-state="unavailable"] { border-color: #40566c; }
 
 .scanner-pair__feed-integrity[data-state="stale"] { border-color: #8c7848; }
+
+/* Hybrid Pro visual hierarchy: separate evidence groups without hiding data. */
+.scanner-pair {
+  padding: 18px 14px calc(24px + env(safe-area-inset-bottom));
+  background: #080d14;
+  color: #e5edf7;
+}
+.scanner-pair__header { margin-bottom: 18px; }
+.scanner-pair__eyebrow { color: #75cdbd; letter-spacing: 1.15px; }
+.scanner-pair__header h2 { font-size: 23px; letter-spacing: -.4px; }
+.scanner-pair__header p:last-child { max-width: 42ch; color: #91a5ba; font-size: 11px; line-height: 1.55; }
+.scanner-pair__status { border-color: rgba(103,213,194,.28); border-radius: 999px; background: rgba(103,213,194,.07); color: #8bdccc; }
+.scanner-pair__controls { gap: 9px; margin: 16px 0; }
+.scanner-pair__controls select,
+.scanner-pair__controls button,
+.scanner-pair__pagination button,
+.scanner-pair__catalog-bootstrap button {
+  min-height: 42px; border: 1px solid rgba(148,170,195,.2); border-radius: 9px;
+  background: #142131; color: #e5edf7; font-size: 11px;
+}
+.scanner-pair__coverage { gap: 8px 16px; padding: 12px 2px; border-color: rgba(148,170,195,.16); color: #91a5ba; }
+.scanner-pair__summary { margin: 18px 0 12px; }
+.scanner-pair__summary strong { font-size: 21px; }
+.scanner-pair__live-control,
+.scanner-pair__trade-flow,
+.scanner-pair__activity,
+.scanner-pair__liquidity-change,
+.scanner-pair__feed-integrity,
+.scanner-pair__depth,
+.scanner-pair__live-book {
+  border: 1px solid rgba(148,170,195,.16); border-radius: 12px; background: #0e1722;
+  padding: 13px; margin-top: 12px;
+}
+.scanner-pair__depth,
+.scanner-pair__live-book { padding: 14px; }
+.scanner-pair__depth h3,
+.scanner-pair__live-book h3 { font-size: 13px; letter-spacing: -.1px; }
+.scanner-pair__depth header p,
+.scanner-pair__live-book header p { max-width: 48ch; font-size: 10px; line-height: 1.55; }
+.scanner-pair__table-wrap { border-color: rgba(148,170,195,.16); border-radius: 9px; }
+.scanner-pair__table th { background: #152334; color: #9db0c4; }
+.scanner-pair__table td { color: #d8e4ef; }
+.scanner-pair__table tbody tr:nth-child(even) { background: rgba(148,170,195,.035); }
+.scanner-pair__message,
+.scanner-pair__empty,
+.scanner-pair__depth-empty { border-radius: 9px; line-height: 1.55; }
+@media (max-width: 420px) {
+  .scanner-pair { padding: 14px 10px calc(20px + env(safe-area-inset-bottom)); }
+  .scanner-pair__header h2 { font-size: 21px; }
+  .scanner-pair__live-control,
+  .scanner-pair__trade-flow,
+  .scanner-pair__activity,
+  .scanner-pair__liquidity-change,
+  .scanner-pair__feed-integrity,
+  .scanner-pair__depth,
+  .scanner-pair__live-book { padding: 10px; border-radius: 10px; }
+}
+
+
+/* Scanner Pair terminal hierarchy: compact filters, explicit evidence and readable tables. */
+.scanner-pair { background:radial-gradient(ellipse at 90% 0%,rgba(20,87,140,.11),transparent 36%),#080d14; }
+.scanner-pair__header { padding:2px 1px 12px; border-bottom:1px solid rgba(148,170,195,.13); }
+.scanner-pair__eyebrow { color:#76d8c6; }
+.scanner-pair__status { border-radius:999px; }
+.scanner-pair__controls { align-items:stretch; }
+.scanner-pair__controls label { gap:6px; font-weight:700; }
+.scanner-pair__controls select { border-radius:9px; }
+.scanner-pair__coverage { background:rgba(14,23,34,.42); border-radius:9px; padding:10px; }
+.scanner-pair__summary { padding:2px 1px; }
+.scanner-pair__summary strong { font-variant-numeric:tabular-nums; letter-spacing:-.4px; }
+.scanner-pair__table-wrap { background:#0b131d; }
+.scanner-pair__table th { letter-spacing:.45px; }
+.scanner-pair__table td { font-variant-numeric:tabular-nums; }
+.scanner-pair__depth,.scanner-pair__live-book { border:1px solid rgba(148,170,195,.15); border-radius:12px; background:linear-gradient(145deg,#101c29,#0c1520); }
+.scanner-pair__live-control,.scanner-pair__trade-flow,.scanner-pair__activity,.scanner-pair__liquidity-change,.scanner-pair__feed-integrity { box-shadow:inset 0 1px rgba(255,255,255,.015); }
+.scanner-pair__pagination button { min-width:76px; }
+.scanner-pair__auto-refresh { border-radius:9px; }
+@media(max-width:420px){
+ .scanner-pair { padding:14px 10px calc(22px + env(safe-area-inset-bottom)); }
+ .scanner-pair__header { flex-direction:column; }
+ .scanner-pair__status { align-self:flex-start; }
+ .scanner-pair__coverage { gap:8px 12px; }
+ .scanner-pair__depth,.scanner-pair__live-book { padding:10px; }
+}
+
+
+/* DEZZTA gradient finish — scanner surfaces and active controls. */
+.scanner-pair{background:radial-gradient(ellipse at 4% 0%,rgba(0,126,255,.15),transparent 35%),radial-gradient(ellipse at 96% 18%,rgba(105,49,220,.10),transparent 32%),linear-gradient(180deg,#071226 0%,#040916 100%);color:#eaf4ff}
+.scanner-pair__status{border-color:rgba(40,161,255,.34);background:linear-gradient(120deg,rgba(0,103,213,.17),rgba(77,50,174,.13));color:#a8e5ff}
+.scanner-pair__controls select,.scanner-pair__controls button,.scanner-pair__pagination button,.scanner-pair__catalog-bootstrap button{border-color:rgba(54,144,255,.32);background:linear-gradient(120deg,#10294a,#18234b 68%,#102b38);color:#d9f1ff;transition:filter .16s ease,transform .16s ease,border-color .16s ease}
+.scanner-pair__controls button:not(:disabled):active,.scanner-pair__pagination button:not(:disabled):active,.scanner-pair__catalog-bootstrap button:not(:disabled):active{transform:translateY(1px);filter:brightness(1.18)}
+.scanner-pair__coverage,.scanner-pair__trade-flow,.scanner-pair__activity,.scanner-pair__liquidity-change,.scanner-pair__feed-integrity{border-color:rgba(42,132,231,.26);background:linear-gradient(115deg,rgba(0,99,192,.12),rgba(47,37,129,.12) 62%,rgba(0,159,169,.06))}
+.scanner-pair__table-wrap{border-color:rgba(43,128,225,.3);background:linear-gradient(180deg,#091a32,#071020)}
+.scanner-pair__table th{background:linear-gradient(90deg,#10264a,#18234a);color:#8ddfff}
+.scanner-pair__table td{border-bottom-color:rgba(60,129,213,.17)}
+.scanner-pair__depth,.scanner-pair__live-book{border-color:rgba(47,139,244,.3);background:linear-gradient(145deg,rgba(10,31,61,.96),rgba(8,14,31,.98) 70%,rgba(23,20,59,.72));box-shadow:inset 0 1px rgba(255,255,255,.035)}
+.scanner-pair__empty,.scanner-pair__message,.scanner-pair__depth-empty{border-color:rgba(54,139,234,.28);background:linear-gradient(130deg,rgba(10,37,69,.7),rgba(19,19,54,.58));color:#afc6e5}
+.scanner-pair__header h2,.scanner-pair__summary strong{color:#f0f7ff}
+.scanner-pair__eyebrow{color:#42caff}
+.scanner-pair__table tbody tr{transition:background .15s ease}
+.scanner-pair__table tbody tr:active{background:rgba(0,128,255,.10)}
+@media(prefers-reduced-motion:no-preference){.scanner-pair__depth,.scanner-pair__live-book{transition:border-color .18s ease,box-shadow .18s ease}.scanner-pair__depth:focus-within,.scanner-pair__live-book:focus-within{border-color:rgba(45,180,255,.55);box-shadow:0 0 18px rgba(0,112,255,.09),inset 0 1px rgba(255,255,255,.04)}}
+
+
+/* Scanner compact-terminal finishing pass for narrow Android screens. */
+.scanner-pair__live-control,.scanner-pair__trade-flow,.scanner-pair__activity,.scanner-pair__liquidity-change,.scanner-pair__feed-integrity{background:linear-gradient(135deg,rgba(10,36,69,.92),rgba(17,22,58,.88) 62%,rgba(5,48,55,.55));border-color:rgba(48,139,241,.3);box-shadow:inset 0 1px rgba(255,255,255,.035)}
+.scanner-pair__controls select:focus-visible,.scanner-pair__controls button:focus-visible,.scanner-pair__pagination button:focus-visible{outline:2px solid #42c9ff;outline-offset:2px}
+.scanner-pair__table tbody tr:focus-within{background:linear-gradient(90deg,rgba(0,117,255,.13),rgba(92,51,181,.1))}
+.scanner-pair__table-wrap{box-shadow:inset 0 1px rgba(255,255,255,.025),0 8px 20px rgba(0,0,0,.12)}
+@media(max-width:360px){.scanner-pair__table th,.scanner-pair__table td{padding:7px 6px;font-size:9px}.scanner-pair__summary strong{font-size:19px}}
+
+/* Scanner controls and data rows: responsive tactile feedback, no fabricated states. */
+.scanner-pair__controls select,.scanner-pair__controls button,.scanner-pair__pagination button,.scanner-pair__catalog-bootstrap button{min-height:40px;border-radius:9px}
+.scanner-pair__controls button:not(:disabled):active,.scanner-pair__pagination button:not(:disabled):active,.scanner-pair__catalog-bootstrap button:not(:disabled):active{transform:translateY(1px);filter:brightness(1.16)}
+.scanner-pair__controls select:focus-visible,.scanner-pair__controls button:focus-visible,.scanner-pair__pagination button:focus-visible,.scanner-pair__catalog-bootstrap button:focus-visible{outline:2px solid #48cfff;outline-offset:2px}
+.scanner-pair__status{backdrop-filter:blur(8px)}
+@media(prefers-reduced-motion:reduce){.scanner-pair__controls button,.scanner-pair__pagination button,.scanner-pair__catalog-bootstrap button,.scanner-pair__table tbody tr{transition:none}}

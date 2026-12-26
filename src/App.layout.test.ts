@@ -1,13 +1,43 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-
-describe('mobile chart workspace layout', () => {
-  it('allocates four rows and allows the market-data panels to scroll above bottom navigation', () => {
-    const css = readFileSync(new URL('./App.css', import.meta.url), 'utf8');
-    const workspace = css.match(/\.chart-workspace\s*\{([^}]*)\}/)?.[1] ?? '';
-
-    expect(workspace).toMatch(/grid-template-rows:\s*minmax\(320px,\s*1fr\)\s+auto\s+auto\s+auto/);
-    expect(workspace).toMatch(/overflow-y:\s*auto/);
-    expect(workspace).toMatch(/overscroll-behavior-y:\s*contain/);
-  });
+describe('hybrid mobile workspace layout',()=>{
+ it('keeps chart isolated and adds a dedicated current-pair detail destination',()=>{
+  const app=readFileSync(new URL('./App.tsx',import.meta.url),'utf8');
+  const css=readFileSync(new URL('./App.css',import.meta.url),'utf8');
+  expect(app).toContain("activeItem === 'markets'");
+  expect(app).toContain('Market Feeds');
+  expect(app).toContain('MarketDetailPanel');
+  expect(app).toContain('Market Detail in This Pair');
+  const nav = readFileSync(new URL('./components/BottomNav.tsx', import.meta.url), 'utf8');
+  expect((nav.match(/id: '/g) ?? [])).toHaveLength(5);
+  expect(app).toContain('onOpenAnalysis={() => setActiveItem(\'pair-detail\')}');
+  expect(app).toContain('aria-label="Chart workspace"');
+  expect(app).toContain('selectPreferredSpotInstrument(instruments)');
+  expect(app).toContain('<ChartTerminalPlaceholder />');
+  expect(app).toContain(') : selectedContract ? (');
+  expect(app).toContain('setSelectedSpotChart((current) => current ?? preferred)');
+  expect(app).toContain('Selecting metadata never enables');
+  const chartTerminal = readFileSync(new URL('./components/ChartTerminalPlaceholder.tsx', import.meta.url), 'utf8');
+  const chartTerminalCss = readFileSync(new URL('./components/ChartTerminalPlaceholder.css', import.meta.url), 'utf8');
+  expect(chartTerminal).toContain('BINANCE SPOT · REFERENCE ONLY');
+  expect(chartTerminal).toContain('24H VOL');
+  expect(chartTerminal).toContain('NO VERIFIED MARKET DATA');
+  expect(chartTerminalCss).toContain('grid-template-columns:38px minmax(106px,1.65fr) repeat(4,minmax(0,.72fr))');
+  expect(chartTerminalCss).toContain('.chart-terminal__insights article{min-height:64px');
+  expect(chartTerminalCss).toContain('@media(max-width:380px)');
+  const analytics = readFileSync(new URL('./components/MarketDetailPanel.tsx', import.meta.url), 'utf8');
+  const analyticsCss = readFileSync(new URL('./components/MarketDetailPanel.css', import.meta.url), 'utf8');
+  expect(analytics).not.toContain('Premium Analysis Terminal');
+  expect(analytics).toContain('pair-detail__metric-card--depth');
+  expect(analytics).toContain('pair-detail__metric-card--liquidity');
+  expect(analytics).toContain('pair-detail__metric-card--integrity');
+  expect(analyticsCss).toContain('grid-template-columns:repeat(5,minmax(0,1fr))');
+  expect(analyticsCss).toContain('.pair-detail__depth-balance');
+  expect(analyticsCss).toContain('.pair-detail__pulse-empty');
+  expect(css).toContain('.markets-workspace');
+  expect(css).toContain('radial-gradient(ellipse at 12% -8%');
+  expect(css).toContain('markets-workspace__intro');
+  expect(css).toContain('prefers-reduced-motion:reduce');
+  expect(css).not.toMatch(/grid-template-rows:\s*minmax\(320px,\s*1fr\)\s+auto\s+auto\s+auto/);
+ });
 });

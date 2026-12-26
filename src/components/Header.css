@@ -1,24 +1,59 @@
 .header {
   --header-safe-area: env(safe-area-inset-top, 0px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 calc(var(--header-height, 56px) + var(--header-safe-area));
-  height: calc(var(--header-height, 56px) + var(--header-safe-area));
-  background-color: var(--color-bg-secondary);
-  border-bottom: 1px solid var(--color-border);
-  padding: var(--header-safe-area) var(--spacing-md) 0;
-  position: sticky;
-  top: 0;
-  z-index: 10;
+  display: flex; flex: 0 0 calc(58px + var(--header-safe-area)); height: calc(58px + var(--header-safe-area));
+  align-items: center; justify-content: space-between; gap: 10px; padding: var(--header-safe-area) 14px 0;
+  background: #0d1520; border-bottom: 1px solid rgba(148,170,195,.16); position: relative; z-index: 10;
 }
+.header-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.header-mark { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border: 1px solid rgba(103,213,194,.35); border-radius: 10px; background: rgba(103,213,194,.09); color: #75dfcd; font-size: 18px; font-weight: 900; letter-spacing: -1px; }
+.header-brand__copy { display: grid; gap: 3px; min-width: 0; }
+.header-title { margin: 0; color: #edf5fb; font-size: 14px; line-height: 1; font-weight: 850; letter-spacing: 1.3px; white-space: nowrap; }
+.header-title span { color: #75dfcd; }
+.header-brand__copy small { color: #8195aa; font-size: 7px; font-weight: 750; letter-spacing: 1.15px; white-space: nowrap; }
+.header-mode { flex: 0 0 auto; border: 1px solid rgba(103,213,194,.24); border-radius: 999px; padding: 5px 8px; color: #8bdccc; background: rgba(103,213,194,.07); font-size: 8px; font-weight: 800; letter-spacing: .65px; }
 
-.header-title {
-  margin: 0;
-  font-size: 0.875rem;
-  line-height: 1;
-  font-weight: 700;
-  color: var(--color-text-primary);
-  letter-spacing: 1.4px;
-  white-space: nowrap;
-}
+
+/* E2E visual pass: compact terminal identity and persistent research-mode cue. */
+.header { background:linear-gradient(100deg,#0b1420 0%,#101a2a 58%,#0c1b24 100%); }
+.header-mark { position:relative; overflow:hidden; isolation:isolate; border-color:rgba(73,190,218,.48);
+  border-radius:10px 10px 10px 4px; background:linear-gradient(145deg,rgba(0,139,255,.22),rgba(70,65,184,.18) 58%,rgba(31,190,165,.15));
+  color:#e5f7ff; box-shadow:inset 0 0 14px rgba(0,151,255,.16),0 0 16px rgba(0,122,255,.08); }
+.header-mark span { position:relative; z-index:1; font-size:19px; font-style:italic; text-shadow:0 0 9px rgba(90,205,255,.35); }
+.header-mark i { position:absolute; right:-5px; bottom:-7px; width:20px; height:20px; border:2px solid rgba(103,213,194,.65); border-radius:50%; }
+.header-mode { border-color:rgba(74,166,255,.34); background:linear-gradient(110deg,rgba(0,113,220,.14),rgba(103,213,194,.08)); color:#a8dcff; }
+@media(max-width:370px){.header{padding-left:10px;padding-right:10px}.header-brand__copy small{font-size:6px;letter-spacing:.9px}.header-mode{font-size:7px;padding:5px 7px}}
+
+
+/* Reference header: logo, explicit feed state, venue identity and dashboard shortcut. */
+.header { min-height:58px; padding-left:12px; padding-right:10px; background:linear-gradient(100deg,#030a1b,#09142d 56%,#06152b); border-bottom-color:rgba(0,115,255,.38); }
+.header-mark { width:40px; height:34px; flex-basis:40px; border:0; border-radius:0; background:transparent; color:#087fff; box-shadow:none; }
+.header-mark svg { width:100%; height:100%; filter:drop-shadow(0 0 6px rgba(0,141,255,.62)); }
+.header-brand { gap:8px; }
+.header-title { font-size:14px; font-style:italic; letter-spacing:.75px; }
+.header-title span { color:#eef7ff; }
+.header-brand__copy small { color:#9bb2d5; font-size:7px; letter-spacing:.3px; }
+.header-actions { display:flex; align-items:center; gap:5px; flex:0 0 auto; }
+.header-feed-state,.header-provider { display:flex; align-items:center; gap:4px; min-height:28px; padding:0 7px; border:1px solid rgba(47,132,236,.34); border-radius:999px; background:rgba(0,83,171,.12); color:#a9d8ff; font-size:7px; font-weight:850; white-space:nowrap; }
+.header-feed-state i { width:6px; height:6px; border-radius:50%; background:#d9a64d; box-shadow:0 0 6px rgba(217,166,77,.55); }
+.header-provider { color:#e4d6a5; border-color:rgba(227,185,55,.28); }
+.header-analysis { display:grid; grid-template-columns:repeat(2,5px); grid-template-rows:repeat(2,5px); gap:3px; place-content:center; width:31px; height:31px; border:1px solid rgba(37,190,255,.28); border-radius:8px; background:rgba(0,115,255,.1); }
+.header-analysis span { border:1.5px solid #5be2ff; border-radius:1px; box-shadow:0 0 5px rgba(0,184,255,.38); }
+@media(max-width:370px){.header{padding-left:8px;padding-right:7px;gap:5px}.header-mark{width:32px;flex-basis:32px}.header-title{font-size:12px}.header-brand__copy small{font-size:6px}.header-feed-state,.header-provider{padding:0 5px;font-size:6px}.header-actions{gap:3px}}
+
+/* Touch-first finish: tactile header actions without implying feed activity. */
+.header-analysis{transition:transform .16s ease,border-color .16s ease,background .16s ease,box-shadow .16s ease}
+.header-analysis:active{transform:scale(.95);border-color:rgba(68,207,255,.72);background:linear-gradient(135deg,rgba(0,132,255,.25),rgba(88,56,190,.22))}
+.header-analysis:focus-visible{outline:2px solid #48cfff;outline-offset:3px}
+.header-feed-state,.header-provider{user-select:none}
+@media(prefers-reduced-motion:reduce){.header-analysis{transition:none}}
+
+
+.header{background:linear-gradient(100deg,#030a1c 0%,#0a1633 48%,#071b31 100%);box-shadow:0 5px 20px rgba(0,0,0,.16)}
+.header-mark{filter:drop-shadow(0 0 7px rgba(0,126,255,.2))}
+.header-title{background:linear-gradient(100deg,#f4f8ff 0%,#a8dfff 48%,#f1f6ff 100%);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.header-title span{-webkit-text-fill-color:#70dfff}
+.header-feed-state,.header-provider{min-height:26px;box-shadow:inset 0 1px rgba(255,255,255,.035)}
+.header-analysis{transition:transform .16s ease,filter .16s ease,box-shadow .16s ease}
+.header-analysis:hover{box-shadow:0 0 13px rgba(0,142,255,.18)}
+@media(max-width:360px){.header{min-height:54px}.header-feed-state,.header-provider{min-height:24px}}
+@media(prefers-reduced-motion:reduce){.header-analysis{transition:none}}

@@ -1,1 +1,214 @@
 .spot-main-chart{display:flex;flex-direction:column;min-width:0;min-height:0;width:100%;height:100%;background:#0d1117;color:#d6deea}.spot-main-chart__header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid #263342;background:#101720}.spot-main-chart__header>div{display:flex;flex-direction:column;gap:3px;min-width:0}.spot-main-chart__header strong{font-size:11px;letter-spacing:.35px}.spot-main-chart__header span,.spot-main-chart footer{font-size:9px;color:#8d9bad}.spot-main-chart__header button{flex:0 0 auto;border:1px solid #40536b;border-radius:5px;background:#26364a;color:#dce8f5;padding:7px 9px;font-size:9px;font-weight:700}.spot-main-chart__canvas{position:relative;flex:1;min-height:220px;width:100%;overflow:hidden}.spot-main-chart__canvas>p{position:absolute;inset:0;display:grid;place-items:center;padding:20px;text-align:center;color:#8d9bad;font-size:11px;line-height:1.5;pointer-events:none}.spot-main-chart footer{padding:7px 10px;border-top:1px solid #263342;line-height:1.4}.spot-main-chart__last-price{color:#39c8f5!important;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px!important;font-variant-numeric:tabular-nums;letter-spacing:.1px}
+
+
+/* Hybrid Pro visual system */
+.spot-main-chart { background:#080d14; color:#e5edf7; }
+.spot-main-chart__header { padding:11px 14px; border-bottom-color:rgba(148,170,195,.16); background:#0e1722; }
+.spot-main-chart__header strong { font-size:12px; letter-spacing:.45px; }
+.spot-main-chart__header span,.spot-main-chart footer { color:#91a5ba; }
+.spot-main-chart__header button { min-height:36px; border-color:rgba(103,213,194,.25); border-radius:8px; background:rgba(103,213,194,.09); color:#91e4d5; }
+.spot-main-chart__last-price { color:#91e4d5!important; }
+.spot-main-chart footer { padding:9px 14px; border-top-color:rgba(148,170,195,.16); }
+.spot-indicator-workspace{flex:0 0 auto;padding:8px 10px 7px;border-bottom:1px solid rgba(148,170,195,.15);background:linear-gradient(110deg,#0c1725,#11172a 58%,#0c1b25)}
+.spot-indicator-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.spot-indicator-tabs button{min-height:34px;padding:0 8px;border:1px solid rgba(119,153,205,.17);border-radius:8px;background:rgba(12,24,41,.82);color:#8ea5c1;font-size:9px;font-weight:800;letter-spacing:.55px}
+.spot-indicator-tabs button.active{border-color:rgba(61,174,225,.58);background:linear-gradient(115deg,rgba(0,118,220,.28),rgba(81,67,181,.25));color:#a7eaff;box-shadow:inset 0 0 0 1px rgba(61,174,225,.08)}
+.spot-indicator-controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:9px 2px 1px}
+.spot-indicator-controls label{display:inline-flex;align-items:center;gap:5px;color:#c4d3e5;font-size:10px;font-weight:700}
+.spot-indicator-controls input{width:14px;height:14px;accent-color:#37bce8}
+.spot-indicator-controls span{flex-basis:100%;color:#7189a5;font-size:8px;line-height:1.35}
+.spot-order-flow-unavailable{display:grid;gap:4px;padding:9px 2px 1px}
+.spot-order-flow-unavailable strong{color:#e1bd79;font-size:9px;letter-spacing:.4px}
+.spot-order-flow-unavailable span{color:#8298b3;font-size:9px;line-height:1.4}
+
+
+/* Chart workspace finishing: prioritize plot area and keep controls legible at 360px. */
+.spot-main-chart { background:radial-gradient(ellipse at 80% 0%,rgba(0,112,190,.09),transparent 38%),#080d14; }
+.spot-main-chart__header { min-height:58px; }
+.spot-main-chart__header>div { gap:4px; }
+.spot-main-chart__header strong { color:#edf5fb; font-size:11px; }
+.spot-main-chart__header span { line-height:1.35; }
+.spot-main-chart__canvas { min-height:240px; background:linear-gradient(180deg,rgba(10,20,32,.18),transparent 35%); }
+.spot-indicator-workspace { padding:8px 10px 8px; }
+.spot-indicator-tabs button { min-height:38px; line-height:1.25; white-space:normal; }
+.spot-indicator-controls { min-height:38px; }
+.spot-indicator-controls label { min-height:30px; padding:0 3px; }
+.spot-order-flow-unavailable { min-height:48px; }
+.spot-main-chart footer { min-height:34px; overflow-wrap:anywhere; }
+@media(max-width:380px){
+ .spot-main-chart__header { padding:9px 9px; gap:5px; }
+ .spot-main-chart__header strong { font-size:10px; }
+ .spot-main-chart__header button { padding:7px 6px; font-size:8px; }
+ .spot-indicator-tabs { gap:5px; }
+ .spot-indicator-tabs button { padding:4px 5px; font-size:8px; letter-spacing:.25px; }
+ .spot-main-chart__canvas { min-height:220px; }
+}
+
+
+/* Chart controls and real candle-volume lane from the supplied chart reference. */
+.spot-main-chart { background:#030817; }
+.spot-main-chart__header { min-height:49px; padding:7px 10px; background:linear-gradient(100deg,#061126,#0b1731 65%,#08152b); border-bottom-color:rgba(0,123,255,.26); }
+.spot-main-chart__header strong { color:#edf6ff; font-size:12px; letter-spacing:.15px; }
+.spot-main-chart__header span { color:#8ea9ce; }
+.spot-main-chart__last-price { color:#00dfb1!important; font-size:11px!important; }
+.spot-chart-provider { padding:5px 7px; border:1px solid rgba(42,146,255,.3); border-radius:7px; color:#9edfff!important; background:rgba(0,107,255,.1); font-size:7px!important; font-weight:850; white-space:nowrap; }
+.spot-chart-intervals { display:grid; grid-template-columns:repeat(9,minmax(0,1fr)); gap:4px; padding:7px 8px 6px; border-bottom:1px solid rgba(39,122,224,.2); background:linear-gradient(100deg,#071329,#0d1530 58%,#081a2b); }
+.spot-chart-intervals button { min-width:0; min-height:30px; padding:0 2px; border:1px solid rgba(80,129,203,.22); border-radius:8px; background:#0a1730; color:#7e95b7; font-size:8px; font-weight:750; }
+.spot-chart-intervals button.is-active { border-color:#078cff; background:linear-gradient(135deg,#087dff,#334cdb); color:#fff; box-shadow:0 0 11px rgba(0,126,255,.25); }
+.spot-chart-intervals button:disabled { opacity:.52; }
+.spot-indicator-workspace { padding:7px 8px; }
+.spot-indicator-tabs button { min-height:34px; font-size:8px; letter-spacing:.15px; }
+.spot-indicator-controls { padding:5px 2px 0; gap:10px; }
+.spot-chart-toolbar { display:flex; align-items:center; gap:5px; min-height:39px; padding:5px 8px; overflow-x:auto; border-top:1px solid rgba(49,127,222,.14); border-bottom:1px solid rgba(49,127,222,.22); background:#071329; scrollbar-width:none; }
+.spot-chart-toolbar::-webkit-scrollbar { display:none; }
+.spot-chart-toolbar button { flex:0 0 auto; min-height:28px; padding:0 8px; border:1px solid rgba(54,133,222,.26); border-radius:7px; background:linear-gradient(120deg,#0d2344,#151d43); color:#a8d9ff; font-size:8px; font-weight:750; }
+.spot-chart-toolbar button[aria-pressed="true"] { border-color:rgba(0,192,255,.58); background:rgba(0,110,220,.2); color:#69e3ff; }
+.spot-main-chart__canvas { min-height:180px; background:#030817; }
+.spot-main-chart footer { min-height:30px; padding:6px 9px; font-size:7px; background:#061126; }
+@media(max-width:360px) {
+ .spot-chart-intervals { gap:3px; padding-left:5px; padding-right:5px; }
+ .spot-chart-intervals button { font-size:7px; min-height:27px; }
+ .spot-indicator-tabs button { font-size:7px; padding-left:3px; padding-right:3px; }
+ .spot-chart-toolbar { gap:4px; padding-left:5px; padding-right:5px; }
+ .spot-chart-toolbar button { padding:0 6px; }
+}
+
+
+/* E2E chart finishing: verified OHLCV ribbon and usable price-level tools. */
+.spot-chart-market-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:7px 8px;background:linear-gradient(100deg,#071329,#0a1830 55%,#09172a);border-bottom:1px solid rgba(39,122,224,.2)}
+.spot-chart-market-stats>div{display:grid;gap:4px;min-width:0;padding:5px 6px;border:1px solid rgba(62,135,220,.16);border-radius:7px;background:rgba(8,22,43,.72)}
+.spot-chart-market-stats span{color:#7795bc;font-size:7px;font-weight:850;letter-spacing:.65px}
+.spot-chart-market-stats strong{overflow:hidden;color:#e4f2ff;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:clamp(9px,2.7vw,12px);font-variant-numeric:tabular-nums;text-overflow:ellipsis;white-space:nowrap}
+.spot-chart-market-stats>div:first-child strong{color:#4cdbbf}
+.spot-chart-market-stats>div:nth-child(2) strong{color:#75d8b3}
+.spot-chart-market-stats>div:nth-child(3) strong{color:#ff829b}
+.spot-chart-drawing-tools{display:flex;align-items:center;gap:5px;min-height:36px;padding:5px 8px;overflow-x:auto;border-bottom:1px solid rgba(49,127,222,.2);background:linear-gradient(90deg,#061126,#0b1530);scrollbar-width:none}
+.spot-chart-drawing-tools::-webkit-scrollbar{display:none}
+.spot-chart-drawing-tools>span{flex:0 0 auto;padding:0 4px;color:#4bbef5;font-size:7px;font-weight:900;letter-spacing:.8px}
+.spot-chart-drawing-tools button{flex:0 0 auto;min-height:26px;padding:0 8px;border:1px solid rgba(63,135,223,.25);border-radius:7px;background:#0d2040;color:#a9d9ff;font-size:8px;font-weight:750}
+.spot-chart-drawing-tools button[aria-pressed="true"]{border-color:#23b9ff;background:linear-gradient(120deg,rgba(0,116,255,.34),rgba(58,55,183,.3));color:#e5f8ff;box-shadow:0 0 10px rgba(0,137,255,.16)}
+.spot-main-chart__canvas.is-drawing-level{cursor:crosshair}
+@media(max-width:360px){.spot-chart-market-stats{gap:3px;padding:6px 5px}.spot-chart-market-stats>div{padding:4px 4px}.spot-chart-market-stats span{font-size:6px}.spot-chart-drawing-tools{padding-left:5px;padding-right:5px}}
+
+
+/* Reference composition: dedicated vertical drawing rail beside the live plot. */
+.spot-chart-stage{display:flex;flex:1 1 auto;min-width:0;min-height:220px;background:#030817}
+.spot-chart-stage .spot-main-chart__canvas{flex:1 1 auto;min-width:0;min-height:220px}
+.spot-chart-drawing-tools{display:flex;flex:0 0 38px;flex-direction:column;align-items:center;gap:7px;min-height:220px;padding:9px 4px;border-right:1px solid rgba(38,133,255,.27);border-bottom:0;background:linear-gradient(180deg,#07152d 0%,#10153a 48%,#071b2c 100%)}
+.spot-chart-drawing-tools>span{writing-mode:vertical-rl;transform:rotate(180deg);padding:2px 0 5px;color:#47caff;font-size:6px;font-weight:900;letter-spacing:1px}
+.spot-chart-drawing-tools button{display:grid;place-items:center;flex:0 0 29px;width:29px;min-height:29px;padding:0;border:1px solid rgba(59,143,245,.28);border-radius:8px;background:linear-gradient(145deg,#10284a,#171d48 70%,#102b3c);color:#b9e8ff;font-size:14px;font-weight:800;transition:transform .15s ease,filter .15s ease,border-color .15s ease}
+.spot-chart-drawing-tools button[aria-pressed="true"]{border-color:#28bfff;background:linear-gradient(145deg,#087be9,#4935b5);color:#fff;box-shadow:0 0 12px rgba(0,143,255,.24)}
+.spot-chart-drawing-tools button:active{transform:scale(.94);filter:brightness(1.2)}
+.spot-chart-stage .spot-main-chart__canvas.is-drawing-level{cursor:crosshair}
+@media(max-width:360px){.spot-chart-drawing-tools{flex-basis:34px;padding:8px 3px}.spot-chart-drawing-tools button{width:27px;flex-basis:27px;min-height:27px}}
+@media(prefers-reduced-motion:reduce){.spot-chart-drawing-tools button{transition:none}}
+
+
+/* Footprint geometry preview only: empty cells are not market observations. */
+.spot-footprint-preview{display:grid;gap:4px;margin-top:7px;padding:7px;border:1px solid rgba(46,132,228,.25);border-radius:9px;background:linear-gradient(135deg,rgba(5,20,43,.94),rgba(20,17,53,.84) 58%,rgba(5,31,42,.9))}
+.spot-footprint-preview__head,.spot-footprint-preview__row{display:grid;grid-template-columns:1fr 48px 1fr;align-items:center;gap:5px}
+.spot-footprint-preview__head{padding:0 3px 4px;border-bottom:1px solid rgba(75,137,216,.2);color:#80a9d5;font-size:6px;font-weight:900;letter-spacing:.65px;text-align:center}
+.spot-footprint-preview__row{position:relative;min-height:19px}
+.spot-footprint-preview__row>i{height:17px;border:1px solid rgba(36,178,143,.18);border-radius:4px;background:linear-gradient(90deg,rgba(0,184,145,.14),rgba(0,184,145,.035))}
+.spot-footprint-preview__row>i:nth-of-type(2){border-color:rgba(239,76,112,.18);background:linear-gradient(90deg,rgba(239,76,112,.035),rgba(239,76,112,.14))}
+.spot-footprint-preview__row>span{color:#7892b4;font-family:ui-monospace,monospace;font-size:8px;text-align:center}
+.spot-footprint-preview__row>small{position:absolute;left:0;right:0;color:rgba(164,187,216,.48);font-size:5px;font-weight:800;letter-spacing:.8px;text-align:center;pointer-events:none}
+.spot-footprint-preview__state{padding-top:4px;border-top:1px solid rgba(75,137,216,.16);color:#d4ad6b;font-size:6px;font-weight:900;letter-spacing:.35px;text-align:center}
+
+
+/* Final layout override: one horizontal tool rail + plot, no legacy horizontal toolbar collision. */
+.spot-main-chart{background:radial-gradient(ellipse at 78% 0%,rgba(0,119,255,.13),transparent 38%),linear-gradient(180deg,#071126 0%,#030817 100%);color:#e9f4ff}
+.spot-main-chart__header{background:linear-gradient(105deg,#07152e 0%,#10183a 58%,#09263a 100%);border-bottom:1px solid rgba(35,145,255,.32)}
+.spot-chart-market-stats{background:linear-gradient(105deg,#08172f,#10183a 58%,#082337)}
+.spot-chart-market-stats>div{background:linear-gradient(145deg,rgba(13,37,72,.9),rgba(12,18,46,.86));border-color:rgba(51,143,255,.25)}
+.spot-chart-intervals{background:linear-gradient(105deg,#07152d,#101a3b 58%,#092337)}
+.spot-indicator-workspace{background:linear-gradient(110deg,#08172e,#11183b 58%,#092538);border-bottom-color:rgba(45,143,246,.25)}
+.spot-indicator-tabs button{background:linear-gradient(145deg,#0c2141,#171d45 70%,#0d2a3a);border-color:rgba(63,146,244,.3);color:#a7bfdf}
+.spot-indicator-tabs button.active{background:linear-gradient(120deg,#087be8,#3548c5 58%,#6638b5);border-color:#37baff;color:#fff;box-shadow:0 0 14px rgba(0,128,255,.24),inset 0 1px rgba(255,255,255,.16)}
+.spot-chart-toolbar{background:linear-gradient(100deg,#07152d,#11183a 58%,#092337);border-color:rgba(48,138,239,.25)}
+.spot-chart-stage{display:flex;flex:1 1 0;min-height:240px;min-width:0;overflow:hidden;background:radial-gradient(ellipse at 50% 0%,rgba(0,107,198,.08),transparent 55%),#030817}
+.spot-chart-stage .spot-main-chart__canvas{flex:1 1 0;width:0;min-width:0;min-height:240px;background:transparent}
+.spot-chart-stage .spot-chart-drawing-tools{display:flex;flex:0 0 38px;flex-direction:column;align-items:center;justify-content:flex-start;gap:7px;min-height:240px;padding:9px 4px;border:0;border-right:1px solid rgba(42,137,245,.3);border-radius:0;background:linear-gradient(180deg,#081a36,#11183d 55%,#09283a)}
+.spot-chart-stage .spot-chart-drawing-tools>span{writing-mode:vertical-rl;transform:rotate(180deg);padding:2px 0 6px;color:#4bd4ff;font-size:6px;font-weight:900;letter-spacing:1px}
+.spot-chart-stage .spot-chart-drawing-tools button{display:grid;place-items:center;flex:0 0 29px;width:29px;min-height:29px;padding:0;border:1px solid rgba(68,151,255,.34);border-radius:8px;background:linear-gradient(145deg,#12345c,#202052 70%,#104054);color:#c5edff;font-size:14px;font-weight:800}
+.spot-chart-stage .spot-chart-drawing-tools button[aria-pressed=true]{border-color:#37c6ff;background:linear-gradient(145deg,#087fe9,#5739b8);color:white;box-shadow:0 0 13px rgba(0,147,255,.25)}
+.spot-chart-stage .spot-chart-drawing-tools button:active{transform:scale(.94);filter:brightness(1.2)}
+.spot-chart-stage .spot-main-chart__canvas.is-drawing-level{cursor:crosshair}
+.spot-main-chart footer{background:linear-gradient(100deg,#06132a,#0b1630);border-top-color:rgba(45,139,242,.24)}
+@media(max-width:360px){.spot-chart-stage .spot-chart-drawing-tools{flex-basis:34px;padding:8px 3px}.spot-chart-stage .spot-chart-drawing-tools button{width:27px;flex-basis:27px;min-height:27px}.spot-chart-stage,.spot-chart-stage .spot-main-chart__canvas{min-height:220px}}
+
+
+/* Final chart polish: match the navy/electric-blue reference and expose clear focus states. */
+.spot-main-chart__canvas { background:linear-gradient(180deg,#030817 0%,#050d20 100%); }
+.spot-main-chart__canvas.is-drawing-level { cursor:crosshair; }
+.spot-chart-drawing-tools { background:linear-gradient(180deg,#091a35,#071126); border-color:rgba(39,132,255,.3); }
+.spot-chart-drawing-tools button { min-width:34px; min-height:36px; border:1px solid rgba(61,145,235,.2); border-radius:8px; background:linear-gradient(145deg,#10264a,#111a3a); color:#a9dfff; }
+.spot-chart-drawing-tools button[aria-pressed="true"] { border-color:#078cff; background:linear-gradient(135deg,#087dff,#334cdb); color:#fff; box-shadow:0 0 12px rgba(0,126,255,.24); }
+.spot-chart-drawing-tools button:focus-visible,.spot-chart-toolbar button:focus-visible,.spot-chart-intervals button:focus-visible,.spot-indicator-tabs button:focus-visible { outline:2px solid #48cfff; outline-offset:2px; }
+.spot-chart-market-stats strong { font-variant-numeric:tabular-nums; }
+.spot-footprint-preview { display:grid; gap:5px; margin-top:5px; padding:8px; border:1px solid rgba(55,132,221,.22); border-radius:9px; background:linear-gradient(135deg,rgba(7,20,43,.96),rgba(16,18,48,.92)); }
+.spot-footprint-preview__head,.spot-footprint-preview__row { display:grid; grid-template-columns:1fr .7fr 1fr; align-items:center; gap:6px; text-align:center; }
+.spot-footprint-preview__head { color:#7fa5d3; font-size:7px; font-weight:850; letter-spacing:.5px; }
+.spot-footprint-preview__row { position:relative; min-height:21px; }
+.spot-footprint-preview__row i { height:14px; border:1px solid rgba(73,132,197,.16); border-radius:3px; background:linear-gradient(90deg,rgba(0,148,255,.08),rgba(0,148,255,.02)); }
+.spot-footprint-preview__row span { color:#829bb9; font:700 9px ui-monospace,monospace; }
+.spot-footprint-preview__row small { grid-column:1/-1; color:#657f9f; font-size:6px; letter-spacing:.8px; }
+.spot-footprint-preview__state { padding-top:5px; border-top:1px solid rgba(73,132,197,.16); color:#83a4c9; font-size:7px; line-height:1.4; text-align:center; }
+@media(prefers-reduced-motion:reduce){.spot-main-chart *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Chart controls: clear active states and larger touch targets on narrow devices. */
+.spot-chart-toolbar button,.spot-chart-intervals button,.spot-indicator-tabs button{min-height:36px;border-radius:8px;transition:background .15s ease,border-color .15s ease,filter .15s ease,transform .15s ease}
+.spot-chart-toolbar button:not(:disabled):active,.spot-chart-intervals button:not(:disabled):active,.spot-indicator-tabs button:not(:disabled):active{transform:translateY(1px);filter:brightness(1.16)}
+.spot-chart-toolbar button:focus-visible,.spot-chart-intervals button:focus-visible,.spot-indicator-tabs button:focus-visible{outline:2px solid #48cfff;outline-offset:2px}
+.spot-indicator-tabs button[aria-selected=true]{background:linear-gradient(120deg,#087be9,#4338ad 68%,#087d87);border-color:rgba(73,204,255,.72);color:#fff;box-shadow:0 0 13px rgba(0,132,255,.18)}
+@media(max-width:380px){.spot-chart-toolbar button,.spot-chart-intervals button,.spot-indicator-tabs button{min-height:34px}}
+@media(prefers-reduced-motion:reduce){.spot-chart-toolbar button,.spot-chart-intervals button,.spot-indicator-tabs button{transition:none}}
+
+
+/* Reference interval rail: separate second and time-based ranges without enabling unverified feeds. */
+.spot-chart-intervals{display:grid;gap:5px;padding:6px 8px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;background:linear-gradient(105deg,#06132a,#10183a 58%,#082337);border-bottom:1px solid rgba(43,139,255,.24)}
+.spot-chart-intervals::-webkit-scrollbar{display:none}
+.spot-chart-interval-group{display:flex;align-items:center;gap:5px;min-width:max-content}
+.spot-chart-interval-group>span{flex:0 0 34px;color:#5c9bc9;font-size:7px;font-weight:900;letter-spacing:.7px}
+.spot-chart-interval-group button{min-width:34px;min-height:29px;padding:0 7px;border:1px solid rgba(57,126,213,.25);border-radius:8px;background:linear-gradient(145deg,#0b1b38,#0b1229);color:#9db8d9;font-size:9px;font-weight:750}
+.spot-chart-interval-group button.is-active{border-color:#24aaff;background:linear-gradient(125deg,#087fe9,#3349c1 62%,#5737a8);color:#fff;box-shadow:0 0 12px rgba(0,126,255,.22),inset 0 1px rgba(255,255,255,.15)}
+.spot-chart-interval-group button:disabled{opacity:.58;cursor:not-allowed}
+.spot-chart-interval-group button:focus-visible{outline:2px solid #48cfff;outline-offset:2px}
+@media(max-width:380px){.spot-chart-intervals{padding:5px 6px;gap:4px}.spot-chart-interval-group{gap:4px}.spot-chart-interval-group>span{flex-basis:29px;font-size:6px}.spot-chart-interval-group button{min-width:30px;min-height:27px;padding:0 5px;font-size:8px}}
+@media(prefers-reduced-motion:reduce){.spot-chart-interval-group button{transition:none!important}}
+
+
+/* Timeframe category rail and provider-gated interval choices from the chart reference. */
+.spot-chart-timeframe{display:grid;gap:5px;padding:6px 8px;border-bottom:1px solid rgba(39,122,224,.22);background:linear-gradient(105deg,#071329,#10183a 58%,#082337)}
+.spot-chart-timeframe__categories{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:3px;border:1px solid rgba(48,130,228,.2);border-radius:10px;background:rgba(3,12,29,.7)}
+.spot-chart-timeframe__categories button{min-width:0;min-height:34px;padding:0 4px;border:1px solid transparent;border-radius:8px;background:transparent;color:#9ab3d5;font-size:9px;font-weight:800}
+.spot-chart-timeframe__categories button.is-active{border-color:rgba(43,180,255,.76);background:linear-gradient(125deg,#087fe9,#3448c4 65%,#6139ac);color:#fff;box-shadow:0 0 12px rgba(0,125,255,.24),inset 0 1px rgba(255,255,255,.14)}
+.spot-chart-intervals{display:flex;align-items:center;gap:5px;min-width:0;padding:0;overflow-x:auto;border:0;background:transparent;scrollbar-width:none}
+.spot-chart-intervals::-webkit-scrollbar{display:none}
+.spot-chart-intervals button{flex:1 0 34px;min-width:34px;min-height:29px;padding:0 5px;border:1px solid rgba(80,129,203,.22);border-radius:8px;background:linear-gradient(145deg,#0b1b38,#0a1229);color:#9bb6d8;font-size:9px;font-weight:750}
+.spot-chart-intervals button.is-active{border-color:#078cff;background:linear-gradient(135deg,#087dff,#334cdb 62%,#623ab4);color:#fff;box-shadow:0 0 11px rgba(0,126,255,.25)}
+.spot-chart-intervals button:disabled{opacity:.55;cursor:not-allowed}
+.spot-chart-timeframe__categories button:focus-visible,.spot-chart-intervals button:focus-visible{outline:2px solid #48cfff;outline-offset:2px}
+@media(max-width:360px){.spot-chart-timeframe{padding:5px 6px}.spot-chart-timeframe__categories button{min-height:31px;font-size:8px}.spot-chart-intervals{gap:4px}.spot-chart-intervals button{min-width:31px;flex-basis:31px;min-height:27px;font-size:8px}}
+@media(prefers-reduced-motion:reduce){.spot-chart-timeframe button{transition:none!important}}
+
+
+/* Final reference-alignment pass: gradient timeframe rail, chart touch states and plot hierarchy. */
+.spot-chart-timeframe{display:grid;gap:5px;padding:7px 8px 6px;border-bottom:1px solid rgba(39,122,224,.24);background:linear-gradient(100deg,#061126,#101638 58%,#082338)}
+.spot-chart-timeframe__categories{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.spot-chart-timeframe__categories button{min-width:0;min-height:27px;border:1px solid rgba(75,133,218,.2);border-radius:7px;background:linear-gradient(120deg,rgba(12,31,61,.94),rgba(21,24,57,.9));color:#829bc2;font-size:8px;font-weight:800;letter-spacing:.15px;transition:background .16s ease,border-color .16s ease,color .16s ease,transform .16s ease}
+.spot-chart-timeframe__categories button.is-active{border-color:rgba(31,177,255,.76);background:linear-gradient(115deg,#087be9 0%,#394bd2 58%,#087d9f 100%);color:#fff;box-shadow:0 0 12px rgba(0,126,255,.22),inset 0 1px rgba(255,255,255,.18)}
+.spot-chart-intervals{display:flex;gap:4px;min-width:0;padding:0;border:0;background:transparent;overflow-x:auto;scrollbar-width:none}
+.spot-chart-intervals::-webkit-scrollbar{display:none}
+.spot-chart-intervals button{flex:0 0 auto;min-width:31px;min-height:27px;padding:0 6px;border-radius:7px}
+.spot-chart-intervals button:focus-visible,.spot-chart-timeframe__categories button:focus-visible,.spot-chart-toolbar button:focus-visible,.spot-chart-drawing-tools button:focus-visible{outline:2px solid #45d4ff;outline-offset:2px}
+.spot-chart-intervals button:disabled{cursor:not-allowed;opacity:.38}
+.spot-chart-toolbar button,.spot-chart-drawing-tools button{transition:transform .15s ease,filter .15s ease,border-color .15s ease,background .15s ease}
+.spot-chart-toolbar button:active,.spot-chart-drawing-tools button:active{transform:scale(.95);filter:brightness(1.18)}
+.spot-indicator-tabs button{position:relative;overflow:hidden;transition:background .16s ease,border-color .16s ease,color .16s ease,transform .16s ease}
+.spot-indicator-tabs button.active{background:linear-gradient(115deg,rgba(0,129,255,.38),rgba(91,55,206,.34) 60%,rgba(0,195,193,.2));box-shadow:inset 0 0 0 1px rgba(101,204,255,.13),0 0 13px rgba(0,125,255,.12)}
+.spot-indicator-tabs button:active{transform:scale(.985)}
+.spot-chart-market-stats>div{background:linear-gradient(145deg,rgba(9,30,59,.92),rgba(13,20,48,.94) 65%,rgba(8,37,51,.9))}
+.spot-main-chart__canvas{background-image:linear-gradient(rgba(45,112,195,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(45,112,195,.035) 1px,transparent 1px),radial-gradient(ellipse at 60% 0%,rgba(0,107,255,.055),transparent 55%);background-size:28px 28px,28px 28px,auto}
+@media(max-width:360px){.spot-chart-timeframe{padding:6px 5px}.spot-chart-timeframe__categories button{font-size:7px;min-height:25px}.spot-chart-intervals button{min-width:28px;padding:0 5px}}
+@media(prefers-reduced-motion:reduce){.spot-chart-timeframe__categories button,.spot-chart-toolbar button,.spot-chart-drawing-tools button,.spot-indicator-tabs button{transition:none}}
