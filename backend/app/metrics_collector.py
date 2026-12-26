@@ -31,7 +31,10 @@ def _validated_timestamp(value: float | None) -> float:
     elif isinstance(value, bool) or not isinstance(value, (int, float)):
         raise MetricsCollectorError("invalid_timestamp")
     else:
-        stamp = float(value)
+        try:
+            stamp = float(value)
+        except (OverflowError, ValueError):
+            raise MetricsCollectorError("invalid_timestamp") from None
     if not math.isfinite(stamp) or stamp < 0:
         raise MetricsCollectorError("invalid_timestamp")
     return stamp
@@ -136,7 +139,11 @@ class SQLiteMetricsCollector:
     def _number(value: Any, *, integer: bool = False) -> int | float:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise MetricsCollectorError("invalid_metric_value")
-        if not math.isfinite(float(value)) or value < 0:
+        try:
+            numeric_value = float(value)
+        except (OverflowError, ValueError):
+            raise MetricsCollectorError("invalid_metric_value") from None
+        if not math.isfinite(numeric_value) or value < 0:
             raise MetricsCollectorError("invalid_metric_value")
         if integer and (not isinstance(value, int) or value > MAX_COUNTER):
             raise MetricsCollectorError("invalid_metric_counter")

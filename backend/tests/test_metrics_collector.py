@@ -38,7 +38,7 @@ def snapshots(count=0, active=0):
     return request, websocket
 
 
-@pytest.mark.parametrize("invalid_now", [True, False, "900", "nan", float("nan"), float("inf"), -1])
+@pytest.mark.parametrize("invalid_now", [True, False, "900", "nan", float("nan"), float("inf"), -1, 10**1000])
 @pytest.mark.parametrize("operation", ["flush", "snapshot"])
 def test_metrics_collector_rejects_non_numeric_or_invalid_timestamps_before_io(
     tmp_path, invalid_now, operation,
@@ -537,3 +537,9 @@ def test_independent_processes_can_cold_boot_shared_metrics_database(tmp_path):
         assert database.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     result_queue.close()
     result_queue.join_thread()
+
+
+
+def test_metrics_collector_rejects_unrepresentable_integer_metric_values():
+    with pytest.raises(MetricsCollectorError, match="invalid_metric_value"):
+        SQLiteMetricsCollector._number(10**1000)
