@@ -8,6 +8,8 @@ const btc = {
 };
 
 function trade(overrides: Record<string, unknown> = {}): SpotMarketEvent {
+  const receivedAtMs = typeof overrides.receivedAtMs === "number"
+    ? overrides.receivedAtMs : 1_800_000_000_000;
   return {
     type: "trade",
     provider: "binance_spot",
@@ -17,7 +19,8 @@ function trade(overrides: Record<string, unknown> = {}): SpotMarketEvent {
     price: "60000",
     quantity: "0.01",
     takerSide: "buy",
-    receivedAtMs: 1_800_000_000_000,
+    receivedAtMs,
+    eventTimeMs: receivedAtMs - 2,
     ...overrides,
   } as SpotMarketEvent;
 }
@@ -243,6 +246,23 @@ describe("ScannerPairTradeFlowAccumulator finite aggregates", () => {
   });
 });
 
+
+describe("ScannerPairTradeFlowAccumulator provider event-time integrity", () => {
+  it("rejects future and regressing provider event timestamps without advancing CVD", () => {
+    const flow = new ScannerPairTradeFlowAccumulator();
+    const start = 1_800_000_000_000;
+    expect(flow.publish(trade({ tradeId: 100, receivedAtMs: start, eventTimeMs: start - 2 }), btc)).toBe(true);
+    expect(flow.publish(trade({ tradeId: 101, receivedAtMs: start + 10, eventTimeMs: start + 11 }), btc)).toBe(false);
+    expect(flow.publish(trade({ tradeId: 101, receivedAtMs: start + 20, eventTimeMs: start - 3 }), btc)).toBe(false);
+    expect(flow.snapshot()).toMatchObject({
+      tradeCount: 1, lastTradeId: "100", lastProviderEventTimeMs: start - 2, lastIngestAgeMs: 2,
+    });
+    expect(flow.publish(trade({ tradeId: 101, receivedAtMs: start + 30, eventTimeMs: start + 28 }), btc)).toBe(true);
+    expect(flow.snapshot()).toMatchObject({
+      tradeCount: 2, lastTradeId: "101", lastProviderEventTimeMs: start + 28, lastIngestAgeMs: 2,
+    });
+  });
+});
 
 describe("ScannerPairTradeFlowAccumulator canonical UUID identity", () => {
   it("keeps one rolling window when the same UUID changes letter case", () => {
