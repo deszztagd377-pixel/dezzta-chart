@@ -41,9 +41,9 @@ export async function stopScannerPairStream(options: {
     await options.stream.stop();
     if (options.isMounted()) options.onStatus("closed");
   } catch (reason) {
-    if (!options.isMounted()) return;
-    options.onStatus("error");
-    options.onError(reason instanceof Error ? reason : new Error("Scanner stream shutdown was not confirmed."));
+    const error = reason instanceof Error ? reason : new Error("Scanner stream shutdown was not confirmed.");
+    if (options.isMounted()) options.onStatus("error");
+    options.onError(error);
   }
 }
 
@@ -190,7 +190,10 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       stream: selectedPairStream,
       isMounted: () => isMounted.current,
       onStatus: setScannerLiveStatus,
-      onError: reason => setScannerLiveError(reason.message),
+      onError: reason => {
+        if (isMounted.current) setScannerLiveError(reason.message);
+        else console.error("Scanner stream shutdown was not confirmed after unmount.", reason);
+      },
     });
   }, [selectedPairStream, isActive]);
 

@@ -247,14 +247,15 @@ describe("stopScannerPairStream", () => {
 
   it("does not update component state after unmount", async () => {
     const onStatus = vi.fn();
+    const failure = new Error("upstream close failed after unmount");
     const onError = vi.fn();
     await stopScannerPairStream({
-      stream: { stop: vi.fn().mockResolvedValue(undefined) },
+      stream: { stop: vi.fn().mockRejectedValue(failure) },
       isMounted: () => false,
       onStatus,
       onError,
     });
     expect(onStatus).not.toHaveBeenCalled();
-    expect(onError).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledWith(failure);
   });
 });
