@@ -100,6 +100,9 @@ export function parseBinanceSpotMessage(input, {
     const low = decimal(k.l, "kline low", { positive: true });
     const close = decimal(k.c, "kline close", { positive: true });
     const volume = decimal(k.v, "kline volume");
+    const quoteVolume = decimal(k.q, "kline quote volume");
+    const takerBuyBaseVolume = decimal(k.V, "taker buy base volume");
+    const takerBuyQuoteVolume = decimal(k.Q, "taker buy quote volume");
     const compare = (a, b) => {
       const [aw, af = ""] = a.split(".");
       const [bw, bf = ""] = b.split(".");
@@ -110,6 +113,9 @@ export function parseBinanceSpotMessage(input, {
     };
     if (compare(high, low) < 0 || compare(high, open) < 0 || compare(high, close) < 0 ||
         compare(low, open) > 0 || compare(low, close) > 0) throw new TypeError("Invalid kline OHLC range");
+    if (compare(takerBuyBaseVolume, volume) > 0 || compare(takerBuyQuoteVolume, quoteVolume) > 0) {
+      throw new TypeError("Invalid kline taker-buy volume exceeds total volume");
+    }
     const openTimeMs = timestamp(k.t, "kline open time");
     const closeTimeMs = timestamp(k.T, "kline close time");
     if (k.i === "1m" &&
@@ -121,10 +127,10 @@ export function parseBinanceSpotMessage(input, {
       openTimeMs,
       closeTimeMs,
       open, high, low, close, baseVolume: volume,
-      quoteVolume: decimal(k.q, "kline quote volume"),
+      quoteVolume,
       tradeCount: uint(k.n, "kline trade count"),
-      takerBuyBaseVolume: decimal(k.V, "taker buy base volume"),
-      takerBuyQuoteVolume: decimal(k.Q, "taker buy quote volume"),
+      takerBuyBaseVolume,
+      takerBuyQuoteVolume,
       closed: k.x === true,
       eventTimeMs: timestamp(payload.E, "kline event time"),
       stream, receivedAtMs,
