@@ -16,6 +16,8 @@ class FakeRedis:
         self.values = {}
         self.fail_set_after_commit = False
         self.fail_eval = False
+        self.fail_release_after_commit = False
+        self.fail_release_before_commit = False
 
     async def set(self, key, value, *, nx=False, px=None):
         if nx and key in self.values:
@@ -36,8 +38,14 @@ class FakeRedis:
         if "PEXPIRE" in script:
             return 1 if current == args[0] else 0
         if "redis.call('DEL'" in script:
+            if self.fail_release_before_commit:
+                self.fail_release_before_commit = False
+                raise ConnectionError("DEL failed before commit")
             if current == args[0]:
                 del self.values[key]
+                if self.fail_release_after_commit:
+                    self.fail_release_after_commit = False
+                    raise ConnectionError("DEL response lost after commit")
                 return 1
             return 0
         return 1 if current == args[0] else 0
@@ -186,5 +194,34 @@ def test_ack_consumer_lease_does_not_claim_after_ambiguous_set_by_another_owner(
             await lease.acquire()
         assert lease._acquired is False
         assert redis.values[lease.key] == "different-owner-token"
+
+    asyncio.run(scenario())
+
+
+
+def test_ack_consumer_lease_release_confirms_commit_after_lost_response():
+    async def scenario():
+        redis = FakeRedis()
+        lease = make_lease(redis)
+        await lease.acquire()
+        redis.fail_release_after_commit = True
+
+        assert await lease.release() is True
+        assert lease._acquired is False
+        assert lease.key not in redis.values
+
+    asyncio.run(scenario())
+
+
+def test_ack_consumer_lease_release_does_not_claim_success_before_commit():
+    async def scenario():
+        redis = FakeRedis()
+        lease = make_lease(redis)
+        await lease.acquire()
+        redis.fail_release_before_commit = True
+
+        assert await lease.release() is False
+        assert lease._acquired is False
+        assert redis.values[lease.key] == lease._token
 
     asyncio.run(scenario())

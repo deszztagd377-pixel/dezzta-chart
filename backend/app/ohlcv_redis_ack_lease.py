@@ -153,7 +153,15 @@ class RedisOhlcvAckConsumerLease:
                 _RELEASE_SCRIPT, 1, self.key, self._token,
             ) or 0)
         except Exception:
+            # A token-checked DEL may have committed before its response was
+            # lost. Read back the key and accept release only when this token
+            # is no longer present; never delete or claim a successor's lease.
+            try:
+                observed = await self.redis.get(self.key)
+            except Exception:
+                self._acquired = False
+                return False
             self._acquired = False
-            return False
+            return not (observed == self._token or observed == self._token.encode("utf-8"))
         self._acquired = False
         return released == 1
