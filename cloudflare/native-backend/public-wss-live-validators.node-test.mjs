@@ -24,6 +24,9 @@ const depthMessage = (overrides = {}) => ({
     deletedQuotes: [],
     depth: {
       bids: [["2034.5", "2", "7001"]], asks: [],
+      quoteObservations: [{ quoteId: "7001", side: "bid", price: "2034.5", size: "2",
+        observedAtMs: 1_700_000_041_000, observedAgeMs: 0,
+        lastUpdatedAtMs: 1_700_000_041_000, updateCount: 1 }],
       snapshotComplete: false, sequenceAvailable: false,
       integrity: "provider_sequence_unavailable",
     },
@@ -42,6 +45,11 @@ test("Binance smoke rejects zero or negative OHLC prices", () => {
   }
 });
 
+test("Binance smoke rejects misaligned or incorrectly sized one-minute candle windows", () => {
+  assert.equal(isValidBinanceSpotKline(kline({ openTimeMs: 1_700_000_040_001 }), "BTCUSDT"), false);
+  assert.equal(isValidBinanceSpotKline(kline({ closeTimeMs: 1_700_000_099_998 }), "BTCUSDT"), false);
+});
+
 test("Binance smoke rejects inconsistent OHLC bounds and malformed volume", () => {
   assert.equal(isValidBinanceSpotKline(kline({ high: "98" }), "BTCUSDT"), false);
   assert.equal(isValidBinanceSpotKline(kline({ baseVolume: "-1" }), "BTCUSDT"), false);
@@ -49,6 +57,20 @@ test("Binance smoke rejects inconsistent OHLC bounds and malformed volume", () =
 
 test("cTrader smoke accepts a real-shaped depth delta and explicit missing sequence capability", () => {
   assert.equal(isValidCtraderDepthMessage(depthMessage(), "XAUUSD", 1_700_000_042_000), true);
+});
+
+test("cTrader smoke rejects inconsistent quote observation age and book identity", () => {
+  const staleAge = depthMessage();
+  staleAge.event.depth.quoteObservations[0].observedAgeMs = 1;
+  assert.equal(isValidCtraderDepthMessage(staleAge, "XAUUSD", 1_700_000_042_000), false);
+
+  const mismatchedPrice = depthMessage();
+  mismatchedPrice.event.depth.quoteObservations[0].price = "2034.6";
+  assert.equal(isValidCtraderDepthMessage(mismatchedPrice, "XAUUSD", 1_700_000_042_000), false);
+
+  const missingObservation = depthMessage();
+  missingObservation.event.depth.quoteObservations = [];
+  assert.equal(isValidCtraderDepthMessage(missingObservation, "XAUUSD", 1_700_000_042_000), false);
 });
 
 test("cTrader smoke rejects zero-size or malformed resting quotes", () => {
