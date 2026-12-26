@@ -235,6 +235,13 @@ export class SpotMarketHub {
     if (existingIndex >= 0 && recent[existingIndex].payload === payload) {
       return json({ accepted: true, duplicate: true, symbol: identity.symbol });
     }
+    // Trades, depth deltas and book-ticker updates are immutable provider
+    // events: the same provider ID with different content is an integrity
+    // conflict, not a replacement. Klines are intentionally mutable while
+    // their candle window is open, so later updates may replace that window.
+    if (existingIndex >= 0 && event.type !== "kline") {
+      return json({ error: "spot_event_id_payload_conflict", eventType: event.type, eventId }, 409);
+    }
     const stored = { eventId, payload, event };
     if (existingIndex >= 0) recent[existingIndex] = stored;
     else recent.push(stored);
