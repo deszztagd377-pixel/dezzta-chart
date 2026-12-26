@@ -126,6 +126,9 @@ export class OhlcvHub {
     this.env = env;
     this.sql = ctx.storage.sql;
     this.mappingCache = new Map();
+    this.lifecycleGeneration = 0;
+    this.shutdownInProgress = false;
+    this.stopPromise = null;
     this.sql.exec("CREATE TABLE IF NOT EXISTS ohlcv_bars (series_key TEXT NOT NULL, ts_start_ns TEXT NOT NULL, payload TEXT NOT NULL, updated_cursor INTEGER NOT NULL, PRIMARY KEY(series_key, ts_start_ns))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS ohlcv_outbox (cursor INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL UNIQUE, series_key TEXT NOT NULL, series_json TEXT NOT NULL, bar_json TEXT NOT NULL, created_at_ms INTEGER NOT NULL)");
     this.sql.exec("CREATE INDEX IF NOT EXISTS ohlcv_outbox_series_cursor ON ohlcv_outbox(series_key, cursor)");
@@ -218,26 +221,46 @@ export class OhlcvHub {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/internal/stop" && request.method === "POST") {
-      const sockets = this.activeSockets();
-      for (const socket of sockets) {
-        const a = socket.deserializeAttachment();
-        if (a?.subscribed && a.ackLeaseId) {
-          this.sql.exec("DELETE FROM ohlcv_ack_leases WHERE subject_id=? AND series_key=? AND lease_id=? AND fencing_token=?",
-            a.subjectId, a.seriesKey, a.ackLeaseId, a.fencingToken);
-          this.sql.exec("DELETE FROM ohlcv_ack_pending WHERE stream_id=?", a.streamId);
-        }
+      if (this.stopPromise) {
+        const result = await this.stopPromise;
+        return json(result.body, result.status);
       }
-      const closeResults = await Promise.all(sockets.map(socket =>
-        closeWebSocketAndConfirm(socket, 1012, "OHLCV Server Master is OFF"),
-      ));
-      const afterClose = this.activeSockets();
-      const remaining = afterClose.filter(socket => socket.readyState < 2).length;
-      const closing = afterClose.filter(socket => socket.readyState === 2).length;
-      const confirmed = closeResults.every(Boolean) && afterClose.length === 0;
-      await this.refreshAuthAlarm();
-      return json({
-        stopped: confirmed, confirmed, closeRequested: sockets.length, remaining, closing,
-      }, confirmed ? 200 : 503);
+      this.lifecycleGeneration = (this.lifecycleGeneration ?? 0) + 1;
+      this.shutdownInProgress = true;
+      const operation = (async () => {
+        try {
+          const sockets = this.activeSockets();
+          for (const socket of sockets) {
+            const a = socket.deserializeAttachment();
+            if (a?.subscribed && a.ackLeaseId) {
+              this.sql.exec("DELETE FROM ohlcv_ack_leases WHERE subject_id=? AND series_key=? AND lease_id=? AND fencing_token=?",
+                a.subjectId, a.seriesKey, a.ackLeaseId, a.fencingToken);
+              this.sql.exec("DELETE FROM ohlcv_ack_pending WHERE stream_id=?", a.streamId);
+            }
+          }
+          const closeResults = await Promise.all(sockets.map(socket =>
+            closeWebSocketAndConfirm(socket, 1012, "OHLCV Server Master is OFF"),
+          ));
+          const afterClose = this.activeSockets();
+          const remaining = afterClose.filter(socket => socket.readyState < 2).length;
+          const closing = afterClose.filter(socket => socket.readyState === 2).length;
+          const confirmed = closeResults.every(Boolean) && afterClose.length === 0;
+          await this.refreshAuthAlarm();
+          return {
+            status: confirmed ? 200 : 503,
+            body: { stopped: confirmed, confirmed, closeRequested: sockets.length, remaining, closing },
+          };
+        } finally {
+          this.shutdownInProgress = false;
+        }
+      })();
+      this.stopPromise = operation;
+      try {
+        const result = await operation;
+        return json(result.body, result.status);
+      } finally {
+        if (this.stopPromise === operation) this.stopPromise = null;
+      }
     }
     if (url.pathname === "/internal/ingest" && request.method === "POST") return this.ingest(request);
     if (url.pathname === "/internal/snapshot" && request.method === "POST") return this.snapshot(request);
@@ -586,7 +609,11 @@ export class OhlcvHub {
   }
 
   async ingest(request) {
+    const lifecycleGeneration = this.lifecycleGeneration ?? 0;
+    const shutdownError = () => json({ error: "ohlcv_server_disabled_during_ingest" }, 409);
+    if (this.shutdownInProgress) return shutdownError();
     if (this.env.OHLCV_SOURCE_APPROVED !== "true" || this.env.OHLCV_PROVIDER_TERMS_VERIFIED !== "true" || !(await this.serverEnabled())) return json({ error: "ohlcv_source_terms_not_approved_or_disabled" }, 409);
+    if (this.shutdownInProgress || lifecycleGeneration !== (this.lifecycleGeneration ?? 0)) return shutdownError();
     let body;
     try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
     let identity, bar;
@@ -596,15 +623,23 @@ export class OhlcvHub {
       if (bar.origin !== "provider") throw new TypeError("Only provider-origin bars are accepted");
     } catch (error) { return json({ error: "invalid_ohlcv_event", detail: error instanceof Error ? error.message : "invalid" }, 400); }
     const seriesKey = await sha256(canonicalJson(identity));
+    if (this.shutdownInProgress || lifecycleGeneration !== (this.lifecycleGeneration ?? 0)) return shutdownError();
     const now = Date.now();
     const cached = this.mappingCache.get(seriesKey);
     let authorized = cached && cached.expiresAtMs > now;
     if (!authorized) {
       authorized = await this.isIngestMappingActive(identity);
+      if (this.shutdownInProgress || lifecycleGeneration !== (this.lifecycleGeneration ?? 0)) return shutdownError();
       this.mappingCache.set(seriesKey, { expiresAtMs: now + 60_000, authorized });
       if (this.mappingCache.size > 1_000) this.mappingCache.delete(this.mappingCache.keys().next().value);
     }
     if (!authorized) return json({ error: "provider_mapping_inactive" }, 403);
+    // Re-read the authoritative server switch after every asynchronous mapping
+    // lookup. The generation fence catches a concurrent internal stop; this
+    // final D1 read also catches an OFF that changed the persisted control.
+    if (this.shutdownInProgress || lifecycleGeneration !== (this.lifecycleGeneration ?? 0) ||
+        !(await this.serverEnabled()) ||
+        this.shutdownInProgress || lifecycleGeneration !== (this.lifecycleGeneration ?? 0)) return shutdownError();
     const barJson = canonicalJson(bar);
     const previous = this.one("SELECT payload FROM ohlcv_bars WHERE series_key=? AND ts_start_ns=?", seriesKey, bar.tsStartNs);
     if (previous?.payload === barJson) return json({ accepted: true, duplicate: true });
