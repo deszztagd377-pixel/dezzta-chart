@@ -54,6 +54,20 @@ test("cTrader smoke accepts a real-shaped depth delta and explicit missing seque
   assert.equal(isValidCtraderDepthMessage(depthMessage(), "XAUUSD", 1_700_000_042_000), true);
 });
 
+test("cTrader smoke rejects inconsistent quote observation age and book identity", () => {
+  const staleAge = depthMessage();
+  staleAge.event.depth.quoteObservations[0].observedAgeMs = 1;
+  assert.equal(isValidCtraderDepthMessage(staleAge, "XAUUSD", 1_700_000_042_000), false);
+
+  const mismatchedPrice = depthMessage();
+  mismatchedPrice.event.depth.quoteObservations[0].price = "2034.6";
+  assert.equal(isValidCtraderDepthMessage(mismatchedPrice, "XAUUSD", 1_700_000_042_000), false);
+
+  const missingObservation = depthMessage();
+  missingObservation.event.depth.quoteObservations = [];
+  assert.equal(isValidCtraderDepthMessage(missingObservation, "XAUUSD", 1_700_000_042_000), false);
+});
+
 test("cTrader smoke rejects zero-size or malformed resting quotes", () => {
   const message = depthMessage();
   message.event.newQuotes[0].size = "0";
