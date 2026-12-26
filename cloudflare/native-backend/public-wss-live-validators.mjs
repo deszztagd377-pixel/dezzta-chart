@@ -19,7 +19,8 @@ export function isValidBinanceSpotKline(event, symbol) {
   if (!event || event.type !== "kline" || event.provider !== "binance_spot" ||
       event.symbol !== symbol || event.interval !== "1m" ||
       !Number.isSafeInteger(event.openTimeMs) || event.openTimeMs < 0 ||
-      !Number.isSafeInteger(event.closeTimeMs) || event.closeTimeMs < event.openTimeMs ||
+      !Number.isSafeInteger(event.closeTimeMs) ||
+      event.openTimeMs % 60_000 !== 0 || event.closeTimeMs !== event.openTimeMs + 59_999 ||
       !Number.isSafeInteger(event.eventTimeMs) || event.eventTimeMs < event.openTimeMs ||
       !Number.isSafeInteger(event.receivedAtMs) || event.receivedAtMs < 0 ||
       !Number.isSafeInteger(event.tradeCount) || event.tradeCount < 0 ||
