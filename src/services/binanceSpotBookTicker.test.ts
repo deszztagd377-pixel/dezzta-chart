@@ -261,3 +261,20 @@ describe("Binance top-of-book numeric boundaries", () => {
     expect(Number.isFinite(metrics.askNotional)).toBe(true);
   });
 });
+
+
+describe("Binance public scanner catalogue coverage", () => {
+  it("reports catalogue symbols omitted by the provider instead of implying a complete scan", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify([
+      { symbol: "BTCUSDT", bidPrice: "60000", bidQty: "0.5", askPrice: "60001", askQty: "0.4" },
+      { symbol: "ETHUSDT", bidPrice: "2000", bidQty: "2", askPrice: "2001", askQty: "1" },
+      { symbol: "UNLISTEDUSDT", bidPrice: "1", bidQty: "1", askPrice: "2", askQty: "1" },
+    ]), { status: 200 }));
+    const result = await fetchBinanceSpotPublicScannerSnapshot({ instruments: scannerInstruments, fetchImpl });
+    expect(result.catalogSymbols).toBe(4);
+    expect(result.eligibleSymbols).toBe(2);
+    expect(result.scannedSymbols).toBe(3);
+    expect(result.missingSymbols).toEqual(["SOLBTC", "XRPUSDC"]);
+    expect(result.rows.map(row => row.ticker.symbol)).toEqual(["BTCUSDT", "ETHUSDT"]);
+  });
+});
