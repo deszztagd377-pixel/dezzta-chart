@@ -185,8 +185,15 @@ export class SpotMarketHub {
       if (new TextEncoder().encode(JSON.stringify(event)).byteLength > MAX_EVENT_BYTES) {
         throw new TypeError("Spot event exceeds byte limit");
       }
-      if (!Number.isSafeInteger(event.receivedAtMs) || event.receivedAtMs < 0) {
+      if (!Number.isSafeInteger(event.receivedAtMs) || event.receivedAtMs <= 0) {
         throw new TypeError("Invalid receive timestamp");
+      }
+      const hasValidProviderTime = Number.isSafeInteger(event.eventTimeMs) &&
+        event.eventTimeMs > 0 && event.eventTimeMs <= event.receivedAtMs;
+      const requiresProviderTime = ["trade", "kline", "depth_update"].includes(event.type);
+      if ((requiresProviderTime && !hasValidProviderTime) ||
+          (event.eventTimeMs !== undefined && event.eventTimeMs !== null && !hasValidProviderTime)) {
+        throw new TypeError("Invalid provider event timestamp");
       }
     } catch (error) {
       return json({
