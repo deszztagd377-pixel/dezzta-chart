@@ -162,8 +162,8 @@ export class CtraderMarketHub {
       }
       this.accountFramesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
     }
-    // Reservation awaits may overlap Global OFF or a pair switch. Fence the
-    // event to the adapter and lifecycle that were active when it arrived.
+    // The account reservation awaits. If OFF or pair switch happened while it
+    // was suspended, stop before reserving provider quota or publishing data.
     if (this.adapter !== adapter || this.activeSymbol !== activeSymbol ||
         this.lifecycleGeneration !== lifecycleGeneration || this.stopPromise ||
         this.quotaStopInProgress) return false;
