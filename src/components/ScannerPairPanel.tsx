@@ -606,7 +606,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
             <h3 id="scanner-pair-live-book-title">All-catalog top-of-book snapshots · Binance Spot</h3>
             <p>Satu snapshot publik mencakup simbol dari katalog Spot aktif yang disinkronkan dari exchangeInfo, lintas quote asset, maksimal 3.000 baris. Ranking quote notional dikelompokkan menurut quote asset agar satuan berbeda tidak dibandingkan; spread dan imbalance Level 1 dapat dibandingkan lintas pair. Ini bukan full depth dan tidak membuka WebSocket.</p>
           </div>
-          <strong>{topOfBookSnapshot ? `${topOfBookSnapshot.rows.length} / ${topOfBookSnapshot.eligibleSymbols} eligible` : topOfBookState.toUpperCase()}</strong>
+          <strong>{topOfBookSnapshot ? `${topOfBookSnapshot.rows.length} rows · ${topOfBookSnapshot.eligibleSymbols}/${topOfBookSnapshot.catalogSymbols} valid` : topOfBookState.toUpperCase()}</strong>
         </header>
         {topOfBookError && <p className="scanner-pair__message scanner-pair__message--error" role="alert">{topOfBookError}</p>}
         {!topOfBookSnapshot && topOfBookState !== "loading" && !topOfBookError && (
@@ -614,7 +614,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
         )}
         {topOfBookSnapshot && (
           <>
-            <p className="scanner-pair__live-meta">Sumber: Binance public REST · katalog {topOfBookCatalogSource === "owner_d1" ? "owner-synced D1" : "public exchangeInfo"} · status {topOfBookFreshness?.state.toUpperCase() ?? "INVALID"} · umur lokal {topOfBookFreshness?.ageMs === null || topOfBookFreshness?.ageMs === undefined ? "tidak valid" : (topOfBookFreshness.ageMs / 1000).toFixed(1) + " detik"} · {topOfBookSnapshot.requestCount} request · {topOfBookSnapshot.eligibleSymbols} simbol katalog valid dari {topOfBookSnapshot.scannedSymbols} simbol · {topOfBookSnapshot.rejectedRows} baris ditolak · ranking {topOfBookRankingLabel} · diterima {new Date(topOfBookSnapshot.receivedAtMs).toLocaleTimeString()}</p>
+            <p className="scanner-pair__live-meta">Sumber: Binance public REST · katalog {topOfBookCatalogSource === "owner_d1" ? "owner-synced D1" : "public exchangeInfo"} · status {topOfBookFreshness?.state.toUpperCase() ?? "INVALID"} · umur lokal {topOfBookFreshness?.ageMs === null || topOfBookFreshness?.ageMs === undefined ? "tidak valid" : (topOfBookFreshness.ageMs / 1000).toFixed(1) + " detik"} · {topOfBookSnapshot.requestCount} request · {topOfBookSnapshot.eligibleSymbols}/{topOfBookSnapshot.catalogSymbols} simbol katalog valid · {topOfBookSnapshot.missingSymbols.length} simbol tidak dikirim provider · {topOfBookSnapshot.rejectedRows} baris ditolak · ranking {topOfBookRankingLabel} · diterima {new Date(topOfBookSnapshot.receivedAtMs).toLocaleTimeString()}</p>
             {topOfBookFreshness?.state !== "fresh" && (
               <p className="scanner-pair__message scanner-pair__message--error" role="status">
                 Snapshot top-of-book sudah stale atau timestamp lokal tidak valid. Data tetap ditampilkan sebagai observasi historis, bukan kondisi live terkini. Ambil snapshot baru untuk memperbarui.
