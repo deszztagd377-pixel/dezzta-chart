@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   analyzeBinanceSpotTopOfBook,
+  fetchBinanceSpotBookTickerSnapshot,
   rankBinanceSpotScannerRows,
   type BinanceSpotBookTicker,
   type BinanceSpotPublicScannerRow,
@@ -96,5 +97,41 @@ describe("Binance Spot scanner ranking modes", () => {
       Array.from({ length: 10_001 }, (_, index) => row("PAIR" + String(index).padStart(5, "0"), 100, 1, 101, 1)),
       "spread",
     )).toThrow("supported row limit");
+  });
+});
+
+describe("Binance Spot all-pair top-of-book snapshot", () => {
+  it("accepts more than 1,000 catalogue instruments in one explicit public REST request", async () => {
+    const instruments = Array.from({ length: 1_001 }, (_, index) => ({
+      rawSymbol: "COIN" + String(index).padStart(4, "0") + "USDT",
+    }));
+    const payload = instruments.map(instrument => ({
+      symbol: instrument.rawSymbol,
+      bidPrice: "1",
+      bidQty: "2",
+      askPrice: "1.01",
+      askQty: "3",
+    }));
+    let requestCount = 0;
+    const snapshot = await fetchBinanceSpotBookTickerSnapshot({
+      instruments,
+      fetchImpl: async (input, init) => {
+        requestCount += 1;
+        expect(String(input)).toBe("https://data-api.binance.vision/api/v3/ticker/bookTicker");
+        expect(init?.method).toBe("GET");
+        return new Response(JSON.stringify(payload), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      },
+    });
+
+    expect(requestCount).toBe(1);
+    expect(snapshot.requestCount).toBe(1);
+    expect(snapshot.requestedSymbols).toBe(1_001);
+    expect(snapshot.returnedSymbols).toBe(1_001);
+    expect(snapshot.missingSymbols).toEqual([]);
+    expect(snapshot.tickers).toHaveLength(1_001);
+    expect(snapshot.source).toBe("binance_spot_public_rest");
   });
 });
