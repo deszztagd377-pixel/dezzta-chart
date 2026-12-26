@@ -155,6 +155,9 @@ export class ScannerLiquidityChangeAccumulator {
         !Number.isSafeInteger(snapshot.timestampMs) || snapshot.timestampMs <= 0 ||
         !validLevels(snapshot.bids, "bid") || !validLevels(snapshot.asks, "ask") ||
         (!snapshot.bids.length && !snapshot.asks.length)) return null;
+    const bestBid = snapshot.bids[0]?.price;
+    const bestAsk = snapshot.asks[0]?.price;
+    if (bestBid !== undefined && bestAsk !== undefined && bestBid >= bestAsk) return null;
 
     // Individual price × size values can be finite while their aggregate is not.
     // Reject such snapshots before they enter the consecutive-depth baseline.
