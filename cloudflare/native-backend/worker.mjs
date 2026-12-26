@@ -846,10 +846,15 @@ async function connectSpotWebSocket(request, env) {
   let control;
   try { control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(); }
   catch { return json({ error: "spot_control_unavailable" }, 503); }
-  if (control?.enabled !== 1 || env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
-      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
-      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true") {
-    return json({ error: "spot_market_data_disabled_or_zero_cost_gate_missing" }, 503);
+  const spotBlockReason = control?.enabled !== 1 ? "market_data_disabled" :
+    env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ? "source_not_approved" :
+    env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ? "provider_terms_not_verified" :
+    env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true" ? "zero_cost_billing_not_verified" : null;
+  if (spotBlockReason !== null) {
+    return json({
+      error: "spot_market_data_disabled_or_zero_cost_gate_missing",
+      reason: spotBlockReason,
+    }, 503);
   }
   const queryKeys = [...new URL(request.url).searchParams.keys()];
   const offeredProtocols = (request.headers.get("sec-websocket-protocol") || "")
