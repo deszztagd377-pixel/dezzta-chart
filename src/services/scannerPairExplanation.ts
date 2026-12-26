@@ -44,7 +44,9 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
     (Number.isSafeInteger(context.nowMs) && context.nowMs >= 0 &&
       Number.isSafeInteger(flow?.lastReceivedAtMs) &&
       Number(flow?.lastReceivedAtMs) <= context.nowMs &&
-      context.nowMs - Number(flow?.lastReceivedAtMs) <= MAX_LIVE_CONTEXT_AGE_MS);
+      context.nowMs - Number(flow?.lastReceivedAtMs) <= MAX_LIVE_CONTEXT_AGE_MS &&
+      Number.isSafeInteger(flow?.lastIngestAgeMs) &&
+      Number(flow?.lastIngestAgeMs) <= MAX_LIVE_CONTEXT_AGE_MS);
   const flowQuoteDelta = flowTotalsValid && flow
     ? flow.buyQuoteNotional - flow.sellQuoteNotional : Number.NaN;
   const flowBaseDelta = flowTotalsValid && flow
