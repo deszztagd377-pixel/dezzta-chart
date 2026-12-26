@@ -66,6 +66,7 @@ export class CtraderMarketHub {
     this.startPromise = null;
     this.startSymbol = null;
     this.startQueue = Promise.resolve();
+    this.eventQueue = Promise.resolve();
     this.stopPromise = null;
     this.lifecycleGeneration = 0;
     this.pairSwitchInProgress = false;
@@ -161,6 +162,11 @@ export class CtraderMarketHub {
       }
       this.accountFramesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
     }
+    // Reservation awaits may overlap Global OFF or a pair switch. Fence the
+    // event to the adapter and lifecycle that were active when it arrived.
+    if (this.adapter !== adapter || this.activeSymbol !== activeSymbol ||
+        this.lifecycleGeneration !== lifecycleGeneration || this.stopPromise ||
+        this.quotaStopInProgress) return false;
     if (this.framesRemainingInQuotaReservation <= 0) {
       if (!this.quotaGuard.reserveFrames(SPOT_DAILY_QUOTA_POLICY.framesPerReservation, now)) {
         await this.stopForQuota("ctrader_daily_request_budget_exhausted");
@@ -172,7 +178,24 @@ export class CtraderMarketHub {
   }
 
   async handleAdapterEvent(message) {
-    if (this.quotaStopInProgress || !this.adapter) return false;
+    // Provider callbacks may arrive concurrently. Serialize quota reservations
+    // and downstream delivery so two frames cannot consume one reservation slot.
+    const previous = this.eventQueue;
+    let release;
+    this.eventQueue = new Promise(resolve => { release = resolve; });
+    await previous;
+    try {
+      return await this.handleAdapterEventExclusive(message);
+    } finally {
+      release();
+    }
+  }
+
+  async handleAdapterEventExclusive(message) {
+    const adapter = this.adapter;
+    const activeSymbol = this.activeSymbol;
+    const lifecycleGeneration = this.lifecycleGeneration;
+    if (this.quotaStopInProgress || !adapter) return false;
     const quotaCheckAtMs = Date.now();
     if (!Number.isSafeInteger(this.accountActiveQuotaReservedUntilMs) ||
         quotaCheckAtMs >= this.accountActiveQuotaReservedUntilMs) {
@@ -198,6 +221,9 @@ export class CtraderMarketHub {
       }
       this.framesRemainingInQuotaReservation = SPOT_DAILY_QUOTA_POLICY.framesPerReservation;
     }
+    if (this.adapter !== adapter || this.activeSymbol !== activeSymbol ||
+        this.lifecycleGeneration !== lifecycleGeneration || this.stopPromise ||
+        this.quotaStopInProgress) return false;
     this.accountFramesRemainingInQuotaReservation -= 1;
     this.framesRemainingInQuotaReservation -= 1;
     this.broadcast(message);
