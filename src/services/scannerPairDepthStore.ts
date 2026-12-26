@@ -27,6 +27,7 @@ function parseLevels(value: unknown, side: 'bid' | 'ask'): Array<{ price: number
     const price = decimal(row[0]);
     const size = decimal(row[1]);
     if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(size) || size <= 0 ||
+        !Number.isFinite(price * size) || price * size <= 0 ||
         (side === 'bid' ? price >= previousPrice : price <= previousPrice)) return null;
     levels.push({ price, size });
     previousPrice = price;
