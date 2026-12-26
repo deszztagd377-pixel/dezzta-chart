@@ -27,6 +27,12 @@ vi.mock('../services/ohlcvSeriesSupervisorRegistry', () => ({
   ohlcvSeriesSupervisorRegistry: { acquire: mocks.acquireSupervisor },
 }));
 
+// Keep the lifecycle test isolated from the Capacitor/jeep-sqlite custom element.
+// Persistence is not under test here; the repository returns no cached series.
+vi.mock('../services/sqliteOhlcvRepository', () => ({
+  sqliteOhlcvRepository: { loadSeries: vi.fn(async () => null) },
+}));
+
 import CandlestickChart from './CandlestickChart';
 import { marketDataSeriesStore } from '../services/marketDataSeriesStore';
 import { getBucketIdentityForTimeframe } from '../utils/ohlcvBucketPolicy';

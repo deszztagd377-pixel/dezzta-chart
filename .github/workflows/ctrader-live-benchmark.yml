@@ -9,6 +9,14 @@ on:
       - cloudflare/native-backend/benchmark-ctrader-live.mjs
       - cloudflare/native-backend/benchmark-ctrader-live.node-test.mjs
       - cloudflare/native-backend/ctrader-openapi-live.mjs
+  pull_request:
+    branches:
+      - work/cloudflare-native-backend
+    paths:
+      - .github/workflows/ctrader-live-benchmark.yml
+      - cloudflare/native-backend/benchmark-ctrader-live.mjs
+      - cloudflare/native-backend/benchmark-ctrader-live.node-test.mjs
+      - cloudflare/native-backend/ctrader-openapi-live.mjs
   workflow_dispatch:
     inputs:
       confirm_live_readonly_benchmark:
@@ -35,8 +43,7 @@ concurrency:
 
 jobs:
   policy:
-    name: Validate cTrader benchmark policy on code changes
-    if: github.event_name == 'push'
+    name: Validate cTrader benchmark policy on push and dispatch
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
