@@ -82,6 +82,31 @@ jobs:
               raise SystemExit("health endpoint did not report status=ok")
           print("health_payload_status=ok")
           PY
+          READY_BODY_FILE="$(mktemp)"
+          trap 'rm -f "$BODY_FILE" "$READY_BODY_FILE"' EXIT
+          READY_CODE="$(curl --proto '=https' --tlsv1.2 --silent --show-error --output "$READY_BODY_FILE" --write-out '%{http_code}' --max-time 20 "$ORIGIN/ready")"
+          echo "readiness_http_status=$READY_CODE observed_at=$(date -u +%FT%TZ)" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$READY_CODE" = "200" || { echo "::error::Gate 10 readiness endpoint expected HTTP 200, received $READY_CODE."; exit 1; }
+          python3 - "$READY_BODY_FILE" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          try:
+              payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+              raise SystemExit(f"readiness endpoint returned invalid JSON: {type(exc).__name__}")
+          if not isinstance(payload, dict) or payload.get("status") != "ready":
+              reason = payload.get("reason") if isinstance(payload, dict) else "invalid_payload"
+              raise SystemExit(f"backend readiness is not ready: {reason}")
+          required = {"service", "storage", "schema", "websocket"}
+          if not required.issubset(payload):
+              raise SystemExit("readiness endpoint omitted required backend contract fields")
+          if payload.get("storage") != "d1" or payload.get("schema") != "native-v2" or payload.get("websocket") != "durable-object":
+              raise SystemExit("readiness endpoint reported an unexpected backend contract")
+          print("readiness_payload_status=ready")
+          print("spot_provider_status=" + str((payload.get("spot") or {}).get("status", "unknown")))
+          print("ctrader_provider_status=" + str((payload.get("ctrader") or {}).get("status", "unknown")))
+          PY
 
       - name: Open or update deduplicated health incident
         if: failure() && env.URL != ''

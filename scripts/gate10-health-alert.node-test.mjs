@@ -61,3 +61,24 @@ test("controlled health drill requires the exact expected HTTP 404 before exerci
   assert.match(workflow, /Controlled 404 observed; intentionally failing this run to exercise incident delivery/);
   assert.match(workflow, /exit 1[\s\S]*?test "\$CODE" = "200"/);
 });
+
+
+test("Gate 10 checks backend readiness separately from process liveness", () => {
+  assert.match(workflow, /READY_CODE=.*\$ORIGIN\/ready/);
+  assert.match(workflow, /readiness_http_status=\$READY_CODE/);
+  assert.match(workflow, /test "\$READY_CODE" = "200"/);
+  assert.match(workflow, /payload\.get\("status"\) != "ready"/);
+  assert.match(workflow, /required = \{"service", "storage", "schema", "websocket"\}/);
+  assert.match(workflow, /payload\.get\("storage"\) != "d1"/);
+  assert.match(workflow, /payload\.get\("schema"\) != "native-v2"/);
+  assert.match(workflow, /payload\.get\("websocket"\) != "durable-object"/);
+  assert.match(workflow, /spot_provider_status=/);
+  assert.match(workflow, /ctrader_provider_status=/);
+});
+
+test("Gate 10 readiness probe is read-only and does not activate either provider", () => {
+  assert.doesNotMatch(workflow, /market-feeds\/on|market-feeds\/off|--request POST|--request PUT/);
+  assert.match(workflow, /\$ORIGIN\/ready/);
+  assert.match(workflow, /spot_provider_status=/);
+  assert.match(workflow, /ctrader_provider_status=/);
+});
