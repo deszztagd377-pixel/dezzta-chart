@@ -174,6 +174,18 @@ describe('ScannerDepthSnapshotStore', () => {
     );
   });
 
+  it('retains separate venue snapshots for the same canonical instrument', () => {
+    const store = new ScannerDepthSnapshotStore();
+    const secondVenue = { ...identity, venue: 'BINANCE_SPOT_SECONDARY' };
+    expect(store.publish(depth(10), identity)).toBe(true);
+    expect(store.publish(depth(11), secondVenue)).toBe(true);
+    const snapshots = store.getSnapshot().snapshots;
+    expect(snapshots).toHaveLength(2);
+    expect(snapshots.map(snapshot => snapshot.venue).sort()).toEqual([
+      'BINANCE_SPOT', 'BINANCE_SPOT_SECONDARY',
+    ]);
+  });
+
   it('keeps distinct instruments isolated and clears only on explicit clear', () => {
     const store = new ScannerDepthSnapshotStore();
     expect(store.publish(depth(10), identity)).toBe(true);
