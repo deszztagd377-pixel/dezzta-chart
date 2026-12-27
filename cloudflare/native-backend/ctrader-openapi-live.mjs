@@ -516,7 +516,15 @@ export class CtraderOpenApiLiveAdapter {
         this.lastError = "ctrader_event_consumer_callback_failed";
       }
     } catch (error) {
-      this.lastError = error instanceof Error ? error.message : "ctrader_market_data_parse_failed";
+      const parseError = error instanceof Error ? error.message : "ctrader_market_data_parse_failed";
+      this.lastError = message.payloadType === TYPE.DEPTH_EVENT &&
+        /duplicate cTrader depth quote ID/i.test(parseError)
+        ? "ctrader_depth_duplicate_quote_id" : parseError;
+      if (message.payloadType === TYPE.DEPTH_EVENT) {
+        this.depthQuotes.clear();
+        this.depthResyncRequired = true;
+        this.setStatus("resync_required", this.lastError);
+      }
       this.closeAfterProviderFailure(
         1002, "invalid_market_data_frame", this.lastError,
         "ctrader_market_data_close_unconfirmed",
@@ -552,6 +560,17 @@ export class CtraderOpenApiLiveAdapter {
       this.lastError = "ctrader_monotonic_receive_time_moved_backwards";
       this.setStatus("resync_required", this.lastError);
       return false;
+    }
+    const seenNewQuoteIds = new Set();
+    for (const quote of event.newQuotes) {
+      if (seenNewQuoteIds.has(quote.id)) {
+        this.depthQuotes.clear();
+        this.depthResyncRequired = true;
+        this.lastError = "ctrader_depth_duplicate_quote_id";
+        this.setStatus("resync_required", this.lastError);
+        return false;
+      }
+      seenNewQuoteIds.add(quote.id);
     }
     const deleted = [];
     for (const id of event.deletedQuotes) {
