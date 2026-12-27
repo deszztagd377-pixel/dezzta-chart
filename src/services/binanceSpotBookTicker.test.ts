@@ -5,6 +5,7 @@ import {
   fetchBinanceSpotPublicCatalog,
   fetchBinanceSpotPublicScannerSnapshot,
   BINANCE_SPOT_SCANNER_MAX_ROWS,
+  BINANCE_PUBLIC_REST_TIMEOUT_MS,
 } from "./binanceSpotBookTicker";
 
 const instruments = [{ rawSymbol: "BTCUSDT" }, { rawSymbol: "ETHUSDT" }];
@@ -106,8 +107,28 @@ describe("Binance public bookTicker snapshot", () => {
     await fetchBinanceSpotBookTickerSnapshot({ instruments, signal: controller.signal, fetchImpl });
     expect(fetchImpl).toHaveBeenCalledWith(
       "https://data-api.binance.vision/api/v3/ticker/bookTicker",
-      expect.objectContaining({ signal: controller.signal }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
+  });
+
+  it("aborts a stalled public scanner request within the bounded REST deadline", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchImpl = vi.fn<typeof fetch>().mockImplementation((_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+        }),
+      );
+      const pending = expect(fetchBinanceSpotPublicScannerSnapshot({
+        instruments: scannerInstruments,
+        fetchImpl,
+      })).rejects.toThrow(`timed out after ${BINANCE_PUBLIC_REST_TIMEOUT_MS} ms`);
+      await vi.advanceTimersByTimeAsync(BINANCE_PUBLIC_REST_TIMEOUT_MS);
+      await pending;
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reports missing catalogue symbols instead of fabricating values", async () => {
