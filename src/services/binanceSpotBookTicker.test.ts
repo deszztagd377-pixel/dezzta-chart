@@ -229,6 +229,22 @@ describe("Binance public 3,000-pair scanner snapshot", () => {
     expect(result.missingSymbols).toEqual(["BADUSDT"]);
   });
 
+  it("counts malformed provider rows but ignores valid symbols outside the active catalogue", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify([
+      null, [],
+      { symbol: 42, bidPrice: "1", bidQty: "1", askPrice: "2", askQty: "1" },
+      { symbol: "bad symbol", bidPrice: "1", bidQty: "1", askPrice: "2", askQty: "1" },
+      { symbol: "UNLISTEDUSDT", bidPrice: "1", bidQty: "1", askPrice: "2", askQty: "1" },
+      { symbol: "BTCUSDT", bidPrice: "60000", bidQty: "1", askPrice: "60001", askQty: "1" },
+    ]), { status: 200 }));
+    const result = await fetchBinanceSpotPublicScannerSnapshot({ instruments: scannerInstruments, fetchImpl });
+    expect(result.scannedSymbols).toBe(6);
+    expect(result.eligibleSymbols).toBe(1);
+    expect(result.rejectedRows).toBe(4);
+    expect(result.missingSymbols).toEqual(["ETHUSDT", "SOLBTC", "XRPUSDC"]);
+    expect(result.rows.map(row => row.ticker.symbol)).toEqual(["BTCUSDT"]);
+  });
+
   it("fails closed on rate limits, duplicate USDT symbols, and empty valid scans", async () => {
     const rateLimited = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}", { status: 429 }));
     await expect(fetchBinanceSpotPublicScannerSnapshot({ instruments: scannerInstruments, fetchImpl: rateLimited })).rejects.toThrow("rate limit");
