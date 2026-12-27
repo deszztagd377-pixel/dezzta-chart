@@ -3,12 +3,24 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 MIGRATIONS = sorted((ROOT / "migrations").glob("*.sql"))
-assert len(MIGRATIONS) == 11, f"Expected 11 D1 migrations, got {len(MIGRATIONS)}"
+assert len(MIGRATIONS) == 12, f"Expected 12 D1 migrations, got {len(MIGRATIONS)}"
 
 db = sqlite3.connect(":memory:")
 db.execute("PRAGMA foreign_keys = ON")
 for migration in MIGRATIONS:
     db.executescript(migration.read_text(encoding="utf-8"))
+
+catalog_states = db.execute(
+    "SELECT provider,dataset,sync_state,item_count FROM provider_catalog_sync_state ORDER BY provider,dataset"
+).fetchall()
+assert catalog_states == [
+    ("binance_spot", "SPOT", "pending", 0),
+    ("biquote", "INDICATIVE", "pending", 0),
+    ("ctrader_open_api", "SPOT_AND_DEPTH", "pending", 0),
+], catalog_states
+assert "ctrader_provider_mappings" in {
+    row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
+}
 
 canonical_id = "11111111-1111-4111-8111-111111111111"
 db.execute(
