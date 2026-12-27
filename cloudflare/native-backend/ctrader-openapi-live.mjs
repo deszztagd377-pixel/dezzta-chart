@@ -99,6 +99,7 @@ export class CtraderOpenApiLiveAdapter {
     onEvent = () => {},
     onStatus = () => {},
     now = () => Date.now(),
+    monotonicNow = () => globalThis.performance?.now?.() ?? Date.now(),
     timeoutMs = 12_000,
     heartbeatIntervalMs = 10_000,
     closeConfirmTimeoutMs = 1_500,
@@ -110,6 +111,7 @@ export class CtraderOpenApiLiveAdapter {
     this.onEvent = onEvent;
     this.onStatus = onStatus;
     this.now = now;
+    this.monotonicNow = monotonicNow;
     this.timeoutMs = timeoutMs;
     this.heartbeatIntervalMs = heartbeatIntervalMs;
     this.closeConfirmTimeoutMs = closeConfirmTimeoutMs;
@@ -134,6 +136,7 @@ export class CtraderOpenApiLiveAdapter {
     this.depthQuotes = new Map();
     this.depthRevision = 0;
     this.lastDepthEventAtMs = null;
+    this.lastDepthEventMonotonicMs = null;
     this.depthResyncRequired = false;
     this.lastDepthChanges = { added: [], updated: [], deleted: [] };
     this.depthQuoteDeleteCount = 0;
@@ -207,6 +210,7 @@ export class CtraderOpenApiLiveAdapter {
     this.depthQuotes.clear();
     this.depthRevision = 0;
     this.lastDepthEventAtMs = null;
+    this.lastDepthEventMonotonicMs = null;
     this.depthResyncRequired = false;
     this.lastDepthChanges = { added: [], updated: [], deleted: [] };
     this.depthQuoteDeleteCount = 0;
@@ -475,7 +479,11 @@ export class CtraderOpenApiLiveAdapter {
     }
 
     try {
-      const parsed = parseCtraderMarketDataMessage(JSON.stringify(message), { symbols: this.symbols, receivedAtMs: this.now() });
+      const parsed = parseCtraderMarketDataMessage(JSON.stringify(message), {
+        symbols: this.symbols,
+        receivedAtMs: this.now(),
+        receivedAtMonotonicMs: this.monotonicNow(),
+      });
       this.lastEventAtMs = parsed.receivedAtMs;
       this.receivedEvents += 1;
       if (parsed.type === "spot_quote") {
@@ -495,8 +503,11 @@ export class CtraderOpenApiLiveAdapter {
         return;
       }
       try {
+        // Monotonic time is an internal ordering aid, not a portable event timestamp.
+        const publicEvent = { ...parsed };
+        delete publicEvent.receivedAtMonotonicMs;
         this.onEvent({
-          ...parsed,
+          ...publicEvent,
           depth: parsed.type === "depth_delta" ? this.depthSnapshot() : undefined,
           depthChanges: parsed.type === "depth_delta" ? this.lastDepthChanges : undefined,
           health: this.health(),
@@ -518,10 +529,27 @@ export class CtraderOpenApiLiveAdapter {
     // fresh adapter session rebuilds it. cTrader does not expose a sequence ID
     // or an authoritative snapshot-complete marker for gap recovery.
     if (this.depthResyncRequired) return false;
-    if (this.lastDepthEventAtMs !== null && event.receivedAtMs < this.lastDepthEventAtMs) {
+    const receivedAtMonotonicMs = event.receivedAtMonotonicMs;
+    if (receivedAtMonotonicMs !== undefined &&
+        (typeof receivedAtMonotonicMs !== "number" || !Number.isFinite(receivedAtMonotonicMs) || receivedAtMonotonicMs < 0)) {
       this.depthQuotes.clear();
       this.depthResyncRequired = true;
-      this.lastError = "ctrader_depth_event_arrived_out_of_order";
+      this.lastError = "ctrader_monotonic_receive_timestamp_invalid";
+      this.setStatus("resync_required", this.lastError);
+      return false;
+    }
+    if (this.lastDepthEventAtMs !== null &&
+        ((this.lastDepthEventMonotonicMs !== null) !== (receivedAtMonotonicMs !== undefined))) {
+      this.depthQuotes.clear();
+      this.depthResyncRequired = true;
+      this.lastError = "ctrader_monotonic_receive_timestamp_missing";
+      this.setStatus("resync_required", this.lastError);
+      return false;
+    }
+    if (this.lastDepthEventMonotonicMs !== null && receivedAtMonotonicMs < this.lastDepthEventMonotonicMs) {
+      this.depthQuotes.clear();
+      this.depthResyncRequired = true;
+      this.lastError = "ctrader_monotonic_receive_time_moved_backwards";
       this.setStatus("resync_required", this.lastError);
       return false;
     }
@@ -580,6 +608,7 @@ export class CtraderOpenApiLiveAdapter {
     }
     this.depthRevision += 1;
     this.lastDepthEventAtMs = event.receivedAtMs;
+    if (receivedAtMonotonicMs !== undefined) this.lastDepthEventMonotonicMs = receivedAtMonotonicMs;
     return true;
   }
 
