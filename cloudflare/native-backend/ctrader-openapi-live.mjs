@@ -553,6 +553,17 @@ export class CtraderOpenApiLiveAdapter {
       this.setStatus("resync_required", this.lastError);
       return false;
     }
+    const seenNewQuoteIds = new Set();
+    for (const quote of event.newQuotes) {
+      if (seenNewQuoteIds.has(quote.id)) {
+        this.depthQuotes.clear();
+        this.depthResyncRequired = true;
+        this.lastError = "ctrader_depth_duplicate_quote_id";
+        this.setStatus("resync_required", this.lastError);
+        return false;
+      }
+      seenNewQuoteIds.add(quote.id);
+    }
     const deleted = [];
     for (const id of event.deletedQuotes) {
       const previous = this.depthQuotes.get(id);
