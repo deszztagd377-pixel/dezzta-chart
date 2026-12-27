@@ -22,6 +22,19 @@ export interface ScannerPairObservedFlowContext {
 }
 
 const MAX_LIVE_CONTEXT_AGE_MS = 5_000;
+const LARGE_LEVEL_QUOTE_THRESHOLD = 500_000;
+
+function validRemovedLargeLevels(value: unknown, intervalMs: number): boolean {
+  if (value === undefined) return true;
+  if (!Array.isArray(value) || value.length > 100) return false;
+  return value.every(level => level && typeof level === "object" &&
+    (level.side === "bid" || level.side === "ask") &&
+    Number.isFinite(level.price) && level.price > 0 &&
+    Number.isFinite(level.quoteNotional) && level.quoteNotional >= LARGE_LEVEL_QUOTE_THRESHOLD &&
+    (level.observedDurationMs === null ||
+      (Number.isSafeInteger(level.observedDurationMs) && level.observedDurationMs >= 0)) &&
+    Number.isSafeInteger(level.withdrawalIntervalMs) && level.withdrawalIntervalMs === intervalMs);
+}
 
 /** Adds executed-flow/depth context only for exact matching pair identity. */
 function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairObservedFlowContext): string | null {
@@ -91,7 +104,8 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
     (liquidity.intervalMs ?? 0) > 0 && Number.isSafeInteger(liquidity.previousSequence) &&
     Number.isSafeInteger(liquidity.sequence) && liquidity.sequence > liquidity.previousSequence! &&
     Number.isSafeInteger(liquidity.timestampMs) && liquidity.timestampMs > 0 &&
-    validLiquiditySide(liquidity.bid) && validLiquiditySide(liquidity.ask));
+    validLiquiditySide(liquidity.bid) && validLiquiditySide(liquidity.ask) &&
+    validRemovedLargeLevels(liquidity.removedLargeLevels, liquidity.intervalMs ?? -1));
   if (!flowMatches && !liquidityMatches) return null;
   const parts: string[] = [];
   if (flowMatches && flow) {
@@ -103,6 +117,14 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
     parts.push("consecutive depth snapshots " + liquidity.previousSequence + "→" + liquidity.sequence +
       " over " + liquidity.intervalMs + "ms; visible bid net " + signed(liquidity.bid.netQuoteDelta, 2) +
       " quote and ask net " + signed(liquidity.ask.netQuoteDelta, 2) + " quote");
+    const removedLargeLevels = liquidity.removedLargeLevels ?? [];
+    if (removedLargeLevels.length > 0) {
+      parts.push("large visible aggregate levels removed: " + removedLargeLevels.map(level =>
+        level.side + " " + level.price + " (" + level.quoteNotional.toFixed(2) + " quote; observed presence " +
+        (level.observedDurationMs === null ? "unknown" : (level.observedDurationMs / 1000).toFixed(2) + "s") +
+        "; disappearance interval " + level.withdrawalIntervalMs + "ms",
+      ).join("; ") + "; aggregate-level disappearance only—it cannot distinguish cancellation from execution and is not proof of spoofing");
+    }
     if (flowMatches && flow) {
       if (flow.cvdQuote > 0 && liquidity.ask.netQuoteDelta < 0) {
         parts.push("net taker-buy CVD co-occurred with lower visible ask depth; this is not proof of absorption");
