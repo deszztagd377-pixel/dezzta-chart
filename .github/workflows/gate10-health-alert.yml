@@ -116,6 +116,29 @@ jobs:
                   raise SystemExit(f"readiness endpoint reported an invalid {provider_name} provider reason")
               print(f"{provider_name}_provider_status=" + provider["status"])
               print(f"{provider_name}_provider_reason=" + str(provider["reason"] or "none"))
+              if provider_name == "spot":
+                  spot_flags = {
+                      "ingestEnabled": provider.get("ingestEnabled"),
+                      "sourceApproved": provider.get("sourceApproved"),
+                      "providerTermsVerified": provider.get("providerTermsVerified"),
+                      "zeroCostBillingVerified": provider.get("zeroCostBillingVerified"),
+                  }
+                  if any(type(value) is not bool for value in spot_flags.values()):
+                      raise SystemExit("readiness endpoint omitted or mistyped a Binance Spot readiness flag")
+                  expected_spot_reason = (
+                      "source_not_approved" if not spot_flags["sourceApproved"] else
+                      "provider_terms_not_verified" if not spot_flags["providerTermsVerified"] else
+                      "zero_cost_billing_not_verified" if not spot_flags["zeroCostBillingVerified"] else
+                      "market_data_disabled" if not spot_flags["ingestEnabled"] else None
+                  )
+                  if provider["status"] == "ready" and expected_spot_reason is not None:
+                      raise SystemExit("Binance Spot readiness claims ready while a required gate is false")
+                  if provider["status"] == "blocked" and provider["reason"] != expected_spot_reason:
+                      raise SystemExit("Binance Spot readiness reason contradicts its configuration gates")
+                  print("spot_ingest_enabled=" + str(spot_flags["ingestEnabled"]).lower())
+                  print("spot_source_approved=" + str(spot_flags["sourceApproved"]).lower())
+                  print("spot_provider_terms_verified=" + str(spot_flags["providerTermsVerified"]).lower())
+                  print("spot_zero_cost_billing_verified=" + str(spot_flags["zeroCostBillingVerified"]).lower())
               if provider_name == "ctrader":
                   freshness = provider.get("marketDataFresh")
                   readiness = provider.get("marketDataReadiness")
