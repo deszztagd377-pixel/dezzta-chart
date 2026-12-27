@@ -135,14 +135,14 @@ describe("pair-specific cTrader evidence", () => {
     expect(explanation).not.toContain("spoofing detected");
   });
 
-  it("withholds quote spread when provider decimals overflow JavaScript numeric range", () => {
+  it("withholds quote spread for a crossed provider quote", () => {
     const huge = "9".repeat(80);
     const event = {
       provider: "ctrader_open_api", type: "spot_quote", symbol: "EURUSD",
       bid: huge, ask: "1" + "0".repeat(79), receivedAtMs: 100,
     } as CtraderMarketEvent;
     const explanation = explainCtraderMarketEvidence(event);
-    expect(explanation).toContain("outside the supported numeric range");
+    expect(explanation).toContain("quote is crossed");
     expect(explanation).not.toContain("Infinity");
     expect(explanation).not.toContain("NaN");
   });
