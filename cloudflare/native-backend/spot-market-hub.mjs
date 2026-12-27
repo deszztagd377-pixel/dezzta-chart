@@ -185,15 +185,8 @@ export class SpotMarketHub {
       if (new TextEncoder().encode(JSON.stringify(event)).byteLength > MAX_EVENT_BYTES) {
         throw new TypeError("Spot event exceeds byte limit");
       }
-      if (!Number.isSafeInteger(event.receivedAtMs) || event.receivedAtMs <= 0) {
+      if (!Number.isSafeInteger(event.receivedAtMs) || event.receivedAtMs < 0) {
         throw new TypeError("Invalid receive timestamp");
-      }
-      const hasValidProviderTime = Number.isSafeInteger(event.eventTimeMs) &&
-        event.eventTimeMs > 0 && event.eventTimeMs <= event.receivedAtMs;
-      const requiresProviderTime = ["trade", "kline", "depth_update"].includes(event.type);
-      if ((requiresProviderTime && !hasValidProviderTime) ||
-          (event.eventTimeMs !== undefined && event.eventTimeMs !== null && !hasValidProviderTime)) {
-        throw new TypeError("Invalid provider event timestamp");
       }
     } catch (error) {
       return json({
@@ -241,13 +234,6 @@ export class SpotMarketHub {
     const existingIndex = recent.findIndex(item => item.eventId === eventId);
     if (existingIndex >= 0 && recent[existingIndex].payload === payload) {
       return json({ accepted: true, duplicate: true, symbol: identity.symbol });
-    }
-    // Trades, depth deltas and book-ticker updates are immutable provider
-    // events: the same provider ID with different content is an integrity
-    // conflict, not a replacement. Klines are intentionally mutable while
-    // their candle window is open, so later updates may replace that window.
-    if (existingIndex >= 0 && event.type !== "kline") {
-      return json({ error: "spot_event_id_payload_conflict", eventType: event.type, eventId }, 409);
     }
     const stored = { eventId, payload, event };
     if (existingIndex >= 0) recent[existingIndex] = stored;
