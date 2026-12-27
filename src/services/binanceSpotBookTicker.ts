@@ -1,5 +1,52 @@
 export const BINANCE_SPOT_SCANNER_MAX_INSTRUMENTS = 10_000;
 export const BINANCE_PUBLIC_REST_TIMEOUT_MS = 12_000;
+export const BINANCE_PUBLIC_REST_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+
+async function readBoundedJson(response: Response): Promise<unknown> {
+  const declaredLength = response.headers.get("content-length");
+  if (declaredLength && /^\\d+$/.test(declaredLength) &&
+      Number(declaredLength) > BINANCE_PUBLIC_REST_MAX_RESPONSE_BYTES) {
+    await response.body?.cancel();
+    throw new Error("Binance public REST response exceeds the 8 MiB safety limit.");
+  }
+
+  if (!response.body) {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > BINANCE_PUBLIC_REST_MAX_RESPONSE_BYTES) {
+      throw new Error("Binance public REST response exceeds the 8 MiB safety limit.");
+    }
+    return JSON.parse(text);
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > BINANCE_PUBLIC_REST_MAX_RESPONSE_BYTES) {
+        await reader.cancel("Binance public REST response exceeded the byte limit.");
+        throw new Error("Binance public REST response exceeds the 8 MiB safety limit.");
+      }
+      chunks.push(value);
+    }
+
+    const bytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch (error) {
+    try { await reader.cancel(error); } catch {}
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 async function fetchBinancePublicJson(
   url: string,
@@ -24,7 +71,7 @@ async function fetchBinancePublicJson(
       redirect: "error",
       signal: controller.signal,
     });
-    const payload = response.ok ? await response.json() : null;
+    const payload = response.ok ? await readBoundedJson(response) : null;
     return { response, payload };
   } catch (error) {
     if (timedOut) {
