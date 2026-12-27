@@ -27,8 +27,8 @@ describe("cTrader live market view", () => {
         revision: 3,
         quoteObservations: [{ quoteId: "101", side: "bid", price: "1.08760", size: "120", observedAtMs: 1_796_500_000_000, observedAgeMs: 1, lastUpdatedAtMs: 1_796_500_000_001, updateCount: 2 }],
         snapshotComplete: false,
-        bids: [["1.08760", "100", "bid-1"], ["1.08755", "80", "bid-2"]],
-        asks: [["1.08780", "90", "ask-1"]],
+        bids: [["1.08760", "100", "11"], ["1.08755", "80", "12"]],
+        asks: [["1.08780", "90", "13"]],
         sequenceAvailable: false,
         integrity: "provider_sequence_unavailable",
       },
@@ -36,10 +36,10 @@ describe("cTrader live market view", () => {
     expect(readCtraderMarketView(event)).toEqual({
       kind: "depth",
       bids: [
-        { price: "1.08760", size: "100", quoteId: "bid-1" },
-        { price: "1.08755", size: "80", quoteId: "bid-2" },
+        { price: "1.08760", size: "100", quoteId: "11" },
+        { price: "1.08755", size: "80", quoteId: "12" },
       ],
-      asks: [{ price: "1.08780", size: "90", quoteId: "ask-1" }],
+      asks: [{ price: "1.08780", size: "90", quoteId: "13" }],
       quoteObservations: [{ quoteId: "101", side: "bid", price: "1.08760", size: "120", observedAgeMs: 1, updateCount: 2 }],
       depthChanges: {
         addedCount: 0,
@@ -97,6 +97,48 @@ it("ignores malformed quote-residence observations and deletion durations", () =
   expect(view.depthChanges.deleted).toHaveLength(1);
 });
 
+
+it("rejects zero-size depth levels instead of displaying empty liquidity", () => {
+  const event = {
+    provider: "ctrader_open_api", type: "depth_delta", symbol: "EURUSD",
+    receivedAtMs: 100,
+    depth: {
+      bids: [["1.08760", "0", "11"]],
+      asks: [["1.08780", "90", "12"]],
+      snapshotComplete: false, sequenceAvailable: false,
+      integrity: "provider_sequence_unavailable",
+    },
+  } as unknown as CtraderMarketEvent;
+  expect(readCtraderMarketView(event)).toEqual({ kind: "unavailable" });
+});
+
+it("rejects a partially malformed side instead of silently showing a truncated book", () => {
+  const event = {
+    provider: "ctrader_open_api", type: "depth_delta", symbol: "EURUSD",
+    receivedAtMs: 100,
+    depth: {
+      bids: [["1.08760", "100", "11"], ["1.08755", "0", "12"]],
+      asks: [["1.08780", "90", "13"]],
+      snapshotComplete: false, sequenceAvailable: false,
+      integrity: "provider_sequence_unavailable",
+    },
+  } as unknown as CtraderMarketEvent;
+  expect(readCtraderMarketView(event)).toEqual({ kind: "unavailable" });
+});
+
+it("rejects duplicate provider quote IDs within one displayed side", () => {
+  const event = {
+    provider: "ctrader_open_api", type: "depth_delta", symbol: "EURUSD",
+    receivedAtMs: 100,
+    depth: {
+      bids: [["1.08760", "100", "11"], ["1.08755", "80", "11"]],
+      asks: [["1.08780", "90", "12"]],
+      snapshotComplete: false, sequenceAvailable: false,
+      integrity: "provider_sequence_unavailable",
+    },
+  } as unknown as CtraderMarketEvent;
+  expect(readCtraderMarketView(event)).toEqual({ kind: "unavailable" });
+});
 
 describe("pair-specific cTrader evidence", () => {
   it("explains quote spread from the selected pair's provider bid and ask", () => {
