@@ -1,4 +1,41 @@
 export const BINANCE_SPOT_SCANNER_MAX_INSTRUMENTS = 10_000;
+export const BINANCE_PUBLIC_REST_TIMEOUT_MS = 12_000;
+
+async function fetchBinancePublicJson(
+  url: string,
+  options: { signal?: AbortSignal; fetchImpl?: typeof fetch },
+): Promise<{ response: Response; payload: unknown }> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const controller = new AbortController();
+  let timedOut = false;
+  const forwardAbort = () => controller.abort(options.signal?.reason);
+  if (options.signal?.aborted) forwardAbort();
+  else options.signal?.addEventListener("abort", forwardAbort, { once: true });
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort(new Error("Binance public REST request timed out."));
+  }, BINANCE_PUBLIC_REST_TIMEOUT_MS);
+  try {
+    const response = await fetchImpl(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+      signal: controller.signal,
+    });
+    const payload = response.ok ? await response.json() : null;
+    return { response, payload };
+  } catch (error) {
+    if (timedOut) {
+      throw new Error(`Binance public REST request timed out after ${BINANCE_PUBLIC_REST_TIMEOUT_MS} ms.`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+    options.signal?.removeEventListener("abort", forwardAbort);
+  }
+}
 
 export interface BinanceSpotBookTicker {
   symbol: string;
@@ -58,21 +95,14 @@ export async function fetchBinanceSpotBookTickerSnapshot(options: {
     throw new Error("Scanner catalogue contains duplicate Binance Spot symbols.");
   }
 
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const response = await fetchImpl("https://data-api.binance.vision/api/v3/ticker/bookTicker", {
-    method: "GET",
-    headers: { Accept: "application/json" },
-    cache: "no-store",
-    credentials: "omit",
-    redirect: "error",
-    signal: options.signal,
-  });
+  const { response, payload } = await fetchBinancePublicJson(
+    "https://data-api.binance.vision/api/v3/ticker/bookTicker", options,
+  );
   if (!response.ok) {
     throw new Error(response.status === 429
       ? "Binance public REST rate limit reached; wait before refreshing."
       : `Binance public bookTicker request failed (HTTP ${response.status}).`);
   }
-  const payload: unknown = await response.json();
   if (!Array.isArray(payload) || payload.length > 10_000) {
     throw new Error("Binance public bookTicker response has an invalid shape.");
   }
@@ -164,17 +194,8 @@ export async function fetchBinanceSpotPublicCatalog(options: {
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
 } = {}): Promise<BinanceSpotPublicCatalogSnapshot> {
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const response = await fetchImpl(
-    "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT",
-    {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-      credentials: "omit",
-      redirect: "error",
-      signal: options.signal,
-    },
+  const { response, payload } = await fetchBinancePublicJson(
+    "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT", options,
   );
   if (!response.ok) {
     throw new Error(response.status === 429
@@ -182,7 +203,6 @@ export async function fetchBinanceSpotPublicCatalog(options: {
       : `Binance public exchangeInfo request failed (HTTP ${response.status}).`);
   }
 
-  const payload: unknown = await response.json();
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
     throw new Error("Binance public exchangeInfo response has an invalid shape.");
   }
@@ -360,22 +380,15 @@ export async function fetchBinanceSpotPublicScannerSnapshot(options: {
     if (quoteAssetBySymbol.has(instrument.rawSymbol)) throw new Error("Scanner catalogue contains a duplicate Binance Spot symbol.");
     quoteAssetBySymbol.set(instrument.rawSymbol, instrument.quoteAsset);
   }
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const response = await fetchImpl("https://data-api.binance.vision/api/v3/ticker/bookTicker", {
-    method: "GET",
-    headers: { Accept: "application/json" },
-    cache: "no-store",
-    credentials: "omit",
-    redirect: "error",
-    signal: options.signal,
-  });
+  const { response, payload } = await fetchBinancePublicJson(
+    "https://data-api.binance.vision/api/v3/ticker/bookTicker", options,
+  );
   if (!response.ok) {
     throw new Error(response.status === 429
       ? "Binance public REST rate limit reached; wait before refreshing."
       : "Binance public bookTicker request failed (HTTP " + response.status + ").");
   }
 
-  const payload: unknown = await response.json();
   if (!Array.isArray(payload) || payload.length > 10_000) {
     throw new Error("Binance public bookTicker response has an invalid shape.");
   }
