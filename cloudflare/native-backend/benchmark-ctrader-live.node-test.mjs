@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { evaluateBenchmark, percentile, summarizeSamples } from "./benchmark-ctrader-live.mjs";
 
@@ -45,4 +46,12 @@ test("cTrader benchmark passes only with real event, depth, reconnect and clean 
   evaluateBenchmark(report, { minDepthEvents: 10 });
   assert.equal(report.acceptance.status, "PASS");
   assert.deepEqual(report.acceptance.failures, []);
+});
+
+
+test("cTrader workflow keeps arithmetic out of GitHub expressions and converts seconds safely", () => {
+  const workflow = readFileSync(".github/workflows/ctrader-live-benchmark.yml", "utf8");
+  assert.match(workflow, /CTRADER_BENCHMARK_DURATION_SECONDS: \$\{\{ inputs\.duration_seconds \}\}/);
+  assert.match(workflow, /export CTRADER_BENCHMARK_DURATION_MS="\$\(\(CTRADER_BENCHMARK_DURATION_SECONDS \* 1000\)\)"/);
+  assert.doesNotMatch(workflow, /\$\{\{[^}]*\*/);
 });
