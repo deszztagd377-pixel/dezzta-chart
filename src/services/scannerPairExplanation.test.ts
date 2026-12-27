@@ -489,7 +489,7 @@ describe("large aggregate price-level removal explanation", () => {
     const message = explainScannerPairEvidence(row, "BTCUSDT", depth(), {
       liquidityChange: observedChange([{
         side: "ask", price: 100.1, quoteNotional: 600_600,
-        observedDurationMs: 1_500, withdrawalIntervalMs: 100,
+        observedDurationMs: 1_500, removalIntervalMs: 100,
       }]) as never,
       nowMs,
     });
@@ -503,7 +503,7 @@ describe("large aggregate price-level removal explanation", () => {
     const message = explainScannerPairEvidence(row, "BTCUSDT", depth(), {
       liquidityChange: observedChange([{
         side: "ask", price: 100.1, quoteNotional: 600_600,
-        observedDurationMs: 1_500, withdrawalIntervalMs: 101,
+        observedDurationMs: 1_500, removalIntervalMs: 101,
       }]) as never,
       nowMs,
     });
