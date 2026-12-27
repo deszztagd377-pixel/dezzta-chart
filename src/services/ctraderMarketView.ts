@@ -146,6 +146,24 @@ export function readCtraderMarketView(event: CtraderMarketEvent | null): Ctrader
  * cTrader depth has no provider sequence/snapshot-complete marker in this feed;
  * this summary never presents accumulated deltas as a verified full book.
  */
+function finitePositiveNumber(value: string): number | null {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function sumVisibleNotional(levels: readonly CtraderDepthLevelView[]): number | null {
+  let total = 0;
+  for (const level of levels) {
+    const price = finitePositiveNumber(level.price);
+    const size = Number(level.size);
+    if (price === null || !Number.isFinite(size) || size < 0) return null;
+    const notional = price * size;
+    if (!Number.isFinite(notional) || notional < 0) return null;
+    total += notional;
+    if (!Number.isFinite(total)) return null;
+  }
+  return total;
+}
 export function explainCtraderMarketEvidence(event: CtraderMarketEvent | null): string {
   const view = readCtraderMarketView(event);
   if (!event || view.kind === "unavailable") return "cTrader: market-data evidence is unavailable or failed validation.";
@@ -153,20 +171,28 @@ export function explainCtraderMarketEvidence(event: CtraderMarketEvent | null): 
     if (view.bid === null || view.ask === null) {
       return `${event.symbol}: one-sided spot quote; spread and bid/ask balance are unavailable.`;
     }
-    const bid = Number(view.bid);
-    const ask = Number(view.ask);
-    if (!Number.isFinite(bid) || !Number.isFinite(ask) || bid <= 0 || ask <= bid) {
-      return `${event.symbol}: quote is crossed or numerically invalid; spread evidence withheld.`;
+    const bid = finitePositiveNumber(view.bid);
+    const ask = finitePositiveNumber(view.ask);
+    if (bid === null || ask === null || ask <= bid) {
+      return `${event.symbol}: quote is crossed or outside the supported numeric range; spread evidence withheld.`;
     }
     const spread = ask - bid;
-    const midpoint = (ask + bid) / 2;
-    return `${event.symbol}: provider spot quote bid ${view.bid} / ask ${view.ask}; spread ${spread.toPrecision(8)} (${(spread / midpoint * 10_000).toFixed(3)} bps). Quote only; no depth or sequence integrity is inferred.`;
+    const midpoint = ask / 2 + bid / 2;
+    const spreadBps = spread / midpoint * 10_000;
+    if (![spread, midpoint, spreadBps].every(Number.isFinite) || spread <= 0 || midpoint <= 0 || spreadBps <= 0) {
+      return `${event.symbol}: quote arithmetic exceeded the supported numeric range; spread evidence withheld.`;
+    }
+    return `${event.symbol}: provider spot quote bid ${view.bid} / ask ${view.ask}; spread ${spread.toPrecision(8)} (${spreadBps.toFixed(3)} bps). Quote only; no depth or sequence integrity is inferred.`;
   }
 
-  const bidNotional = view.bids.reduce((total, level) => total + Number(level.price) * Number(level.size), 0);
-  const askNotional = view.asks.reduce((total, level) => total + Number(level.price) * Number(level.size), 0);
+  const bidNotional = sumVisibleNotional(view.bids);
+  const askNotional = sumVisibleNotional(view.asks);
+  if (bidNotional === null || askNotional === null) {
+    return `${event.symbol}: ${view.bids.length} bid and ${view.asks.length} ask levels currently observed; displayed notional and imbalance are unavailable because provider decimal values exceed the supported numeric range. Accumulated provider deltas only—not a complete snapshot, sequence-verified book, spoofing or iceberg proof.`;
+  }
   const total = bidNotional + askNotional;
-  const imbalance = total > 0 ? (bidNotional - askNotional) / total * 100 : null;
+  const imbalance = total > 0 && Number.isFinite(total)
+    ? (bidNotional - askNotional) / total * 100 : null;
   const maxAge = view.quoteObservations.reduce((maximum, quote) => Math.max(maximum, quote.observedAgeMs), 0);
   const maxUpdates = view.quoteObservations.reduce((maximum, quote) => Math.max(maximum, quote.updateCount), 0);
   const maxRemovedDuration = view.depthChanges.deleted.reduce((maximum, quote) => Math.max(maximum, quote.observedDurationMs), 0);

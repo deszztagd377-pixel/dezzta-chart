@@ -135,6 +135,36 @@ describe("pair-specific cTrader evidence", () => {
     expect(explanation).not.toContain("spoofing detected");
   });
 
+  it("withholds quote spread for a crossed large provider quote", () => {
+    const huge = "9".repeat(80);
+    const event = {
+      provider: "ctrader_open_api", type: "spot_quote", symbol: "EURUSD",
+      bid: huge, ask: "1" + "0".repeat(79), receivedAtMs: 100,
+    } as CtraderMarketEvent;
+    const explanation = explainCtraderMarketEvidence(event);
+    expect(explanation).toContain("quote is crossed");
+    expect(explanation).not.toContain("Infinity");
+    expect(explanation).not.toContain("NaN");
+  });
+
+  it("keeps maximum-length finite provider decimals within the supported numeric range", () => {
+    const huge = "9".repeat(80);
+    const event = {
+      provider: "ctrader_open_api", type: "depth_delta", symbol: "GBPUSD",
+      receivedAtMs: 200,
+      depth: {
+        revision: 2, bids: [[huge, huge, "1"]], asks: [["1.2510", "50", "2"]],
+        quoteObservations: [],
+        snapshotComplete: false, sequenceAvailable: false, integrity: "provider_sequence_unavailable",
+      },
+      depthChanges: { added: [], updated: [], deleted: [] },
+    } as unknown as CtraderMarketEvent;
+    const explanation = explainCtraderMarketEvidence(event);
+    expect(explanation).toContain("observed bid/ask displayed notional");
+    expect(explanation).not.toContain("Infinity");
+    expect(explanation).not.toContain("NaN");
+  });
+
   it("does not invent an explanation for unavailable provider evidence", () => {
     expect(explainCtraderMarketEvidence(null)).toContain("unavailable");
   });
