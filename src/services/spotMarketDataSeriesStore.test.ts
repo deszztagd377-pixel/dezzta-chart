@@ -79,18 +79,20 @@ describe("canonical Spot market-data series store", () => {
   it("aggregates only validated monotonic Binance aggTrades by exact execution price and keeps a bounded tape", () => {
     const store = new SpotMarketDataSeriesStore();
     store.publishSnapshot(identity, [candle(1_700_000_040_000, "101")]);
-    const trade = (tradeId: number, takerSide: "buy" | "sell", price = "101") => ({
+    const trade = (tradeId: string, takerSide: "buy" | "sell", offset: number, price = "101") => ({
       type: "trade", provider: "binance_spot", symbol: "BTCUSDT", aggregate: true,
       tradeId, firstTradeId: tradeId, lastTradeId: tradeId, price, quantity: "0.5",
-      eventTimeMs: 1_700_000_041_000 + tradeId, receivedAtMs: 1_700_000_041_010 + tradeId,
+      eventTimeMs: 1_700_000_041_000 + offset, receivedAtMs: 1_700_000_041_010 + offset,
       takerSide, buyerIsMaker: takerSide === "sell",
     } as SpotMarketEvent);
-    expect(store.publishTrade(identity, trade(10, "buy"))).toBe(true);
-    expect(store.publishTrade(identity, trade(11, "sell"))).toBe(true);
-    expect(store.publishTrade(identity, trade(11, "buy"))).toBe(false);
-    expect(store.publishTrade(identity, { ...trade(12, "buy"), symbol: "ETHUSDT" })).toBe(false);
-    expect(store.getSnapshot(identity).trades).toHaveLength(2);
-    expect(store.getSnapshot(identity).trades.map(item => item.takerSide)).toEqual(["buy", "sell"]);
+    expect(store.publishTrade(identity, trade("10", "buy", 1))).toBe(true);
+    expect(store.publishTrade(identity, trade("11", "sell", 2))).toBe(true);
+    expect(store.publishTrade(identity, trade("9007199254740993", "buy", 3))).toBe(true);
+    expect(store.publishTrade(identity, trade("9007199254740993", "sell", 4))).toBe(false);
+    expect(store.publishTrade(identity, { ...trade("9007199254740994", "buy", 5), symbol: "ETHUSDT" })).toBe(false);
+    expect(store.getSnapshot(identity).trades).toHaveLength(3);
+    expect(store.getSnapshot(identity).trades[2].tradeId).toBe("9007199254740993");
+    expect(store.getSnapshot(identity).trades.map(item => item.takerSide)).toEqual(["buy", "sell", "buy"]);
   });
 
 });

@@ -16,7 +16,7 @@ export interface SpotCandle {
 }
 
 export interface SpotTradePrint {
-  tradeId: number;
+  tradeId: string;
   eventTimeMs: number;
   price: string;
   quantity: string;
@@ -38,6 +38,19 @@ const EMPTY_SNAPSHOT: SpotSeriesSnapshot = Object.freeze({
   status: 'empty',
   revision: 0,
 });
+
+function parseAggregateTradeId(value: unknown): bigint | null {
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value > 0 ? BigInt(value) : null;
+  }
+  if (typeof value !== "string" || value.length > 20 || !/^[1-9]\\d*$/.test(value)) return null;
+  try {
+    const parsed = BigInt(value);
+    return parsed <= 18_446_744_073_709_551_615n ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 function seriesKey(identity: SpotSeriesIdentity): string {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(identity.canonicalInstrumentId) ||
@@ -168,22 +181,23 @@ export class SpotMarketDataSeriesStore {
 
   publishTrade(identity: SpotSeriesIdentity, event: SpotMarketEvent): boolean {
     seriesKey(identity);
+    const tradeId = parseAggregateTradeId(event.tradeId);
     if (event.type !== 'trade' || event.provider !== 'binance_spot' ||
         event.symbol !== identity.rawSymbol || event.aggregate !== true ||
-        !Number.isSafeInteger(event.tradeId) || Number(event.tradeId) <= 0 ||
+        tradeId === null ||
         !Number.isSafeInteger(event.eventTimeMs) || Number(event.eventTimeMs) <= 0 ||
         !Number.isSafeInteger(event.receivedAtMs) || Number(event.receivedAtMs) < Number(event.eventTimeMs) ||
         !['buy', 'sell'].includes(String(event.takerSide)) ||
-        typeof event.price !== 'string' || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(event.price) ||
+        typeof event.price !== 'string' || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(event.price) ||
         !/[1-9]/.test(event.price) ||
-        typeof event.quantity !== 'string' || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(event.quantity) ||
+        typeof event.quantity !== 'string' || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(event.quantity) ||
         !/[1-9]/.test(event.quantity)) return false;
     const entry = this.entry(identity);
     const previous = entry.snapshot.trades[entry.snapshot.trades.length - 1];
-    if (previous && Number(event.tradeId) <= previous.tradeId) return false;
+    if (previous && tradeId <= BigInt(previous.tradeId)) return false;
     if (previous && Number(event.eventTimeMs) < previous.eventTimeMs) return false;
     const trade = Object.freeze({
-      tradeId: Number(event.tradeId),
+      tradeId: tradeId.toString(),
       eventTimeMs: Number(event.eventTimeMs),
       price: event.price,
       quantity: event.quantity,

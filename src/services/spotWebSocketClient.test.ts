@@ -56,7 +56,7 @@ describe("Spot downstream WebSocket client", () => {
     expect(connection.state).toBe("closed");
     socket.emit("message", { data: JSON.stringify({
       type: "market_data", provider: "binance_spot", dataset: "SPOT", marketType: "spot",
-      symbol: "BTCUSDT", event: { type: "trade", provider: "binance_spot", symbol: "BTCUSDT", tradeId: 1, firstTradeId: 1, lastTradeId: 1, aggregate: true, price: "100", quantity: "0.25", eventTimeMs: 1_700_000_040_000, buyerIsMaker: false, takerSide: "buy", stream: "btcusdt@aggTrade", receivedAtMs: 1_700_000_040_010 },
+      symbol: "BTCUSDT", event: { type: "trade", provider: "binance_spot", symbol: "BTCUSDT", tradeId: "9007199254740993", firstTradeId: "9007199254740992", lastTradeId: "9007199254740993", aggregate: true, price: "100", quantity: "0.25", eventTimeMs: 1_700_000_040_000, buyerIsMaker: false, takerSide: "buy", stream: "btcusdt@aggTrade", receivedAtMs: 1_700_000_040_010 },
     }) });
     expect(onEvent).not.toHaveBeenCalled();
     socket.readyState = 3;
@@ -89,9 +89,12 @@ describe("Spot downstream WebSocket client", () => {
     expect(connection.state).toBe("subscribed");
     socket.emit("message", { data: JSON.stringify({
       type: "market_data", provider: "binance_spot", dataset: "SPOT", marketType: "spot",
-      symbol: "BTCUSDT", event: { type: "trade", provider: "binance_spot", symbol: "BTCUSDT", tradeId: 1, firstTradeId: 1, lastTradeId: 1, aggregate: true, price: "100", quantity: "0.25", eventTimeMs: 1_700_000_040_000, buyerIsMaker: false, takerSide: "buy", stream: "btcusdt@aggTrade", receivedAtMs: 1_700_000_040_010 },
+      symbol: "BTCUSDT", event: { type: "trade", provider: "binance_spot", symbol: "BTCUSDT", tradeId: "9007199254740993", firstTradeId: "9007199254740992", lastTradeId: "9007199254740993", aggregate: true, price: "100", quantity: "0.25", eventTimeMs: 1_700_000_040_000, buyerIsMaker: false, takerSide: "buy", stream: "btcusdt@aggTrade", receivedAtMs: 1_700_000_040_010 },
     }) });
     expect(onEvent).toHaveBeenCalledTimes(1);
+    expect(onEvent.mock.calls[0][0].tradeId).toBe("9007199254740993");
+    expect(onEvent.mock.calls[0][0].firstTradeId).toBe("9007199254740992");
+    expect(onEvent.mock.calls[0][0].lastTradeId).toBe("9007199254740993");
     expect(onStatus).toHaveBeenCalledWith("subscribed");
     connection.close();
     expect(connection.state).toBe("closed");
