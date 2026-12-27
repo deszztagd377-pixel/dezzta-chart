@@ -101,16 +101,17 @@ test("Binance-only live probe requires DEZZTA ticket but does not require cTrade
   const end = workflow.indexOf("      - name: Keep provider feeds OFF", start);
   assert.ok(start >= 0 && end > start);
   const block = workflow.slice(start, end);
-  const spotGate = block.indexOf('if [ "$PROBE_BINANCE_LIVE" = "true" ]; then');
-  const ctraderGate = block.indexOf('if [ "$PROBE_CTRADER_LIVE" = "true" ]; then');
+  const script = block.slice(block.indexOf("        run: |"));
+  const spotGate = script.indexOf('if [ "$PROBE_BINANCE_LIVE" = "true" ]; then');
+  const ctraderGate = script.indexOf('if [ "$PROBE_CTRADER_LIVE" = "true" ]; then');
   assert.ok(spotGate >= 0 && ctraderGate > spotGate);
-  assert.ok(block.indexOf("SPOT_SMOKE_ID_TOKEN") < ctraderGate,
-    "Binance credentials must be checked only inside the Binance selection");
-  assert.ok(block.indexOf("Binance itself requires no API key") >= 0);
-  assert.ok(block.indexOf("CTRADER_SMOKE_ID_TOKEN") > ctraderGate,
+  assert.ok(script.indexOf("SPOT_SMOKE_ID_TOKEN") < ctraderGate,
+    "Binance ticket must be checked in the Binance branch, not required for cTrader");
+  assert.ok(script.indexOf("Binance itself requires no API key") >= 0);
+  assert.ok(script.indexOf("CTRADER_SMOKE_ID_TOKEN") > ctraderGate,
     "cTrader credentials must be checked only inside the cTrader selection");
-  assert.ok(block.includes("Keep cTrader OFF during a Binance-only live probe"));
-  assert.ok(block.includes("GLOBAL_OFF_SMOKE_ID_TOKEN"));
+  assert.ok(script.includes("Keep cTrader OFF during a Binance-only live probe"));
+  assert.ok(script.includes("GLOBAL_OFF_SMOKE_ID_TOKEN"));
 });
 
 test("cTrader-only live probe does not require Binance ticket and both probes retain fail-safe Global OFF", async () => {
