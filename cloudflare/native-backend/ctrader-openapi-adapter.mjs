@@ -93,7 +93,7 @@ export function parseCtraderMarketDataMessage(input, {
   symbols,
   maxBytes = MAX_FRAME_BYTES,
   receivedAtMs = Date.now(),
-  receivedAtMonotonicMs = globalThis.performance?.now?.() ?? Date.now(),
+  receivedAtMonotonicMs,
 } = {}) {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > MAX_FRAME_BYTES) {
     throw new TypeError("Invalid cTrader frame size limit");
