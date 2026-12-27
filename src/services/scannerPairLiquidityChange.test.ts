@@ -281,7 +281,7 @@ describe("large aggregate-level disappearance evidence", () => {
     expect(result).toMatchObject({ state: "observed", intervalMs: 250 });
     expect(result?.removedLargeLevels).toEqual([{
       side: "bid", price: 100, quoteNotional: 600_000,
-      observedDurationMs: 1_500, withdrawalIntervalMs: 250,
+      observedDurationMs: 1_500, removalIntervalMs: 250,
     }]);
   });
 
@@ -292,7 +292,7 @@ describe("large aggregate-level disappearance evidence", () => {
     const result = tracker.publish(snapshot(21, start + 100, [], [{ price: 101, size: 1 }]));
     expect(result?.removedLargeLevels).toEqual([{
       side: "bid", price: 100, quoteNotional: 600_000,
-      observedDurationMs: null, withdrawalIntervalMs: 100,
+      observedDurationMs: null, removalIntervalMs: 100,
     }]);
   });
 
