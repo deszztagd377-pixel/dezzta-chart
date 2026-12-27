@@ -264,9 +264,17 @@ export function createBinanceSpotDepthBook(snapshot, bufferedEvents, { symbol: e
     updateId = event.finalUpdateId;
   }
   if (!synchronized) return Object.freeze({ status: "syncing", updateId });
+  const nextBids = sortedLevels(bids, true);
+  const nextAsks = sortedLevels(asks, false);
+  if (nextBids.length > 0 && nextAsks.length > 0 &&
+      compareDecimalStrings(nextBids[0][0], nextAsks[0][0]) >= 0) {
+    // Bootstrap must enforce the same two-sided book invariant as incremental
+    // updates; otherwise the first published "ready" book could already be crossed.
+    return Object.freeze({ status: "resync_required", reason: "crossed_book", updateId });
+  }
   return Object.freeze({
     status: "ready", symbol: expectedSymbol, updateId,
-    bids: sortedLevels(bids, true), asks: sortedLevels(asks, false),
+    bids: nextBids, asks: nextAsks,
     partialDepth: true,
   });
 }
