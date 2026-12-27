@@ -101,6 +101,8 @@ jobs:
           required = {"service", "storage", "schema", "websocket"}
           if not required.issubset(payload):
               raise SystemExit("readiness endpoint omitted required backend contract fields")
+          if payload.get("service") != "dezzta-chart-native-backend":
+              raise SystemExit("readiness endpoint reported an unexpected backend service identity")
           if payload.get("storage") != "d1" or payload.get("schema") != "native-v2" or payload.get("websocket") != "durable-object":
               raise SystemExit("readiness endpoint reported an unexpected backend contract")
           print("readiness_payload_status=ready")

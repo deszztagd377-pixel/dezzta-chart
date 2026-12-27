@@ -92,6 +92,11 @@ test("Gate 10 checks backend readiness separately from process liveness", () => 
   assert.match(workflow, /provider_name\}_provider_reason=/);
 });
 
+test("Gate 10 readiness pins the expected native backend service identity", () => {
+  assert.match(workflow, /payload\.get\("service"\) != "dezzta-chart-native-backend"/);
+  assert.match(workflow, /unexpected backend service identity/);
+});
+
 test("Gate 10 readiness probe is read-only and does not activate either provider", () => {
   assert.doesNotMatch(workflow, /market-feeds\/on|market-feeds\/off|--request POST|--request PUT/);
   assert.match(workflow, /\$ORIGIN\/ready/);
