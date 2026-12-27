@@ -140,6 +140,34 @@ it("rejects duplicate provider quote IDs within one displayed side", () => {
   expect(readCtraderMarketView(event)).toEqual({ kind: "unavailable" });
 });
 
+it("rejects unsorted provider depth sides instead of showing incorrect best levels", () => {
+  const event = {
+    provider: "ctrader_open_api", type: "depth_delta", symbol: "EURUSD",
+    receivedAtMs: 100,
+    depth: {
+      bids: [["1.08755", "80", "11"], ["1.08760", "100", "12"]],
+      asks: [["1.08780", "90", "13"]],
+      snapshotComplete: false, sequenceAvailable: false,
+      integrity: "provider_sequence_unavailable",
+    },
+  } as unknown as CtraderMarketEvent;
+  expect(readCtraderMarketView(event)).toEqual({ kind: "unavailable" });
+});
+
+it("rejects a provider quote ID duplicated across bid and ask sides", () => {
+  const event = {
+    provider: "ctrader_open_api", type: "depth_delta", symbol: "EURUSD",
+    receivedAtMs: 100,
+    depth: {
+      bids: [["1.08760", "100", "11"]],
+      asks: [["1.08780", "90", "11"]],
+      snapshotComplete: false, sequenceAvailable: false,
+      integrity: "provider_sequence_unavailable",
+    },
+  } as unknown as CtraderMarketEvent;
+  expect(readCtraderMarketView(event)).toEqual({ kind: "unavailable" });
+});
+
 describe("pair-specific cTrader evidence", () => {
   it("explains quote spread from the selected pair's provider bid and ask", () => {
     const event = {
