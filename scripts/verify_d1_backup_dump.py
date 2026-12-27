@@ -35,6 +35,8 @@ REQUIRED_TABLES = {
     "ctrader_market_data_control",
     "ctrader_websocket_tickets",
     "account_market_data_daily_quota",
+    "provider_catalog_sync_state",
+    "ctrader_provider_mappings",
 }
 
 
