@@ -281,6 +281,9 @@ test("invalid monotonic receive order invalidates cTrader depth without claiming
   assert.equal(adapter.health().depthQuoteCount, 0);
   assert.equal(adapter.health().depthIntegrity, "resync_required");
   assert.equal(adapter.health().lastError, "ctrader_monotonic_receive_time_moved_backwards");
+  assert.equal(adapter.health().depthBookUsable, false);
+  assert.equal(adapter.health().marketDataReady, false);
+  assert.equal(adapter.health().marketDataReadiness, "depth_resync_required");
 });
 
 test("stopping cTrader live feed unsubscribes spot and depth before closing the socket", async () => {
