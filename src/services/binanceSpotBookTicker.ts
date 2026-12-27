@@ -382,9 +382,18 @@ export async function fetchBinanceSpotPublicScannerSnapshot(options: {
   const acceptedSymbols = new Set<string>();
   let rejectedRows = 0;
   for (const entry of payload) {
-    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      rejectedRows += 1;
+      continue;
+    }
     const row = entry as Record<string, unknown>;
-    if (typeof row.symbol !== "string" || !quoteAssetBySymbol.has(row.symbol)) continue;
+    if (typeof row.symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(row.symbol)) {
+      rejectedRows += 1;
+      continue;
+    }
+    // Valid but uncatalogued exchange symbols are intentionally ignored; malformed
+    // rows are counted separately so provider quality is not silently overstated.
+    if (!quoteAssetBySymbol.has(row.symbol)) continue;
     if (seenSymbols.has(row.symbol)) {
       throw new Error("Binance public bookTicker response contains a duplicate catalogue symbol.");
     }
