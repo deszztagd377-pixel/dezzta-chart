@@ -169,6 +169,22 @@ function parseServerMessage(raw: unknown, expectedSymbol: string): { subscribed:
   if (event.type === "kline" && !isValidKline(event, expectedSymbol, true)) {
     throw new Error("Spot live candle identity, timestamps, OHLC prices, or bounds are invalid.");
   }
+  if (event.type === "trade" && (
+      event.aggregate !== true ||
+      !Number.isSafeInteger(event.tradeId) || Number(event.tradeId) <= 0 ||
+      !Number.isSafeInteger(event.firstTradeId) || Number(event.firstTradeId) <= 0 ||
+      !Number.isSafeInteger(event.lastTradeId) || Number(event.lastTradeId) < Number(event.firstTradeId) ||
+      Number(event.tradeId) < Number(event.firstTradeId) || Number(event.tradeId) > Number(event.lastTradeId) ||
+      !isPositiveDecimalString(event.price) || !isPositiveDecimalString(event.quantity) ||
+      !["buy", "sell"].includes(String(event.takerSide)) ||
+      typeof event.buyerIsMaker !== "boolean" ||
+      event.takerSide !== (event.buyerIsMaker ? "sell" : "buy") ||
+      !Number.isSafeInteger(event.eventTimeMs) || Number(event.eventTimeMs) <= 0 ||
+      !Number.isSafeInteger(event.receivedAtMs) || Number(event.receivedAtMs) < Number(event.eventTimeMs) ||
+      event.stream !== expectedSymbol.toLowerCase() + "@aggTrade"
+  )) {
+    throw new Error("Spot aggTrade identity, sequence, price, quantity, side, or timestamp is invalid.");
+  }
   return { subscribed: false, event: event as SpotMarketEvent };
 }
 

@@ -220,3 +220,12 @@
 .spot-order-flow-unavailable{display:grid;gap:5px;margin-top:8px;padding:9px;border:1px solid rgba(217,169,87,.24);border-radius:8px;background:rgba(42,32,15,.22)}
 .spot-order-flow-unavailable strong{color:#e1bd79;font-size:8px;letter-spacing:.4px}
 .spot-order-flow-unavailable span{color:#9aabc0;font-size:8px;line-height:1.45}
+
+.spot-order-flow-panel{display:grid;gap:6px;margin-top:8px;padding:9px;border:1px solid rgba(45,156,226,.25);border-radius:8px;background:linear-gradient(120deg,rgba(7,25,48,.82),rgba(17,21,47,.72))}
+.spot-order-flow-panel>strong{color:#9edfff;font-size:8px;letter-spacing:.45px}
+.spot-order-flow-panel>span{color:#91a5ba;font-size:8px;line-height:1.4}
+.spot-footprint-table{display:grid;gap:2px;max-height:180px;overflow:auto;font-variant-numeric:tabular-nums}
+.spot-footprint-row{display:grid;grid-template-columns:1.1fr 1fr 1fr 1fr;gap:5px;padding:4px 5px;border-bottom:1px solid rgba(130,160,195,.1);color:#b9c9dc;font-size:8px;text-align:right}
+.spot-footprint-row span:first-child{text-align:left;color:#e2edf8}
+.spot-footprint-head{position:sticky;top:0;background:#0b1728;color:#7f9bb9;font-weight:800}
+.spot-footprint-row .is-positive{color:#45d8b0}.spot-footprint-row .is-negative{color:#ff788e}

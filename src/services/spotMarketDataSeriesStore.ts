@@ -15,9 +15,18 @@ export interface SpotCandle {
   baseVolume: string;
 }
 
+export interface SpotTradePrint {
+  tradeId: number;
+  eventTimeMs: number;
+  price: string;
+  quantity: string;
+  takerSide: 'buy' | 'sell';
+}
+
 export interface SpotSeriesSnapshot {
   identity: SpotSeriesIdentity | null;
   candles: readonly SpotCandle[];
+  trades: readonly SpotTradePrint[];
   status: 'empty' | 'ready' | 'stale';
   revision: number;
 }
@@ -25,6 +34,7 @@ export interface SpotSeriesSnapshot {
 const EMPTY_SNAPSHOT: SpotSeriesSnapshot = Object.freeze({
   identity: null,
   candles: Object.freeze([]),
+  trades: Object.freeze([]),
   status: 'empty',
   revision: 0,
 });
@@ -93,6 +103,7 @@ export class SpotMarketDataSeriesStore {
         snapshot: Object.freeze({
           identity: Object.freeze({ ...identity }),
           candles: Object.freeze([]),
+          trades: Object.freeze([]),
           status: 'empty',
           revision: 0,
         }),
@@ -127,6 +138,7 @@ export class SpotMarketDataSeriesStore {
     entry.snapshot = Object.freeze({
       identity: Object.freeze({ ...identity }),
       candles: Object.freeze(candles),
+      trades: Object.freeze([]),
       status: 'ready',
       revision: entry.snapshot.revision + 1,
     });
@@ -152,6 +164,41 @@ export class SpotMarketDataSeriesStore {
       revision: entry.snapshot.revision + 1,
     });
     this.emit(entry);
+  }
+
+  publishTrade(identity: SpotSeriesIdentity, event: SpotMarketEvent): boolean {
+    seriesKey(identity);
+    if (event.type !== 'trade' || event.provider !== 'binance_spot' ||
+        event.symbol !== identity.rawSymbol || event.aggregate !== true ||
+        !Number.isSafeInteger(event.tradeId) || Number(event.tradeId) <= 0 ||
+        !Number.isSafeInteger(event.eventTimeMs) || Number(event.eventTimeMs) <= 0 ||
+        !Number.isSafeInteger(event.receivedAtMs) || Number(event.receivedAtMs) < Number(event.eventTimeMs) ||
+        !['buy', 'sell'].includes(String(event.takerSide)) ||
+        typeof event.price !== 'string' || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(event.price) ||
+        !/[1-9]/.test(event.price) ||
+        typeof event.quantity !== 'string' || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(event.quantity) ||
+        !/[1-9]/.test(event.quantity)) return false;
+    const entry = this.entry(identity);
+    const previous = entry.snapshot.trades[entry.snapshot.trades.length - 1];
+    if (previous && Number(event.tradeId) <= previous.tradeId) return false;
+    if (previous && Number(event.eventTimeMs) < previous.eventTimeMs) return false;
+    const trade = Object.freeze({
+      tradeId: Number(event.tradeId),
+      eventTimeMs: Number(event.eventTimeMs),
+      price: event.price,
+      quantity: event.quantity,
+      takerSide: event.takerSide as 'buy' | 'sell',
+    });
+    const trades = [...entry.snapshot.trades, trade];
+    if (trades.length > 5_000) trades.splice(0, trades.length - 5_000);
+    entry.snapshot = Object.freeze({
+      ...entry.snapshot,
+      trades: Object.freeze(trades),
+      status: entry.snapshot.candles.length ? entry.snapshot.status : 'empty',
+      revision: entry.snapshot.revision + 1,
+    });
+    this.emit(entry);
+    return true;
   }
 
   markStale(identity: SpotSeriesIdentity): void {

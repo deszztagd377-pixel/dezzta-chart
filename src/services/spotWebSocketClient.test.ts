@@ -56,7 +56,7 @@ describe("Spot downstream WebSocket client", () => {
     expect(connection.state).toBe("closed");
     socket.emit("message", { data: JSON.stringify({
       type: "market_data", provider: "binance_spot", dataset: "SPOT", marketType: "spot",
-      symbol: "BTCUSDT", event: { type: "trade", provider: "binance_spot", symbol: "BTCUSDT", price: "100" },
+      symbol: "BTCUSDT", event: { type: "trade", provider: "binance_spot", symbol: "BTCUSDT", tradeId: 1, firstTradeId: 1, lastTradeId: 1, aggregate: true, price: "100", quantity: "0.25", eventTimeMs: 1_700_000_040_000, buyerIsMaker: false, takerSide: "buy", stream: "btcusdt@aggTrade", receivedAtMs: 1_700_000_040_010 },
     }) });
     expect(onEvent).not.toHaveBeenCalled();
     socket.readyState = 3;

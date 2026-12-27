@@ -337,6 +337,12 @@ const SpotMarketDataPanel: React.FC<{
                 rawSymbol: selected.rawSymbol,
               }, event);
             }
+            if (event.type === 'trade') {
+              spotMarketDataSeriesStore.publishTrade({
+                canonicalInstrumentId: selected.canonicalInstrumentId,
+                rawSymbol: selected.rawSymbol,
+              }, event);
+            }
             if (event.type === 'depth_update') {
               scannerDepthSnapshotStore.publish(event, {
                 canonicalInstrumentId: selected.canonicalInstrumentId,

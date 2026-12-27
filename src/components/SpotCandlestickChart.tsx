@@ -44,6 +44,25 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
   const latestHigh = latestCandle ? Number(latestCandle.high).toLocaleString(undefined, { maximumFractionDigits: 8 }) : '—';
   const latestLow = latestCandle ? Number(latestCandle.low).toLocaleString(undefined, { maximumFractionDigits: 8 }) : '—';
   const latestVolume = latestCandle ? Number(latestCandle.baseVolume).toLocaleString(undefined, { maximumFractionDigits: 6 }) : '—';
+  const footprint = useMemo(() => {
+    if (!latestCandle) return [];
+    const start = latestCandle.openTimeMs;
+    const totals = new Map<string, { bid: number; ask: number; count: number }>();
+    for (const trade of snapshot.trades) {
+      if (trade.eventTimeMs < start || trade.eventTimeMs >= start + 60_000) continue;
+      const row = totals.get(trade.price) ?? { bid: 0, ask: 0, count: 0 };
+      const quantity = Number(trade.quantity);
+      if (!Number.isFinite(quantity) || quantity <= 0) continue;
+      if (trade.takerSide === 'buy') row.ask += quantity;
+      else row.bid += quantity;
+      row.count += 1;
+      totals.set(trade.price, row);
+    }
+    return [...totals.entries()]
+      .map(([price, value]) => ({ price, ...value, delta: value.ask - value.bid }))
+      .sort((left, right) => Number(right.price) - Number(left.price))
+      .slice(0, 12);
+  }, [latestCandle?.openTimeMs, snapshot.trades]);
 
   useEffect(() => {
     hasFitContentRef.current = false;
@@ -179,9 +198,19 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
           <label><input type="checkbox" checked={emaEnabled} onChange={event => setEmaEnabled(event.target.checked)} /> EMA 20</label>
           <span>Both indicators are calculated from the verified Binance Spot 1m candle close series.</span>
         </div>
-        <div className="spot-order-flow-unavailable" role="status" aria-live="polite">
-          <strong>FOOTPRINT / BID-ASK DELTA · NOT IMPLEMENTED</strong>
-          <span>Chart has no verified trade-event aggregation pipeline yet. Footprint cells, bid/ask volume, delta and absorption are withheld; this feature is excluded from E2E until real aggTrade events are connected and tested.</span>
+        <div className="spot-order-flow-panel" aria-label="Binance Spot executed trade footprint">
+          <strong>FOOTPRINT · BINANCE AGGTRADE · ACTIVE 1m</strong>
+          {footprint.length ? (
+            <div className="spot-footprint-table" role="table" aria-label="Executed volume by price">
+              <div className="spot-footprint-row spot-footprint-head" role="row"><span>PRICE</span><span>BID SELL</span><span>ASK BUY</span><span>DELTA</span></div>
+              {footprint.map(row => <div className="spot-footprint-row" role="row" key={row.price}>
+                <span>{row.price}</span><span>{row.bid.toLocaleString(undefined,{maximumFractionDigits:8})}</span>
+                <span>{row.ask.toLocaleString(undefined,{maximumFractionDigits:8})}</span>
+                <span className={row.delta >= 0 ? 'is-positive' : 'is-negative'}>{row.delta >= 0 ? '+' : ''}{row.delta.toLocaleString(undefined,{maximumFractionDigits:8})}</span>
+              </div>)}
+            </div>
+          ) : <span>Menunggu aggTrade asli pada candle aktif. Bid/Ask di sini berarti volume eksekusi agresor sell/buy, bukan antrean limit DOM.</span>}
+          <span>{snapshot.trades.length.toLocaleString()} aggTrade tervalidasi tersimpan · maksimal 5.000 event · {snapshot.status === 'stale' ? 'STREAM STALE/OFF' : 'provider event stream'}.</span>
         </div>
       </div>
       <div className="spot-chart-toolbar" role="toolbar" aria-label="Chart controls">
