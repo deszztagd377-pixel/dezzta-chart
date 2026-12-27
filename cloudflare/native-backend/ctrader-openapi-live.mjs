@@ -503,8 +503,11 @@ export class CtraderOpenApiLiveAdapter {
         return;
       }
       try {
+        // Monotonic time is an internal ordering aid, not a portable event timestamp.
+        const publicEvent = { ...parsed };
+        delete publicEvent.receivedAtMonotonicMs;
         this.onEvent({
-          ...parsed,
+          ...publicEvent,
           depth: parsed.type === "depth_delta" ? this.depthSnapshot() : undefined,
           depthChanges: parsed.type === "depth_delta" ? this.lastDepthChanges : undefined,
           health: this.health(),
