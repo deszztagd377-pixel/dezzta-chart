@@ -267,3 +267,40 @@ describe("ScannerLiquidityChangeAccumulator canonical UUID identity", () => {
     });
   });
 });
+
+
+describe("large aggregate-level disappearance evidence", () => {
+  it("records a >=500k visible level removed between contiguous snapshots with observed residence", () => {
+    const tracker = new ScannerLiquidityChangeAccumulator();
+    const start = 1_800_000_000_000;
+    expect(tracker.publish(snapshot(10, start,
+      [{ price: 100, size: 6_000, observedSinceMs: start - 1_500 }],
+      [{ price: 101, size: 1 }],
+    ))?.state).toBe("warming_up");
+    const result = tracker.publish(snapshot(11, start + 250, [], [{ price: 101, size: 1 }]));
+    expect(result).toMatchObject({ state: "observed", intervalMs: 250 });
+    expect(result?.removedLargeLevels).toEqual([{
+      side: "bid", price: 100, quoteNotional: 600_000,
+      observedDurationMs: 1_500, withdrawalIntervalMs: 250,
+    }]);
+  });
+
+  it("retains the removal observation but leaves residence unknown when no valid presence clock exists", () => {
+    const tracker = new ScannerLiquidityChangeAccumulator();
+    const start = 1_800_000_000_000;
+    tracker.publish(snapshot(20, start, [{ price: 100, size: 6_000 }], [{ price: 101, size: 1 }]));
+    const result = tracker.publish(snapshot(21, start + 100, [], [{ price: 101, size: 1 }]));
+    expect(result?.removedLargeLevels).toEqual([{
+      side: "bid", price: 100, quoteNotional: 600_000,
+      observedDurationMs: null, withdrawalIntervalMs: 100,
+    }]);
+  });
+
+  it("does not classify sub-threshold levels as large removals", () => {
+    const tracker = new ScannerLiquidityChangeAccumulator();
+    const start = 1_800_000_000_000;
+    tracker.publish(snapshot(30, start, [{ price: 100, size: 4_999 }], [{ price: 101, size: 1 }]));
+    const result = tracker.publish(snapshot(31, start + 100, [], [{ price: 101, size: 1 }]));
+    expect(result?.removedLargeLevels).toEqual([]);
+  });
+});
