@@ -91,19 +91,35 @@ function buildMarkdown(report) {
 }
 
 export function evaluateBenchmark(report, { minDepthEvents = MIN_DEPTH_EVENTS } = {}) {
+  if (!report || typeof report !== "object" || Array.isArray(report)) {
+    throw new TypeError("ctrader_benchmark_report_invalid");
+  }
   const failures = [];
-  if (report.events.spot_quote < 1) failures.push("no_spot_quote_event");
-  if (report.events.depth_delta < minDepthEvents) failures.push("insufficient_depth_delta_events");
-  if (report.order_book.quote_count_end < 1) failures.push("empty_depth_book");
-  if (report.readiness.depth_book_usable !== true) failures.push("depth_book_invalidated");
-  if (report.readiness.market_data_ready !== true) failures.push("market_data_not_ready");
-  if (report.readiness.market_data_fresh !== true) failures.push("market_data_stale");
-  if (report.shutdown.unsubscribe_confirmed !== true) failures.push("unsubscribe_not_confirmed");
-  if (report.shutdown.transport_close_confirmed !== true) failures.push("transport_close_not_confirmed");
-  if (report.shutdown.reconnect_unsubscribe_confirmed !== true) failures.push("reconnect_unsubscribe_not_confirmed");
-  if (report.shutdown.reconnect_transport_close_confirmed !== true) failures.push("reconnect_transport_close_not_confirmed");
-  if (report.reconnect.status !== "reconnected_and_stopped") failures.push("reconnect_cycle_failed");
-  if (report.errors.length) failures.push("provider_or_transport_errors");
+  const validCount = value => Number.isSafeInteger(value) && value >= 0;
+  if (!Number.isSafeInteger(minDepthEvents) || minDepthEvents < 1) {
+    failures.push("invalid_minimum_depth_delta_events");
+  }
+  const spotQuotes = report.events?.spot_quote;
+  const depthDeltas = report.events?.depth_delta;
+  const quoteCount = report.order_book?.quote_count_end;
+  if (!validCount(spotQuotes)) failures.push("invalid_spot_quote_event_count");
+  else if (spotQuotes < 1) failures.push("no_spot_quote_event");
+  if (!validCount(depthDeltas)) failures.push("invalid_depth_delta_event_count");
+  else if (Number.isSafeInteger(minDepthEvents) && minDepthEvents >= 1 && depthDeltas < minDepthEvents) {
+    failures.push("insufficient_depth_delta_events");
+  }
+  if (!validCount(quoteCount)) failures.push("invalid_depth_quote_count");
+  else if (quoteCount < 1) failures.push("empty_depth_book");
+  if (report.readiness?.depth_book_usable !== true) failures.push("depth_book_invalidated");
+  if (report.readiness?.market_data_ready !== true) failures.push("market_data_not_ready");
+  if (report.readiness?.market_data_fresh !== true) failures.push("market_data_stale");
+  if (report.shutdown?.unsubscribe_confirmed !== true) failures.push("unsubscribe_not_confirmed");
+  if (report.shutdown?.transport_close_confirmed !== true) failures.push("transport_close_not_confirmed");
+  if (report.shutdown?.reconnect_unsubscribe_confirmed !== true) failures.push("reconnect_unsubscribe_not_confirmed");
+  if (report.shutdown?.reconnect_transport_close_confirmed !== true) failures.push("reconnect_transport_close_not_confirmed");
+  if (report.reconnect?.status !== "reconnected_and_stopped") failures.push("reconnect_cycle_failed");
+  if (!Array.isArray(report.errors)) failures.push("invalid_error_collection");
+  else if (report.errors.length) failures.push("provider_or_transport_errors");
   report.acceptance = {
     status: failures.length ? "FAIL" : "PASS",
     failures,
