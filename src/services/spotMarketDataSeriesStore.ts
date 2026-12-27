@@ -43,7 +43,7 @@ function parseAggregateTradeId(value: unknown): bigint | null {
   if (typeof value === "number") {
     return Number.isSafeInteger(value) && value > 0 ? BigInt(value) : null;
   }
-  if (typeof value !== "string" || value.length > 20 || !/^[1-9]\\d*$/.test(value)) return null;
+  if (typeof value !== "string" || value.length > 20 || !/^[1-9]\d*$/.test(value)) return null;
   try {
     const parsed = BigInt(value);
     return parsed <= 18_446_744_073_709_551_615n ? parsed : null;
@@ -188,9 +188,9 @@ export class SpotMarketDataSeriesStore {
         !Number.isSafeInteger(event.eventTimeMs) || Number(event.eventTimeMs) <= 0 ||
         !Number.isSafeInteger(event.receivedAtMs) || Number(event.receivedAtMs) < Number(event.eventTimeMs) ||
         !['buy', 'sell'].includes(String(event.takerSide)) ||
-        typeof event.price !== 'string' || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(event.price) ||
+        typeof event.price !== 'string' || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(event.price) ||
         !/[1-9]/.test(event.price) ||
-        typeof event.quantity !== 'string' || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(event.quantity) ||
+        typeof event.quantity !== 'string' || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(event.quantity) ||
         !/[1-9]/.test(event.quantity)) return false;
     const entry = this.entry(identity);
     const previous = entry.snapshot.trades[entry.snapshot.trades.length - 1];

@@ -59,7 +59,7 @@ function parseAggregateTradeId(value: unknown): bigint | null {
   if (typeof value === "number") {
     return Number.isSafeInteger(value) && value > 0 ? BigInt(value) : null;
   }
-  if (typeof value !== "string" || value.length > 20 || !/^[1-9]\\d*$/.test(value)) return null;
+  if (typeof value !== "string" || value.length > 20 || !/^[1-9]\d*$/.test(value)) return null;
   try {
     const parsed = BigInt(value);
     return parsed <= 18_446_744_073_709_551_615n ? parsed : null;
