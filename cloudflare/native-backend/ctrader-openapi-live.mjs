@@ -538,7 +538,8 @@ export class CtraderOpenApiLiveAdapter {
       this.setStatus("resync_required", this.lastError);
       return false;
     }
-    if ((this.lastDepthEventMonotonicMs !== null) !== (receivedAtMonotonicMs !== undefined)) {
+    if (this.lastDepthEventAtMs !== null &&
+        ((this.lastDepthEventMonotonicMs !== null) !== (receivedAtMonotonicMs !== undefined))) {
       this.depthQuotes.clear();
       this.depthResyncRequired = true;
       this.lastError = "ctrader_monotonic_receive_timestamp_missing";
