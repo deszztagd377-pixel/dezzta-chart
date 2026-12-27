@@ -82,6 +82,46 @@ describe('fetchSpotInstruments HTTP transport', () => {
     await expect(pending).rejects.toThrow('scanner panel hidden');
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps the request deadline active while the catalogue response body is being read', async () => {
+    vi.useFakeTimers();
+    const fetchImpl = vi.fn<typeof fetch>((_input, init) => {
+      const signal = init?.signal;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          signal?.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+        },
+        pull() {
+          return new Promise<void>(() => {});
+        },
+      });
+      return Promise.resolve(new Response(body, { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetchImpl);
+
+    const pending = fetchSpotInstruments({
+      baseUrl: 'https://market.example.test',
+      idToken: 'test-firebase-id-token',
+    });
+    const timedOut = expect(pending).rejects.toThrow(
+      `Spot catalogue request timed out after ${SPOT_CATALOGUE_REQUEST_TIMEOUT_MS} ms.`,
+    );
+    await vi.advanceTimersByTimeAsync(SPOT_CATALOGUE_REQUEST_TIMEOUT_MS);
+    await timedOut;
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a catalogue body over 2 MiB before JSON parsing', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}', {
+      status: 200,
+      headers: { 'content-length': String(2 * 1024 * 1024 + 1) },
+    }));
+    vi.stubGlobal('fetch', fetchImpl);
+    await expect(fetchSpotInstruments({
+      baseUrl: 'https://market.example.test',
+      idToken: 'test-firebase-id-token',
+    })).rejects.toThrow('2 MiB safety limit');
+  });
 });
 
 
