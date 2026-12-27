@@ -101,7 +101,7 @@ test("Gate 10 rejects contradictory Binance Spot readiness and approval flags", 
   for (const field of ["ingestEnabled", "sourceApproved", "providerTermsVerified", "zeroCostBillingVerified"]) {
     assert.ok(workflow.includes(`"${field}": provider.get("${field}")`), `missing Binance Spot flag ${field}`);
   }
-  assert.match(workflow, /type\\(value\\) is not bool/);
+  assert.match(workflow, /type\(value\) is not bool/);
   assert.match(workflow, /Binance Spot readiness claims ready while a required gate is false/);
   assert.match(workflow, /Binance Spot readiness reason contradicts its configuration gates/);
   assert.match(workflow, /source_not_approved/);
