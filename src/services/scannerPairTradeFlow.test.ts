@@ -273,3 +273,16 @@ describe("ScannerPairTradeFlowAccumulator canonical UUID identity", () => {
     expect(flow.snapshot()).toMatchObject({ canonicalInstrumentId: btc.canonicalInstrumentId, tradeCount: 2, lastTradeId: "101" });
   });
 });
+
+
+
+describe("ScannerPairTradeFlowAccumulator unsigned 64-bit provider IDs", () => {
+  it("preserves the maximum Binance aggregate-trade ID and rejects overflow", () => {
+    const flow = new ScannerPairTradeFlowAccumulator();
+    const maximum = "18446744073709551615";
+    expect(flow.publish(trade({ tradeId: maximum, receivedAtMs: 1_800_000_000_000 }), btc)).toBe(true);
+    expect(flow.snapshot().lastTradeId).toBe(maximum);
+    expect(flow.publish(trade({ tradeId: "18446744073709551616", receivedAtMs: 1_800_000_000_001 }), btc)).toBe(false);
+    expect(flow.snapshot()).toMatchObject({ tradeCount: 1, lastTradeId: maximum });
+  });
+});
