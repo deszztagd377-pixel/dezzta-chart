@@ -297,12 +297,17 @@ describe("Binance top-of-book numeric boundaries", () => {
 
 
 describe("Binance public scanner catalogue coverage", () => {
-  it("rejects owner-catalogue quote metadata that does not match the provider symbol", async () => {
+  it("rejects owner-catalogue base or quote metadata that does not match the provider symbol", async () => {
     const fetchImpl = vi.fn<typeof fetch>();
-    await expect(fetchBinanceSpotPublicScannerSnapshot({
-      instruments: [{ rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "BTC" }],
-      fetchImpl,
-    })).rejects.toThrow("invalid Binance Spot instrument metadata");
+    for (const instrument of [
+      { rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "BTC" },
+      { rawSymbol: "BTCUSDT", baseAsset: "ETH", quoteAsset: "USDT" },
+    ]) {
+      await expect(fetchBinanceSpotPublicScannerSnapshot({
+        instruments: [instrument],
+        fetchImpl,
+      })).rejects.toThrow("invalid Binance Spot instrument metadata");
+    }
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
