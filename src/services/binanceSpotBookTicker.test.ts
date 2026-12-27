@@ -131,6 +131,45 @@ describe("Binance public bookTicker snapshot", () => {
     }
   });
 
+  it("forwards caller cancellation to the in-flight Binance request", async () => {
+    const controller = new AbortController();
+    let requestSignal: AbortSignal | undefined;
+    const fetchImpl = vi.fn<typeof fetch>().mockImplementation((_input, init) =>
+      new Promise((_resolve, reject) => {
+        requestSignal = init?.signal as AbortSignal | undefined;
+        requestSignal?.addEventListener("abort", () => reject(new Error("caller_cancelled")), { once: true });
+      }),
+    );
+    const pending = expect(fetchBinanceSpotPublicScannerSnapshot({
+      instruments: scannerInstruments,
+      signal: controller.signal,
+      fetchImpl,
+    })).rejects.toThrow("caller_cancelled");
+    controller.abort();
+    await pending;
+    expect(requestSignal?.aborted).toBe(true);
+  });
+
+  it("keeps the deadline active while the provider response body is being read", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchImpl = vi.fn<typeof fetch>().mockImplementation((_input, init) => Promise.resolve({
+        ok: true,
+        json: () => new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new Error("body_aborted")), { once: true });
+        }),
+      } as Response));
+      const pending = expect(fetchBinanceSpotPublicScannerSnapshot({
+        instruments: scannerInstruments,
+        fetchImpl,
+      })).rejects.toThrow(`timed out after ${BINANCE_PUBLIC_REST_TIMEOUT_MS} ms`);
+      await vi.advanceTimersByTimeAsync(BINANCE_PUBLIC_REST_TIMEOUT_MS);
+      await pending;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reports missing catalogue symbols instead of fabricating values", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify([
       { symbol: "BTCUSDT", bidPrice: "60000", bidQty: "1", askPrice: "60001", askQty: "1" },
