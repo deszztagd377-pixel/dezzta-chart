@@ -171,9 +171,24 @@ jobs:
           set -euo pipefail
           N="$(gh issue list --repo "$GH_REPO" --state open --search "GATE10 ALERT in:title" --json number --jq '.[0].number // empty')"
           if [ -z "$N" ]; then
-            gh issue create --repo "$GH_REPO" --title "GATE10 ALERT: health or TLS check failed" --body "Automated Gate 10 health/TLS check failed (drill=$DRILL). Run: $RUN_URL"
+            gh issue create --repo "$GH_REPO" --title "GATE10 ALERT: health or TLS check failed" --body "Automated Gate 10 health/TLS check failed (drill=$DRILL). Run: $RUN_URL
+
+          Human acknowledgement: an OWNER, MEMBER, or COLLABORATOR must comment exactly /ack.
+          Escalation is posted once if no authorized acknowledgement arrives within 60 minutes."
           else
             gh issue comment "$N" --repo "$GH_REPO" --body "Health/TLS check still failing (drill=$DRILL). Run: $RUN_URL"
+            COMMENTS="$(gh api "repos/$GH_REPO/issues/$N/comments?per_page=100")"
+            ACKED="$(printf '%s' "$COMMENTS" | jq '[.[] | select((.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR") and (.body | test("(?m)^\\s*/ack\\s*$"; "i")))] | length')"
+            if [ "$ACKED" = "0" ]; then
+              CREATED_AT="$(gh issue view "$N" --repo "$GH_REPO" --json createdAt --jq .createdAt)"
+              CREATED_EPOCH="$(date -u -d "$CREATED_AT" +%s)"
+              NOW_EPOCH="$(date -u +%s)"
+              AGE_SECONDS="$((NOW_EPOCH - CREATED_EPOCH))"
+              ESCALATED="$(printf '%s' "$COMMENTS" | jq '[.[] | select(.body | contains("GATE10_ESCALATION_POSTED"))] | length')"
+              if [ "$AGE_SECONDS" -ge 3600 ] && [ "$ESCALATED" = "0" ]; then
+                gh issue comment "$N" --repo "$GH_REPO" --body "GATE10_ESCALATION_POSTED: no authorized /ack received within 60 minutes. Owner attention required. Run: $RUN_URL"
+              fi
+            fi
           fi
 
       - name: Record recovery and close incident
