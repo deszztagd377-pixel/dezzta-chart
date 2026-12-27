@@ -135,13 +135,6 @@ function parseServerMessage(raw: unknown, expectedSymbol: string): { subscribed:
       if ([open, high, low, close].some(price => compareDecimalStrings(price, "0") <= 0)) {
         throw new Error("Spot historical candle contains a non-positive OHLC price.");
       }
-      if (!isValidKline(event, expectedSymbol, false) ||
-          !Number.isSafeInteger(event.eventTimeMs) || Number(event.eventTimeMs) < 0 ||
-          !Number.isSafeInteger(event.receivedAtMs) ||
-          Number(event.receivedAtMs) < Number(event.eventTimeMs) ||
-          typeof event.closed !== "boolean") {
-        throw new Error("Spot historical candle volume or receive-time integrity fields are invalid.");
-      }
       // Zero base volume is valid for a no-trade interval; only prices must be positive.
       if (compareDecimalStrings(high, low) < 0 ||
           compareDecimalStrings(high, open) < 0 ||
@@ -149,6 +142,13 @@ function parseServerMessage(raw: unknown, expectedSymbol: string): { subscribed:
           compareDecimalStrings(low, open) > 0 ||
           compareDecimalStrings(low, close) > 0) {
         throw new Error("Spot historical candle violates OHLC price bounds.");
+      }
+      if (!isValidKline(event, expectedSymbol, false) ||
+          !Number.isSafeInteger(event.eventTimeMs) || Number(event.eventTimeMs) < 0 ||
+          !Number.isSafeInteger(event.receivedAtMs) ||
+          Number(event.receivedAtMs) < Number(event.eventTimeMs) ||
+          typeof event.closed !== "boolean") {
+        throw new Error("Spot historical candle volume or receive-time integrity fields are invalid.");
       }
       previousOpenTime = Number(event.openTimeMs);
       return event as SpotMarketEvent;
