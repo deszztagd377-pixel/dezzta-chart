@@ -33,6 +33,53 @@ test("cTrader benchmark fails closed when provider proof is incomplete", () => {
   assert.ok(report.acceptance.failures.includes("reconnect_cycle_failed"));
 });
 
+test("cTrader benchmark fails closed on malformed event and depth counters", () => {
+  const report = {
+    events: { spot_quote: Number.NaN, depth_delta: Number.POSITIVE_INFINITY },
+    order_book: { quote_count_end: 1.5 },
+    readiness: { depth_book_usable: true, market_data_ready: true, market_data_fresh: true },
+    shutdown: { unsubscribe_confirmed: true, transport_close_confirmed: true,
+      reconnect_unsubscribe_confirmed: true, reconnect_transport_close_confirmed: true },
+    reconnect: { status: "reconnected_and_stopped" },
+    errors: [],
+  };
+  evaluateBenchmark(report);
+  assert.equal(report.acceptance.status, "FAIL");
+  assert.ok(report.acceptance.failures.includes("invalid_spot_quote_event_count"));
+  assert.ok(report.acceptance.failures.includes("invalid_depth_delta_event_count"));
+  assert.ok(report.acceptance.failures.includes("invalid_depth_quote_count"));
+});
+
+test("cTrader benchmark fails closed when event, depth, or error collections are missing", () => {
+  const report = {
+    readiness: { depth_book_usable: true, market_data_ready: true, market_data_fresh: true },
+    shutdown: { unsubscribe_confirmed: true, transport_close_confirmed: true,
+      reconnect_unsubscribe_confirmed: true, reconnect_transport_close_confirmed: true },
+    reconnect: { status: "reconnected_and_stopped" },
+  };
+  evaluateBenchmark(report);
+  assert.equal(report.acceptance.status, "FAIL");
+  assert.ok(report.acceptance.failures.includes("invalid_spot_quote_event_count"));
+  assert.ok(report.acceptance.failures.includes("invalid_depth_delta_event_count"));
+  assert.ok(report.acceptance.failures.includes("invalid_depth_quote_count"));
+  assert.ok(report.acceptance.failures.includes("invalid_error_collection"));
+});
+
+test("cTrader benchmark rejects an invalid configured minimum depth count", () => {
+  const report = {
+    events: { spot_quote: 1, depth_delta: 10 },
+    order_book: { quote_count_end: 1 },
+    readiness: { depth_book_usable: true, market_data_ready: true, market_data_fresh: true },
+    shutdown: { unsubscribe_confirmed: true, transport_close_confirmed: true,
+      reconnect_unsubscribe_confirmed: true, reconnect_transport_close_confirmed: true },
+    reconnect: { status: "reconnected_and_stopped" },
+    errors: [],
+  };
+  evaluateBenchmark(report, { minDepthEvents: Number.NaN });
+  assert.equal(report.acceptance.status, "FAIL");
+  assert.ok(report.acceptance.failures.includes("invalid_minimum_depth_delta_events"));
+});
+
 test("cTrader benchmark passes only with real event, depth, reconnect and clean shutdown evidence", () => {
   const report = {
     events: { spot_quote: 3, depth_delta: 25 },
