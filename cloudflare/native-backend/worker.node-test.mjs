@@ -2132,10 +2132,18 @@ test("ALL_TRADING_SPOT imports every real active Spot symbol in bounded D1 batch
   const token = makeSignedFirebaseToken();
   const statements = [];
   const batchSizes = [];
+  const stateUpdates = [];
   const db = {
     prepare(sql) {
       let bindings = [];
-      return { sql, bind(...values) { bindings = values; return { sql, bindings }; } };
+      return {
+        sql,
+        bind(...values) { bindings = values; return this; },
+        async run() {
+          stateUpdates.push({ sql, bindings });
+          return { success: true, meta: { changes: 1 } };
+        },
+      };
     },
     async batch(items) { statements.push(...items); batchSizes.push(items.length); return items.map(() => ({ success: true })); },
   };
@@ -2173,6 +2181,10 @@ test("ALL_TRADING_SPOT imports every real active Spot symbol in bounded D1 batch
   assert.ok(batchSizes.every(size => size <= 90));
   assert.equal(statements.length, 1_000 * 3);
   assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instruments")).length, 1_000);
+  assert.equal(stateUpdates.length, 1);
+  assert.match(stateUpdates[0].sql, /UPDATE provider_catalog_sync_state SET sync_state='ready'/);
+  assert.equal(stateUpdates[0].bindings[0], 1_000);
+  assert.match(stateUpdates[0].bindings[2], /^[a-f0-9]{64}$/);
   assert.ok(!statements.some(item => /spot_market_data_control|UPDATE.*enabled/i.test(item.sql)));
 });
 
