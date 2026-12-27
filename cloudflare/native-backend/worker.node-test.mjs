@@ -1688,7 +1688,7 @@ test("owner catalog sync imports only allowlisted live Binance Spot metadata and
   assert.equal(stateUpdates.length, 1);
   assert.match(stateUpdates[0].sql, /UPDATE provider_catalog_sync_state SET sync_state='ready'/);
   assert.deepEqual(stateUpdates[0].bindings.slice(0, 1), [2]);
-  assert.equal((await response.clone().json()).contentHash.length, 64);
+  assert.equal(body.contentHash.length, 64);
   assert.ok(!statements.some(item => /spot_market_data_control|UPDATE.*enabled/i.test(item.sql)));
   assert.ok(calls.some(call => call.url === "https://data-api.binance.vision/api/v3/exchangeInfo"));
 });
