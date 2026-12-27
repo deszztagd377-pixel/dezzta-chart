@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchSpotInstruments, syncSpotCatalog, SPOT_CATALOGUE_REQUEST_TIMEOUT_MS } from './spotMarketDataClient';
+import { assertSpotCatalogReadback, fetchSpotInstruments, syncSpotCatalog, SPOT_CATALOGUE_REQUEST_TIMEOUT_MS } from './spotMarketDataClient';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -178,6 +178,44 @@ describe("syncSpotCatalog owner metadata bootstrap", () => {
   });
 });
 
+
+describe("Spot catalogue D1 read-back verification", () => {
+  const instrument = (rawSymbol: string, baseAsset: string) => ({
+    canonicalInstrumentId: "00000000-0000-8000-8000-" + String(baseAsset.length).padStart(12, "0"),
+    symbol: rawSymbol, rawSymbol, baseAsset, quoteAsset: "USDT", venue: "binance",
+  });
+
+  it("accepts a read-back containing every acknowledged symbol exactly once", () => {
+    const syncedSymbols = ["BTCUSDT", "ETHUSDT"];
+    expect(() => assertSpotCatalogReadback(
+      { syncedSymbols, symbolCount: 2 },
+      [instrument("BTCUSDT", "BTC"), instrument("ETHUSDT", "ETH")],
+    )).not.toThrow();
+  });
+
+  it("rejects an empty D1 read-back after a successful non-empty sync response", () => {
+    expect(() => assertSpotCatalogReadback(
+      { syncedSymbols: ["BTCUSDT", "ETHUSDT"], symbolCount: 2 },
+      [],
+    )).toThrow("expected 2 instruments, received 0");
+  });
+
+  it("rejects partial, duplicate, or unexpected read-back symbols", () => {
+    const syncedSymbols = ["BTCUSDT", "ETHUSDT"];
+    expect(() => assertSpotCatalogReadback(
+      { syncedSymbols, symbolCount: 2 },
+      [instrument("BTCUSDT", "BTC")],
+    )).toThrow("expected 2 instruments, received 1");
+    expect(() => assertSpotCatalogReadback(
+      { syncedSymbols, symbolCount: 2 },
+      [instrument("BTCUSDT", "BTC"), instrument("BTCUSDT", "BTC")],
+    )).toThrow("expected 2 instruments, received 2");
+    expect(() => assertSpotCatalogReadback(
+      { syncedSymbols, symbolCount: 2 },
+      [instrument("BTCUSDT", "BTC"), instrument("SOLUSDT", "SOL")],
+    )).toThrow("expected 2 instruments, received 2");
+  });
+});
 
 describe("Spot catalogue size limit", () => {
   it("accepts the configured maximum of 2,000 canonical instruments", async () => {
