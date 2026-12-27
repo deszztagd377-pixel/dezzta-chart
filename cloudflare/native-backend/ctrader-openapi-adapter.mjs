@@ -93,12 +93,16 @@ export function parseCtraderMarketDataMessage(input, {
   symbols,
   maxBytes = MAX_FRAME_BYTES,
   receivedAtMs = Date.now(),
+  receivedAtMonotonicMs = globalThis.performance?.now?.() ?? Date.now(),
 } = {}) {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > MAX_FRAME_BYTES) {
     throw new TypeError("Invalid cTrader frame size limit");
   }
   if (!Number.isSafeInteger(receivedAtMs) || receivedAtMs < 0) {
     throw new TypeError("Invalid receive timestamp");
+  }
+  if (typeof receivedAtMonotonicMs !== "number" || !Number.isFinite(receivedAtMonotonicMs) || receivedAtMonotonicMs < 0) {
+    throw new TypeError("Invalid monotonic receive timestamp");
   }
   const { envelope, payload } = parseEnvelope(input, maxBytes);
   validateAccountId(payload);
@@ -172,6 +176,7 @@ export function parseCtraderMarketDataMessage(input, {
     newQuotes: Object.freeze(newQuotes),
     deletedQuotes: Object.freeze(deletedQuotes),
     receivedAtMs,
+    receivedAtMonotonicMs,
     sequenceAvailable: false,
   });
 }
@@ -210,12 +215,18 @@ export function applyCtraderDepthDelta(previous, event) {
     throw new TypeError("cTrader depth identity changed; reset the book before applying this event");
   }
   // ProtoOADepthEvent has no provider sequence number or event timestamp.
-  // Preserve arrival-time ordering as a limited local integrity check; this
-  // cannot prove that no upstream event was lost.
-  if (previous?.receivedAtMs !== undefined &&
-      (!Number.isSafeInteger(previous.receivedAtMs) ||
-       event.receivedAtMs < previous.receivedAtMs)) {
-    throw new TypeError("cTrader depth event arrived out of order");
+  // Wall-clock timestamps can move backwards after clock correction, so only
+  // compare monotonic local receive times when both snapshots provide them.
+  // This is not a provider sequence and cannot prove that no upstream event was lost.
+  const previousMonotonicMs = previous?.receivedAtMonotonicMs;
+  const eventMonotonicMs = event.receivedAtMonotonicMs;
+  if ((previousMonotonicMs !== undefined) !== (eventMonotonicMs !== undefined)) {
+    throw new TypeError("cTrader monotonic receive timestamp availability changed");
+  }
+  if (previousMonotonicMs !== undefined &&
+      (!Number.isFinite(previousMonotonicMs) || !Number.isFinite(eventMonotonicMs) ||
+       previousMonotonicMs < 0 || eventMonotonicMs < 0 || eventMonotonicMs < previousMonotonicMs)) {
+    throw new TypeError("cTrader monotonic receive time moved backwards");
   }
   if (event.newQuotes.length > 5000 || event.deletedQuotes.length > 5000) {
     throw new TypeError("cTrader depth delta exceeds quote limit");
@@ -292,5 +303,6 @@ export function applyCtraderDepthDelta(previous, event) {
     bookStatus: "delta_accumulating",
     snapshotComplete: false,
     receivedAtMs: event.receivedAtMs,
+    ...(eventMonotonicMs === undefined ? {} : { receivedAtMonotonicMs: eventMonotonicMs }),
   });
 }
