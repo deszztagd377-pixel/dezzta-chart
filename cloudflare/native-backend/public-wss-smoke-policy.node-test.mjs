@@ -81,33 +81,47 @@ test("production WSS dispatch retains strict cTrader depth proof when explicitly
   assert.match(smoke, /eventType === "depth_delta"/);
 });
 
-test("production WSS deployment defaults to an OFF-only deploy without owner live credentials", async () => {
+test("production WSS deployment exposes independent Binance and cTrader live probes, both OFF by default", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-wss-production.yml", import.meta.url), "utf8");
-  assert.match(workflow, /^      run_authenticated_live_probes:\n        description: .*\n        required: true\n        default: false\n        type: boolean$/m);
-  const cloudflareCredentials = workflow.indexOf("Require Cloudflare deployment credentials");
-  const livePreflight = workflow.indexOf("Require owner-authorized inputs only when authenticated live probes are explicitly selected");
-  const firstDeploy = workflow.indexOf("Validate all three Worker deployments without publishing");
-  assert.ok(cloudflareCredentials >= 0 && livePreflight > cloudflareCredentials && firstDeploy > livePreflight);
-  assert.match(workflow, /if: \$\{\{ inputs\.run_authenticated_live_probes \}\}/);
-  assert.match(workflow, /REQUIRE_AUTHENTICATED_SPOT_LIVE: \$\{\{ inputs\.run_authenticated_live_probes \}\}/);
-  assert.match(workflow, /REQUIRE_AUTHENTICATED_CTRADER_LIVE: \$\{\{ inputs\.run_authenticated_live_probes \}\}/);
-  assert.match(workflow, /REQUIRE_AUTHENTICATED_GLOBAL_OFF: \$\{\{ inputs\.run_authenticated_live_probes \}\}/);
-  assert.match(workflow, /SPOT_SMOKE_EXPECT_ENABLED: \$\{\{ inputs\.run_authenticated_live_probes && vars\.SPOT_SMOKE_EXPECT_ENABLED \|\| 'false' \}\}/);
-  assert.match(workflow, /CTRADER_SMOKE_EXPECT_ENABLED: \$\{\{ inputs\.run_authenticated_live_probes && vars\.CTRADER_SMOKE_EXPECT_ENABLED \|\| 'false' \}\}/);
-  assert.match(workflow, /always\(\) && inputs\.run_authenticated_live_probes/);
+  for (const name of ["probe_binance_live", "probe_ctrader_live"]) {
+    const match = workflow.match(new RegExp("^      " + name + ":\\n[\\s\\S]*?        default: (true|false)", "m"));
+    assert.ok(match, name + " input must be declared");
+    assert.equal(match[1], "false", name + " must remain opt-in");
+  }
+  assert.match(workflow, /REQUIRE_AUTHENTICATED_SPOT_LIVE: \\$\\{\\{ inputs\\.probe_binance_live \\}\\}/);
+  assert.match(workflow, /REQUIRE_AUTHENTICATED_CTRADER_LIVE: \\$\\{\\{ inputs\\.probe_ctrader_live \\}\\}/);
+  assert.match(workflow, /REQUIRE_AUTHENTICATED_GLOBAL_OFF: \\$\\{\\{ inputs\\.probe_binance_live \\|\\| inputs\\.probe_ctrader_live \\}\\}/);
+  assert.match(workflow, /DEFER_GLOBAL_OFF_CLEANUP: \\$\\{\\{ inputs\\.probe_binance_live && inputs\\.probe_ctrader_live \\}\\}/);
+  assert.match(workflow, /always\\(\\) && \\(inputs\\.probe_binance_live \\|\\| inputs\\.probe_ctrader_live\\)/);
 });
 
-test("authenticated WSS deployment mode still requires explicit owner tokens and provider ON state", async () => {
+test("Binance-only live probe requires DEZZTA ticket but does not require cTrader credentials", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-wss-production.yml", import.meta.url), "utf8");
-  const preflight = workflow.indexOf("Require owner-authorized inputs only when authenticated live probes are explicitly selected");
-  const firstDeploy = workflow.indexOf("Validate all three Worker deployments without publishing");
-  const block = workflow.slice(preflight, firstDeploy);
-  for (const required of ["SPOT_SMOKE_ID_TOKEN", "SPOT_SMOKE_SYMBOL", "SPOT_SMOKE_CANONICAL_ID",
-    "CTRADER_SMOKE_ID_TOKEN", "CTRADER_SMOKE_SYMBOL", "GLOBAL_OFF_SMOKE_ID_TOKEN"]) {
-    assert.ok(block.includes(required), `authenticated live mode must require ${required}`);
-  }
-  assert.match(block, /SPOT_SMOKE_EXPECT_ENABLED.*true/);
-  assert.match(block, /CTRADER_SMOKE_EXPECT_ENABLED.*true/);
+  const start = workflow.indexOf("if: ${{ inputs.probe_binance_live || inputs.probe_ctrader_live }}");
+  const end = workflow.indexOf("      - name: Keep provider feeds OFF", start);
+  assert.ok(start >= 0 && end > start);
+  const block = workflow.slice(start, end);
+  assert.match(block, /PROBE_BINANCE_LIVE/);
+  assert.match(block, /SPOT_SMOKE_ID_TOKEN/);
+  assert.match(block, /Binance itself requires no API key/);
+  assert.match(block, /PROBE_CTRADER_LIVE/);
+  assert.match(block, /CTRADER_SMOKE_ID_TOKEN/);
+  assert.match(block, /Keep cTrader OFF during a Binance-only live probe/);
+  assert.match(block, /GLOBAL_OFF_SMOKE_ID_TOKEN/);
+});
+
+test("cTrader-only live probe does not require Binance ticket and both probes retain fail-safe Global OFF", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/deploy-wss-production.yml", import.meta.url), "utf8");
+  assert.match(workflow, /Keep Binance OFF during a cTrader-only live probe/);
+  assert.match(workflow, /name: Enforce persisted Global OFF even if an authenticated live probe fails/);
+  assert.match(workflow, /state\\.spot\\?\\.ingestEnabled, false/);
+  assert.match(workflow, /state\\.ctrader\\?\\.enabled, false/);
+});
+
+test("native backend deployment preserves owner-managed runtime approval and feed variables", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/deploy-wss-production.yml", import.meta.url), "utf8");
+  assert.ok(workflow.includes("run: npx --yes wrangler@4 deploy --keep-vars --config cloudflare/native-backend/wrangler.jsonc"));
+  assert.ok(!workflow.includes("run: npx --yes wrangler@4 deploy --config cloudflare/native-backend/wrangler.jsonc"));
 });
 
 test("Production WSS smoke summary separates readiness success from authenticated live acceptance", async () => {
