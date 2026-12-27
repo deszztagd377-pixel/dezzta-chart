@@ -96,7 +96,7 @@ jobs:
           test "$status" -ne 0
           printf '%s\\n' "$output" | grep -F "strict production cTrader smoke requires CTRADER_SMOKE_ID_TOKEN and CTRADER_SMOKE_SYMBOL"
 
-      - name: Verify strict Global OFF closeout requires both authenticated provider probes
+      - name: Verify cTrader-only Global OFF accepts provider selection and still requires owner token
         env:
           REQUIRE_AUTHENTICATED_GLOBAL_OFF: "true"
           REQUIRE_AUTHENTICATED_SPOT_LIVE: "false"
@@ -104,14 +104,14 @@ jobs:
           CTRADER_SMOKE_ID_TOKEN: "validation-only"
           CTRADER_SMOKE_SYMBOL: "EURUSD"
           CTRADER_SMOKE_EXPECT_ENABLED: "true"
-          GLOBAL_OFF_SMOKE_ID_TOKEN: "validation-only"
+          GLOBAL_OFF_SMOKE_ID_TOKEN: ""
         run: |
           set +e
           output="$(node cloudflare/native-backend/public-wss-live-smoke.mjs 2>&1)"
           status=$?
           set -e
           test "$status" -ne 0
-          printf '%s\\n' "$output" | grep -F "strict production Global OFF closeout also requires authenticated Binance Spot live proof"
+          printf '%s\\n' "$output" | grep -F "strict production Global OFF smoke requires GLOBAL_OFF_SMOKE_ID_TOKEN"
 
       - name: Verify configured cTrader owner inputs automatically select authenticated depth proof
         run: |
