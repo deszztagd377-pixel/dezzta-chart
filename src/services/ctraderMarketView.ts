@@ -98,7 +98,7 @@ function readLevels(value: unknown): CtraderDepthLevelView[] | null {
     const rawQuoteId = level[2];
     if (!decimalText(price, true) || !decimalText(size, true) ||
         (rawQuoteId !== undefined &&
-          (typeof rawQuoteId !== "string" || !/^[1-9]\\d*$/.test(rawQuoteId) ||
+          (typeof rawQuoteId !== "string" || !/^[1-9]\d*$/.test(rawQuoteId) ||
             seenQuoteIds.has(rawQuoteId)))) return null;
     if (typeof rawQuoteId === "string") seenQuoteIds.add(rawQuoteId);
     levels.push({
