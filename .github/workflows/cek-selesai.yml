@@ -1,0 +1,11 @@
+name: cek-selesai
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  cek:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: if [ -f package-lock.json ]; then npm ci; fi
+      - run: python3 scripts/cek_selesai.py --ci
