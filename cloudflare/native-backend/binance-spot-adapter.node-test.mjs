@@ -137,6 +137,25 @@ test("depth bootstrap rejects a buffered event from another symbol instead of si
   );
 });
 
+test("depth bootstrap rejects a crossed initial snapshot after sequence synchronization", () => {
+  const result = createBinanceSpotDepthBook({
+    lastUpdateId: 100, bids: [["101", "2"]], asks: [["100", "3"]],
+  }, [depthEvent(100, 101)], { symbol: "BTCUSDT" });
+  assert.deepEqual(result, {
+    status: "resync_required", reason: "crossed_book", updateId: 101,
+  });
+});
+
+test("depth bootstrap rejects a buffered update that crosses the initial book", () => {
+  const result = createBinanceSpotDepthBook({
+    lastUpdateId: 100, bids: [["99", "2"]], asks: [["101", "3"]],
+  }, [depthEvent(100, 101, [["99", "0"], ["101", "4"]], [["101", "0"], ["100.5", "3"]])],
+  { symbol: "BTCUSDT" });
+  assert.deepEqual(result, {
+    status: "resync_required", reason: "crossed_book", updateId: 101,
+  });
+});
+
 test("depth update ignores duplicates and detects missing update ranges", () => {
   const book = createBinanceSpotDepthBook({
     lastUpdateId: 100, bids: [["99", "2"]], asks: [["101", "3"]],
