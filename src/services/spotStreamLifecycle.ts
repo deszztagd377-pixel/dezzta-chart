@@ -109,10 +109,17 @@ export function observeCtraderStreamBackground(
   };
   const handlePageHide = () => stopOnce();
   const handleOffline = () => stopOnce();
+  // Network recovery never opens a socket. It only rearms shutdown detection
+  // so a later offline transition also stops a stream explicitly reconnected
+  // by the user while the document remained in the foreground.
+  const handleOnline = () => {
+    if (targets.document.visibilityState === "visible") stopped = false;
+  };
 
   targets.document.addEventListener("visibilitychange", handleVisibilityChange);
   targets.window.addEventListener("pagehide", handlePageHide);
   targets.window.addEventListener("offline", handleOffline);
+  targets.window.addEventListener("online", handleOnline);
 
   if (targets.document.visibilityState !== "visible") stopOnce();
 
@@ -120,5 +127,6 @@ export function observeCtraderStreamBackground(
     targets.document.removeEventListener("visibilitychange", handleVisibilityChange);
     targets.window.removeEventListener("pagehide", handlePageHide);
     targets.window.removeEventListener("offline", handleOffline);
+    targets.window.removeEventListener("online", handleOnline);
   };
 }
