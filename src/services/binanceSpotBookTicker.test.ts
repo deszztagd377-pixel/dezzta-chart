@@ -226,6 +226,7 @@ describe("Binance public 3,000-pair scanner snapshot", () => {
     expect(result.rows[0].rank).toBe(1);
     expect(result.rows.at(-1)?.rank).toBe(3_000);
     expect(result.rejectedRows).toBe(1);
+    expect(result.missingSymbols).toEqual(["BADUSDT"]);
   });
 
   it("fails closed on rate limits, duplicate USDT symbols, and empty valid scans", async () => {
