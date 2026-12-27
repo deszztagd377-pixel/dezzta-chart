@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
-import { fetchSpotInstruments, syncSpotCatalog, type SpotInstrument } from "../services/spotMarketDataClient";
+import { assertSpotCatalogReadback, fetchSpotInstruments, syncSpotCatalog, type SpotInstrument } from "../services/spotMarketDataClient";
 import { spotMarketDataSeriesStore, useSpotMarketDataSeriesRevision } from "../services/spotMarketDataSeriesStore";
 import { buildScannerPairCatalogOptions, compareScannerPairs, resolveScannerPairSelection, type ScannerPairBar } from "../services/scannerPairMath";
 import { analyzeOrderBookSnapshot, describeOrderBookSnapshot, type OrderBookSnapshot } from "../services/scannerPairOrderBook";
@@ -286,6 +286,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       const idToken = await getIdToken();
       const result = await syncSpotCatalog({ baseUrl: apiBaseUrl, idToken });
       const items = await fetchSpotInstruments({ baseUrl: apiBaseUrl, idToken });
+      assertSpotCatalogReadback(result, items);
       setInstruments(items);
       setBaseId(current => resolveScannerPairSelection(items, current));
       setLoadState("ready");
