@@ -516,7 +516,10 @@ export class CtraderOpenApiLiveAdapter {
         this.lastError = "ctrader_event_consumer_callback_failed";
       }
     } catch (error) {
-      this.lastError = error instanceof Error ? error.message : "ctrader_market_data_parse_failed";
+      const parseError = error instanceof Error ? error.message : "ctrader_market_data_parse_failed";
+      this.lastError = message.payloadType === TYPE.DEPTH_EVENT &&
+        /duplicate cTrader depth quote ID/i.test(parseError)
+        ? "ctrader_depth_duplicate_quote_id" : parseError;
       if (message.payloadType === TYPE.DEPTH_EVENT) {
         this.depthQuotes.clear();
         this.depthResyncRequired = true;
