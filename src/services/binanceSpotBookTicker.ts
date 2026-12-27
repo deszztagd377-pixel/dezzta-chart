@@ -327,7 +327,7 @@ export interface BinanceSpotPublicScannerSnapshot {
   /** Number of instruments in the authoritative catalogue supplied to this scan. */
   catalogSymbols: number;
   eligibleSymbols: number;
-  /** Catalogue symbols absent from the provider response; never inferred or filled. */
+  /** Catalogue symbols without an accepted, validated provider row; never inferred or filled. */
   missingSymbols: string[];
   rejectedRows: number;
   rows: BinanceSpotPublicScannerRow[];
@@ -379,6 +379,7 @@ export async function fetchBinanceSpotPublicScannerSnapshot(options: {
   const receivedAtMs = Date.now();
   const bySymbol = new Map<string, BinanceSpotPublicScannerRow>();
   const seenSymbols = new Set<string>();
+  const acceptedSymbols = new Set<string>();
   let rejectedRows = 0;
   for (const entry of payload) {
     if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
@@ -415,12 +416,13 @@ export async function fetchBinanceSpotPublicScannerSnapshot(options: {
         continue;
       }
       bySymbol.set(row.symbol, { rank: 0, ticker, quoteAsset: quoteAssetBySymbol.get(row.symbol)!, metrics, bestLevelQuoteNotional });
+      acceptedSymbols.add(row.symbol);
     } catch {
       rejectedRows += 1;
     }
   }
 
-  const missingSymbols = [...quoteAssetBySymbol.keys()].filter(symbol => !seenSymbols.has(symbol));
+  const missingSymbols = [...quoteAssetBySymbol.keys()].filter(symbol => !acceptedSymbols.has(symbol));
   const ranked = rankBinanceSpotScannerRows(
     [...bySymbol.values()],
     "quote_notional",
