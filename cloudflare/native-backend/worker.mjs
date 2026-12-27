@@ -616,14 +616,18 @@ async function canonicalBinanceSpotInstrumentId(symbol) {
  * It creates canonical metadata/mappings and grants only the authenticated owner
  * an entitlement. It never starts a stream or changes the global OFF control.
  */
-async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = Date.now()) {
+async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = Date.now(), trustedPrincipal = null) {
   if (!validDbBinding(env?.DB)) return json({ error: "spot_catalogue_store_unavailable" }, 503);
   if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
     return json({ error: "owner_control_not_configured" }, 503);
   }
-  const authentication = await authenticateRequest(request, env, fetchImpl);
-  if (authentication.response) return authentication.response;
-  if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
+  let principal = trustedPrincipal;
+  if (principal === null) {
+    const authentication = await authenticateRequest(request, env, fetchImpl);
+    if (authentication.response) return authentication.response;
+    principal = authentication.principal;
+  }
+  if (principal?.subject !== env.WEBSOCKET_OWNER_UID) {
     return json({ error: "owner_access_required" }, 403);
   }
 
@@ -722,7 +726,7 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
         "INSERT INTO instrument_entitlements(subject_id,canonical_id,status,granted_at_ms,revoked_at_ms) " +
         "VALUES(?,?,'active',?,NULL) ON CONFLICT(subject_id,canonical_id) DO UPDATE SET " +
         "status='active',granted_at_ms=excluded.granted_at_ms,revoked_at_ms=NULL",
-      ).bind(authentication.principal.subject, canonicalId, nowMs));
+      ).bind(principal.subject, canonicalId, nowMs));
       }
       const results = await env.DB.batch(statements);
       if (!Array.isArray(results) || results.length !== statements.length ||
@@ -1694,6 +1698,30 @@ async function handleRequest(request, env) {
 }
 
 export default {
+  async scheduled(controller, env, ctx) {
+    const task = (async () => {
+      if (!validDbBinding(env?.DB) ||
+          typeof env.WEBSOCKET_OWNER_UID !== "string" ||
+          !env.WEBSOCKET_OWNER_UID.trim()) {
+        console.error("binance_spot_catalog_schedule_not_configured");
+        return;
+      }
+      const response = await syncBinanceSpotCatalog(
+        new Request("https://native-backend.internal/v1/owner/spot/catalog/sync", { method: "POST" }),
+        env,
+        fetch,
+        Date.now(),
+        { subject: env.WEBSOCKET_OWNER_UID },
+      );
+      if (!response.ok) {
+        let failure = {};
+        try { failure = await response.json(); } catch {}
+        console.error("binance_spot_catalog_schedule_failed", response.status, failure.error || "unknown_error");
+      }
+    })();
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(task);
+    else await task;
+  },
   async fetch(request, env) {
     const response = await handleRequest(request, env);
     return withCors(response, request, env);
