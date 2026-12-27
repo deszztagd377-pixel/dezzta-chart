@@ -4,7 +4,7 @@ export const SPOT_CATALOGUE_REQUEST_TIMEOUT_MS = 12_000;
 
 async function readBoundedSpotJson(response: Response): Promise<unknown> {
   const declaredLength = response.headers?.get("content-length");
-  if (declaredLength && /^\\d+$/.test(declaredLength) &&
+  if (declaredLength && /^\d+$/.test(declaredLength) &&
       Number(declaredLength) > MAX_SPOT_CATALOGUE_RESPONSE_BYTES) {
     await response.body?.cancel();
     throw new Error("Spot catalogue response exceeds the 2 MiB safety limit.");
