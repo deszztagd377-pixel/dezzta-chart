@@ -227,6 +227,7 @@ test("rejects cTrader depth deltas when monotonic receive time moves backwards",
   const book = applyCtraderDepthDelta(null, first);
   const next = parse({ payloadType: 2155, payload: { ctidTraderAccountId: account, symbolId: "77", newQuotes: [{ id: "32", ask: "203460000", size: "100" }] } }, { symbols, receivedAtMs: 201, receivedAtMonotonicMs: 9 });
   assert.throws(() => applyCtraderDepthDelta(book, next), /monotonic receive time moved backwards/);
+  assert.throws(() => applyCtraderDepthDelta(null, { ...first, receivedAtMonotonicMs: Number.NaN }), /Invalid cTrader monotonic receive timestamp/);
 });
 
 test("does not mix cTrader depth deltas from different account or symbol identities", async () => {
