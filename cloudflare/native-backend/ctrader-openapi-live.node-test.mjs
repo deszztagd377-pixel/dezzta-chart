@@ -211,6 +211,29 @@ test("normalizes real-format spot and depth events without fabricating provider 
   assert.equal(adapter.health().marketDataReadiness, "not_connected");
 });
 
+test("cTrader empty depth frames do not mark an empty book usable or ready", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  socket.emit("message", { data: JSON.stringify({
+    payloadType: T.SPOT_EVENT,
+    payload: { ctidTraderAccountId: "98765", symbolId: "17", bid: "108765" },
+  }) });
+  socket.emit("message", { data: JSON.stringify({
+    payloadType: T.DEPTH_EVENT,
+    payload: { ctidTraderAccountId: "98765", symbolId: "17", newQuotes: [], deletedQuotes: [] },
+  }) });
+  const health = adapter.health();
+  assert.equal(health.receivedDepthEvents, 1, "raw provider frame count remains observable");
+  assert.equal(health.depthQuoteCount, 0);
+  assert.equal(health.depthDeltaReceived, false);
+  assert.equal(health.depthBookUsable, false);
+  assert.equal(health.marketDataReady, false);
+  assert.equal(health.marketDataReadiness, "waiting_for_depth_delta");
+  await adapter.stop();
+});
+
 test("cTrader readiness reports spot-only and depth-only coverage and resets per session", async () => {
   FakeWebSocket.instances = [];
   const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket });
