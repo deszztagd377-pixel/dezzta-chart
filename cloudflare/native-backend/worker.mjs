@@ -743,11 +743,31 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
     }, 503);
   }
 
+  const catalogueBytes = new TextEncoder().encode(JSON.stringify(selected));
+  const catalogueDigest = new Uint8Array(await crypto.subtle.digest("SHA-256", catalogueBytes));
+  const contentHash = Array.from(catalogueDigest, byte => byte.toString(16).padStart(2, "0")).join("");
+  const sourceVersion = Number.isSafeInteger(payload.serverTime) && payload.serverTime >= 0
+    ? String(payload.serverTime) : null;
+  try {
+    const stateUpdate = await env.DB.prepare(
+      "UPDATE provider_catalog_sync_state SET sync_state='ready',item_count=?,source_version=?,content_hash=?," +
+      "last_attempt_at_ms=?,last_success_at_ms=?,last_error_code=NULL,updated_at_ms=? " +
+      "WHERE provider='binance_spot' AND dataset='SPOT'",
+    ).bind(selected.length, sourceVersion, contentHash, nowMs, nowMs, nowMs).run();
+    if (stateUpdate?.success === false || stateUpdate?.meta?.changes !== 1) {
+      return json({ error: "spot_catalogue_sync_state_write_unconfirmed", syncedSymbolCount }, 503);
+    }
+  } catch {
+    return json({ error: "spot_catalogue_sync_state_write_failed", syncedSymbolCount }, 503);
+  }
+
   return json({
     provider: "binance_spot",
     dataset: "SPOT",
     marketType: "spot",
     source: "binance_public_exchange_info",
+    sourceVersion,
+    contentHash,
     syncedSymbols: selected.map(item => item.symbol),
     symbolCount: selected.length,
     catalogueMode: allowlist.allTradingSpot ? "all_trading_spot" : "explicit_allowlist",
