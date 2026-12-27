@@ -209,7 +209,9 @@ export class SpotMarketDataSeriesStore {
     entry.snapshot = Object.freeze({
       ...entry.snapshot,
       trades: Object.freeze(trades),
-      status: entry.snapshot.candles.length ? entry.snapshot.status : 'empty',
+      // A validated aggTrade is itself live provider data. Re-arm stale status
+      // on the first accepted event after reconnect, even before the next kline.
+      status: entry.snapshot.candles.length || trades.length ? 'ready' : 'empty',
       revision: entry.snapshot.revision + 1,
     });
     this.emit(entry);
@@ -218,7 +220,10 @@ export class SpotMarketDataSeriesStore {
 
   markStale(identity: SpotSeriesIdentity): void {
     const entry = this.entries.get(seriesKey(identity));
-    if (!entry || entry.snapshot.status !== 'ready') return;
+    if (!entry || entry.snapshot.status === 'stale' ||
+        (entry.snapshot.candles.length === 0 && entry.snapshot.trades.length === 0)) return;
+    // Retain and stale either provider-backed candle history or aggTrade-only
+    // sessions; an empty candle history must not hide an observed live tape.
     entry.snapshot = Object.freeze({ ...entry.snapshot, status: 'stale', revision: entry.snapshot.revision + 1 });
     this.emit(entry);
   }
