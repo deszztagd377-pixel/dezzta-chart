@@ -7,7 +7,6 @@ import { decideSpotCandleRender, type SpotCandlePoint } from '../services/spotCa
 import { useSpotMarketDataSeriesSnapshot } from '../services/spotMarketDataSeriesStore';
 import { calculateEma, calculateSma } from '../services/spotBasicIndicators';
 
-type IndicatorTab = 'basic' | 'order-flow';
 type DrawingTool = 'cursor' | 'horizontal';
 
 interface Props {
@@ -31,8 +30,6 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
   const priceLinesRef = useRef<IPriceLine[]>([]);
   const [drawingTool, setDrawingTool] = useState<DrawingTool>('cursor');
   const lastRenderedCandlesRef = useRef<readonly SpotCandlePoint[] | null>(null);
-  const [indicatorTab, setIndicatorTab] = useState<IndicatorTab>('basic');
-  const [intervalCategory, setIntervalCategory] = useState<'seconds' | 'minutes' | 'hours' | 'days'>('minutes');
   const [smaEnabled, setSmaEnabled] = useState(false);
   const [emaEnabled, setEmaEnabled] = useState(false);
   const [volumeEnabled, setVolumeEnabled] = useState(true);
@@ -172,47 +169,20 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
         <div><span>LOW</span><strong>{latestLow}</strong></div>
         <div><span>BASE VOL</span><strong>{latestVolume}</strong></div>
       </div>
-      <div className="spot-chart-timeframe" aria-label="Timeframe selection">
-        <div className="spot-chart-timeframe__categories" role="group" aria-label="Timeframe category">
-          <button type="button" className={intervalCategory === 'seconds' ? 'is-active' : ''} aria-pressed={intervalCategory === 'seconds'} onClick={() => setIntervalCategory('seconds')}>Seconds</button>
-          <button type="button" className={intervalCategory === 'minutes' ? 'is-active' : ''} aria-pressed={intervalCategory === 'minutes'} onClick={() => setIntervalCategory('minutes')}>Minutes</button>
-          <button type="button" className={intervalCategory === 'hours' ? 'is-active' : ''} aria-pressed={intervalCategory === 'hours'} onClick={() => setIntervalCategory('hours')}>Hours</button>
-          <button type="button" className={intervalCategory === 'days' ? 'is-active' : ''} aria-pressed={intervalCategory === 'days'} onClick={() => setIntervalCategory('days')}>Days</button>
-        </div>
-        <div className="spot-chart-intervals" role="group" aria-label={`${intervalCategory} chart intervals`}>
-          {(intervalCategory === 'seconds' ? ['1s','2s','3s','5s','10s','15s','30s','45s'] :
-            intervalCategory === 'minutes' ? ['1m','3m','5m','15m'] :
-              intervalCategory === 'hours' ? ['1h','4h','12h'] : ['1D','1W']).map(interval => (
-            <button key={interval} type="button" disabled={interval !== '1m'} className={interval === '1m' ? 'is-active' : ''} aria-pressed={interval === '1m'} title={interval === '1m' ? 'Verified Binance Spot kline interval' : 'Interval source not verified by the active provider contract'}>{interval}</button>
-          ))}
-        </div>
+      <div className="spot-chart-timeframe" aria-label="Verified chart interval">
+        <strong>ACTIVE INTERVAL · 1m</strong>
+        <span>Binance Spot kline 1m בלבד. Interval lain tidak ditampilkan sebagai pilihan sampai historical snapshot dan stream provider untuk interval tersebut tersedia dan tervalidasi.</span>
       </div>
       <div className="spot-indicator-workspace">
-        <div className="spot-indicator-tabs" role="tablist" aria-label="Indicator categories">
-          <button type="button" role="tab" aria-selected={indicatorTab === 'basic'} className={indicatorTab === 'basic' ? 'active' : ''} onClick={() => setIndicatorTab('basic')}>BASIC INDICATOR</button>
-          <button type="button" role="tab" aria-selected={indicatorTab === 'order-flow'} className={indicatorTab === 'order-flow' ? 'active' : ''} onClick={() => setIndicatorTab('order-flow')}>ORDER FLOW PROFESSIONAL INDICATOR</button>
+        <div className="spot-indicator-controls" role="group" aria-label="Verified candle indicators">
+          <label><input type="checkbox" checked={smaEnabled} onChange={event => setSmaEnabled(event.target.checked)} /> SMA 20</label>
+          <label><input type="checkbox" checked={emaEnabled} onChange={event => setEmaEnabled(event.target.checked)} /> EMA 20</label>
+          <span>Both indicators are calculated from the verified Binance Spot 1m candle close series.</span>
         </div>
-        {indicatorTab === 'basic' ? (
-          <div className="spot-indicator-controls" role="group" aria-label="Basic indicators">
-            <label><input type="checkbox" checked={smaEnabled} onChange={event => setSmaEnabled(event.target.checked)} /> SMA 20</label>
-            <label><input type="checkbox" checked={emaEnabled} onChange={event => setEmaEnabled(event.target.checked)} /> EMA 20</label>
-            <span>Calculated from verified Binance Spot candle closes.</span>
-          </div>
-        ) : (
-          <div className="spot-order-flow-unavailable">
-            <strong>FOOTPRINT PRO · NOT CONNECTED</strong>
-            <span>Trade-level bid/ask events are not available in this chart feed. Layout preview only; no executed volume, delta or price-level values are simulated.</span>
-            <div className="spot-footprint-preview" aria-label="Footprint layout preview, no market data">
-              <div className="spot-footprint-preview__head"><span>BID VOL</span><span>PRICE</span><span>ASK VOL</span></div>
-              {Array.from({ length: 5 }, (_, index) => (
-                <div className="spot-footprint-preview__row" key={index}>
-                  <i aria-hidden="true"/><span>—</span><i aria-hidden="true"/><small>NO EVENT DATA</small>
-                </div>
-              ))}
-              <div className="spot-footprint-preview__state">VISUAL LAYOUT PREVIEW · WAITING FOR VERIFIED TRADE EVENTS</div>
-            </div>
-          </div>
-        )}
+        <div className="spot-order-flow-unavailable" role="status" aria-live="polite">
+          <strong>FOOTPRINT / BID-ASK DELTA · NOT IMPLEMENTED</strong>
+          <span>Chart has no verified trade-event aggregation pipeline yet. Footprint cells, bid/ask volume, delta and absorption are withheld; this feature is excluded from E2E until real aggTrade events are connected and tested.</span>
+        </div>
       </div>
       <div className="spot-chart-toolbar" role="toolbar" aria-label="Chart controls">
         <button type="button" aria-pressed={crosshairEnabled} onClick={() => setCrosshairEnabled(value => !value)}>Crosshair</button>
