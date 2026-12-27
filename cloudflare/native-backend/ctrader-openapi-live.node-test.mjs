@@ -252,6 +252,7 @@ test("wall-clock regression does not invalidate ordered cTrader depth events", a
   const depthFrame = { payloadType: T.DEPTH_EVENT, payload: { ctidTraderAccountId: "98765", symbolId: "17", newQuotes: [{ id: "1001", bid: "108765", size: "250" }], deletedQuotes: [] } };
   socket.emit("message", { data: JSON.stringify(depthFrame) });
   assert.equal(events.length, 1);
+  assert.equal("receivedAtMonotonicMs" in events[0], false, "internal monotonic clock must not leak into the public event contract");
   assert.equal(adapter.health().depthLastEventAtMs, 2_000);
   receiveTime = 1_999;
   socket.emit("message", { data: JSON.stringify({ ...depthFrame, payload: { ...depthFrame.payload, newQuotes: [{ id: "1002", ask: "108779", size: "125" }] } }) });
