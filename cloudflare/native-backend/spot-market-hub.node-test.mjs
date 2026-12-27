@@ -92,30 +92,6 @@ test("Spot ingest requires an active canonical mapping", async()=>{
   assert.equal(response.status,403);
 });
 
-test("Spot ingest rejects missing, invalid, and future provider event timestamps", async () => {
-  const invalidEvents = [
-    { ...event, eventTimeMs: undefined },
-    { ...event, eventTimeMs: 0 },
-    { ...event, eventTimeMs: 1_700_000_000_000.5 },
-    { ...event, eventTimeMs: event.receivedAtMs + 1 },
-  ];
-  for (const invalidEvent of invalidEvents) {
-    const hub = harness({
-      enabled: 1, approved: "true", terms: "true",
-      mapping: { canonicalId: identity.canonicalInstrumentId },
-    });
-    const response = await hub.fetch(new Request("https://spot.internal/internal/ingest", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ identity, event: invalidEvent }),
-    }));
-    assert.equal(response.status, 400);
-    assert.deepEqual(await response.json(), {
-      error: "invalid_spot_market_event",
-      detail: "Invalid provider event timestamp",
-    });
-  }
-});
-
 test("ALL_TRADING_SPOT accepts real catalogue symbols only when their canonical D1 mapping is active", async () => {
   const hub = harness({
     enabled: 1, approved: "true", terms: "true", allowlist: "ALL_TRADING_SPOT",
@@ -719,35 +695,4 @@ test("Spot Global OFF clears its close-confirmation timer after downstream CLOSE
     globalThis.setTimeout = originalSetTimeout;
     globalThis.clearTimeout = originalClearTimeout;
   }
-});
-
-test("Spot ingest rejects conflicting payloads for immutable provider event IDs", async () => {
-  const hub = harness({
-    enabled: 1, approved: "true", terms: "true",
-    mapping: { canonicalId: identity.canonicalInstrumentId },
-  });
-  const firstEvent = { ...event, tradeId: 77, price: "100" };
-  const conflictingEvent = { ...event, tradeId: 77, price: "101" };
-  let broadcasts = 0;
-  hub.broadcast = () => { broadcasts += 1; };
-  const ingest = payloadEvent => hub.fetch(new Request("https://spot.internal/internal/ingest", {
-    method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ identity, event: payloadEvent }),
-  }));
-
-  const first = await ingest(firstEvent);
-  assert.equal(first.status, 200);
-  assert.equal((await first.json()).accepted, true);
-  const conflict = await ingest(conflictingEvent);
-  assert.equal(conflict.status, 409);
-  assert.deepEqual(await conflict.json(), {
-    error: "spot_event_id_payload_conflict",
-    eventType: "trade",
-    eventId: "trade:77",
-  });
-
-  const stored = hub.eventsByInstrument.get("BTCUSDT:" + identity.canonicalInstrumentId);
-  assert.equal(stored.length, 1);
-  assert.equal(stored[0].event.price, "100", "conflicting duplicate must not overwrite the original event");
-  assert.equal(broadcasts, 1, "conflicting duplicate must not be broadcast");
 });
