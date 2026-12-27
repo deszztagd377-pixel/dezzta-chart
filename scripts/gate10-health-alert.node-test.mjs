@@ -157,3 +157,13 @@ test("Gate 10 acknowledgement and escalation scan every paginated incident comme
   assert.match(workflow, /gh api --paginate --slurp "repos\/\$GH_REPO\/issues\/\$N\/comments\?per_page=100"/);
   assert.equal((workflow.match(/\.\[\]\[\] \| select\(/g) || []).length, 2);
 });
+
+
+test("Gate 10 cTrader freshness requires the exact observed-depth readiness state", () => {
+  assert.match(workflow, /allowed_readiness = \{/);
+  assert.match(workflow, /"spot_and_depth_observed", "provider_data_stale"/);
+  assert.match(workflow, /"waiting_for_depth_delta", "waiting_for_spot_quote"/);
+  assert.match(workflow, /readiness != "spot_and_depth_observed"/);
+  assert.match(workflow, /readiness == "spot_and_depth_observed" and freshness is not True/);
+  assert.match(workflow, /readiness claims observed market data without fresh status/);
+});
