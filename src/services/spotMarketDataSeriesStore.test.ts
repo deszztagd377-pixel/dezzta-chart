@@ -76,6 +76,28 @@ describe("canonical Spot market-data series store", () => {
     expect(notifications).toBe(3);
   });
 
+  it("marks aggTrade-only sessions stale on OFF and re-arms readiness on the next accepted live event", () => {
+    const store = new SpotMarketDataSeriesStore();
+    const trade = (tradeId: string, eventTimeMs: number): SpotMarketEvent => ({
+      type: "trade", provider: "binance_spot", symbol: "BTCUSDT", aggregate: true,
+      tradeId, firstTradeId: tradeId, lastTradeId: tradeId,
+      price: "101.25", quantity: "0.125", eventTimeMs, receivedAtMs: eventTimeMs + 10,
+      takerSide: "buy", buyerIsMaker: false,
+    });
+
+    expect(store.publishTrade(identity, trade("10", 1_700_000_041_000))).toBe(true);
+    expect(store.getSnapshot(identity).status).toBe("ready");
+    expect(store.getSnapshot(identity).candles).toHaveLength(0);
+
+    store.markStale(identity);
+    expect(store.getSnapshot(identity).status).toBe("stale");
+    expect(store.getSnapshot(identity).trades).toHaveLength(1);
+
+    expect(store.publishTrade(identity, trade("11", 1_700_000_042_000))).toBe(true);
+    expect(store.getSnapshot(identity).status).toBe("ready");
+    expect(store.getSnapshot(identity).trades).toHaveLength(2);
+  });
+
   it("aggregates only validated monotonic Binance aggTrades by exact execution price and keeps a bounded tape", () => {
     const store = new SpotMarketDataSeriesStore();
     store.publishSnapshot(identity, [candle(1_700_000_040_000, "101")]);
