@@ -15,6 +15,19 @@ class FakeSocket {
   emit(type: string, event: any) { for (const listener of this.listeners.get(type) ?? []) listener(event); }
 }
 
+function historyCandle(openTimeMs: number, overrides: Record<string, unknown> = {}) {
+  const eventTimeMs = openTimeMs + 1_000;
+  return {
+    type: "kline", provider: "binance_spot", symbol: "BTCUSDT", interval: "1m",
+    openTimeMs, closeTimeMs: openTimeMs + 59_999,
+    eventTimeMs, receivedAtMs: eventTimeMs + 10,
+    open: "100", high: "102", low: "99", close: "101",
+    baseVolume: "12.5", quoteVolume: "1262.5", tradeCount: 123,
+    takerBuyBaseVolume: "5", takerBuyQuoteVolume: "505", closed: true,
+    ...overrides,
+  };
+}
+
 describe("Spot downstream WebSocket client", () => {
 
   it("rejects late market frames immediately after close is requested, before transport close", async () => {
@@ -102,11 +115,7 @@ describe("Spot downstream WebSocket client", () => {
     socket.emit("message", { data: JSON.stringify({
       type: "subscribed", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol: "BTCUSDT",
     }) });
-    const events = [0, 1].map((index) => ({
-      type: "kline", provider: "binance_spot", symbol: "BTCUSDT",
-      openTimeMs: 1_700_000_040_000 + index * 60_000,
-      open: "100", high: "102", low: "99", close: "101", baseVolume: "12.5",
-    }));
+    const events = [0, 1].map(index => historyCandle(1_700_000_040_000 + index * 60_000));
     socket.emit("message", { data: JSON.stringify({
       type: "market_data_snapshot", provider: "binance_spot", dataset: "SPOT",
       marketType: "spot", symbol: "BTCUSDT", interval: "1m", events,
@@ -133,9 +142,10 @@ describe("Spot downstream WebSocket client", () => {
     socket.emit("message", { data: JSON.stringify({
       type: "market_data_snapshot", provider: "binance_spot", dataset: "SPOT",
       marketType: "spot", symbol: "BTCUSDT", interval: "1m",
-      events: [{ type: "kline", provider: "binance_spot", symbol: "BTCUSDT",
-        openTimeMs: 1_700_000_040_000, open: "0", high: "0", low: "0",
-        close: "0", baseVolume: "0" }],
+      events: [historyCandle(1_700_000_040_000, {
+        open: "0", high: "0", low: "0", close: "0",
+        baseVolume: "0", quoteVolume: "0", takerBuyBaseVolume: "0", takerBuyQuoteVolume: "0",
+      })],
     }) });
     expect(onError).toHaveBeenCalledOnce();
     expect(onError.mock.calls[0][0].message).toContain("non-positive OHLC price");
@@ -155,12 +165,46 @@ describe("Spot downstream WebSocket client", () => {
     validSocket.emit("message", { data: JSON.stringify({
       type: "market_data_snapshot", provider: "binance_spot", dataset: "SPOT",
       marketType: "spot", symbol: "BTCUSDT", interval: "1m",
-      events: [{ type: "kline", provider: "binance_spot", symbol: "BTCUSDT",
-        openTimeMs: 1_700_000_040_000, open: "100", high: "102", low: "99",
-        close: "101", baseVolume: "0" }],
+      events: [historyCandle(1_700_000_040_000, {
+        baseVolume: "0", quoteVolume: "0", takerBuyBaseVolume: "0", takerBuyQuoteVolume: "0",
+      })],
     }) });
     expect(validSnapshot).toHaveBeenCalledOnce();
     expect(validError).not.toHaveBeenCalled();
+  });
+
+  it("rejects history candles with incomplete volume or invalid receive-time integrity", () => {
+    const invalidCases = [
+      { quoteVolume: undefined },
+      { tradeCount: undefined },
+      { takerBuyBaseVolume: "12.5001" },
+      { takerBuyQuoteVolume: "1262.5001" },
+      { closeTimeMs: 1_700_000_099_998 },
+      { receivedAtMs: 1_700_000_040_999 },
+      { eventTimeMs: 1_700_000_041_001, receivedAtMs: 1_700_000_041_000 },
+      { interval: "5m" },
+    ];
+    for (const overrides of invalidCases) {
+      let socket!: FakeSocket;
+      const onError = vi.fn();
+      const onSnapshot = vi.fn();
+      connectSpotWebSocket({
+        baseUrl: "https://market.example.test", symbol: "BTCUSDT", ticket: "5".repeat(64),
+        onEvent: vi.fn(), onSnapshot, onError,
+        webSocketFactory: (url, protocols) => { socket = new FakeSocket(url, protocols); return socket as unknown as WebSocket; },
+      });
+      socket.readyState = 1;
+      socket.emit("message", { data: JSON.stringify({
+        type: "subscribed", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol: "BTCUSDT",
+      }) });
+      socket.emit("message", { data: JSON.stringify({
+        type: "market_data_snapshot", provider: "binance_spot", dataset: "SPOT",
+        marketType: "spot", symbol: "BTCUSDT", interval: "1m",
+        events: [historyCandle(1_700_000_040_000, overrides)],
+      }) });
+      expect(onError).toHaveBeenCalledOnce();
+      expect(onSnapshot).not.toHaveBeenCalled();
+    }
   });
 
   it("rejects one-minute history candles whose open time is not minute-aligned", () => {
@@ -178,9 +222,7 @@ describe("Spot downstream WebSocket client", () => {
     socket.emit("message", { data: JSON.stringify({
       type: "market_data_snapshot", provider: "binance_spot", dataset: "SPOT",
       marketType: "spot", symbol: "BTCUSDT", interval: "1m",
-      events: [{ type: "kline", provider: "binance_spot", symbol: "BTCUSDT",
-        openTimeMs: 1_700_000_040_001, open: "100", high: "102", low: "99",
-        close: "101", baseVolume: "1" }],
+      events: [historyCandle(1_700_000_040_001)],
     }) });
     expect(onError).toHaveBeenCalledOnce();
     expect(onError.mock.calls[0][0].message).toContain("identity, order, or OHLC values are invalid");
@@ -198,10 +240,7 @@ describe("Spot downstream WebSocket client", () => {
     socket.emit("message", { data: JSON.stringify({
       type: "subscribed", provider: "binance_spot", dataset: "SPOT", marketType: "spot", symbol: "BTCUSDT",
     }) });
-    const event = (openTimeMs: number) => ({
-      type: "kline", provider: "binance_spot", symbol: "BTCUSDT", openTimeMs,
-      open: "100", high: "102", low: "99", close: "101", baseVolume: "12.5",
-    });
+    const event = (openTimeMs: number) => historyCandle(openTimeMs);
     socket.emit("message", { data: JSON.stringify({
       type: "market_data_snapshot", provider: "binance_spot", dataset: "SPOT",
       marketType: "spot", symbol: "BTCUSDT", interval: "1m",
@@ -279,9 +318,7 @@ describe("Spot downstream WebSocket client", () => {
     socket.emit("message", { data: JSON.stringify({
       type: "market_data_snapshot", provider: "binance_spot", dataset: "SPOT",
       marketType: "spot", symbol: "BTCUSDT", interval: "1m",
-      events: [{ type: "kline", provider: "binance_spot", symbol: "BTCUSDT",
-        openTimeMs: 1_700_000_040_000, open: "105", high: "102", low: "99",
-        close: "101", baseVolume: "12.5" }],
+      events: [historyCandle(1_700_000_040_000, { open: "105" })],
     }) });
     expect(onError).toHaveBeenCalledOnce();
     expect(onError.mock.calls[0][0].message).toContain("OHLC price bounds");
