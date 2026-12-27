@@ -355,3 +355,44 @@ test("HTTP ingress exposes and forwards the authenticated owner Spot catalogue s
   assert.equal(response.headers.get("access-control-allow-origin"), "https://localhost");
   assert.equal((await response.json()).symbolCount, 2);
 });
+
+
+test("HTTP E2E: owner Spot catalogue sync reaches the native backend through HTTP ingress and origin", async () => {
+  const seen = [];
+  const origin = "https://localhost";
+  const env = {
+    PRODUCTION_ORIGIN: {
+      fetch: req => originWorker.fetch(req, {
+        FASTAPI_BACKEND: {
+          fetch: req => {
+            seen.push({
+              path: new URL(req.url).pathname,
+              method: req.method,
+              authorization: req.headers.get("authorization"),
+              origin: req.headers.get("origin"),
+            });
+            return nativeBackendWorker.fetch(req, {
+              DB: { prepare() { return {}; }, async batch() { return []; } },
+              WEBSOCKET_OWNER_UID: "firebase-owner-uid",
+              CORS_ALLOWED_ORIGINS: origin,
+            });
+          },
+        },
+      }),
+    },
+  };
+  const response = await worker.fetch(request("/v1/owner/spot/catalog/sync", {
+    method: "POST",
+    headers: { Origin: origin },
+  }), env);
+  assert.equal(response.status, 401,
+    "the real native owner handler must reject the missing Firebase bearer token, not the proxy route");
+  assert.deepEqual(await response.json(), { error: "authentication_required" });
+  assert.equal(response.headers.get("access-control-allow-origin"), origin);
+  assert.deepEqual(seen, [{
+    path: "/v1/owner/spot/catalog/sync",
+    method: "POST",
+    authorization: null,
+    origin: null,
+  }]);
+});
