@@ -211,6 +211,41 @@ test("normalizes real-format spot and depth events without fabricating provider 
   assert.equal(adapter.health().marketDataReadiness, "not_connected");
 });
 
+test("cTrader deleting the last depth quote does not leave an empty book marked usable", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  socket.emit("message", { data: JSON.stringify({
+    payloadType: T.SPOT_EVENT,
+    payload: { ctidTraderAccountId: "98765", symbolId: "17", bid: "108765" },
+  }) });
+  socket.emit("message", { data: JSON.stringify({
+    payloadType: T.DEPTH_EVENT,
+    payload: {
+      ctidTraderAccountId: "98765", symbolId: "17",
+      newQuotes: [{ id: "200", bid: "108765", size: "100" }],
+      deletedQuotes: [],
+    },
+  }) });
+  socket.emit("message", { data: JSON.stringify({
+    payloadType: T.DEPTH_EVENT,
+    payload: {
+      ctidTraderAccountId: "98765", symbolId: "17",
+      newQuotes: [],
+      deletedQuotes: ["200"],
+    },
+  }) });
+  const health = adapter.health();
+  assert.equal(health.receivedDepthEvents, 2, "raw provider frame count remains observable");
+  assert.equal(health.depthQuoteCount, 0);
+  assert.equal(health.depthDeltaReceived, false);
+  assert.equal(health.depthBookUsable, false);
+  assert.equal(health.marketDataReady, false);
+  assert.equal(health.marketDataReadiness, "waiting_for_depth_delta");
+  await adapter.stop();
+});
+
 test("cTrader readiness reports spot-only and depth-only coverage and resets per session", async () => {
   FakeWebSocket.instances = [];
   const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket });
@@ -745,6 +780,8 @@ test("cTrader health separates previously observed market data from fresh spot a
   adapter.socket = { readyState: 1 };
   adapter.receivedSpotEvents = 1;
   adapter.receivedDepthEvents = 1;
+  // Model an actually populated local book; a raw frame counter alone is not readiness.
+  adapter.depthQuotes.set("200", { id: "200", bid: "108765", size: "100" });
   adapter.lastEventAtMs = 19_900;
   adapter.lastSpotEventAtMs = 19_900;
   adapter.lastDepthEventAtMs = 19_800;
