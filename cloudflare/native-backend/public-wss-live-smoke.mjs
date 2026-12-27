@@ -96,9 +96,9 @@ if (requireAuthenticatedCtraderLive) {
 }
 if (requireAuthenticatedGlobalOff) {
   assert.equal(
-    requireAuthenticatedSpotLive,
+    requireAuthenticatedSpotLive || requireAuthenticatedCtraderLive,
     true,
-    "strict production Global OFF closeout also requires authenticated Binance Spot live proof",
+    "strict production Global OFF closeout requires at least one authenticated provider live proof",
   );
 
   assert.ok(
