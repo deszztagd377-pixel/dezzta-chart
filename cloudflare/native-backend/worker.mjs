@@ -201,12 +201,14 @@ async function checkSchema(db) {
     "spot_instrument_shards",
     "ctrader_market_data_control",
     "ctrader_websocket_tickets",
+    "provider_catalog_sync_state",
+    "ctrader_provider_mappings",
     "account_market_data_daily_quota",
   ];
   const rows = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' " +
     "AND name IN ('instruments', 'provider_symbol_mappings', " +
-    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control', 'spot_provider_mappings', 'spot_market_data_control', 'spot_websocket_tickets', 'spot_instrument_shards', 'ctrader_market_data_control', 'ctrader_websocket_tickets', 'account_market_data_daily_quota') ORDER BY name",
+    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control', 'spot_provider_mappings', 'spot_market_data_control', 'spot_websocket_tickets', 'spot_instrument_shards', 'ctrader_market_data_control', 'ctrader_websocket_tickets', 'provider_catalog_sync_state', 'ctrader_provider_mappings', 'account_market_data_daily_quota') ORDER BY name",
   ).all();
   const names = new Set((rows.results || []).map(row => row.name));
   const missingTables = requiredTables.filter(name => !names.has(name));
@@ -226,6 +228,10 @@ async function checkSchema(db) {
     ["spot_instrument_shards", "last_seen_at_ms"],
     ["ctrader_market_data_control", "updated_by"],
     ["ctrader_websocket_tickets", "raw_symbol"],
+    ["provider_catalog_sync_state", "sync_state"],
+    ["provider_catalog_sync_state", "last_success_at_ms"],
+    ["ctrader_provider_mappings", "broker_account_key"],
+    ["ctrader_provider_mappings", "canonical_id"],
     ["account_market_data_daily_quota", "day_utc"],
     ["account_market_data_daily_quota", "reserved_request_units"],
     ["account_market_data_daily_quota", "reserved_active_ms"],
