@@ -40,6 +40,21 @@ describe("Binance public Spot exchangeInfo catalogue", () => {
     );
   });
 
+  it("rejects active exchangeInfo rows whose symbol disagrees with base and quote assets", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      symbols: [
+        { symbol: "ETHUSDT", status: "TRADING", isSpotTradingAllowed: true, baseAsset: "ETH", quoteAsset: "USDT" },
+        { symbol: "BTCUSDT", status: "TRADING", isSpotTradingAllowed: true, baseAsset: "DOGE", quoteAsset: "USDT" },
+        { symbol: "USDTUSDT", status: "TRADING", isSpotTradingAllowed: true, baseAsset: "USDT", quoteAsset: "USDT" },
+      ],
+    }), { status: 200 }));
+    const result = await fetchBinanceSpotPublicCatalog({ fetchImpl });
+    expect(result.instruments).toEqual([
+      { rawSymbol: "ETHUSDT", baseAsset: "ETH", quoteAsset: "USDT" },
+    ]);
+    expect(result.rejectedRows).toBe(2);
+  });
+
   it("rejects duplicate active symbols and malformed exchangeInfo payloads", async () => {
     const duplicate = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       symbols: [
@@ -281,6 +296,16 @@ describe("Binance top-of-book numeric boundaries", () => {
 
 
 describe("Binance public scanner catalogue coverage", () => {
+  it("rejects owner-catalogue quote metadata that does not match the provider symbol", async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    await expect(fetchBinanceSpotPublicScannerSnapshot({
+      instruments: [{ rawSymbol: "BTCUSDT", quoteAsset: "BTC" }],
+      fetchImpl,
+    })).rejects.toThrow("invalid Binance Spot instrument metadata");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+
   it("reports catalogue symbols omitted by the provider instead of implying a complete scan", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify([
       { symbol: "BTCUSDT", bidPrice: "60000", bidQty: "0.5", askPrice: "60001", askQty: "0.4" },
