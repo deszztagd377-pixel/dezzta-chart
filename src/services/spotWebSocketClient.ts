@@ -119,13 +119,13 @@ function parseServerMessage(raw: unknown, expectedSymbol: string): { subscribed:
         throw new Error("Spot historical candle is invalid.");
       }
       const event = value as Record<string, unknown>;
-      const numericFields = ["open", "high", "low", "close", "baseVolume"];
       if (event.type !== "kline" || event.provider !== "binance_spot" ||
-          event.symbol !== expectedSymbol || !Number.isSafeInteger(event.openTimeMs) ||
+          event.symbol !== expectedSymbol || event.interval !== "1m" ||
+          !Number.isSafeInteger(event.openTimeMs) ||
           Number(event.openTimeMs) <= previousOpenTime ||
           Number(event.openTimeMs) % 60_000 !== 0 ||
-          !numericFields.every(key => typeof event[key] === "string" &&
-            /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(event[key] as string))) {
+          !Number.isSafeInteger(event.closeTimeMs) ||
+          Number(event.closeTimeMs) !== Number(event.openTimeMs) + 59_999) {
         throw new Error("Spot historical candle identity, order, or OHLC values are invalid.");
       }
       const open = event.open as string;
@@ -134,6 +134,13 @@ function parseServerMessage(raw: unknown, expectedSymbol: string): { subscribed:
       const close = event.close as string;
       if ([open, high, low, close].some(price => compareDecimalStrings(price, "0") <= 0)) {
         throw new Error("Spot historical candle contains a non-positive OHLC price.");
+      }
+      if (!isValidKline(event, expectedSymbol, false) ||
+          !Number.isSafeInteger(event.eventTimeMs) || Number(event.eventTimeMs) < 0 ||
+          !Number.isSafeInteger(event.receivedAtMs) ||
+          Number(event.receivedAtMs) < Number(event.eventTimeMs) ||
+          typeof event.closed !== "boolean") {
+        throw new Error("Spot historical candle volume or receive-time integrity fields are invalid.");
       }
       // Zero base volume is valid for a no-trade interval; only prices must be positive.
       if (compareDecimalStrings(high, low) < 0 ||
