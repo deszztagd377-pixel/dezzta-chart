@@ -48,7 +48,7 @@ class D1BackupDumpVerificationTests(unittest.TestCase):
     def test_provider_catalogue_tables_are_required_for_current_backup_restore(self):
         for table in ("provider_catalog_sync_state", "ctrader_provider_mappings"):
             with self.subTest(table=table):
-                dump = self.build_schema_dump() + f"\\nDROP TABLE {table};\\n"
+                dump = self.build_schema_dump() + f"\nDROP TABLE {table};\n"
                 with self.assertRaisesRegex(ValueError, "backup_schema_incomplete"):
                     verify_dump_text(dump)
 
