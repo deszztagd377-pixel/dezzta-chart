@@ -35,6 +35,21 @@ describe("Binance public REST response bounds", () => {
     await expect(fetchBinanceSpotPublicCatalog({ fetchImpl })).rejects.toThrow("8 MiB safety limit");
     expect(cancelled).toBe(true);
   });
+
+  it("cancels non-success response bodies before returning the HTTP error", async () => {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(new TextEncoder().encode("rate limited"));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(body, { status: 429 }));
+    await expect(fetchBinanceSpotPublicCatalog({ fetchImpl })).rejects.toThrow("rate limit");
+    expect(cancelled).toBe(true);
+  });
 });
 
 describe("Binance public Spot exchangeInfo catalogue", () => {
