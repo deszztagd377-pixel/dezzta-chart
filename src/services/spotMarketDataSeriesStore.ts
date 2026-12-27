@@ -173,6 +173,7 @@ export class SpotMarketDataSeriesStore {
     entry.snapshot = Object.freeze({
       identity: Object.freeze({ ...identity }),
       candles: Object.freeze(next),
+      trades: entry.snapshot.trades,
       status: next.length ? 'ready' : 'empty',
       revision: entry.snapshot.revision + 1,
     });
