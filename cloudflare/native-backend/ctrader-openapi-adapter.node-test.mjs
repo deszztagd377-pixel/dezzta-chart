@@ -209,25 +209,24 @@ test("applies cTrader depth deltas by quote ID and aggregates price levels witho
   assert.equal(book2.snapshotComplete, false);
 });
 
-test("rejects cTrader depth deltas whose local receive time moves backwards", async () => {
+test("accepts wall-clock receive-time regression when monotonic arrival time advances", async () => {
   const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
-  const first = parse({
-    payloadType: 2155,
-    payload: {
-      ctidTraderAccountId: account, symbolId: "77",
-      newQuotes: [{ id: "21", bid: "203450000", size: "100" }],
-    },
-  }, { symbols, receivedAtMs: 200 });
+  const first = parse({ payloadType: 2155, payload: { ctidTraderAccountId: account, symbolId: "77", newQuotes: [{ id: "21", bid: "203450000", size: "100" }] } }, { symbols, receivedAtMs: 200, receivedAtMonotonicMs: 10 });
   const book = applyCtraderDepthDelta(null, first);
-  const older = parse({
-    payloadType: 2155,
-    payload: {
-      ctidTraderAccountId: account, symbolId: "77",
-      newQuotes: [{ id: "22", ask: "203460000", size: "100" }],
-    },
-  }, { symbols, receivedAtMs: 199 });
-  assert.throws(() => applyCtraderDepthDelta(book, older), /arrived out of order/);
-  assert.throws(() => applyCtraderDepthDelta(book, { ...older, receivedAtMs: Number.NaN }), /Invalid cTrader depth receive timestamp/);
+  const next = parse({ payloadType: 2155, payload: { ctidTraderAccountId: account, symbolId: "77", newQuotes: [{ id: "22", ask: "203460000", size: "100" }] } }, { symbols, receivedAtMs: 199, receivedAtMonotonicMs: 11 });
+  const updated = applyCtraderDepthDelta(book, next);
+  assert.equal(updated.receivedAtMs, 199);
+  assert.equal(updated.receivedAtMonotonicMs, 11);
+  assert.equal(updated.quotes.length, 2);
+  assert.throws(() => applyCtraderDepthDelta(book, { ...next, receivedAtMs: Number.NaN }), /Invalid cTrader depth receive timestamp/);
+});
+
+test("rejects cTrader depth deltas when monotonic receive time moves backwards", async () => {
+  const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
+  const first = parse({ payloadType: 2155, payload: { ctidTraderAccountId: account, symbolId: "77", newQuotes: [{ id: "31", bid: "203450000", size: "100" }] } }, { symbols, receivedAtMs: 200, receivedAtMonotonicMs: 10 });
+  const book = applyCtraderDepthDelta(null, first);
+  const next = parse({ payloadType: 2155, payload: { ctidTraderAccountId: account, symbolId: "77", newQuotes: [{ id: "32", ask: "203460000", size: "100" }] } }, { symbols, receivedAtMs: 201, receivedAtMonotonicMs: 9 });
+  assert.throws(() => applyCtraderDepthDelta(book, next), /monotonic receive time moved backwards/);
 });
 
 test("does not mix cTrader depth deltas from different account or symbol identities", async () => {
