@@ -18,6 +18,14 @@ export interface ScannerLiquiditySideChange {
   largestDecrease: ScannerLiquidityLevelChange | null;
 }
 
+export interface ScannerRemovedLargeLevel {
+  side: "bid" | "ask";
+  price: number;
+  quoteNotional: number;
+  observedDurationMs: number | null;
+  removalIntervalMs: number;
+}
+
 export interface ScannerLiquidityChangeSnapshot {
   state: "warming_up" | "observed";
   canonicalInstrumentId: string;
@@ -30,11 +38,14 @@ export interface ScannerLiquidityChangeSnapshot {
   timestampMs: number;
   bid: ScannerLiquiditySideChange | null;
   ask: ScannerLiquiditySideChange | null;
+  /** Aggregate price levels that disappeared between contiguous provider snapshots. */
+  removedLargeLevels?: readonly ScannerRemovedLargeLevel[];
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SYMBOL = /^[A-Z0-9]{5,24}$/;
 const MAX_CONTIGUOUS_SNAPSHOT_GAP_MS = 1_000;
+const LARGE_LEVEL_QUOTE_THRESHOLD = 500_000;
 
 type VerifiedFeedIntegrity = NonNullable<OrderBookSnapshot["feedIntegrity"]>;
 
@@ -68,6 +79,7 @@ function warmingUp(snapshot: OrderBookSnapshot): ScannerLiquidityChangeSnapshot 
     timestampMs: snapshot.timestampMs,
     bid: null,
     ask: null,
+    removedLargeLevels: Object.freeze([]),
   });
 }
 
@@ -131,6 +143,32 @@ function compareSide(previous: readonly OrderBookLevel[], current: readonly Orde
     addedLevelCount, removedLevelCount, changedLevelCount,
     largestIncrease, largestDecrease,
   });
+}
+
+function findRemovedLargeLevels(
+  previous: OrderBookSnapshot,
+  current: OrderBookSnapshot,
+  intervalMs: number,
+): readonly ScannerRemovedLargeLevel[] {
+  const removed: ScannerRemovedLargeLevel[] = [];
+  const collect = (before: readonly OrderBookLevel[], after: readonly OrderBookLevel[], side: "bid" | "ask") => {
+    const currentPrices = new Set(after.map(level => level.price));
+    for (const level of before) {
+      if (currentPrices.has(level.price)) continue;
+      const quoteNotional = level.price * level.size;
+      if (!Number.isFinite(quoteNotional) || quoteNotional < LARGE_LEVEL_QUOTE_THRESHOLD) continue;
+      const observedSinceMs = level.observedSinceMs;
+      const observedDurationMs = Number.isSafeInteger(observedSinceMs) &&
+        (observedSinceMs as number) >= 0 && (observedSinceMs as number) <= previous.timestampMs
+        ? previous.timestampMs - (observedSinceMs as number)
+        : null;
+      removed.push(Object.freeze({ side, price: level.price, quoteNotional, observedDurationMs, removalIntervalMs: intervalMs }));
+    }
+  };
+  collect(previous.bids, current.bids, "bid");
+  collect(previous.asks, current.asks, "ask");
+  removed.sort((left, right) => right.quoteNotional - left.quoteNotional || left.side.localeCompare(right.side) || left.price - right.price);
+  return Object.freeze(removed);
 }
 
 /**
@@ -205,6 +243,7 @@ export class ScannerLiquidityChangeAccumulator {
       timestampMs: snapshot.timestampMs,
       bid: compareSide(previous.bids, snapshot.bids),
       ask: compareSide(previous.asks, snapshot.asks),
+      removedLargeLevels: findRemovedLargeLevels(previous, snapshot, intervalMs),
     });
     this.previous = { ...snapshot, canonicalInstrumentId: snapshot.canonicalInstrumentId.toLowerCase() };
     return result;
