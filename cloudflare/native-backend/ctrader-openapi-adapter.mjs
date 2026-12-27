@@ -208,6 +208,11 @@ export function applyCtraderDepthDelta(previous, event) {
   if (!Number.isSafeInteger(event.receivedAtMs) || event.receivedAtMs < 0) {
     throw new TypeError("Invalid cTrader depth receive timestamp");
   }
+  if (event.receivedAtMonotonicMs !== undefined &&
+      (typeof event.receivedAtMonotonicMs !== "number" ||
+       !Number.isFinite(event.receivedAtMonotonicMs) || event.receivedAtMonotonicMs < 0)) {
+    throw new TypeError("Invalid cTrader monotonic receive timestamp");
+  }
   if (previous !== null && previous !== undefined &&
       (previous.provider !== "ctrader_open_api" ||
        previous.ctidTraderAccountId !== event.ctidTraderAccountId ||
