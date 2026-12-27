@@ -169,6 +169,22 @@ describe("cTrader background shutdown", () => {
     expect(win.count("online")).toBe(0);
   });
 
+  it("rearms offline shutdown detection after network recovery without reconnecting automatically", () => {
+    const doc = makeTarget();
+    const win = makeTarget();
+    const stop = vi.fn();
+    const cleanup = observeCtraderStreamBackground(stop, { document: doc, window: win });
+    win.dispatch("offline");
+    expect(stop).toHaveBeenCalledTimes(1);
+    win.dispatch("online");
+    expect(stop).toHaveBeenCalledTimes(1);
+    win.dispatch("offline");
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect(win.count("online")).toBe(1);
+    cleanup();
+    expect(win.count("online")).toBe(0);
+  });
+
   it("stops immediately when mounted while the app is already backgrounded", () => {
     const doc = makeTarget();
     const win = makeTarget();
