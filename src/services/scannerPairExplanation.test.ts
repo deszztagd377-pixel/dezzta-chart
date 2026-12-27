@@ -465,3 +465,49 @@ describe("explainScannerPairEvidence overflowed liquidity aggregates", () => {
     expect(message).not.toContain("visible bid net");
   });
 });
+
+
+describe("large aggregate price-level removal explanation", () => {
+  const observedChange = (removedLargeLevels: unknown) => ({
+    state: "observed" as const,
+    canonicalInstrumentId: row.canonicalInstrumentId,
+    symbol: row.symbol,
+    sourceId: "binance-spot",
+    venue: "binance",
+    previousSequence: 16,
+    sequence: 17,
+    intervalMs: 100,
+    timestampMs: nowMs,
+    bid: { netQuoteDelta: -50, addedQuote: 0, removedQuote: 25, increasedQuote: 0, decreasedQuote: 25,
+      addedLevelCount: 0, removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null, largestDecrease: { price: 99.9, quoteDelta: 25 } },
+    ask: { netQuoteDelta: -80, addedQuote: 0, removedQuote: 40, increasedQuote: 0, decreasedQuote: 40,
+      addedLevelCount: 0, removedLevelCount: 1, changedLevelCount: 0, largestIncrease: null, largestDecrease: { price: 100.1, quoteDelta: 40 } },
+    removedLargeLevels,
+  });
+
+  it("reports a large level's side, notional and observed residence without calling it spoofing", () => {
+    const message = explainScannerPairEvidence(row, "BTCUSDT", depth(), {
+      liquidityChange: observedChange([{
+        side: "ask", price: 100.1, quoteNotional: 600_600,
+        observedDurationMs: 1_500, withdrawalIntervalMs: 100,
+      }]) as never,
+      nowMs,
+    });
+    expect(message).toContain("large visible aggregate levels removed");
+    expect(message).toContain("ask 100.1 (600600.00 quote; observed presence 1.50s");
+    expect(message).toContain("cannot distinguish cancellation from execution");
+    expect(message).toContain("not proof of spoofing");
+  });
+
+  it("withholds malformed removal evidence whose interval conflicts with the verified snapshot interval", () => {
+    const message = explainScannerPairEvidence(row, "BTCUSDT", depth(), {
+      liquidityChange: observedChange([{
+        side: "ask", price: 100.1, quoteNotional: 600_600,
+        observedDurationMs: 1_500, withdrawalIntervalMs: 101,
+      }]) as never,
+      nowMs,
+    });
+    expect(message).not.toContain("large visible aggregate levels removed");
+    expect(message).not.toContain("consecutive depth snapshots");
+  });
+});
