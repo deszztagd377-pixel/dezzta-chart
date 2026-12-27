@@ -52,3 +52,5 @@
 .chart-terminal__insights{margin-top:6px;padding:6px 0 2px;border:0;background:transparent}
 .chart-terminal__insights article{min-height:64px;border-radius:10px}
 @media(max-width:380px){.chart-terminal{padding-left:6px;padding-right:6px}.chart-terminal__market-strip{min-height:62px}.chart-terminal__toolbar{gap:4px}.chart-terminal__toolbar button{min-width:30px;padding:0 5px}.chart-terminal__insights article{min-height:58px}}
+
+.chart-terminal__empty button{margin-top:10px;min-height:36px;padding:0 14px;border:1px solid rgba(48,190,255,.62);border-radius:9px;background:linear-gradient(100deg,rgba(0,113,255,.25),rgba(0,220,255,.12));color:#b9efff;font-size:10px;font-weight:900;letter-spacing:.65px;cursor:pointer}.chart-terminal__empty button:focus-visible{outline:2px solid #65dfff;outline-offset:3px}.chart-terminal__empty button:active{transform:translateY(1px)}
