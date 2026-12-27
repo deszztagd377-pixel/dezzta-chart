@@ -209,6 +209,32 @@ test("applies cTrader depth deltas by quote ID and aggregates price levels witho
   assert.equal(book2.snapshotComplete, false);
 });
 
+test("pure cTrader depth parser leaves local monotonic time unset unless the live adapter supplies it", () => {
+  const parsed = parse({
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account,
+      symbolId: "77",
+      newQuotes: [{ id: "20", bid: "203450000", size: "100" }],
+    },
+  }, { symbols, receivedAtMs: 200 });
+  assert.equal(Object.hasOwn(parsed, "receivedAtMonotonicMs"), false);
+  assert.equal(parsed.sequenceAvailable, false);
+});
+
+test("rejects an explicitly invalid monotonic receive timestamp", () => {
+  const message = {
+    payloadType: 2155,
+    payload: {
+      ctidTraderAccountId: account,
+      symbolId: "77",
+      newQuotes: [{ id: "19", bid: "203450000", size: "100" }],
+    },
+  };
+  assert.throws(() => parse(message, { symbols, receivedAtMs: 200, receivedAtMonotonicMs: Number.NaN }),
+    /Invalid monotonic receive timestamp/);
+});
+
 test("accepts wall-clock receive-time regression when monotonic arrival time advances", async () => {
   const { applyCtraderDepthDelta } = await import("./ctrader-openapi-adapter.mjs");
   const first = parse({ payloadType: 2155, payload: { ctidTraderAccountId: account, symbolId: "77", newQuotes: [{ id: "21", bid: "203450000", size: "100" }] } }, { symbols, receivedAtMs: 200, receivedAtMonotonicMs: 10 });
