@@ -88,10 +88,11 @@ jobs:
           CTRADER_ACCOUNT_ID: ${{ secrets.CTRADER_ACCOUNT_ID }}
           CTRADER_ENDPOINT: wss://live.ctraderapi.com:5036
           CTRADER_BENCHMARK_SYMBOL: ${{ inputs.symbol }}
-          CTRADER_BENCHMARK_DURATION_MS: ${{ fromJSON(inputs.duration_seconds) * 1000 }}
+          CTRADER_BENCHMARK_DURATION_SECONDS: ${{ inputs.duration_seconds }}
           CTRADER_BENCHMARK_OUTPUT: ctrader-live-benchmark.json
           CTRADER_BENCHMARK_MIN_DEPTH_EVENTS: "10"
         run: |
+          export CTRADER_BENCHMARK_DURATION_MS="$((CTRADER_BENCHMARK_DURATION_SECONDS * 1000))"
           node --check cloudflare/native-backend/benchmark-ctrader-live.mjs
           node cloudflare/native-backend/benchmark-ctrader-live.mjs
 
