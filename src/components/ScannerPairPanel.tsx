@@ -312,6 +312,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       if (instruments.length > 0) {
         scannerInstruments = instruments.map(instrument => ({
           rawSymbol: instrument.rawSymbol,
+          baseAsset: instrument.baseAsset,
           quoteAsset: instrument.quoteAsset,
         }));
         catalogueSource = "owner_d1";
