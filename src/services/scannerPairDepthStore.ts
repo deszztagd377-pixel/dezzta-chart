@@ -68,7 +68,7 @@ export class ScannerDepthSnapshotStore {
       Number.isSafeInteger(telemetryRecord.sequenceGaps) && Number(telemetryRecord.sequenceGaps) >= 0 &&
       Number.isSafeInteger(telemetryRecord.duplicateOrReplayFrames) && Number(telemetryRecord.duplicateOrReplayFrames) >= 0 &&
       Number.isSafeInteger(telemetryRecord.outOfOrderFrames) && Number(telemetryRecord.outOfOrderFrames) >= 0 &&
-      typeof eventTimeMs === 'number' && Number.isSafeInteger(eventTimeMs) && eventTimeMs >= 0
+      typeof eventTimeMs === 'number' && Number.isSafeInteger(eventTimeMs) && eventTimeMs > 0
       ? Object.freeze({
           upstreamSessionId: upstreamSessionId,
           sequenceGaps: Number(telemetryRecord.sequenceGaps),
@@ -81,7 +81,7 @@ export class ScannerDepthSnapshotStore {
     if (typeof sequence !== 'number' || !Number.isSafeInteger(sequence) || sequence < 0 ||
         typeof timestampMs !== 'number' || !Number.isSafeInteger(timestampMs) || timestampMs <= 0 ||
         typeof eventTimeMs !== 'number' || !Number.isSafeInteger(eventTimeMs) ||
-        eventTimeMs < 0 || eventTimeMs > timestampMs) return false;
+        eventTimeMs <= 0 || eventTimeMs > timestampMs) return false;
     // A provider may publish a temporarily one-sided book; only a fully empty book is rejected below.
     const bids = parseLevels(value.bids, 'bid');
     const asks = parseLevels(value.asks, 'ask');

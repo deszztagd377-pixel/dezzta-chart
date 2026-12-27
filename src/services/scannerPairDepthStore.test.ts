@@ -24,6 +24,7 @@ describe('ScannerDepthSnapshotStore', () => {
     const store = new ScannerDepthSnapshotStore();
     expect(store.publish(depth(1, { eventTimeMs: undefined }), identity)).toBe(false);
     expect(store.publish(depth(1, { eventTimeMs: -1 }), identity)).toBe(false);
+    expect(store.publish(depth(1, { eventTimeMs: 0 }), identity)).toBe(false);
     expect(store.publish(depth(1, { eventTimeMs: 1_800_000_000_001 }), identity)).toBe(false);
     expect(store.getSnapshot().snapshots).toHaveLength(0);
   });
