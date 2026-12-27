@@ -780,6 +780,8 @@ test("cTrader health separates previously observed market data from fresh spot a
   adapter.socket = { readyState: 1 };
   adapter.receivedSpotEvents = 1;
   adapter.receivedDepthEvents = 1;
+  // Model an actually populated local book; a raw frame counter alone is not readiness.
+  adapter.depthQuotes.set("200", { id: "200", bid: "108765", size: "100" });
   adapter.lastEventAtMs = 19_900;
   adapter.lastSpotEventAtMs = 19_900;
   adapter.lastDepthEventAtMs = 19_800;
