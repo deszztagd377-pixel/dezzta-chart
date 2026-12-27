@@ -341,7 +341,7 @@ export interface BinanceSpotPublicScannerSnapshot {
  * It never opens a socket and is capped at 3,000 returned rows.
  */
 export async function fetchBinanceSpotPublicScannerSnapshot(options: {
-  instruments: readonly { rawSymbol: string; quoteAsset: string }[];
+  instruments: readonly { rawSymbol: string; baseAsset: string; quoteAsset: string }[];
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
 }): Promise<BinanceSpotPublicScannerSnapshot> {
@@ -351,9 +351,10 @@ export async function fetchBinanceSpotPublicScannerSnapshot(options: {
   const quoteAssetBySymbol = new Map<string, string>();
   for (const instrument of options.instruments) {
     if (!instrument || typeof instrument.rawSymbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(instrument.rawSymbol) ||
+        typeof instrument.baseAsset !== "string" || !/^[A-Z0-9]{2,12}$/.test(instrument.baseAsset) ||
         typeof instrument.quoteAsset !== "string" || !/^[A-Z0-9]{2,12}$/.test(instrument.quoteAsset) ||
-        instrument.rawSymbol.length <= instrument.quoteAsset.length ||
-        !instrument.rawSymbol.endsWith(instrument.quoteAsset)) {
+        instrument.baseAsset === instrument.quoteAsset ||
+        instrument.rawSymbol !== instrument.baseAsset + instrument.quoteAsset) {
       throw new Error("Scanner catalogue contains invalid Binance Spot instrument metadata.");
     }
     if (quoteAssetBySymbol.has(instrument.rawSymbol)) throw new Error("Scanner catalogue contains a duplicate Binance Spot symbol.");
