@@ -151,7 +151,8 @@ export class SpotMarketDataSeriesStore {
     entry.snapshot = Object.freeze({
       identity: Object.freeze({ ...identity }),
       candles: Object.freeze(candles),
-      trades: Object.freeze([]),
+      // Refreshing HTTP candle history must not erase the live aggTrade tape.
+      trades: entry.snapshot.trades,
       status: 'ready',
       revision: entry.snapshot.revision + 1,
     });
