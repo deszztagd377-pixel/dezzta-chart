@@ -147,7 +147,7 @@ describe("pair-specific cTrader evidence", () => {
     expect(explanation).not.toContain("NaN");
   });
 
-  it("withholds depth notional and imbalance when provider decimals overflow", () => {
+  it("keeps large but finite provider decimals within the supported numeric range", () => {
     const huge = "9".repeat(80);
     const event = {
       provider: "ctrader_open_api", type: "depth_delta", symbol: "GBPUSD",
@@ -160,7 +160,7 @@ describe("pair-specific cTrader evidence", () => {
       depthChanges: { added: [], updated: [], deleted: [] },
     } as unknown as CtraderMarketEvent;
     const explanation = explainCtraderMarketEvidence(event);
-    expect(explanation).toContain("displayed notional and imbalance are unavailable");
+    expect(explanation).toContain("observed bid/ask displayed notional");
     expect(explanation).not.toContain("Infinity");
     expect(explanation).not.toContain("NaN");
   });
