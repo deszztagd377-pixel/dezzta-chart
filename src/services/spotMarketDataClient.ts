@@ -1,4 +1,32 @@
 const MAX_SPOT_CATALOGUE_INSTRUMENTS = 2_000;
+export const SPOT_CATALOGUE_REQUEST_TIMEOUT_MS = 12_000;
+
+async function fetchSpotCatalogue(
+  url: string,
+  init: RequestInit,
+  externalSignal?: AbortSignal,
+): Promise<Response> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const forwardAbort = () => controller.abort(externalSignal?.reason);
+  if (externalSignal?.aborted) forwardAbort();
+  else externalSignal?.addEventListener("abort", forwardAbort, { once: true });
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort(new Error("Spot catalogue request timed out."));
+  }, SPOT_CATALOGUE_REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (error) {
+    if (timedOut) {
+      throw new Error(`Spot catalogue request timed out after ${SPOT_CATALOGUE_REQUEST_TIMEOUT_MS} ms.`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+    externalSignal?.removeEventListener("abort", forwardAbort);
+  }
+}
 
 export interface SpotInstrument {
   canonicalInstrumentId: string;
@@ -26,13 +54,12 @@ export async function fetchSpotInstruments(options: {
   endpoint.pathname = "/v1/spot/instruments";
   endpoint.search = "";
   endpoint.hash = "";
-  const response = await fetch(endpoint.toString(), {
+  const response = await fetchSpotCatalogue(endpoint.toString(), {
     headers: { Authorization: `Bearer ${options.idToken}`, Accept: "application/json" },
     cache: "no-store",
     credentials: "omit",
     redirect: "error",
-    signal: options.signal,
-  });
+  }, options.signal);
   if (response.status === 401) throw new Error("Firebase authentication is required for the Spot catalogue.");
   if (response.status === 503) throw new Error("Spot catalogue backend is not ready or its metadata store is unavailable.");
   if (!response.ok) throw new Error("Spot instrument catalogue is unavailable.");
@@ -95,14 +122,13 @@ export async function syncSpotCatalog(options: {
   endpoint.pathname = "/v1/owner/spot/catalog/sync";
   endpoint.search = "";
   endpoint.hash = "";
-  const response = await fetch(endpoint.toString(), {
+  const response = await fetchSpotCatalogue(endpoint.toString(), {
     method: "POST",
     headers: { Authorization: `Bearer ${options.idToken}`, Accept: "application/json" },
     cache: "no-store",
     credentials: "omit",
     redirect: "error",
-    signal: options.signal,
-  });
+  }, options.signal);
   const payload: unknown = await response.json().catch(() => null);
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
     throw new Error("Spot catalogue sync response is invalid.");
