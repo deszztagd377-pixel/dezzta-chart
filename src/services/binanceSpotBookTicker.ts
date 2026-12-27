@@ -205,7 +205,8 @@ export async function fetchBinanceSpotPublicCatalog(options: {
     if (
       typeof row.symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(row.symbol) ||
       typeof row.baseAsset !== "string" || !/^[A-Z0-9]{2,12}$/.test(row.baseAsset) ||
-      typeof row.quoteAsset !== "string" || !/^[A-Z0-9]{2,12}$/.test(row.quoteAsset)
+      typeof row.quoteAsset !== "string" || !/^[A-Z0-9]{2,12}$/.test(row.quoteAsset) ||
+      row.baseAsset === row.quoteAsset || row.symbol !== row.baseAsset + row.quoteAsset
     ) {
       rejectedRows += 1;
       continue;
@@ -350,7 +351,9 @@ export async function fetchBinanceSpotPublicScannerSnapshot(options: {
   const quoteAssetBySymbol = new Map<string, string>();
   for (const instrument of options.instruments) {
     if (!instrument || typeof instrument.rawSymbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(instrument.rawSymbol) ||
-        typeof instrument.quoteAsset !== "string" || !/^[A-Z0-9]{2,12}$/.test(instrument.quoteAsset)) {
+        typeof instrument.quoteAsset !== "string" || !/^[A-Z0-9]{2,12}$/.test(instrument.quoteAsset) ||
+        instrument.rawSymbol.length <= instrument.quoteAsset.length ||
+        !instrument.rawSymbol.endsWith(instrument.quoteAsset)) {
       throw new Error("Scanner catalogue contains invalid Binance Spot instrument metadata.");
     }
     if (quoteAssetBySymbol.has(instrument.rawSymbol)) throw new Error("Scanner catalogue contains a duplicate Binance Spot symbol.");
