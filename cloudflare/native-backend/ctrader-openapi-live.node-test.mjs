@@ -656,6 +656,19 @@ test("does not publish an invalid depth book after the local quote cap is exceed
   assert.equal(events.length, 0, "later deltas must not rebuild an untrusted partial book");
 });
 
+test("rejects array payloads as malformed cTrader protocol envelopes", async () => {
+  FakeWebSocket.instances = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket, closeConfirmTimeoutMs: 50,
+  });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  socket.emit("message", { data: JSON.stringify({ payloadType: 9999, payload: [] }) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(adapter.health().connected, false);
+  assert.match(adapter.health().lastError, /invalid_ctrader_message_envelope/);
+});
+
 test("rejects oversized and invalid UTF-8 cTrader frames before JSON parsing", async () => {
   const statuses = [];
   const adapter = new CtraderOpenApiLiveAdapter({
