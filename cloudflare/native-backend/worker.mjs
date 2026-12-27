@@ -775,7 +775,7 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
     syncedSymbols: selected.map(item => item.symbol),
     symbolCount: selected.length,
     catalogueMode: allowlist.allTradingSpot ? "all_trading_spot" : "explicit_allowlist",
-    entitlementSubject: authentication.principal.subject,
+    entitlementSubject: principal.subject,
     marketDataControlChanged: false,
     providerActivationChanged: false,
   });
