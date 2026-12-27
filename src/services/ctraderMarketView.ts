@@ -40,6 +40,15 @@ function decimalText(value: unknown, positive: boolean): value is string {
   return !positive || !/^0(?:\.0+)?$/.test(value);
 }
 
+function compareDecimalText(left: string, right: string): number {
+  const [leftWhole, leftFraction = ""] = left.split(".");
+  const [rightWhole, rightFraction = ""] = right.split(".");
+  const scale = Math.max(leftFraction.length, rightFraction.length);
+  const leftValue = BigInt(leftWhole + leftFraction.padEnd(scale, "0"));
+  const rightValue = BigInt(rightWhole + rightFraction.padEnd(scale, "0"));
+  return leftValue < rightValue ? -1 : leftValue > rightValue ? 1 : 0;
+}
+
 function receivedAt(value: unknown): number | null {
   return Number.isSafeInteger(value) && Number(value) >= 0 ? Number(value) : null;
 }
@@ -85,19 +94,35 @@ function readRemovedQuotes(value: unknown): CtraderRemovedQuoteView[] {
   });
 }
 
-function readLevels(value: unknown): CtraderDepthLevelView[] {
-  if (!Array.isArray(value)) return [];
-  return value.slice(0, 10).flatMap(level => {
-    if (!Array.isArray(level) || level.length < 2) return [];
+function readLevels(value: unknown, side: "bid" | "ask"): CtraderDepthLevelView[] | null {
+  // A malformed provider level invalidates the whole side. Silently dropping
+  // one row would display a partial book as though it were the full observed side.
+  if (!Array.isArray(value) || value.length > 10) return null;
+  const seenQuoteIds = new Set<string>();
+  const levels: CtraderDepthLevelView[] = [];
+  let previousPrice: string | null = null;
+  for (const level of value) {
+    if (!Array.isArray(level) || (level.length !== 2 && level.length !== 3)) return null;
     const price = level[0];
     const size = level[1];
-    if (!decimalText(price, true) || !decimalText(size, false)) return [];
-    return [{
+    const rawQuoteId = level[2];
+    if (!decimalText(price, true) || !decimalText(size, true) ||
+        (rawQuoteId !== undefined &&
+          (typeof rawQuoteId !== "string" || !/^[1-9]\d*$/.test(rawQuoteId) ||
+            seenQuoteIds.has(rawQuoteId)))) return null;
+    if (previousPrice !== null) {
+      const ordering = compareDecimalText(previousPrice, price);
+      if (side === "bid" ? ordering <= 0 : ordering >= 0) return null;
+    }
+    previousPrice = price;
+    if (typeof rawQuoteId === "string") seenQuoteIds.add(rawQuoteId);
+    levels.push({
       price,
       size,
-      quoteId: typeof level[2] === "string" ? level[2] : null,
-    }];
-  });
+      quoteId: typeof rawQuoteId === "string" ? rawQuoteId : null,
+    });
+  }
+  return levels;
 }
 
 /** Converts only provider-supplied cTrader events into display rows. */
@@ -122,10 +147,15 @@ export function readCtraderMarketView(event: CtraderMarketEvent | null): Ctrader
     }
     const changes = typeof raw.depthChanges === "object" && raw.depthChanges !== null && !Array.isArray(raw.depthChanges)
       ? raw.depthChanges as Record<string, unknown> : {};
+    const bids = readLevels(book.bids, "bid");
+    const asks = readLevels(book.asks, "ask");
+    if (bids === null || asks === null) return { kind: "unavailable" };
+    const quoteIds = [...bids, ...asks].flatMap(level => level.quoteId === null ? [] : [level.quoteId]);
+    if (new Set(quoteIds).size !== quoteIds.length) return { kind: "unavailable" };
     return {
       kind: "depth",
-      bids: readLevels(book.bids),
-      asks: readLevels(book.asks),
+      bids,
+      asks,
       quoteObservations: readQuoteObservations(book.quoteObservations),
       depthChanges: {
         addedCount: Array.isArray(changes.added) ? changes.added.length : 0,
