@@ -23,7 +23,7 @@ export interface ScannerRemovedLargeLevel {
   price: number;
   quoteNotional: number;
   observedDurationMs: number | null;
-  withdrawalIntervalMs: number;
+  removalIntervalMs: number;
 }
 
 export interface ScannerLiquidityChangeSnapshot {
@@ -162,7 +162,7 @@ function findRemovedLargeLevels(
         (observedSinceMs as number) >= 0 && (observedSinceMs as number) <= previous.timestampMs
         ? previous.timestampMs - (observedSinceMs as number)
         : null;
-      removed.push(Object.freeze({ side, price: level.price, quoteNotional, observedDurationMs, withdrawalIntervalMs: intervalMs }));
+      removed.push(Object.freeze({ side, price: level.price, quoteNotional, observedDurationMs, removalIntervalMs: intervalMs }));
     }
   };
   collect(previous.bids, current.bids, "bid");
