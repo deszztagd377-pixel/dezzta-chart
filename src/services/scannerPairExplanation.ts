@@ -33,7 +33,7 @@ function validRemovedLargeLevels(value: unknown, intervalMs: number): boolean {
     Number.isFinite(level.quoteNotional) && level.quoteNotional >= LARGE_LEVEL_QUOTE_THRESHOLD &&
     (level.observedDurationMs === null ||
       (Number.isSafeInteger(level.observedDurationMs) && level.observedDurationMs >= 0)) &&
-    Number.isSafeInteger(level.withdrawalIntervalMs) && level.withdrawalIntervalMs === intervalMs);
+    Number.isSafeInteger(level.removalIntervalMs) && level.removalIntervalMs === intervalMs);
 }
 
 /** Adds executed-flow/depth context only for exact matching pair identity. */
@@ -122,7 +122,7 @@ function describeObservedFlowContext(row: ScannerPairRow, context?: ScannerPairO
       parts.push("large visible aggregate levels removed: " + removedLargeLevels.map(level =>
         level.side + " " + level.price + " (" + level.quoteNotional.toFixed(2) + " quote; observed presence " +
         (level.observedDurationMs === null ? "unknown" : (level.observedDurationMs / 1000).toFixed(2) + "s") +
-        "; disappearance interval " + level.withdrawalIntervalMs + "ms",
+        "; disappearance interval " + level.removalIntervalMs + "ms",
       ).join("; ") + "; aggregate-level disappearance only—it cannot distinguish cancellation from execution and is not proof of spoofing");
     }
     if (flowMatches && flow) {
