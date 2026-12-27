@@ -54,6 +54,26 @@ describe("Spot global upstream control", () => {
       .rejects.toThrow("legacy upstream");
   });
 
+  it("rejects negative revisions and invalid OFF shard-count or canEnable types", async () => {
+    const invalidPayloads = [
+      { status: "stopped", confirmed: true, enabled: false, canEnable: true,
+        revision: -1, knownShardCount: 0, stoppedShardCount: 1 },
+      { status: "stopped", confirmed: true, enabled: false, canEnable: "true",
+        revision: 1, knownShardCount: 0, stoppedShardCount: 1 },
+      { status: "stopped", confirmed: true, enabled: false, canEnable: true,
+        revision: 1, knownShardCount: -1, stoppedShardCount: 0 },
+      { status: "stopped", confirmed: true, enabled: false, canEnable: true,
+        revision: 1, knownShardCount: 0, stoppedShardCount: -1 },
+    ];
+    for (const payload of invalidPayloads) {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(payload), {
+        status: 200, headers: { "content-type": "application/json" },
+      })));
+      await expect(disableSpotGlobalUpstream("https://market.example.test", "firebase-token"))
+        .rejects.toThrow("Global Spot shutdown response did not confirm every known shard");
+    }
+  });
+
   it("does not allow an empty identity token", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
