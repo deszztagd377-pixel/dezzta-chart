@@ -517,6 +517,11 @@ export class CtraderOpenApiLiveAdapter {
       }
     } catch (error) {
       this.lastError = error instanceof Error ? error.message : "ctrader_market_data_parse_failed";
+      if (message.payloadType === TYPE.DEPTH_EVENT) {
+        this.depthQuotes.clear();
+        this.depthResyncRequired = true;
+        this.setStatus("resync_required", this.lastError);
+      }
       this.closeAfterProviderFailure(
         1002, "invalid_market_data_frame", this.lastError,
         "ctrader_market_data_close_unconfirmed",
