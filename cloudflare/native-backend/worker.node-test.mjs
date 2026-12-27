@@ -31,6 +31,7 @@ function makeDb(
           if (sql.includes("websocket_server_control") || sql.includes("ohlcv_server_control")) return { enabled: 1 };
           return null;
         },
+        async run() { return { success: true, meta: { changes: 1 } }; },
       };
     },
     async batch() { return []; },
@@ -528,7 +529,7 @@ test("unknown routes and methods are rejected", async () => {
 test("schema readiness checks exact required table set", async () => {
   assert.deepEqual(await checkSchema(makeDb()), {
     ready: true,
-    tables: ["account_market_data_daily_quota", "active_quote_hubs", "ctrader_market_data_control", "ctrader_websocket_tickets", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_hub_leases", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
+    tables: ["account_market_data_daily_quota", "active_quote_hubs", "ctrader_market_data_control", "ctrader_provider_mappings", "ctrader_websocket_tickets", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_catalog_sync_state", "provider_hub_leases", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
     missingTables: [],
     missingColumns: [],
   });
@@ -1636,10 +1637,18 @@ test("Spot owner ON opens only the global gate after all explicit approval gates
 test("owner catalog sync imports only allowlisted live Binance Spot metadata and never activates the feed", async () => {
   const token = makeSignedFirebaseToken();
   const statements = [];
+  const stateUpdates = [];
   const db = {
     prepare(sql) {
       let bindings = [];
-      return { sql, bind(...values) { bindings = values; return { sql, bindings }; } };
+      return {
+        sql,
+        bind(...values) { bindings = values; return this; },
+        async run() {
+          stateUpdates.push({ sql, bindings });
+          return { success: true, meta: { changes: 1 } };
+        },
+      };
     },
     async batch(items) { statements.push(...items); return items.map(() => ({ success: true })); },
   };
@@ -1676,6 +1685,10 @@ test("owner catalog sync imports only allowlisted live Binance Spot metadata and
   assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instruments")).length, 2);
   assert.equal(statements.filter(item => item.sql.includes("INSERT INTO spot_provider_mappings")).length, 2);
   assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instrument_entitlements")).length, 2);
+  assert.equal(stateUpdates.length, 1);
+  assert.match(stateUpdates[0].sql, /UPDATE provider_catalog_sync_state SET sync_state='ready'/);
+  assert.deepEqual(stateUpdates[0].bindings.slice(0, 1), [2]);
+  assert.equal((await response.clone().json()).contentHash.length, 64);
   assert.ok(!statements.some(item => /spot_market_data_control|UPDATE.*enabled/i.test(item.sql)));
   assert.ok(calls.some(call => call.url === "https://data-api.binance.vision/api/v3/exchangeInfo"));
 });
