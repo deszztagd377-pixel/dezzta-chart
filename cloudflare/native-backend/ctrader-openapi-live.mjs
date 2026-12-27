@@ -774,9 +774,11 @@ export class CtraderOpenApiLiveAdapter {
     const connected = this.socket?.readyState === 1;
     const nowMs = this.now();
     const spotQuoteReceived = this.receivedSpotEvents > 0;
-    const depthDeltaReceived = this.receivedDepthEvents > 0;
-    const depthBookUsable = !this.depthResyncRequired;
-    const marketDataReady = connected && spotQuoteReceived && depthDeltaReceived && depthBookUsable;
+    // A depth frame with no quote levels is not a usable order book.
+    // Keep raw frame counts separate from observed book readiness.
+    const depthDeltaReceived = this.receivedDepthEvents > 0 && this.depthQuotes.size > 0;
+    const depthBookUsable = depthDeltaReceived && !this.depthResyncRequired;
+    const marketDataReady = connected && spotQuoteReceived && depthBookUsable;
     const lastEventAgeMs = this.lastEventAtMs === null
       ? null : Math.max(0, nowMs - this.lastEventAtMs);
     const lastSpotEventAgeMs = this.lastSpotEventAtMs === null
