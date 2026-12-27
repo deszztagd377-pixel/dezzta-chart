@@ -1,11 +1,58 @@
 const MAX_SPOT_CATALOGUE_INSTRUMENTS = 2_000;
+const MAX_SPOT_CATALOGUE_RESPONSE_BYTES = 2 * 1024 * 1024;
 export const SPOT_CATALOGUE_REQUEST_TIMEOUT_MS = 12_000;
+
+async function readBoundedSpotJson(response: Response): Promise<unknown> {
+  const declaredLength = response.headers?.get("content-length");
+  if (declaredLength && /^\\d+$/.test(declaredLength) &&
+      Number(declaredLength) > MAX_SPOT_CATALOGUE_RESPONSE_BYTES) {
+    await response.body?.cancel();
+    throw new Error("Spot catalogue response exceeds the 2 MiB safety limit.");
+  }
+
+  if (!response.body) {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > MAX_SPOT_CATALOGUE_RESPONSE_BYTES) {
+      throw new Error("Spot catalogue response exceeds the 2 MiB safety limit.");
+    }
+    try { return JSON.parse(text); } catch { return null; }
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_SPOT_CATALOGUE_RESPONSE_BYTES) {
+        await reader.cancel("Spot catalogue response exceeded the byte limit.");
+        throw new Error("Spot catalogue response exceeds the 2 MiB safety limit.");
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    try { return JSON.parse(text); } catch { return null; }
+  } catch (error) {
+    try { await reader.cancel(error); } catch {}
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 async function fetchSpotCatalogue(
   url: string,
   init: RequestInit,
   externalSignal?: AbortSignal,
-): Promise<Response> {
+): Promise<{ response: Response; payload: unknown }> {
   const controller = new AbortController();
   let timedOut = false;
   const forwardAbort = () => controller.abort(externalSignal?.reason);
@@ -16,7 +63,9 @@ async function fetchSpotCatalogue(
     controller.abort(new Error("Spot catalogue request timed out."));
   }, SPOT_CATALOGUE_REQUEST_TIMEOUT_MS);
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    const response = await fetch(url, { ...init, signal: controller.signal });
+    const payload = await readBoundedSpotJson(response);
+    return { response, payload };
   } catch (error) {
     if (timedOut) {
       throw new Error(`Spot catalogue request timed out after ${SPOT_CATALOGUE_REQUEST_TIMEOUT_MS} ms.`);
@@ -54,7 +103,7 @@ export async function fetchSpotInstruments(options: {
   endpoint.pathname = "/v1/spot/instruments";
   endpoint.search = "";
   endpoint.hash = "";
-  const response = await fetchSpotCatalogue(endpoint.toString(), {
+  const { response, payload } = await fetchSpotCatalogue(endpoint.toString(), {
     headers: { Authorization: `Bearer ${options.idToken}`, Accept: "application/json" },
     cache: "no-store",
     credentials: "omit",
@@ -63,7 +112,6 @@ export async function fetchSpotInstruments(options: {
   if (response.status === 401) throw new Error("Firebase authentication is required for the Spot catalogue.");
   if (response.status === 503) throw new Error("Spot catalogue backend is not ready or its metadata store is unavailable.");
   if (!response.ok) throw new Error("Spot instrument catalogue is unavailable.");
-  const payload: unknown = await response.json();
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) throw new Error("Spot catalogue response is invalid.");
   const value = payload as Record<string, unknown>;
   if (value.provider !== "binance_spot" || value.dataset !== "SPOT" || value.marketType !== "spot" ||
@@ -122,14 +170,13 @@ export async function syncSpotCatalog(options: {
   endpoint.pathname = "/v1/owner/spot/catalog/sync";
   endpoint.search = "";
   endpoint.hash = "";
-  const response = await fetchSpotCatalogue(endpoint.toString(), {
+  const { response, payload } = await fetchSpotCatalogue(endpoint.toString(), {
     method: "POST",
     headers: { Authorization: `Bearer ${options.idToken}`, Accept: "application/json" },
     cache: "no-store",
     credentials: "omit",
     redirect: "error",
   }, options.signal);
-  const payload: unknown = await response.json().catch(() => null);
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
     throw new Error("Spot catalogue sync response is invalid.");
   }
