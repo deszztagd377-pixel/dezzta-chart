@@ -4,28 +4,28 @@
     "tugas": "Binance Spot WSS: live probe menerima event asli",
     "status": "blocked",
     "bukti": [],
-    "catatan": "Authenticated production probe has not run. Owner-controlled provider authorization is not available in this session; never send credentials or tokens in chat."
+    "catatan": "Authenticated production probe has not run. Public benchmark/CI is not an authenticated owner-authorized live probe."
   },
   {
     "id": "S1-b",
     "tugas": "Binance -> Worker -> APK: event sama sampai di aplikasi",
     "status": "kuning",
     "bukti": [],
-    "catatan": "No trace proves the same real provider event reached the Android app through the deployed Worker. Depends on live source proof and device E2E."
+    "catatan": "No trace proves the same real provider event reached the Android app through the deployed Worker. Requires device E2E."
   },
   {
     "id": "S1-c",
     "tugas": "cTrader WSS: event market depth asli",
     "status": "blocked",
     "bukti": [],
-    "catatan": "No authenticated cTrader live depth event or deployed symbol mapping is evidenced. Account authorization must remain with an appropriately authorized adult operator; do not send tokens in chat."
+    "catatan": "PR #534 merged monotonic local-arrival ordering fix; cTrader authenticated live depth event and deployed symbol mapping remain unproven. Do not send credentials or tokens in chat."
   },
   {
     "id": "S1-d",
     "tugas": "Scanner Pair + Gate 10",
     "status": "kuning",
     "bukti": [],
-    "catatan": "Scanner work is partial. Current production Gate 10 dossier reports 0/10 accepted; live D1 read-back shows zero instruments and provider mappings."
+    "catatan": "Scanner work remains partial. Production Gate 10 dossier reports 0/10 accepted; production D1 read-back showed zero instruments and provider mappings."
   },
   {
     "id": "S1-e",
@@ -39,13 +39,13 @@
     "tugas": "Global OFF dan lifecycle",
     "status": "kuning",
     "bukti": [],
-    "catatan": "OFF and lifecycle source tests exist, but production pair-switch, app-exit upstream close, and persisted OFF after reopen are not yet proven end-to-end."
+    "catatan": "PR #536 pair-switch regression test is merged; existing lifecycle tests cover pagehide, cleanup, and OFF retry. Production app-exit upstream close and persisted OFF after reopen still require device E2E."
   },
   {
     "id": "S1-g",
     "tugas": "CI dan penutupan Stage 1",
     "status": "kuning",
     "bukti": [],
-    "catatan": "Stage 1 remains open. PR #534, #535, and #536 have checks pending; normal completion checker must not pass while any required item remains yellow."
+    "catatan": "PR #534, #535, and #536 are merged; their automated tests and Android builds passed. Stage 1 remains open because S1-a/S1-c are blocked and S1-b/S1-d/S1-e/S1-f require production or device evidence."
   }
 ]
