@@ -200,6 +200,7 @@ describe("cTrader background shutdown", () => {
     const win = makeTarget();
     const stop = vi.fn();
     const cleanup = observeCtraderStreamBackground(stop, { document: doc, window: win });
+    doc.visibilityState = "hidden";
     win.dispatch("offline");
     win.dispatch("offline");
     expect(stop).toHaveBeenCalledTimes(1);
