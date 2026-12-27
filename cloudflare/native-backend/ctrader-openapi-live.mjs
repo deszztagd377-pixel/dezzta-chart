@@ -401,7 +401,7 @@ export class CtraderOpenApiLiveAdapter {
     try {
       message = parseFrame(data);
       if (!message || !Number.isInteger(message.payloadType) ||
-          !message.payload || typeof message.payload !== "object") {
+          !message.payload || typeof message.payload !== "object" || Array.isArray(message.payload)) {
         throw new TypeError("invalid_ctrader_message_envelope");
       }
     } catch (error) {
