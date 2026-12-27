@@ -153,6 +153,28 @@ export interface SpotCatalogSyncResult {
   source: "binance_public_exchange_info";
 }
 
+/**
+ * A successful POST is not proof that D1 persisted the catalogue. Compare the
+ * subsequent authenticated GET read-back with the exact symbols acknowledged
+ * by the owner sync endpoint before presenting the bootstrap as complete.
+ */
+export function assertSpotCatalogReadback(
+  syncResult: Pick<SpotCatalogSyncResult, "syncedSymbols" | "symbolCount">,
+  instruments: readonly SpotInstrument[],
+): void {
+  const expected = new Set(syncResult.syncedSymbols);
+  const actual = new Set(instruments.map(instrument => instrument.rawSymbol));
+  if (syncResult.symbolCount !== syncResult.syncedSymbols.length ||
+      instruments.length !== syncResult.symbolCount ||
+      actual.size !== instruments.length ||
+      expected.size !== syncResult.syncedSymbols.length ||
+      [...expected].some(symbol => !actual.has(symbol))) {
+    throw new Error(
+      `Binance Spot D1 read-back mismatch: expected ${syncResult.symbolCount} instruments, received ${instruments.length}.`,
+    );
+  }
+}
+
 export async function syncSpotCatalog(options: {
   baseUrl: string;
   idToken: string;
