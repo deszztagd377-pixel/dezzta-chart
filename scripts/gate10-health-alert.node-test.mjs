@@ -35,6 +35,17 @@ test("Controlled drill preserves a configured non-default HTTPS port", () => {
   assert.match(workflow, /TARGET="\$ORIGIN\/__gate10_controlled_health_drill__"/);
 });
 
+test("Gate 10 incident requires an authorized human acknowledgement and escalates once after 60 minutes", () => {
+  assert.match(workflow, /Human acknowledgement: an OWNER, MEMBER, or COLLABORATOR must comment exactly \/ack/);
+  assert.match(workflow, /author_association == "OWNER" or/);
+  assert.match(workflow, /author_association == "MEMBER" or/);
+  assert.match(workflow, /author_association == "COLLABORATOR"/);
+  assert.match(workflow, /test\("\\?\(\?m\)\^\\\\s\*\/ack/);
+  assert.match(workflow, /AGE_SECONDS.*-ge 3600/);
+  assert.match(workflow, /GATE10_ESCALATION_POSTED/);
+  assert.match(workflow, /ESCALATED.*= "0"/);
+});
+
 test("Gate 10 alert is deduplicated, records recovery, and uses least-privilege issue permission", () => {
   assert.match(workflow, /permissions:\n  contents: read\n  issues: write/);
   assert.match(workflow, /gh issue list/);
