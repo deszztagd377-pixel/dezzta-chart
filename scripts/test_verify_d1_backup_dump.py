@@ -18,11 +18,11 @@ class D1BackupDumpVerificationTests(unittest.TestCase):
         db.close()
         return dump
 
-    def test_all_eleven_migrations_restore_and_pass_integrity(self):
+    def test_all_twelve_migrations_restore_and_pass_integrity(self):
         result = verify_dump_text(self.build_schema_dump())
         self.assertTrue(result["valid"])
         self.assertEqual(result["integrity"], "ok")
-        self.assertEqual(result["required_tables"], 17)
+        self.assertEqual(result["required_tables"], 19)
         self.assertEqual(result["foreign_key_violations"], 0)
         self.assertEqual(set(result["control_row_counts"]), {
             "websocket_server_control", "ohlcv_server_control",
@@ -44,6 +44,13 @@ class D1BackupDumpVerificationTests(unittest.TestCase):
     def test_incomplete_schema_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "backup_schema_incomplete"):
             verify_dump_text("CREATE TABLE unrelated(id INTEGER);")
+
+    def test_provider_catalogue_tables_are_required_for_current_backup_restore(self):
+        for table in ("provider_catalog_sync_state", "ctrader_provider_mappings"):
+            with self.subTest(table=table):
+                dump = self.build_schema_dump() + f"\\nDROP TABLE {table};\\n"
+                with self.assertRaisesRegex(ValueError, "backup_schema_incomplete"):
+                    verify_dump_text(dump)
 
     def test_malformed_sql_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "backup_restore_sql_invalid"):
