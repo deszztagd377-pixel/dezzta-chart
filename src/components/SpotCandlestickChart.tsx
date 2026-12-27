@@ -171,7 +171,7 @@ const SpotCandlestickChart: React.FC<Props> = ({ instrument, onBackToFutures }) 
       </div>
       <div className="spot-chart-timeframe" aria-label="Verified chart interval">
         <strong>ACTIVE INTERVAL · 1m</strong>
-        <span>Binance Spot kline 1m בלבד. Interval lain tidak ditampilkan sebagai pilihan sampai historical snapshot dan stream provider untuk interval tersebut tersedia dan tervalidasi.</span>
+        <span>Hanya Binance Spot kline 1m yang terverifikasi. Interval lain tidak ditampilkan sebagai pilihan sampai historical snapshot dan stream provider untuk interval tersebut tersedia dan tervalidasi.</span>
       </div>
       <div className="spot-indicator-workspace">
         <div className="spot-indicator-controls" role="group" aria-label="Verified candle indicators">
