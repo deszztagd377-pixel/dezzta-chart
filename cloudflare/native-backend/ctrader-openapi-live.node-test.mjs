@@ -286,6 +286,36 @@ test("invalid monotonic receive order invalidates cTrader depth without claiming
   assert.equal(adapter.health().marketDataReadiness, "depth_resync_required");
 });
 
+test("duplicate quote IDs in one cTrader depth frame invalidate the local book", async () => {
+  FakeWebSocket.instances = [];
+  const events = [];
+  const adapter = new CtraderOpenApiLiveAdapter({
+    env, WebSocketImpl: FakeWebSocket, onEvent: event => events.push(event),
+  });
+  await adapter.start();
+  const socket = FakeWebSocket.instances.at(-1);
+  socket.emit("message", { data: JSON.stringify({
+    payloadType: T.DEPTH_EVENT,
+    payload: {
+      ctidTraderAccountId: "98765",
+      symbolId: "17",
+      newQuotes: [
+        { id: "3001", bid: "108765", size: "250" },
+        { id: "3001", ask: "108779", size: "125" },
+      ],
+      deletedQuotes: [],
+    },
+  }) });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(events.length, 0, "ambiguous duplicate quote IDs must not publish a depth snapshot");
+  assert.equal(adapter.health().connected, false);
+  assert.equal(adapter.health().depthQuoteCount, 0);
+  assert.equal(adapter.health().depthIntegrity, "resync_required");
+  assert.equal(adapter.health().lastError, "ctrader_depth_duplicate_quote_id");
+  assert.equal(adapter.health().depthBookUsable, false);
+  assert.equal(adapter.health().marketDataReady, false);
+});
+
 test("stopping cTrader live feed unsubscribes spot and depth before closing the socket", async () => {
   FakeWebSocket.instances = [];
   const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket });
