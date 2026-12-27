@@ -101,7 +101,8 @@ export function parseCtraderMarketDataMessage(input, {
   if (!Number.isSafeInteger(receivedAtMs) || receivedAtMs < 0) {
     throw new TypeError("Invalid receive timestamp");
   }
-  if (typeof receivedAtMonotonicMs !== "number" || !Number.isFinite(receivedAtMonotonicMs) || receivedAtMonotonicMs < 0) {
+  if (receivedAtMonotonicMs !== undefined &&
+      (typeof receivedAtMonotonicMs !== "number" || !Number.isFinite(receivedAtMonotonicMs) || receivedAtMonotonicMs < 0)) {
     throw new TypeError("Invalid monotonic receive timestamp");
   }
   const { envelope, payload } = parseEnvelope(input, maxBytes);
@@ -176,7 +177,7 @@ export function parseCtraderMarketDataMessage(input, {
     newQuotes: Object.freeze(newQuotes),
     deletedQuotes: Object.freeze(deletedQuotes),
     receivedAtMs,
-    receivedAtMonotonicMs,
+    ...(receivedAtMonotonicMs === undefined ? {} : { receivedAtMonotonicMs }),
     sequenceAvailable: false,
   });
 }
