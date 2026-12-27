@@ -88,11 +88,11 @@ test("production WSS deployment exposes independent Binance and cTrader live pro
     assert.ok(match, name + " input must be declared");
     assert.equal(match[1], "false", name + " must remain opt-in");
   }
-  assert.match(workflow, /REQUIRE_AUTHENTICATED_SPOT_LIVE: \\$\\{\\{ inputs\\.probe_binance_live \\}\\}/);
-  assert.match(workflow, /REQUIRE_AUTHENTICATED_CTRADER_LIVE: \\$\\{\\{ inputs\\.probe_ctrader_live \\}\\}/);
-  assert.match(workflow, /REQUIRE_AUTHENTICATED_GLOBAL_OFF: \\$\\{\\{ inputs\\.probe_binance_live \\|\\| inputs\\.probe_ctrader_live \\}\\}/);
-  assert.match(workflow, /DEFER_GLOBAL_OFF_CLEANUP: \\$\\{\\{ inputs\\.probe_binance_live && inputs\\.probe_ctrader_live \\}\\}/);
-  assert.match(workflow, /always\\(\\) && \\(inputs\\.probe_binance_live \\|\\| inputs\\.probe_ctrader_live\\)/);
+  assert.ok(workflow.includes("REQUIRE_AUTHENTICATED_SPOT_LIVE: ${{ inputs.probe_binance_live }}"));
+  assert.ok(workflow.includes("REQUIRE_AUTHENTICATED_CTRADER_LIVE: ${{ inputs.probe_ctrader_live }}"));
+  assert.ok(workflow.includes("REQUIRE_AUTHENTICATED_GLOBAL_OFF: ${{ inputs.probe_binance_live || inputs.probe_ctrader_live }}"));
+  assert.ok(workflow.includes("DEFER_GLOBAL_OFF_CLEANUP: ${{ inputs.probe_binance_live && inputs.probe_ctrader_live }}"));
+  assert.ok(workflow.includes("if: ${{ always() && (inputs.probe_binance_live || inputs.probe_ctrader_live) }}"));
 });
 
 test("Binance-only live probe requires DEZZTA ticket but does not require cTrader credentials", async () => {
@@ -101,21 +101,29 @@ test("Binance-only live probe requires DEZZTA ticket but does not require cTrade
   const end = workflow.indexOf("      - name: Keep provider feeds OFF", start);
   assert.ok(start >= 0 && end > start);
   const block = workflow.slice(start, end);
-  assert.match(block, /PROBE_BINANCE_LIVE/);
-  assert.match(block, /SPOT_SMOKE_ID_TOKEN/);
-  assert.match(block, /Binance itself requires no API key/);
-  assert.match(block, /PROBE_CTRADER_LIVE/);
-  assert.match(block, /CTRADER_SMOKE_ID_TOKEN/);
-  assert.match(block, /Keep cTrader OFF during a Binance-only live probe/);
-  assert.match(block, /GLOBAL_OFF_SMOKE_ID_TOKEN/);
+  const spotGate = block.indexOf('if [ "$PROBE_BINANCE_LIVE" = "true" ]; then');
+  const ctraderGate = block.indexOf('if [ "$PROBE_CTRADER_LIVE" = "true" ]; then');
+  assert.ok(spotGate >= 0 && ctraderGate > spotGate);
+  assert.ok(block.indexOf("SPOT_SMOKE_ID_TOKEN") < ctraderGate,
+    "Binance credentials must be checked only inside the Binance selection");
+  assert.ok(block.indexOf("Binance itself requires no API key") >= 0);
+  assert.ok(block.indexOf("CTRADER_SMOKE_ID_TOKEN") > ctraderGate,
+    "cTrader credentials must be checked only inside the cTrader selection");
+  assert.ok(block.includes("Keep cTrader OFF during a Binance-only live probe"));
+  assert.ok(block.includes("GLOBAL_OFF_SMOKE_ID_TOKEN"));
 });
 
 test("cTrader-only live probe does not require Binance ticket and both probes retain fail-safe Global OFF", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-wss-production.yml", import.meta.url), "utf8");
-  assert.match(workflow, /Keep Binance OFF during a cTrader-only live probe/);
-  assert.match(workflow, /name: Enforce persisted Global OFF even if an authenticated live probe fails/);
-  assert.match(workflow, /state\\.spot\\?\\.ingestEnabled, false/);
-  assert.match(workflow, /state\\.ctrader\\?\\.enabled, false/);
+  const start = workflow.indexOf("if: ${{ inputs.probe_binance_live || inputs.probe_ctrader_live }}");
+  const end = workflow.indexOf("      - name: Keep provider feeds OFF", start);
+  const block = workflow.slice(start, end);
+  const ctraderGate = block.indexOf('if [ "$PROBE_CTRADER_LIVE" = "true" ]; then');
+  assert.ok(ctraderGate >= 0);
+  assert.ok(block.indexOf("Keep Binance OFF during a cTrader-only live probe") > ctraderGate);
+  assert.ok(workflow.includes("name: Enforce persisted Global OFF even if an authenticated live probe fails"));
+  assert.ok(workflow.includes("state.spot?.ingestEnabled, false"));
+  assert.ok(workflow.includes("state.ctrader?.enabled, false"));
 });
 
 test("native backend deployment preserves owner-managed runtime approval and feed variables", async () => {
