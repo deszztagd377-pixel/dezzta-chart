@@ -21,7 +21,7 @@ function parseLevels(value: unknown, side: 'bid' | 'ask'): Array<{ price: number
   const levels: Array<{ price: number; size: number }> = [];
   let previousPrice = side === 'bid' ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
   for (const row of value) {
-    if (!Array.isArray(row) || row.length < 2) return null;
+    if (!Array.isArray(row) || row.length !== 2) return null;
     const decimal = (value: unknown): number => typeof value === 'string' &&
       /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) ? Number(value) : Number.NaN;
     const price = decimal(row[0]);

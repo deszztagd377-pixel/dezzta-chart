@@ -97,6 +97,17 @@ describe('ScannerDepthSnapshotStore', () => {
     expect(store.getSnapshot().snapshots).toHaveLength(0);
   });
 
+  it('rejects provider depth levels with unexpected extra fields', () => {
+    const store = new ScannerDepthSnapshotStore();
+    expect(store.publish(depth(10, {
+      bids: [['100', '2', 'unexpected']],
+    }), identity)).toBe(false);
+    expect(store.publish(depth(10, {
+      asks: [['101', '2', null]],
+    }), identity)).toBe(false);
+    expect(store.getSnapshot().snapshots).toHaveLength(0);
+  });
+
   it('rejects exponent notation and whitespace in provider decimal levels', () => {
     const store = new ScannerDepthSnapshotStore();
     expect(store.publish(depth(10, { bids: [['1e2', '2']] }), identity)).toBe(false);
