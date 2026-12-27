@@ -226,7 +226,8 @@ export function applyCtraderDepthDelta(previous, event) {
   // This is not a provider sequence and cannot prove that no upstream event was lost.
   const previousMonotonicMs = previous?.receivedAtMonotonicMs;
   const eventMonotonicMs = event.receivedAtMonotonicMs;
-  if ((previousMonotonicMs !== undefined) !== (eventMonotonicMs !== undefined)) {
+  if (previous !== null && previous !== undefined &&
+      ((previousMonotonicMs !== undefined) !== (eventMonotonicMs !== undefined))) {
     throw new TypeError("cTrader monotonic receive timestamp availability changed");
   }
   if (previousMonotonicMs !== undefined &&
