@@ -32,6 +32,28 @@ describe("canonical Spot market-data series store", () => {
     expect(snapshot.identity?.canonicalInstrumentId).toBe(identity.canonicalInstrumentId);
   });
 
+  it("preserves the live aggTrade tape when refreshed candle history is published", () => {
+    const store = new SpotMarketDataSeriesStore();
+    const eventTimeMs = 1_700_000_041_000;
+    const trade: SpotMarketEvent = {
+      type: "trade", provider: "binance_spot", symbol: "BTCUSDT", aggregate: true,
+      tradeId: "10", firstTradeId: "10", lastTradeId: "10",
+      price: "101.25", quantity: "0.125", eventTimeMs, receivedAtMs: eventTimeMs + 10,
+      takerSide: "buy", buyerIsMaker: false,
+    };
+    store.publishSnapshot(identity, [candle(1_700_000_040_000, "101")]);
+    expect(store.publishTrade(identity, trade)).toBe(true);
+    store.publishSnapshot(identity, [
+      candle(1_700_000_040_000, "101.5"),
+      candle(1_700_000_100_000, "102"),
+    ]);
+    const snapshot = store.getSnapshot(identity);
+    expect(snapshot.candles).toHaveLength(2);
+    expect(snapshot.candles[0].close).toBe("101.5");
+    expect(snapshot.trades).toHaveLength(1);
+    expect(snapshot.trades[0]).toMatchObject({ tradeId: "10", price: "101.25", quantity: "0.125" });
+  });
+
   it("replaces the active candle and appends a newer real provider candle", () => {
     const store = new SpotMarketDataSeriesStore();
     store.publishSnapshot(identity, [candle(1_700_000_040_000, "101")]);
