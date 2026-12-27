@@ -154,7 +154,7 @@ const App: React.FC = () => {
                 httpApiBaseUrl={httpApiBaseUrl}
               />
             ) : (
-              <ChartTerminalPlaceholder />
+              <ChartTerminalPlaceholder onOpenMarkets={() => setActiveItem('markets')} />
             )}
           </div>
         </section>
