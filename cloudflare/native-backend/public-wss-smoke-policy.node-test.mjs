@@ -32,8 +32,8 @@ test("cTrader-only or unarmed provider probes never defer Global OFF", () => {
 
 test("cTrader-only authenticated Global OFF is valid without a Binance live probe", async () => {
   const smoke = await readFile(new URL("./public-wss-live-smoke.mjs", import.meta.url), "utf8");
-  assert.match(smoke, /requireAuthenticatedSpotLive \\|\\| requireAuthenticatedCtraderLive/);
-  assert.doesNotMatch(smoke, /assert\\.equal\\(\\s*requireAuthenticatedSpotLive,\\s*true/);
+  assert.match(smoke, /requireAuthenticatedSpotLive \|\| requireAuthenticatedCtraderLive/);
+  assert.doesNotMatch(smoke, /assert\.equal\(\s*requireAuthenticatedSpotLive,\s*true/);
   assert.match(smoke, /strict production Global OFF closeout requires at least one authenticated provider live proof/);
 });
 
