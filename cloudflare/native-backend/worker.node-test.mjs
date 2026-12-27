@@ -143,7 +143,7 @@ test("ready fails closed when the active quote-hub lease migration is missing", 
   assert.deepEqual(await response.json(), {
     status: "not_ready",
     reason: "d1_schema_incomplete",
-    tables: ["account_market_data_daily_quota", "active_quote_hubs", "ctrader_market_data_control", "ctrader_websocket_tickets", "provider_catalog_sync_state", "ctrader_provider_mappings", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_catalog_sync_state", "ctrader_provider_mappings", "provider_hub_leases", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
+    tables: ["account_market_data_daily_quota", "active_quote_hubs", "ctrader_market_data_control", "ctrader_provider_mappings", "ctrader_websocket_tickets", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_catalog_sync_state", "provider_hub_leases", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
     missingTables: [],
     missingColumns: ["active_quote_hubs.lease_token", "provider_hub_leases.hub_key", "provider_hub_leases.lease_token", "provider_hub_leases.updated_at_ms"],
   });
