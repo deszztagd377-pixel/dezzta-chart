@@ -307,11 +307,12 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     setTopOfBookState("loading");
     setTopOfBookError("");
     try {
-      let scannerInstruments: readonly { rawSymbol: string; quoteAsset: string }[];
+      let scannerInstruments: readonly { rawSymbol: string; baseAsset: string; quoteAsset: string }[];
       let catalogueSource: "owner_d1" | "public_exchange_info";
       if (instruments.length > 0) {
         scannerInstruments = instruments.map(instrument => ({
           rawSymbol: instrument.rawSymbol,
+          baseAsset: instrument.baseAsset,
           quoteAsset: instrument.quoteAsset,
         }));
         catalogueSource = "owner_d1";
