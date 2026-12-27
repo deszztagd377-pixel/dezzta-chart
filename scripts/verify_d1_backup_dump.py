@@ -38,6 +38,20 @@ REQUIRED_TABLES = {
 }
 
 
+def _restore_authorizer(action: int, arg1: str | None, arg2: str | None,
+                       database_name: str | None, trigger_name: str | None) -> int:
+    """Keep untrusted SQL dumps inside the isolated in-memory restore database."""
+    if action in (sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH):
+        return sqlite3.SQLITE_DENY
+    if action == sqlite3.SQLITE_FUNCTION and (arg2 or arg1 or "").lower() == "load_extension":
+        return sqlite3.SQLITE_DENY
+    if action == sqlite3.SQLITE_PRAGMA and (arg1 or "").lower() in {
+        "writable_schema", "temp_store_directory", "data_store_directory",
+    }:
+        return sqlite3.SQLITE_DENY
+    return sqlite3.SQLITE_OK
+
+
 def verify_dump_text(sql_dump: str, *, max_bytes: int = MAX_DUMP_BYTES) -> dict:
     if type(max_bytes) is not int or not 1 <= max_bytes <= MAX_DUMP_BYTES:
         raise ValueError("backup_dump_size_limit_invalid")
@@ -51,6 +65,7 @@ def verify_dump_text(sql_dump: str, *, max_bytes: int = MAX_DUMP_BYTES) -> dict:
 
     restored = sqlite3.connect(":memory:")
     try:
+        restored.set_authorizer(_restore_authorizer)
         restored.execute("PRAGMA foreign_keys = ON")
         try:
             restored.executescript(sql_dump)

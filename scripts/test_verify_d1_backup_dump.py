@@ -161,6 +161,31 @@ INSERT INTO {table} (id, enabled, revision, updated_at_ms) VALUES (2, 0, 0, 0);
                 with self.assertRaisesRegex(ValueError, f"{error}:websocket_server_control"):
                     verify_dump_text(dump)
 
+    def test_restore_rejects_database_attachment_without_creating_external_files(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            outside = Path(directory) / "attached.sqlite"
+            dump = self.build_schema_dump() + (
+                f"\\nATTACH DATABASE '{outside.as_posix()}' AS external_db;\\n"
+                "CREATE TABLE external_db.untrusted(value TEXT);\\n"
+            )
+            with self.assertRaisesRegex(ValueError, "backup_restore_sql_invalid"):
+                verify_dump_text(dump)
+            self.assertFalse(outside.exists())
+
+    def test_restore_rejects_extension_loading_and_dangerous_schema_pragmas(self):
+        for statement in (
+            "SELECT load_extension('untrusted-extension');",
+            "PRAGMA writable_schema=ON;",
+            "PRAGMA temp_store_directory='/tmp';",
+            "PRAGMA data_store_directory='/tmp';",
+        ):
+            with self.subTest(statement=statement):
+                with self.assertRaisesRegex(ValueError, "backup_restore_sql_invalid"):
+                    verify_dump_text(self.build_schema_dump() + "\\n" + statement)
+
 
 if __name__ == "__main__":
     unittest.main()
