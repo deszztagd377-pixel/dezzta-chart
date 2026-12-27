@@ -29,6 +29,20 @@ const MAX_BAR_AGE_MS = 180_000;
 const MAX_LATEST_TIME_SKEW_MS = 60_000;
 const TOP_OF_BOOK_PAGE_SIZE = 50;
 const TOP_OF_BOOK_AUTO_REFRESH_MS = 15_000;
+
+export function buildScannerCoverageDetails(snapshot: Pick<
+  BinanceSpotPublicScannerSnapshot,
+  "catalogSymbols" | "eligibleSymbols" | "missingSymbols" | "rejectedRows"
+>): string {
+  const missingSymbols = snapshot.missingSymbols;
+  const sample = missingSymbols.slice(0, 8);
+  const remainder = missingSymbols.length - sample.length;
+  const missingDescription = sample.length
+    ? `Symbols without a validated provider row: ${sample.join(", ")}${remainder > 0 ? `; +${remainder} more` : ""}.`
+    : "Every catalogue symbol returned a validated provider row.";
+  return `Validated ${snapshot.eligibleSymbols}/${snapshot.catalogSymbols}; rejected rows ${snapshot.rejectedRows}; missing or invalid coverage ${missingSymbols.length}. ${missingDescription}`;
+}
+
 type LoadState = "idle" | "loading" | "ready" | "error";
 
 export async function stopScannerPairStream(options: {
@@ -615,6 +629,9 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
         {topOfBookSnapshot && (
           <>
             <p className="scanner-pair__live-meta">Sumber: Binance public REST · katalog {topOfBookCatalogSource === "owner_d1" ? "owner-synced D1" : "public exchangeInfo"} · status {topOfBookFreshness?.state.toUpperCase() ?? "INVALID"} · umur lokal {topOfBookFreshness?.ageMs === null || topOfBookFreshness?.ageMs === undefined ? "tidak valid" : (topOfBookFreshness.ageMs / 1000).toFixed(1) + " detik"} · {topOfBookSnapshot.requestCount} request · {topOfBookSnapshot.eligibleSymbols}/{topOfBookSnapshot.catalogSymbols} simbol katalog valid · {topOfBookSnapshot.missingSymbols.length} simbol tidak dikirim provider · {topOfBookSnapshot.rejectedRows} baris ditolak · ranking {topOfBookRankingLabel} · diterima {new Date(topOfBookSnapshot.receivedAtMs).toLocaleTimeString()}</p>
+            <p className="scanner-pair__live-meta" role="status" aria-live="polite">
+              {buildScannerCoverageDetails(topOfBookSnapshot)}
+            </p>
             {topOfBookFreshness?.state !== "fresh" && (
               <p className="scanner-pair__message scanner-pair__message--error" role="status">
                 Snapshot top-of-book sudah stale atau timestamp lokal tidak valid. Data tetap ditampilkan sebagai observasi historis, bukan kondisi live terkini. Ambil snapshot baru untuk memperbarui.
