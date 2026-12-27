@@ -1,0 +1,51 @@
+[
+  {
+    "id": "S1-a",
+    "tugas": "Binance Spot WSS: live probe menerima event asli",
+    "status": "blocked",
+    "bukti": [],
+    "catatan": "Authenticated production probe has not run. Owner-controlled provider authorization is not available in this session; never send credentials or tokens in chat."
+  },
+  {
+    "id": "S1-b",
+    "tugas": "Binance -> Worker -> APK: event sama sampai di aplikasi",
+    "status": "kuning",
+    "bukti": [],
+    "catatan": "No trace proves the same real provider event reached the Android app through the deployed Worker. Depends on live source proof and device E2E."
+  },
+  {
+    "id": "S1-c",
+    "tugas": "cTrader WSS: event market depth asli",
+    "status": "blocked",
+    "bukti": [],
+    "catatan": "No authenticated cTrader live depth event or deployed symbol mapping is evidenced. Account authorization must remain with an appropriately authorized adult operator; do not send tokens in chat."
+  },
+  {
+    "id": "S1-d",
+    "tugas": "Scanner Pair + Gate 10",
+    "status": "kuning",
+    "bukti": [],
+    "catatan": "Scanner work is partial. Current production Gate 10 dossier reports 0/10 accepted; live D1 read-back shows zero instruments and provider mappings."
+  },
+  {
+    "id": "S1-e",
+    "tugas": "Candle real-time Android E2E",
+    "status": "kuning",
+    "bukti": [],
+    "catatan": "Android debug APK build passed CI, but real candle history plus a moving live candle through the production feed has not been demonstrated on-device."
+  },
+  {
+    "id": "S1-f",
+    "tugas": "Global OFF dan lifecycle",
+    "status": "kuning",
+    "bukti": [],
+    "catatan": "OFF and lifecycle source tests exist, but production pair-switch, app-exit upstream close, and persisted OFF after reopen are not yet proven end-to-end."
+  },
+  {
+    "id": "S1-g",
+    "tugas": "CI dan penutupan Stage 1",
+    "status": "kuning",
+    "bukti": [],
+    "catatan": "Stage 1 remains open. PR #534, #535, and #536 have checks pending; normal completion checker must not pass while any required item remains yellow."
+  }
+]
