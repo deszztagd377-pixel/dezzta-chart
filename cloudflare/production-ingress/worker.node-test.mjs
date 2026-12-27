@@ -782,3 +782,41 @@ test("public ingress preserves persisted readiness controls from the origin serv
   assert.equal(captured.url, "https://dezzta-chart-origin.internal/ready");
   assert.deepEqual(await response.json(), expected);
 });
+
+
+test("production ingress forwards the owner-only Spot catalogue sync POST through the Service Binding", async () => {
+  let captured;
+  const env = {
+    PRODUCTION_ORIGIN: {
+      async fetch(upstream) {
+        captured = upstream;
+        assert.equal(upstream.url, "https://dezzta-chart-origin.internal/v1/owner/spot/catalog/sync");
+        assert.equal(upstream.method, "POST");
+        assert.equal(upstream.headers.get("authorization"), "Bearer firebase-owner-id-token");
+        assert.equal(upstream.body, null);
+        return Response.json({
+          provider: "binance_spot",
+          dataset: "SPOT",
+          marketType: "spot",
+          source: "binance_public_exchange_info",
+          symbolCount: 2,
+        });
+      },
+    },
+  };
+  const response = await worker.fetch(request("/v1/owner/spot/catalog/sync", {
+    method: "POST",
+    headers: { Authorization: "Bearer firebase-owner-id-token" },
+  }), env);
+  assert.ok(captured);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).symbolCount, 2);
+});
+
+test("production ingress exposes Spot catalogue sync only for owner POST/OPTIONS and rejects arbitrary query keys", () => {
+  assert.equal(validateIngressRequest(request("/v1/owner/spot/catalog/sync", { method: "POST" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/spot/catalog/sync", { method: "OPTIONS" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/spot/catalog/sync"), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/v1/owner/spot/catalog/sync?debug=true", { method: "POST" }), ENV).response.status, 400);
+  assert.equal(validateIngressRequest(request("/v1/owner/spot/catalog/sync?token=secret", { method: "POST" }), ENV).response.status, 400);
+});

@@ -614,3 +614,46 @@ test("origin preserves explicit persisted WSS and OHLCV control booleans from ba
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), expected);
 });
+
+
+test("owner-only Spot catalogue sync route forwards the authenticated POST to the native backend", async () => {
+  const path = "/v1/owner/spot/catalog/sync";
+  let captured;
+  const response = await worker.fetch(new Request(base + path, {
+    method: "POST",
+    headers: { authorization: "Bearer firebase-owner-id-token" },
+  }), binding(async request => {
+    captured = request;
+    assert.equal(request.url, base + path);
+    assert.equal(request.method, "POST");
+    assert.equal(request.headers.get("authorization"), "Bearer firebase-owner-id-token");
+    assert.equal(request.body, null);
+    return Response.json({
+      provider: "binance_spot",
+      dataset: "SPOT",
+      marketType: "spot",
+      source: "binance_public_exchange_info",
+      syncedSymbols: ["BTCUSDT", "ETHUSDT"],
+      symbolCount: 2,
+      marketDataControlChanged: false,
+      providerActivationChanged: false,
+    });
+  }));
+  assert.ok(captured);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).symbolCount, 2);
+
+  const wrongMethod = await worker.fetch(new Request(base + path), binding(async () => {
+    throw new Error("backend must not receive an unsupported method");
+  }));
+  assert.equal(wrongMethod.status, 405);
+  assert.deepEqual(await wrongMethod.json(), { error: "method_not_allowed" });
+
+  const credentialQuery = await worker.fetch(new Request(base + path + "?token=secret", {
+    method: "POST",
+  }), binding(async () => {
+    throw new Error("backend must not receive credentials in the query");
+  }));
+  assert.equal(credentialQuery.status, 400);
+  assert.deepEqual(await credentialQuery.json(), { error: "credentials_in_query_not_allowed" });
+});
