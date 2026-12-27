@@ -6,9 +6,36 @@ import {
   fetchBinanceSpotPublicScannerSnapshot,
   BINANCE_SPOT_SCANNER_MAX_ROWS,
   BINANCE_PUBLIC_REST_TIMEOUT_MS,
+  BINANCE_PUBLIC_REST_MAX_RESPONSE_BYTES,
 } from "./binanceSpotBookTicker";
 
 const instruments = [{ rawSymbol: "BTCUSDT" }, { rawSymbol: "ETHUSDT" }];
+
+describe("Binance public REST response bounds", () => {
+  it("rejects an oversized declared content length before parsing JSON", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}", {
+      status: 200,
+      headers: { "content-length": String(BINANCE_PUBLIC_REST_MAX_RESPONSE_BYTES + 1) },
+    }));
+    await expect(fetchBinanceSpotPublicCatalog({ fetchImpl })).rejects.toThrow("8 MiB safety limit");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels a streamed response as soon as the actual byte cap is exceeded", async () => {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(new Uint8Array(BINANCE_PUBLIC_REST_MAX_RESPONSE_BYTES + 1));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(body, { status: 200 }));
+    await expect(fetchBinanceSpotPublicCatalog({ fetchImpl })).rejects.toThrow("8 MiB safety limit");
+    expect(cancelled).toBe(true);
+  });
+});
 
 describe("Binance public Spot exchangeInfo catalogue", () => {
   it("returns only active Spot-enabled symbols from the real public catalogue", async () => {
