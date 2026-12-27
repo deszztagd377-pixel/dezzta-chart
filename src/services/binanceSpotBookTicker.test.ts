@@ -195,12 +195,17 @@ describe("Binance public bookTicker snapshot", () => {
   it("keeps the deadline active while the provider response body is being read", async () => {
     vi.useFakeTimers();
     try {
-      const fetchImpl = vi.fn<typeof fetch>().mockImplementation((_input, init) => Promise.resolve({
-        ok: true,
-        json: () => new Promise((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(new Error("body_aborted")), { once: true });
-        }),
-      } as Response));
+      const fetchImpl = vi.fn<typeof fetch>().mockImplementation((_input, init) => {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            init?.signal?.addEventListener("abort", () => controller.error(new Error("body_aborted")), { once: true });
+          },
+          pull() {
+            return new Promise<void>(() => {});
+          },
+        });
+        return Promise.resolve({ ok: true, body } as Response);
+      });
       const pending = expect(fetchBinanceSpotPublicScannerSnapshot({
         instruments: scannerInstruments,
         fetchImpl,
