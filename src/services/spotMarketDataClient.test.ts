@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchSpotInstruments } from './spotMarketDataClient';
+import { fetchSpotInstruments, syncSpotCatalog, SPOT_CATALOGUE_REQUEST_TIMEOUT_MS } from './spotMarketDataClient';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -18,6 +19,68 @@ describe('fetchSpotInstruments HTTP transport', () => {
     })).rejects.toThrow('Production market-data requests must use HTTPS.');
 
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('aborts a stalled instrument catalogue request at the bounded timeout', async () => {
+    vi.useFakeTimers();
+    const fetchImpl = vi.fn<typeof fetch>((_input, init) => new Promise((_resolve, reject) => {
+      const signal = init?.signal;
+      if (signal?.aborted) reject(signal.reason);
+      else signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }));
+    vi.stubGlobal('fetch', fetchImpl);
+
+    const pending = fetchSpotInstruments({
+      baseUrl: 'https://market.example.test',
+      idToken: 'test-firebase-id-token',
+    });
+    await vi.advanceTimersByTimeAsync(SPOT_CATALOGUE_REQUEST_TIMEOUT_MS);
+
+    await expect(pending).rejects.toThrow(
+      `Spot catalogue request timed out after ${SPOT_CATALOGUE_REQUEST_TIMEOUT_MS} ms.`,
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies the same timeout to owner catalogue synchronization', async () => {
+    vi.useFakeTimers();
+    const fetchImpl = vi.fn<typeof fetch>((_input, init) => new Promise((_resolve, reject) => {
+      const signal = init?.signal;
+      if (signal?.aborted) reject(signal.reason);
+      else signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }));
+    vi.stubGlobal('fetch', fetchImpl);
+
+    const pending = syncSpotCatalog({
+      baseUrl: 'https://market.example.test',
+      idToken: 'owner-token',
+    });
+    await vi.advanceTimersByTimeAsync(SPOT_CATALOGUE_REQUEST_TIMEOUT_MS);
+
+    await expect(pending).rejects.toThrow(
+      `Spot catalogue request timed out after ${SPOT_CATALOGUE_REQUEST_TIMEOUT_MS} ms.`,
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves caller cancellation instead of reporting it as a timeout', async () => {
+    const fetchImpl = vi.fn<typeof fetch>((_input, init) => new Promise((_resolve, reject) => {
+      const signal = init?.signal;
+      if (signal?.aborted) reject(signal.reason);
+      else signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }));
+    vi.stubGlobal('fetch', fetchImpl);
+    const controller = new AbortController();
+
+    const pending = fetchSpotInstruments({
+      baseUrl: 'https://market.example.test',
+      idToken: 'test-firebase-id-token',
+      signal: controller.signal,
+    });
+    controller.abort(new Error('scanner panel hidden'));
+
+    await expect(pending).rejects.toThrow('scanner panel hidden');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });
 
