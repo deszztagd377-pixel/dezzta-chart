@@ -93,7 +93,7 @@ test("Gate 10 checks backend readiness separately from process liveness", () => 
 });
 
 test("Gate 10 readiness pins the expected native backend service identity", () => {
-  assert.match(workflow, /payload\\.get\\("service"\\) != "dezzta-chart-native-backend"/);
+  assert.match(workflow, /payload\.get\("service"\) != "dezzta-chart-native-backend"/);
   assert.match(workflow, /unexpected backend service identity/);
 });
 
