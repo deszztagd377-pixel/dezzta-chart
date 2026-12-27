@@ -85,6 +85,14 @@ const instrument = {
   quoteAsset: "USDT",
   venue: "binance",
 };
+const secondInstrument = {
+  canonicalInstrumentId: "223e4567-e89b-42d3-a456-426614174001",
+  symbol: "ETH/USDT",
+  rawSymbol: "ETHUSDT",
+  baseAsset: "ETH",
+  quoteAsset: "USDT",
+  venue: "binance",
+};
 const control = (enabled: boolean) => ({
   enabled,
   canEnable: true,
@@ -97,8 +105,10 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
   let container: HTMLDivElement;
   let root: Root;
   let connection: { close: ReturnType<typeof vi.fn>; closeAndWait: ReturnType<typeof vi.fn>; state: "subscribed" };
+  const connections: Array<typeof connection> = [];
 
   beforeEach(() => {
+    connections.length = 0;
     (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     auth.user.getIdToken.mockReset().mockResolvedValue("owner-token");
     auth.getIdToken.mockReset().mockResolvedValue("owner-token");
@@ -115,6 +125,7 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
         closeAndWait: vi.fn(async () => true),
         state: "subscribed",
       };
+      connections.push(connection);
       options.onStatus?.("subscribed");
       return connection;
     });
@@ -205,6 +216,57 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
     expect(services.disableGlobal).toHaveBeenCalledOnce();
     expect(services.enableGlobal).not.toHaveBeenCalled();
     expect(button(container, "GLOBAL OFF").disabled).toBe(false);
+  });
+
+  it("closes the previous pair before requesting and opening the next pair", async () => {
+    services.fetchInstruments.mockResolvedValue([instrument, secondInstrument]);
+
+    await act(async () => {
+      root.render(
+        <SpotMarketDataPanel
+          httpApiBaseUrl="https://api.example.test"
+          marketDataApiBaseUrl="https://market.example.test"
+          isActive
+        />,
+      );
+    });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+
+    await act(async () => {
+      button(container, "STREAM ON").click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(services.connect).toHaveBeenCalledTimes(1);
+    expect(connections).toHaveLength(1);
+
+    const selector = container.querySelector<HTMLSelectElement>('select[aria-label="Pilih instrumen Spot"]');
+    if (!selector) throw new Error("Missing Spot instrument selector");
+    await act(async () => {
+      selector.value = secondInstrument.canonicalInstrumentId;
+      selector.dispatchEvent(new Event("change", { bubbles: true }));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(connections[0].closeAndWait).toHaveBeenCalledOnce();
+    expect(services.requestTicket).toHaveBeenCalledTimes(1);
+    expect(button(container, "STREAM ON").disabled).toBe(false);
+
+    await act(async () => {
+      button(container, "STREAM ON").click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(services.waitForShutdown).toHaveBeenCalledWith(connections[0]);
+    expect(services.requestTicket).toHaveBeenCalledTimes(2);
+    expect(services.requestTicket.mock.calls[1]).toContain("ETHUSDT");
+    expect(services.connect).toHaveBeenCalledTimes(2);
+    expect(connections).toHaveLength(2);
   });
 
   it("keeps manual GLOBAL OFF available when the global status read is unavailable", async () => {
