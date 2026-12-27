@@ -168,8 +168,8 @@ INSERT INTO {table} (id, enabled, revision, updated_at_ms) VALUES (2, 0, 0, 0);
         with tempfile.TemporaryDirectory() as directory:
             outside = Path(directory) / "attached.sqlite"
             dump = self.build_schema_dump() + (
-                f"\\nATTACH DATABASE '{outside.as_posix()}' AS external_db;\\n"
-                "CREATE TABLE external_db.untrusted(value TEXT);\\n"
+                f"\nATTACH DATABASE '{outside.as_posix()}' AS external_db;\n"
+                "CREATE TABLE external_db.untrusted(value TEXT);\n"
             )
             with self.assertRaisesRegex(ValueError, "backup_restore_sql_invalid"):
                 verify_dump_text(dump)
@@ -184,7 +184,7 @@ INSERT INTO {table} (id, enabled, revision, updated_at_ms) VALUES (2, 0, 0, 0);
         ):
             with self.subTest(statement=statement):
                 with self.assertRaisesRegex(ValueError, "backup_restore_sql_invalid"):
-                    verify_dump_text(self.build_schema_dump() + "\\n" + statement)
+                    verify_dump_text(self.build_schema_dump() + "\n" + statement)
 
 
 if __name__ == "__main__":
