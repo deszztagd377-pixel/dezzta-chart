@@ -177,14 +177,14 @@ jobs:
           Escalation is posted once if no authorized acknowledgement arrives within 60 minutes."
           else
             gh issue comment "$N" --repo "$GH_REPO" --body "Health/TLS check still failing (drill=$DRILL). Run: $RUN_URL"
-            COMMENTS="$(gh api "repos/$GH_REPO/issues/$N/comments?per_page=100")"
-            ACKED="$(printf '%s' "$COMMENTS" | jq '[.[] | select((.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR") and (.body | test("(?m)^\\s*/ack\\s*$"; "i")))] | length')"
+            COMMENTS="$(gh api --paginate --slurp "repos/$GH_REPO/issues/$N/comments?per_page=100")"
+            ACKED="$(printf '%s' "$COMMENTS" | jq '[.[][] | select((.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR") and (.body | test("(?m)^\\s*/ack\\s*$"; "i")))] | length')"
             if [ "$ACKED" = "0" ]; then
               CREATED_AT="$(gh issue view "$N" --repo "$GH_REPO" --json createdAt --jq .createdAt)"
               CREATED_EPOCH="$(date -u -d "$CREATED_AT" +%s)"
               NOW_EPOCH="$(date -u +%s)"
               AGE_SECONDS="$((NOW_EPOCH - CREATED_EPOCH))"
-              ESCALATED="$(printf '%s' "$COMMENTS" | jq '[.[] | select(.body | contains("GATE10_ESCALATION_POSTED"))] | length')"
+              ESCALATED="$(printf '%s' "$COMMENTS" | jq '[.[][] | select(.body | contains("GATE10_ESCALATION_POSTED"))] | length')"
               if [ "$AGE_SECONDS" -ge 3600 ] && [ "$ESCALATED" = "0" ]; then
                 gh issue comment "$N" --repo "$GH_REPO" --body "GATE10_ESCALATION_POSTED: no authorized /ack received within 60 minutes. Owner attention required. Run: $RUN_URL"
               fi

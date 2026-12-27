@@ -133,3 +133,9 @@ test("Gate 10 rejects contradictory cTrader depth sequence and snapshot state", 
   assert.match(workflow, /provider does not expose/);
   assert.match(workflow, /snapshot completeness contradicts resync-required state/);
 });
+
+
+test("Gate 10 acknowledgement and escalation scan every paginated incident comment", () => {
+  assert.match(workflow, /gh api --paginate --slurp "repos\/\$GH_REPO\/issues\/\$N\/comments\?per_page=100"/);
+  assert.equal((workflow.match(/\.\[\]\[\] \| select\(/g) || []).length, 2);
+});
