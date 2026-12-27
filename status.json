@@ -1,0 +1,9 @@
+[
+  {"id":"S1-a","tugas":"Binance Spot WSS: live probe menerima event asli","status":"belum","bukti":[],"catatan":""},
+  {"id":"S1-b","tugas":"Binance -> Worker -> APK: event sama sampai di aplikasi","status":"belum","bukti":[],"catatan":""},
+  {"id":"S1-c","tugas":"cTrader WSS: event market depth asli","status":"belum","bukti":[],"catatan":""},
+  {"id":"S1-d","tugas":"Scanner Pair + Gate 10","status":"belum","bukti":[],"catatan":""},
+  {"id":"S1-e","tugas":"Candle real-time Android E2E","status":"belum","bukti":[],"catatan":""},
+  {"id":"S1-f","tugas":"Global OFF dan lifecycle","status":"belum","bukti":[],"catatan":""},
+  {"id":"S1-g","tugas":"CI dan penutupan Stage 1","status":"belum","bukti":[],"catatan":""}
+]
