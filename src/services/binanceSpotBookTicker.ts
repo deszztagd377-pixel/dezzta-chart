@@ -71,7 +71,9 @@ async function fetchBinancePublicJson(
       redirect: "error",
       signal: controller.signal,
     });
-    const payload = response.ok ? await readBoundedJson(response) : null;
+    let payload: unknown = null;
+    if (response.ok) payload = await readBoundedJson(response);
+    else await response.body?.cancel();
     return { response, payload };
   } catch (error) {
     if (timedOut) {
