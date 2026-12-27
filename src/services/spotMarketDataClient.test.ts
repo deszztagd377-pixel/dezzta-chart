@@ -34,11 +34,11 @@ describe('fetchSpotInstruments HTTP transport', () => {
       baseUrl: 'https://market.example.test',
       idToken: 'test-firebase-id-token',
     });
-    await vi.advanceTimersByTimeAsync(SPOT_CATALOGUE_REQUEST_TIMEOUT_MS);
-
-    await expect(pending).rejects.toThrow(
+    const timedOut = expect(pending).rejects.toThrow(
       `Spot catalogue request timed out after ${SPOT_CATALOGUE_REQUEST_TIMEOUT_MS} ms.`,
     );
+    await vi.advanceTimersByTimeAsync(SPOT_CATALOGUE_REQUEST_TIMEOUT_MS);
+    await timedOut;
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
@@ -55,11 +55,11 @@ describe('fetchSpotInstruments HTTP transport', () => {
       baseUrl: 'https://market.example.test',
       idToken: 'owner-token',
     });
-    await vi.advanceTimersByTimeAsync(SPOT_CATALOGUE_REQUEST_TIMEOUT_MS);
-
-    await expect(pending).rejects.toThrow(
+    const timedOut = expect(pending).rejects.toThrow(
       `Spot catalogue request timed out after ${SPOT_CATALOGUE_REQUEST_TIMEOUT_MS} ms.`,
     );
+    await vi.advanceTimersByTimeAsync(SPOT_CATALOGUE_REQUEST_TIMEOUT_MS);
+    await timedOut;
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
