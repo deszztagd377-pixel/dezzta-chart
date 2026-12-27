@@ -313,3 +313,45 @@ test("HTTP and WSS ingress manifests remain compatible with Workers Free usage m
       `${path} must not configure custom limits because Wrangler custom limits require Standard usage model`);
   }
 });
+
+
+test("HTTP ingress exposes and forwards the authenticated owner Spot catalogue sync route", async () => {
+  const path = "/v1/owner/spot/catalog/sync";
+  assert.equal(validateIngressRequest(request(path, { method: "POST" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request(path, { method: "OPTIONS" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request(path), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request(path + "?token=secret", { method: "POST" }), ENV).response.status, 400);
+
+  let captured;
+  const env = {
+    PRODUCTION_ORIGIN: {
+      async fetch(upstream) {
+        captured = upstream;
+        assert.equal(new URL(upstream.url).pathname, path);
+        assert.equal(upstream.method, "POST");
+        assert.equal(upstream.headers.get("authorization"), "Bearer firebase-owner-id-token");
+        assert.equal(upstream.headers.get("origin"), null,
+          "HTTP ingress owns browser CORS; the internal origin must not receive browser Origin");
+        assert.equal(upstream.body, null);
+        return Response.json({
+          provider: "binance_spot",
+          dataset: "SPOT",
+          marketType: "spot",
+          source: "binance_public_exchange_info",
+          symbolCount: 2,
+        });
+      },
+    },
+  };
+  const response = await worker.fetch(request(path, {
+    method: "POST",
+    headers: {
+      Origin: "https://localhost",
+      Authorization: "Bearer firebase-owner-id-token",
+    },
+  }), env);
+  assert.ok(captured);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://localhost");
+  assert.equal((await response.json()).symbolCount, 2);
+});
