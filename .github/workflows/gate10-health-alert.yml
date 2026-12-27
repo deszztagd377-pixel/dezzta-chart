@@ -169,14 +169,23 @@ jobs:
                       raise SystemExit("cTrader depth integrity claims a sequence that the provider does not expose")
                   if depth_snapshot_complete is True and depth_integrity == "resync_required":
                       raise SystemExit("cTrader depth snapshot completeness contradicts resync-required state")
-                  if readiness is not None and not isinstance(readiness, str):
+                  allowed_readiness = {
+                      "spot_and_depth_observed", "provider_data_stale",
+                      "waiting_for_depth_delta", "waiting_for_spot_quote",
+                      "waiting_for_provider_events", "depth_resync_required", "not_connected",
+                  }
+                  if readiness is not None and (
+                      not isinstance(readiness, str) or readiness not in allowed_readiness
+                  ):
                       raise SystemExit("readiness endpoint reported an invalid cTrader marketDataReadiness value")
                   if freshness is True and (
-                      readiness == "provider_data_stale" or threshold is None or
+                      readiness != "spot_and_depth_observed" or threshold is None or
                       spot_age is None or depth_age is None or
                       spot_age > threshold or depth_age > threshold
                   ):
                       raise SystemExit("cTrader freshness fields contradict each other")
+                  if readiness == "spot_and_depth_observed" and freshness is not True:
+                      raise SystemExit("cTrader readiness claims observed market data without fresh status")
                   print("ctrader_market_data_freshness=" + (
                       "fresh" if freshness is True else "stale" if freshness is False
                       else "not_exposed"))
