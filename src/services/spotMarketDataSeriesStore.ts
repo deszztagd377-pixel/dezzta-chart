@@ -174,9 +174,9 @@ export class SpotMarketDataSeriesStore {
         !Number.isSafeInteger(event.eventTimeMs) || Number(event.eventTimeMs) <= 0 ||
         !Number.isSafeInteger(event.receivedAtMs) || Number(event.receivedAtMs) < Number(event.eventTimeMs) ||
         !['buy', 'sell'].includes(String(event.takerSide)) ||
-        typeof event.price !== 'string' || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(event.price) ||
+        typeof event.price !== 'string' || !/^(?:0|[1-9]\d*)(?:\\.\d+)?$/.test(event.price) ||
         !/[1-9]/.test(event.price) ||
-        typeof event.quantity !== 'string' || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(event.quantity) ||
+        typeof event.quantity !== 'string' || !/^(?:0|[1-9]\d*)(?:\\.\d+)?$/.test(event.quantity) ||
         !/[1-9]/.test(event.quantity)) return false;
     const entry = this.entry(identity);
     const previous = entry.snapshot.trades[entry.snapshot.trades.length - 1];
