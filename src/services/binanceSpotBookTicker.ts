@@ -4,7 +4,7 @@ export const BINANCE_PUBLIC_REST_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 
 async function readBoundedJson(response: Response): Promise<unknown> {
   const declaredLength = response.headers.get("content-length");
-  if (declaredLength && /^\\d+$/.test(declaredLength) &&
+  if (declaredLength && /^\d+$/.test(declaredLength) &&
       Number(declaredLength) > BINANCE_PUBLIC_REST_MAX_RESPONSE_BYTES) {
     await response.body?.cancel();
     throw new Error("Binance public REST response exceeds the 8 MiB safety limit.");
