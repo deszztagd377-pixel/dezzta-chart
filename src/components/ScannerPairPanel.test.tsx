@@ -11,7 +11,7 @@ vi.mock("../auth/AuthProvider", () => ({
   useAuth: () => authState,
 }));
 
-import ScannerPairPanel, { findSelectedPairDepthSnapshot, stopScannerPairStream, switchScannerSelectedPair } from "./ScannerPairPanel";
+import ScannerPairPanel, { buildScannerCoverageDetails, findSelectedPairDepthSnapshot, stopScannerPairStream, switchScannerSelectedPair } from "./ScannerPairPanel";
 import type { SpotInstrument } from "../services/spotMarketDataClient";
 import { scannerQuoteAssetLabel } from "./ScannerPairPanel";
 
@@ -59,6 +59,36 @@ describe("scannerQuoteAssetLabel", () => {
     expect(scannerQuoteAssetLabel(undefined)).toBe("quote asset");
     expect(scannerQuoteAssetLabel({ quoteAsset: "usdt" })).toBe("quote asset");
     expect(scannerQuoteAssetLabel({ quoteAsset: "" })).toBe("quote asset");
+  });
+});
+
+describe("buildScannerCoverageDetails", () => {
+  it("identifies validated coverage and lists the exact missing or invalid catalogue symbols", () => {
+    expect(buildScannerCoverageDetails({
+      catalogSymbols: 4,
+      eligibleSymbols: 2,
+      rejectedRows: 1,
+      missingSymbols: ["BADUSDT", "SOLBTC"],
+    })).toBe("Validated 2/4; rejected rows 1; missing or invalid coverage 2. Symbols without a validated provider row: BADUSDT, SOLBTC.");
+  });
+
+  it("bounds the displayed symbol sample while preserving the total uncovered count", () => {
+    const missingSymbols = Array.from({ length: 10 }, (_, index) => `COIN${index}USDT`);
+    expect(buildScannerCoverageDetails({
+      catalogSymbols: 20,
+      eligibleSymbols: 10,
+      rejectedRows: 2,
+      missingSymbols,
+    })).toContain("COIN0USDT, COIN1USDT, COIN2USDT, COIN3USDT, COIN4USDT, COIN5USDT, COIN6USDT, COIN7USDT; +2 more");
+  });
+
+  it("reports complete provider coverage without implying depth or WebSocket coverage", () => {
+    expect(buildScannerCoverageDetails({
+      catalogSymbols: 3,
+      eligibleSymbols: 3,
+      rejectedRows: 0,
+      missingSymbols: [],
+    })).toBe("Validated 3/3; rejected rows 0; missing or invalid coverage 0. Every catalogue symbol returned a validated provider row.");
   });
 });
 
