@@ -28,6 +28,7 @@ describe('hybrid mobile workspace layout',()=>{
   expect(chartTerminal).toContain('NO VERIFIED MARKET DATA');
   expect(chartTerminalCss).toContain('grid-template-columns:38px minmax(106px,1.65fr) repeat(4,minmax(0,.72fr))');
   expect(chartTerminalCss).toContain('.chart-terminal__insights article{min-height:64px');
+  expect(chartTerminalCss).toContain('.chart-terminal__empty button{');
   expect(chartTerminalCss).toContain('@media(max-width:380px)');
   const analytics = readFileSync(new URL('./components/MarketDetailPanel.tsx', import.meta.url), 'utf8');
   const analyticsCss = readFileSync(new URL('./components/MarketDetailPanel.css', import.meta.url), 'utf8');
