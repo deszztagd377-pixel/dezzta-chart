@@ -138,7 +138,17 @@ test("HTTP E2E: ingress -> origin -> native backend serves health and explicit e
   assert.equal(catalogue.status,200);
   assert.equal(catalogue.headers.get("access-control-allow-origin"),origin);
   assert.deepEqual(await catalogue.json(),{
-    requested_root:"ES",state:"definitions_unavailable",contract_count:0,contracts:[],
+    dataset:"unavailable",
+    requested_root:"ES",
+    state:"definitions_unavailable",
+    supported_products:[
+      {root:"ES",product_name:"E-mini S&P 500 Futures"},
+      {root:"NQ",product_name:"E-mini Nasdaq-100 Futures"},
+      {root:"GC",product_name:"Gold Futures"},
+    ],
+    contract_count:0,
+    contracts:[],
+    selection_policy:"No contracts are selectable until an approved provider supplies verified futures definitions.",
   });
 
   // Provider-specific BIQUOTE listings remain authenticated and fail closed.
