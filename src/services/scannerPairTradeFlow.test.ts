@@ -314,3 +314,18 @@ describe("ScannerPairTradeFlow freshness", () => {
     expect(isScannerTradeFlowFresh({ ...snapshot, lastProviderEventTimeMs: receivedAtMs + 1 }, receivedAtMs)).toBe(false);
   });
 });
+
+
+describe("ScannerPairTradeFlow selected identity freshness", () => {
+  it("does not expose the previous pair's still-fresh CVD after a pair switch", () => {
+    const flow = new ScannerPairTradeFlowAccumulator();
+    const receivedAtMs = 1_800_000_000_000;
+    expect(flow.publish(trade({ receivedAtMs }), btc)).toBe(true);
+    const eth = {
+      canonicalInstrumentId: "223e4567-e89b-42d3-a456-426614174000",
+      rawSymbol: "ETHUSDT",
+    };
+    expect(isScannerTradeFlowFresh(flow.snapshot(), receivedAtMs + 100, undefined, btc)).toBe(true);
+    expect(isScannerTradeFlowFresh(flow.snapshot(), receivedAtMs + 100, undefined, eth)).toBe(false);
+  });
+});
