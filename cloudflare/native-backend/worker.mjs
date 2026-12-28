@@ -623,6 +623,51 @@ async function canonicalBinanceSpotInstrumentId(symbol) {
  * It creates canonical metadata/mappings and grants only the authenticated owner
  * an entitlement. It never starts a stream or changes the global OFF control.
  */
+const MAX_BINANCE_EXCHANGE_INFO_BYTES = 2_000_000;
+
+async function readBoundedBinanceExchangeInfo(response) {
+  const declaredLength = response.headers?.get("content-length");
+  if (declaredLength && /^\\d+$/.test(declaredLength) &&
+      Number(declaredLength) > MAX_BINANCE_EXCHANGE_INFO_BYTES) {
+    try { await response.body?.cancel(); } catch {}
+    throw new Error("binance_exchange_info_exceeds_size_limit");
+  }
+
+  if (!response.body) {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > MAX_BINANCE_EXCHANGE_INFO_BYTES) {
+      throw new Error("binance_exchange_info_exceeds_size_limit");
+    }
+    return JSON.parse(text);
+  }
+
+  const reader = response.body.getReader();
+  const chunks = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_BINANCE_EXCHANGE_INFO_BYTES) {
+        try { await reader.cancel("Binance exchangeInfo response exceeds the size limit."); } catch {}
+        throw new Error("binance_exchange_info_exceeds_size_limit");
+      }
+      chunks.push(value);
+    }
+
+    const bytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = Date.now(), trustedPrincipal = null) {
   if (!validDbBinding(env?.DB)) return json({ error: "spot_catalogue_store_unavailable" }, 503);
   if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
@@ -678,13 +723,13 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
   }
   let payload;
   try {
-    const text = await response.text();
-    if (new TextEncoder().encode(text).byteLength > 2_000_000) {
-      return json({ error: "binance_exchange_info_exceeds_size_limit" }, 502);
-    }
-    payload = JSON.parse(text);
-  } catch {
-    return json({ error: "binance_exchange_info_invalid_json" }, 502);
+    payload = await readBoundedBinanceExchangeInfo(response);
+  } catch (error) {
+    return json({
+      error: error?.message === "binance_exchange_info_exceeds_size_limit"
+        ? "binance_exchange_info_exceeds_size_limit"
+        : "binance_exchange_info_invalid_json",
+    }, 502);
   }
   if (!Array.isArray(payload?.symbols) || payload.symbols.length > 20_000) {
     return json({ error: "binance_exchange_info_schema_invalid" }, 502);
