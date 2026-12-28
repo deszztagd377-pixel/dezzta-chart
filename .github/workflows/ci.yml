@@ -109,6 +109,9 @@ jobs:
       - name: Test bounded Binance catalogue response reader
         run: node --test scripts/binance-catalogue-bounded-read.node-test.mjs
 
+      - name: Test exact-commit deployment CI gate selection
+        run: node --test scripts/wait-for-exact-ci.node-test.mjs
+
       - name: Pin npm to stable Arborist version
         run: npm install --global npm@10.8.2
 
