@@ -532,7 +532,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     ? depthRows.find(row => row.snapshot === selectedDepthSnapshot)
     : undefined;
   const selectedDepthFeedIntegrity = selectedDepthRow?.snapshot.feedIntegrity ?? null;
-  const hasTradeFlowObservation = isScannerTradeFlowFresh(tradeFlowSnapshot, nowMs);
+  const hasTradeFlowObservation = Boolean(baseInstrument && isScannerTradeFlowFresh(tradeFlowSnapshot, nowMs, undefined, baseInstrument));
   const hasLiveActivityWindow = scannerLiveStatus === "subscribed" &&
     tradeActivitySnapshot?.canonicalInstrumentId === baseId.toLowerCase();
   const freshDepthByInstrument = useMemo(() => new Map(
@@ -656,7 +656,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
         {scannerLiveError && <p className="scanner-pair__message scanner-pair__message--error" role="alert">{scannerLiveError}</p>}
         <p>Hanya pair terpilih yang berlangganan. Pair lain tidak membuka stream. Global server harus sudah ON secara manual di kontrol Spot.</p>
         <div className="scanner-pair__trade-flow" aria-live="polite" aria-label="Selected pair live trade flow">
-          <strong>{hasTradeFlowObservation && scannerLiveStatus === "subscribed" ? "LIVE AGG-TRADE FLOW" : hasTradeFlowObservation ? "LAST SESSION AGG-TRADE FLOW" : (tradeFlowSnapshot?.tradeCount ?? 0) > 0 ? "STALE AGG-TRADE FLOW" : "WAITING FOR LIVE AGG-TRADE FLOW"} · {tradeFlowSnapshot?.rawSymbol ?? baseInstrument?.rawSymbol ?? "—"}</strong>
+          <strong>{hasTradeFlowObservation && scannerLiveStatus === "subscribed" ? "LIVE AGG-TRADE FLOW" : hasTradeFlowObservation ? "LAST SESSION AGG-TRADE FLOW" : (tradeFlowSnapshot?.canonicalInstrumentId === baseId.toLowerCase() && tradeFlowSnapshot?.rawSymbol === baseInstrument?.rawSymbol && (tradeFlowSnapshot?.tradeCount ?? 0) > 0) ? "STALE AGG-TRADE FLOW" : "WAITING FOR LIVE AGG-TRADE FLOW"} · {tradeFlowSnapshot?.canonicalInstrumentId === baseId.toLowerCase() && tradeFlowSnapshot?.rawSymbol === baseInstrument?.rawSymbol ? tradeFlowSnapshot.rawSymbol : baseInstrument?.rawSymbol ?? "—"}</strong>
           <span>Trade count: {hasTradeFlowObservation ? tradeFlowSnapshot?.tradeCount : "—"}</span>
           <span>Buy volume: {hasTradeFlowObservation ? tradeFlowSnapshot?.buyBaseVolume.toLocaleString(undefined, { maximumFractionDigits: 8 }) : "—"}</span>
           <span>Sell volume: {hasTradeFlowObservation ? tradeFlowSnapshot?.sellBaseVolume.toLocaleString(undefined, { maximumFractionDigits: 8 }) : "—"}</span>
