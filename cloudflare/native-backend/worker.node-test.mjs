@@ -2521,6 +2521,33 @@ test("scheduled Binance catalogue sync records missing owner configuration in D1
 });
 
 
+test("owner catalogue sync rejects unauthenticated callers before provider fetch or D1 writes", async () => {
+  const writes = [];
+  const db = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async run() { writes.push(sql); return { success: true, meta: { changes: 1 } }; },
+      };
+    },
+    async batch() { throw new Error("unauthenticated request must not write catalogue batches"); },
+  };
+  const response = await syncBinanceSpotCatalog(
+    request("/v1/owner/spot/catalog/sync", { method: "POST" }),
+    {
+      DB: db,
+      WEBSOCKET_OWNER_UID: "firebase-user-123",
+      BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT",
+      ...firebaseVerifierEnv,
+    },
+    async () => { throw new Error("unauthenticated request must not contact Binance"); },
+    Date.parse("2026-12-28T12:00:00.000Z"),
+  );
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: "authentication_required" });
+  assert.deepEqual(writes, []);
+});
+
 test("owner catalogue sync keeps partial D1 batches unavailable until a complete ready commit", async () => {
   const token = makeSignedFirebaseToken();
   const stateUpdates = [];
@@ -2551,7 +2578,7 @@ test("owner catalogue sync keeps partial D1 batches unavailable until a complete
   }), {
     DB: db, WEBSOCKET_OWNER_UID: "firebase-user-123",
     BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT", ...firebaseVerifierEnv,
-  }, upstreamFetch, Date.parse("2026-12-28T12:00:00.000Z"));
+  }, upstreamFetch, Date.parse("2026-12-28T12:00:00.000Z"), { subject: "firebase-user-123" });
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), {
     error: "spot_catalogue_batch_unconfirmed", syncedSymbolCount: 0, requestedSymbolCount: 1,
