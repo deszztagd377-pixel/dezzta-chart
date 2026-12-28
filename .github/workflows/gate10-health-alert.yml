@@ -140,6 +140,38 @@ jobs:
                   print("spot_provider_terms_verified=" + str(spot_flags["providerTermsVerified"]).lower())
                   print("spot_zero_cost_billing_verified=" + str(spot_flags["zeroCostBillingVerified"]).lower())
               if provider_name == "ctrader":
+                  ctrader_flags = {
+                      "bindingConfigured": provider.get("bindingConfigured"),
+                      "enabled": provider.get("enabled"),
+                      "credentialsConfigured": provider.get("credentialsConfigured"),
+                      "accountIdValid": provider.get("accountIdValid"),
+                      "sourceApproved": provider.get("sourceApproved"),
+                      "providerTermsVerified": provider.get("providerTermsVerified"),
+                      "zeroCostBillingVerified": provider.get("zeroCostBillingVerified"),
+                      "symbolsConfigured": provider.get("symbolsConfigured"),
+                      "ready": provider.get("ready"),
+                  }
+                  if any(type(value) is not bool for value in ctrader_flags.values()):
+                      raise SystemExit("readiness endpoint omitted or mistyped a cTrader configuration gate")
+                  ctrader_config_ready = all(ctrader_flags[key] for key in (
+                      "credentialsConfigured", "accountIdValid", "sourceApproved",
+                      "providerTermsVerified", "zeroCostBillingVerified", "symbolsConfigured",
+                  ))
+                  if ctrader_flags["ready"] is not ctrader_config_ready:
+                      raise SystemExit("cTrader ready flag contradicts its configuration gates")
+                  expected_ctrader_reason = (
+                      "durable_object_binding_missing" if not ctrader_flags["bindingConfigured"] else
+                      "market_data_disabled" if not ctrader_flags["enabled"] else
+                      "credentials_or_provider_gates_missing" if not ctrader_config_ready else None
+                  )
+                  if provider["status"] == "ready" and expected_ctrader_reason is not None:
+                      raise SystemExit("cTrader readiness claims ready while a required gate is false")
+                  if provider["status"] == "blocked" and provider["reason"] != expected_ctrader_reason:
+                      raise SystemExit("cTrader readiness reason contradicts its configuration gates")
+                  print("ctrader_configuration_ready=" + str(ctrader_flags["ready"]).lower())
+                  print("ctrader_source_approved=" + str(ctrader_flags["sourceApproved"]).lower())
+                  print("ctrader_provider_terms_verified=" + str(ctrader_flags["providerTermsVerified"]).lower())
+                  print("ctrader_zero_cost_billing_verified=" + str(ctrader_flags["zeroCostBillingVerified"]).lower())
                   freshness = provider.get("marketDataFresh")
                   readiness = provider.get("marketDataReadiness")
                   spot_age = provider.get("lastSpotEventAgeMs")
