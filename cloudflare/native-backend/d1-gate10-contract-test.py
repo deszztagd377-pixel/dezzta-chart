@@ -10,6 +10,41 @@ db.execute("PRAGMA foreign_keys = ON")
 for migration in MIGRATIONS:
     db.executescript(migration.read_text(encoding="utf-8"))
 
+# Keep the fresh migration chain aligned with the exact schema contract used by
+# the production Worker /ready route and the encrypted-backup restore verifier.
+required_columns = {
+    "websocket_tickets": {"origin"},
+    "active_quote_hubs": {"lease_token"},
+    "provider_hub_leases": {"hub_key", "lease_token", "updated_at_ms"},
+    "ohlcv_provider_mappings": {"publisher_id", "instrument_id", "bucket_policy"},
+    "ohlcv_websocket_tickets": {"series_identity_json"},
+    "spot_provider_mappings": {"market_type"},
+    "spot_market_data_control": {"updated_by"},
+    "spot_websocket_tickets": {"raw_symbol"},
+    "spot_instrument_shards": {"last_seen_at_ms"},
+    "ctrader_market_data_control": {"updated_by"},
+    "ctrader_websocket_tickets": {"raw_symbol"},
+    "provider_catalog_sync_state": {"sync_state", "last_success_at_ms"},
+    "ctrader_provider_mappings": {"broker_account_key", "canonical_id"},
+    "account_market_data_daily_quota": {
+        "day_utc", "reserved_request_units", "reserved_active_ms", "exhausted", "updated_at_ms",
+    },
+}
+for table, expected_columns in required_columns.items():
+    actual_columns = {
+        row[1] for row in db.execute(f"PRAGMA table_info({table})")
+    }
+    missing_columns = sorted(expected_columns - actual_columns)
+    assert not missing_columns, f"{table} is missing readiness columns: {missing_columns}"
+
+lease_token_column = next(
+    row for row in db.execute("PRAGMA table_info(active_quote_hubs)")
+    if row[1] == "lease_token"
+)
+assert lease_token_column[2] == "TEXT", lease_token_column
+assert lease_token_column[3] == 1, lease_token_column
+assert lease_token_column[4] == "''", lease_token_column
+
 catalog_states = db.execute(
     "SELECT provider,dataset,sync_state,item_count FROM provider_catalog_sync_state ORDER BY provider,dataset"
 ).fetchall()
