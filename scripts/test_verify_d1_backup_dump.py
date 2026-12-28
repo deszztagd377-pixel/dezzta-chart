@@ -163,7 +163,7 @@ CREATE TABLE {table} (
     enabled INTEGER NOT NULL,
     revision INTEGER NOT NULL,
     updated_at_ms INTEGER NOT NULL,
-    updated_by TEXT
+    updated_by TEXT NOT NULL
 );
 INSERT INTO {table} (id, enabled, revision, updated_at_ms, updated_by)
 VALUES (2, 0, 0, 0, 'test-fixture');
