@@ -113,7 +113,8 @@ export class ScannerPairTradeFlowAccumulator {
   }
 
   publish(event: SpotMarketEvent, identity: ScannerTradeFlowIdentity): boolean {
-    if (!validIdentity(identity) || event.type !== "trade" ||
+    if (!event || typeof event !== "object" || !identity || typeof identity !== "object" ||
+        !validIdentity(identity) || event.type !== "trade" ||
         event.provider !== "binance_spot" || event.symbol !== identity.rawSymbol) return false;
 
     const value = event as Record<string, unknown>;
