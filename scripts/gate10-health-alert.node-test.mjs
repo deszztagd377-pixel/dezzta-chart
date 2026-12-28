@@ -102,7 +102,7 @@ test("Gate 10 accepts the deployed flat readiness contract without weakening pro
     "ctraderProviderTermsVerified", "ctraderZeroCostBillingVerified",
     "ctraderSymbolsConfigured", "ctraderReady",
   ]) assert.ok(workflow.includes(`payload.get("${field}")`), `missing legacy readiness field ${field}`);
-  assert.match(workflow, /payload\.get\("ctraderAccountIdValid", false\)/);
+  assert.match(workflow, /payload\.get\("ctraderAccountIdValid",\s*False\)/);
   assert.match(workflow, /readiness_contract=legacy_flat_fail_closed_compatibility/);
   assert.match(workflow, /type\(payload\.get\(field\)\) is not bool/);
   assert.match(workflow, /websocketServerEnabled/);
