@@ -46,7 +46,8 @@ export class ScannerDepthSnapshotStore {
   };
 
   publish(event: SpotMarketEvent, identity: ScannerDepthIdentity): boolean {
-    if (event.type !== 'depth_update' || event.provider !== 'binance_spot' ||
+    if (!event || typeof event !== 'object' || !identity || typeof identity !== 'object' ||
+        event.type !== 'depth_update' || event.provider !== 'binance_spot' ||
         event.symbol !== identity.rawSymbol || !/^[A-Z0-9]{5,24}$/.test(identity.rawSymbol) ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(identity.canonicalInstrumentId) ||
         typeof identity.venue !== 'string' || !identity.venue.trim() ||
