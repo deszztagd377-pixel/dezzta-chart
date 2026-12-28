@@ -96,6 +96,14 @@ describe("findSelectedPairDepthSnapshot", () => {
       snapshot("binance_spot", "BTCFDUSD"),
     ], instrument)).toBeUndefined();
   });
+
+  it("matches canonical UUIDs regardless of provider UUID casing", () => {
+    const upperCaseSnapshot = {
+      ...snapshot("binance_spot"),
+      canonicalInstrumentId: canonicalInstrumentId.toUpperCase(),
+    };
+    expect(findSelectedPairDepthSnapshot([upperCaseSnapshot], instrument)).toBe(upperCaseSnapshot);
+  });
 });
 
 describe("scannerQuoteAssetLabel", () => {
