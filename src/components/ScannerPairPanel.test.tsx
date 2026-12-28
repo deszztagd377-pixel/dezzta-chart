@@ -300,6 +300,7 @@ describe("ScannerPairPanel", () => {
       start: vi.fn(),
     };
     const onSelectedPair = vi.fn();
+    const onStatus = vi.fn();
     const onError = vi.fn();
 
     await switchScannerSelectedPair({
@@ -308,12 +309,13 @@ describe("ScannerPairPanel", () => {
       resume: true,
       isCurrent: () => true,
       onSelectedPair,
-      onStatus: vi.fn(),
+      onStatus,
       onError,
     });
 
     expect(onSelectedPair).not.toHaveBeenCalled();
     expect(stream.start).not.toHaveBeenCalled();
+    expect(onStatus).toHaveBeenCalledWith("error");
     expect(onError).toHaveBeenCalledWith(failure);
   });
 
