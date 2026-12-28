@@ -82,6 +82,7 @@ export async function switchScannerSelectedPair(options: {
     if (options.isCurrent() && !started) options.onStatus("closed");
   } catch (reason) {
     if (!options.isCurrent()) return;
+    options.onStatus("error");
     options.onError(reason instanceof Error ? reason : new Error("Selected-pair handoff failed."));
   }
 }
