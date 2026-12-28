@@ -286,3 +286,31 @@ describe("ScannerPairTradeFlowAccumulator unsigned 64-bit provider IDs", () => {
     expect(flow.snapshot()).toMatchObject({ tradeCount: 1, lastTradeId: maximum });
   });
 });
+
+
+describe("ScannerPairTradeFlow freshness", () => {
+  it("keeps the latest accepted event fresh through the exact local-age boundary", () => {
+    const flow = new ScannerPairTradeFlowAccumulator();
+    const receivedAtMs = 1_800_000_000_000;
+    expect(flow.publish(trade({ receivedAtMs }), btc)).toBe(true);
+    expect(isScannerTradeFlowFresh(flow.snapshot(), receivedAtMs + 5_000)).toBe(true);
+  });
+
+  it("marks an idle stream stale even when no later event arrives to evict its ring buffer", () => {
+    const flow = new ScannerPairTradeFlowAccumulator();
+    const receivedAtMs = 1_800_000_000_000;
+    expect(flow.publish(trade({ receivedAtMs }), btc)).toBe(true);
+    expect(isScannerTradeFlowFresh(flow.snapshot(), receivedAtMs + 5_001)).toBe(false);
+  });
+
+  it("rejects future, missing, inconsistent and over-age provider timestamps", () => {
+    const flow = new ScannerPairTradeFlowAccumulator();
+    const receivedAtMs = 1_800_000_000_000;
+    expect(flow.publish(trade({ receivedAtMs }), btc)).toBe(true);
+    const snapshot = flow.snapshot();
+    expect(isScannerTradeFlowFresh(snapshot, receivedAtMs - 1)).toBe(false);
+    expect(isScannerTradeFlowFresh(null, receivedAtMs)).toBe(false);
+    expect(isScannerTradeFlowFresh({ ...snapshot, lastIngestAgeMs: 99 }, receivedAtMs)).toBe(false);
+    expect(isScannerTradeFlowFresh({ ...snapshot, lastProviderEventTimeMs: receivedAtMs + 1 }, receivedAtMs)).toBe(false);
+  });
+});
