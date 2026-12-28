@@ -32,6 +32,50 @@ const MIN_RECONNECT_MS = 1_000;
 const MAX_RECONNECT_MS = 30_000;
 const MAX_FRAME_BYTES = 256 * 1024;
 
+// Read the REST depth snapshot with a hard streaming byte cap. Checking size
+// after response.text() would already have allocated an unbounded payload.
+async function readBoundedResponseText(response, maxBytes) {
+  const declaredLength = response.headers?.get("content-length");
+  if (declaredLength && /^\\d+$/.test(declaredLength) && Number(declaredLength) > maxBytes) {
+    await response.body?.cancel("Binance depth snapshot exceeds byte limit");
+    throw new TypeError("Binance depth snapshot exceeds byte limit");
+  }
+  if (!response.body) {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      throw new TypeError("Binance depth snapshot exceeds byte limit");
+    }
+    return text;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel("Binance depth snapshot exceeds byte limit");
+        throw new TypeError("Binance depth snapshot exceeds byte limit");
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch (error) {
+    try { await reader.cancel(error); } catch {}
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 const SOCKET_CLOSE_CONFIRM_TIMEOUT_MS = 1_000;
 const STOP_RETRY_MS = 5_000;
 
@@ -621,11 +665,8 @@ export class BinanceSpotUpstream {
       );
       if (!isCurrentSocket()) return;
       if (!response.ok) throw new Error("binance_depth_snapshot_http_" + response.status);
-      const text = await response.text();
+      const text = await readBoundedResponseText(response, 1_000_000);
       if (!isCurrentSocket()) return;
-      if (new TextEncoder().encode(text).byteLength > 1_000_000) {
-        throw new TypeError("Binance depth snapshot exceeds byte limit");
-      }
       state.snapshot = JSON.parse(text);
     }
 
