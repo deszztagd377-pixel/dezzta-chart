@@ -914,9 +914,14 @@ export async function refreshCtraderAccessToken({
   });
   if (!response.ok) throw new Error("ctrader_token_refresh_http_" + response.status);
   const body = await response.json();
+  // Keep the persisted absolute expiry representable as a safe integer. An
+  // extreme provider value must not silently turn into an imprecise timestamp
+  // and cause the same rotated refresh token to be consumed repeatedly.
+  const maxExpiresIn = Math.floor((Number.MAX_SAFE_INTEGER - Date.now()) / 1000);
   if (typeof body.accessToken !== "string" || !body.accessToken.trim() ||
       typeof body.refreshToken !== "string" || !body.refreshToken.trim() ||
       !Number.isSafeInteger(body.expiresIn) || body.expiresIn <= 0 ||
+      body.expiresIn > maxExpiresIn ||
       (body.tokenType !== undefined && body.tokenType !== "bearer")) {
     throw new Error("ctrader_token_refresh_invalid_response");
   }
