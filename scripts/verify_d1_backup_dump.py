@@ -40,6 +40,26 @@ REQUIRED_TABLES = {
 }
 
 
+REQUIRED_COLUMNS = {
+    "websocket_tickets": {"origin"},
+    "active_quote_hubs": {"lease_token"},
+    "provider_hub_leases": {"hub_key", "lease_token", "updated_at_ms"},
+    "ohlcv_provider_mappings": {"publisher_id", "instrument_id", "bucket_policy"},
+    "ohlcv_websocket_tickets": {"series_identity_json"},
+    "spot_provider_mappings": {"market_type"},
+    "spot_market_data_control": {"updated_by"},
+    "spot_websocket_tickets": {"raw_symbol"},
+    "spot_instrument_shards": {"last_seen_at_ms"},
+    "ctrader_market_data_control": {"updated_by"},
+    "ctrader_websocket_tickets": {"raw_symbol"},
+    "provider_catalog_sync_state": {"sync_state", "last_success_at_ms"},
+    "ctrader_provider_mappings": {"broker_account_key", "canonical_id"},
+    "account_market_data_daily_quota": {
+        "day_utc", "reserved_request_units", "reserved_active_ms", "exhausted", "updated_at_ms",
+    },
+}
+
+
 def _restore_authorizer(action: int, arg1: str | None, arg2: str | None,
                        database_name: str | None, trigger_name: str | None) -> int:
     """Keep untrusted SQL dumps inside the isolated in-memory restore database."""
@@ -82,6 +102,18 @@ def verify_dump_text(sql_dump: str, *, max_bytes: int = MAX_DUMP_BYTES) -> dict:
         missing = sorted(REQUIRED_TABLES - tables)
         if missing:
             raise ValueError("backup_schema_incomplete:" + ",".join(missing))
+
+        # Match the exact minimum column contract consumed by Worker /ready.
+        # A table-only restore check would accept an obsolete D1 schema.
+        for table, required_columns in REQUIRED_COLUMNS.items():
+            columns = {
+                row[1] for row in restored.execute(f"PRAGMA table_info({table})")
+            }
+            missing_columns = sorted(required_columns - columns)
+            if missing_columns:
+                raise ValueError(
+                    f"backup_schema_columns_incomplete:{table}:" + ",".join(missing_columns)
+                )
 
         integrity = restored.execute("PRAGMA integrity_check").fetchone()
         if not integrity or integrity[0] != "ok":
@@ -141,6 +173,7 @@ def verify_dump_text(sql_dump: str, *, max_bytes: int = MAX_DUMP_BYTES) -> dict:
             "valid": True,
             "table_count": len(tables),
             "required_tables": len(REQUIRED_TABLES),
+            "required_columns": sum(len(columns) for columns in REQUIRED_COLUMNS.values()),
             "foreign_key_violations": 0,
             "integrity": "ok",
             "control_row_counts": control_rows,
