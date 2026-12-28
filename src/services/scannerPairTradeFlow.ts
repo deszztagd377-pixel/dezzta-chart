@@ -233,3 +233,33 @@ export class ScannerPairTradeFlowAccumulator {
     };
   }
 }
+
+
+/** Suppress old CVD snapshots when a quiet or disconnected stream stops publishing. */
+export const SCANNER_TRADE_FLOW_FRESHNESS_MS = 5_000;
+
+export function isScannerTradeFlowFresh(
+  snapshot: ScannerTradeFlowSnapshot | null | undefined,
+  nowMs: number,
+  maxAgeMs = SCANNER_TRADE_FLOW_FRESHNESS_MS,
+): boolean {
+  if (!snapshot ||
+      !Number.isSafeInteger(nowMs) || nowMs <= 0 ||
+      !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0 ||
+      snapshot.source !== "binance_spot_aggTrade" ||
+      !CANONICAL_UUID.test(snapshot.canonicalInstrumentId) ||
+      !/^[A-Z0-9]{5,24}$/.test(snapshot.rawSymbol) ||
+      !Number.isSafeInteger(snapshot.tradeCount) || snapshot.tradeCount < 1 ||
+      !Number.isSafeInteger(snapshot.lastReceivedAtMs) || Number(snapshot.lastReceivedAtMs) <= 0 ||
+      Number(snapshot.lastReceivedAtMs) > nowMs ||
+      !Number.isSafeInteger(snapshot.lastProviderEventTimeMs) || Number(snapshot.lastProviderEventTimeMs) <= 0 ||
+      Number(snapshot.lastProviderEventTimeMs) > Number(snapshot.lastReceivedAtMs) ||
+      !Number.isSafeInteger(snapshot.lastIngestAgeMs) || Number(snapshot.lastIngestAgeMs) < 0 ||
+      Number(snapshot.lastIngestAgeMs) !== Number(snapshot.lastReceivedAtMs) - Number(snapshot.lastProviderEventTimeMs) ||
+      Number(snapshot.lastIngestAgeMs) > maxAgeMs ||
+      !Number.isSafeInteger(snapshot.revision) || snapshot.revision < snapshot.tradeCount ||
+      typeof snapshot.lastTradeId !== "string" || !/^[1-9]\\d{0,19}$/.test(snapshot.lastTradeId)) {
+    return false;
+  }
+  return nowMs - Number(snapshot.lastReceivedAtMs) <= maxAgeMs;
+}
