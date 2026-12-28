@@ -29,10 +29,11 @@ db.execute(
     (canonical_id,),
 )
 
-# The legacy active hub table is a singleton: a second id must be rejected.
+# The legacy active hub registry is keyed by canonical instrument identity.
+# Distinct instruments may have rows, while duplicate identity must be rejected.
 db.execute(
-    "INSERT INTO active_quote_hubs(id, canonical_id, updated_at_ms, lease_token) "
-    "VALUES (1, ?, 1000, 'lease-one')",
+    "INSERT INTO active_quote_hubs(canonical_id, updated_at_ms, lease_token) "
+    "VALUES (?, 1000, 'lease-one')",
     (canonical_id,),
 )
 second_canonical_id = "22222222-2222-4222-8222-222222222222"
@@ -41,16 +42,21 @@ db.execute(
     "'Ether / Tether Spot', 'binance', 'ETH', 'USDT', 1, 1, 1)",
     (second_canonical_id,),
 )
+db.execute(
+    "INSERT INTO active_quote_hubs(canonical_id, updated_at_ms, lease_token) "
+    "VALUES (?, 1001, 'lease-two')",
+    (second_canonical_id,),
+)
 try:
     db.execute(
-        "INSERT INTO active_quote_hubs(id, canonical_id, updated_at_ms, lease_token) "
-        "VALUES (2, ?, 1001, 'lease-two')",
+        "INSERT INTO active_quote_hubs(canonical_id, updated_at_ms, lease_token) "
+        "VALUES (?, 1002, 'lease-duplicate')",
         (second_canonical_id,),
     )
 except sqlite3.IntegrityError:
     pass
 else:
-    raise AssertionError("active_quote_hubs accepted a second global hub")
+    raise AssertionError("active_quote_hubs accepted a duplicate canonical identity")
 
 # A stale owner cannot delete a lease after a newer owner has replaced its token.
 db.execute(
