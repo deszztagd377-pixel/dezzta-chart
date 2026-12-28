@@ -42,6 +42,22 @@ test("runs the real Binance benchmark when pair explanation logic changes", () =
   assert.equal(shouldRunBinanceLiveBenchmark(["src/services/binanceSpotScannerExplanation.ts"]), true);
 });
 
+test("runs the real Binance benchmark when the authenticated Worker route changes", () => {
+  assert.equal(shouldRunBinanceLiveBenchmark(["cloudflare/native-backend/worker.mjs"]), true);
+});
+
+test("runs the real Binance benchmark when Binance sequence-integrity logic changes", () => {
+  assert.equal(shouldRunBinanceLiveBenchmark(["src/services/scannerPairFeedIntegrity.ts"]), true);
+});
+
+test("runs the real Binance benchmark when top-of-book regime classification changes", () => {
+  assert.equal(shouldRunBinanceLiveBenchmark(["src/services/binanceSpotScannerRegime.ts"]), true);
+});
+
+test("runs the real Binance benchmark when top-of-book change tracking changes", () => {
+  assert.equal(shouldRunBinanceLiveBenchmark(["src/services/binanceSpotTopOfBookChange.ts"]), true);
+});
+
 test("runs the real Binance benchmark when provider adapter or upstream changes", () => {
   assert.equal(shouldRunBinanceLiveBenchmark([
     "cloudflare/native-backend/binance-spot-adapter.mjs",
