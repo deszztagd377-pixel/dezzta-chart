@@ -4,6 +4,10 @@ import test from "node:test";
 
 const workflow = await readFile(new URL("../.github/workflows/gate10-health-alert.yml", import.meta.url), "utf8");
 
+const publicWssConfig = JSON.parse(await readFile(new URL("../cloudflare/public-wss/wrangler.jsonc", import.meta.url), "utf8"));
+const originConfig = JSON.parse(await readFile(new URL("../cloudflare/origin/wrangler.jsonc", import.meta.url), "utf8"));
+const httpIngressConfig = JSON.parse(await readFile(new URL("../cloudflare/http-ingress/wrangler.jsonc", import.meta.url), "utf8"));
+
 test("Gate 10 health monitor is scheduled and supports a non-mutating manual drill", () => {
   assert.match(workflow, /^  schedule:\n    - cron: ["']\*\/30 \* \* \* \*["']/m);
   assert.match(workflow, /workflow_dispatch:[\s\S]*?drill:[\s\S]*?default: false/);
@@ -195,4 +199,19 @@ test("Gate 10 cTrader freshness requires the exact observed-depth readiness stat
   assert.match(workflow, /readiness != "spot_and_depth_observed"/);
   assert.match(workflow, /readiness == "spot_and_depth_observed" and freshness is not True/);
   assert.match(workflow, /readiness claims observed market data without fresh status/);
+});
+
+
+test("Gate 10 observability keeps redacted sampled logs and traces on the WSS path without persistence", () => {
+  for (const [name, config] of [["public WSS", publicWssConfig], ["origin", originConfig]]) {
+    const observability = config.observability;
+    assert.equal(observability?.enabled, true, `${name} observability must remain enabled`);
+    assert.equal(observability?.redact_query_string, true, `${name} must redact query strings`);
+    for (const channel of ["logs", "traces"]) {
+      assert.equal(observability?.[channel]?.enabled, true, `${name} ${channel} must remain enabled`);
+      assert.equal(observability[channel].head_sampling_rate, 0.01, `${name} ${channel} sampling must remain bounded at 1%`);
+      assert.equal(observability[channel].persist, false, `${name} ${channel} persistence must remain disabled`);
+    }
+  }
+  assert.equal(httpIngressConfig.observability?.enabled, false, "HTTP ingress observability remains explicitly off");
 });
