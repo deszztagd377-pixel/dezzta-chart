@@ -148,6 +148,14 @@ export function explainScannerPairEvidence(
   depth: OrderBookAnalysis | null,
   flowContext?: ScannerPairObservedFlowContext,
 ): string {
+  if (!row || typeof row !== "object" ||
+      typeof row.canonicalInstrumentId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.canonicalInstrumentId) ||
+      typeof row.symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(row.symbol) ||
+      !Number.isFinite(row.returnPct) || !Number.isFinite(row.deltaVsBasePctPoints) ||
+      !Number.isSafeInteger(row.latestTimestampMs) || row.latestTimestampMs <= 0 ||
+      typeof baseSymbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(baseSymbol)) {
+    return "Scanner observation invalid; pair evidence withheld.";
+  }
   const relative = row.deltaVsBasePctPoints;
   const comparison = relative > 0
     ? `return ${signed(relative)} percentage points above ${baseSymbol}`
