@@ -88,10 +88,10 @@ export function compareScannerPairs(
   options: ScannerPairOptions,
 ): ScannerPairResult | null {
   if (!Array.isArray(bars) ||
-      !Number.isFinite(nowMs) || nowMs <= 0 ||
+      !Number.isSafeInteger(nowMs) || nowMs <= 0 ||
       !options ||
-      !Number.isFinite(options.maxBarAgeMs) || options.maxBarAgeMs < 0 ||
-      !Number.isFinite(options.maxLatestTimeSkewMs) || options.maxLatestTimeSkewMs < 0 ||
+      !Number.isSafeInteger(options.maxBarAgeMs) || options.maxBarAgeMs < 0 ||
+      !Number.isSafeInteger(options.maxLatestTimeSkewMs) || options.maxLatestTimeSkewMs < 0 ||
       typeof baseInstrumentId !== 'string' || !CANONICAL_UUID.test(baseInstrumentId)) {
     return null;
   }
@@ -144,7 +144,7 @@ export function compareScannerPairs(
       excluded.push({ canonicalInstrumentId: id, reason: 'invalid_price' });
       continue;
     }
-    if (!Number.isFinite(bar.previousTimestampMs) || !Number.isFinite(bar.latestTimestampMs) ||
+    if (!Number.isSafeInteger(bar.previousTimestampMs) || !Number.isSafeInteger(bar.latestTimestampMs) ||
         bar.previousTimestampMs <= 0 || bar.latestTimestampMs < bar.previousTimestampMs ||
         bar.latestTimestampMs > nowMs) {
       excluded.push({ canonicalInstrumentId: id, reason: 'invalid_timestamp' });
