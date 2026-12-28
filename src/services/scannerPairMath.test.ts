@@ -87,6 +87,8 @@ describe('compareScannerPairs', () => {
     ], BASE, NOW, options);
     expect(result?.excluded.map(x => x.reason)).toEqual(['invalid_symbol', 'invalid_identity']);
     expect(compareScannerPairs([], BASE, NOW, { ...options, maxBarAgeMs: -1 })).toBeNull();
+    expect(compareScannerPairs([], BASE, NOW + 0.5, options)).toBeNull();
+    expect(compareScannerPairs([], BASE, NOW, { ...options, maxLatestTimeSkewMs: 0.5 })).toBeNull();
   });
 
   it('excludes every row sharing a duplicate canonical identity', () => {
@@ -129,6 +131,13 @@ describe('compareScannerPairs', () => {
     expect(result?.excluded).toEqual([
       { canonicalInstrumentId: NQ, reason: 'invalid_price' },
     ]);
+  });
+
+  it('rejects fractional provider candle timestamps instead of comparing sub-millisecond data', () => {
+    const fractional = { ...bar(NQ, 'NQ', 100, 101), latestTimestampMs: NOW - 999.5 };
+    const result = compareScannerPairs([bar(BASE, 'ES', 100, 101), fractional], BASE, NOW, options);
+    expect(result?.rows).toHaveLength(0);
+    expect(result?.excluded).toEqual([{ canonicalInstrumentId: NQ, reason: 'invalid_timestamp' }]);
   });
 
   it('preserves valid negative relative returns as descriptive observations', () => {
