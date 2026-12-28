@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ScannerPairTradeFlowAccumulator } from "./scannerPairTradeFlow";
+import { isScannerTradeFlowFresh, ScannerPairTradeFlowAccumulator } from "./scannerPairTradeFlow";
 import type { SpotMarketEvent } from "./spotWebSocketClient";
 
 const btc = {
