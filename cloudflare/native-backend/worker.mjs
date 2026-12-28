@@ -1706,13 +1706,20 @@ export default {
         console.error("binance_spot_catalog_schedule_not_configured");
         return;
       }
-      const response = await syncBinanceSpotCatalog(
-        new Request("https://native-backend.internal/v1/owner/spot/catalog/sync", { method: "POST" }),
-        env,
-        fetch,
-        Date.now(),
-        { subject: env.WEBSOCKET_OWNER_UID },
-      );
+      let response;
+      try {
+        response = await syncBinanceSpotCatalog(
+          new Request("https://native-backend.internal/v1/owner/spot/catalog/sync", { method: "POST" }),
+          env,
+          fetch,
+          Date.now(),
+          { subject: env.WEBSOCKET_OWNER_UID },
+        );
+      } catch {
+        // An unexpected post-fetch/runtime exception must not leave a stale
+        // "ready" catalogue state. Record a stable, non-sensitive failure code.
+        response = json({ error: "binance_spot_catalog_schedule_exception" }, 503);
+      }
       if (!response.ok) {
         let failure = {};
         try { failure = await response.json(); } catch {}
