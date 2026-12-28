@@ -28,6 +28,11 @@ describe('resolveScannerPairSelection', () => {
     expect(resolveScannerPairSelection(catalogue, GC)).toBe(BASE);
     expect(resolveScannerPairSelection([], GC)).toBe('');
   });
+
+  it('preserves a selected canonical UUID when catalogue casing differs', () => {
+    const upperCatalogue = [{ ...catalogue[1], canonicalInstrumentId: NQ.toUpperCase() }];
+    expect(resolveScannerPairSelection(upperCatalogue, NQ)).toBe(NQ.toUpperCase());
+  });
 });
 
 describe('buildScannerPairCatalogOptions', () => {
