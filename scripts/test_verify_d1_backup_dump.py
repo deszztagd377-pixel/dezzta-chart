@@ -162,9 +162,11 @@ CREATE TABLE {table} (
     id INTEGER PRIMARY KEY,
     enabled INTEGER NOT NULL,
     revision INTEGER NOT NULL,
-    updated_at_ms INTEGER NOT NULL
+    updated_at_ms INTEGER NOT NULL,
+    updated_by TEXT
 );
-INSERT INTO {table} (id, enabled, revision, updated_at_ms) VALUES (2, 0, 0, 0);
+INSERT INTO {table} (id, enabled, revision, updated_at_ms, updated_by)
+VALUES (2, 0, 0, 0, 'test-fixture');
 """
                 with self.assertRaisesRegex(ValueError, f"backup_control_identity_invalid:{table}"):
                     verify_dump_text(dump)
