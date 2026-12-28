@@ -9,9 +9,9 @@
   {
     "id": "S1-b",
     "tugas": "Binance -> Worker -> APK: event sama sampai di aplikasi",
-    "status": "kuning",
+    "status": "biru",
     "bukti": [],
-    "catatan": "No trace proves the same real provider event reached the Android app through the deployed Worker. Requires device E2E."
+    "catatan": "Menunggu bukti Android device E2E bahwa event provider yang sama melewati Worker dan diterima aplikasi."
   },
   {
     "id": "S1-c",
@@ -30,16 +30,16 @@
   {
     "id": "S1-e",
     "tugas": "Candle real-time Android E2E",
-    "status": "kuning",
+    "status": "biru",
     "bukti": [],
-    "catatan": "Android debug APK build passed CI, but real candle history plus a moving live candle through the production feed has not been demonstrated on-device."
+    "catatan": "Menunggu Android device E2E: histori candle nyata, candle aktif bergerak, dan berhenti saat OFF."
   },
   {
     "id": "S1-f",
     "tugas": "Global OFF dan lifecycle",
-    "status": "kuning",
+    "status": "biru",
     "bukti": [],
-    "catatan": "PR #536 pair-switch regression test is merged; existing lifecycle tests cover pagehide, cleanup, and OFF retry. Production app-exit upstream close and persisted OFF after reopen still require device E2E."
+    "catatan": "Menunggu Android device E2E untuk app-exit upstream close, pair switch, reconnect, dan OFF tetap tersimpan setelah reopen."
   },
   {
     "id": "S1-g",
