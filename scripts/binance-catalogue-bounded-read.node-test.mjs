@@ -1,0 +1,37 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { syncBinanceSpotCatalog } from "../cloudflare/native-backend/worker.mjs";
+
+test("Binance catalogue sync cancels an oversized exchangeInfo stream at the 2 MB boundary", async () => {
+  let pulls = 0;
+  let cancelled = false;
+  const body = new ReadableStream({
+    pull(controller) {
+      pulls += 1;
+      if (pulls === 1) controller.enqueue(new Uint8Array(1_500_000));
+      else if (pulls === 2) controller.enqueue(new Uint8Array(500_001));
+      else controller.close();
+    },
+    cancel() { cancelled = true; },
+  }, { highWaterMark: 0 });
+  const db = {
+    prepare() { return { bind() { return this; }, async run() { return { success: true }; } }; },
+    async batch() { throw new Error("oversized exchangeInfo must not write the catalogue"); },
+  };
+  const response = await syncBinanceSpotCatalog(
+    new Request("https://native-backend.internal/v1/owner/spot/catalog/sync", { method: "POST" }),
+    {
+      DB: db,
+      WEBSOCKET_OWNER_UID: "owner",
+      BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT",
+    },
+    async () => new Response(body, { status: 200 }),
+    1_798_200_000_000,
+    { subject: "owner" },
+  );
+
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error: "binance_exchange_info_exceeds_size_limit" });
+  assert.equal(cancelled, true, "the upstream response body must be cancelled immediately after crossing the cap");
+  assert.equal(pulls, 2, "the reader must not consume the remainder of an oversized response");
+});
