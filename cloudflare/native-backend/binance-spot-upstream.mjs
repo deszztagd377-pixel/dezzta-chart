@@ -36,7 +36,7 @@ const MAX_FRAME_BYTES = 256 * 1024;
 // after response.text() would already have allocated an unbounded payload.
 async function readBoundedResponseText(response, maxBytes) {
   const declaredLength = response.headers?.get("content-length");
-  if (declaredLength && /^\\d+$/.test(declaredLength) && Number(declaredLength) > maxBytes) {
+  if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > maxBytes) {
     await response.body?.cancel("Binance depth snapshot exceeds byte limit");
     throw new TypeError("Binance depth snapshot exceeds byte limit");
   }
