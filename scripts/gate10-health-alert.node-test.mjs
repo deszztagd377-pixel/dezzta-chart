@@ -159,6 +159,18 @@ test("Gate 10 acknowledgement and escalation scan every paginated incident comme
 });
 
 
+test("Gate 10 cTrader provider status must agree with every source, account, binding and zero-cost gate", () => {
+  assert.match(workflow, /ctrader_flags = \{/);
+  for (const field of [
+    "bindingConfigured", "enabled", "credentialsConfigured", "accountIdValid",
+    "sourceApproved", "providerTermsVerified", "zeroCostBillingVerified", "symbolsConfigured", "ready",
+  ]) assert.ok(workflow.includes(`"${field}": provider.get("${field}")`), `missing cTrader gate ${field}`);
+  assert.match(workflow, /ctrader_config_ready = all\(ctrader_flags\[key\] for key in/);
+  assert.match(workflow, /cTrader ready flag contradicts its configuration gates/);
+  assert.match(workflow, /expected_ctrader_reason = \(/);
+  assert.match(workflow, /cTrader readiness reason contradicts its configuration gates/);
+});
+
 test("Gate 10 cTrader freshness requires the exact observed-depth readiness state", () => {
   assert.match(workflow, /allowed_readiness = \{/);
   assert.match(workflow, /"spot_and_depth_observed", "provider_data_stale"/);
