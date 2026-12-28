@@ -85,6 +85,29 @@ export async function switchScannerSelectedPair(options: {
     options.onError(reason instanceof Error ? reason : new Error("Selected-pair handoff failed."));
   }
 }
+/** Coalesces high-frequency provider events into at most one UI publish per animation frame. */
+export function createScannerFrameScheduler(
+  requestFrame: (callback: FrameRequestCallback) => number,
+  cancelFrame: (frameId: number) => void,
+  flush: () => void,
+): { schedule: () => void; cancel: () => void } {
+  let pendingFrame: number | null = null;
+  return {
+    schedule() {
+      if (pendingFrame !== null) return;
+      pendingFrame = requestFrame(() => {
+        pendingFrame = null;
+        flush();
+      });
+    },
+    cancel() {
+      if (pendingFrame === null) return;
+      cancelFrame(pendingFrame);
+      pendingFrame = null;
+    },
+  };
+}
+
 
 function formatPercent(value: number): string {
   return `${value >= 0 ? "+" : ""}${value.toFixed(3)}%`;
@@ -151,10 +174,43 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
   const topOfBookController = useRef<AbortController | null>(null);
   const refreshTopOfBookRef = useRef<() => Promise<void>>(async () => {});
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const pendingLiveEventCount = useRef(0);
+  const pendingTradeFlowSnapshot = useRef<ScannerTradeFlowSnapshot | null>(null);
+  const pendingTradeActivitySnapshot = useRef<ScannerTradeActivitySnapshot | null>(null);
+  const pendingLiquidityChangeSnapshot = useRef<ScannerLiquidityChangeSnapshot | null>(null);
+  const scannerFrameScheduler = useRef<ReturnType<typeof createScannerFrameScheduler> | null>(null);
+  if (scannerFrameScheduler.current === null) {
+    scannerFrameScheduler.current = createScannerFrameScheduler(
+      callback => window.requestAnimationFrame(callback),
+      frameId => window.cancelAnimationFrame(frameId),
+      () => {
+        const eventCount = pendingLiveEventCount.current;
+        pendingLiveEventCount.current = 0;
+        if (eventCount > 0) setScannerLiveEventCount(count => count + eventCount);
+        const tradeFlow = pendingTradeFlowSnapshot.current;
+        pendingTradeFlowSnapshot.current = null;
+        if (tradeFlow) setTradeFlowSnapshot(tradeFlow);
+        const tradeActivity = pendingTradeActivitySnapshot.current;
+        pendingTradeActivitySnapshot.current = null;
+        if (tradeActivity) setTradeActivitySnapshot(tradeActivity);
+        const liquidityChange = pendingLiquidityChangeSnapshot.current;
+        pendingLiquidityChangeSnapshot.current = null;
+        if (liquidityChange) setLiquidityChangeSnapshot(liquidityChange);
+      },
+    );
+  }
   const resetSelectedPairAccumulators = useCallback((instrument: SpotInstrument) => {
     const pairKey = `${instrument.canonicalInstrumentId.toLowerCase()}:${instrument.rawSymbol}`;
     if (accumulatorPairKey.current === pairKey) return;
     accumulatorPairKey.current = pairKey;
+    // Do not allow a queued frame from the previous pair to overwrite the new pair's metrics.
+    scannerFrameScheduler.current?.cancel();
+    pendingTradeFlowSnapshot.current = null;
+    pendingTradeActivitySnapshot.current = null;
+    pendingLiquidityChangeSnapshot.current = null;
+    const pendingCount = pendingLiveEventCount.current;
+    pendingLiveEventCount.current = 0;
+    if (pendingCount > 0) setScannerLiveEventCount(count => count + pendingCount);
     const identity = {
       canonicalInstrumentId: instrument.canonicalInstrumentId,
       rawSymbol: instrument.rawSymbol,
@@ -173,12 +229,12 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     marketDataApiBaseUrl,
     getIdToken,
     onEvent: (event, instrument) => {
-      setScannerLiveEventCount(count => count + 1);
+      pendingLiveEventCount.current += 1;
       if (event.type === "trade" && tradeFlowAccumulator.current.publish(event, instrument)) {
-        setTradeFlowSnapshot(tradeFlowAccumulator.current.snapshot());
+        pendingTradeFlowSnapshot.current = tradeFlowAccumulator.current.snapshot();
       }
       if (event.type === "trade" && tradeActivityAccumulator.current.publish(event, instrument)) {
-        setTradeActivitySnapshot(tradeActivityAccumulator.current.snapshot(Date.now()));
+        pendingTradeActivitySnapshot.current = tradeActivityAccumulator.current.snapshot(Date.now());
       }
       if (event.type === "kline") spotMarketDataSeriesStore.publishUpdate(instrument, event);
       if (event.type === "depth_update") {
@@ -194,10 +250,11 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
           );
           if (latestSnapshot) {
             const change = liquidityChangeAccumulator.current.publish(latestSnapshot);
-            if (change) setLiquidityChangeSnapshot(change);
+            if (change) pendingLiquidityChangeSnapshot.current = change;
           }
         }
       }
+      scannerFrameScheduler.current?.schedule();
     },
     onStatus: status => setScannerLiveStatus(status),
     onError: reason => {
@@ -208,7 +265,14 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
 
   useEffect(() => {
     isMounted.current = true;
-    return () => { isMounted.current = false; };
+    return () => {
+      isMounted.current = false;
+      scannerFrameScheduler.current?.cancel();
+      pendingLiveEventCount.current = 0;
+      pendingTradeFlowSnapshot.current = null;
+      pendingTradeActivitySnapshot.current = null;
+      pendingLiquidityChangeSnapshot.current = null;
+    };
   }, []);
 
   useEffect(() => () => {
