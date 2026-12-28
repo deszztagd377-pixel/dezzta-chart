@@ -242,6 +242,7 @@ export function isScannerTradeFlowFresh(
   snapshot: ScannerTradeFlowSnapshot | null | undefined,
   nowMs: number,
   maxAgeMs = SCANNER_TRADE_FLOW_FRESHNESS_MS,
+  expectedIdentity?: ScannerTradeFlowIdentity,
 ): boolean {
   if (!snapshot ||
       !Number.isSafeInteger(nowMs) || nowMs <= 0 ||
@@ -261,5 +262,11 @@ export function isScannerTradeFlowFresh(
       typeof snapshot.lastTradeId !== "string" || !/^[1-9]\d{0,19}$/.test(snapshot.lastTradeId)) {
     return false;
   }
+  if (expectedIdentity && (
+      !CANONICAL_UUID.test(expectedIdentity.canonicalInstrumentId) ||
+      !/^[A-Z0-9]{5,24}$/.test(expectedIdentity.rawSymbol) ||
+      snapshot.canonicalInstrumentId.toLowerCase() !== expectedIdentity.canonicalInstrumentId.toLowerCase() ||
+      snapshot.rawSymbol !== expectedIdentity.rawSymbol
+  )) return false;
   return nowMs - Number(snapshot.lastReceivedAtMs) <= maxAgeMs;
 }
