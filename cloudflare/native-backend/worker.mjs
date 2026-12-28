@@ -35,10 +35,17 @@ function getInstrumentDefinitionsStatus(request) {
   // No futures-definition provider is approved in this build. Return an
   // explicit empty/unavailable state; never manufacture contract definitions.
   return json({
+    dataset: "unavailable",
     requested_root: roots[0],
     state: "definitions_unavailable",
+    supported_products: [
+      { root: "ES", product_name: "E-mini S&P 500 Futures" },
+      { root: "NQ", product_name: "E-mini Nasdaq-100 Futures" },
+      { root: "GC", product_name: "Gold Futures" },
+    ],
     contract_count: 0,
     contracts: [],
+    selection_policy: "No contracts are selectable until an approved provider supplies verified futures definitions.",
   });
 }
 
