@@ -11,9 +11,60 @@ vi.mock("../auth/AuthProvider", () => ({
   useAuth: () => authState,
 }));
 
-import ScannerPairPanel, { buildScannerCoverageDetails, findSelectedPairDepthSnapshot, stopScannerPairStream, switchScannerSelectedPair } from "./ScannerPairPanel";
+import ScannerPairPanel, { buildScannerCoverageDetails, createScannerFrameScheduler, findSelectedPairDepthSnapshot, stopScannerPairStream, switchScannerSelectedPair } from "./ScannerPairPanel";
 import type { SpotInstrument } from "../services/spotMarketDataClient";
 import { scannerQuoteAssetLabel } from "./ScannerPairPanel";
+
+describe("createScannerFrameScheduler", () => {
+  it("coalesces many provider callbacks into one UI flush per animation frame", () => {
+    let nextId = 0;
+    const callbacks = new Map<number, FrameRequestCallback>();
+    const flush = vi.fn();
+    const scheduler = createScannerFrameScheduler(
+      callback => { const id = ++nextId; callbacks.set(id, callback); return id; },
+      id => { callbacks.delete(id); },
+      flush,
+    );
+
+    scheduler.schedule();
+    scheduler.schedule();
+    scheduler.schedule();
+    expect(callbacks.size).toBe(1);
+    expect(flush).not.toHaveBeenCalled();
+
+    const [frameId, callback] = [...callbacks.entries()][0];
+    callbacks.delete(frameId);
+    callback(16);
+    expect(flush).toHaveBeenCalledOnce();
+    expect(callbacks.size).toBe(0);
+
+    scheduler.schedule();
+    expect(callbacks.size).toBe(1);
+    const [nextFrameId, nextCallback] = [...callbacks.entries()][0];
+    callbacks.delete(nextFrameId);
+    nextCallback(32);
+    expect(flush).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels a queued UI flush during pair reset or component teardown", () => {
+    let nextId = 0;
+    const callbacks = new Map<number, FrameRequestCallback>();
+    const flush = vi.fn();
+    const cancel = vi.fn(id => { callbacks.delete(id); });
+    const scheduler = createScannerFrameScheduler(
+      callback => { const id = ++nextId; callbacks.set(id, callback); return id; },
+      cancel,
+      flush,
+    );
+
+    scheduler.schedule();
+    scheduler.cancel();
+    scheduler.cancel();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(callbacks.size).toBe(0);
+    expect(flush).not.toHaveBeenCalled();
+  });
+});
 
 describe("findSelectedPairDepthSnapshot", () => {
   const canonicalInstrumentId = "223e4567-e89b-42d3-a456-426614174000";
