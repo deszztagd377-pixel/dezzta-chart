@@ -2313,6 +2313,42 @@ test("Binance Spot ticket binds the exact HTTP Origin to the downstream WSS hand
   }
 });
 
+test("scheduled Binance catalogue sync persists the actual upstream failure and attempt time", async () => {
+  const writes = [];
+  const db = {
+    prepare(sql) {
+      let bindings = [];
+      return {
+        bind(...values) { bindings = values; return this; },
+        async run() {
+          writes.push({ sql, bindings });
+          return { success: true, meta: { changes: 1 } };
+        },
+      };
+    },
+    async batch() { throw new Error("catalogue writes must not run after an upstream failure"); },
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    if (String(input).includes("googleapis.com")) throw new Error("unexpected identity lookup");
+    return new Response(JSON.stringify({ code: -1003, msg: "Too many requests" }), { status: 503 });
+  };
+  try {
+    await worker.scheduled(
+      { cron: "0 */6 * * *" },
+      { DB: db, WEBSOCKET_OWNER_UID: "firebase-owner-uid", BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT" },
+      { waitUntil(promise) { return promise; } },
+    );
+    assert.equal(writes.length, 1);
+    assert.match(writes[0].sql, /UPDATE provider_catalog_sync_state SET sync_state='pending'/);
+    assert.deepEqual(writes[0].bindings.slice(1, 2), ["binance_exchange_info_http_error"]);
+    assert.ok(Number.isSafeInteger(writes[0].bindings[0]));
+    assert.equal(writes[0].bindings[0], writes[0].bindings[2]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("scheduled Binance catalogue sync uses the trusted scheduler identity and leaves every feed OFF", async () => {
   const statements = [];
   const stateUpdates = [];
