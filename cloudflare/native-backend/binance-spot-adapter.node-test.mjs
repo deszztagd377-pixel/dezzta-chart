@@ -167,6 +167,24 @@ test("depth update ignores duplicates and detects missing update ranges", () => 
   assert.equal(gap.reason, "sequence_gap");
 });
 
+test("direct depth-engine calls reject malformed levels and invalid event timestamps without mutating the book", () => {
+  const book = createBinanceSpotDepthBook({
+    lastUpdateId: 100, bids: [["99", "2"]], asks: [["101", "3"]],
+  }, [depthEvent(100, 101)], { symbol: "BTCUSDT" });
+  const malformed = [
+    { ...depthEvent(102, 102, [["NaN", "1"]]), eventTimeMs: 1797076850000 },
+    { ...depthEvent(102, 102, [["100", "Infinity"]]), eventTimeMs: 1797076850000 },
+    { ...depthEvent(102, 102), eventTimeMs: 0 },
+    { ...depthEvent(102, 102, [["100", "1"]]), asks: [["101", "-1"]] },
+  ];
+  for (const event of malformed) {
+    assert.throws(() => applyBinanceSpotDepthUpdate(book, event), /Invalid (depth (bids|asks)|Binance Spot depth event)/);
+  }
+  assert.deepEqual(book.bids, [["99", "2"]]);
+  assert.deepEqual(book.asks, [["101", "3"]]);
+  assert.equal(book.updateId, 101);
+});
+
 test("sequence-contiguous depth updates that lock or cross the two-sided book require resynchronization", () => {
   const book = createBinanceSpotDepthBook({
     lastUpdateId: 100, bids: [["99", "2"]], asks: [["101", "3"]],
