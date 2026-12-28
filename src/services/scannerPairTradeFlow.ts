@@ -258,7 +258,7 @@ export function isScannerTradeFlowFresh(
       Number(snapshot.lastIngestAgeMs) !== Number(snapshot.lastReceivedAtMs) - Number(snapshot.lastProviderEventTimeMs) ||
       Number(snapshot.lastIngestAgeMs) > maxAgeMs ||
       !Number.isSafeInteger(snapshot.revision) || snapshot.revision < snapshot.tradeCount ||
-      typeof snapshot.lastTradeId !== "string" || !/^[1-9]\\d{0,19}$/.test(snapshot.lastTradeId)) {
+      typeof snapshot.lastTradeId !== "string" || !/^[1-9]\d{0,19}$/.test(snapshot.lastTradeId)) {
     return false;
   }
   return nowMs - Number(snapshot.lastReceivedAtMs) <= maxAgeMs;
