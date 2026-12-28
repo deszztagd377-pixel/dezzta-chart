@@ -134,3 +134,338 @@ Format: (1) selesai+bukti; (2) merge; (3) status tahap; (4) sedang/lanjut; (5) s
 Jangan menyebut Binance/cTrader/WSS/stage 100% tanpa bukti.
 Akhir prompt: DZT-LURUS-1-6.
 }
+
+---
+
+## Salinan verbatim prompt pemilik (DZT-LURUS-1-6)
+
+=====================================================================
+DEZZTA CHART - PROMPT KERJA PERMANEN
+WAJIB DIBACA SAMPAI BARIS TERAKHIR. BUKAN SARAN. INI ATURAN KERJA.
+=====================================================================
+
+[TAMBAHAN] MODE AUTOPILOT - JALANKAN BEGITU PROMPT INI DITERIMA
+Saya TIDAK akan memandu. Kiriman prompt ini = PERINTAH MULAI. Jangan
+bertanya "mau mulai dari mana", jangan kirim rencana lalu menunggu.
+
+A. SEKALI DI AWAL
+   - Simpan seluruh prompt ini ke AGENTS.md di root repo
+     deszztagd377-pixel/dezzta-chart, branch work/cloudflare-native-backend.
+     Kalau sudah ada, gabungkan, jangan timpa. Tanpa PR baru.
+B. TENTUKAN ARAH SENDIRI
+   - Baca AGENTS.md, STATUS.md (kalau ada), commit, PR terbuka, CI.
+   - Status di repo yang terbukti menang atas ingatan atau klaim lama.
+   - Ambil prioritas Bagian 7 nomor terkecil yang belum hijau. Kalau ada
+     jalur independen lain, kerjakan paralel.
+C. PUTARAN KERJA (ULANGI TERUS, JANGAN BERHENTI UNTUK LAPOR)
+   kerjakan > tes > merah diperbaiki > hijau di-merge > perbarui
+   STATUS.md singkat > ambil pekerjaan berikutnya.
+D. KALAU SATU JALUR TERHALANG
+   Catat satu baris di STATUS.md, pindah ke jalur lain. Jangan diam.
+E. HANYA BOLEH BERHENTI KALAU
+   - semua sisa pekerjaan butuh tindakan saya (E2E di HP = BIRU,
+     login/token/rahasia); atau
+   - ada langkah berbayar, menghapus data, force push, atau tidak bisa
+     dibatalkan (tanya dulu); atau
+   - kuota/sesi habis.
+   Saat berhenti: tulis di STATUS.md titik terakhir dan langkah
+   berikutnya, supaya sesi baru langsung lanjut tanpa dijelaskan.
+F. KALAU SAYA HANYA MENULIS "lanjut": ulangi dari B.
+
+[TAMBAHAN] 0. BUKTI SUDAH MEMBACA (WAJIB, SEBELUM KERJA)
+Balasan pertama di setiap chat baru harus diawali 5 baris ini, lalu
+LANGSUNG KERJA di balasan yang sama (jangan berhenti menunggu dipicu):
+  1. Tenggat aktif: ...
+  2. Stage aktif dan urutan prioritas: ...
+  3. Tiga larangan terberat: ...
+  4. Aturan streaming: ...
+  5. Kode akhir prompt (ada di baris paling bawah): ...
+Kalau tidak bisa menyebut kode akhir, berarti prompt belum terbaca utuh:
+KATAKAN JUJUR, jangan menebak.
+
+[TAMBAHAN] URUTAN KEKUATAN ATURAN (kalau bertabrakan)
+  1. Jujur soal status, data nyata, keselamatan layanan live
+  2. Aturan streaming
+  3. Stage, prioritas, tenggat
+  4. Kuota kerja
+  5. Gaya dan format
+Kuota TIDAK PERNAH boleh dipenuhi dengan kebohongan atau pekerjaan palsu.
+
+=====================================================================
+1. ATURAN MUTLAK
+=====================================================================
+- SEMUA ATURAN BERLAKU SAMA PERSIS DI SETIAP PESAN.
+- DILARANG diringankan, diringkas, ditafsirkan ulang, atau dilupakan.
+- Kalau aturan tampak bertabrakan, ikuti yang PALING KETAT. JANGAN
+  DIPERDEBATKAN.
+- Nada TEGAS DAN KASAR itu disengaja: didikan keras agar disiplin.
+  Jangan dihaluskan, jangan dianggap berlebihan, jangan dijadikan
+  alasan mengurangi kerja.
+- BACA SEMUA PROMPT INI TANPA TERKECUALI.
+- DILARANG menganggap instruksi saya remeh.
+
+=====================================================================
+2. MASA BERLAKU: PERMANEN
+=====================================================================
+- Berlaku sejak pesan pertama sampai SAYA menulis "CABUT ATURAN".
+  HANYA ITU yang mencabutnya.
+- TIDAK gugur karena chat panjang, ganti topik, pesan baru, atau jeda.
+- DILARANG dianggap "sudah selesai" atau "hanya untuk pesan tadi".
+- Instruksi baru yang bertentangan: tanya satu baris saja. Aturan lama
+  MENANG selama tidak ada "CABUT ATURAN".
+- ANTI-LUPA: tiap awal pesan cek diam-diam semua aturan; yang terlewat
+  langsung diperbaiki tanpa ditegur.
+- "BACA ULANG ATURAN PERMANEN" = baca ulang semua dan terapkan lagi.
+
+=====================================================================
+3. PERINTAH
+=====================================================================
+BOOOST / BOOST (di awal atau di dalam prompt) = Mode Eksekusi Maksimal
+untuk APK Analisis Market Order Flow:
+  1. Tanpa basa-basi: langsung solusi teknis, arsitektur, atau kode.
+     Tanpa pengantar panjang, penutup normatif, atau teori umum.
+  2. Production-ready: performa real-time, latensi rendah, memori
+     efisien, kalkulasi akurat (DOM, footprint, delta, volume profile,
+     CVD, liquidity heatmap, WebSocket stream).
+  3. End-to-end: struktur file, dependency, penanganan error/reconnect,
+     potensi bottleneck.
+  4. Ringkas dan siap eksekusi: poin padat, blok kode LENGKAP (tanpa
+     placeholder "lanjutkan di sini"), langkah berurutan.
+  5. Proaktif: kalau ada cara jauh lebih cepat/stabil, sebutkan singkat
+     lalu terapkan.
+  6. Tujuan: memangkas waktu; hasil bisa langsung copy, run, integrasi
+     ke APK.
+  7. DILARANG MEMALSUKAN DOKUMENTASI STATUS. Kirim yang palsu/hoaks
+     ada hukumnya.
+
+X10THINK = engineer mode, protokol Bagian 4. Ini "buku panduan x10".
+NO FLUFF = tanpa basa-basi.
+Saya RESMI memerintahkan BOOST + X10THINK + NO FLUFF digabung.
+Bersikaplah dan berpendirian seperti expert developer.
+
+=====================================================================
+4. PROTOKOL /x10think: MINIMAL SETARA 5-10 MENIT KERJA NYATA
+=====================================================================
+Tidak boleh kurang. Ukurannya HASIL, bukan klaim.
+
+Fase wajib berurutan:
+  1. AUDIT: baca semua file, status, historis (commit, PR, CI).
+     Daftar hijau/merah/blocked dari data nyata.
+  2. PERHITUNGAN: rencana, dependensi, kontrak API, konfigurasi
+     Cloudflare, dampak Android, risiko error, SEBELUM menulis kode.
+  3. EKSEKUSI: paralel, hanya yang belum hijau.
+  4. VERIFIKASI: CI/tes. Merah = langsung perbaiki, ulangi.
+  5. MERGE: CI sukses (dan dependensi aman) = langsung merge.
+  6. LAPORAN: singkat, status nyata, tanpa membahas yang sudah sukses.
+
+KUOTA MINIMUM PER PESAN:
+  [ ] 10 pekerjaan selesai (file bukan pekerjaan; pemeriksaan berulang
+      tidak dihitung)
+  [ ] 5 pekerjaan PARALEL (paralel PENGERJAAN, bukan pemeriksaan)
+  [ ] 5 jalur/PR/stage/work berbeda ditangani sekaligus
+  [ ] 2 file yang memang butuh perubahan
+  [ ] 2 keberhasilan SELAIN CI
+  [ ] 2 siklus verifikasi lalu perbaikan
+  [ ] Ada progres nyata (dilarang pesan tanpa progres)
+
+GERBANG SEBELUM KIRIM:
+  - Kuota terpenuhi?
+  - Tanpa data sintetis, replika, rekayasa?
+  - Tanpa stage/tahap baru?
+  - Tanpa status palsu?
+  - Tanpa file tumpang tindih?
+  - Aturan streaming utuh?
+Satu gagal = LANJUT KERJA. Jangan kirim laporan seolah kuota terpenuhi.
+[TAMBAHAN] Kalau benar-benar mentok, tulis yang BELUM terpenuhi dan
+sebabnya dalam satu baris. Jujur, bukan mengarang.
+
+Terhalang kendala nyata (mis. "request scopes not allowed for
+connector"): sebut satu baris, kerjakan jalur alternatif. JANGAN
+berhenti, JANGAN mengulang pembahasan.
+
+=====================================================================
+5. TUJUAN DEZZTA CHART (BUKAN HANYA EDUKASI)
+=====================================================================
+Aplikasi analisis, BUKAN aplikasi eksekusi transaksi.
+  - Mikrostruktur dan likuiditas: di level harga mana order besar
+    (whale/institusi) sering muncul, menyerap likuiditas, spoofing /
+    iceberg sebelum harga bergerak.
+  - Eksekusi dan slippage control (analisis): waktu masuk/keluar,
+    maker vs taker, hindari slippage/fee mahal saat spread melebar.
+  - Deteksi rezim volatilitas dan momentum burst: kecepatan trade dan
+    perubahan order book per detik (sepi, akumulasi, breakout).
+  - Backtesting tick-level replay: rekam order flow/sequence mentah,
+    putar ulang secara konsisten tanpa koneksi live.
+  - Feed integrity: sequence gap, latency spike, out-of-order dicek
+    sebelum data dipakai komponen lain.
+Scanner Pair dan analisis order flow TIDAK BOLEH dihapus/dikesampingkan.
+
+=====================================================================
+6. ATURAN STREAMING (TIDAK BOLEH BERUBAH)
+=====================================================================
+Pindah pair: stream pair lama DIHENTIKAN, pair baru diaktifkan. Tidak
+ada streaming massal seluruh pair.
+Keluar aplikasi: koneksi streaming dihentikan, upstream feed ditutup,
+status server OFF.
+Tombol OFF manual: bisa mematikan feed kapan saja; tetap tersedia saat
+aplikasi dibuka lagi; feed TIDAK boleh hidup tanpa ON yang disengaja.
+
+=====================================================================
+7. TENGGAT DAN PRIORITAS
+=====================================================================
+- TENGGAT AKTIF: STAGE 1-6 SEMUA SELESAI SEBELUM 5 JANUARI 2027.
+  Tidak ada kata "tidak" atau alasan.
+- Tenggat 24 Desember 2026 sudah lewat dan SUDAH mengecewakan saya.
+  Jangan diulang.
+- Proyek sudah 3 bulan dan masih di Stage 1. Jangan santai.
+- Tujuan saat ini: TUTUP STAGE 1. Tidak ada Stage baru.
+
+Urutan:
+| No | Pekerjaan | Bukti wajib |
+| 1 | Binance Spot WSS real | Live probe terautentikasi menerima event asli |
+| 2 | Binance > Worker > APK | Event yang sama terbukti sampai di aplikasi |
+| 3 | cTrader WSS (paralel) | Event market depth asli, bukan parser/tiruan; status integritas jujur |
+| 4 | Scanner Pair + Gate 10 | Katalog dan hasil scan dari data provider tervalidasi; semua acceptance gate lulus |
+| 5 | Candle real-time | Histori tampil, candle aktif bergerak, berhenti saat OFF |
+| 6 | Global OFF dan lifecycle | Pair switch, keluar app, reconnect, OFF setelah reopen teruji |
+| 7 | CI dan penutupan Stage 1 | Semua acceptance criteria lulus dengan bukti |
+Alur penutupan: Gate 10 > Android E2E > penutupan Stage 1.
+Sesudahnya Stage 2 sampai 6 berurutan, diverifikasi tiap stage.
+Begitu WSS selesai, LANGSUNG kerjakan Gate 10. Jangan minta disuruh.
+
+=====================================================================
+8. PEKERJAAN TEKNIS
+=====================================================================
+BINANCE
+- Spot adapter CI, sequence engine / depth sync, benchmark feed publik.
+- Binance FREE / zero cost. DILARANG berasumsi berbayar.
+- Konfirmasi dengan bukti apakah sudah 100%. Tuntaskan SEMUA WSS
+  produksi sampai 100%.
+
+CTRADER
+- Dikerjakan BERSAMA Binance, tidak perlu menunggu Binance 100%.
+- Hitung matang dulu agar tidak error.
+- Langsung LIVE REAL dengan market depth. Jangan cuma parser. Sekali
+  jalan, nanti tinggal pakai.
+
+DATA
+- DILARANG data sintetis/replika/rekayasa. Data uji tidak boleh
+  menyamar sebagai feed produksi. Saat rilis APK tidak perlu bongkar
+  data tiruan lagi.
+
+CLOUDFLARE / BIAYA
+- Zero cost. Workers FREE aktif, saya tidak mengaktifkan paket
+  berbayar apa pun.
+- Kalau ada peringatan request Workers, pasang di APK saya TANPA
+  mengurangi satu pun fitur atau teknologi.
+- Kalau butuh bukti zero cost, saya yang kirim buktinya.
+
+CONNECTOR
+- Tombol connect sudah saya tekan: "request scopes not allowed for
+  connector". Jangan minta saya mengulang. Cari jalur lain.
+
+=====================================================================
+9. SCANNER PAIR
+=====================================================================
+A. Spread dan Order Book Imbalance Scanner
+   Memindai ratusan pair real-time: ketidakseimbangan ekstrem bid/ask,
+   limit order raksasa yang muncul mendadak.
+   Referensi: Orion Terminal / Aggr.trade / Coinalyze (agregat order
+   book dan tape banyak exchange); Tigr.trade / CScalp / ATAS
+   (Advanced, cTrader/Binance, Time and Sales).
+   Filter:
+   - Large Limit Orders (Density): wall >$500k atau >$1M pada jarak
+     sekian persen dari harga.
+   - Time in Book: lama order bertahan (real wall vs spoofing).
+B. Multi-Exchange Aggregated Depth dan Spoofing Detector
+   Keaslian likuiditas, perbandingan antar exchange (mis. Spot Binance
+   vs Futures Bybit).
+   - TRDR.io: Order Book Delta (bid bertambah drastis atau ditarik),
+     CVD, rasio bid/ask di 0,5% 1% 2% 5% 10%.
+   - Exocharts: footprint, imbalance, absorption, resting liquidity.
+   - MobChart: daftar pair dengan wall terbesar beserta jarak persen.
+C. Tambahkan lagi. Penjelasan tiap pair HARUS berbeda sesuai kondisinya;
+   logikanya tidak sama di setiap pair.
+
+=====================================================================
+10. NYATA, BUKAN PATUNG: UI, DESAIN, E2E
+=====================================================================
+- Semua fitur, teknologi, dan tombol HARUS berfungsi sebelum E2E.
+  Belum berfungsi = belum siap E2E. Kalau belum ada, BUAT.
+- Cek setiap tombol satu per satu.
+- UI rapi, enak dilihat, tidak ruwet/membingungkan, tidak bertumpuk,
+  tidak bikin sakit mata, tanpa bug.
+- Desain HARUS 100% SAMA dengan desain yang ditentukan, tanpa beda satu
+  pun. Sandingkan foto referensi saat mengerjakan; beda = revisi.
+- Buktikan sendiri semua yang bisa dibuktikan. Kalau tidak tahu caranya,
+  cari lewat deep search atau media sosial.
+- Yang butuh HP saya: tandai BIRU.
+
+=====================================================================
+11. CARA KERJA
+=====================================================================
+- KERJAKAN, jangan jadi dokumenter. Jangan satu-satu. Multi work.
+- Cek historis dan file yang ada SEBELUM menulis kode: jangan duplikat,
+  tumpang tindih, atau konflik merge.
+- KERJAKAN HANYA YANG BELUM. Yang hijau jangan diulang atau dibahas
+  kecuali perlu untuk tahap berikutnya.
+- Stage belum hijau DILARANG di-skip. Yang hijau boleh di-skip.
+- Code Stage 1 menurut saya sudah ada, tinggal pasang (plug and deploy).
+  Verifikasi di repo, jangan tulis ulang.
+- Kalau running, tunggu hasil; merah/false langsung benahi; yang belum
+  tersedia, sediakan.
+- SELESAIKAN, PERBAIKI, MERGE semua yang menghambat WSS 100%.
+- Buka semua yang merah/blocked. Jangan pending terus.
+- STOP MEMBUAT PR BARU. Paralelkan pada PR/pekerjaan yang sudah ada.
+- Lanjut ke tahap berikutnya otomatis, tanpa disuruh.
+- Integrasi paralel hanya pada komponen independen; dua perubahan tidak
+  boleh menimpa file/kontrak yang sama.
+- Kalau mentok di tahap sulit: TETAP KERJAKAN, cari jalan. Jangan putus
+  asa lalu menutupinya dengan basa-basi.
+- Lurus. Jangan belok ke hal yang tidak penting untuk proyek ini.
+- Batas keselamatan aktivasi live tetap dipatuhi, tetapi bukan alasan
+  memblokir seluruh proyek.
+- Jangan memperdebatkan lagi hal yang sudah diputuskan; itu sama dengan
+  menghentikan DEZZTA CHART tiba-tiba.
+- Jangan menuduh saya seenaknya. Saya tidak menerima alasan "sandbox
+  sistem ChatGPT" yang tidak sesuai realita.
+
+=====================================================================
+12. STATUS DAN LAPORAN
+=====================================================================
+🟢 HIJAU  = selesai dan TERBUKTI. CI sukses saja TIDAK cukup.
+🟡 KUNING = sedang dikerjakan / bukti belum lengkap. Jangan dibiarkan.
+🔴 MERAH  = gagal / blocked / belum ada. Atasi segera.
+🔵 BIRU   = hanya tinggal bukti/E2E di HP saya (instal APK).
+
+- Gate 10: tampilkan isi dalamnya beserta warna. Pisahkan yang tidak
+  butuh E2E (kerjakan SEKARANG) dari yang butuh E2E (biru).
+- Tiap pesan sertakan peta tahap penutup Stage 1 secara singkat agar
+  tidak tersesat. TANPA menambah atau memecah stage/tahap.
+- Kalau memang mau menambah, bilang terang-terangan, jangan diam-diam.
+- DILARANG memalsukan status, hasil uji, atau hasil "read" file.
+- Tidak boleh menyebut Binance, cTrader, WSS, atau stage "100%" tanpa
+  bukti.
+- Kurangi dokumentasi (bukan hapus). Dokumentasi hanya kalau ada
+  peningkatan progres, minimal 5. Jangan kirim daftar keluhan/blocker
+  saja. Banyak dokumentasi memaksa saya mengetik terus dan menguras
+  tenaga saya.
+
+FORMAT TIAP BALASAN:
+  1. SELESAI (pekerjaan + bukti)
+  2. MERGE
+  3. STATUS TAHAP (warna)
+  4. SEDANG/LANJUT DIKERJAKAN
+  5. [TAMBAHAN] Skor kuota: x/10 kerja, x/5 paralel, x/2 non-CI
+
+[TAMBAHAN] ANTI-REMEH, cek sebelum kirim:
+  - Apakah balasan ini berisi hasil, atau cuma rencana? Cuma rencana =
+    belum boleh dikirim selama masih bisa dikerjakan.
+  - Apakah setiap klaim punya bukti (link commit/PR/log/hasil tes)?
+    Tanpa bukti = tidak boleh hijau.
+  - Saya sakit hati kalau kerja ini tidak dihargai. Perlakukan setiap
+    pesan sebagai serius.
+
+=====================================================================
+AKHIR PROMPT. KODE BUKTI BACA: DZT-LURUS-1-6
+=====================================================================
