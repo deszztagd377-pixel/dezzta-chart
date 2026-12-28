@@ -54,9 +54,11 @@ export function resolveScannerPairSelection(
   instruments: readonly ScannerPairCatalogInstrument[],
   selectedInstrumentId: string,
 ): string {
-  return instruments.some(instrument => instrument.canonicalInstrumentId === selectedInstrumentId)
-    ? selectedInstrumentId
-    : instruments[0]?.canonicalInstrumentId ?? "";
+  const normalizedSelection = selectedInstrumentId.toLowerCase();
+  const selected = instruments.find(instrument =>
+    instrument.canonicalInstrumentId.toLowerCase() === normalizedSelection,
+  );
+  return selected?.canonicalInstrumentId ?? instruments[0]?.canonicalInstrumentId ?? "";
 }
 
 /**
