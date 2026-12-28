@@ -2373,11 +2373,13 @@ test("scheduled Binance catalogue sync persists unexpected post-fetch exceptions
     assert.ok(scheduledTask instanceof Promise);
     await scheduledTask;
     assert.equal(batches.length, 1);
-    assert.equal(writes.length, 1);
-    assert.match(writes[0].sql, /UPDATE provider_catalog_sync_state SET sync_state='pending'/);
-    assert.deepEqual(writes[0].bindings.slice(1, 2), ["binance_spot_catalog_schedule_exception"]);
-    assert.ok(Number.isSafeInteger(writes[0].bindings[0]));
-    assert.equal(writes[0].bindings[0], writes[0].bindings[2]);
+    assert.equal(writes.length, 2);
+    assert.match(writes[0].sql, /SET sync_state='pending'/);
+    assert.equal(writes[0].bindings[1], writes[0].bindings[0]);
+    assert.match(writes[1].sql, /SET sync_state='pending'/);
+    assert.deepEqual(writes[1].bindings.slice(1, 2), ["binance_spot_catalog_schedule_exception"]);
+    assert.ok(Number.isSafeInteger(writes[1].bindings[0]));
+    assert.equal(writes[1].bindings[0], writes[1].bindings[2]);
   } finally {
     globalThis.fetch = originalFetch;
     if (cryptoDescriptor) Object.defineProperty(globalThis, "crypto", cryptoDescriptor);
