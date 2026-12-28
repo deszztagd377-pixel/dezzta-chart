@@ -2433,6 +2433,74 @@ test("scheduled Binance catalogue sync persists the actual upstream failure and 
   }
 });
 
+test("scheduled Binance catalogue sync falls back to the official Spot REST host after primary transport failure", async () => {
+  const statements = [];
+  const stateUpdates = [];
+  const db = {
+    prepare(sql) {
+      let bindings = [];
+      return {
+        sql,
+        bind(...values) { bindings = values; return this; },
+        async run() {
+          stateUpdates.push({ sql, bindings });
+          return { success: true, meta: { changes: 1 } };
+        },
+      };
+    },
+    async batch(items) {
+      statements.push(...items);
+      return items.map(() => ({ success: true }));
+    },
+  };
+  const originalFetch = globalThis.fetch;
+  const fetchCalls = [];
+  globalThis.fetch = async input => {
+    const url = String(input);
+    fetchCalls.push(url);
+    if (url === "https://data-api.binance.vision/api/v3/exchangeInfo") {
+      throw new Error("primary public market-data host unavailable");
+    }
+    assert.equal(url, "https://api.binance.com/api/v3/exchangeInfo");
+    return new Response(JSON.stringify({
+      serverTime: 1798200000000,
+      symbols: [
+        { symbol: "BTCUSDT", status: "TRADING", baseAsset: "BTC", quoteAsset: "USDT", isSpotTradingAllowed: true },
+      ],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    let scheduledTask;
+    await worker.scheduled(
+      { cron: "0 */6 * * *" },
+      {
+        DB: db,
+        WEBSOCKET_OWNER_UID: "firebase-owner-uid",
+        BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT",
+      },
+      { waitUntil(promise) { scheduledTask = promise; } },
+    );
+    assert.ok(scheduledTask instanceof Promise);
+    await scheduledTask;
+    assert.deepEqual(fetchCalls, [
+      "https://data-api.binance.vision/api/v3/exchangeInfo",
+      "https://api.binance.com/api/v3/exchangeInfo",
+    ]);
+    assert.equal(statements.length, 3);
+    assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instruments")).length, 1);
+    assert.equal(statements.filter(item => item.sql.includes("INSERT INTO spot_provider_mappings")).length, 1);
+    assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instrument_entitlements")).length, 1);
+    assert.equal(stateUpdates.length, 2);
+    assert.match(stateUpdates[0].sql, /SET sync_state='pending'/);
+    assert.match(stateUpdates[1].sql, /SET sync_state='ready'/);
+    assert.deepEqual(stateUpdates[1].bindings.slice(0, 1), [1]);
+    assert.ok(!statements.some(item => /spot_market_data_control|ctrader_market_data_control|websocket_server_control|UPDATE.*enabled/i.test(item.sql)));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
 test("scheduled Binance catalogue sync uses the trusted scheduler identity and leaves every feed OFF", async () => {
   const statements = [];
   const stateUpdates = [];

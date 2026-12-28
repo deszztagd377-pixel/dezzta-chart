@@ -644,18 +644,38 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
     return json({ error: "spot_catalogue_allowlist_missing_or_malformed" }, 409);
   }
 
-  let response;
-  try {
-    response = await fetchImpl("https://data-api.binance.vision/api/v3/exchangeInfo", {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      redirect: "error",
-      signal: AbortSignal.timeout(8_000),
-    });
-  } catch {
-    return json({ error: "binance_exchange_info_unavailable" }, 503);
+  // Binance documents both the market-data-only host and the standard Spot
+  // REST host for public exchange metadata. Try the data-only host first, then
+  // the standard public REST host so a transient edge/DNS failure does not leave
+  // the canonical instrument catalogue empty.
+  let response = null;
+  let lastHttpStatus = null;
+  for (const endpoint of [
+    "https://data-api.binance.vision/api/v3/exchangeInfo",
+    "https://api.binance.com/api/v3/exchangeInfo",
+  ]) {
+    try {
+      const candidate = await fetchImpl(endpoint, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        redirect: "error",
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (candidate.ok) {
+        response = candidate;
+        break;
+      }
+      lastHttpStatus = candidate.status;
+      try { await candidate.body?.cancel(); } catch {}
+    } catch {
+      // Try the next documented public endpoint; do not expose transport details.
+    }
   }
-  if (!response.ok) return json({ error: "binance_exchange_info_http_error", upstreamStatus: response.status }, 503);
+  if (!response) {
+    return lastHttpStatus === null
+      ? json({ error: "binance_exchange_info_unavailable" }, 503)
+      : json({ error: "binance_exchange_info_http_error", upstreamStatus: lastHttpStatus }, 503);
+  }
   let payload;
   try {
     const text = await response.text();
