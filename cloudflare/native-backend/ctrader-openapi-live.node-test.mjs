@@ -211,6 +211,35 @@ test("normalizes real-format spot and depth events without fabricating provider 
   assert.equal(adapter.health().marketDataReadiness, "not_connected");
 });
 
+test("cTrader rejects a crossed local depth book before publishing it", async () => {
+  const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket });
+  await adapter.start();
+  const receivedAtMs = Date.now();
+
+  assert.equal(adapter.applyDepthDelta({
+    type: "depth_delta",
+    receivedAtMs,
+    newQuotes: [
+      { id: "bid-1", side: "bid", price: "1.1001", size: "2" },
+      { id: "ask-1", side: "ask", price: "1.1002", size: "3" },
+    ],
+    deletedQuotes: [],
+  }), true);
+  assert.equal(adapter.depthSnapshot().bids[0][0], "1.1001");
+  assert.equal(adapter.depthSnapshot().asks[0][0], "1.1002");
+
+  assert.equal(adapter.applyDepthDelta({
+    type: "depth_delta",
+    receivedAtMs: receivedAtMs + 1,
+    newQuotes: [{ id: "ask-2", side: "ask", price: "1.1000", size: "1" }],
+    deletedQuotes: [],
+  }), false);
+  assert.equal(adapter.health().depthIntegrity, "resync_required");
+  assert.equal(adapter.health().lastError, "ctrader_depth_crossed_book");
+  assert.equal(adapter.depthQuotes.size, 0, "invalid crossed depth must not remain visible");
+  await adapter.stop();
+});
+
 test("cTrader deleting the last depth quote does not leave an empty book marked usable", async () => {
   FakeWebSocket.instances = [];
   const adapter = new CtraderOpenApiLiveAdapter({ env, WebSocketImpl: FakeWebSocket });
