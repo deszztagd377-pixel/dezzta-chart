@@ -467,6 +467,17 @@ describe("explainScannerPairEvidence overflowed liquidity aggregates", () => {
 });
 
 
+describe("ScannerPair explanation input boundary", () => {
+  it("withholds malformed return and timestamp observations instead of describing them as equal", () => {
+    expect(explainScannerPairEvidence({ ...row, deltaVsBasePctPoints: Number.NaN }, "BTCUSDT", depth()))
+      .toBe("Scanner observation invalid; pair evidence withheld.");
+    expect(explainScannerPairEvidence({ ...row, returnPct: Number.POSITIVE_INFINITY }, "BTCUSDT", depth()))
+      .toBe("Scanner observation invalid; pair evidence withheld.");
+    expect(explainScannerPairEvidence({ ...row, latestTimestampMs: nowMs + 0.5 }, "BTCUSDT", depth()))
+      .toBe("Scanner observation invalid; pair evidence withheld.");
+  });
+});
+
 describe("large aggregate price-level removal explanation", () => {
   const observedChange = (removedLargeLevels: unknown) => ({
     state: "observed" as const,
