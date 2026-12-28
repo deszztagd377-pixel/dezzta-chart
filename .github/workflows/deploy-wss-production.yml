@@ -1,6 +1,12 @@
 name: DEZZTA CHART - Deploy Production WSS Chain
 
 on:
+  push:
+    branches:
+      - 'work/cloudflare-native-backend'
+    paths:
+      - 'cloudflare/**'
+      - '.github/workflows/deploy-wss-production.yml'
   workflow_dispatch:
     inputs:
       public_wss_base_url:
@@ -21,19 +27,55 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: deploy-production-wss
   cancel-in-progress: false
 
 jobs:
+  ci_gate:
+    name: Require successful CI for this exact commit
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Wait for the matching CI run to pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&event=push&per_page=20")"
+            match="$(jq -c --arg sha "$GITHUB_SHA" '[.workflow_runs[] | select(.head_sha == $sha and .event == "push")] | sort_by(.created_at) | last // empty' <<< "$runs")"
+            if [ -n "$match" ]; then
+              status="$(jq -r '.status' <<< "$match")"
+              conclusion="$(jq -r '.conclusion // ""' <<< "$match")"
+              if [ "$status" = "completed" ]; then
+                if [ "$conclusion" = "success" ]; then
+                  echo "Exact-commit CI passed: $GITHUB_SHA"
+                  exit 0
+                fi
+                echo "::error::Exact-commit CI completed with conclusion: $conclusion"
+                exit 1
+              fi
+            fi
+            sleep 10
+          done
+          echo "::error::Timed out waiting for exact-commit CI: $GITHUB_SHA"
+          exit 1
+
   deploy:
+    needs: [ci_gate]
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || needs.ci_gate.result == 'success') }}
     name: Deploy native backend, origin, and public WSS ingress
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout selected commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -128,6 +170,8 @@ jobs:
     steps:
       - name: Checkout selected commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -160,7 +204,7 @@ jobs:
 
       - name: Verify deployed WSS readiness and selected provider mode
         env:
-          PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url }}
+          PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url || 'https://dezzta-chart-public-wss.deszztagd377.workers.dev' }}
           REQUIRE_AUTHENTICATED_SPOT_LIVE: ${{ inputs.probe_binance_live }}
           SPOT_SMOKE_ID_TOKEN: ${{ inputs.probe_binance_live && secrets.SPOT_SMOKE_ID_TOKEN || '' }}
           SPOT_SMOKE_SYMBOL: ${{ inputs.probe_binance_live && vars.SPOT_SMOKE_SYMBOL || '' }}
@@ -178,7 +222,7 @@ jobs:
       - name: Enforce persisted Global OFF even if an authenticated live probe fails
         if: ${{ always() && (inputs.probe_binance_live || inputs.probe_ctrader_live) }}
         env:
-          PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url }}
+          PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url || 'https://dezzta-chart-public-wss.deszztagd377.workers.dev' }}
           GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ secrets.GLOBAL_OFF_SMOKE_ID_TOKEN }}
         run: |
           node --input-type=module <<'NODE'
