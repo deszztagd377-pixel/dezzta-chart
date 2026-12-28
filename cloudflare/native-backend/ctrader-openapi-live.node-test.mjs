@@ -568,6 +568,18 @@ test("cTrader OAuth refresh rejects whitespace-only rotated tokens", async () =>
   }), /ctrader_token_refresh_invalid_response/);
 });
 
+test("cTrader OAuth refresh rejects expiry values that cannot form a safe absolute timestamp", async () => {
+  await assert.rejects(refreshCtraderAccessToken({
+    clientId: "client", clientSecret: "secret", refreshToken: "old-refresh",
+    fetchImpl: async () => new Response(JSON.stringify({
+      accessToken: "new-access",
+      refreshToken: "new-refresh",
+      expiresIn: Number.MAX_SAFE_INTEGER,
+      tokenType: "bearer",
+    }), { status: 200 }),
+  }), /ctrader_token_refresh_invalid_response/);
+});
+
 test("sends protocol heartbeat on an idle live connection and stops its timer", async () => {
   FakeWebSocket.instances = [];
   const adapter = new CtraderOpenApiLiveAdapter({
