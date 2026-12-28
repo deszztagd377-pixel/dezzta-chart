@@ -20,6 +20,13 @@ function depth(sequence: number, overrides: Record<string, unknown> = {}): SpotM
   } as SpotMarketEvent;
 }
 describe('ScannerDepthSnapshotStore', () => {
+  it('rejects null and non-object boundary inputs without throwing or mutating cache', () => {
+    const store = new ScannerDepthSnapshotStore();
+    expect(store.publish(null as never, identity)).toBe(false);
+    expect(store.publish(depth(1), null as never)).toBe(false);
+    expect(store.getSnapshot().snapshots).toHaveLength(0);
+  });
+
   it('rejects provider depth events with missing, invalid, or future event time', () => {
     const store = new ScannerDepthSnapshotStore();
     expect(store.publish(depth(1, { eventTimeMs: undefined }), identity)).toBe(false);
