@@ -2334,11 +2334,14 @@ test("scheduled Binance catalogue sync persists the actual upstream failure and 
     return new Response(JSON.stringify({ code: -1003, msg: "Too many requests" }), { status: 503 });
   };
   try {
+    let scheduledTask;
     await worker.scheduled(
       { cron: "0 */6 * * *" },
       { DB: db, WEBSOCKET_OWNER_UID: "firebase-owner-uid", BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT" },
-      { waitUntil(promise) { return promise; } },
+      { waitUntil(promise) { scheduledTask = promise; } },
     );
+    assert.ok(scheduledTask instanceof Promise);
+    await scheduledTask;
     assert.equal(writes.length, 1);
     assert.match(writes[0].sql, /UPDATE provider_catalog_sync_state SET sync_state='pending'/);
     assert.deepEqual(writes[0].bindings.slice(1, 2), ["binance_exchange_info_http_error"]);
