@@ -1685,9 +1685,10 @@ test("owner catalog sync imports only allowlisted live Binance Spot metadata and
   assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instruments")).length, 2);
   assert.equal(statements.filter(item => item.sql.includes("INSERT INTO spot_provider_mappings")).length, 2);
   assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instrument_entitlements")).length, 2);
-  assert.equal(stateUpdates.length, 1);
-  assert.match(stateUpdates[0].sql, /UPDATE provider_catalog_sync_state SET sync_state='ready'/);
-  assert.deepEqual(stateUpdates[0].bindings.slice(0, 1), [2]);
+  assert.equal(stateUpdates.length, 2);
+  assert.match(stateUpdates[0].sql, /SET sync_state='pending'/);
+  assert.match(stateUpdates[1].sql, /SET sync_state='ready'/);
+  assert.deepEqual(stateUpdates[1].bindings.slice(0, 1), [2]);
   assert.equal(body.contentHash.length, 64);
   assert.ok(!statements.some(item => /spot_market_data_control|UPDATE.*enabled/i.test(item.sql)));
   assert.ok(calls.some(call => call.url === "https://data-api.binance.vision/api/v3/exchangeInfo"));
@@ -2181,10 +2182,11 @@ test("ALL_TRADING_SPOT imports every real active Spot symbol in bounded D1 batch
   assert.ok(batchSizes.every(size => size <= 90));
   assert.equal(statements.length, 1_000 * 3);
   assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instruments")).length, 1_000);
-  assert.equal(stateUpdates.length, 1);
-  assert.match(stateUpdates[0].sql, /UPDATE provider_catalog_sync_state SET sync_state='ready'/);
-  assert.equal(stateUpdates[0].bindings[0], 1_000);
-  assert.match(stateUpdates[0].bindings[2], /^[a-f0-9]{64}$/);
+  assert.equal(stateUpdates.length, 2);
+  assert.match(stateUpdates[0].sql, /SET sync_state='pending'/);
+  assert.match(stateUpdates[1].sql, /SET sync_state='ready'/);
+  assert.equal(stateUpdates[1].bindings[0], 1_000);
+  assert.match(stateUpdates[1].bindings[2], /^[a-f0-9]{64}$/);
   assert.ok(!statements.some(item => /spot_market_data_control|UPDATE.*enabled/i.test(item.sql)));
 });
 
@@ -2217,6 +2219,8 @@ test("Spot instrument listing exposes the 2,000-symbol catalogue while remaining
   assert.deepEqual((await response.json()).instruments, [{ symbol: "BTCUSDT" }, { symbol: "ETHUSDT" }]);
   assert.match(query, /LIMIT \?/);
   assert.equal(bindings[3], 2_000);
+  assert.match(query, /provider_catalog_sync_state/);
+  assert.match(query, /sync_state='ready'/);
   assert.ok(!/UPDATE|INSERT|DELETE/i.test(query));
 });
 
@@ -2473,9 +2477,10 @@ test("scheduled Binance catalogue sync uses the trusted scheduler identity and l
     assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instruments")).length, 2);
     assert.equal(statements.filter(item => item.sql.includes("INSERT INTO spot_provider_mappings")).length, 2);
     assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instrument_entitlements")).length, 2);
-    assert.equal(stateUpdates.length, 1);
-    assert.match(stateUpdates[0].sql, /UPDATE provider_catalog_sync_state SET sync_state='ready'/);
-    assert.deepEqual(stateUpdates[0].bindings.slice(0, 1), [2]);
+    assert.equal(stateUpdates.length, 2);
+    assert.match(stateUpdates[0].sql, /SET sync_state='pending'/);
+    assert.match(stateUpdates[1].sql, /SET sync_state='ready'/);
+    assert.deepEqual(stateUpdates[1].bindings.slice(0, 1), [2]);
     assert.ok(!statements.some(item => /spot_market_data_control|ctrader_market_data_control|websocket_server_control|UPDATE.*enabled/i.test(item.sql)));
   } finally {
     globalThis.fetch = originalFetch;
@@ -2511,4 +2516,45 @@ test("scheduled Binance catalogue sync records missing owner configuration in D1
   assert.deepEqual(writes[0].bindings.slice(1, 2), ["owner_control_not_configured"]);
   assert.ok(Number.isSafeInteger(writes[0].bindings[0]));
   assert.equal(writes[0].bindings[0], writes[0].bindings[2]);
+});
+
+
+test("owner catalogue sync keeps partial D1 batches unavailable until a complete ready commit", async () => {
+  const token = makeSignedFirebaseToken();
+  const stateUpdates = [];
+  const db = {
+    prepare(sql) {
+      let bindings = [];
+      return {
+        bind(...values) { bindings = values; return this; },
+        async run() {
+          stateUpdates.push({ sql, bindings });
+          return { success: true, meta: { changes: 1 } };
+        },
+      };
+    },
+    async batch(items) {
+      return items.map((_, index) => ({ success: index !== 0 }));
+    },
+  };
+  const fetchImpl = makeFirebaseLookupFetch({ localId: "firebase-user-123", validSince: "0", disabled: false }, []);
+  const upstreamFetch = async input => {
+    if (String(input).includes("googleapis.com")) return fetchImpl(input);
+    return new Response(JSON.stringify({ symbols: [
+      { symbol: "BTCUSDT", status: "TRADING", baseAsset: "BTC", quoteAsset: "USDT", isSpotTradingAllowed: true },
+    ] }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const response = await syncBinanceSpotCatalog(request("/v1/owner/spot/catalog/sync", {
+    method: "POST", headers: { Authorization: "Bearer " + token },
+  }), {
+    DB: db, WEBSOCKET_OWNER_UID: "firebase-user-123",
+    BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT", ...firebaseVerifierEnv,
+  }, upstreamFetch, Date.parse("2026-12-28T12:00:00.000Z"));
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    error: "spot_catalogue_batch_unconfirmed", syncedSymbolCount: 0, requestedSymbolCount: 1,
+  });
+  assert.equal(stateUpdates.length, 1);
+  assert.match(stateUpdates[0].sql, /SET sync_state='pending'/);
+  assert.equal(stateUpdates[0].bindings[0], Date.parse("2026-12-28T12:00:00.000Z"));
 });

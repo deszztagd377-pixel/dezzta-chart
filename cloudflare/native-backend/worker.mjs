@@ -702,6 +702,17 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
 
   let syncedSymbolCount = 0;
   try {
+    const pendingState = await env.DB.prepare(
+      "UPDATE provider_catalog_sync_state SET sync_state='pending',last_attempt_at_ms=?,last_error_code=NULL,updated_at_ms=? " +
+      "WHERE provider='binance_spot' AND dataset='SPOT'",
+    ).bind(nowMs, nowMs).run();
+    if (pendingState?.success === false || pendingState?.meta?.changes !== 1) {
+      return json({ error: "spot_catalogue_sync_state_pending_write_unconfirmed" }, 503);
+    }
+  } catch {
+    return json({ error: "spot_catalogue_sync_state_pending_write_failed" }, 503);
+  }
+  try {
     const symbolsPerBatch = Math.floor(SPOT_CATALOG_BATCH_STATEMENTS / 3);
     for (let offset = 0; offset < selected.length; offset += symbolsPerBatch) {
       const batchItems = selected.slice(offset, offset + symbolsPerBatch);
@@ -795,6 +806,8 @@ async function listAuthorizedSpotInstruments(request, env, fetchImpl = fetch) {
       "WHERE m.provider='binance_spot' AND m.dataset='SPOT' AND m.market_type='spot' " +
       "AND m.valid_from_ns<=? AND (m.valid_to_ns IS NULL OR m.valid_to_ns>?) " +
       "AND i.is_active=1 AND e.subject_id=? AND e.status='active' " +
+      "AND EXISTS (SELECT 1 FROM provider_catalog_sync_state s " +
+      "WHERE s.provider='binance_spot' AND s.dataset='SPOT' AND s.sync_state='ready') " +
       "ORDER BY m.raw_symbol,m.canonical_id LIMIT ?",
     ).bind(nowNs, nowNs, authentication.principal.subject, SPOT_CATALOG_LIMIT).all();
     return json({ provider: "binance_spot", dataset: "SPOT", marketType: "spot", instruments: result.results || [] });
