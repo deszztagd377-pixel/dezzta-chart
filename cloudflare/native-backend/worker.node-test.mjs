@@ -2313,6 +2313,74 @@ test("Binance Spot ticket binds the exact HTTP Origin to the downstream WSS hand
   }
 });
 
+test("scheduled Binance catalogue sync persists unexpected post-fetch exceptions", async () => {
+  const writes = [];
+  const batches = [];
+  const db = {
+    prepare(sql) {
+      let bindings = [];
+      return {
+        bind(...values) { bindings = values; return this; },
+        async run() {
+          writes.push({ sql, bindings });
+          return { success: true, meta: { changes: 1 } };
+        },
+      };
+    },
+    async batch(items) {
+      batches.push(items);
+      return items.map(() => ({ success: true }));
+    },
+  };
+  const originalFetch = globalThis.fetch;
+  const cryptoDescriptor = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  const originalCrypto = globalThis.crypto;
+  const originalDigest = originalCrypto.subtle.digest.bind(originalCrypto.subtle);
+  let digestCalls = 0;
+  try {
+    globalThis.fetch = async input => {
+      assert.equal(String(input), "https://data-api.binance.vision/api/v3/exchangeInfo");
+      return new Response(JSON.stringify({
+        serverTime: 1798200000000,
+        symbols: [{
+          symbol: "BTCUSDT", status: "TRADING", baseAsset: "BTC",
+          quoteAsset: "USDT", isSpotTradingAllowed: true,
+        }],
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    };
+    Object.defineProperty(globalThis, "crypto", {
+      configurable: true,
+      value: {
+        subtle: {
+          async digest(...args) {
+            digestCalls += 1;
+            if (digestCalls === 2) throw new Error("catalogue_hash_runtime_failure");
+            return originalDigest(...args);
+          },
+        },
+      },
+    });
+    let scheduledTask;
+    await worker.scheduled(
+      { cron: "0 */6 * * *" },
+      { DB: db, WEBSOCKET_OWNER_UID: "firebase-owner-uid", BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT" },
+      { waitUntil(promise) { scheduledTask = promise; } },
+    );
+    assert.ok(scheduledTask instanceof Promise);
+    await scheduledTask;
+    assert.equal(batches.length, 1);
+    assert.equal(writes.length, 1);
+    assert.match(writes[0].sql, /UPDATE provider_catalog_sync_state SET sync_state='pending'/);
+    assert.deepEqual(writes[0].bindings.slice(1, 2), ["binance_spot_catalog_schedule_exception"]);
+    assert.ok(Number.isSafeInteger(writes[0].bindings[0]));
+    assert.equal(writes[0].bindings[0], writes[0].bindings[2]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (cryptoDescriptor) Object.defineProperty(globalThis, "crypto", cryptoDescriptor);
+    else delete globalThis.crypto;
+  }
+});
+
 test("scheduled Binance catalogue sync persists the actual upstream failure and attempt time", async () => {
   const writes = [];
   const db = {
