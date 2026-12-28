@@ -18,11 +18,12 @@ class D1BackupDumpVerificationTests(unittest.TestCase):
         db.close()
         return dump
 
-    def test_all_twelve_migrations_restore_and_pass_integrity(self):
+    def test_current_migration_schema_restores_and_passes_integrity(self):
         result = verify_dump_text(self.build_schema_dump())
         self.assertTrue(result["valid"])
         self.assertEqual(result["integrity"], "ok")
         self.assertEqual(result["required_tables"], 19)
+        self.assertEqual(result["required_columns"], 24)
         self.assertEqual(result["foreign_key_violations"], 0)
         self.assertEqual(set(result["control_row_counts"]), {
             "websocket_server_control", "ohlcv_server_control",
@@ -51,6 +52,21 @@ class D1BackupDumpVerificationTests(unittest.TestCase):
                 dump = self.build_schema_dump() + f"\nDROP TABLE {table};\n"
                 with self.assertRaisesRegex(ValueError, "backup_schema_incomplete"):
                     verify_dump_text(dump)
+
+    def test_backup_rejects_active_hub_schema_missing_lease_fencing_column(self):
+        dump = self.build_schema_dump() + """
+DROP TABLE active_quote_hubs;
+CREATE TABLE active_quote_hubs (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    canonical_id TEXT NOT NULL,
+    updated_at_ms INTEGER NOT NULL
+);
+"""
+        with self.assertRaisesRegex(
+            ValueError,
+            "backup_schema_columns_incomplete:active_quote_hubs:lease_token",
+        ):
+            verify_dump_text(dump)
 
     def test_malformed_sql_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "backup_restore_sql_invalid"):
