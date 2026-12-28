@@ -651,6 +651,53 @@ test("cTrader hub refreshes an expiring token using the rotated refresh token", 
   assert.equal((await state.storage.get("ctraderOAuthTokenState")).refreshToken, "new-refresh-token");
 });
 
+test("concurrent cTrader OAuth consumers share one refresh and persist the rotated token", async () => {
+  const state = makeState();
+  await state.storage.put("ctraderOAuthTokenState", {
+    accessToken: "expired-access-token",
+    refreshToken: "single-use-refresh-token",
+    expiresAtMs: Date.now() - 1,
+    tokenType: "bearer",
+  });
+  let refreshCalls = 0;
+  let releaseRefresh;
+  const refreshGate = new Promise(resolve => { releaseRefresh = resolve; });
+  const hub = new CtraderMarketHub(state, {
+    DB: makeDb(1),
+    CTRADER_CLIENT_ID: "client-id",
+    CTRADER_CLIENT_SECRET: "client-secret",
+    CTRADER_REFRESH_TOKEN: "stale-bootstrap-token",
+  }, {
+    fetchImpl: async url => {
+      refreshCalls += 1;
+      assert.equal(new URL(String(url)).searchParams.get("refresh_token"), "single-use-refresh-token");
+      await refreshGate;
+      return Response.json({
+        accessToken: "shared-new-access-token",
+        refreshToken: "shared-new-refresh-token",
+        expiresIn: 3600,
+        tokenType: "bearer",
+      });
+    },
+  });
+
+  const first = hub.resolveAdapterEnv();
+  const second = hub.resolveAdapterEnv();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(refreshCalls, 1, "rotating refresh token must only be consumed once");
+  releaseRefresh();
+  const [firstEnv, secondEnv] = await Promise.all([first, second]);
+  assert.equal(firstEnv.CTRADER_ACCESS_TOKEN, "shared-new-access-token");
+  assert.equal(secondEnv.CTRADER_ACCESS_TOKEN, "shared-new-access-token");
+  assert.deepEqual(await state.storage.get("ctraderOAuthTokenState"), {
+    accessToken: "shared-new-access-token",
+    refreshToken: "shared-new-refresh-token",
+    expiresAtMs: (await state.storage.get("ctraderOAuthTokenState")).expiresAtMs,
+    tokenType: "bearer",
+  });
+  assert.ok(Number.isSafeInteger((await state.storage.get("ctraderOAuthTokenState")).expiresAtMs));
+});
+
 test("cTrader hub fails closed on token refresh failure without opening an adapter", async () => {
   const state = makeState();
   let adapterCreations = 0;
