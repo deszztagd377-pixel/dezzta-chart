@@ -1697,12 +1697,35 @@ async function handleRequest(request, env) {
   return json({ error: "not_found" }, 404);
 }
 
+async function recordScheduledBinanceCatalogFailure(db, failureCode) {
+  if (!validDbBinding(db)) return false;
+  const attemptedAtMs = Date.now();
+  try {
+    const recorded = await db.prepare(
+      "UPDATE provider_catalog_sync_state SET sync_state='pending',last_attempt_at_ms=?,last_error_code=?,updated_at_ms=? " +
+      "WHERE provider='binance_spot' AND dataset='SPOT'",
+    ).bind(attemptedAtMs, failureCode, attemptedAtMs).run();
+    if (recorded?.success === false || recorded?.meta?.changes !== 1) {
+      console.error("binance_spot_catalog_failure_state_unconfirmed", failureCode);
+      return false;
+    }
+    return true;
+  } catch {
+    console.error("binance_spot_catalog_failure_state_write_failed", failureCode);
+    return false;
+  }
+}
+
 export default {
   async scheduled(controller, env, ctx) {
     const task = (async () => {
-      if (!validDbBinding(env?.DB) ||
-          typeof env.WEBSOCKET_OWNER_UID !== "string" ||
+      if (!validDbBinding(env?.DB)) {
+        console.error("binance_spot_catalog_schedule_not_configured");
+        return;
+      }
+      if (typeof env.WEBSOCKET_OWNER_UID !== "string" ||
           !env.WEBSOCKET_OWNER_UID.trim()) {
+        await recordScheduledBinanceCatalogFailure(env.DB, "owner_control_not_configured");
         console.error("binance_spot_catalog_schedule_not_configured");
         return;
       }
@@ -1726,18 +1749,7 @@ export default {
         const failureCode = typeof failure.error === "string" &&
           /^[a-z0-9_]{1,96}$/.test(failure.error)
           ? failure.error : "binance_spot_catalog_schedule_failed";
-        const attemptedAtMs = Date.now();
-        try {
-          const recorded = await env.DB.prepare(
-            "UPDATE provider_catalog_sync_state SET sync_state='pending',last_attempt_at_ms=?,last_error_code=?,updated_at_ms=? " +
-            "WHERE provider='binance_spot' AND dataset='SPOT'",
-          ).bind(attemptedAtMs, failureCode, attemptedAtMs).run();
-          if (recorded?.success === false || recorded?.meta?.changes !== 1) {
-            console.error("binance_spot_catalog_failure_state_unconfirmed", failureCode);
-          }
-        } catch {
-          console.error("binance_spot_catalog_failure_state_write_failed", failureCode);
-        }
+        await recordScheduledBinanceCatalogFailure(env.DB, failureCode);
         console.error("binance_spot_catalog_schedule_failed", response.status, failureCode);
       }
     })();

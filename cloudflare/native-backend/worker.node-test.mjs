@@ -2481,3 +2481,34 @@ test("scheduled Binance catalogue sync uses the trusted scheduler identity and l
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("scheduled Binance catalogue sync records missing owner configuration in D1", async () => {
+  const writes = [];
+  const db = {
+    prepare(sql) {
+      let bindings = [];
+      return {
+        bind(...values) { bindings = values; return this; },
+        async run() {
+          writes.push({ sql, bindings });
+          return { success: true, meta: { changes: 1 } };
+        },
+      };
+    },
+    async batch() { throw new Error("catalogue writes must not run without owner configuration"); },
+  };
+  let scheduledTask;
+  await worker.scheduled(
+    { cron: "0 */6 * * *" },
+    { DB: db, BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT" },
+    { waitUntil(promise) { scheduledTask = promise; } },
+  );
+  assert.ok(scheduledTask instanceof Promise);
+  await scheduledTask;
+  assert.equal(writes.length, 1);
+  assert.match(writes[0].sql, /UPDATE provider_catalog_sync_state SET sync_state='pending'/);
+  assert.deepEqual(writes[0].bindings.slice(1, 2), ["owner_control_not_configured"]);
+  assert.ok(Number.isSafeInteger(writes[0].bindings[0]));
+  assert.equal(writes[0].bindings[0], writes[0].bindings[2]);
+});
