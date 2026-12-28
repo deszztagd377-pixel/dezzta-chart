@@ -689,16 +689,22 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
     return json({ error: "spot_catalogue_allowlist_missing_or_malformed" }, 409);
   }
 
-  // Binance documents both the market-data-only host and the standard Spot
-  // REST host for public exchange metadata. Try the data-only host first, then
-  // the standard public REST host so a transient edge/DNS failure does not leave
-  // the canonical instrument catalogue empty.
+  // Binance documents multiple public Spot REST base endpoints. Try the
+  // market-data-only host first, then the standard and regional endpoints.
+  // The fallback set avoids treating one edge/DNS failure as a provider outage.
   let response = null;
   let lastHttpStatus = null;
+  const endpointFailures = [];
   for (const endpoint of [
     "https://data-api.binance.vision/api/v3/exchangeInfo",
     "https://api.binance.com/api/v3/exchangeInfo",
+    "https://api-gcp.binance.com/api/v3/exchangeInfo",
+    "https://api1.binance.com/api/v3/exchangeInfo",
+    "https://api2.binance.com/api/v3/exchangeInfo",
+    "https://api3.binance.com/api/v3/exchangeInfo",
+    "https://api4.binance.com/api/v3/exchangeInfo",
   ]) {
+    const host = new URL(endpoint).hostname;
     try {
       const candidate = await fetchImpl(endpoint, {
         method: "GET",
@@ -711,12 +717,15 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
         break;
       }
       lastHttpStatus = candidate.status;
+      endpointFailures.push({ host, outcome: "http_error", status: candidate.status });
       try { await candidate.body?.cancel(); } catch {}
-    } catch {
-      // Try the next documented public endpoint; do not expose transport details.
+    } catch (error) {
+      const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
+      endpointFailures.push({ host, outcome: timedOut ? "timeout" : "network_error" });
     }
   }
   if (!response) {
+    console.error("binance_exchange_info_endpoints_exhausted", JSON.stringify(endpointFailures));
     return lastHttpStatus === null
       ? json({ error: "binance_exchange_info_unavailable" }, 503)
       : json({ error: "binance_exchange_info_http_error", upstreamStatus: lastHttpStatus }, 503);
