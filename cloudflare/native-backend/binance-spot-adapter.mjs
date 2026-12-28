@@ -358,8 +358,17 @@ function validateDepthEvent(event, expectedSymbol) {
   if (event.type !== "depth_update" || event.provider !== "binance_spot" ||
       event.symbol !== expectedSymbol || !Number.isSafeInteger(event.firstUpdateId) ||
       !Number.isSafeInteger(event.finalUpdateId) || event.firstUpdateId < 0 ||
-      event.finalUpdateId < event.firstUpdateId || !Array.isArray(event.bids) ||
-      !Array.isArray(event.asks)) throw new TypeError("Invalid Binance Spot depth event");
+      event.finalUpdateId < event.firstUpdateId ||
+      !Number.isSafeInteger(event.eventTimeMs) || event.eventTimeMs < 1_000_000_000_000 ||
+      event.eventTimeMs > 9_999_999_999_999) {
+    throw new TypeError("Invalid Binance Spot depth event");
+  }
+  // The exported book engine is also called directly by internal consumers and
+  // tests; do not assume every event passed through parseBinanceSpotMessage.
+  // Validate both sides before mutating a copied book so malformed levels cannot
+  // poison sorting, best-bid/ask calculations, or downstream order-flow metrics.
+  levels(event.bids, "depth bids");
+  levels(event.asks, "depth asks");
 }
 
 /**
