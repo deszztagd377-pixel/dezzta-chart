@@ -1440,6 +1440,32 @@ test("reserves account and shard request units before each real REST depth snaps
   }
 });
 
+test("depth snapshot reader cancels an oversized streaming response before buffering it", async () => {
+  const upstream = new BinanceSpotUpstream(makeContext(), {}, async () =>
+    new Response(JSON.stringify({ accepted: true }), { status: 200 }),
+  );
+  upstream.accountDailyQuotaGuard = { reserveRequestUnits: async () => true };
+  upstream.dailyQuotaGuard = { reserveRequestUnits: () => true };
+  const originalFetch = globalThis.fetch;
+  let cancelled = false;
+  globalThis.fetch = async () => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(1_000_001));
+    },
+    cancel() { cancelled = true; },
+  }), { status: 200 });
+  try {
+    await assert.rejects(upstream.synchronizeDepth("BTCUSDT", {
+      snapshot: null, buffer: [], status: "syncing", sequenceGaps: 0,
+      duplicateOrReplayFrames: 0, outOfOrderFrames: 0,
+      snapshotRetryAfterMs: 0, book: null,
+    }), /Binance depth snapshot exceeds byte limit/);
+    assert.equal(cancelled, true, "oversized upstream response must be cancelled immediately");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("does not issue a REST depth snapshot when account request budget is exhausted", async () => {
   const upstream = new BinanceSpotUpstream(makeContext(), {}, async () =>
     new Response(JSON.stringify({ accepted: true }), { status: 200 }),
