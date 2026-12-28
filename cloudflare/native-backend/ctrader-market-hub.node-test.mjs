@@ -1188,3 +1188,56 @@ test("cTrader OFF latch fences a fresh hub instance when durable storage is reta
   assert.equal(adapterCreations, 1, "the fresh instance must not create another provider adapter");
   assert.equal(nextHub.health().connected, false);
 });
+
+
+test("cTrader global OFF fences an OAuth refresh already in flight before adapter creation", async () => {
+  const state = makeState();
+  await state.storage.put("ctraderOAuthTokenState", {
+    accessToken: "expired-access-token",
+    refreshToken: "single-use-refresh-token",
+    expiresAtMs: Date.now() - 1,
+    tokenType: "bearer",
+  });
+  let adapterCreations = 0;
+  let releaseRefresh;
+  let refreshStartedResolve;
+  const refreshStarted = new Promise(resolve => { refreshStartedResolve = resolve; });
+  const refreshGate = new Promise(resolve => { releaseRefresh = resolve; });
+  const hub = new CtraderMarketHub(state, {
+    DB: makeDb(1),
+    CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+    CTRADER_CLIENT_ID: "client-id",
+    CTRADER_CLIENT_SECRET: "client-secret",
+    CTRADER_REFRESH_TOKEN: "stale-bootstrap-token",
+  }, {
+    adapterFactory: () => {
+      adapterCreations += 1;
+      return fakeAdapterFactory({}, {});
+    },
+    fetchImpl: async () => {
+      refreshStartedResolve();
+      await refreshGate;
+      return Response.json({
+        accessToken: "refreshed-access-token",
+        refreshToken: "rotated-refresh-token",
+        expiresIn: 3600,
+        tokenType: "bearer",
+      });
+    },
+  });
+
+  const starting = hub.ensureStarted("EURUSD");
+  await refreshStarted;
+  const stopping = hub.stopAll();
+  await new Promise(resolve => setImmediate(resolve));
+  releaseRefresh();
+
+  await assert.rejects(starting, /global_off_interrupted_start/);
+  const stopped = await stopping;
+  assert.equal(stopped.confirmed, true);
+  assert.equal(adapterCreations, 0);
+  assert.equal(hub.adapter, null);
+  assert.equal(hub.health().connected, false);
+  assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
+  assert.equal((await state.storage.get("ctraderOAuthTokenState")).refreshToken, "rotated-refresh-token");
+});
