@@ -98,13 +98,62 @@ jobs:
           if not isinstance(payload, dict) or payload.get("status") != "ready":
               reason = payload.get("reason") if isinstance(payload, dict) else "invalid_payload"
               raise SystemExit(f"backend readiness is not ready: {reason}")
-          required = {"service", "storage", "schema", "websocket"}
-          if not required.issubset(payload):
-              raise SystemExit("readiness endpoint omitted required backend contract fields")
+
+          # The deployed Worker may still expose its original flattened /ready
+          # contract until the next backend deployment. Normalize only the
+          # documented legacy fields; missing cTrader account validity fails closed.
+          legacy_flat_contract = (
+              "spot" not in payload and "ctrader" not in payload and
+              "spotStatus" in payload and "ctraderStatus" in payload
+          )
+          if legacy_flat_contract:
+              payload = {
+                  **payload,
+                  "spot": {
+                      "status": payload.get("spotStatus"),
+                      "reason": payload.get("spotReason"),
+                      "ingestEnabled": payload.get("spotIngestEnabled"),
+                      "sourceApproved": payload.get("spotSourceApproved"),
+                      "providerTermsVerified": payload.get("spotProviderTermsVerified"),
+                      "zeroCostBillingVerified": payload.get("spotZeroCostBillingVerified"),
+                  },
+                  "ctrader": {
+                      "status": payload.get("ctraderStatus"),
+                      "reason": payload.get("ctraderReason"),
+                      "bindingConfigured": payload.get("ctraderBindingConfigured"),
+                      "enabled": payload.get("ctraderEnabled"),
+                      "credentialsConfigured": payload.get("ctraderCredentialsConfigured"),
+                      "accountIdValid": payload.get("ctraderAccountIdValid", False),
+                      "sourceApproved": payload.get("ctraderSourceApproved"),
+                      "providerTermsVerified": payload.get("ctraderProviderTermsVerified"),
+                      "zeroCostBillingVerified": payload.get("ctraderZeroCostBillingVerified"),
+                      "symbolsConfigured": payload.get("ctraderSymbolsConfigured"),
+                      "ready": payload.get("ctraderReady"),
+                      "marketDataFresh": payload.get("ctraderMarketDataFresh"),
+                      "marketDataReadiness": payload.get("ctraderMarketDataReadiness"),
+                      "lastSpotEventAgeMs": payload.get("ctraderLastSpotEventAgeMs"),
+                      "lastDepthEventAgeMs": payload.get("ctraderLastDepthEventAgeMs"),
+                      "marketDataFreshnessThresholdMs": payload.get("ctraderMarketDataFreshnessThresholdMs"),
+                      "depthSequenceAvailable": payload.get("ctraderDepthSequenceAvailable"),
+                      "depthSnapshotComplete": payload.get("ctraderDepthSnapshotComplete"),
+                      "depthIntegrity": payload.get("ctraderDepthIntegrity"),
+                  },
+              }
+              for field in ("websocketServerEnabled", "ohlcvServerEnabled"):
+                  if type(payload.get(field)) is not bool:
+                      raise SystemExit(f"legacy readiness omitted or mistyped {field}")
+                  print(f"{field}=" + str(payload[field]).lower())
+              print("readiness_contract=legacy_flat_fail_closed_compatibility")
+          else:
+              required = {"service", "storage", "schema", "websocket"}
+              if not required.issubset(payload):
+                  raise SystemExit("readiness endpoint omitted required backend contract fields")
+              if payload.get("storage") != "d1" or payload.get("schema") != "native-v2" or payload.get("websocket") != "durable-object":
+                  raise SystemExit("readiness endpoint reported an unexpected backend contract")
+              print("readiness_contract=native_v2_structured")
+
           if payload.get("service") != "dezzta-chart-native-backend":
               raise SystemExit("readiness endpoint reported an unexpected backend service identity")
-          if payload.get("storage") != "d1" or payload.get("schema") != "native-v2" or payload.get("websocket") != "durable-object":
-              raise SystemExit("readiness endpoint reported an unexpected backend contract")
           print("readiness_payload_status=ready")
           for provider_name in ("spot", "ctrader"):
               provider = payload.get(provider_name)
