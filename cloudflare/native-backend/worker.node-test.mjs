@@ -1701,6 +1701,48 @@ test("owner catalog sync imports only allowlisted live Binance Spot metadata and
   assert.ok(calls.some(call => call.url === "https://data-api.binance.vision/api/v3/exchangeInfo"));
 });
 
+test("owner catalogue sync reaches documented Binance REST fallback hosts after primary endpoints fail", async () => {
+  const db = {
+    prepare() {
+      return {
+        bind() { return this; },
+        async run() { return { success: true, meta: { changes: 1 } }; },
+      };
+    },
+    async batch(items) { return items.map(() => ({ success: true })); },
+  };
+  const attempted = [];
+  const upstreamFetch = async input => {
+    const url = String(input);
+    attempted.push(url);
+    if (url === "https://api1.binance.com/api/v3/exchangeInfo") {
+      return new Response(JSON.stringify({ symbols: [
+        { symbol: "BTCUSDT", status: "TRADING", baseAsset: "BTC", quoteAsset: "USDT", isSpotTradingAllowed: true },
+      ] }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    throw new TypeError("simulated network failure");
+  };
+  const response = await syncBinanceSpotCatalog(
+    request("/v1/owner/spot/catalog/sync", { method: "POST" }),
+    {
+      DB: db,
+      WEBSOCKET_OWNER_UID: "firebase-user-123",
+      BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT",
+    },
+    upstreamFetch,
+    Date.parse("2026-12-28T12:00:00.000Z"),
+    { subject: "firebase-user-123" },
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(attempted, [
+    "https://data-api.binance.vision/api/v3/exchangeInfo",
+    "https://api.binance.com/api/v3/exchangeInfo",
+    "https://api-gcp.binance.com/api/v3/exchangeInfo",
+    "https://api1.binance.com/api/v3/exchangeInfo",
+  ]);
+  assert.deepEqual((await response.json()).syncedSymbols, ["BTCUSDT"]);
+});
+
 test("owner catalog sync rejects duplicate provider symbols before any D1 write", async () => {
   const token = makeSignedFirebaseToken();
   let batches = 0;
