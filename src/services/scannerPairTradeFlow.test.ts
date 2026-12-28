@@ -221,6 +221,15 @@ describe("ScannerPairTradeFlowAccumulator receive-time integrity", () => {
 });
 
 
+describe("ScannerPairTradeFlowAccumulator untrusted boundary inputs", () => {
+  it("rejects null and non-object event or identity inputs without throwing", () => {
+    const accumulator = new ScannerPairTradeFlowAccumulator();
+    expect(accumulator.publish(null as never, btc)).toBe(false);
+    expect(accumulator.publish(trade(), null as never)).toBe(false);
+    expect(accumulator.snapshot().tradeCount).toBe(0);
+  });
+});
+
 describe("ScannerPairTradeFlowAccumulator aggregate trade ID bounds", () => {
   it("accepts the unsigned 64-bit maximum and rejects values beyond it or unbounded strings", () => {
     const flow = new ScannerPairTradeFlowAccumulator();
