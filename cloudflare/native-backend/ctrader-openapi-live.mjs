@@ -625,6 +625,25 @@ export class CtraderOpenApiLiveAdapter {
       this.setStatus("resync_required", this.lastError);
       return false;
     }
+    // Do not publish a locally crossed book as usable market depth. cTrader
+    // does not provide a sequence or authoritative snapshot for safe repair,
+    // so invalidate the local view and require a fresh authenticated session.
+    let bestBid = null;
+    let bestAsk = null;
+    for (const quote of this.depthQuotes.values()) {
+      if (quote.side === "bid" && (!bestBid || decimalCompare(quote.price, bestBid.price) > 0)) {
+        bestBid = quote;
+      } else if (quote.side === "ask" && (!bestAsk || decimalCompare(quote.price, bestAsk.price) < 0)) {
+        bestAsk = quote;
+      }
+    }
+    if (bestBid && bestAsk && decimalCompare(bestBid.price, bestAsk.price) >= 0) {
+      this.depthQuotes.clear();
+      this.depthResyncRequired = true;
+      this.lastError = "ctrader_depth_crossed_book";
+      this.setStatus("resync_required", this.lastError);
+      return false;
+    }
     this.depthRevision += 1;
     this.lastDepthEventAtMs = event.receivedAtMs;
     if (receivedAtMonotonicMs !== undefined) this.lastDepthEventMonotonicMs = receivedAtMonotonicMs;
