@@ -121,7 +121,8 @@ export function findSelectedPairDepthSnapshot(
 ): OrderBookSnapshot | undefined {
   const canonicalInstrumentId = instrument.canonicalInstrumentId.toLowerCase();
   return snapshots.find(snapshot =>
-    snapshot.canonicalInstrumentId === canonicalInstrumentId &&
+    typeof snapshot.canonicalInstrumentId === "string" &&
+    snapshot.canonicalInstrumentId.toLowerCase() === canonicalInstrumentId &&
     snapshot.symbol === instrument.rawSymbol &&
     snapshot.venue === instrument.venue,
   );
