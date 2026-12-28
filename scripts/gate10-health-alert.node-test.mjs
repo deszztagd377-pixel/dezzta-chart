@@ -92,6 +92,23 @@ test("Gate 10 checks backend readiness separately from process liveness", () => 
   assert.match(workflow, /provider_name\}_provider_reason=/);
 });
 
+test("Gate 10 accepts the deployed flat readiness contract without weakening provider gates", () => {
+  assert.match(workflow, /legacy_flat_contract = \(/);
+  assert.match(workflow, /"spotStatus" in payload and "ctraderStatus" in payload/);
+  for (const field of [
+    "spotIngestEnabled", "spotSourceApproved", "spotProviderTermsVerified",
+    "spotZeroCostBillingVerified", "ctraderBindingConfigured", "ctraderEnabled",
+    "ctraderCredentialsConfigured", "ctraderSourceApproved",
+    "ctraderProviderTermsVerified", "ctraderZeroCostBillingVerified",
+    "ctraderSymbolsConfigured", "ctraderReady",
+  ]) assert.ok(workflow.includes(`payload.get("${field}")`), `missing legacy readiness field ${field}`);
+  assert.match(workflow, /payload\.get\("ctraderAccountIdValid", false\)/);
+  assert.match(workflow, /readiness_contract=legacy_flat_fail_closed_compatibility/);
+  assert.match(workflow, /type\(payload\.get\(field\)\) is not bool/);
+  assert.match(workflow, /websocketServerEnabled/);
+  assert.match(workflow, /ohlcvServerEnabled/);
+});
+
 test("Gate 10 readiness pins the expected native backend service identity", () => {
   assert.match(workflow, /payload\.get\("service"\) != "dezzta-chart-native-backend"/);
   assert.match(workflow, /unexpected backend service identity/);
