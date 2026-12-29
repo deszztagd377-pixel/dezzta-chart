@@ -11,7 +11,7 @@ vi.mock("../auth/AuthProvider", () => ({
   useAuth: () => authState,
 }));
 
-import ScannerPairPanel, { buildScannerCoverageDetails, createScannerFrameScheduler, findSelectedPairDepthSnapshot, stopScannerPairStream, switchScannerSelectedPair } from "./ScannerPairPanel";
+import ScannerPairPanel, { buildScannerCoverageDetails, createScannerFrameScheduler, describeScannerLargeVisibleLevels, describeScannerRemovedLargeLevels, findSelectedPairDepthSnapshot, stopScannerPairStream, switchScannerSelectedPair } from "./ScannerPairPanel";
 import type { SpotInstrument } from "../services/spotMarketDataClient";
 import { scannerQuoteAssetLabel } from "./ScannerPairPanel";
 
@@ -118,6 +118,62 @@ describe("scannerQuoteAssetLabel", () => {
     expect(scannerQuoteAssetLabel(undefined)).toBe("quote asset");
     expect(scannerQuoteAssetLabel({ quoteAsset: "usdt" })).toBe("quote asset");
     expect(scannerQuoteAssetLabel({ quoteAsset: "" })).toBe("quote asset");
+  });
+});
+
+describe("describeScannerLargeVisibleLevels", () => {
+  it("shows quote-denominated size, distance and aggregate price-level presence without implying individual order age", () => {
+    expect(describeScannerLargeVisibleLevels([{
+      side: "bid",
+      price: 100,
+      size: 5_000,
+      quoteNotional: 500_000,
+      distancePct: 0.5,
+      observedDurationMs: 12_500,
+      threshold: ">=500k quote",
+    }], "USDT")).toEqual([
+      "BID 500,000 USDT @ 100 · >=500k quote · 0.50% from midpoint · aggregate-level present 12.5s",
+    ]);
+  });
+
+  it("marks missing duration and distance as unavailable and caps the rendered sample", () => {
+    const levels = Array.from({ length: 12 }, (_, index) => ({
+      side: "ask" as const,
+      price: 101 + index,
+      size: 10_000,
+      quoteNotional: 1_010_000 + index,
+      distancePct: null,
+      observedDurationMs: null,
+      threshold: ">=1M quote" as const,
+    }));
+    const result = describeScannerLargeVisibleLevels(levels, "USDT");
+    expect(result).toHaveLength(10);
+    expect(result[0]).toContain("distance unavailable");
+    expect(result[0]).toContain("aggregate-level presence unavailable");
+  });
+});
+
+describe("describeScannerRemovedLargeLevels", () => {
+  it("reports removed aggregate levels with observed duration and disappearance interval", () => {
+    expect(describeScannerRemovedLargeLevels([{
+      side: "ask",
+      price: 101,
+      quoteNotional: 1_010_000,
+      observedDurationMs: 8_000,
+      removalIntervalMs: 100,
+    }], "USDT")).toEqual([
+      "ASK 1,010,000 USDT @ 101 · aggregate-level observed 8.0s · disappeared between snapshots in 100ms",
+    ]);
+  });
+
+  it("does not invent an observed duration when provider continuity metadata is absent", () => {
+    expect(describeScannerRemovedLargeLevels([{
+      side: "bid",
+      price: 99,
+      quoteNotional: 600_000,
+      observedDurationMs: null,
+      removalIntervalMs: 250,
+    }], "USDT")[0]).toContain("aggregate-level duration unavailable");
   });
 });
 

@@ -3,7 +3,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { assertSpotCatalogReadback, fetchSpotInstruments, syncSpotCatalog, type SpotInstrument } from "../services/spotMarketDataClient";
 import { spotMarketDataSeriesStore, useSpotMarketDataSeriesRevision } from "../services/spotMarketDataSeriesStore";
 import { buildScannerPairCatalogOptions, compareScannerPairs, resolveScannerPairSelection, type ScannerPairBar } from "../services/scannerPairMath";
-import { analyzeOrderBookSnapshot, describeOrderBookSnapshot, type OrderBookSnapshot } from "../services/scannerPairOrderBook";
+import { analyzeOrderBookSnapshot, describeOrderBookSnapshot, type OrderBookLargeVisibleLevel, type OrderBookSnapshot } from "../services/scannerPairOrderBook";
 import { explainScannerPairEvidence } from "../services/scannerPairExplanation";
 import {
   fetchBinanceSpotPublicCatalog,
@@ -21,7 +21,7 @@ import { assessBinanceSpotSnapshotFreshness } from "../services/binanceSpotSnaps
 import { compareBinanceSpotTopOfBookSnapshots, type BinanceSpotTopOfBookChangeSet } from "../services/binanceSpotTopOfBookChange";
 import { isScannerTradeFlowFresh, ScannerPairTradeFlowAccumulator, type ScannerTradeFlowSnapshot } from "../services/scannerPairTradeFlow";
 import { ScannerTradeActivityAccumulator, type ScannerTradeActivitySnapshot } from "../services/scannerPairTradeActivity";
-import { ScannerLiquidityChangeAccumulator, type ScannerLiquidityChangeSnapshot } from "../services/scannerPairLiquidityChange";
+import { ScannerLiquidityChangeAccumulator, type ScannerLiquidityChangeSnapshot, type ScannerRemovedLargeLevel } from "../services/scannerPairLiquidityChange";
 import { ScannerSelectedPairStream } from "../services/scannerSelectedPairStream";
 import "./ScannerPairPanel.css";
 
@@ -134,6 +134,33 @@ export function scannerQuoteAssetLabel(instrument: Pick<SpotInstrument, "quoteAs
   return typeof quoteAsset === "string" && /^[A-Z0-9]{2,12}$/.test(quoteAsset)
     ? quoteAsset
     : "quote asset";
+}
+
+export function describeScannerLargeVisibleLevels(
+  levels: readonly OrderBookLargeVisibleLevel[],
+  quoteAsset: string,
+): string[] {
+  return levels.slice(0, 10).map(level => {
+    const distance = level.distancePct === null
+      ? "distance unavailable"
+      : `${level.distancePct.toFixed(2)}% from midpoint`;
+    const presence = level.observedDurationMs === null
+      ? "aggregate-level presence unavailable"
+      : `aggregate-level present ${(level.observedDurationMs / 1000).toFixed(1)}s`;
+    return `${level.side.toUpperCase()} ${formatDepth(level.quoteNotional)} ${quoteAsset} @ ${formatDepth(level.price)} · ${level.threshold} · ${distance} · ${presence}`;
+  });
+}
+
+export function describeScannerRemovedLargeLevels(
+  levels: readonly ScannerRemovedLargeLevel[],
+  quoteAsset: string,
+): string[] {
+  return levels.slice(0, 5).map(level => {
+    const presence = level.observedDurationMs === null
+      ? "aggregate-level duration unavailable"
+      : `aggregate-level observed ${(level.observedDurationMs / 1000).toFixed(1)}s`;
+    return `${level.side.toUpperCase()} ${formatDepth(level.quoteNotional)} ${quoteAsset} @ ${formatDepth(level.price)} · ${presence} · disappeared between snapshots in ${level.removalIntervalMs}ms`;
+  });
 }
 
 function formatDepth(value: number): string {
@@ -816,6 +843,19 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
               <span>Ask net: {formatDepth(liquidityChangeSnapshot.ask.netQuoteDelta)} quote</span>
               <span>Ask added / removed: {formatDepth(liquidityChangeSnapshot.ask.addedQuote)} / {formatDepth(liquidityChangeSnapshot.ask.removedQuote)}</span>
               <span>Sequence: {liquidityChangeSnapshot.previousSequence} → {liquidityChangeSnapshot.sequence} · {(liquidityChangeSnapshot.intervalMs ?? 0)} ms</span>
+              {liquidityChangeSnapshot.removedLargeLevels?.length ? (
+                <span>
+                  Large aggregate levels disappeared: {describeScannerRemovedLargeLevels(
+                    liquidityChangeSnapshot.removedLargeLevels,
+                    scannerQuoteAssetLabel(baseInstrument),
+                  ).join("; ")}
+                  {liquidityChangeSnapshot.removedLargeLevels.length > 5
+                    ? `; +${liquidityChangeSnapshot.removedLargeLevels.length - 5} more`
+                    : ""}
+                </span>
+              ) : (
+                <span>No qualifying ≥500k quote aggregate level disappeared in this interval.</span>
+              )}
             </>
           ) : <span>{liquidityChangeSnapshot ? "Baseline captured; waiting for the next consecutive depth snapshot." : "Menunggu dua snapshot depth berurutan untuk pair aktif."}</span>}
           <small>Perubahan quote notional pada level harga agregat yang terlihat di dua snapshot Binance berurutan. Penambahan/penarikan level bukan bukti spoofing, iceberg, atau identitas pelaku.</small>
@@ -825,9 +865,15 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
         ) : (
           <div className="scanner-pair__table-wrap">
             <table className="scanner-pair__table scanner-pair__depth-table">
-              <thead><tr><th>Pair</th><th>Spread (bps)</th><th>Bid depth</th><th>Ask depth</th><th>Imbalance</th><th>Top concentration B/A</th><th>Imbalance by distance</th><th>Largest visible level B/A</th><th>Observed price-level presence</th><th>Interpretasi snapshot</th></tr></thead>
+              <thead><tr><th>Pair</th><th>Spread (bps)</th><th>Bid depth</th><th>Ask depth</th><th>Imbalance</th><th>Top concentration B/A</th><th>Imbalance by distance</th><th>Largest visible level B/A</th><th>Observed price-level presence</th><th>Large visible levels ≥500k quote</th><th>Interpretasi snapshot</th></tr></thead>
               <tbody>
-                {freshDepthRows.map(({ snapshot, analysis }) => analysis.ok ? (
+                {freshDepthRows.map(({ snapshot, analysis }) => {
+                  if (!analysis.ok) return null;
+                  const quoteAsset = instruments.find(instrument =>
+                    instrument.canonicalInstrumentId.toLowerCase() === snapshot.canonicalInstrumentId.toLowerCase(),
+                  )?.quoteAsset ?? "quote asset";
+                  const largeLevelDetails = describeScannerLargeVisibleLevels(analysis.largeVisibleLevels, quoteAsset);
+                  return (
                   <tr key={snapshot.canonicalInstrumentId}>
                     <td>{analysis.symbol}</td>
                     <td>{analysis.spreadBps === null ? "—" : analysis.spreadBps.toFixed(3)}</td>
@@ -848,9 +894,22 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
                       <span>Bid max: {analysis.maxBidLevelPresenceMs === null ? "—" : `${(analysis.maxBidLevelPresenceMs / 1000).toFixed(1)}s`}</span>
                       <span>Ask max: {analysis.maxAskLevelPresenceMs === null ? "—" : `${(analysis.maxAskLevelPresenceMs / 1000).toFixed(1)}s`}</span>
                     </td>
+                    <td className="scanner-pair__bands">
+                      {largeLevelDetails.length ? (
+                        <>
+                          {largeLevelDetails.map((detail, index) => (
+                            <span key={`${snapshot.canonicalInstrumentId}:large-level:${index}`}>{detail}</span>
+                          ))}
+                          {analysis.largeVisibleLevels.length > largeLevelDetails.length && (
+                            <span>+{analysis.largeVisibleLevels.length - largeLevelDetails.length} more visible levels</span>
+                          )}
+                        </>
+                      ) : "No visible aggregate level ≥500k quote."}
+                    </td>
                     <td className="scanner-pair__interpretation">{describeOrderBookSnapshot(analysis)}</td>
                   </tr>
-                ) : null)}
+                  );
+                })}
               </tbody>
             </table>
           </div>
