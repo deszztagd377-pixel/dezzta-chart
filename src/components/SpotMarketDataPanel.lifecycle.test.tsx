@@ -12,6 +12,7 @@ const services = vi.hoisted(() => ({
   fetchInstruments: vi.fn(),
   selectPreferred: vi.fn(),
   syncCatalog: vi.fn(),
+  fetchPublicCatalog: vi.fn(),
   fetchGlobal: vi.fn(),
   disableGlobal: vi.fn(),
   enableGlobal: vi.fn(),
@@ -30,6 +31,9 @@ vi.mock("../services/spotMarketDataClient", () => ({
   fetchSpotInstruments: services.fetchInstruments,
   selectPreferredSpotInstrument: services.selectPreferred,
   syncSpotCatalog: services.syncCatalog,
+}));
+vi.mock("../services/binanceSpotBookTicker", () => ({
+  fetchBinanceSpotPublicCatalog: services.fetchPublicCatalog,
 }));
 vi.mock("../services/spotMarketDataSeriesStore", () => ({
   spotMarketDataSeriesStore: {
@@ -115,6 +119,7 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
     services.fetchInstruments.mockReset().mockResolvedValue([instrument]);
     services.selectPreferred.mockReset().mockReturnValue(instrument);
     services.syncCatalog.mockReset();
+    services.fetchPublicCatalog.mockReset();
     services.fetchGlobal.mockReset().mockResolvedValue(control(true));
     services.disableGlobal.mockReset();
     services.enableGlobal.mockReset();
@@ -146,6 +151,55 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+  });
+
+  it("bootstraps an empty production catalogue from a fresh browser-fetched Binance snapshot", async () => {
+    const catalogSnapshot = {
+      source: "binance_public_exchange_info" as const,
+      requestCount: 1 as const,
+      receivedAtMs: Date.now(),
+      scannedSymbols: 2,
+      eligibleSymbols: 2,
+      rejectedRows: 0,
+      instruments: [
+        { rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT" },
+        { rawSymbol: "ETHUSDT", baseAsset: "ETH", quoteAsset: "USDT" },
+      ],
+    };
+    services.fetchInstruments
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([instrument]);
+    services.fetchPublicCatalog.mockResolvedValue(catalogSnapshot);
+    services.syncCatalog.mockResolvedValue({
+      provider: "binance_spot",
+      symbolCount: 2,
+    });
+
+    await act(async () => {
+      root.render(
+        <SpotMarketDataPanel
+          httpApiBaseUrl="https://api.example.test"
+          marketDataApiBaseUrl="https://market.example.test"
+          isActive
+        />,
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(services.fetchPublicCatalog).toHaveBeenCalledOnce();
+    expect(services.syncCatalog).toHaveBeenCalledWith(expect.objectContaining({
+      baseUrl: "https://api.example.test",
+      idToken: "owner-token",
+      catalogSnapshot,
+    }));
+    expect(services.fetchInstruments).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain("BTC/USDT");
+    expect(button(container, "STREAM ON").disabled).toBe(false);
   });
 
   it("closes the local socket immediately while the authenticated global OFF request is still pending", async () => {
