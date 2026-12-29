@@ -368,7 +368,7 @@ jobs:
         if: ${{ always() && !cancelled() }}
         run: npm test
 
-      - name: Verify live Binance public REST scanner feed (single request)
+      - name: Verify live Binance public REST catalogue and all-pair scanner feed (two requests)
         if: ${{ always() && !cancelled() }}
         env:
           DEZZTA_BINANCE_LIVE_SMOKE: "true"
