@@ -211,6 +211,10 @@ describe("ScannerPairPanel", () => {
     );
 
     expect(markup).toContain("Scanner Pair");
+    expect(markup).toContain("Mode publik:");
+    expect(markup).toContain("top-of-book REST tanpa login");
+    expect(markup).toContain("Pair WSS tetap nonaktif");
+    expect(markup).not.toContain("Login diperlukan");
     expect(markup).toContain("FEED INTEGRITY");
     expect(markup).toContain("60-second rolling accepted-event window");
     expect(markup).toContain("WAITING");
