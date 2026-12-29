@@ -391,3 +391,14 @@ test("one-minute Binance kline timestamps must align to the UTC minute boundary"
     );
   }
 });
+
+
+test("Binance Spot parser accepts Unicode exchange symbols from the explicit catalogue", () => {
+  const symbol = "币安人生USDT";
+  const parsed = parseBinanceSpotMessage({
+    e: "trade", s: symbol, t: 9, p: "100.00", q: "0.25",
+    T: 1_797_076_850_000, m: false,
+  }, { allowedSymbols: new Set([symbol]) });
+  assert.equal(parsed.symbol, symbol);
+  assert.equal(parsed.takerSide, "buy");
+});

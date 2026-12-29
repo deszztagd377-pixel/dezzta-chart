@@ -3054,3 +3054,29 @@ test("owner catalogue sync keeps partial D1 batches unavailable until a complete
   assert.match(stateUpdates[0].sql, /SET sync_state='pending'/);
   assert.equal(stateUpdates[0].bindings[0], Date.parse("2026-12-28T12:00:00.000Z"));
 });
+
+
+test("Binance catalogue snapshot accepts Unicode asset names returned by Exchange Information", () => {
+  const snapshot = buildBinanceSpotCatalogSnapshot({
+    symbols: [{
+      symbol: "币安人生USDT",
+      baseAsset: "币安人生",
+      quoteAsset: "USDT",
+      status: "TRADING",
+      isSpotTradingAllowed: true,
+    }],
+  }, Date.now());
+  assert.deepEqual(snapshot.instruments, [{
+    rawSymbol: "币安人生USDT",
+    baseAsset: "币安人生",
+    quoteAsset: "USDT",
+  }]);
+});
+
+test("Binance allowlist accepts short and Unicode source symbols", () => {
+  assert.deepEqual(parseBinanceSpotAllowlist("WTRY,币安人生USDT"), {
+    valid: true,
+    symbols: ["WTRY", "币安人生USDT"],
+    reason: null,
+  });
+});

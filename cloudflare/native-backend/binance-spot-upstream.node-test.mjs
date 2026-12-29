@@ -1679,3 +1679,13 @@ test("each successful Binance upstream connection receives a distinct depth sess
     await upstream.stop();
   }
 });
+
+
+test("Binance Spot stream builder accepts short and Unicode provider symbols", () => {
+  assert.deepEqual(buildBinanceSpotStreams(["WTRY"]), [
+    "wtry@aggTrade", "wtry@kline_1m", "wtry@depth@100ms",
+  ]);
+  assert.deepEqual(buildBinanceSpotStreams(["币安人生USDT"]), [
+    "币安人生usdt@aggTrade", "币安人生usdt@kline_1m", "币安人生usdt@depth@100ms",
+  ]);
+});

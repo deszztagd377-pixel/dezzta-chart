@@ -107,3 +107,21 @@ test("binds parsed Spot market events only to the matching canonical Spot instru
     ...parsed, type: "contract",
   }, identity, { allowedSymbols }), /does not match/);
 });
+
+
+test("Spot identity supports Unicode assets and one-character base assets", () => {
+  const symbol = "币安人生USDT";
+  const result = normalizeSpotInstrumentIdentity({
+    ...identity,
+    symbol,
+    baseAsset: "币安人生",
+  }, { allowedSymbols: new Set([symbol]) });
+  assert.equal(result.symbol, symbol);
+  assert.equal(result.baseAsset, "币安人生");
+  const short = normalizeSpotInstrumentIdentity({
+    ...identity,
+    symbol: "WTRY",
+    baseAsset: "W",
+  }, { allowedSymbols: new Set(["WTRY"]) });
+  assert.equal(short.symbol, "WTRY");
+});
