@@ -240,4 +240,48 @@ describe("CtraderMarketDataPanel global OFF lifecycle", () => {
     expect(container.querySelector(".ctrader-market-data-panel__heading strong")?.textContent).toBe("CLOSED");
   });
 
+
+  it("shows the exact missing cTrader readiness gates without exposing credential values", async () => {
+    const missingConfiguration = [
+      "CTRADER_CLIENT_ID",
+      "CTRADER_CLIENT_SECRET",
+      "CTRADER_REFRESH_TOKEN",
+      "CTRADER_ACCOUNT_ID",
+      "CTRADER_ALLOWED_SYMBOLS",
+      "CTRADER_SOURCE_APPROVED",
+      "CTRADER_PROVIDER_TERMS_VERIFIED",
+      "CTRADER_ZERO_COST_BILLING_VERIFIED",
+    ];
+    const blocked = serverState(false, 3);
+    blocked.readiness = {
+      credentialsConfigured: false,
+      sourceApproved: false,
+      providerTermsVerified: false,
+      zeroCostBillingVerified: false,
+      symbolsConfigured: false,
+      missingConfiguration,
+      ready: false,
+    };
+    services.getServerState.mockResolvedValue(blocked);
+
+    await act(async () => {
+      root.render(
+        <CtraderMarketDataPanel
+          apiBaseUrl="https://api.example.test"
+          marketDataApiBaseUrl="https://market.example.test"
+          isActive
+        />,
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(container.textContent).toContain("Konfigurasi cTrader belum lengkap");
+    for (const key of missingConfiguration) {
+      expect(container.textContent).toContain(key);
+    }
+    expect(container.textContent).not.toContain("view-only-refresh-token");
+  });
+
 });
