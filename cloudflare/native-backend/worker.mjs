@@ -13,6 +13,14 @@ const MAX_SYNCED_SPOT_SYMBOLS = 2_000;
 const SPOT_CATALOG_BATCH_STATEMENTS = 90;
 const TICKET_TTL_MS = 90_000;
 const FIREBASE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
+const GITHUB_OIDC_JWKS_URL = "https://token.actions.githubusercontent.com/.well-known/jwks";
+const GITHUB_CATALOG_INGEST_AUDIENCE = "dezzta-chart-catalog-ingest";
+const GITHUB_CATALOG_INGEST_REPOSITORY = "deszztagd377-pixel/dezzta-chart";
+const GITHUB_CATALOG_INGEST_REPOSITORY_ID = "1439885950";
+const GITHUB_CATALOG_INGEST_OWNER_ID = "350345825";
+const GITHUB_CATALOG_INGEST_REF = "refs/heads/work/cloudflare-native-backend";
+const GITHUB_CATALOG_INGEST_WORKFLOW_REF =
+  "deszztagd377-pixel/dezzta-chart/.github/workflows/deploy-wss-production.yml@refs/heads/work/cloudflare-native-backend";
 
 function json(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -261,6 +269,91 @@ async function checkSchema(db) {
     missingTables,
     missingColumns,
   };
+}
+
+export async function verifyGitHubActionsOidcToken(token, fetchImpl = fetch, nowMs = Date.now()) {
+  if (typeof token !== "string" || token.length < 100 || token.length > 8192) {
+    throw new Error("github_oidc_token_invalid");
+  }
+  const parts = token.split(".");
+  if (parts.length !== 3 || parts.some(part => part.length > 8192)) {
+    throw new Error("github_oidc_token_invalid");
+  }
+  let header;
+  let claims;
+  try {
+    header = decodeJsonSegment(parts[0]);
+    claims = decodeJsonSegment(parts[1]);
+  } catch {
+    throw new Error("github_oidc_token_invalid");
+  }
+  const audienceValid = claims?.aud === GITHUB_CATALOG_INGEST_AUDIENCE ||
+    (Array.isArray(claims?.aud) && claims.aud.includes(GITHUB_CATALOG_INGEST_AUDIENCE));
+  if (header?.alg !== "RS256" || typeof header.kid !== "string" ||
+      claims?.iss !== "https://token.actions.githubusercontent.com" ||
+      !audienceValid ||
+      claims.repository !== GITHUB_CATALOG_INGEST_REPOSITORY ||
+      String(claims.repository_id) !== GITHUB_CATALOG_INGEST_REPOSITORY_ID ||
+      String(claims.repository_owner_id) !== GITHUB_CATALOG_INGEST_OWNER_ID ||
+      claims.ref !== GITHUB_CATALOG_INGEST_REF ||
+      claims.ref_type !== "branch" ||
+      claims.workflow_ref !== GITHUB_CATALOG_INGEST_WORKFLOW_REF ||
+      !["push", "workflow_dispatch"].includes(claims.event_name) ||
+      claims.runner_environment !== "github-hosted" ||
+      !Number.isSafeInteger(claims.exp) ||
+      !Number.isSafeInteger(claims.iat)) {
+    throw new Error("github_oidc_claims_invalid");
+  }
+  const nowSeconds = Math.floor(nowMs / 1000);
+  if (claims.exp <= nowSeconds || claims.exp > nowSeconds + 900 ||
+      claims.iat > nowSeconds + 60 || nowSeconds - claims.iat > 600 ||
+      (claims.nbf !== undefined &&
+        (!Number.isSafeInteger(claims.nbf) || claims.nbf > nowSeconds + 60))) {
+    throw new Error("github_oidc_token_expired_or_not_yet_valid");
+  }
+
+  let jwksResponse;
+  try {
+    jwksResponse = await fetchImpl(GITHUB_OIDC_JWKS_URL, {
+      headers: { Accept: "application/json" },
+      redirect: "error",
+      signal: AbortSignal.timeout(8_000),
+    });
+  } catch {
+    throw new Error("github_oidc_jwks_unavailable");
+  }
+  if (!jwksResponse.ok) throw new Error("github_oidc_jwks_unavailable");
+  let jwks;
+  try { jwks = await jwksResponse.json(); } catch {
+    throw new Error("github_oidc_jwks_invalid");
+  }
+  const jwk = Array.isArray(jwks?.keys) ? jwks.keys.find(key =>
+    key?.kid === header.kid && key.kty === "RSA" &&
+    (key.alg === undefined || key.alg === "RS256") &&
+    (key.use === undefined || key.use === "sig")
+  ) : null;
+  if (!jwk) throw new Error("github_oidc_signing_key_not_found");
+
+  let signatureValid = false;
+  try {
+    const publicKey = await crypto.subtle.importKey(
+      "jwk",
+      jwk,
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      false,
+      ["verify"],
+    );
+    signatureValid = await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5",
+      publicKey,
+      decodeBase64Url(parts[2]),
+      new TextEncoder().encode(parts[0] + "." + parts[1]),
+    );
+  } catch {
+    throw new Error("github_oidc_signature_invalid");
+  }
+  if (!signatureValid) throw new Error("github_oidc_signature_invalid");
+  return claims;
 }
 
 async function authenticateRequest(request, env, fetchImpl = fetch) {
@@ -949,12 +1042,40 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
   });
 }
 
+async function syncBinanceSpotCatalogFromGitHub(request, env, fetchImpl = fetch, nowMs = Date.now()) {
+  if (request.body === null) return json({ error: "spot_catalogue_snapshot_required" }, 400);
+  if (!(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
+    return json({ error: "spot_catalogue_snapshot_content_type_invalid" }, 415);
+  }
+  const authorization = request.headers.get("authorization") || "";
+  const match = /^Bearer ([A-Za-z0-9._-]{100,8192})$/.exec(authorization);
+  if (!match) return json({ error: "github_actions_identity_required" }, 401);
+  try {
+    await verifyGitHubActionsOidcToken(match[1], fetchImpl, nowMs);
+  } catch (error) {
+    const unavailable = error?.message === "github_oidc_jwks_unavailable";
+    return json({
+      error: unavailable ? "github_oidc_verification_unavailable" : "github_actions_identity_invalid",
+    }, unavailable ? 503 : 401);
+  }
+  // The OIDC trust policy pins this exact repository, immutable repository IDs,
+  // branch, and deploy workflow. Map that trusted workflow identity to the
+  // existing server-owned principal; never expose this path to the Android APK.
+  return syncBinanceSpotCatalog(
+    request,
+    env,
+    fetchImpl,
+    nowMs,
+    { subject: env.WEBSOCKET_OWNER_UID },
+  );
+}
+
 async function listPublicSpotInstruments(env) {
   if (!validDbBinding(env?.DB)) return json({ error: "spot_catalogue_unavailable" }, 503);
   const nowNs = (BigInt(Date.now()) * 1_000_000n).toString();
   try {
     const state = await env.DB.prepare(
-      "SELECT sync_state,item_count FROM provider_catalog_sync_state " +
+      "SELECT sync_state,item_count,last_success_at_ms,last_error_code FROM provider_catalog_sync_state " +
       "WHERE provider='binance_spot' AND dataset='SPOT' LIMIT 1",
     ).first();
     if (state?.sync_state !== "ready" || !Number.isSafeInteger(state.item_count) ||
@@ -974,8 +1095,20 @@ async function listPublicSpotInstruments(env) {
       return json({ error: "spot_catalogue_readback_mismatch", expected: state.item_count,
         actual: instruments.length }, 503);
     }
-    return json({ provider: "binance_spot", dataset: "SPOT", marketType: "spot",
-      access: "public-read-only", instruments });
+    const lastSuccessAtMs = Number.isSafeInteger(state.last_success_at_ms)
+      ? state.last_success_at_ms : null;
+    const catalogueStale = typeof state.last_error_code === "string" ||
+      lastSuccessAtMs === null || Date.now() - lastSuccessAtMs > 24 * 60 * 60 * 1000;
+    return json({
+      provider: "binance_spot",
+      dataset: "SPOT",
+      marketType: "spot",
+      access: "public-read-only",
+      catalogueStatus: catalogueStale ? "stale" : "fresh",
+      lastSuccessAtMs,
+      lastSyncError: typeof state.last_error_code === "string" ? state.last_error_code : null,
+      instruments,
+    });
   } catch { return json({ error: "spot_catalogue_unavailable" }, 503); }
 }
 
@@ -1827,6 +1960,9 @@ async function handleRequest(request, env) {
   }
   if (url.pathname === "/v1/public/spot/instruments" && request.method === "GET") return listPublicSpotInstruments(env);
   if (url.pathname === "/v1/spot/instruments" && request.method === "GET") return listAuthorizedSpotInstruments(request, env);
+  if (url.pathname === "/v1/internal/spot/catalog/sync" && request.method === "POST") {
+    return syncBinanceSpotCatalogFromGitHub(request, env);
+  }
   if (url.pathname === "/v1/owner/spot/catalog/sync" && request.method === "POST") return syncBinanceSpotCatalog(request, env);
   if (url.pathname === "/v1/auth/spot-websocket-ticket" && request.method === "POST") return issueSpotWebSocketTicket(request, env);
   if (url.pathname === "/v1/auth/websocket-ticket" && request.method === "POST") {
@@ -1904,7 +2040,8 @@ async function recordScheduledBinanceCatalogFailure(db, failureCode, failureDeta
   const safeDetail = typeof failureDetail === "string" ? failureDetail.slice(0, 2048) : null;
   try {
     const recorded = await db.prepare(
-      "UPDATE provider_catalog_sync_state SET sync_state='pending',last_attempt_at_ms=?,last_error_code=?,last_error_detail=?,updated_at_ms=? " +
+      "UPDATE provider_catalog_sync_state SET sync_state=CASE WHEN item_count>0 AND last_success_at_ms IS NOT NULL THEN 'ready' ELSE 'pending' END," +
+      "last_attempt_at_ms=?,last_error_code=?,last_error_detail=?,updated_at_ms=? " +
       "WHERE provider='binance_spot' AND dataset='SPOT'",
     ).bind(attemptedAtMs, failureCode, safeDetail, attemptedAtMs).run();
     if (recorded?.success === false || recorded?.meta?.changes !== 1) {

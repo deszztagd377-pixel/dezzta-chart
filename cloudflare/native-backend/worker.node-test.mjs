@@ -2,8 +2,9 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign as signBytes } from "node:crypto";
-import worker, { checkSchema, connectSpotWebSocket, confirmProviderShutdowns, ctraderConfigReady, hasActiveOhlcvCatalogue, issueSpotWebSocketTicket, ohlcvControlPayload, ownerSpotUpstreamControl, ownerCtraderControl, syncBinanceSpotCatalog, listAuthorizedSpotInstruments, verifyFirebaseIdToken } from "./worker.mjs";
+import worker, { checkSchema, connectSpotWebSocket, confirmProviderShutdowns, ctraderConfigReady, hasActiveOhlcvCatalogue, issueSpotWebSocketTicket, ohlcvControlPayload, ownerSpotUpstreamControl, ownerCtraderControl, syncBinanceSpotCatalog, listAuthorizedSpotInstruments, verifyFirebaseIdToken, verifyGitHubActionsOidcToken } from "./worker.mjs";
 import { parseBinanceSpotAllowlist } from "./binance-spot-allowlist.mjs";
+import { buildBinanceSpotCatalogSnapshot } from "../../scripts/binance-catalog-sync.mjs";
 
 function binanceExchangeInfoEndpoint(input) {
   const url = new URL(String(input));
@@ -17,6 +18,108 @@ function binanceExchangeInfoEndpoint(input) {
 function request(path, { method = "GET", headers = {}, body } = {}) {
   return new Request("https://native-backend.example.workers.dev" + path, { method, headers, body });
 }
+
+function makeGitHubOidcToken(claims, privateKey, kid) {
+  const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const header = encode({ alg: "RS256", typ: "JWT", kid });
+  const payload = encode(claims);
+  const signingInput = header + "." + payload;
+  const signature = signBytes("RSA-SHA256", Buffer.from(signingInput), privateKey).toString("base64url");
+  return signingInput + "." + signature;
+}
+
+test("GitHub OIDC verifier pins the catalogue ingest to the trusted repository, branch, workflow and immutable IDs", async () => {
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicExponent: 65537,
+  });
+  const kid = "dezzta-github-oidc-test-key";
+  const jwk = {
+    ...publicKey.export({ format: "jwk" }),
+    kid,
+    alg: "RS256",
+    use: "sig",
+  };
+  const nowMs = Date.now();
+  const nowSeconds = Math.floor(nowMs / 1000);
+  const claims = {
+    iss: "https://token.actions.githubusercontent.com",
+    aud: "dezzta-chart-catalog-ingest",
+    repository: "deszztagd377-pixel/dezzta-chart",
+    repository_id: "1439885950",
+    repository_owner: "deszztagd377-pixel",
+    repository_owner_id: "350345825",
+    ref: "refs/heads/work/cloudflare-native-backend",
+    ref_type: "branch",
+    workflow_ref: "deszztagd377-pixel/dezzta-chart/.github/workflows/deploy-wss-production.yml@refs/heads/work/cloudflare-native-backend",
+    event_name: "push",
+    runner_environment: "github-hosted",
+    iat: nowSeconds - 30,
+    nbf: nowSeconds - 30,
+    exp: nowSeconds + 300,
+  };
+  const fetchImpl = async input => {
+    assert.equal(String(input), "https://token.actions.githubusercontent.com/.well-known/jwks");
+    return new Response(JSON.stringify({ keys: [jwk] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  const token = makeGitHubOidcToken(claims, privateKey, kid);
+  const verified = await verifyGitHubActionsOidcToken(token, fetchImpl, nowMs);
+  assert.equal(verified.repository_id, "1439885950");
+  assert.equal(verified.workflow_ref, claims.workflow_ref);
+
+  const wrongRepositoryToken = makeGitHubOidcToken({
+    ...claims,
+    repository_id: "1",
+  }, privateKey, kid);
+  await assert.rejects(
+    () => verifyGitHubActionsOidcToken(wrongRepositoryToken, fetchImpl, nowMs),
+    /github_oidc_claims_invalid/,
+  );
+
+  const invalidSignature = token.slice(0, -1) + (token.endsWith("A") ? "B" : "A");
+  await assert.rejects(
+    () => verifyGitHubActionsOidcToken(invalidSignature, fetchImpl, nowMs),
+    /github_oidc_signature_invalid/,
+  );
+});
+
+test("GitHub Binance catalogue snapshot builder accepts only valid active Spot instruments", () => {
+  const receivedAtMs = Date.now();
+  const snapshot = buildBinanceSpotCatalogSnapshot({
+    symbols: [
+      { symbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT", status: "TRADING", isSpotTradingAllowed: true },
+      { symbol: "ETHUSDT", baseAsset: "ETH", quoteAsset: "USDT", status: "TRADING", permissions: ["SPOT"] },
+      { symbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT", status: "BREAK", isSpotTradingAllowed: true },
+      { symbol: "BTCUSDT_PERP", baseAsset: "BTC", quoteAsset: "USDT", status: "TRADING", permissions: ["MARGIN"] },
+    ],
+  }, receivedAtMs);
+  assert.equal(snapshot.source, "binance_public_exchange_info");
+  assert.equal(snapshot.sourceEndpoint, "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false");
+  assert.equal(snapshot.receivedAtMs, receivedAtMs);
+  assert.deepEqual(snapshot.instruments, [
+    { rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT" },
+    { rawSymbol: "ETHUSDT", baseAsset: "ETH", quoteAsset: "USDT" },
+  ]);
+  assert.throws(() => buildBinanceSpotCatalogSnapshot({
+    symbols: [
+      { symbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT", status: "TRADING", isSpotTradingAllowed: true },
+      { symbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT", status: "TRADING", isSpotTradingAllowed: true },
+    ],
+  }, receivedAtMs), /duplicate/);
+});
+
+test("internal Binance catalogue ingestion rejects unauthenticated callers", async () => {
+  const response = await worker.fetch(request("/v1/internal/spot/catalog/sync", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({}),
+  }), {});
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, "github_actions_identity_required");
+});
 
 function makeDb(
   tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets", "provider_catalog_sync_state", "ctrader_provider_mappings", "account_market_data_daily_quota"],
@@ -2610,7 +2713,7 @@ test("scheduled Binance catalogue sync persists the actual upstream failure and 
     assert.ok(scheduledTask instanceof Promise);
     await scheduledTask;
     assert.equal(writes.length, 1);
-    assert.match(writes[0].sql, /UPDATE provider_catalog_sync_state SET sync_state='pending'/);
+    assert.match(writes[0].sql, /UPDATE provider_catalog_sync_state SET sync_state=CASE WHEN item_count>0 AND last_success_at_ms IS NOT NULL THEN 'ready' ELSE 'pending' END/);
     assert.deepEqual(writes[0].bindings.slice(1, 2), ["binance_exchange_info_http_error"]);
     const diagnostic = JSON.parse(writes[0].bindings[2]);
     assert.equal(diagnostic.endpointFailures.length, 7);
