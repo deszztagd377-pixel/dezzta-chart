@@ -4,6 +4,7 @@ import {
   fetchBinanceSpotBookTickerSnapshot,
   fetchBinanceSpotPublicCatalog,
   fetchBinanceSpotPublicScannerSnapshot,
+  rankBinanceSpotScannerRows,
   BINANCE_SPOT_SCANNER_MAX_ROWS,
   BINANCE_PUBLIC_REST_TIMEOUT_MS,
   BINANCE_PUBLIC_REST_MAX_RESPONSE_BYTES,
