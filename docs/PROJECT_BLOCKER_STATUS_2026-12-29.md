@@ -1,7 +1,7 @@
 # DEZZTA CHART — LIVE BLOCKER CHECKPOINT (29 December 2026)
 
 **Branch:** `work/cloudflare-native-backend`  
-**Verified source/test HEAD:** `cbe22775e7f26eff7c7a167412648033930a605b`  
+**Latest verified source/test HEAD:** `9c5cd35294fc9a54c6c122da950c869201081ec9`  
 **Deadline:** before **5 January 2027**.  
 **Stage control:** the existing six stages only; no new stage, no skipped gate, no stage marked complete without acceptance evidence.
 
@@ -25,14 +25,16 @@
 
 ## Exact-HEAD CI and deployment
 
-All listed runs are terminal **SUCCESS** on the exact HEAD above:
+Latest exact-HEAD CI on `9c5cd352` is terminal **SUCCESS**:
 
-- 🟢 [Automated Tests #52520420997](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520420997)
-- 🟢 [Android APK Build #52520421357](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421357)
-- 🟡 [Production WSS Smoke #52520421023](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421023) — readiness/policy smoke passed; authenticated ingress and authenticated Global OFF were skipped on the push event.
-- 🟢 [Full Git History Secret Audit #52520421028](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421028)
-- 🟢 [cek-selesai #52520421187](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421187)
-- 🟢 [Deploy Production WSS Chain #52520421008](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421008) — production Worker deployment completed successfully.
+- 🟢 [Automated Tests #52523359702](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359702) — all 68 test/build/audit steps passed; the optional real Binance benchmark steps were **SKIPPED**, not passed.
+- 🟢 [Android APK Build #52523359762](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359762) — APK assembled, package/signature/checksum verified, artifact uploaded.
+- 🟡 [Production WSS Smoke #52523359637](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359637) — readiness/policy passed; authenticated ingress and authenticated Global OFF were skipped on the push event.
+- 🟢 [Full Git History Secret Audit #52523359633](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359633)
+- 🟢 [cek-selesai #52523359726](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359726)
+- 🟡 Last successful Production WSS deployment: [#52520421008](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421008) on source commit `cbe22775`, not exact HEAD `9c5cd352`. The intervening `9c5cd352` commit changes the bootstrap test assertion; no deployment run is recorded for that exact HEAD.
+
+**Boundary:** CI proves configured tests/build/deployment. It does not prove a real authenticated Binance event, cTrader depth event, or Android physical-device E2E.
 
 **Boundary:** CI proves configured tests/build/deployment. It does not prove a real authenticated Binance event, cTrader depth event, or Android physical-device E2E.
 
@@ -55,8 +57,10 @@ Production D1 database `dezzta-chart-native` (`9938dbbf-05dc-4492-a8ea-712ba6764
 | `ctrader_provider_mappings` | 0 |
 | `ohlcv_provider_mappings` | 0 |
 
-Provider catalogue state:
-- 🔴 Binance Spot: `pending`, `item_count=0`, `binance_exchange_info_unavailable`.
+Provider catalogue state (latest read-only D1 read):
+- 🔴 Binance Spot: `pending`, `item_count=0`, `binance_exchange_info_unavailable`; `last_error_detail` records `network_error` for all seven Binance REST hosts, with no upstream HTTP status.
+- 🔴 BIQUOTE: `blocked`, `item_count=0`, display-rights and zero-cost review required.
+- 🔴 cTrader Open API: `blocked`, `item_count=0`, provider credentials, source approval, terms and zero-cost gate missing.
 - 🔴 BIQUOTE: `blocked`, display-rights and zero-cost review required.
 - 🔴 cTrader Open API: `blocked`, provider credentials, source approval, terms and zero-cost gate missing.
 
@@ -76,14 +80,14 @@ Persisted Global WebSocket, Spot, cTrader and OHLCV controls are all OFF. No pro
 
 ## Work already implemented for Binance catalogue
 
-Commit `cbe22775` adds an owner-authenticated browser bootstrap path:
+Commit `cbe22775` (included in latest HEAD `9c5cd352`) adds an owner-authenticated browser bootstrap path:
 
 1. The app reads the official public Binance Spot exchangeInfo endpoint from the browser.
 2. It validates the snapshot and submits it to `/v1/owner/spot/catalog/sync` with the Firebase ID token from the signed-in app session.
 3. The Worker validates the owner identity, exact source endpoint, snapshot age, symbol structure and allowlist before writing canonical instruments and provider mappings to D1.
 4. The catalogue sync does **not** switch Spot or Global WebSocket ON.
 
-The Worker unit test proves the backend accepts a fresh browser-fetched catalogue without Worker outbound egress and without enabling the feed. This does not yet prove the production Android app has executed that authenticated call. The deployed scheduled Worker path still recorded `network_error` across the seven Binance REST hosts; the browser bootstrap is the fallback intended to bypass that Worker egress failure.
+The latest exact-HEAD Automated Tests and Android APK Build both passed. The Worker unit test proves the backend accepts a fresh browser-fetched catalogue without Worker outbound egress and without enabling the feed. The production D1 read still shows zero instruments/mappings, so the authenticated Android owner invocation has not yet been observed. This does not yet prove the production Android app has executed that authenticated call. The deployed scheduled Worker path still recorded `network_error` across the seven Binance REST hosts; the browser bootstrap is the fallback intended to bypass that Worker egress failure.
 
 Cloudflare observability logs/traces are configured with persistence disabled. The D1 failure record therefore contains host/outcome but not a retained stack trace or resolver cause. No paid logging retention was enabled.
 
