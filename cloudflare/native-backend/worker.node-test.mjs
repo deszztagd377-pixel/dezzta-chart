@@ -9,6 +9,7 @@ function binanceExchangeInfoEndpoint(input) {
   const url = new URL(String(input));
   assert.equal(url.pathname, "/api/v3/exchangeInfo");
   assert.equal(url.searchParams.get("permissions"), "SPOT");
+  assert.equal(url.searchParams.get("symbolStatus"), "TRADING");
   assert.equal(url.searchParams.get("showPermissionSets"), "false");
   return url.origin + url.pathname;
 }
@@ -1681,7 +1682,7 @@ test("owner catalog sync imports only allowlisted live Binance Spot metadata and
       { symbol: "ETHUSDT", status: "TRADING", baseAsset: "ETH", quoteAsset: "USDT", isSpotTradingAllowed: true },
       { symbol: "ETHBTC", status: "TRADING", baseAsset: "ETH", quoteAsset: "BTC", isSpotTradingAllowed: true },
       { symbol: "OLDUSDT", status: "BREAK", baseAsset: "OLD", quoteAsset: "USDT", isSpotTradingAllowed: true },
-    ] }), { status: 200, headers: { "content-type": "application/json" } });
+    ] }), { status: 200, headers: { "content-type": "application/json", "content-length": "2700000" } });
   };
   const response = await syncBinanceSpotCatalog(request("/v1/owner/spot/catalog/sync", {
     method: "POST", headers: { Authorization: "Bearer " + token },

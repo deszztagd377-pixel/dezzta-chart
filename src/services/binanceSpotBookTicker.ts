@@ -244,7 +244,7 @@ export async function fetchBinanceSpotPublicCatalog(options: {
   fetchImpl?: typeof fetch;
 } = {}): Promise<BinanceSpotPublicCatalogSnapshot> {
   const { response, payload } = await fetchBinancePublicJson(
-    "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT", options,
+    "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false", options,
   );
   if (!response.ok) {
     throw new Error(response.status === 429

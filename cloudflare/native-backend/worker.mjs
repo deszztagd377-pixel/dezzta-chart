@@ -624,7 +624,7 @@ async function canonicalBinanceSpotInstrumentId(symbol) {
  * It creates canonical metadata/mappings and grants only the authenticated owner
  * an entitlement. It never starts a stream or changes the global OFF control.
  */
-const MAX_BINANCE_EXCHANGE_INFO_BYTES = 2_000_000;
+const MAX_BINANCE_EXCHANGE_INFO_BYTES = 4 * 1024 * 1024;
 
 async function readBoundedBinanceExchangeInfo(response) {
   const declaredLength = response.headers?.get("content-length");
@@ -697,13 +697,13 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
   let lastHttpStatus = null;
   const endpointFailures = [];
   for (const endpoint of [
-    "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT&showPermissionSets=false",
-    "https://api.binance.com/api/v3/exchangeInfo?permissions=SPOT&showPermissionSets=false",
-    "https://api-gcp.binance.com/api/v3/exchangeInfo?permissions=SPOT&showPermissionSets=false",
-    "https://api1.binance.com/api/v3/exchangeInfo?permissions=SPOT&showPermissionSets=false",
-    "https://api2.binance.com/api/v3/exchangeInfo?permissions=SPOT&showPermissionSets=false",
-    "https://api3.binance.com/api/v3/exchangeInfo?permissions=SPOT&showPermissionSets=false",
-    "https://api4.binance.com/api/v3/exchangeInfo?permissions=SPOT&showPermissionSets=false",
+    "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
+    "https://api.binance.com/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
+    "https://api-gcp.binance.com/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
+    "https://api1.binance.com/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
+    "https://api2.binance.com/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
+    "https://api3.binance.com/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
+    "https://api4.binance.com/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
   ]) {
     const host = new URL(endpoint).hostname;
     try {

@@ -74,7 +74,7 @@ describe("Binance public Spot exchangeInfo catalogue", () => {
       { rawSymbol: "ETHUSDT", baseAsset: "ETH", quoteAsset: "USDT" },
     ]);
     expect(fetchImpl).toHaveBeenCalledWith(
-      "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT&showPermissionSets=false",
+      "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
       expect.objectContaining({
         method: "GET",
         credentials: "omit",
