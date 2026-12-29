@@ -3,6 +3,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { connectSpotWebSocket, type SpotMarketEvent, type SpotStreamStatus, type SpotWebSocketConnection } from '../services/spotWebSocketClient';
 import { requestSpotWebSocketTicket } from '../services/spotWebSocketTicket';
 import { fetchSpotInstruments, selectPreferredSpotInstrument, syncSpotCatalog, type SpotInstrument } from '../services/spotMarketDataClient';
+import { fetchBinanceSpotPublicCatalog } from '../services/binanceSpotBookTicker';
 import { spotMarketDataSeriesStore } from '../services/spotMarketDataSeriesStore';
 import { scannerDepthSnapshotStore } from '../services/scannerPairDepthStore';
 import { observeSpotStreamBackground, shouldRetrySpotStreamAfterControlCheck, waitForPreviousSpotStreamShutdown } from '../services/spotStreamLifecycle';
@@ -118,7 +119,8 @@ const SpotMarketDataPanel: React.FC<{
     setError('');
     try {
       const idToken = await getIdToken();
-      const result = await syncSpotCatalog({ baseUrl: httpApiBaseUrl, idToken });
+      const catalogSnapshot = await fetchBinanceSpotPublicCatalog();
+      const result = await syncSpotCatalog({ baseUrl: httpApiBaseUrl, idToken, catalogSnapshot });
       setCatalogSyncMessage(`Metadata Binance diperbarui: ${result.symbolCount} simbol dari exchangeInfo resmi. Feed tetap OFF.`);
       setCatalogRefreshRevision(value => value + 1);
     } catch (reason) {
@@ -194,7 +196,8 @@ const SpotMarketDataPanel: React.FC<{
       if (!items.length && !catalogAutoSyncAttempted.current && active) {
         catalogAutoSyncAttempted.current = true;
         try {
-          await syncSpotCatalog({ baseUrl: httpApiBaseUrl, idToken, signal: controller.signal });
+          const catalogSnapshot = await fetchBinanceSpotPublicCatalog({ signal: controller.signal });
+          await syncSpotCatalog({ baseUrl: httpApiBaseUrl, idToken, catalogSnapshot, signal: controller.signal });
           if (active && !controller.signal.aborted) {
             items = await fetchSpotInstruments({
               baseUrl: httpApiBaseUrl, idToken, signal: controller.signal,
