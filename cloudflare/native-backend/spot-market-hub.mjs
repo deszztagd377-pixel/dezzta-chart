@@ -1,4 +1,4 @@
-import { bindSpotMarketEventToInstrument, normalizeSpotInstrumentIdentity } from "./spot-instrument-contract.mjs";
+import { bindSpotMarketEventToInstrument, normalizeSpotInstrumentIdentity, isValidSpotSymbol } from "./spot-instrument-contract.mjs";
 import { parseBinanceSpotAllowlist } from "./binance-spot-allowlist.mjs";
 import { BinanceSpotUpstream } from "./binance-spot-upstream.mjs";
 import { parseBinanceSpotMessage } from "./binance-spot-adapter.mjs";
@@ -72,7 +72,7 @@ export function sendInitialSpotMessages(server, messages) {
 
 export function normalizeBinanceRestKlineSnapshot(row, symbol, nowMs = Date.now()) {
   if (!Array.isArray(row) || row.length < 12 ||
-      typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol)) {
+      typeof symbol !== "string" || !isValidSpotSymbol(symbol)) {
     throw new TypeError("Invalid Binance REST kline snapshot");
   }
   const event = parseBinanceSpotMessage({
@@ -342,7 +342,7 @@ export class SpotMarketHub {
     const symbol = request.headers.get("x-spot-symbol");
     const canonicalId = request.headers.get("x-spot-canonical-id");
     const subject = request.headers.get("x-spot-subject");
-    if (typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol) ||
+    if (typeof symbol !== "string" || !isValidSpotSymbol(symbol) ||
         typeof canonicalId !== "string" || !/^[0-9a-f-]{36}$/i.test(canonicalId) ||
         typeof subject !== "string" || subject.length < 1 || subject.length > 128) {
       return json({ error: "verified_spot_subscription_required" }, 401);
@@ -561,7 +561,7 @@ export class SpotMarketHub {
     const symbol = body?.symbol;
     const canonicalId = body?.canonicalInstrumentId;
     const limit = Number.isSafeInteger(body?.limit) ? Math.max(1, Math.min(body.limit, 100)) : 50;
-    if (typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol) ||
+    if (typeof symbol !== "string" || !isValidSpotSymbol(symbol) ||
         typeof canonicalId !== "string" || !/^[0-9a-f-]{36}$/i.test(canonicalId)) {
       return json({ error: "invalid_symbol_or_canonical_id" }, 400);
     }

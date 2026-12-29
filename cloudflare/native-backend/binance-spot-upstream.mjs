@@ -8,13 +8,14 @@ import {
 import { bindSpotMarketEventToInstrument } from "./spot-instrument-contract.mjs";
 import { SpotDailyQuotaGuard, SPOT_DAILY_QUOTA_POLICY } from "./spot-daily-quota-guard.mjs";
 import { parseBinanceSpotAllowlist } from "./binance-spot-allowlist.mjs";
+import { isValidSpotSymbol } from "./spot-instrument-contract.mjs";
 import { AccountDailyQuotaGuard } from "./account-daily-quota-guard.mjs";
 
 const MAX_SYMBOLS = 1;
 
 export function buildBinanceSpotStreams(symbols) {
   if (!Array.isArray(symbols) || symbols.length < 1 || symbols.length > MAX_SYMBOLS ||
-      symbols.some(symbol => typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol))) {
+      symbols.some(symbol => typeof symbol !== "string" || !isValidSpotSymbol(symbol))) {
     throw new Error("invalid_spot_symbol_set");
   }
   return symbols.flatMap(symbol => {
@@ -173,7 +174,7 @@ export class BinanceSpotUpstream {
       if (!body || Object.keys(body).sort().join(",") !== "symbols" ||
           !Array.isArray(body.symbols) || body.symbols.length < 1 ||
           body.symbols.length > MAX_SYMBOLS ||
-          body.symbols.some(symbol => typeof symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(symbol)) ||
+          body.symbols.some(symbol => typeof symbol !== "string" || !isValidSpotSymbol(symbol)) ||
           new Set(body.symbols).size !== body.symbols.length) {
         return json({ error: "invalid_spot_symbol_set" }, 400);
       }
@@ -388,7 +389,9 @@ export class BinanceSpotUpstream {
       this.socket = null;
     }
     const streams = buildBinanceSpotStreams(this.symbols);
-    const url = "https://data-stream.binance.vision/stream?streams=" + streams.join("/");
+    const streamUrl = new URL("https://data-stream.binance.vision/stream");
+    streamUrl.searchParams.set("streams", streams.join("/"));
+    const url = streamUrl.toString();
     let response;
     try {
       response = await fetch(url, {

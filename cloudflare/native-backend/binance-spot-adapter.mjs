@@ -1,4 +1,4 @@
-import { bindSpotMarketEventToInstrument, normalizeSpotInstrumentIdentity } from "./spot-instrument-contract.mjs";
+import { bindSpotMarketEventToInstrument, normalizeSpotInstrumentIdentity, isValidSpotSymbol } from "./spot-instrument-contract.mjs";
 // Read-only Binance Spot market-data parsing and deterministic depth-book primitives.
 // No network, credentials, trading endpoints, storage, or Cloudflare bindings.
 const DECIMAL = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
@@ -36,7 +36,7 @@ function aggregateTradeId(value, label) {
   return BigInt(text).toString();
 }
 function symbol(value, allowedSymbols) {
-  if (typeof value !== "string" || !/^[A-Z0-9]{5,24}$/.test(value) ||
+  if (typeof value !== "string" || !isValidSpotSymbol(value) ||
       !(allowedSymbols instanceof Set) || !allowedSymbols.has(value)) {
     throw new TypeError("Unknown or disallowed Binance Spot symbol");
   }
@@ -225,7 +225,7 @@ function sortedLevels(map, descending) {
 
 export function createBinanceSpotDepthBook(snapshot, bufferedEvents, { symbol: expectedSymbol } = {}) {
   object(snapshot, "depth snapshot");
-  if (typeof expectedSymbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(expectedSymbol)) {
+  if (typeof expectedSymbol !== "string" || !isValidSpotSymbol(expectedSymbol)) {
     throw new TypeError("Expected Spot symbol is required");
   }
   const lastUpdateId = uint(snapshot.lastUpdateId, "snapshot lastUpdateId");
@@ -311,7 +311,7 @@ export function applyBinanceSpotDepthUpdate(book, event) {
 export function getBinanceSpotBestBidAsk(book) {
   object(book, "depth book");
   if (book.status !== "ready") return null;
-  if (typeof book.symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(book.symbol)) {
+  if (typeof book.symbol !== "string" || !isValidSpotSymbol(book.symbol)) {
     throw new TypeError("Invalid depth book symbol");
   }
   const updateId = uint(book.updateId, "depth book update ID");
