@@ -627,7 +627,7 @@ const MAX_BINANCE_EXCHANGE_INFO_BYTES = 2_000_000;
 
 async function readBoundedBinanceExchangeInfo(response) {
   const declaredLength = response.headers?.get("content-length");
-  if (declaredLength && /^\\d+$/.test(declaredLength) &&
+  if (declaredLength && /^\d+$/.test(declaredLength) &&
       Number(declaredLength) > MAX_BINANCE_EXCHANGE_INFO_BYTES) {
     try { await response.body?.cancel(); } catch {}
     throw new Error("binance_exchange_info_exceeds_size_limit");
