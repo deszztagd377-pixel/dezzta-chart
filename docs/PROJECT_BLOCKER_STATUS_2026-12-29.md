@@ -1,8 +1,7 @@
 # DEZZTA CHART — LIVE BLOCKER CHECKPOINT (29 December 2026)
 
 **Branch:** `work/cloudflare-native-backend`  
-**Branch HEAD:** `7b20238f9343ed027211190a80a0cfe4c77c85b1` (documentation-only commit)  
-**Latest code HEAD:** `4a7b6b052af0931d8e8b9447d26322f741d02077`  
+**Latest code HEAD:** `d5186dbe812e78d9ee9aa69f57c3b4db20e7aa2a`  
 **Deadline:** before **5 January 2027**.  
 **Stage control:** fixed Stages 1–6 only; no new stage, no skipped gate, and no green status without acceptance evidence.
 
@@ -25,11 +24,11 @@
 | Stage 6 | ⚪ LOCKED | Final release only after Stages 1–5 are accepted. |
 | S1-a Binance catalogue + real Spot WSS | 🔴 BLOCKED | Production D1 catalogue is empty; no authenticated live event is proven. |
 | S1-b Binance → Worker → APK | 🔴 BLOCKED | No same-event physical-device evidence. |
-| S1-c cTrader real market depth | 🔴 BLOCKED | Eight required provider configuration items are missing; no real depth event is proven. |
+| S1-c cTrader real market depth | 🔴 BLOCKED | Eight provider configuration items are missing; current adapter cannot claim provider sequence or a complete initial snapshot. |
 | S1-d Scanner Pair + Gate 10 | 🟡 PARTIAL | Public Level-1 REST scanner code exists; canonical depth integration and Gate 10 remain unaccepted (0/10). |
-| S1-e Android real-data E2E | 🔴 BLOCKED | APK CI passed; physical-device E2E has not been evidenced. |
+| S1-e Android real-data E2E | 🔴 BLOCKED | Frontend tests passed in the latest APK pipeline; APK assembly and physical-device E2E are not yet complete. |
 | S1-f Global OFF and lifecycle | 🟡 PARTIAL | Persisted Global/Spot/cTrader OFF states are verified; complete owner-authenticated lifecycle E2E is not. |
-| S1-g CI and Stage 1 closure | 🟡 PARTIAL | All five exact-HEAD CI workflows passed; runtime and device acceptance remain open. |
+| S1-g CI and Stage 1 closure | 🟡 PARTIAL | Latest WSS smoke, secret audit and cek-selesai passed; Automated Tests is pending and APK assembly is in progress. |
 
 ## Exact-HEAD CI and APK evidence
 
@@ -50,6 +49,27 @@ APK artifact on the same exact branch HEAD:
 
 **Verification boundary:** CI success proves only the configured test/build/smoke/audit jobs. It does not prove live Binance events, cTrader depth, device delivery, pair switching or app-exit shutdown.
 
+## Latest code change: Binance startup diagnostics
+
+**Commit:** `d5186dbe812e78d9ee9aa69f57c3b4db20e7aa2a`.
+
+Root cause found: `src/App.tsx` previously swallowed startup catalogue bootstrap failures in an empty `catch`, leaving production D1 empty without showing the owner the reason.
+
+Implemented:
+- The startup catch now records the error only while the effect is active and not aborted.
+- The app renders a visible `role=alert` using the existing warning style.
+- `src/services/spotCatalogBootstrapNotice.ts` normalizes and caps the message at 240 characters and redacts bearer/token/secret/password patterns.
+- Added unit tests for provider error, non-Error fallback, secret redaction and message length, plus an App integration contract assertion.
+- The change does not set Spot or Global ON and does not alter provider credentials or production controls.
+
+TDD/CI evidence:
+- Test-only commit `8871930d0e3f7f5bd27d48b5b4cc4feb7e7b8377` failed as expected with `Cannot find module './spotCatalogBootstrapNotice'`; 82 other test files passed and 1 was skipped.
+- On implementation commit `d5186dbe812e78d9ee9aa69f57c3b4db20e7aa2a`, the frontend test step in the Android APK workflow passed and the web build passed.
+- 🟢 [WSS Smoke #52532145518](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52532145518); 🟢 [Secret Audit #52532145427](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52532145427); 🟢 [cek-selesai #52532145508](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52532145508).
+- 🟡 [Automated Tests #52532145445](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52532145445) pending; 🟡 [Android APK Build #52532145830](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52532145830) in progress at Gradle APK assembly.
+
+Last fully green five-workflow checkpoint before this code change was `7b20238f9343ed027211190a80a0cfe4c77c85b1`; its APK artifact predates the startup warning fix and must not be presented as containing this change.
+
 ## Fresh live production read-back (read-only)
 
 ### Worker topology and service
@@ -67,7 +87,7 @@ APK artifact on the same exact branch HEAD:
 - 🔴 Production catalogue state is `pending`, `item_count=0`, with `last_error_code=binance_exchange_info_unavailable`. The recorded scheduled Worker attempt had `network_error` for seven REST hosts and no upstream HTTP status.
 - 🔴 Production D1 counts: `instruments=0`, `spot_provider_mappings=0`, `spot_instrument_shards=0`.
 - 🟢 The official public Binance Spot `exchangeInfo` URL used by the app bootstrap returned a real JSON catalogue during the external source check. This proves the public endpoint was reachable from the research fetch only; it does not prove the user's Android WebView executed the owner-authenticated sync.
-- The app code already attempts the owner-authenticated bootstrap on signed-in startup: read D1 catalogue → fetch real public `exchangeInfo` in the app → POST `/v1/owner/spot/catalog/sync` with the app's Firebase ID token → read D1 back and validate count/symbol parity. The sync does not enable Spot or Global WSS.
+- The app code attempts the owner-authenticated bootstrap on signed-in startup: read D1 catalogue → fetch real public `exchangeInfo` in the app → POST `/v1/owner/spot/catalog/sync` with the app's Firebase ID token → read D1 back and validate count/symbol parity. The sync does not enable Spot or Global WSS. Commit `d5186dbe` now surfaces any startup failure in an in-app alert instead of swallowing it.
 - The remaining Binance action is operational: install and launch the verified APK while signed in as the configured owner, then read D1 and `/ready` again. If D1 remains empty, capture the app's displayed catalogue sync error and diagnose the browser-to-Worker request boundary. Do not ask the owner to paste an ID token into chat.
 - A real authenticated Binance WSS event, sequence/depth integrity and same-event APK delivery are still required for acceptance.
 
