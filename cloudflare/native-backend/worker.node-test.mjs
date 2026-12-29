@@ -79,7 +79,10 @@ test("GitHub OIDC verifier pins the catalogue ingest to the trusted repository, 
     /github_oidc_claims_invalid/,
   );
 
-  const invalidSignature = token.slice(0, -1) + (token.endsWith("A") ? "B" : "A");
+  const tokenParts = token.split(".");
+  const signature = tokenParts[2];
+  const invalidSignature = tokenParts.slice(0, 2).join(".") + "." +
+    (signature[0] === "A" ? "B" : "A") + signature.slice(1);
   await assert.rejects(
     () => verifyGitHubActionsOidcToken(invalidSignature, fetchImpl, nowMs),
     /github_oidc_signature_invalid/,
