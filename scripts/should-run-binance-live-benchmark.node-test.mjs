@@ -98,3 +98,11 @@ test("recognizes relevant paths in the newline-delimited exact-tree diff passed 
     "README.md\nsrc/components/SettingsPanel.css\n",
   ), false);
 });
+
+test("runs the real Binance benchmark when Binance adapter tests change", () => {
+  assert.equal(shouldRunBinanceLiveBenchmark(["cloudflare/native-backend/binance-spot-adapter.node-test.mjs"]), true);
+});
+
+test("runs the real Binance benchmark when Binance upstream tests change", () => {
+  assert.equal(shouldRunBinanceLiveBenchmark(["cloudflare/native-backend/binance-spot-upstream.node-test.mjs"]), true);
+});
