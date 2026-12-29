@@ -583,7 +583,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
         </span>
       </header>
 
-      {!user && <p className="scanner-pair__message">Login diperlukan untuk membaca katalog instrumen yang terverifikasi.</p>}
+      {!user && <p className="scanner-pair__message">Mode publik: tombol Scan public Binance Spot pairs membaca katalog dan top-of-book REST tanpa login. Pair WSS tetap nonaktif sampai katalog kanonis server dan otorisasi server tersedia.</p>}
       {error && <p className="scanner-pair__message scanner-pair__message--error" role="alert">{error}</p>}
 
       <div className="scanner-pair__controls">
