@@ -2456,7 +2456,7 @@ test("scheduled Binance catalogue sync persists unexpected post-fetch exceptions
     assert.match(writes[1].sql, /SET sync_state='pending'/);
     assert.deepEqual(writes[1].bindings.slice(1, 2), ["binance_spot_catalog_schedule_exception"]);
     assert.ok(Number.isSafeInteger(writes[1].bindings[0]));
-    assert.equal(writes[1].bindings[0], writes[1].bindings[2]);
+    assert.equal(writes[1].bindings[0], writes[1].bindings[3]);
   } finally {
     globalThis.fetch = originalFetch;
     if (cryptoDescriptor) Object.defineProperty(globalThis, "crypto", cryptoDescriptor);
@@ -2496,8 +2496,15 @@ test("scheduled Binance catalogue sync persists the actual upstream failure and 
     assert.equal(writes.length, 1);
     assert.match(writes[0].sql, /UPDATE provider_catalog_sync_state SET sync_state='pending'/);
     assert.deepEqual(writes[0].bindings.slice(1, 2), ["binance_exchange_info_http_error"]);
+    const diagnostic = JSON.parse(writes[0].bindings[2]);
+    assert.equal(diagnostic.endpointFailures.length, 7);
+    assert.ok(diagnostic.endpointFailures.every(item =>
+      item.outcome === "http_error" && item.status === 503 &&
+      /^[a-z0-9.-]+$/.test(item.host),
+    ));
+    assert.ok(!JSON.stringify(diagnostic).includes("https://"));
     assert.ok(Number.isSafeInteger(writes[0].bindings[0]));
-    assert.equal(writes[0].bindings[0], writes[0].bindings[2]);
+    assert.equal(writes[0].bindings[0], writes[0].bindings[3]);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -2662,7 +2669,7 @@ test("scheduled Binance catalogue sync records missing owner configuration in D1
   assert.match(writes[0].sql, /UPDATE provider_catalog_sync_state SET sync_state='pending'/);
   assert.deepEqual(writes[0].bindings.slice(1, 2), ["owner_control_not_configured"]);
   assert.ok(Number.isSafeInteger(writes[0].bindings[0]));
-  assert.equal(writes[0].bindings[0], writes[0].bindings[2]);
+  assert.equal(writes[0].bindings[0], writes[0].bindings[3]);
 });
 
 
