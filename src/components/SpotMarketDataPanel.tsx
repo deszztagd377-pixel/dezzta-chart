@@ -176,6 +176,10 @@ const SpotMarketDataPanel: React.FC<{
 
   useEffect(() => {
     if (!isActive || !user || !httpApiBaseUrl.trim()) {
+      // A transient catalogue bootstrap failure must not permanently disable
+      // the automatic retry path. Reopening Markets (or restoring auth/API
+      // configuration) starts a fresh, owner-authenticated attempt.
+      catalogAutoSyncAttempted.current = false;
       setInstruments([]);
       setSelectedId('');
       setEnabled(false);
