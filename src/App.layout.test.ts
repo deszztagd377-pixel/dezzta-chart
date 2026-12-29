@@ -17,6 +17,10 @@ describe('hybrid mobile workspace layout',()=>{
   expect(app).toContain(') : selectedContract ? (');
   expect(app).toContain('setSelectedSpotChart((current) => current ?? preferred)');
   expect(app).toContain('Selecting metadata never enables');
+  expect(app).toContain('fetchBinanceSpotPublicCatalog');
+  expect(app).toContain('syncSpotCatalog');
+  expect(app).toContain('if (!instruments.length)');
+
   const chartTerminal = readFileSync(new URL('./components/ChartTerminalPlaceholder.tsx', import.meta.url), 'utf8');
   const chartTerminalCss = readFileSync(new URL('./components/ChartTerminalPlaceholder.css', import.meta.url), 'utf8');
   expect(chartTerminal).toContain('OPEN MARKET CONTROLS');
