@@ -17,7 +17,14 @@ import MarketDetailPanel from './components/MarketDetailPanel';
 import TimeframeSelector from './components/TimeframeSelector';
 import type { Timeframe } from './types';
 import type { FuturesContractDto } from './types/instrumentCatalogApi';
-import { fetchSpotInstruments, selectPreferredSpotInstrument, type SpotInstrument } from './services/spotMarketDataClient';
+import { fetchBinanceSpotPublicCatalog } from './services/binanceSpotBookTicker';
+import {
+  assertSpotCatalogReadback,
+  fetchSpotInstruments,
+  selectPreferredSpotInstrument,
+  syncSpotCatalog,
+  type SpotInstrument,
+} from './services/spotMarketDataClient';
 import {
   readBooleanPreference,
   writeBooleanPreference,
@@ -57,11 +64,34 @@ const App: React.FC = () => {
     const controller = new AbortController();
     let active = true;
     void getIdToken()
-      .then((idToken) => fetchSpotInstruments({
-        baseUrl: httpApiBaseUrl,
-        idToken,
-        signal: controller.signal,
-      }))
+      .then(async (idToken) => {
+        let instruments = await fetchSpotInstruments({
+          baseUrl: httpApiBaseUrl,
+          idToken,
+          signal: controller.signal,
+        });
+        // Bootstrap the real public Binance catalogue on authenticated app
+        // startup, not only after the user navigates to Markets. This is
+        // metadata sync only: it never changes the persisted feed-OFF state.
+        if (!instruments.length) {
+          const catalogSnapshot = await fetchBinanceSpotPublicCatalog({
+            signal: controller.signal,
+          });
+          const syncResult = await syncSpotCatalog({
+            baseUrl: httpApiBaseUrl,
+            idToken,
+            catalogSnapshot,
+            signal: controller.signal,
+          });
+          instruments = await fetchSpotInstruments({
+            baseUrl: httpApiBaseUrl,
+            idToken,
+            signal: controller.signal,
+          });
+          assertSpotCatalogReadback(syncResult, instruments);
+        }
+        return instruments;
+      })
       .then((instruments) => {
         if (!active || controller.signal.aborted) return;
         const preferred = selectPreferredSpotInstrument(instruments);
