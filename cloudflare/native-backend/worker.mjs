@@ -728,7 +728,7 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
           /^[A-Z0-9_-]{1,64}$/.test(error.cause.code)
         ? error.cause.code : null;
       const errorMessage = error instanceof Error
-        ? error.message.replace(/[\\r\\n\\t]/g, " ").replace(/[^\\x20-\\x7E]/g, "?").slice(0, 180)
+        ? error.message.replace(/[\r\n\t]/g, " ").replace(/[^\x20-\x7E]/g, "?").slice(0, 180)
         : "unknown_fetch_error";
       endpointFailures.push({
         host,
