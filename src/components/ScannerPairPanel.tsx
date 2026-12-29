@@ -377,7 +377,8 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     setError("");
     try {
       const idToken = await getIdToken();
-      const result = await syncSpotCatalog({ baseUrl: apiBaseUrl, idToken });
+      const catalogSnapshot = await fetchBinanceSpotPublicCatalog();
+      const result = await syncSpotCatalog({ baseUrl: apiBaseUrl, idToken, catalogSnapshot });
       const items = await fetchSpotInstruments({ baseUrl: apiBaseUrl, idToken });
       assertSpotCatalogReadback(result, items);
       setInstruments(items);

@@ -690,80 +690,131 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
     return json({ error: "spot_catalogue_allowlist_missing_or_malformed" }, 409);
   }
 
-  // Binance documents multiple public Spot REST base endpoints. Try the
-  // market-data-only host first, then the standard and regional endpoints.
-  // The fallback set avoids treating one edge/DNS failure as a provider outage.
-  let response = null;
-  let lastHttpStatus = null;
-  const endpointFailures = [];
-  for (const endpoint of [
-    "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
-    "https://api.binance.com/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
-    "https://api-gcp.binance.com/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
-    "https://api1.binance.com/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
-    "https://api2.binance.com/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
-    "https://api3.binance.com/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
-    "https://api4.binance.com/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
-  ]) {
-    const host = new URL(endpoint).hostname;
+  let payload;
+  if (request.body !== null) {
+    // Owner-only browser bootstrap avoids Worker egress failures while preserving
+    // server-side validation, canonical IDs, D1 persistence and the OFF state.
+    let submitted;
     try {
-      const candidate = await fetchImpl(endpoint, {
-        method: "GET",
-        headers: { Accept: "application/json" },
-        redirect: "error",
-        signal: AbortSignal.timeout(8_000),
-      });
-      if (candidate.ok) {
-        response = candidate;
-        break;
+      const clonedRequest = request.clone();
+      submitted = await readBoundedBinanceExchangeInfo(
+        new Response(clonedRequest.body, { headers: clonedRequest.headers }),
+      );
+    } catch {
+      return json({ error: "spot_catalogue_snapshot_invalid" }, 400);
+    }
+    const expectedSourceEndpoint =
+      "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false";
+    if (submitted?.source !== "binance_public_exchange_info" ||
+        submitted.sourceEndpoint !== expectedSourceEndpoint) {
+      return json({ error: "spot_catalogue_snapshot_source_invalid" }, 409);
+    }
+    if (!Number.isSafeInteger(submitted.receivedAtMs) ||
+        submitted.receivedAtMs > nowMs + 60_000 ||
+        nowMs - submitted.receivedAtMs > 5 * 60_000) {
+      return json({ error: "spot_catalogue_snapshot_stale" }, 409);
+    }
+    if (!Array.isArray(submitted.instruments) ||
+        submitted.instruments.length < 1 ||
+        submitted.instruments.length > MAX_SYNCED_SPOT_SYMBOLS) {
+      return json({ error: "spot_catalogue_snapshot_symbols_invalid" }, 409);
+    }
+    const seen = new Set();
+    const symbols = [];
+    for (const item of submitted.instruments) {
+      if (!item || typeof item !== "object" || Array.isArray(item) ||
+          typeof item.rawSymbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(item.rawSymbol) ||
+          typeof item.baseAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(item.baseAsset) ||
+          typeof item.quoteAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(item.quoteAsset) ||
+          item.rawSymbol !== item.baseAsset + item.quoteAsset ||
+          item.baseAsset === item.quoteAsset) {
+        return json({ error: "spot_catalogue_snapshot_symbol_invalid" }, 502);
       }
-      lastHttpStatus = candidate.status;
-      endpointFailures.push({ host, outcome: "http_error", status: candidate.status });
-      try { await candidate.body?.cancel(); } catch {}
-    } catch (error) {
-      const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
-      const errorName = error instanceof Error && /^[A-Za-z0-9_]{1,64}$/.test(error.name)
-        ? error.name : "Error";
-      const causeCode = typeof error?.cause?.code === "string" &&
-          /^[A-Z0-9_-]{1,64}$/.test(error.cause.code)
-        ? error.cause.code : null;
-      const errorMessage = error instanceof Error
-        ? error.message.replace(/[\r\n\t]/g, " ").replace(/[^\x20-\x7E]/g, "?").slice(0, 180)
-        : "unknown_fetch_error";
-      endpointFailures.push({
-        host,
-        outcome: timedOut ? "timeout" : "network_error",
-        errorName,
-        ...(causeCode ? { causeCode } : {}),
-        errorMessage,
+      if (seen.has(item.rawSymbol)) {
+        return json({ error: "binance_exchange_info_duplicate_symbol", symbol: item.rawSymbol }, 502);
+      }
+      seen.add(item.rawSymbol);
+      symbols.push({
+        symbol: item.rawSymbol,
+        status: "TRADING",
+        baseAsset: item.baseAsset,
+        quoteAsset: item.quoteAsset,
+        isSpotTradingAllowed: true,
       });
     }
-  }
-  if (!response) {
-    const failureCode = lastHttpStatus === null
-      ? "binance_exchange_info_unavailable"
-      : "binance_exchange_info_http_error";
-    const failureDetail = JSON.stringify({
-      endpointFailures: endpointFailures.slice(0, 7),
-      upstreamStatus: lastHttpStatus,
-    });
-    // Persist bounded, host-only diagnostics for both owner-triggered and
-    // scheduled catalogue syncs; never persist response bodies or credentials.
-    await recordScheduledBinanceCatalogFailure(env.DB, failureCode, failureDetail);
-    console.error("binance_exchange_info_endpoints_exhausted", JSON.stringify(endpointFailures));
-    return lastHttpStatus === null
-      ? json({ error: failureCode, endpointFailures }, 503)
-      : json({ error: failureCode, upstreamStatus: lastHttpStatus, endpointFailures }, 503);
-  }
-  let payload;
-  try {
-    payload = await readBoundedBinanceExchangeInfo(response);
-  } catch (error) {
-    return json({
-      error: error?.message === "binance_exchange_info_exceeds_size_limit"
-        ? "binance_exchange_info_exceeds_size_limit"
-        : "binance_exchange_info_invalid_json",
-    }, 502);
+    payload = { symbols };
+  } else {
+    // Scheduled refreshes retain Worker-side provider fetch; interactive owner
+    // sync uses the browser snapshot so D1 bootstrap is not blocked by egress.
+    let response = null;
+    let lastHttpStatus = null;
+    const endpointFailures = [];
+    for (const endpoint of [
+      "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
+      "https://api.binance.com/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
+      "https://api-gcp.binance.com/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
+      "https://api1.binance.com/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
+      "https://api2.binance.com/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
+      "https://api3.binance.com/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
+      "https://api4.binance.com/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
+    ]) {
+      const host = new URL(endpoint).hostname;
+      try {
+        const candidate = await fetchImpl(endpoint, {
+          method: "GET",
+          headers: { Accept: "application/json" },
+          redirect: "error",
+          signal: AbortSignal.timeout(8_000),
+        });
+        if (candidate.ok) {
+          response = candidate;
+          break;
+        }
+        lastHttpStatus = candidate.status;
+        endpointFailures.push({ host, outcome: "http_error", status: candidate.status });
+        try { await candidate.body?.cancel(); } catch {}
+      } catch (error) {
+        const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
+        const errorName = error instanceof Error && /^[A-Za-z0-9_]{1,64}$/.test(error.name)
+          ? error.name : "Error";
+        const causeCode = typeof error?.cause?.code === "string" &&
+            /^[A-Z0-9_-]{1,64}$/.test(error.cause.code)
+          ? error.cause.code : null;
+        const errorMessage = error instanceof Error
+          ? error.message.replace(/[\\r\\n\\t]/g, " ").replace(/[^\\x20-\\x7E]/g, "?").slice(0, 180)
+          : "unknown_fetch_error";
+        endpointFailures.push({
+          host,
+          outcome: timedOut ? "timeout" : "network_error",
+          errorName,
+          ...(causeCode ? { causeCode } : {}),
+          errorMessage,
+        });
+      }
+    }
+    if (!response) {
+      const failureCode = lastHttpStatus === null
+        ? "binance_exchange_info_unavailable"
+        : "binance_exchange_info_http_error";
+      const failureDetail = JSON.stringify({
+        endpointFailures: endpointFailures.slice(0, 7),
+        upstreamStatus: lastHttpStatus,
+      });
+      await recordScheduledBinanceCatalogFailure(env.DB, failureCode, failureDetail);
+      console.error("binance_exchange_info_endpoints_exhausted", JSON.stringify(endpointFailures));
+      return lastHttpStatus === null
+        ? json({ error: failureCode, endpointFailures }, 503)
+        : json({ error: failureCode, upstreamStatus: lastHttpStatus, endpointFailures }, 503);
+    }
+    try {
+      payload = await readBoundedBinanceExchangeInfo(response);
+    } catch (error) {
+      return json({
+        error: error?.message === "binance_exchange_info_exceeds_size_limit"
+          ? "binance_exchange_info_exceeds_size_limit"
+          : "binance_exchange_info_invalid_json",
+      }, 502);
+    }
   }
   if (!Array.isArray(payload?.symbols) || payload.symbols.length > 20_000) {
     return json({ error: "binance_exchange_info_schema_invalid" }, 502);

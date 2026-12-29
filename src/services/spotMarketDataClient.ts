@@ -175,12 +175,48 @@ export function assertSpotCatalogReadback(
   }
 }
 
+export interface OwnerBrowserSpotCatalogSnapshot {
+  source: "binance_public_exchange_info";
+  receivedAtMs: number;
+  instruments: readonly {
+    rawSymbol: string;
+    baseAsset: string;
+    quoteAsset: string;
+  }[];
+}
+
+const BINANCE_SPOT_EXCHANGE_INFO_SOURCE =
+  "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false";
+
 export async function syncSpotCatalog(options: {
   baseUrl: string;
   idToken: string;
+  catalogSnapshot: OwnerBrowserSpotCatalogSnapshot;
   signal?: AbortSignal;
 }): Promise<SpotCatalogSyncResult> {
   if (!options.idToken.trim()) throw new Error("Firebase identity token is required.");
+  const snapshot = options.catalogSnapshot;
+  const nowMs = Date.now();
+  if (snapshot?.source !== "binance_public_exchange_info" ||
+      !Number.isSafeInteger(snapshot.receivedAtMs) ||
+      snapshot.receivedAtMs > nowMs + 60_000 ||
+      nowMs - snapshot.receivedAtMs > 5 * 60_000 ||
+      !Array.isArray(snapshot.instruments) ||
+      snapshot.instruments.length < 1 ||
+      snapshot.instruments.length > 2_000) {
+    throw new Error("A fresh, validated Binance public exchangeInfo catalogue is required.");
+  }
+  const seen = new Set<string>();
+  for (const item of snapshot.instruments) {
+    if (!item || typeof item.rawSymbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(item.rawSymbol) ||
+        typeof item.baseAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(item.baseAsset) ||
+        typeof item.quoteAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(item.quoteAsset) ||
+        item.rawSymbol !== item.baseAsset + item.quoteAsset || item.baseAsset === item.quoteAsset ||
+        seen.has(item.rawSymbol)) {
+      throw new Error("Binance public exchangeInfo catalogue failed client-side validation.");
+    }
+    seen.add(item.rawSymbol);
+  }
   let endpoint: URL;
   try { endpoint = new URL(options.baseUrl); } catch { throw new Error("Market-data backend URL is invalid."); }
   if (!["http:", "https:"].includes(endpoint.protocol) || endpoint.username || endpoint.password) {
@@ -194,7 +230,17 @@ export async function syncSpotCatalog(options: {
   endpoint.hash = "";
   const { response, payload } = await fetchSpotCatalogue(endpoint.toString(), {
     method: "POST",
-    headers: { Authorization: `Bearer ${options.idToken}`, Accept: "application/json" },
+    headers: {
+      Authorization: `Bearer ${options.idToken}`,
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      source: snapshot.source,
+      sourceEndpoint: BINANCE_SPOT_EXCHANGE_INFO_SOURCE,
+      receivedAtMs: snapshot.receivedAtMs,
+      instruments: snapshot.instruments,
+    }),
     cache: "no-store",
     credentials: "omit",
     redirect: "error",
