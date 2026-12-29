@@ -1,46 +1,75 @@
 # CURRENT CHECKPOINT — 30 DEC 2026 (DZT-LURUS-1-6)
 
 **Branch:** `work/cloudflare-native-backend`  
-**Code HEAD:** `31014e1c2c35b0a4a0e826d50a2460c7802cc36d`  
+**Latest implementation commit:** `32998a1bde0e709b0eaec169bc990fc223314ec9`  
+**Prior exact-code commit under deployment:** `02bbb128baf94af8449b693ba363f5cce406cdb6`  
 **Work cycle:** MULTI-WORK · PARALLEL-WORK · X10THINK · result-driven  
-**Data safety:** Global, Binance Spot, and cTrader controls verified OFF in production D1. No provider feed was activated.  
-**Scope:** Stage 1–6 only. No new stage, no PR, no simulated market data represented as live.
+**Deadline:** before 5 January 2027.  
+**Data safety:** Global, Binance Spot and cTrader production controls are verified OFF. No provider feed was activated by this work.  
+**Scope:** Stage 1–6 only. No new stage, no PR, no synthetic market data represented as live.
 
 ## Stage status
 
 | Stage | Status | Evidence / gate |
 |---|---|---|
-| Stage 1 — Market-data foundation | 🔴 BLOCKED | Binance catalogue still pending/0 in production D1; exact-HEAD CI and deployment for current HEAD are pending. cTrader has no authenticated provider event or complete, sequence-verified depth snapshot. |
+| Stage 1 — Market-data foundation | 🔴 BLOCKED | Binance production catalogue is empty and no real Worker-to-device event is proven; cTrader provider credentials/approvals are absent; Gate 10 and Android E2E remain open. |
 | Stage 2 | ⚪ LOCKED | Stage 1 has not closed. |
 | Stage 3 | ⚪ LOCKED | Stage 2 has not opened. |
 | Stage 4 | ⚪ LOCKED | Stage 3 has not opened. |
 | Stage 5 | ⚪ LOCKED | Stage 4 has not opened. |
 | Stage 6 | ⚪ LOCKED | Stage 5 has not opened. |
 
+## Priority blockers — parallel workstreams
+
+### A. Binance Spot — 🔴 BLOCKED
+
+Production D1 read-only verification on 30 Dec 2026:
+- `provider_catalog_sync_state`: `sync_state=pending`, `item_count=0`, `last_success_at_ms=NULL`.
+- Last recorded catalog attempt: HTTP 403 from `data-api.binance.vision`; HTTP 451 from `api.binance.com`, `api-gcp.binance.com`, and `api1`–`api4.binance.com`.
+- `instruments=0`, `spot_provider_mappings=0`, `spot_instrument_shards=0`.
+- Binance source approval, terms and zero-cost verification are true; Spot and Global controls remain OFF.
+- The production deploy workflow contains a GitHub Actions OIDC catalog-ingest step, which fetches the public exchangeInfo payload from the GitHub runner and submits it to the Worker. Run [#52581009228](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009228) is waiting for exact-commit CI [#52581009352](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009352). Catalog sync and D1 read-back have NOT yet been verified.
+- The real Binance public WSS/depth benchmark was skipped on commit `02bbb128` because its change set only touched adapter tests and the benchmark gate did not include those test paths.
+- Fix committed as `32998a1b`: adapter and upstream test-file changes now select the real live benchmark. Regression tests cover both paths. Local RED→GREEN check: 2 expected failures before the gate change, 2 passes after. Exact-HEAD CI [#52582217518](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52582217518) is pending; the live benchmark has not yet run.
+
+### B. cTrader Open API — 🔴 BLOCKED
+
+Production Worker configuration read-back:
+- The only Worker secret binding currently present is `WEBSOCKET_OWNER_UID`.
+- Missing cTrader server-side values include `CTRADER_CLIENT_ID`, `CTRADER_CLIENT_SECRET`, `CTRADER_ACCESS_TOKEN`, `CTRADER_REFRESH_TOKEN`, `CTRADER_ACCOUNT_ID`, and allowed-symbol configuration.
+- `CTRADER_SOURCE_APPROVED=false`, `CTRADER_PROVIDER_TERMS_VERIFIED=false`, `CTRADER_ZERO_COST_BILLING_VERIFIED=false`.
+- D1 cTrader catalog state is `blocked`, `item_count=0`; `ctrader_provider_mappings=0`; cTrader control is OFF.
+- Adapter, OAuth refresh flow, Durable Object lifecycle and partial-depth UI exist. cTrader adapter tests passed in CI [#52581009352](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009352).
+- The documented `ProtoOADepthEvent` contract exposes quote additions/deletions, not a provider sequence number or guaranteed complete initial snapshot. Keep `sequenceAvailable=false` and `snapshotComplete=false`; never fabricate sequence or book completeness.
+- No authenticated provider depth event has been captured. This blocker requires the authorized provider administrator's configuration and approval; credentials must be entered only through the approved secret store, never pasted into chat.
+
 ## Stage 1 work items
 
-- 🔴 **S1-a Binance Spot catalogue/WSS:** production catalogue D1 remains `pending`, 0 instruments, no successful sync timestamp. Root cause found in the previous sync attempt: the Binance Exchange Information payload included the active symbol `币安人生USDT`; the old ASCII-only validator rejected it. Current HEAD adds consistent Unicode-letter/number and short-symbol validation across catalogue snapshot, allowlist, adapter, upstream, Worker, and benchmark. Exact-HEAD Automated Tests #52580606782 and Deploy #52580606764 are pending.
-- 🔴 **S1-b Binance → Worker → APK:** no real provider event identity and timestamp have been proven end-to-end on a physical Android device. APK CI is not device E2E.
-- 🔴 **S1-c cTrader Spot + depth:** adapter, Durable Object lifecycle, parser, and UI exist. The UI correctly labels accumulated depth as partial. Provider authorization/configuration is not ready, and no real authenticated depth event has been captured. Official `ProtoOADepthEvent` exposes `newQuotes` and `deletedQuotes`; the documented event does not expose a provider sequence number or a guaranteed complete initial snapshot. Keep integrity status blocked; do not synthesize a sequence or mark the book complete.
-- 🟡 **S1-d Scanner Pair + Gate 10:** real public Level-1 REST scanner path exists. Canonical catalogue IDs and full depth/DOM remain incomplete. Gate 10 remains 0/10.
-- 🔴 **S1-e Android real-candle E2E:** no physical-device proof of the same real provider event. Android APK Build #52580610430 is pending; do not ask for installation until its release asset is verified.
-- 🟡 **S1-f Global OFF and lifecycle:** production D1 confirms Global, Binance Spot, and cTrader controls are OFF. Pair switch, app exit, app reopen, and persisted-OFF behavior still require physical-device E2E evidence.
-- 🟡 **S1-g CI/deployment/closure:** Full Git History Secret Audit #52580610408 and `cek-selesai` #52580606841 passed. Production WSS Smoke #52580606801 is in progress. Exact-HEAD tests/deployment are pending. Stage 1 remains OPEN.
-
-## Verified production read-back
-
-- Binance Spot catalogue state: `pending`, `item_count=0`, no `last_success_at_ms`; previous scheduled fetch recorded network errors across Binance public REST hosts.
-- Global, Binance Spot, and cTrader control rows: all `enabled=0`.
-- The Unicode-symbol fix has not yet been deployed and has not yet been verified against a successful production catalogue sync.
-- cTrader depth integrity remains `provider_sequence_unavailable`; accumulated quote observations are not a complete book or proof of order residence before subscription.
+| Item | Status | Acceptance boundary |
+|---|---|---|
+| S1-a — Binance Spot catalogue/WSS | 🔴 BLOCKED | OIDC catalog sync and non-empty D1 read-back pending; live public WSS/depth benchmark pending on commit `32998a1b`; no authenticated Worker event yet. |
+| S1-b — Binance → Worker → APK | 🔴 BLOCKED | No same provider event identity and timestamp proven on a physical Android device. |
+| S1-c — cTrader Spot + depth | 🔴 BLOCKED | Required provider credentials, approvals and real authenticated depth event missing; book integrity must remain partial. |
+| S1-d — Scanner Pair + Gate 10 | 🟡 PARTIAL | Public Binance Level-1 REST scanner check passed on CI `02bbb128`; canonical D1 catalog IDs/full depth incomplete; Gate 10 remains 0/10. |
+| S1-e — Android real-candle E2E | 🔴 BLOCKED | APK build [#52581009252](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009252) succeeded, but physical-device real-provider E2E is not proven. New APK run [#52582217587](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52582217587) is in progress. |
+| S1-f — Global OFF and lifecycle | 🟡 PARTIAL | Production D1 confirms Global, Binance Spot and cTrader controls OFF; pair-switch, app-exit/reopen and persisted-OFF device proof missing. |
+| S1-g — CI/deployment/closure | 🟡 IN PROGRESS | WSS Smoke [#52581009330](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009330) passed its fail-closed smoke boundary; exact-commit CI [#52581009352](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009352) and deployment [#52581009228](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009228) remain in progress. New exact-HEAD CI [#52582217518](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52582217518) is pending. |
 
 ## Immediate execution order
 
-1. Close exact-HEAD Binance parser/adapter/catalogue tests; fix any remaining failures at their source.
-2. Require exact-HEAD CI success, then deploy and verify the real Binance catalogue read-back in D1.
-3. Keep cTrader provider authorization and completeness gates blocked unless independently verified provider access and trustworthy snapshot/sequence semantics are available. Do not bypass them.
-4. Prove Worker → Android event identity/time on a physical device before marking S1-b/S1-e green.
-5. Re-run Gate 10 and close Stage 1 only after every red item is verified.
+1. Finish exact-commit CI `02bbb128`; allow the gated production deployment to proceed only after CI success; verify OIDC catalog sync, non-zero D1 instrument/mapping counts, fresh success timestamp and public catalog read-back. Keep feeds OFF.
+2. Finish CI on `32998a1b`; confirm the live Binance WSS benchmark actually executes. Record connection, event counts, depth snapshot sync status, sequence gaps, close confirmation and report artifact. A skipped benchmark is not a pass.
+3. If direct Binance WSS is reachable from the benchmark runner, continue with the owner-authorized Worker ticket path and prove a real event end-to-end before any feed is enabled. Do not change production controls automatically.
+4. Keep cTrader blocked until an authorized provider administrator supplies the required configuration and documented source/terms/zero-cost approvals through the secret store. Then run the authenticated live-depth probe with the required explicit owner control.
+5. Prove physical Android same-event identity/time, candle update and ON/OFF lifecycle before closing S1-b/S1-e/S1-f.
+6. Keep Gate 10 at 0/10 until all ten criteria have evidence. Stage 1 remains OPEN; Stages 2–6 remain LOCKED.
+
+## Verification boundary
+
+- Read-only Cloudflare production D1 and Worker settings were queried; no D1 rows, Worker secrets, approval flags or feed controls were changed.
+- Production controls verified OFF: Global, Binance Spot and cTrader.
+- A successful adapter unit test, readiness smoke, APK build or synthetic Worker test does not prove a real authenticated provider event or physical-device E2E.
+- No paid service, paid market-data feed, VPS or billing upgrade was activated.
 
 ---
 

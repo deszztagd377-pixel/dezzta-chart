@@ -1,74 +1,73 @@
 [
   {
     "id": "S1-a",
-    "tugas": "Binance Spot WSS: live probe menerima event asli",
+    "tugas": "Binance Spot catalogue + public WSS/depth benchmark + Worker event",
     "status": "blocked",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/82c04abd09aef0f6944b8789ecd49704e43280e9",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/45a75c738f16a88f3cbea5a1b0fd6afb88aa70e6",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/31014e1c2c35b0a4a0e826d50a2460c7802cc36d",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52580606782",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52580606764"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/32998a1bde0e709b0eaec169bc990fc223314ec9",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52582217518",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009228"
     ],
-    "catatan": "🔴 BLOCKED. Production D1 catalogue still pending/0 with no successful sync. Previous live sync was stopped by an ASCII-only symbol validator when Binance returned 币安人生USDT. Current HEAD supports Unicode and short symbols across catalogue/allowlist/adapter/Worker; exact-HEAD CI and deploy are pending."
+    "catatan": "🔴 BLOCKED. Production D1 catalog is pending/0; Cloudflare outbound catalog hosts returned 403/451. GitHub OIDC catalog sync is in the deployment workflow but is not yet verified. Commit 32998a1 adds adapter/upstream test paths to the live benchmark gate; exact-HEAD CI is pending and benchmark has not yet executed. Spot/Global controls remain OFF."
   },
   {
     "id": "S1-b",
-    "tugas": "Binance -> Worker -> APK: event sama sampai di aplikasi",
+    "tugas": "Binance -> Worker -> APK: same real provider event reaches device",
     "status": "blocked",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52580610430"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009252",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52582217587"
     ],
-    "catatan": "🔴 BLOCKED. No same provider event identity + timestamp proven from Worker to a physical Android device. APK CI does not equal device E2E."
+    "catatan": "🔴 BLOCKED. APK CI build succeeded on 02bbb128 but no physical Android proof of matching provider event identity and timestamp exists. New APK run is in progress."
   },
   {
     "id": "S1-c",
-    "tugas": "cTrader WSS: event market depth asli",
+    "tugas": "cTrader Open API authenticated live depth event",
     "status": "blocked",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/31014e1c2c35b0a4a0e826d50a2460c7802cc36d",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009352",
       "https://help.ctrader.com/open-api/messages/"
     ],
-    "catatan": "🔴 BLOCKED. cTrader adapter, DO lifecycle, parser, and partial-depth UI exist, but provider authorization/configuration and a real authenticated depth event are missing. Official ProtoOADepthEvent documents newQuotes/deletedQuotes only; no provider sequence number or guaranteed complete initial snapshot. Keep depth integrity blocked; never synthesize sequence or snapshot completeness."
+    "catatan": "🔴 BLOCKED. Adapter tests pass, but production Worker lacks CTRADER_CLIENT_ID, CTRADER_CLIENT_SECRET, CTRADER_ACCESS_TOKEN, CTRADER_REFRESH_TOKEN, CTRADER_ACCOUNT_ID and allowed-symbol configuration. Source approval, terms and zero-cost flags are false; D1 mapping count is 0. No authenticated depth event. ProtoOADepthEvent does not document a provider sequence or guaranteed complete initial snapshot; sequenceAvailable and snapshotComplete remain false."
   },
   {
     "id": "S1-d",
     "tugas": "Scanner Pair + Gate 10",
     "status": "kuning",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52580606782"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009352"
     ],
-    "catatan": "🟡 PARTIAL. Real public Binance Level-1 REST scanner path exists; canonical D1 catalogue IDs and full depth/DOM are still incomplete. Gate 10 remains 0/10."
+    "catatan": "🟡 PARTIAL. Public Binance Level-1 REST scanner check passed; canonical D1 catalog IDs/full depth remain incomplete. Gate 10 is 0/10."
   },
   {
     "id": "S1-e",
-    "tugas": "Candle real-time Android E2E",
+    "tugas": "Android real-candle physical-device E2E",
     "status": "blocked",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52580610430"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009252",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52582217587"
     ],
-    "catatan": "🔴 BLOCKED. No physical-device real-provider candle E2E. Android APK Build for current HEAD is pending; no install instruction until exact release asset is verified."
+    "catatan": "🔴 BLOCKED. APK build passed on 02bbb128, but no physical-device same-event candle E2E. New APK build is in progress."
   },
   {
     "id": "S1-f",
-    "tugas": "Global OFF dan lifecycle",
+    "tugas": "Global OFF and WSS lifecycle",
     "status": "kuning",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52580606801"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009330"
     ],
-    "catatan": "🟡 PARTIAL. Production D1 confirms Global, Binance Spot, and cTrader controls are OFF. Pair switch, app exit/reopen, and persisted OFF still need physical-device E2E."
+    "catatan": "🟡 PARTIAL. Production D1 confirms Global, Binance Spot and cTrader controls are OFF. Pair-switch, app-exit/reopen and persisted-OFF physical-device E2E are not proven."
   },
   {
     "id": "S1-g",
-    "tugas": "CI dan penutupan Stage 1",
+    "tugas": "Exact-HEAD CI, production deployment and Stage 1 closure",
     "status": "kuning",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52580610408",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52580606841",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52580606801",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52580606782",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52580606764"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009330",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009352",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009228",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52582217518"
     ],
-    "catatan": "🟡 IN PROGRESS. Full Git History Secret Audit and cek-selesai passed. Production WSS Smoke is in progress; exact-HEAD Automated Tests and deployment are pending. Stage 1 remains OPEN."
+    "catatan": "🟡 IN PROGRESS. WSS fail-closed smoke passed. CI on 02bbb128 remains in progress and production deploy waits for that exact CI. New commit 32998a1 has its own exact-HEAD CI pending. Stage 1 remains OPEN; Stages 2–6 LOCKED."
   }
 ]
