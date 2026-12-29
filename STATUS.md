@@ -1,3 +1,49 @@
+# CURRENT CHECKPOINT — 30 DEC 2026 (DZT-LURUS-1-6)
+
+**Branch:** `work/cloudflare-native-backend`  
+**Code HEAD:** `31014e1c2c35b0a4a0e826d50a2460c7802cc36d`  
+**Work cycle:** MULTI-WORK · PARALLEL-WORK · X10THINK · result-driven  
+**Data safety:** Global, Binance Spot, and cTrader controls verified OFF in production D1. No provider feed was activated.  
+**Scope:** Stage 1–6 only. No new stage, no PR, no simulated market data represented as live.
+
+## Stage status
+
+| Stage | Status | Evidence / gate |
+|---|---|---|
+| Stage 1 — Market-data foundation | 🔴 BLOCKED | Binance catalogue still pending/0 in production D1; exact-HEAD CI and deployment for current HEAD are pending. cTrader has no authenticated provider event or complete, sequence-verified depth snapshot. |
+| Stage 2 | ⚪ LOCKED | Stage 1 has not closed. |
+| Stage 3 | ⚪ LOCKED | Stage 2 has not opened. |
+| Stage 4 | ⚪ LOCKED | Stage 3 has not opened. |
+| Stage 5 | ⚪ LOCKED | Stage 4 has not opened. |
+| Stage 6 | ⚪ LOCKED | Stage 5 has not opened. |
+
+## Stage 1 work items
+
+- 🔴 **S1-a Binance Spot catalogue/WSS:** production catalogue D1 remains `pending`, 0 instruments, no successful sync timestamp. Root cause found in the previous sync attempt: the Binance Exchange Information payload included the active symbol `币安人生USDT`; the old ASCII-only validator rejected it. Current HEAD adds consistent Unicode-letter/number and short-symbol validation across catalogue snapshot, allowlist, adapter, upstream, Worker, and benchmark. Exact-HEAD Automated Tests #52580606782 and Deploy #52580606764 are pending.
+- 🔴 **S1-b Binance → Worker → APK:** no real provider event identity and timestamp have been proven end-to-end on a physical Android device. APK CI is not device E2E.
+- 🔴 **S1-c cTrader Spot + depth:** adapter, Durable Object lifecycle, parser, and UI exist. The UI correctly labels accumulated depth as partial. Provider authorization/configuration is not ready, and no real authenticated depth event has been captured. Official `ProtoOADepthEvent` exposes `newQuotes` and `deletedQuotes`; the documented event does not expose a provider sequence number or a guaranteed complete initial snapshot. Keep integrity status blocked; do not synthesize a sequence or mark the book complete.
+- 🟡 **S1-d Scanner Pair + Gate 10:** real public Level-1 REST scanner path exists. Canonical catalogue IDs and full depth/DOM remain incomplete. Gate 10 remains 0/10.
+- 🔴 **S1-e Android real-candle E2E:** no physical-device proof of the same real provider event. Android APK Build #52580610430 is pending; do not ask for installation until its release asset is verified.
+- 🟡 **S1-f Global OFF and lifecycle:** production D1 confirms Global, Binance Spot, and cTrader controls are OFF. Pair switch, app exit, app reopen, and persisted-OFF behavior still require physical-device E2E evidence.
+- 🟡 **S1-g CI/deployment/closure:** Full Git History Secret Audit #52580610408 and `cek-selesai` #52580606841 passed. Production WSS Smoke #52580606801 is in progress. Exact-HEAD tests/deployment are pending. Stage 1 remains OPEN.
+
+## Verified production read-back
+
+- Binance Spot catalogue state: `pending`, `item_count=0`, no `last_success_at_ms`; previous scheduled fetch recorded network errors across Binance public REST hosts.
+- Global, Binance Spot, and cTrader control rows: all `enabled=0`.
+- The Unicode-symbol fix has not yet been deployed and has not yet been verified against a successful production catalogue sync.
+- cTrader depth integrity remains `provider_sequence_unavailable`; accumulated quote observations are not a complete book or proof of order residence before subscription.
+
+## Immediate execution order
+
+1. Close exact-HEAD Binance parser/adapter/catalogue tests; fix any remaining failures at their source.
+2. Require exact-HEAD CI success, then deploy and verify the real Binance catalogue read-back in D1.
+3. Keep cTrader provider authorization and completeness gates blocked unless independently verified provider access and trustworthy snapshot/sequence semantics are available. Do not bypass them.
+4. Prove Worker → Android event identity/time on a physical device before marking S1-b/S1-e green.
+5. Re-run Gate 10 and close Stage 1 only after every red item is verified.
+
+---
+
 # LATEST CHECKPOINT — 29 DEC 2026 (latest verified evidence)
 **Code commit:** `71e78cbf38e88126ee992c1dc85eedcb7ec170bd`  
 **Branch:** `work/cloudflare-native-backend`  
