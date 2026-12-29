@@ -6,48 +6,57 @@
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52244181079"
     ],
-    "catatan": "Live D1 read: canonical instruments=0, Binance Spot mappings=0, shards=0. provider_catalog_sync_state Binance SPOT=pending, item_count=0, last_error_code=binance_exchange_info_unavailable. Public direct Binance WSS benchmark lulus, tetapi belum membuktikan authenticated event melewati Worker produksi. Feed control tetap OFF."
+    "catatan": "BLOCKED. Browser-fetched Binance catalogue bootstrap is implemented in SpotMarketDataPanel and covered by Worker owner-catalogue tests; the deployed owner-authenticated app path has not yet run, so production D1 remains instruments=0, spot mappings=0 and shards=0. provider_catalog_sync_state is pending/item_count=0/binance_exchange_info_unavailable. Scheduled Worker egress recorded network_error for all seven Binance REST hosts. Spot control remains OFF; no authenticated real WSS event is proven."
   },
   {
     "id": "S1-b",
     "tugas": "Binance -> Worker -> APK: event sama sampai di aplikasi",
     "status": "blocked",
     "bukti": [],
-    "catatan": "BLOCKED oleh S1-a. Belum ada bukti event Binance yang sama diterima aplikasi Android melalui Worker."
+    "catatan": "BLOCKED by S1-a. No evidence yet that the same real Binance provider event crossed the production Worker and arrived in the Android APK. Latest APK build CI success is build evidence only, not device E2E."
   },
   {
     "id": "S1-c",
     "tugas": "cTrader WSS: event market depth asli",
     "status": "blocked",
     "bukti": [],
-    "catatan": "Live D1 read: cTrader mappings=0; provider_catalog_sync_state ctrader_open_api SPOT_AND_DEPTH=blocked dengan gate credentials/source approval/terms/zero-cost belum lengkap. Feed control OFF. Belum ada authenticated live depth event produksi."
+    "catatan": "BLOCKED. Production cTrader provider mappings=0. /ready reports credentialsConfigured=false, accountIdValid=false, symbolsConfigured=false and source/terms/zero-cost approvals=false. Missing Worker configuration: CTRADER_CLIENT_ID, CTRADER_CLIENT_SECRET, CTRADER_REFRESH_TOKEN, CTRADER_ACCOUNT_ID, CTRADER_ALLOWED_SYMBOLS, CTRADER_SOURCE_APPROVED, CTRADER_PROVIDER_TERMS_VERIFIED, CTRADER_ZERO_COST_BILLING_VERIFIED. No authenticated real depth event is proven."
   },
   {
     "id": "S1-d",
     "tugas": "Scanner Pair + Gate 10",
     "status": "kuning",
-    "bukti": [],
-    "catatan": "KUNING. Scanner UI dan Level-1 REST scanner tersedia; ranking mencakup seluruh katalog hingga 10.000 pair. Namun D1 produksi saat dibaca memiliki 0 canonical instruments dan 0 provider mappings, sehingga canonical selected-pair depth dan Gate 10 belum dapat diterima. Dossier Gate 10 terakhir yang tersedia: 0/10."
+    "bukti": [
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520420997"
+    ],
+    "catatan": "KUNING. Scanner Pair UI and direct public Binance Level-1 REST scanner remain available; browser catalogue bootstrap is implemented. Production D1 still has 0 canonical instruments, 0 Spot mappings and 0 Spot shards, so canonical depth scanning and Gate 10 cannot be accepted. Gate 10 remains 0/10."
   },
   {
     "id": "S1-e",
     "tugas": "Candle real-time Android E2E",
     "status": "blocked",
     "bukti": [],
-    "catatan": "BLOCKED oleh S1-a sampai S1-d. Candle Android E2E belum menjadi satu-satunya pekerjaan tersisa."
+    "catatan": "BLOCKED. No physical-device Android E2E has proven a real Binance event and candle updates through the production Worker. APK Build workflow succeeded, but that is not a device test."
   },
   {
     "id": "S1-f",
     "tugas": "Global OFF dan lifecycle",
     "status": "blocked",
     "bukti": [],
-    "catatan": "BLOCKED oleh S1-a sampai S1-d. Pair switch, app-exit upstream close, reconnect, dan persisted OFF masih memerlukan E2E setelah integrasi provider dan Gate 10 siap."
+    "catatan": "BLOCKED for lifecycle acceptance. Production persisted Global WebSocket, Binance Spot, cTrader and OHLCV switches are all OFF (safe default confirmed). Pair-switch stop/start, app-exit upstream shutdown, reconnect and owner-authenticated persisted OFF still require E2E evidence."
   },
   {
     "id": "S1-g",
     "tugas": "CI dan penutupan Stage 1",
     "status": "kuning",
-    "bukti": [],
-    "catatan": "KUNING. CI dan APK build dinilai berdasarkan exact HEAD. Stage 1 tetap terbuka sampai S1-a sampai S1-f diterima dengan bukti live dan Android E2E."
+    "bukti": [
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520420997",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421357",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421023",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421008",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421028",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421187"
+    ],
+    "catatan": "KUNING. Exact HEAD cbe22775e7f26eff7c7a167412648033930a605b has Automated Tests, Android APK Build, Production WSS readiness smoke, Secret Audit, cek-selesai and Production WSS deployment all terminal SUCCESS. Push-mode WSS smoke skipped authenticated ingress and Global OFF steps; CI success does not close S1-a through S1-f or Stage 1."
   }
 ]

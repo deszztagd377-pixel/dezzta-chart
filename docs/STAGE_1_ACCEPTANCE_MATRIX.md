@@ -1,4 +1,20 @@
-# CURRENT ACCEPTANCE AUTHORITY — 24 December 2026
+# CURRENT ACCEPTANCE AUTHORITY — 29 December 2026
+
+**Verified source/test HEAD:** `cbe22775e7f26eff7c7a167412648033930a605b` on `work/cloudflare-native-backend`.
+
+## Colour-coded current status
+
+- 🟢 **CI and deployment:** exact-HEAD Automated Tests, Android APK Build, Secret Audit, cek-selesai and Cloudflare WSS deployment passed.
+- 🟡 **WSS smoke:** public readiness and fail-closed policy passed; authenticated live ingress and authenticated Global OFF were skipped because the run was a push event.
+- 🔴 **Binance real production event:** blocked; D1 canonical instruments, Spot mappings and shards remain 0; Spot control remains OFF.
+- 🔴 **cTrader real depth event:** blocked; credentials, account/symbol mappings, source approval, terms and zero-cost verification remain missing; cTrader control OFF.
+- 🟡 **Scanner Pair + Gate 10:** public Level-1 scanner/UI exist, but canonical depth mappings are empty; Gate 10 remains 0/10 formally accepted.
+- 🔴 **Android E2E and lifecycle:** no physical-device real-event proof.
+- Stage 1: 🔴 OPEN / IN PROGRESS. Stages 2–6: ⚪ LOCKED.
+
+The browser-fetched Binance catalogue bootstrap is implemented and unit-tested, but production D1 remains empty until the owner-authenticated app path runs. No feed control is changed by catalogue sync. See [the full 29 December blocker dossier](PROJECT_BLOCKER_STATUS_2026-12-29.md).
+
+---
 
 This current-state addendum supersedes stale infrastructure assumptions in the historical entries below. See [Gate 10 current Cloudflare acceptance dossier](GATE10_CURRENT_CLOUDFLARE_ACCEPTANCE_2026-12-24.md) for the ten criterion-by-criterion statuses, proof boundaries, owner-controlled blockers, and five parallel workstreams.
 

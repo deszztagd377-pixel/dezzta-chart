@@ -1,4 +1,22 @@
-# DEZZTA CHART — checkpoint
+# DEZZTA CHART — current checkpoint (29 December 2026)
+
+**Branch:** `work/cloudflare-native-backend`  
+**Verified HEAD:** `cbe22775e7f26eff7c7a167412648033930a605b`  
+**Full colour-coded record:** [docs/PROJECT_BLOCKER_STATUS_2026-12-29.md](docs/PROJECT_BLOCKER_STATUS_2026-12-29.md)
+
+- 🟢 Exact-HEAD Automated Tests, Android APK Build, Secret Audit, cek-selesai and Cloudflare deployment: **SUCCESS**.
+- 🟡 Production WSS smoke: readiness/policy passed; authenticated live ingress and Global OFF were skipped on the push event.
+- 🔴 Binance production feed: OFF; production D1 has zero canonical instruments and mappings. Browser-fetched owner-authenticated catalogue bootstrap is implemented, but its production app invocation is not yet proven.
+- 🔴 cTrader depth: OFF; app credentials, account/symbol mapping and provider approvals are missing.
+- 🟡 Scanner Pair: UI and public Level-1 scan exist; canonical depth and Gate 10 (0/10) are not accepted.
+- 🔴 Android real-data/lifecycle E2E: not proven on a physical device.
+- Stage 1: 🔴 OPEN / IN PROGRESS. Stages 2–6: ⚪ LOCKED.
+- All Global, Spot, cTrader and OHLCV controls remain OFF. No production feed was activated.
+- Deadline remains before **5 January 2027**.
+
+Historical checkpoint entries below are retained as historical records; this section and the linked 29 December dossier are the current authority.
+
+---
 
 - Branch: `work/cloudflare-native-backend`
 - Last verified project commit before this checkpoint: `6e16a44d05ef1f105d13bed59b0e1288fcfca402`
