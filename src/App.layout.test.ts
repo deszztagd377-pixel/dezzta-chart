@@ -10,10 +10,10 @@ describe('hybrid mobile workspace layout',()=>{
   expect(app).toContain('Market Detail in This Pair');
   const nav = readFileSync(new URL('./components/BottomNav.tsx', import.meta.url), 'utf8');
   expect((nav.match(/id: '/g) ?? [])).toHaveLength(5);
-  expect(app).toContain('onOpenAnalysis={() => setActiveItem(\\'pair-detail\\')}');
+  expect(app).toContain("onOpenAnalysis={() => setActiveItem('pair-detail')}");
   expect(app).toContain('aria-label="Chart workspace"');
   expect(app).toContain('selectPreferredSpotInstrument(instruments)');
-  expect(app).toContain('<ChartTerminalPlaceholder onOpenMarkets={() => setActiveItem(\\'markets\\')} />');
+  expect(app).toContain("<ChartTerminalPlaceholder onOpenMarkets={() => setActiveItem('markets')} />");
   expect(app).toContain(') : selectedContract ? (');
   expect(app).toContain('setSelectedSpotChart((current) => current ?? preferred)');
   // The current bootstrap is deliberately public/read-only. It must not
@@ -56,6 +56,6 @@ describe('hybrid mobile workspace layout',()=>{
   expect(css).toContain('radial-gradient(ellipse at 12% -8%');
   expect(css).toContain('markets-workspace__intro');
   expect(css).toContain('prefers-reduced-motion:reduce');
-  expect(css).not.toMatch(/grid-template-rows:\\s*minmax\\(320px,\\s*1fr\\)\\s+auto\\s+auto\\s+auto/);
+  expect(css).not.toMatch(/grid-template-rows:\s*minmax\(320px,\s*1fr\)\s+auto\s+auto\s+auto/);
  });
 });
