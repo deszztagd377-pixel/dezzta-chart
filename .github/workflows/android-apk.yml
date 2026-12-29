@@ -199,7 +199,7 @@ jobs:
 
   publish-preview-release:
     name: Publish opt-in preview with scoped write permission
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_preview_release == true
+    if: (github.event_name == 'workflow_dispatch' && inputs.publish_preview_release == true) || (github.event_name == 'push' && github.ref == 'refs/heads/work/cloudflare-native-backend')
     needs: build-debug-apk
     runs-on: ubuntu-latest
     timeout-minutes: 10
