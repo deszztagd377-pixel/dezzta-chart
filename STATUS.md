@@ -1,3 +1,53 @@
+# LATEST CHECKPOINT — 29 DEC 2026 (latest verified evidence)
+**Code commit:** `71e78cbf38e88126ee992c1dc85eedcb7ec170bd`  
+**Branch:** `work/cloudflare-native-backend`  
+**Work cycle:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Scope of latest commits:** test assertions only; no production feed was activated and no production market-data code was changed by the assertion corrections.
+
+## CI / deployment at checkpoint
+
+- 🟡 Automated Tests #52567874270 — queued/pending for exact code commit `71e78cbf`; it must pass before deployment.
+- 🟡 Deploy Production WSS Chain #52567874299 — pending the matching exact-commit CI gate.
+- 🟡 Android APK Build #52567874282 — queued/in progress; no verified release asset or physical-device E2E yet.
+- 🟢 Production WSS Smoke #52567874301 — passed; confirms fail-closed readiness, not a live provider event.
+- 🟢 Full Git History Secret Audit #52567874312 — passed.
+- 🟢 `cek-selesai` #52567874306 — passed.
+- Earlier exact-commit run #52566866282 showed Binance catalogue test assertion mismatches. The follow-up commits `e1629ca8`, `c99306f9`, and `71e78cbf` corrected the distinction between initial `pending` state and failure-state preservation of a last-known-good catalogue. Final verification is still the pending run above.
+
+## Production evidence (read-only; no feed activation)
+
+- 🟢 HTTP `/ready`: 200, service ready; `websocketServerEnabled=false`.
+- 🔴 Binance Spot catalogue: D1 `pending`, `item_count=0`, no successful sync timestamp. Last recorded attempt: 29 Dec 2026 12:00 UTC / 19:00 WIB; error `binance_exchange_info_unavailable`; seven documented REST hosts recorded `network_error`.
+- 🔴 Public catalogue endpoint: HTTP 503 `spot_catalogue_not_ready`; Binance WSS remains fail-closed. No real Binance WSS event has been proven through Worker to Android.
+- 🟢 Binance source, provider-terms and zero-cost approval flags are true; Spot ingest remains OFF. The new GitHub Actions OIDC catalogue-ingest path is committed but is not production-verified until the pending deploy and D1 read-back pass.
+- 🔴 cTrader: `bindingConfigured=true`, but eight required provider configuration/approval values are missing: client ID, client secret, refresh token, account ID, allowed symbols, source approval, provider-terms verification, and zero-cost billing verification. No authenticated provider event has been observed.
+- 🟡 cTrader code path: parser, read-only live adapter, lifecycle hub and adapter tests exist; adapter test step passed in #52566866282. The official [cTrader Open API Messages](https://help.ctrader.com/open-api/messages/) documents `ProtoOADepthEvent` with `newQuotes` and `deletedQuotes`, but no provider sequence field. Adapter therefore reports `sequenceAvailable=false` and `snapshotComplete=false`; never promote this to complete-book integrity or fabricate a sequence.
+- 🟡 Scanner Pair: real public Binance Level-1 REST scanner path exists; it does not populate canonical D1 catalogue IDs or unlock WSS/depth. Full DOM/depth is unproven; Gate 10 remains 0/10.
+- 🟢 Global, Spot and cTrader controls remain OFF. No synthetic data or credential bypass was used.
+
+## Stage status
+
+| Stage / gate | Status | Evidence |
+|---|---|---|
+| Stage 1 overall | 🔴 OPEN | Binance catalogue/WSS, cTrader live depth, Gate 10 and Android E2E remain unproven. |
+| S1-a Binance Spot WSS | 🔴 BLOCKED | D1 catalogue is empty and no authenticated live WSS event exists. |
+| S1-b Binance → Worker → APK | 🔴 BLOCKED | No same-event identity/timestamp proven on a physical Android device. |
+| S1-c cTrader WSS depth | 🔴 BLOCKED | Eight provider gates missing; provider sequence and authoritative initial snapshot are not documented. |
+| S1-d Scanner Pair + Gate 10 | 🟡 PARTIAL | Level-1 REST path only; full depth/DOM unproven; Gate 10 0/10. |
+| S1-e Android E2E | 🔴 BLOCKED | APK CI build is not physical-device E2E and no current release asset is verified. |
+| S1-f Global OFF / lifecycle | 🟡 PARTIAL | Safe OFF defaults and fail-closed readiness pass; full pair-switch/app-exit lifecycle E2E remains unproven. |
+| S1-g CI / deployment | 🟡 IN PROGRESS | Smoke, secret audit and `cek-selesai` passed; exact-commit Automated Tests and deployment are pending. |
+| Stage 2–6 | ⚪ LOCKED | Stage 1 must close first; no stages are skipped or renamed. |
+
+## Immediate execution order
+
+1. Complete Automated Tests on exact commit `71e78cbf`; fix only any remaining red assertion/root cause and rerun.
+2. After exact-commit CI passes, allow Deploy Production WSS Chain to deploy the OIDC-protected Binance catalogue-ingest route; verify D1 nonempty catalogue, fresh timestamp, public read-back and that Spot/Global controls remain OFF.
+3. Keep cTrader blocked until the provider owner configures the required server-side values and approvals through the authorized secret/configuration path; do not paste credentials into chat or bypass OAuth/account authorization.
+4. Only after Binance catalogue sync passes, prove a real Binance WSS event end-to-end and then run physical Android E2E. Do not ask for APK installation until the current commit's release asset is verified.
+
+---
+
 # BINANCE EGRESS + cTRADER PROTOCOL DIAGNOSTIC — 29 DEC 2026 15:21 UTC
 **Production code SHA tested:** `58c619b19f6402ad11492dc36234e42a47ef2bd4`  
 **Documentation branch HEAD before this update:** `2fbbfc3ff531c358af128acdf1d7b5abefc0718a`
