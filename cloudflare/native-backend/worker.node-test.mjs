@@ -2713,7 +2713,7 @@ test("scheduled Binance catalogue sync persists the actual upstream failure and 
     assert.ok(scheduledTask instanceof Promise);
     await scheduledTask;
     assert.equal(writes.length, 1);
-    assert.match(writes[0].sql, /UPDATE provider_catalog_sync_state SET sync_state='pending'/);
+    assert.match(writes[0].sql, /UPDATE provider_catalog_sync_state SET sync_state=CASE WHEN item_count>0 AND last_success_at_ms IS NOT NULL THEN 'ready' ELSE 'pending' END/);
     assert.deepEqual(writes[0].bindings.slice(1, 2), ["binance_exchange_info_http_error"]);
     const diagnostic = JSON.parse(writes[0].bindings[2]);
     assert.equal(diagnostic.endpointFailures.length, 7);
