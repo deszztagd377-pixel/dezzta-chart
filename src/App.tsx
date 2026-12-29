@@ -17,13 +17,10 @@ import MarketDetailPanel from './components/MarketDetailPanel';
 import TimeframeSelector from './components/TimeframeSelector';
 import type { Timeframe } from './types';
 import type { FuturesContractDto } from './types/instrumentCatalogApi';
-import { fetchBinanceSpotPublicCatalog } from './services/binanceSpotBookTicker';
 import { getSpotCatalogBootstrapNotice } from './services/spotCatalogBootstrapNotice';
 import {
-  assertSpotCatalogReadback,
   fetchSpotInstruments,
   selectPreferredSpotInstrument,
-  syncSpotCatalog,
   type SpotInstrument,
 } from './services/spotMarketDataClient';
 import {
