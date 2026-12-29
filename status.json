@@ -6,21 +6,21 @@
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359637"
     ],
-    "catatan": "BLOCKED. Latest exact-HEAD CI confirms tests/build but the WSS smoke was readiness-only; authenticated ingress was skipped. Latest read-only production D1 still has 0 instruments, 0 Spot mappings and 0 shards. provider_catalog_sync_state remains pending/item_count=0/binance_exchange_info_unavailable; all seven scheduled Worker Binance hosts are recorded network_error. Browser bootstrap is implemented and tested, but owner-authenticated Android execution is not observed. Spot remains OFF."
+    "catatan": "🔴 BLOCKED. Binance browser bootstrap retry defect was reproduced and fixed; app-start bootstrap with authenticated owner session and exact D1 read-back was added (commits 39fa5f9 and afae017). External live fetch of the public exchangeInfo endpoint returned HTTP 200, but production D1 remains 0 instruments / 0 Spot mappings / 0 shards and provider_catalog_sync_state remains pending/item_count=0 after seven Worker REST hosts returned network_error. No real authenticated WSS event is proven. Spot remains OFF. Revalidate current Binance API Market Data Terms (4 Dec 2026): free access is non-commercial CC BY-NC-SA 4.0; commercial use requires a separate written enterprise licence. Do not treat the current terms flag as verified until intended use is confirmed non-commercial."
   },
   {
     "id": "S1-b",
     "tugas": "Binance -> Worker -> APK: event sama sampai di aplikasi",
     "status": "blocked",
     "bukti": [],
-    "catatan": "BLOCKED by S1-a. No evidence yet that the same real Binance provider event crossed the production Worker and arrived in the Android APK. Latest APK build CI success is build evidence only, not device E2E."
+    "catatan": "🔴 BLOCKED. App-start catalogue bootstrap and D1 read-back verification are implemented, but no same-event real Binance event has been observed crossing production Worker and reaching a physical Android APK. Current-HEAD APK build and automated tests are still pending; build evidence is not device E2E."
   },
   {
     "id": "S1-c",
     "tugas": "cTrader WSS: event market depth asli",
     "status": "blocked",
     "bukti": [],
-    "catatan": "BLOCKED. Production cTrader provider mappings=0. /ready reports credentialsConfigured=false, accountIdValid=false, symbolsConfigured=false and source/terms/zero-cost approvals=false. Missing Worker configuration: CTRADER_CLIENT_ID, CTRADER_CLIENT_SECRET, CTRADER_REFRESH_TOKEN, CTRADER_ACCOUNT_ID, CTRADER_ALLOWED_SYMBOLS, CTRADER_SOURCE_APPROVED, CTRADER_PROVIDER_TERMS_VERIFIED, CTRADER_ZERO_COST_BILLING_VERIFIED. No authenticated real depth event is proven."
+    "catatan": "🔴 BLOCKED. Production cTrader mappings=0. /ready reports credentialsConfigured=false, accountIdValid=false, symbolsConfigured=false and source/terms/zero-cost approvals=false. Missing configuration is now displayed in the cTrader panel (commit 4a7b6b0); the UI does not expose credential values. No authenticated real depth event is proven."
   },
   {
     "id": "S1-d",
@@ -29,21 +29,21 @@
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359702"
     ],
-    "catatan": "KUNING. Exact-HEAD Automated Tests passed and public Binance Level-1 scanner/bootstrap code is covered. Latest production D1 read still has 0 canonical instruments, 0 Spot mappings and 0 Spot shards. Canonical depth scanning and Gate 10 cannot be accepted; Gate 10 remains 0/10."
+    "catatan": "🟡 PARTIAL. UI and public Level-1 scanner exist. Latest production D1 still has 0 canonical instruments, 0 Spot mappings and 0 Spot shards; canonical depth scanning and Gate 10 cannot be accepted. Gate 10 remains 0/10."
   },
   {
     "id": "S1-e",
     "tugas": "Candle real-time Android E2E",
     "status": "blocked",
     "bukti": [],
-    "catatan": "BLOCKED. No physical-device Android E2E has proven a real Binance event and candle updates through the production Worker. APK Build workflow succeeded, but that is not a device test."
+    "catatan": "🔴 BLOCKED. No physical-device Android E2E has proven a real Binance event and candle updates through the production Worker. Latest-HEAD APK build is in progress; CI build alone is not device evidence."
   },
   {
     "id": "S1-f",
     "tugas": "Global OFF dan lifecycle",
     "status": "blocked",
     "bukti": [],
-    "catatan": "BLOCKED for lifecycle acceptance. Production persisted Global WebSocket, Binance Spot, cTrader and OHLCV switches are all OFF (safe default confirmed). Pair-switch stop/start, app-exit upstream shutdown, reconnect and owner-authenticated persisted OFF still require E2E evidence."
+    "catatan": "🔴 BLOCKED for lifecycle acceptance. Production Global WebSocket, Binance Spot, cTrader and OHLCV switches remain OFF (safe default confirmed). Pair-switch stop/start, app-exit upstream shutdown, reconnect and owner-authenticated persisted OFF still require E2E evidence."
   },
   {
     "id": "S1-g",
@@ -57,6 +57,6 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359726",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421008"
     ],
-    "catatan": "KUNING. Exact HEAD 9c5cd352 has Automated Tests, Android APK Build, Production WSS readiness smoke, Secret Audit and cek-selesai all terminal SUCCESS. Optional live Binance benchmark steps were skipped; authenticated WSS ingress and Global OFF were skipped in push-mode smoke. Last successful Cloudflare deployment is run 52520421008 on source commit cbe22775, not exact HEAD 9c5cd352. CI/build/deploy evidence does not close S1-a through S1-f or Stage 1."
+    "catatan": "🟡 PARTIAL. Exact HEAD 4a7b6b0 has Production WSS Smoke #52528029270, Full Git History Secret Audit #52528029534 and cek-selesai #52528029221 terminal SUCCESS. Automated Tests #52528029335 is pending and Android APK Build #52528029474 is in progress. CI success does not close S1-a through S1-f or Stage 1."
   }
 ]
