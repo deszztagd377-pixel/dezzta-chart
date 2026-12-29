@@ -125,4 +125,7 @@ test("Spot identity supports Unicode assets and one-character base assets", () =
     quoteAsset: "TRY",
   }, { allowedSymbols: new Set(["WTRY"]) });
   assert.equal(short.symbol, "WTRY");
+  assert.throws(() => normalizeSpotInstrumentIdentity({
+    ...identity, symbol: "btcusdt",
+  }, { allowedSymbols: new Set(["btcusdt"]) }), /allow-list/);
 });
