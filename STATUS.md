@@ -1,3 +1,54 @@
+# LATEST POST-DEPLOY VERIFICATION — 29 DEC 2026
+
+**Code SHA verified:** `fbd6c135041e2e384daa23649ece1a6806431f70`  
+**Documentation SHA before this update:** `6b670a04b4e8a8d3f82e9591a58fb815414f8cd9`  
+**Work cycle:** MULTI-WORK · PARALLEL-WORK · X10THINK
+
+<badge color="success">🟢 CI + production deployment verified</badge>
+
+- 🟢 Automated Tests #52543956287 — 75/75 steps passed on exact code SHA `fbd6c135`.
+- 🟢 Android APK Build #52543956358 — CI build and artifact succeeded; this is not final Stage 6 and not device E2E.
+- 🟢 Production WSS Smoke #52543956401 — readiness/fail-closed smoke passed; no live WSS event was tested.
+- 🟢 Full Git History Secret Audit #52543956311.
+- 🟢 cek-selesai #52543956384.
+- 🟢 Deploy Production WSS Chain #52543956375 — native backend, origin, HTTP ingress, and public WSS ingress deployed; post-deploy verification job passed.
+- The deploy workflow kept Global/Spot/cTrader feeds OFF. No authenticated WSS upgrade or provider live event was attempted.
+
+## Post-deploy live probes
+
+- 🟢 HTTP `/ready`: 200; service ready.
+- 🟢 Public WSS ingress `/ready`: 200.
+- 🟢 `GET /v1/public/spot/instruments` is now exposed through HTTP ingress and origin. It returns **503 `spot_catalogue_not_ready`** because D1 catalogue state is still `pending`; this replaces the earlier 404 `route_not_exposed`.
+- 🟢 Spot fail-closed status is explicit: `reason=market_data_disabled`, `ingestEnabled=false`, `websocketServerEnabled=false`.
+- 🔴 cTrader remains blocked: `credentialsConfigured=false`, `accountIdValid=false`, `symbolsConfigured=false`, and eight configuration/approval keys remain absent.
+- 🟢 Global, Spot, and cTrader controls remain OFF. No provider feed was activated.
+
+## Stage status — still not closed
+
+| Stage / gate | Status | Evidence |
+|---|---|---|
+| Stage 1 overall | 🔴 **OPEN** | Live Binance WSS, cTrader depth, Gate 10, and Android E2E remain unproven. |
+| S1-a Binance Spot | 🟡 | Public REST scanner passes CI; public catalogue route is deployed but D1 is pending/0; no live WSS event. |
+| S1-b Binance → Worker → APK | 🔴 | No same-event physical-device E2E. WSS ticket remains protected; no auth bypass added. |
+| S1-c cTrader depth | 🔴 | Eight config/approval gates absent; no real depth event. |
+| S1-d Scanner Pair + Gate 10 | 🟡 | Public Level-1 REST path verified; full depth/DOM not proven; Gate 10 remains 0/10. |
+| S1-e Android E2E | 🔴 | APK CI build passed, but no real provider event on a physical Android device. |
+| S1-f lifecycle / Global OFF | 🟡 | OFF defaults and fail-closed behavior verified; full pair-switch/app-exit/persisted-OFF device E2E missing. |
+| S1-g CI / deployment | 🟢 | Exact-SHA CI, APK build, secret audit, smoke, cek-selesai, deployment, and post-deploy verification passed. |
+| Stage 2–6 | ⚪ **LOCKED** | Stage 1 must close first. |
+
+## Remaining blockers
+
+1. **Binance D1 catalogue:** state `pending`, `item_count=0`; live route is now exposed but fails closed. The previous scheduled sync recorded `network_error` across seven REST hosts. Re-read the next scheduled run's richer error detail before changing the fetch path.
+2. **Binance WSS:** no real provider event or same-event Android proof. Keep Spot/Global OFF until provider event integrity and lifecycle gates are demonstrated.
+3. **cTrader:** no complete server-side provider configuration or real depth event. Do not fabricate credentials, approvals, or zero-cost evidence; do not paste secrets into chat.
+4. **Gate 10:** remains 0/10 until each criterion has production evidence.
+5. **Android:** CI APK artifact is not a final release. No installation/test request until the correct Stage 6 APK is ready.
+
+Checkpoint timestamp: `2026-12-29T14:51:38.401Z`. This post-deploy section supersedes earlier pending-deployment notes below; historical entries remain for traceability.
+
+---
+
 # CURRENT EXECUTION CHECKPOINT — 29 DEC 2026
 
 **Work cycle: MULTI-WORK · PARALLEL-WORK · X10THINK**
