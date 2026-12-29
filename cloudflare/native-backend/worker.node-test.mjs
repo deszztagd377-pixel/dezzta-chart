@@ -1767,7 +1767,7 @@ test("owner catalogue sync returns per-endpoint failure diagnostics without touc
     async input => {
       const url = new URL(String(input));
       attempted.push(url.hostname);
-      throw new TypeError("network failure");
+      throw new TypeError("fetch failed", { cause: Object.assign(new Error("dns lookup failed"), { code: "EAI_AGAIN" }) });
     },
     Date.parse("2026-12-29T12:00:00.000Z"),
     { subject: "firebase-user-123" },
