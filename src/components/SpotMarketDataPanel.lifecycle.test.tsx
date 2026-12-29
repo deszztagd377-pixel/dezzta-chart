@@ -349,4 +349,67 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
     expect(services.disableGlobal).toHaveBeenCalledOnce();
     expect(services.enableGlobal).not.toHaveBeenCalled();
   });
+
+  it("retries the owner Binance catalogue bootstrap after the Markets panel is reopened", async () => {
+    const catalogSnapshot = {
+      source: "binance_public_exchange_info" as const,
+      requestCount: 1 as const,
+      receivedAtMs: Date.now(),
+      scannedSymbols: 1,
+      eligibleSymbols: 1,
+      rejectedRows: 0,
+      instruments: [{ rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT" }],
+    };
+    services.fetchInstruments.mockResolvedValue([]);
+    services.fetchPublicCatalog
+      .mockRejectedValueOnce(new Error("temporary browser network failure"))
+      .mockResolvedValueOnce(catalogSnapshot);
+    services.syncCatalog.mockResolvedValue({ syncedSymbols: ["BTCUSDT"], symbolCount: 1 });
+
+    await act(async () => {
+      root.render(
+        <SpotMarketDataPanel
+          httpApiBaseUrl="https://api.example.test"
+          marketDataApiBaseUrl="https://market.example.test"
+          isActive
+        />,
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(services.fetchPublicCatalog).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain("temporary browser network failure");
+
+    await act(async () => {
+      root.render(
+        <SpotMarketDataPanel
+          httpApiBaseUrl="https://api.example.test"
+          marketDataApiBaseUrl="https://market.example.test"
+          isActive={false}
+        />,
+      );
+      await Promise.resolve();
+    });
+    await act(async () => {
+      root.render(
+        <SpotMarketDataPanel
+          httpApiBaseUrl="https://api.example.test"
+          marketDataApiBaseUrl="https://market.example.test"
+          isActive
+        />,
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(services.fetchPublicCatalog).toHaveBeenCalledTimes(2);
+    expect(services.syncCatalog).toHaveBeenCalledOnce();
+    expect(container.textContent).toContain("BTCUSDT · BINANCE");
+  });
+
 });
