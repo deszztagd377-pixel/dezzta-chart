@@ -327,7 +327,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
   }, [isActive]);
 
   useEffect(() => {
-    if (!isActive || !user || !apiBaseUrl.trim()) {
+    if (!isActive || !apiBaseUrl.trim()) {
       setLoadState("idle");
       return;
     }
@@ -335,8 +335,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
     let active = true;
     setLoadState("loading");
     setError("");
-    void getIdToken()
-      .then(idToken => fetchSpotInstruments({ baseUrl: apiBaseUrl, idToken, signal: controller.signal }))
+    void fetchSpotInstruments({ baseUrl: apiBaseUrl, signal: controller.signal })
       .then(items => {
         if (!active || controller.signal.aborted) return;
         setInstruments(items);
@@ -350,7 +349,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
         setError(reason instanceof Error ? reason.message : "Katalog instrumen tidak tersedia.");
       });
     return () => { active = false; controller.abort(); };
-  }, [apiBaseUrl, getIdToken, isActive, user]);
+  }, [apiBaseUrl, isActive]);
 
   useEffect(() => {
     if (!isActive) {

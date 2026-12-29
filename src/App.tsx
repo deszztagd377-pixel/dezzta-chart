@@ -58,43 +58,17 @@ const App: React.FC = () => {
   const marketDataApiBaseUrl = import.meta.env.VITE_MARKET_DATA_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
   const biquoteApiBaseUrl = import.meta.env.VITE_BIQUOTE_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
 
-  // The Chart destination opens on the verified Spot instrument when the
-  // authenticated catalogue is available. Selecting metadata never enables
-  // a stream; the user must still turn the feed on explicitly from Markets.
+  // Public instrument metadata is read-only and must not require an end-user
+  // Firebase session. Provider activation and owner controls remain server-side.
   useEffect(() => {
     setCatalogBootstrapWarning(null);
-    if (!user || !httpApiBaseUrl.trim()) return;
+    if (!httpApiBaseUrl.trim()) return;
     const controller = new AbortController();
     let active = true;
-    void getIdToken()
-      .then(async (idToken) => {
-        let instruments = await fetchSpotInstruments({
-          baseUrl: httpApiBaseUrl,
-          idToken,
-          signal: controller.signal,
-        });
-        // Bootstrap the real public Binance catalogue on authenticated app
-        // startup, not only after the user navigates to Markets. This is
-        // metadata sync only: it never changes the persisted feed-OFF state.
-        if (!instruments.length) {
-          const catalogSnapshot = await fetchBinanceSpotPublicCatalog({
-            signal: controller.signal,
-          });
-          const syncResult = await syncSpotCatalog({
-            baseUrl: httpApiBaseUrl,
-            idToken,
-            catalogSnapshot,
-            signal: controller.signal,
-          });
-          instruments = await fetchSpotInstruments({
-            baseUrl: httpApiBaseUrl,
-            idToken,
-            signal: controller.signal,
-          });
-          assertSpotCatalogReadback(syncResult, instruments);
-        }
-        return instruments;
-      })
+    void fetchSpotInstruments({
+      baseUrl: httpApiBaseUrl,
+      signal: controller.signal,
+    })
       .then((instruments) => {
         if (!active || controller.signal.aborted) return;
         const preferred = selectPreferredSpotInstrument(instruments);
@@ -108,7 +82,7 @@ const App: React.FC = () => {
       active = false;
       controller.abort();
     };
-  }, [getIdToken, httpApiBaseUrl, user]);
+  }, [httpApiBaseUrl]);
 
   useEffect(() => {
     if (!user || !httpApiBaseUrl.trim()) return;

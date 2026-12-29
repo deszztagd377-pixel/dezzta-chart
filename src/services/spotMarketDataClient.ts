@@ -88,10 +88,12 @@ export interface SpotInstrument {
 
 export async function fetchSpotInstruments(options: {
   baseUrl: string;
-  idToken: string;
+  idToken?: string;
   signal?: AbortSignal;
 }): Promise<SpotInstrument[]> {
-  if (!options.idToken.trim()) throw new Error("Firebase identity token is required.");
+  if (options.idToken !== undefined && !options.idToken.trim()) {
+    throw new Error("Firebase identity token must not be empty.");
+  }
   let endpoint: URL;
   try { endpoint = new URL(options.baseUrl); } catch { throw new Error("Market-data backend URL is invalid."); }
   if (!["http:", "https:"].includes(endpoint.protocol) || endpoint.username || endpoint.password) {
@@ -100,21 +102,24 @@ export async function fetchSpotInstruments(options: {
   if (import.meta.env.PROD && endpoint.protocol !== "https:") {
     throw new Error("Production market-data requests must use HTTPS.");
   }
-  endpoint.pathname = "/v1/spot/instruments";
+  endpoint.pathname = options.idToken ? "/v1/spot/instruments" : "/v1/public/spot/instruments";
   endpoint.search = "";
   endpoint.hash = "";
   const { response, payload } = await fetchSpotCatalogue(endpoint.toString(), {
-    headers: { Authorization: `Bearer ${options.idToken}`, Accept: "application/json" },
+    headers: options.idToken
+      ? { Authorization: `Bearer ${options.idToken}`, Accept: "application/json" }
+      : { Accept: "application/json" },
     cache: "no-store",
     credentials: "omit",
     redirect: "error",
   }, options.signal);
-  if (response.status === 401) throw new Error("Firebase authentication is required for the Spot catalogue.");
+  if (response.status === 401) throw new Error("Firebase authentication is required for the owner-only Spot catalogue.");
   if (response.status === 503) throw new Error("Spot catalogue backend is not ready or its metadata store is unavailable.");
   if (!response.ok) throw new Error("Spot instrument catalogue is unavailable.");
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) throw new Error("Spot catalogue response is invalid.");
   const value = payload as Record<string, unknown>;
   if (value.provider !== "binance_spot" || value.dataset !== "SPOT" || value.marketType !== "spot" ||
+      (options.idToken === undefined && value.access !== "public-read-only") ||
       !Array.isArray(value.instruments) || value.instruments.length > MAX_SPOT_CATALOGUE_INSTRUMENTS) {
     throw new Error("Spot catalogue identity or size is invalid.");
   }

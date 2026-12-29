@@ -34,6 +34,23 @@ describe('fetchSpotInstruments HTTP transport', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it('loads the read-only public catalogue without an identity token', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      provider: "binance_spot", dataset: "SPOT", marketType: "spot", access: "public-read-only",
+      instruments: [{
+        canonicalInstrumentId: "11111111-1111-4111-8111-111111111111",
+        symbol: "BTCUSDT", rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT", venue: "binance",
+      }],
+    }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchImpl);
+    await expect(fetchSpotInstruments({ baseUrl: "https://market.example.test" })).resolves.toMatchObject([
+      { rawSymbol: "BTCUSDT", venue: "binance" },
+    ]);
+    expect(fetchImpl).toHaveBeenCalledWith("https://market.example.test/v1/public/spot/instruments",
+      expect.objectContaining({ credentials: "omit", redirect: "error" }));
+    expect(fetchImpl.mock.calls[0]?.[1]?.headers).toEqual({ Accept: "application/json" });
+  });
+
   it('aborts a stalled instrument catalogue request at the bounded timeout', async () => {
     vi.useFakeTimers();
     const fetchImpl = vi.fn<typeof fetch>((_input, init) => new Promise((_resolve, reject) => {
