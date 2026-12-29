@@ -171,6 +171,20 @@ test("Spot catalogue and one-time ticket endpoints forward through origin", asyn
   assert.equal(catalogue.status, 200);
   assert.deepEqual(seen[0], { url: base + "/v1/spot/instruments", method: "GET", auth: "Bearer firebase-id-token" });
 
+  const publicCatalogue = await worker.fetch(new Request(base + "/v1/public/spot/instruments"), binding(async request => {
+    seen.push({ url: request.url, method: request.method, auth: request.headers.get("authorization") });
+    return Response.json({ provider: "binance_spot", dataset: "SPOT", marketType: "spot",
+      access: "public-read-only", instruments: [] });
+  }));
+  assert.equal(publicCatalogue.status, 200);
+  assert.deepEqual(seen[1], { url: base + "/v1/public/spot/instruments", method: "GET", auth: null });
+
+  const rejectedPublicQuery = await worker.fetch(new Request(base + "/v1/public/spot/instruments?token=secret"), binding(async () => {
+    throw new Error("credential query must be rejected before forwarding");
+  }));
+  assert.equal(rejectedPublicQuery.status, 400);
+  assert.deepEqual(await rejectedPublicQuery.json(), { error: "credentials_in_query_not_allowed" });
+
   const ticket = await worker.fetch(new Request(base + "/v1/auth/spot-websocket-ticket", {
     method: "POST",
     headers: { authorization: "Bearer firebase-id-token", "content-type": "application/json" },
