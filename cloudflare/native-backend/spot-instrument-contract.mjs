@@ -4,8 +4,8 @@ export const SPOT_PROTOCOL_VERSION = 1;
 export const SPOT_PROVIDER = "binance_spot";
 export const SPOT_DATASET = "SPOT";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const SYMBOL = /^[\p{L}\p{N}]{2,64}$/u;
-const CURRENCY = /^[\p{L}\p{N}]{1,32}$/u
+const SYMBOL = /^[\p{Lu}\p{Lt}\p{Lo}\p{N}]{2,24}$/u;
+const CURRENCY = /^[\p{Lu}\p{Lt}\p{Lo}\p{N}]{1,16}$/u;
 
 export function isValidSpotSymbol(value) { return typeof value === "string" && SYMBOL.test(value); }
 export function isValidSpotAsset(value) { return typeof value === "string" && CURRENCY.test(value); }

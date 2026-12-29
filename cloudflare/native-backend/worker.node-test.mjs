@@ -3073,7 +3073,8 @@ test("Binance catalogue snapshot accepts Unicode asset names returned by Exchang
   }]);
 });
 
-test("Binance allowlist accepts short and Unicode source symbols", () => {
+test("Binance allowlist accepts short and Unicode source symbols but rejects lowercase ASCII", () => {
+  assert.equal(parseBinanceSpotAllowlist("btcusdt").valid, false);
   assert.deepEqual(parseBinanceSpotAllowlist("WTRY,币安人生USDT"), {
     valid: true,
     symbols: ["WTRY", "币安人生USDT"],
