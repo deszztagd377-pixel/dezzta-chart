@@ -1,12 +1,47 @@
-# BINANCE D1 CATALOGUE — ROOT-CAUSE FIX IN CI
-**29 Dec 2026 · Work cycle: MULTI-WORK · PARALLEL-WORK · X10THINK**
+# LATEST VERIFIED CHECKPOINT — 29 DEC 2026 15:10 UTC
+**Branch:** `work/cloudflare-native-backend` · **HEAD:** `58c619b19f6402ad11492dc36234e42a47ef2bd4`  
+**Work cycle:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6
 
-- 🔎 Root cause identified: the native Worker uses strict `redirect: "error"` fetches while its Wrangler compatibility date is `2026-12-11`; Cloudflare requires the `fetch_redirect_error` compatibility flag before `2026-12-22`.
-- 🛠️ Fix authored: add `fetch_redirect_error` to `cloudflare/native-backend/wrangler.jsonc`; keep the existing compatibility date unchanged to avoid unrelated runtime changes.
-- 🧪 Regression test added: fail if Worker source uses strict redirect handling without either a compatibility date on/after `2026-12-22` or the explicit flag.
-- 🟡 Pending: exact-HEAD CI, deployment of this configuration, then production cron/sync verification and D1 read-back.
-- 🔴 Current production state remains unchanged until deployment and successful sync: Binance D1 catalogue pending/0; public catalogue endpoint 503; Binance/Global/cTrader feeds OFF.
-- No synthetic catalogue, direct D1 seeding, credentials, or feed activation was used.
+## Exact-HEAD CI and deployment
+
+- 🟢 Automated Tests #52546855591 — success on exact HEAD `58c619b19f6402ad11492dc36234e42a47ef2bd4`.
+- 🟢 Android APK Build #52546855624 — CI build/artifact success only; not final Stage 6 and not physical-device E2E.
+- 🟢 Production WSS Smoke #52546855571 — fail-closed production smoke passed; no authenticated live WSS event was attempted.
+- 🟢 Full Git History Secret Audit #52546855637.
+- 🟢 `cek-selesai` #52546855674.
+- 🟢 Deploy Production WSS Chain #52546855640 — native backend, origin, HTTP ingress and public WSS ingress deployed; post-deploy verification succeeded.
+
+## Production read-back
+
+- 🟢 HTTP `/ready`: 200, service `ready`; public WSS `/ready`: 200.
+- 🟢 Public catalogue route is now exposed through HTTP ingress/origin; it returns **503 `spot_catalogue_not_ready`** because D1 is still pending. This is fail-closed, not a catalogue pass.
+- 🔴 Binance D1 catalogue: `pending`, `item_count=0`; `instruments=0`, `spot_provider_mappings=0`, `spot_instrument_shards=0`.
+- 🟡 The `fetch_redirect_error` compatibility flag is deployed. Treat it as a compatibility hardening change, **not a confirmed root-cause fix**: D1's last recorded attempt predates this deployment and records seven REST hosts as `network_error`, without a useful underlying cause code. No post-deploy scheduled attempt has yet been recorded. Cron remains `0 */6 * * *`; next scheduled slot after this checkpoint is 18:00 UTC (01:00 WIB, 30 Dec).
+- 🔴 Binance WSS: route remains fail-closed with 503; authenticated live event not attempted.
+- 🔴 cTrader: readiness reports credentials/account/symbols and source/terms/zero-cost approvals missing (8 gates); no real depth event. The adapter explicitly reports provider sequence unavailable; do not synthesize a sequence or claim complete depth integrity.
+- 🟡 Scanner Pair: public Level-1 REST path is implemented/tested, but catalogue is empty in production and full DOM/depth coverage is not proven; Gate 10 remains 0/10.
+- 🟢 Global/Spot/cTrader remain OFF. No synthetic catalogue, direct D1 seeding, personal credentials, or feed activation was used.
+
+## Stage status
+
+| Stage / gate | Status | Evidence |
+|---|---|---|
+| Stage 1 overall | 🔴 OPEN | Binance live WSS, cTrader depth, Gate 10 and Android E2E remain unproven. |
+| S1-a Binance Spot | 🟡 PARTIAL | Deployment passed; catalogue D1 remains pending/0; no authenticated live WSS event. |
+| S1-b Binance → Worker → APK | 🔴 BLOCKED | No same-event physical-device E2E. |
+| S1-c cTrader depth | 🔴 BLOCKED | Eight provider configuration/approval gates absent; sequence integrity unavailable. |
+| S1-d Scanner Pair + Gate 10 | 🟡 PARTIAL | Level-1 REST path only; Gate 10 is 0/10; full DOM/depth not proven. |
+| S1-e Android E2E | 🔴 BLOCKED | APK CI artifact exists; no physical-device live-provider E2E. |
+| S1-f Global OFF / lifecycle | 🟡 PARTIAL | Safe OFF defaults and fail-closed behavior verified; device lifecycle E2E missing. |
+| S1-g CI / deployment | 🟢 CI + deploy verified | Exact-HEAD CI, APK build, secret audit, smoke, `cek-selesai`, deployment and post-deploy checks passed; this does not close Stage 1. |
+| Stage 2–6 | ⚪ LOCKED | Stage 1 must close first. |
+
+## Immediate next work
+
+1. Read the first post-deploy scheduled sync result after 18:00 UTC and inspect the full persisted failure detail; only then choose a new fetch-path fix.
+2. Keep Binance/Global/cTrader OFF until real provider events and integrity checks pass.
+3. Do not ask for an APK install yet; current build is CI evidence, not the release/device-test build.
+4. cTrader cannot be marked ready without provider-side owner configuration and verified approval/terms/zero-cost gates. Do not place secrets in chat or create synthetic broker data.
 
 ---
 # LATEST POST-DEPLOY VERIFICATION — 29 DEC 2026
