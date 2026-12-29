@@ -1748,7 +1748,10 @@ test("owner catalogue sync returns per-endpoint failure diagnostics without touc
   const response = await syncBinanceSpotCatalog(
     request("/v1/owner/spot/catalog/sync", { method: "POST" }),
     {
-      DB: { prepare() { throw new Error("D1 must not be touched when provider discovery fails"); } },
+      DB: {
+        prepare() { throw new Error("D1 must not be touched when provider discovery fails"); },
+        batch() { throw new Error("D1 must not be touched when provider discovery fails"); },
+      },
       WEBSOCKET_OWNER_UID: "firebase-user-123",
       BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT",
     },
