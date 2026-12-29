@@ -6,52 +6,48 @@
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52244181079"
     ],
-    "catatan": "Real public Binance Spot WSS + depth benchmark CI #52244181079 passed: 65.8 s, 1,676 frames, 593 depth updates, zero sequence gaps, depth sync ready. Public Binance WSS does not require a Binance API key. Status remains blocked until an owner-authorized production Worker-to-APK event is proven; the CI benchmark connected directly to Binance and did not measure Worker/APK delivery."
+    "catatan": "Benchmark publik Binance langsung ke exchange lulus pada CI, tetapi belum membuktikan authenticated live event melewati Worker produksi. Production WSS Smoke terakhir hanya readiness/fail-closed; probe authenticated ingress dilewati. Tetap BLOCKED."
   },
   {
     "id": "S1-b",
     "tugas": "Binance -> Worker -> APK: event sama sampai di aplikasi",
-    "status": "biru",
+    "status": "blocked",
     "bukti": [],
-    "catatan": "Menunggu bukti Android device E2E bahwa event provider yang sama melewati Worker dan diterima aplikasi."
+    "catatan": "BLOCKED oleh dependensi S1-a. Belum ada bukti event Binance yang sama diterima aplikasi Android melalui Worker."
   },
   {
     "id": "S1-c",
     "tugas": "cTrader WSS: event market depth asli",
     "status": "blocked",
     "bukti": [],
-    "catatan": "PR #534 merged monotonic local-arrival ordering fix; cTrader authenticated live depth event and deployed symbol mapping remain unproven. Do not send credentials or tokens in chat."
+    "catatan": "Adapter dan pengujian kontrak/lifecycle lulus; belum ada authenticated cTrader depth event real di Worker produksi. Provider approval, terms, zero-cost verification, credentials, dan mapping belum terbukti lengkap."
   },
   {
     "id": "S1-d",
     "tugas": "Scanner Pair + Gate 10",
     "status": "kuning",
     "bukti": [],
-    "catatan": "Scanner UI provides a validated all-catalog Level-1 REST snapshot (up to 3,000 rows, one request, no mass WebSocket) and full depth only for the selected canonical pair. Production D1 read-only check on 2026-12-28 16:30 UTC found 0 instruments, 0 Binance spot mappings, 0 generic mappings, and 0 cTrader mappings. Binance sync state is pending with binance_exchange_info_unavailable recorded before Worker version 25 upload; cTrader sync remains blocked by missing credentials, source approval, terms verification, and zero-cost verification. Gate 10 remains 0/10."
+    "catatan": "Scanner Pair sudah memiliki katalog publik/owner dan pemindaian Level-1 REST satu request, tanpa mass WSS; depth streaming dibatasi pada pair terpilih. Status tetap KUNING sampai katalog provider produksi tervalidasi dan Gate 10 menerima bukti kriteria. Dossier Gate 10 terakhir yang tersedia menyatakan 0/10 diterima."
   },
   {
     "id": "S1-e",
     "tugas": "Candle real-time Android E2E",
-    "status": "biru",
+    "status": "blocked",
     "bukti": [],
-    "catatan": "Menunggu Android device E2E: histori candle nyata, candle aktif bergerak, dan berhenti saat OFF."
+    "catatan": "BLOCKED oleh dependensi S1-a sampai S1-d. Android E2E belum boleh dianggap satu-satunya sisa pekerjaan karena jalur provider dan Gate 10 belum hijau."
   },
   {
     "id": "S1-f",
     "tugas": "Global OFF dan lifecycle",
-    "status": "biru",
+    "status": "blocked",
     "bukti": [],
-    "catatan": "Menunggu Android device E2E untuk app-exit upstream close, pair switch, reconnect, dan OFF tetap tersimpan setelah reopen."
+    "catatan": "BLOCKED oleh dependensi S1-a sampai S1-d. Pair switch, app-exit upstream close, reconnect, dan persisted OFF tetap memerlukan E2E setelah integrasi provider/Gate 10 siap."
   },
   {
     "id": "S1-g",
     "tugas": "CI dan penutupan Stage 1",
     "status": "kuning",
-    "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52334495050",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52334495008",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52334495175"
-    ],
-    "catatan": "Latest exact-commit CI on 36ff08d: Automated Tests, Android APK Build, Secret Audit, Production WSS Smoke, and cek-selesai all succeeded. Stage 1 remains open because Binance production Worker-to-APK proof, cTrader live depth, canonical scanner catalogue, and Android device/lifecycle E2E evidence are still outstanding."
+    "bukti": [],
+    "catatan": "KUNING. HEAD saat ini c8860a58b6f552c7dc838703b127fbb6d0b88d35: Automated Tests dan Android APK Build masih berjalan saat status ini disegarkan. Stage 1 tetap terbuka sampai semua item S1-a sampai S1-f diterima."
   }
 ]
