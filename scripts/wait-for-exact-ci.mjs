@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const CI_WORKFLOW_NAME = "DEZZTA CHART - Automated Tests";
+export const CI_WAIT_INTERVAL_MS = 10_000;
+export const CI_WAIT_MAX_ATTEMPTS = 150;
 
 export function selectExactCiRun(runs, expectedSha) {
   if (!Array.isArray(runs)) {
@@ -48,7 +50,7 @@ async function main() {
     return;
   }
 
-  for (let attempt = 1; attempt <= 60; attempt += 1) {
+  for (let attempt = 1; attempt <= CI_WAIT_MAX_ATTEMPTS; attempt += 1) {
     let run;
     try {
       run = selectExactCiRun(listExactCommitRuns(expectedSha), expectedSha);
@@ -71,8 +73,8 @@ async function main() {
       return;
     }
 
-    if (attempt < 60) {
-      await new Promise((resolvePromise) => setTimeout(resolvePromise, 10_000));
+    if (attempt < CI_WAIT_MAX_ATTEMPTS) {
+      await new Promise((resolvePromise) => setTimeout(resolvePromise, CI_WAIT_INTERVAL_MS));
     }
   }
 
