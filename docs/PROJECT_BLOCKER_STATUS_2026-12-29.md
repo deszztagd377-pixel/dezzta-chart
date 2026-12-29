@@ -36,8 +36,6 @@ Latest exact-HEAD CI on `9c5cd352` is terminal **SUCCESS**:
 
 **Boundary:** CI proves configured tests/build/deployment. It does not prove a real authenticated Binance event, cTrader depth event, or Android physical-device E2E.
 
-**Boundary:** CI proves configured tests/build/deployment. It does not prove a real authenticated Binance event, cTrader depth event, or Android physical-device E2E.
-
 ## Live production read-back
 
 Public `/ready` returns HTTP 200 and service status `ready`, but all market feeds remain safely OFF:
