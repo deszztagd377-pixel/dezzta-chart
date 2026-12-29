@@ -1,17 +1,17 @@
 # DEZZTA CHART — current checkpoint (29 December 2026)
 
 **Branch:** `work/cloudflare-native-backend`  
-**Verified HEAD:** `cbe22775e7f26eff7c7a167412648033930a605b`  
+**Latest verified source/test HEAD:** `9c5cd35294fc9a54c6c122da950c869201081ec9`  
 **Full colour-coded record:** [docs/PROJECT_BLOCKER_STATUS_2026-12-29.md](docs/PROJECT_BLOCKER_STATUS_2026-12-29.md)
 
-- 🟢 Exact-HEAD Automated Tests, Android APK Build, Secret Audit, cek-selesai and Cloudflare deployment: **SUCCESS**.
-- 🟡 Production WSS smoke: readiness/policy passed; authenticated live ingress and Global OFF were skipped on the push event.
-- 🔴 Binance production feed: OFF; production D1 has zero canonical instruments and mappings. Browser-fetched owner-authenticated catalogue bootstrap is implemented, but its production app invocation is not yet proven.
+- 🟢 Exact-HEAD Automated Tests #52523359702, Android APK Build #52523359762, Secret Audit #52523359633 and cek-selesai #52523359726: **SUCCESS**. Last successful production deployment #52520421008 is on source commit `cbe22775`, not the exact latest test HEAD.
+- 🟡 Production WSS smoke #52523359637: readiness/policy passed; authenticated live ingress and Global OFF were skipped on the push event. Optional real Binance benchmark steps in Automated Tests were skipped.
+- 🔴 Binance production feed: OFF; latest read-only production D1 check still has zero canonical instruments, zero Spot mappings and zero Spot shards; all seven scheduled Worker Binance hosts are recorded as `network_error`. Browser-fetched owner-authenticated catalogue bootstrap is implemented, but its production app invocation is not yet proven.
 - 🔴 cTrader depth: OFF; app credentials, account/symbol mapping and provider approvals are missing.
 - 🟡 Scanner Pair: UI and public Level-1 scan exist; canonical depth and Gate 10 (0/10) are not accepted.
 - 🔴 Android real-data/lifecycle E2E: not proven on a physical device.
 - Stage 1: 🔴 OPEN / IN PROGRESS. Stages 2–6: ⚪ LOCKED.
-- All Global, Spot, cTrader and OHLCV controls remain OFF. No production feed was activated.
+- All Global, Spot, cTrader and OHLCV controls remain OFF. Latest live `/ready` read confirms `websocketServerEnabled=false`, `spot.ingestEnabled=false`, and `ctrader.enabled=false`. No production feed was activated.
 - Deadline remains before **5 January 2027**.
 
 Historical checkpoint entries below are retained as historical records; this section and the linked 29 December dossier are the current authority.
