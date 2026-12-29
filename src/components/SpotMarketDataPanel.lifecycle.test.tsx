@@ -360,7 +360,10 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
       rejectedRows: 0,
       instruments: [{ rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT" }],
     };
-    services.fetchInstruments.mockResolvedValue([]);
+    services.fetchInstruments
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([instrument]);
     services.fetchPublicCatalog
       .mockRejectedValueOnce(new Error("temporary browser network failure"))
       .mockResolvedValueOnce(catalogSnapshot);
