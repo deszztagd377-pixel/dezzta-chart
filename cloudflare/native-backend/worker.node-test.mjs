@@ -1854,7 +1854,7 @@ test("owner catalog sync imports only allowlisted live Binance Spot metadata and
   assert.equal(statements.filter(item => item.sql.includes("INSERT INTO spot_provider_mappings")).length, 2);
   assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instrument_entitlements")).length, 2);
   assert.equal(stateUpdates.length, 2);
-  assert.match(stateUpdates[0].sql, /SET sync_state=CASE WHEN item_count>0 AND last_success_at_ms IS NOT NULL THEN 'ready' ELSE 'pending' END/);
+  assert.match(stateUpdates[0].sql, /SET sync_state='pending'/);
   assert.match(stateUpdates[1].sql, /SET sync_state='ready'/);
   assert.deepEqual(stateUpdates[1].bindings.slice(0, 1), [2]);
   assert.equal(body.contentHash.length, 64);
@@ -2670,7 +2670,7 @@ test("scheduled Binance catalogue sync persists unexpected post-fetch exceptions
     await scheduledTask;
     assert.equal(batches.length, 1);
     assert.equal(writes.length, 2);
-    assert.match(writes[0].sql, /SET sync_state=CASE WHEN item_count>0 AND last_success_at_ms IS NOT NULL THEN 'ready' ELSE 'pending' END/);
+    assert.match(writes[0].sql, /SET sync_state='pending'/);
     assert.equal(writes[0].bindings[1], writes[0].bindings[0]);
     assert.match(writes[1].sql, /SET sync_state=CASE WHEN item_count>0 AND last_success_at_ms IS NOT NULL THEN 'ready' ELSE 'pending' END/);
     assert.deepEqual(writes[1].bindings.slice(1, 2), ["binance_spot_catalog_schedule_exception"]);
@@ -2713,7 +2713,7 @@ test("scheduled Binance catalogue sync persists the actual upstream failure and 
     assert.ok(scheduledTask instanceof Promise);
     await scheduledTask;
     assert.equal(writes.length, 1);
-    assert.match(writes[0].sql, /UPDATE provider_catalog_sync_state SET sync_state=CASE WHEN item_count>0 AND last_success_at_ms IS NOT NULL THEN 'ready' ELSE 'pending' END/);
+    assert.match(writes[0].sql, /UPDATE provider_catalog_sync_state SET sync_state='pending'/);
     assert.deepEqual(writes[0].bindings.slice(1, 2), ["binance_exchange_info_http_error"]);
     const diagnostic = JSON.parse(writes[0].bindings[2]);
     assert.equal(diagnostic.endpointFailures.length, 7);
