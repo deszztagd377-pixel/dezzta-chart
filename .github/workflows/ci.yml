@@ -419,6 +419,10 @@ jobs:
 
       - name: Run local workerd ASGI and WebSocket contract tests
         working-directory: cloudflare/python-asgi-proof
+        env:
+          UV_HTTP_TIMEOUT: "120"
+          UV_HTTP_CONNECT_TIMEOUT: "30"
+          UV_HTTP_RETRIES: "10"
         run: node test-local.mjs
 
       - name: Setup Python
