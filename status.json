@@ -8,7 +8,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52546855571",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52546855640"
     ],
-    "catatan": "🟡 PARTIAL. Exact-HEAD CI and production deploy succeeded. fetch_redirect_error is deployed as compatibility hardening, not a confirmed root-cause fix. Post-deploy cron has not run yet; D1 catalogue remains pending/0, public route returns 503, no authenticated WSS event; all feeds OFF."
+    "catatan": "🟡 PARTIAL. Exact-HEAD CI/deploy passed. A temporary Cloudflare Worker probe using production compatibility settings received HTTP 403 from data-api.binance.vision and HTTP 451 from api.binance.com; fetch_redirect_error alone does not resolve the Binance catalogue path. D1 remains pending/0 and public catalogue returns 503. Android-side public Level-1 REST scanning exists, but no WSS event; feeds OFF."
   },
   {
     "id": "S1-b",
@@ -28,7 +28,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52546855571",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52546855640"
     ],
-    "catatan": "🔴 BLOCKED. Eight cTrader provider configuration/approval gates are absent. Adapter marks provider sequence unavailable; no real depth event or Android evidence."
+    "catatan": "🔴 BLOCKED. Eight cTrader provider configuration/approval gates are absent. Official ProtoOADepthEvent carries newQuotes/deletedQuotes but no provider sequence field; adapter correctly leaves sequenceAvailable=false and does not claim an authoritative initial snapshot. No real depth event."
   },
   {
     "id": "S1-d",
@@ -38,7 +38,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52546855591",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52546855640"
     ],
-    "catatan": "🟡 PARTIAL. Public Level-1 REST scanner path is implemented and tested. Production D1 catalogue is pending/0; full DOM/depth is not proven; Gate 10 remains 0/10."
+    "catatan": "🟡 PARTIAL. Android-side public Binance exchangeInfo/bookTicker path supports real Level-1 REST scanning without login. It does not create canonical D1 IDs or unlock WSS/candle paths. D1 remains pending/0; full DOM/depth unproven; Gate 10 0/10."
   },
   {
     "id": "S1-e",
