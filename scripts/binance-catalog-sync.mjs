@@ -19,11 +19,32 @@ export function buildBinanceSpotCatalogSnapshot(exchangeInfo, receivedAtMs = Dat
     const isSpot = row?.isSpotTradingAllowed === true ||
       (Array.isArray(row?.permissions) && row.permissions.includes("SPOT"));
     if (row?.status !== "TRADING" || row?.isSpotTradingAllowed === false || !isSpot) continue;
-    if (typeof row.symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(row.symbol) ||
-        typeof row.baseAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(row.baseAsset) ||
-        typeof row.quoteAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(row.quoteAsset) ||
-        row.symbol !== row.baseAsset + row.quoteAsset || row.baseAsset === row.quoteAsset) {
-      throw new Error("Binance exchangeInfo contains an invalid eligible Spot instrument.");
+    const invalidReasons = [];
+    if (typeof row.symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(row.symbol)) {
+      invalidReasons.push("symbol_format_invalid");
+    }
+    if (typeof row.baseAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(row.baseAsset)) {
+      invalidReasons.push("base_asset_format_invalid");
+    }
+    if (typeof row.quoteAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(row.quoteAsset)) {
+      invalidReasons.push("quote_asset_format_invalid");
+    }
+    if (typeof row.symbol === "string" && typeof row.baseAsset === "string" &&
+        typeof row.quoteAsset === "string" && row.symbol !== row.baseAsset + row.quoteAsset) {
+      invalidReasons.push("symbol_asset_concat_mismatch");
+    }
+    if (typeof row.baseAsset === "string" && row.baseAsset === row.quoteAsset) {
+      invalidReasons.push("base_quote_asset_identical");
+    }
+    if (invalidReasons.length) {
+      const diagnostic = {
+        symbol: typeof row.symbol === "string" ? row.symbol.slice(0, 64) : null,
+        baseAsset: typeof row.baseAsset === "string" ? row.baseAsset.slice(0, 32) : null,
+        quoteAsset: typeof row.quoteAsset === "string" ? row.quoteAsset.slice(0, 32) : null,
+        reasons: invalidReasons,
+      };
+      throw new Error("Binance exchangeInfo contains an invalid eligible Spot instrument: " +
+        JSON.stringify(diagnostic));
     }
     if (seen.has(row.symbol)) throw new Error("Binance exchangeInfo contains a duplicate Spot symbol.");
     seen.add(row.symbol);

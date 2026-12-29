@@ -172,6 +172,25 @@ test("GitHub Binance catalogue snapshot builder accepts only valid active Spot i
   }, receivedAtMs), /duplicate/);
 });
 
+test("Binance catalogue snapshot builder identifies malformed active Spot rows without hiding them", () => {
+  assert.throws(
+    () => buildBinanceSpotCatalogSnapshot({
+      symbols: [{
+        symbol: "BTC-USDT",
+        baseAsset: "BTC",
+        quoteAsset: "USDT",
+        status: "TRADING",
+        isSpotTradingAllowed: true,
+      }],
+    }, Date.now()),
+    error => {
+      assert.match(error.message, /symbol_format_invalid/);
+      assert.match(error.message, /BTC-USDT/);
+      return true;
+    },
+  );
+});
+
 test("internal Binance catalogue ingestion rejects unauthenticated callers", async () => {
   const response = await worker.fetch(request("/v1/internal/spot/catalog/sync", {
     method: "POST",
