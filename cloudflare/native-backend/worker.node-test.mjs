@@ -1778,6 +1778,9 @@ test("owner catalogue sync returns per-endpoint failure diagnostics without touc
   assert.deepEqual(body.endpointFailures.map(item => item.host), attempted);
   assert.equal(body.endpointFailures.length, 7);
   assert.ok(body.endpointFailures.every(item => item.outcome === "network_error"));
+  assert.ok(body.endpointFailures.every(item => item.errorName === "TypeError"));
+  assert.ok(body.endpointFailures.every(item => item.causeCode === "EAI_AGAIN"));
+  assert.ok(body.endpointFailures.every(item => item.errorMessage === "fetch failed"));
 });
 
 test("owner catalog sync rejects duplicate provider symbols before any D1 write", async () => {
