@@ -5,6 +5,14 @@ import { generateKeyPairSync, sign as signBytes } from "node:crypto";
 import worker, { checkSchema, connectSpotWebSocket, confirmProviderShutdowns, ctraderConfigReady, hasActiveOhlcvCatalogue, issueSpotWebSocketTicket, ohlcvControlPayload, ownerSpotUpstreamControl, ownerCtraderControl, syncBinanceSpotCatalog, listAuthorizedSpotInstruments, verifyFirebaseIdToken } from "./worker.mjs";
 import { parseBinanceSpotAllowlist } from "./binance-spot-allowlist.mjs";
 
+function binanceExchangeInfoEndpoint(input) {
+  const url = new URL(String(input));
+  assert.equal(url.pathname, "/api/v3/exchangeInfo");
+  assert.equal(url.searchParams.get("permissions"), "SPOT");
+  assert.equal(url.searchParams.get("showPermissionSets"), "false");
+  return url.origin + url.pathname;
+}
+
 function request(path, { method = "GET", headers = {}, body } = {}) {
   return new Request("https://native-backend.example.workers.dev" + path, { method, headers, body });
 }
@@ -1664,8 +1672,8 @@ test("owner catalog sync imports only allowlisted live Binance Spot metadata and
     localId: "firebase-user-123", validSince: "0", disabled: false,
   }, calls);
   const upstreamFetch = async (input, init = {}) => {
-    const url = String(input);
-    if (url.includes("googleapis.com")) return fetchImpl(input, init);
+    if (String(input).includes("googleapis.com")) return fetchImpl(input, init);
+    const url = binanceExchangeInfoEndpoint(input);
     calls.push({ url, method: init.method || "GET" });
     assert.equal(url, "https://data-api.binance.vision/api/v3/exchangeInfo");
     return new Response(JSON.stringify({ symbols: [
@@ -1713,7 +1721,7 @@ test("owner catalogue sync reaches documented Binance REST fallback hosts after 
   };
   const attempted = [];
   const upstreamFetch = async input => {
-    const url = String(input);
+    const url = binanceExchangeInfoEndpoint(input);
     attempted.push(url);
     if (url === "https://api1.binance.com/api/v3/exchangeInfo") {
       return new Response(JSON.stringify({ symbols: [
@@ -2235,8 +2243,8 @@ test("ALL_TRADING_SPOT imports every real active Spot symbol in bounded D1 batch
   );
   const fetchImpl = makeFirebaseLookupFetch({ localId: "firebase-user-123", validSince: "0", disabled: false }, []);
   const upstreamFetch = async (input, init = {}) => {
-    const url = String(input);
-    if (url.includes("googleapis.com")) return fetchImpl(input, init);
+    if (String(input).includes("googleapis.com")) return fetchImpl(input, init);
+    const url = binanceExchangeInfoEndpoint(input);
     assert.equal(url, "https://data-api.binance.vision/api/v3/exchangeInfo");
     return new Response(JSON.stringify({ symbols }), { status: 200, headers: { "content-type": "application/json" } });
   };
@@ -2420,7 +2428,7 @@ test("scheduled Binance catalogue sync persists unexpected post-fetch exceptions
   let digestCalls = 0;
   try {
     globalThis.fetch = async input => {
-      assert.equal(String(input), "https://data-api.binance.vision/api/v3/exchangeInfo");
+      assert.equal(binanceExchangeInfoEndpoint(input), "https://data-api.binance.vision/api/v3/exchangeInfo");
       return new Response(JSON.stringify({
         serverTime: 1798200000000,
         symbols: [{
@@ -2533,7 +2541,7 @@ test("scheduled Binance catalogue sync falls back to the official Spot REST host
   const originalFetch = globalThis.fetch;
   const fetchCalls = [];
   globalThis.fetch = async input => {
-    const url = String(input);
+    const url = binanceExchangeInfoEndpoint(input);
     fetchCalls.push(url);
     if (url === "https://data-api.binance.vision/api/v3/exchangeInfo") {
       throw new Error("primary public market-data host unavailable");
@@ -2601,7 +2609,7 @@ test("scheduled Binance catalogue sync uses the trusted scheduler identity and l
   const originalFetch = globalThis.fetch;
   const fetchCalls = [];
   globalThis.fetch = async input => {
-    const url = String(input);
+    const url = binanceExchangeInfoEndpoint(input);
     fetchCalls.push(url);
     assert.equal(url, "https://data-api.binance.vision/api/v3/exchangeInfo");
     return new Response(JSON.stringify({
