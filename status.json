@@ -48,6 +48,6 @@
     "tugas": "CI dan penutupan Stage 1",
     "status": "kuning",
     "bukti": [],
-    "catatan": "KUNING. HEAD saat ini c8860a58b6f552c7dc838703b127fbb6d0b88d35: Automated Tests dan Android APK Build masih berjalan saat status ini disegarkan. Stage 1 tetap terbuka sampai semua item S1-a sampai S1-f diterima."
+    "catatan": "KUNING. Automated Tests, Android APK Build, Production WSS Smoke, Secret Audit, dan cek-selesai harus dinilai pada exact HEAD. Lulusnya CI tidak menutup Stage 1; Stage 1 tetap terbuka sampai S1-a sampai S1-f diterima dengan bukti live dan Android E2E."
   }
 ]

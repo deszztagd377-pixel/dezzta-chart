@@ -216,7 +216,7 @@ export function analyzeBinanceSpotTopOfBook(
   };
 }
 
-export const BINANCE_SPOT_SCANNER_MAX_ROWS = 3_000;
+export const BINANCE_SPOT_SCANNER_MAX_ROWS = BINANCE_SPOT_SCANNER_MAX_INSTRUMENTS;
 
 export interface BinanceSpotPublicCatalogInstrument {
   rawSymbol: string;
@@ -407,7 +407,7 @@ export interface BinanceSpotPublicScannerSnapshot {
  * One manual public REST snapshot across the real, owner-synced Binance Spot
  * catalogue. Quote assets come from exchangeInfo-backed instrument metadata;
  * notional ranking is grouped by quote asset to avoid comparing unlike units.
- * It never opens a socket and is capped at 3,000 returned rows.
+ * It never opens a socket and is capped at 10,000 returned rows.
  */
 export async function fetchBinanceSpotPublicScannerSnapshot(options: {
   instruments: readonly { rawSymbol: string; baseAsset: string; quoteAsset: string }[];

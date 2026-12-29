@@ -305,7 +305,7 @@ const scannerInstruments = [
   { rawSymbol: "XRPUSDC", baseAsset: "XRP", quoteAsset: "USDC" },
 ];
 
-describe("Binance public 3,000-pair scanner snapshot", () => {
+describe("Binance public all-catalogue scanner snapshot", () => {
   it("scans all catalogued quote assets in one request and groups notional ranking by quote asset", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify([
       { symbol: "BTCUSDT", bidPrice: "60000", bidQty: "0.5", askPrice: "60001", askQty: "0.4" },
@@ -328,26 +328,31 @@ describe("Binance public 3,000-pair scanner snapshot", () => {
     );
   });
 
-  it("supports up to 3,000 real rows and counts invalid USDT quotes without fabricating replacements", async () => {
+  it("retains all 10,000 catalogue rows so spread and imbalance rankings cover every scanned pair", async () => {
     const generatedInstruments = [
-      ...Array.from({ length: BINANCE_SPOT_SCANNER_MAX_ROWS + 2 }, (_, index) => ({
+      ...Array.from({ length: BINANCE_SPOT_SCANNER_MAX_ROWS }, (_, index) => ({
         rawSymbol: "COIN" + String(index).padStart(4, "0") + "USDT",
         baseAsset: "COIN" + String(index).padStart(4, "0"), quoteAsset: "USDT",
       })),
       { rawSymbol: "BADUSDT", baseAsset: "BAD", quoteAsset: "USDT" },
     ];
-    const payload = generatedInstruments.slice(0, BINANCE_SPOT_SCANNER_MAX_ROWS + 2).map((instrument, index) => ({
+    const payload = generatedInstruments.slice(0, BINANCE_SPOT_SCANNER_MAX_ROWS).map((instrument, index) => ({
       symbol: instrument.rawSymbol,
-      bidPrice: "1", bidQty: String(BINANCE_SPOT_SCANNER_MAX_ROWS + 3 - index), askPrice: "1.01", askQty: "100",
+      bidPrice: "1",
+      bidQty: index === BINANCE_SPOT_SCANNER_MAX_ROWS - 1 ? "1" : String(BINANCE_SPOT_SCANNER_MAX_ROWS + 3 - index),
+      askPrice: index === BINANCE_SPOT_SCANNER_MAX_ROWS - 1 ? "2" : "1.01",
+      askQty: index === BINANCE_SPOT_SCANNER_MAX_ROWS - 1 ? "1" : "100",
     }));
     payload.push({ symbol: "BADUSDT", bidPrice: "2", bidQty: "0", askPrice: "1", askQty: "1" });
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(payload), { status: 200 }));
     const result = await fetchBinanceSpotPublicScannerSnapshot({ instruments: generatedInstruments, fetchImpl });
-    expect(BINANCE_SPOT_SCANNER_MAX_ROWS).toBe(3_000);
-    expect(result.eligibleSymbols).toBe(3_002);
-    expect(result.rows).toHaveLength(3_000);
+    expect(BINANCE_SPOT_SCANNER_MAX_ROWS).toBe(10_000);
+    expect(result.eligibleSymbols).toBe(10_000);
+    expect(result.rows).toHaveLength(10_000);
     expect(result.rows[0].rank).toBe(1);
-    expect(result.rows.at(-1)?.rank).toBe(3_000);
+    expect(result.rows.at(-1)?.rank).toBe(10_000);
+    const widestSpread = rankBinanceSpotScannerRows(result.rows, "spread")[0];
+    expect(widestSpread.ticker.symbol).toBe(generatedInstruments[BINANCE_SPOT_SCANNER_MAX_ROWS - 1].rawSymbol);
     expect(result.rejectedRows).toBe(1);
     expect(result.missingSymbols).toEqual(["BADUSDT"]);
   });

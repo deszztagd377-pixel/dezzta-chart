@@ -630,7 +630,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
           {topOfBookState === "loading"
             ? "Loading…"
             : instruments.length
-              ? "Scan " + Math.min(instruments.length, 3_000).toLocaleString() + " catalogue pairs"
+              ? "Scan " + Math.min(instruments.length, 10_000).toLocaleString() + " catalogue pairs"
               : "Scan public Binance Spot pairs"}
         </button>
         <label className="scanner-pair__auto-refresh">
