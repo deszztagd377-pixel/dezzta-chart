@@ -172,6 +172,22 @@ test("GitHub Binance catalogue snapshot builder accepts only valid active Spot i
   }, receivedAtMs), /duplicate/);
 });
 
+test("Binance catalogue snapshot builder accepts valid one-character base assets", () => {
+  const snapshot = buildBinanceSpotCatalogSnapshot({
+    symbols: [{
+      symbol: "WTRY",
+      baseAsset: "W",
+      quoteAsset: "TRY",
+      status: "TRADING",
+      isSpotTradingAllowed: true,
+    }],
+  }, Date.now());
+  assert.equal(snapshot.instruments.length, 1);
+  assert.equal(snapshot.instruments[0].symbol, "WTRY");
+  assert.equal(snapshot.instruments[0].baseAsset, "W");
+  assert.equal(snapshot.instruments[0].quoteAsset, "TRY");
+});
+
 test("Binance catalogue snapshot builder identifies malformed active Spot rows without hiding them", () => {
   assert.throws(
     () => buildBinanceSpotCatalogSnapshot({
