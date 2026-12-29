@@ -1,8 +1,7 @@
 # DEZZTA CHART — current checkpoint (29 December 2026)
 
 **Branch:** `work/cloudflare-native-backend`  
-**Branch HEAD:** `7b20238f9343ed027211190a80a0cfe4c77c85b1` (documentation-only checkpoint)  
-**Latest code HEAD:** `4a7b6b052af0931d8e8b9447d26322f741d02077`  
+**Latest code HEAD:** `d5186dbe812e78d9ee9aa69f57c3b4db20e7aa2a`  
 **Deadline:** before **5 January 2027**.  
 **Full colour-coded record:** [docs/PROJECT_BLOCKER_STATUS_2026-12-29.md](docs/PROJECT_BLOCKER_STATUS_2026-12-29.md)
 
@@ -24,18 +23,17 @@
 | S1-f Global OFF/lifecycle | 🟡 PARTIAL | Persisted Global/Spot/cTrader OFF states are verified; full authenticated ON/OFF, pair-switch and app-exit E2E is not. |
 | S1-g CI and Stage 1 closure | 🟡 PARTIAL | All five exact-HEAD CI workflows passed; provider runtime and device acceptance remain open. |
 
-## Latest verified CI and APK artifact
+## Current code change and CI
 
-All five workflows completed successfully on exact branch HEAD `7b20238f9343ed027211190a80a0cfe4c77c85b1`:
+- 🟢 Commit `d5186dbe812e78d9ee9aa69f57c3b4db20e7aa2a`: startup Binance catalogue bootstrap failures now appear in an in-app alert; message length is capped and token/secret patterns are redacted. No feed control is changed.
+- 🟢 Test-first proof: test-only commit `8871930d0e3f7f5bd27d48b5b4cc4feb7e7b8377` failed as expected because the helper module did not yet exist; the frontend test step passed on the implementation commit.
+- 🟢 [Production WSS Smoke #52532145518](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52532145518) — readiness/fail-closed only, not live provider ingress.
+- 🟢 [Full Git History Secret Audit #52532145427](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52532145427).
+- 🟢 [cek-selesai #52532145508](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52532145508).
+- 🟡 [Automated Tests #52532145445](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52532145445) — pending.
+- 🟡 [Android APK Build #52532145830](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52532145830) — frontend tests and web build passed; Gradle APK assembly is in progress.
 
-- 🟢 [Automated Tests #52528458563](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52528458563)
-- 🟢 [Android APK Build #52528458526](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52528458526)
-- 🟢 [Production WSS Smoke #52528458601](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52528458601) — readiness/fail-closed checks only, not live provider ingress.
-- 🟢 [Full Git History Secret Audit #52528458578](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52528458578)
-- 🟢 [cek-selesai #52528458629](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52528458629)
-
-APK artifact verified on the same exact HEAD: `dezzta-chart-android-debug-apk`, artifact ID `18145979736`, 14,969,863 bytes, SHA-256 `862421e7efa76c3a549d522566fa5eeccdcb2b842cb167d431c377217f11c940`, expires 5 January 2027. The optional preview-publish job was skipped; the APK build job itself passed.
-
+Last fully green five-workflow checkpoint before this code change: `7b20238f9343ed027211190a80a0cfe4c77c85b1` (Automated Tests, Android APK Build, Production WSS Smoke, Secret Audit and cek-selesai all passed).
 ## Live production blocker read-back
 
 Fresh public `/ready` and read-only production D1 queries:
