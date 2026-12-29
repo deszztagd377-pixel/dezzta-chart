@@ -10,6 +10,8 @@ const request = (path, init={}) => new Request("https://dezzta-chart-http-ingres
 test("HTTP ingress exposes HTTP routes and rejects all WebSocket paths/upgrades", () => {
   assert.equal(validateIngressRequest(request("/health"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/instruments?root=ES"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/public/spot/instruments"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/public/spot/instruments", { method: "POST" }), ENV).response.status, 405);
   for (const path of ["/ws/market-data", "/ws/biquote-quotes", "/ws/spot-market-data", "/ws/ctrader-market-data"]) {
     assert.equal(validateIngressRequest(request(path, {headers:{Upgrade:"websocket"}}), ENV).response.status, 404);
   }
@@ -81,6 +83,14 @@ test("HTTP ingress terminates valid CORS preflight locally and rejects invalid o
   assert.equal(androidPreflight.status,204);
   assert.equal(androidPreflight.headers.get("access-control-allow-origin"),"https://localhost");
   assert.ok(androidPreflight.headers.get("access-control-allow-headers").toLowerCase().includes("authorization"));
+
+  const publicCatalogPreflight=await worker.fetch(request("/v1/public/spot/instruments",{method:"OPTIONS",headers:{
+    Origin:"https://localhost",
+    "Access-Control-Request-Method":"GET",
+    "Access-Control-Request-Headers":"accept",
+  }}),env);
+  assert.equal(publicCatalogPreflight.status,204);
+  assert.equal(publicCatalogPreflight.headers.get("access-control-allow-origin"),"https://localhost");
 
   const deniedOrigin=await worker.fetch(request("/health",{method:"OPTIONS",headers:{
     Origin:"https://untrusted.example","Access-Control-Request-Method":"GET",
@@ -404,5 +414,70 @@ test("HTTP E2E: owner Spot catalogue sync reaches the native backend through HTT
     method: "POST",
     authorization: null,
     origin: null,
+  }]);
+});
+
+test("HTTP E2E: public read-only Spot catalogue is exposed without forwarding credentials", async () => {
+  const path = "/v1/public/spot/instruments";
+  assert.equal(validateIngressRequest(request(path), ENV).ok, true);
+  assert.equal(validateIngressRequest(request(path + "?token=secret"), ENV).response.status, 400);
+
+  const instruments = [
+    { canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000", symbol: "BTC/USDT", rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT", venue: "crypto" },
+    { canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174001", symbol: "ETH/USDT", rawSymbol: "ETHUSDT", baseAsset: "ETH", quoteAsset: "USDT", venue: "crypto" },
+  ];
+  const forwarded = [];
+  const env = {
+    PRODUCTION_ORIGIN: {
+      fetch: upstream => originWorker.fetch(upstream, {
+        FASTAPI_BACKEND: {
+          fetch: upstream => {
+            forwarded.push({
+              path: new URL(upstream.url).pathname,
+              origin: upstream.headers.get("Origin"),
+              authorization: upstream.headers.get("Authorization"),
+            });
+            return nativeBackendWorker.fetch(upstream, {
+              DB: {
+                prepare(sql) {
+                  return {
+                    bind() { return this; },
+                    async first() {
+                      return sql.includes("provider_catalog_sync_state")
+                        ? { sync_state: "ready", item_count: 2 }
+                        : null;
+                    },
+                    async all() {
+                      return { results: sql.includes("spot_provider_mappings") ? instruments : [] };
+                    },
+                  };
+                },
+                async batch() { return []; },
+              },
+              CORS_ALLOWED_ORIGINS: "https://dezzta-chart.vercel.app,https://localhost",
+            });
+          },
+        },
+      }),
+    },
+  };
+
+  const response = await worker.fetch(request(path, {
+    headers: {
+      Origin: "https://localhost",
+      Authorization: "Bearer public-catalog-must-not-forward-this",
+      Accept: "application/json",
+    },
+  }), env);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://localhost");
+  const payload = await response.json();
+  assert.equal(payload.access, "public-read-only");
+  assert.equal(payload.provider, "binance_spot");
+  assert.equal(payload.instruments.length, 2);
+  assert.deepEqual(forwarded, [{
+    path,
+    origin: null,
+    authorization: null,
   }]);
 });
