@@ -1854,7 +1854,7 @@ test("owner catalog sync imports only allowlisted live Binance Spot metadata and
   assert.equal(statements.filter(item => item.sql.includes("INSERT INTO spot_provider_mappings")).length, 2);
   assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instrument_entitlements")).length, 2);
   assert.equal(stateUpdates.length, 2);
-  assert.match(stateUpdates[0].sql, /SET sync_state='pending'/);
+  assert.match(stateUpdates[0].sql, /SET sync_state=CASE WHEN item_count>0 AND last_success_at_ms IS NOT NULL THEN 'ready' ELSE 'pending' END/);
   assert.match(stateUpdates[1].sql, /SET sync_state='ready'/);
   assert.deepEqual(stateUpdates[1].bindings.slice(0, 1), [2]);
   assert.equal(body.contentHash.length, 64);
@@ -2479,7 +2479,7 @@ test("ALL_TRADING_SPOT imports every real active Spot symbol in bounded D1 batch
   assert.equal(statements.length, 1_000 * 3);
   assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instruments")).length, 1_000);
   assert.equal(stateUpdates.length, 2);
-  assert.match(stateUpdates[0].sql, /SET sync_state='pending'/);
+  assert.match(stateUpdates[0].sql, /SET sync_state=CASE WHEN item_count>0 AND last_success_at_ms IS NOT NULL THEN 'ready' ELSE 'pending' END/);
   assert.match(stateUpdates[1].sql, /SET sync_state='ready'/);
   assert.equal(stateUpdates[1].bindings[0], 1_000);
   assert.match(stateUpdates[1].bindings[2], /^[a-f0-9]{64}$/);
@@ -2670,9 +2670,9 @@ test("scheduled Binance catalogue sync persists unexpected post-fetch exceptions
     await scheduledTask;
     assert.equal(batches.length, 1);
     assert.equal(writes.length, 2);
-    assert.match(writes[0].sql, /SET sync_state='pending'/);
+    assert.match(writes[0].sql, /SET sync_state=CASE WHEN item_count>0 AND last_success_at_ms IS NOT NULL THEN 'ready' ELSE 'pending' END/);
     assert.equal(writes[0].bindings[1], writes[0].bindings[0]);
-    assert.match(writes[1].sql, /SET sync_state='pending'/);
+    assert.match(writes[1].sql, /SET sync_state=CASE WHEN item_count>0 AND last_success_at_ms IS NOT NULL THEN 'ready' ELSE 'pending' END/);
     assert.deepEqual(writes[1].bindings.slice(1, 2), ["binance_spot_catalog_schedule_exception"]);
     assert.ok(Number.isSafeInteger(writes[1].bindings[0]));
     assert.equal(writes[1].bindings[0], writes[1].bindings[3]);
@@ -2787,7 +2787,7 @@ test("scheduled Binance catalogue sync falls back to the official Spot REST host
     assert.equal(statements.filter(item => item.sql.includes("INSERT INTO spot_provider_mappings")).length, 1);
     assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instrument_entitlements")).length, 1);
     assert.equal(stateUpdates.length, 2);
-    assert.match(stateUpdates[0].sql, /SET sync_state='pending'/);
+    assert.match(stateUpdates[0].sql, /SET sync_state=CASE WHEN item_count>0 AND last_success_at_ms IS NOT NULL THEN 'ready' ELSE 'pending' END/);
     assert.match(stateUpdates[1].sql, /SET sync_state='ready'/);
     assert.deepEqual(stateUpdates[1].bindings.slice(0, 1), [1]);
     assert.ok(!statements.some(item => /spot_market_data_control|ctrader_market_data_control|websocket_server_control|UPDATE.*enabled/i.test(item.sql)));
@@ -2851,7 +2851,7 @@ test("scheduled Binance catalogue sync uses the trusted scheduler identity and l
     assert.equal(statements.filter(item => item.sql.includes("INSERT INTO spot_provider_mappings")).length, 2);
     assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instrument_entitlements")).length, 2);
     assert.equal(stateUpdates.length, 2);
-    assert.match(stateUpdates[0].sql, /SET sync_state='pending'/);
+    assert.match(stateUpdates[0].sql, /SET sync_state=CASE WHEN item_count>0 AND last_success_at_ms IS NOT NULL THEN 'ready' ELSE 'pending' END/);
     assert.match(stateUpdates[1].sql, /SET sync_state='ready'/);
     assert.deepEqual(stateUpdates[1].bindings.slice(0, 1), [2]);
     assert.ok(!statements.some(item => /spot_market_data_control|ctrader_market_data_control|websocket_server_control|UPDATE.*enabled/i.test(item.sql)));
@@ -2955,6 +2955,6 @@ test("owner catalogue sync keeps partial D1 batches unavailable until a complete
     error: "spot_catalogue_batch_unconfirmed", syncedSymbolCount: 0, requestedSymbolCount: 1,
   });
   assert.equal(stateUpdates.length, 1);
-  assert.match(stateUpdates[0].sql, /SET sync_state='pending'/);
+  assert.match(stateUpdates[0].sql, /SET sync_state=CASE WHEN item_count>0 AND last_success_at_ms IS NOT NULL THEN 'ready' ELSE 'pending' END/);
   assert.equal(stateUpdates[0].bindings[0], Date.parse("2026-12-28T12:00:00.000Z"));
 });
