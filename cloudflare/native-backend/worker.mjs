@@ -949,6 +949,36 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
   });
 }
 
+async function listPublicSpotInstruments(env) {
+  if (!validDbBinding(env?.DB)) return json({ error: "spot_catalogue_unavailable" }, 503);
+  const nowNs = (BigInt(Date.now()) * 1_000_000n).toString();
+  try {
+    const state = await env.DB.prepare(
+      "SELECT sync_state,item_count FROM provider_catalog_sync_state " +
+      "WHERE provider='binance_spot' AND dataset='SPOT' LIMIT 1",
+    ).first();
+    if (state?.sync_state !== "ready" || !Number.isSafeInteger(state.item_count) ||
+        state.item_count < 1 || state.item_count > SPOT_CATALOG_LIMIT) {
+      return json({ error: "spot_catalogue_not_ready", state: state?.sync_state ?? "missing" }, 503);
+    }
+    const result = await env.DB.prepare(
+      "SELECT i.canonical_id AS canonicalInstrumentId, i.symbol, m.raw_symbol AS rawSymbol, " +
+      "m.base_asset AS baseAsset, m.quote_asset AS quoteAsset, lower(i.venue) AS venue " +
+      "FROM spot_provider_mappings m JOIN instruments i ON i.canonical_id=m.canonical_id " +
+      "WHERE m.provider='binance_spot' AND m.dataset='SPOT' AND m.market_type='spot' " +
+      "AND m.valid_from_ns<=? AND (m.valid_to_ns IS NULL OR m.valid_to_ns>?) " +
+      "AND i.is_active=1 ORDER BY m.raw_symbol,m.canonical_id LIMIT ?",
+    ).bind(nowNs, nowNs, SPOT_CATALOG_LIMIT).all();
+    const instruments = Array.isArray(result.results) ? result.results : [];
+    if (instruments.length !== state.item_count) {
+      return json({ error: "spot_catalogue_readback_mismatch", expected: state.item_count,
+        actual: instruments.length }, 503);
+    }
+    return json({ provider: "binance_spot", dataset: "SPOT", marketType: "spot",
+      access: "public-read-only", instruments });
+  } catch { return json({ error: "spot_catalogue_unavailable" }, 503); }
+}
+
 async function listAuthorizedSpotInstruments(request, env, fetchImpl = fetch) {
   if (!validDbBinding(env?.DB)) return json({ error: "spot_catalogue_unavailable" }, 503);
   const authentication = await authenticateRequest(request, env, fetchImpl);
@@ -1795,6 +1825,7 @@ async function handleRequest(request, env) {
   if (url.pathname === "/v1/biquote/instruments" && request.method === "GET") {
     return listAuthorizedBiquoteInstruments(request, env);
   }
+  if (url.pathname === "/v1/public/spot/instruments" && request.method === "GET") return listPublicSpotInstruments(env);
   if (url.pathname === "/v1/spot/instruments" && request.method === "GET") return listAuthorizedSpotInstruments(request, env);
   if (url.pathname === "/v1/owner/spot/catalog/sync" && request.method === "POST") return syncBinanceSpotCatalog(request, env);
   if (url.pathname === "/v1/auth/spot-websocket-ticket" && request.method === "POST") return issueSpotWebSocketTicket(request, env);
@@ -1952,4 +1983,4 @@ export default {
   },
 };
 
-export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, listAuthorizedSpotInstruments, syncBinanceSpotCatalog, issueBiquoteTicket, issueOhlcvTicket, issueSpotWebSocketTicket, connectSpotWebSocket, ownerSpotUpstreamControl, ownerCtraderControl, issueCtraderWebSocketTicket, connectCtraderWebSocket, ctraderConfigReady, confirmProviderShutdowns, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub, SpotMarketHub, CtraderMarketHub, BinanceSpotUpstream };
+export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, listAuthorizedSpotInstruments, listPublicSpotInstruments, syncBinanceSpotCatalog, issueBiquoteTicket, issueOhlcvTicket, issueSpotWebSocketTicket, connectSpotWebSocket, ownerSpotUpstreamControl, ownerCtraderControl, issueCtraderWebSocketTicket, connectCtraderWebSocket, ctraderConfigReady, confirmProviderShutdowns, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub, SpotMarketHub, CtraderMarketHub, BinanceSpotUpstream };

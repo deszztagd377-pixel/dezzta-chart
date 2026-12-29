@@ -47,6 +47,40 @@ function makeDb(
   };
 }
 
+test("public Spot catalogue is readable without Firebase login and fails closed until D1 parity is ready", async () => {
+  const rows = [{
+    canonicalInstrumentId: "11111111-1111-4111-8111-111111111111",
+    symbol: "BTCUSDT", rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT", venue: "binance",
+  }];
+  const calls = [];
+  const db = {
+    prepare(sql) {
+      calls.push(sql);
+      return {
+        bind() { return this; },
+        async first() { return { sync_state: "ready", item_count: 1 }; },
+        async all() { return { results: rows }; },
+      };
+    },
+  };
+  const response = await worker.fetch(request("/v1/public/spot/instruments"), { DB: db });
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.access, "public-read-only");
+  assert.deepEqual(payload.instruments, rows);
+  assert.equal(calls.length, 2);
+  assert.ok(calls[1].includes("spot_provider_mappings"));
+  assert.ok(!calls[1].includes("instrument_entitlements"));
+  const notReadyDb = {
+    prepare() { return { bind() { return this; }, async first() {
+      return { sync_state: "pending", item_count: 0 };
+    } }; },
+  };
+  const blocked = await worker.fetch(request("/v1/public/spot/instruments"), { DB: notReadyDb });
+  assert.equal(blocked.status, 503);
+  assert.deepEqual(await blocked.json(), { error: "spot_catalogue_not_ready", state: "pending" });
+});
+
 test("cTrader activation requires real credentials, source approval, terms, zero-cost gate, and allowlisted symbols", () => {
   const base = {
     CTRADER_CLIENT_ID: "client",
