@@ -6,48 +6,48 @@
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52244181079"
     ],
-    "catatan": "Benchmark publik Binance langsung ke exchange lulus pada CI, tetapi belum membuktikan authenticated live event melewati Worker produksi. Production WSS Smoke terakhir hanya readiness/fail-closed; probe authenticated ingress dilewati. Tetap BLOCKED."
+    "catatan": "Live D1 read: canonical instruments=0, Binance Spot mappings=0, shards=0. provider_catalog_sync_state Binance SPOT=pending, item_count=0, last_error_code=binance_exchange_info_unavailable. Public direct Binance WSS benchmark lulus, tetapi belum membuktikan authenticated event melewati Worker produksi. Feed control tetap OFF."
   },
   {
     "id": "S1-b",
     "tugas": "Binance -> Worker -> APK: event sama sampai di aplikasi",
     "status": "blocked",
     "bukti": [],
-    "catatan": "BLOCKED oleh dependensi S1-a. Belum ada bukti event Binance yang sama diterima aplikasi Android melalui Worker."
+    "catatan": "BLOCKED oleh S1-a. Belum ada bukti event Binance yang sama diterima aplikasi Android melalui Worker."
   },
   {
     "id": "S1-c",
     "tugas": "cTrader WSS: event market depth asli",
     "status": "blocked",
     "bukti": [],
-    "catatan": "Adapter dan pengujian kontrak/lifecycle lulus; belum ada authenticated cTrader depth event real di Worker produksi. Provider approval, terms, zero-cost verification, credentials, dan mapping belum terbukti lengkap."
+    "catatan": "Live D1 read: cTrader mappings=0; provider_catalog_sync_state ctrader_open_api SPOT_AND_DEPTH=blocked dengan gate credentials/source approval/terms/zero-cost belum lengkap. Feed control OFF. Belum ada authenticated live depth event produksi."
   },
   {
     "id": "S1-d",
     "tugas": "Scanner Pair + Gate 10",
     "status": "kuning",
     "bukti": [],
-    "catatan": "Scanner Pair sudah memiliki katalog publik/owner dan pemindaian Level-1 REST satu request, tanpa mass WSS; depth streaming dibatasi pada pair terpilih. Status tetap KUNING sampai katalog provider produksi tervalidasi dan Gate 10 menerima bukti kriteria. Dossier Gate 10 terakhir yang tersedia menyatakan 0/10 diterima."
+    "catatan": "KUNING. Scanner UI dan Level-1 REST scanner tersedia; ranking mencakup seluruh katalog hingga 10.000 pair. Namun D1 produksi saat dibaca memiliki 0 canonical instruments dan 0 provider mappings, sehingga canonical selected-pair depth dan Gate 10 belum dapat diterima. Dossier Gate 10 terakhir yang tersedia: 0/10."
   },
   {
     "id": "S1-e",
     "tugas": "Candle real-time Android E2E",
     "status": "blocked",
     "bukti": [],
-    "catatan": "BLOCKED oleh dependensi S1-a sampai S1-d. Android E2E belum boleh dianggap satu-satunya sisa pekerjaan karena jalur provider dan Gate 10 belum hijau."
+    "catatan": "BLOCKED oleh S1-a sampai S1-d. Candle Android E2E belum menjadi satu-satunya pekerjaan tersisa."
   },
   {
     "id": "S1-f",
     "tugas": "Global OFF dan lifecycle",
     "status": "blocked",
     "bukti": [],
-    "catatan": "BLOCKED oleh dependensi S1-a sampai S1-d. Pair switch, app-exit upstream close, reconnect, dan persisted OFF tetap memerlukan E2E setelah integrasi provider/Gate 10 siap."
+    "catatan": "BLOCKED oleh S1-a sampai S1-d. Pair switch, app-exit upstream close, reconnect, dan persisted OFF masih memerlukan E2E setelah integrasi provider dan Gate 10 siap."
   },
   {
     "id": "S1-g",
     "tugas": "CI dan penutupan Stage 1",
     "status": "kuning",
     "bukti": [],
-    "catatan": "KUNING. Automated Tests, Android APK Build, Production WSS Smoke, Secret Audit, dan cek-selesai harus dinilai pada exact HEAD. Lulusnya CI tidak menutup Stage 1; Stage 1 tetap terbuka sampai S1-a sampai S1-f diterima dengan bukti live dan Android E2E."
+    "catatan": "KUNING. CI dan APK build dinilai berdasarkan exact HEAD. Stage 1 tetap terbuka sampai S1-a sampai S1-f diterima dengan bukti live dan Android E2E."
   }
 ]

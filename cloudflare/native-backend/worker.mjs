@@ -697,13 +697,13 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
   let lastHttpStatus = null;
   const endpointFailures = [];
   for (const endpoint of [
-    "https://data-api.binance.vision/api/v3/exchangeInfo",
-    "https://api.binance.com/api/v3/exchangeInfo",
-    "https://api-gcp.binance.com/api/v3/exchangeInfo",
-    "https://api1.binance.com/api/v3/exchangeInfo",
-    "https://api2.binance.com/api/v3/exchangeInfo",
-    "https://api3.binance.com/api/v3/exchangeInfo",
-    "https://api4.binance.com/api/v3/exchangeInfo",
+    "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT&showPermissionSets=false",
+    "https://api.binance.com/api/v3/exchangeInfo?permissions=SPOT&showPermissionSets=false",
+    "https://api-gcp.binance.com/api/v3/exchangeInfo?permissions=SPOT&showPermissionSets=false",
+    "https://api1.binance.com/api/v3/exchangeInfo?permissions=SPOT&showPermissionSets=false",
+    "https://api2.binance.com/api/v3/exchangeInfo?permissions=SPOT&showPermissionSets=false",
+    "https://api3.binance.com/api/v3/exchangeInfo?permissions=SPOT&showPermissionSets=false",
+    "https://api4.binance.com/api/v3/exchangeInfo?permissions=SPOT&showPermissionSets=false",
   ]) {
     const host = new URL(endpoint).hostname;
     try {

@@ -80,3 +80,31 @@ test("Binance catalogue sync rejects an oversized declared Content-Length before
   assert.equal(cancelled, true, "oversized declared response must be cancelled before body consumption");
   assert.equal(pulls, 0, "declared oversized response must not read any body chunks");
 });
+
+
+test("Binance catalogue fallback endpoints request only Spot permissions and omit unused permission-set payloads", async () => {
+  const requested = [];
+  const response = await syncBinanceSpotCatalog(
+    new Request("https://native-backend.internal/v1/owner/spot/catalog/sync", { method: "POST" }),
+    {
+      DB: { prepare() { return { bind() { return this; }, async run() { return { success: true }; } }; } },
+      WEBSOCKET_OWNER_UID: "owner",
+      BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT",
+    },
+    async input => {
+      requested.push(String(input));
+      return new Response(JSON.stringify({ code: -1000 }), { status: 503 });
+    },
+    1_798_200_000_000,
+    { subject: "owner" },
+  );
+
+  assert.equal(response.status, 503);
+  assert.equal(requested.length, 7, "all documented public REST fallbacks must be attempted");
+  for (const endpoint of requested) {
+    const url = new URL(endpoint);
+    assert.equal(url.pathname, "/api/v3/exchangeInfo");
+    assert.equal(url.searchParams.get("permissions"), "SPOT");
+    assert.equal(url.searchParams.get("showPermissionSets"), "false");
+  }
+});
