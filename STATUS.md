@@ -1,3 +1,20 @@
+# BINANCE EGRESS + cTRADER PROTOCOL DIAGNOSTIC — 29 DEC 2026 15:21 UTC
+**Production code SHA tested:** `58c619b19f6402ad11492dc36234e42a47ef2bd4`  
+**Documentation branch HEAD before this update:** `2fbbfc3ff531c358af128acdf1d7b5abefc0718a`
+
+- 🔎 A temporary, isolated Cloudflare Worker was deployed with the same `compatibility_date=2026-12-11` and `fetch_redirect_error` flag as production, used for one outbound probe, then deleted.
+- 🔴 The probe reached the two primary Binance REST hosts but received **HTTP 403** from `data-api.binance.vision` and **HTTP 451** from `api.binance.com`; neither returned an exchangeInfo payload. This is direct evidence that the compatibility flag alone does not restore the production catalog fetch path. The other five fallback hosts were not conclusively verified by a successful probe in this diagnostic.
+- 🟡 A temporary one-minute Cron schedule was attempted to force an immediate scheduled sync, but D1's `last_attempt_at_ms` did not advance during the 75-second window. The original `0 */6 * * *` schedule was restored and read back successfully. No permanent cron change remains.
+- 🔴 D1 remains `pending`, `item_count=0`; instruments, Spot mappings and shards remain zero; public catalogue endpoint still returns 503.
+- 🟡 App-side public scanner code already fetches the real public Binance exchangeInfo/bookTicker from the Android client for Level-1 REST scanning. It does not create canonical D1 IDs and therefore does not unlock selected-pair WSS or canonical candle paths.
+- 🔴 Owner-only D1 bootstrap accepts a browser-fetched snapshot but requires a Firebase owner ID token. The current APK opens without an auth session by design; `AuthProvider` does not auto-sign-in. Do not add a login screen or remove owner protection as a shortcut.
+- 🔴 cTrader official Open API documents `ProtoOADepthEvent` as `newQuotes` + `deletedQuotes`; it does not document a provider sequence field. The adapter correctly keeps `sequenceAvailable=false` and does not claim a complete snapshot. Official references: https://help.ctrader.com/open-api/messages/ and https://help.ctrader.com/open-api/symbol-data/.
+- 🟢 All temporary diagnostic Workers were deleted; the production feeds remain OFF.
+
+**Next valid engineering paths:** test the remaining Binance fallback hosts from Cloudflare runtime or identify a zero-cost, trusted way for the no-login app's real browser snapshot to reach the protected owner bootstrap without weakening owner control. cTrader remains blocked on provider-side configuration/approval and a depth-integrity contract; do not fabricate sequence numbers or account credentials.
+
+---
+
 # LATEST VERIFIED CHECKPOINT — 29 DEC 2026 15:10 UTC
 **Branch:** `work/cloudflare-native-backend` · **HEAD:** `58c619b19f6402ad11492dc36234e42a47ef2bd4`  
 **Work cycle:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6
