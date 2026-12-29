@@ -86,6 +86,64 @@ test("GitHub OIDC verifier pins the catalogue ingest to the trusted repository, 
   );
 });
 
+test("GitHub OIDC verifier rejects workflow substitution and self-hosted runners", async () => {
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicExponent: 65537,
+  });
+  const kid = "dezzta-github-oidc-boundary-test-key";
+  const jwk = {
+    ...publicKey.export({ format: "jwk" }),
+    kid,
+    alg: "RS256",
+    use: "sig",
+  };
+  const nowMs = Date.now();
+  const nowSeconds = Math.floor(nowMs / 1000);
+  const claims = {
+    iss: "https://token.actions.githubusercontent.com",
+    aud: ["other-audience", "dezzta-chart-catalog-ingest"],
+    repository: "deszztagd377-pixel/dezzta-chart",
+    repository_id: "1439885950",
+    repository_owner: "deszztagd377-pixel",
+    repository_owner_id: "350345825",
+    ref: "refs/heads/work/cloudflare-native-backend",
+    ref_type: "branch",
+    workflow_ref: "deszztagd377-pixel/dezzta-chart/.github/workflows/deploy-wss-production.yml@refs/heads/work/cloudflare-native-backend",
+    event_name: "push",
+    runner_environment: "github-hosted",
+    iat: nowSeconds - 20,
+    nbf: nowSeconds - 20,
+    exp: nowSeconds + 300,
+  };
+  const fetchImpl = async () => new Response(JSON.stringify({ keys: [jwk] }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+
+  const validAudienceArray = makeGitHubOidcToken(claims, privateKey, kid);
+  const verified = await verifyGitHubActionsOidcToken(validAudienceArray, fetchImpl, nowMs);
+  assert.deepEqual(verified.aud, claims.aud);
+
+  const substitutedWorkflow = makeGitHubOidcToken({
+    ...claims,
+    workflow_ref: "deszztagd377-pixel/dezzta-chart/.github/workflows/other.yml@refs/heads/work/cloudflare-native-backend",
+  }, privateKey, kid);
+  await assert.rejects(
+    () => verifyGitHubActionsOidcToken(substitutedWorkflow, fetchImpl, nowMs),
+    /github_oidc_claims_invalid/,
+  );
+
+  const selfHostedRunner = makeGitHubOidcToken({
+    ...claims,
+    runner_environment: "self-hosted",
+  }, privateKey, kid);
+  await assert.rejects(
+    () => verifyGitHubActionsOidcToken(selfHostedRunner, fetchImpl, nowMs),
+    /github_oidc_claims_invalid/,
+  );
+});
+
 test("GitHub Binance catalogue snapshot builder accepts only valid active Spot instruments", () => {
   const receivedAtMs = Date.now();
   const snapshot = buildBinanceSpotCatalogSnapshot({
