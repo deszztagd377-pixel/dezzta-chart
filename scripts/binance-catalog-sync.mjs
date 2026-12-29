@@ -20,13 +20,13 @@ export function buildBinanceSpotCatalogSnapshot(exchangeInfo, receivedAtMs = Dat
       (Array.isArray(row?.permissions) && row.permissions.includes("SPOT"));
     if (row?.status !== "TRADING" || row?.isSpotTradingAllowed === false || !isSpot) continue;
     const invalidReasons = [];
-    if (typeof row.symbol !== "string" || !/^[A-Z0-9]{2,64}$/.test(row.symbol)) {
+    if (typeof row.symbol !== "string" || !/^[\p{L}\p{N}]{2,64}$/u.test(row.symbol)) {
       invalidReasons.push("symbol_format_invalid");
     }
-    if (typeof row.baseAsset !== "string" || !/^[A-Z0-9]{1,32}$/.test(row.baseAsset)) {
+    if (typeof row.baseAsset !== "string" || !/^[\p{L}\p{N}]{1,32}$/u.test(row.baseAsset)) {
       invalidReasons.push("base_asset_format_invalid");
     }
-    if (typeof row.quoteAsset !== "string" || !/^[A-Z0-9]{1,32}$/.test(row.quoteAsset)) {
+    if (typeof row.quoteAsset !== "string" || !/^[\p{L}\p{N}]{1,32}$/u.test(row.quoteAsset)) {
       invalidReasons.push("quote_asset_format_invalid");
     }
     if (typeof row.symbol === "string" && typeof row.baseAsset === "string" &&

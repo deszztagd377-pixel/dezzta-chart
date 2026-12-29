@@ -1,6 +1,7 @@
+import { isValidSpotSymbol } from "./spot-instrument-contract.mjs";
+
 const MAX_BINANCE_SPOT_ALLOWLIST_SYMBOLS = 150;
 const ALL_TRADING_SPOT = "ALL_TRADING_SPOT";
-const SYMBOL_PATTERN = /^[A-Z0-9]{5,24}$/;
 
 /**
  * Parse the owner-configured Binance Spot catalogue allowlist strictly.
@@ -18,7 +19,7 @@ export function parseBinanceSpotAllowlist(value) {
   if (symbols.length === 0 || symbols.length > MAX_BINANCE_SPOT_ALLOWLIST_SYMBOLS) {
     return { valid: false, symbols: [], reason: "allowlist_size_invalid" };
   }
-  if (symbols.some(symbol => !SYMBOL_PATTERN.test(symbol))) {
+  if (symbols.some(symbol => !isValidSpotSymbol(symbol))) {
     return { valid: false, symbols: [], reason: "allowlist_symbol_invalid" };
   }
   if (new Set(symbols).size !== symbols.length) {
