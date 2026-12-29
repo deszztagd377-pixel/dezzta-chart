@@ -10,20 +10,25 @@ describe('hybrid mobile workspace layout',()=>{
   expect(app).toContain('Market Detail in This Pair');
   const nav = readFileSync(new URL('./components/BottomNav.tsx', import.meta.url), 'utf8');
   expect((nav.match(/id: '/g) ?? [])).toHaveLength(5);
-  expect(app).toContain('onOpenAnalysis={() => setActiveItem(\'pair-detail\')}');
+  expect(app).toContain('onOpenAnalysis={() => setActiveItem(\\'pair-detail\\')}');
   expect(app).toContain('aria-label="Chart workspace"');
   expect(app).toContain('selectPreferredSpotInstrument(instruments)');
-  expect(app).toContain('<ChartTerminalPlaceholder onOpenMarkets={() => setActiveItem(\'markets\')} />');
+  expect(app).toContain('<ChartTerminalPlaceholder onOpenMarkets={() => setActiveItem(\\'markets\\')} />');
   expect(app).toContain(') : selectedContract ? (');
   expect(app).toContain('setSelectedSpotChart((current) => current ?? preferred)');
-  expect(app).toContain('Selecting metadata never enables');
-  expect(app).toContain('fetchBinanceSpotPublicCatalog');
+  // The current bootstrap is deliberately public/read-only. It must not
+  // perform owner catalogue synchronization or enable a provider feed.
+  expect(app).toContain('Public instrument metadata is read-only');
+  expect(app).toContain('fetchSpotInstruments({');
+  expect(app).toContain('baseUrl: httpApiBaseUrl');
+  expect(app).toContain('signal: controller.signal');
+  expect(app).not.toContain('fetchBinanceSpotPublicCatalog');
+  expect(app).not.toContain('syncSpotCatalog');
+  expect(app).not.toContain('setSelectedContractEnabled(true)');
   expect(app).toContain('getSpotCatalogBootstrapNotice(reason)');
   expect(app).toContain('setCatalogBootstrapWarning(null)');
   expect(app).toContain('role="alert" className="market-feed-shutdown-warning"');
   expect(app).toContain('{catalogBootstrapWarning}');
-  expect(app).toContain('syncSpotCatalog');
-  expect(app).toContain('if (!instruments.length)');
 
   const chartTerminal = readFileSync(new URL('./components/ChartTerminalPlaceholder.tsx', import.meta.url), 'utf8');
   const chartTerminalCss = readFileSync(new URL('./components/ChartTerminalPlaceholder.css', import.meta.url), 'utf8');
@@ -51,6 +56,6 @@ describe('hybrid mobile workspace layout',()=>{
   expect(css).toContain('radial-gradient(ellipse at 12% -8%');
   expect(css).toContain('markets-workspace__intro');
   expect(css).toContain('prefers-reduced-motion:reduce');
-  expect(css).not.toMatch(/grid-template-rows:\s*minmax\(320px,\s*1fr\)\s+auto\s+auto\s+auto/);
+  expect(css).not.toMatch(/grid-template-rows:\\s*minmax\\(320px,\\s*1fr\\)\\s+auto\\s+auto\\s+auto/);
  });
 });
