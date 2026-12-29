@@ -2,14 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { syncBinanceSpotCatalog } from "../cloudflare/native-backend/worker.mjs";
 
-test("Binance catalogue sync cancels an oversized exchangeInfo stream at the 2 MB boundary", async () => {
+test("Binance catalogue sync cancels an oversized exchangeInfo stream at the 4 MiB boundary", async () => {
   let pulls = 0;
   let cancelled = false;
   const body = new ReadableStream({
     pull(controller) {
       pulls += 1;
-      if (pulls === 1) controller.enqueue(new Uint8Array(1_500_000));
-      else if (pulls === 2) controller.enqueue(new Uint8Array(500_001));
+      if (pulls === 1) controller.enqueue(new Uint8Array(3_000_000));
+      else if (pulls === 2) controller.enqueue(new Uint8Array(1_194_305));
       else controller.close();
     },
     cancel() { cancelled = true; },
@@ -69,7 +69,7 @@ test("Binance catalogue sync rejects an oversized declared Content-Length before
     },
     async () => new Response(body, {
       status: 200,
-      headers: { "content-length": "2000001" },
+      headers: { "content-length": "4194305" },
     }),
     1_798_200_000_000,
     { subject: "owner" },
@@ -82,7 +82,7 @@ test("Binance catalogue sync rejects an oversized declared Content-Length before
 });
 
 
-test("Binance catalogue fallback endpoints request only Spot permissions and omit unused permission-set payloads", async () => {
+test("Binance catalogue fallback endpoints request only active Spot symbols and omit unused permission-set payloads", async () => {
   const requested = [];
   const response = await syncBinanceSpotCatalog(
     new Request("https://native-backend.internal/v1/owner/spot/catalog/sync", { method: "POST" }),
@@ -108,6 +108,7 @@ test("Binance catalogue fallback endpoints request only Spot permissions and omi
     const url = new URL(endpoint);
     assert.equal(url.pathname, "/api/v3/exchangeInfo");
     assert.equal(url.searchParams.get("permissions"), "SPOT");
+    assert.equal(url.searchParams.get("symbolStatus"), "TRADING");
     assert.equal(url.searchParams.get("showPermissionSets"), "false");
   }
 });
