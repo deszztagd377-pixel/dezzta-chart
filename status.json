@@ -4,9 +4,9 @@
     "tugas": "Binance Spot WSS: live probe menerima event asli",
     "status": "blocked",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52244181079"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359637"
     ],
-    "catatan": "BLOCKED. Browser-fetched Binance catalogue bootstrap is implemented in SpotMarketDataPanel and covered by Worker owner-catalogue tests; the deployed owner-authenticated app path has not yet run, so production D1 remains instruments=0, spot mappings=0 and shards=0. provider_catalog_sync_state is pending/item_count=0/binance_exchange_info_unavailable. Scheduled Worker egress recorded network_error for all seven Binance REST hosts. Spot control remains OFF; no authenticated real WSS event is proven."
+    "catatan": "BLOCKED. Latest exact-HEAD CI confirms tests/build but the WSS smoke was readiness-only; authenticated ingress was skipped. Latest read-only production D1 still has 0 instruments, 0 Spot mappings and 0 shards. provider_catalog_sync_state remains pending/item_count=0/binance_exchange_info_unavailable; all seven scheduled Worker Binance hosts are recorded network_error. Browser bootstrap is implemented and tested, but owner-authenticated Android execution is not observed. Spot remains OFF."
   },
   {
     "id": "S1-b",
@@ -27,9 +27,9 @@
     "tugas": "Scanner Pair + Gate 10",
     "status": "kuning",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520420997"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359702"
     ],
-    "catatan": "KUNING. Scanner Pair UI and direct public Binance Level-1 REST scanner remain available; browser catalogue bootstrap is implemented. Production D1 still has 0 canonical instruments, 0 Spot mappings and 0 Spot shards, so canonical depth scanning and Gate 10 cannot be accepted. Gate 10 remains 0/10."
+    "catatan": "KUNING. Exact-HEAD Automated Tests passed and public Binance Level-1 scanner/bootstrap code is covered. Latest production D1 read still has 0 canonical instruments, 0 Spot mappings and 0 Spot shards. Canonical depth scanning and Gate 10 cannot be accepted; Gate 10 remains 0/10."
   },
   {
     "id": "S1-e",
@@ -50,13 +50,13 @@
     "tugas": "CI dan penutupan Stage 1",
     "status": "kuning",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520420997",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421357",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421023",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421008",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421028",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421187"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359702",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359762",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359637",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359633",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359726",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421008"
     ],
-    "catatan": "KUNING. Exact HEAD cbe22775e7f26eff7c7a167412648033930a605b has Automated Tests, Android APK Build, Production WSS readiness smoke, Secret Audit, cek-selesai and Production WSS deployment all terminal SUCCESS. Push-mode WSS smoke skipped authenticated ingress and Global OFF steps; CI success does not close S1-a through S1-f or Stage 1."
+    "catatan": "KUNING. Exact HEAD 9c5cd352 has Automated Tests, Android APK Build, Production WSS readiness smoke, Secret Audit and cek-selesai all terminal SUCCESS. Optional live Binance benchmark steps were skipped; authenticated WSS ingress and Global OFF were skipped in push-mode smoke. Last successful Cloudflare deployment is run 52520421008 on source commit cbe22775, not exact HEAD 9c5cd352. CI/build/deploy evidence does not close S1-a through S1-f or Stage 1."
   }
 ]
