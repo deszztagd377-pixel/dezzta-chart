@@ -1710,6 +1710,61 @@ test("owner catalog sync imports only allowlisted live Binance Spot metadata and
   assert.ok(calls.some(call => call.url === "https://data-api.binance.vision/api/v3/exchangeInfo"));
 });
 
+test("owner catalogue sync persists a fresh browser-fetched Binance catalogue without Worker outbound egress", async () => {
+  const nowMs = Date.parse("2026-12-29T12:00:00.000Z");
+  const statements = [];
+  const stateUpdates = [];
+  const db = {
+    prepare(sql) {
+      let bindings = [];
+      return {
+        sql,
+        bind(...values) { bindings = values; return this; },
+        async run() {
+          stateUpdates.push({ sql, bindings });
+          return { success: true, meta: { changes: 1 } };
+        },
+      };
+    },
+    async batch(items) {
+      statements.push(...items);
+      return items.map(() => ({ success: true }));
+    },
+  };
+  const snapshot = {
+    source: "binance_public_exchange_info",
+    sourceEndpoint: "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
+    receivedAtMs: nowMs,
+    instruments: [
+      { rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT" },
+      { rawSymbol: "ETHUSDT", baseAsset: "ETH", quoteAsset: "USDT" },
+    ],
+  };
+  const response = await syncBinanceSpotCatalog(request("/v1/owner/spot/catalog/sync", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(snapshot),
+  }), {
+    DB: db,
+    WEBSOCKET_OWNER_UID: "firebase-user-123",
+    BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT",
+  }, async () => {
+    throw new Error("Worker outbound egress must not be used for a browser-fetched catalogue");
+  }, nowMs, { subject: "firebase-user-123" });
+
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.syncedSymbols, ["BTCUSDT", "ETHUSDT"]);
+  assert.equal(body.source, "binance_public_exchange_info");
+  assert.equal(body.marketDataControlChanged, false);
+  assert.equal(body.providerActivationChanged, false);
+  assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instruments")).length, 2);
+  assert.equal(statements.filter(item => item.sql.includes("INSERT INTO spot_provider_mappings")).length, 2);
+  assert.equal(stateUpdates.length, 2);
+  assert.match(stateUpdates[1].sql, /SET sync_state='ready'/);
+  assert.ok(!statements.some(item => /spot_market_data_control|UPDATE.*enabled/i.test(item.sql)));
+});
+
 test("owner catalogue sync reaches documented Binance REST fallback hosts after primary endpoints fail", async () => {
   const db = {
     prepare() {

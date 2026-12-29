@@ -1,6 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { assertSpotCatalogReadback, fetchSpotInstruments, syncSpotCatalog, SPOT_CATALOGUE_REQUEST_TIMEOUT_MS } from './spotMarketDataClient';
 
+const browserCatalogSnapshot = () => ({
+  source: "binance_public_exchange_info" as const,
+  requestCount: 1 as const,
+  receivedAtMs: Date.now(),
+  scannedSymbols: 2,
+  eligibleSymbols: 2,
+  rejectedRows: 0,
+  instruments: [
+    { rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT" },
+    { rawSymbol: "ETHUSDT", baseAsset: "ETH", quoteAsset: "USDT" },
+  ],
+});
+
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
@@ -54,6 +67,7 @@ describe('fetchSpotInstruments HTTP transport', () => {
     const pending = syncSpotCatalog({
       baseUrl: 'https://market.example.test',
       idToken: 'owner-token',
+      catalogSnapshot: browserCatalogSnapshot(),
     });
     const timedOut = expect(pending).rejects.toThrow(
       `Spot catalogue request timed out after ${SPOT_CATALOGUE_REQUEST_TIMEOUT_MS} ms.`,
@@ -135,13 +149,22 @@ describe("syncSpotCatalog owner metadata bootstrap", () => {
     vi.stubGlobal("fetch", fetchImpl);
     const { syncSpotCatalog } = await import("./spotMarketDataClient");
     await expect(syncSpotCatalog({
-      baseUrl: "https://market.example.test/api/", idToken: "owner-token",
+      baseUrl: "https://market.example.test/api/", idToken: "owner-token", catalogSnapshot: browserCatalogSnapshot(),
     })).resolves.toEqual({
       syncedSymbols: ["BTCUSDT", "ETHUSDT"], symbolCount: 2,
       source: "binance_public_exchange_info",
     });
     expect(fetchImpl).toHaveBeenCalledWith("https://market.example.test/v1/owner/spot/catalog/sync",
       expect.objectContaining({ method: "POST", credentials: "omit", redirect: "error" }));
+    const submitted = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body));
+    expect(submitted).toMatchObject({
+      source: "binance_public_exchange_info",
+      sourceEndpoint: "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
+      instruments: [
+        { rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT" },
+        { rawSymbol: "ETHUSDT", baseAsset: "ETH", quoteAsset: "USDT" },
+      ],
+    });
   });
 
   it("rejects duplicate symbols in a successful owner catalogue sync response", async () => {
@@ -152,7 +175,7 @@ describe("syncSpotCatalog owner metadata bootstrap", () => {
     }), { status: 200 })));
     const { syncSpotCatalog } = await import("./spotMarketDataClient");
     await expect(syncSpotCatalog({
-      baseUrl: "https://market.example.test", idToken: "owner-token",
+      baseUrl: "https://market.example.test", idToken: "owner-token", catalogSnapshot: browserCatalogSnapshot(),
     })).rejects.toThrow("Binance Spot catalogue sync response failed validation.");
   });
 
@@ -162,7 +185,7 @@ describe("syncSpotCatalog owner metadata bootstrap", () => {
     )));
     const { syncSpotCatalog } = await import("./spotMarketDataClient");
     await expect(syncSpotCatalog({
-      baseUrl: "https://market.example.test", idToken: "user-token",
+      baseUrl: "https://market.example.test", idToken: "user-token", catalogSnapshot: browserCatalogSnapshot(),
     })).rejects.toThrow("restricted to the configured owner account");
   });
 
@@ -172,7 +195,7 @@ describe("syncSpotCatalog owner metadata bootstrap", () => {
     vi.stubGlobal("fetch", fetchImpl);
     const { syncSpotCatalog } = await import("./spotMarketDataClient");
     await expect(syncSpotCatalog({
-      baseUrl: "http://market.example.test", idToken: "owner-token",
+      baseUrl: "http://market.example.test", idToken: "owner-token", catalogSnapshot: browserCatalogSnapshot(),
     })).rejects.toThrow("Production market-data requests must use HTTPS.");
     expect(fetchImpl).not.toHaveBeenCalled();
   });
