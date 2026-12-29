@@ -73,6 +73,6 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956384",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956375"
     ],
-    "catatan": "🟢 INFRA/CI VERIFIED. Exact-SHA Automated Tests (75/75), APK CI build, Production WSS Smoke, full-history secret audit, cek-selesai, four-Worker deployment and post-deploy verification all passed. Stage 1 remains open because provider/device gates are still blocked."
+    "catatan": "🟡 PARTIAL. Exact-SHA Automated Tests (75/75), APK CI build, Production WSS Smoke, full-history secret audit, cek-selesai, four-Worker deployment and post-deploy verification all passed. Stage 1 remains open because provider and physical-device gates are still blocked."
   }
 ]

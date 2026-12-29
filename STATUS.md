@@ -34,7 +34,7 @@
 | S1-d Scanner Pair + Gate 10 | 🟡 | Public Level-1 REST path verified; full depth/DOM not proven; Gate 10 remains 0/10. |
 | S1-e Android E2E | 🔴 | APK CI build passed, but no real provider event on a physical Android device. |
 | S1-f lifecycle / Global OFF | 🟡 | OFF defaults and fail-closed behavior verified; full pair-switch/app-exit/persisted-OFF device E2E missing. |
-| S1-g CI / deployment | 🟢 | Exact-SHA CI, APK build, secret audit, smoke, cek-selesai, deployment, and post-deploy verification passed. |
+| S1-g CI / deployment | 🟡 | Exact-SHA CI, APK build, secret audit, smoke, cek-selesai, deployment, and post-deploy verification passed; Stage 1 closure still waits on provider and device gates. |
 | Stage 2–6 | ⚪ **LOCKED** | Stage 1 must close first. |
 
 ## Remaining blockers
