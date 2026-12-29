@@ -1,3 +1,14 @@
+# BINANCE D1 CATALOGUE — ROOT-CAUSE FIX IN CI
+**29 Dec 2026 · Work cycle: MULTI-WORK · PARALLEL-WORK · X10THINK**
+
+- 🔎 Root cause identified: the native Worker uses strict `redirect: "error"` fetches while its Wrangler compatibility date is `2026-12-11`; Cloudflare requires the `fetch_redirect_error` compatibility flag before `2026-12-22`.
+- 🛠️ Fix authored: add `fetch_redirect_error` to `cloudflare/native-backend/wrangler.jsonc`; keep the existing compatibility date unchanged to avoid unrelated runtime changes.
+- 🧪 Regression test added: fail if Worker source uses strict redirect handling without either a compatibility date on/after `2026-12-22` or the explicit flag.
+- 🟡 Pending: exact-HEAD CI, deployment of this configuration, then production cron/sync verification and D1 read-back.
+- 🔴 Current production state remains unchanged until deployment and successful sync: Binance D1 catalogue pending/0; public catalogue endpoint 503; Binance/Global/cTrader feeds OFF.
+- No synthetic catalogue, direct D1 seeding, credentials, or feed activation was used.
+
+---
 # LATEST POST-DEPLOY VERIFICATION — 29 DEC 2026
 
 **Code SHA verified:** `fbd6c135041e2e384daa23649ece1a6806431f70`  

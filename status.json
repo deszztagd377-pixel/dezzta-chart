@@ -8,7 +8,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956401",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956375"
     ],
-    "catatan": "🟡 PARTIAL. Public REST catalogue/all-pair scanner passes live CI. Production GET /v1/public/spot/instruments is now exposed through HTTP ingress and origin, but returns 503 spot_catalogue_not_ready because D1 state remains pending/item_count=0. No real Binance WSS event."
+    "catatan": "🟡 PARTIAL. Public REST scanner route deployed. Root cause for scheduled Binance catalogue fetch failure identified: strict redirect mode was used without fetch_redirect_error compatibility flag for compatibility_date 2026-12-11. Flag and regression test added; exact-HEAD CI/deployment and production D1 read-back still pending. D1 remains pending/0; no WSS event; all feeds OFF."
   },
   {
     "id": "S1-b",

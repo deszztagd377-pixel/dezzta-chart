@@ -129,6 +129,19 @@ test("owner batch market-feed shutdown authenticates once and attempts every pro
   assert.deepEqual(await response.json(), { error: "authentication_required" });
 });
 
+test("Worker strict fetch redirects are supported by the configured compatibility date or flag", () => {
+  const config = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
+  const workerSource = readFileSync(new URL("./worker.mjs", import.meta.url), "utf8");
+  assert.ok(workerSource.includes('redirect: "error"'));
+  const redirectErrorEnabledByDate = config.compatibility_date >= "2026-12-22";
+  const redirectErrorEnabledByFlag = Array.isArray(config.compatibility_flags) &&
+    config.compatibility_flags.includes("fetch_redirect_error");
+  assert.ok(
+    redirectErrorEnabledByDate || redirectErrorEnabledByFlag,
+    "redirect: error requires fetch_redirect_error before compatibility date 2026-12-22",
+  );
+});
+
 test("health is explicit and never claims live provider readiness", async () => {
   const response = await worker.fetch(request("/health"), {});
   assert.equal(response.status, 200);
