@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { classifyExactCiRun, selectExactCiRun } from "./wait-for-exact-ci.mjs";
 
 const sha = "d3f0ccfe71ac188d271a09fe889230d5be02e445";
@@ -41,4 +42,17 @@ test("only accepts completed success and fails closed on other conclusions", () 
 
 test("rejects malformed run-list data", () => {
   assert.throws(() => selectExactCiRun(null, sha), /must be an array/);
+});
+
+
+test("deployment CI gate checks out the exact commit before running its local gate script", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/deploy-wss-production.yml", import.meta.url), "utf8");
+  const ciGate = workflow.match(/  ci_gate:\\n([\\s\\S]*?)\\n  deploy:/)?.[1];
+  assert.ok(ciGate, "deployment workflow must define ci_gate before deploy");
+  const checkout = ciGate.indexOf("uses: actions/checkout@");
+  const gateScript = ciGate.indexOf("run: node scripts/wait-for-exact-ci.mjs");
+  assert.ok(checkout >= 0, "ci_gate must checkout repository contents");
+  assert.ok(gateScript > checkout, "exact-CI script must run after checkout");
+  assert.match(ciGate.slice(checkout, gateScript), /actions\\/checkout@[0-9a-f]{40}/);
+  assert.match(ciGate.slice(checkout, gateScript), /ref: \\$\\{\\{ github\\.sha \\}\\}/);
 });
