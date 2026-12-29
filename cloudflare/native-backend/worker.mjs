@@ -722,7 +722,21 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
       try { await candidate.body?.cancel(); } catch {}
     } catch (error) {
       const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
-      endpointFailures.push({ host, outcome: timedOut ? "timeout" : "network_error" });
+      const errorName = error instanceof Error && /^[A-Za-z0-9_]{1,64}$/.test(error.name)
+        ? error.name : "Error";
+      const causeCode = typeof error?.cause?.code === "string" &&
+          /^[A-Z0-9_-]{1,64}$/.test(error.cause.code)
+        ? error.cause.code : null;
+      const errorMessage = error instanceof Error
+        ? error.message.replace(/[\\r\\n\\t]/g, " ").replace(/[^\\x20-\\x7E]/g, "?").slice(0, 180)
+        : "unknown_fetch_error";
+      endpointFailures.push({
+        host,
+        outcome: timedOut ? "timeout" : "network_error",
+        errorName,
+        ...(causeCode ? { causeCode } : {}),
+        errorMessage,
+      });
     }
   }
   if (!response) {
