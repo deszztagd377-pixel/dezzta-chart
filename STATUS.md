@@ -1,7 +1,7 @@
 # DEZZTA CHART — current checkpoint (29 December 2026)
 
 **Branch:** `work/cloudflare-native-backend`  
-**Latest code HEAD:** `d5186dbe812e78d9ee9aa69f57c3b4db20e7aa2a`  
+**Latest code HEAD:** `4aeca000fe031ee592a02270f40d5024c4587014`  
 **Deadline:** before **5 January 2027**.  
 **Full colour-coded record:** [docs/PROJECT_BLOCKER_STATUS_2026-12-29.md](docs/PROJECT_BLOCKER_STATUS_2026-12-29.md)
 
@@ -22,6 +22,15 @@
 | S1-e Android real-data E2E | 🔴 BLOCKED | APK build is green; physical-device E2E is not yet evidenced. |
 | S1-f Global OFF/lifecycle | 🟡 PARTIAL | Persisted Global/Spot/cTrader OFF states are verified; full authenticated ON/OFF, pair-switch and app-exit E2E is not. |
 | S1-g CI and Stage 1 closure | 🟡 PARTIAL | All five exact-HEAD CI workflows passed; provider runtime and device acceptance remain open. |
+
+## Latest execution — 29 December 2026, 14:17 UTC
+
+- 🟢 Code committed: `5bb8dd9125245158ec267a885ba2bb80d2855a5d` adds `GET /v1/public/spot/instruments`, a read-only public catalogue route. It returns only canonical Binance Spot instrument metadata, checks D1 catalogue state and exact item-count parity, and fails closed when the catalogue is pending or mismatched.
+- 🟢 Code committed: `2f421f904d3efba11bbda60d0424efe4394c68c8` changes `fetchSpotInstruments` to support the public read-only route without a Firebase token; `App.tsx` startup and Scanner Pair catalogue loading now use that route without an end-user login. Owner-only sync and streaming/control paths are not silently made public.
+- 🟢 Cleanup commit: `4aeca000fe031ee592a02270f40d5024c4587014` removes imports made obsolete by the new public catalogue bootstrap.
+- 🟡 Tests added for anonymous public catalogue read and fail-closed D1 parity, plus frontend anonymous catalogue transport. **Not yet executed**: GitHub Actions returned zero workflow runs for these API-created commits; no local repository runtime is mounted in this session. Do not mark the change verified until exact-HEAD CI runs.
+- 🔴 Live probe of `https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments` returned `route_not_exposed`; production deployment still serves the previous Worker version. The code is committed but not deployed.
+- 🔴 Fresh deployed `/ready`: service ready, Global/Spot/cTrader remain OFF; Binance blocked by deliberate market-data OFF; cTrader remains unconfigured with eight missing provider gates. No provider event or Android E2E was established.
 
 ## Current code change and CI
 
@@ -47,9 +56,9 @@ Fresh public `/ready` and read-only production D1 queries:
 
 ## Next execution gates
 
-1. **Binance:** install the verified APK and launch it while signed in as the configured owner. Startup attempts the public exchangeInfo → authenticated catalogue sync → D1 read-back path; then re-check D1 and `/ready`. Do not turn Spot/Global ON automatically. A real authenticated provider event and same-event Android evidence are still required.
+1. **Binance:** deploy and exact-HEAD test the new public read-only catalogue route, then inspect the scheduled Worker catalogue sync and D1 parity. Do not turn Spot/Global ON automatically. The public catalogue route does not yet provide anonymous WSS tickets; a real provider event and same-event Android evidence remain blocked.
 2. **cTrader:** continue adapter/code verification in parallel. An eligible, authorized provider/app administrator must provision the required application/account authorization and place credentials directly into Cloudflare secret storage; no credentials or tokens are to be pasted into chat. Do not set approval flags true without documented provider-rights and zero-cost evidence.
-3. **Scanner/Gate 10 + Android lifecycle:** keep Gate 10 at 0/10 until each criterion has evidence; verify one-pair-only streaming, old-pair shutdown, app-exit shutdown and persistent OFF on the physical device.
+3. **Scanner/Gate 10 + Android lifecycle:** catalogue browsing no longer needs an end-user Firebase session in source code, but live Scanner stream still uses the protected ticket path. Keep Gate 10 at 0/10 until each criterion has evidence; physical-device lifecycle tests remain 🔵 owner-device work.
 
 All feeds remain OFF. The six existing stages and the Rp0 constraint remain unchanged.
 Historical checkpoint entries below are retained as historical records; this section and the linked 29 December dossier are the current authority.

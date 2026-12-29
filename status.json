@@ -6,21 +6,21 @@
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359637"
     ],
-    "catatan": "🔴 BLOCKED. Binance browser bootstrap retry defect was reproduced and fixed; app-start bootstrap with authenticated owner session and exact D1 read-back was added (commits 39fa5f9 and afae017). External live fetch of the public exchangeInfo endpoint returned HTTP 200, but production D1 remains 0 instruments / 0 Spot mappings / 0 shards and provider_catalog_sync_state remains pending/item_count=0 after seven Worker REST hosts returned network_error. No real authenticated WSS event is proven. Spot remains OFF. Revalidate current Binance API Market Data Terms (4 Dec 2026): free access is non-commercial CC BY-NC-SA 4.0; commercial use requires a separate written enterprise licence. Do not treat the current terms flag as verified until intended use is confirmed non-commercial."
+    "catatan": "🔴 BLOCKED. Public read-only catalogue endpoint was added in commit 5bb8dd9, but live production probe still returns route_not_exposed because this code is not deployed. Production D1 catalogue remains pending/0; no real Binance WSS event proven; Spot remains OFF."
   },
   {
     "id": "S1-b",
     "tugas": "Binance -> Worker -> APK: event sama sampai di aplikasi",
     "status": "blocked",
     "bukti": [],
-    "catatan": "🔴 BLOCKED. App-start catalogue bootstrap and D1 read-back verification are implemented, but no same-event real Binance event has been observed crossing production Worker and reaching a physical Android APK. Current-HEAD APK build and automated tests are still pending; build evidence is not device E2E."
+    "catatan": "🔴 BLOCKED. Public catalogue reading was decoupled from Firebase login in frontend source (commit 2f421f9), but production Worker route is not deployed, live WSS ticket issuance remains owner-authenticated, and no same-event physical-device evidence exists."
   },
   {
     "id": "S1-c",
     "tugas": "cTrader WSS: event market depth asli",
     "status": "blocked",
     "bukti": [],
-    "catatan": "🔴 BLOCKED. Production cTrader mappings=0. /ready reports credentialsConfigured=false, accountIdValid=false, symbolsConfigured=false and source/terms/zero-cost approvals=false. Missing configuration is now displayed in the cTrader panel (commit 4a7b6b0); the UI does not expose credential values. No authenticated real depth event is proven."
+    "catatan": "🔴 BLOCKED. Deployed /ready confirms cTrader credentials/account/symbol configuration and source/terms/zero-cost approvals are all absent (8 missing gates). No real depth event or Android event evidence. Do not fabricate provider credentials or approve terms."
   },
   {
     "id": "S1-d",
@@ -29,21 +29,21 @@
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359702"
     ],
-    "catatan": "🟡 PARTIAL. UI and public Level-1 scanner exist. Latest production D1 still has 0 canonical instruments, 0 Spot mappings and 0 Spot shards; canonical depth scanning and Gate 10 cannot be accepted. Gate 10 remains 0/10."
+    "catatan": "🟡 PARTIAL. Public Level-1 scanner exists; public D1 catalogue read path is now in source, but the Worker deployment is not updated and production D1 catalogue remains empty. Full-depth acceptance and Gate 10 remain 0/10."
   },
   {
     "id": "S1-e",
     "tugas": "Candle real-time Android E2E",
     "status": "blocked",
     "bukti": [],
-    "catatan": "🔴 BLOCKED. No physical-device Android E2E has proven a real Binance event and candle updates through the production Worker. Latest-HEAD APK build is in progress; CI build alone is not device evidence."
+    "catatan": "🔴 BLOCKED. No physical Android E2E has proven a real provider event and candle updates through production Worker. Latest code changes are not yet built/deployed/tested at exact HEAD."
   },
   {
     "id": "S1-f",
     "tugas": "Global OFF dan lifecycle",
-    "status": "blocked",
+    "status": "kuning",
     "bukti": [],
-    "catatan": "🔴 BLOCKED for lifecycle acceptance. Production Global WebSocket, Binance Spot, cTrader and OHLCV switches remain OFF (safe default confirmed). Pair-switch stop/start, app-exit upstream shutdown, reconnect and owner-authenticated persisted OFF still require E2E evidence."
+    "catatan": "🟡 PARTIAL. Persisted Global/Spot/cTrader OFF safe defaults are confirmed by deployed /ready. Full pair-switch, app-exit upstream shutdown, reconnect, and persisted OFF E2E are not yet evidenced."
   },
   {
     "id": "S1-g",
@@ -57,6 +57,6 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359726",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421008"
     ],
-    "catatan": "🟡 PARTIAL. Exact HEAD 4a7b6b0 has Production WSS Smoke #52528029270, Full Git History Secret Audit #52528029534 and cek-selesai #52528029221 terminal SUCCESS. Automated Tests #52528029335 is pending and Android APK Build #52528029474 is in progress. CI success does not close S1-a through S1-f or Stage 1."
+    "catatan": "🟡 PARTIAL. Latest commits 5bb8dd9, 2f421f9 and 4aeca00 have no associated Actions workflow runs yet; tests are authored but not executed. Earlier green CI checkpoints do not prove the latest HEAD or close provider/device acceptance."
   }
 ]
