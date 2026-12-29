@@ -1,3 +1,73 @@
+# CURRENT EXECUTION CHECKPOINT — 29 DEC 2026
+
+**Work cycle: MULTI-WORK · PARALLEL-WORK · X10THINK**
+
+- Kerjakan blocker independen secara paralel; jangan menunggu satu jalur jika jalur lain aman dikerjakan.
+- Jangan mengulang item 🟢 yang sudah terbukti; fokus pada item 🔴 dan 🟡.
+- Setiap perubahan kode harus melewati tes pada SHA yang sama sebelum deployment.
+- Deployment hanya setelah exact-HEAD CI lulus. Feed tetap OFF sampai ada bukti provider dan E2E nyata.
+- Tidak ada data sintetis yang boleh ditampilkan sebagai data pasar live. Stage 1–6 tetap; tidak menambah stage.
+
+**Legenda:** 🟢 terverifikasi · 🟡 parsial · 🔴 blocked · ⚪ terkunci
+
+## Status Stage
+
+| Tahap / gate | Status | Kondisi terverifikasi |
+|---|---|---|
+| Stage 1 — penutupan | 🔴 **OPEN** | Belum memenuhi live WSS, D1 catalogue, cTrader depth, Gate 10, dan Android E2E. |
+| S1-a Binance Spot | 🟡 | Public REST catalogue/all-pair scanner lulus live CI; production public catalogue route belum terpasang melalui ingress/origin pada deployment terakhir; D1 catalogue masih pending/0; belum ada WSS event nyata. |
+| S1-b Binance → Worker → APK | 🔴 | Belum ada bukti event provider yang sama sampai ke APK fisik. |
+| S1-c cTrader depth | 🔴 | Delapan gate konfigurasi/approval belum terpenuhi; belum ada event depth provider nyata. |
+| S1-d Scanner Pair + Gate 10 | 🟡 | Jalur public REST Level-1 teruji; full DOM/depth belum terbukti; Gate 10 tetap 0/10. |
+| S1-e Android E2E | 🔴 | APK CI berhasil dibangun, tetapi belum ada E2E perangkat fisik dengan event pasar nyata. |
+| S1-f lifecycle / Global OFF | 🟡 | Safe defaults OFF dan fail-closed terbukti; pair-switch, app-exit, reconnect, dan persisted OFF belum lulus E2E perangkat. |
+| S1-g CI / deployment | 🟡 | Smoke, secret audit, cek-selesai, dan APK build lulus; Automated Tests exact SHA masih berjalan dan deployment menunggu hasilnya. |
+| Stage 2–6 | ⚪ **LOCKED** | Tidak dibuka sebelum Stage 1 ditutup. |
+
+## Exact code checkpoint
+
+- Repository: `deszztagd377-pixel/dezzta-chart`
+- Branch: `work/cloudflare-native-backend`
+- Code SHA yang sedang diverifikasi: `fbd6c135041e2e384daa23649ece1a6806431f70`
+- Perubahan penting yang terkandung di SHA ini:
+  - Public read-only Spot catalogue endpoint pada native backend.
+  - Frontend public catalogue read tanpa Firebase login; pesan Scanner Pair diperbaiki agar tidak menyuruh mencari tab Login yang memang tidak ada.
+  - HTTP ingress dan service-binding origin sama-sama mengizinkan `GET/OPTIONS /v1/public/spot/instruments`.
+  - Authorization tidak diteruskan ke endpoint katalog publik; query credential ditolak.
+  - Tes E2E ingress → origin → native backend untuk katalog publik tanpa kredensial.
+
+## CI dan deployment
+
+- 🟢 [Android APK Build #52543956358](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956358) — build dan artifact CI berhasil. Ini **bukan** APK final Stage 6 dan belum menjadi bukti E2E perangkat.
+- 🟢 [Production WSS Smoke #52543956401](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956401) — readiness/fail-closed berhasil; bukan bukti live provider event atau WebSocket upgrade.
+- 🟢 [Full Git History Secret Audit #52543956311](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956311).
+- 🟢 [cek-selesai #52543956384](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956384).
+- 🟡 [Automated Tests #52543956287](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956287) — masih berjalan; 61 langkah selesai, saat checkpoint ini sedang membangun backend container image; belum ada failure tercatat.
+- 🟡 [Deploy Production WSS Chain #52543956375](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956375) — menunggu Automated Tests pada SHA yang sama.
+- 🟢 Deployment sebelumnya pada [#52541598275](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52541598275) berhasil untuk native backend, origin, HTTP ingress, dan public WSS ingress. Namun deployment itu mendahului perubahan allowlist HTTP ingress/origin di SHA sekarang.
+
+## Production read-back setelah deployment sebelumnya
+
+- 🟢 `/ready` HTTP 200.
+- 🟢 Spot gate terbaca `ready_off`; operational mode `OFF`.
+- 🔴 Public catalogue route melalui ingress masih menjawab `404 route_not_exposed` pada deployment sebelumnya. SHA `fbd6c135` menambahkan allowlist pada HTTP ingress **dan** origin; tunggu deployment exact SHA lalu probe ulang.
+- 🔴 D1 Binance Spot catalogue: `pending`, `item_count=0`; row count instruments, Spot mappings, dan shards masih 0. Error terakhir `binance_exchange_info_unavailable`; tujuh host REST tercatat `network_error`. Error detail lama tidak memuat cause code; scheduled run berikutnya perlu dibaca ulang.
+- 🔴 cTrader route tetap fail-closed dengan `ctrader_feed_not_configured`; belum ada konfigurasi credentials/account/symbols dan approval yang lengkap.
+- 🟢 Global, Spot, dan cTrader controls tetap OFF. Tidak ada feed yang diaktifkan. Smoke test tidak melakukan authenticated WSS upgrade.
+
+## Blocker yang masih terbuka
+
+1. **Binance:** setelah deployment SHA sekarang, pastikan route katalog publik tidak lagi 404. D1 catalogue tetap harus siap dan cocok jumlahnya sebelum WSS; public REST test bukan bukti depth/WSS live.
+2. **cTrader:** adapter dan kontrak kode dapat diuji, tetapi live depth belum terbukti. Jangan membuat credential, event, approval terms, atau zero-cost status palsu.
+3. **Gate 10:** tetap 0/10 sampai setiap kriteria memiliki bukti.
+4. **Android:** APK CI build bukan E2E. Belum ada bukti event provider yang sama dari Worker sampai perangkat fisik.
+5. **Lifecycle:** pertahankan satu pair aktif, stop pair lama sebelum pair baru, app exit menutup upstream, dan OFF tetap OFF sampai ON disengaja.
+
+Checkpoint diperbarui pada `2026-12-29T14:50:03.959Z`. Bagian historis di bawah tetap dipertahankan sebagai catatan; checkpoint ini adalah status terkini untuk SHA kode yang disebutkan.
+
+
+---
+
 # DEZZTA CHART — current checkpoint (29 December 2026)
 
 **Branch:** `work/cloudflare-native-backend`  

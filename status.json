@@ -2,61 +2,73 @@
   {
     "id": "S1-a",
     "tugas": "Binance Spot WSS: live probe menerima event asli",
-    "status": "blocked",
+    "status": "kuning",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359637"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956287",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956401",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956375"
     ],
-    "catatan": "🔴 BLOCKED. Public read-only catalogue endpoint was added in commit 5bb8dd9, but live production probe still returns route_not_exposed because this code is not deployed. Production D1 catalogue remains pending/0; no real Binance WSS event proven; Spot remains OFF."
+    "catatan": "🟡 PARTIAL. Live CI public REST catalogue/all-pair scanner passed. Production /v1/public/spot/instruments was still route_not_exposed on the prior deployment; HTTP ingress and origin allowlists are now added in code SHA fbd6c135, awaiting exact-SHA CI and deployment. D1 catalogue pending/0; no real Binance WSS event."
   },
   {
     "id": "S1-b",
     "tugas": "Binance -> Worker -> APK: event sama sampai di aplikasi",
     "status": "blocked",
-    "bukti": [],
-    "catatan": "🔴 BLOCKED. Public catalogue reading was decoupled from Firebase login in frontend source (commit 2f421f9), but production Worker route is not deployed, live WSS ticket issuance remains owner-authenticated, and no same-event physical-device evidence exists."
+    "bukti": [
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956358",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956287",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956401"
+    ],
+    "catatan": "🔴 BLOCKED. Public catalogue read no longer depends on Firebase login in frontend source, but no real provider event has been proven through Worker to a physical APK. WSS ticket path remains protected; no authenticated same-event Android E2E."
   },
   {
     "id": "S1-c",
     "tugas": "cTrader WSS: event market depth asli",
     "status": "blocked",
-    "bukti": [],
-    "catatan": "🔴 BLOCKED. Deployed /ready confirms cTrader credentials/account/symbol configuration and source/terms/zero-cost approvals are all absent (8 missing gates). No real depth event or Android event evidence. Do not fabricate provider credentials or approve terms."
+    "bukti": [
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956401"
+    ],
+    "catatan": "🔴 BLOCKED. Production cTrader route is fail-closed with ctrader_feed_not_configured. Eight configuration/approval gates remain absent; no real market-depth event or Android evidence."
   },
   {
     "id": "S1-d",
     "tugas": "Scanner Pair + Gate 10",
     "status": "kuning",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359702"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956287"
     ],
-    "catatan": "🟡 PARTIAL. Public Level-1 scanner exists; public D1 catalogue read path is now in source, but the Worker deployment is not updated and production D1 catalogue remains empty. Full-depth acceptance and Gate 10 remain 0/10."
+    "catatan": "🟡 PARTIAL. Public Level-1 REST scanner/all-pair smoke passed in CI; UI copy now clearly describes no-login public REST mode. Full DOM/depth is not proven; Gate 10 remains 0/10."
   },
   {
     "id": "S1-e",
     "tugas": "Candle real-time Android E2E",
     "status": "blocked",
-    "bukti": [],
-    "catatan": "🔴 BLOCKED. No physical Android E2E has proven a real provider event and candle updates through production Worker. Latest code changes are not yet built/deployed/tested at exact HEAD."
+    "bukti": [
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956358"
+    ],
+    "catatan": "🔴 BLOCKED. APK CI build succeeded, but no physical-device E2E has proven a real provider event and candle update through production Worker. CI artifact is not final Stage 6 APK."
   },
   {
     "id": "S1-f",
     "tugas": "Global OFF dan lifecycle",
     "status": "kuning",
-    "bukti": [],
-    "catatan": "🟡 PARTIAL. Persisted Global/Spot/cTrader OFF safe defaults are confirmed by deployed /ready. Full pair-switch, app-exit upstream shutdown, reconnect, and persisted OFF E2E are not yet evidenced."
+    "bukti": [
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956401"
+    ],
+    "catatan": "🟡 PARTIAL. Global/Spot/cTrader safe defaults OFF and fail-closed readiness are verified. Pair-switch, app-exit upstream shutdown, reconnect and persisted OFF still lack physical-device E2E."
   },
   {
     "id": "S1-g",
     "tugas": "CI dan penutupan Stage 1",
     "status": "kuning",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359702",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359762",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359637",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359633",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52523359726",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52520421008"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956287",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956358",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956401",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956311",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956384",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52543956375"
     ],
-    "catatan": "🟡 PARTIAL. Latest commits 5bb8dd9, 2f421f9 and 4aeca00 have no associated Actions workflow runs yet; tests are authored but not executed. Earlier green CI checkpoints do not prove the latest HEAD or close provider/device acceptance."
+    "catatan": "🟡 PARTIAL. APK build, Production WSS Smoke, full-history secret audit and cek-selesai passed on code SHA fbd6c135. Automated Tests are still running (backend container build at last check); production deployment waits for exact-SHA CI. Prior deployment succeeded but preceded the HTTP ingress/origin public catalogue allowlist fix."
   }
 ]
