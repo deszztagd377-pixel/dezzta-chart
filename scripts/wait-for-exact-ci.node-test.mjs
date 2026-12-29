@@ -58,4 +58,6 @@ test("deployment CI gate checks out the exact commit before running its local ga
   const checkoutStep = ciGate.slice(checkout, gateScript);
   assert.ok(checkoutStep.includes("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"));
   assert.ok(checkoutStep.includes("ref: ${{ github.sha }}"));
+  assert.ok(workflow.includes("- 'scripts/wait-for-exact-ci.mjs'"),
+    "changes to the deployment gate script must trigger the WSS deployment workflow");
 });
