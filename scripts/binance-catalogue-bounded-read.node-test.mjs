@@ -87,7 +87,10 @@ test("Binance catalogue fallback endpoints request only Spot permissions and omi
   const response = await syncBinanceSpotCatalog(
     new Request("https://native-backend.internal/v1/owner/spot/catalog/sync", { method: "POST" }),
     {
-      DB: { prepare() { return { bind() { return this; }, async run() { return { success: true }; } }; } },
+      DB: {
+        prepare() { return { bind() { return this; }, async run() { return { success: true, meta: { changes: 1 } }; } }; },
+        async batch() { return []; },
+      },
       WEBSOCKET_OWNER_UID: "owner",
       BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT",
     },
@@ -107,4 +110,40 @@ test("Binance catalogue fallback endpoints request only Spot permissions and omi
     assert.equal(url.searchParams.get("permissions"), "SPOT");
     assert.equal(url.searchParams.get("showPermissionSets"), "false");
   }
+});
+
+
+test("Binance catalogue network failures persist bounded endpoint diagnostics to D1", async () => {
+  const writes = [];
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...values) { writes.push({ sql, values }); return this; },
+        async run() { return { success: true, meta: { changes: 1 } }; },
+      };
+    },
+    async batch() { return []; },
+  };
+  const requested = [];
+  const response = await syncBinanceSpotCatalog(
+    new Request("https://native-backend.internal/v1/owner/spot/catalog/sync", { method: "POST" }),
+    { DB: db, WEBSOCKET_OWNER_UID: "owner", BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT" },
+    async input => {
+      requested.push(String(input));
+      throw new TypeError("network unavailable");
+    },
+    1_798_200_000_000,
+    { subject: "owner" },
+  );
+
+  assert.equal(response.status, 503);
+  assert.equal(requested.length, 7);
+  assert.equal(writes.length, 1, "one bounded D1 diagnostic update should be recorded");
+  assert.match(writes[0].sql, /last_error_detail/);
+  assert.equal(writes[0].values[1], "binance_exchange_info_unavailable");
+  const detail = JSON.parse(writes[0].values[2]);
+  assert.equal(detail.endpointFailures.length, 7);
+  assert.ok(detail.endpointFailures.every(item => item.outcome === "network_error"));
+  assert.ok(writes[0].values[2].length <= 2048);
+  assert.doesNotMatch(writes[0].values[2], /owner|token|secret/i);
 });

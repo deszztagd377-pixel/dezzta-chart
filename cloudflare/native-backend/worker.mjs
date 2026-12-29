@@ -726,10 +726,20 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
     }
   }
   if (!response) {
+    const failureCode = lastHttpStatus === null
+      ? "binance_exchange_info_unavailable"
+      : "binance_exchange_info_http_error";
+    const failureDetail = JSON.stringify({
+      endpointFailures: endpointFailures.slice(0, 7),
+      upstreamStatus: lastHttpStatus,
+    });
+    // Persist bounded, host-only diagnostics for both owner-triggered and
+    // scheduled catalogue syncs; never persist response bodies or credentials.
+    await recordScheduledBinanceCatalogFailure(env.DB, failureCode, failureDetail);
     console.error("binance_exchange_info_endpoints_exhausted", JSON.stringify(endpointFailures));
     return lastHttpStatus === null
-      ? json({ error: "binance_exchange_info_unavailable", endpointFailures }, 503)
-      : json({ error: "binance_exchange_info_http_error", upstreamStatus: lastHttpStatus, endpointFailures }, 503);
+      ? json({ error: failureCode, endpointFailures }, 503)
+      : json({ error: failureCode, upstreamStatus: lastHttpStatus, endpointFailures }, 503);
   }
   let payload;
   try {
@@ -1859,7 +1869,12 @@ export default {
           ? JSON.stringify({ endpointFailures, upstreamStatus:
               Number.isInteger(failure.upstreamStatus) ? failure.upstreamStatus : null })
           : null;
-        await recordScheduledBinanceCatalogFailure(env.DB, failureCode, failureDetail);
+        const persistedBySync = endpointFailures.length > 0 &&
+          (failureCode === "binance_exchange_info_unavailable" ||
+            failureCode === "binance_exchange_info_http_error");
+        if (!persistedBySync) {
+          await recordScheduledBinanceCatalogFailure(env.DB, failureCode, failureDetail);
+        }
         console.error("binance_spot_catalog_schedule_failed", response.status, failureCode);
       }
     })();
