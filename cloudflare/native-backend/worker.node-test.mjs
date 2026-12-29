@@ -1743,6 +1743,31 @@ test("owner catalogue sync reaches documented Binance REST fallback hosts after 
   assert.deepEqual((await response.json()).syncedSymbols, ["BTCUSDT"]);
 });
 
+test("owner catalogue sync returns per-endpoint failure diagnostics without touching D1", async () => {
+  const attempted = [];
+  const response = await syncBinanceSpotCatalog(
+    request("/v1/owner/spot/catalog/sync", { method: "POST" }),
+    {
+      DB: { prepare() { throw new Error("D1 must not be touched when provider discovery fails"); } },
+      WEBSOCKET_OWNER_UID: "firebase-user-123",
+      BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT",
+    },
+    async input => {
+      const url = new URL(String(input));
+      attempted.push(url.hostname);
+      throw new TypeError("network failure");
+    },
+    Date.parse("2026-12-29T12:00:00.000Z"),
+    { subject: "firebase-user-123" },
+  );
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.error, "binance_exchange_info_unavailable");
+  assert.deepEqual(body.endpointFailures.map(item => item.host), attempted);
+  assert.equal(body.endpointFailures.length, 7);
+  assert.ok(body.endpointFailures.every(item => item.outcome === "network_error"));
+});
+
 test("owner catalog sync rejects duplicate provider symbols before any D1 write", async () => {
   const token = makeSignedFirebaseToken();
   let batches = 0;

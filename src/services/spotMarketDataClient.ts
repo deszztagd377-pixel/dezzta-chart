@@ -212,7 +212,19 @@ export async function syncSpotCatalog(options: {
       throw new Error("Some configured Binance Spot symbols are not currently trading: " +
         value.missingSymbols.filter(item => typeof item === "string").join(", "));
     }
-    throw new Error(typeof value.error === "string" ? value.error : "Binance Spot catalogue sync failed.");
+    const endpointFailures = Array.isArray(value.endpointFailures)
+      ? value.endpointFailures.filter((item): item is Record<string, unknown> =>
+          typeof item === "object" && item !== null && !Array.isArray(item) &&
+          typeof item.host === "string" && /^[a-z0-9.-]{1,253}$/.test(item.host) &&
+          ["network_error", "timeout", "http_error"].includes(String(item.outcome)) &&
+          (item.status === undefined || Number.isSafeInteger(item.status)),
+        )
+      : [];
+    const diagnostic = endpointFailures.map(item =>
+      `${item.host}: ${String(item.outcome)}${Number.isSafeInteger(item.status) ? ` (${item.status})` : ""}`,
+    ).join("; ");
+    const message = typeof value.error === "string" ? value.error : "Binance Spot catalogue sync failed.";
+    throw new Error(diagnostic ? `${message} — ${diagnostic}` : message);
   }
   if (value.provider !== "binance_spot" || value.dataset !== "SPOT" || value.marketType !== "spot" ||
       value.source !== "binance_public_exchange_info" || !Array.isArray(value.syncedSymbols) ||

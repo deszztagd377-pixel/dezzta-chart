@@ -727,8 +727,8 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
   if (!response) {
     console.error("binance_exchange_info_endpoints_exhausted", JSON.stringify(endpointFailures));
     return lastHttpStatus === null
-      ? json({ error: "binance_exchange_info_unavailable" }, 503)
-      : json({ error: "binance_exchange_info_http_error", upstreamStatus: lastHttpStatus }, 503);
+      ? json({ error: "binance_exchange_info_unavailable", endpointFailures }, 503)
+      : json({ error: "binance_exchange_info_http_error", upstreamStatus: lastHttpStatus, endpointFailures }, 503);
   }
   let payload;
   try {
