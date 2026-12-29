@@ -255,6 +255,18 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
           </div>
           <p>Server global: {serverState ? (serverState.enabled ? "ON" : "OFF") : "UNAVAILABLE"}</p>
           <p>Readiness: {serverState?.readiness.ready ? "READY" : "NOT READY"}</p>
+          {serverState && !serverState.readiness.ready && serverState.readiness.missingConfiguration.length > 0 && (
+            <section className="ctrader-readiness-blockers" aria-label="cTrader readiness blockers" role="status">
+              <h4>Konfigurasi cTrader belum lengkap</h4>
+              <p>Feed tetap OFF sampai seluruh gate provider diverifikasi oleh administrator yang berwenang.</p>
+              <ul>
+                {serverState.readiness.missingConfiguration.map((key) => (
+                  <li key={key}><code>{key}</code></li>
+                ))}
+              </ul>
+              <p>Jangan menaruh client secret atau refresh token di chat, log, maupun APK.</p>
+            </section>
+          )}
           <label>Symbol cTrader
             <input value={symbol} onChange={event => setSymbol(event.target.value.toUpperCase())} maxLength={32} autoCapitalize="characters" />
           </label>
