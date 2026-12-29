@@ -183,7 +183,7 @@ test("Binance catalogue snapshot builder accepts valid one-character base assets
     }],
   }, Date.now());
   assert.equal(snapshot.instruments.length, 1);
-  assert.equal(snapshot.instruments[0].symbol, "WTRY");
+  assert.equal(snapshot.instruments[0].rawSymbol, "WTRY");
   assert.equal(snapshot.instruments[0].baseAsset, "W");
   assert.equal(snapshot.instruments[0].quoteAsset, "TRY");
 });
