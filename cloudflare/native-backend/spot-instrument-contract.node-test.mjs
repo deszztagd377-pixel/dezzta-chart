@@ -122,6 +122,7 @@ test("Spot identity supports Unicode assets and one-character base assets", () =
     ...identity,
     symbol: "WTRY",
     baseAsset: "W",
+    quoteAsset: "TRY",
   }, { allowedSymbols: new Set(["WTRY"]) });
   assert.equal(short.symbol, "WTRY");
 });
