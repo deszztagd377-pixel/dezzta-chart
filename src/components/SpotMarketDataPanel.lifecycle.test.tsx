@@ -198,7 +198,7 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
       catalogSnapshot,
     }));
     expect(services.fetchInstruments).toHaveBeenCalledTimes(2);
-    expect(container.textContent).toContain("BTC/USDT");
+    expect(container.textContent).toContain("BTCUSDT · BINANCE");
     expect(button(container, "STREAM ON").disabled).toBe(false);
   });
 
