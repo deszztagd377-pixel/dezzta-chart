@@ -12,7 +12,7 @@ import {
 const SYMBOL = (process.env.LIVE_BENCHMARK_SYMBOL || "BTCUSDT").toUpperCase();
 const DURATION_MS = Number(process.env.LIVE_BENCHMARK_DURATION_MS || 15_000);
 const MAX_DEPTH_BUFFER = 2_000;
-assert.match(SYMBOL, /^[A-Z0-9]{5,24}$/);
+assert.match(SYMBOL, /^[\p{L}\p{N}]{2,64}$/u);
 assert.ok(Number.isSafeInteger(DURATION_MS) && DURATION_MS >= 10_000 && DURATION_MS <= 60_000);
 assert.equal(typeof WebSocket, "function", "Node.js native WebSocket API is required");
 

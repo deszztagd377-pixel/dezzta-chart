@@ -5,6 +5,7 @@ import { BinanceSpotUpstream } from "./binance-spot-upstream.mjs";
 import { CtraderMarketHub } from "./ctrader-market-hub.mjs";
 import { normalizeOhlcvSeriesIdentity } from "./ohlcv-contract.mjs";
 import { parseBinanceSpotAllowlist } from "./binance-spot-allowlist.mjs";
+import { isValidSpotSymbol, isValidSpotAsset } from "./spot-instrument-contract.mjs";
 const SERVICE = "dezzta-chart-native-backend";
 const BUILD = "native-d1-durable-spot-upstream-2026-12-13";
 const CATALOG_LIMIT = 500;
@@ -816,9 +817,9 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
     const symbols = [];
     for (const item of submitted.instruments) {
       if (!item || typeof item !== "object" || Array.isArray(item) ||
-          typeof item.rawSymbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(item.rawSymbol) ||
-          typeof item.baseAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(item.baseAsset) ||
-          typeof item.quoteAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(item.quoteAsset) ||
+          typeof item.rawSymbol !== "string" || !isValidSpotSymbol(item.rawSymbol) ||
+          typeof item.baseAsset !== "string" || !isValidSpotAsset(item.baseAsset) ||
+          typeof item.quoteAsset !== "string" || !isValidSpotAsset(item.quoteAsset) ||
           item.rawSymbol !== item.baseAsset + item.quoteAsset ||
           item.baseAsset === item.quoteAsset) {
         return json({ error: "spot_catalogue_snapshot_symbol_invalid" }, 502);
@@ -919,9 +920,9 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
         row.status !== "TRADING" || row.isSpotTradingAllowed === false ||
         !(row.isSpotTradingAllowed === true ||
           (Array.isArray(row.permissions) && row.permissions.includes("SPOT"))) ||
-        typeof row.symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(row.symbol) ||
-        typeof row.baseAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(row.baseAsset) ||
-        typeof row.quoteAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(row.quoteAsset) ||
+        typeof row.symbol !== "string" || !isValidSpotSymbol(row.symbol) ||
+        typeof row.baseAsset !== "string" || !isValidSpotAsset(row.baseAsset) ||
+        typeof row.quoteAsset !== "string" || !isValidSpotAsset(row.quoteAsset) ||
         row.symbol !== row.baseAsset + row.quoteAsset || row.baseAsset === row.quoteAsset) continue;
     if (sourceBySymbol.has(row.symbol)) {
       return json({ error: "binance_exchange_info_duplicate_symbol", symbol: row.symbol }, 502);
@@ -1160,7 +1161,7 @@ async function issueSpotWebSocketTicket(request, env) {
   if (authentication.response) return authentication.response;
   const body = await readSmallJson(request, 2048);
   if (!body || Object.keys(body).sort().join(",") !== "canonicalInstrumentId,symbol" ||
-      typeof body.symbol !== "string" || !/^[A-Z0-9]{5,24}$/.test(body.symbol) ||
+      typeof body.symbol !== "string" || !isValidSpotSymbol(body.symbol) ||
       typeof body.canonicalInstrumentId !== "string" ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.canonicalInstrumentId)) {
     return json({ error: "invalid_spot_ticket_request" }, 400);
