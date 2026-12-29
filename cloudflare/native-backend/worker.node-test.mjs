@@ -62,6 +62,7 @@ test("public Spot catalogue is readable without Firebase login and fails closed 
         async all() { return { results: rows }; },
       };
     },
+    async batch() { return []; },
   };
   const response = await worker.fetch(request("/v1/public/spot/instruments"), { DB: db });
   assert.equal(response.status, 200);
@@ -75,6 +76,7 @@ test("public Spot catalogue is readable without Firebase login and fails closed 
     prepare() { return { bind() { return this; }, async first() {
       return { sync_state: "pending", item_count: 0 };
     } }; },
+    async batch() { return []; },
   };
   const blocked = await worker.fetch(request("/v1/public/spot/instruments"), { DB: notReadyDb });
   assert.equal(blocked.status, 503);
