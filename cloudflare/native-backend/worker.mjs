@@ -237,6 +237,7 @@ async function checkSchema(db) {
     ["ctrader_websocket_tickets", "raw_symbol"],
     ["provider_catalog_sync_state", "sync_state"],
     ["provider_catalog_sync_state", "last_success_at_ms"],
+    ["provider_catalog_sync_state", "last_error_detail"],
     ["ctrader_provider_mappings", "broker_account_key"],
     ["ctrader_provider_mappings", "canonical_id"],
     ["account_market_data_daily_quota", "day_utc"],
@@ -784,7 +785,7 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
   let syncedSymbolCount = 0;
   try {
     const pendingState = await env.DB.prepare(
-      "UPDATE provider_catalog_sync_state SET sync_state='pending',last_attempt_at_ms=?,last_error_code=NULL,updated_at_ms=? " +
+      "UPDATE provider_catalog_sync_state SET sync_state='pending',last_attempt_at_ms=?,last_error_code=NULL,last_error_detail=NULL,updated_at_ms=? " +
       "WHERE provider='binance_spot' AND dataset='SPOT'",
     ).bind(nowMs, nowMs).run();
     if (pendingState?.success === false || pendingState?.meta?.changes !== 1) {
@@ -847,7 +848,7 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
   try {
     const stateUpdate = await env.DB.prepare(
       "UPDATE provider_catalog_sync_state SET sync_state='ready',item_count=?,source_version=?,content_hash=?," +
-      "last_attempt_at_ms=?,last_success_at_ms=?,last_error_code=NULL,updated_at_ms=? " +
+      "last_attempt_at_ms=?,last_success_at_ms=?,last_error_code=NULL,last_error_detail=NULL,updated_at_ms=? " +
       "WHERE provider='binance_spot' AND dataset='SPOT'",
     ).bind(selected.length, sourceVersion, contentHash, nowMs, nowMs, nowMs).run();
     if (stateUpdate?.success === false || stateUpdate?.meta?.changes !== 1) {
@@ -1791,14 +1792,15 @@ async function handleRequest(request, env) {
   return json({ error: "not_found" }, 404);
 }
 
-async function recordScheduledBinanceCatalogFailure(db, failureCode) {
+async function recordScheduledBinanceCatalogFailure(db, failureCode, failureDetail = null) {
   if (!validDbBinding(db)) return false;
   const attemptedAtMs = Date.now();
+  const safeDetail = typeof failureDetail === "string" ? failureDetail.slice(0, 2048) : null;
   try {
     const recorded = await db.prepare(
-      "UPDATE provider_catalog_sync_state SET sync_state='pending',last_attempt_at_ms=?,last_error_code=?,updated_at_ms=? " +
+      "UPDATE provider_catalog_sync_state SET sync_state='pending',last_attempt_at_ms=?,last_error_code=?,last_error_detail=?,updated_at_ms=? " +
       "WHERE provider='binance_spot' AND dataset='SPOT'",
-    ).bind(attemptedAtMs, failureCode, attemptedAtMs).run();
+    ).bind(attemptedAtMs, failureCode, safeDetail, attemptedAtMs).run();
     if (recorded?.success === false || recorded?.meta?.changes !== 1) {
       console.error("binance_spot_catalog_failure_state_unconfirmed", failureCode);
       return false;
@@ -1843,7 +1845,21 @@ export default {
         const failureCode = typeof failure.error === "string" &&
           /^[a-z0-9_]{1,96}$/.test(failure.error)
           ? failure.error : "binance_spot_catalog_schedule_failed";
-        await recordScheduledBinanceCatalogFailure(env.DB, failureCode);
+        const endpointFailures = Array.isArray(failure.endpointFailures)
+          ? failure.endpointFailures.slice(0, 7).map(item => ({
+              host: typeof item?.host === "string" && /^[a-z0-9.-]{1,253}$/.test(item.host)
+                ? item.host : "unknown",
+              outcome: ["http_error", "timeout", "network_error"].includes(item?.outcome)
+                ? item.outcome : "unknown",
+              ...(Number.isInteger(item?.status) && item.status >= 100 && item.status <= 599
+                ? { status: item.status } : {}),
+            }))
+          : [];
+        const failureDetail = endpointFailures.length
+          ? JSON.stringify({ endpointFailures, upstreamStatus:
+              Number.isInteger(failure.upstreamStatus) ? failure.upstreamStatus : null })
+          : null;
+        await recordScheduledBinanceCatalogFailure(env.DB, failureCode, failureDetail);
         console.error("binance_spot_catalog_schedule_failed", response.status, failureCode);
       }
     })();

@@ -3,7 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 MIGRATIONS = sorted((ROOT / "migrations").glob("*.sql"))
-assert len(MIGRATIONS) == 12, f"Expected 12 D1 migrations, got {len(MIGRATIONS)}"
+assert len(MIGRATIONS) == 13, f"Expected 13 D1 migrations, got {len(MIGRATIONS)}"
 
 db = sqlite3.connect(":memory:")
 db.execute("PRAGMA foreign_keys = ON")
@@ -24,7 +24,7 @@ required_columns = {
     "spot_instrument_shards": {"last_seen_at_ms"},
     "ctrader_market_data_control": {"updated_by"},
     "ctrader_websocket_tickets": {"raw_symbol"},
-    "provider_catalog_sync_state": {"sync_state", "last_success_at_ms"},
+    "provider_catalog_sync_state": {"sync_state", "last_success_at_ms", "last_error_detail"},
     "ctrader_provider_mappings": {"broker_account_key", "canonical_id"},
     "account_market_data_daily_quota": {
         "day_utc", "reserved_request_units", "reserved_active_ms", "exhausted", "updated_at_ms",
