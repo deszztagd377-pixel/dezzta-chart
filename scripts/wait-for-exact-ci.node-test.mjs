@@ -47,12 +47,15 @@ test("rejects malformed run-list data", () => {
 
 test("deployment CI gate checks out the exact commit before running its local gate script", () => {
   const workflow = readFileSync(new URL("../.github/workflows/deploy-wss-production.yml", import.meta.url), "utf8");
-  const ciGate = workflow.match(/  ci_gate:\\n([\\s\\S]*?)\\n  deploy:/)?.[1];
-  assert.ok(ciGate, "deployment workflow must define ci_gate before deploy");
+  const start = workflow.indexOf("  ci_gate:");
+  const end = workflow.indexOf("\n  deploy:", start);
+  assert.ok(start >= 0 && end > start, "deployment workflow must define ci_gate before deploy");
+  const ciGate = workflow.slice(start, end);
   const checkout = ciGate.indexOf("uses: actions/checkout@");
   const gateScript = ciGate.indexOf("run: node scripts/wait-for-exact-ci.mjs");
   assert.ok(checkout >= 0, "ci_gate must checkout repository contents");
   assert.ok(gateScript > checkout, "exact-CI script must run after checkout");
-  assert.match(ciGate.slice(checkout, gateScript), /actions\\/checkout@[0-9a-f]{40}/);
-  assert.match(ciGate.slice(checkout, gateScript), /ref: \\$\\{\\{ github\\.sha \\}\\}/);
+  const checkoutStep = ciGate.slice(checkout, gateScript);
+  assert.ok(checkoutStep.includes("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"));
+  assert.ok(checkoutStep.includes("ref: ${{ github.sha }}"));
 });
