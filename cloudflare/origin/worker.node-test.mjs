@@ -194,7 +194,7 @@ test("Spot catalogue and one-time ticket endpoints forward through origin", asyn
     return Response.json({ purpose: "binance-spot-market-data", expiresIn: 90 });
   }));
   assert.equal(ticket.status, 200);
-  assert.deepEqual(seen[1], { url: base + "/v1/auth/spot-websocket-ticket", method: "POST",
+  assert.deepEqual(seen[2], { url: base + "/v1/auth/spot-websocket-ticket", method: "POST",
     body: { symbol: "BTCUSDT", canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000" } });
 });
 
