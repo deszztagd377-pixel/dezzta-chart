@@ -76,6 +76,19 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN repository or environment secret"; exit 1; }
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID repository or environment secret"; exit 1; }
 
+      - name: Normalize and verify Cloudflare account ID
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          account_id="$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | tr -d '\r\n')"
+          if [ "$account_id" != "65e25aafbf217d2054e9942b75f61663" ]; then
+            length="$(printf '%s' "$account_id" | wc -c | tr -d ' ')"
+            echo "::error::CLOUDFLARE_ACCOUNT_ID does not exactly match the verified Cloudflare account (received ${length} bytes); secret value was not printed."
+            exit 1
+          fi
+          echo "CLOUDFLARE_ACCOUNT_ID=$account_id" >> "$GITHUB_ENV"
+          echo "Cloudflare account ID exact-match validation passed."
       - name: Require owner inputs only for selected provider live probes
         if: ${{ inputs.probe_binance_live || inputs.probe_ctrader_live }}
         env:
