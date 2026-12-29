@@ -18,6 +18,10 @@ describe('hybrid mobile workspace layout',()=>{
   expect(app).toContain('setSelectedSpotChart((current) => current ?? preferred)');
   expect(app).toContain('Selecting metadata never enables');
   expect(app).toContain('fetchBinanceSpotPublicCatalog');
+  expect(app).toContain('getSpotCatalogBootstrapNotice(reason)');
+  expect(app).toContain('setCatalogBootstrapWarning(null)');
+  expect(app).toContain('role="alert" className="market-feed-shutdown-warning"');
+  expect(app).toContain('{catalogBootstrapWarning}');
   expect(app).toContain('syncSpotCatalog');
   expect(app).toContain('if (!instruments.length)');
 

@@ -18,6 +18,7 @@ import TimeframeSelector from './components/TimeframeSelector';
 import type { Timeframe } from './types';
 import type { FuturesContractDto } from './types/instrumentCatalogApi';
 import { fetchBinanceSpotPublicCatalog } from './services/binanceSpotBookTicker';
+import { getSpotCatalogBootstrapNotice } from './services/spotCatalogBootstrapNotice';
 import {
   assertSpotCatalogReadback,
   fetchSpotInstruments,
@@ -51,6 +52,7 @@ const App: React.FC = () => {
   const [selectedSpotChart, setSelectedSpotChart] = useState<SpotInstrument | null>(null);
 
   const [marketFeedShutdownWarning, setMarketFeedShutdownWarning] = useState<string | null>(null);
+  const [catalogBootstrapWarning, setCatalogBootstrapWarning] = useState<string | null>(null);
 
   const httpApiBaseUrl = import.meta.env.VITE_HTTP_API_BASE_URL?.trim() || PUBLIC_HTTP_API_BASE_URL;
   const marketDataApiBaseUrl = import.meta.env.VITE_MARKET_DATA_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
@@ -60,6 +62,7 @@ const App: React.FC = () => {
   // authenticated catalogue is available. Selecting metadata never enables
   // a stream; the user must still turn the feed on explicitly from Markets.
   useEffect(() => {
+    setCatalogBootstrapWarning(null);
     if (!user || !httpApiBaseUrl.trim()) return;
     const controller = new AbortController();
     let active = true;
@@ -97,9 +100,9 @@ const App: React.FC = () => {
         const preferred = selectPreferredSpotInstrument(instruments);
         if (preferred) setSelectedSpotChart((current) => current ?? preferred);
       })
-      .catch(() => {
-        // Keep the explicit no-data/fallback state; never invent a pair or
-        // silently enable a market-data subscription when the catalogue fails.
+      .catch((reason: unknown) => {
+        if (!active || controller.signal.aborted) return;
+        setCatalogBootstrapWarning(getSpotCatalogBootstrapNotice(reason));
       });
     return () => {
       active = false;
@@ -145,6 +148,11 @@ const App: React.FC = () => {
   return (
     <div className="app-container">
       {activeItem !== 'pair-detail' && <Header onOpenAnalysis={() => setActiveItem('pair-detail')} />}
+      {catalogBootstrapWarning && (
+        <p role="alert" className="market-feed-shutdown-warning">
+          {catalogBootstrapWarning}
+        </p>
+      )}
       {marketFeedShutdownWarning && (
         <p role="alert" className="market-feed-shutdown-warning">{marketFeedShutdownWarning}</p>
       )}
