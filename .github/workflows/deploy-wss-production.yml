@@ -162,7 +162,7 @@ jobs:
 
       - name: Sync real Binance Spot catalogue through GitHub OIDC
         env:
-          CATALOG_SYNC_URL: https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/internal/spot/catalog/sync
+          CATALOG_SYNC_URL: https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/owner/spot/catalog/sync
         run: node scripts/binance-catalog-sync.mjs
 
   verify:

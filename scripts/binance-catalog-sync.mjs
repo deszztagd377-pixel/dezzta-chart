@@ -100,7 +100,7 @@ export async function syncBinanceSpotCatalog({
   const syncUrl = new URL(env.CATALOG_SYNC_URL || "");
   if (syncUrl.protocol !== "https:" ||
       !syncUrl.hostname.endsWith(".workers.dev") ||
-      syncUrl.pathname !== "/v1/internal/spot/catalog/sync") {
+      syncUrl.pathname !== "/v1/owner/spot/catalog/sync") {
     throw new Error("The production catalogue sync URL is invalid.");
   }
 

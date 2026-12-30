@@ -3081,3 +3081,70 @@ test("Binance allowlist accepts short and Unicode source symbols but rejects low
     reason: null,
   });
 });
+
+
+test("owner catalogue sync accepts the pinned GitHub OIDC workflow principal without Firebase login", async () => {
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicExponent: 65537,
+  });
+  const kid = "dezzta-owner-route-oidc-test-key";
+  const jwk = { ...publicKey.export({ format: "jwk" }), kid, alg: "RS256", use: "sig" };
+  const nowMs = Date.now();
+  const nowSeconds = Math.floor(nowMs / 1000);
+  const claims = {
+    iss: "https://token.actions.githubusercontent.com",
+    aud: "dezzta-chart-catalog-ingest",
+    repository: "deszztagd377-pixel/dezzta-chart",
+    repository_id: "1439885950",
+    repository_owner: "deszztagd377-pixel",
+    repository_owner_id: "350345825",
+    ref: "refs/heads/work/cloudflare-native-backend",
+    ref_type: "branch",
+    workflow_ref: "deszztagd377-pixel/dezzta-chart/.github/workflows/deploy-wss-production.yml@refs/heads/work/cloudflare-native-backend",
+    event_name: "push",
+    runner_environment: "github-hosted",
+    iat: nowSeconds - 30,
+    nbf: nowSeconds - 30,
+    exp: nowSeconds + 300,
+  };
+  const token = makeGitHubOidcToken(claims, privateKey, kid);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    assert.equal(String(input), "https://token.actions.githubusercontent.com/.well-known/jwks");
+    return new Response(JSON.stringify({ keys: [jwk] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  const db = makeDb();
+  db.batch = async statements => statements.map(() => ({ success: true }));
+  const snapshot = {
+    source: "binance_public_exchange_info",
+    sourceEndpoint: "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
+    receivedAtMs: nowMs,
+    instruments: [{ rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT" }],
+  };
+  try {
+    const response = await worker.fetch(request("/v1/owner/spot/catalog/sync", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer " + token,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(snapshot),
+    }), {
+      DB: db,
+      WEBSOCKET_OWNER_UID: "dezzta-owner",
+      BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT",
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.symbolCount, 1);
+    assert.equal(result.catalogueMode, "all_trading_spot");
+    assert.equal(result.marketDataControlChanged, false);
+    assert.equal(result.providerActivationChanged, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
