@@ -9,9 +9,11 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705013062",
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments",
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/health",
-      "https://dezzta-chart-public-wss.deszztagd377.workers.dev/health"
+      "https://dezzta-chart-public-wss.deszztagd377.workers.dev/health",
+      "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready",
+      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready"
     ],
-    "catatan": "🟢 Exact-HEAD deployment and catalogue sync succeeded. Fresh read-only production probes: HTTP ingress /health=200, public WSS ingress /health=200, Binance catalogue=200/fresh/no lastSyncError. D1 read-back: 1,389 instruments, 1,389 Spot mappings, 2,778 active instrument entitlements. Authenticated event→APK remains unproven."
+    "catatan": "🟢 Fresh read-only production probe: HTTP and public WSS /ready return native backend ready; D1 migration ledger 15/15. Binance Spot provider readiness and source/terms/Rp0 flags are true; ingestEnabled is provider availability, not per-account ON. Global WSS/OHLCV remain OFF. 🔴 Authenticated same-event Worker→APK proof still absent."
   },
   {
     "id": "S1-b",
@@ -33,9 +35,10 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705012972",
       "https://help.ctrader.com/open-api/api-application/",
       "https://help.ctrader.com/open-api/account-authentication/",
-      "https://help.ctrader.com/open-api/terms-of-use/"
+      "https://help.ctrader.com/open-api/terms-of-use/",
+      "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready"
     ],
-    "catatan": "🔴 Official docs confirm Open API app registration requires Spotware review, OAuth account-owner authorization and server-side app credentials. Published terms currently say API access is free but allow pricing changes; they do not conclusively clear raw market-depth redistribution rights. Still requires approved app, authorized broker-linked cTID/account, exact symbol mapping, secret provisioning and explicit source/redistribution + Rp0 acceptance."
+    "catatan": "🔴 Fresh production /ready explicitly reports credentials_or_provider_gates_missing and lists eight missing cTrader settings: CLIENT_ID, CLIENT_SECRET, REFRESH_TOKEN, ACCOUNT_ID, ALLOWED_SYMBOLS, SOURCE_APPROVED, PROVIDER_TERMS_VERIFIED, ZERO_COST_BILLING_VERIFIED. No credentials or provider gates were fabricated or changed."
   },
   {
     "id": "S1-d",
@@ -66,9 +69,10 @@
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/232c45bfa1a9ff95542de1da1177ec7e84de2bea",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705013109",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705012972"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705012972",
+      "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready"
     ],
-    "catatan": "🟢 D1 account_market_feed_controls exists and is empty; account isolation tests pass. Global WebSocket=OFF and OHLCV=OFF; provider availability master controls are enabled separately. Physical two-account/app-exit lifecycle proof remains open."
+    "catatan": "🟢 Fresh D1 read-only query confirms account_market_feed_controls exists with 0 rows and no writes; /ready confirms websocketServerEnabled=false and OHLCV serverEnabled=false. Binance ingestEnabled=true and cTrader enabled=true are provider availability flags, not account-scoped ON. Physical two-account/app-exit lifecycle still needs E2E."
   },
   {
     "id": "S1-g",

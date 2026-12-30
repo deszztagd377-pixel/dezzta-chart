@@ -1561,3 +1561,15 @@ Official sources:
 - 🟢 Read-only workflow evidence confirms the exact-HEAD WSS smoke ran readiness/policy checks; authenticated ingress and Global OFF cleanup steps were skipped. The deploy chain likewise skipped owner-input live probes and the D1 migration step, while deployment/catalogue post-checks passed.
 - 🟢 Exact-HEAD Automated Tests passed the Binance public WSS/depth benchmark step, adapter tests, account-isolation tests and Gate 10 policy tests. These are not a substitute for authenticated Worker→APK proof or Gate 10 owner-token runtime acceptance.
 - 🔴 No owner-authorized token/account input is available in the current session to run the authenticated Binance/cTrader probes. No feed was enabled, and no secret or global control was changed.
+
+
+## Parallel production re-probe — readiness + D1 account isolation — 30 Dec 2026
+
+- 🟢 Public WSS ingress /ready: HTTP 200, native backend ready, D1 schema native-v2, migration ledger 15/15, Durable Object WSS contract present.
+- 🟢 HTTP ingress /ready: same readiness contract; websocketServerEnabled=false and ohlcv.serverEnabled=false remain persisted OFF.
+- 🟢 Binance Spot provider readiness: status=ready, ingestEnabled=true, source approval, terms and zero-cost policy flags all true. This is provider availability only; it does not enable any account subscription or global WSS.
+- 🔴 cTrader provider readiness: status=blocked, reason credentials_or_provider_gates_missing. Live response lists missing CTRADER_CLIENT_ID, CTRADER_CLIENT_SECRET, CTRADER_REFRESH_TOKEN, CTRADER_ACCOUNT_ID, CTRADER_ALLOWED_SYMBOLS, CTRADER_SOURCE_APPROVED, CTRADER_PROVIDER_TERMS_VERIFIED, and CTRADER_ZERO_COST_BILLING_VERIFIED.
+- 🟢 Direct production D1 read-only query confirms account_market_feed_controls exists and currently contains 0 rows; migration 15 is latest. Query metadata confirms 0 rows written and changed_db=false.
+- 🟡 Binance real provider benchmark already passes in exact-HEAD CI, but no owner-authorized per-user ticket was issued in this probe; Worker→APK identity continuity remains unproven. No account or global feed control was mutated.
+
+**Control interpretation:** Binance provider availability ingestEnabled=true is not the account's ON state. The server-wide WebSocket switch remains OFF. Account-scoped feed control remains separate and empty. cTrader enabled=true is likewise only a provider availability setting; its authenticated live runtime is blocked by the listed missing configuration.
