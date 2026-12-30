@@ -138,7 +138,6 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
       spotOffConfirmed: true, ctraderOffConfirmed: false,
     };
     const complete = {
-      websocketOffConfirmed: true, ohlcvOffConfirmed: true,
       spotOffConfirmed: true, ctraderOffConfirmed: true,
     };
     const shutdown = vi.fn().mockResolvedValueOnce(partial).mockResolvedValueOnce(complete);
@@ -162,7 +161,6 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
       spotOffConfirmed: true, ctraderOffConfirmed: false,
     };
     const complete = {
-      websocketOffConfirmed: true, ohlcvOffConfirmed: true,
       spotOffConfirmed: true, ctraderOffConfirmed: true,
     };
     const shutdown = vi.fn().mockResolvedValueOnce(partial).mockResolvedValueOnce(complete);
@@ -184,7 +182,6 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
 
   it("retries one transient account OFF transport failure without enabling any feed", async () => {
     const complete = {
-      websocketOffConfirmed: true, ohlcvOffConfirmed: true,
       spotOffConfirmed: true, ctraderOffConfirmed: true,
     };
     const shutdown = vi.fn().mockRejectedValueOnce(new Error("temporary network failure"))

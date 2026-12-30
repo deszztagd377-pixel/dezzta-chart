@@ -37,6 +37,7 @@ REQUIRED_TABLES = {
     "account_market_data_daily_quota",
     "provider_catalog_sync_state",
     "ctrader_provider_mappings",
+    "account_market_feed_controls",
 }
 
 
@@ -56,6 +57,9 @@ REQUIRED_COLUMNS = {
     "ctrader_provider_mappings": {"broker_account_key", "canonical_id"},
     "account_market_data_daily_quota": {
         "day_utc", "reserved_request_units", "reserved_active_ms", "exhausted", "updated_at_ms",
+    },
+    "account_market_feed_controls": {
+        "subject_id", "provider", "enabled", "revision", "updated_at_ms",
     },
 }
 
@@ -145,12 +149,25 @@ def verify_dump_text(sql_dump: str, *, max_bytes: int = MAX_DUMP_BYTES) -> dict:
             control_id, enabled, revision, updated_at_ms = rows[0]
             if control_id != 1:
                 raise ValueError(f"backup_control_identity_invalid:{table}")
-            if enabled != 0:
+            if enabled not in (0, 1):
+                raise ValueError(f"backup_control_enabled_value_invalid:{table}")
+            if table in ("websocket_server_control", "ohlcv_server_control") and enabled != 0:
                 raise ValueError(f"backup_control_not_off:{table}")
             if (type(revision) is not int or revision < 0 or
                     type(updated_at_ms) is not int or updated_at_ms < 0):
                 raise ValueError(f"backup_control_metadata_invalid:{table}")
             control_rows[table] = len(rows)
+
+        account_feed_rows = restored.execute(
+            "SELECT subject_id, provider, enabled, revision, updated_at_ms FROM account_market_feed_controls"
+        ).fetchall()
+        for subject_id, provider, enabled, revision, updated_at_ms in account_feed_rows:
+            if (not isinstance(subject_id, str) or not subject_id.strip() or
+                    provider not in ("binance_spot", "ctrader_open_api") or
+                    type(enabled) is not int or enabled != 0 or
+                    type(revision) is not int or revision < 0 or
+                    type(updated_at_ms) is not int or updated_at_ms < 0):
+                raise ValueError("backup_account_feed_not_off")
 
         quota_rows = restored.execute(
             "SELECT day_utc, reserved_request_units, reserved_active_ms, exhausted, updated_at_ms "
@@ -177,6 +194,7 @@ def verify_dump_text(sql_dump: str, *, max_bytes: int = MAX_DUMP_BYTES) -> dict:
             "foreign_key_violations": 0,
             "integrity": "ok",
             "control_row_counts": control_rows,
+            "account_feed_rows": len(account_feed_rows),
             "daily_quota_rows": len(quota_rows),
         }
     finally:

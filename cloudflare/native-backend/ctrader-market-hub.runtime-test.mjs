@@ -11,12 +11,16 @@ afterEach(async () => {
 });
 
 describe("native cTrader Durable Object runtime", () => {
-  it("registers the v4 SQLite class and keeps the provider control OFF", async () => {
+  it("registers the v4 SQLite class with provider availability open but no account opted in", async () => {
     expect(env.CTRADER_HUB).toBeDefined();
     const control = await env.DB.prepare(
       "SELECT enabled, revision FROM ctrader_market_data_control WHERE id = 1",
     ).first();
-    expect(control).toEqual({ enabled: 0, revision: 0 });
+    expect(control).toEqual({ enabled: 1, revision: 1 });
+    const accountRows = await env.DB.prepare(
+      "SELECT subject_id FROM account_market_feed_controls WHERE provider = 'ctrader_open_api'",
+    ).all();
+    expect(accountRows.results).toEqual([]);
 
     const id = env.CTRADER_HUB.idFromName("runtime-test:ctrader-off");
     const stub = env.CTRADER_HUB.get(id);
@@ -36,7 +40,7 @@ describe("native cTrader Durable Object runtime", () => {
       body: JSON.stringify({ symbol: "EURUSD" }),
     });
     expect(start.status).toBe(503);
-    await expect(start.json()).resolves.toEqual({ error: "ctrader_market_data_disabled" });
+    await expect(start.json()).resolves.toMatchObject({ error: "ctrader_live_start_failed" });
 
     const finalHealth = await stub.fetch("https://ctrader-hub.internal/internal/health");
     await expect(finalHealth.json()).resolves.toMatchObject({

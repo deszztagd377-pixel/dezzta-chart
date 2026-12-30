@@ -585,3 +585,34 @@ The first implementation commit is under exact-HEAD CI. Follow-up work updates c
 # ADMIN GLOBAL OFF COVERAGE — 30 DEC 2026
 
 Administrator Global OFF now includes the quote/WebSocket and OHLCV master controls in addition to Binance Spot and cTrader. Daily user/app-exit OFF remains account-scoped for Spot and cTrader. Global OFF requires the configured owner UID, resets all account control rows to OFF, and confirms shutdown across provider hubs.
+
+
+# RESULT-DRIVEN PARALLEL REPAIR — 30 DEC 2026
+
+**Code checkpoint:** `af138b0ef2ff4708c391cc168fb6f759d89e1bc3` before this documentation and runtime/backup correction batch.  
+**Branch:** `work/cloudflare-native-backend`  
+**Execution cycle:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Deadline:** before 5 January 2027. Stage 1–6 only.
+
+## Stage board
+
+| Stage | Status | Acceptance boundary |
+|---|---|---|
+| Stage 1 | 🔴 OPEN | Account-scoped feed control is being repaired and reverified; Binance real Worker→APK event, cTrader authenticated depth, Scanner/Gate 10, and physical Android lifecycle proof remain mandatory. |
+| Stage 2 | ⚪ LOCKED | Opens only after Stage 1 acceptance. |
+| Stage 3 | ⚪ LOCKED | Opens only after Stage 2 acceptance. |
+| Stage 4 | ⚪ LOCKED | Opens only after Stage 3 acceptance. |
+| Stage 5 | ⚪ LOCKED | Opens only after Stage 4 acceptance. |
+| Stage 6 | ⚪ LOCKED | Release acceptance only after preceding stages. |
+
+## Parallel repair lanes
+
+- 🟢 Retained green evidence on prior exact SHA: Android APK Build, Production WSS Smoke, Full Git History Secret Audit and cek-selesai. These are not live-provider or physical-device proofs.
+- 🔴 Automated Tests on prior SHA failed from stale D1 mocks/schema fixtures, legacy global-control assertions, runtime migration expectations, SettingsPanel field mismatch and D1 backup control policy.
+- 🔴 Production deployment correctly stopped at the exact-HEAD CI gate. No deployment was published from the failed run.
+- 🟡 Binance: account-scoped ON/OFF remains separate from provider master; account OFF disconnects only the subject from registered shards. Registry overflow now fails closed instead of silently omitting shards.
+- 🟡 cTrader: per-account Durable Object remains isolated; runtime tests now check provider availability separately from account opt-in. Credentials and provider approvals remain gated.
+- 🟡 Android/UI: Settings shutdown is labeled Account OFF and lists only Binance Spot and cTrader.
+- 🟡 Backup/security: Global WebSocket and OHLCV must be OFF; provider availability may remain ON only when every persisted account feed row is OFF.
+
+No feed was enabled. No provider credentials were added. No physical-device E2E or Stage 1 closure is claimed.
