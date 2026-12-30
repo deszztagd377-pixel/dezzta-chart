@@ -953,6 +953,18 @@ test("schema readiness checks exact required table set", async () => {
   });
 });
 
+test("schema readiness fails closed when per-account feed controls are absent", async () => {
+  const tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets",
+    "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings",
+    "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control",
+    "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets",
+    "provider_catalog_sync_state", "ctrader_provider_mappings", "account_market_data_daily_quota"];
+  const schema = await checkSchema(makeDb(tables));
+  assert.equal(schema.ready, false);
+  assert.deepEqual(schema.missingTables, ["account_market_feed_controls"]);
+  assert.deepEqual(schema.missingColumns, []);
+});
+
 test("schema readiness fails closed when the daily market-data quota migration is absent", async () => {
   const tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets",
     "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings",
