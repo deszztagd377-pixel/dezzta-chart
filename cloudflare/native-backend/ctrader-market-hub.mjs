@@ -83,6 +83,32 @@ export class CtraderMarketHub {
   }
 
   async resolveAdapterEnv() {
+    const namespace = this.env.CTRADER_HUB;
+    if (namespace && typeof namespace.idFromName === "function" &&
+        typeof namespace.get === "function") {
+      try {
+        const globalId = namespace.idFromName("ctrader:market-data:global:v1");
+        const stub = namespace.get(globalId);
+        const response = await stub.fetch(new Request(
+          "https://ctrader-hub.internal/internal/oauth/adapter-env",
+          { method: "POST" },
+        ));
+        if (!response.ok) throw new Error("ctrader_shared_oauth_state_unavailable");
+        const payload = await response.json();
+        if (typeof payload?.accessToken !== "string" || !payload.accessToken.trim()) {
+          throw new Error("ctrader_shared_oauth_access_token_missing");
+        }
+        return { ...this.env, CTRADER_ACCESS_TOKEN: payload.accessToken };
+      } catch {
+        throw new Error("ctrader_shared_oauth_state_unavailable");
+      }
+    }
+    // Test-only / standalone adapter contexts without a namespace retain the
+    // local resolver. Production per-user hubs always use the shared provider DO.
+    return this.resolveLocalAdapterEnv();
+  }
+
+  async resolveLocalAdapterEnv() {
     const stored = await this.ctx.storage.get("ctraderOAuthTokenState");
     const refreshToken = typeof stored?.refreshToken === "string" && stored.refreshToken
       ? stored.refreshToken : this.env.CTRADER_REFRESH_TOKEN;
@@ -329,6 +355,20 @@ export class CtraderMarketHub {
     const url = new URL(request.url);
     if (url.pathname === "/internal/health" && request.method === "GET") {
       return json(this.health());
+    }
+    if (url.pathname === "/internal/oauth/adapter-env" && request.method === "POST") {
+      try {
+        const adapterEnv = await this.resolveLocalAdapterEnv();
+        const accessToken = adapterEnv?.CTRADER_ACCESS_TOKEN;
+        if (typeof accessToken !== "string" || !accessToken.trim()) {
+          return json({ error: "ctrader_oauth_access_token_unavailable" }, 503);
+        }
+        // Only the short-lived access token crosses the internal DO boundary.
+        // The rotated refresh token remains in the global provider DO storage.
+        return json({ accessToken });
+      } catch {
+        return json({ error: "ctrader_oauth_token_refresh_failed" }, 503);
+      }
     }
     if (url.pathname === "/internal/start" && request.method === "POST") {
       if (!(await this.enabled())) return json({ error: "ctrader_market_data_disabled" }, 503);
