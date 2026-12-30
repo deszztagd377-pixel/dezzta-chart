@@ -5,18 +5,17 @@
     "status": "kuning",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/a3356cac7d46bb9964971c43929d37813e8c2fef",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027067",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027057",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027062",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027066",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027090",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027072",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980472",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980471",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980464",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980591",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980515",
       "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready",
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-a3356cac7d46/dezzta-chart.apk",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-a3356cac7d46/dezzta-chart.apk.sha256"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk.sha256"
     ],
-    "catatan": "🟢 Exact-HEAD deployment #52727027072 completed; real Binance Spot catalogue sync succeeded with 1,389 symbols and contentHash 04b5c2426e5c7ae4662503959fef72783fd53c55a22ce2c26136bf32617a138b. Both production /ready endpoints return ready; Binance provider source/terms/Rp0 flags are true. Provider availability is not account ON. 🔴 Authenticated Worker→APK same-event proof was not attempted because owner smoke environment is not configured."
+    "catatan": "🟢 Production Binance Spot catalogue sync verified at 1,389 symbols. Latest Automated Tests live public REST scanner read 1,314 eligible symbols: accepted=1,314, missing=0. This proves a live top-of-book REST snapshot only; 🔴 authenticated Worker→APK WSS same-event proof remains open."
   },
   {
     "id": "S1-b",
@@ -24,18 +23,16 @@
     "status": "blocked",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/a3356cac7d46bb9964971c43929d37813e8c2fef",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027067",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027057",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027062",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027066",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027090",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027072",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980472",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980471",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980464",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980591",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980515",
       "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready",
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-a3356cac7d46/dezzta-chart.apk",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-a3356cac7d46/dezzta-chart.apk.sha256"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk"
     ],
-    "catatan": "🔴 Still blocked: deployment smoke reported authenticated_spot_live_wss not_attempted because owner_authorized_smoke_environment_not_configured. Need owner-issued SPOT_SMOKE_ID_TOKEN, SPOT_SMOKE_SYMBOL, SPOT_SMOKE_CANONICAL_ID, and deliberate per-account ON for the authorized probe; physical APK must observe matching provider event identity/timestamp. No secrets in chat."
+    "catatan": "🔴 No authenticated Binance provider event with matching identity/timestamp has been observed in the physical APK. Public catalogue and REST scanner success are not a substitute for the Worker→APK WSS event proof."
   },
   {
     "id": "S1-c",
@@ -43,21 +40,15 @@
     "status": "blocked",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/a3356cac7d46bb9964971c43929d37813e8c2fef",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027067",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027057",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027062",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027066",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027090",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027072",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980472",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980471",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980464",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980591",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980515",
       "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready",
-      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-a3356cac7d46/dezzta-chart.apk",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-a3356cac7d46/dezzta-chart.apk.sha256",
-      "https://help.ctrader.com/open-api/api-application/",
-      "https://help.ctrader.com/open-api/account-authentication/",
-      "https://help.ctrader.com/open-api/terms-of-use/"
+      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready"
     ],
-    "catatan": "🔴 cTrader live depth remains blocked by seven production settings: CTRADER_CLIENT_ID, CTRADER_CLIENT_SECRET, CTRADER_REFRESH_TOKEN, CTRADER_ACCOUNT_ID, CTRADER_SOURCE_APPROVED, CTRADER_PROVIDER_TERMS_VERIFIED, CTRADER_ZERO_COST_BILLING_VERIFIED. Production now has symbolsConfigured=true and symbolMode=authenticated_provider_catalogue. OAuth refresh is centralized in the provider DO; authenticated depth smoke was not attempted. Provider app approval/account authorization and source/terms/Rp0 proof remain owner-side prerequisites."
+    "catatan": "🔴 cTrader live depth is not configured/authorized in the deployed provider environment; provider approval and authenticated account context are unavailable. No live depth delta has been observed. User-scoped app ON/OFF remains a separate control plane and does not require manual credentials on every toggle."
   },
   {
     "id": "S1-d",
@@ -65,18 +56,15 @@
     "status": "kuning",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/a3356cac7d46bb9964971c43929d37813e8c2fef",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027067",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027057",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027062",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027066",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027090",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027072",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980472",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980471",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980464",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980591",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980515",
       "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready",
-      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-a3356cac7d46/dezzta-chart.apk",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-a3356cac7d46/dezzta-chart.apk.sha256"
+      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready"
     ],
-    "catatan": "🟡 Scanner Pair and Gate 10 code/policy test coverage passed Automated Tests #52727027067. Formal runtime acceptance remains 0/10: identity/revocation runtime smoke was not run; health endpoint/readiness is green but does not substitute for identity, expiry, revocation, account isolation, and recovery acceptance. Gate 10 inputs are GATE10_AUTH_BASE_URL plus GATE10_AUTH_OWNER_TOKEN, GATE10_AUTH_OTHER_TOKEN, GATE10_AUTH_REVOKED_TOKEN, GATE10_AUTH_EXPIRED_TOKEN."
+    "catatan": "🟢 Scanner Pair code/tests and live Binance public REST snapshot check passed: 1,314 accepted, zero missing. 🟡 Gate 10 policy/unit coverage passed; 🔴 formal runtime identity/revocation/account-isolation acceptance remains 0/10."
   },
   {
     "id": "S1-e",
@@ -84,18 +72,17 @@
     "status": "blocked",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/a3356cac7d46bb9964971c43929d37813e8c2fef",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027067",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027057",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027062",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027066",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027090",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027072",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980472",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980471",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980464",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980591",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980515",
       "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready",
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-a3356cac7d46/dezzta-chart.apk",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-a3356cac7d46/dezzta-chart.apk.sha256"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk.sha256"
     ],
-    "catatan": "🟡 Exact-HEAD Android debug APK build and immutable preview publication succeeded (#52727027057). APK: https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-a3356cac7d46/dezzta-chart.apk; SHA-256 b65d2e573943835dec6a5d69083b2309b299fe34dd5151f587634c40b8cd8b28. 🔴 Physical phone E2E not performed; no real candle/event identity and app ON→pair switch→OFF→exit/reopen proof. Not eligible for 🔵."
+    "catatan": "🟢 Latest APK build and immutable preview publication succeeded for documentation HEAD 8e9edd170eb2. APK: https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk; SHA-256 2c9c4f7fb5c52608ca326cbc4bbea7c0da4ce5cc559bfadd28a9de28f89258fa. 🔴 Physical phone E2E not performed; real event/candle, account A/B isolation, pair switch, OFF, exit/reopen remain outstanding. Not eligible for 🔵."
   },
   {
     "id": "S1-f",
@@ -103,18 +90,15 @@
     "status": "kuning",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/a3356cac7d46bb9964971c43929d37813e8c2fef",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027067",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027057",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027062",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027066",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027090",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027072",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980472",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980471",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980464",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980591",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980515",
       "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready",
-      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-a3356cac7d46/dezzta-chart.apk",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-a3356cac7d46/dezzta-chart.apk.sha256"
+      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready"
     ],
-    "catatan": "🟢 Exact-HEAD production deploy and read-only readiness checks passed. D1 migration ledger 15/15; account_market_feed_controls exists and no feed rows were activated; websocketServerEnabled=false and OHLCV serverEnabled=false. Account-scoped ON/OFF and isolated per-user WSS implementation/test coverage passed CI. 🔴 Two-account runtime isolation and Android app-exit/reopen proof remain outstanding."
+    "catatan": "🟢 Per-user feed-control and isolated WebSocket implementation/tests pass. Production D1 account_market_feed_controls currently has no active rows; global WSS and OHLCV remain OFF. 🔴 Physical A/B account isolation and app exit/reopen E2E remain outstanding."
   },
   {
     "id": "S1-g",
@@ -122,17 +106,16 @@
     "status": "kuning",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/a3356cac7d46bb9964971c43929d37813e8c2fef",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027067",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027057",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027062",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027066",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027090",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027072",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980472",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980471",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980464",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980591",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980515",
       "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready",
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-a3356cac7d46/dezzta-chart.apk",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-a3356cac7d46/dezzta-chart.apk.sha256"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk.sha256"
     ],
-    "catatan": "🟢 Exact HEAD a3356cac7d46bb9964971c43929d37813e8c2fef: Automated Tests #52727027067, Android APK Build #52727027057, Production WSS Smoke #52727027062 (readiness/fail-closed only), Full Git History Secret Audit #52727027066, cek-selesai #52727027090, and Deploy Production WSS Chain #52727027072 all succeeded. Deployment included native backend, service-binding origin, HTTP ingress, public WSS ingress, Binance catalogue sync and post-deploy read-only smoke. Authenticated Binance/cTrader live event and physical device acceptance were not run. Stage 1 remains 🔴."
+    "catatan": "🟢 Documentation HEAD 8e9edd170eb2: Automated Tests #52728980472 rerun passed 1,862 tests; Android APK Build #52728980471, Production WSS Smoke #52728980464, Full Git History Secret Audit #52728980591 and cek-selesai #52728980515 passed. Production code remains deployed at a3356cac7d46bb9964971c43929d37813e8c2fef. 🔴 Authenticated provider live proof, Gate 10 runtime, and phone E2E remain open; Stage 1 remains 🔴."
   }
 ]
