@@ -9,3 +9,8 @@ CREATE TABLE IF NOT EXISTS account_market_feed_controls (
 );
 CREATE INDEX IF NOT EXISTS account_market_feed_controls_provider_enabled
   ON account_market_feed_controls(provider, enabled, updated_at_ms);
+
+-- Provider master gates become administrator-only emergency overrides.
+-- Account/provider rows remain OFF by default; this does not start any account feed.
+UPDATE spot_market_data_control SET enabled=1,revision=revision+1,updated_at_ms=unixepoch()*1000,updated_by='account_scoped_feed_rollout' WHERE id=1;
+UPDATE ctrader_market_data_control SET enabled=1,revision=revision+1,updated_at_ms=unixepoch()*1000,updated_by='account_scoped_feed_rollout' WHERE id=1;

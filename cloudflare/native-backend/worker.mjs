@@ -1637,6 +1637,68 @@ async function ownerMarketFeedsOff(request, env) {
   }, shutdown.confirmed ? 200 : 503);
 }
 
+async function adminGlobalMarketFeedControl(request, env) {
+  if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_HUB) ||
+      !validDurableObjectNamespace(env?.CTRADER_HUB)) return json({ error: "admin_global_feed_control_unavailable" }, 503);
+  const auth = await authenticateRequest(request, env);
+  if (auth.response) return auth.response;
+  if (typeof env.WEBSOCKET_OWNER_UID !== "string" ||
+      auth.principal.subject !== env.WEBSOCKET_OWNER_UID) return json({ error: "admin_owner_required" }, 403);
+  if (request.method === "GET") {
+    const [spot, ctrader] = await Promise.all([
+      env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(),
+      env.DB.prepare("SELECT enabled FROM ctrader_market_data_control WHERE id=1").first(),
+    ]);
+    return json({ scope: "administrator-global-override",
+      enabled: spot?.enabled === 1 && ctrader?.enabled === 1,
+      providers: { binanceSpot: spot?.enabled === 1, ctrader: ctrader?.enabled === 1 } });
+  }
+  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  const body = await readSmallJson(request, 1024);
+  if (!body || Object.keys(body).length !== 1 || typeof body.enabled !== "boolean") return json({ error: "invalid_admin_global_feed_request" }, 400);
+  const now = Date.now();
+  try {
+    const statements = [
+      env.DB.prepare("UPDATE spot_market_data_control SET enabled=?,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1").bind(body.enabled ? 1 : 0, now, auth.principal.subject),
+      env.DB.prepare("UPDATE ctrader_market_data_control SET enabled=?,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1").bind(body.enabled ? 1 : 0, now, auth.principal.subject),
+      ...(!body.enabled ? [env.DB.prepare("UPDATE account_market_feed_controls SET enabled=0,revision=revision+1,updated_at_ms=? WHERE enabled=1").bind(now)] : []),
+    ];
+    await env.DB.batch(statements);
+  } catch { return json({ error: "admin_global_feed_state_persistence_failed" }, 503); }
+  if (body.enabled) return json({ enabled: true, scope: "administrator-global-override", accountFeedsRemainOff: true });
+  let shards, users;
+  try {
+    [shards, users] = await Promise.all([
+      env.DB.prepare("SELECT canonical_id AS canonicalId FROM spot_instrument_shards ORDER BY canonical_id LIMIT 501").all(),
+      env.DB.prepare("SELECT subject_id AS subject FROM account_market_feed_controls WHERE provider='ctrader_open_api' ORDER BY subject_id LIMIT 501").all(),
+    ]);
+  } catch { return json({ error: "admin_global_feed_registry_unavailable", enabled: false }, 503); }
+  const shardRows = Array.isArray(shards?.results) ? shards.results.slice(0, 500) : [];
+  const userRows = Array.isArray(users?.results) ? users.results.slice(0, 500) : [];
+  const outcomes = await Promise.all([
+    ...shardRows.map(async row => {
+      const stub = spotInstrumentHub(env, row.canonicalId);
+      if (!stub) return false;
+      try {
+        const response = await stub.fetch("https://spot-hub.internal/internal/stop-all", { method: "POST" });
+        const result = await response.json().catch(() => null);
+        return response.ok && result?.confirmed === true && result?.upstreamCloseConfirmed === true && result?.downstreamCloseFailures === 0;
+      } catch { return false; }
+    }),
+    ...userRows.map(async row => {
+      const stub = env.CTRADER_HUB.get(env.CTRADER_HUB.idFromName("ctrader:user:" + row.subject));
+      try {
+        const response = await stub.fetch("https://ctrader-hub.internal/internal/stop", { method: "POST" });
+        const result = await response.json().catch(() => null);
+        return response.ok && result?.confirmed === true;
+      } catch { return false; }
+    }),
+  ]);
+  const confirmed = outcomes.every(Boolean);
+  return json({ enabled: false, scope: "administrator-global-override", confirmed,
+    stoppedSpotShards: shardRows.length, stoppedCtraderAccounts: userRows.length }, confirmed ? 200 : 503);
+}
+
 async function handleRequest(request, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
   const url = new URL(request.url);
@@ -1778,6 +1840,10 @@ async function handleRequest(request, env) {
   }
   if (url.pathname === "/v1/owner/market-feeds/off" && request.method === "POST") {
     return ownerMarketFeedsOff(request, env);
+  }
+  if (url.pathname === "/v1/admin/market-feeds/global" &&
+      (request.method === "GET" || request.method === "POST")) {
+    return adminGlobalMarketFeedControl(request, env);
   }
   if (url.pathname === "/v1/owner/ohlcv/server" && (request.method === "GET" || request.method === "POST")) {
     return ownerOhlcvControl(request, env);

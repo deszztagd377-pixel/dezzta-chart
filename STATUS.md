@@ -566,3 +566,10 @@ Decision: User-Scoped Control + Isolated WebSocket Subscription.
 # USER-SCOPED FEED CONTROL — VERIFICATION REPAIR
 
 The first implementation commit is under exact-HEAD CI. Follow-up work updates cTrader lifecycle regressions to assert the provider master gate remains unchanged, adds two-account ON/OFF isolation coverage, and ensures D1 migration 0014 is applied remotely before deploying code that requires its table. Production deployment remains blocked until the exact commit's CI passes; no feed was enabled.
+
+
+# ACCOUNT FEED ADMIN OVERRIDE — 30 DEC 2026
+
+- Provider master controls are now reserved for an administrator-only emergency override at POST /v1/admin/market-feeds/global.
+- Migration 0014 opens provider availability for per-account opt-in while creating no enabled account rows. No feed is started automatically.
+- Admin OFF marks all account controls OFF, closes registered Spot shards and per-account cTrader hubs; admin ON reopens provider availability but does not re-enable any user account.
