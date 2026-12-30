@@ -91,11 +91,11 @@ const App: React.FC = () => {
           .filter(([, confirmed]) => confirmed !== true)
           .map(([provider]) => provider.replace('OffConfirmed', ''));
         setMarketFeedShutdownWarning(
-          failed.length ? `Global OFF belum terkonfirmasi: ${failed.join(', ')}.` : null,
+          failed.length ? `Account OFF belum terkonfirmasi: ${failed.join(', ')}.` : null,
         );
       },
       onShutdownError: () => {
-        setMarketFeedShutdownWarning('Permintaan global OFF gagal dikonfirmasi. Periksa status server sebelum mengaktifkan feed kembali.');
+        setMarketFeedShutdownWarning('Permintaan Account OFF gagal dikonfirmasi. Periksa status feed akun sebelum mengaktifkan kembali.');
       },
     });
   }, [httpApiBaseUrl, user]);
