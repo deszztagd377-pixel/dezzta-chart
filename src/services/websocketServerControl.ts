@@ -1,5 +1,3 @@
-import { disableAllMarketFeeds } from "./marketFeedShutdown";
-
 export interface WebSocketServerState {
   schema_version: 1;
   enabled: boolean;
@@ -198,21 +196,38 @@ export async function setWebSocketServerEnabled(
     throw new WebSocketServerControlError('Status WebSocket harus boolean.');
   }
 
-  // Manual Master OFF is a global safety action: stop every provider and require
-  // explicit confirmation from WebSocket, OHLCV, Binance Spot, and cTrader.
+  // Global OFF is an administrator-only emergency override. Daily account controls
+  // use the separate per-account feed endpoints and never invoke this path.
   if (!enabled) {
-    const shutdown = await disableAllMarketFeeds(baseUrl, idToken);
-    const failedProviders = [
-      ['WebSocket', shutdown.websocketOffConfirmed],
-      ['OHLCV', shutdown.ohlcvOffConfirmed],
-      ['Binance Spot', shutdown.spotOffConfirmed],
-      ['cTrader', shutdown.ctraderOffConfirmed],
-    ].filter(([, confirmed]) => confirmed !== true).map(([provider]) => provider);
-    if (failedProviders.length > 0) {
-      throw new WebSocketServerControlError(
-        `OFF global belum terkonfirmasi untuk: ${failedProviders.join(', ')}.`,
-        503,
-      );
+    const endpoint = endpointFor(baseUrl);
+    endpoint.pathname = '/v1/admin/market-feeds/global';
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), WEBSOCKET_SERVER_CONTROL_TIMEOUT_MS);
+    try {
+      let response: Response;
+      try {
+        response = await fetch(endpoint.toString(), {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: false }),
+          cache: 'no-store', credentials: 'omit', redirect: 'error',
+          signal: controller.signal, ...(options.keepalive ? { keepalive: true } : {}),
+        });
+      } catch {
+        if (controller.signal.aborted) throw new WebSocketServerControlError('Permintaan Global OFF melewati batas waktu.');
+        throw new WebSocketServerControlError('Layanan Global OFF sementara tidak tersedia.');
+      }
+      if (response.status === 401) throw new WebSocketServerControlError('Sesi Firebase tidak valid.', 401);
+      if (response.status === 403) throw new WebSocketServerControlError('Akun ini tidak memiliki hak administrator Global OFF.', 403);
+      const payload: unknown = await response.json().catch(() => null);
+      const value = typeof payload === 'object' && payload !== null && !Array.isArray(payload)
+        ? payload as Record<string, unknown> : null;
+      if (!response.ok || value?.enabled !== false ||
+          value?.scope !== 'administrator-global-override' || value?.confirmed !== true) {
+        throw new WebSocketServerControlError('Global OFF belum terkonfirmasi untuk seluruh provider.', response.status);
+      }
+    } finally {
+      clearTimeout(timeout);
     }
     return getWebSocketServerState(baseUrl, idToken);
   }

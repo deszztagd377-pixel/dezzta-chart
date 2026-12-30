@@ -226,7 +226,7 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
     expect(services.connect).toHaveBeenCalledOnce();
 
     await act(async () => {
-      button(container, "GLOBAL OFF").click();
+      button(container, "ACCOUNT FEED OFF").click();
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -241,10 +241,10 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
       await Promise.resolve();
     });
     expect(button(container, "STREAM ON").disabled).toBe(true);
-    expect(container.textContent).toContain("Global Spot shutdown tidak terkonfirmasi");
+    expect(container.textContent).toContain("Spot account feed OFF was not confirmed");
   });
 
-  it("keeps manual GLOBAL OFF available after reopening when the server already reports OFF", async () => {
+  it("keeps manual ACCOUNT FEED OFF available after reopening when the server already reports OFF", async () => {
     services.fetchGlobal.mockResolvedValue(control(false));
     services.disableGlobal.mockResolvedValue(control(false));
 
@@ -259,7 +259,7 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
     });
     await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
 
-    const off = button(container, "GLOBAL OFF");
+    const off = button(container, "ACCOUNT FEED OFF");
     expect(off.disabled).toBe(false);
     await act(async () => {
       off.click();
@@ -269,7 +269,7 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
 
     expect(services.disableGlobal).toHaveBeenCalledOnce();
     expect(services.enableGlobal).not.toHaveBeenCalled();
-    expect(button(container, "GLOBAL OFF").disabled).toBe(false);
+    expect(button(container, "ACCOUNT FEED OFF").disabled).toBe(false);
   });
 
   it("closes the previous pair before requesting and opening the next pair", async () => {
@@ -323,7 +323,7 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
     expect(connections).toHaveLength(2);
   });
 
-  it("keeps manual GLOBAL OFF available when the global status read is unavailable", async () => {
+  it("keeps manual ACCOUNT FEED OFF available when the global status read is unavailable", async () => {
     services.fetchGlobal.mockRejectedValue(new Error("status unavailable"));
     services.disableGlobal.mockResolvedValue(control(false));
 
@@ -338,7 +338,7 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
     });
     await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
 
-    const off = button(container, "GLOBAL OFF");
+    const off = button(container, "ACCOUNT FEED OFF");
     expect(off.disabled).toBe(false);
     await act(async () => {
       off.click();

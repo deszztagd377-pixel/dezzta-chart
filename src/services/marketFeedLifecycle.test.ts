@@ -135,8 +135,7 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
 
   it("retries a partial account OFF confirmation while the page remains hidden", async () => {
     const partial = {
-      websocketOffConfirmed: true, ohlcvOffConfirmed: false,
-      spotOffConfirmed: true, ctraderOffConfirmed: true,
+      spotOffConfirmed: true, ctraderOffConfirmed: false,
     };
     const complete = {
       websocketOffConfirmed: true, ohlcvOffConfirmed: true,

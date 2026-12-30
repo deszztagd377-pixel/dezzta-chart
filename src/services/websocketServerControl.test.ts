@@ -21,15 +21,11 @@ const state = {
 };
 
 const allProvidersOff = {
-  status: 'stopped',
   enabled: false,
+  scope: 'administrator-global-override',
   confirmed: true,
-  providers: [
-    { provider: 'websocket', confirmed: true },
-    { provider: 'ohlcv', confirmed: true },
-    { provider: 'binanceSpot', confirmed: true },
-    { provider: 'ctrader', confirmed: true },
-  ],
+  stoppedSpotShards: 2,
+  stoppedCtraderAccounts: 1,
 };
 
 describe('WebSocket Server Master API client', () => {
@@ -74,7 +70,7 @@ describe('WebSocket Server Master API client', () => {
     expect(init.headers['Content-Type']).toBe('application/json');
   });
 
-  it('routes manual Master OFF through the four-provider shutdown and rereads persisted state', async () => {
+  it('routes administrator Global OFF through the global override and rereads persisted state', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify(allProvidersOff), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ ...state, revision: 5 }), { status: 200 }));
@@ -84,25 +80,23 @@ describe('WebSocket Server Master API client', () => {
       .resolves.toEqual({ ...state, revision: 5 });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock.mock.calls[0][0]).toBe('https://api.example.test/v1/owner/market-feeds/off');
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.example.test/v1/admin/market-feeds/global');
     expect(fetchMock.mock.calls[0][1].keepalive).toBe(true);
     expect(fetchMock.mock.calls[1][0]).toBe('https://api.example.test/v1/owner/websocket/server');
     expect(fetchMock.mock.calls[1][1].method).toBe('GET');
   });
 
-  it('does not report manual Master OFF successful when any provider is unconfirmed', async () => {
+  it('does not report administrator Global OFF successful when any provider is unconfirmed', async () => {
     const partial = {
       ...allProvidersOff,
-      status: 'partial_failure',
       confirmed: false,
-      providers: allProvidersOff.providers.map(provider =>
-        provider.provider === 'ctrader' ? { ...provider, confirmed: false } : provider),
+      stoppedCtraderAccounts: 1,
     };
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(partial), { status: 503 }));
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(setWebSocketServerEnabled('https://api.example.test', 'firebase-id-token', false))
-      .rejects.toThrow('cTrader');
+      .rejects.toThrow('Global OFF belum terkonfirmasi');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
