@@ -71,6 +71,6 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965126",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134"
     ],
-    "catatan": "🟡 CI repair includes D1 migration-14 contract, account-only Spot shutdown and runtime Firebase config. Current workflow no longer embeds client API key; exact historical Gitleaks fingerprints are narrowly ignored. Full-history audit and all tests must pass on exact HEAD."
+    "catatan": "🟡 On 2cfaace, Secret Audit, Production WSS Smoke and cek-selesai passed; APK frontend tests had 859 pass/1 stale assertion failure now corrected. Automated Tests are configured to supersede stale same-branch runs; current exact-HEAD rerun required."
   }
 ]

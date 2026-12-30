@@ -129,7 +129,8 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
     await initializeAuth();
     const resolution = resolveFirebaseAuth();
     if (resolution.error) throw new Error(resolution.error);
-    if (!resolution.auth?.currentUser) throw new Error('Pengguna belum login ke Firebase.');
+    if (!resolution.auth) throw new Error('Konfigurasi Firebase belum tersedia dari server. Periksa koneksi dan coba lagi.');
+    if (!resolution.auth.currentUser) throw new Error('Pengguna belum login ke Firebase.');
     return resolution.auth.currentUser.getIdToken();
   }, [initializeAuth]);
   const clearError = useCallback(() => setError(null), []);

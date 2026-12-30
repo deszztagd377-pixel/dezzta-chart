@@ -16,7 +16,7 @@ function validFirebaseConfig(value: unknown): FirebaseClientConfig | null {
   if (typeof apiKey !== 'string' || apiKey.length < 20 || apiKey.length > 256 ||
       typeof authDomain !== 'string' || !/^[a-z0-9.-]{3,253}$/i.test(authDomain) ||
       typeof projectId !== 'string' || !/^[a-z0-9-]{3,64}$/.test(projectId) ||
-      typeof appId !== 'string' || appId.length < 8 || appId.length > 160 || /\\s/.test(appId)) return null;
+      typeof appId !== 'string' || appId.length < 8 || appId.length > 160 || /\s/.test(appId)) return null;
   return { apiKey, authDomain, projectId, appId };
 }
 

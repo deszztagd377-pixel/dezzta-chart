@@ -634,3 +634,12 @@ No feed was enabled. No provider credentials were added. No physical-device E2E 
 - 🟡 Android AuthProvider initializes Firebase lazily from the HTTPS runtime endpoint when build-time config is absent. Account controls remain unavailable until the Firebase app ID is provisioned as a Worker secret.
 - 🔒 Two exact Gitleaks fingerprints from commit `ac45fe974353ddf7f310842fbc4041119999cda7` are ignored because that commit briefly contained a public Firebase web API key in the workflow. The current workflow no longer contains Firebase key material. No Admin SDK/service-account key was committed.
 - 🔴 Full-history Secret Audit must be rerun on the corrected exact HEAD; do not mark it green until it passes.
+
+
+# CI FAILURE REPAIR — 30 DEC 2026
+
+- 🟢 Full Git History Secret Audit passed on `2cfaace` after the exact historical public Firebase-key fingerprints were ignored; current Android workflow contains no Firebase key.
+- 🟢 Production WSS Smoke and `cek-selesai` passed on `2cfaace`.
+- 🔴 APK build reached frontend tests: 859 passed, 1 failed. The single failure was an outdated DOM assertion expecting an empty error string after runtime Firebase config returned unavailable; the assertion now expects the explicit fail-closed message.
+- 🟡 Automated Tests were queued behind an older run. CI now cancels stale same-branch test runs so the latest exact HEAD receives the available runner.
+- 🔴 No APK artifact or production deployment is claimed from `2cfaace`; rerun exact-HEAD gates after this repair.

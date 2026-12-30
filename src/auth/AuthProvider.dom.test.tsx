@@ -192,7 +192,7 @@ describe('AuthProvider React DOM lifecycle', () => {
     await act(async () => { await initializeAuth?.(); });
 
     expect(read('status')).toBe('unconfigured');
-    expect(read('error')).toBe('');
+    expect(read('error')).toBe('Konfigurasi Firebase belum tersedia dari server. Periksa koneksi dan coba lagi.');
     expect(firebaseMocks.onIdTokenChanged).not.toHaveBeenCalled();
   });
 

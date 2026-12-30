@@ -1809,7 +1809,7 @@ async function handleRequest(request, env) {
     if (typeof projectId !== "string" || !/^[a-z0-9-]{3,64}$/.test(projectId) ||
         typeof apiKey !== "string" || apiKey.length < 20 || apiKey.length > 256 ||
         typeof appId !== "string" || appId.length < 8 || appId.length > 160 ||
-        /\\s/.test(appId)) {
+        /\s/.test(appId)) {
       return json({ error: "firebase_client_config_not_configured" }, 503);
     }
     return json({ apiKey, authDomain: projectId + ".firebaseapp.com", projectId, appId });
