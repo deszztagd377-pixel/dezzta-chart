@@ -1,3 +1,63 @@
+# AUTHORITATIVE CHECKPOINT — 30 DEC 2026 13:38 WIB
+
+**Branch:** `work/cloudflare-native-backend`  
+**Parent:** `54acabcbba0b897befb8afb84c914f7576f46d9b`  
+**Execution:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Deadline:** before 5 January 2027.  
+**Production controls:** Global, Binance Spot and cTrader remain OFF pending authorized activation.
+
+## Stage status
+
+| Stage | Status | Gate |
+|---|---|---|
+| Stage 1 — Market-data foundation | 🔴 OPEN | Real Binance Worker→physical APK event, cTrader authenticated depth, Scanner Pair/Gate 10, physical Android E2E and lifecycle acceptance remain open. |
+| Stage 2 | ⚪ LOCKED | Stage 1 acceptance required. |
+| Stage 3 | ⚪ LOCKED | Stage 2 acceptance required. |
+| Stage 4 | ⚪ LOCKED | Stage 3 acceptance required. |
+| Stage 5 | ⚪ LOCKED | Stage 4 acceptance required. |
+| Stage 6 — Release | ⚪ LOCKED | Stage 1–5 acceptance and release checks required. |
+
+## Exact-HEAD queue before this commit
+
+- 🟡 Automated Tests #52694128041 — pending on parent HEAD; this commit adds a missing two-account Durable Object regression test.
+- 🟡 Android APK Build #52694128038 — pending on parent HEAD.
+- 🟡 Production WSS Smoke #52694128088 — queued on parent HEAD.
+- 🟡 Secret Audit #52694128008 — queued on parent HEAD.
+- 🟡 `cek-selesai` #52694128035 — queued on parent HEAD.
+- 🟡 Deploy #52694128021 — queued and gated on exact-HEAD CI.
+- The previous two CI blockers have been fixed: stale shutdown error assertion, CI concurrency policy, and migration-count assertions (14→15).
+- Public Spot listing SQL now binds exactly three values for its three placeholders; the test asserts public entitlement remains required.
+
+## Parallel blocker board
+
+| Workstream | Status | Next acceptance proof |
+|---|---|---|
+| Binance public catalogue entitlement | 🟡 IN PROGRESS | 15-migration D1 chain, authenticated listing, production deploy/read-back. |
+| Binance WSS → Worker → APK | 🔴 BLOCKED | Owner-authorized single-pair activation and same-event identity/timestamp on physical phone. |
+| cTrader authenticated depth | 🔴 BLOCKED | Authorized server-side OAuth/account/symbol config and source/terms/zero-cost approvals; then real depth event. |
+| Scanner Pair + Gate 10 | 🟡 PARTIAL | Level-1 is not DOM. Full depth acceptance and Gate 10 evidence remain open. |
+| Android physical E2E | 🔴 BLOCKED | Real provider event/candle proof on phone; CI build alone is insufficient. |
+| Per-account OFF / pair switch / app exit | 🟡 PARTIAL | New regression test covers A OFF while B remains connected on same shared Spot instrument upstream; physical app lifecycle and full multi-account acceptance remain open. |
+| CI / deployment | 🟡 IN PROGRESS | Exact-HEAD CI after fixes; deployment must remain blocked until required checks pass. |
+
+## Isolation regression added
+
+The Spot Durable Object regression test now exercises two authenticated subjects subscribed to the same instrument shard:
+- Account A OFF closes only A's downstream socket.
+- Account B remains connected and the shared Binance upstream remains running.
+- Account B OFF closes B; only then is the shared upstream stopped.
+
+This is a code-level regression test, not a claim that two physical accounts have passed E2E.
+
+## External gates
+
+- Do not bypass Firebase authentication or mutate production D1 directly.
+- Binance global/provider activation must be explicitly performed by its authorized owner.
+- cTrader secrets and approval evidence must be provisioned server-side by an authorized provider administrator.
+- Keep all market feeds OFF until that authorization exists; no secrets in chat or APK.
+
+---
+
 # AUTHORITATIVE CHECKPOINT — 30 DEC 2026 13:31 WIB
 
 **Branch:** `work/cloudflare-native-backend`  

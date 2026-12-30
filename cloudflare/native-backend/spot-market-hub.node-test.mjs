@@ -565,6 +565,69 @@ test("last-subscriber close does not stop an upstream while a new subscriber is 
 });
 
 
+test("account OFF disconnects only that subject and preserves another account on the shared instrument upstream", async () => {
+  const hub = harness();
+  const sockets = [
+    {
+      readyState: 1,
+      deserializeAttachment: () => ({ subject: "firebase-account-a", symbol: "BTCUSDT" }),
+      addEventListener() {},
+      close() { this.readyState = 3; },
+    },
+    {
+      readyState: 1,
+      deserializeAttachment: () => ({ subject: "firebase-account-b", symbol: "BTCUSDT" }),
+      addEventListener() {},
+      close() { this.readyState = 3; },
+    },
+  ];
+  hub.ctx.getWebSockets = () => sockets;
+  hub.upstream.running = true;
+  hub.upstream.socket = { readyState: 1 };
+  hub.upstream.symbols = ["BTCUSDT"];
+  let upstreamStops = 0;
+  hub.upstream.stop = async () => {
+    upstreamStops += 1;
+    hub.upstream.running = false;
+    hub.upstream.socket = null;
+    hub.upstream.symbols = [];
+    return true;
+  };
+
+  const accountAOff = await hub.fetch(new Request("https://spot.internal/internal/disconnect-subject", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ subject: "firebase-account-a" }),
+  }));
+  assert.equal(accountAOff.status, 200);
+  assert.deepEqual(await accountAOff.json(), {
+    subjectDisconnected: true,
+    closedSockets: 1,
+    upstreamCloseConfirmed: true,
+    confirmed: true,
+  });
+  assert.equal(sockets[0].readyState, 3, "account A downstream socket must close");
+  assert.equal(sockets[1].readyState, 1, "account B downstream socket must remain open");
+  assert.equal(upstreamStops, 0, "shared upstream must remain while account B is subscribed");
+  assert.equal(hub.upstream.running, true);
+
+  const accountBOff = await hub.fetch(new Request("https://spot.internal/internal/disconnect-subject", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ subject: "firebase-account-b" }),
+  }));
+  assert.equal(accountBOff.status, 200);
+  assert.deepEqual(await accountBOff.json(), {
+    subjectDisconnected: true,
+    closedSockets: 1,
+    upstreamCloseConfirmed: true,
+    confirmed: true,
+  });
+  assert.equal(sockets[1].readyState, 3, "account B socket closes on its own OFF");
+  assert.equal(upstreamStops, 1, "last account OFF must stop the shared upstream");
+  assert.equal(hub.upstream.running, false);
+});
+
 test("owner stop-all closes every downstream socket and confirms upstream shutdown", async () => {
   const hub = harness();
   let stops = 0;

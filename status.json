@@ -63,7 +63,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🟡 Per-account controls exist in code; two-account isolation, pair switch, app exit/reopen and persisted OFF still require full acceptance."
+    "catatan": "🟡 Added Spot Durable Object regression coverage: account A OFF closes only A; account B remains subscribed and shared upstream stays live; last subscriber OFF closes upstream. Physical app lifecycle and multi-device acceptance remain open."
   },
   {
     "id": "S1-g",
