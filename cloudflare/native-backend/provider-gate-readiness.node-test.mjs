@@ -84,7 +84,7 @@ test("cTrader account IDs must be positive signed-64-bit decimal identifiers", (
   assert.equal(maxSigned64.accountIdValid, true);
 });
 
-test("cTrader readiness rejects absent or invalid symbol configuration", () => {
+test("cTrader readiness uses the authenticated provider catalogue when no optional allowlist is configured", () => {
   const base = {
     CTRADER_CLIENT_ID: "test-client-id",
     CTRADER_CLIENT_SECRET: "test-client-secret",
@@ -94,8 +94,10 @@ test("cTrader readiness rejects absent or invalid symbol configuration", () => {
     CTRADER_PROVIDER_TERMS_VERIFIED: "true",
     CTRADER_ZERO_COST_BILLING_VERIFIED: "true",
   };
+  assert.equal(ctraderConfigReady({ ...base }).ready, true);
+  assert.equal(ctraderConfigReady({ ...base }).symbolMode, "authenticated_provider_catalogue");
   for (const symbols of [
-    "", "EURUSD,,GBPUSD", "EURUSD,EURUSD", "@@@", "---",
+    "EURUSD,,GBPUSD", "EURUSD,EURUSD", "@@@", "---",
     "EURUSD,EUR.USD", "EURUSD,eur_usd", "EURUSD,EUR-USD",
   ]) {
     const readiness = ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: symbols });
