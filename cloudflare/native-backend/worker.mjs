@@ -1386,6 +1386,14 @@ async function ownerSpotUpstreamControl(request, env, authenticatedPrincipal = n
         return response.ok && result?.confirmed === true;
       } catch { return false; }
     }));
+    const legacySpot = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
+    try {
+      const response = await legacySpot.fetch("https://spot-hub.internal/internal/disconnect-subject", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ subject }),
+      });
+      const result = await response.json().catch(() => null);
+      outcomes.push(response.ok && result?.confirmed === true);
+    } catch { outcomes.push(false); }
     if (outcomes.some(value => !value)) return json({ error: "spot_account_shutdown_unconfirmed", enabled: false, revision: control.revision }, 503);
   }
   return json({ status: body.enabled ? "enabled" : "disabled", enabled: control.enabled === 1,
@@ -1451,7 +1459,7 @@ async function ownerCtraderControl(request, env, authenticatedPrincipal = null) 
   } catch { return json({ error: "ctrader_control_unavailable" }, 503); }
   if (!master) return json({ error: "ctrader_control_state_missing" }, 503);
   if (request.method === "GET") return json({
-    schema_version: 2, provider: "ctrader_open_api", enabled: account.enabled === 1,
+    schema_version: 1, provider: "ctrader_open_api", enabled: account.enabled === 1,
     revision: account.revision, updatedAtMs: account.updatedAtMs, readiness,
     providerGateEnabled: master.enabled === 1, scope: "authenticated-user-only",
   });
@@ -1476,7 +1484,7 @@ async function ownerCtraderControl(request, env, authenticatedPrincipal = null) 
     if (body.enabled) await writeAccountFeedControl(env.DB, subject, "ctrader_open_api", false).catch(() => {});
     return json({ error: "ctrader_account_lifecycle_unconfirmed", enabled: false }, 503);
   }
-  return json({ schema_version: 2, provider: "ctrader_open_api", enabled: row.enabled === 1,
+  return json({ schema_version: 1, provider: "ctrader_open_api", enabled: row.enabled === 1,
     revision: row.revision, updatedAtMs: row.updatedAtMs, readiness, scope: "authenticated-user-only",
     ...(body.enabled ? {} : { shutdownConfirmed: true }) });
 }
@@ -1673,8 +1681,13 @@ async function adminGlobalMarketFeedControl(request, env) {
       env.DB.prepare("SELECT subject_id AS subject FROM account_market_feed_controls WHERE provider='ctrader_open_api' ORDER BY subject_id LIMIT 501").all(),
     ]);
   } catch { return json({ error: "admin_global_feed_registry_unavailable", enabled: false }, 503); }
-  const shardRows = Array.isArray(shards?.results) ? shards.results.slice(0, 500) : [];
-  const userRows = Array.isArray(users?.results) ? users.results.slice(0, 500) : [];
+  const allShardRows = Array.isArray(shards?.results) ? shards.results : [];
+  const allUserRows = Array.isArray(users?.results) ? users.results : [];
+  if (allShardRows.length > 500 || allUserRows.length > 500) {
+    return json({ error: "admin_global_feed_registry_overflow", enabled: false }, 503);
+  }
+  const shardRows = allShardRows;
+  const userRows = allUserRows;
   const outcomes = await Promise.all([
     ...shardRows.map(async row => {
       const stub = spotInstrumentHub(env, row.canonicalId);
@@ -1694,6 +1707,26 @@ async function adminGlobalMarketFeedControl(request, env) {
       } catch { return false; }
     }),
   ]);
+  const legacyStops = await Promise.all([
+    (async () => {
+      try {
+        const stub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
+        const response = await stub.fetch("https://spot-hub.internal/internal/stop-all", { method: "POST" });
+        const result = await response.json().catch(() => null);
+        return response.ok && result?.confirmed === true && result?.upstreamCloseConfirmed === true &&
+          result?.downstreamCloseFailures === 0;
+      } catch { return false; }
+    })(),
+    (async () => {
+      try {
+        const stub = env.CTRADER_HUB.get(env.CTRADER_HUB.idFromName("ctrader:market-data:global:v1"));
+        const response = await stub.fetch("https://ctrader-hub.internal/internal/stop", { method: "POST" });
+        const result = await response.json().catch(() => null);
+        return response.ok && result?.confirmed === true;
+      } catch { return false; }
+    })(),
+  ]);
+  outcomes.push(...legacyStops);
   const confirmed = outcomes.every(Boolean);
   return json({ enabled: false, scope: "administrator-global-override", confirmed,
     stoppedSpotShards: shardRows.length, stoppedCtraderAccounts: userRows.length }, confirmed ? 200 : 503);

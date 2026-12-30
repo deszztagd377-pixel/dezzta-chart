@@ -83,12 +83,12 @@ async function request(baseUrl: string, idToken: string, enabled?: boolean, opti
       throw new CtraderServerControlError("Layanan kontrol cTrader sementara tidak tersedia.");
     }
     if (response.status === 401) throw new CtraderServerControlError("Sesi Firebase tidak valid.", 401);
-    if (response.status === 403) throw new CtraderServerControlError("Akun ini tidak memiliki hak pemilik cTrader.", 403);
+    if (response.status === 403) throw new CtraderServerControlError("Akun Firebase tidak diizinkan untuk kontrol feed cTrader.", 403);
     const payload: unknown = await response.json().catch(() => null);
     if (!response.ok) {
       const code = typeof payload === "object" && payload !== null && !Array.isArray(payload)
         ? String((payload as Record<string, unknown>).error ?? "") : "";
-      if (code === "ctrader_source_credentials_terms_or_zero_cost_gate_missing") {
+      if (code === "ctrader_provider_gate_or_configuration_not_ready") {
         throw new CtraderServerControlError("cTrader belum dapat ON: kredensial, persetujuan sumber, terms, atau zero-cost gate belum lengkap.", response.status);
       }
       throw new CtraderServerControlError("Permintaan kontrol cTrader ditolak.", response.status);

@@ -13,7 +13,7 @@ function controlUrl(baseUrl: string): URL {
     throw new Error("Market-data backend URL must use HTTP(S) without embedded credentials.");
   }
   if (import.meta.env.PROD && endpoint.protocol !== "https:") {
-    throw new Error("Production Spot global control requires HTTPS.");
+    throw new Error("Production Spot account feed control requires HTTPS.");
   }
   endpoint.pathname = "/v1/owner/spot/upstream";
   endpoint.search = "";
@@ -30,7 +30,7 @@ function assertToken(idToken: string): void {
 async function readPayload(response: Response): Promise<Record<string, unknown>> {
   const payload: unknown = await response.json().catch(() => null);
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
-    throw new Error("Spot global-control response is invalid.");
+    throw new Error("Spot account-feed response is invalid.");
   }
   return payload as Record<string, unknown>;
 }
@@ -53,23 +53,22 @@ export async function fetchSpotGlobalControl(
   if (!response.ok) {
     const code = typeof payload.error === "string" ? payload.error : "";
     if (response.status === 403 || code === "owner_access_required") {
-      throw new Error("Global Spot control is restricted to the configured owner account.");
+      throw new Error("Spot account feed control is restricted to the signed-in account.");
     }
-    throw new Error(code || "Spot global-control status is unavailable.");
+    throw new Error(code || "Spot account-feed status is unavailable.");
   }
   if (typeof payload.enabled !== "boolean" || typeof payload.canEnable !== "boolean" ||
       !Number.isSafeInteger(payload.revision) || Number(payload.revision) < 0 ||
       !Number.isSafeInteger(payload.updatedAtMs) || Number(payload.updatedAtMs) < 0 ||
-      !(payload.knownShardCount === null ||
-        (Number.isSafeInteger(payload.knownShardCount) && Number(payload.knownShardCount) >= 0))) {
-    throw new Error("Spot global-control status failed validation.");
+      false) {
+    throw new Error("Spot account-feed status failed validation.");
   }
   return {
     enabled: payload.enabled,
     canEnable: payload.canEnable,
     revision: Number(payload.revision),
     updatedAtMs: Number(payload.updatedAtMs),
-    knownShardCount: payload.knownShardCount === null ? null : Number(payload.knownShardCount),
+    knownShardCount: null,
   };
 }
 
@@ -96,26 +95,20 @@ export async function disableSpotGlobalUpstream(
   if (!response.ok) {
     const code = typeof payload.error === "string" ? payload.error : "";
     if (response.status === 403 || code === "owner_access_required") {
-      throw new Error("Global Spot control is restricted to the configured owner account.");
+      throw new Error("Spot account feed control is restricted to the signed-in account.");
     }
-    throw new Error(code || "Global Spot shutdown was not confirmed.");
+    throw new Error(code || "Spot account feed shutdown was not confirmed.");
   }
-  // The backend always stops the legacy shared object in addition to every
-  // registered per-instrument shard, hence the extra confirmed stop.
-  if (payload.status !== "stopped" || payload.confirmed !== true ||
+  if (payload.status !== "disabled" || payload.shutdownConfirmed !== true ||
       payload.enabled !== false || typeof payload.canEnable !== "boolean" ||
       !Number.isSafeInteger(payload.revision) || Number(payload.revision) < 0 ||
-      !Number.isSafeInteger(payload.knownShardCount) || Number(payload.knownShardCount) < 0 ||
-      !Number.isSafeInteger(payload.stoppedShardCount) || Number(payload.stoppedShardCount) < 0 ||
-      Number(payload.stoppedShardCount) !== Number(payload.knownShardCount) + 1) {
-    throw new Error("Global Spot shutdown response did not confirm every known shard and the legacy upstream.");
+      !Number.isSafeInteger(payload.updatedAtMs) || Number(payload.updatedAtMs) < 0) {
+    throw new Error("Spot account feed OFF was not confirmed.");
   }
   return {
-    enabled: false,
-    canEnable: payload.canEnable,
-    revision: Number(payload.revision),
-    updatedAtMs: Date.now(),
-    knownShardCount: Number(payload.knownShardCount),
+    enabled: false, canEnable: payload.canEnable,
+    revision: Number(payload.revision), updatedAtMs: Number(payload.updatedAtMs),
+    knownShardCount: null,
   };
 }
 
@@ -141,17 +134,17 @@ export async function enableSpotGlobalUpstream(
   if (!response.ok) {
     const code = typeof payload.error === "string" ? payload.error : "";
     if (response.status === 403 || code === "owner_access_required") {
-      throw new Error("Global Spot control is restricted to the configured owner account.");
+      throw new Error("Spot account feed control is restricted to the signed-in account.");
     }
-    if (response.status === 409 || code === "spot_source_terms_zero_cost_or_symbol_gate_not_approved") {
-      throw new Error("Global Spot ON is blocked: source approval, provider terms, zero-cost verification, and symbol allowlist must all pass.");
+    if (response.status === 409 || code === "spot_provider_gate_or_approval_not_ready") {
+      throw new Error("Spot account feed ON is blocked: source approval, provider terms, zero-cost verification, and symbol allowlist must all pass.");
     }
-    throw new Error(code || "Global Spot enable was not confirmed.");
+    throw new Error(code || "Spot account feed enable was not confirmed.");
   }
   if (payload.status !== "enabled" || payload.enabled !== true || payload.canEnable !== true ||
       !Number.isSafeInteger(payload.revision) || Number(payload.revision) < 0 ||
       !Number.isSafeInteger(payload.updatedAtMs) || Number(payload.updatedAtMs) < 0) {
-    throw new Error("Global Spot enable response failed validation.");
+    throw new Error("Spot account feed enable response failed validation.");
   }
   return {
     enabled: true,
