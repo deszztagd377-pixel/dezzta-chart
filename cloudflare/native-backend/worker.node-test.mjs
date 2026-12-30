@@ -432,8 +432,8 @@ test("authenticated account batch OFF turns off only that Firebase subject witho
     assert.equal(payload.confirmed, true);
     assert.equal(payload.scope, "authenticated-user-only");
     assert.deepEqual(payload.providers, [
-      { provider: "binanceSpot", confirmed: true },
-      { provider: "ctrader", confirmed: true },
+      { provider: "binanceSpot", confirmed: true, status: 200, error: null },
+      { provider: "ctrader", confirmed: true, status: 200, error: null },
     ]);
     assert.equal(accountStates.get("firebase-account-a:binance_spot").enabled, 0);
     assert.equal(accountStates.get("firebase-account-a:binance_spot").revision, 4);

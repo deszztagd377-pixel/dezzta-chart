@@ -8,7 +8,7 @@
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🟡 Migration 0015 dan public entitlement code are present. Prior exact HEAD had an extra D1 binding (3 SQL placeholders/4 values); this commit removes it and adds a regression assertion. Await exact-HEAD CI/deploy and production read-back."
+    "catatan": "🟢 Exact-HEAD CI: public Binance REST catalogue/all-pair smoke passed; APK build also passed. Production D1 catalogue parity/read-back and successful exact-HEAD deployment still required."
   },
   {
     "id": "S1-b",
@@ -43,7 +43,7 @@
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🟡 Scanner Pair is wired to selected-pair Binance depth updates and validates spread, multi-distance depth, imbalance, large visible levels, feed integrity, liquidity deltas, trade flow/CVD and per-pair explanations. Gate 10 and live acceptance still open."
+    "catatan": "🟡 Scanner Pair selected-pair Binance depth analytics are wired; frontend tests and type-check passed on 13ba7e3. Gate 10 identity/revocation and health/recovery policy tests passed, but formal runtime acceptance remains 0/10 pending owner/runtime evidence."
   },
   {
     "id": "S1-e",
@@ -63,21 +63,20 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🟡 Added authenticated signed-Firebase batch account-OFF regression: account A's Spot/cTrader controls turn OFF, B remains ON, provider masters remain unchanged, only A's cTrader DO is stopped. Spot shared-upstream and cTrader DO isolation tests also exist. Await exact-HEAD CI and physical lifecycle."
+    "catatan": "🟡 User-scoped Spot/cTrader OFF, isolated cTrader DO, and authenticated app-exit batch OFF are implemented. Exact-HEAD Worker regression failed only because the assertion omitted additive status=200/error=null diagnostics; corrected assertion is committed for rerun. Physical lifecycle E2E remains open."
   },
   {
     "id": "S1-g",
     "tugas": "Exact-HEAD CI, production deployment and Stage 1 closure",
     "status": "kuning",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965159",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965113",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965118",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965095",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965126",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214683"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52697091161",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52697091246",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52697091144",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52697091358",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52697091195",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52697091189"
     ],
-    "catatan": "🟡 D1 backup restore CI identified another stale schema assertion: current verifier counts 28 required columns, test expected 24. This commit corrects 24→28. WSS smoke, secret audit and cek-selesai passed on parent e3b0679; APK and Automated Tests still pending/failing at D1 foundation; deploy gated."
+    "catatan": "🟡 Exact HEAD 13ba7e3: Android APK Build, Production WSS Smoke, Secret Audit and cek-selesai passed. Automated Tests failed only at worker.node-test.mjs response-shape assertion (actual diagnostics status=200/error=null vs expected object); corrected assertion committed for exact-HEAD rerun. Deploy chain correctly stopped at CI gate; no deployment claimed."
   }
 ]

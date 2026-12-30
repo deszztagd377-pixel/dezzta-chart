@@ -1,3 +1,58 @@
+# AUTHORITATIVE CHECKPOINT — 30 DEC 2026 · EXACT HEAD 13ba7e3
+
+**Branch:** `work/cloudflare-native-backend`  
+**Execution:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Architecture:** Per-User Isolated Feed Control / User-Scoped ON/OFF + Isolated WebSocket Subscription.  
+**Deadline:** before 5 January 2027.
+
+## Stage status
+
+| Stage | Status | Acceptance gate |
+|---|---|---|
+| Stage 1 — Market-data foundation | 🔴 OPEN | Worker→physical APK real event, authorized cTrader depth, Scanner/Gate 10 formal acceptance, and physical lifecycle E2E remain open. |
+| Stage 2 | ⚪ LOCKED | Stage 1 acceptance required. |
+| Stage 3 | ⚪ LOCKED | Stage 2 acceptance required. |
+| Stage 4 | ⚪ LOCKED | Stage 3 acceptance required. |
+| Stage 5 | ⚪ LOCKED | Stage 4 acceptance required. |
+| Stage 6 — Release | ⚪ LOCKED | Stage 1–5 acceptance and final release checks required. |
+
+## Exact-HEAD verification — 13ba7e3
+
+- 🟢 [Production WSS Smoke #52697091144](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52697091144) — SUCCESS.
+- 🟢 [Full Git History Secret Audit #52697091358](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52697091358) — SUCCESS.
+- 🟢 [cek-selesai #52697091195](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52697091195) — SUCCESS.
+- 🟢 [Android APK Build #52697091246](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52697091246) — SUCCESS; installable debug APK artifact uploaded (SHA-256 `452b69d00e37b4ddb8a6c3d9c9de762e8cd3c4e4f05a1231838735f90d253177`). Preview publisher job also succeeded. CI build is not physical-device E2E or final production release.
+- 🔴 [Automated Tests #52697091161](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52697091161) — FAILED at the D1 backend foundation step from one over-strict assertion in the new account batch-OFF regression. Actual provider outcomes correctly include additive diagnostics `status: 200` and `error: null`; the assertion expected only `provider` and `confirmed`. This checkpoint fixes the test expectation, preserving the runtime response and diagnostics.
+- 🔴 [Deploy Production WSS Chain #52697091189](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52697091189) — stopped at exact-HEAD CI gate; deploy and authenticated production verification were skipped. No deployment is claimed from this HEAD.
+
+## Parallel blocker board
+
+| Workstream | Status | Verified progress / next acceptance |
+|---|---|---|
+| Binance catalogue + REST all-pair discovery | 🟢 CI VERIFIED | Live public catalogue smoke and frontend all-pair catalogue test passed. Production D1 parity/read-back and deployment still need exact-HEAD proof. |
+| Binance WSS → physical APK | 🔴 BLOCKED | No same real provider event identity/timestamp verified through Worker and physical APK. Keep feed OFF until authorized E2E. |
+| cTrader authenticated market depth | 🔴 BLOCKED | Adapter and read-only contract tests pass; live account/app credentials, allowed symbols, source/terms and zero-cost approval must be provisioned by an authorized administrator. |
+| Scanner Pair | 🟡 CODE + CI VERIFIED | Selected-pair Binance depth stream, sequence/freshness validation, spread/depth bands, imbalance, large visible levels, liquidity changes and trade-flow/CVD modules exist; frontend tests and type-check passed. Real physical feed and end-to-end acceptance remain open. |
+| Gate 10 | 🟡 POLICY TESTS VERIFIED | Identity/revocation and health/recovery policy tests passed in CI. Formal runtime acceptance remains 0/10 until owner/runtime evidence is recorded. |
+| Android physical E2E | 🔴 BLOCKED | APK CI artifact exists; no physical phone proof of the same real event/candle or lifecycle has been recorded. |
+| User-scoped OFF / isolated subscriptions | 🟡 IMPLEMENTED · REGRESSION FIX IN CI | Spot and cTrader use subject-scoped controls; app-exit endpoint is account-scoped and separate from admin Global OFF. This HEAD's regression failed only on response-shape assertion; corrected assertion is awaiting exact-HEAD CI. |
+| CI / production deploy | 🔴 BLOCKED | D1-step assertion fix must pass exact-HEAD CI; deployment chain must then pass and deployed SHA be read back. |
+
+## Safety invariants
+
+- Account A OFF must not change account B's D1 feed rows or cTrader Durable Object.
+- Shared Binance upstream remains while another authorized account is subscribed; last subscriber OFF closes it.
+- App exit uses authenticated account-scoped OFF; it never invokes admin Global OFF.
+- Provider availability gates remain distinct from per-account ON/OFF.
+- No automatic feed activation, no credentials in APK/chat, no simulated feed represented as real.
+- Rp0 constraint remains; no paid resource or billing-risk action was taken.
+
+## Evidence boundary
+
+The APK build, frontend tests, policy tests and Worker unit tests are CI evidence only. They do not prove a real Binance Worker→phone event, authenticated cTrader depth, or physical multi-account lifecycle. Stage 1 stays 🔴 OPEN; Stages 2–6 stay ⚪ LOCKED.
+
+---
+
 # AUTHORITATIVE CHECKPOINT — 30 DEC 2026 14:48 WIB
 
 **Branch:** `work/cloudflare-native-backend`  
