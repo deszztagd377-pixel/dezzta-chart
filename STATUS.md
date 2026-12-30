@@ -1,3 +1,68 @@
+# AUTHORITATIVE CHECKPOINT — 30 DEC 2026 14:05 WIB
+
+**Branch:** `work/cloudflare-native-backend`  
+**Parent:** `2580b9c215a1868d45bec5ba9dd76ec023c005c1`  
+**Execution:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Deadline:** before 5 January 2027.  
+**Architecture decision:** Per-User Isolated Feed Control / User-Scoped ON/OFF Control + Isolated WebSocket Subscription.  
+**Production controls:** Global and provider master gates remain OFF pending authorized activation.
+
+## Stage board
+
+| Stage | Status | Acceptance gate |
+|---|---|---|
+| Stage 1 — Market-data foundation | 🔴 OPEN | Real Binance Worker→physical APK event, authenticated cTrader depth, Scanner Pair/Gate 10, Android physical E2E and lifecycle acceptance remain open. |
+| Stage 2 | ⚪ LOCKED | Stage 1 acceptance required. |
+| Stage 3 | ⚪ LOCKED | Stage 2 acceptance required. |
+| Stage 4 | ⚪ LOCKED | Stage 3 acceptance required. |
+| Stage 5 | ⚪ LOCKED | Stage 4 acceptance required. |
+| Stage 6 — Release | ⚪ LOCKED | Stage 1–5 acceptance and release checks required. |
+
+## Exact-HEAD CI evidence — `2580b9c215a1868d45bec5ba9dd76ec023c005c1`
+
+- 🟢 Android APK Build #52694378724 — SUCCESS.
+- 🟢 Production WSS Smoke #52694378753 — SUCCESS.
+- 🟢 Full Git History Secret Audit #52694378674 — SUCCESS.
+- 🟢 `cek-selesai` #52694378683 — SUCCESS.
+- 🔴 Automated Tests #52694378657 — FAILURE in D1 backup restore verifier tests; exact failures: required table count was stale (19 vs 20), and verifier allowed Spot/cTrader provider master controls to be enabled in a restored backup.
+- 🔴 Deploy Production WSS #52694378741 — FAILURE at exact-commit CI gate; deployment and production verification jobs were skipped.
+- 🟢 Spot Durable Object isolation regression was added at this HEAD, but the CI failure prevents treating the overall suite as accepted.
+
+## CI fix in this checkpoint
+
+The restore verifier now fails closed when **any** provider master control is ON: WebSocket, OHLCV, Binance Spot, or cTrader. This preserves the administrator Global OFF safety boundary while account-scoped feed switches remain separate. The expected current schema table count is corrected from 19 to 20, matching the added `account_market_feed_controls` table.
+
+## Parallel blocker board
+
+| Workstream | Status | Next proof |
+|---|---|---|
+| Binance catalogue + public entitlement | 🟡 IN PROGRESS | Exact-HEAD tests, deploy, authenticated production read-back. |
+| Binance WSS → Worker → APK | 🔴 BLOCKED | Owner-authorized activation and same real event identity/timestamp on physical Android. |
+| cTrader authenticated depth | 🔴 BLOCKED | Authorized server-side credentials/account/symbol config and verified provider/source/terms/zero-cost approval. |
+| Scanner Pair + Gate 10 | 🟡 PARTIAL | Existing order-book analysis tests; confirm live depth snapshot ingestion and complete 10-gate evidence. |
+| Android physical E2E | 🔴 BLOCKED | Same real provider event and candle identity verified on phone. |
+| User-scoped OFF / isolation | 🟡 IN PROGRESS | Spot A-OFF/B-remains-connected regression exists; verify cTrader per-user DO and app pair-switch/exit/reopen behavior. |
+| CI / deployment | 🟡 IN PROGRESS | Re-run exact-HEAD Automated Tests and deploy gate after this correction. |
+
+## Isolation contract retained
+
+- User A ON/OFF controls only A's subscription.
+- User B remains subscribed when A switches OFF.
+- A shared Spot upstream stays open while any account remains subscribed; last subscriber OFF stops it.
+- cTrader hub remains keyed per account subject.
+- Global/provider master OFF overrides all account controls and remains administrator-only.
+- Default account feed state remains OFF; no automatic feed activation.
+- No secrets in APK/chat; cTrader provider configuration requires authorized server-side provisioning.
+
+## Evidence boundaries
+
+- Level-1 bookTicker is not full DOM.
+- Direct Binance public CI benchmark is not Cloudflare Worker→physical APK proof.
+- APK CI build is not physical Android E2E.
+- Do not deploy or mark Stage 1 closed until required exact-HEAD CI and external acceptance gates pass.
+
+---
+
 # AUTHORITATIVE CHECKPOINT — 30 DEC 2026 13:38 WIB
 
 **Branch:** `work/cloudflare-native-backend`  

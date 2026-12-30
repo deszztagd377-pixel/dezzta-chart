@@ -22,7 +22,7 @@ class D1BackupDumpVerificationTests(unittest.TestCase):
         result = verify_dump_text(self.build_schema_dump())
         self.assertTrue(result["valid"])
         self.assertEqual(result["integrity"], "ok")
-        self.assertEqual(result["required_tables"], 19)
+        self.assertEqual(result["required_tables"], 20)
         self.assertEqual(result["required_columns"], 24)
         self.assertEqual(result["foreign_key_violations"], 0)
         self.assertEqual(set(result["control_row_counts"]), {
@@ -72,7 +72,7 @@ CREATE TABLE active_quote_hubs (
         with self.assertRaisesRegex(ValueError, "backup_restore_sql_invalid"):
             verify_dump_text("CREATE TABLE broken(")
 
-    def test_restored_backup_with_any_global_control_enabled_is_rejected(self):
+    def test_restored_backup_with_any_provider_master_control_enabled_is_rejected(self):
         control_tables = (
             "websocket_server_control",
             "ohlcv_server_control",
