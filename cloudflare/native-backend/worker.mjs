@@ -1645,35 +1645,95 @@ async function ownerMarketFeedsOff(request, env) {
   }, shutdown.confirmed ? 200 : 503);
 }
 
+async function ownerServerControl(request, env, authenticatedPrincipal = null) {
+  if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.QUOTE_HUB)) return json({ error: "websocket_server_control_unavailable" }, 503);
+  const authentication = authenticatedPrincipal ? { principal: authenticatedPrincipal } : await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  if (typeof env.WEBSOCKET_OWNER_UID !== "string" || authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
+    return json({ error: "owner_access_required" }, 403);
+  }
+  if (request.method === "GET") {
+    const row = await env.DB.prepare("SELECT enabled,revision,updated_at_ms AS updatedAtMs FROM websocket_server_control WHERE id=1").first();
+    if (!row) return json({ error: "websocket_server_control_state_missing" }, 503);
+    return json({ schema_version: 1, enabled: row.enabled === 1, revision: row.revision,
+      updatedAtMs: row.updatedAtMs, scope: "administrator-global-override" });
+  }
+  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  const body = await readSmallJson(request, 1024);
+  if (!body || Object.keys(body).length !== 1 || typeof body.enabled !== "boolean") return json({ error: "invalid_websocket_server_control_request" }, 400);
+  if (body.enabled && env.BIQUOTE_SOURCE_APPROVED !== "true") return json({ error: "quote_source_not_approved" }, 409);
+  const row = await env.DB.prepare(
+    "UPDATE websocket_server_control SET enabled=?,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1 RETURNING enabled,revision,updated_at_ms AS updatedAtMs",
+  ).bind(body.enabled ? 1 : 0, Date.now(), authentication.principal.subject).first();
+  if (!row) return json({ error: "websocket_server_control_state_missing" }, 503);
+  if (!body.enabled) {
+    try {
+      const stub = env.QUOTE_HUB.get(env.QUOTE_HUB.idFromName("biquote:indicative:global"));
+      const response = await stub.fetch("https://quote-hub.internal/internal/stop", { method: "POST" });
+      const result = await response.json().catch(() => null);
+      const confirmed = response.ok && result?.stopped === true && result?.downstreamCloseFailures === 0 &&
+        result?.upstreamCloseFailed !== true && result?.leaseCleanup?.confirmed === true;
+      if (!confirmed) return json({ error: "websocket_server_disabled_stop_unconfirmed" }, 503);
+    } catch { return json({ error: "websocket_server_disabled_stop_unconfirmed" }, 503); }
+  }
+  return json({ schema_version: 1, enabled: row.enabled === 1, revision: row.revision,
+    updatedAtMs: row.updatedAtMs, scope: "administrator-global-override" });
+}
+
 async function adminGlobalMarketFeedControl(request, env) {
   if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_HUB) ||
-      !validDurableObjectNamespace(env?.CTRADER_HUB)) return json({ error: "admin_global_feed_control_unavailable" }, 503);
+      !validDurableObjectNamespace(env?.CTRADER_HUB) || !validDurableObjectNamespace(env?.QUOTE_HUB) ||
+      !validDurableObjectNamespace(env?.OHLCV_HUB)) return json({ error: "admin_global_feed_control_unavailable" }, 503);
   const auth = await authenticateRequest(request, env);
   if (auth.response) return auth.response;
-  if (typeof env.WEBSOCKET_OWNER_UID !== "string" ||
-      auth.principal.subject !== env.WEBSOCKET_OWNER_UID) return json({ error: "admin_owner_required" }, 403);
+  if (typeof env.WEBSOCKET_OWNER_UID !== "string" || auth.principal.subject !== env.WEBSOCKET_OWNER_UID) {
+    return json({ error: "admin_owner_required" }, 403);
+  }
   if (request.method === "GET") {
-    const [spot, ctrader] = await Promise.all([
+    const [websocket, ohlcv, spot, ctrader] = await Promise.all([
+      env.DB.prepare("SELECT enabled FROM websocket_server_control WHERE id=1").first(),
+      env.DB.prepare("SELECT enabled FROM ohlcv_server_control WHERE id=1").first(),
       env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(),
       env.DB.prepare("SELECT enabled FROM ctrader_market_data_control WHERE id=1").first(),
     ]);
-    return json({ scope: "administrator-global-override",
-      enabled: spot?.enabled === 1 && ctrader?.enabled === 1,
-      providers: { binanceSpot: spot?.enabled === 1, ctrader: ctrader?.enabled === 1 } });
+    const providers = { websocket: websocket?.enabled === 1, ohlcv: ohlcv?.enabled === 1,
+      binanceSpot: spot?.enabled === 1, ctrader: ctrader?.enabled === 1 };
+    return json({ scope: "administrator-global-override", enabled: Object.values(providers).every(Boolean), providers });
   }
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const body = await readSmallJson(request, 1024);
   if (!body || Object.keys(body).length !== 1 || typeof body.enabled !== "boolean") return json({ error: "invalid_admin_global_feed_request" }, 400);
+  const internalRequest = () => new Request(request.url, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: body.enabled }),
+  });
+  if (body.enabled) {
+    const [websocketResponse, ohlcvResponse] = await Promise.all([
+      ownerServerControl(internalRequest(), env, auth.principal),
+      ownerOhlcvControl(internalRequest(), env, auth.principal),
+    ]);
+    if (!websocketResponse.ok || !ohlcvResponse.ok) {
+      const [websocketDetail, ohlcvDetail] = await Promise.all([
+        websocketResponse.json().catch(() => null), ohlcvResponse.json().catch(() => null),
+      ]);
+      return json({ error: "admin_global_provider_enable_not_ready", websocket: websocketDetail, ohlcv: ohlcvDetail }, 409);
+    }
+    const now = Date.now();
+    try {
+      await env.DB.batch([
+        env.DB.prepare("UPDATE spot_market_data_control SET enabled=1,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1").bind(now, auth.principal.subject),
+        env.DB.prepare("UPDATE ctrader_market_data_control SET enabled=1,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1").bind(now, auth.principal.subject),
+      ]);
+    } catch { return json({ error: "admin_global_feed_state_persistence_failed" }, 503); }
+    return json({ enabled: true, scope: "administrator-global-override", accountFeedsRemainOff: true });
+  }
   const now = Date.now();
   try {
-    const statements = [
-      env.DB.prepare("UPDATE spot_market_data_control SET enabled=?,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1").bind(body.enabled ? 1 : 0, now, auth.principal.subject),
-      env.DB.prepare("UPDATE ctrader_market_data_control SET enabled=?,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1").bind(body.enabled ? 1 : 0, now, auth.principal.subject),
-      ...(!body.enabled ? [env.DB.prepare("UPDATE account_market_feed_controls SET enabled=0,revision=revision+1,updated_at_ms=? WHERE enabled=1").bind(now)] : []),
-    ];
-    await env.DB.batch(statements);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE spot_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1").bind(now, auth.principal.subject),
+      env.DB.prepare("UPDATE ctrader_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1").bind(now, auth.principal.subject),
+      env.DB.prepare("UPDATE account_market_feed_controls SET enabled=0,revision=revision+1,updated_at_ms=? WHERE enabled=1").bind(now),
+    ]);
   } catch { return json({ error: "admin_global_feed_state_persistence_failed" }, 503); }
-  if (body.enabled) return json({ enabled: true, scope: "administrator-global-override", accountFeedsRemainOff: true });
   let shards, users;
   try {
     [shards, users] = await Promise.all([
@@ -1681,13 +1741,13 @@ async function adminGlobalMarketFeedControl(request, env) {
       env.DB.prepare("SELECT subject_id AS subject FROM account_market_feed_controls WHERE provider='ctrader_open_api' ORDER BY subject_id LIMIT 501").all(),
     ]);
   } catch { return json({ error: "admin_global_feed_registry_unavailable", enabled: false }, 503); }
-  const allShardRows = Array.isArray(shards?.results) ? shards.results : [];
-  const allUserRows = Array.isArray(users?.results) ? users.results : [];
-  if (allShardRows.length > 500 || allUserRows.length > 500) {
-    return json({ error: "admin_global_feed_registry_overflow", enabled: false }, 503);
-  }
-  const shardRows = allShardRows;
-  const userRows = allUserRows;
+  const shardRows = Array.isArray(shards?.results) ? shards.results : [];
+  const userRows = Array.isArray(users?.results) ? users.results : [];
+  if (shardRows.length > 500 || userRows.length > 500) return json({ error: "admin_global_feed_registry_overflow", enabled: false }, 503);
+  const [websocketResponse, ohlcvResponse] = await Promise.all([
+    ownerServerControl(internalRequest(), env, auth.principal),
+    ownerOhlcvControl(internalRequest(), env, auth.principal),
+  ]);
   const outcomes = await Promise.all([
     ...shardRows.map(async row => {
       const stub = spotInstrumentHub(env, row.canonicalId);
@@ -1713,8 +1773,7 @@ async function adminGlobalMarketFeedControl(request, env) {
         const stub = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
         const response = await stub.fetch("https://spot-hub.internal/internal/stop-all", { method: "POST" });
         const result = await response.json().catch(() => null);
-        return response.ok && result?.confirmed === true && result?.upstreamCloseConfirmed === true &&
-          result?.downstreamCloseFailures === 0;
+        return response.ok && result?.confirmed === true && result?.upstreamCloseConfirmed === true && result?.downstreamCloseFailures === 0;
       } catch { return false; }
     })(),
     (async () => {
@@ -1726,10 +1785,10 @@ async function adminGlobalMarketFeedControl(request, env) {
       } catch { return false; }
     })(),
   ]);
-  outcomes.push(...legacyStops);
-  const confirmed = outcomes.every(Boolean);
+  const confirmed = websocketResponse.ok && ohlcvResponse.ok && outcomes.every(Boolean) && legacyStops.every(Boolean);
   return json({ enabled: false, scope: "administrator-global-override", confirmed,
-    stoppedSpotShards: shardRows.length, stoppedCtraderAccounts: userRows.length }, confirmed ? 200 : 503);
+    stoppedSpotShards: shardRows.length, stoppedCtraderAccounts: userRows.length,
+    websocketOffConfirmed: websocketResponse.ok, ohlcvOffConfirmed: ohlcvResponse.ok }, confirmed ? 200 : 503);
 }
 
 async function handleRequest(request, env) {

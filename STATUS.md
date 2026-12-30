@@ -580,3 +580,8 @@ The first implementation commit is under exact-HEAD CI. Follow-up work updates c
 - Deployment workflow now triggers when account-control UI/client code changes, not only Worker files.
 - Push deployments verify the selected SHA is still the branch HEAD before CI wait and again before publishing, preventing stale intermediate commits from deploying after a newer account-control client commit.
 - Spot panel lifecycle messaging now names the account feed rather than a global Spot switch.
+
+
+# ADMIN GLOBAL OFF COVERAGE — 30 DEC 2026
+
+Administrator Global OFF now includes the quote/WebSocket and OHLCV master controls in addition to Binance Spot and cTrader. Daily user/app-exit OFF remains account-scoped for Spot and cTrader. Global OFF requires the configured owner UID, resets all account control rows to OFF, and confirms shutdown across provider hubs.
