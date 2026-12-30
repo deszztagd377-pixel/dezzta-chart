@@ -11,7 +11,9 @@ function validSymbol(value, env) {
   const allowed = typeof env?.CTRADER_ALLOWED_SYMBOLS === "string"
     ? env.CTRADER_ALLOWED_SYMBOLS.split(",").map(item => item.trim()).filter(Boolean)
     : [];
-  return allowed.includes(value);
+  // If no optional DEZZTA allowlist is configured, the authenticated provider
+  // symbol catalogue inside the adapter is authoritative.
+  return allowed.length === 0 || allowed.includes(value);
 }
 
 const SOCKET_CLOSE_CONFIRM_TIMEOUT_MS = 1_000;
