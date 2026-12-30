@@ -78,6 +78,6 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214683"
     ],
-    "catatan": "🟡 Two exact-HEAD CI blockers were fixed in preceding commit e9fa2a2. New commit fixes public Spot D1 placeholder mismatch; exact-HEAD CI queued, deploy remains gated."
+    "catatan": "🟡 Commit 98623f2 fixed the public Spot query's 3-placeholder/4-binding defect and added a binding regression assertion. This checkpoint also updates both D1 migration-count gates from 14 to 15. New exact-HEAD CI required; deployment remains gated."
   }
 ]

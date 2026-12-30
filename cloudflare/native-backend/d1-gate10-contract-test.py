@@ -3,7 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 MIGRATIONS = sorted((ROOT / "migrations").glob("*.sql"))
-assert len(MIGRATIONS) == 14, f"Expected 14 D1 migrations, got {len(MIGRATIONS)}"
+assert len(MIGRATIONS) == 15, f"Expected 15 D1 migrations, got {len(MIGRATIONS)}"
 
 db = sqlite3.connect(":memory:")
 db.execute("PRAGMA foreign_keys = ON")

@@ -1,3 +1,58 @@
+# AUTHORITATIVE CHECKPOINT — 30 DEC 2026 13:31 WIB
+
+**Branch:** `work/cloudflare-native-backend`  
+**Parent:** `98623f2f02674cf7c2d5dcb1a0c3d5f3f50f5035`  
+**Execution:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Deadline:** before 5 January 2027.  
+**Production controls:** Global, Binance Spot and cTrader remain OFF until authorized activation.
+
+## Stage board
+
+| Stage | Status | Acceptance gate |
+|---|---|---|
+| Stage 1 — Market-data foundation | 🔴 OPEN | Real Binance Worker→physical APK event, cTrader authenticated depth, Scanner Pair/Gate 10, physical Android E2E and lifecycle acceptance remain incomplete. |
+| Stage 2 | ⚪ LOCKED | Stage 1 acceptance required. |
+| Stage 3 | ⚪ LOCKED | Stage 2 acceptance required. |
+| Stage 4 | ⚪ LOCKED | Stage 3 acceptance required. |
+| Stage 5 | ⚪ LOCKED | Stage 4 acceptance required. |
+| Stage 6 — Release | ⚪ LOCKED | Stage 1–5 acceptance and release checks required. |
+
+## Latest exact-HEAD checks
+
+- 🟡 Automated Tests #52693954908 — pending at previous HEAD `98623f2`; this checkpoint adds the migration-count correction discovered by reading the next CI gate.
+- 🟡 APK Build #52693954892 — pending at previous HEAD.
+- 🟡 Production WSS Smoke #52693954933 — queued at previous HEAD.
+- 🟡 Secret Audit #52693954927 — queued at previous HEAD.
+- 🟡 `cek-selesai` #52693954920 — queued at previous HEAD.
+- 🟡 Deploy #52693954861 — pending and must wait for exact-HEAD required CI.
+- Prior exact HEAD `84ce0f9` failures already corrected in commits `e9fa2a2` and `98623f2`: stale global-OFF error assertion, CI concurrency policy, and the extra D1 query binding.
+
+## Newly identified migration gate
+
+Migration `0015_public_spot_catalog_entitlements.sql` raised the D1 chain from 14 to 15. The dedicated public-entitlement test already checks the 15-migration chain, but the Gate 10 contract test and inline CI D1 foundation test still expected 14. This commit updates both assertions to 15 without changing any production schema or relaxing safety checks.
+
+## Parallel blocker board
+
+| Workstream | Status | Next proof |
+|---|---|---|
+| Binance public Spot catalogue entitlement | 🟡 IN PROGRESS | Exact-HEAD migration and D1 endpoint tests, then deploy/read-back. |
+| Binance WSS → Worker → APK | 🔴 BLOCKED | Owner-authorized one-pair activation and same-event physical-device proof. |
+| cTrader authenticated depth | 🔴 BLOCKED | Authorized server-side credentials, account/symbol config and source/terms/zero-cost approvals. |
+| Scanner Pair + Gate 10 | 🟡 PARTIAL | Full depth scanner acceptance and Gate 10 evidence remain open; Level-1 REST is not full DOM. |
+| Android physical E2E | 🔴 BLOCKED | Real provider event/candle verified on the phone; CI APK build alone is insufficient. |
+| Account OFF / pair switch / app exit | 🟡 PARTIAL | Two-account isolation and full lifecycle proof remain open. |
+| CI / deployment | 🟡 IN PROGRESS | Exact-HEAD CI rerun after the two prior test fixes and migration assertion update. |
+
+## Safety / execution constraints
+
+- Public Binance catalogue entitlement is read-only and available only after Firebase authentication; per-account feed controls remain separate.
+- No Firebase auth bypass, no direct production D1 writes, no automatic provider activation.
+- cTrader credentials and approvals must be supplied by an authorized provider administrator and stored server-side; never request secrets in chat.
+- Keep data labels honest: bookTicker is Level-1, not full depth; CI public WSS benchmark is not Worker→APK proof.
+- Deploy only after required exact-HEAD CI passes. Do not mark Stage 1 green from code or test-only evidence.
+
+---
+
 # AUTHORITATIVE CHECKPOINT — 30 DEC 2026 13:25 WIB
 
 **Branch:** `work/cloudflare-native-backend`  
