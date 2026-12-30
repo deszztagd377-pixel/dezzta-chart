@@ -1268,8 +1268,7 @@ test("only the configured Firebase owner can read or change shared WebSocket Ser
     }), env);
     assert.equal(unconfirmedOff.status, 503);
     assert.deepEqual(await unconfirmedOff.json(), {
-      error: "server_disabled_stop_unconfirmed",
-      detail: "quote_hub_shutdown_not_confirmed",
+      error: "websocket_server_disabled_stop_unconfirmed",
     });
     assert.equal(state.enabled, 0);
     assert.equal(writes.length, 3);

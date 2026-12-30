@@ -1,3 +1,65 @@
+# AUTHORITATIVE CHECKPOINT — 30 DEC 2026 13:17 WIB
+
+**Branch:** `work/cloudflare-native-backend`  
+**Parent checkpoint:** `84ce0f99f5ea75c628c4f6e1a939d6c10caf8860`  
+**Execution:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Deadline:** before 5 January 2027.  
+**Scope:** Stage 1–6 only. No PR, no new stage, no synthetic data presented as live.  
+**Production safety:** keep Global, Binance Spot and cTrader controls OFF until an authorized owner/provider administrator deliberately approves activation.
+
+This checkpoint supersedes older status snapshots below. Older entries are retained as history, not current state.
+
+## Stage status
+
+| Stage | Status | Acceptance boundary |
+|---|---|---|
+| Stage 1 — Market-data foundation | 🔴 OPEN | Real Binance Worker→physical APK event, authenticated cTrader depth (if retained as Stage 1 requirement), Scanner Pair + Gate 10, physical Android E2E and lifecycle proof remain incomplete. |
+| Stage 2 | ⚪ LOCKED | Opens only after Stage 1 acceptance. |
+| Stage 3 | ⚪ LOCKED | Opens only after Stage 2 acceptance. |
+| Stage 4 | ⚪ LOCKED | Opens only after Stage 3 acceptance. |
+| Stage 5 | ⚪ LOCKED | Opens only after Stage 4 acceptance. |
+| Stage 6 — Release | ⚪ LOCKED | APK release only after Stage 1–5 acceptance and release checks. |
+
+## Current exact-HEAD evidence — `84ce0f99f5ea75c628c4f6e1a939d6c10caf8860`
+
+- 🟢 Android APK Build — [run #52689214589](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214589), SUCCESS. This proves CI build only, not physical-device E2E.
+- 🟢 Production WSS Smoke — [run #52689214632](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632), SUCCESS. It is not an authenticated provider-to-device event.
+- 🟢 Full Git History Secret Audit — [run #52689214555](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214555), SUCCESS.
+- 🟢 `cek-selesai` — [run #52689214570](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214570), SUCCESS.
+- 🔴 Automated Tests — [run #52689214683](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214683), FAILURE: 1 Node assertion mismatch, D1 foundation suite halted at that failure, and 1 backend workflow-policy test failed; 1,861 backend tests passed.
+- 🔴 Deploy Production WSS Chain — [run #52689214577](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214577), FAILURE at exact-commit CI gate; deploy and production verification steps were skipped.
+- 🟢 Real Binance public Spot benchmark inside CI completed successfully on the exact HEAD. It measures direct public Binance connectivity from the GitHub runner only; it does not prove Cloudflare ingress or Android delivery.
+
+## Parallel blocker board
+
+| Workstream | Status | Evidence / next boundary |
+|---|---|---|
+| Binance public catalogue | 🟡 READY IN PRIOR PRODUCTION READ-BACK; current entitlement migration awaiting CI/deploy | 1,389-item catalogue was previously read back in production. Commit `84ce0f99f5ea75c628c4f6e1a939d6c10caf8860` adds public Spot catalogue entitlements for authenticated app accounts. Verify exact D1 migration and read endpoint after deployment. |
+| Binance Spot WSS → Worker → APK | 🔴 BLOCKED | Global/provider gates remain OFF; no same-event physical APK proof. Keep one-pair-only stream and per-account isolation. |
+| cTrader authenticated depth | 🔴 BLOCKED | Adapter/runtime tests exist; production credentials, account/symbol config and source/terms/zero-cost approvals are absent. An authorized provider administrator must provision server-side values. |
+| Scanner Pair + Gate 10 | 🟡 PARTIAL | Public Spot metadata and Level-1 foundation exist; full depth scanner acceptance and Gate 10 0/10 remain open. |
+| Android physical E2E | 🔴 BLOCKED | APK CI build is green; real provider event/candle identity and timestamp have not been verified on the phone. |
+| Account OFF / pair switch / app exit | 🟡 PARTIAL | Account-scoped controls exist in code; multi-account isolation, pair switch, app exit/reopen and persistent OFF need full acceptance tests and physical verification. |
+| CI / deployment | 🔴 BLOCKED | Two concrete test failures block the exact-HEAD deployment gate. Fix and rerun before any deployment. |
+
+## Confirmed exact-HEAD CI failures to fix
+
+1. `cloudflare/native-backend/worker.node-test.mjs`: the shared WebSocket Master OFF failure contract now returns the stable generic `websocket_server_disabled_stop_unconfirmed` error; the test still expected the retired `server_disabled_stop_unconfirmed` plus `detail` shape.
+2. `backend/tests/test_ci_dependency_audit_order.py`: the workflow-policy test requires `cancel-in-progress: false` so active critical CI runs finish while GitHub replaces only stale pending runs. `.github/workflows/ci.yml` currently violates that policy with `true`.
+3. The D1 foundation suite stops when the Node contract test fails. The separate migration test already verifies the 15-migration chain and public Spot entitlement migration; do not change provider defaults or weaken migration assertions to hide the failure.
+
+## External authorization blockers — do not bypass
+
+- Binance live activation requires the authorized owner to use the owner-authenticated control. Do not bypass Firebase authentication, directly mutate production D1, or enable feeds on the user's behalf.
+- cTrader requires authorized provider-side account configuration and verified source/terms/zero-cost approval. Do not fabricate credentials or approvals; never put secrets in chat or the APK.
+- No production feed was enabled by this checkpoint.
+
+## Execution rule
+
+Fix the two exact test/policy failures independently, update this checkpoint and `status.json`, rerun exact-HEAD CI, and deploy only after all required exact-HEAD checks pass. In parallel, continue code-side Scanner Pair and adapter validation that does not depend on production credentials. Do not call Stage 1 complete from CI or direct-provider benchmark evidence alone.
+
+---
+
 # CURRENT CHECKPOINT — 30 DEC 2026
 
 **Code checkpoint:** `679d074538270ad7a2dd55e9619e99f248f3e87c`  

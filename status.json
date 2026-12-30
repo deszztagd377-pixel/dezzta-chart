@@ -5,9 +5,10 @@
     "status": "kuning",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
-      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments"
+      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🟡 Catalogue readiness is not live ingress proof. No provider feed was enabled in this repair; same real Binance event through Worker→APK remains unproven."
+    "catatan": "🟡 Katalog 1.389 instrumen pernah terbaca READY di produksi; HEAD 84ce0f9 menambah migrasi entitlement Spot publik untuk akun terautentikasi. Migrasi baru belum terdeploy karena CI gagal."
   },
   {
     "id": "S1-b",
@@ -15,9 +16,10 @@
     "status": "blocked",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965118"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965118",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🔴 BLOCKED until authenticated one-pair Binance Spot event reaches physical APK with matching event identity/timestamp. Per-account OFF isolation is under exact-HEAD CI verification."
+    "catatan": "🔴 Belum ada event Binance real yang sama terbukti melewati Worker sampai APK fisik. Global/provider feed tetap OFF; aktivasi wajib owner-authenticated."
   },
   {
     "id": "S1-c",
@@ -27,9 +29,10 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/679d074538270ad7a2dd55e9619e99f248f3e87c",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965159",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965128",
-      "https://help.ctrader.com/open-api/account-authentication/"
+      "https://help.ctrader.com/open-api/account-authentication/",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🔴 BLOCKED: cTrader credentials/account/symbol config and source/terms/zero-cost approval evidence remain absent. Runtime checks do not substitute for authenticated live depth."
+    "catatan": "🔴 Adapter dan runtime tests tersedia, tetapi konfigurasi akun/provider, kredensial server-side, allowed symbols serta persetujuan sumber/terms/zero-cost belum tersedia dari administrator provider."
   },
   {
     "id": "S1-d",
@@ -37,40 +40,44 @@
     "status": "kuning",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965159",
-      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments"
+      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🟡 PARTIAL: catalogue/Level-1 foundation exists; full live depth scanner and Gate 10 remain unaccepted (0/10)."
+    "catatan": "🟡 Fondasi katalog dan Level-1 tersedia; scanner depth penuh belum diterima dan Gate 10 masih 0/10."
   },
   {
     "id": "S1-e",
     "tugas": "Android real-candle physical-device E2E",
     "status": "blocked",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965113"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965113",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214589"
     ],
-    "catatan": "🔴 BLOCKED: APK CI build is not physical-device E2E. Same-event live candle proof remains outstanding."
+    "catatan": "🔴 APK CI Build sukses pada #52689214589, tetapi belum ada E2E perangkat fisik dengan event/candle real yang identitas dan timestamp-nya cocok."
   },
   {
     "id": "S1-f",
     "tugas": "Global OFF and WSS lifecycle",
     "status": "kuning",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🟡 Per-account feed control code/UI is implemented. Firebase client config now loads lazily from the backend HTTPS endpoint; Worker app ID provisioning, exact-HEAD CI and physical sign-in/isolation/app-exit tests remain open."
+    "catatan": "🟡 Kontrol akun sudah ada dalam kode; isolasi dua akun, pair switch, app exit/reopen, dan persistensi OFF masih perlu tes penerimaan penuh serta verifikasi HP."
   },
   {
     "id": "S1-g",
     "tugas": "Exact-HEAD CI, production deployment and Stage 1 closure",
-    "status": "kuning",
+    "status": "blocked",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965159",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965113",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965118",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965095",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965126",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214683"
     ],
-    "catatan": "🟡 On 2cfaace, Secret Audit, Production WSS Smoke and cek-selesai passed; APK frontend tests had 859 pass/1 stale assertion failure now corrected. Automated Tests are configured to supersede stale same-branch runs; current exact-HEAD rerun required."
+    "catatan": "🔴 Exact HEAD 84ce0f9: Automated Tests #52689214683 gagal; Deploy #52689214577 berhenti di exact-commit CI gate. Smoke #52689214632, Secret Audit #52689214555, cek-selesai #52689214570, dan Android APK Build #52689214589 lulus."
   }
 ]
