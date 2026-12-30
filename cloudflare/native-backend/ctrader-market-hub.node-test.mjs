@@ -102,6 +102,37 @@ test("cTrader hub starts one live adapter only when global control is ON", async
   assert.equal(hub.health().sequenceAvailable, false);
 });
 
+test("cTrader hub defaults to the authenticated provider catalogue and rejects malformed explicit allowlists", async () => {
+  let adapterStarts = 0;
+  const adapterFactory = (_env, callbacks) => {
+    const adapter = fakeAdapterFactory(_env, callbacks);
+    const start = adapter.start.bind(adapter);
+    adapter.start = async symbol => { adapterStarts += 1; return start(symbol); };
+    return adapter;
+  };
+  const catalogueHub = new CtraderMarketHub(makeState(), {
+    DB: makeDb(1),
+  }, { adapterFactory });
+  const catalogueResponse = await catalogueHub.fetch(new Request("https://hub.internal/internal/start", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ symbol: "EURUSD" }),
+  }));
+  assert.equal(catalogueResponse.status, 200);
+  assert.equal(adapterStarts, 1);
+
+  for (const symbols of ["EURUSD,,GBPUSD", "EURUSD,EURUSD", "EURUSD,@@@"]) {
+    const malformedHub = new CtraderMarketHub(makeState(), {
+      DB: makeDb(1), CTRADER_ALLOWED_SYMBOLS: symbols,
+    }, { adapterFactory });
+    const response = await malformedHub.fetch(new Request("https://hub.internal/internal/start", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ symbol: "EURUSD" }),
+    }));
+    assert.equal(response.status, 400, symbols);
+    assert.equal(adapterStarts, 1, "malformed allowlist must not start a provider socket");
+  }
+});
+
 test("cTrader connect upgrade failure closes the orphan upstream and persists OFF", async () => {
   const state = makeState();
   const db = makeDb(1);
