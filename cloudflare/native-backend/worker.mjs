@@ -992,9 +992,9 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
       ).bind(item.symbol, item.baseAsset, item.quoteAsset, canonicalId, nowMs));
       statements.push(env.DB.prepare(
         "INSERT INTO instrument_entitlements(subject_id,canonical_id,status,granted_at_ms,revoked_at_ms) " +
-        "VALUES(?,?,'active',?,NULL) ON CONFLICT(subject_id,canonical_id) DO UPDATE SET " +
+        "VALUES('__public__',?,'active',?,NULL) ON CONFLICT(subject_id,canonical_id) DO UPDATE SET " +
         "status='active',granted_at_ms=excluded.granted_at_ms,revoked_at_ms=NULL",
-      ).bind(principal.subject, canonicalId, nowMs));
+      ).bind(canonicalId, nowMs));
       }
       const results = await env.DB.batch(statements);
       if (!Array.isArray(results) || results.length !== statements.length ||
@@ -1043,7 +1043,7 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
     syncedSymbols: selected.map(item => item.symbol),
     symbolCount: selected.length,
     catalogueMode: allowlist.allTradingSpot ? "all_trading_spot" : "explicit_allowlist",
-    entitlementSubject: principal.subject,
+    entitlementScope: "public-spot-catalog",
     marketDataControlChanged: false,
     providerActivationChanged: false,
   });
@@ -1132,7 +1132,7 @@ async function listAuthorizedSpotInstruments(request, env, fetchImpl = fetch) {
       "JOIN instrument_entitlements e ON e.canonical_id=i.canonical_id " +
       "WHERE m.provider='binance_spot' AND m.dataset='SPOT' AND m.market_type='spot' " +
       "AND m.valid_from_ns<=? AND (m.valid_to_ns IS NULL OR m.valid_to_ns>?) " +
-      "AND i.is_active=1 AND e.subject_id=? AND e.status='active' " +
+      "AND i.is_active=1 AND e.subject_id='__public__' AND e.status='active' " +
       "AND EXISTS (SELECT 1 FROM provider_catalog_sync_state s " +
       "WHERE s.provider='binance_spot' AND s.dataset='SPOT' AND s.sync_state='ready') " +
       "ORDER BY m.raw_symbol,m.canonical_id LIMIT ?",
@@ -1189,8 +1189,8 @@ async function issueSpotWebSocketTicket(request, env) {
       "WHERE m.provider='binance_spot' AND m.dataset='SPOT' AND m.market_type='spot' " +
       "AND m.raw_symbol=? AND m.canonical_id=? AND m.valid_from_ns<=? " +
       "AND (m.valid_to_ns IS NULL OR m.valid_to_ns>?) AND i.is_active=1 " +
-      "AND e.subject_id=? AND e.status='active' LIMIT 1",
-    ).bind(body.symbol, body.canonicalInstrumentId, nowNs, nowNs, authentication.principal.subject).first();
+      "AND e.subject_id='__public__' AND e.status='active' LIMIT 1",
+    ).bind(body.symbol, body.canonicalInstrumentId, nowNs, nowNs).first();
   } catch { return json({ error: "spot_entitlement_store_unavailable" }, 503); }
   if (mapping?.canonicalInstrumentId !== body.canonicalInstrumentId) {
     return json({ error: "spot_instrument_not_entitled_or_mapping_inactive" }, 403);
@@ -1264,8 +1264,8 @@ async function connectSpotWebSocket(request, env) {
       "JOIN instrument_entitlements e ON e.canonical_id=i.canonical_id " +
       "WHERE m.provider='binance_spot' AND m.dataset='SPOT' AND m.market_type='spot' " +
       "AND m.raw_symbol=? AND m.canonical_id=? AND m.valid_from_ns<=? AND (m.valid_to_ns IS NULL OR m.valid_to_ns>?) " +
-      "AND i.is_active=1 AND e.subject_id=? AND e.status='active' LIMIT 1",
-    ).bind(row.symbol, row.canonicalId, nowNs, nowNs, row.subject).first();
+      "AND i.is_active=1 AND e.subject_id='__public__' AND e.status='active' LIMIT 1",
+    ).bind(row.symbol, row.canonicalId, nowNs, nowNs).first();
   } catch { return json({ error: "spot_entitlement_store_unavailable" }, 503); }
   if (!stillAuthorized) return json({ error: "spot_entitlement_revoked" }, 403);
   // Register the canonical shard atomically with the global ON control. The
