@@ -8,22 +8,18 @@ const allOff = {
   enabled: false,
   confirmed: true,
   providers: [
-    { provider: "websocket", confirmed: true },
-    { provider: "ohlcv", confirmed: true },
     { provider: "binanceSpot", confirmed: true },
     { provider: "ctrader", confirmed: true },
   ],
 };
 
-describe("global app-exit feed shutdown", () => {
-  it("uses one authenticated keepalive request for all four provider shutdowns", async () => {
+describe("per-account app-exit feed shutdown", () => {
+  it("uses one authenticated keepalive request for both account feed shutdowns", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(allOff), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(disableAllMarketFeeds("https://market.example.test/", "firebase-token"))
       .resolves.toEqual({
-        websocketOffConfirmed: true,
-        ohlcvOffConfirmed: true,
         spotOffConfirmed: true,
         ctraderOffConfirmed: true,
       });
@@ -46,8 +42,6 @@ describe("global app-exit feed shutdown", () => {
       enabled: false,
       confirmed: false,
       providers: [
-        { provider: "websocket", confirmed: true },
-        { provider: "ohlcv", confirmed: false },
         { provider: "binanceSpot", confirmed: true },
         { provider: "ctrader", confirmed: true },
       ],
@@ -57,15 +51,13 @@ describe("global app-exit feed shutdown", () => {
 
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
-        websocketOffConfirmed: true,
-        ohlcvOffConfirmed: false,
         spotOffConfirmed: true,
         ctraderOffConfirmed: true,
       });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("bounds a stalled global shutdown request to the server drain deadline", async () => {
+  it("bounds a stalled per-account shutdown request to the server drain deadline", async () => {
     vi.useFakeTimers();
     const fetchMock = vi.fn((_url: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
       init.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
@@ -96,8 +88,6 @@ describe("global app-exit feed shutdown", () => {
 
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
-        websocketOffConfirmed: false,
-        ohlcvOffConfirmed: false,
         spotOffConfirmed: false,
         ctraderOffConfirmed: false,
       });
@@ -110,8 +100,6 @@ describe("global app-exit feed shutdown", () => {
 
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
-        websocketOffConfirmed: false,
-        ohlcvOffConfirmed: false,
         spotOffConfirmed: false,
         ctraderOffConfirmed: false,
       });
@@ -126,8 +114,6 @@ describe("global app-exit feed shutdown", () => {
 
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
-        websocketOffConfirmed: false,
-        ohlcvOffConfirmed: false,
         spotOffConfirmed: false,
         ctraderOffConfirmed: false,
       });
@@ -144,8 +130,6 @@ describe("global app-exit feed shutdown", () => {
 
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
-        websocketOffConfirmed: false,
-        ohlcvOffConfirmed: false,
         spotOffConfirmed: false,
         ctraderOffConfirmed: false,
       });
@@ -161,8 +145,6 @@ describe("global app-exit feed shutdown", () => {
 
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
-        websocketOffConfirmed: false,
-        ohlcvOffConfirmed: false,
         spotOffConfirmed: false,
         ctraderOffConfirmed: false,
       });

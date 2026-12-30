@@ -9,10 +9,8 @@ afterEach(() => {
 });
 
 describe("Android/WebView market-feed lifecycle OFF", () => {
-  it("sends one authenticated global OFF on pagehide using the cached token", async () => {
+  it("sends one authenticated account OFF on pagehide using the cached token", async () => {
     const shutdown = vi.fn().mockResolvedValue({
-      websocketOffConfirmed: true,
-      ohlcvOffConfirmed: true,
       spotOffConfirmed: true,
       ctraderOffConfirmed: true,
     });
@@ -40,8 +38,6 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
 
   it("sends OFF when hidden, resets only the OFF request guard when visible, and never sends ON", async () => {
     const shutdown = vi.fn().mockResolvedValue({
-      websocketOffConfirmed: true,
-      ohlcvOffConfirmed: true,
       spotOffConfirmed: true,
       ctraderOffConfirmed: true,
     });
@@ -77,9 +73,8 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
   it("reports partial provider shutdown instead of silently treating it as success", async () => {
     const result = {
       websocketOffConfirmed: true,
-      ohlcvOffConfirmed: false,
       spotOffConfirmed: true,
-      ctraderOffConfirmed: true,
+      ctraderOffConfirmed: false,
     };
     const shutdown = vi.fn().mockResolvedValue(result);
     const onShutdownResult = vi.fn();
@@ -101,10 +96,8 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
     cleanup();
   });
 
-  it("sends global OFF during lifecycle cleanup when the owner leaves without a pagehide event", async () => {
+  it("sends account OFF during lifecycle cleanup when the owner leaves without a pagehide event", async () => {
     const shutdown = vi.fn().mockResolvedValue({
-      websocketOffConfirmed: true,
-      ohlcvOffConfirmed: true,
       spotOffConfirmed: true,
       ctraderOffConfirmed: true,
     });
@@ -122,7 +115,7 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
     expect(shutdown).toHaveBeenCalledWith("https://http.example.test", "owner-token");
   });
 
-  it("reports an unreachable global OFF endpoint to the app", async () => {
+  it("reports an unreachable account OFF endpoint to the app", async () => {
     const failure = new Error("network unavailable");
     const onShutdownError = vi.fn();
     const cleanup = installMarketFeedLifecycleShutdown({
@@ -140,7 +133,7 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
     cleanup();
   });
 
-  it("retries a partial Global OFF confirmation while the page remains hidden", async () => {
+  it("retries a partial account OFF confirmation while the page remains hidden", async () => {
     const partial = {
       websocketOffConfirmed: true, ohlcvOffConfirmed: false,
       spotOffConfirmed: true, ctraderOffConfirmed: true,
@@ -165,7 +158,7 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
     cleanup();
   });
 
-  it("keeps retrying an unconfirmed Global OFF after the app returns to foreground", async () => {
+  it("keeps retrying an unconfirmed account OFF after the app returns to foreground", async () => {
     const partial = {
       websocketOffConfirmed: true, ohlcvOffConfirmed: false,
       spotOffConfirmed: true, ctraderOffConfirmed: true,
@@ -191,7 +184,7 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
     cleanup();
   });
 
-  it("retries one transient Global OFF transport failure without enabling any feed", async () => {
+  it("retries one transient account OFF transport failure without enabling any feed", async () => {
     const complete = {
       websocketOffConfirmed: true, ohlcvOffConfirmed: true,
       spotOffConfirmed: true, ctraderOffConfirmed: true,
@@ -213,7 +206,7 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
   });
 
 
-  it("keeps a bounded Global OFF retry alive when cleanup follows a failed shutdown", async () => {
+  it("keeps a bounded account OFF retry alive when cleanup follows a failed shutdown", async () => {
     const failure = new Error("temporary shutdown transport failure");
     const shutdown = vi.fn()
       .mockRejectedValueOnce(failure)
@@ -238,8 +231,6 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
 
   it("uses a one-time token fallback if pagehide occurs before token caching completes", async () => {
     const shutdown = vi.fn().mockResolvedValue({
-      websocketOffConfirmed: true,
-      ohlcvOffConfirmed: true,
       spotOffConfirmed: true,
       ctraderOffConfirmed: true,
     });
@@ -265,8 +256,6 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
 
   it("re-arms OFF after a back-forward-cache restore without sending ON", async () => {
     const shutdown = vi.fn().mockResolvedValue({
-      websocketOffConfirmed: true,
-      ohlcvOffConfirmed: true,
       spotOffConfirmed: true,
       ctraderOffConfirmed: true,
     });

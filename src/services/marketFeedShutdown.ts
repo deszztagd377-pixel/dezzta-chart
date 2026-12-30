@@ -1,6 +1,4 @@
 export interface MarketFeedShutdownResult {
-  websocketOffConfirmed: boolean;
-  ohlcvOffConfirmed: boolean;
   spotOffConfirmed: boolean;
   ctraderOffConfirmed: boolean;
 }
@@ -12,14 +10,12 @@ interface MarketFeedShutdownPayload {
   providers?: Array<{ provider?: string; confirmed?: boolean }>;
 }
 
-const REQUIRED_PROVIDERS = ["websocket", "ohlcv", "binanceSpot", "ctrader"] as const;
+const REQUIRED_PROVIDERS = ["binanceSpot", "ctrader"] as const;
 // The server's bounded replica drain is 12 seconds; leave 6 seconds for transport/response.
 export const GLOBAL_FEED_SHUTDOWN_TIMEOUT_MS = 18_000;
 
 function unconfirmedShutdown(): MarketFeedShutdownResult {
   return {
-    websocketOffConfirmed: false,
-    ohlcvOffConfirmed: false,
     spotOffConfirmed: false,
     ctraderOffConfirmed: false,
   };
@@ -63,7 +59,7 @@ export async function disableAllMarketFeeds(
     });
   } catch (error) {
     if (controller.signal.aborted) {
-      throw new Error("Global market-feed shutdown exceeded its 18-second confirmation deadline.");
+      throw new Error("Per-account market-feed shutdown exceeded its 18-second confirmation deadline.");
     }
     throw error;
   } finally {
@@ -95,8 +91,6 @@ export async function disableAllMarketFeeds(
   }
 
   return {
-    websocketOffConfirmed: confirmed.get("websocket") === true,
-    ohlcvOffConfirmed: confirmed.get("ohlcv") === true,
     spotOffConfirmed: confirmed.get("binanceSpot") === true,
     ctraderOffConfirmed: confirmed.get("ctrader") === true,
   };

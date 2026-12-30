@@ -61,8 +61,7 @@ export function installMarketFeedLifecycleShutdown({
   const runShutdown = async (token: string) => {
     try {
       const result = await shutdown(apiBaseUrl, token);
-      const fullyConfirmed = result.websocketOffConfirmed && result.ohlcvOffConfirmed &&
-        result.spotOffConfirmed && result.ctraderOffConfirmed;
+      const fullyConfirmed = result.spotOffConfirmed && result.ctraderOffConfirmed;
       if (!disposed) onShutdownResult?.(result);
       if (fullyConfirmed) {
         shutdownRetryCount = 0;
@@ -133,7 +132,7 @@ export function installMarketFeedLifecycleShutdown({
 
   return () => {
     // React cleanup also covers owner sign-out and app unmount. Send the same
-    // authenticated global OFF before dropping the cached token/listeners.
+    // authenticated account OFF before dropping the cached token/listeners.
     sendGlobalOff();
     disposed = true;
     // Keep an already-scheduled bounded OFF retry alive after unmount. It is
