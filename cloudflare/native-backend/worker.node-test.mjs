@@ -310,7 +310,7 @@ test("public Spot catalogue is readable without Firebase login and fails closed 
   assert.deepEqual(await blocked.json(), { error: "spot_catalogue_not_ready", state: "pending" });
 });
 
-test("cTrader activation requires real credentials, source approval, terms, zero-cost gate, and allowlisted symbols", () => {
+test("cTrader activation requires provider credentials and approvals while using the authenticated catalogue by default", () => {
   const base = {
     CTRADER_CLIENT_ID: "client",
     CTRADER_CLIENT_SECRET: "secret",
@@ -334,14 +334,16 @@ test("cTrader activation requires real credentials, source approval, terms, zero
   assert.equal(ctraderConfigReady({ ...base, CTRADER_REFRESH_TOKEN: "" }).ready, false);
   assert.equal(ctraderConfigReady({ ...base, CTRADER_PROVIDER_TERMS_VERIFIED: "false" }).ready, false);
   assert.equal(ctraderConfigReady({ ...base, CTRADER_ZERO_COST_BILLING_VERIFIED: "false" }).ready, false);
-  assert.equal(ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: "" }).ready, false);
+  const catalogueMode = ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: "" });
+  assert.equal(catalogueMode.ready, true);
+  assert.equal(catalogueMode.symbolMode, "authenticated_provider_catalogue");
   assert.equal(ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: "EURUSD,@@@" }).ready, false);
   assert.equal(ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: "EURUSD,,GBPUSD" }).ready, false);
   assert.equal(ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: "EURUSD,EURUSD" }).ready, false);
   assert.equal(ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: " EURUSD , GBPUSD " }).ready, true);
   assert.deepEqual(ctraderConfigReady({}).missingConfiguration, [
     "CTRADER_CLIENT_ID", "CTRADER_CLIENT_SECRET", "CTRADER_REFRESH_TOKEN",
-    "CTRADER_ACCOUNT_ID", "CTRADER_ALLOWED_SYMBOLS", "CTRADER_SOURCE_APPROVED",
+    "CTRADER_ACCOUNT_ID", "CTRADER_SOURCE_APPROVED",
     "CTRADER_PROVIDER_TERMS_VERIFIED", "CTRADER_ZERO_COST_BILLING_VERIFIED",
   ]);
   assert.deepEqual(ctraderConfigReady(base).missingConfiguration, []);
