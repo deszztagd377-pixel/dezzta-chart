@@ -30,9 +30,12 @@
     "status": "blocked",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/232c45bfa1a9ff95542de1da1177ec7e84de2bea",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705012972"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705012972",
+      "https://help.ctrader.com/open-api/api-application/",
+      "https://help.ctrader.com/open-api/account-authentication/",
+      "https://help.ctrader.com/open-api/terms-of-use/"
     ],
-    "catatan": "🔴 Production provider catalog is blocked: provider_credentials_source_approval_terms_and_zero_cost_gate_missing. Requires authorized cTrader app/account provisioning, symbol mapping, documented rights/terms and Rp0 approval. No credentials requested in chat."
+    "catatan": "🔴 Official docs confirm Open API app registration requires Spotware review, OAuth account-owner authorization and server-side app credentials. Published terms currently say API access is free but allow pricing changes; they do not conclusively clear raw market-depth redistribution rights. Still requires approved app, authorized broker-linked cTID/account, exact symbol mapping, secret provisioning and explicit source/redistribution + Rp0 acceptance."
   },
   {
     "id": "S1-d",

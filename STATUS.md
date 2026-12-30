@@ -1540,3 +1540,24 @@ No feed was enabled. No provider credentials were added. No physical-device E2E 
 - 🔴 APK build reached frontend tests: 859 passed, 1 failed. The single failure was an outdated DOM assertion expecting an empty error string after runtime Firebase config returned unavailable; the assertion now expects the explicit fail-closed message.
 - 🟡 Automated Tests were queued behind an older run. CI now cancels stale same-branch test runs so the latest exact HEAD receives the available runner.
 - 🔴 No APK artifact or production deployment is claimed from `2cfaace`; rerun exact-HEAD gates after this repair.
+
+
+## Parallel blocker investigation — cTrader owner prerequisites — 30 Dec 2026
+
+- 🟢 Official cTrader documentation confirms Open API registration is performed through the Open API portal; each application is submitted for Spotware review and must be approved before production integration. A production redirect URI must be configured after approval.
+- 🟢 The documented authentication contract is OAuth 2.0: an authorized cTID owner grants account access; the application exchanges the short-lived authorization code for access/refresh tokens; backend application authentication uses the app Client ID/Client Secret and account authorization uses the granted access token. Application secrets and tokens must remain server-side.
+- 🟢 Current published cTrader Open API Terms state that the API is offered free of charge. The same terms reserve the right to change pricing without prior notice. This is current API-cost evidence, not a permanent guarantee and not proof of zero-cost broker/data redistribution rights.
+- 🟡 Terms provide a limited license to develop, test and support the application and let customers use the API integration. They also impose fair-use and user-data obligations. The retrieved terms do not independently establish a blanket right to redistribute raw broker market-depth data to unrelated users; that specific source/redistribution approval remains unresolved.
+- 🔴 cTrader live depth remains blocked until the authorized application owner completes app approval, broker-linked cTID/account authorization, exact symbol mapping, server-side secret provisioning, and explicit confirmation of any market-data redistribution rights and Rp0 policy. No credentials were requested or exposed; no cTrader feed was activated.
+
+Official sources:
+- https://help.ctrader.com/open-api/api-application/
+- https://help.ctrader.com/open-api/account-authentication/
+- https://help.ctrader.com/open-api/
+- https://help.ctrader.com/open-api/terms-of-use/
+
+## Parallel execution boundary
+
+- 🟢 Read-only workflow evidence confirms the exact-HEAD WSS smoke ran readiness/policy checks; authenticated ingress and Global OFF cleanup steps were skipped. The deploy chain likewise skipped owner-input live probes and the D1 migration step, while deployment/catalogue post-checks passed.
+- 🟢 Exact-HEAD Automated Tests passed the Binance public WSS/depth benchmark step, adapter tests, account-isolation tests and Gate 10 policy tests. These are not a substitute for authenticated Worker→APK proof or Gate 10 owner-token runtime acceptance.
+- 🔴 No owner-authorized token/account input is available in the current session to run the authenticated Binance/cTrader probes. No feed was enabled, and no secret or global control was changed.
