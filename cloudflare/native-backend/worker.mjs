@@ -1314,9 +1314,18 @@ async function ingestSpot(request, env) {
 }
 
 async function authenticateOwnerControl(request, env, authenticatedPrincipal = null) {
-  if (authenticatedPrincipal) return { principal: authenticatedPrincipal };
-
   const configuredToken = env?.DEZZTA_OWNER_CONTROL_TOKEN;
+  if (authenticatedPrincipal) {
+    if (authenticatedPrincipal.subject === "dezzta-owner-control-token") {
+      return { principal: authenticatedPrincipal };
+    }
+    if (typeof env?.WEBSOCKET_OWNER_UID === "string" &&
+        env.WEBSOCKET_OWNER_UID.trim() &&
+        authenticatedPrincipal.subject === env.WEBSOCKET_OWNER_UID) {
+      return { principal: authenticatedPrincipal };
+    }
+    return { response: json({ error: "owner_access_required" }, 403) };
+  }
   if (typeof configuredToken === "string" && configuredToken.length > 0) {
     if (configuredToken.length < 32 || configuredToken.length > 256 ||
         !/^[A-Za-z0-9_-]+$/.test(configuredToken)) {
