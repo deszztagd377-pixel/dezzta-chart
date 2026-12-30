@@ -1,3 +1,45 @@
+# LIVE CHECKPOINT — 30 DEC 2026 09:40 WIB
+
+**Verified branch HEAD:** `39de9dc92b9ef7f39a6eb9f25131ae80346d3f91`  
+**Execution mode:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Evidence boundary:** CI success is not provider-live success. No feed-control state is changed by this checkpoint.
+
+## Current exact-HEAD evidence
+
+- 🟢 Automated Tests #52663882521 — success on exact HEAD.
+- 🟢 Production WSS Smoke #52663882588 — success on exact HEAD; this is a fail-closed smoke, not a live provider event.
+- 🟢 Android APK Build #52663882552 — success on exact HEAD; no physical-device provider E2E is implied.
+- 🟢 Full Git History Secret Audit #52663882582 — success.
+- 🟢 `cek-selesai` #52663882609 — success.
+- 🟡 Deploy Production WSS Chain #52663882594 — CI gate passed; deployment reached the step “Sync real Binance Spot catalogue through GitHub OIDC” and was still in progress at this checkpoint. No D1 read-back or final deploy success is claimed.
+
+## Blocker status
+
+| Stage / gate | Status | Current verified boundary |
+|---|---|---|
+| Stage 1 — Market-data foundation | 🔴 OPEN | Provider-live and physical Android evidence remain incomplete. |
+| S1-a — Binance catalogue / WSS | 🟡 IN PROGRESS | CI is green; deployment is at the catalogue-sync step. No successful D1 catalogue read-back has been verified at this checkpoint. |
+| S1-b — Binance → Worker → APK | 🔴 BLOCKED | No physical-device proof of matching provider event identity and timestamp. |
+| S1-c — cTrader live depth | 🔴 BLOCKED | Adapter and parser tests exist, but authenticated provider configuration and real depth event evidence are absent. |
+| S1-d — Scanner Pair + Gate 10 | 🟡 PARTIAL | Level-1 path only; full depth and Gate 10 evidence remain incomplete. |
+| S1-e — Android real-provider E2E | 🔴 BLOCKED | APK build success is not physical-device E2E. |
+| S1-f — Global OFF / lifecycle | 🟡 PARTIAL | Fail-closed smoke passed; complete device lifecycle proof remains open. |
+| S1-g — CI / deployment | 🟡 IN PROGRESS | Exact-HEAD CI passed; deployment has not yet been confirmed complete. |
+| Stage 2–6 | ⚪ LOCKED | Stage 1 must close first. |
+
+## cTrader integrity boundary
+
+The read-only adapter parses provider quote deltas and applies them by quote ID. It deliberately reports `sequenceAvailable=false`; it does not promote the first observed delta to a complete initial book. Adapter tests are not evidence of an authenticated provider connection. Keep the cTrader gate 🔴 until an authorized provider administrator has configured the server-side integration and a real provider event can be independently verified. Never invent provider credentials, sequence numbers, or snapshot completeness.
+
+## Next verification boundary
+
+1. Confirm the current deployment workflow's terminal result and, only if its sync step succeeds, verify the D1 catalogue count, success timestamp, and public read-back.
+2. Keep all feed controls OFF unless an authorized adult owner independently approves and performs any provider activation outside this assistant workflow.
+3. Keep cTrader blocked until provider-side authorization/configuration and real-event evidence exist.
+4. Do not close Stage 1 from CI-only evidence.
+
+---
+
 # CURRENT CHECKPOINT — 30 DEC 2026 (DZT-LURUS-1-6)
 
 **Branch:** `work/cloudflare-native-backend`  
