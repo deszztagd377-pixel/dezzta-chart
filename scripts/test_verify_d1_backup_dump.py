@@ -23,7 +23,7 @@ class D1BackupDumpVerificationTests(unittest.TestCase):
         self.assertTrue(result["valid"])
         self.assertEqual(result["integrity"], "ok")
         self.assertEqual(result["required_tables"], 20)
-        self.assertEqual(result["required_columns"], 24)
+        self.assertEqual(result["required_columns"], 28)
         self.assertEqual(result["foreign_key_violations"], 0)
         self.assertEqual(set(result["control_row_counts"]), {
             "websocket_server_control", "ohlcv_server_control",

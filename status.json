@@ -78,6 +78,6 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214683"
     ],
-    "catatan": "🟡 Commit 5110848 table count fix is correct, but its first attempt over-constrained provider-availability rows that migration 0014 intentionally turns ON. This follow-up narrows restore OFF checks to true Global controls and separately rejects any enabled account row. Exact-HEAD CI still pending."
+    "catatan": "🟡 D1 backup restore CI identified another stale schema assertion: current verifier counts 28 required columns, test expected 24. This commit corrects 24→28. WSS smoke, secret audit and cek-selesai passed on parent e3b0679; APK and Automated Tests still pending/failing at D1 foundation; deploy gated."
   }
 ]
