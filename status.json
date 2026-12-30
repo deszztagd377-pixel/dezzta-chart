@@ -35,19 +35,20 @@
     "tugas": "Scanner Pair + Gate 10",
     "status": "kuning",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009352"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882521",
+      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments"
     ],
-    "catatan": "🟡 PARTIAL. Public Binance Level-1 REST scanner check passed; canonical D1 catalog IDs/full depth remain incomplete. Gate 10 is 0/10."
+    "catatan": "🟡 PARTIAL. Binance catalogue canonical IDs are now present in production D1 (1,389 instruments) and public Level-1 REST scanner checks passed. Full live DOM/depth scanner and Gate 10 are not proven; Gate 10 remains 0/10."
   },
   {
     "id": "S1-e",
     "tugas": "Android real-candle physical-device E2E",
     "status": "blocked",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009252",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52582217587"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882552",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882594"
     ],
-    "catatan": "🔴 BLOCKED. APK build passed on 02bbb128, but no physical-device same-event candle E2E. New APK build is in progress."
+    "catatan": "🔴 BLOCKED. Android APK CI build succeeded on code SHA 39de9dc (run 52663882552), but no physical-device proof of the same real provider event identity/timestamp and candle update exists. No verified current release asset or physical E2E."
   },
   {
     "id": "S1-f",
