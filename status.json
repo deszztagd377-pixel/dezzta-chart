@@ -15,7 +15,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk",
       "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk.sha256"
     ],
-    "catatan": "🟢 Production Binance Spot catalogue sync verified at 1,389 symbols. Latest Automated Tests live public REST scanner read 1,314 eligible symbols: accepted=1,314, missing=0. This proves a live top-of-book REST snapshot only; 🔴 authenticated Worker→APK WSS same-event proof remains open."
+    "catatan": "🟢 Production Binance Spot catalogue/mappings=1,389. Automated Tests verified real public REST all-pair scanner: catalogue=1,314 eligible symbols, bookTickerRows=3,779, accepted=1,314, missing=0, two REST requests. 🔴 This is not authenticated Worker→APK WSS same-event proof."
   },
   {
     "id": "S1-b",
@@ -32,7 +32,7 @@
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready",
       "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk"
     ],
-    "catatan": "🔴 No authenticated Binance provider event with matching identity/timestamp has been observed in the physical APK. Public catalogue and REST scanner success are not a substitute for the Worker→APK WSS event proof."
+    "catatan": "🔴 Authenticated Binance Worker→APK same-event proof remains open; production smoke did not attempt the owner-authorized live probe. The normal APK ON/OFF obtains the current Firebase session token automatically; CI smoke credentials are not user-facing inputs."
   },
   {
     "id": "S1-c",
@@ -48,7 +48,7 @@
       "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready",
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready"
     ],
-    "catatan": "🔴 cTrader live depth is not configured/authorized in the deployed provider environment; provider approval and authenticated account context are unavailable. No live depth delta has been observed. User-scoped app ON/OFF remains a separate control plane and does not require manual credentials on every toggle."
+    "catatan": "🔴 cTrader live depth remains blocked: cTrader client ID/secret/refresh token/account ID are absent from production Worker settings; source approval, provider terms and zero-cost flags remain false; cTrader provider mappings=0. Symbol allowlist is no longer the blocker. No authenticated depth delta was observed."
   },
   {
     "id": "S1-d",
@@ -64,7 +64,7 @@
       "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready",
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready"
     ],
-    "catatan": "🟢 Scanner Pair code/tests and live Binance public REST snapshot check passed: 1,314 accepted, zero missing. 🟡 Gate 10 policy/unit coverage passed; 🔴 formal runtime identity/revocation/account-isolation acceptance remains 0/10."
+    "catatan": "🟡 Scanner Pair code/tests and real public REST all-pair scan passed (1,314 accepted, zero missing). Gate 10 policy tests passed CI. 🔴 Formal Gate 10 runtime acceptance remains 0/10; production identity/revocation, isolated restore/key-custody and full recovery acceptance are not evidenced."
   },
   {
     "id": "S1-e",
@@ -79,14 +79,13 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980515",
       "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready",
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk.sha256"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-93251015b5e9/dezzta-chart.apk"
     ],
-    "catatan": "🟢 Latest APK build and immutable preview publication succeeded for documentation HEAD 8e9edd170eb2. APK: https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk; SHA-256 2c9c4f7fb5c52608ca326cbc4bbea7c0da4ce5cc559bfadd28a9de28f89258fa. 🔴 Physical phone E2E not performed; real event/candle, account A/B isolation, pair switch, OFF, exit/reopen remain outstanding. Not eligible for 🔵."
+    "catatan": "🟡 Latest exact docs-head APK built and published: https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-93251015b5e9/dezzta-chart.apk; SHA-256 39f4bc5767e861d33f99f8ce19f744a07b4e6d77740af845a1ce62303cd3041f. 🔴 Physical phone E2E not performed; real event/candle, account A/B isolation, pair switch, OFF and exit/reopen remain outstanding. Not eligible for 🔵."
   },
   {
     "id": "S1-f",
-    "tugas": "Global OFF and WSS lifecycle",
+    "tugas": "Per-User ON/OFF + Isolated WebSocket lifecycle",
     "status": "kuning",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/a3356cac7d46bb9964971c43929d37813e8c2fef",
@@ -96,9 +95,11 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980591",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980515",
       "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready",
-      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready"
+      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready",
+      "https://developers.cloudflare.com/observability/pricing/",
+      "https://developers.cloudflare.com/workers/observability/logs/workers-logs/"
     ],
-    "catatan": "🟢 Per-user feed-control and isolated WebSocket implementation/tests pass. Production D1 account_market_feed_controls currently has no active rows; global WSS and OHLCV remain OFF. 🔴 Physical A/B account isolation and app exit/reopen E2E remain outstanding."
+    "catatan": "🟢 Per-user account-scoped control and isolated WSS implementation/tests pass. Production D1 account_market_feed_controls=0 rows; administrator WebSocket/OHLCV controls remain OFF. 🟢 Persistent Logs/Traces are enabled on native backend, public WSS, WSS origin and HTTP ingress; Logpush OFF; Free Observability usage status normal (6 events/6,907 bytes at read-back). 🔴 Physical A/B account isolation and app lifecycle E2E remain open."
   },
   {
     "id": "S1-g",
@@ -114,8 +115,13 @@
       "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready",
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready",
       "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk.sha256"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk.sha256",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52732846838",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52732846840",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52732846916",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52732846878",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52732846897"
     ],
-    "catatan": "🟢 Documentation HEAD 8e9edd170eb2: Automated Tests #52728980472 rerun passed 1,862 tests; Android APK Build #52728980471, Production WSS Smoke #52728980464, Full Git History Secret Audit #52728980591 and cek-selesai #52728980515 passed. Production code remains deployed at a3356cac7d46bb9964971c43929d37813e8c2fef. 🔴 Authenticated provider live proof, Gate 10 runtime, and phone E2E remain open; Stage 1 remains 🔴."
+    "catatan": "🟢 Latest docs-only HEAD 93251015b5e96ac5ca89eeb2a65d537573bd46c5 passed Automated Tests #52732846838, Android APK Build #52732846840, Production WSS Smoke #52732846916, Full Git History Secret Audit #52732846878 and cek-selesai #52732846897. Production code remains deployed at a3356cac7d46bb9964971c43929d37813e8c2fef. 🔴 Authenticated provider live proof, Gate 10 runtime and phone E2E remain open; Stage 1 remains 🔴."
   }
 ]

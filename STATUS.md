@@ -20,10 +20,10 @@
 
 ## Exact-HEAD verification
 
-- 🟢 Automated Tests #52728980472 — rerun completed successfully: **1,862 passed**. The previous attempt had one transient ASGI child-process startup failure; the rerun passed the full backend suite.
-- 🟢 Android APK Build #52728980471 — build and immutable preview publication succeeded.
+- 🟢 Automated Tests #52728980472 — rerun completed successfully: **1,862 passed**. Latest docs-only HEAD verification #52732846838 also completed successfully, including backend tests, container smoke/security and scanner checks. The earlier ASGI child-process startup failure did not recur.
+- 🟢 Android APK Build #52728980471 and latest docs-only HEAD #52732846840 — build and immutable preview publication succeeded.
 - 🟢 Production WSS Smoke #52728980464 — readiness and fail-closed policy passed; authenticated provider live probes were not attempted.
-- 🟢 Full Git History Secret Audit #52728980591.
+- 🟢 Full Git History Secret Audit #52728980591 and #52732846878.
 - 🟢 cek-selesai #52728980515.
 - 🟢 Code deployment remains the successful exact-SHA deployment #52727027072 for code HEAD `a3356cac7d46bb9964971c43929d37813e8c2fef`. The later `8e9edd1` and this checkpoint are documentation-only changes; no production code was changed by them.
 
@@ -46,9 +46,26 @@
 | Binance WSS → APK same-event proof | 🔴 BLOCKED | No authenticated provider event with matching identity/timestamp has been observed in the physical APK. |
 | cTrader authenticated market depth | 🔴 BLOCKED | Provider-side configuration/authorization is unavailable in the deployed environment; no live depth proof. |
 | Gate 10 runtime | 🟡 CODE/CI GREEN · 🔴 RUNTIME OPEN | Policy and automated tests pass; runtime acceptance remains 0/10. |
-| Android APK + physical E2E | 🟡 BUILD GREEN · 🔴 DEVICE E2E OPEN | [Latest preview APK](https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk); SHA-256: `2c9c4f7fb5c52608ca326cbc4bbea7c0da4ce5cc559bfadd28a9de28f89258fa`. Real feed/candle, account A/B isolation, pair switch, OFF, exit/reopen remain untested on the phone. |
+| Android APK + physical E2E | 🟡 BUILD GREEN · 🔴 DEVICE E2E OPEN | [Latest preview APK](https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-93251015b5e9/dezzta-chart.apk); SHA-256: `39f4bc5767e861d33f99f8ce19f744a07b4e6d77740af845a1ce62303cd3041f`. Real feed/candle, account A/B isolation, pair switch, OFF, exit/reopen remain untested on the phone. |
 | User-scoped OFF + isolated subscriptions | 🟡 CODE/CI GREEN · 🔴 DEVICE E2E OPEN | Per-user control and isolated WSS implementation/tests pass. Runtime A/B account isolation and app lifecycle on the phone remain unproven. |
 | CI + deployed code | 🟢 VERIFIED | All required workflows on the documentation HEAD passed after the Automated Tests rerun; deployed code remains `a3356cac`. |
+
+## Per-user control and production observability read-back — 30 Dec 2026 17:42 WIB
+
+- 🟢 `/v1/owner/market-feeds/off` authenticates the current Firebase principal and passes the same principal into the Binance Spot and cTrader account-control handlers. The response declares `scope: "authenticated-user-only"`.
+- 🟢 The provider control handlers read/write `account_market_feed_controls` by authenticated subject and provider. Normal APK ON/OFF uses the Firebase session token automatically; **users do not type or paste smoke tokens, owner IDs or secrets to operate ON/OFF**. The owner UID check belongs to the separate administrator Global override route.
+- 🟢 Read-only production D1 query: `account_market_feed_controls=0` rows; `websocket_server_control.enabled=0`; `ohlcv_server_control.enabled=0`; Spot and cTrader provider master controls are availability gates, not account subscriptions. Binance Spot mappings=1,389; cTrader mappings=0.
+- 🟢 Persistent Workers Logs and Traces read back enabled on all four production Workers. Query strings are redacted; Logpush remains OFF:
+  - `dezzta-chart-native-backend`: logs 100%, traces 10%.
+  - `dezzta-chart-public-wss`: logs 1%, traces 1%.
+  - `dezzta-chart-wss-origin`: logs 1%, traces 1%.
+  - `dezzta-chart-http-ingress`: logs 1%, traces 1%.
+- 🟢 Cloudflare Observability account read-back: plan=`free`, status=`normal`, daily allowance=500,000,000 bytes; today's measured usage at the check was 6 events / 6,907 bytes. No active Worker issues/occurrences were reported for the four services. Free-plan ingestion stops at the daily allowance and resumes at the next UTC reset; it does not create overage charges. Seven-day retention is included. [Official pricing](https://developers.cloudflare.com/observability/pricing/) · [Workers Logs limits](https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
+- 🟢 Latest docs-only HEAD `93251015b5e96ac5ca89eeb2a65d537573bd46c5` also passed Automated Tests #52732846838, Android APK Build #52732846840, Production WSS Smoke #52732846916, Secret Audit #52732846878 and `cek-selesai` #52732846897. Automated Tests completed successfully; no failures.
+- 🔴 Authenticated Binance Worker→APK event, cTrader authenticated depth, Gate 10 runtime acceptance and physical phone E2E remain open. Persistent observability and green CI do not substitute for these live acceptance proofs.
+
+**Latest APK:** [dezzta-chart.apk](https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-93251015b5e9/dezzta-chart.apk)  
+**SHA-256:** `39f4bc5767e861d33f99f8ce19f744a07b4e6d77740af845a1ce62303cd3041f`
 
 ## Status color rules and invariants
 
