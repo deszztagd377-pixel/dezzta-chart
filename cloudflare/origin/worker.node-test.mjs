@@ -671,3 +671,28 @@ test("owner-only Spot catalogue sync route forwards the authenticated POST to th
   assert.equal(credentialQuery.status, 400);
   assert.deepEqual(await credentialQuery.json(), { error: "credentials_in_query_not_allowed" });
 });
+
+test("GitHub OIDC internal Spot catalogue sync route forwards POST to the native backend", async () => {
+  const path = "/v1/internal/spot/catalog/sync";
+  let captured;
+  const payload = JSON.stringify({ provider: "binance_spot", dataset: "SPOT", symbols: [] });
+  const response = await worker.fetch(new Request(base + path, {
+    method: "POST",
+    headers: { authorization: "Bearer github-actions-oidc-token" },
+    body: payload,
+  }), binding(async request => {
+    captured = request;
+    assert.equal(new URL(request.url).pathname, path);
+    assert.equal(request.method, "POST");
+    assert.equal(request.headers.get("authorization"), "Bearer github-actions-oidc-token");
+    assert.equal(await request.text(), payload);
+    return Response.json({ accepted: true });
+  }));
+  assert.ok(captured);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { accepted: true });
+  const wrongMethod = await worker.fetch(new Request(base + path), binding(async () => {
+    throw new Error("unsupported internal catalogue method must not reach backend");
+  }));
+  assert.equal(wrongMethod.status, 405);
+});

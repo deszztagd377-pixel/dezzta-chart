@@ -481,3 +481,31 @@ test("HTTP E2E: public read-only Spot catalogue is exposed without forwarding cr
     authorization: null,
   }]);
 });
+
+test("HTTP ingress forwards the GitHub OIDC internal Spot catalogue sync route", async () => {
+  const path = "/v1/internal/spot/catalog/sync";
+  assert.equal(validateIngressRequest(request(path, { method: "POST" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request(path), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request(path + "?token=secret", { method: "POST" }), ENV).response.status, 400);
+  let captured;
+  const payload = JSON.stringify({ provider: "binance_spot", dataset: "SPOT", symbols: [] });
+  const response = await worker.fetch(request(path, {
+    method: "POST",
+    headers: { Authorization: "Bearer github-actions-oidc-token" },
+    body: payload,
+  }), {
+    PRODUCTION_ORIGIN: {
+      async fetch(upstream) {
+        captured = upstream;
+        assert.equal(new URL(upstream.url).pathname, path);
+        assert.equal(upstream.method, "POST");
+        assert.equal(upstream.headers.get("authorization"), "Bearer github-actions-oidc-token");
+        assert.equal(await upstream.text(), payload);
+        return Response.json({ accepted: true });
+      },
+    },
+  });
+  assert.ok(captured);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { accepted: true });
+});
