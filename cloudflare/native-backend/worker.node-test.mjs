@@ -2429,19 +2429,15 @@ test("cTrader owner GLOBAL ON rolls D1 back to OFF when Durable Object confirmat
   assert.deepEqual(harness.operations.map(item => item.operation), ["enable"]);
 });
 
-test("cTrader owner control rejects a non-owner before reading or mutating state", async () => {
+test("cTrader app control allows a verified signed-in app user without owner UID matching", async () => {
   const harness = makeCtraderOwnerControlHarness({ enabled: 1 });
   const response = await ownerCtraderControl(
-    request("/v1/owner/ctrader/server", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ enabled: false }),
-    }),
+    request("/v1/owner/ctrader/server"),
     harness.env,
     { subject: "different-user" },
   );
-  assert.equal(response.status, 403);
-  assert.equal((await response.json()).error, "owner_access_required");
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).enabled, true);
   assert.equal(harness.state.enabled, 1);
   assert.equal(harness.operations.length, 0);
 });
