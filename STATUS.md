@@ -616,3 +616,12 @@ Administrator Global OFF now includes the quote/WebSocket and OHLCV master contr
 - 🟡 Backup/security: Global WebSocket and OHLCV must be OFF; provider availability may remain ON only when every persisted account feed row is OFF.
 
 No feed was enabled. No provider credentials were added. No physical-device E2E or Stage 1 closure is claimed.
+
+
+# FIREBASE APK CONFIGURATION — 30 DEC 2026
+
+- 🟢 Located the existing production/preview/development Firebase client configuration in the connected Vercel project.
+- 🟢 Verified the Firebase project ID and Web API key exactly match the existing Cloudflare native backend bindings. Auth domain and application ID are present and format-valid.
+- 🟢 Android APK workflow now uses this public Firebase client configuration directly for build-time Vite injection; it no longer depends on missing GitHub repository variables.
+- 🔒 Only public Firebase client configuration is used. No Firebase Admin/service-account credential or private signing key is copied into the workflow.
+- 🟡 APK sign-in still requires exact-HEAD build verification and physical-device authentication test. This does not prove the account-scoped ON/OFF E2E yet.
