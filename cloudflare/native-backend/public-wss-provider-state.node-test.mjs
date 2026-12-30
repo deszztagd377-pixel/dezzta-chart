@@ -47,12 +47,15 @@ test("missing enabled state fails closed instead of being assumed OFF", () => {
   assert.equal(providerGateState({ configurationReady: true }), "unknown_fail_closed");
 });
 
-test("production smoke report applies the same OFF-aware state contract to both providers", async () => {
+test("production smoke distinguishes provider availability gates from account-scoped ON state", async () => {
   const source = await readFile(new URL("./public-wss-live-smoke.mjs", import.meta.url), "utf8");
-  assert.match(source, /spotGateState: providerGateState\(\{ configurationReady: spotConfiguredReady, enabled: spotEnabled \}\)/);
-  assert.match(source, /ctraderGateState: providerGateState\(\{ configurationReady: ctraderReady, enabled: ctraderEnabled \}\)/);
-  assert.match(source, /spotOperationalMode: spotEnabled \? "ON" : "OFF"/);
-  assert.match(source, /ctraderOperationalMode: ctraderEnabled \? "ON" : "OFF"/);
+  assert.match(source, /spotGateState: providerGateState\(\{ configurationReady: spotConfiguredReady, enabled: spotProviderEnabled \}\)/);
+  assert.match(source, /ctraderGateState: providerGateState\(\{ configurationReady: ctraderReady, enabled: ctraderProviderEnabled \}\)/);
+  assert.match(source, /spotProviderAvailabilityMode: spotProviderEnabled \? "AVAILABLE" : "BLOCKED"/);
+  assert.match(source, /ctraderProviderAvailabilityMode: ctraderProviderEnabled \? "AVAILABLE" : "BLOCKED"/);
+  assert.match(source, /spotAccountFeedExpectedOn: expectSpotAccountFeedOn/);
+  assert.match(source, /ctraderAccountFeedExpectedOn: expectCtraderAccountFeedOn/);
+  assert.match(source, /account-scoped ON action/);
 });
 
 test("GitHub Actions summary consumes provider gate states emitted by the real smoke", async () => {
