@@ -4,80 +4,71 @@
     "tugas": "Binance Spot catalogue + public WSS/depth benchmark + Worker event",
     "status": "kuning",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
-      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/186dbe9437fabe745816a9ab74f0a6f7f456350d",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52703809906",
+      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments"
     ],
-    "catatan": "🟡 Production D1 has 1,389 instruments and 1,389 Spot mappings; public catalogue smoke passes. Migrations 0013–0015 are not yet applied, and exact-HEAD deploy remains gated."
+    "catatan": "🟡 Production D1 ledger 15/15; 1,389 instruments, 1,389 Binance Spot mappings and 1,389 public entitlements verified. Production WSS readiness smoke passed. Same real Worker→physical APK event remains unproven."
   },
   {
     "id": "S1-b",
     "tugas": "Binance -> Worker -> APK: same real provider event reaches device",
     "status": "blocked",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965118",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52703809906",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-55694d81d657"
     ],
-    "catatan": "🔴 No same real Binance event verified Worker→physical APK. Global/provider activation remains owner-authorized and OFF."
+    "catatan": "🔴 No same real Binance event identity/timestamp verified from Worker through physical APK. Readiness-only smoke is not live event acceptance."
   },
   {
     "id": "S1-c",
     "tugas": "cTrader Open API authenticated live depth event",
     "status": "blocked",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/679d074538270ad7a2dd55e9619e99f248f3e87c",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965159",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965128",
-      "https://help.ctrader.com/open-api/account-authentication/",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/186dbe9437fabe745816a9ab74f0a6f7f456350d"
     ],
-    "catatan": "🔴 No server-side cTrader credentials/account/symbol config or source/terms/zero-cost approvals; requires authorized provider administrator."
+    "catatan": "🔴 cTrader live depth remains blocked: server-side provider credentials, symbol mapping, source/terms and zero-cost approvals are not configured. Requires authorized administrator provisioning."
   },
   {
     "id": "S1-d",
     "tugas": "Scanner Pair + Gate 10",
     "status": "kuning",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965159",
-      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52703809906",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/186dbe9437fabe745816a9ab74f0a6f7f456350d"
     ],
-    "catatan": "🟡 Scanner Pair selected-pair depth analytics are wired; frontend tests, type-check and live public catalogue smoke passed. Gate 10 identity/revocation and health/recovery policy tests passed, but formal runtime acceptance remains 0/10."
+    "catatan": "🟡 Selected-pair Scanner analytics and frontend CI remain verified; Gate 10 formal runtime acceptance is still 0/10."
   },
   {
     "id": "S1-e",
     "tugas": "Android real-candle physical-device E2E",
     "status": "blocked",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965113",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214589"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-55694d81d657"
     ],
-    "catatan": "🔴 Android CI build is not physical-device E2E; same real event/candle proof remains absent."
+    "catatan": "🔴 APK preview exists, but physical Android proof of a real event/candle and lifecycle remains absent."
   },
   {
     "id": "S1-f",
     "tugas": "Global OFF and WSS lifecycle",
     "status": "kuning",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/186dbe9437fabe745816a9ab74f0a6f7f456350d",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52703809906"
     ],
-    "catatan": "🟡 Signed-Firebase per-user batch OFF regression now passes Worker CI: account A only, B unchanged, provider masters untouched, A's cTrader DO isolated. Production D1 lacks account_market_feed_controls until migration 0014 deploys; physical lifecycle E2E remains open."
+    "catatan": "🟡 User-scoped controls migration is live; account_market_feed_controls exists with 0 rows, Global WebSocket and OHLCV remain OFF. Worker account-isolation tests exist; physical lifecycle E2E is still open."
   },
   {
     "id": "S1-g",
     "tugas": "Exact-HEAD CI, production deployment and Stage 1 closure",
     "status": "kuning",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52698831233",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52698831232",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52698831199",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52698831286",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52698831220",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52698831214",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-62748c8fc049"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52703809929",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52703809924",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52703809906",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52703809915",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-55694d81d657"
     ],
-    "catatan": "🟡 Exact HEAD 62748c8: Worker user-scoped OFF regression, 15-migration chain, D1 Gate10 contract, DO runtime, frontend tests, public Binance catalogue smoke, type-check, build, APK preview, WSS readiness smoke, secret audit and cek-selesai passed. Automated Tests has one remaining stale assertion: backup verifier reports 29 required columns while test expected 28; fix committed for rerun. Production D1 has only migrations 1–12, so deploy remains blocked pending CI."
+    "catatan": "🟡 Exact code HEAD 186dbe9: Production WSS Smoke #52703809906 and cek-selesai #52703809915 succeeded. Automated Tests #52703809929 pending; Deploy #52703809924 waits for exact-HEAD CI. D1 15/15 manually applied and read back; GitHub Actions token still lacks D1 Edit for automated Wrangler migration."
   }
 ]

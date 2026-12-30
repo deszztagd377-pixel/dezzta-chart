@@ -1,3 +1,74 @@
+# AUTHORITATIVE CHECKPOINT — 30 DEC 2026 · CODE HEAD 186dbe9
+
+**Branch:** `work/cloudflare-native-backend`  
+**Execution:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Architecture:** Per-User Isolated Feed Control / User-Scoped ON/OFF + Isolated WebSocket Subscription.  
+**Deadline:** before 5 January 2027 — six calendar days remain from this checkpoint.
+
+## Stage status
+
+| Stage | Status | Acceptance gate |
+|---|---|---|
+| Stage 1 — Market-data foundation | 🔴 OPEN | Real Binance Worker→physical APK event, authorized cTrader depth proof, Gate 10 formal acceptance and physical lifecycle E2E remain open. |
+| Stage 2 | ⚪ LOCKED | Stage 1 acceptance required. |
+| Stage 3 | ⚪ LOCKED | Stage 2 acceptance required. |
+| Stage 4 | ⚪ LOCKED | Stage 3 acceptance required. |
+| Stage 5 | ⚪ LOCKED | Stage 4 acceptance required. |
+| Stage 6 — Release | ⚪ LOCKED | Stage 1–5 acceptance and final release checks required. |
+
+## Production D1 read-back — 30 Dec 2026
+
+- 🟢 **Migration ledger 15/15.** IDs 1–15 now appear in `d1_migrations`.
+- 🟢 Migration 13 was reconciled safely: `provider_catalog_sync_state.last_error_detail` already existed, so the missing ledger row was recorded without re-running its non-idempotent `ALTER TABLE`.
+- 🟢 Migrations 14 and 15 were applied through the connected Cloudflare D1 control plane and read back.
+- 🟢 Production `instruments=1,389`, active Binance Spot mappings `=1,389`, active public entitlements `=1,389`.
+- 🟢 `account_market_feed_controls` exists and currently has `0` rows. No account feed was turned ON.
+- 🟢 Persisted Global WebSocket `enabled=0`; OHLCV Global `enabled=0`.
+- 🟡 Spot and cTrader provider master gates are `enabled=1` as availability gates for account opt-in. They are **not** account subscriptions. Global WebSocket remains OFF and account control rows remain empty.
+
+## Exact code HEAD and workflow evidence — 186dbe9
+
+- 🟢 [Production WSS Smoke #52703809906](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52703809906) — SUCCESS. Readiness-only, unauthenticated fail-closed smoke; it did not attempt authenticated live feeds.
+- 🟢 [cek-selesai #52703809915](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52703809915) — SUCCESS.
+- 🟡 [Automated Tests #52703809929](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52703809929) — PENDING while the previous exact-commit CI run finishes. The prior `c1c3449` run exposed an assertion-message mismatch in the new D1 preflight test; that test was corrected in `186dbe9`.
+- 🟡 [Deploy Production WSS Chain #52703809924](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52703809924) — WAITING for successful CI on exact SHA `186dbe9`. No deployment of this SHA is claimed yet.
+- 🟡 APK preview from backend-parent commit `55694d8`: [DEZZTA CHART preview APK](https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-55694d81d657/dezzta-chart.apk). SHA-256: `7e71505f9bf202f4835aa6a6ec1ccdfa736db66708013b5dabf9738ac7770d38`. Preview only; no physical-device E2E proof and not a final release.
+
+## Deployment-token limitation and mitigation
+
+- Wrangler's remote D1 migration step failed with Cloudflare error `7403`: the GitHub Actions `CLOUDFLARE_API_TOKEN` is not authorized for D1 migration access.
+- The current production migrations were applied and read back through the connected Cloudflare D1 control plane.
+- `.github/workflows/deploy-wss-production.yml` now has an explicit `apply_d1_migrations` dispatch input (default OFF) and a fail-closed production preflight for migration ledger, public catalogue and Global OFF. The one-time legacy-readiness bootstrap is limited to the deployment immediately after parent SHA `55694d8`.
+- For future automated Wrangler migrations, the GitHub Actions token still needs Cloudflare **D1 Edit** permission. Do not claim automated migration capability until that permission is verified.
+
+## Parallel blocker board
+
+| Workstream | Status | Verified progress / next acceptance |
+|---|---|---|
+| Binance catalogue + public read-only discovery | 🟢 D1 + smoke verified | 1,389 instruments, 1,389 mappings and 1,389 public entitlements in production; public WSS readiness smoke passed. |
+| Binance WSS → physical APK | 🔴 BLOCKED | No same real provider event identity/timestamp verified through Worker and physical Android APK. |
+| cTrader authenticated market depth | 🔴 BLOCKED | Provider configuration, credentials, symbol mapping, source/terms and zero-cost approval are not present. Must be provisioned by an authorized administrator; no credentials are requested in chat. |
+| Scanner Pair | 🟡 CODE + CI VERIFIED | Selected-pair depth/analytics pipeline exists; frontend tests and public catalogue smoke pass. Physical real-feed acceptance remains open. |
+| Gate 10 | 🟡 POLICY TESTS VERIFIED | Identity/revocation and health/recovery policy coverage exists; formal runtime acceptance remains 0/10. |
+| Android physical E2E | 🔴 BLOCKED | Preview APK exists, but no physical phone proof of real event/candle movement and lifecycle has been recorded. |
+| User-Scoped OFF / isolated subscriptions | 🟡 CODE + D1 VERIFIED | Subject-scoped batch OFF and isolated cTrader DO regression tests exist; production control table is present and empty; Global OFF remains separate. Physical lifecycle E2E remains open. |
+| CI / production deployment | 🟡 IN PROGRESS | Production smoke and preflight logic updated; exact-HEAD Automated Tests and deployment chain still pending. |
+
+## Safety invariants
+
+- Account A OFF must not change account B's D1 feed rows or cTrader Durable Object.
+- Shared Binance upstream remains while another authorized account is subscribed; last subscriber OFF closes it.
+- App exit uses authenticated account-scoped OFF; it never invokes administrator Global OFF.
+- Provider availability gates remain distinct from per-account ON/OFF.
+- No automatic feed activation, no credentials in APK/chat, no simulated feed represented as real.
+- Rp0 constraint remains; no paid resource or billing-risk action was taken.
+
+## Evidence boundary
+
+Production D1 migration/read-back and readiness smoke do not prove a real Binance Worker→phone event, authenticated cTrader depth, or physical lifecycle. Gate 10 remains 0/10 formally accepted. Stage 1 stays 🔴 OPEN; Stages 2–6 stay ⚪ LOCKED.
+
+---
+
 # AUTHORITATIVE CHECKPOINT — 30 DEC 2026 · EXACT HEAD 62748c8
 
 **Branch:** `work/cloudflare-native-backend`  
