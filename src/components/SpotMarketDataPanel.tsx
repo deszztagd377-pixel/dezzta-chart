@@ -96,7 +96,7 @@ const SpotMarketDataPanel: React.FC<{
         .catch((reason: unknown) => {
           if (!active || controller.signal.aborted || version !== requestVersion) return;
           setGlobalControl(null);
-          setGlobalError(reason instanceof Error ? reason.message : 'Status global Spot tidak tersedia.');
+          setGlobalError(reason instanceof Error ? reason.message : 'Status feed akun Spot tidak tersedia.');
         })
         .finally(() => {
           if (active && version === requestVersion) setGlobalLoading(false);
@@ -148,9 +148,9 @@ const SpotMarketDataPanel: React.FC<{
       setGlobalControl(state);
     } catch (reason) {
       // The remote state is unknown after a failed OFF request; block STREAM ON
-      // until the owner status is fetched and verified again.
+      // until the account status is fetched and verified again.
       setGlobalControl(null);
-      setGlobalError(`Global Spot shutdown tidak terkonfirmasi; local stream tetap OFF. ${reason instanceof Error ? reason.message : 'Server OFF belum dapat diverifikasi.'}`);
+      setGlobalError(`Account Spot feed OFF tidak terkonfirmasi; local stream tetap OFF. ${reason instanceof Error ? reason.message : 'Server OFF belum dapat diverifikasi.'}`);
     } finally {
       setGlobalBusy(false);
     }
@@ -168,7 +168,7 @@ const SpotMarketDataPanel: React.FC<{
       // does not start market traffic; the selected instrument still needs its
       // own explicit STREAM ON action.
     } catch (reason) {
-      setGlobalError(reason instanceof Error ? reason.message : 'Global Spot ON ditolak oleh server.');
+      setGlobalError(reason instanceof Error ? reason.message : 'Account Spot ON ditolak oleh server.');
     } finally {
       setGlobalBusy(false);
     }
@@ -412,13 +412,13 @@ const SpotMarketDataPanel: React.FC<{
         <span className={`spot-market-panel__status spot-market-panel__status--${status}`}>{LABELS[status]}</span>
       </header>
       <div className="spot-market-panel__controls spot-market-panel__global-controls">
-        <span className="spot-market-panel__global-status" data-global-state={globalLoading ? 'loading' : globalControl ? (globalControl.enabled ? 'on' : 'off') : 'unknown'}>GLOBAL: {globalLoading ? 'CHECKING' : globalControl ? (globalControl.enabled ? 'ON' : 'OFF') : 'UNAVAILABLE'}</span>
+        <span className="spot-market-panel__global-status" data-global-state={globalLoading ? 'loading' : globalControl ? (globalControl.enabled ? 'on' : 'off') : 'unknown'}>ACCOUNT FEED: {globalLoading ? 'CHECKING' : globalControl ? (globalControl.enabled ? 'ON' : 'OFF') : 'UNAVAILABLE'}</span>
         <button type="button" disabled={!user || globalBusy || !isActive || !httpApiBaseUrl.trim()} onClick={() => void handleGlobalOff()}>
-          {globalBusy ? 'STOPPING…' : 'GLOBAL OFF'}
+          {globalBusy ? 'STOPPING…' : 'ACCOUNT FEED OFF'}
         </button>
         <button type="button" disabled={!globalControl?.canEnable || globalControl.enabled || globalBusy || !isActive}
           onClick={() => void handleGlobalOn()}>
-          {globalBusy && !globalControl?.enabled ? 'ENABLING…' : globalControl?.canEnable ? 'GLOBAL ON' : 'GLOBAL ON · GATED'}
+          {globalBusy && !globalControl?.enabled ? 'ENABLING…' : globalControl?.canEnable ? 'ACCOUNT FEED ON' : 'ACCOUNT FEED ON · GATED'}
         </button>
         <button type="button" disabled={!user || catalogSyncBusy || !isActive}
           onClick={() => void handleCatalogSync()}>

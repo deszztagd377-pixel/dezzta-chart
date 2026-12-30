@@ -70,7 +70,7 @@ function serverState(enabled: boolean, revision: number) {
   };
 }
 
-describe("CtraderMarketDataPanel global OFF lifecycle", () => {
+describe("CtraderMarketDataPanel account feed OFF lifecycle", () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -92,7 +92,7 @@ describe("CtraderMarketDataPanel global OFF lifecycle", () => {
     container.remove();
   });
 
-  it("closes an already-open local cTrader socket before waiting for server GLOBAL OFF", async () => {
+  it("closes an already-open local cTrader socket before waiting for server ACCOUNT FEED OFF", async () => {
     const remoteOff = deferred<ReturnType<typeof serverState>>();
     const connection = {
       close: vi.fn(),
@@ -121,7 +121,7 @@ describe("CtraderMarketDataPanel global OFF lifecycle", () => {
     expect(services.connect).toHaveBeenCalledOnce();
 
     await act(async () => {
-      button(container, "GLOBAL OFF").click();
+      button(container, "ACCOUNT FEED OFF").click();
       await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
@@ -142,7 +142,7 @@ describe("CtraderMarketDataPanel global OFF lifecycle", () => {
     expect(button(container, "Connect live").disabled).toBe(true);
   });
 
-  it("invalidates an in-flight ticket request before GLOBAL OFF can be followed by a late socket open", async () => {
+  it("invalidates an in-flight ticket request before ACCOUNT FEED OFF can be followed by a late socket open", async () => {
     const ticket = deferred<string>();
     services.requestTicket.mockReturnValue(ticket.promise);
 
@@ -169,7 +169,7 @@ describe("CtraderMarketDataPanel global OFF lifecycle", () => {
     );
 
     await act(async () => {
-      button(container, "GLOBAL OFF").click();
+      button(container, "ACCOUNT FEED OFF").click();
       await Promise.resolve();
       await Promise.resolve();
     });

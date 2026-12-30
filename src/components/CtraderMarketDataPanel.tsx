@@ -75,7 +75,7 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
       setServerState(next);
     } catch (reason) {
       if (!enabled) setServerState(null);
-      setError(reason instanceof Error ? reason.message : "Kontrol global cTrader gagal.");
+      setError(reason instanceof Error ? reason.message : "Kontrol feed akun cTrader gagal.");
       if (enabled) await refreshServerState();
     } finally {
       setServerBusy(false);
@@ -242,18 +242,18 @@ const CtraderMarketDataPanel: React.FC<Props> = ({ apiBaseUrl, marketDataApiBase
       </div>
       <p>Open API live. Hanya satu pair aktif; pair sebelumnya harus terkonfirmasi berhenti sebelum pair baru dibuka.</p>
       {authStatus !== "signed-in" || !user
-        ? <p role="status">Login dengan akun pemilik yang diotorisasi untuk membuka stream cTrader.</p>
+        ? <p role="status">Login dengan akun DEZZTA untuk membuka stream cTrader.</p>
         : <>
           <div className="ctrader-market-data-panel__actions">
             <button type="button" disabled={serverBusy} onClick={() => void handleServerToggle(false)}>
-              {serverBusy ? "UPDATING…" : "GLOBAL OFF"}
+              {serverBusy ? "UPDATING…" : "ACCOUNT FEED OFF"}
             </button>
             <button type="button" disabled={serverBusy || !serverState?.readiness.ready || serverState.enabled} onClick={() => void handleServerToggle(true)}>
-              GLOBAL ON
+              ACCOUNT FEED ON
             </button>
             <button type="button" disabled={serverBusy} onClick={() => void refreshServerState()}>Refresh server</button>
           </div>
-          <p>Server global: {serverState ? (serverState.enabled ? "ON" : "OFF") : "UNAVAILABLE"}</p>
+          <p>Feed akun: {serverState ? (serverState.enabled ? "ON" : "OFF") : "UNAVAILABLE"}</p>
           <p>Readiness: {serverState?.readiness.ready ? "READY" : "NOT READY"}</p>
           {serverState && !serverState.readiness.ready && serverState.readiness.missingConfiguration.length > 0 && (
             <section className="ctrader-readiness-blockers" aria-label="cTrader readiness blockers" role="status">

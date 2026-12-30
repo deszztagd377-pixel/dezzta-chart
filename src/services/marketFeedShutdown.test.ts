@@ -43,7 +43,7 @@ describe("per-account app-exit feed shutdown", () => {
       confirmed: false,
       providers: [
         { provider: "binanceSpot", confirmed: true },
-        { provider: "ctrader", confirmed: true },
+        { provider: "ctrader", confirmed: false },
       ],
     };
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(partial), { status: 503 }));
@@ -52,7 +52,7 @@ describe("per-account app-exit feed shutdown", () => {
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
         spotOffConfirmed: true,
-        ctraderOffConfirmed: true,
+        ctraderOffConfirmed: false,
       });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
