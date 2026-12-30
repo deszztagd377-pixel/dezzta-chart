@@ -134,5 +134,14 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e37cedc8e34195b85ed2789c273578f3c4b71c14"
     ],
     "catatan": "🟢 Exact HEAD e37cedc8e341: Automated Tests #52733707237 SUCCESS; Android APK Build #52733707279 SUCCESS; Production WSS Smoke #52733707282 SUCCESS (readiness/fail-closed only; authenticated Spot/cTrader probes SKIPPED); Secret Audit #52733707275 SUCCESS; cek-selesai #52733707361 SUCCESS. Production code remains deployed at a3356cac7d46bb9964971c43929d37813e8c2fef. 🔴 Binance authenticated Worker→APK, cTrader live depth, Gate 10 runtime and physical phone E2E remain open. Stage 1 remains 🔴."
+  },
+  {
+    "id": "S1-a1",
+    "tugas": "Automated live Binance public WSS + sequence-synchronized depth source check (no Binance API key)",
+    "status": "kuning",
+    "bukti": [
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/ff7cebda49b283b8590f1244496830b13c2e50f0"
+    ],
+    "catatan": "🟡 Production WSS Smoke now runs direct public Binance WSS BTCUSDT aggregate trade/kline/depth plus REST snapshot sequence synchronization for 15 seconds. Pending CI on exact commit. Upstream source proof only, not Worker→APK same-event proof. No Binance API key or Binance account is required."
   }
 ]

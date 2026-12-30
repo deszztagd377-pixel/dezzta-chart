@@ -1,3 +1,42 @@
+# LATEST EXECUTION CHECKPOINT — 30 DEC 2026 — PUBLIC BINANCE WSS PATH
+
+**Branch:** `work/cloudflare-native-backend`  
+**Code/workflow commit:** `ff7cebda49b283b8590f1244496830b13c2e50f0`  
+**Execution cycle:** MULTI-WORK · PARALLEL-WORK · X10THINK  
+**Feed architecture:** Per-User Isolated Feed Control + User-Scoped ON/OFF + Isolated WebSocket Subscription.
+
+## Verified implementation boundary
+
+- 🟢 Binance upstream code uses public market-data endpoint `wss://data-stream.binance.vision`; it does not use Binance API keys, signed endpoints, user streams, or trading APIs.
+- 🟢 Binance upstream subscribes to aggregate trades, 1-minute klines, and depth updates for the selected symbol; depth is synchronized against a public REST snapshot and ordered sequence updates.
+- 🟡 Production WSS Smoke now runs a 15-second live BTCUSDT public WSS + sequence-synchronized depth benchmark without exchange credentials. Exact-commit CI is pending.
+- 🔴 This source-level CI benchmark does not prove Cloudflare Worker → authenticated DEZZTA user → Android APK same-event delivery.
+- 🔴 cTrader adapter and central OAuth Durable Object path exist, but production provider authorization/configuration is still absent. No live depth event has been observed.
+- 🔴 Gate 10 runtime acceptance remains 0/10; physical phone A/B isolation and lifecycle E2E remain open.
+
+## Feature preservation / credential boundary
+
+- Binance public market data retains aggregate trades, klines and depth feeds; no Binance user account/API key is required for these public datasets.
+- cTrader remains read-only market data through the centrally managed OAuth provider connection. APK users do not need individual cTrader accounts or provider secrets.
+- cTrader central app authorization and an authorized provider account remain mandatory; this cannot be replaced by a code-only workaround.
+- No market-intelligence feature is intentionally removed by this access model. Private account streams and trading/order APIs are outside DEZZTA's market-intelligence scope.
+- User-scoped Firebase ON/OFF remains separate from provider authentication. Feeds stay OFF unless explicitly enabled.
+
+## Stage board
+
+| Stage | Status | Acceptance boundary |
+|---|---|---|
+| Stage 1 — Market-data foundation | 🔴 OPEN | Binance Worker→APK same-event proof, cTrader authenticated depth, Gate 10 runtime and physical account-isolation/lifecycle E2E remain open. |
+| Stage 2 | ⚪ LOCKED | Opens after Stage 1 acceptance. |
+| Stage 3 | ⚪ LOCKED | Opens after Stage 2 acceptance. |
+| Stage 4 | ⚪ LOCKED | Opens after Stage 3 acceptance. |
+| Stage 5 | ⚪ LOCKED | Opens after Stage 4 acceptance. |
+| Stage 6 — Release | ⚪ LOCKED | Opens after Stage 1–5 acceptance and release checks. |
+
+**Color invariant:** 🔵 only when every technical gate is green and only APK installation + physical phone E2E remains. Stage 1 is not blue.
+
+---
+
 # LATEST AUTHORITATIVE CHECKPOINT — 30 Dec 2026 17:40 WIB
 
 **Branch:** `work/cloudflare-native-backend`  

@@ -3,6 +3,18 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { shouldAssertAllFeedsRemainOff, shouldDeferGlobalOffCleanup } from "./public-wss-smoke-policy.mjs";
 
+test("default production WSS smoke measures real public Binance WSS and synchronized depth without exchange credentials", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/wss-production-smoke.yml", import.meta.url), "utf8");
+  assert.match(workflow, /name: Verify Binance public WSS and sequence-synchronized depth without API credentials/);
+  assert.match(workflow, /LIVE_BENCHMARK_SYMBOL: BTCUSDT/);
+  assert.match(workflow, /LIVE_BENCHMARK_DURATION_MS: "15000"/);
+  assert.match(workflow, /node cloudflare\/native-backend\/benchmark-binance-spot-live\.mjs/);
+  const benchmark = await readFile(new URL("./benchmark-binance-spot-live.mjs", import.meta.url), "utf8");
+  assert.match(benchmark, /wss:\/\/data-stream\.binance\.vision/);
+  assert.match(benchmark, /depth_sync/);
+  assert.doesNotMatch(benchmark, /BINANCE_API_KEY|BINANCE_SECRET_KEY/);
+});
+
 test("standalone Binance live smoke does not defer Global OFF when cTrader is not being probed", () => {
   assert.equal(shouldDeferGlobalOffCleanup({
     requireGlobalOff: true, requireSpotLive: true, requireCtraderLive: false,
