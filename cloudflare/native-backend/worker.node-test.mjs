@@ -392,6 +392,7 @@ test("authenticated account batch OFF turns off only that Firebase subject witho
         async all() { return { results: [] }; },
       };
     },
+    async batch() { return []; },
   };
   const namespace = {
     idFromName(name) { return name; },
@@ -434,10 +435,10 @@ test("authenticated account batch OFF turns off only that Firebase subject witho
       { provider: "binanceSpot", confirmed: true },
       { provider: "ctrader", confirmed: true },
     ]);
-    assert.deepEqual(accountStates.get("firebase-account-a:binance_spot"), {
-      enabled: 0, revision: 4, updatedAtMs: accountStates.get("firebase-account-a:binance_spot").updatedAtMs,
-    });
+    assert.equal(accountStates.get("firebase-account-a:binance_spot").enabled, 0);
+    assert.equal(accountStates.get("firebase-account-a:binance_spot").revision, 4);
     assert.equal(accountStates.get("firebase-account-a:ctrader_open_api").enabled, 0);
+    assert.equal(accountStates.get("firebase-account-a:ctrader_open_api").revision, 5);
     assert.equal(accountStates.get("firebase-account-b:binance_spot").enabled, 1);
     assert.equal(accountStates.get("firebase-account-b:ctrader_open_api").enabled, 1);
     assert.deepEqual(providerMasterReads.sort(), ["binance_spot", "ctrader_open_api"]);

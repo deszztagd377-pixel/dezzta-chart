@@ -63,7 +63,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🟡 Spot A-OFF/B-connected, cTrader DO A-stop/B-live, Worker D1 control isolation and app-exit batch OFF tests are being covered. New authenticated batch test proves account A OFF does not change account B or provider master gates; awaiting CI."
+    "catatan": "🟡 Added authenticated signed-Firebase batch account-OFF regression: account A's Spot/cTrader controls turn OFF, B remains ON, provider masters remain unchanged, only A's cTrader DO is stopped. Spot shared-upstream and cTrader DO isolation tests also exist. Await exact-HEAD CI and physical lifecycle."
   },
   {
     "id": "S1-g",

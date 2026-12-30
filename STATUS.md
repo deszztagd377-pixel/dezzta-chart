@@ -1,3 +1,67 @@
+# AUTHORITATIVE CHECKPOINT — 30 DEC 2026 14:48 WIB
+
+**Branch:** `work/cloudflare-native-backend`  
+**Parent:** `73612ec5f96ffd2800ce6edeeac4a5893561702f`  
+**Execution:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Architecture:** Per-User Isolated Feed Control / User-Scoped ON/OFF + Isolated WebSocket Subscription.  
+**Deadline:** before 5 January 2027.
+
+## Stage status
+
+| Stage | Status | Acceptance gate |
+|---|---|---|
+| Stage 1 — Market-data foundation | 🔴 OPEN | Real Binance Worker→physical APK event, cTrader authenticated depth, Scanner Pair/Gate 10, physical E2E and lifecycle acceptance remain open. |
+| Stage 2 | ⚪ LOCKED | Stage 1 acceptance required. |
+| Stage 3 | ⚪ LOCKED | Stage 2 acceptance required. |
+| Stage 4 | ⚪ LOCKED | Stage 3 acceptance required. |
+| Stage 5 | ⚪ LOCKED | Stage 4 acceptance required. |
+| Stage 6 — Release | ⚪ LOCKED | Stage 1–5 acceptance and release checks required. |
+
+## Exact-HEAD state before latest regression commit
+
+- 🟢 Production WSS Smoke #52696676516 — SUCCESS on `0189944`.
+- 🟢 Full Git History Secret Audit #52696676463 — SUCCESS on `0189944`.
+- 🟢 `cek-selesai` #52696676434 — SUCCESS on `0189944`.
+- 🟡 Automated Tests #52696676528 — queued.
+- 🟡 Android APK Build #52696676561 — queued.
+- Previous exact-HEAD run `e3b0679` failed D1 restore test because expected required columns was 24 rather than 28; commit `0189944` corrected it. New run must confirm.
+- Deployment remains gated; no deployment claimed.
+
+## Per-user isolation implementation
+
+- Spot A OFF closes only A's downstream sockets; B remains connected; shared upstream remains until the last subscriber leaves.
+- cTrader controls are keyed by Firebase subject/provider; DO identity is `ctrader:user:<subject>`; cTrader A stop leaves B's adapter live.
+- App exit/background uses authenticated batch account OFF, not administrator Global OFF.
+- Latest test exercises a real signed Firebase token for account A with no owner UID configured. It checks A's two provider controls OFF, B's controls remain ON, provider master gates are not written, and only A's cTrader DO is stopped.
+- Global OFF remains a separate administrator-only override.
+
+## Parallel blocker board
+
+| Workstream | Status | Next proof |
+|---|---|---|
+| Binance catalogue + public entitlement | 🟡 IN PROGRESS | Exact-HEAD CI, deploy and authenticated production read-back. |
+| Binance WSS → APK | 🔴 BLOCKED | Authorized activation and same real event identity/timestamp on physical Android. |
+| cTrader authenticated depth | 🔴 BLOCKED | Authorized server-side provider credentials/account/symbol config and source/terms/zero-cost approval. |
+| Scanner Pair + Gate 10 | 🟡 PARTIAL | Selected-pair Binance depth analytics are wired; Gate 10 remains 0/10 formally accepted pending owner/runtime evidence. |
+| Android physical E2E | 🔴 BLOCKED | Same real provider event/candle verified on phone. |
+| User-scoped OFF / isolation | 🟡 IN PROGRESS | Spot, cTrader DO, D1 control and authenticated batch app-exit regressions added; exact-HEAD CI and physical lifecycle remain open. |
+| CI / deployment | 🟡 IN PROGRESS | Verify 28-column D1 restore contract and new batch test on exact HEAD. |
+
+## Safety invariants
+
+- Per-user OFF cannot mutate another user's account row or isolated cTrader DO.
+- Shared Binance Spot upstream remains while any authorized subscriber remains; last subscriber OFF stops it.
+- App exit is authenticated account OFF; it is not Global OFF.
+- Admin Global OFF remains separate, privileged and overriding.
+- Provider availability gates are distinct from active account subscriptions.
+- No automatic feed activation; no secrets in APK/chat.
+
+## Evidence boundary
+
+New batch test is code-level coverage, not physical multi-account E2E. CI is not production event proof. Stage 1 remains red until Worker→APK and all external acceptance evidence pass.
+
+---
+
 # AUTHORITATIVE CHECKPOINT — 30 DEC 2026 14:42 WIB
 
 **Branch:** `work/cloudflare-native-backend`  
