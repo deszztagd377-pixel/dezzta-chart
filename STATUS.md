@@ -573,3 +573,10 @@ The first implementation commit is under exact-HEAD CI. Follow-up work updates c
 - Provider master controls are now reserved for an administrator-only emergency override at POST /v1/admin/market-feeds/global.
 - Migration 0014 opens provider availability for per-account opt-in while creating no enabled account rows. No feed is started automatically.
 - Admin OFF marks all account controls OFF, closes registered Spot shards and per-account cTrader hubs; admin ON reopens provider availability but does not re-enable any user account.
+
+
+# EXACT-HEAD DEPLOYMENT GUARD — 30 DEC 2026
+
+- Deployment workflow now triggers when account-control UI/client code changes, not only Worker files.
+- Push deployments verify the selected SHA is still the branch HEAD before CI wait and again before publishing, preventing stale intermediate commits from deploying after a newer account-control client commit.
+- Spot panel lifecycle messaging now names the account feed rather than a global Spot switch.

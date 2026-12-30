@@ -164,7 +164,7 @@ const SpotMarketDataPanel: React.FC<{
       const idToken = await user.getIdToken();
       const state = await enableSpotGlobalUpstream(httpApiBaseUrl, idToken);
       setGlobalControl(state);
-      // Global ON only opens the approval-gated control plane. It deliberately
+      // Account feed ON only opens the approval-gated control plane. It deliberately
       // does not start market traffic; the selected instrument still needs its
       // own explicit STREAM ON action.
     } catch (reason) {
@@ -257,7 +257,7 @@ const SpotMarketDataPanel: React.FC<{
       active = false;
       // App.tsx owns the single batched keepalive shutdown for every provider.
       // This observer only closes the local socket; a Spot-only OFF here would
-      // duplicate the global shutdown request on the same background transition.
+      // repeat the account-scoped shutdown request on the same background transition.
       if (retryTimer) clearTimeout(retryTimer);
       retryTimer = null;
       if (connection) {
@@ -297,8 +297,8 @@ const SpotMarketDataPanel: React.FC<{
         setEnabled(false);
         setStatus('closed');
         setError(control.enabled
-          ? 'Spot provider gate is closed. Automatic reconnect stopped; check server approval before enabling again.'
-          : 'Global Spot server is OFF. Automatic reconnect stopped; turn it ON manually before streaming.');
+          ? 'Account Spot feed is ON, but the provider stream is not ready. Check readiness before reconnecting.'
+          : 'Account Spot feed is OFF. Automatic reconnect stopped; turn the account feed ON manually before streaming.');
       } catch {
         if (!active) return;
         setGlobalControl(null);

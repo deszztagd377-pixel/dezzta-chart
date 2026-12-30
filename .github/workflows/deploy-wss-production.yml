@@ -9,6 +9,158 @@ on:
       - '.github/workflows/deploy-wss-production.yml'
       - 'scripts/wait-for-exact-ci.mjs'
       - 'scripts/binance-catalog-sync.mjs'
+      - 'src/services/**'
+      - 'src/components/**'
+      - 'src/App.tsx'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+    inputs:
+      public_wss_base_url:
+        description: Public WSS workers.dev base URL
+        required: true
+        default: https://dezzta-chart-public-wss.deszztagd377.workers.dev
+        type: string
+      probe_binance_live:
+        description: Probe real Binance Spot events through DEZZTA WSS; no Binance API key, but DEZZTA owner ticket and deliberate feed ON are required
+        required: true
+        default: false
+        type: boolean
+      probe_ctrader_live:
+        description: Probe real cTrader market-depth events through DEZZTA WSS; owner-approved credentials and deliberate feed ON are required
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: deploy-production-wss
+  cancel-in-progress: false
+
+jobs:
+  ci_gate:
+    name: Require successful CI for this exact commit
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+name: DEZZTA CHART - Deploy Production WSS Chain
+
+on:
+  push:
+    branches:
+      - 'work/cloudflare-native-backend'
+    paths:
+      - 'cloudflare/**'
+      - '.github/workflows/deploy-wss-production.yml'
+      - 'scripts/wait-for-exact-ci.mjs'
+      - 'scripts/binance-catalog-sync.mjs'
+      - 'src/services/**'
+      - 'src/components/**'
+      - 'src/App.tsx'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+    inputs:
+      public_wss_base_url:
+        description: Public WSS workers.dev base URL
+        required: true
+        default: https://dezzta-chart-public-wss.deszztagd377.workers.dev
+        type: string
+      probe_binance_live:
+        description: Probe real Binance Spot events through DEZZTA WSS; no Binance API key, but DEZZTA owner ticket and deliberate feed ON are required
+        required: true
+        default: false
+        type: boolean
+      probe_ctrader_live:
+        description: Probe real cTrader market-depth events through DEZZTA WSS; owner-approved credentials and deliberate feed ON are required
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: deploy-production-wss
+  cancel-in-progress: false
+
+jobs:
+  ci_gate:
+    name: Require successful CI for this exact commit
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+name: DEZZTA CHART - Deploy Production WSS Chain
+
+on:
+  push:
+    branches:
+      - 'work/cloudflare-native-backend'
+    paths:
+      - 'cloudflare/**'
+      - '.github/workflows/deploy-wss-production.yml'
+      - 'scripts/wait-for-exact-ci.mjs'
+      - 'scripts/binance-catalog-sync.mjs'
+      - 'src/services/**'
+      - 'src/components/**'
+      - 'src/App.tsx'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+    inputs:
+      public_wss_base_url:
+        description: Public WSS workers.dev base URL
+        required: true
+        default: https://dezzta-chart-public-wss.deszztagd377.workers.dev
+        type: string
+      probe_binance_live:
+        description: Probe real Binance Spot events through DEZZTA WSS; no Binance API key, but DEZZTA owner ticket and deliberate feed ON are required
+        required: true
+        default: false
+        type: boolean
+      probe_ctrader_live:
+        description: Probe real cTrader market-depth events through DEZZTA WSS; owner-approved credentials and deliberate feed ON are required
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: deploy-production-wss
+  cancel-in-progress: false
+
+jobs:
+  ci_gate:
+    name: Require successful CI for this exact commit
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+name: DEZZTA CHART - Deploy Production WSS Chain
+
+on:
+  push:
+    branches:
+      - 'work/cloudflare-native-backend'
+    paths:
+      - 'cloudflare/**'
+      - '.github/workflows/deploy-wss-production.yml'
+      - 'scripts/wait-for-exact-ci.mjs'
+      - 'scripts/binance-catalog-sync.mjs'
+      - 'src/services/**'
+      - 'src/components/**'
+      - 'src/App.tsx'
+      - 'package.json'
+      - 'package-lock.json'
   workflow_dispatch:
     inputs:
       public_wss_base_url:
@@ -46,6 +198,24 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+      - name: Reject stale deployment commits
+        if: ${{ github.event_name == 'push' }}
+        run: |
+          set -euo pipefail
+          latest_sha="$(git ls-remote origin refs/heads/work/cloudflare-native-backend | awk '{print $1}')"
+          if [ "$latest_sha" != "$GITHUB_SHA" ]; then
+            echo "::error::Refusing stale deployment commit $GITHUB_SHA; branch HEAD is $latest_sha."
+            exit 1
+          fi
+      - name: Reject stale deployment commits
+        if: ${{ github.event_name == 'push' }}
+        run: |
+          set -euo pipefail
+          latest_sha="$(git ls-remote origin refs/heads/work/cloudflare-native-backend | awk '{print $1}')"
+          if [ "$latest_sha" != "$GITHUB_SHA" ]; then
+            echo "::error::Refusing stale deployment commit $GITHUB_SHA; branch HEAD is $latest_sha."
+            exit 1
+          fi
 
       - name: Wait for the matching CI run to pass
         env:
