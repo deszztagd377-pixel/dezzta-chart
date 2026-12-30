@@ -1967,8 +1967,11 @@ async function handleRequest(request, env) {
   if (url.pathname === "/v1/owner/spot/catalog/sync" && request.method === "POST") {
     // Accept the tightly pinned GitHub Actions OIDC principal for unattended
     // catalogue bootstrap, while preserving Firebase owner auth for the app.
-    const githubResponse = await syncBinanceSpotCatalogFromGitHub(request.clone(), env);
-    if (githubResponse.status !== 401) return githubResponse;
+    const authorization = request.headers.get("authorization") || "";
+    if (request.body !== null && /^Bearer [A-Za-z0-9._-]{100,8192}$/.test(authorization)) {
+      const githubResponse = await syncBinanceSpotCatalogFromGitHub(request.clone(), env);
+      if (githubResponse.status !== 401) return githubResponse;
+    }
     return syncBinanceSpotCatalog(request, env);
   }
   if (url.pathname === "/v1/auth/spot-websocket-ticket" && request.method === "POST") return issueSpotWebSocketTicket(request, env);
