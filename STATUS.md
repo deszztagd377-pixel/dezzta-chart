@@ -561,3 +561,8 @@ Decision: User-Scoped Control + Isolated WebSocket Subscription.
 - Provider-wide approval/master gates remain separate safety prerequisites; account controls cannot override them. cTrader remains unavailable until server-side provider configuration and approvals are complete.
 - Single-use ticket issuance and consumption enforce current account ON state. Firebase authentication remains mandatory.
 - Verification pending: exact-HEAD CI, remote migration application, production behavior, and two-account runtime/device isolation. No production feed was activated by this code change.
+
+
+# USER-SCOPED FEED CONTROL — VERIFICATION REPAIR
+
+The first implementation commit is under exact-HEAD CI. Follow-up work updates cTrader lifecycle regressions to assert the provider master gate remains unchanged, adds two-account ON/OFF isolation coverage, and ensures D1 migration 0014 is applied remotely before deploying code that requires its table. Production deployment remains blocked until the exact commit's CI passes; no feed was enabled.

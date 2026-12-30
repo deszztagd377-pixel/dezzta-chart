@@ -137,7 +137,7 @@ test("cTrader connect upgrade failure closes the orphan upstream and persists OF
   assert.equal(stops, 1);
   assert.equal(hub.health().connected, false);
   assert.equal(hub.health().status, "stopped");
-  assert.equal((await db.prepare("SELECT enabled FROM ctrader_market_data_control").first()).enabled, 0);
+  assert.equal((await db.prepare("SELECT enabled FROM ctrader_market_data_control").first()).enabled, 1);
   assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
 });
 
@@ -310,7 +310,7 @@ test("cTrader hub retains an unconfirmed transport and blocks pair switching unt
   assert.deepEqual(starts, ["EURUSD", "GBPUSD"]);
 });
 
-test("last client disconnect persists global OFF and requires a fresh explicit ON", async () => {
+test("last client disconnect stops this account and preserves the provider master gate", async () => {
   const state = makeState();
   const db = makeDb(1);
   const hub = new CtraderMarketHub(state, {
@@ -319,7 +319,7 @@ test("last client disconnect persists global OFF and requires a fresh explicit O
   await hub.ensureStarted("EURUSD");
   state.sockets.push({ readyState: 3, close() {} });
   await hub.webSocketClose();
-  assert.equal((await db.prepare("SELECT enabled FROM ctrader_market_data_control").first()).enabled, 0);
+  assert.equal((await db.prepare("SELECT enabled FROM ctrader_market_data_control").first()).enabled, 1);
   assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
   await assert.rejects(() => hub.ensureStarted("EURUSD"), /explicit_on_required_after_shutdown/);
   db.setEnabled(1);
@@ -346,7 +346,7 @@ test("cTrader live start fails closed when durable quota storage cannot reserve 
   });
   await assert.rejects(() => hub.ensureStarted("EURUSD"), /daily_quota_exhausted/);
   assert.equal(adapterCreations, 0);
-  assert.equal((await db.prepare("SELECT enabled FROM ctrader_market_data_control").first()).enabled, 0);
+  assert.equal((await db.prepare("SELECT enabled FROM ctrader_market_data_control").first()).enabled, 1);
   assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
 });
 
@@ -397,7 +397,7 @@ test("cTrader live feed stops and latches global OFF when the next frame reserva
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(stops, 1);
   assert.equal(hub.health().connected, false);
-  assert.equal((await db.prepare("SELECT enabled FROM ctrader_market_data_control").first()).enabled, 0);
+  assert.equal((await db.prepare("SELECT enabled FROM ctrader_market_data_control").first()).enabled, 1);
   assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
   assert.equal(hub.health().status, "quota_stopped");
 });
@@ -1150,7 +1150,7 @@ test("cTrader stops before broadcast when either active-time quota reservation h
     assert.equal(hub.health().lastError, expired.reason);
     assert.equal(
       (await db.prepare("SELECT enabled FROM ctrader_market_data_control WHERE id=1").first()).enabled,
-      0,
+      1,
     );
     assert.equal((await state.storage.get("ctraderManualRestartRequired")).required, true);
   }
