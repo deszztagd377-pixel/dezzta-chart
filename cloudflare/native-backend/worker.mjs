@@ -1337,16 +1337,17 @@ async function authenticateOwnerControl(request, env, authenticatedPrincipal = n
     for (let index = 0; index < expectedBytes.length; index += 1) {
       difference |= expectedBytes[index] ^ suppliedBytes[index];
     }
-    if (difference !== 0) {
-      return { response: json({ error: "owner_authentication_required" }, 401) };
+    if (difference === 0) {
+      return { principal: { subject: "dezzta-owner-control-token" } };
     }
-    return { principal: { subject: "dezzta-owner-control-token" } };
+    // The Android owner panel still authenticates its signed-in owner with
+    // Firebase. A bad server token must not disable that established path.
   }
 
-  // Backward compatibility while the server secret is provisioned. Once
-  // DEZZTA_OWNER_CONTROL_TOKEN exists, Firebase UID is not consulted.
   if (typeof env?.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
-    return { response: json({ error: "owner_control_not_configured" }, 503) };
+    return { response: json({
+      error: configuredToken ? "owner_authentication_required" : "owner_control_not_configured",
+    }, configuredToken ? 401 : 503) };
   }
   const authentication = await authenticateRequest(request, env);
   if (authentication.response) return authentication;
