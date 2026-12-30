@@ -393,19 +393,23 @@ const spot = readiness.body.spot || {};
 assert.equal(spot.sourceApproved, true, "Binance public Spot source approval must be present in production");
 assert.equal(spot.providerTermsVerified, true, "Binance public Spot provider terms gate must be present in production");
 assert.equal(spot.zeroCostBillingVerified, true, "Binance public Spot zero-cost provider gate must be present in production");
-const expectSpotEnabled = process.env.SPOT_SMOKE_EXPECT_ENABLED === "true";
-assert.equal(
-  spot.ingestEnabled,
-  expectSpotEnabled,
-  expectSpotEnabled
-    ? "authenticated Spot smoke requires the owner to have explicitly enabled the feed"
-    : "global Spot feed must remain OFF unless an authenticated smoke was explicitly armed",
-);
+// Provider master controls are availability gates for per-account opt-in, not
+// account subscriptions. Global WebSocket OFF remains the server-wide stop.
+const expectSpotAccountFeedOn = process.env.SPOT_SMOKE_EXPECT_ENABLED === "true";
 const spotConfiguredReady = spot.sourceApproved === true &&
   spot.providerTermsVerified === true &&
   spot.zeroCostBillingVerified === true;
-const spotEnabled = spot.ingestEnabled === true;
-const spotReady = spotConfiguredReady && spotEnabled;
+const spotProviderEnabled = spot.ingestEnabled === true;
+const spotReady = spotConfiguredReady && spotProviderEnabled;
+if (requireAuthenticatedSpotLive) {
+  assert.equal(expectSpotAccountFeedOn, true,
+    "authenticated Spot smoke requires a deliberate account-scoped ON action");
+  assert.equal(spotProviderEnabled, true,
+    "Binance provider availability must be enabled before an account-scoped live probe");
+} else {
+  assert.equal(expectSpotAccountFeedOn, false,
+    "SPOT_SMOKE_EXPECT_ENABLED=true requires an authenticated live probe selection");
+}
 const ctrader = readiness.body.ctrader || {};
 const ctraderReady = ctrader.ready === true &&
   ctrader.credentialsConfigured === true &&
@@ -413,15 +417,17 @@ const ctraderReady = ctrader.ready === true &&
   ctrader.providerTermsVerified === true &&
   ctrader.zeroCostBillingVerified === true &&
   ctrader.symbolsConfigured === true;
-const ctraderEnabled = ctrader.enabled === true;
-const expectCtraderEnabled = process.env.CTRADER_SMOKE_EXPECT_ENABLED === "true";
-assert.equal(
-  ctraderEnabled,
-  expectCtraderEnabled,
-  expectCtraderEnabled
-    ? "authenticated cTrader smoke requires the owner to have explicitly enabled cTrader"
-    : "cTrader must remain OFF unless an authenticated smoke was explicitly armed",
-);
+const ctraderProviderEnabled = ctrader.enabled === true;
+const expectCtraderAccountFeedOn = process.env.CTRADER_SMOKE_EXPECT_ENABLED === "true";
+if (requireAuthenticatedCtraderLive) {
+  assert.equal(expectCtraderAccountFeedOn, true,
+    "authenticated cTrader smoke requires a deliberate account-scoped ON action");
+  assert.equal(ctraderProviderEnabled, true,
+    "cTrader provider availability must be enabled before an account-scoped depth probe");
+} else {
+  assert.equal(expectCtraderAccountFeedOn, false,
+    "CTRADER_SMOKE_EXPECT_ENABLED=true requires an authenticated live probe selection");
+}
 if (shouldAssertAllFeedsRemainOff({
   requireGlobalOff: requireAuthenticatedGlobalOff,
   hasSpotSmokeInputs: spotSmokeInputs.some(Boolean),
@@ -431,10 +437,10 @@ if (shouldAssertAllFeedsRemainOff({
     "unauthenticated production readiness smoke must prove the global WebSocket server remains OFF");
   assert.equal(readiness.body.ohlcv?.serverEnabled, false,
     "unauthenticated production readiness smoke must prove OHLCV remains OFF");
-  assert.equal(spot.ingestEnabled, false,
-    "unauthenticated production readiness smoke must prove Binance Spot remains OFF");
-  assert.equal(ctrader.enabled, false,
-    "unauthenticated production readiness smoke must prove cTrader remains OFF");
+  assert.equal(typeof spot.ingestEnabled, "boolean",
+    "readiness must expose the provider availability gate separately from account feed state");
+  assert.equal(typeof ctrader.enabled, "boolean",
+    "readiness must expose the cTrader provider availability gate separately from account feed state");
 }
 
 const fakeTicket = Buffer.alloc(32, 0x61).toString("hex");
@@ -472,11 +478,11 @@ if (spotSmokeInputs.some(Boolean) && ctraderSmokeInputs.some(Boolean)) {
 if (spotSmokeInputs.some(Boolean)) {
   assert.ok(spotSmokeInputs.every(value => typeof value === "string" && value.trim()),
     "SPOT_SMOKE_ID_TOKEN, SPOT_SMOKE_SYMBOL and SPOT_SMOKE_CANONICAL_ID must be configured together");
-  assert.equal(expectSpotEnabled, true,
+  assert.equal(expectSpotAccountFeedOn, true,
     "owner credentials alone must never activate a production feed; set SPOT_SMOKE_EXPECT_ENABLED=true only after an intentional owner ON action");
   assert.equal(spotReady, true, "authenticated live Spot probe requires an intentionally enabled production Spot gate");
 } else {
-  assert.equal(expectSpotEnabled, false,
+  assert.equal(expectSpotAccountFeedOn, false,
     "SPOT_SMOKE_EXPECT_ENABLED=true requires all three owner-authorized smoke inputs");
 }
 if (spotSmokeInputs.some(Boolean)) {
@@ -539,7 +545,7 @@ if (ctrader.bindingConfigured !== true) {
 } else if (!ctraderReady) {
   assert.equal(ctraderHandshake.status, 503, "cTrader must remain fail-closed until its live credentials, provider terms and zero-cost gates are verified");
   assert.equal(ctraderHandshake.body.error, "ctrader_feed_not_configured");
-} else if (!ctraderEnabled) {
+} else if (!ctraderProviderEnabled) {
   assert.equal(ctraderHandshake.status, 503, "cTrader must remain OFF until explicit owner ON");
   assert.equal(ctraderHandshake.body.error, "ctrader_market_data_disabled");
 } else {
@@ -551,7 +557,7 @@ if (ctrader.bindingConfigured !== true) {
 if (ctraderSmokeInputs.some(Boolean)) {
   assert.ok(ctraderSmokeInputs.every(value => typeof value === "string" && value.trim()),
     "CTRADER_SMOKE_ID_TOKEN and CTRADER_SMOKE_SYMBOL must be configured together");
-  assert.equal(expectCtraderEnabled, true,
+  assert.equal(expectCtraderAccountFeedOn, true,
     "cTrader owner credentials alone must never activate a feed; set CTRADER_SMOKE_EXPECT_ENABLED=true only after an intentional owner ON action");
   assert.equal(ctraderReady, true, "authenticated cTrader smoke requires live credentials and all provider gates");
   try {
@@ -590,7 +596,7 @@ if (ctraderSmokeInputs.some(Boolean)) {
     }
   }
 } else {
-  assert.equal(expectCtraderEnabled, false,
+  assert.equal(expectCtraderAccountFeedOn, false,
     "CTRADER_SMOKE_EXPECT_ENABLED=true requires both cTrader owner smoke inputs");
   console.log(JSON.stringify({
     probeStep: "authenticated_ctrader_live_wss",
@@ -645,14 +651,16 @@ const report = {
   endpoint: base.origin,
   health: health.status,
   readiness: readiness.status,
-  spotGateState: providerGateState({ configurationReady: spotConfiguredReady, enabled: spotEnabled }),
+  spotGateState: providerGateState({ configurationReady: spotConfiguredReady, enabled: spotProviderEnabled }),
   spotConfigurationReady: spotConfiguredReady,
-  spotOperationalMode: spotEnabled ? "ON" : "OFF",
+  spotProviderAvailabilityMode: spotProviderEnabled ? "AVAILABLE" : "BLOCKED",
+  spotAccountFeedExpectedOn: expectSpotAccountFeedOn,
   spotRouteStatus: handshake.status,
   spotRouteError: handshake.body.error,
-  ctraderGateState: providerGateState({ configurationReady: ctraderReady, enabled: ctraderEnabled }),
+  ctraderGateState: providerGateState({ configurationReady: ctraderReady, enabled: ctraderProviderEnabled }),
   ctraderConfigurationReady: ctraderReady,
-  ctraderOperationalMode: ctraderEnabled ? "ON" : "OFF",
+  ctraderProviderAvailabilityMode: ctraderProviderEnabled ? "AVAILABLE" : "BLOCKED",
+  ctraderAccountFeedExpectedOn: expectCtraderAccountFeedOn,
   ctraderRouteStatus: ctraderHandshake.status,
   ctraderRouteError: ctraderHandshake.body.error,
   websocketUpgradeEstablished: authorizedSpotProof?.upgradeStatus === 101 || authorizedCtraderProof?.upgradeStatus === 101,

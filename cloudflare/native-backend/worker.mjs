@@ -1799,8 +1799,9 @@ async function handleRequest(request, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
   const url = new URL(request.url);
   if (url.pathname === "/health" && request.method === "GET") {
+    // Liveness is independent from data-plane readiness; /ready owns that contract.
     return json({ status: "ok", service: SERVICE, build: BUILD,
-      backend: "cloudflare-workers", dataPlane: "not_ready" });
+      backend: "cloudflare-workers" });
   }
   if (url.pathname === "/v1/public/auth/config" && request.method === "GET") {
     const projectId = env?.FIREBASE_PROJECT_ID;
@@ -1841,6 +1842,13 @@ async function handleRequest(request, env) {
       if (!authConfigured) return json({ status: "not_ready", reason: "firebase_verifier_not_configured" }, 503);
       if (!ownerConfigured) return json({ status: "not_ready", reason: "owner_control_not_configured" }, 503);
       if (!corsConfigured) return json({ status: "not_ready", reason: "cors_origin_not_configured" }, 503);
+      const d1MigrationState = await env.DB.prepare(
+        "SELECT COUNT(*) AS appliedCount, MAX(id) AS latestId FROM d1_migrations",
+      ).first();
+      if (!Number.isSafeInteger(d1MigrationState?.appliedCount) ||
+          !Number.isSafeInteger(d1MigrationState?.latestId)) {
+        return json({ status: "not_ready", reason: "d1_migration_ledger_unavailable" }, 503);
+      }
       const websocketControl = await env.DB.prepare("SELECT enabled FROM websocket_server_control WHERE id=1").first();
       const ohlcvControl = await env.DB.prepare("SELECT enabled FROM ohlcv_server_control WHERE id=1").first();
       const spotControl = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first();
@@ -1890,6 +1898,7 @@ async function handleRequest(request, env) {
         ctraderRuntime?.depthSnapshotComplete === true &&
         ctraderDepthIntegrity === "sequence_valid";
       return json({ status: "ready", service: SERVICE, storage: "d1", schema: "native-v2",
+        d1Migrations: { appliedCount: d1MigrationState.appliedCount, latestId: d1MigrationState.latestId },
         firebaseVerifierConfigured: true, ownerControlConfigured: true,
         websocket: "durable-object", websocketServerEnabled: websocketControl?.enabled === 1,
         biquoteSourceApproved: env.BIQUOTE_SOURCE_APPROVED === "true",

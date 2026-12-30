@@ -37,10 +37,18 @@ test("cTrader-only authenticated Global OFF is valid without a Binance live prob
   assert.match(smoke, /strict production Global OFF closeout requires at least one authenticated provider live proof/);
 });
 
-test("unauthenticated public readiness smoke requires every provider to remain OFF", () => {
+test("unauthenticated readiness smoke enforces Global OFF while allowing provider availability gates for user-scoped opt-in", async () => {
   assert.equal(shouldAssertAllFeedsRemainOff({
     requireGlobalOff: false, hasSpotSmokeInputs: false, hasCtraderSmokeInputs: false,
   }), true);
+  const smoke = await readFile(new URL("./public-wss-live-smoke.mjs", import.meta.url), "utf8");
+  const start = smoke.indexOf("if (shouldAssertAllFeedsRemainOff({");
+  const end = smoke.indexOf("const fakeTicket", start);
+  const noAuthAssertions = smoke.slice(start, end);
+  assert.match(noAuthAssertions, /websocketServerEnabled, false/);
+  assert.match(noAuthAssertions, /ohlcv\?\.serverEnabled, false/);
+  assert.doesNotMatch(noAuthAssertions, /spot\.ingestEnabled, false/);
+  assert.doesNotMatch(noAuthAssertions, /ctrader\.enabled, false/);
 });
 
 test("authenticated provider probes use their explicit lifecycle assertions instead of the no-auth OFF assertion", () => {

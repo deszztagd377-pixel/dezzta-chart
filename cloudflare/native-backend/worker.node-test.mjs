@@ -263,6 +263,7 @@ function makeDb(
           return { results: [] };
         },
         async first() {
+          if (sql.includes("d1_migrations")) return { appliedCount: 15, latestId: 15 };
           if (sql.includes("websocket_server_control") || sql.includes("ohlcv_server_control")) return { enabled: 1 };
           return null;
         },
@@ -471,7 +472,7 @@ test("Worker strict fetch redirects are supported by the configured compatibilit
   );
 });
 
-test("health is explicit and never claims live provider readiness", async () => {
+test("health reports liveness separately from the /ready data-plane contract", async () => {
   const response = await worker.fetch(request("/health"), {});
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
@@ -479,7 +480,6 @@ test("health is explicit and never claims live provider readiness", async () => 
     service: "dezzta-chart-native-backend",
     build: "native-d1-durable-spot-upstream-2026-12-13",
     backend: "cloudflare-workers",
-    dataPlane: "not_ready",
   });
 });
 
@@ -541,6 +541,7 @@ test("ready exposes the persisted global WebSocket server control state", async 
   const body = await response.json();
   assert.equal(body.websocket, "durable-object");
   assert.equal(body.websocketServerEnabled, false);
+  assert.deepEqual(body.d1Migrations, { appliedCount: 15, latestId: 15 });
 });
 
 test("ready fails closed when the active quote-hub lease migration is missing", async () => {

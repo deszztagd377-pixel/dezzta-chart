@@ -46,8 +46,13 @@ account_controls = db.execute(
 ).fetchall()
 assert account_controls == [], account_controls
 db.executemany(
-    "INSERT INTO account_market_feed_controls(subject_id,provider,enabled,revision,updated_at_ms) VALUES(?,?,0,0,0)",
-    [("account-a", "binance_spot"), ("account-b", "binance_spot")],
+    "INSERT INTO account_market_feed_controls(subject_id,provider) VALUES(?,?)",
+    [
+        ("account-a", "binance_spot"),
+        ("account-a", "ctrader_open_api"),
+        ("account-b", "binance_spot"),
+        ("account-b", "ctrader_open_api"),
+    ],
 )
 db.execute(
     "UPDATE account_market_feed_controls SET enabled=1,revision=revision+1,updated_at_ms=100 "
@@ -58,8 +63,19 @@ account_controls = db.execute(
 ).fetchall()
 assert account_controls == [
     ("account-a", "binance_spot", 1, 1, 100),
+    ("account-a", "ctrader_open_api", 0, 0, 0),
     ("account-b", "binance_spot", 0, 0, 0),
+    ("account-b", "ctrader_open_api", 0, 0, 0),
 ], account_controls
+
+global_websocket = db.execute(
+    "SELECT enabled FROM websocket_server_control WHERE id=1"
+).fetchone()
+global_ohlcv = db.execute(
+    "SELECT enabled FROM ohlcv_server_control WHERE id=1"
+).fetchone()
+assert global_websocket == (0,), global_websocket
+assert global_ohlcv == (0,), global_ohlcv
 
 spot_control = db.execute(
     "SELECT enabled,revision,updated_at_ms,updated_by FROM spot_market_data_control WHERE id=1"

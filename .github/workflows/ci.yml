@@ -112,6 +112,9 @@ jobs:
       - name: Test exact-commit deployment CI gate selection
         run: node --test scripts/wait-for-exact-ci.node-test.mjs
 
+      - name: Test production D1 preflight fail-closed contract
+        run: node --test scripts/verify-production-d1-preflight.node-test.mjs
+
       - name: Pin npm to stable Arborist version
         run: npm install --global npm@10.8.2
 

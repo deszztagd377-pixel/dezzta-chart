@@ -9,6 +9,7 @@ on:
       - '.github/workflows/deploy-wss-production.yml'
       - 'scripts/wait-for-exact-ci.mjs'
       - 'scripts/binance-catalog-sync.mjs'
+      - 'scripts/verify-production-d1-preflight.mjs'
       - 'src/services/**'
       - 'src/components/**'
       - 'src/App.tsx'
@@ -28,6 +29,11 @@ on:
         type: boolean
       probe_ctrader_live:
         description: Probe real cTrader market-depth events through DEZZTA WSS; owner-approved credentials and deliberate feed ON are required
+        required: true
+        default: false
+        type: boolean
+      apply_d1_migrations:
+        description: Run Wrangler remote D1 migrations; requires D1 Edit on CLOUDFLARE_API_TOKEN. Leave false when migrations are already applied through the Cloudflare D1 control plane.
         required: true
         default: false
         type: boolean
@@ -145,10 +151,18 @@ jobs:
           npx --yes wrangler@4 deploy --dry-run --config cloudflare/http-ingress/wrangler.jsonc
           npx --yes wrangler@4 deploy --dry-run --config cloudflare/public-wss/wrangler.jsonc
 
-      - name: Apply native backend D1 migrations before requiring the new schema
+      - name: Apply native backend D1 migrations when the deployment token has D1 Edit
+        if: ${{ inputs.apply_d1_migrations }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx --yes wrangler@4 d1 migrations apply dezzta-chart-native --remote --config cloudflare/native-backend/wrangler.jsonc
+
+      - name: Verify production D1 migration ledger, public catalogue and server-wide OFF state
+        env:
+          PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url || 'https://dezzta-chart-public-wss.deszztagd377.workers.dev' }}
+          HTTP_INGRESS_BASE_URL: https://dezzta-chart-http-ingress.deszztagd377.workers.dev
+          ALLOW_LEGACY_D1_MIGRATION_READBACK: ${{ github.event_name == 'push' && github.event.before == '55694d81d65762e5ede9cfd715fcede9594fadab' }}
+        run: node scripts/verify-production-d1-preflight.mjs
 
       - name: Deploy native backend first
         env:
