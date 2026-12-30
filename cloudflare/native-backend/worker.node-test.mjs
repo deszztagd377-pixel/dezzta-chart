@@ -22,6 +22,7 @@ function request(path, { method = "GET", headers = {}, body } = {}) {
 test("Binance and cTrader owner controls accept the dedicated server token without Firebase UID", async () => {
   const token = "dzt-owner-control-token-".padEnd(48, "x");
   const db = {
+    batch: async statements => statements.map(() => ({ success: true })),
     prepare(sql) {
       return {
         async first() {
