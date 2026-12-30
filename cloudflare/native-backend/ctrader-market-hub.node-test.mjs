@@ -203,7 +203,7 @@ test("central cTrader OAuth broker fails closed without credentials and never re
   });
   const response = await hub.fetch(new Request("https://hub.internal/internal/oauth/adapter-env", { method: "POST" }));
   assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), { error: "ctrader_oauth_token_refresh_failed" });
+  assert.deepEqual(await response.json(), { error: "ctrader_oauth_access_token_unavailable" });
 });
 
 test("per-user cTrader hubs fail closed when the central OAuth broker is unavailable", async () => {
