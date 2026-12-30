@@ -161,7 +161,7 @@ jobs:
         env:
           PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url || 'https://dezzta-chart-public-wss.deszztagd377.workers.dev' }}
           HTTP_INGRESS_BASE_URL: https://dezzta-chart-http-ingress.deszztagd377.workers.dev
-          ALLOW_LEGACY_D1_MIGRATION_READBACK: ${{ github.event_name == 'push' && github.event.before == '55694d81d65762e5ede9cfd715fcede9594fadab' }}
+          ALLOW_LEGACY_D1_MIGRATION_READBACK: ${{ github.event_name == 'push' && (github.event.before == '55694d81d65762e5ede9cfd715fcede9594fadab' || github.event.before == 'f0479006f574556a42cb8dc1651b7fb9af3743ab') }}
         run: node scripts/verify-production-d1-preflight.mjs
 
       - name: Deploy native backend first
