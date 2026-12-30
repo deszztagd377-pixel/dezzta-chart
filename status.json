@@ -7,9 +7,11 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/232c45bfa1a9ff95542de1da1177ec7e84de2bea",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705013109",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705013062",
-      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments"
+      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments",
+      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/health",
+      "https://dezzta-chart-public-wss.deszztagd377.workers.dev/health"
     ],
-    "catatan": "🟢 Exact-HEAD deployment and catalogue sync succeeded. Production D1 read-back: 1,389 instruments, 1,389 Spot mappings, 2,778 active instrument entitlements; catalogue ready. No physical APK event proof yet."
+    "catatan": "🟢 Exact-HEAD deployment and catalogue sync succeeded. Fresh read-only production probes: HTTP ingress /health=200, public WSS ingress /health=200, Binance catalogue=200/fresh/no lastSyncError. D1 read-back: 1,389 instruments, 1,389 Spot mappings, 2,778 active instrument entitlements. Authenticated event→APK remains unproven."
   },
   {
     "id": "S1-b",
