@@ -1754,3 +1754,61 @@ The most recent live production `/ready` read was before deployment of these cha
 - 🟡 User-scoped ON/OFF code and D1 contract are present; two-account production/device proof remains open.
 
 **Color rule:** Stage 1 remains 🔴, not 🔵. Blue is permitted only after all technical gates are green and APK installation plus physical-phone E2E is the sole remaining task. No feeds were enabled and no Global OFF control was changed.
+
+
+# AUTHORITATIVE EXECUTION CHECKPOINT — 30 DEC 2026 · 17:54–18:xx WIB
+
+**Branch:** `work/cloudflare-native-backend`  
+**Verified code HEAD deployed to production:** `a3356cac7d46bb9964971c43929d37813e8c2fef`  
+**Latest docs HEAD before this checkpoint:** `e37cedc8e34195b85ed2789c273578f3c4b71c14`  
+**Execution cycle:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Architecture:** Per-User Isolated Feed Control / User-Scoped ON/OFF Control + Isolated WebSocket Subscription.  
+**Deadline:** Stage 1–6 before 5 January 2027; Stage 1 target today before 22:00 WIB.
+
+## Stage board — no false blue
+
+| Stage | Status | Acceptance boundary |
+|---|---|---|
+| Stage 1 — Market-data foundation | 🔴 OPEN | Authenticated Binance Worker→APK event, cTrader live depth, Gate 10 runtime acceptance and physical device E2E remain open. |
+| Stage 2 | ⚪ LOCKED | Opens after Stage 1 acceptance. |
+| Stage 3 | ⚪ LOCKED | Opens after Stage 2 acceptance. |
+| Stage 4 | ⚪ LOCKED | Opens after Stage 3 acceptance. |
+| Stage 5 | ⚪ LOCKED | Opens after Stage 4 acceptance. |
+| Stage 6 — Release | ⚪ LOCKED | Opens after Stage 1–5 acceptance and release checks. |
+
+🔵 **Not eligible.** Blue is reserved for the condition where every technical acceptance is green and the only remaining action is APK installation plus physical-phone E2E.
+
+## Exact-HEAD CI — e37cedc8e34195b85ed2789c273578f3c4b71c14
+
+- 🟢 [Automated Tests #52733707237](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52733707237) — SUCCESS. Binance Spot adapter/sequence, cTrader adapter, scanner REST, isolated HTTP/WSS contracts, Durable Object suites, Gate 10 policy suites and Android host preflight completed successfully.
+- 🟢 [Android APK Build #52733707279](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52733707279) — SUCCESS. APK assembled, package identity/signature/checksum verified, provenance generated and immutable preview published.
+- 🟢 [Production WSS Smoke #52733707282](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52733707282) — SUCCESS for deployed readiness and fail-closed policy. Authenticated Binance live event, cTrader depth event and Global OFF steps were **SKIPPED**, not passed.
+- 🟢 [Full Git History Secret Audit #52733707275](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52733707275) — SUCCESS.
+- 🟢 [cek-selesai #52733707361](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52733707361) — SUCCESS.
+
+## Latest installable APK — exact docs HEAD
+
+- Download: https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-e37cedc8e341/dezzta-chart.apk
+- SHA-256: `6229a2520c41af157d5e5706f73bc85e68c9886b3cc1557178b2dfb24e1b44ae`
+- APK artifact was downloaded from the exact workflow run and the extracted APK SHA-256 independently matched the publisher's checksum.
+- 🟡 Build/release is green. 🔴 Physical phone E2E remains open: real event/candle rendering, account A/B isolation, pair switch, per-user OFF, app exit and reopen have not been observed on the user's phone.
+
+## Parallel blocker board — root cause and next acceptance
+
+| Workstream | Status | Evidence / remaining action |
+|---|---|---|
+| Binance catalogue + Scanner Pair REST | 🟢 VERIFIED | Production catalogue/mappings=1,389. Latest all-pair public REST scan accepted 1,314/1,314 eligible symbols, 3,779 bookTicker rows, zero missing, two REST requests. This is not WSS proof. |
+| Binance authenticated WSS → APK | 🔴 BLOCKED | Strict live probe needs an authorized Firebase ID token, selected symbol and canonical instrument ID, plus explicit account-scoped ON. CI default mode intentionally does not run it; no matching event has been observed on the APK. |
+| cTrader authenticated market depth | 🔴 BLOCKED | Production configuration lacks client ID, client secret, refresh token and account ID; source approval, provider terms and Rp0 verification are false; provider mappings=0. Symbol allowlist is no longer mandatory. No real depth delta observed. Credentials/approvals must come from an already-authorized provider owner and remain server-side; do not fabricate or paste secrets into chat. |
+| Gate 10 | 🟡 POLICY/CODE CI GREEN · 🔴 RUNTIME OPEN | Formal runtime acceptance remains 0/10. Production owner/other/revoked/expired identity tokens, isolated restore/key custody and recovery/alert drills are not evidenced. Unit/policy CI does not count as runtime acceptance. |
+| User-scoped ON/OFF + isolated subscriptions | 🟢 CODE/CONTRACT CI GREEN · 🔴 DEVICE A/B E2E OPEN | Authenticated Firebase principal scopes account control and provider subscription. Normal app ON/OFF does not require user-entered secrets or owner IDs. Production account control table currently has zero rows; no account feed was activated. |
+| Android APK + physical E2E | 🟡 APK BUILD GREEN · 🔴 DEVICE E2E OPEN | Exact-head APK link/hash above. Install and real-device test remain. |
+| Production code/deployment | 🟢 VERIFIED | Production code remains deployed at `a3356cac`; docs-only checkpoint does not change production code. Global WebSocket/OHLCV remain OFF. |
+
+## Execution guardrails
+
+- Work independent tracks in parallel; do not wait serially when there is no shared dependency.
+- Preserve the user-scoped architecture; app OFF must affect only the authenticated account, never other users or administrator Global OFF.
+- Do not activate production feeds, invoke Global OFF, run D1 export/restore, or claim runtime acceptance without the required owner authorization.
+- Rp0 remains mandatory. No paid plan, VPS, Logpush or billing-risk service is enabled.
+- 🔴 Stage 1 remains open; Stages 2–6 remain locked. No blue status or Stage 1 closure is claimed.
