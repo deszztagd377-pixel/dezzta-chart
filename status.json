@@ -2,13 +2,15 @@
   {
     "id": "S1-a",
     "tugas": "Binance Spot catalogue + public WSS/depth benchmark + Worker event",
-    "status": "blocked",
+    "status": "kuning",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/32998a1bde0e709b0eaec169bc990fc223314ec9",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52582217518",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009228"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009228",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882521",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882594"
     ],
-    "catatan": "🔴 BLOCKED. Production D1 catalog is pending/0; Cloudflare outbound catalog hosts returned 403/451. GitHub OIDC catalog sync is in the deployment workflow but is not yet verified. Commit 32998a1 adds adapter/upstream test paths to the live benchmark gate; exact-HEAD CI is pending and benchmark has not yet executed. Spot/Global controls remain OFF."
+    "catatan": "🟡 IN PROGRESS at 30 Dec 2026 09:40 WIB. Exact-HEAD Automated Tests #52663882521, WSS Smoke #52663882588, APK Build #52663882552, secret audit #52663882582 and cek-selesai #52663882609 succeeded on 39de9dc. Deploy #52663882594 passed the exact-commit CI gate and reached the GitHub OIDC catalogue-sync step, but was still running at checkpoint time. Do not claim D1 read-back or successful catalogue ingestion until separately verified. Feed controls remain OFF."
   },
   {
     "id": "S1-b",
@@ -28,7 +30,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009352",
       "https://help.ctrader.com/open-api/messages/"
     ],
-    "catatan": "🔴 BLOCKED. Adapter tests pass, but production Worker lacks CTRADER_CLIENT_ID, CTRADER_CLIENT_SECRET, CTRADER_ACCESS_TOKEN, CTRADER_REFRESH_TOKEN, CTRADER_ACCOUNT_ID and allowed-symbol configuration. Source approval, terms and zero-cost flags are false; D1 mapping count is 0. No authenticated depth event. ProtoOADepthEvent does not document a provider sequence or guaranteed complete initial snapshot; sequenceAvailable and snapshotComplete remain false."
+    "catatan": "🔴 BLOCKED. Read-only cTrader adapter/parser and lifecycle tests are present; this is not authenticated provider-live evidence. Server-side provider configuration/authorization is absent, and ProtoOADepthEvent does not provide a documented provider sequence number or guaranteed full initial snapshot. Keep sequenceAvailable=false and snapshotComplete=false; do not fabricate credentials, sequence, or snapshot completeness."
   },
   {
     "id": "S1-d",
@@ -66,8 +68,10 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009330",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009352",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52581009228",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52582217518"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52582217518",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882521",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882594"
     ],
-    "catatan": "🟡 IN PROGRESS. WSS fail-closed smoke passed. CI on 02bbb128 remains in progress and production deploy waits for that exact CI. New commit 32998a1 has its own exact-HEAD CI pending. Stage 1 remains OPEN; Stages 2–6 LOCKED."
+    "catatan": "🟡 IN PROGRESS. Exact-HEAD CI and smoke/audit/build checks passed on 39de9dc. Production deploy #52663882594 passed the CI gate and was at the Binance catalogue sync step at the 09:40 WIB checkpoint; final deploy and D1 read-back remain unverified. Stage 1 OPEN; Stages 2–6 LOCKED."
   }
 ]
