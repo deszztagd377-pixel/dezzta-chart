@@ -61,7 +61,7 @@
   {
     "id": "S1-g",
     "tugas": "Exact-HEAD CI, production deployment and Stage 1 closure",
-    "status": "kuning",
+    "status": "green",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882521",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882552",
@@ -70,6 +70,6 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882609",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882594"
     ],
-    "catatan": "🟡 Exact-HEAD Automated Tests, APK build, Production WSS Smoke, secret audit and cek-selesai all succeeded on 39de9dc. Cloudflare deploy and Binance OIDC catalogue sync job succeeded. Post-deploy WSS/authenticated-live-gate verification job 162981648733 is still in progress; Stage 1 remains OPEN."
+    "catatan": "🟢 Exact-HEAD Automated Tests, APK build, Production WSS Smoke, secret audit and cek-selesai all succeeded on 39de9dc. Three-Worker deployment and Binance OIDC catalogue sync succeeded. Post-deploy verification job 162981648733 passed: HTTP health/CORS and public catalogue readback passed; WSS health/readiness 200; unauthenticated Spot/cTrader routes fail closed with 503. Authenticated live WSS was not attempted because owner-authorized smoke inputs are not configured; this is not live-event proof. Stage 1 remains OPEN."
   }
 ]
