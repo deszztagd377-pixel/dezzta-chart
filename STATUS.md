@@ -1637,3 +1637,38 @@ Official sources:
 - Rp0 remains mandatory; no paid resource or billing-risk action was taken.
 
 **Decision:** Stage 1 remains 🔴 OPEN; Stages 2–6 remain ⚪ LOCKED. No blue status and no stage closure is claimed.
+
+
+# FOLLOW-UP PARALLEL EXECUTION CHECKPOINT — 30 DEC 2026
+
+**Exact code HEAD:** `61b63ee2ea7526d0acf22d8dde1fba086034677d`  
+**Architecture remains:** Per-User Isolated Feed Control / User-Scoped ON/OFF + Isolated WebSocket Subscription.  
+**Stage status:** Stage 1 🔴 OPEN; Stages 2–6 ⚪ LOCKED. No stage is 🔵.
+
+## cTrader implementation progress
+
+- 🟢 `CTRADER_ALLOWED_SYMBOLS` is no longer mandatory. Empty/unset means the authenticated provider account's symbol catalogue is authoritative.
+- 🟢 Explicit allowlists now fail closed if they contain blank, invalid, or duplicate normalized symbols. Tests cover catalogue mode and malformed allowlists.
+- 🟢 OAuth refresh-token rotation is now centralized in the shared provider Durable Object `ctrader:market-data:global:v1`. Per-user isolated hubs request a short-lived access token from that central DO; only the access token crosses the internal DO boundary. The rotated refresh token stays in central DO storage. This prevents independent per-user DOs from racing the same one-time rotating refresh token.
+- 🟡 A test-first commit `259927d` produced the expected red cTrader suite before the central OAuth broker implementation was added. The implementation is now in `61b63ee`; exact-HEAD Automated Tests are pending and must pass before deployment is accepted.
+
+## Exact-HEAD workflow status — 61b63ee
+
+- 🟢 [Full Git History Secret Audit #52726318406](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52726318406)
+- 🟢 [Production WSS Smoke #52726318385](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52726318385) — readiness/policy smoke only; authenticated provider event checks were not run.
+- 🟢 [cek-selesai #52726318360](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52726318360)
+- 🟡 [Automated Tests #52726318352](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52726318352) — pending.
+- 🟡 [Android APK Build #52726318304](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52726318304) — queued/pending.
+- 🟡 [Deploy Production WSS Chain #52726318305](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52726318305) — waiting for successful CI on this exact SHA.
+
+## Production and stage boundary
+
+The most recent live production `/ready` read was before deployment of these changes. It still showed the old eight-item cTrader missing list, including `CTRADER_ALLOWED_SYMBOLS`. Do not treat that old response as evidence of the new branch configuration. After exact-HEAD CI and deployment pass, re-read both public WSS and HTTP ingress readiness. Even after deployment, cTrader remains blocked until the real app credentials/account authorization and source/terms/Rp0 approvals are provisioned by an authorized owner.
+
+- 🔴 Binance same-event Worker→physical APK proof remains absent.
+- 🔴 cTrader authenticated real depth event remains absent.
+- 🟡 Scanner code/policy tests are not formal Gate 10 runtime acceptance; Gate 10 remains 0/10.
+- 🔴 Physical Android real-candle and account-scoped lifecycle E2E remains absent.
+- 🟡 User-scoped ON/OFF code and D1 contract are present; two-account production/device proof remains open.
+
+**Color rule:** Stage 1 remains 🔴, not 🔵. Blue is permitted only after all technical gates are green and APK installation plus physical-phone E2E is the sole remaining task. No feeds were enabled and no Global OFF control was changed.
