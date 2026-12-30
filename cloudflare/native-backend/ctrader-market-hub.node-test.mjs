@@ -133,6 +133,66 @@ test("cTrader hub defaults to the authenticated provider catalogue and rejects m
   }
 });
 
+test("per-user cTrader hubs share one central OAuth refresh state without exposing the rotated refresh token", async () => {
+  const globalState = makeState();
+  let refreshCalls = 0;
+  const globalHub = new CtraderMarketHub(globalState, {
+    CTRADER_CLIENT_ID: "central-client",
+    CTRADER_CLIENT_SECRET: "central-secret",
+    CTRADER_REFRESH_TOKEN: "seed-refresh-token",
+  }, {
+    fetchImpl: async (url, init) => {
+      refreshCalls += 1;
+      assert.equal(String(url), "https://openapi.ctrader.com/apps/token?grant_type=refresh_token&refresh_token=seed-refresh-token&client_id=central-client&client_secret=central-secret");
+      assert.equal(init.method, "POST");
+      return new Response(JSON.stringify({
+        accessToken: "central-view-only-access",
+        refreshToken: "rotated-refresh-token",
+        expiresIn: 3600,
+        tokenType: "bearer",
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    },
+  });
+  const namespace = {
+    idFromName(name) { assert.equal(name, "ctrader:market-data:global:v1"); return "central-oauth-do"; },
+    get(id) {
+      assert.equal(id, "central-oauth-do");
+      return { fetch: request => globalHub.fetch(request) };
+    },
+  };
+  const userEnv = {
+    CTRADER_CLIENT_ID: "central-client",
+    CTRADER_CLIENT_SECRET: "central-secret",
+    CTRADER_REFRESH_TOKEN: "seed-refresh-token",
+    CTRADER_HUB: namespace,
+  };
+  const userAState = makeState();
+  const userBState = makeState();
+  const userA = new CtraderMarketHub(userAState, userEnv, {
+    fetchImpl: async () => { throw new Error("per-user hub must not refresh OAuth tokens"); },
+  });
+  const userB = new CtraderMarketHub(userBState, userEnv, {
+    fetchImpl: async () => { throw new Error("per-user hub must not refresh OAuth tokens"); },
+  });
+
+  const [envA, envB] = await Promise.all([
+    userA.resolveAdapterEnv(),
+    userB.resolveAdapterEnv(),
+  ]);
+  assert.equal(envA.CTRADER_ACCESS_TOKEN, "central-view-only-access");
+  assert.equal(envB.CTRADER_ACCESS_TOKEN, "central-view-only-access");
+  assert.equal(refreshCalls, 1);
+  assert.equal((await globalState.storage.get("ctraderOAuthTokenState")).refreshToken, "rotated-refresh-token");
+  assert.equal(await userAState.storage.get("ctraderOAuthTokenState"), undefined);
+  assert.equal(await userBState.storage.get("ctraderOAuthTokenState"), undefined);
+
+  const internalResponse = await globalHub.fetch(new Request("https://hub.internal/internal/oauth/adapter-env", { method: "POST" }));
+  const internalPayload = await internalResponse.json();
+  assert.deepEqual(Object.keys(internalPayload).sort(), ["accessToken"]);
+  assert.equal(internalPayload.accessToken, "central-view-only-access");
+  assert.equal(refreshCalls, 1);
+});
+
 test("cTrader connect upgrade failure closes the orphan upstream and persists OFF", async () => {
   const state = makeState();
   const db = makeDb(1);
