@@ -909,7 +909,10 @@ export async function refreshCtraderAccessToken({
   });
   const response = await fetchImpl("https://openapi.ctrader.com/apps/token?" + query.toString(), {
     method: "POST",
-    headers: { accept: "application/json" },
+    headers: {
+      accept: "application/json",
+      "content-type": "application/json",
+    },
     redirect: "error",
   });
   if (!response.ok) throw new Error("ctrader_token_refresh_http_" + response.status);
