@@ -8,7 +8,7 @@
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🟡 Katalog 1.389 instrumen pernah terbaca READY di produksi; HEAD 84ce0f9 menambah migrasi entitlement Spot publik untuk akun terautentikasi. Migrasi baru belum terdeploy karena CI gagal."
+    "catatan": "🟡 Migration 0015 dan public entitlement code are present. Prior exact HEAD had an extra D1 binding (3 SQL placeholders/4 values); this commit removes it and adds a regression assertion. Await exact-HEAD CI/deploy and production read-back."
   },
   {
     "id": "S1-b",
@@ -19,7 +19,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965118",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🔴 Belum ada event Binance real yang sama terbukti melewati Worker sampai APK fisik. Global/provider feed tetap OFF; aktivasi wajib owner-authenticated."
+    "catatan": "🔴 No same real Binance event verified Worker→physical APK. Global/provider activation remains owner-authorized and OFF."
   },
   {
     "id": "S1-c",
@@ -32,7 +32,7 @@
       "https://help.ctrader.com/open-api/account-authentication/",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🔴 Adapter dan runtime tests tersedia, tetapi konfigurasi akun/provider, kredensial server-side, allowed symbols serta persetujuan sumber/terms/zero-cost belum tersedia dari administrator provider."
+    "catatan": "🔴 No server-side cTrader credentials/account/symbol config or source/terms/zero-cost approvals; requires authorized provider administrator."
   },
   {
     "id": "S1-d",
@@ -43,7 +43,7 @@
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🟡 Fondasi katalog dan Level-1 tersedia; scanner depth penuh belum diterima dan Gate 10 masih 0/10."
+    "catatan": "🟡 Scanner Level-1 foundation exists; full depth scanner and Gate 10 acceptance remain open (0/10)."
   },
   {
     "id": "S1-e",
@@ -53,7 +53,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965113",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214589"
     ],
-    "catatan": "🔴 APK CI Build sukses pada #52689214589, tetapi belum ada E2E perangkat fisik dengan event/candle real yang identitas dan timestamp-nya cocok."
+    "catatan": "🔴 Android CI build is not physical-device E2E; same real event/candle proof remains absent."
   },
   {
     "id": "S1-f",
@@ -63,12 +63,12 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🟡 Kontrol akun sudah ada dalam kode; isolasi dua akun, pair switch, app exit/reopen, dan persistensi OFF masih perlu tes penerimaan penuh serta verifikasi HP."
+    "catatan": "🟡 Per-account controls exist in code; two-account isolation, pair switch, app exit/reopen and persisted OFF still require full acceptance."
   },
   {
     "id": "S1-g",
     "tugas": "Exact-HEAD CI, production deployment and Stage 1 closure",
-    "status": "blocked",
+    "status": "kuning",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965159",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965113",
@@ -78,6 +78,6 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214683"
     ],
-    "catatan": "🔴 Exact HEAD 84ce0f9: Automated Tests #52689214683 gagal; Deploy #52689214577 berhenti di exact-commit CI gate. Smoke #52689214632, Secret Audit #52689214555, cek-selesai #52689214570, dan Android APK Build #52689214589 lulus."
+    "catatan": "🟡 Two exact-HEAD CI blockers were fixed in preceding commit e9fa2a2. New commit fixes public Spot D1 placeholder mismatch; exact-HEAD CI queued, deploy remains gated."
   }
 ]

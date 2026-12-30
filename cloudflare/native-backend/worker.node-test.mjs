@@ -2517,7 +2517,9 @@ test("Spot instrument listing exposes the 2,000-symbol catalogue while remaining
   assert.equal(response.status, 200);
   assert.deepEqual((await response.json()).instruments, [{ symbol: "BTCUSDT" }, { symbol: "ETHUSDT" }]);
   assert.match(query, /LIMIT \?/);
-  assert.equal(bindings[3], 2_000);
+  assert.equal(bindings.length, 3, "public Spot catalogue SQL has exactly three placeholders");
+  assert.equal(bindings[2], 2_000);
+  assert.match(query, /e\.subject_id='__public__'/);
   assert.match(query, /provider_catalog_sync_state/);
   assert.match(query, /sync_state='ready'/);
   assert.ok(!/UPDATE|INSERT|DELETE/i.test(query));

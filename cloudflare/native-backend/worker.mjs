@@ -1136,7 +1136,7 @@ async function listAuthorizedSpotInstruments(request, env, fetchImpl = fetch) {
       "AND EXISTS (SELECT 1 FROM provider_catalog_sync_state s " +
       "WHERE s.provider='binance_spot' AND s.dataset='SPOT' AND s.sync_state='ready') " +
       "ORDER BY m.raw_symbol,m.canonical_id LIMIT ?",
-    ).bind(nowNs, nowNs, authentication.principal.subject, SPOT_CATALOG_LIMIT).all();
+    ).bind(nowNs, nowNs, SPOT_CATALOG_LIMIT).all();
     return json({ provider: "binance_spot", dataset: "SPOT", marketType: "spot", instruments: result.results || [] });
   } catch { return json({ error: "spot_catalogue_unavailable" }, 503); }
 }
