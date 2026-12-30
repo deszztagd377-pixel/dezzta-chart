@@ -193,6 +193,37 @@ test("per-user cTrader hubs share one central OAuth refresh state without exposi
   assert.equal(refreshCalls, 1);
 });
 
+test("central cTrader OAuth broker fails closed without credentials and never returns refresh-token material", async () => {
+  const hub = new CtraderMarketHub(makeState(), {
+    CTRADER_CLIENT_ID: "",
+    CTRADER_CLIENT_SECRET: "",
+    CTRADER_REFRESH_TOKEN: "",
+  }, {
+    fetchImpl: async () => { throw new Error("token endpoint must not be called without credentials"); },
+  });
+  const response = await hub.fetch(new Request("https://hub.internal/internal/oauth/adapter-env", { method: "POST" }));
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "ctrader_oauth_token_refresh_failed" });
+});
+
+test("per-user cTrader hubs fail closed when the central OAuth broker is unavailable", async () => {
+  let localRefreshCalls = 0;
+  const namespace = {
+    idFromName(name) { assert.equal(name, "ctrader:market-data:global:v1"); return "central-oauth-do"; },
+    get() { return { fetch: async () => new Response(JSON.stringify({ error: "unavailable" }), { status: 503 }) }; },
+  };
+  const userHub = new CtraderMarketHub(makeState(), {
+    CTRADER_CLIENT_ID: "central-client",
+    CTRADER_CLIENT_SECRET: "central-secret",
+    CTRADER_REFRESH_TOKEN: "stale-per-user-token",
+    CTRADER_HUB: namespace,
+  }, {
+    fetchImpl: async () => { localRefreshCalls += 1; throw new Error("per-user OAuth fallback is forbidden"); },
+  });
+  await assert.rejects(() => userHub.resolveAdapterEnv(), /ctrader_shared_oauth_state_unavailable/);
+  assert.equal(localRefreshCalls, 0);
+});
+
 test("cTrader connect upgrade failure closes the orphan upstream and persists OFF", async () => {
   const state = makeState();
   const db = makeDb(1);
