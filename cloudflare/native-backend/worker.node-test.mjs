@@ -347,7 +347,109 @@ test("cTrader activation requires real credentials, source approval, terms, zero
 });
 
 
-test("owner batch market-feed shutdown authenticates once and attempts every provider", async () => {
+test("authenticated account batch OFF turns off only that Firebase subject without requiring owner UID or changing provider master gates", async () => {
+  const originalFetch = globalThis.fetch;
+  const now = Math.floor(Date.now() / 1000);
+  const token = makeSignedFirebaseToken({ sub: "firebase-account-a" });
+  const accountStates = new Map([
+    ["firebase-account-a:binance_spot", { enabled: 1, revision: 3, updatedAtMs: 10 }],
+    ["firebase-account-a:ctrader_open_api", { enabled: 1, revision: 4, updatedAtMs: 11 }],
+    ["firebase-account-b:binance_spot", { enabled: 1, revision: 5, updatedAtMs: 12 }],
+    ["firebase-account-b:ctrader_open_api", { enabled: 1, revision: 6, updatedAtMs: 13 }],
+  ]);
+  const providerMasterReads = [];
+  const doCalls = [];
+  const db = {
+    prepare(sql) {
+      let values = [];
+      return {
+        bind(...args) { values = args; return this; },
+        async first() {
+          if (sql.includes("SELECT enabled FROM spot_market_data_control")) {
+            providerMasterReads.push("binance_spot");
+            return { enabled: 1 };
+          }
+          if (sql.includes("SELECT enabled FROM ctrader_market_data_control")) {
+            providerMasterReads.push("ctrader_open_api");
+            return { enabled: 1 };
+          }
+          if (sql.includes("SELECT enabled,revision,updated_at_ms AS updatedAtMs FROM account_market_feed_controls")) {
+            return accountStates.get(values[0] + ":" + values[1]) ?? { enabled: 0, revision: 0, updatedAtMs: 0 };
+          }
+          if (sql.includes("INSERT INTO account_market_feed_controls")) {
+            const [subject, provider, enabled, updatedAtMs] = values;
+            const key = subject + ":" + provider;
+            const previous = accountStates.get(key) ?? { revision: 0 };
+            const next = { enabled, revision: previous.revision + 1, updatedAtMs };
+            accountStates.set(key, next);
+            return next;
+          }
+          if (sql.includes("UPDATE spot_market_data_control") || sql.includes("UPDATE ctrader_market_data_control")) {
+            throw new Error("account batch OFF must not mutate provider master controls");
+          }
+          return null;
+        },
+        async all() { return { results: [] }; },
+      };
+    },
+  };
+  const namespace = {
+    idFromName(name) { return name; },
+    get(id) {
+      return {
+        async fetch(url) {
+          const path = new URL(String(url)).pathname;
+          doCalls.push({ id, path });
+          return new Response(JSON.stringify({
+            confirmed: true,
+            subjectDisconnected: path.endsWith("/disconnect-subject"),
+            upstreamCloseConfirmed: true,
+          }), { status: 200, headers: { "content-type": "application/json" } });
+        },
+      };
+    },
+  };
+  globalThis.fetch = makeFirebaseLookupFetch({
+    localId: "firebase-account-a",
+    disabled: false,
+    validSince: String(now - 60),
+  });
+  try {
+    const response = await worker.fetch(request("/v1/owner/market-feeds/off", {
+      method: "POST",
+      headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+      body: "{}",
+    }), {
+      ...firebaseVerifierEnv,
+      DB: db,
+      SPOT_HUB: namespace,
+      CTRADER_HUB: namespace,
+      // Deliberately no WEBSOCKET_OWNER_UID: account OFF is not administrator Global OFF.
+    });
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.confirmed, true);
+    assert.equal(payload.scope, "authenticated-user-only");
+    assert.deepEqual(payload.providers, [
+      { provider: "binanceSpot", confirmed: true },
+      { provider: "ctrader", confirmed: true },
+    ]);
+    assert.deepEqual(accountStates.get("firebase-account-a:binance_spot"), {
+      enabled: 0, revision: 4, updatedAtMs: accountStates.get("firebase-account-a:binance_spot").updatedAtMs,
+    });
+    assert.equal(accountStates.get("firebase-account-a:ctrader_open_api").enabled, 0);
+    assert.equal(accountStates.get("firebase-account-b:binance_spot").enabled, 1);
+    assert.equal(accountStates.get("firebase-account-b:ctrader_open_api").enabled, 1);
+    assert.deepEqual(providerMasterReads.sort(), ["binance_spot", "ctrader_open_api"]);
+    assert.ok(doCalls.some(call => call.id === "binance-spot:market-data:v1" && call.path.endsWith("/disconnect-subject")));
+    assert.ok(doCalls.some(call => call.id === "ctrader:user:firebase-account-a" && call.path.endsWith("/stop")));
+    assert.equal(doCalls.some(call => call.id === "ctrader:user:firebase-account-b"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("authenticated account batch feed shutdown authenticates once and attempts every provider", async () => {
   const response = await worker.fetch(request("/v1/owner/market-feeds/off", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
   }), { DB: makeDb(), WEBSOCKET_OWNER_UID: "owner-user" });
