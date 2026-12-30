@@ -1573,3 +1573,67 @@ Official sources:
 - 🟡 Binance real provider benchmark already passes in exact-HEAD CI, but no owner-authorized per-user ticket was issued in this probe; Worker→APK identity continuity remains unproven. No account or global feed control was mutated.
 
 **Control interpretation:** Binance provider availability ingestEnabled=true is not the account's ON state. The server-wide WebSocket switch remains OFF. Account-scoped feed control remains separate and empty. cTrader enabled=true is likewise only a provider availability setting; its authenticated live runtime is blocked by the listed missing configuration.
+
+
+# AUTHORITATIVE PARALLEL EXECUTION CHECKPOINT — 30 DEC 2026 · 22:xx WIB
+
+**Branch:** `work/cloudflare-native-backend`  
+**Exact HEAD:** `b02bfa590b456312ffaff8a2412fffaf7ff21811`  
+**Execution mode:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Architecture:** Per-User Isolated Feed Control / User-Scoped ON/OFF Control + Isolated WebSocket Subscription.  
+**Deadline:** before 5 January 2027.
+
+## Stage colors — authoritative
+
+| Stage | Status | Rule |
+|---|---|---|
+| Stage 1 — Market-data foundation | 🔴 OPEN | Real Binance Worker→APK event, authenticated cTrader depth, Gate 10 acceptance and physical lifecycle E2E remain unproven. |
+| Stage 2 | ⚪ LOCKED | Opens only after Stage 1 acceptance. |
+| Stage 3 | ⚪ LOCKED | Opens only after Stage 2 acceptance. |
+| Stage 4 | ⚪ LOCKED | Opens only after Stage 3 acceptance. |
+| Stage 5 | ⚪ LOCKED | Opens only after Stage 4 acceptance. |
+| Stage 6 — Release | ⚪ LOCKED | Opens only after Stage 1–5 acceptance and release checks. |
+
+**Blue rule:** no stage is 🔵. Stage 1 cannot become blue while Binance Worker→APK, cTrader live depth, Gate 10, or other technical gates remain open. 🔵 is reserved for the state where every technical acceptance is green and only APK installation plus physical-phone E2E remains.
+
+## Parallel work completed in this execution
+
+- 🟢 Branch code now treats `CTRADER_ALLOWED_SYMBOLS` as optional. With no explicit allowlist, the authenticated provider account's symbol catalogue is authoritative.
+- 🟢 The cTrader Market Hub still rejects malformed symbol names and uses the provider catalogue for actual symbol-ID resolution; an explicit non-empty allowlist continues to restrict symbols.
+- 🟢 Root cause of the latest failed CI assertions was traced: the parser discarded empty comma-separated entries, and the Worker test still expected an empty allowlist to be mandatory.
+- 🟢 Parser corrected to preserve malformed empty entries for rejection; test expectations updated for the authenticated-provider-catalogue mode.
+- 🟢 `cek-selesai` #52725332164, Production WSS Smoke #52725332169 (readiness/policy only), and Full Git History Secret Audit #52725332179 passed on exact HEAD `b02bfa5`.
+- 🟡 Automated Tests #52725332157 and Android APK Build #52725332176 were pending at checkpoint time; Deploy Production WSS #52725332174 was waiting at the exact-HEAD CI gate. Do not claim either workflow or deployment passed until its run reports success.
+
+## Live production evidence boundary
+
+- 🟢 Both public WSS and HTTP ingress `/ready` returned HTTP 200. D1 schema is `native-v2`, migration ledger 15/15, and global WebSocket/OHLCV remain OFF.
+- 🟢 Binance Spot provider availability and source/terms/Rp0 readiness flags are true. This is not a user subscription and does not prove Worker→APK delivery.
+- 🔴 Production cTrader readiness was still reporting the pre-deployment eight-item missing list at the time of the read-only probe. The new branch code removes only `CTRADER_ALLOWED_SYMBOLS` from mandatory configuration; it does not fabricate Client ID, Client Secret, refresh token, account ID, source approval, terms approval, or zero-cost evidence.
+- 🔴 cTrader authenticated depth event and runtime integrity remain unproven. No credentials were added, no feed was activated, and no Global OFF mutation was performed.
+- 🔴 Binance same-event identity/timestamp from the deployed Worker through the physical APK remains unproven.
+- 🟡 Scanner/adapter code tests are distinct from formal Gate 10 runtime acceptance; Gate 10 remains 0/10 formally accepted.
+- 🔴 Android physical-device E2E remains unperformed. APK build status alone does not satisfy it.
+
+## Current blocker board
+
+| Workstream | Status | Acceptance still required |
+|---|---|---|
+| Binance catalogue + public feed | 🟢 Provider/catalogue ready | Authenticated account-scoped Worker event with same event identity/timestamp observed on APK. |
+| cTrader configuration simplification | 🟢 Branch change + test correction committed | Exact-HEAD CI and production deployment/readiness read-back. |
+| cTrader authenticated depth | 🔴 BLOCKED | Authorized app/account credentials, source/redistribution approval, terms and Rp0 evidence, then real depth event through Worker. |
+| Scanner Pair + Gate 10 | 🟡 CODE/POLICY TESTS | Gate 10 formal runtime evidence remains 0/10; no synthetic acceptance. |
+| User-scoped feed control | 🟡 CODE/D1 CONTRACT | Two-account runtime proof, pair switch and account-specific OFF/app-exit lifecycle. |
+| Android APK + physical E2E | 🔴 DEVICE BLOCKED | Exact-HEAD APK build, installation, real market event/candle rendering, ON/OFF and exit/reopen checks on user's phone. |
+| CI/deployment | 🟡 IN PROGRESS | Automated Tests and APK build on exact HEAD, then exact-SHA production deploy and post-deploy probes. |
+
+## Safety invariants
+
+- Account A OFF must not change Account B's feed-control state or isolated subscription.
+- Provider availability is separate from each account's explicit ON/OFF.
+- App exit uses account-scoped OFF; it never invokes administrator Global OFF.
+- No automatic ON, no mass always-on streaming, no synthetic feed represented as real.
+- cTrader account authorization and provider credentials stay server-side; never paste secrets into chat.
+- Rp0 remains mandatory; no paid resource or billing-risk action was taken.
+
+**Decision:** Stage 1 remains 🔴 OPEN; Stages 2–6 remain ⚪ LOCKED. No blue status and no stage closure is claimed.
