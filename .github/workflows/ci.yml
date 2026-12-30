@@ -278,26 +278,28 @@ jobs:
           db = sqlite3.connect(":memory:")
           db.execute("PRAGMA foreign_keys = ON")
           migrations = sorted(root.glob("*.sql"))
-          assert len(migrations) == 13, f"Expected thirteen ordered D1 migrations, found {len(migrations)}"
+          assert len(migrations) == 14, f"Expected fourteen ordered D1 migrations, found {len(migrations)}"
           for migration in migrations:
               db.executescript(migration.read_text(encoding="utf-8"))
           tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-          required = {"ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets", "account_market_data_daily_quota", "provider_catalog_sync_state", "ctrader_provider_mappings"}
+          required = {"ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets", "account_market_data_daily_quota", "account_market_feed_controls", "provider_catalog_sync_state", "ctrader_provider_mappings"}
           provider_catalog_columns = {row[1] for row in db.execute("PRAGMA table_info(provider_catalog_sync_state)")}
           assert "last_error_detail" in provider_catalog_columns, "Provider catalogue diagnostics migration is missing last_error_detail"
           assert required <= tables, f"Missing market-data D1 tables: {sorted(required - tables)}"
           ohlcv_control = db.execute("SELECT enabled, revision FROM ohlcv_server_control WHERE id=1").fetchone()
           assert ohlcv_control == (0, 1), f"OHLCV Server Master must migrate OFF by default: {ohlcv_control}"
           spot_control = db.execute("SELECT enabled, revision, updated_by FROM spot_market_data_control WHERE id=1").fetchone()
-          assert spot_control == (0, 1, "system-default-off"), f"Binance Spot control must migrate OFF by default: {spot_control}"
+          assert spot_control == (1, 2, "account_scoped_feed_rollout"), f"Binance Spot provider availability must be ON while account opt-ins remain OFF: {spot_control}"
           catalog_states = db.execute("SELECT provider,dataset,sync_state,item_count FROM provider_catalog_sync_state ORDER BY provider,dataset").fetchall()
           assert catalog_states == [("binance_spot", "SPOT", "pending", 0), ("biquote", "INDICATIVE", "pending", 0), ("ctrader_open_api", "SPOT_AND_DEPTH", "pending", 0)], f"Provider catalogues must migrate honestly as pending and empty: {catalog_states}"
           ctrader_control = db.execute("SELECT enabled, revision FROM ctrader_market_data_control WHERE id=1").fetchone()
-          assert ctrader_control == (0, 0), f"cTrader control must migrate OFF by default: {ctrader_control}"
+          assert ctrader_control == (1, 1), f"cTrader provider availability must be ON while account opt-ins remain OFF: {ctrader_control}"
           violations = list(db.execute("PRAGMA foreign_key_check"))
           assert not violations, f"D1 foreign-key violations: {violations}"
           assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
-          print(f"D1 migration chain PASS: {len(migrations)} migrations; OHLCV and Spot controls default OFF")
+          account_controls = db.execute("SELECT COUNT(*) FROM account_market_feed_controls WHERE enabled=1").fetchone()[0]
+          assert account_controls == 0, f"New account feed controls must all default OFF: {account_controls}"
+          print(f"D1 migration chain PASS: {len(migrations)} migrations; OHLCV master OFF, provider availability ON, account feed opt-in OFF")
           PY
           python cloudflare/native-backend/d1-gate10-contract-test.py
           python -m unittest scripts.test_cek_selesai_status
