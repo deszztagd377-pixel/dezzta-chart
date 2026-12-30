@@ -8,12 +8,18 @@ const json = (value, status = 200) => new Response(JSON.stringify(value), {
 
 function validSymbol(value, env) {
   if (typeof value !== "string" || !/^[A-Za-z0-9._-]{1,32}$/.test(value)) return false;
-  const allowed = typeof env?.CTRADER_ALLOWED_SYMBOLS === "string"
-    ? env.CTRADER_ALLOWED_SYMBOLS.split(",").map(item => item.trim()).filter(Boolean)
-    : [];
+  const configured = typeof env?.CTRADER_ALLOWED_SYMBOLS === "string"
+    ? env.CTRADER_ALLOWED_SYMBOLS.trim()
+    : "";
+  const allowed = configured ? configured.split(",").map(item => item.trim()) : [];
   // If no optional DEZZTA allowlist is configured, the authenticated provider
   // symbol catalogue inside the adapter is authoritative.
-  return allowed.length === 0 || allowed.includes(value);
+  if (allowed.length === 0) return true;
+  const normalized = allowed.map(item => item.toUpperCase().replace(/[^A-Z0-9]/g, ""));
+  return allowed.every(item => /^[A-Za-z0-9._-]{1,32}$/.test(item)) &&
+    normalized.every(item => item.length > 0) &&
+    new Set(normalized).size === normalized.length &&
+    allowed.includes(value);
 }
 
 const SOCKET_CLOSE_CONFIRM_TIMEOUT_MS = 1_000;
