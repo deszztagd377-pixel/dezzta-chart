@@ -1313,20 +1313,55 @@ async function ingestSpot(request, env) {
   });
 }
 
+async function authenticateOwnerControl(request, env, authenticatedPrincipal = null) {
+  if (authenticatedPrincipal) return { principal: authenticatedPrincipal };
+
+  const configuredToken = env?.DEZZTA_OWNER_CONTROL_TOKEN;
+  if (typeof configuredToken === "string" && configuredToken.length > 0) {
+    if (configuredToken.length < 32 || configuredToken.length > 256 ||
+        !/^[A-Za-z0-9_-]+$/.test(configuredToken)) {
+      return { response: json({ error: "owner_control_secret_invalid" }, 503) };
+    }
+    const authorization = request.headers.get("authorization") || "";
+    const match = /^Bearer ([A-Za-z0-9_-]{32,256})$/.exec(authorization);
+    if (!match) return { response: json({ error: "owner_authentication_required" }, 401) };
+
+    const encoder = new TextEncoder();
+    const [expectedDigest, suppliedDigest] = await Promise.all([
+      crypto.subtle.digest("SHA-256", encoder.encode(configuredToken)),
+      crypto.subtle.digest("SHA-256", encoder.encode(match[1])),
+    ]);
+    const expectedBytes = new Uint8Array(expectedDigest);
+    const suppliedBytes = new Uint8Array(suppliedDigest);
+    let difference = 0;
+    for (let index = 0; index < expectedBytes.length; index += 1) {
+      difference |= expectedBytes[index] ^ suppliedBytes[index];
+    }
+    if (difference !== 0) {
+      return { response: json({ error: "owner_authentication_required" }, 401) };
+    }
+    return { principal: { subject: "dezzta-owner-control-token" } };
+  }
+
+  // Backward compatibility while the server secret is provisioned. Once
+  // DEZZTA_OWNER_CONTROL_TOKEN exists, Firebase UID is not consulted.
+  if (typeof env?.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
+    return { response: json({ error: "owner_control_not_configured" }, 503) };
+  }
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication;
+  if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
+    return { response: json({ error: "owner_access_required" }, 403) };
+  }
+  return authentication;
+}
+
 async function ownerSpotUpstreamControl(request, env, authenticatedPrincipal = null) {
   if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_HUB)) {
     return json({ error: "spot_upstream_control_unavailable" }, 503);
   }
-  if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
-    return json({ error: "owner_control_not_configured" }, 503);
-  }
-  const authentication = authenticatedPrincipal
-    ? { principal: authenticatedPrincipal }
-    : await authenticateRequest(request, env);
+  const authentication = await authenticateOwnerControl(request, env, authenticatedPrincipal);
   if (authentication.response) return authentication.response;
-  if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
-    return json({ error: "owner_access_required" }, 403);
-  }
   if (request.method === "GET") {
     let control;
     let knownShards;
@@ -1487,16 +1522,8 @@ async function ownerSpotUpstreamControl(request, env, authenticatedPrincipal = n
 
 async function ownerServerControl(request, env, authenticatedPrincipal = null) {
   if (!validDbBinding(env?.DB)) return json({ error: "server_control_unavailable" }, 503);
-  if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
-    return json({ error: "owner_control_not_configured" }, 503);
-  }
-  const authentication = authenticatedPrincipal
-    ? { principal: authenticatedPrincipal }
-    : await authenticateRequest(request, env);
+  const authentication = await authenticateOwnerControl(request, env, authenticatedPrincipal);
   if (authentication.response) return authentication.response;
-  if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
-    return json({ error: "owner_access_required" }, 403);
-  }
   if (request.method === "GET") {
     try {
       const row = await env.DB.prepare(
