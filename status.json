@@ -2,13 +2,13 @@
   {
     "id": "S1-a",
     "tugas": "Binance Spot catalogue + public WSS/depth benchmark + Worker event",
-    "status": "green",
+    "status": "kuning",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882594",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882521",
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments"
     ],
-    "catatan": "🟢 Binance Spot catalogue sync verified in production on exact HEAD 39de9dc. Deploy job succeeded; public endpoint HTTP 200 catalogueStatus=fresh; D1 sync_state=ready, item_count=1389, successful timestamp 1798598444610, no sync error. This passes catalogue ingest only; WSS-to-APK remains separately blocked and Spot feed stays OFF."
+    "catatan": "🟡 PRIOR EVIDENCE ONLY. Production catalogue read-back of 1,389 instruments was recorded on ancestor SHA 39de9dc. Exact current HEAD f2f6c52 deployment and D1 read-back are not established. Binance Spot remains OFF; Worker-to-APK live event remains separately blocked."
   },
   {
     "id": "S1-b",
@@ -62,7 +62,7 @@
   {
     "id": "S1-g",
     "tugas": "Exact-HEAD CI, production deployment and Stage 1 closure",
-    "status": "green",
+    "status": "kuning",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882521",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882552",
@@ -71,6 +71,6 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882609",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882594"
     ],
-    "catatan": "🟢 Exact-HEAD Automated Tests, APK build, Production WSS Smoke, secret audit and cek-selesai all succeeded on 39de9dc. Three-Worker deployment and Binance OIDC catalogue sync succeeded. Post-deploy verification job 162981648733 passed: HTTP health/CORS and public catalogue readback passed; WSS health/readiness 200; unauthenticated Spot/cTrader routes fail closed with 503. Authenticated live WSS was not attempted because owner-authorized smoke inputs are not configured; this is not live-event proof. Stage 1 remains OPEN."
+    "catatan": "🟡 IN PROGRESS. On exact HEAD f2f6c52, Production WSS Smoke and Full Git History Secret Audit succeeded; Automated Tests was pending, Android APK Build was in progress, and cek-selesai failed because status.json used unsupported English status values green. No exact-HEAD successful deployment or Stage 1 closure is established."
   }
 ]
