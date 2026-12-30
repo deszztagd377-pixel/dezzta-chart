@@ -1,3 +1,48 @@
+# CURRENT CHECKPOINT — 30 DEC 2026 09:41 WIB
+
+**Branch:** `work/cloudflare-native-backend`  
+**Exact HEAD:** `39de9dc92b9ef7f39a6eb9f25131ae80346d3f91`  
+**Work cycle:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Deadline:** before 5 January 2027.  
+**Feed safety:** Global, Binance Spot and cTrader remain OFF.  
+
+## Latest verified results
+
+- 🟢 **Binance Spot catalogue:** production deploy and GitHub OIDC sync completed successfully. Public catalogue endpoint returned HTTP 200 with `catalogueStatus=fresh`; production D1 read-back reports `sync_state=ready`, **1,389 instruments**, successful timestamp `1798598444610` (2026-12-30 09:40:44 WIB), no last sync error.
+- 🟢 **Exact-HEAD Automated Tests:** https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882521 — success.
+- 🟢 **Exact-HEAD Android APK Build:** https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882552 — success (build evidence only; not physical-device E2E or verified release asset).
+- 🟢 **Exact-HEAD Production WSS Smoke:** https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882588 — success at its fail-closed smoke boundary; it does not prove authenticated provider events through Worker to APK.
+- 🟢 **Exact-HEAD secret audit:** https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882582 — success.
+- 🟢 **Exact-HEAD cek-selesai:** https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882609 — success.
+- 🟢 **Cloudflare deploy and catalogue sync:** https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882594 deploy job completed successfully, including all three Workers and the real Binance Spot catalogue OIDC sync.
+- 🟡 **Post-deploy WSS/live-gate verification:** run https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52663882594, job 162981648733, is still in progress. HTTP ingress health and public catalogue readback have passed; final WSS readiness/authenticated-gate check is not complete.
+- 🔴 **Binance Worker-to-APK:** not proven. No same real provider event identity/timestamp has been verified on a physical Android device; Spot feed remains OFF.
+- 🔴 **cTrader authenticated live depth:** not proven. Production /ready reports credentialsConfigured=false, accountIdValid=false, symbolsConfigured=false and all source/terms/zero-cost approval flags false. Eight required provider configuration/approval items remain missing. No authenticated depth event has been captured.
+- 🟡 **Scanner Pair:** Level-1 REST path is available; full DOM/depth integration and Gate 10 remain incomplete (Gate 10 = 0/10).
+
+## Stage status
+
+| Stage / gate | Status | Evidence |
+|---|---|---|
+| Stage 1 — Market-data foundation | 🔴 OPEN / BLOCKED | Binance catalogue is now ready, but authenticated Worker-to-device WSS and cTrader live depth remain unproven; Gate 10 and physical Android E2E remain open. |
+| S1-a — Binance Spot catalogue | 🟢 PASS | D1 ready with 1,389 instruments; public endpoint HTTP 200 and fresh. |
+| S1-b — Binance WSS → Worker → APK | 🔴 BLOCKED | No physical-device same-event identity/timestamp evidence. |
+| S1-c — cTrader authenticated depth | 🔴 BLOCKED | Provider configuration/approval absent; no real authenticated depth event. |
+| S1-d — Scanner Pair + Gate 10 | 🟡 PARTIAL | Level-1 REST path only; Gate 10 0/10. |
+| S1-e — Android physical E2E | 🔴 BLOCKED | APK build passes, but no real-provider physical-device E2E. |
+| S1-f — Global OFF / lifecycle | 🟡 PARTIAL | Production controls remain OFF; full pair-switch/app-exit/reopen proof missing. |
+| S1-g — CI / deployment | 🟡 IN PROGRESS | Exact-HEAD CI and deployment succeeded; final post-deploy WSS/live-gate verification still running. |
+| Stage 2–6 | ⚪ LOCKED | Stage 1 has not closed. |
+
+## Immediate execution boundary
+
+1. Finish the post-deploy verification job and record its exact result. Do not enable feeds automatically.
+2. Continue Binance real-event path only after the final Worker gate is verified; then require physical Android proof before S1-b/S1-e can pass.
+3. cTrader remains blocked pending provider-owner configuration and documented approval via the authorized server-side secret/configuration path. Do not paste credentials into chat or fabricate provider sequence/snapshot completeness.
+4. Keep Gate 10 at 0/10 until evidence for all ten criteria exists. Stage 1 remains OPEN; Stages 2–6 remain LOCKED.
+
+---
+
 # LIVE CHECKPOINT — 30 DEC 2026 09:40 WIB
 
 **Verified branch HEAD:** `39de9dc92b9ef7f39a6eb9f25131ae80346d3f91`  
