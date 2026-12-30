@@ -1,3 +1,75 @@
+# LATEST AUTHORITATIVE CHECKPOINT — 30 Dec 2026 17:14 WIB
+
+**Branch:** `work/cloudflare-native-backend`  
+**Exact code HEAD:** `a3356cac7d46bb9964971c43929d37813e8c2fef`  
+**Execution:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Feed architecture:** Per-User Isolated Feed Control + User-Scoped ON/OFF + Isolated WebSocket Subscription.  
+**Deadline:** before 5 January 2027.
+
+## Stage board
+
+| Stage | Status | Acceptance boundary |
+|---|---|---|
+| Stage 1 — Market-data foundation | 🔴 OPEN | Authenticated Binance Worker→APK same-event proof, cTrader authenticated depth, Gate 10 runtime acceptance, and physical account-isolation/lifecycle E2E remain open. |
+| Stage 2 | ⚪ LOCKED | Opens only after Stage 1 acceptance. |
+| Stage 3 | ⚪ LOCKED | Opens only after Stage 2 acceptance. |
+| Stage 4 | ⚪ LOCKED | Opens only after Stage 3 acceptance. |
+| Stage 5 | ⚪ LOCKED | Opens only after Stage 4 acceptance. |
+| Stage 6 — Release | ⚪ LOCKED | Opens only after Stage 1–5 acceptance and final release checks. |
+
+## Exact-HEAD CI and production deployment
+
+All six required workflows completed successfully on exact code HEAD `a3356cac7d46bb9964971c43929d37813e8c2fef`:
+
+- 🟢 [Automated Tests #52727027067](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027067)
+- 🟢 [Android APK Build #52727027057](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027057) — debug APK assembled and preview release published.
+- 🟢 [Production WSS Smoke #52727027062](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027062) — readiness and fail-closed policy only; authenticated live probes were not attempted.
+- 🟢 [Full Git History Secret Audit #52727027066](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027066)
+- 🟢 [cek-selesai #52727027090](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027090)
+- 🟢 [Deploy Production WSS Chain #52727027072](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52727027072) — exact-SHA CI gate, native backend, service-binding origin, HTTP ingress, public WSS ingress, Binance catalogue sync and post-deploy read-only smoke all succeeded.
+
+## Production read-back after deployment
+
+Both production ingress `/ready` endpoints return `status=ready`; D1 migration ledger is 15/15.
+
+- 🟢 Binance Spot provider readiness, source approval, provider terms and zero-cost flags are true. The production deployment synced the real Spot catalogue: 1,389 symbols; catalogue sync did not change feed activation.
+- 🟢 cTrader symbol configuration is no longer a blocker: `symbolsConfigured=true`, `symbolMode=authenticated_provider_catalogue`. Empty allowlist now uses the authenticated provider catalogue; malformed explicit allowlists fail closed.
+- 🔴 cTrader remains blocked by seven owner-controlled inputs: `CTRADER_CLIENT_ID`, `CTRADER_CLIENT_SECRET`, `CTRADER_REFRESH_TOKEN`, `CTRADER_ACCOUNT_ID`, `CTRADER_SOURCE_APPROVED`, `CTRADER_PROVIDER_TERMS_VERIFIED`, `CTRADER_ZERO_COST_BILLING_VERIFIED`.
+- 🟢 Global WSS remains OFF (`websocketServerEnabled=false)); OHLCV remains OFF. Provider availability flags are not per-user subscriptions.
+- 🟢 D1 migration ledger remains 15/15; deployment did not enable user feeds.
+
+## Parallel blocker board
+
+| Workstream | Status | Current evidence / next acceptance |
+|---|---|---|
+| Binance catalogue + production deploy | 🟢 VERIFIED | Exact-HEAD deploy succeeded; 1,389 Spot catalogue symbols synced and read back. |
+| Binance WSS → physical APK | 🔴 BLOCKED | Post-deploy smoke: authenticated Spot live probe `not_attempted`, reason `owner_authorized_smoke_environment_not_configured`. Needs owner token, symbol/canonical ID, deliberate account ON, then same event identity/timestamp observed in APK. |
+| cTrader authenticated live depth | 🔴 BLOCKED | Seven owner-controlled credentials/approval settings remain missing. Symbol allowlist blocker is closed. Requires approved cTrader app/account and source/terms/Rp0 evidence before live depth test. |
+| Scanner Pair + Gate 10 | 🟡 CODE/CI GREEN | Scanner and policy tests passed exact-HEAD CI. Gate 10 runtime acceptance remains 0/10; identity/revocation run not performed. |
+| Android APK + physical E2E | 🟡 BUILD GREEN / 🔴 DEVICE E2E OPEN | [Exact-HEAD APK](https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-a3356cac7d46/dezzta-chart.apk); SHA-256: `b65d2e573943835dec6a5d69083b2309b299fe34dd5151f587634c40b8cd8b28`. Real feed, candle, two-account and exit/reopen proof not yet captured. |
+| User-scoped OFF + isolated subscriptions | 🟡 CODE/CI GREEN | Account-scoped controls and per-user WSS tests passed; D1 control table exists; global WSS/OHLCV remain OFF. Physical A/B isolation and app lifecycle proof remain open. |
+| CI + production deployment | 🟢 EXACT-HEAD GREEN | Six workflows above succeeded on exact SHA. Authenticated live provider smoke was not run. |
+
+## Owner-side runtime inputs — never paste secrets into chat
+
+- Binance WSS smoke: GitHub Actions secret `SPOT_SMOKE_ID_TOKEN`; repository variables `SPOT_SMOKE_SYMBOL`, `SPOT_SMOKE_CANONICAL_ID`, and `SPOT_SMOKE_EXPECT_ENABLED=true` only during the deliberately authorized test. The deployment workflow also requires `GLOBAL_OFF_SMOKE_ID_TOKEN` for selected live probes and closeout.
+- cTrader: server-side secrets `CTRADER_CLIENT_ID`, `CTRADER_CLIENT_SECRET`, `CTRADER_REFRESH_TOKEN`, `CTRADER_ACCOUNT_ID`; explicit verified variables `CTRADER_SOURCE_APPROVED`, `CTRADER_PROVIDER_TERMS_VERIFIED`, `CTRADER_ZERO_COST_BILLING_VERIFIED`. The cTrader live benchmark workflow additionally uses owner-authorized access token and exact broker symbol.
+- Gate 10 identity/revocation: repository variable `GATE10_AUTH_BASE_URL`; secrets `GATE10_AUTH_OWNER_TOKEN`, `GATE10_AUTH_OTHER_TOKEN`, `GATE10_AUTH_REVOKED_TOKEN`, `GATE10_AUTH_EXPIRED_TOKEN`.
+- APK: install only the exact-HEAD preview above for physical validation. The current build success alone does not make Stage 1 blue.
+
+## Color policy and safety invariants
+
+- 🔵 means all technical acceptance gates are green and only installing the APK plus physical E2E on the user's phone remains. Current state is **not blue**.
+- Account A OFF must not change Account B's control row or per-user Durable Object.
+- Shared Binance upstream stays alive while another authorized account remains subscribed; last subscriber OFF closes upstream.
+- App exit invokes authenticated account-scoped OFF, never administrator Global OFF.
+- No automatic feed activation; no simulated data as real; no credentials in APK/chat.
+- Rp0 remains mandatory; no paid resources or billing-risk actions.
+
+**Decision:** Stage 1 remains 🔴 OPEN. Stages 2–6 remain ⚪ LOCKED. Do not advance stages based on green CI/deploy alone.
+
+---
+
 # LATEST AUTHORITATIVE CHECKPOINT — 30 DEC 2026 15:57 WIB
 
 **Branch:** `work/cloudflare-native-backend`  
