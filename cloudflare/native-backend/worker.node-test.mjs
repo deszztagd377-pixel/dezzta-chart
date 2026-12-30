@@ -19,44 +19,29 @@ function request(path, { method = "GET", headers = {}, body } = {}) {
   return new Request("https://native-backend.example.workers.dev" + path, { method, headers, body });
 }
 
-test("Binance and cTrader owner controls accept the dedicated server token without Firebase UID", async () => {
-  const token = "dzt-owner-control-token-".padEnd(48, "x");
+test("Binance and cTrader app controls accept authenticated app identity without a configured owner UID", async () => {
   const db = {
     batch: async statements => statements.map(() => ({ success: true })),
     prepare(sql) {
       return {
         async first() {
-          if (sql.includes("spot_market_data_control")) {
-            return { enabled: 0, revision: 4, updatedAtMs: 10 };
-          }
+          if (sql.includes("spot_market_data_control")) return { enabled: 0, revision: 4, updatedAtMs: 10 };
           if (sql.includes("spot_instrument_shards")) return { count: 0 };
-          if (sql.includes("ctrader_market_data_control")) {
-            return { enabled: 0, revision: 2, updatedAtMs: 20 };
-          }
+          if (sql.includes("ctrader_market_data_control")) return { enabled: 0, revision: 2, updatedAtMs: 20 };
           return null;
         },
       };
     },
   };
-  const namespace = { idFromName: value => value, get: () => ({ fetch: async () => new Response("{}") }) };
-  const env = {
-    DB: db, SPOT_HUB: namespace, CTRADER_HUB: namespace,
-    DEZZTA_OWNER_CONTROL_TOKEN: token,
-  };
-  const headers = { Authorization: "Bearer " + token };
-  const spot = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", { headers }), env);
+  const namespace = { idFromName: value => value, get: () => ({ fetch: async () => new Response(JSON.stringify({ confirmed: true, explicitOnConfirmed: true })) }) };
+  const env = { DB: db, SPOT_HUB: namespace, CTRADER_HUB: namespace };
+  const principal = { subject: "verified-app-user" };
+  const spot = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream"), env, principal);
   assert.equal(spot.status, 200);
   assert.equal((await spot.json()).enabled, false);
-
-  const ctrader = await ownerCtraderControl(request("/v1/owner/ctrader/server", { headers }), env);
+  const ctrader = await ownerCtraderControl(request("/v1/owner/ctrader/server"), env, principal);
   assert.equal(ctrader.status, 200);
   assert.equal((await ctrader.json()).enabled, false);
-
-  const rejected = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
-    headers: { Authorization: "Bearer " + "wrong-token".padEnd(48, "y") },
-  }), env);
-  assert.equal(rejected.status, 401);
-  assert.deepEqual(await rejected.json(), { error: "owner_authentication_required" });
 });
 
 function makeGitHubOidcToken(claims, privateKey, kid) {
