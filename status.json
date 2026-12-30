@@ -63,12 +63,12 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🟡 Spot A-OFF/B-remains-connected regression exists. Backup restore verifier now being corrected to reject ON master controls for all four providers while per-user switches remain isolated. cTrader and physical lifecycle acceptance remain open."
+    "catatan": "🟡 Architecture clarified: Spot/cTrader rows are provider availability gates for account opt-in, not server-wide Global OFF. Backup verifier now distinguishes the two Global controls from per-user rows; every account row must remain OFF in restore. Spot isolation regression exists; cTrader and physical lifecycle acceptance remain open."
   },
   {
     "id": "S1-g",
     "tugas": "Exact-HEAD CI, production deployment and Stage 1 closure",
-    "status": "blocked",
+    "status": "kuning",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965159",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965113",
@@ -78,6 +78,6 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214683"
     ],
-    "catatan": "🔴 Exact HEAD 2580b9c Automated Tests failed on D1 backup restore validator: expected 19 vs 20 required tables and Spot/cTrader provider master ON were not rejected. Deploy stopped at exact-commit CI gate. APK build, WSS smoke, secret audit, and cek-selesai passed."
+    "catatan": "🟡 Commit 5110848 table count fix is correct, but its first attempt over-constrained provider-availability rows that migration 0014 intentionally turns ON. This follow-up narrows restore OFF checks to true Global controls and separately rejects any enabled account row. Exact-HEAD CI still pending."
   }
 ]

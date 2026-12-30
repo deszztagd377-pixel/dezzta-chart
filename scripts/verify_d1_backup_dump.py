@@ -151,7 +151,7 @@ def verify_dump_text(sql_dump: str, *, max_bytes: int = MAX_DUMP_BYTES) -> dict:
                 raise ValueError(f"backup_control_identity_invalid:{table}")
             if enabled not in (0, 1):
                 raise ValueError(f"backup_control_enabled_value_invalid:{table}")
-            if enabled != 0:
+            if table in ("websocket_server_control", "ohlcv_server_control") and enabled != 0:
                 raise ValueError(f"backup_control_not_off:{table}")
             if (type(revision) is not int or revision < 0 or
                     type(updated_at_ms) is not int or updated_at_ms < 0):

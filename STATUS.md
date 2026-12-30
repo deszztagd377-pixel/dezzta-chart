@@ -1,3 +1,70 @@
+# AUTHORITATIVE CHECKPOINT — 30 DEC 2026 14:12 WIB
+
+**Branch:** `work/cloudflare-native-backend`  
+**Parent:** `5110848db841583b949f7994e8a81455615da638`  
+**Execution:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Architecture:** Per-User Isolated Feed Control / User-Scoped ON/OFF + Isolated WebSocket Subscription.  
+**Deadline:** before 5 January 2027.
+
+## Stage status
+
+| Stage | Status | Acceptance gate |
+|---|---|---|
+| Stage 1 — Market-data foundation | 🔴 OPEN | Real Binance Worker→physical APK, cTrader authenticated depth, Scanner Pair/Gate 10, physical E2E and lifecycle acceptance remain open. |
+| Stage 2 | ⚪ LOCKED | Stage 1 acceptance required. |
+| Stage 3 | ⚪ LOCKED | Stage 2 acceptance required. |
+| Stage 4 | ⚪ LOCKED | Stage 3 acceptance required. |
+| Stage 5 | ⚪ LOCKED | Stage 4 acceptance required. |
+| Stage 6 — Release | ⚪ LOCKED | Stage 1–5 acceptance and release checks required. |
+
+## Architecture clarification
+
+Migration 0014 intentionally enables the **provider availability** controls for Binance Spot and cTrader so an authenticated account can opt in independently. These are not the administrator Global OFF controls. Actual live subscription requires the account-scoped row to be ON, a valid authenticated ticket, provider approvals, and the relevant provider configuration. The true server-wide Global OFF controls are `websocket_server_control` and `ohlcv_server_control`; the restore verifier must require those two to remain OFF. Separately, every row in `account_market_feed_controls` must remain OFF in a backup restore. This preserves per-account autonomy without misclassifying provider availability as a live global stream.
+
+## Exact-HEAD evidence
+
+- 🟢 APK Build #52695683354 — in progress when this checkpoint was prepared.
+- 🟢 Production WSS Smoke #52695683339 — in progress.
+- 🟢 Secret Audit #52695683307 — SUCCESS.
+- 🟢 `cek-selesai` #52695683365 — in progress.
+- 🟡 Automated Tests #52695683343 — in progress; previous HEAD `2580b9c` failed three D1 backup verifier assertions (table count 19→20 and incorrect expectations for Spot/cTrader provider availability).
+- Deployment remains gated on exact-HEAD CI; no deploy is claimed.
+
+## Fixes in this checkpoint
+
+- The backup verifier enforces OFF for the two actual server-wide Global controls only.
+- It continues to enforce OFF for every per-account feed row.
+- A regression test now explicitly allows provider-availability gates to be ON while rejecting any account-level ON row in a backup image.
+- The required D1 table count is 20, including `account_market_feed_controls`.
+
+## Parallel blocker board
+
+| Workstream | Status | Next proof |
+|---|---|---|
+| Binance catalogue + public entitlement | 🟡 IN PROGRESS | Exact-HEAD CI, deployment and authenticated production read-back. |
+| Binance WSS → Worker → APK | 🔴 BLOCKED | Owner-authorized activation and same real event identity/timestamp on physical Android. |
+| cTrader authenticated depth | 🔴 BLOCKED | Authorized server-side credentials/account/symbol config and source/terms/zero-cost approvals. |
+| Scanner Pair + Gate 10 | 🟡 PARTIAL | Existing snapshot analytics and selected-pair live stream need full live-depth acceptance and Gate 10 proof. |
+| Android physical E2E | 🔴 BLOCKED | Same real provider event/candle verified on phone. |
+| User-scoped OFF / isolation | 🟡 IN PROGRESS | Spot A-OFF/B-remains-connected regression added; cTrader per-user DO and full app lifecycle still require acceptance. |
+| CI / deployment | 🟡 IN PROGRESS | Run exact-HEAD CI after backup verifier correction; deploy only after required checks pass. |
+
+## Isolation invariants
+
+- Account A OFF closes only A's downstream subscription.
+- Account B remains connected while its own control is ON.
+- Shared Spot upstream remains active while at least one authorized subscriber remains; last subscriber OFF stops it.
+- cTrader DO is keyed per Firebase account subject.
+- Admin Global OFF overrides provider/account controls and resets account rows OFF.
+- No feed auto-starts from a default OFF account row.
+- No secrets in APK/chat; provider credentials require authorized server-side provisioning.
+
+## Honest evidence boundary
+
+Level-1 bookTicker is not DOM; CI build is not physical E2E; direct public Binance benchmark is not Worker→APK proof. Stage 1 stays red until all required gates are proven.
+
+---
+
 # AUTHORITATIVE CHECKPOINT — 30 DEC 2026 14:05 WIB
 
 **Branch:** `work/cloudflare-native-backend`  
