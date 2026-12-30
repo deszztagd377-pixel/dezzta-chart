@@ -241,7 +241,7 @@ describe("SpotMarketDataPanel global OFF lifecycle", () => {
       await Promise.resolve();
     });
     expect(button(container, "STREAM ON").disabled).toBe(true);
-    expect(container.textContent).toContain("Spot account feed OFF was not confirmed");
+    expect(container.textContent).toContain("Account Spot feed OFF tidak terkonfirmasi");
   });
 
   it("keeps manual ACCOUNT FEED OFF available after reopening when the server already reports OFF", async () => {

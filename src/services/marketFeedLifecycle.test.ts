@@ -159,8 +159,7 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
 
   it("keeps retrying an unconfirmed account OFF after the app returns to foreground", async () => {
     const partial = {
-      websocketOffConfirmed: true, ohlcvOffConfirmed: false,
-      spotOffConfirmed: true, ctraderOffConfirmed: true,
+      spotOffConfirmed: true, ctraderOffConfirmed: false,
     };
     const complete = {
       websocketOffConfirmed: true, ohlcvOffConfirmed: true,

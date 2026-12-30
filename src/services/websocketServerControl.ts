@@ -211,7 +211,7 @@ export async function setWebSocketServerEnabled(
           headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ enabled: false }),
           cache: 'no-store', credentials: 'omit', redirect: 'error',
-          signal: controller.signal, ...(options.keepalive ? { keepalive: true } : {}),
+          signal: controller.signal, keepalive: options.keepalive !== false,
         });
       } catch {
         if (controller.signal.aborted) throw new WebSocketServerControlError('Permintaan Global OFF melewati batas waktu.');
