@@ -56,6 +56,13 @@ jobs:
         with:
           node-version: 22
 
+      - name: Verify Binance public WSS and sequence-synchronized depth without API credentials
+        env:
+          LIVE_BENCHMARK_SYMBOL: BTCUSDT
+          LIVE_BENCHMARK_DURATION_MS: "15000"
+          LIVE_BENCHMARK_OUTPUT: /tmp/binance-spot-live-benchmark.json
+        run: node cloudflare/native-backend/benchmark-binance-spot-live.mjs
+
       - name: Validate production smoke script syntax
         run: node --check cloudflare/native-backend/public-wss-live-smoke.mjs
 
