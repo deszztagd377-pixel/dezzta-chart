@@ -3,7 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 MIGRATIONS = sorted((ROOT / "migrations").glob("*.sql"))
-assert len(MIGRATIONS) == 13, f"Expected 13 D1 migrations, got {len(MIGRATIONS)}"
+assert len(MIGRATIONS) == 14, f"Expected 14 D1 migrations, got {len(MIGRATIONS)}"
 
 db = sqlite3.connect(":memory:")
 db.execute("PRAGMA foreign_keys = ON")
@@ -29,6 +29,9 @@ required_columns = {
     "account_market_data_daily_quota": {
         "day_utc", "reserved_request_units", "reserved_active_ms", "exhausted", "updated_at_ms",
     },
+    "account_market_feed_controls": {
+        "subject_id", "provider", "enabled", "revision", "updated_at_ms",
+    },
 }
 for table, expected_columns in required_columns.items():
     actual_columns = {
@@ -36,6 +39,32 @@ for table, expected_columns in required_columns.items():
     }
     missing_columns = sorted(expected_columns - actual_columns)
     assert not missing_columns, f"{table} is missing readiness columns: {missing_columns}"
+
+# Per-account controls are absent/OFF by default and cannot mutate another account.
+account_controls = db.execute(
+    "SELECT subject_id,provider,enabled,revision,updated_at_ms FROM account_market_feed_controls"
+).fetchall()
+assert account_controls == [], account_controls
+db.executemany(
+    "INSERT INTO account_market_feed_controls(subject_id,provider,enabled,revision,updated_at_ms) VALUES(?,?,0,0,0)",
+    [("account-a", "binance_spot"), ("account-b", "binance_spot")],
+)
+db.execute(
+    "UPDATE account_market_feed_controls SET enabled=1,revision=revision+1,updated_at_ms=100 "
+    "WHERE subject_id='account-a' AND provider='binance_spot'"
+)
+account_controls = db.execute(
+    "SELECT subject_id,provider,enabled,revision,updated_at_ms FROM account_market_feed_controls ORDER BY subject_id"
+).fetchall()
+assert account_controls == [
+    ("account-a", "binance_spot", 1, 1, 100),
+    ("account-b", "binance_spot", 0, 0, 0),
+], account_controls
+
+spot_control = db.execute(
+    "SELECT enabled,revision,updated_at_ms,updated_by FROM spot_market_data_control WHERE id=1"
+).fetchone()
+assert spot_control[0:2] == (1, 2) and spot_control[2] > 0 and spot_control[3] == "account_scoped_feed_rollout", spot_control
 
 lease_token_column = next(
     row for row in db.execute("PRAGMA table_info(active_quote_hubs)")
@@ -172,7 +201,7 @@ else:
 ctrader_control = db.execute(
     "SELECT enabled, revision, updated_at_ms, updated_by FROM ctrader_market_data_control WHERE id=1"
 ).fetchone()
-assert ctrader_control == (0, 0, 0, None), ctrader_control
+assert ctrader_control[0:2] == (1, 1) and ctrader_control[2] > 0 and ctrader_control[3] == "account_scoped_feed_rollout", ctrader_control
 try:
     db.execute("UPDATE ctrader_market_data_control SET enabled=2 WHERE id=1")
 except sqlite3.IntegrityError:
