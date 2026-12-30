@@ -68,16 +68,16 @@ describe('SettingsPanel', () => {
     expect(enabledMarkup).toContain('backend allowlist and a verified live source');
   });
 
-  it('keeps a visible all-provider OFF control in Settings after app relaunch', () => {
+  it('keeps a visible account-scoped OFF control in Settings after app relaunch', () => {
     const markup = renderToStaticMarkup(
       <SettingsPanel showGrid onShowGridChange={vi.fn()} onReset={vi.fn()} apiBaseUrl="https://http.example.test" />,
     );
 
-    expect(markup).toContain('Global market-feed shutdown');
-    expect(markup).toContain('MATIKAN SEMUA FEED · GLOBAL OFF');
-    expect(markup).toContain('ALL 4 PROVIDERS');
+    expect(markup).toContain('Account market-feed shutdown');
+    expect(markup).toContain('MATIKAN FEED AKUN · ACCOUNT OFF');
+    expect(markup).toContain('THIS ACCOUNT');
     expect(markup).toContain('disabled=""');
-    expect(markup).toContain('tidak menyalakan feed secara otomatis.');
+    expect(markup).toContain('Akun lain tetap berjalan');
   });
 
   it('renders a guarded local SQLite cache cleanup without implying database deletion', () => {
