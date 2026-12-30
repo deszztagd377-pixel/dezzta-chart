@@ -310,6 +310,37 @@ test("cTrader hub retains an unconfirmed transport and blocks pair switching unt
   assert.deepEqual(starts, ["EURUSD", "GBPUSD"]);
 });
 
+test("cTrader account A OFF stops only A's isolated Durable Object while account B stays live", async () => {
+  const stateA = makeState();
+  const stateB = makeState();
+  const dbA = makeDb(1);
+  const dbB = makeDb(1);
+  const hubA = new CtraderMarketHub(stateA, {
+    DB: dbA, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory: fakeAdapterFactory });
+  const hubB = new CtraderMarketHub(stateB, {
+    DB: dbB, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
+  }, { adapterFactory: fakeAdapterFactory });
+
+  await hubA.ensureStarted("EURUSD");
+  await hubB.ensureStarted("EURUSD");
+  assert.equal(hubA.health().status, "live");
+  assert.equal(hubB.health().status, "live");
+
+  const accountAOff = await hubA.fetch(new Request("https://hub-a.internal/internal/stop", {
+    method: "POST",
+  }));
+  assert.equal(accountAOff.status, 200);
+  assert.equal((await accountAOff.json()).confirmed, true);
+  assert.equal(hubA.health().connected, false);
+  assert.equal(hubA.health().status, "stopped");
+
+  assert.equal(hubB.health().connected, true, "account B adapter must not be stopped by account A OFF");
+  assert.equal(hubB.health().status, "live");
+  assert.equal((await dbA.prepare("SELECT enabled FROM ctrader_market_data_control").first()).enabled, 1);
+  assert.equal((await dbB.prepare("SELECT enabled FROM ctrader_market_data_control").first()).enabled, 1);
+});
+
 test("last client disconnect stops this account and preserves the provider master gate", async () => {
   const state = makeState();
   const db = makeDb(1);

@@ -43,7 +43,7 @@
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🟡 Scanner Level-1 foundation exists; full depth scanner and Gate 10 acceptance remain open (0/10)."
+    "catatan": "🟡 Scanner Pair is wired to selected-pair Binance depth updates and validates spread, multi-distance depth, imbalance, large visible levels, feed integrity, liquidity deltas, trade flow/CVD and per-pair explanations. Gate 10 and live acceptance still open."
   },
   {
     "id": "S1-e",
@@ -63,7 +63,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🟡 Architecture clarified: Spot/cTrader rows are provider availability gates for account opt-in, not server-wide Global OFF. Backup verifier now distinguishes the two Global controls from per-user rows; every account row must remain OFF in restore. Spot isolation regression exists; cTrader and physical lifecycle acceptance remain open."
+    "catatan": "🟡 Spot A-OFF/B-remains-connected test exists; Worker tests prove separate per-account Spot/cTrader D1 control and deterministic ctrader:user:<subject> DO routing. New direct cTrader DO test checks A stop does not stop B's adapter. Physical lifecycle acceptance remains open."
   },
   {
     "id": "S1-g",

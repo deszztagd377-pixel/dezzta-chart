@@ -1,3 +1,67 @@
+# AUTHORITATIVE CHECKPOINT — 30 DEC 2026 14:24 WIB
+
+**Branch:** `work/cloudflare-native-backend`  
+**Parent:** `401a66e0d1f472b325a4cd1f3aeebe38b6d942a6`  
+**Execution:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Architecture:** Per-User Isolated Feed Control / User-Scoped ON/OFF + Isolated WebSocket Subscription.  
+**Deadline:** before 5 January 2027.
+
+## Stage status
+
+| Stage | Status | Acceptance gate |
+|---|---|---|
+| Stage 1 — Market-data foundation | 🔴 OPEN | Real Binance Worker→physical APK event, cTrader authenticated depth, Scanner Pair/Gate 10, physical E2E and lifecycle acceptance remain open. |
+| Stage 2 | ⚪ LOCKED | Stage 1 acceptance required. |
+| Stage 3 | ⚪ LOCKED | Stage 2 acceptance required. |
+| Stage 4 | ⚪ LOCKED | Stage 3 acceptance required. |
+| Stage 5 | ⚪ LOCKED | Stage 4 acceptance required. |
+| Stage 6 — Release | ⚪ LOCKED | Stage 1–5 acceptance and release checks required. |
+
+## Current implementation proof being extended
+
+- Binance Spot has a shared one-symbol upstream per instrument shard with per-subject downstream sockets. Regression test proves A OFF leaves B connected and only last subscriber OFF closes the upstream.
+- Worker D1 controls are keyed by authenticated Firebase subject and provider; account A/B control tests prove separate Spot and cTrader opt-in state.
+- cTrader routes each authenticated subject to deterministic DO identity `ctrader:user:<subject>`.
+- This checkpoint adds a direct cTrader Durable Object isolation regression: two independent account hubs start live; stopping A leaves B live and does not alter either provider master gate.
+- Scanner Pair already has a real depth-analysis path for selected-pair Binance `@depth@100ms` updates: sequence-synchronized upstream depth, validated snapshots, feed-integrity counters, spread, depth bands, imbalance, visible large levels, liquidity changes, trade flow/CVD, and pair-specific descriptive evidence. It does not infer spoofing/iceberg intent from a single snapshot.
+
+## Exact-HEAD CI
+
+The previous exact-HEAD run on `401a66e` was queued/in progress when inspected:
+- 🟢 Secret Audit #52695987058 — SUCCESS.
+- 🟡 Automated Tests #52695987043 — pending.
+- 🟡 APK Build #52695987066 — pending.
+- 🟡 Production WSS Smoke #52695987059 — in progress.
+- 🟡 `cek-selesai` #52695987069 — in progress.
+- Deployment remains gated; no production deploy claimed.
+
+## Parallel blocker board
+
+| Workstream | Status | Next proof |
+|---|---|---|
+| Binance catalogue + public entitlement | 🟡 IN PROGRESS | Exact-HEAD CI, deploy, authenticated production read-back. |
+| Binance WSS → Worker → APK | 🔴 BLOCKED | Authorized activation and same real event identity/timestamp on physical Android. |
+| cTrader authenticated depth | 🔴 BLOCKED | Provider administrator must provision server-side credentials/account/symbols and source/terms/zero-cost approval. |
+| Scanner Pair + Gate 10 | 🟡 PARTIAL | Full depth analytics are wired to selected-pair stream; live event/coverage evidence and Gate 10 acceptance still required. |
+| Android physical E2E | 🔴 BLOCKED | Same real provider event/candle verified on phone. |
+| User-scoped OFF / isolation | 🟡 IN PROGRESS | Spot shared-upstream test and Worker account-control tests exist; this checkpoint adds cTrader DO A-OFF/B-stays-live regression. Physical app lifecycle remains open. |
+| CI / deployment | 🟡 IN PROGRESS | Exact-HEAD tests after backup restore contract correction and new cTrader isolation test. |
+
+## Safety invariants
+
+- Per-user OFF never changes another user's control or isolated cTrader DO.
+- Shared Binance Spot upstream remains while any authorized subscriber remains; last subscriber OFF stops it.
+- cTrader hub identity is subject-scoped; one account's stop cannot affect another account's adapter.
+- Global OFF remains administrator-only and overrides provider/account controls.
+- Provider availability gates are distinct from server-wide Global OFF; per-account rows default OFF.
+- No feed is activated automatically. No secrets in APK/chat.
+
+## Honest evidence boundary
+
+CI tests prove code contracts only. They do not prove two physical accounts, Worker→APK delivery, cTrader provider readiness, or production feed activation. Stage 1 stays red until these are independently verified.
+
+---
+
 # AUTHORITATIVE CHECKPOINT — 30 DEC 2026 14:12 WIB
 
 **Branch:** `work/cloudflare-native-backend`  
