@@ -1522,8 +1522,16 @@ async function ownerSpotUpstreamControl(request, env, authenticatedPrincipal = n
 
 async function ownerServerControl(request, env, authenticatedPrincipal = null) {
   if (!validDbBinding(env?.DB)) return json({ error: "server_control_unavailable" }, 503);
-  const authentication = await authenticateOwnerControl(request, env, authenticatedPrincipal);
+  if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
+    return json({ error: "owner_control_not_configured" }, 503);
+  }
+  const authentication = authenticatedPrincipal
+    ? { principal: authenticatedPrincipal }
+    : await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
+  if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
+    return json({ error: "owner_access_required" }, 403);
+  }
   if (request.method === "GET") {
     try {
       const row = await env.DB.prepare(
@@ -1631,16 +1639,8 @@ async function ownerCtraderControl(request, env, authenticatedPrincipal = null) 
   if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.CTRADER_HUB)) {
     return json({ error: "ctrader_control_unavailable" }, 503);
   }
-  if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
-    return json({ error: "owner_control_not_configured" }, 503);
-  }
-  const authentication = authenticatedPrincipal
-    ? { principal: authenticatedPrincipal }
-    : await authenticateRequest(request, env);
+  const authentication = await authenticateOwnerControl(request, env, authenticatedPrincipal);
   if (authentication.response) return authentication.response;
-  if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
-    return json({ error: "owner_access_required" }, 403);
-  }
   if (request.method === "GET") {
     try {
       const row = await env.DB.prepare(
