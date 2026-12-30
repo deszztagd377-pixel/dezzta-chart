@@ -69,7 +69,7 @@
   {
     "id": "S1-e",
     "tugas": "Android real-candle physical-device E2E",
-    "status": "blocked",
+    "status": "kuning",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/a3356cac7d46bb9964971c43929d37813e8c2fef",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980472",
@@ -79,9 +79,14 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52728980515",
       "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready",
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-93251015b5e9/dezzta-chart.apk"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-e37cedc8e341/dezzta-chart.apk",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52733707237",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52733707279",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52733707282",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52733707275",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52733707361"
     ],
-    "catatan": "🟡 Latest exact docs-head APK built and published: https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-93251015b5e9/dezzta-chart.apk; SHA-256 39f4bc5767e861d33f99f8ce19f744a07b4e6d77740af845a1ce62303cd3041f. 🔴 Physical phone E2E not performed; real event/candle, account A/B isolation, pair switch, OFF and exit/reopen remain outstanding. Not eligible for 🔵."
+    "catatan": "🟢 APK exact HEAD e37cedc8e341 dibangun, signature/package/checksum diverifikasi, dan immutable release dipublikasikan. URL: https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-e37cedc8e341/dezzta-chart.apk; SHA-256 6229a2520c41af157d5e5706f73bc85e68c9886b3cc1557178b2dfb24e1b44ae. 🔴 E2E fisik di HP belum dilakukan; event Binance nyata, candle, A/B isolation, pair switch, OFF, exit/reopen belum terbukti. Bukan 🔵."
   },
   {
     "id": "S1-f",
@@ -120,8 +125,14 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52732846840",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52732846916",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52732846878",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52732846897"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52732846897",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52733707237",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52733707279",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52733707282",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52733707275",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52733707361",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e37cedc8e34195b85ed2789c273578f3c4b71c14"
     ],
-    "catatan": "🟢 Latest docs-only HEAD 93251015b5e96ac5ca89eeb2a65d537573bd46c5 passed Automated Tests #52732846838, Android APK Build #52732846840, Production WSS Smoke #52732846916, Full Git History Secret Audit #52732846878 and cek-selesai #52732846897. Production code remains deployed at a3356cac7d46bb9964971c43929d37813e8c2fef. 🔴 Authenticated provider live proof, Gate 10 runtime and phone E2E remain open; Stage 1 remains 🔴."
+    "catatan": "🟢 Exact HEAD e37cedc8e341: Automated Tests #52733707237 SUCCESS; Android APK Build #52733707279 SUCCESS; Production WSS Smoke #52733707282 SUCCESS (readiness/fail-closed only; authenticated Spot/cTrader probes SKIPPED); Secret Audit #52733707275 SUCCESS; cek-selesai #52733707361 SUCCESS. Production code remains deployed at a3356cac7d46bb9964971c43929d37813e8c2fef. 🔴 Binance authenticated Worker→APK, cTrader live depth, Gate 10 runtime and physical phone E2E remain open. Stage 1 remains 🔴."
   }
 ]
