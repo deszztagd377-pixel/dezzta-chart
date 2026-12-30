@@ -1,3 +1,82 @@
+# LATEST AUTHORITATIVE CHECKPOINT — 30 DEC 2026 15:57 WIB
+
+**Branch:** `work/cloudflare-native-backend`  
+**Exact code HEAD:** `232c45bfa1a9ff95542de1da1177ec7e84de2bea`  
+**Execution:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Feed architecture:** Per-User Isolated Feed Control + User-Scoped ON/OFF + Isolated WebSocket Subscription.  
+**Deadline:** before 5 January 2027.
+
+## Stage board
+
+| Stage | Status | Current acceptance boundary |
+|---|---|---|
+| Stage 1 — Market-data foundation | 🔴 OPEN | Binance real event through Worker to physical APK, cTrader authenticated depth, Gate 10 formal runtime acceptance and physical lifecycle E2E remain open. |
+| Stage 2 | ⚪ LOCKED | Opens only after Stage 1 acceptance. |
+| Stage 3 | ⚪ LOCKED | Opens only after Stage 2 acceptance. |
+| Stage 4 | ⚪ LOCKED | Opens only after Stage 3 acceptance. |
+| Stage 5 | ⚪ LOCKED | Opens only after Stage 4 acceptance. |
+| Stage 6 — Release | ⚪ LOCKED | Opens only after Stage 1–5 acceptance and final release checks. |
+
+## Exact-HEAD verification — all six workflows GREEN
+
+The exact branch HEAD `232c45bfa1a9ff95542de1da1177ec7e84de2bea` has six completed successful workflows:
+
+- 🟢 [cek-selesai #52705013000](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705013000)
+- 🟢 [Full Git History Secret Audit #52705013007](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705013007)
+- 🟢 [Production WSS Smoke #52705013062](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705013062) — readiness and policy smoke; authenticated live probe was skipped.
+- 🟢 [Android APK Build #52705012971](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705012971) — installable debug APK assembled, package/signature/checksum validated, preview published.
+- 🟢 [Automated Tests #52705012972](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705012972) — backend, Worker, account-isolation, Binance adapter, cTrader adapter, Gate 10 policy, frontend and Android preflight test steps passed.
+- 🟢 [Deploy Production WSS Chain #52705013109](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705013109) — exact-HEAD CI gate, native backend, origin, HTTP ingress, public WSS ingress, Binance catalogue sync and post-deploy checks succeeded.
+
+Deployment boundaries:
+- 🟢 D1 preflight verified production migration ledger, public catalogue and server-wide OFF state.
+- 🟢 Native backend, service-binding origin, HTTP ingress and public WSS ingress deployments completed.
+- 🟢 Real Binance Spot catalogue sync through GitHub OIDC succeeded; post-deploy catalogue read-back succeeded.
+- 🟡 Wrangler D1 migration step was skipped because the GitHub Actions Cloudflare token still lacks **D1 Edit**. This is not a deployment failure: production D1 ledger was already 15/15 and the preflight passed.
+- 🟡 Authenticated Binance live event, cTrader depth and persisted Global OFF probes were skipped because their explicit owner inputs were not supplied. Readiness smoke is not a live-event proof.
+
+## Production D1 read-back — read-only, 30 Dec 2026
+
+- 🟢 Migration ledger: 15/15 (IDs 1–15).
+- 🟢 `instruments=1,389`; `spot_provider_mappings=1,389`; active `instrument_entitlements=2,778`.
+- 🟢 Binance Spot catalogue state: `ready`, `item_count=1,389`, no last error.
+- 🟢 `account_market_feed_controls` exists and has zero rows; no account feed was enabled.
+- 🟡 Provider availability controls: Binance Spot enabled=1; cTrader enabled=1. These are availability/master gates, not user subscriptions.
+- 🟢 Global WebSocket enabled=0; OHLCV enabled=0. All feeds remain OFF at the global switch.
+- 🔴 cTrader catalogue state remains blocked with `provider_credentials_source_approval_terms_and_zero_cost_gate_missing`.
+- 🟢 No production data or feed-control rows were mutated during this verification.
+
+## Parallel blocker board
+
+| Workstream | Status | Evidence / next acceptance |
+|---|---|---|
+| Binance catalogue + read-only discovery | 🟢 VERIFIED | 1,389 instruments and mappings; 2,778 active entitlements; catalogue sync ready; deploy post-check passed. |
+| Binance WSS → physical APK | 🔴 BLOCKED | No same real provider event ID/timestamp captured from Worker and physical phone. Requires owner-authorized live probe and device observation. |
+| cTrader authenticated live depth | 🔴 BLOCKED | No credentials, account/symbol mapping or documented source/terms/zero-cost approvals. Authorized administrator provisioning required. |
+| Scanner Pair + Gate 10 | 🟡 CODE/CI GREEN | Scanner/adapter and Gate 10 policy tests pass; formal runtime acceptance remains 0/10 pending real-feed/runtime evidence. |
+| Android APK + physical E2E | 🟡 BUILD GREEN / 🔴 DEVICE BLOCKED | Preview from exact HEAD: [APK](https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-232c45bfa1a9/dezzta-chart.apk). SHA-256: `56e167c2cf5fe40b01beb56bc920f4f0805ba6171b303f63cbe0f79a64dc8a49`. No physical-device real-event/candle/lifecycle proof yet. |
+| User-scoped OFF + isolated subscriptions | 🟡 CODE/D1 VERIFIED | D1 table present and empty; account isolation tests pass; Global WebSocket/OHLCV remain OFF. Physical two-account and app-exit lifecycle proof remains open. |
+| CI + production deployment | 🟢 EXACT-HEAD CI/DEPLOY GREEN | Six workflows above succeeded on `232c45bfa1a9ff95542de1da1177ec7e84de2bea`; D1 Edit permission is still needed for future automated migrations. |
+
+## Required owner-side inputs (no secrets in chat)
+
+1. Cloudflare API token for GitHub Actions: least-privilege **Account → D1 → Edit**, scoped only to this Cloudflare account; update repository Actions secret `CLOUDFLARE_API_TOKEN` directly in GitHub. Never paste the token into ChatGPT or commit it.
+2. cTrader: authorized app/account admin must provision client/account authorization, symbol mapping and server-side secrets, and approve source rights, terms and Rp0 billing. No cTrader approval flag is to be set true without evidence.
+3. Physical Android: install the exact-HEAD preview APK above and capture the app's real event identity/timestamp plus ON→pair switch→OFF→app exit/reopen behavior. This cannot be honestly marked green from CI alone.
+
+## Safety invariants
+
+- Account A OFF never changes Account B's control row or cTrader Durable Object.
+- Shared Binance upstream stays alive while another authorized account remains subscribed; last subscriber OFF closes it.
+- App exit invokes authenticated account-scoped OFF, never administrator Global OFF.
+- No automatic feed activation; provider availability remains separate from user opt-in.
+- No simulated data presented as real; no provider credentials in APK/chat.
+- Rp0 remains mandatory; no paid resources or billing-risk actions.
+
+**Decision:** Stage 1 remains 🔴 OPEN. Stages 2–6 remain ⚪ LOCKED. Do not advance stages based on green CI alone.
+
+---
+
 # AUTHORITATIVE CHECKPOINT — 30 DEC 2026 · CODE HEAD 186dbe9
 
 **Branch:** `work/cloudflare-native-backend`  
