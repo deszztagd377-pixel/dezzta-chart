@@ -8,7 +8,7 @@
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🟢 Exact-HEAD CI: public Binance REST catalogue/all-pair smoke passed; APK build also passed. Production D1 catalogue parity/read-back and successful exact-HEAD deployment still required."
+    "catatan": "🟡 Production D1 has 1,389 instruments and 1,389 Spot mappings; public catalogue smoke passes. Migrations 0013–0015 are not yet applied, and exact-HEAD deploy remains gated."
   },
   {
     "id": "S1-b",
@@ -43,7 +43,7 @@
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/public/spot/instruments",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🟡 Scanner Pair selected-pair Binance depth analytics are wired; frontend tests and type-check passed on 13ba7e3. Gate 10 identity/revocation and health/recovery policy tests passed, but formal runtime acceptance remains 0/10 pending owner/runtime evidence."
+    "catatan": "🟡 Scanner Pair selected-pair depth analytics are wired; frontend tests, type-check and live public catalogue smoke passed. Gate 10 identity/revocation and health/recovery policy tests passed, but formal runtime acceptance remains 0/10."
   },
   {
     "id": "S1-e",
@@ -63,20 +63,21 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52689214632"
     ],
-    "catatan": "🟡 User-scoped Spot/cTrader OFF, isolated cTrader DO, and authenticated app-exit batch OFF are implemented. Exact-HEAD Worker regression failed only because the assertion omitted additive status=200/error=null diagnostics; corrected assertion is committed for rerun. Physical lifecycle E2E remains open."
+    "catatan": "🟡 Signed-Firebase per-user batch OFF regression now passes Worker CI: account A only, B unchanged, provider masters untouched, A's cTrader DO isolated. Production D1 lacks account_market_feed_controls until migration 0014 deploys; physical lifecycle E2E remains open."
   },
   {
     "id": "S1-g",
     "tugas": "Exact-HEAD CI, production deployment and Stage 1 closure",
     "status": "kuning",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52697091161",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52697091246",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52697091144",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52697091358",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52697091195",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52697091189"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52698831233",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52698831232",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52698831199",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52698831286",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52698831220",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52698831214",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-62748c8fc049"
     ],
-    "catatan": "🟡 Exact HEAD 13ba7e3: Android APK Build, Production WSS Smoke, Secret Audit and cek-selesai passed. Automated Tests failed only at worker.node-test.mjs response-shape assertion (actual diagnostics status=200/error=null vs expected object); corrected assertion committed for exact-HEAD rerun. Deploy chain correctly stopped at CI gate; no deployment claimed."
+    "catatan": "🟡 Exact HEAD 62748c8: Worker user-scoped OFF regression, 15-migration chain, D1 Gate10 contract, DO runtime, frontend tests, public Binance catalogue smoke, type-check, build, APK preview, WSS readiness smoke, secret audit and cek-selesai passed. Automated Tests has one remaining stale assertion: backup verifier reports 29 required columns while test expected 28; fix committed for rerun. Production D1 has only migrations 1–12, so deploy remains blocked pending CI."
   }
 ]

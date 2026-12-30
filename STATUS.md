@@ -1,3 +1,67 @@
+# AUTHORITATIVE CHECKPOINT — 30 DEC 2026 · EXACT HEAD 62748c8
+
+**Branch:** `work/cloudflare-native-backend`  
+**Execution:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Architecture:** Per-User Isolated Feed Control / User-Scoped ON/OFF + Isolated WebSocket Subscription.  
+**Deadline:** before 5 January 2027.
+
+## Stage status
+
+| Stage | Status | Acceptance gate |
+|---|---|---|
+| Stage 1 — Market-data foundation | 🔴 OPEN | Real Binance Worker→physical APK event, authorized cTrader depth, Gate 10 formal acceptance, and physical lifecycle E2E remain open. |
+| Stage 2 | ⚪ LOCKED | Stage 1 acceptance required. |
+| Stage 3 | ⚪ LOCKED | Stage 2 acceptance required. |
+| Stage 4 | ⚪ LOCKED | Stage 3 acceptance required. |
+| Stage 5 | ⚪ LOCKED | Stage 4 acceptance required. |
+| Stage 6 — Release | ⚪ LOCKED | Stage 1–5 acceptance and final release checks required. |
+
+## Exact-HEAD CI — 62748c8
+
+- 🟢 [Production WSS Smoke #52698831199](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52698831199) — SUCCESS for deployed readiness/fail-closed checks. Authenticated live WSS ingress probe and post-live Global OFF cleanup were skipped; this is not live-feed acceptance.
+- 🟢 [Android APK Build #52698831232](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52698831232) — SUCCESS. Exact-commit preview release: [android-preview-62748c8fc049](https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-62748c8fc049). APK SHA-256: `17670b98ecd06c116c92bd61e33193b2722641033835e23ee8905b26f0634347`. Release notes mark this as frontend-only preview; demo/sample chart content is not live exchange data and this is not final production release.
+- 🟢 [Full Git History Secret Audit #52698831286](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52698831286) — SUCCESS.
+- 🟢 [cek-selesai #52698831220](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52698831220) — SUCCESS.
+- 🔴 [Automated Tests #52698831233](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52698831233) — one remaining failure: `scripts.test_verify_d1_backup_dump` expected 28 required columns while the current verifier's explicit contract contains 29. Worker unit tests (including signed-Firebase per-user batch OFF), 15-migration chain, D1 Gate 10 contract, status dependency tests, Durable Object integration, frontend tests, live public catalogue smoke, type-check, and build passed. This checkpoint changes the stale test expectation to 29.
+- 🔴 [Deploy Production WSS Chain #52698831214](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52698831214) — waiting at exact-commit CI gate. No deployment of 62748c8 is claimed.
+
+## Production D1 read-only audit — 30 Dec 2026
+
+- 🟡 Production database currently records migrations `0001`–`0012` only; branch contains 15 ordered migrations. `0013_catalog_failure_diagnostics.sql`, `0014_account_scoped_market_feed_controls.sql`, and `0015_public_spot_catalog_entitlements.sql` are not yet applied.
+- 🔴 `account_market_feed_controls` is absent from production D1. Therefore the new per-account OFF/ON persistence is not yet live in production, despite its Worker/unit-test coverage.
+- 🟢 Existing catalogue read-back: `instruments=1389`, `spot_provider_mappings=1389`, `spot_instrument_shards=0`.
+- 🟢 Current read-only controls: Spot provider gate OFF, cTrader provider gate OFF, WebSocket Global OFF, OHLCV Global OFF. No controls were changed.
+- The existing deploy workflow applies remote D1 migrations before deploying the native backend, then deploys origin/HTTP/public WSS and performs catalogue read-back. Do not manually race this workflow with direct D1 writes.
+- Migration 0014 deliberately enables provider-availability gates for account opt-in, while account rows are created OFF by default. It does not enable an account feed or the WebSocket/OHLCV Global controls.
+
+## Parallel blocker board
+
+| Workstream | Status | Verified progress / next acceptance |
+|---|---|---|
+| Binance catalogue + REST all-pair discovery | 🟢 CI + D1 READ-BACK | 1,389 instruments and mappings in production; public catalogue smoke passed. D1 migrations 13–15 and exact-HEAD deployment still pending. |
+| Binance WSS → physical APK | 🔴 BLOCKED | No same real provider event identity/timestamp verified through Worker and physical APK. Keep feeds OFF until authorized E2E. |
+| cTrader authenticated market depth | 🔴 BLOCKED | Adapter and read-only contract tests pass; live account/app credentials, allowed symbols, source/terms and zero-cost approval must be provisioned by an authorized administrator. |
+| Scanner Pair | 🟡 CODE + CI VERIFIED | Selected-pair Binance depth stream, sequence/freshness validation, spread/depth bands, imbalance, large visible levels, liquidity changes and trade-flow/CVD modules exist; frontend tests, type-check and public catalogue smoke passed. Physical feed/E2E remains open. |
+| Gate 10 | 🟡 POLICY TESTS VERIFIED | Identity/revocation and health/recovery policy tests passed. Formal runtime acceptance remains 0/10 until owner/runtime evidence is recorded. |
+| Android physical E2E | 🔴 BLOCKED | Exact-commit preview APK exists; it is frontend-only and not live-data proof. No physical phone proof of a real event/candle or lifecycle has been recorded. |
+| User-scoped OFF / isolated subscriptions | 🟡 CODE + WORKER TESTS VERIFIED | Spot/cTrader use subject-scoped controls; signed-Firebase account A OFF regression now passes in CI and preserves B's controls. Production D1 table and deployment remain pending; physical lifecycle E2E remains open. |
+| CI / production deploy | 🔴 BLOCKED | Update backup verifier test from 28 to 29 required columns, pass exact-HEAD CI, then verify migration 13–15 application and deployed SHA/readiness. |
+
+## Safety invariants
+
+- Account A OFF must not change account B's D1 feed rows or cTrader Durable Object.
+- Shared Binance upstream remains while another authorized account is subscribed; last subscriber OFF closes it.
+- App exit uses authenticated account-scoped OFF; it never invokes admin Global OFF.
+- Provider availability gates remain distinct from per-account ON/OFF.
+- No automatic feed activation, no credentials in APK/chat, no simulated feed represented as real.
+- Rp0 constraint remains; no paid resource or billing-risk action was taken.
+
+## Evidence boundary
+
+CI and D1 read-only evidence do not prove a real Binance Worker→phone event, authenticated cTrader depth, or physical multi-account lifecycle. Gate 10 remains 0/10 formally accepted. Stage 1 stays 🔴 OPEN; Stages 2–6 stay ⚪ LOCKED.
+
+---
+
 # AUTHORITATIVE CHECKPOINT — 30 DEC 2026 · EXACT HEAD 13ba7e3
 
 **Branch:** `work/cloudflare-native-backend`  

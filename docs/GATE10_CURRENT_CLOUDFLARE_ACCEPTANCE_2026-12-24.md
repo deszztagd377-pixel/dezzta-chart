@@ -1,8 +1,8 @@
 # Gate 10 — current Cloudflare production acceptance dossier
 
-**Evidence refresh:** 25 December 2026 (repository and CI); D1 production read-back remains dated 24 December 2026  
+**Evidence refresh:** 30 December 2026 (repository, CI, and read-only production D1 audit)  
 **Target branch at audit:** `work/cloudflare-native-backend`  
-**Target commit:** `0f84cf77aa23ba35b720e3bb72b6523f2be14f1a`  
+**Target commit:** `62748c8fc049556a5104af9a1bd3fa072d933317`  
 **Gate status:** 🟡 OPEN — **0/10 formally accepted**  
 **Stage boundary:** Gate 10 remains inside Stage 1. This dossier does not create a stage or award completion credit.
 
@@ -20,7 +20,7 @@
 2. Public `/health` and `/ready` probes returned HTTP 200. These endpoints do not establish a WebSocket 101 upgrade or a market-data event.
 3. Latest read-only D1 production read-back on 24 December 2026 returned: `instruments=0`, `spot_provider_mappings=0`, `spot_instrument_shards=0`, and `provider_symbol_mappings=0`. No catalogue rows were written by this audit.
 4. The same D1 read-back returned `enabled=0` for each of `spot_market_data_control`, `ctrader_market_data_control`, `websocket_server_control`, and `ohlcv_server_control`. No feed control was changed.
-5. PR `#398` was merged into the target branch as commit `0f84cf77aa23ba35b720e3bb72b6523f2be14f1a`. Its Automated Tests run `51701466082` completed successfully. On that commit, Production WSS Smoke run `51703201220` and Android APK Build run `51703201195` also completed successfully. The WSS smoke job passed readiness/fail-closed checks, but **Probe deployed public WSS ingress** and **Enforce persisted Global OFF after live smoke** were skipped; this is not authenticated live WSS acceptance. The Android debug APK build succeeded; physical-device E2E has not run.
+5. On exact branch commit `62748c8fc049556a5104af9a1bd3fa072d933317`, Automated Tests run `52698831233` has one remaining failure: the D1 backup verifier counts 29 required columns while its test expected 28. The signed-Firebase account-scoped OFF Worker test, 15-migration schema chain, D1 Gate 10 contract, status dependency tests, Durable Object integration, frontend tests, public Binance catalogue smoke, type-check and build passed. Production WSS Smoke `52698831199` passed readiness/fail-closed checks, but the authenticated ingress probe and post-live Global OFF cleanup were skipped. Android APK Build `52698831232` succeeded and published [an exact-commit frontend-only preview](https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-62748c8fc049); its demo chart content is not live exchange data. Physical-device E2E has not run. Secret Audit `52698831286` and `cek-selesai` `52698831220` succeeded. Deploy run `52698831214` is waiting at the exact-commit CI gate; no deployment is claimed.
 6. The latest recorded real Binance public-feed benchmark is run `51701466082`, using the direct public Binance Spot endpoint plus REST depth snapshot (not Cloudflare-to-APK). Its 68.771-second measurement recorded 1,360 frames, 740 aggregate-trade events, 29 kline events, 591 depth events, and 584 applied depth updates. Depth synchronization reported `ready`, with 0 sequence gaps, 0 duplicate/replayed events, and 0 out-of-order events. Interarrival latency was p50 18.426 ms, p95 100.529 ms, p99 101.666 ms, and max 104.291 ms. These are CI-runner direct-feed measurements; Cloudflare ingestion/downstream and Android device latency were explicitly not measured. Exchange timestamp minus local receive time is not true one-way network latency.
 7. cTrader read-only adapter and lifecycle tests exist, but the production cTrader symbol mapping count remains zero and no authenticated live depth event has been observed.
 
