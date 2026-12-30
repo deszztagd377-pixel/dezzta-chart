@@ -37,10 +37,10 @@ export async function verifyProductionD1Preflight({
   assert.equal(catalogueResponse.status, 200, "public read-only Binance Spot catalogue must be reachable");
   const catalogue = await catalogueResponse.json();
   assert.equal(catalogue.access, "public-read-only");
-  assert.equal(catalogue.catalogueStatus, "fresh");
+  assert.equal(catalogue.catalogueStatus, "fresh", "public catalogue must be fresh");
   assert.ok(Number.isSafeInteger(catalogue.lastSuccessAtMs));
-  assert.ok(Array.isArray(catalogue.instruments) && catalogue.instruments.length > 0);
-  assert.ok(catalogue.instruments.some(item => item.rawSymbol === "BTCUSDT"));
+  assert.ok(Array.isArray(catalogue.instruments) && catalogue.instruments.length > 0, "public catalogue must contain at least one instrument");
+  assert.ok(catalogue.instruments.some(item => item.rawSymbol === "BTCUSDT"), "public catalogue must include BTCUSDT");
   const symbols = catalogue.instruments.map(item => item.rawSymbol);
   assert.equal(new Set(symbols).size, symbols.length, "public catalogue must contain no duplicate symbols");
   return {

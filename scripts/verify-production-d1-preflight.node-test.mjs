@@ -48,13 +48,13 @@ test("production D1 preflight rejects Global ON", async () => {
 test("production D1 preflight rejects stale, empty, missing-BTC or duplicate catalogue", async () => {
   await assert.rejects(() => verifyProductionD1Preflight({
     fetchImpl: fakeFetch({ symbols: { ...catalogue, catalogueStatus: "failed" } }),
-  }), /must equal/);
+  }), /public catalogue must be fresh/);
   await assert.rejects(() => verifyProductionD1Preflight({
     fetchImpl: fakeFetch({ symbols: { ...catalogue, instruments: [] } }),
-  }), /length > 0/);
+  }), /at least one instrument/);
   await assert.rejects(() => verifyProductionD1Preflight({
     fetchImpl: fakeFetch({ symbols: { ...catalogue, instruments: [{ rawSymbol: "ETHUSDT" }] } }),
-  }), /BTCUSDT/);
+  }), /include BTCUSDT/);
   await assert.rejects(() => verifyProductionD1Preflight({
     fetchImpl: fakeFetch({ symbols: { ...catalogue, instruments: [{ rawSymbol: "BTCUSDT" }, { rawSymbol: "BTCUSDT" }] } }),
   }), /no duplicate symbols/);
