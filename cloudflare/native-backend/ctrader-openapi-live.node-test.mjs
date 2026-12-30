@@ -533,6 +533,8 @@ test("refreshes cTrader OAuth tokens and returns the rotated refresh token", asy
   });
   const url = new URL(requested.url);
   assert.equal(requested.init.method, "POST");
+  assert.equal(requested.init.headers?.["content-type"], "application/json",
+    "cTrader OAuth refresh requires the documented JSON content type");
   assert.equal(requested.init.redirect, "error");
   assert.equal(url.searchParams.get("grant_type"), "refresh_token");
   assert.equal(url.searchParams.get("refresh_token"), "old-refresh");
