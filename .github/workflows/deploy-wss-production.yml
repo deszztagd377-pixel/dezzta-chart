@@ -198,6 +198,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+
       - name: Reject stale deployment commits
         if: ${{ github.event_name == 'push' }}
         run: |
@@ -207,15 +208,7 @@ jobs:
             echo "::error::Refusing stale deployment commit $GITHUB_SHA; branch HEAD is $latest_sha."
             exit 1
           fi
-      - name: Reject stale deployment commits
-        if: ${{ github.event_name == 'push' }}
-        run: |
-          set -euo pipefail
-          latest_sha="$(git ls-remote origin refs/heads/work/cloudflare-native-backend | awk '{print $1}')"
-          if [ "$latest_sha" != "$GITHUB_SHA" ]; then
-            echo "::error::Refusing stale deployment commit $GITHUB_SHA; branch HEAD is $latest_sha."
-            exit 1
-          fi
+
 
       - name: Wait for the matching CI run to pass
         env:
@@ -236,6 +229,17 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+
+      - name: Reject stale deployment commits
+        if: ${{ github.event_name == 'push' }}
+        run: |
+          set -euo pipefail
+          latest_sha="$(git ls-remote origin refs/heads/work/cloudflare-native-backend | awk '{print $1}')"
+          if [ "$latest_sha" != "$GITHUB_SHA" ]; then
+            echo "::error::Refusing stale deployment commit $GITHUB_SHA; branch HEAD is $latest_sha."
+            exit 1
+          fi
+
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
