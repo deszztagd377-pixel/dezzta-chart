@@ -1422,9 +1422,10 @@ function ctraderConfigReady(env) {
   const credentialsConfigured = required.every(key =>
     typeof env?.[key] === "string" && env[key].trim().length > 0
   ) && accountIdValid;
-  const rawSymbols = typeof env?.CTRADER_ALLOWED_SYMBOLS === "string"
-    ? env.CTRADER_ALLOWED_SYMBOLS.split(",").map(value => value.trim()).filter(Boolean)
-    : [];
+  const configuredSymbols = typeof env?.CTRADER_ALLOWED_SYMBOLS === "string"
+    ? env.CTRADER_ALLOWED_SYMBOLS.trim()
+    : "";
+  const rawSymbols = configuredSymbols ? configuredSymbols.split(",").map(value => value.trim()) : [];
   const normalizedSymbols = rawSymbols.map(value => value.toUpperCase().replace(/[^A-Z0-9]/g, ""));
   // An empty allowlist delegates symbol discovery to the authenticated cTrader
   // account catalogue. The adapter still rejects symbols absent from that live catalogue.
