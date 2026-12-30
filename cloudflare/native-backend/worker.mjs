@@ -1423,13 +1423,16 @@ function ctraderConfigReady(env) {
     typeof env?.[key] === "string" && env[key].trim().length > 0
   ) && accountIdValid;
   const rawSymbols = typeof env?.CTRADER_ALLOWED_SYMBOLS === "string"
-    ? env.CTRADER_ALLOWED_SYMBOLS.split(",").map(value => value.trim())
+    ? env.CTRADER_ALLOWED_SYMBOLS.split(",").map(value => value.trim()).filter(Boolean)
     : [];
   const normalizedSymbols = rawSymbols.map(value => value.toUpperCase().replace(/[^A-Z0-9]/g, ""));
-  const symbolsValid = rawSymbols.length > 0 &&
+  // An empty allowlist delegates symbol discovery to the authenticated cTrader
+  // account catalogue. The adapter still rejects symbols absent from that live catalogue.
+  const symbolsValid = rawSymbols.length === 0 || (
     rawSymbols.every(value => /^[A-Za-z0-9._-]{1,32}$/.test(value)) &&
     normalizedSymbols.every(value => value.length > 0) &&
-    new Set(normalizedSymbols).size === normalizedSymbols.length;
+    new Set(normalizedSymbols).size === normalizedSymbols.length
+  );
   const missingConfiguration = [
     ...required.filter(key => typeof env?.[key] !== "string" || !env[key].trim()),
     ...(accountIdValid ? [] : ["CTRADER_ACCOUNT_ID"]),
@@ -1445,6 +1448,7 @@ function ctraderConfigReady(env) {
     providerTermsVerified: env?.CTRADER_PROVIDER_TERMS_VERIFIED === "true",
     zeroCostBillingVerified: env?.CTRADER_ZERO_COST_BILLING_VERIFIED === "true",
     symbolsConfigured: symbolsValid,
+    symbolMode: rawSymbols.length ? "configured_allowlist" : "authenticated_provider_catalogue",
     missingConfiguration,
     ready: missingConfiguration.length === 0,
   };
@@ -1509,9 +1513,11 @@ async function issueCtraderWebSocketTicket(request, env) {
   } catch { return json({ error: "ctrader_control_unavailable" }, 503); }
   if (control?.enabled !== 1) return json({ error: "ctrader_market_data_disabled" }, 503);
   const body = await readSmallJson(request, 1024);
-  const allowed = new Set(env.CTRADER_ALLOWED_SYMBOLS.split(",").map(value => value.trim()).filter(Boolean));
+  const allowed = new Set((typeof env.CTRADER_ALLOWED_SYMBOLS === "string" ? env.CTRADER_ALLOWED_SYMBOLS : "")
+    .split(",").map(value => value.trim()).filter(Boolean));
   if (!body || Object.keys(body).sort().join(",") !== "symbol" ||
-      typeof body.symbol !== "string" || !allowed.has(body.symbol)) {
+      typeof body.symbol !== "string" || !/^[A-Za-z0-9._-]{1,32}$/.test(body.symbol) ||
+      (allowed.size > 0 && !allowed.has(body.symbol))) {
     return json({ error: "invalid_or_unapproved_ctrader_symbol" }, 400);
   }
   const origin = request.headers.get("Origin") || "native";
