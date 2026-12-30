@@ -11,7 +11,9 @@
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/health",
       "https://dezzta-chart-public-wss.deszztagd377.workers.dev/health",
       "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready",
-      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready"
+      "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/b02bfa590b456312ffaff8a2412fffaf7ff21811",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52725332169"
     ],
     "catatan": "🟢 Fresh read-only production probe: HTTP and public WSS /ready return native backend ready; D1 migration ledger 15/15. Binance Spot provider readiness and source/terms/Rp0 flags are true; ingestEnabled is provider availability, not per-account ON. Global WSS/OHLCV remain OFF. 🔴 Authenticated same-event Worker→APK proof still absent."
   },
@@ -22,7 +24,8 @@
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/232c45bfa1a9ff95542de1da1177ec7e84de2bea",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705013109",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705012971"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705012971",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/b02bfa590b456312ffaff8a2412fffaf7ff21811"
     ],
     "catatan": "🔴 Still no same real Binance provider event identity/timestamp proven end-to-end from Worker through physical Android APK. Live authenticated probe was skipped; readiness and catalogue sync are not WSS event acceptance."
   },
@@ -36,9 +39,15 @@
       "https://help.ctrader.com/open-api/api-application/",
       "https://help.ctrader.com/open-api/account-authentication/",
       "https://help.ctrader.com/open-api/terms-of-use/",
-      "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready"
+      "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/859aa0e3b63dd478524dd09be858061f26a9ecce",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/f5fdfc62efe4521d14aab68fa060370284c94df9",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/4a4633b7ab693d0c458f9ccc1fc8ccdffa3521c0",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/4d7f510bba5fea9417f090e895c187d33096bc73",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/b02bfa590b456312ffaff8a2412fffaf7ff21811",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52725332157"
     ],
-    "catatan": "🔴 Fresh production /ready explicitly reports credentials_or_provider_gates_missing and lists eight missing cTrader settings: CLIENT_ID, CLIENT_SECRET, REFRESH_TOKEN, ACCOUNT_ID, ALLOWED_SYMBOLS, SOURCE_APPROVED, PROVIDER_TERMS_VERIFIED, ZERO_COST_BILLING_VERIFIED. No credentials or provider gates were fabricated or changed."
+    "catatan": "🔴 Authenticated cTrader depth remains blocked. Branch code now makes CTRADER_ALLOWED_SYMBOLS optional and uses the authenticated provider catalogue by default; malformed explicit allowlists still fail closed. The live production /ready probe was before deployment and still showed the old eight-item missing list. The remaining required credentials and source/terms/Rp0 approvals are not present; no flags were fabricated."
   },
   {
     "id": "S1-d",
@@ -47,9 +56,11 @@
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/232c45bfa1a9ff95542de1da1177ec7e84de2bea",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705012972",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705013062"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705013062",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/b02bfa590b456312ffaff8a2412fffaf7ff21811",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52725332157"
     ],
-    "catatan": "🟡 Scanner/adapter and Gate 10 policy test suites pass on exact HEAD. Formal Gate 10 runtime acceptance remains 0/10 until live identity/revocation and health/recovery evidence is collected."
+    "catatan": "🟡 Scanner/adapter and Gate 10 policy tests exist. Exact-HEAD Automated Tests are pending; formal Gate 10 runtime acceptance remains 0/10. No live identity/revocation or health/recovery acceptance is claimed."
   },
   {
     "id": "S1-e",
@@ -58,9 +69,10 @@
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/232c45bfa1a9ff95542de1da1177ec7e84de2bea",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705012971",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-232c45bfa1a9/dezzta-chart.apk"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-232c45bfa1a9/dezzta-chart.apk",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52725332176"
     ],
-    "catatan": "🟡 Exact-HEAD APK build and signature/checksum validation passed; preview is published. 🔴 Physical phone evidence for real event/candle movement and ON/OFF/app-exit/reopen lifecycle is still absent."
+    "catatan": "🔴 Exact-HEAD APK build #52725332176 was pending at checkpoint time. Physical phone evidence for real event/candle movement and account-scoped ON/OFF/app-exit/reopen lifecycle is absent. Not eligible for 🔵."
   },
   {
     "id": "S1-f",
@@ -70,7 +82,9 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/232c45bfa1a9ff95542de1da1177ec7e84de2bea",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705013109",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705012972",
-      "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready"
+      "https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/b02bfa590b456312ffaff8a2412fffaf7ff21811",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52725332169"
     ],
     "catatan": "🟢 Fresh D1 read-only query confirms account_market_feed_controls exists with 0 rows and no writes; /ready confirms websocketServerEnabled=false and OHLCV serverEnabled=false. Binance ingestEnabled=true and cTrader enabled=true are provider availability flags, not account-scoped ON. Physical two-account/app-exit lifecycle still needs E2E."
   },
@@ -85,8 +99,13 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705013062",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705012971",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705012972",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705013109"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52705013109",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/b02bfa590b456312ffaff8a2412fffaf7ff21811",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52725332157",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52725332174",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52725332176",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52725332179"
     ],
-    "catatan": "🟢 All six exact-HEAD workflows passed on 232c45b; production WSS chain and Binance catalogue sync deployed successfully. 🟡 Wrangler D1 migration step was skipped because Actions token lacks D1 Edit (production ledger already 15/15). Stage 1 remains open due live-provider, Gate 10 runtime and physical-device evidence."
+    "catatan": "🟡 On exact HEAD b02bfa590b456312ffaff8a2412fffaf7ff21811: cek-selesai, Production WSS Smoke (readiness/policy only), and Full Git History Secret Audit passed. Automated Tests and APK build were pending; deployment chain was waiting for exact-HEAD CI. Stage 1 remains open; no live provider or physical-device acceptance inferred."
   }
 ]
