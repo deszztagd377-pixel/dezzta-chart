@@ -1314,56 +1314,11 @@ async function ingestSpot(request, env) {
 }
 
 async function authenticateOwnerControl(request, env, authenticatedPrincipal = null) {
-  const configuredToken = env?.DEZZTA_OWNER_CONTROL_TOKEN;
-  if (authenticatedPrincipal) {
-    if (authenticatedPrincipal.subject === "dezzta-owner-control-token") {
-      return { principal: authenticatedPrincipal };
-    }
-    if (typeof env?.WEBSOCKET_OWNER_UID === "string" &&
-        env.WEBSOCKET_OWNER_UID.trim() &&
-        authenticatedPrincipal.subject === env.WEBSOCKET_OWNER_UID) {
-      return { principal: authenticatedPrincipal };
-    }
-    return { response: json({ error: "owner_access_required" }, 403) };
-  }
-  if (typeof configuredToken === "string" && configuredToken.length > 0) {
-    if (configuredToken.length < 32 || configuredToken.length > 256 ||
-        !/^[A-Za-z0-9_-]+$/.test(configuredToken)) {
-      return { response: json({ error: "owner_control_secret_invalid" }, 503) };
-    }
-    const authorization = request.headers.get("authorization") || "";
-    const match = /^Bearer ([A-Za-z0-9_-]{32,256})$/.exec(authorization);
-    if (!match) return { response: json({ error: "owner_authentication_required" }, 401) };
-
-    const encoder = new TextEncoder();
-    const [expectedDigest, suppliedDigest] = await Promise.all([
-      crypto.subtle.digest("SHA-256", encoder.encode(configuredToken)),
-      crypto.subtle.digest("SHA-256", encoder.encode(match[1])),
-    ]);
-    const expectedBytes = new Uint8Array(expectedDigest);
-    const suppliedBytes = new Uint8Array(suppliedDigest);
-    let difference = 0;
-    for (let index = 0; index < expectedBytes.length; index += 1) {
-      difference |= expectedBytes[index] ^ suppliedBytes[index];
-    }
-    if (difference === 0) {
-      return { principal: { subject: "dezzta-owner-control-token" } };
-    }
-    // The Android owner panel still authenticates its signed-in owner with
-    // Firebase. A bad server token must not disable that established path.
-  }
-
-  if (typeof env?.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
-    return { response: json({
-      error: configuredToken ? "owner_authentication_required" : "owner_control_not_configured",
-    }, configuredToken ? 401 : 503) };
-  }
-  const authentication = await authenticateRequest(request, env);
-  if (authentication.response) return authentication;
-  if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
-    return { response: json({ error: "owner_access_required" }, 403) };
-  }
-  return authentication;
+  // App operations require a verified Firebase identity, not a special owner UID.
+  // Provider credentials and approval gates remain server-side and are not exposed
+  // through this operational control surface.
+  if (authenticatedPrincipal) return { principal: authenticatedPrincipal };
+  return authenticateRequest(request, env);
 }
 
 async function ownerSpotUpstreamControl(request, env, authenticatedPrincipal = null) {
@@ -1713,10 +1668,6 @@ async function issueCtraderWebSocketTicket(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "ctrader_ticket_store_unavailable" }, 503);
   const authentication = await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
-  if (typeof env.WEBSOCKET_OWNER_UID !== "string" ||
-      authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
-    return json({ error: "owner_access_required" }, 403);
-  }
   const readiness = ctraderConfigReady(env);
   if (!readiness.ready) return json({ error: "ctrader_feed_not_configured", readiness }, 503);
   let control;
@@ -1848,14 +1799,8 @@ async function confirmProviderShutdowns(handlers) {
 
 async function ownerMarketFeedsOff(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "market_feed_shutdown_unavailable" }, 503);
-  if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
-    return json({ error: "owner_control_not_configured" }, 503);
-  }
   const authentication = await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
-  if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
-    return json({ error: "owner_access_required" }, 403);
-  }
   const internalRequest = () => new Request(request.url, {
     method: "POST",
     headers: { "content-type": "application/json" },
