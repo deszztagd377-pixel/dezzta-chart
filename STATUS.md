@@ -9,9 +9,9 @@
 
 - 🟢 Binance upstream code uses public market-data endpoint `wss://data-stream.binance.vision`; it does not use Binance API keys, signed endpoints, user streams, or trading APIs.
 - 🟢 Binance upstream subscribes to aggregate trades, 1-minute klines, and depth updates for the selected symbol; depth is synchronized against a public REST snapshot and ordered sequence updates.
-- 🟡 Production WSS Smoke now runs a 15-second live BTCUSDT public WSS + sequence-synchronized depth benchmark without exchange credentials. Exact-commit CI is pending.
-- 🔴 This source-level CI benchmark does not prove Cloudflare Worker → authenticated DEZZTA user → Android APK same-event delivery.
-- 🔴 cTrader adapter and central OAuth Durable Object path exist, but production provider authorization/configuration is still absent. No live depth event has been observed.
+- 🟢 Production WSS Smoke #52738379054 on exact HEAD runs a live BTCUSDT public WSS + sequence-synchronized depth benchmark without exchange credentials: 255 frames in 21.63s; 105 aggregate trades, 6 klines, 144 depth updates; synchronized book READY; 137 depth updates applied; 0 sequence gaps, 0 duplicates/replays, 0 out-of-order; 1,040 bid and 1,014 ask levels. Public source benchmark only, not Worker→APK proof.
+- 🔴 This source-level CI benchmark does not prove Cloudflare Worker → authenticated DEZZTA user → Android APK same-event delivery. Authenticated Spot probe was not attempted; readiness smoke showed a stale/consumed smoke ticket response (401), not a Binance API-key failure.
+- 🔴 cTrader adapter and central OAuth Durable Object path exist, but production provider authorization/configuration is still absent. Exact-HEAD readiness read-back: `ctraderConfigurationReady=false`, route `503 ctrader_feed_not_configured`, no authenticated depth event.
 - 🔴 Gate 10 runtime acceptance remains 0/10; physical phone A/B isolation and lifecycle E2E remain open.
 
 ## Feature preservation / credential boundary

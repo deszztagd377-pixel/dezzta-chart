@@ -14,9 +14,10 @@
       "https://dezzta-chart-http-ingress.deszztagd377.workers.dev/ready",
       "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk",
       "https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-8e9edd170eb2/dezzta-chart.apk.sha256",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52738067077"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52738067077",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52738379054"
     ],
-    "catatan": "🟢 Production Binance Spot catalogue/mappings=1,389. Automated Tests verified real public REST all-pair scanner: catalogue=1,314 eligible symbols, bookTickerRows=3,779, accepted=1,314, missing=0, two REST requests. 🔴 This is not authenticated Worker→APK WSS same-event proof. 🟢 Live public Binance WSS source benchmark (run #52738067077, commit ff7cebda): 288 frames in 23.14s; 136 aggTrade, 7 kline, 145 depthUpdate; synchronized book READY; 139 depth updates applied; 0 sequence gaps, 0 duplicates/replays, 0 out-of-order; 990 bid and 1,026 ask levels; clean socket close. This proves public Binance source + depth sync only, not Worker→APK."
+    "catatan": "🟢 Production Binance Spot catalogue/mappings=1,389. Automated Tests verified real public REST all-pair scanner: catalogue=1,314 eligible symbols, bookTickerRows=3,779, accepted=1,314, missing=0, two REST requests. 🔴 This is not authenticated Worker→APK WSS same-event proof. 🟢 Live public Binance WSS source benchmark (run #52738067077, commit ff7cebda): 288 frames in 23.14s; 136 aggTrade, 7 kline, 145 depthUpdate; synchronized book READY; 139 depth updates applied; 0 sequence gaps, 0 duplicates/replays, 0 out-of-order; 990 bid and 1,026 ask levels; clean socket close. This proves public Binance source + depth sync only, not Worker→APK. 🟢 Exact HEAD 8c40e15: Production WSS Smoke #52738379054 ran real public Binance BTCUSDT WSS + depth synchronization: 255 frames, 105 aggTrade, 6 kline, 144 depth updates, 137 applied, zero sequence gaps/duplicates/out-of-order, 1,040 bid and 1,014 ask levels. 🔴 This is upstream-only, not authenticated Worker→APK proof."
   },
   {
     "id": "S1-b",
