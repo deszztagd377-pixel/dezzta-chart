@@ -22,7 +22,7 @@ vi.mock('firebase/auth', () => ({
 }));
 
 const config = {
-  apiKey: 'test-api-key',
+  apiKey: 'test-api-key-value-1234567890',
   authDomain: 'dezzta-test.firebaseapp.com',
   projectId: 'dezzta-test-project',
   appId: '1:123456789:web:test-app',
@@ -45,6 +45,7 @@ function stubFirebaseEnvironment(overrides: Partial<typeof config> = {}) {
 beforeEach(() => {
   vi.resetModules();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
   stubFirebaseEnvironment();
   firebaseMocks.getApps.mockReturnValue([]);
@@ -116,5 +117,40 @@ describe('Firebase client configuration', () => {
     expect(firebaseMocks.setGoogleCustomParameters).toHaveBeenCalledWith({
       prompt: 'select_account',
     });
+  });
+});
+
+
+describe('Firebase runtime client configuration', () => {
+  it('loads browser-safe config from the backend when build-time values are absent', async () => {
+    vi.stubEnv('VITE_FIREBASE_API_KEY', '');
+    vi.stubEnv('VITE_FIREBASE_AUTH_DOMAIN', '');
+    vi.stubEnv('VITE_FIREBASE_PROJECT_ID', '');
+    vi.stubEnv('VITE_FIREBASE_APP_ID', '');
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(config), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const service = await import('./firebase');
+
+    await expect(service.initializeFirebaseAuth()).resolves.toBe(auth);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/v1/public/auth/config'),
+      expect.objectContaining({ method: 'GET', credentials: 'omit', cache: 'no-store' }),
+    );
+    expect(firebaseMocks.initializeApp).toHaveBeenCalledWith(config);
+  });
+
+  it('fails closed when runtime Firebase client config is unavailable', async () => {
+    vi.stubEnv('VITE_FIREBASE_API_KEY', '');
+    vi.stubEnv('VITE_FIREBASE_AUTH_DOMAIN', '');
+    vi.stubEnv('VITE_FIREBASE_PROJECT_ID', '');
+    vi.stubEnv('VITE_FIREBASE_APP_ID', '');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })));
+    const service = await import('./firebase');
+
+    await expect(service.initializeFirebaseAuth()).resolves.toBeNull();
+    expect(firebaseMocks.initializeApp).not.toHaveBeenCalled();
+    expect(firebaseMocks.getAuth).not.toHaveBeenCalled();
   });
 });

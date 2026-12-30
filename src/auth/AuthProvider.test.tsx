@@ -3,6 +3,7 @@ import type { Auth, User } from 'firebase/auth';
 
 const firebaseMocks = vi.hoisted(() => ({
   getFirebaseAuth: vi.fn(),
+  initializeFirebaseAuth: vi.fn(),
   isFirebaseConfigured: vi.fn(),
   onIdTokenChanged: vi.fn(),
   signInWithEmailAndPassword: vi.fn(),
@@ -14,6 +15,7 @@ const firebaseMocks = vi.hoisted(() => ({
 
 vi.mock('../services/firebase', () => ({
   getFirebaseAuth: firebaseMocks.getFirebaseAuth,
+  initializeFirebaseAuth: firebaseMocks.initializeFirebaseAuth,
   isFirebaseConfigured: firebaseMocks.isFirebaseConfigured,
   createGoogleProvider: firebaseMocks.createGoogleProvider,
 }));
@@ -30,6 +32,7 @@ beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
   firebaseMocks.isFirebaseConfigured.mockReturnValue(true);
+  firebaseMocks.initializeFirebaseAuth.mockImplementation(async () => firebaseMocks.getFirebaseAuth());
 });
 
 describe('readableAuthError', () => {
@@ -302,12 +305,12 @@ describe('AuthProvider server-rendered context contract', () => {
     expect(typeof context?.initializeAuth).toBe('function');
   });
 
-  it('exposes an explicit unconfigured state instead of a fabricated signed-out state', async () => {
+  it('starts not-requested when build-time config is absent and waits for runtime initialization', async () => {
     firebaseMocks.isFirebaseConfigured.mockReturnValue(false);
     const { context, html } = await renderContext();
 
-    expect(html).toContain('unconfigured');
-    expect(context?.status).toBe('unconfigured');
+    expect(html).toContain('not-requested');
+    expect(context?.status).toBe('not-requested');
     expect(context?.user).toBeNull();
   });
 

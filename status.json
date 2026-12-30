@@ -57,7 +57,7 @@
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134"
     ],
-    "catatan": "🟡 Account-scoped Binance/cTrader ON/OFF code and UI updated. Firebase public client config has been matched to Cloudflare and wired into Android build; exact-HEAD APK, sign-in, account-isolation and lifecycle E2E still required."
+    "catatan": "🟡 Per-account feed control code/UI is implemented. Firebase client config now loads lazily from the backend HTTPS endpoint; Worker app ID provisioning, exact-HEAD CI and physical sign-in/isolation/app-exit tests remain open."
   },
   {
     "id": "S1-g",
@@ -71,6 +71,6 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965126",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134"
     ],
-    "catatan": "🟡 Previous exact-HEAD Automated Tests had stale D1/runtime/UI expectations, now repaired. Android APK build now receives verified Firebase client config; rerun all gates on the next exact HEAD."
+    "catatan": "🟡 CI repair includes D1 migration-14 contract, account-only Spot shutdown and runtime Firebase config. Current workflow no longer embeds client API key; exact historical Gitleaks fingerprints are narrowly ignored. Full-history audit and all tests must pass on exact HEAD."
   }
 ]

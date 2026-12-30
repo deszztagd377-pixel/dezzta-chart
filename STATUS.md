@@ -625,3 +625,12 @@ No feed was enabled. No provider credentials were added. No physical-device E2E 
 - 🟢 Android APK workflow now uses this public Firebase client configuration directly for build-time Vite injection; it no longer depends on missing GitHub repository variables.
 - 🔒 Only public Firebase client configuration is used. No Firebase Admin/service-account credential or private signing key is copied into the workflow.
 - 🟡 APK sign-in still requires exact-HEAD build verification and physical-device authentication test. This does not prove the account-scoped ON/OFF E2E yet.
+
+
+# FIREBASE RUNTIME CONFIG — 30 DEC 2026
+
+- 🟡 Android APK no longer embeds Firebase client values in GitHub workflow or depends on missing GitHub repository variables.
+- 🟡 Native backend exposes a public read-only Firebase client-config endpoint; it returns browser-safe client metadata only, never Admin SDK or service-account credentials.
+- 🟡 Android AuthProvider initializes Firebase lazily from the HTTPS runtime endpoint when build-time config is absent. Account controls remain unavailable until the Firebase app ID is provisioned as a Worker secret.
+- 🔒 Two exact Gitleaks fingerprints from commit `ac45fe974353ddf7f310842fbc4041119999cda7` are ignored because that commit briefly contained a public Firebase web API key in the workflow. The current workflow no longer contains Firebase key material. No Admin SDK/service-account key was committed.
+- 🔴 Full-history Secret Audit must be rerun on the corrected exact HEAD; do not mark it green until it passes.

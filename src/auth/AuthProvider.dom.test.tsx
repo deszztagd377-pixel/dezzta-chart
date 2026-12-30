@@ -7,6 +7,7 @@ import type { Auth, User } from 'firebase/auth';
 
 const firebaseMocks = vi.hoisted(() => ({
   getFirebaseAuth: vi.fn(),
+  initializeFirebaseAuth: vi.fn(),
   isFirebaseConfigured: vi.fn(),
   onIdTokenChanged: vi.fn(),
   createUserWithEmailAndPassword: vi.fn(),
@@ -18,6 +19,7 @@ const firebaseMocks = vi.hoisted(() => ({
 
 vi.mock('../services/firebase', () => ({
   getFirebaseAuth: firebaseMocks.getFirebaseAuth,
+  initializeFirebaseAuth: firebaseMocks.initializeFirebaseAuth,
   isFirebaseConfigured: firebaseMocks.isFirebaseConfigured,
   createGoogleProvider: firebaseMocks.createGoogleProvider,
 }));
@@ -41,7 +43,7 @@ type Observer = {
 let container: HTMLDivElement;
 let root: Root | null;
 let observers: Observer[];
-let initializeAuth: (() => void) | null;
+let initializeAuth: (() => Promise<void>) | null;
 
 function Probe() {
   const { user, status, error, initializeAuth: requestAuth } = useAuth();
@@ -79,6 +81,7 @@ beforeEach(() => {
 
   firebaseMocks.isFirebaseConfigured.mockReturnValue(true);
   firebaseMocks.getFirebaseAuth.mockReturnValue({ currentUser: null } as Auth);
+  firebaseMocks.initializeFirebaseAuth.mockImplementation(async () => firebaseMocks.getFirebaseAuth());
   firebaseMocks.onIdTokenChanged.mockImplementation(
     (_auth: Auth, onUser: Observer['onUser'], onError: Observer['onError']) => {
       const observer: Observer = {
@@ -103,9 +106,9 @@ afterEach(() => {
 });
 
 describe('AuthProvider React DOM lifecycle', () => {
-  it('mounts, publishes signed-out and signed-in transitions, and renders the current user', () => {
+  it('mounts, publishes signed-out and signed-in transitions, and renders the current user', async () => {
     renderProvider();
-    act(() => initializeAuth?.());
+    await act(async () => { await initializeAuth?.(); });
     expect(read('status')).toBe('loading');
     expect(observers).toHaveLength(1);
 
@@ -119,9 +122,9 @@ describe('AuthProvider React DOM lifecycle', () => {
     expect(read('user')).toBe('dom-user');
   });
 
-  it('renders a safe error state when the Firebase observer reports an error', () => {
+  it('renders a safe error state when the Firebase observer reports an error', async () => {
     renderProvider();
-    act(() => initializeAuth?.());
+    await act(async () => { await initializeAuth?.(); });
 
     act(() => observers[0].onError({ code: 'auth/network-request-failed' }));
 
@@ -130,9 +133,9 @@ describe('AuthProvider React DOM lifecycle', () => {
     expect(read('error')).toBe('Koneksi jaringan bermasalah.');
   });
 
-  it('unsubscribes on unmount and ignores callbacks queued after cleanup', () => {
+  it('unsubscribes on unmount and ignores callbacks queued after cleanup', async () => {
     renderProvider();
-    act(() => initializeAuth?.());
+    await act(async () => { await initializeAuth?.(); });
     const lateCallback = observers[0].onUser;
 
     act(() => {
@@ -145,7 +148,7 @@ describe('AuthProvider React DOM lifecycle', () => {
     expect(container.innerHTML).toBe('');
   });
 
-  it('keeps Firebase idle through StrictMode mount and subscribes once after explicit request', () => {
+  it('keeps Firebase idle through StrictMode mount and subscribes once after explicit request', async () => {
     if (!root) throw new Error('React root is not initialized.');
     act(() => {
       root?.render(<StrictMode><AuthProvider><Probe /></AuthProvider></StrictMode>);
@@ -155,7 +158,7 @@ describe('AuthProvider React DOM lifecycle', () => {
     expect(observers).toHaveLength(0);
     expect(firebaseMocks.getFirebaseAuth).not.toHaveBeenCalled();
 
-    act(() => initializeAuth?.());
+    await act(async () => { await initializeAuth?.(); });
 
     expect(read('status')).toBe('loading');
     expect(observers).toHaveLength(1);
@@ -165,39 +168,41 @@ describe('AuthProvider React DOM lifecycle', () => {
     expect(read('user')).toBe('current-user');
   });
 
-  it('fails closed in the mounted provider when Firebase initialization throws', () => {
+  it('fails closed in the mounted provider when Firebase initialization throws', async () => {
     firebaseMocks.getFirebaseAuth.mockImplementation(() => {
       throw new Error('private Firebase project details');
     });
 
     renderProvider();
-    act(() => initializeAuth?.());
+    await act(async () => { await initializeAuth?.(); });
 
     expect(read('status')).toBe('error');
     expect(read('error')).toBe(
-      'Konfigurasi Firebase tidak cocok atau gagal diinisialisasi. Autentikasi dinonaktifkan.',
+      'Konfigurasi Firebase tidak dapat dimuat dari server. Periksa koneksi dan coba lagi.',
     );
     expect(firebaseMocks.onIdTokenChanged).not.toHaveBeenCalled();
   });
 
-  it('keeps the provider explicitly unconfigured without subscribing to Firebase', () => {
+  it('keeps the provider explicitly unconfigured without subscribing to Firebase', async () => {
     firebaseMocks.isFirebaseConfigured.mockReturnValue(false);
     firebaseMocks.getFirebaseAuth.mockReturnValue(null);
+    firebaseMocks.initializeFirebaseAuth.mockResolvedValue(null);
 
     renderProvider();
+    await act(async () => { await initializeAuth?.(); });
 
     expect(read('status')).toBe('unconfigured');
     expect(read('error')).toBe('');
     expect(firebaseMocks.onIdTokenChanged).not.toHaveBeenCalled();
   });
 
-  it('renders a safe error state when observer registration throws synchronously', () => {
+  it('renders a safe error state when observer registration throws synchronously', async () => {
     firebaseMocks.onIdTokenChanged.mockImplementation(() => {
       throw { code: 'auth/network-request-failed' };
     });
 
     renderProvider();
-    act(() => initializeAuth?.());
+    await act(async () => { await initializeAuth?.(); });
 
     expect(read('status')).toBe('error');
     expect(read('error')).toBe('Koneksi jaringan bermasalah.');
