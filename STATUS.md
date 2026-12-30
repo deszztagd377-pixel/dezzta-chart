@@ -1,3 +1,60 @@
+# CURRENT CHECKPOINT — 30 DEC 2026 (09:xx WIB)
+
+**Code checkpoint:** `679d074538270ad7a2dd55e9619e99f248f3e87c`  
+**Branch:** `work/cloudflare-native-backend`  
+**Execution cycle:** MULTI-WORK · PARALLEL-WORK · X10THINK · DZT-LURUS-1-6  
+**Deadline:** before 5 January 2027.  
+**Production feed state:** Global OFF · Binance Spot OFF · cTrader OFF.  
+**Evidence rule:** CI, adapter tests, and direct-provider benchmarks do not count as Worker-to-Android live E2E.
+
+## Latest verified code / deployment
+
+- 🟢 cTrader OAuth refresh fix committed at `679d0745`: refresh request now includes `Accept: application/json` and `Content-Type: application/json`.
+- 🟢 Test-first regression proof: the new test failed against the previous implementation because Content-Type was absent; it passed after the implementation fix.
+- 🟢 [Automated Tests #52669965159](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965159) — SUCCESS on exact code SHA.
+- 🟢 [Android APK Build #52669965113](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965113) — SUCCESS on exact code SHA; this is not physical-device E2E.
+- 🟢 [Production WSS Smoke #52669965118](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965118) — SUCCESS; provider live probes were skipped.
+- 🟢 [Full Git History Secret Audit #52669965095](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965095) — SUCCESS.
+- 🟢 [cek-selesai #52669965126](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965126) — SUCCESS.
+- 🟢 [Deploy Production WSS Chain #52669965134](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965134) — SUCCESS. Native backend, service-binding origin, HTTP ingress, public WSS ingress, and Binance catalogue sync completed. Production code fix is deployed.
+- 🟡 [cTrader Live Benchmark #52669965128](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52669965128) — policy job SUCCESS; authenticated live depth benchmark SKIPPED. This is not a live cTrader pass.
+
+## Fresh production read-back (Cloudflare D1 / Worker configuration)
+
+- 🟢 Binance Spot catalogue: `sync_state=ready`, `item_count=1389`, latest sync timestamp `1798601345705`.
+- 🟢 Binance source/terms/zero-cost predicates and `ALL_TRADING_SPOT` allowlist are present in the deployed Worker settings.
+- 🔴 Binance live ingest: `spot_market_data_control.enabled=0`; Global control `websocket_server_control.enabled=0`. The remaining activation gate is owner-authenticated, deliberate ON. No real event has been proven through Worker → physical APK.
+- 🔴 cTrader: D1 catalogue is `blocked`, `item_count=0`; cTrader control is OFF. Production Worker has no cTrader OAuth secret bindings, account ID, or allowed symbols, and cTrader source/terms/zero-cost predicates remain false. No authenticated depth event exists.
+- 🟢 Safe state preserved: Global, Binance Spot, and cTrader controls were read-only inspected and remain OFF; no production feed was enabled or mutated.
+
+## Stage status
+
+| Stage / gate | Status | Verified boundary |
+|---|---|---|
+| Stage 1 | 🔴 OPEN | Binance live WSS → APK, cTrader authenticated depth, Gate 10, and physical Android E2E remain open. |
+| S1-a Binance catalogue | 🟢 READY / WSS OPEN | Production catalogue has 1,389 instruments; ingest remains OFF. |
+| S1-b Binance WSS → Worker → APK | 🔴 BLOCKED | Owner-authenticated ON and same-event physical-device proof are absent. |
+| S1-c cTrader authenticated live depth | 🔴 BLOCKED | OAuth code fix is deployed; provider credentials, account/symbol config, approvals, and real depth event are absent. |
+| S1-d Scanner Pair + Gate 10 | 🟡 PARTIAL | Catalogue / Level-1 foundation exists; full depth scanner acceptance and Gate 10 remain 0/10. |
+| S1-e Android physical E2E | 🔴 BLOCKED | APK CI build passed; no same-event real-provider physical-device proof. |
+| S1-f Global OFF / lifecycle | 🟡 PARTIAL | Global/Spot/cTrader OFF confirmed; pair switch, app-exit/reopen and persisted-OFF physical E2E remain open. |
+| S1-g CI / deployment | 🟢 CI + DEPLOY GREEN / STAGE OPEN | All seven exact-SHA workflows passed; provider-live and Android physical acceptance remain open. |
+| Stage 2 | ⚪ LOCKED | Stage 1 not accepted. |
+| Stage 3 | ⚪ LOCKED | Stage 2 not opened. |
+| Stage 4 | ⚪ LOCKED | Stage 3 not opened. |
+| Stage 5 | ⚪ LOCKED | Stage 4 not opened. |
+| Stage 6 | ⚪ LOCKED | Release only after preceding stages are accepted. |
+
+## Parallel blocker disposition
+
+**Binance:** the public catalogue is ready and approval predicates are configured. The D1 Global/Spot controls are still OFF. The owner route requires a Firebase ID token whose subject matches the configured owner UID. No such token is available to this execution; authentication must not be bypassed and D1 must not be written directly. The deployed system is ready for the authorized owner to run the one-pair live probe, but that probe has not been run.
+
+**cTrader:** the OAuth refresh Content-Type defect is fixed, regression-tested, and deployed. Production still lacks the server-side OAuth client ID/secret/refresh token, account ID, allowed symbols, and source/terms/zero-cost approvals. The current free availability of the API does not prove a permanent zero-cost guarantee. These values/approvals must come from an authorized provider administrator and be stored server-side. No secrets belong in chat or the APK.
+
+**Next engineering work:** preserve the green deployment; continue code-side diagnostics and test coverage independently for both adapters; then perform owner-authorized provider probes and physical Android same-event verification. Do not mark either provider green based on skipped benchmark jobs.
+
+---
+
 # CURRENT CHECKPOINT — 30 DEC 2026
 
 **Branch:** `work/cloudflare-native-backend`  
