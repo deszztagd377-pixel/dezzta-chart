@@ -513,7 +513,7 @@ test("HTTP ingress forwards the GitHub OIDC internal Spot catalogue sync route",
 
 test("HTTP ingress permits a bounded full Binance Spot catalogue payload without relaxing other controls", async () => {
   const path = "/v1/owner/spot/catalog/sync";
-  const payload = JSON.stringify({ snapshot: "x".repeat(128 * 1024) });
+  const payload = JSON.stringify({ snapshot: "x".repeat(1024 * 1024) });
   let forwardedBody = null;
   const response = await worker.fetch(request(path, {
     method: "POST",
@@ -534,7 +534,7 @@ test("HTTP ingress permits a bounded full Binance Spot catalogue payload without
   const oversizedCatalogue = await worker.fetch(request(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ snapshot: "x".repeat(512 * 1024) }),
+    body: JSON.stringify({ snapshot: "x".repeat(4 * 1024 * 1024) }),
   }), {
     PRODUCTION_ORIGIN: {
       async fetch() {

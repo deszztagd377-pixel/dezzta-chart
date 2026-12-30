@@ -114,6 +114,8 @@ export async function syncBinanceSpotCatalog({
   }
   const snapshot = buildBinanceSpotCatalogSnapshot(await sourceResponse.json(), nowMs);
   const token = await requestGitHubOidcToken(fetchImpl, env);
+  const snapshotBody = JSON.stringify(snapshot);
+  console.log(JSON.stringify({ status: "catalogue_payload_ready", symbolCount: snapshot.instruments.length, payloadBytes: Buffer.byteLength(snapshotBody, "utf8") }));
   const syncResponse = await fetchImpl(syncUrl, {
     method: "POST",
     headers: {
@@ -121,7 +123,7 @@ export async function syncBinanceSpotCatalog({
       "content-type": "application/json",
       accept: "application/json",
     },
-    body: JSON.stringify(snapshot),
+    body: snapshotBody,
     redirect: "error",
     signal: AbortSignal.timeout(30_000),
   });
