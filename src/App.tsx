@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { getHttpApiBaseUrl } from './services/httpApiBaseUrl';
 import { useAuth } from './auth/AuthProvider';
 import { installMarketFeedLifecycleShutdown } from './services/marketFeedLifecycle';
 import Header from './components/Header';
@@ -32,7 +33,6 @@ import {
 import './App.css';
 
 const PUBLIC_WSS_API_BASE_URL = 'https://dezzta-chart-public-wss.deszztagd377.workers.dev';
-const PUBLIC_HTTP_API_BASE_URL = 'https://dezzta-chart-http-ingress.deszztagd377.workers.dev';
 
 const App: React.FC = () => {
   const [timeframe, setTimeframe] = useState<Timeframe>('1d');
@@ -51,7 +51,7 @@ const App: React.FC = () => {
   const [marketFeedShutdownWarning, setMarketFeedShutdownWarning] = useState<string | null>(null);
   const [catalogBootstrapWarning, setCatalogBootstrapWarning] = useState<string | null>(null);
 
-  const httpApiBaseUrl = import.meta.env.VITE_HTTP_API_BASE_URL?.trim() || PUBLIC_HTTP_API_BASE_URL;
+  const httpApiBaseUrl = getHttpApiBaseUrl();
   const marketDataApiBaseUrl = import.meta.env.VITE_MARKET_DATA_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
   const biquoteApiBaseUrl = import.meta.env.VITE_BIQUOTE_API_BASE_URL?.trim() || PUBLIC_WSS_API_BASE_URL;
 

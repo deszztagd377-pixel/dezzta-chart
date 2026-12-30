@@ -1802,6 +1802,18 @@ async function handleRequest(request, env) {
     return json({ status: "ok", service: SERVICE, build: BUILD,
       backend: "cloudflare-workers", dataPlane: "not_ready" });
   }
+  if (url.pathname === "/v1/public/auth/config" && request.method === "GET") {
+    const projectId = env?.FIREBASE_PROJECT_ID;
+    const apiKey = env?.FIREBASE_WEB_API_KEY;
+    const appId = env?.FIREBASE_APP_ID;
+    if (typeof projectId !== "string" || !/^[a-z0-9-]{3,64}$/.test(projectId) ||
+        typeof apiKey !== "string" || apiKey.length < 20 || apiKey.length > 256 ||
+        typeof appId !== "string" || appId.length < 8 || appId.length > 160 ||
+        /\\s/.test(appId)) {
+      return json({ error: "firebase_client_config_not_configured" }, 503);
+    }
+    return json({ apiKey, authDomain: projectId + ".firebaseapp.com", projectId, appId });
+  }
   if (url.pathname === "/ready" && request.method === "GET") {
     if (!validDbBinding(env?.DB)) return json({ status: "not_ready", reason: "d1_binding_missing" }, 503);
     if (!validDurableObjectNamespace(env?.QUOTE_HUB) ||

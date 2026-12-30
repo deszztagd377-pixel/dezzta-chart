@@ -6,7 +6,7 @@ const AuthPanel: React.FC = () => {
   const { user, status, error, signInGoogle, signOutUser, clearError, initializeAuth } = useAuth();
 
   useEffect(() => {
-    initializeAuth();
+    void initializeAuth();
   }, [initializeAuth]);
   const [busy, setBusy] = useState(false);
 
@@ -52,14 +52,14 @@ const AuthPanel: React.FC = () => {
         <button
           className="auth-panel__google"
           type="button"
-          disabled={busy || status === 'unconfigured'}
+          disabled={busy || status === 'unconfigured' || status === 'loading'}
           onClick={() => void perform(signInGoogle)}
         >
           Continue with Google
         </button>
       )}
 
-      {status === 'unconfigured' && <p className="auth-panel__hint">Firebase Console sudah disiapkan, tetapi environment VITE_FIREBASE_* belum tersedia di aplikasi.</p>}
+      {status === 'unconfigured' && <p className="auth-panel__hint">Konfigurasi Firebase belum tersedia dari server. Periksa koneksi atau status layanan autentikasi.</p>}
       {error && <p className="auth-panel__error" role="alert">{error} <button type="button" onClick={clearError}>Dismiss</button></p>}
       <p className="auth-panel__hint">Google Sign-In membuktikan identitas akun. Akses data pasar tetap memerlukan entitlement backend yang valid.</p>
     </section>

@@ -380,6 +380,30 @@ test("health is explicit and never claims live provider readiness", async () => 
   });
 });
 
+test("public Firebase client config endpoint returns browser-safe config only", async () => {
+  const response = await worker.fetch(request("/v1/public/auth/config"), {
+    FIREBASE_PROJECT_ID: "dezzta-test-project",
+    FIREBASE_WEB_API_KEY: "public-firebase-web-api-key-1234567890",
+    FIREBASE_APP_ID: "1:123456789:web:abcdef123456",
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    apiKey: "public-firebase-web-api-key-1234567890",
+    authDomain: "dezzta-test-project.firebaseapp.com",
+    projectId: "dezzta-test-project",
+    appId: "1:123456789:web:abcdef123456",
+  });
+});
+
+test("public Firebase client config fails closed when app ID is not provisioned", async () => {
+  const response = await worker.fetch(request("/v1/public/auth/config"), {
+    FIREBASE_PROJECT_ID: "dezzta-test-project",
+    FIREBASE_WEB_API_KEY: "public-firebase-web-api-key-1234567890",
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "firebase_client_config_not_configured" });
+});
+
 test("ready fails closed without D1 or a complete schema", async () => {
   assert.equal((await worker.fetch(request("/ready"), {})).status, 503);
   const namespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
