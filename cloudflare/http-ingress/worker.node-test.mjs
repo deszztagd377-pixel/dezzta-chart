@@ -509,3 +509,39 @@ test("HTTP ingress forwards the GitHub OIDC internal Spot catalogue sync route",
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { accepted: true });
 });
+
+
+test("HTTP ingress permits a bounded full Binance Spot catalogue payload without relaxing other controls", async () => {
+  const path = "/v1/owner/spot/catalog/sync";
+  const payload = JSON.stringify({ snapshot: "x".repeat(128 * 1024) });
+  let forwardedBody = null;
+  const response = await worker.fetch(request(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: payload,
+  }), {
+    PRODUCTION_ORIGIN: {
+      async fetch(upstream) {
+        forwardedBody = await upstream.text();
+        return Response.json({ accepted: true });
+      },
+    },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(forwardedBody, payload);
+  assert.deepEqual(await response.json(), { accepted: true });
+
+  const oversizedCatalogue = await worker.fetch(request(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ snapshot: "x".repeat(512 * 1024) }),
+  }), {
+    PRODUCTION_ORIGIN: {
+      async fetch() {
+        throw new Error("oversized catalogue payload must not reach origin");
+      },
+    },
+  });
+  assert.equal(oversizedCatalogue.status, 413);
+  assert.equal((await oversizedCatalogue.json()).error, "request_body_too_large");
+});

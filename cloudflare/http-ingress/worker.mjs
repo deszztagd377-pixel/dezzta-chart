@@ -1,4 +1,5 @@
 const MAX_CONTROL_BODY_BYTES = 16 * 1024;
+const MAX_SPOT_CATALOG_SYNC_BODY_BYTES = 512 * 1024;
 const MAX_SERIES_KEY_LENGTH = 128;
 const SERIES_KEY_PATTERN = /^[A-Za-z0-9._:-]+$/;
 const ROUTES = new Map([
@@ -133,13 +134,13 @@ function configuredOrigin(value) {
       /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname) || !hostname.includes(".")) return null;
   return origin;
 }
-async function readBoundedControlBody(request) {
+async function readBoundedControlBody(request, maxBytes = MAX_CONTROL_BODY_BYTES) {
   const declaredLength = request.headers.get("content-length");
   if (declaredLength !== null) {
     if (!/^(0|[1-9][0-9]*)$/.test(declaredLength)) {
       return { ok: false, response: json({ error: "invalid_content_length" }, 400) };
     }
-    if (Number(declaredLength) > MAX_CONTROL_BODY_BYTES) {
+    if (Number(declaredLength) > maxBytes) {
       return { ok: false, response: json({ error: "request_body_too_large" }, 413) };
     }
   }
@@ -152,7 +153,7 @@ async function readBoundedControlBody(request) {
       const { done, value } = await reader.read();
       if (done) break;
       total += value.byteLength;
-      if (total > MAX_CONTROL_BODY_BYTES) {
+      if (total > maxBytes) {
         try { await reader.cancel("request body exceeds ingress limit"); } catch {}
         return { ok: false, response: json({ error: "request_body_too_large" }, 413) };
       }
@@ -268,7 +269,11 @@ const worker = {
     try {
       let upstreamRequest;
       if (request.method === "POST") {
-        const bounded = await readBoundedControlBody(request);
+        const requestPath = new URL(request.url).pathname;
+        const maxBodyBytes = requestPath === "/v1/owner/spot/catalog/sync"
+          ? MAX_SPOT_CATALOG_SYNC_BODY_BYTES
+          : MAX_CONTROL_BODY_BYTES;
+        const bounded = await readBoundedControlBody(request, maxBodyBytes);
         if (!bounded.ok) return withIngressCors(bounded.response, request);
         upstreamRequest = new Request(validation.target.toString(), {
           method: request.method,
