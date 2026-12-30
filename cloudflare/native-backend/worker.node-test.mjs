@@ -24,6 +24,7 @@ test("Binance and cTrader app controls accept authenticated app identity without
     batch: async statements => statements.map(() => ({ success: true })),
     prepare(sql) {
       return {
+        bind() { return this; },
         async first() {
           if (sql.includes("spot_market_data_control")) return { enabled: 0, revision: 4, updatedAtMs: 10 };
           if (sql.includes("spot_instrument_shards")) return { count: 0 };
@@ -244,7 +245,7 @@ test("internal Binance catalogue ingestion rejects unauthenticated callers", asy
 });
 
 function makeDb(
-  tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets", "provider_catalog_sync_state", "ctrader_provider_mappings", "account_market_data_daily_quota"],
+  tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets", "provider_catalog_sync_state", "ctrader_provider_mappings", "account_market_data_daily_quota", "account_market_feed_controls"],
   missingColumns = [],
 ) {
   return {
@@ -388,7 +389,7 @@ test("ready fails closed without D1 or a complete schema", async () => {
     status: "not_ready",
     reason: "d1_schema_incomplete",
     tables: ["instruments"],
-    missingTables: ["provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets", "provider_catalog_sync_state", "ctrader_provider_mappings", "account_market_data_daily_quota"],
+    missingTables: ["provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets", "provider_catalog_sync_state", "ctrader_provider_mappings", "account_market_data_daily_quota", "account_market_feed_controls"],
     missingColumns: [],
   });
 });
@@ -427,7 +428,7 @@ test("ready fails closed when the active quote-hub lease migration is missing", 
   assert.deepEqual(await response.json(), {
     status: "not_ready",
     reason: "d1_schema_incomplete",
-    tables: ["account_market_data_daily_quota", "active_quote_hubs", "ctrader_market_data_control", "ctrader_provider_mappings", "ctrader_websocket_tickets", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_catalog_sync_state", "provider_hub_leases", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
+    tables: ["account_market_data_daily_quota", "account_market_feed_controls", "active_quote_hubs", "ctrader_market_data_control", "ctrader_provider_mappings", "ctrader_websocket_tickets", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_catalog_sync_state", "provider_hub_leases", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
     missingTables: [],
     missingColumns: ["active_quote_hubs.lease_token", "provider_hub_leases.hub_key", "provider_hub_leases.lease_token", "provider_hub_leases.updated_at_ms"],
   });
@@ -819,7 +820,7 @@ test("unknown routes and methods are rejected", async () => {
 test("schema readiness checks exact required table set", async () => {
   assert.deepEqual(await checkSchema(makeDb()), {
     ready: true,
-    tables: ["account_market_data_daily_quota", "active_quote_hubs", "ctrader_market_data_control", "ctrader_provider_mappings", "ctrader_websocket_tickets", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_catalog_sync_state", "provider_hub_leases", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
+    tables: ["account_market_data_daily_quota", "account_market_feed_controls", "active_quote_hubs", "ctrader_market_data_control", "ctrader_provider_mappings", "ctrader_websocket_tickets", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_catalog_sync_state", "provider_hub_leases", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
     missingTables: [],
     missingColumns: [],
   });
@@ -829,7 +830,7 @@ test("schema readiness fails closed when the daily market-data quota migration i
   const tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets",
     "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings",
     "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control",
-    "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets", "provider_catalog_sync_state", "ctrader_provider_mappings"];
+    "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets", "provider_catalog_sync_state", "ctrader_provider_mappings", "account_market_feed_controls"];
   const schema = await checkSchema(makeDb(tables));
   assert.equal(schema.ready, false);
   assert.deepEqual(schema.missingTables, ["account_market_data_daily_quota"]);
@@ -1130,7 +1131,7 @@ test("only the configured Firebase owner can read or change shared WebSocket Ser
       return {
         bind(...values) { bindings = values; return this; },
         async first() {
-          if (sql.includes("SELECT enabled, revision, updated_at_ms")) {
+          if (sql.includes("SELECT enabled,revision,updated_at_ms")) {
             return { enabled: state.enabled, revision: state.revision, updatedAtMs: state.updatedAtMs };
           }
           if (sql.includes("UPDATE websocket_server_control")) {
@@ -1449,6 +1450,7 @@ test("Spot downstream handshake routes to the canonical-instrument shard for on-
           if (sql.includes("UPDATE spot_websocket_tickets")) return {
             subject: "owner", canonicalId, symbol: "BTCUSDT",
           };
+          if (sql.includes("account_market_feed_controls")) return { enabled: 1, revision: 1, updatedAtMs: 0 };
           if (sql.includes("SELECT 1 AS allowed")) return { allowed: 1 };
           if (sql.includes("spot_market_data_control")) return { enabled: 1 };
           return null;
@@ -1562,6 +1564,7 @@ test("Spot downstream handshake fails closed if global OFF races ticket authoriz
             operations.push("consume-ticket");
             return { subject: "owner", canonicalId, symbol: "BTCUSDT" };
           }
+          if (sql.includes("account_market_feed_controls")) return { enabled: 1, revision: 1, updatedAtMs: 0 };
           if (sql.includes("SELECT 1 AS allowed")) {
             operations.push("recheck-entitlement");
             return { allowed: 1 };
@@ -1603,326 +1606,137 @@ test("Spot downstream handshake fails closed if global OFF races ticket authoriz
   assert.equal(shardCalls, 0);
 });
 
-test("Spot owner OFF persists global disable before stopping every registered shard", async () => {
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = makeFirebaseLookupFetch({
-    localId: "firebase-user-123", disabled: false,
-    validSince: String(Math.floor(Date.now() / 1000) - 60),
-  });
-  const operations = [];
-  const state = { enabled: 1, revision: 7 };
-  const shardIds = Array.from({ length: 500 }, (_, index) =>
-    `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
-  );
+test("Spot account OFF persists only this account state and disconnects this subject from every registered shard", async () => {
+  const subject = "firebase-account-a", state = { enabled: 1, revision: 7, updatedAtMs: 10 };
+  const shardIds = ["123e4567-e89b-42d3-a456-426614174000", "223e4567-e89b-42d3-a456-426614174000"];
+  const writes = [], operations = [];
   const db = {
-    prepare(sql) {
-      let bindings = [];
-      return {
-        bind(...values) { bindings = values; return this; },
-        async first() {
-          if (sql.includes("UPDATE spot_market_data_control")) {
-            operations.push("global-off");
-            state.enabled = 0;
-            state.revision += 1;
-            return { enabled: 0, revision: state.revision, updatedAtMs: bindings[0] };
-          }
-          return null;
-        },
-        async all() {
-          if (sql.includes("FROM spot_instrument_shards")) {
-            operations.push("registry-read");
-            return { results: shardIds.map(canonicalId => ({ canonicalId })) };
-          }
-          return { results: [] };
-        },
-      };
-    },
-    async batch() { return []; },
+    prepare(sql) { let values = []; return {
+      bind(...args) { values = args; return this; },
+      async first() {
+        if (sql.includes("SELECT enabled FROM spot_market_data_control")) return { enabled: 1 };
+        if (sql.includes("SELECT enabled,revision,updated_at_ms AS updatedAtMs FROM account_market_feed_controls")) return { ...state };
+        if (sql.includes("INSERT INTO account_market_feed_controls")) { writes.push({ sql, values }); state.enabled = values[2]; state.revision += 1; state.updatedAtMs = values[3]; return { ...state }; }
+        if (sql.includes("UPDATE spot_market_data_control")) throw new Error("account OFF must not update provider master state");
+        return null;
+      },
+      async all() { return sql.includes("FROM spot_instrument_shards") ? { results: shardIds.map(canonicalId => ({ canonicalId })) } : { results: [] }; },
+    }; }, async batch() { return []; },
   };
-  const stopped = [];
-  const namespace = {
-    idFromName(name) { return name; },
-    get(id) {
-      return { async fetch(url, init) {
-        operations.push("stop:" + id);
-        stopped.push({ id, url: String(url), method: init.method });
-        return new Response(JSON.stringify({
-          status: "stopped", confirmed: true, upstreamCloseConfirmed: true,
-          downstreamCloseRequests: 1, downstreamCloseFailures: 0,
-        }), { status: 200, headers: { "content-type": "application/json" } });
-      } };
-    },
-  };
-  try {
-    const response = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + makeSignedFirebaseToken(), "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: false }),
-    }), {
-      DB: db, SPOT_HUB: namespace, CTRADER_HUB: namespace, WEBSOCKET_OWNER_UID: "firebase-user-123",
-      ...firebaseVerifierEnv,
-    });
-    assert.equal(response.status, 200);
-    const result = await response.json();
-    assert.equal(result.status, "stopped");
-    assert.equal(result.confirmed, true);
-    assert.equal(result.enabled, false);
-    assert.equal(result.revision, 8);
-    assert.equal(result.knownShardCount, 500);
-    assert.equal(result.stoppedShardCount, 501);
-    assert.equal(result.stopped.length, 501);
-    assert.equal(result.stopped[0], "legacy-shared-upstream");
-    assert.deepEqual(result.stopped.slice(1), shardIds);
-    assert.equal(result.canEnable, false);
-    assert.equal(state.enabled, 0);
-    assert.equal(operations[0], "global-off");
-    assert.equal(operations[1], "registry-read");
-    assert.equal(stopped.length, 501);
-    assert.equal(stopped[0].url, "https://spot-hub.internal/internal/upstream/stop");
-    assert.ok(stopped.slice(1).every(item => item.url === "https://spot-hub.internal/internal/stop-all" && item.method === "POST"));
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+  const namespace = { idFromName(name) { return name; }, get(id) { return { async fetch(url, init) {
+    const body = await new Request(url, init).text(); operations.push({ id, url: String(url), body });
+    return new Response(JSON.stringify({ subjectDisconnected: true, upstreamCloseConfirmed: true, confirmed: true }), { status: 200 });
+  } }; } };
+  const response = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: false }),
+  }), { DB: db, SPOT_HUB: namespace, CTRADER_HUB: namespace }, { subject });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.enabled, false); assert.equal(result.shutdownConfirmed, true);
+  assert.equal(result.scope, "authenticated-user-only"); assert.equal(state.enabled, 0);
+  assert.equal(writes.length, 1); assert.deepEqual(writes[0].values.slice(0, 3), [subject, "binance_spot", 0]);
+  assert.equal(operations.length, shardIds.length + 1);
+  assert.ok(operations.every(item => item.url.endsWith("/internal/disconnect-subject")));
+  assert.ok(operations.every(item => JSON.parse(item.body).subject === subject));
+  assert.equal(operations.some(item => item.url.endsWith("/internal/stop-all") || item.url.endsWith("/internal/upstream/stop")), false);
 });
 
-test("Spot owner OFF fails closed when the shard registry exceeds the 500-shard bound", async () => {
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = makeFirebaseLookupFetch({
-    localId: "firebase-user-123", disabled: false,
-    validSince: String(Math.floor(Date.now() / 1000) - 60),
-  });
-  const operations = [];
-  const state = { enabled: 1, revision: 3 };
-  const shardIds = Array.from({ length: 501 }, (_, index) =>
-    `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
-  );
+test("Spot account OFF fails closed when the instrument-shard registry exceeds 500 entries", async () => {
+  const state = { enabled: 1, revision: 3, updatedAtMs: 10 }; let hubCalls = 0;
   const db = {
-    prepare(sql) {
-      let bindings = [];
-      return {
-        bind(...values) { bindings = values; return this; },
-        async first() {
-          if (sql.includes("UPDATE spot_market_data_control")) {
-            operations.push("global-off");
-            state.enabled = 0;
-            state.revision += 1;
-            return { enabled: 0, revision: state.revision, updatedAtMs: bindings[0] };
-          }
-          return null;
-        },
-        async all() {
-          if (sql.includes("FROM spot_instrument_shards")) {
-            operations.push("registry-read");
-            return { results: shardIds.map(canonicalId => ({ canonicalId })) };
-          }
-          return { results: [] };
-        },
-      };
-    },
-    async batch() { return []; },
+    prepare(sql) { let values = []; return {
+      bind(...args) { values = args; return this; },
+      async first() {
+        if (sql.includes("SELECT enabled FROM spot_market_data_control")) return { enabled: 1 };
+        if (sql.includes("SELECT enabled,revision,updated_at_ms AS updatedAtMs FROM account_market_feed_controls")) return { ...state };
+        if (sql.includes("INSERT INTO account_market_feed_controls")) { state.enabled = values[2]; state.revision += 1; state.updatedAtMs = values[3]; return { ...state }; }
+        return null;
+      },
+      async all() { return sql.includes("FROM spot_instrument_shards") ? { results: Array.from({ length: 501 }, (_, i) => ({ canonicalId: String(i) })) } : { results: [] }; },
+    }; }, async batch() { return []; },
   };
-  const stopped = [];
-  const namespace = {
-    idFromName(name) { return name; },
-    get(id) {
-      return { async fetch(url, init) {
-        operations.push("stop:" + id);
-        stopped.push({ id, url: String(url), method: init.method });
-        return new Response(JSON.stringify({
-          status: "stopped", confirmed: true, upstreamCloseConfirmed: true,
-          downstreamCloseRequests: 1, downstreamCloseFailures: 0,
-        }), { status: 200, headers: { "content-type": "application/json" } });
-      } };
-    },
-  };
-  try {
-    const response = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + makeSignedFirebaseToken(), "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: false }),
-    }), {
-      DB: db, SPOT_HUB: namespace, CTRADER_HUB: namespace, WEBSOCKET_OWNER_UID: "firebase-user-123",
-      ...firebaseVerifierEnv,
-    });
-    assert.equal(response.status, 503);
-    const result = await response.json();
-    assert.equal(result.error, "spot_global_stop_unconfirmed");
-    assert.equal(result.enabled, false);
-    assert.equal(result.knownShardCount, 500);
-    assert.equal(result.stoppedShardCount, 501);
-    assert.equal(result.failed.length, 1);
-    assert.deepEqual(result.failed[0], {
-      scope: "spot-instrument-shards", reason: "registry_exceeds_500_shards",
-    });
-    assert.equal(state.enabled, 0);
-    assert.equal(operations[0], "global-off");
-    assert.equal(operations[1], "registry-read");
-    assert.equal(stopped.length, 501);
-    assert.equal(stopped[0].id, "binance-spot:market-data:v1");
-    assert.equal(stopped.at(-1).id, "binance-spot:instrument:" + shardIds[499]);
-    assert.ok(!stopped.some(item => item.id === "binance-spot:instrument:" + shardIds[500]));
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+  const namespace = { idFromName: value => value, get: () => ({ fetch: async () => { hubCalls += 1; return new Response(JSON.stringify({ confirmed: true })); } }) };
+  const response = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: false }),
+  }), { DB: db, SPOT_HUB: namespace }, { subject: "account-a" });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "spot_shard_registry_overflow", enabled: false, revision: 4 });
+  assert.equal(state.enabled, 0); assert.equal(hubCalls, 0);
 });
 
-test("Spot owner OFF remains globally disabled and reports any shard stop failure", async () => {
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = makeFirebaseLookupFetch({
-    localId: "firebase-user-123", disabled: false,
-    validSince: String(Math.floor(Date.now() / 1000) - 60),
-  });
-  const state = { enabled: 1, revision: 2 };
+test("Spot account OFF remains persisted when a shard cannot confirm this account's socket drain", async () => {
+  const state = { enabled: 1, revision: 2, updatedAtMs: 10 }; let calls = 0;
   const db = {
-    prepare(sql) {
-      let bindings = [];
-      return {
-        bind(...values) { bindings = values; return this; },
-        async first() {
-          if (sql.includes("UPDATE spot_market_data_control")) {
-            state.enabled = 0;
-            state.revision += 1;
-            return { enabled: 0, revision: state.revision, updatedAtMs: bindings[0] };
-          }
-          return null;
-        },
-        async all() {
-          return { results: [
-            { canonicalId: "123e4567-e89b-42d3-a456-426614174000" },
-            { canonicalId: "223e4567-e89b-42d3-a456-426614174000" },
-          ] };
-        },
-      };
-    },
-    async batch() { return []; },
+    prepare(sql) { let values = []; return {
+      bind(...args) { values = args; return this; },
+      async first() {
+        if (sql.includes("SELECT enabled FROM spot_market_data_control")) return { enabled: 1 };
+        if (sql.includes("SELECT enabled,revision,updated_at_ms AS updatedAtMs FROM account_market_feed_controls")) return { ...state };
+        if (sql.includes("INSERT INTO account_market_feed_controls")) { state.enabled = values[2]; state.revision += 1; state.updatedAtMs = values[3]; return { ...state }; }
+        return null;
+      },
+      async all() { return sql.includes("FROM spot_instrument_shards") ? { results: [{ canonicalId: "123e4567-e89b-42d3-a456-426614174000" }] } : { results: [] }; },
+    }; }, async batch() { return []; },
   };
-  let calls = 0;
-  const namespace = {
-    idFromName(name) { return name; },
-    get() { return { async fetch() {
-      calls += 1;
-      return new Response(JSON.stringify(calls <= 2
-        ? { status: "stopped", confirmed: true, upstreamCloseConfirmed: true, downstreamCloseFailures: 0 }
-        : { status: "stop_unconfirmed", confirmed: false, upstreamCloseConfirmed: false, downstreamCloseFailures: 0 }),
-      { status: calls === 1 ? 200 : 503, headers: { "content-type": "application/json" } });
-    } }; },
-  };
-  try {
-    const response = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + makeSignedFirebaseToken(), "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: false }),
-    }), {
-      DB: db, SPOT_HUB: namespace, CTRADER_HUB: namespace, WEBSOCKET_OWNER_UID: "firebase-user-123",
-      ...firebaseVerifierEnv,
-    });
-    assert.equal(response.status, 503);
-    const result = await response.json();
-    assert.equal(result.enabled, false);
-    assert.equal(result.stoppedShardCount, 1);
-    assert.equal(result.failed.length, 2);
-    assert.equal(state.enabled, 0);
-    assert.equal(calls, 3);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+  const namespace = { idFromName: value => value, get: () => ({ fetch: async () => {
+    calls += 1; return new Response(JSON.stringify({ confirmed: calls === 1 }), { status: calls === 1 ? 200 : 503 });
+  } }) };
+  const response = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: false }),
+  }), { DB: db, SPOT_HUB: namespace }, { subject: "account-a" });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "spot_account_shutdown_unconfirmed", enabled: false, revision: 3 });
+  assert.equal(state.enabled, 0); assert.equal(calls, 2);
 });
 
-
-test("Spot owner ON is rejected until source, provider terms, zero-cost and symbol gates are approved", async () => {
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = makeFirebaseLookupFetch({
-    localId: "firebase-user-123", disabled: false,
-    validSince: String(Math.floor(Date.now() / 1000) - 60),
-  });
+test("Spot account ON is rejected until source, provider terms, zero-cost and symbol gates are approved", async () => {
   let writes = 0;
   const db = {
-    prepare(sql) {
-      return {
-        bind() { return this; },
-        async first() {
-          if (sql.includes("UPDATE spot_market_data_control")) writes += 1;
-          return null;
-        },
-        async all() { return { results: [] }; },
-      };
-    },
-    async batch() { return []; },
+    prepare(sql) { return { bind() { return this; }, async first() {
+      if (sql.includes("SELECT enabled FROM spot_market_data_control")) return { enabled: 1 };
+      if (sql.includes("INSERT INTO account_market_feed_controls")) writes += 1;
+      return null;
+    }, async all() { return { results: [] }; } }; }, async batch() { return []; },
   };
-  try {
-    const response = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + makeSignedFirebaseToken(), "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: true }),
-    }), {
-      DB: db, SPOT_HUB: { idFromName: value => value, get: () => ({ fetch: async () => new Response("{}") }) },
-      WEBSOCKET_OWNER_UID: "firebase-user-123",
-      BINANCE_SPOT_SOURCE_APPROVED: "false",
-      BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "false",
-      BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "false",
-      BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT",
-      ...firebaseVerifierEnv,
-    });
-    assert.equal(response.status, 409);
-    assert.equal((await response.json()).enabled, false);
-    assert.equal(writes, 0);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+  const response = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: true }),
+  }), {
+    DB: db, SPOT_HUB: { idFromName: value => value, get: () => ({ fetch: async () => new Response("{}") }) },
+    BINANCE_SPOT_SOURCE_APPROVED: "false", BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "false",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "false", BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT",
+  }, { subject: "account-a" });
+  assert.equal(response.status, 409); assert.equal((await response.json()).enabled, false); assert.equal(writes, 0);
 });
 
-test("Spot owner ON opens only the global gate after all explicit approval gates pass", async () => {
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = makeFirebaseLookupFetch({
-    localId: "firebase-user-123", disabled: false,
-    validSince: String(Math.floor(Date.now() / 1000) - 60),
-  });
-  let state = { enabled: 0, revision: 9 };
+test("Spot account ON enables only the requesting Firebase account and never writes the provider master gate", async () => {
+  const state = { enabled: 0, revision: 0, updatedAtMs: 0 }; const writes = [];
   const db = {
-    prepare(sql) {
-      let values = [];
-      return {
-        bind(...args) { values = args; return this; },
-        async first() {
-          if (sql.includes("UPDATE spot_market_data_control SET enabled=1")) {
-            state = { enabled: 1, revision: state.revision + 1 };
-            return { ...state, updatedAtMs: values[0] };
-          }
-          return null;
-        },
-        async all() { return { results: [] }; },
-      };
-    },
-    async batch() { return []; },
+    prepare(sql) { let values = []; return {
+      bind(...args) { values = args; return this; },
+      async first() {
+        if (sql.includes("SELECT enabled FROM spot_market_data_control")) return { enabled: 1 };
+        if (sql.includes("SELECT enabled,revision,updated_at_ms AS updatedAtMs FROM account_market_feed_controls")) return { ...state };
+        if (sql.includes("INSERT INTO account_market_feed_controls")) {
+          writes.push({ sql, values }); state.enabled = values[2]; state.revision += 1; state.updatedAtMs = values[3]; return { ...state };
+        }
+        if (sql.includes("UPDATE spot_market_data_control")) throw new Error("account ON must not update provider master state");
+        return null;
+      }, async all() { return { results: [] }; },
+    }; }, async batch() { return []; },
   };
-  try {
-    const response = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + makeSignedFirebaseToken(), "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: true }),
-    }), {
-      DB: db, SPOT_HUB: { idFromName: value => value, get: () => ({ fetch: async () => new Response("{}") }) },
-      WEBSOCKET_OWNER_UID: "firebase-user-123",
-      BINANCE_SPOT_SOURCE_APPROVED: "true",
-      BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
-      BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
-      BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT",
-      ...firebaseVerifierEnv,
-    });
-    assert.equal(response.status, 200);
-    const payload = await response.json();
-    assert.equal(payload.status, "enabled");
-    assert.equal(payload.enabled, true);
-    assert.equal(payload.canEnable, true);
-    assert.equal(payload.revision, 10);
-    assert.ok(Number.isSafeInteger(payload.updatedAtMs));
-    assert.equal(payload.scope, "all-known-canonical-instrument-shards");
-    assert.equal(state.enabled, 1);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+  const response = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: true }),
+  }), {
+    DB: db, SPOT_HUB: { idFromName: value => value, get: () => ({ fetch: async () => { throw new Error("account ON waits for a valid one-pair ticket"); } }) },
+    BINANCE_SPOT_SOURCE_APPROVED: "true", BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true", BINANCE_SPOT_ALLOWED_SYMBOLS: "BTCUSDT",
+  }, { subject: "account-a" });
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.enabled, true); assert.equal(payload.canEnable, true);
+  assert.equal(payload.scope, "authenticated-user-only"); assert.equal(state.enabled, 1);
+  assert.equal(writes.length, 1); assert.deepEqual(writes[0].values.slice(0, 3), ["account-a", "binance_spot", 1]);
 });
-
 
 test("owner catalog sync imports only allowlisted live Binance Spot metadata and never activates the feed", async () => {
   const token = makeSignedFirebaseToken();
@@ -2414,6 +2228,7 @@ test("Binance Spot and cTrader controls isolate ON/OFF state and cTrader Durable
   const states = new Map();
   const operations = [];
   const db = {
+    async batch() { return []; },
     prepare(sql) {
       let values = [];
       return {
@@ -2708,6 +2523,7 @@ test("Binance Spot ticket binds the exact HTTP Origin to the downstream WSS hand
               ? { subject: "firebase-user-123", canonicalId, symbol: "BTCUSDT" }
               : null;
           }
+          if (sql.includes("account_market_feed_controls")) return { enabled: 1, revision: 1, updatedAtMs: 0 };
           if (sql.includes("SELECT 1 AS allowed")) return { allowed: 1 };
           if (sql.includes("INSERT INTO spot_instrument_shards")) return { canonical_id: canonicalId };
           throw new Error("Unexpected D1 query in Spot Origin round-trip test: " + sql);

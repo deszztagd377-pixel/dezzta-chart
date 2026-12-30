@@ -18,8 +18,6 @@ interface SettingsPanelProps {
 }
 
 const PROVIDER_LABELS: Array<[keyof MarketFeedShutdownResult, string]> = [
-  ['websocketOffConfirmed', 'WebSocket'],
-  ['ohlcvOffConfirmed', 'OHLCV'],
   ['spotOffConfirmed', 'Binance Spot'],
   ['ctraderOffConfirmed', 'cTrader'],
 ];
@@ -73,7 +71,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
     } catch (reason) {
       setGlobalOffError(reason instanceof Error
         ? reason.message
-        : 'Permintaan Global OFF gagal dikonfirmasi. Periksa status server.');
+        : 'Permintaan Account OFF gagal dikonfirmasi. Periksa status server.');
     } finally {
       setGlobalOffBusy(false);
     }
@@ -126,11 +124,11 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
       <section className="settings-panel__section settings-panel__global-feed-off" aria-labelledby="global-feed-off-title">
         <div className="settings-panel__section-heading">
-          <h3 id="global-feed-off-title">Global market-feed shutdown</h3>
-          <span>ALL 4 PROVIDERS</span>
+          <h3 id="global-feed-off-title">Account market-feed shutdown</h3>
+          <span>THIS ACCOUNT</span>
         </div>
         <p className="settings-panel__note">
-          Matikan WebSocket, OHLCV, Binance Spot, dan cTrader sekaligus. Perintah OFF tersimpan di server; membuka ulang aplikasi tidak menyalakan feed secara otomatis.
+          Matikan Binance Spot dan cTrader hanya untuk akun yang sedang masuk. Akun lain tetap berjalan; membuka ulang aplikasi tidak menyalakan feed akun ini secara otomatis.
         </p>
         <button
           className="settings-panel__global-off"
@@ -138,9 +136,9 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
           onClick={() => void handleGlobalOff()}
           disabled={!user || !apiBaseUrl.trim() || globalOffBusy}
         >
-          {globalOffBusy ? 'MEMATIKAN SEMUA FEED…' : 'MATIKAN SEMUA FEED · GLOBAL OFF'}
+          {globalOffBusy ? 'MEMEMATIKAN FEED AKUN…' : 'MATIKAN FEED AKUN · ACCOUNT OFF'}
         </button>
-        {!user && <p className="settings-panel__note" role="status">Masuk dengan akun pemilik untuk menjalankan Global OFF.</p>}
+        {!user && <p className="settings-panel__note" role="status">Masuk untuk mematikan feed akun ini.</p>}
         {globalOffResult && (
           <ul className="settings-panel__global-off-results" aria-label="Konfirmasi shutdown provider">
             {PROVIDER_LABELS.map(([key, label]) => (

@@ -1374,7 +1374,11 @@ async function ownerSpotUpstreamControl(request, env, authenticatedPrincipal = n
     let shards;
     try { shards = await env.DB.prepare("SELECT canonical_id AS canonicalId FROM spot_instrument_shards ORDER BY canonical_id LIMIT 501").all(); }
     catch { return json({ error: "spot_shard_registry_unavailable", enabled: false }, 503); }
-    const rows = Array.isArray(shards?.results) ? shards.results.slice(0, 500) : [];
+    const shardRows = Array.isArray(shards?.results) ? shards.results : [];
+    if (shardRows.length > 500) {
+      return json({ error: "spot_shard_registry_overflow", enabled: false, revision: control.revision }, 503);
+    }
+    const rows = shardRows;
     const outcomes = await Promise.all(rows.map(async row => {
       const stub = spotInstrumentHub(env, row.canonicalId);
       if (!stub) return false;
