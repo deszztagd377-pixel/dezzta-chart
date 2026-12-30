@@ -123,6 +123,9 @@ export class SpotMarketHub {
     if (url.pathname === "/internal/stop-all" && request.method === "POST") {
       return this.stopAll();
     }
+    if (url.pathname === "/internal/disconnect-subject" && request.method === "POST") {
+      return this.disconnectSubject(request);
+    }
     if (url.pathname === "/internal/ingest" && request.method === "POST") return this.ingest(request);
     if (url.pathname === "/internal/snapshot" && request.method === "POST") return this.snapshot(request);
     if (url.pathname === "/connect" && request.method === "GET") return this.connect(request);
@@ -130,6 +133,26 @@ export class SpotMarketHub {
       return json({ status: "ready", scope: "spot-ingest-store", downstreamWebSocket: "implemented-not-activated" });
     }
     return json({ error: "not_found" }, 404);
+  }
+
+  async disconnectSubject(request) {
+    let body;
+    try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+    const subject = body?.subject;
+    if (typeof subject !== "string" || subject.length < 1 || subject.length > 128 || Object.keys(body).length !== 1) return json({ error: "invalid_subject" }, 400);
+    const sockets = this.ctx.getWebSockets().filter(socket => {
+      try { return socket.deserializeAttachment()?.subject === subject && socket.readyState !== 3; }
+      catch { return false; }
+    });
+    const results = await Promise.all(sockets.map(socket => closeWebSocketAndConfirm(socket, 1001, "account_feed_disabled")));
+    const remaining = this.ctx.getWebSockets().some(socket => socket.readyState === 1 && socket.deserializeAttachment()?.subject === subject);
+    let upstreamCloseConfirmed = true;
+    if (!this.ctx.getWebSockets().some(socket => socket.readyState === 1) && this.pendingConnects === 0 &&
+        (this.upstream.running || this.upstream.socket || this.upstream.symbols?.length > 0)) {
+      try { upstreamCloseConfirmed = (await this.upstream.stop()) === true; } catch { upstreamCloseConfirmed = false; }
+    }
+    const confirmed = !remaining && results.every(Boolean) && upstreamCloseConfirmed;
+    return json({ subjectDisconnected: !remaining, closedSockets: results.length, upstreamCloseConfirmed, confirmed }, confirmed ? 200 : 503);
   }
 
   async enabled() {

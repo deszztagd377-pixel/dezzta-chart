@@ -549,3 +549,15 @@ Historical checkpoint entries below are retained as historical records; this sec
 - cTrader config in `cloudflare/native-backend/wrangler.jsonc`: source approval, terms verification, and zero-cost billing verification are all `false`; production D1 control is OFF, cTrader catalog is blocked, and the deployed Worker secret inventory contains only `WEBSOCKET_OWNER_UID` (no cTrader credential bindings). Do not enable until owner-approved source/terms/zero-cost evidence and credentials exist.
 - Next: (1) owner runs authenticated WSS dispatch using secrets/vars already configured in GitHub Actions; (2) continue Gate 10 / D1 catalogue investigation on independent code path; (3) continue cTrader integration review in parallel without fabricating credentials or market events; (4) Android E2E remains owner-device evidence.
 - Streaming invariant: one active pair; stop old pair before new pair; app exit closes upstream and sets OFF; persisted manual OFF remains OFF until deliberate ON.
+
+
+# USER-SCOPED FEED CONTROL IMPLEMENTATION — 30 DEC 2026
+
+Decision: User-Scoped Control + Isolated WebSocket Subscription.
+
+- Added D1 account_market_feed_controls keyed by Firebase subject and provider; absent rows default OFF.
+- Binance Spot ON/OFF writes only the authenticated account state. OFF targets that account's sockets across registered instrument shards; shared upstream is preserved while other accounts remain subscribed.
+- cTrader ON/OFF writes only the authenticated account state and routes its WebSocket session to a subject-keyed Durable Object, isolating account lifecycle and pair switching.
+- Provider-wide approval/master gates remain separate safety prerequisites; account controls cannot override them. cTrader remains unavailable until server-side provider configuration and approvals are complete.
+- Single-use ticket issuance and consumption enforce current account ON state. Firebase authentication remains mandatory.
+- Verification pending: exact-HEAD CI, remote migration application, production behavior, and two-account runtime/device isolation. No production feed was activated by this code change.

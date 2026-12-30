@@ -220,11 +220,12 @@ async function checkSchema(db) {
     "provider_catalog_sync_state",
     "ctrader_provider_mappings",
     "account_market_data_daily_quota",
+    "account_market_feed_controls",
   ];
   const rows = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' " +
     "AND name IN ('instruments', 'provider_symbol_mappings', " +
-    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control', 'spot_provider_mappings', 'spot_market_data_control', 'spot_websocket_tickets', 'spot_instrument_shards', 'ctrader_market_data_control', 'ctrader_websocket_tickets', 'provider_catalog_sync_state', 'ctrader_provider_mappings', 'account_market_data_daily_quota') ORDER BY name",
+    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control', 'spot_provider_mappings', 'spot_market_data_control', 'spot_websocket_tickets', 'spot_instrument_shards', 'ctrader_market_data_control', 'ctrader_websocket_tickets', 'provider_catalog_sync_state', 'ctrader_provider_mappings', 'account_market_data_daily_quota', 'account_market_feed_controls') ORDER BY name",
   ).all();
   const names = new Set((rows.results || []).map(row => row.name));
   const missingTables = requiredTables.filter(name => !names.has(name));
@@ -254,6 +255,11 @@ async function checkSchema(db) {
     ["account_market_data_daily_quota", "reserved_active_ms"],
     ["account_market_data_daily_quota", "exhausted"],
     ["account_market_data_daily_quota", "updated_at_ms"],
+    ["account_market_feed_controls", "subject_id"],
+    ["account_market_feed_controls", "provider"],
+    ["account_market_feed_controls", "enabled"],
+    ["account_market_feed_controls", "revision"],
+    ["account_market_feed_controls", "updated_at_ms"],
   ];
   const missingColumns = [];
   for (const [table, column] of requiredColumns) {
@@ -1159,6 +1165,10 @@ async function issueSpotWebSocketTicket(request, env) {
   if (control?.enabled !== 1) return json({ error: "spot_market_data_disabled" }, 503);
   const authentication = await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
+  let accountControl;
+  try { accountControl = await readAccountFeedControl(env.DB, authentication.principal.subject, "binance_spot"); }
+  catch { return json({ error: "spot_account_control_unavailable" }, 503); }
+  if (accountControl.enabled !== 1) return json({ error: "spot_account_feed_disabled" }, 503);
   const body = await readSmallJson(request, 2048);
   if (!body || Object.keys(body).sort().join(",") !== "canonicalInstrumentId,symbol" ||
       typeof body.symbol !== "string" || !isValidSpotSymbol(body.symbol) ||
@@ -1241,6 +1251,10 @@ async function connectSpotWebSocket(request, env) {
     ).bind(Date.now(), ticketHash, origin, Date.now()).first();
   } catch { return json({ error: "spot_ticket_store_unavailable" }, 503); }
   if (!row) return json({ error: "spot_ticket_invalid_expired_or_consumed" }, 401);
+  let accountControl;
+  try { accountControl = await env.DB.prepare("SELECT enabled FROM account_market_feed_controls WHERE subject_id=? AND provider='binance_spot'").bind(row.subject).first(); }
+  catch { return json({ error: "spot_account_control_unavailable" }, 503); }
+  if (accountControl?.enabled !== 1) return json({ error: "spot_account_feed_disabled" }, 503);
   // Re-check current entitlement/mapping after single-use consumption, not only at issuance.
   const nowNs = (BigInt(Date.now()) * 1_000_000n).toString();
   let stillAuthorized;
@@ -1321,238 +1335,62 @@ async function authenticateOwnerControl(request, env, authenticatedPrincipal = n
   return authenticateRequest(request, env);
 }
 
-async function ownerSpotUpstreamControl(request, env, authenticatedPrincipal = null) {
-  if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_HUB)) {
-    return json({ error: "spot_upstream_control_unavailable" }, 503);
-  }
-  const authentication = await authenticateOwnerControl(request, env, authenticatedPrincipal);
-  if (authentication.response) return authentication.response;
-  if (request.method === "GET") {
-    let control;
-    let knownShards;
-    try {
-      control = await env.DB.prepare(
-        "SELECT enabled,revision,updated_at_ms AS updatedAtMs FROM spot_market_data_control WHERE id=1",
-      ).first();
-      knownShards = await env.DB.prepare(
-        "SELECT COUNT(*) AS count FROM spot_instrument_shards",
-      ).first();
-    } catch {
-      return json({ error: "spot_upstream_control_state_unavailable" }, 503);
-    }
-    if (!control) return json({ error: "spot_control_state_missing" }, 503);
-    const canEnable = env.BINANCE_SPOT_SOURCE_APPROVED === "true" &&
-      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED === "true" &&
-      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED === "true" &&
-      parseBinanceSpotAllowlist(env.BINANCE_SPOT_ALLOWED_SYMBOLS).valid;
-    return json({
-      status: control.enabled === 1 ? "enabled" : "disabled",
-      enabled: control.enabled === 1,
-      canEnable,
-      revision: control.revision,
-      updatedAtMs: control.updatedAtMs,
-      scope: "all-known-canonical-instrument-shards",
-      knownShardCount: knownShards?.count ?? null,
-    });
-  }
-  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
-  const body = await readSmallJson(request, 2048);
-  if (!body || Object.keys(body).join(",") !== "enabled" || typeof body.enabled !== "boolean") {
-    return json({ error: "invalid_spot_upstream_control_request" }, 400);
-  }
-  if (body.enabled) {
-    const allowlist = parseBinanceSpotAllowlist(env.BINANCE_SPOT_ALLOWED_SYMBOLS);
-    if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
-        env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ||
-        env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED !== "true" ||
-        !allowlist.valid) {
-      return json({ error: "spot_source_terms_zero_cost_or_symbol_gate_not_approved", enabled: false }, 409);
-    }
-    let enabledControl;
-    try {
-      enabledControl = await env.DB.prepare(
-        "UPDATE spot_market_data_control SET enabled=1,revision=revision+1,updated_at_ms=?,updated_by=? " +
-        "WHERE id=1 RETURNING enabled,revision,updated_at_ms AS updatedAtMs",
-      ).bind(Date.now(), authentication.principal.subject).first();
-    } catch {
-      return json({ error: "spot_global_enable_persistence_failed" }, 503);
-    }
-    if (!enabledControl || enabledControl.enabled !== 1) {
-      return json({ error: "spot_global_enable_unconfirmed", enabled: false }, 503);
-    }
-    // This only opens the global gate. No upstream stream starts until the
-    // owner explicitly enables one authorized instrument in the app.
-    return json({
-      status: "enabled",
-      enabled: true,
-      canEnable: true,
-      revision: enabledControl.revision,
-      updatedAtMs: enabledControl.updatedAtMs,
-      scope: "all-known-canonical-instrument-shards",
-    });
-  }
-
-  // Fail closed first. Once this atomic D1 update succeeds, ticket issuance,
-  // new handshakes, and ingest entrypoints reject further activation.
-  let control;
-  try {
-    control = await env.DB.prepare(
-      "UPDATE spot_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? " +
-      "WHERE id=1 RETURNING enabled,revision,updated_at_ms AS updatedAtMs",
-    ).bind(Date.now(), authentication.principal.subject).first();
-  } catch {
-    return json({ error: "spot_global_disable_persistence_failed" }, 503);
-  }
-  if (!control || control.enabled !== 0) {
-    return json({ error: "spot_global_disable_unconfirmed" }, 503);
-  }
-
-  let shards;
-  try {
-    shards = await env.DB.prepare(
-      "SELECT canonical_id AS canonicalId FROM spot_instrument_shards ORDER BY canonical_id LIMIT 501",
-    ).all();
-  } catch {
-    return json({ error: "spot_shard_registry_unavailable", enabled: false, revision: control.revision }, 503);
-  }
-  const registryRows = Array.isArray(shards?.results) ? shards.results : [];
-  const registryOverflow = registryRows.length > 500;
-  const rows = registryRows.slice(0, 500);
-
-  const stopped = [];
-  const failed = [];
-  if (registryOverflow) {
-    // Attempt shutdown for the bounded page before reporting possible legacy overflow.
-    failed.push({ scope: "spot-instrument-shards", reason: "registry_exceeds_500_shards" });
-  }
-  // Also stop the pre-sharding legacy object so an upgrade cannot leave an
-  // older shared upstream alive outside the new per-instrument registry.
-  try {
-    const legacy = env.SPOT_HUB.get(env.SPOT_HUB.idFromName("binance-spot:market-data:v1"));
-    const response = await legacy.fetch("https://spot-hub.internal/internal/upstream/stop", { method: "POST" });
-    const result = await response.json().catch(() => null);
-    if (!response.ok || result?.status !== "stopped" || result?.confirmed !== true) {
-      failed.push({ scope: "legacy-shared-upstream", reason: "stop_unconfirmed" });
-    } else {
-      stopped.push("legacy-shared-upstream");
-    }
-  } catch {
-    failed.push({ scope: "legacy-shared-upstream", reason: "stop_request_failed" });
-  }
-  for (const row of rows) {
-    const stub = spotInstrumentHub(env, row.canonicalId);
-    if (!stub) {
-      failed.push({ canonicalInstrumentId: row.canonicalId, reason: "invalid_shard_identity" });
-      continue;
-    }
-    try {
-      const response = await stub.fetch("https://spot-hub.internal/internal/stop-all", { method: "POST" });
-      const result = await response.json().catch(() => null);
-      if (!response.ok || result?.status !== "stopped" || result?.confirmed !== true ||
-          result?.upstreamCloseConfirmed !== true || result?.downstreamCloseFailures !== 0) {
-        failed.push({ canonicalInstrumentId: row.canonicalId, reason: "stop_unconfirmed" });
-      } else {
-        stopped.push(row.canonicalId);
-      }
-    } catch {
-      failed.push({ canonicalInstrumentId: row.canonicalId, reason: "stop_request_failed" });
-    }
-  }
-
-  // Keep the global control OFF even if one shard cannot confirm shutdown.
-  if (failed.length > 0) {
-    return json({
-      error: "spot_global_stop_unconfirmed",
-      enabled: false,
-      revision: control.revision,
-      knownShardCount: rows.length,
-      stoppedShardCount: stopped.length,
-      failed,
-    }, 503);
-  }
-  return json({
-    status: "stopped",
-    confirmed: true,
-    enabled: false,
-    revision: control.revision,
-    knownShardCount: rows.length,
-    stoppedShardCount: stopped.length,
-    stopped,
-    canEnable: env.BINANCE_SPOT_SOURCE_APPROVED === "true" &&
-      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED === "true" &&
-      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED === "true" &&
-      parseBinanceSpotAllowlist(env.BINANCE_SPOT_ALLOWED_SYMBOLS).valid,
-  });
+async function readAccountFeedControl(db, subject, provider) {
+  const row = await db.prepare("SELECT enabled,revision,updated_at_ms AS updatedAtMs FROM account_market_feed_controls WHERE subject_id=? AND provider=?").bind(subject, provider).first();
+  return row || { enabled: 0, revision: 0, updatedAtMs: 0 };
+}
+async function writeAccountFeedControl(db, subject, provider, enabled) {
+  return db.prepare("INSERT INTO account_market_feed_controls(subject_id,provider,enabled,revision,updated_at_ms) VALUES(?,?,?,1,?) ON CONFLICT(subject_id,provider) DO UPDATE SET enabled=excluded.enabled,revision=account_market_feed_controls.revision+1,updated_at_ms=excluded.updated_at_ms RETURNING enabled,revision,updated_at_ms AS updatedAtMs").bind(subject, provider, enabled ? 1 : 0, Date.now()).first();
 }
 
-async function ownerServerControl(request, env, authenticatedPrincipal = null) {
-  if (!validDbBinding(env?.DB)) return json({ error: "server_control_unavailable" }, 503);
-  if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
-    return json({ error: "owner_control_not_configured" }, 503);
-  }
-  const authentication = authenticatedPrincipal
-    ? { principal: authenticatedPrincipal }
-    : await authenticateRequest(request, env);
-  if (authentication.response) return authentication.response;
-  if (authentication.principal.subject !== env.WEBSOCKET_OWNER_UID) {
-    return json({ error: "owner_access_required" }, 403);
-  }
-  if (request.method === "GET") {
-    try {
-      const row = await env.DB.prepare(
-        "SELECT enabled, revision, updated_at_ms AS updatedAtMs FROM websocket_server_control WHERE id = 1",
-      ).first();
-      if (!row) return json({ error: "server_control_state_missing" }, 503);
-      return json({ schema_version: 1, enabled: row.enabled === 1, revision: row.revision,
-        updatedAtMs: row.updatedAtMs, scope: "shared", storage: "d1" });
-    } catch {
-      return json({ error: "server_control_unavailable" }, 503);
-    }
-  }
-  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
-  const body = await readSmallJson(request, 1024);
-  if (!body || Object.keys(body).length !== 1 || typeof body.enabled !== "boolean") {
-    return json({ error: "invalid_server_control_request" }, 400);
-  }
-  if (body.enabled && env.BIQUOTE_SOURCE_APPROVED !== "true") {
-    return json({ error: "quote_source_not_approved" }, 409);
-  }
-  const nowMs = Date.now();
-  let row;
+async function ownerSpotUpstreamControl(request, env, authenticatedPrincipal = null) {
+  if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_HUB)) return json({ error: "spot_upstream_control_unavailable" }, 503);
+  const auth = await authenticateOwnerControl(request, env, authenticatedPrincipal);
+  if (auth.response) return auth.response;
+  const subject = auth.principal.subject;
+  let master, account;
   try {
-    row = await env.DB.prepare(
-      "UPDATE websocket_server_control SET enabled = ?, revision = revision + 1, " +
-      "updated_at_ms = ?, updated_by = ? WHERE id = 1 " +
-      "RETURNING enabled, revision, updated_at_ms AS updatedAtMs",
-    ).bind(body.enabled ? 1 : 0, nowMs, authentication.principal.subject).first();
-  } catch {
-    return json({ error: "server_control_unavailable" }, 503);
-  }
-  if (!row) return json({ error: "server_control_state_missing" }, 503);
+    master = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first();
+    account = await readAccountFeedControl(env.DB, subject, "binance_spot");
+  } catch { return json({ error: "spot_upstream_control_state_unavailable" }, 503); }
+  if (!master) return json({ error: "spot_control_state_missing" }, 503);
+  const canEnable = master.enabled === 1 && env.BINANCE_SPOT_SOURCE_APPROVED === "true" &&
+    env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED === "true" && env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED === "true" &&
+    parseBinanceSpotAllowlist(env.BINANCE_SPOT_ALLOWED_SYMBOLS).valid;
+  if (request.method === "GET") return json({
+    status: account.enabled === 1 ? "enabled" : "disabled", enabled: account.enabled === 1,
+    canEnable, revision: account.revision, updatedAtMs: account.updatedAtMs,
+    scope: "authenticated-user-only", providerGateEnabled: master.enabled === 1,
+  });
+  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  const body = await readSmallJson(request, 2048);
+  if (!body || Object.keys(body).join(",") !== "enabled" || typeof body.enabled !== "boolean") return json({ error: "invalid_spot_upstream_control_request" }, 400);
+  if (body.enabled && !canEnable) return json({ error: "spot_provider_gate_or_approval_not_ready", enabled: false }, 409);
+  let control;
+  try { control = await writeAccountFeedControl(env.DB, subject, "binance_spot", body.enabled); }
+  catch { return json({ error: "spot_account_control_persistence_failed" }, 503); }
+  if (!control || control.enabled !== (body.enabled ? 1 : 0)) return json({ error: "spot_account_control_unconfirmed" }, 503);
   if (!body.enabled) {
-    const namespace = env.QUOTE_HUB;
-    if (!namespace) return json({ error: "server_disabled_stop_unconfirmed" }, 503);
-    try {
-      const stub = namespace.get(namespace.idFromName("biquote:indicative:global"));
-      const response = await stub.fetch("https://quote-hub.internal/internal/stop", { method: "POST" });
-      if (!response.ok) return json({ error: "server_disabled_stop_unconfirmed" }, 503);
-      const stopResult = await response.json().catch(() => null);
-      if (stopResult?.stopped !== true ||
-          stopResult?.leaseCleanup?.confirmed !== true ||
-          stopResult?.upstreamCloseFailed === true ||
-          stopResult?.downstreamCloseFailures !== 0) {
-        return json({
-          error: "server_disabled_stop_unconfirmed",
-          detail: "quote_hub_shutdown_not_confirmed",
-        }, 503);
-      }
-    } catch {
-      return json({ error: "server_disabled_stop_unconfirmed" }, 503);
-    }
+    let shards;
+    try { shards = await env.DB.prepare("SELECT canonical_id AS canonicalId FROM spot_instrument_shards ORDER BY canonical_id LIMIT 501").all(); }
+    catch { return json({ error: "spot_shard_registry_unavailable", enabled: false }, 503); }
+    const rows = Array.isArray(shards?.results) ? shards.results.slice(0, 500) : [];
+    const outcomes = await Promise.all(rows.map(async row => {
+      const stub = spotInstrumentHub(env, row.canonicalId);
+      if (!stub) return false;
+      try {
+        const response = await stub.fetch("https://spot-hub.internal/internal/disconnect-subject", {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ subject }),
+        });
+        const result = await response.json().catch(() => null);
+        return response.ok && result?.confirmed === true;
+      } catch { return false; }
+    }));
+    if (outcomes.some(value => !value)) return json({ error: "spot_account_shutdown_unconfirmed", enabled: false, revision: control.revision }, 503);
   }
-  return json({ schema_version: 1, enabled: row.enabled === 1, revision: row.revision,
-    updatedAtMs: row.updatedAtMs, scope: "shared",
-    ...(body.enabled ? {} : { shutdownConfirmed: true }) });
+  return json({ status: body.enabled ? "enabled" : "disabled", enabled: control.enabled === 1,
+    canEnable, revision: control.revision, updatedAtMs: control.updatedAtMs,
+    scope: "authenticated-user-only", ...(body.enabled ? {} : { shutdownConfirmed: true }) });
 }
 
 function ctraderConfigReady(env) {
@@ -1601,66 +1439,45 @@ function ctraderConfigReady(env) {
 }
 
 async function ownerCtraderControl(request, env, authenticatedPrincipal = null) {
-  if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.CTRADER_HUB)) {
-    return json({ error: "ctrader_control_unavailable" }, 503);
-  }
-  const authentication = await authenticateOwnerControl(request, env, authenticatedPrincipal);
-  if (authentication.response) return authentication.response;
-  if (request.method === "GET") {
-    try {
-      const row = await env.DB.prepare(
-        "SELECT enabled, revision, updated_at_ms AS updatedAtMs FROM ctrader_market_data_control WHERE id=1",
-      ).first();
-      if (!row) return json({ error: "ctrader_control_state_missing" }, 503);
-      return json({ schema_version: 1, provider: "ctrader_open_api", enabled: row.enabled === 1,
-        revision: row.revision, updatedAtMs: row.updatedAtMs, readiness: ctraderConfigReady(env) });
-    } catch { return json({ error: "ctrader_control_unavailable" }, 503); }
-  }
+  if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.CTRADER_HUB)) return json({ error: "ctrader_control_unavailable" }, 503);
+  const auth = await authenticateOwnerControl(request, env, authenticatedPrincipal);
+  if (auth.response) return auth.response;
+  const subject = auth.principal.subject;
+  const readiness = ctraderConfigReady(env);
+  let master, account;
+  try {
+    master = await env.DB.prepare("SELECT enabled FROM ctrader_market_data_control WHERE id=1").first();
+    account = await readAccountFeedControl(env.DB, subject, "ctrader_open_api");
+  } catch { return json({ error: "ctrader_control_unavailable" }, 503); }
+  if (!master) return json({ error: "ctrader_control_state_missing" }, 503);
+  if (request.method === "GET") return json({
+    schema_version: 2, provider: "ctrader_open_api", enabled: account.enabled === 1,
+    revision: account.revision, updatedAtMs: account.updatedAtMs, readiness,
+    providerGateEnabled: master.enabled === 1, scope: "authenticated-user-only",
+  });
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const body = await readSmallJson(request, 1024);
-  if (!body || Object.keys(body).length !== 1 || typeof body.enabled !== "boolean") {
-    return json({ error: "invalid_ctrader_control_request" }, 400);
-  }
-  const readiness = ctraderConfigReady(env);
-  if (body.enabled && !readiness.ready) {
-    return json({ error: "ctrader_source_credentials_terms_or_zero_cost_gate_missing", readiness }, 409);
-  }
+  if (!body || Object.keys(body).length !== 1 || typeof body.enabled !== "boolean") return json({ error: "invalid_ctrader_control_request" }, 400);
+  if (body.enabled && (!readiness.ready || master.enabled !== 1)) return json({ error: "ctrader_provider_gate_or_configuration_not_ready", readiness }, 409);
   let row;
+  try { row = await writeAccountFeedControl(env.DB, subject, "ctrader_open_api", body.enabled); }
+  catch { return json({ error: "ctrader_account_control_unavailable" }, 503); }
+  if (!row || row.enabled !== (body.enabled ? 1 : 0)) return json({ error: "ctrader_account_control_unconfirmed" }, 503);
+  const stub = env.CTRADER_HUB.get(env.CTRADER_HUB.idFromName("ctrader:user:" + subject));
   try {
-    row = await env.DB.prepare(
-      "UPDATE ctrader_market_data_control SET enabled=?,revision=revision+1,updated_at_ms=?,updated_by=? " +
-      "WHERE id=1 RETURNING enabled,revision,updated_at_ms AS updatedAtMs",
-    ).bind(body.enabled ? 1 : 0, Date.now(), authentication.principal.subject).first();
-  } catch { return json({ error: "ctrader_control_unavailable" }, 503); }
-  if (!row) return json({ error: "ctrader_control_state_missing" }, 503);
-  const stub = env.CTRADER_HUB.get(env.CTRADER_HUB.idFromName("ctrader:market-data:global:v1"));
-  if (!body.enabled) {
-    try {
-      const response = await stub.fetch("https://ctrader-hub.internal/internal/stop", { method: "POST" });
-      const result = await response.json().catch(() => null);
-      if (!response.ok || result?.confirmed !== true) {
-        return json({ error: "ctrader_disabled_stop_unconfirmed", detail: result }, 503);
-      }
-    } catch { return json({ error: "ctrader_disabled_stop_unconfirmed" }, 503); }
-  } else {
-    try {
-      const response = await stub.fetch("https://ctrader-hub.internal/internal/enable", { method: "POST" });
-      const result = await response.json().catch(() => null);
-      if (!response.ok || result?.explicitOnConfirmed !== true) {
-        await env.DB.prepare(
-          "UPDATE ctrader_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1",
-        ).bind(Date.now(), "explicit-on-failed").run().catch(() => {});
-        return json({ error: "ctrader_explicit_on_not_confirmed", detail: result }, 503);
-      }
-    } catch {
-      await env.DB.prepare(
-        "UPDATE ctrader_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1",
-      ).bind(Date.now(), "explicit-on-failed").run().catch(() => {});
-      return json({ error: "ctrader_explicit_on_not_confirmed" }, 503);
+    const response = await stub.fetch(body.enabled ? "https://ctrader-hub.internal/internal/enable" : "https://ctrader-hub.internal/internal/stop", { method: "POST" });
+    const result = await response.json().catch(() => null);
+    const confirmed = body.enabled ? response.ok && result?.explicitOnConfirmed === true : response.ok && result?.confirmed === true;
+    if (!confirmed) {
+      if (body.enabled) await writeAccountFeedControl(env.DB, subject, "ctrader_open_api", false).catch(() => {});
+      return json({ error: body.enabled ? "ctrader_account_enable_unconfirmed" : "ctrader_account_shutdown_unconfirmed", detail: result, enabled: false }, 503);
     }
+  } catch {
+    if (body.enabled) await writeAccountFeedControl(env.DB, subject, "ctrader_open_api", false).catch(() => {});
+    return json({ error: "ctrader_account_lifecycle_unconfirmed", enabled: false }, 503);
   }
-  return json({ schema_version: 1, provider: "ctrader_open_api", enabled: row.enabled === 1,
-    revision: row.revision, updatedAtMs: row.updatedAtMs, readiness,
+  return json({ schema_version: 2, provider: "ctrader_open_api", enabled: row.enabled === 1,
+    revision: row.revision, updatedAtMs: row.updatedAtMs, readiness, scope: "authenticated-user-only",
     ...(body.enabled ? {} : { shutdownConfirmed: true }) });
 }
 
@@ -1668,6 +1485,10 @@ async function issueCtraderWebSocketTicket(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "ctrader_ticket_store_unavailable" }, 503);
   const authentication = await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
+  let accountControl;
+  try { accountControl = await readAccountFeedControl(env.DB, authentication.principal.subject, "ctrader_open_api"); }
+  catch { return json({ error: "ctrader_account_control_unavailable" }, 503); }
+  if (accountControl.enabled !== 1) return json({ error: "ctrader_account_feed_disabled" }, 503);
   const readiness = ctraderConfigReady(env);
   if (!readiness.ready) return json({ error: "ctrader_feed_not_configured", readiness }, 503);
   let control;
@@ -1740,12 +1561,11 @@ async function connectCtraderWebSocket(request, env) {
     ).bind(Date.now(), ticketHash, origin, Date.now()).first();
   } catch { return json({ error: "ctrader_ticket_store_unavailable" }, 503); }
   if (!row) return json({ error: "ctrader_ticket_invalid_expired_or_consumed" }, 401);
-  if (row.subject !== env.WEBSOCKET_OWNER_UID) return json({ error: "owner_access_required" }, 403);
-  const stillEnabled = await env.DB.prepare(
-    "SELECT enabled FROM ctrader_market_data_control WHERE id=1",
-  ).first().catch(() => null);
-  if (stillEnabled?.enabled !== 1) return json({ error: "ctrader_market_data_disabled" }, 503);
-  const stub = env.CTRADER_HUB.get(env.CTRADER_HUB.idFromName("ctrader:market-data:global:v1"));
+  const stillEnabled = await env.DB.prepare("SELECT enabled FROM account_market_feed_controls WHERE subject_id=? AND provider='ctrader_open_api'").bind(row.subject).first().catch(() => null);
+  if (stillEnabled?.enabled !== 1) return json({ error: "ctrader_account_feed_disabled" }, 503);
+  const providerGate = await env.DB.prepare("SELECT enabled FROM ctrader_market_data_control WHERE id=1").first().catch(() => null);
+  if (providerGate?.enabled !== 1) return json({ error: "ctrader_market_data_disabled" }, 503);
+  const stub = env.CTRADER_HUB.get(env.CTRADER_HUB.idFromName("ctrader:user:" + row.subject));
   const headers = new Headers(request.headers);
   headers.set("x-ctrader-symbol", row.symbol);
   headers.set("sec-websocket-protocol", "dezzta.ctrader.v1");
@@ -1802,23 +1622,17 @@ async function ownerMarketFeedsOff(request, env) {
   const authentication = await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
   const internalRequest = () => new Request(request.url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
+    method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ enabled: false }),
   });
-  // Each existing provider handler retains its own durable OFF persistence and
-  // upstream-stop confirmation. Only the public owner authentication is shared.
   const handlers = [
-    ["websocket", () => ownerServerControl(internalRequest(), env, authentication.principal)],
-    ["ohlcv", () => ownerOhlcvControl(internalRequest(), env, authentication.principal)],
     ["binanceSpot", () => ownerSpotUpstreamControl(internalRequest(), env, authentication.principal)],
     ["ctrader", () => ownerCtraderControl(internalRequest(), env, authentication.principal)],
   ];
   const shutdown = await confirmProviderShutdowns(handlers);
   return json({
     status: shutdown.confirmed ? "stopped" : "partial_failure",
-    enabled: false,
-    confirmed: shutdown.confirmed,
+    enabled: false, confirmed: shutdown.confirmed, scope: "authenticated-user-only",
     providers: shutdown.providers,
   }, shutdown.confirmed ? 200 : 503);
 }

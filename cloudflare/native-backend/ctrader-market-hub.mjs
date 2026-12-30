@@ -235,18 +235,6 @@ export class CtraderMarketHub {
     if (this.quotaStopInProgress) return false;
     this.quotaStopInProgress = true;
     const latchSaved = await this.setRestartRequired(reason);
-    let controlOff = false;
-    try {
-      await this.env.DB.prepare(
-        "UPDATE ctrader_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1",
-      ).bind(Date.now(), "daily-quota-guard").run();
-      const row = await this.env.DB.prepare(
-        "SELECT enabled FROM ctrader_market_data_control WHERE id=1",
-      ).first();
-      controlOff = row?.enabled === 0;
-    } catch {
-      this.lastError = "ctrader_quota_global_off_persist_failed";
-    }
     const upstreamClosed = await this.stopAdapter();
     const closeResults = await Promise.all(this.ctx.getWebSockets().map(socket =>
       closeWebSocketAndConfirm(socket, 1013, "ctrader_daily_quota_exhausted"),
@@ -256,7 +244,7 @@ export class CtraderMarketHub {
     this.accountActiveQuotaReservedUntilMs = 0;
     this.framesRemainingInQuotaReservation = 0;
     this.activeQuotaReservedUntilMs = 0;
-    const confirmed = latchSaved && controlOff && upstreamClosed &&
+    const confirmed = latchSaved && upstreamClosed &&
       (closeResults.every(Boolean) || this.ctx.getWebSockets().every(socket => socket.readyState === 3));
     this.lastStatus = confirmed ? "quota_stopped" : "stop_unconfirmed";
     this.lastError = confirmed ? reason : "ctrader_quota_stop_unconfirmed";
@@ -317,27 +305,15 @@ export class CtraderMarketHub {
   async disableAfterLastClient() {
     if (this.pairSwitchInProgress || this.ctx.getWebSockets().some(socket => socket.readyState === 1)) return;
     const latchSaved = await this.setRestartRequired("last_client_disconnected");
-    let controlOff = false;
-    try {
-      await this.env.DB.prepare(
-        "UPDATE ctrader_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1",
-      ).bind(Date.now(), "last-client-disconnected").run();
-      const row = await this.env.DB.prepare(
-        "SELECT enabled FROM ctrader_market_data_control WHERE id=1",
-      ).first();
-      controlOff = row?.enabled === 0;
-    } catch {
-      this.lastError = "ctrader_global_off_persist_failed";
-    }
     const upstreamClosed = await this.stopAdapter();
     this.accountFramesRemainingInQuotaReservation = 0;
     this.accountActiveQuotaReservedUntilMs = 0;
     this.framesRemainingInQuotaReservation = 0;
     this.activeQuotaReservedUntilMs = 0;
     try { await this.ctx.storage.deleteAlarm(); } catch {}
-    if (!latchSaved || !controlOff || !upstreamClosed) {
+    if (!latchSaved || !upstreamClosed) {
       this.lastStatus = "stop_unconfirmed";
-      this.lastError ||= "ctrader_idle_shutdown_unconfirmed";
+      this.lastError ||= "ctrader_account_idle_shutdown_unconfirmed";
     }
   }
 
