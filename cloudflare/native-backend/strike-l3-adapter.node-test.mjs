@@ -36,3 +36,21 @@ test("Strike clear invalidates book and malformed updates are rejected", () => {
     sequence: 12, timestamp: 1797076850000,
   }, { symbol: "BTC-USD" }), /side/);
 });
+
+test("Strike subscription contract uses the public mainnet L3 channel and snapshot URL", async () => {
+  const { STRIKE_L3_WS_URL, createStrikeL3SubscribeMessage, createStrikeL3SnapshotUrl } =
+    await import("./strike-l3-adapter.mjs");
+  assert.equal(STRIKE_L3_WS_URL, "wss://api.strikefinance.org/ws/l3");
+  assert.deepEqual(createStrikeL3SubscribeMessage("BTC-USD"), {
+    method: "SUBSCRIBE", params: ["btc-usd@l3"], id: 1,
+  });
+  assert.equal(createStrikeL3SnapshotUrl("BTC-USD"), "https://api.strikefinance.org/v2/l3/snapshot?symbol=BTC-USD");
+});
+
+test("Strike market type remains unknown unless an instrument mapping supplies it", () => {
+  const snapshot = parseStrikeL3Snapshot({
+    type: "l3_snapshot", symbol: "BTC-USD", last_sequence: 1, timestamp: 1797076850000,
+    bids: [], asks: [],
+  }, { symbol: "BTC-USD" });
+  assert.equal(snapshot.marketType, "unknown");
+});

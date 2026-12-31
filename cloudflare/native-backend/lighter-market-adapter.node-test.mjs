@@ -40,3 +40,14 @@ test("Lighter rejects wrong channel, malformed decimals and symbol mismatch", ()
     order_book: { nonce: 1, last_updated_at: 1797076850000, bids: [{ price: "NaN", size: "1" }], asks: [] },
   }, { marketId: 0, symbol: "BTC-USD" }), /Invalid bids price/);
 });
+
+test("Lighter public WSS subscription messages use market-specific book and trade channels", async () => {
+  const { LIGHTER_MARKET_WS_URL, createLighterSubscribeMessages, createLighterPingMessage } =
+    await import("./lighter-market-adapter.mjs");
+  assert.equal(LIGHTER_MARKET_WS_URL, "wss://mainnet.zklighter.elliot.ai/stream");
+  assert.deepEqual(createLighterSubscribeMessages(0), [
+    { type: "subscribe", channel: "order_book/0" },
+    { type: "subscribe", channel: "trade/0" },
+  ]);
+  assert.deepEqual(createLighterPingMessage(), { type: "ping" });
+});

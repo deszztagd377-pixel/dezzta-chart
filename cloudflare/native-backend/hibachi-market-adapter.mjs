@@ -15,6 +15,55 @@ function parseLevels(value, label) {
   });
 }
 
+function compareDecimalText(left, right) {
+  const split = value => { const [whole, fraction = ""] = value.split("."); return [whole, fraction]; };
+  const [leftWhole, leftFraction] = split(left);
+  const [rightWhole, rightFraction] = split(right);
+  const a = leftWhole.replace(/^0+(?=\d)/, "");
+  const b = rightWhole.replace(/^0+(?=\d)/, "");
+  if (a.length !== b.length) return a.length < b.length ? -1 : 1;
+  if (a !== b) return a < b ? -1 : 1;
+  const width = Math.max(leftFraction.length, rightFraction.length);
+  const af = leftFraction.padEnd(width, "0");
+  const bf = rightFraction.padEnd(width, "0");
+  return af === bf ? 0 : af < bf ? -1 : 1;
+}
+
+function applyV1BookSide(previous, update, direction) {
+  if (update === null) return [];
+  const levels = new Map(previous.map(level => [level.price, level.quantity]));
+  for (const price of [...levels.keys()]) {
+    if (compareDecimalText(price, update.startPrice) < 0 || compareDecimalText(price, update.endPrice) > 0) levels.delete(price);
+  }
+  for (const level of update.levels) {
+    if (/^0(?:\.0+)?$/.test(level.quantity)) levels.delete(level.price);
+    else levels.set(level.price, level.quantity);
+  }
+  return [...levels].map(([price, quantity]) => Object.freeze({ price, quantity })).sort((a, b) => compareDecimalText(a.price, b.price) * direction);
+}
+
+export function applyHibachiV1BookEvent(current, event) {
+  if (!event || event.provider !== "hibachi" || !["book_snapshot", "book_delta"].includes(event.type)) {
+    throw new TypeError("Invalid Hibachi V1 book event");
+  }
+  if (event.type === "book_snapshot") {
+    return Object.freeze({
+      symbol: event.symbol, venue: event.venue, provider: event.provider,
+      bids: event.bids?.levels.map(level => Object.freeze({ ...level })).sort((a, b) => compareDecimalText(b.price, a.price)) || [],
+      asks: event.asks?.levels.map(level => Object.freeze({ ...level })).sort((a, b) => compareDecimalText(a.price, b.price)) || [],
+      sequenceAvailable: false, integrity: "provider_sequence_unavailable",
+    });
+  }
+  if (!current || current.symbol !== event.symbol || !Array.isArray(current.bids) || !Array.isArray(current.asks)) {
+    throw new TypeError("Hibachi V1 delta requires a matching snapshot");
+  }
+  return Object.freeze({
+    symbol: current.symbol, venue: current.venue, provider: current.provider,
+    bids: applyV1BookSide(current.bids, event.bids, -1),
+    asks: applyV1BookSide(current.asks, event.asks, 1),
+    sequenceAvailable: false, integrity: "provider_sequence_unavailable",
+  });
+}
 export const HIBACHI_V1_MARKET_WS_URL = "wss://data-api.hibachi.xyz/ws/market";
 
 // Production V1 orderbook has no provider sequence field; never synthesize one.

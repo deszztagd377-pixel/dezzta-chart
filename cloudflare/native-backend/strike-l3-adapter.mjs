@@ -3,6 +3,22 @@ import {
   providerTimestampMs, providerSymbol, freezeProviderEvent, assertExpectedSymbol,
 } from "./provider-adapter-primitives.mjs";
 
+export const STRIKE_L3_WS_URL = "wss://api.strikefinance.org/ws/l3";
+export const STRIKE_L3_SNAPSHOT_URL = "https://api.strikefinance.org/v2/l3/snapshot";
+
+export function createStrikeL3SubscribeMessage(symbol, id = 1) {
+  const safeSymbol = providerSymbol(symbol, "Strike subscription symbol").toLowerCase();
+  if (!Number.isSafeInteger(id) || id < 0) throw new TypeError("Invalid Strike subscription id");
+  return Object.freeze({ method: "SUBSCRIBE", params: Object.freeze([safeSymbol + "@l3"]), id });
+}
+
+export function createStrikeL3SnapshotUrl(symbol) {
+  const safeSymbol = providerSymbol(symbol, "Strike snapshot symbol");
+  const url = new URL(STRIKE_L3_SNAPSHOT_URL);
+  url.searchParams.set("symbol", safeSymbol);
+  return url.toString();
+}
+
 function snapshotSide(value, label) {
   if (!Array.isArray(value) || value.length > 100_000) throw new TypeError("Invalid Strike " + label);
   return value.map(level => {
@@ -24,7 +40,7 @@ function snapshotSide(value, label) {
   });
 }
 
-export function parseStrikeL3Snapshot(input, { symbol }) {
+export function parseStrikeL3Snapshot(input, { symbol, marketType = "unknown" }) {
   const snapshot = decodeProviderFrame(input, "Strike L3 snapshot");
   if (snapshot.type !== "l3_snapshot") throw new TypeError("Invalid Strike L3 snapshot type");
   const actual = providerSymbol(snapshot.symbol, "Strike snapshot symbol");
@@ -33,7 +49,7 @@ export function parseStrikeL3Snapshot(input, { symbol }) {
     type: "book_snapshot",
     provider: "strike_finance",
     venue: "strike_finance",
-    marketType: "perpetual",
+    marketType,
     symbol: actual,
     sequence: providerUint(snapshot.last_sequence, "Strike snapshot sequence"),
     eventTimeMs: providerTimestampMs(snapshot.timestamp, "Strike snapshot timestamp"),
@@ -43,9 +59,10 @@ export function parseStrikeL3Snapshot(input, { symbol }) {
   });
 }
 
-export function parseStrikeL3Frame(input, { symbol }) {
+export function parseStrikeL3Frame(input, { symbol, marketType = "unknown" }) {
   const frame = decodeProviderFrame(input, "Strike L3");
-  if (frame.type === "ping" || frame.type === "subscribed" || frame.type === "subscription_ack") return [];
+  if (frame.type === "ping" || frame.type === "subscribed" || frame.type === "subscription_ack" || (frame.id !== undefined && frame.type === undefined && frame.error === undefined)) return [];
+  if (frame.error) throw new Error("Strike L3 subscription error");
   if (frame.type !== "l3_update") throw new TypeError("Unsupported Strike L3 frame");
   const actual = providerSymbol(frame.symbol, "Strike update symbol");
   assertExpectedSymbol(actual, symbol, "Strike");
@@ -57,7 +74,7 @@ export function parseStrikeL3Frame(input, { symbol }) {
   const eventTimeMs = providerTimestampMs(frame.timestamp, "Strike L3 timestamp");
   if (action === "clear") return [freezeProviderEvent({
     type: "book_reset", provider: "strike_finance", venue: "strike_finance",
-    marketType: "perpetual", symbol: actual, action, sequence, eventTimeMs,
+    marketType, symbol: actual, action, sequence, eventTimeMs,
     lastInEvent: frame.last_in_event === true,
   })];
   if (typeof frame.order_id !== "string" || !frame.order_id || frame.order_id.length > 128) {
@@ -68,7 +85,7 @@ export function parseStrikeL3Frame(input, { symbol }) {
     type: "mbo_order_event",
     provider: "strike_finance",
     venue: "strike_finance",
-    marketType: "perpetual",
+    marketType,
     symbol: actual,
     action,
     orderId: frame.order_id,

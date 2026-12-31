@@ -145,3 +145,20 @@ def test_api_co_id_is_free_idx_reference_only_and_not_a_wss_source():
     assert "30 requests/minute" in item.documented_limit
     assert "not a documented WebSocket feed" in item.caveat
     assert "server-side" in item.caveat
+
+def test_fixed_mpo_fae_provider_candidates_are_catalogued_but_not_activated_without_cost_and_rights_review():
+    expected = {
+        "lighter_public_market_data": RightsStatus.UNKNOWN,
+        "strike_finance_public_l3": RightsStatus.RESTRICTED,
+        "alcor_public_mbo": RightsStatus.UNKNOWN,
+        "hibachi_public_market_data": RightsStatus.UNKNOWN,
+    }
+    for provider_id, rights_status in expected.items():
+        item = get_provider_candidate(provider_id)
+        assert item is not None
+        assert item.freshness is FreshnessClass.REAL_TIME
+        assert item.cost_class is CostClass.UNVERIFIED
+        assert item.rights_status is rights_status
+        assert not item.eligible_for_zero_cost_baseline
+        assert "recurring_zero_cost_not_proven" in item.activation_blockers
+        assert "display_and_redistribution_rights_not_approved" in item.activation_blockers

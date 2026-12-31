@@ -188,6 +188,9 @@ jobs:
           node --test cloudflare/native-backend/benchmark-ctrader-live.node-test.mjs
 
       - name: Test MPOFAE public market-data adapter parsers
+          node --check cloudflare/native-backend/provider-sequence-guard.mjs
+          node --test cloudflare/native-backend/provider-sequence-guard.node-test.mjs
+
         if: ${{ always() && !cancelled() }}
         run: |
           node --check cloudflare/native-backend/provider-adapter-primitives.mjs

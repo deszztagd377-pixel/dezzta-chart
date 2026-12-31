@@ -23,7 +23,7 @@ test("Alcor market stream normalizes order open, cancel and trade events without
   assert.equal(events[0].action, "order_open");
   assert.equal(events[1].action, "order_cancel");
   assert.equal(events[2].type, "trade");
-  assert.equal(events[2].aggressorSide, null);
+  assert.equal(events[2].aggressorSide, "sell");
 });
 
 test("Alcor rejects wrong market and unknown event types", () => {
@@ -33,4 +33,23 @@ test("Alcor rejects wrong market and unknown event types", () => {
   assert.throws(() => parseAlcorMboFrame({
     channel: "market:2", events: [{ type: 99, seq: "1" }],
   }, { marketId: 2, symbol: "TLOS-USDT" }), /Unsupported/);
+});
+
+test("Alcor subscription and snapshot URLs use the current Telos book API", async () => {
+  const { ALCOR_TELOS_BOOK_WS_URL, createAlcorSubscribeMessage, createAlcorSnapshotUrl } =
+    await import("./alcor-mbo-adapter.mjs");
+  assert.equal(ALCOR_TELOS_BOOK_WS_URL, "wss://api.alcor.exchange/telos/book/ws");
+  assert.deepEqual(createAlcorSubscribeMessage(2), { op: "subscribe", channel: "market:2" });
+  assert.equal(createAlcorSnapshotUrl(2), "https://api.alcor.exchange/telos/book/markets/2/book");
+});
+
+test("Alcor snapshot excludes orders expired before the snapshot reference time", () => {
+  const snapshot = parseAlcorMboSnapshot({
+    market_id: "2", symbol: "TLOS-USDT", seq: "80",
+    orders: [
+      { id: "1", side: 0, price: "1.25", qty: "5", qty_rem: "5", expires_at: "0" },
+      { id: "2", side: 1, price: "1.26", qty: "5", qty_rem: "5", expires_at: "100" },
+    ],
+  }, { marketId: 2, symbol: "TLOS-USDT", nowSeconds: 101 });
+  assert.deepEqual(snapshot.orders.map(order => order.orderId), ["1"]);
 });

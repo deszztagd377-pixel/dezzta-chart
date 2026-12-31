@@ -3,6 +3,19 @@ import {
   providerTimestampMs, providerSymbol, freezeProviderEvent, assertExpectedSymbol,
 } from "./provider-adapter-primitives.mjs";
 
+export const LIGHTER_MARKET_WS_URL = "wss://mainnet.zklighter.elliot.ai/stream";
+
+export function createLighterSubscribeMessages(marketId) {
+  const id = providerUint(marketId, "Lighter market id");
+  return Object.freeze([
+    Object.freeze({ type: "subscribe", channel: "order_book/" + id }),
+    Object.freeze({ type: "subscribe", channel: "trade/" + id }),
+  ]);
+}
+
+export function createLighterPingMessage() {
+  return Object.freeze({ type: "ping" });
+}
 function parseBookLevels(value, label, allowZero) {
   if (!Array.isArray(value) || value.length > 5000) throw new TypeError("Invalid Lighter " + label);
   return value.map((level, index) => {

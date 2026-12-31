@@ -70,3 +70,31 @@ test("Hibachi V1 production trade parser converts documented seconds to millisec
   assert.equal(event.tradeId, null);
   assert.equal(event.sequence, null);
 });
+
+test("Hibachi V1 orderbook state applies price-range updates, zero deletes and null-side clears", async () => {
+  const { parseHibachiV1MarketFrame, applyHibachiV1BookEvent } = await import("./hibachi-market-adapter.mjs");
+  const snapshot = parseHibachiV1MarketFrame({
+    symbol: "ETH/USDT-P", topic: "orderbook", messageType: "Snapshot",
+    bid: { startPrice: "100", endPrice: "102", levels: [{ price: "100", quantity: "1" }, { price: "101", quantity: "2" }] },
+    ask: { startPrice: "103", endPrice: "105", levels: [{ price: "104", quantity: "3" }] },
+  }, { symbol: "ETH/USDT-P" })[0];
+  const book = applyHibachiV1BookEvent(null, snapshot);
+  const delta = parseHibachiV1MarketFrame({
+    symbol: "ETH/USDT-P", topic: "orderbook", messageType: "Update",
+    bid: { startPrice: "101", endPrice: "102", levels: [{ price: "101", quantity: "0.000000000" }, { price: "102", quantity: "4" }] },
+    ask: null,
+  }, { symbol: "ETH/USDT-P" })[0];
+  const next = applyHibachiV1BookEvent(book, delta);
+  assert.deepEqual(next.bids, [{ price: "102", quantity: "4" }]);
+  assert.deepEqual(next.asks, []);
+  assert.equal(next.integrity, "provider_sequence_unavailable");
+});
+
+test("Hibachi V1 orderbook delta cannot apply before a snapshot", async () => {
+  const { parseHibachiV1MarketFrame, applyHibachiV1BookEvent } = await import("./hibachi-market-adapter.mjs");
+  const delta = parseHibachiV1MarketFrame({
+    symbol: "ETH/USDT-P", topic: "orderbook", messageType: "Update",
+    bid: { startPrice: "1", endPrice: "2", levels: [] }, ask: null,
+  }, { symbol: "ETH/USDT-P" })[0];
+  assert.throws(() => applyHibachiV1BookEvent(null, delta), /requires a matching snapshot/);
+});

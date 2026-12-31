@@ -3,13 +3,26 @@ import {
   providerTimestampMs, freezeProviderEvent, assertExpectedSymbol, providerSymbol,
 } from "./provider-adapter-primitives.mjs";
 
+export const ALCOR_TELOS_BOOK_REST_BASE_URL = "https://api.alcor.exchange/telos/book";
+export const ALCOR_TELOS_BOOK_WS_URL = "wss://api.alcor.exchange/telos/book/ws";
+
+export function createAlcorSubscribeMessage(marketId) {
+  const id = providerUint(marketId, "Alcor market id");
+  return Object.freeze({ op: "subscribe", channel: "market:" + id });
+}
+
+export function createAlcorSnapshotUrl(marketId) {
+  const id = providerUint(marketId, "Alcor market id");
+  return ALCOR_TELOS_BOOK_REST_BASE_URL + "/markets/" + id + "/book";
+}
+
 const EVENT_TYPES = new Map([
   [1, "trade"], [2, "order_open"], [3, "order_cancel"], [4, "order_truncated"],
   [5, "trigger_open"], [6, "trigger_cancel"], [7, "trigger_fired"],
   [8, "order_reduced"], [9, "deposit"], [10, "withdraw"], [11, "trigger_requeued"], [12, "swap"],
 ]);
 
-export function parseAlcorMboSnapshot(input, { marketId, symbol }) {
+export function parseAlcorMboSnapshot(input, { marketId, symbol, nowSeconds = Math.floor(Date.now() / 1000) }) {
   const snapshot = decodeProviderFrame(input, "Alcor book snapshot");
   if (snapshot.market_id !== undefined && String(snapshot.market_id) !== String(marketId)) {
     throw new TypeError("Alcor snapshot market mismatch");
@@ -19,28 +32,28 @@ export function parseAlcorMboSnapshot(input, { marketId, symbol }) {
   if (!Array.isArray(snapshot.orders) || snapshot.orders.length > 100_000) {
     throw new TypeError("Invalid Alcor snapshot orders");
   }
+  const now = BigInt(providerUint(nowSeconds, "Alcor snapshot reference time"));
+  const orders = snapshot.orders.map(order => {
+    requireRecord(order, "Alcor snapshot order");
+    if (order.id === undefined || order.id === null) throw new TypeError("Alcor order id missing");
+    const expiresAt = order.expires_at === undefined ? "0" : providerUint(order.expires_at, "Alcor order expiry");
+    if (expiresAt !== "0" && BigInt(expiresAt) <= now) return null;
+    return Object.freeze({
+      orderId: providerUint(order.id, "Alcor order id"),
+      owner: typeof order.owner === "string" ? order.owner : null,
+      providerSideCode: String(order.side),
+      price: providerDecimal(order.price, "Alcor order price", { positive: true }),
+      originalQuantity: providerDecimal(order.qty, "Alcor original quantity", { positive: true }),
+      remainingQuantity: providerDecimal(order.qty_rem, "Alcor remaining quantity", { positive: true }),
+      createdAt: order.created_at ?? null,
+      expiresAt,
+    });
+  }).filter(Boolean);
   return freezeProviderEvent({
-    type: "book_snapshot",
-    provider: "alcor_exchange",
-    venue: "alcor:telos",
-    marketType: "dex_spot",
-    marketId: String(marketId),
-    symbol: actualSymbol,
+    type: "book_snapshot", provider: "alcor_exchange", venue: "alcor:telos",
+    marketType: "dex_spot", marketId: String(marketId), symbol: actualSymbol,
     sequence: providerUint(snapshot.seq, "Alcor snapshot sequence"),
-    orders: snapshot.orders.map(order => {
-      requireRecord(order, "Alcor snapshot order");
-      if (order.id === undefined || order.id === null) throw new TypeError("Alcor order id missing");
-      return Object.freeze({
-        orderId: providerUint(order.id, "Alcor order id"),
-        owner: typeof order.owner === "string" ? order.owner : null,
-        providerSideCode: String(order.side),
-        price: providerDecimal(order.price, "Alcor order price", { positive: true }),
-        originalQuantity: providerDecimal(order.qty, "Alcor original quantity", { positive: true }),
-        remainingQuantity: providerDecimal(order.qty_rem, "Alcor remaining quantity", { positive: true }),
-        createdAt: order.created_at ?? null,
-      });
-    }),
-    orderGranularity: "individual_orders",
+    orders, orderGranularity: "individual_orders",
   });
 }
 
@@ -80,7 +93,7 @@ export function parseAlcorMboFrame(input, { marketId, symbol }) {
       price: providerDecimal(raw.price, "Alcor trade price", { positive: true }),
       quantity: providerDecimal(raw.qty, "Alcor trade quantity", { positive: true }),
       remainingQuantity: providerDecimal(raw.qty_rem, "Alcor trade remaining quantity"),
-      aggressorSide: null,
+      aggressorSide: raw.side === 0 || raw.side === "0" ? "buy" : raw.side === 1 || raw.side === "1" ? "sell" : null,
     });
     if (eventName === "order_open" || eventName === "order_cancel" ||
         eventName === "order_truncated" || eventName === "order_reduced") {
