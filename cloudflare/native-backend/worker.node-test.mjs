@@ -2,7 +2,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign as signBytes } from "node:crypto";
-import worker, { checkSchema, connectSpotWebSocket, confirmProviderShutdowns, ctraderConfigReady, hasActiveOhlcvCatalogue, issueSpotWebSocketTicket, ohlcvControlPayload, ownerSpotUpstreamControl, ownerCtraderControl, syncBinanceSpotCatalog, listAuthorizedSpotInstruments, verifyFirebaseIdToken, verifyGitHubActionsOidcToken } from "./worker.mjs";
+import worker, { checkSchema, connectSpotWebSocket, confirmProviderShutdowns, ctraderConfigReady, hasActiveOhlcvCatalogue, issueSpotWebSocketTicket, issueCtraderWebSocketTicket, connectCtraderWebSocket, ohlcvControlPayload, ownerSpotUpstreamControl, ownerCtraderControl, syncBinanceSpotCatalog, listAuthorizedSpotInstruments, verifyFirebaseIdToken, verifyGitHubActionsOidcToken } from "./worker.mjs";
 import { parseBinanceSpotAllowlist } from "./binance-spot-allowlist.mjs";
 import { buildBinanceSpotCatalogSnapshot } from "../../scripts/binance-catalog-sync.mjs";
 
@@ -19,7 +19,7 @@ function request(path, { method = "GET", headers = {}, body } = {}) {
   return new Request("https://native-backend.example.workers.dev" + path, { method, headers, body });
 }
 
-test("Binance and cTrader app controls accept authenticated app identity without a configured owner UID", async () => {
+test("Binance app control remains available while cTrader control is retired", async () => {
   const db = {
     batch: async statements => statements.map(() => ({ success: true })),
     prepare(sql) {
@@ -42,8 +42,8 @@ test("Binance and cTrader app controls accept authenticated app identity without
   assert.equal(spot.status, 200);
   assert.equal((await spot.json()).enabled, false);
   const ctrader = await ownerCtraderControl(request("/v1/owner/ctrader/server"), env, principal);
-  assert.equal(ctrader.status, 200);
-  assert.equal((await ctrader.json()).enabled, false);
+  assert.equal(ctrader.status, 410);
+  assert.deepEqual(await ctrader.json(), { error: "provider_retired", provider: "ctrader_open_api", status: "retired" });
 });
 
 function makeGitHubOidcToken(claims, privateKey, kid) {
@@ -245,7 +245,7 @@ test("internal Binance catalogue ingestion rejects unauthenticated callers", asy
 });
 
 function makeDb(
-  tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets", "provider_catalog_sync_state", "ctrader_provider_mappings", "account_market_data_daily_quota", "account_market_feed_controls"],
+  tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "provider_catalog_sync_state", "account_market_data_daily_quota", "account_market_feed_controls"],
   missingColumns = [],
 ) {
   return {
@@ -310,43 +310,19 @@ test("public Spot catalogue is readable without Firebase login and fails closed 
   assert.deepEqual(await blocked.json(), { error: "spot_catalogue_not_ready", state: "pending" });
 });
 
-test("cTrader activation requires provider credentials and approvals while using the authenticated catalogue by default", () => {
-  const base = {
-    CTRADER_CLIENT_ID: "client",
-    CTRADER_CLIENT_SECRET: "secret",
-    CTRADER_ACCESS_TOKEN: "view-only-token",
-    CTRADER_REFRESH_TOKEN: "view-only-refresh-token",
+test("cTrader configuration is permanently retired regardless of legacy credentials", () => {
+  const readiness = ctraderConfigReady({
+    CTRADER_CLIENT_ID: "legacy-client",
+    CTRADER_CLIENT_SECRET: "legacy-secret",
+    CTRADER_REFRESH_TOKEN: "legacy-refresh",
     CTRADER_ACCOUNT_ID: "12345",
-    CTRADER_ALLOWED_SYMBOLS: "EURUSD",
     CTRADER_SOURCE_APPROVED: "true",
     CTRADER_PROVIDER_TERMS_VERIFIED: "true",
     CTRADER_ZERO_COST_BILLING_VERIFIED: "true",
-  };
-  assert.equal(ctraderConfigReady(base).ready, true);
-  assert.equal(ctraderConfigReady(base).accountIdValid, true);
-  for (const invalidAccountId of ["", "abc", "12.3", "-123", "0", "9223372036854775808", "12345678901234567890"]) {
-    const readiness = ctraderConfigReady({ ...base, CTRADER_ACCOUNT_ID: invalidAccountId });
-    assert.equal(readiness.ready, false, `account ID ${JSON.stringify(invalidAccountId)} must fail readiness`);
-    assert.equal(readiness.accountIdValid, false);
-    assert.ok(readiness.missingConfiguration.includes("CTRADER_ACCOUNT_ID"));
-  }
-  assert.equal(ctraderConfigReady({ ...base, CTRADER_ACCOUNT_ID: "9223372036854775807" }).ready, true);
-  assert.equal(ctraderConfigReady({ ...base, CTRADER_REFRESH_TOKEN: "" }).ready, false);
-  assert.equal(ctraderConfigReady({ ...base, CTRADER_PROVIDER_TERMS_VERIFIED: "false" }).ready, false);
-  assert.equal(ctraderConfigReady({ ...base, CTRADER_ZERO_COST_BILLING_VERIFIED: "false" }).ready, false);
-  const catalogueMode = ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: "" });
-  assert.equal(catalogueMode.ready, true);
-  assert.equal(catalogueMode.symbolMode, "authenticated_provider_catalogue");
-  assert.equal(ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: "EURUSD,@@@" }).ready, false);
-  assert.equal(ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: "EURUSD,,GBPUSD" }).ready, false);
-  assert.equal(ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: "EURUSD,EURUSD" }).ready, false);
-  assert.equal(ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: " EURUSD , GBPUSD " }).ready, true);
-  assert.deepEqual(ctraderConfigReady({}).missingConfiguration, [
-    "CTRADER_CLIENT_ID", "CTRADER_CLIENT_SECRET", "CTRADER_REFRESH_TOKEN",
-    "CTRADER_ACCOUNT_ID", "CTRADER_SOURCE_APPROVED",
-    "CTRADER_PROVIDER_TERMS_VERIFIED", "CTRADER_ZERO_COST_BILLING_VERIFIED",
-  ]);
-  assert.deepEqual(ctraderConfigReady(base).missingConfiguration, []);
+  });
+  assert.equal(readiness.ready, false);
+  assert.equal(readiness.retired, true);
+  assert.equal(readiness.reason, "provider_retired");
 });
 
 
@@ -356,9 +332,7 @@ test("authenticated account batch OFF turns off only that Firebase subject witho
   const token = makeSignedFirebaseToken({ sub: "firebase-account-a" });
   const accountStates = new Map([
     ["firebase-account-a:binance_spot", { enabled: 1, revision: 3, updatedAtMs: 10 }],
-    ["firebase-account-a:ctrader_open_api", { enabled: 1, revision: 4, updatedAtMs: 11 }],
     ["firebase-account-b:binance_spot", { enabled: 1, revision: 5, updatedAtMs: 12 }],
-    ["firebase-account-b:ctrader_open_api", { enabled: 1, revision: 6, updatedAtMs: 13 }],
   ]);
   const providerMasterReads = [];
   const doCalls = [];
@@ -370,10 +344,6 @@ test("authenticated account batch OFF turns off only that Firebase subject witho
         async first() {
           if (sql.includes("SELECT enabled FROM spot_market_data_control")) {
             providerMasterReads.push("binance_spot");
-            return { enabled: 1 };
-          }
-          if (sql.includes("SELECT enabled FROM ctrader_market_data_control")) {
-            providerMasterReads.push("ctrader_open_api");
             return { enabled: 1 };
           }
           if (sql.includes("SELECT enabled,revision,updated_at_ms AS updatedAtMs FROM account_market_feed_controls")) {
@@ -436,18 +406,12 @@ test("authenticated account batch OFF turns off only that Firebase subject witho
     assert.equal(payload.scope, "authenticated-user-only");
     assert.deepEqual(payload.providers, [
       { provider: "binanceSpot", confirmed: true, status: 200, error: null },
-      { provider: "ctrader", confirmed: true, status: 200, error: null },
     ]);
     assert.equal(accountStates.get("firebase-account-a:binance_spot").enabled, 0);
     assert.equal(accountStates.get("firebase-account-a:binance_spot").revision, 4);
-    assert.equal(accountStates.get("firebase-account-a:ctrader_open_api").enabled, 0);
-    assert.equal(accountStates.get("firebase-account-a:ctrader_open_api").revision, 5);
     assert.equal(accountStates.get("firebase-account-b:binance_spot").enabled, 1);
-    assert.equal(accountStates.get("firebase-account-b:ctrader_open_api").enabled, 1);
-    assert.deepEqual(providerMasterReads.sort(), ["binance_spot", "ctrader_open_api"]);
+    assert.deepEqual(providerMasterReads.sort(), ["binance_spot"]);
     assert.ok(doCalls.some(call => call.id === "binance-spot:market-data:v1" && call.path.endsWith("/disconnect-subject")));
-    assert.ok(doCalls.some(call => call.id === "ctrader:user:firebase-account-a" && call.path.endsWith("/stop")));
-    assert.equal(doCalls.some(call => call.id === "ctrader:user:firebase-account-b"), false);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -518,7 +482,7 @@ test("ready fails closed without D1 or a complete schema", async () => {
     status: "not_ready",
     reason: "d1_schema_incomplete",
     tables: ["instruments"],
-    missingTables: ["provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets", "provider_catalog_sync_state", "ctrader_provider_mappings", "account_market_data_daily_quota", "account_market_feed_controls"],
+    missingTables: ["provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "provider_catalog_sync_state", "account_market_data_daily_quota", "account_market_feed_controls"],
     missingColumns: [],
   });
 });
@@ -558,7 +522,7 @@ test("ready fails closed when the active quote-hub lease migration is missing", 
   assert.deepEqual(await response.json(), {
     status: "not_ready",
     reason: "d1_schema_incomplete",
-    tables: ["account_market_data_daily_quota", "account_market_feed_controls", "active_quote_hubs", "ctrader_market_data_control", "ctrader_provider_mappings", "ctrader_websocket_tickets", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_catalog_sync_state", "provider_hub_leases", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
+    tables: ["account_market_data_daily_quota", "account_market_feed_controls", "active_quote_hubs", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_catalog_sync_state", "provider_hub_leases", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
     missingTables: [],
     missingColumns: ["active_quote_hubs.lease_token", "provider_hub_leases.hub_key", "provider_hub_leases.lease_token", "provider_hub_leases.updated_at_ms"],
   });
@@ -588,18 +552,15 @@ test("ready fails closed when the Durable Object binding is missing", async () =
   });
 });
 
-test("ready fails closed when only the cTrader Durable Object binding is missing", async () => {
+test("ready does not require the retired cTrader Durable Object binding", async () => {
   const namespace = { idFromName() { return "id"; }, get() { return { fetch: async () => new Response("ok") }; } };
   const response = await worker.fetch(request("/ready"), {
     DB: makeDb(), QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace,
     FIREBASE_PROJECT_ID: "project-test", FIREBASE_WEB_API_KEY: "a".repeat(32),
     WEBSOCKET_OWNER_UID: "owner-test", CORS_ALLOWED_ORIGINS: "https://app.example.test",
   });
-  assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), {
-    status: "not_ready",
-    reason: "durable_object_binding_missing",
-  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).legacyProviders.ctrader, "retired");
 });
 
 test("ready rejects malformed Durable Object namespace bindings", async () => {
@@ -675,121 +636,17 @@ test("ready reports Spot market-data ready only when every gate and global contr
   });
 });
 
-test("ready exposes live cTrader freshness and depth-integrity telemetry without activating the provider", async () => {
-  const namespace = {
-    idFromName() { return "id"; },
-    get() {
-      return {
-        fetch: async url => {
-          assert.equal(String(url), "https://ctrader-hub.internal/internal/health");
-          return new Response(JSON.stringify({
-            provider: "ctrader_open_api",
-            status: "live",
-            connected: true,
-            adapter: {
-              marketDataFresh: true,
-              marketDataReadiness: "spot_and_depth_observed",
-              lastSpotEventAgeMs: 120,
-              lastDepthEventAgeMs: 240,
-              marketDataFreshnessThresholdMs: 30_000,
-              depthSequenceAvailable: false,
-              depthSnapshotComplete: false,
-              depthIntegrity: "provider_sequence_unavailable",
-            },
-          }));
-        },
-      };
-    },
-  };
-  const db = makeDb();
-  const prepare = db.prepare.bind(db);
-  db.prepare = sql => {
-    const statement = prepare(sql);
-    const first = statement.first.bind(statement);
-    statement.first = async () => {
-      if (sql.includes("ctrader_market_data_control")) return { enabled: 1 };
-      if (sql.includes("spot_market_data_control")) return { enabled: 0 };
-      return first();
-    };
-    return statement;
-  };
+test("ready keeps cTrader out of readiness and does not call its legacy Durable Object", async () => {
+  const namespace = { idFromName() { return "id"; }, get() { throw new Error("retired cTrader hub must not be queried by /ready"); } };
   const response = await worker.fetch(request("/ready"), {
-    DB: db, QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace, CTRADER_HUB: namespace,
+    DB: makeDb(), QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace,
     FIREBASE_PROJECT_ID: "project-test", FIREBASE_WEB_API_KEY: "a".repeat(32),
     WEBSOCKET_OWNER_UID: "owner-test", CORS_ALLOWED_ORIGINS: "https://app.example.test",
-    CTRADER_CLIENT_ID: "client", CTRADER_CLIENT_SECRET: "secret",
-    CTRADER_REFRESH_TOKEN: "view-only-refresh-token", CTRADER_ACCOUNT_ID: "12345",
-    CTRADER_ALLOWED_SYMBOLS: "EURUSD", CTRADER_SOURCE_APPROVED: "true",
-    CTRADER_PROVIDER_TERMS_VERIFIED: "true", CTRADER_ZERO_COST_BILLING_VERIFIED: "true",
   });
   assert.equal(response.status, 200);
   const body = await response.json();
-  assert.equal(body.ctrader.status, "ready");
-  assert.equal(body.ctrader.runtimeHealthAvailable, true);
-  assert.equal(body.ctrader.marketDataFresh, true);
-  assert.equal(body.ctrader.marketDataReadiness, "spot_and_depth_observed");
-  assert.equal(body.ctrader.runtimeMarketDataReady, true);
-  assert.equal(body.ctrader.lastSpotEventAgeMs, 120);
-  assert.equal(body.ctrader.lastDepthEventAgeMs, 240);
-  assert.equal(body.ctrader.marketDataFreshnessThresholdMs, 30_000);
-  assert.equal(body.ctrader.depthSequenceAvailable, false);
-  assert.equal(body.ctrader.depthSnapshotComplete, false);
-  assert.equal(body.ctrader.depthIntegrity, "provider_sequence_unavailable");
-  assert.equal(body.ctrader.runtimeDepthIntegrityReady, false);
-});
-
-test("ready does not claim cTrader runtime market data readiness when provider events are stale", async () => {
-  const namespace = {
-    idFromName() { return "id"; },
-    get() {
-      return {
-        fetch: async () => new Response(JSON.stringify({
-          provider: "ctrader_open_api",
-          status: "live",
-          connected: true,
-          adapter: {
-            marketDataFresh: false,
-            marketDataReadiness: "provider_data_stale",
-            lastSpotEventAgeMs: 45_000,
-            lastDepthEventAgeMs: 46_000,
-            marketDataFreshnessThresholdMs: 30_000,
-            depthSequenceAvailable: false,
-            depthSnapshotComplete: false,
-            depthIntegrity: "provider_sequence_unavailable",
-          },
-        })),
-      };
-    },
-  };
-  const db = makeDb();
-  const prepare = db.prepare.bind(db);
-  db.prepare = sql => {
-    const statement = prepare(sql);
-    const first = statement.first.bind(statement);
-    statement.first = async () => {
-      if (sql.includes("ctrader_market_data_control")) return { enabled: 1 };
-      if (sql.includes("spot_market_data_control")) return { enabled: 0 };
-      return first();
-    };
-    return statement;
-  };
-  const response = await worker.fetch(request("/ready"), {
-    DB: db, QUOTE_HUB: namespace, OHLCV_HUB: namespace, SPOT_HUB: namespace, CTRADER_HUB: namespace,
-    FIREBASE_PROJECT_ID: "project-test", FIREBASE_WEB_API_KEY: "a".repeat(32),
-    WEBSOCKET_OWNER_UID: "owner-test", CORS_ALLOWED_ORIGINS: "https://app.example.test",
-    CTRADER_CLIENT_ID: "client", CTRADER_CLIENT_SECRET: "secret",
-    CTRADER_REFRESH_TOKEN: "view-only-refresh-token", CTRADER_ACCOUNT_ID: "12345",
-    CTRADER_ALLOWED_SYMBOLS: "EURUSD", CTRADER_SOURCE_APPROVED: "true",
-    CTRADER_PROVIDER_TERMS_VERIFIED: "true", CTRADER_ZERO_COST_BILLING_VERIFIED: "true",
-  });
-  assert.equal(response.status, 200);
-  const body = await response.json();
-  assert.equal(body.ctrader.runtimeHealthAvailable, true);
-  assert.equal(body.ctrader.marketDataFresh, false);
-  assert.equal(body.ctrader.marketDataReadiness, "provider_data_stale");
-  assert.equal(body.ctrader.runtimeMarketDataReady, false);
-  assert.equal(body.ctrader.lastSpotEventAgeMs, 45_000);
-  assert.equal(body.ctrader.lastDepthEventAgeMs, 46_000);
+  assert.equal(body.legacyProviders.ctrader, "retired");
+  assert.equal(Object.prototype.hasOwnProperty.call(body, "ctrader"), false);
 });
 
 test("legacy futures catalogue reports definitions unavailable without inventing contracts", async () => {
@@ -950,7 +807,7 @@ test("unknown routes and methods are rejected", async () => {
 test("schema readiness checks exact required table set", async () => {
   assert.deepEqual(await checkSchema(makeDb()), {
     ready: true,
-    tables: ["account_market_data_daily_quota", "account_market_feed_controls", "active_quote_hubs", "ctrader_market_data_control", "ctrader_provider_mappings", "ctrader_websocket_tickets", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_catalog_sync_state", "provider_hub_leases", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
+    tables: ["account_market_data_daily_quota", "account_market_feed_controls", "active_quote_hubs", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_catalog_sync_state", "provider_hub_leases", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
     missingTables: [],
     missingColumns: [],
   });
@@ -960,8 +817,7 @@ test("schema readiness fails closed when per-account feed controls are absent", 
   const tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets",
     "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings",
     "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control",
-    "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets",
-    "provider_catalog_sync_state", "ctrader_provider_mappings", "account_market_data_daily_quota"];
+    "spot_websocket_tickets", "spot_instrument_shards",     "provider_catalog_sync_state", "account_market_data_daily_quota"];
   const schema = await checkSchema(makeDb(tables));
   assert.equal(schema.ready, false);
   assert.deepEqual(schema.missingTables, ["account_market_feed_controls"]);
@@ -972,7 +828,7 @@ test("schema readiness fails closed when the daily market-data quota migration i
   const tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets",
     "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings",
     "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control",
-    "spot_websocket_tickets", "spot_instrument_shards", "ctrader_market_data_control", "ctrader_websocket_tickets", "provider_catalog_sync_state", "ctrader_provider_mappings", "account_market_feed_controls"];
+    "spot_websocket_tickets", "spot_instrument_shards", "provider_catalog_sync_state", "account_market_feed_controls"];
   const schema = await checkSchema(makeDb(tables));
   assert.equal(schema.ready, false);
   assert.deepEqual(schema.missingTables, ["account_market_data_daily_quota"]);
@@ -2142,308 +1998,16 @@ test("owner catalog sync fails closed if an allowlisted symbol is absent from li
   assert.equal(batches, 0);
 });
 
-test("cTrader public WSS route fails closed before ticket or Durable Object access when live provider gates are incomplete", async () => {
-  let dbQueries = 0;
-  let namespaceLookups = 0;
-  const db = {
-    prepare() { dbQueries += 1; throw new Error("D1 must not be queried before cTrader readiness gates pass"); },
-    async batch() { return []; },
-  };
-  const namespace = {
-    idFromName() { return "ctrader-test"; },
-    get() { namespaceLookups += 1; throw new Error("cTrader hub must not be touched while provider gates are OFF"); },
-  };
-  const response = await worker.fetch(request("/ws/ctrader-market-data", {
-    headers: {
-      Upgrade: "websocket",
-      "sec-websocket-protocol": "dezzta.ctrader.v1, dezzta.ctrader-ticket." + "a".repeat(64),
-    },
-  }), {
-    DB: db, CTRADER_HUB: namespace, CTRADER_ALLOWED_SYMBOLS: "EURUSD",
-    CTRADER_SOURCE_APPROVED: "false",
-    CTRADER_PROVIDER_TERMS_VERIFIED: "false",
-    CTRADER_ZERO_COST_BILLING_VERIFIED: "false",
-  });
-  assert.equal(response.status, 503);
-  assert.equal((await response.json()).error, "ctrader_feed_not_configured");
-  assert.equal(dbQueries, 0);
-  assert.equal(namespaceLookups, 0);
-});
-
-test("cTrader public WSS route checks explicit global OFF before consuming a ticket or opening the hub", async () => {
-  let ticketQueries = 0;
-  let namespaceLookups = 0;
-  const db = {
-    prepare(sql) {
-      return {
-        bind() { return this; },
-        async first() {
-          if (sql.includes("SELECT enabled FROM ctrader_market_data_control")) return { enabled: 0 };
-          if (sql.includes("UPDATE ctrader_websocket_tickets")) ticketQueries += 1;
-          return null;
-        },
-      };
-    },
-    async batch() { return []; },
-  };
-  const namespace = {
-    idFromName() { return "ctrader-test"; },
-    get() { namespaceLookups += 1; throw new Error("hub must remain closed while global OFF"); },
-  };
-  const response = await worker.fetch(request("/ws/ctrader-market-data", {
-    headers: {
-      Upgrade: "websocket",
-      "sec-websocket-protocol": "dezzta.ctrader.v1, dezzta.ctrader-ticket." + "b".repeat(64),
-    },
-  }), {
-    DB: db, CTRADER_HUB: namespace, WEBSOCKET_OWNER_UID: "owner-test",
-    CTRADER_CLIENT_ID: "client", CTRADER_CLIENT_SECRET: "secret",
-    CTRADER_REFRESH_TOKEN: "refresh", CTRADER_ACCOUNT_ID: "12345",
-    CTRADER_ALLOWED_SYMBOLS: "EURUSD",
-    CTRADER_SOURCE_APPROVED: "true",
-    CTRADER_PROVIDER_TERMS_VERIFIED: "true",
-    CTRADER_ZERO_COST_BILLING_VERIFIED: "true",
-  });
-  assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), { error: "ctrader_market_data_disabled" });
-  assert.equal(ticketQueries, 0);
-  assert.equal(namespaceLookups, 0);
-});
-
-
-function makeCtraderOwnerControlHarness({
-  enabled = 0, ready = true, stopConfirmed = true, explicitOnConfirmed = true,
-} = {}) {
-  const state = { enabled, revision: 1, updatedAtMs: 100 };
-  const operations = [];
-  const db = {
-    prepare(sql) {
-      let values = [];
-      return {
-        bind(...args) { values = args; return this; },
-        async first() {
-          if (sql.includes("SELECT enabled FROM ctrader_market_data_control")) return { enabled: 1 };
-          if (sql.includes("SELECT enabled,revision,updated_at_ms AS updatedAtMs FROM account_market_feed_controls")) return { ...state };
-          if (sql.includes("INSERT INTO account_market_feed_controls")) {
-            state.enabled = values[2]; state.revision += 1; state.updatedAtMs = values[3]; return { ...state };
-          }
-          return null;
-        },
-        async run() { return { success: true }; },
-      };
-    },
-    async batch() { return []; },
-  };
-  const namespace = {
-    idFromName(name) { return name; },
-    get(id) { return { async fetch(url, init) {
-      const operation = String(url).split("/").at(-1); operations.push({ id, operation, method: init?.method });
-      if (operation === "stop") return new Response(JSON.stringify({ confirmed: stopConfirmed }), { status: stopConfirmed ? 200 : 503, headers: { "content-type": "application/json" } });
-      if (operation === "enable") return new Response(JSON.stringify({ explicitOnConfirmed }), { status: explicitOnConfirmed ? 200 : 503, headers: { "content-type": "application/json" } });
-      return new Response("not found", { status: 404 });
-    }}; },
-  };
-  const env = {
-    DB: db, CTRADER_HUB: namespace, WEBSOCKET_OWNER_UID: "owner-1",
-    CTRADER_CLIENT_ID: "client-id", CTRADER_CLIENT_SECRET: "client-secret",
-    CTRADER_REFRESH_TOKEN: "view-only-refresh-token", CTRADER_ACCOUNT_ID: "12345",
-    CTRADER_ALLOWED_SYMBOLS: "EURUSD", CTRADER_SOURCE_APPROVED: ready ? "true" : "false",
-    CTRADER_PROVIDER_TERMS_VERIFIED: "true", CTRADER_ZERO_COST_BILLING_VERIFIED: "true",
-  };
-  return { state, operations, env };
-}
-
-test("cTrader user control GET returns only the signed-in account state", async () => {
-  const harness = makeCtraderOwnerControlHarness({ enabled: 1 });
-  const response = await ownerCtraderControl(
-    request("/v1/owner/ctrader/server"),
-    harness.env,
-    { subject: "owner-1" },
-  );
-  assert.equal(response.status, 200);
-  const payload = await response.json();
-  assert.equal(payload.enabled, true);
-  assert.equal(payload.readiness.ready, true);
-  assert.equal(payload.provider, "ctrader_open_api");
-  assert.equal(harness.operations.length, 0);
-});
-
-test("cTrader account OFF persists only its own state and waits for isolated Durable Object confirmation", async () => {
-  const harness = makeCtraderOwnerControlHarness({ enabled: 1, stopConfirmed: true });
-  const response = await ownerCtraderControl(
-    request("/v1/owner/ctrader/server", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ enabled: false }),
-    }),
-    harness.env,
-    { subject: "owner-1" },
-  );
-  assert.equal(response.status, 200);
-  assert.equal((await response.json()).enabled, false);
-  assert.equal(harness.state.enabled, 0);
-  assert.deepEqual(harness.operations.map(item => item.operation), ["stop"]);
-});
-
-test("cTrader account OFF never reports success when its own upstream closure is unconfirmed", async () => {
-  const harness = makeCtraderOwnerControlHarness({ enabled: 1, stopConfirmed: false });
-  const response = await ownerCtraderControl(
-    request("/v1/owner/ctrader/server", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ enabled: false }),
-    }),
-    harness.env,
-    { subject: "owner-1" },
-  );
-  assert.equal(response.status, 503);
-  assert.equal((await response.json()).error, "ctrader_account_shutdown_unconfirmed");
-  assert.equal(harness.state.enabled, 0);
-});
-
-test("cTrader account ON is blocked before changing its state when provider readiness is incomplete", async () => {
-  const harness = makeCtraderOwnerControlHarness({ enabled: 0, ready: false });
-  const response = await ownerCtraderControl(
-    request("/v1/owner/ctrader/server", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ enabled: true }),
-    }),
-    harness.env,
-    { subject: "owner-1" },
-  );
-  assert.equal(response.status, 409);
-  assert.equal((await response.json()).error, "ctrader_provider_gate_or_configuration_not_ready");
-  assert.equal(harness.state.enabled, 0);
-  assert.equal(harness.operations.length, 0);
-});
-
-test("cTrader account ON clears only its restart latch after explicit Durable Object confirmation", async () => {
-  const harness = makeCtraderOwnerControlHarness({ enabled: 0, explicitOnConfirmed: true });
-  const response = await ownerCtraderControl(
-    request("/v1/owner/ctrader/server", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ enabled: true }),
-    }),
-    harness.env,
-    { subject: "owner-1" },
-  );
-  assert.equal(response.status, 200);
-  assert.equal((await response.json()).enabled, true);
-  assert.equal(harness.state.enabled, 1);
-  assert.deepEqual(harness.operations.map(item => item.operation), ["enable"]);
-});
-
-test("cTrader account ON rolls its own state back to OFF when Durable Object confirmation fails", async () => {
-  const harness = makeCtraderOwnerControlHarness({ enabled: 0, explicitOnConfirmed: false });
-  const response = await ownerCtraderControl(
-    request("/v1/owner/ctrader/server", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ enabled: true }),
-    }),
-    harness.env,
-    { subject: "owner-1" },
-  );
-  assert.equal(response.status, 503);
-  assert.equal((await response.json()).error, "ctrader_account_enable_unconfirmed");
-  assert.equal(harness.state.enabled, 0);
-  assert.deepEqual(harness.operations.map(item => item.operation), ["enable"]);
-});
-
-test("cTrader app control allows a verified signed-in app user without owner UID matching", async () => {
-  const harness = makeCtraderOwnerControlHarness({ enabled: 1 });
-  const response = await ownerCtraderControl(
-    request("/v1/owner/ctrader/server"),
-    harness.env,
-    { subject: "different-user" },
-  );
-  assert.equal(response.status, 200);
-  assert.equal((await response.json()).enabled, true);
-  assert.equal(harness.state.enabled, 1);
-  assert.equal(harness.operations.length, 0);
-});
-
-test("Binance Spot and cTrader controls isolate ON/OFF state and cTrader Durable Objects per Firebase account", async () => {
-  const states = new Map();
-  const operations = [];
-  const db = {
-    async batch() { return []; },
-    prepare(sql) {
-      let values = [];
-      return {
-        bind(...args) { values = args; return this; },
-        async first() {
-          if (sql.includes("SELECT enabled FROM spot_market_data_control") ||
-              sql.includes("SELECT enabled FROM ctrader_market_data_control")) return { enabled: 1 };
-          if (sql.includes("SELECT enabled,revision,updated_at_ms AS updatedAtMs FROM account_market_feed_controls")) {
-            const [subject, provider] = values;
-            return states.get(subject + ":" + provider) || { enabled: 0, revision: 0, updatedAtMs: 0 };
-          }
-          if (sql.includes("INSERT INTO account_market_feed_controls")) {
-            const [subject, provider, enabled, updatedAtMs] = values;
-            const prior = states.get(subject + ":" + provider) || { revision: 0 };
-            const next = { enabled, revision: prior.revision + 1, updatedAtMs };
-            states.set(subject + ":" + provider, next);
-            return next;
-          }
-          return null;
-        },
-        async all() { return { results: [] }; },
-      };
-    },
-  };
-  const namespace = {
-    idFromName(name) { return name; },
-    get(id) { return { async fetch(url) {
-      const operation = String(url).split("/").at(-1);
-      operations.push({ id, operation });
-      return new Response(JSON.stringify(operation === "enable"
-        ? { explicitOnConfirmed: true }
-        : { confirmed: true }), { status: 200, headers: { "content-type": "application/json" } });
-    }}; },
-  };
-  const env = {
-    DB: db, SPOT_HUB: namespace, CTRADER_HUB: namespace,
-    BINANCE_SPOT_SOURCE_APPROVED: "true", BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
-    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true", BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT",
-    CTRADER_CLIENT_ID: "client", CTRADER_CLIENT_SECRET: "secret", CTRADER_REFRESH_TOKEN: "refresh",
-    CTRADER_ACCOUNT_ID: "12345", CTRADER_ALLOWED_SYMBOLS: "EURUSD",
-    CTRADER_SOURCE_APPROVED: "true", CTRADER_PROVIDER_TERMS_VERIFIED: "true",
-    CTRADER_ZERO_COST_BILLING_VERIFIED: "true",
-  };
-  const a = { subject: "firebase-account-a" }, b = { subject: "firebase-account-b" };
-  const spotOn = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: true }),
-  }), env, a);
-  assert.equal(spotOn.status, 200);
-  const spotB = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream"), env, b);
-  assert.equal((await spotB.json()).enabled, false);
-  const spotOff = await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream", {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: false }),
-  }), env, a);
-  assert.equal(spotOff.status, 200);
-  assert.equal((await ownerSpotUpstreamControl(request("/v1/owner/spot/upstream"), env, b).then(r => r.json())).enabled, false);
-
-  const ctraderOnA = await ownerCtraderControl(request("/v1/owner/ctrader/server", {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: true }),
-  }), env, a);
-  assert.equal(ctraderOnA.status, 200);
-  const ctraderBInitial = await ownerCtraderControl(request("/v1/owner/ctrader/server"), env, b);
-  assert.equal((await ctraderBInitial.json()).enabled, false);
-  const ctraderOnB = await ownerCtraderControl(request("/v1/owner/ctrader/server", {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: true }),
-  }), env, b);
-  assert.equal(ctraderOnB.status, 200);
-  const ctraderOffA = await ownerCtraderControl(request("/v1/owner/ctrader/server", {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: false }),
-  }), env, a);
-  assert.equal(ctraderOffA.status, 200);
-  const ctraderBAfter = await ownerCtraderControl(request("/v1/owner/ctrader/server"), env, b);
-  assert.equal((await ctraderBAfter.json()).enabled, true);
-  assert.ok(operations.some(item => item.id === "ctrader:user:firebase-account-a"));
-  assert.ok(operations.some(item => item.id === "ctrader:user:firebase-account-b"));
+test("retired cTrader control, ticket and WSS handlers return 410 without touching D1 or Durable Objects", async () => {
+  const forbidden = { prepare() { throw new Error("retired cTrader must not query D1"); } };
+  const namespace = { idFromName() { throw new Error("retired cTrader must not access a DO"); }, get() { throw new Error("retired cTrader must not access a DO"); } };
+  const control = await ownerCtraderControl(request("/v1/owner/ctrader/server"), { DB: forbidden, CTRADER_HUB: namespace }, { subject: "user" });
+  const ticket = await issueCtraderWebSocketTicket(request("/v1/auth/ctrader-websocket-ticket", { method: "POST" }), { DB: forbidden, CTRADER_HUB: namespace });
+  const stream = await connectCtraderWebSocket(request("/ws/ctrader-market-data", { headers: { Upgrade: "websocket" } }), { DB: forbidden, CTRADER_HUB: namespace });
+  for (const response of [control, ticket, stream]) {
+    assert.equal(response.status, 410);
+    assert.deepEqual(await response.json(), { error: "provider_retired", provider: "ctrader_open_api", status: "retired" });
+  }
 });
 
 test("production Binance Spot approval manifest matches verified production configuration while test remains fail-closed", () => {

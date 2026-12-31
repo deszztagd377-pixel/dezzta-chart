@@ -41,67 +41,18 @@ test("production Binance Spot approval, terms, and billing gates match the verif
   }
 });
 
-test("cTrader readiness requires each provider approval, terms, and zero-cost gate independently", () => {
-  const valid = {
-    CTRADER_CLIENT_ID: "test-client-id",
-    CTRADER_CLIENT_SECRET: "test-client-secret",
-    CTRADER_REFRESH_TOKEN: "test-refresh-token",
-    CTRADER_ACCOUNT_ID: "12345",
-    CTRADER_ALLOWED_SYMBOLS: "EURUSD",
-    CTRADER_SOURCE_APPROVED: "true",
-    CTRADER_PROVIDER_TERMS_VERIFIED: "true",
-    CTRADER_ZERO_COST_BILLING_VERIFIED: "true",
-  };
-  assert.equal(ctraderConfigReady(valid).ready, true);
-  for (const key of [
-    "CTRADER_SOURCE_APPROVED",
-    "CTRADER_PROVIDER_TERMS_VERIFIED",
-    "CTRADER_ZERO_COST_BILLING_VERIFIED",
-  ]) {
-    const readiness = ctraderConfigReady({ ...valid, [key]: "false" });
-    assert.equal(readiness.ready, false, key);
-    assert.ok(readiness.missingConfiguration.includes(key), key);
-  }
-});
-
-test("cTrader account IDs must be positive signed-64-bit decimal identifiers", () => {
-  const base = {
-    CTRADER_CLIENT_ID: "test-client-id",
-    CTRADER_CLIENT_SECRET: "test-client-secret",
-    CTRADER_REFRESH_TOKEN: "test-refresh-token",
-    CTRADER_ALLOWED_SYMBOLS: "EURUSD",
-    CTRADER_SOURCE_APPROVED: "true",
-    CTRADER_PROVIDER_TERMS_VERIFIED: "true",
-    CTRADER_ZERO_COST_BILLING_VERIFIED: "true",
-  };
-  for (const accountId of ["", "0", "-1", "1.5", "abc", "9223372036854775808"]) {
-    const readiness = ctraderConfigReady({ ...base, CTRADER_ACCOUNT_ID: accountId });
-    assert.equal(readiness.accountIdValid, false, accountId);
-    assert.equal(readiness.ready, false, accountId);
-    assert.ok(readiness.missingConfiguration.includes("CTRADER_ACCOUNT_ID"), accountId);
-  }
-  const maxSigned64 = ctraderConfigReady({ ...base, CTRADER_ACCOUNT_ID: "9223372036854775807" });
-  assert.equal(maxSigned64.accountIdValid, true);
-});
-
-test("cTrader readiness uses the authenticated provider catalogue when no optional allowlist is configured", () => {
-  const base = {
-    CTRADER_CLIENT_ID: "test-client-id",
-    CTRADER_CLIENT_SECRET: "test-client-secret",
-    CTRADER_REFRESH_TOKEN: "test-refresh-token",
+test("cTrader provider readiness is retired regardless of legacy credentials", () => {
+  const result = ctraderConfigReady({
+    CTRADER_CLIENT_ID: "legacy-client",
+    CTRADER_CLIENT_SECRET: "legacy-secret",
+    CTRADER_REFRESH_TOKEN: "legacy-refresh",
     CTRADER_ACCOUNT_ID: "12345",
     CTRADER_SOURCE_APPROVED: "true",
     CTRADER_PROVIDER_TERMS_VERIFIED: "true",
     CTRADER_ZERO_COST_BILLING_VERIFIED: "true",
-  };
-  assert.equal(ctraderConfigReady({ ...base }).ready, true);
-  assert.equal(ctraderConfigReady({ ...base }).symbolMode, "authenticated_provider_catalogue");
-  for (const symbols of [
-    "EURUSD,,GBPUSD", "EURUSD,EURUSD", "@@@", "---",
-    "EURUSD,EUR.USD", "EURUSD,eur_usd", "EURUSD,EUR-USD",
-  ]) {
-    const readiness = ctraderConfigReady({ ...base, CTRADER_ALLOWED_SYMBOLS: symbols });
-    assert.equal(readiness.ready, false, symbols);
-    assert.ok(readiness.missingConfiguration.includes("CTRADER_ALLOWED_SYMBOLS"), symbols);
-  }
+  });
+  assert.equal(result.ready, false);
+  assert.equal(result.retired, true);
+  assert.equal(result.provider, "ctrader_open_api");
+  assert.equal(result.reason, "provider_retired");
 });
