@@ -353,6 +353,9 @@ export class CtraderMarketHub {
 
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname !== "/internal/health" && url.pathname !== "/internal/stop") {
+      return json({ error: "provider_retired" }, 410);
+    }
     if (url.pathname === "/internal/health" && request.method === "GET") {
       return json(this.health());
     }

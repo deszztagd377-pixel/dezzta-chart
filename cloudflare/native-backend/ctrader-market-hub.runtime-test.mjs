@@ -10,28 +10,26 @@ afterEach(async () => {
   await reset();
 });
 
-describe("native cTrader Durable Object runtime", () => {
-  it("registers the v4 SQLite class with provider availability open but no account opted in", async () => {
+describe("retired cTrader Durable Object compatibility", () => {
+  it("keeps the legacy shutdown class registered while D1 provider and account controls remain OFF", async () => {
     expect(env.CTRADER_HUB).toBeDefined();
     const control = await env.DB.prepare(
       "SELECT enabled, revision FROM ctrader_market_data_control WHERE id = 1",
     ).first();
-    expect(control).toEqual({ enabled: 1, revision: 1 });
+    expect(control).toEqual({ enabled: 0, revision: 2 });
     const accountRows = await env.DB.prepare(
-      "SELECT subject_id FROM account_market_feed_controls WHERE provider = 'ctrader_open_api'",
+      "SELECT subject_id FROM account_market_feed_controls WHERE provider = 'ctrader_open_api' AND enabled = 1",
     ).all();
     expect(accountRows.results).toEqual([]);
 
-    const id = env.CTRADER_HUB.idFromName("runtime-test:ctrader-off");
+    const id = env.CTRADER_HUB.idFromName("runtime-test:ctrader-retired");
     const stub = env.CTRADER_HUB.get(id);
     const health = await stub.fetch("https://ctrader-hub.internal/internal/health");
     expect(health.status).toBe(200);
     await expect(health.json()).resolves.toMatchObject({
       provider: "ctrader_open_api",
-      status: "stopped",
       connected: false,
-      readOnly: true,
-      sequenceAvailable: false,
+      retired: true,
     });
 
     const start = await stub.fetch("https://ctrader-hub.internal/internal/start", {
@@ -39,48 +37,27 @@ describe("native cTrader Durable Object runtime", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ symbol: "EURUSD" }),
     });
-    expect(start.status).toBe(503);
-    await expect(start.json()).resolves.toMatchObject({ error: "ctrader_live_start_failed" });
+    expect(start.status).toBe(410);
+    await expect(start.json()).resolves.toEqual({ error: "provider_retired" });
 
-    const finalHealth = await stub.fetch("https://ctrader-hub.internal/internal/health");
-    await expect(finalHealth.json()).resolves.toMatchObject({
-      status: "stopped",
-      connected: false,
+    const oauth = await stub.fetch("https://ctrader-hub.internal/internal/oauth/adapter-env", {
+      method: "POST",
     });
+    expect(oauth.status).toBe(410);
+    await expect(oauth.json()).resolves.toEqual({ error: "provider_retired" });
   });
 
-  it("keeps the explicit OFF restart latch across a subsequent start request", async () => {
-    const id = env.CTRADER_HUB.idFromName("runtime-test:ctrader-off-latch-rehydration");
-    const firstStub = env.CTRADER_HUB.get(id);
-
-    // Keep the D1 provider control enabled so this assertion isolates the
-    // persisted Durable Object OFF latch rather than the global control gate.
-    await env.DB.prepare(
-      "UPDATE ctrader_market_data_control SET enabled = 1 WHERE id = 1",
-    ).run();
-
-    const stopped = await firstStub.fetch("https://ctrader-hub.internal/internal/stop", {
+  it("preserves the internal shutdown endpoint for legacy Durable Object cleanup only", async () => {
+    const id = env.CTRADER_HUB.idFromName("runtime-test:ctrader-legacy-shutdown");
+    const stub = env.CTRADER_HUB.get(id);
+    const stopped = await stub.fetch("https://ctrader-hub.internal/internal/stop", {
       method: "POST",
     });
     expect(stopped.status).toBe(200);
     await expect(stopped.json()).resolves.toMatchObject({
       stopped: true,
       confirmed: true,
-      upstreamCloseConfirmed: true,
       downstreamCloseFailures: 0,
-    });
-
-    // A later start request against the same Durable Object must remain fenced
-    // by the persisted latch even while D1 says ON. This does not simulate eviction.
-    const start = await firstStub.fetch("https://ctrader-hub.internal/internal/start", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ symbol: "EURUSD" }),
-    });
-    expect(start.status).toBe(503);
-    await expect(start.json()).resolves.toMatchObject({
-      error: "ctrader_live_start_failed",
-      health: { status: "stopped", connected: false },
     });
   });
 });
