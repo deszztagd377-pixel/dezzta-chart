@@ -1781,7 +1781,7 @@ async function ownerMarketFeedControl(request, env) {
   if (authentication.response) return authentication.response;
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const body = await readSmallJson(request, 1024);
-  const allowed = ["binance_spot", "binance_perpetual", "biquote", "lighter", "strike_finance", "alcor_exchange", "hibachi"];
+  const allowed = ["binance_spot", "binance_perpetual", "biquote", "mpofae", "lighter", "strike_finance", "alcor_exchange", "hibachi"];
   if (!body || Object.keys(body).sort().join(",") !== "enabled,provider" ||
       typeof body.provider !== "string" || !allowed.includes(body.provider) ||
       typeof body.enabled !== "boolean") {
@@ -1797,6 +1797,7 @@ async function ownerMarketFeedControl(request, env) {
       }), env, authentication.principal);
     }
     if (provider === "biquote") return stopBiquoteForSubject(env, subject);
+    if (provider === "mpofae") return stopMpoFaeForSubject(env, subject);
     if (["lighter", "strike_finance", "alcor_exchange", "hibachi"].includes(provider)) {
       return disableMpoFaeAccountFeed(env, subject, [provider]);
     }
@@ -1816,6 +1817,8 @@ async function ownerMarketFeedControl(request, env) {
     if (env.BIQUOTE_SOURCE_APPROVED !== "true") return json({ enabled: false, error: "provider_gate_blocked" }, 409);
     const server = await env.DB.prepare("SELECT enabled FROM websocket_server_control WHERE id=1").first();
     if (server?.enabled !== 1) return json({ enabled: false, error: "global_websocket_server_off" }, 409);
+  } else if (provider === "mpofae") {
+    return json({ enabled: false, error: "provider_group_enable_not_supported" }, 409);
   } else {
     const global = await env.DB.prepare("SELECT enabled FROM mpofae_market_data_control WHERE id=1").first();
     if (global?.enabled !== 1) return json({ enabled: false, error: "mpofae_global_control_off" }, 409);

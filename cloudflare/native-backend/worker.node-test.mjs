@@ -2900,6 +2900,7 @@ test("MPOFAE account OFF closes the live session even when D1 persistence fails"
         },
       };
     },
+    async batch() { return []; },
   };
   const namespace = {
     idFromName: value => value,
@@ -2924,6 +2925,75 @@ test("MPOFAE account OFF closes the live session even when D1 persistence fails"
       transportShutdownConfirmed: true,
     });
     assert.equal(disconnectCalls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("MPOFAE group OFF persists every provider and drains one subject session", async () => {
+  const originalFetch = globalThis.fetch;
+  let controlWrites = 0;
+  let disconnectCalls = 0;
+  const db = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async first() {
+          if (sql.includes("INSERT INTO account_market_feed_controls")) {
+            controlWrites += 1;
+            return { enabled: 0 };
+          }
+          return null;
+        },
+      };
+    },
+    async batch() { return []; },
+  };
+  const namespace = {
+    idFromName: value => value,
+    get: () => ({ fetch: async () => {
+      disconnectCalls += 1;
+      return Response.json({ shutdownConfirmed: true });
+    } }),
+  };
+  try {
+    globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false });
+    const token = makeSignedFirebaseToken();
+    const response = await worker.fetch(request("/v1/owner/market-feeds/control", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "mpofae", enabled: false }),
+    }), { DB: db, QUOTE_HUB: namespace, ...firebaseVerifierEnv });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      enabled: false, shutdownConfirmed: true,
+      controlPersistenceConfirmed: true, transportShutdownConfirmed: true,
+    });
+    assert.equal(controlWrites, 4);
+    assert.equal(disconnectCalls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("MPOFAE group ON is rejected; each provider needs an individual deliberate ON", async () => {
+  const originalFetch = globalThis.fetch;
+  let writes = 0;
+  const db = {
+    prepare() { return { bind() { return this; }, async first() { writes += 1; return { enabled: 1 }; } }; },
+    async batch() { return []; },
+  };
+  try {
+    globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false });
+    const token = makeSignedFirebaseToken();
+    const response = await worker.fetch(request("/v1/owner/market-feeds/control", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "mpofae", enabled: true }),
+    }), { DB: db, ...firebaseVerifierEnv });
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), { enabled: false, error: "provider_group_enable_not_supported" });
+    assert.equal(writes, 0);
   } finally {
     globalThis.fetch = originalFetch;
   }
