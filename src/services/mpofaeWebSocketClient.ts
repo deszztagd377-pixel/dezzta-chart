@@ -166,7 +166,7 @@ export function connectMpoFaeWebSocket(options: MpoFaeWebSocketOptions): MpoFaeW
   const clearHandshakeTimeout = () => { if (timeout !== null) clearTimeout(timeout); timeout = null; };
 
   timeout = setTimeout(() => {
-    if (socket.readyState !== WebSocket.OPEN) {
+    if (socket.readyState !== 1) {
       options.onError?.(new Error("MPOFAE WebSocket handshake timed out."));
       try { socket.close(1008, "MPOFAE handshake timeout"); } catch {}
     }
@@ -201,18 +201,18 @@ export function connectMpoFaeWebSocket(options: MpoFaeWebSocketOptions): MpoFaeW
   socket.addEventListener("close", event => {
     clearHandshakeTimeout();
     settledClose = true;
-    setState("closed");
+    if (state !== "error") setState("closed");
     options.onClose?.(event.code, event.reason || "");
   });
 
   return {
     close(reason = "MPOFAE stream stopped") {
       clearHandshakeTimeout();
-      if (socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) return;
+      if (socket.readyState === 3 || socket.readyState === 2) return;
       try { socket.close(1000, reason.slice(0, 120)); } catch {}
     },
     closeAndWait(waitMs = 2_500) {
-      if (socket.readyState === WebSocket.CLOSED || settledClose) return Promise.resolve(true);
+      if (socket.readyState === 3 || settledClose) return Promise.resolve(true);
       return new Promise(resolve => {
         let settled = false;
         const finish = (confirmed: boolean) => {
@@ -221,7 +221,7 @@ export function connectMpoFaeWebSocket(options: MpoFaeWebSocketOptions): MpoFaeW
           clearTimeout(wait);
           resolve(confirmed);
         };
-        const wait = setTimeout(() => finish(socket.readyState === WebSocket.CLOSED || settledClose), waitMs);
+        const wait = setTimeout(() => finish(socket.readyState === 3 || settledClose), waitMs);
         socket.addEventListener("close", () => finish(true), { once: true });
         this.close();
       });

@@ -28,16 +28,16 @@ afterEach(() => vi.useRealTimers());
 
 describe("MPOFAE WebSocket client", () => {
   it("sends the one-time ticket in the negotiated subprotocol, never in the URL", () => {
-    let socket: FakeSocket | null = null;
+    const sockets: FakeSocket[] = [];
     const connection = connectMpoFaeWebSocket({
       baseUrl: "https://wss.example.test/prefix",
       ticket: "a".repeat(64),
-      webSocketFactory: (url, protocols) => { socket = new FakeSocket(url, protocols); return socket as unknown as WebSocket; },
+      webSocketFactory: (url, protocols) => { const socket = new FakeSocket(url, protocols); sockets.push(socket); return socket as unknown as WebSocket; },
       onMessage: vi.fn(),
     });
-    expect(socket?.url).toBe("wss://wss.example.test/ws/mpofae-market-data");
-    expect(socket?.protocols).toEqual(["dezzta.mpofae.v1", "dezzta.mpofae-ticket." + "a".repeat(64)]);
-    expect(socket?.url).not.toContain("ticket");
+    expect(sockets[0].url).toBe("wss://wss.example.test/ws/mpofae-market-data");
+    expect(sockets[0].protocols).toEqual(["dezzta.mpofae.v1", "dezzta.mpofae-ticket." + "a".repeat(64)]);
+    expect(sockets[0].url).not.toContain("ticket");
     expect(connection.state).toBe("connecting");
   });
 
