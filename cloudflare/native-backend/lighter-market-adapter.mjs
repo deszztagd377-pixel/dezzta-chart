@@ -1,0 +1,75 @@
+import {
+  decodeProviderFrame, requireRecord, providerDecimal, providerUint,
+  providerTimestampMs, providerSymbol, freezeProviderEvent, assertExpectedSymbol,
+} from "./provider-adapter-primitives.mjs";
+
+function parseBookLevels(value, label, allowZero) {
+  if (!Array.isArray(value) || value.length > 5000) throw new TypeError("Invalid Lighter " + label);
+  return value.map((level, index) => {
+    requireRecord(level, "Lighter " + label + " level");
+    return Object.freeze({
+      price: providerDecimal(level.price, label + " price", { positive: true }),
+      quantity: providerDecimal(level.size, label + " size", { positive: !allowZero }),
+    });
+  });
+}
+
+function parseTrade(value, expectedMarketId, expectedSymbol) {
+  requireRecord(value, "Lighter trade");
+  if (String(value.market_id) !== String(expectedMarketId)) throw new TypeError("Lighter trade market mismatch");
+  const symbol = providerSymbol(value.market_symbol || expectedSymbol, "Lighter trade symbol");
+  assertExpectedSymbol(symbol, expectedSymbol, "Lighter");
+  if (typeof value.is_maker_ask !== "boolean") throw new TypeError("Invalid Lighter maker-side flag");
+  return freezeProviderEvent({
+    type: "trade",
+    provider: "lighter",
+    venue: "lighter",
+    marketType: value.market_kind === "spot" ? "spot" : value.market_kind === "perps" ? "perpetual" : "binary_option",
+    marketId: String(expectedMarketId),
+    symbol,
+    tradeId: providerUint(value.trade_id_str ?? value.trade_id, "Lighter trade id"),
+    tradeKind: ["trade", "liquidation", "deleverage", "market-settlement"].includes(value.type) ? value.type : "unknown",
+    price: providerDecimal(value.price, "Lighter trade price", { positive: true }),
+    quantity: providerDecimal(value.size, "Lighter trade size", { positive: true }),
+    takerSide: value.is_maker_ask ? "buy" : "sell",
+    eventTimeMs: providerTimestampMs(value.timestamp, "Lighter trade timestamp"),
+    blockHeight: value.block_height === undefined ? null : providerUint(value.block_height, "Lighter block height"),
+  });
+}
+
+export function parseLighterMarketFrame(input, { marketId, symbol }) {
+  if (marketId === undefined || marketId === null || !String(marketId).match(/^(0|[1-9][0-9]*)$/)) {
+    throw new TypeError("A valid Lighter market id is required");
+  }
+  providerSymbol(symbol, "expected Lighter symbol");
+  const frame = decodeProviderFrame(input, "Lighter");
+  if (frame.error) throw new Error("Lighter subscription error: " + String(frame.error.message || frame.error.code || "unknown"));
+  if (frame.type === "connected" || frame.type === "authenticated" || frame.type === "shutdown") return [];
+  if (frame.type === "subscribed/order_book" || frame.type === "update/order_book") {
+    if (frame.channel !== "order_book:" + marketId) throw new TypeError("Lighter order-book channel mismatch");
+    const book = requireRecord(frame.order_book, "Lighter order book");
+    const snapshot = frame.type === "subscribed/order_book";
+    const event = {
+      type: snapshot ? "book_snapshot" : "book_delta",
+      provider: "lighter",
+      venue: "lighter",
+      marketType: "perpetual",
+      marketId: String(marketId),
+      symbol,
+      sequence: providerUint(book.nonce, "Lighter book nonce"),
+      beginSequence: book.begin_nonce === undefined ? null : providerUint(book.begin_nonce, "Lighter begin nonce"),
+      offset: book.offset === undefined ? null : providerUint(book.offset, "Lighter book offset"),
+      eventTimeMs: providerTimestampMs(book.last_updated_at ?? frame.timestamp, "Lighter book timestamp"),
+      bids: parseBookLevels(book.bids, "bids", !snapshot),
+      asks: parseBookLevels(book.asks, "asks", !snapshot),
+    };
+    return [freezeProviderEvent(event)];
+  }
+  if (frame.type === "subscribed/trade" || frame.type === "update/trade") {
+    if (frame.channel !== "trade:" + marketId) throw new TypeError("Lighter trade channel mismatch");
+    if (!Array.isArray(frame.trades)) throw new TypeError("Invalid Lighter trades array");
+    return frame.trades.map(trade => parseTrade(trade, marketId, symbol));
+  }
+  if (typeof frame.type === "string" && frame.type.startsWith("subscribed/")) return [];
+  throw new TypeError("Unsupported Lighter market frame");
+}

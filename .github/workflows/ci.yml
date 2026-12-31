@@ -187,6 +187,19 @@ jobs:
           node --check cloudflare/native-backend/benchmark-ctrader-live.mjs
           node --test cloudflare/native-backend/benchmark-ctrader-live.node-test.mjs
 
+      - name: Test MPOFAE public market-data adapter parsers
+        if: ${{ always() && !cancelled() }}
+        run: |
+          node --check cloudflare/native-backend/provider-adapter-primitives.mjs
+          node --check cloudflare/native-backend/lighter-market-adapter.mjs
+          node --test cloudflare/native-backend/lighter-market-adapter.node-test.mjs
+          node --check cloudflare/native-backend/strike-l3-adapter.mjs
+          node --test cloudflare/native-backend/strike-l3-adapter.node-test.mjs
+          node --check cloudflare/native-backend/alcor-mbo-adapter.mjs
+          node --test cloudflare/native-backend/alcor-mbo-adapter.node-test.mjs
+          node --check cloudflare/native-backend/hibachi-market-adapter.mjs
+          node --test cloudflare/native-backend/hibachi-market-adapter.node-test.mjs
+
       - name: Test Binance live benchmark path selection
         if: ${{ always() && !cancelled() }}
         run: node --test scripts/should-run-binance-live-benchmark.node-test.mjs
