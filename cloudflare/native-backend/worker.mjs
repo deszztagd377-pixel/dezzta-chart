@@ -1458,6 +1458,29 @@ async function confirmProviderShutdowns(handlers) {
   return { confirmed: providers.every(result => result.confirmed), providers };
 }
 
+async function stopLegacyCtraderForSubject(env, subject) {
+  if (!validDurableObjectNamespace(env?.CTRADER_HUB)) {
+    return json({ enabled: false, shutdownConfirmed: false, error: "legacy_shutdown_binding_missing" }, 503);
+  }
+  try {
+    const control = await writeAccountFeedControl(env.DB, subject, "ctrader_open_api", false);
+    if (!control || control.enabled !== 0) {
+      return json({ enabled: false, shutdownConfirmed: false, error: "legacy_account_control_unconfirmed" }, 503);
+    }
+    const stub = env.CTRADER_HUB.get(env.CTRADER_HUB.idFromName("ctrader:user:" + subject));
+    const response = await stub.fetch("https://ctrader-hub.internal/internal/stop", { method: "POST" });
+    const result = await response.json().catch(() => null);
+    const confirmed = response.ok && result?.confirmed === true && result?.retired === true;
+    return json({
+      enabled: false,
+      shutdownConfirmed: confirmed,
+      legacyShutdownOnly: true,
+    }, confirmed ? 200 : 503);
+  } catch {
+    return json({ enabled: false, shutdownConfirmed: false, error: "legacy_shutdown_unconfirmed" }, 503);
+  }
+}
+
 async function ownerMarketFeedsOff(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "market_feed_shutdown_unavailable" }, 503);
   const authentication = await authenticateRequest(request, env);
@@ -1466,8 +1489,10 @@ async function ownerMarketFeedsOff(request, env) {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ enabled: false }),
   });
+  const subject = authentication.principal.subject;
   const handlers = [
     ["binanceSpot", () => ownerSpotUpstreamControl(internalRequest(), env, authentication.principal)],
+    ["ctrader", () => stopLegacyCtraderForSubject(env, subject)],
   ];
   const shutdown = await confirmProviderShutdowns(handlers);
   return json({

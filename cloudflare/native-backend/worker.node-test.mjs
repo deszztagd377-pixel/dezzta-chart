@@ -406,12 +406,16 @@ test("authenticated account batch OFF turns off only that Firebase subject witho
     assert.equal(payload.scope, "authenticated-user-only");
     assert.deepEqual(payload.providers, [
       { provider: "binanceSpot", confirmed: true, status: 200, error: null },
+      { provider: "ctrader", confirmed: true, status: 200, error: null },
     ]);
     assert.equal(accountStates.get("firebase-account-a:binance_spot").enabled, 0);
     assert.equal(accountStates.get("firebase-account-a:binance_spot").revision, 4);
+    assert.equal(accountStates.get("firebase-account-a:ctrader_open_api").enabled, 0);
+    assert.equal(accountStates.get("firebase-account-a:ctrader_open_api").revision, 1);
     assert.equal(accountStates.get("firebase-account-b:binance_spot").enabled, 1);
     assert.deepEqual(providerMasterReads.sort(), ["binance_spot"]);
     assert.ok(doCalls.some(call => call.id === "binance-spot:market-data:v1" && call.path.endsWith("/disconnect-subject")));
+    assert.ok(doCalls.some(call => call.id === "ctrader:user:firebase-account-a" && call.path.endsWith("/internal/stop")));
   } finally {
     globalThis.fetch = originalFetch;
   }
