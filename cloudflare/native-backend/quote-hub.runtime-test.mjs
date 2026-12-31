@@ -113,6 +113,17 @@ describe("native BIQUOTE Durable Object runtime", () => {
       }
     });
 
+    const duplicateResponse = await stub.fetch("https://quote-hub.internal/internal/mpofae-control", {
+      method: "GET",
+      headers: {
+        Upgrade: "websocket",
+        "X-Session-Subject": "runtime_user_a",
+        "X-Session-Id": "33333333-3333-4333-8333-333333333333",
+        "X-Session-Providers": JSON.stringify(["lighter"]),
+      },
+    });
+    expect(duplicateResponse.status).toBe(409);
+
     const otherResponse = await stub.fetch("https://quote-hub.internal/internal/mpofae-control", {
       method: "GET",
       headers: {

@@ -2,7 +2,7 @@
 
 Review date: 2026-12-31
 
-This document records the current protocol contracts used by the DEZZTA CHART provider adapters. It is an engineering contract, not evidence that a provider is already connected to the production Worker or Android APK.
+This document records the current protocol contracts used by the DEZZTA CHART provider adapters. The Worker-side ticketed proxy and per-user control channel are implemented in the branch, but production WSS events and Android E2E remain unverified.
 
 ## Evidence levels
 
@@ -10,10 +10,10 @@ This document records the current protocol contracts used by the DEZZTA CHART pr
 |---|---|---|---|---|---|
 | Binance | Existing implementation | Existing | Existing smoke path; APK E2E still separate | Existing | Existing approval flags; re-check provider terms |
 | biquote | Existing SignalR implementation | Existing | Existing | Existing | Attribution and redistribution approval gate |
-| Lighter | Implemented; unit-tested | Prior read-only catalog/snapshot checks | NOT TESTED in this repository checkpoint | NOT INTEGRATED | BLOCKED — RIGHTS VERIFICATION |
-| Strike Finance | Implemented; unit-tested | Prior public L3 snapshot check | NOT TESTED in this repository checkpoint | NOT INTEGRATED | BLOCKED — RIGHTS VERIFICATION |
-| Alcor Exchange | Implemented; unit-tested | Prior Telos order-book snapshot check | NOT TESTED in this repository checkpoint | NOT INTEGRATED | BLOCKED — RIGHTS VERIFICATION |
-| Hibachi | Implemented; unit-tested | Prior public market inventory check | NOT TESTED in this repository checkpoint | NOT INTEGRATED | BLOCKED — RIGHTS VERIFICATION |
+| Lighter | Implemented; unit-tested | Prior read-only catalog/snapshot checks | NOT TESTED in this repository checkpoint | Worker proxy code integrated; production deployment pending | BLOCKED — RIGHTS VERIFICATION |
+| Strike Finance | Implemented; unit-tested | Prior public L3 snapshot check | NOT TESTED in this repository checkpoint | Worker proxy code integrated; production deployment pending | BLOCKED — RIGHTS VERIFICATION |
+| Alcor Exchange | Implemented; unit-tested | Prior Telos order-book snapshot check | NOT TESTED in this repository checkpoint | Worker proxy code integrated; production deployment pending | BLOCKED — RIGHTS VERIFICATION |
+| Hibachi | Implemented; unit-tested | Prior public market inventory check | NOT TESTED in this repository checkpoint | Worker proxy code integrated; production deployment pending | BLOCKED — RIGHTS VERIFICATION |
 
 Public endpoints and anonymous access do not grant commercial redistribution rights. The four additional providers remain fail-closed until terms explicitly permit the intended in-app use and redistribution.
 

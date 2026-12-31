@@ -214,6 +214,11 @@ export class BiquoteQuoteHub {
         new Set(providers).size !== providers.length) {
       return json({ error: "invalid_control_session" }, 400);
     }
+    const activeSession = this.ctx.getWebSockets().some(socket => {
+      const attachment = socket.deserializeAttachment();
+      return attachment?.role === "mpofae-control" && attachment.subjectId === subjectId;
+    });
+    if (activeSession) return json({ error: "mpofae_session_already_active" }, 409);
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);

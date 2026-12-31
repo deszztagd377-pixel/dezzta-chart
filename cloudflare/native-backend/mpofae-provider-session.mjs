@@ -164,16 +164,17 @@ export class MpoFaeProviderSession {
   }
 
   sendEvent(state, event, sequenceIntegrity) {
+    const normalizedEvent = Object.freeze({ ...event, venue: state.config.venue });
     return this.send({
       type: "market_data",
       schemaVersion: 1,
       canonicalInstrumentId: this.canonicalInstrumentId,
       provider: state.config.provider,
-      venue: event.venue || state.config.venue,
+      venue: state.config.venue,
       providerTimestampMs: event.eventTimeMs ?? null,
       receivedAtMs: this.now(),
       sequenceIntegrity,
-      event,
+      event: normalizedEvent,
     });
   }
 

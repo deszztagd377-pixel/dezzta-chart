@@ -2019,7 +2019,7 @@ async function getProviderHealth(env) {
         reason, marketScope, dataTypes, venueIdentityPreserved: true,
         rightsApproved, catalogState: catalog?.sync_state || "missing",
         catalogItemCount: Number(catalog?.item_count || 0), activeMappingCount: mappingCount,
-        wssEventVerified: false, workerIntegrated: false, androidE2EVerified: false,
+        wssEventVerified: false, workerIntegrated: true, androidE2EVerified: false,
       };
     };
     const biquoteCount = Number(biquoteMappings?.mapping_count || 0);
