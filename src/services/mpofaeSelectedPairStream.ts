@@ -34,7 +34,13 @@ export class MpoFaeSelectedPairStream {
   private removeBackgroundObserver: (() => void) | null = null;
   private generation = 0;
   private enabledProviders: MpoFaeProvider[] = [];
-  private stopPromise: Promise<void> | null = null;
+  private operation: Promise<void> = Promise.resolve();
+
+  private enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.operation.then(task, task);
+    this.operation = result.then(() => undefined, () => undefined);
+    return result;
+  }
 
   constructor(private readonly options: MpoFaeSelectedPairStreamOptions) {
     if (!Array.isArray(options.providers) || options.providers.length < 1 || options.providers.length > 4 ||
@@ -51,13 +57,16 @@ export class MpoFaeSelectedPairStream {
     if (this.connection === previous) this.connection = null;
   }
 
-  async start(instrument: MpoFaeSelectedInstrument): Promise<boolean> {
-    if (this.stopPromise) await this.stopPromise;
+  start(instrument: MpoFaeSelectedInstrument): Promise<boolean> {
+    const generation = ++this.generation;
+    return this.enqueue(() => this.startInternal(instrument, generation));
+  }
+
+  private async startInternal(instrument: MpoFaeSelectedInstrument, generation: number): Promise<boolean> {
     if (!instrument || typeof instrument.canonicalInstrumentId !== "string" ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(instrument.canonicalInstrumentId)) {
       throw new Error("MPOFAE selected stream requires a validated canonical instrument ID.");
     }
-    const generation = ++this.generation;
     await this.closeCurrentConnection();
     if (generation !== this.generation) return false;
     this.removeBackgroundObserver?.();
@@ -162,16 +171,11 @@ export class MpoFaeSelectedPairStream {
   }
 
   stop(): Promise<void> {
-    if (this.stopPromise) return this.stopPromise;
-    const stopping = this.stopInternal().finally(() => {
-      if (this.stopPromise === stopping) this.stopPromise = null;
-    });
-    this.stopPromise = stopping;
-    return stopping;
+    const generation = ++this.generation;
+    return this.enqueue(() => this.stopInternal(generation));
   }
 
-  private async stopInternal(): Promise<void> {
-    this.generation += 1;
+  private async stopInternal(_generation: number): Promise<void> {
     const previous = this.connection;
     const closePromise = previous ? previous.closeAndWait(2_500) : Promise.resolve(true);
     if (this.enabledProviders.length > 0) {
