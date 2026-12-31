@@ -198,7 +198,7 @@ test("Server Master shutdown closes authorized and unauthenticated downstream so
     })),
   };
   const result = await hub.closeAllSockets(1012, "WebSocket server is disabled");
-  assert.deepEqual(result, { requested: 2, failed: 0 });
+  assert.deepEqual(result, { requested: 2, failed: 0, controlStopFailures: 0 });
   assert.deepEqual(closed, [
     { socket: "authorized", code: 1012, reason: "WebSocket server is disabled" },
     { socket: "pending-auth", code: 1012, reason: "WebSocket server is disabled" },
@@ -220,7 +220,7 @@ test("Server Master shutdown waits for a socket already in CLOSING state", async
   };
   hub.ctx = { getWebSockets: () => [socket] };
   const result = await hub.closeAllSockets(1012, "WebSocket server is disabled");
-  assert.deepEqual(result, { requested: 1, failed: 0 });
+  assert.deepEqual(result, { requested: 1, failed: 0, controlStopFailures: 0 });
   assert.equal(socket.readyState, 3);
   assert.equal(closeRequests, 0);
 });
@@ -237,7 +237,7 @@ test("Server Master shutdown does not treat a close event without CLOSED state a
     }],
   };
   const result = await hub.closeAllSockets(1012, "WebSocket server is disabled");
-  assert.deepEqual(result, { requested: 1, failed: 1 });
+  assert.deepEqual(result, { requested: 1, failed: 1, controlStopFailures: 0 });
 });
 
 test("SignalR parser preserves record-separated frames", () => {

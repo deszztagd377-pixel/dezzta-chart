@@ -821,7 +821,7 @@ export class BiquoteQuoteHub {
   }
 
   resolveControlStop(socket, message) {
-    const attachment = socket.deserializeAttachment();
+    const attachment = typeof socket.deserializeAttachment === "function" ? socket.deserializeAttachment() : null;
     if (attachment?.role !== "mpofae-control" || typeof message !== "string") return false;
     let payload;
     try { payload = JSON.parse(message); } catch { return false; }
@@ -851,7 +851,7 @@ export class BiquoteQuoteHub {
 
   async closeAuthorizedSockets(code, reason) {
     for (const socket of this.ctx.getWebSockets()) {
-      const attachment = socket.deserializeAttachment();
+      const attachment = typeof socket.deserializeAttachment === "function" ? socket.deserializeAttachment() : null;
       if (attachment?.authorized === true) {
         try { socket.close(code, reason); } catch {}
       }

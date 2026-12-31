@@ -363,6 +363,7 @@ test("authenticated account batch OFF turns off only that Firebase subject witho
           return null;
         },
         async all() { return { results: [] }; },
+        async run() { return { success: true, meta: { changes: 1 } }; },
       };
     },
     async batch() { return []; },
@@ -476,6 +477,7 @@ test("provider health exposes partial existing integrations and blocks unapprove
         },
       };
     },
+    async batch() { return []; },
   };
   const response = await worker.fetch(request("/v1/providers/health"), {
     DB: db,
@@ -2822,6 +2824,7 @@ test("MPOFAE ticket issuance fails closed while the global provider gate is OFF"
         async run() { return { success: true, meta: { changes: 1 } }; },
       };
     },
+    async batch() { return []; },
   };
   try {
     globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false });
@@ -2856,6 +2859,7 @@ test("MPOFAE account provider ON remains blocked until provider rights and zero-
         async run() { throw new Error("Blocked provider must not write account ON"); },
       };
     },
+    async batch() { return []; },
   };
   try {
     globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false });
