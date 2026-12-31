@@ -288,6 +288,8 @@ export class BiquoteQuoteHub {
       "WHERE ticket_hash = ? AND canonical_id = ? AND purpose = 'biquote-quote' " +
       "AND expires_at_ms > ? AND consumed_at_ms IS NULL " +
       "AND origin = ? " +
+       "AND EXISTS (SELECT 1 FROM account_market_feed_controls a " +
+       "WHERE a.subject_id = websocket_tickets.subject_id AND a.provider = 'biquote' AND a.enabled = 1) " +
       "AND EXISTS (SELECT 1 FROM instrument_entitlements e " +
       "JOIN instruments i ON i.canonical_id = e.canonical_id " +
       "WHERE e.subject_id = websocket_tickets.subject_id " +
@@ -334,6 +336,18 @@ export class BiquoteQuoteHub {
       if (!(await this.serverEnabled())) {
         socket.close(1012, "WebSocket server is disabled");
         await this.stopUpstream("server_master_off", 1012);
+        return;
+      }
+      let accountFeedEnabled = false;
+      try {
+        const accountControl = await this.env.DB.prepare(
+          "SELECT enabled FROM account_market_feed_controls WHERE subject_id = ? AND provider = 'biquote'",
+        ).bind(attachment.subjectId).first();
+        accountFeedEnabled = accountControl?.enabled === 1;
+      } catch {}
+      if (!accountFeedEnabled) {
+        socket.close(1012, "Account feed is disabled");
+        try { await this.releaseConsumer(attachment.consumerId); } catch {}
         return;
       }
       try {
