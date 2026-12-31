@@ -84,6 +84,8 @@ describe('SettingsPanel', () => {
     expect(markup).toContain('BiQuote');
     expect(markup).not.toContain('cTrader');
     const source = readFileSync(new URL('./SettingsPanel.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("['biquoteOffConfirmed', 'BiQuote']");
+    expect(source).toContain("['mpoFaeOffConfirmed', 'MPOFAE · 4 providers']");
     expect(source).toContain('Legacy session cleanup');
     expect(source).not.toContain('CtraderServerControl');
   });

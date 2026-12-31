@@ -18,6 +18,8 @@ interface SettingsPanelProps {
 
 const PROVIDER_LABELS: Array<[keyof MarketFeedShutdownResult, string]> = [
   ['spotOffConfirmed', 'Binance Spot'],
+  ['biquoteOffConfirmed', 'BiQuote'],
+  ['mpoFaeOffConfirmed', 'MPOFAE · 4 providers'],
   ['legacySessionOffConfirmed', 'Legacy session cleanup'],
 ];
 
