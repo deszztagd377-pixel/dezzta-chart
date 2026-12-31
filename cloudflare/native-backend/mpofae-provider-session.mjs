@@ -177,6 +177,16 @@ export class MpoFaeProviderSession {
     });
   }
 
+  sendTradeEvent(state, event, integrity) {
+    const key = event.tradeId == null || event.tradeId === ""
+      ? [event.eventTimeMs ?? "", event.price ?? "", event.quantity ?? "", event.takerSide ?? ""].join("|")
+      : String(event.tradeId);
+    if (state.seenTradeIds.has(key)) return false;
+    state.seenTradeIds.add(key);
+    if (state.seenTradeIds.size > 4096) state.seenTradeIds.delete(state.seenTradeIds.values().next().value);
+    return this.sendEvent(state, event, integrity);
+  }
+
   enqueueSnapshot(operation) {
     const next = this.snapshotQueue.then(operation, operation);
     this.snapshotQueue = next.catch(() => undefined);
@@ -271,6 +281,7 @@ export class MpoFaeProviderSession {
         reconnectTimer: null,
         pingTimer: null,
         staleReported: false,
+        seenTradeIds: new Set(),
         status: "connecting",
       };
       this.states.set(config.provider, state);
@@ -341,7 +352,6 @@ export class MpoFaeProviderSession {
           }
           this.applyHibachiEvent(state, item);
         }
-        if (state.status === "connecting" && events.length > 0) this.sendStatus(state, "live");
       } catch (error) {
         this.sendStatus(state, "error", error instanceof Error ? error.message : "provider_frame_invalid");
         this.scheduleReconnect(state, "provider_frame_invalid");
@@ -424,6 +434,8 @@ export class MpoFaeProviderSession {
       state.retryAttempt = 0;
       this.sendEvent(state, event, "snapshot_seeded");
       this.sendStatus(state, "live");
+      const buffered = state.buffered.splice(0);
+      for (const queued of buffered) this.applyLighterEvent(state, queued);
       return;
     }
     if (event.type === "book_delta") {
@@ -437,7 +449,7 @@ export class MpoFaeProviderSession {
       else if (result.status === "resync_required") this.resnapshotOrReconnect(state, result.reason);
       return;
     }
-    if (event.type === "trade") this.sendEvent(state, event, "trade_id_deduplication_required");
+    if (event.type === "trade") this.sendTradeEvent(state, event, "trade_id_deduplicated");
   }
 
   applyHibachiEvent(state, event) {
@@ -447,18 +459,21 @@ export class MpoFaeProviderSession {
       state.retryAttempt = 0;
       this.sendEvent(state, event, "provider_sequence_unavailable");
       this.sendStatus(state, "live");
+      const buffered = state.buffered.splice(0);
+      for (const queued of buffered) this.applyHibachiEvent(state, queued);
       return;
     }
     if (event.type === "book_delta") {
       if (!state.snapshotReady || !state.hibachiBook) {
-        this.resnapshotOrReconnect(state, "hibachi_snapshot_missing");
+        state.buffered.push(event);
+        if (state.buffered.length > 20_000) this.resnapshotOrReconnect(state, "hibachi_snapshot_buffer_limit_exceeded");
         return;
       }
       state.hibachiBook = applyHibachiV1BookEvent(state.hibachiBook, event);
       this.sendEvent(state, event, "provider_sequence_unavailable");
       return;
     }
-    if (event.type === "trade") this.sendEvent(state, event, "provider_trade_id");
+    if (event.type === "trade") this.sendTradeEvent(state, event, "provider_trade_id_deduplicated");
   }
 
   resnapshotOrReconnect(state, reason) {

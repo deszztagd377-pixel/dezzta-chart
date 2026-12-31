@@ -59,7 +59,7 @@ export function parseLighterMarketFrame(input, { marketId, symbol, marketType = 
   providerSymbol(symbol, "expected Lighter symbol");
   const frame = decodeProviderFrame(input, "Lighter");
   if (frame.error) throw new Error("Lighter subscription error: " + String(frame.error.message || frame.error.code || "unknown"));
-  if (frame.type === "connected" || frame.type === "authenticated" || frame.type === "shutdown") return [];
+  if (frame.type === "connected" || frame.type === "authenticated" || frame.type === "shutdown" || frame.type === "pong") return [];
   if (frame.type === "subscribed/order_book" || frame.type === "update/order_book") {
     if (frame.channel !== "order_book:" + marketId) throw new TypeError("Lighter order-book channel mismatch");
     const book = requireRecord(frame.order_book, "Lighter order book");

@@ -105,7 +105,7 @@ export function parseHibachiV1MarketFrame(input, { symbol, marketType = "unknown
     const seconds = providerUint(trade.timestamp, "Hibachi V1 trade timestamp");
     if (BigInt(seconds) < 1000000000n || BigInt(seconds) > 9999999999n) throw new TypeError("Invalid Hibachi V1 trade timestamp seconds");
     const takerSide = trade.takerSide === "Buy" || trade.takerSide === "buy" ? "buy" : trade.takerSide === "Sell" || trade.takerSide === "sell" ? "sell" : null;
-    return [freezeProviderEvent({ type: "trade", provider: "hibachi", venue: "hibachi", marketType, symbol: actualSymbol, sequence: null, tradeId: null, price: providerDecimal(trade.price, "Hibachi V1 trade price", { positive: true }), quantity: providerDecimal(trade.quantity, "Hibachi V1 trade quantity", { positive: true }), takerSide, eventTimeMs: providerTimestampMs((BigInt(seconds) * 1000n).toString(), "Hibachi V1 trade timestamp"), integrity: "provider_trade_sequence_unavailable" })];
+    return [freezeProviderEvent({ type: "trade", provider: "hibachi", venue: "hibachi", marketType, symbol: actualSymbol, sequence: null, tradeId: trade.tradeId ?? trade.trade_id ?? trade.id ?? null, price: providerDecimal(trade.price, "Hibachi V1 trade price", { positive: true }), quantity: providerDecimal(trade.quantity, "Hibachi V1 trade quantity", { positive: true }), takerSide, eventTimeMs: providerTimestampMs((BigInt(seconds) * 1000n).toString(), "Hibachi V1 trade timestamp"), integrity: "provider_trade_sequence_unavailable" })];
   }
   throw new TypeError("Unsupported Hibachi V1 market topic");
 }
