@@ -145,9 +145,10 @@ describe("MpoFaeSelectedPairStream", () => {
     });
     const starting = stream.start(instrument);
     await vi.waitFor(() => expect(getIdToken).toHaveBeenCalledOnce());
-    await stream.stop();
+    const stopping = stream.stop();
     resolveToken("token");
     await expect(starting).resolves.toBe(false);
+    await stopping;
     expect(requestTicket).not.toHaveBeenCalled();
     expect(connect).not.toHaveBeenCalled();
   });
