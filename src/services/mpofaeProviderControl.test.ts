@@ -46,6 +46,19 @@ describe("MPOFAE provider account controls", () => {
     )).rejects.toMatchObject({ status: 409, code: "provider_rights_or_zero_cost_gate_blocked" });
   });
 
+  it("explains when sockets are closed but the OFF state was not persisted", async () => {
+    const fetchImpl = vi.fn(async () => Response.json({
+      enabled: false, shutdownConfirmed: false,
+      controlPersistenceConfirmed: false, transportShutdownConfirmed: true,
+    }, { status: 503 }));
+    await expect(disableMpoFaeProviderFeeds(
+      "https://api.example.test", "firebase-token", fetchImpl as typeof fetch,
+    )).rejects.toMatchObject({
+      status: 503,
+      message: expect.stringContaining("OFF was not persisted in D1"),
+    });
+  });
+
   it("does not call OFF confirmed when only transport shutdown succeeded", async () => {
     const fetchImpl = vi.fn(async () => Response.json({
       enabled: false, shutdownConfirmed: false,

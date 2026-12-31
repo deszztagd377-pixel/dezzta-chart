@@ -59,12 +59,15 @@ async function postControl(
       ? payload as Record<string, unknown> : {};
     if (!response.ok) {
       const code = typeof value.error === "string" ? value.error : "mpofae_provider_control_failed";
-      throw new MpoFaeProviderControlError(
-        code === "provider_rights_or_zero_cost_gate_blocked"
+      const message = value.controlPersistenceConfirmed === false && value.transportShutdownConfirmed === true
+        ? "MPOFAE sockets were closed, but OFF was not persisted in D1. Retry OFF before reconnecting."
+        : code === "provider_rights_or_zero_cost_gate_blocked"
           ? "Provider is blocked until source, terms and zero-cost rights are verified."
           : code === "mpofae_global_control_off"
             ? "MPOFAE global control is OFF."
-            : "MPOFAE provider control was rejected: " + code,
+            : "MPOFAE provider control was rejected: " + code;
+      throw new MpoFaeProviderControlError(
+        message,
         response.status,
         code,
       );

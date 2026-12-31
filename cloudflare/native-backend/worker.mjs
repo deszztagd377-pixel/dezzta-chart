@@ -1747,9 +1747,14 @@ async function disableMpoFaeAccountFeed(env, subject, providers) {
   }));
   const controlPersistenceConfirmed = controlResults.every(Boolean);
   // A failed D1 write must never prevent a best-effort close of the live sockets.
-  const shutdownResponse = await disconnectQuoteHubSubject(env, subject, "mpofae");
-  const shutdownPayload = await shutdownResponse.json().catch(() => null);
-  const transportShutdownConfirmed = shutdownResponse.ok && shutdownPayload?.shutdownConfirmed === true;
+  let transportShutdownConfirmed = false;
+  try {
+    const shutdownResponse = await disconnectQuoteHubSubject(env, subject, "mpofae");
+    const shutdownPayload = await shutdownResponse.json().catch(() => null);
+    transportShutdownConfirmed = shutdownResponse.ok && shutdownPayload?.shutdownConfirmed === true;
+  } catch {
+    transportShutdownConfirmed = false;
+  }
   const confirmed = controlPersistenceConfirmed && transportShutdownConfirmed;
   return json({
     enabled: false,
@@ -1776,7 +1781,6 @@ function providerRightsApproved(env, provider) {
 }
 
 async function ownerMarketFeedControl(request, env) {
-  if (!validDbBinding(env?.DB)) return json({ error: "market_feed_control_unavailable" }, 503);
   const authentication = await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -1801,9 +1805,11 @@ async function ownerMarketFeedControl(request, env) {
     if (["lighter", "strike_finance", "alcor_exchange", "hibachi"].includes(provider)) {
       return disableMpoFaeAccountFeed(env, subject, [provider]);
     }
+    if (!validDbBinding(env?.DB)) return json({ error: "market_feed_control_unavailable" }, 503);
     return json({ enabled: false, shutdownConfirmed: false, error: "provider_adapter_unavailable" }, 409);
   }
 
+  if (!validDbBinding(env?.DB)) return json({ error: "market_feed_control_unavailable" }, 503);
   if (provider === "binance_spot") {
     return ownerSpotUpstreamControl(new Request(request.url, {
       method: "POST", headers: { "content-type": "application/json" },
