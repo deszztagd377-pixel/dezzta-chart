@@ -102,6 +102,16 @@ describe("native BIQUOTE Durable Object runtime", () => {
     const client = response.webSocket;
     expect(client).toBeDefined();
     client.accept();
+    client.addEventListener("message", event => {
+      const message = JSON.parse(String(event.data));
+      if (message.type === "stop") {
+        client.send(JSON.stringify({
+          type: "stopped",
+          requestId: message.requestId,
+          confirmed: true,
+        }));
+      }
+    });
 
     const otherResponse = await stub.fetch("https://quote-hub.internal/internal/mpofae-control", {
       method: "GET",
