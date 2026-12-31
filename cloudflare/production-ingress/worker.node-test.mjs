@@ -46,6 +46,8 @@ test("only explicitly exposed API routes and methods are accepted", () => {
   assert.equal(validateIngressRequest(request("/v1/auth/spot-websocket-ticket", { method: "POST" }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/auth/mpofae-websocket-ticket", { method: "POST" }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/auth/mpofae-websocket-ticket", { method: "GET" }), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/v1/owner/market-feeds/control", { method: "POST" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/market-feeds/control", { method: "GET" }), ENV).response.status, 405);
   assert.equal(validateIngressRequest(request("/ws/mpofae-market-data", { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.mpofae.v1, dezzta.mpofae-ticket." + "a".repeat(64) } }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/ws/mpofae-market-data?ticket=secret", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/ws/spot-market-data", { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1, dezzta.spot-ticket." + "a".repeat(64) } }), ENV).ok, true);

@@ -207,6 +207,16 @@ test("Spot catalogue and one-time ticket endpoints forward through origin", asyn
   assert.equal(mpofaeTicket.status, 200);
   assert.deepEqual(seen[3], { url: base + "/v1/auth/mpofae-websocket-ticket", method: "POST", body: mpofaeBody,
     origin: "https://localhost", auth: "Bearer firebase-id-token" });
+  const controlBody = { provider: "lighter", enabled: true };
+  const control = await worker.fetch(new Request(base + "/v1/owner/market-feeds/control", {
+    method: "POST", headers: { authorization: "Bearer firebase-id-token", "content-type": "application/json" },
+    body: JSON.stringify(controlBody),
+  }), binding(async request => {
+    seen.push({ url: request.url, method: request.method, body: await request.json(), auth: request.headers.get("authorization") });
+    return Response.json({ provider: "lighter", enabled: true });
+  }));
+  assert.equal(control.status, 200);
+  assert.deepEqual(seen[4], { url: base + "/v1/owner/market-feeds/control", method: "POST", body: controlBody, auth: "Bearer firebase-id-token" });
 });
 
 

@@ -14,6 +14,9 @@ test("HTTP ingress exposes HTTP routes and rejects all WebSocket paths/upgrades"
   assert.equal(validateIngressRequest(request("/v1/auth/mpofae-websocket-ticket", { method: "POST" }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/auth/mpofae-websocket-ticket", { method: "GET" }), ENV).response.status, 405);
   assert.equal(validateIngressRequest(request("/v1/auth/mpofae-websocket-ticket?token=secret", { method: "POST" }), ENV).response.status, 400);
+  assert.equal(validateIngressRequest(request("/v1/owner/market-feeds/control", { method: "POST" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/owner/market-feeds/control", { method: "GET" }), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/v1/owner/market-feeds/control?provider=lighter", { method: "POST" }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/v1/admin/market-feeds/global", { method: "POST" }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/admin/market-feeds/global", { method: "GET" }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/admin/market-feeds/global", { method: "DELETE" }), ENV).response.status, 405);
@@ -196,6 +199,22 @@ test("HTTP E2E: ingress -> origin -> native backend serves health and explicit e
   assert.equal(biquote.status,401);
   assert.equal(biquote.headers.get("access-control-allow-origin"),origin);
   assert.equal((await biquote.json()).error,"authentication_required");
+});
+
+test("HTTP E2E: MPOFAE account control is forwarded with Firebase authorization", async () => {
+  const seen = [];
+  const env = { PRODUCTION_ORIGIN: { fetch: req => originWorker.fetch(req, {
+    FASTAPI_BACKEND: { fetch: async req => {
+      seen.push({ path: new URL(req.url).pathname, authorization: req.headers.get("Authorization"), body: await req.json() });
+      return Response.json({ provider: "lighter", enabled: true }, { status: 200 });
+    } },
+  }) } };
+  const body = { provider: "lighter", enabled: true };
+  const response = await worker.fetch(request("/v1/owner/market-feeds/control", {
+    method: "POST", headers: { Authorization: "Bearer firebase-id-token", "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }), env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(seen, [{ path: "/v1/owner/market-feeds/control", authorization: "Bearer firebase-id-token", body }]);
 });
 
 test("HTTP E2E: validated MPOFAE ticket Origin is preserved through ingress and origin", async () => {
