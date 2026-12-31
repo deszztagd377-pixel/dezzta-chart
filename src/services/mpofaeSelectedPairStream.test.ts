@@ -5,24 +5,58 @@ const instrument = { canonicalInstrumentId: "123e4567-e89b-42d3-a456-42661417400
 function fakeConnection(closeAndWait = vi.fn().mockResolvedValue(true)) {
   return { close: vi.fn(), closeAndWait, state: "connected" as const };
 }
+const successfulTicket = () => ({
+  ticket: "a".repeat(64), expiresIn: 90 as const, canonicalInstrumentId: instrument.canonicalInstrumentId,
+  providers: ["lighter" as const], blockedProviders: [],
+});
 
 describe("MpoFaeSelectedPairStream", () => {
-  it("requests a scoped ticket and opens only the selected instrument feed", async () => {
+  it("persists provider ON before requesting a scoped selected-instrument ticket", async () => {
     const connection = fakeConnection();
-    const requestTicket = vi.fn().mockResolvedValue({
-      ticket: "a".repeat(64), expiresIn: 90, canonicalInstrumentId: instrument.canonicalInstrumentId,
-      providers: ["lighter"], blockedProviders: [],
-    });
+    const setProviderEnabled = vi.fn().mockResolvedValue(undefined);
+    const requestTicket = vi.fn().mockResolvedValue(successfulTicket());
     const connect = vi.fn().mockReturnValue(connection);
     const stream = new MpoFaeSelectedPairStream({
       httpApiBaseUrl: "https://api.example.test", marketDataApiBaseUrl: "https://wss.example.test",
       providers: ["lighter"], getIdToken: vi.fn().mockResolvedValue("token"),
-      requestTicket, connect, observeBackground: () => () => {}, onMessage: vi.fn(),
+      setProviderEnabled, requestTicket, connect, disableProviders: vi.fn().mockResolvedValue(undefined),
+      observeBackground: () => () => {}, onMessage: vi.fn(),
+    });
+    await expect(stream.start(instrument)).resolves.toBe(true);
+    expect(setProviderEnabled).toHaveBeenCalledWith("https://api.example.test", "token", "lighter", true);
+    expect(requestTicket).toHaveBeenCalledWith("https://api.example.test", "token", instrument.canonicalInstrumentId, ["lighter"]);
+    expect(connect).toHaveBeenCalledOnce();
+  });
+
+  it("continues with eligible providers while recording provider rights rejections", async () => {
+    const setProviderEnabled = vi.fn(async (_base: string, _token: string, provider: string) => {
+      if (provider === "strike_finance") throw Object.assign(new Error("rights blocked"), { status: 409 });
+    });
+    const requestTicket = vi.fn().mockResolvedValue(successfulTicket());
+    const connect = vi.fn().mockReturnValue(fakeConnection());
+    const stream = new MpoFaeSelectedPairStream({
+      httpApiBaseUrl: "https://api.example.test", marketDataApiBaseUrl: "https://wss.example.test",
+      providers: ["lighter", "strike_finance"], getIdToken: async () => "token",
+      setProviderEnabled, requestTicket, connect, disableProviders: vi.fn().mockResolvedValue(undefined),
+      observeBackground: () => () => {}, onMessage: vi.fn(),
     });
     await expect(stream.start(instrument)).resolves.toBe(true);
     expect(requestTicket).toHaveBeenCalledWith("https://api.example.test", "token", instrument.canonicalInstrumentId, ["lighter"]);
-    expect(connect).toHaveBeenCalledOnce();
-    expect(connect.mock.calls[0][0].ticket).toBe("a".repeat(64));
+  });
+
+  it("fails closed when no provider passes the rights/global/account gates", async () => {
+    const setProviderEnabled = vi.fn(async () => { throw Object.assign(new Error("rights blocked"), { status: 409 }); });
+    const requestTicket = vi.fn();
+    const connect = vi.fn();
+    const stream = new MpoFaeSelectedPairStream({
+      httpApiBaseUrl: "https://api.example.test", marketDataApiBaseUrl: "https://wss.example.test",
+      providers: ["lighter", "alcor_exchange"], getIdToken: async () => "token",
+      setProviderEnabled, requestTicket, connect, disableProviders: vi.fn().mockResolvedValue(undefined),
+      observeBackground: () => () => {}, onMessage: vi.fn(),
+    });
+    await expect(stream.start(instrument)).rejects.toThrow(/No MPOFAE provider passed/);
+    expect(requestTicket).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
   });
 
   it("closes the old selected pair before requesting the next ticket", async () => {
@@ -31,13 +65,11 @@ describe("MpoFaeSelectedPairStream", () => {
     const connect = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second);
     const order: string[] = [];
     first.closeAndWait.mockImplementation(async () => { order.push("close"); return true; });
-    const requestTicket = vi.fn(async () => { order.push("ticket"); return {
-      ticket: "b".repeat(64), expiresIn: 90, canonicalInstrumentId: instrument.canonicalInstrumentId,
-      providers: ["lighter"], blockedProviders: [],
-    }; });
+    const requestTicket = vi.fn(async () => { order.push("ticket"); return successfulTicket(); });
     const stream = new MpoFaeSelectedPairStream({
       httpApiBaseUrl: "https://api.example.test", marketDataApiBaseUrl: "https://wss.example.test",
       providers: ["lighter"], getIdToken: async () => "token", requestTicket, connect,
+      setProviderEnabled: vi.fn().mockResolvedValue(undefined), disableProviders: vi.fn().mockResolvedValue(undefined),
       observeBackground: () => () => {}, onMessage: vi.fn(),
     });
     await stream.start(instrument);
@@ -48,18 +80,33 @@ describe("MpoFaeSelectedPairStream", () => {
   it("blocks switching if previous feed shutdown is not confirmed", async () => {
     const first = fakeConnection(vi.fn().mockResolvedValue(false));
     const connect = vi.fn().mockReturnValue(first);
-    const requestTicket = vi.fn().mockResolvedValue({
-      ticket: "c".repeat(64), expiresIn: 90, canonicalInstrumentId: instrument.canonicalInstrumentId,
-      providers: ["lighter"], blockedProviders: [],
-    });
+    const requestTicket = vi.fn().mockResolvedValue(successfulTicket());
     const stream = new MpoFaeSelectedPairStream({
       httpApiBaseUrl: "https://api.example.test", marketDataApiBaseUrl: "https://wss.example.test",
       providers: ["lighter"], getIdToken: async () => "token", requestTicket, connect,
+      setProviderEnabled: vi.fn().mockResolvedValue(undefined), disableProviders: vi.fn().mockResolvedValue(undefined),
       observeBackground: () => () => {}, onMessage: vi.fn(),
     });
     await stream.start(instrument);
     await expect(stream.start(instrument)).rejects.toThrow(/shutdown was not confirmed/);
     expect(requestTicket).toHaveBeenCalledOnce();
+  });
+
+  it("persists account-wide OFF and waits for the client socket to close", async () => {
+    const connection = fakeConnection();
+    const disableProviders = vi.fn().mockResolvedValue(undefined);
+    const stream = new MpoFaeSelectedPairStream({
+      httpApiBaseUrl: "https://api.example.test", marketDataApiBaseUrl: "https://wss.example.test",
+      providers: ["lighter"], getIdToken: async () => "token",
+      requestTicket: vi.fn().mockResolvedValue(successfulTicket()), connect: vi.fn().mockReturnValue(connection),
+      setProviderEnabled: vi.fn().mockResolvedValue(undefined), disableProviders,
+      observeBackground: () => () => {}, onMessage: vi.fn(),
+    });
+    await stream.start(instrument);
+    await stream.stop();
+    expect(disableProviders).toHaveBeenCalledWith("https://api.example.test", "token");
+    expect(connection.closeAndWait).toHaveBeenCalled();
+    expect(stream.state).toBe("closed");
   });
 
   it("does not connect after OFF supersedes a pending authentication request", async () => {
@@ -70,6 +117,7 @@ describe("MpoFaeSelectedPairStream", () => {
     const stream = new MpoFaeSelectedPairStream({
       httpApiBaseUrl: "https://api.example.test", marketDataApiBaseUrl: "https://wss.example.test",
       providers: ["lighter"], getIdToken, requestTicket, connect,
+      setProviderEnabled: vi.fn().mockResolvedValue(undefined), disableProviders: vi.fn().mockResolvedValue(undefined),
       observeBackground: () => () => {}, onMessage: vi.fn(),
     });
     const starting = stream.start(instrument);

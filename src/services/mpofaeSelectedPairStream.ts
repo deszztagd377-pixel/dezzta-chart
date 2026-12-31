@@ -9,6 +9,7 @@ import {
   type MpoFaeProvider,
 } from "./mpofaeWebSocketTicket";
 import { observeSpotStreamBackground } from "./spotStreamLifecycle";
+import { disableMpoFaeProviderFeeds, setMpoFaeProviderFeedEnabled } from "./mpofaeProviderControl";
 
 export interface MpoFaeSelectedInstrument {
   canonicalInstrumentId: string;
@@ -24,12 +25,15 @@ export interface MpoFaeSelectedPairStreamOptions {
   requestTicket?: typeof requestMpoFaeWebSocketTicket;
   connect?: typeof connectMpoFaeWebSocket;
   observeBackground?: typeof observeSpotStreamBackground;
+  setProviderEnabled?: typeof setMpoFaeProviderFeedEnabled;
+  disableProviders?: typeof disableMpoFaeProviderFeeds;
 }
 
 export class MpoFaeSelectedPairStream {
   private connection: MpoFaeWebSocketConnection | null = null;
   private removeBackgroundObserver: (() => void) | null = null;
   private generation = 0;
+  private enabledProviders: MpoFaeProvider[] = [];
 
   constructor(private readonly options: MpoFaeSelectedPairStreamOptions) {
     if (!Array.isArray(options.providers) || options.providers.length < 1 || options.providers.length > 4 ||
@@ -66,14 +70,53 @@ export class MpoFaeSelectedPairStream {
     if (generation !== this.generation) { removeObserver(); return false; }
     this.removeBackgroundObserver = removeObserver;
 
+    let token: string | null = null;
+    let enabledProviders: MpoFaeProvider[] = [];
+    const setProviderEnabled = this.options.setProviderEnabled ?? setMpoFaeProviderFeedEnabled;
+    const disableProviders = this.options.disableProviders ?? disableMpoFaeProviderFeeds;
     try {
-      const token = await this.options.getIdToken();
+      token = await this.options.getIdToken();
       if (generation !== this.generation) return false;
+
+      const enableResults = await Promise.allSettled(this.options.providers.map(provider =>
+        setProviderEnabled(this.options.httpApiBaseUrl, token as string, provider, true),
+      ));
+      const blocked: string[] = [];
+      const fatal: Error[] = [];
+      enableResults.forEach((result, index) => {
+        if (result.status === "fulfilled") enabledProviders.push(this.options.providers[index]);
+        else {
+          const error = result.reason instanceof Error ? result.reason : new Error("MPOFAE provider ON failed.");
+          const status = (error as Error & { status?: number }).status;
+          if (status === 409) blocked.push(this.options.providers[index] + "=" + error.message);
+          else fatal.push(error);
+        }
+      });
+
+      if (generation !== this.generation) {
+        if (enabledProviders.length) await disableProviders(this.options.httpApiBaseUrl, token);
+        return false;
+      }
+      if (fatal.length) {
+        if (enabledProviders.length) await disableProviders(this.options.httpApiBaseUrl, token);
+        throw fatal[0];
+      }
+      if (enabledProviders.length === 0) {
+        throw new Error("No MPOFAE provider passed its rights, global-control and account-ON gates: " + blocked.join("; "));
+      }
+
+      this.enabledProviders = [...enabledProviders];
       const requestTicket = this.options.requestTicket ?? requestMpoFaeWebSocketTicket;
       const ticket = await requestTicket(
-        this.options.httpApiBaseUrl, token, instrument.canonicalInstrumentId, this.options.providers,
+        this.options.httpApiBaseUrl, token, instrument.canonicalInstrumentId, enabledProviders,
       );
-      if (generation !== this.generation) return false;
+      if (generation !== this.generation) {
+        await disableProviders(this.options.httpApiBaseUrl, token);
+        this.enabledProviders = [];
+        return false;
+      }
+
+      this.enabledProviders = [...ticket.providers];
       const connect = this.options.connect ?? connectMpoFaeWebSocket;
       const connection = connect({
         baseUrl: this.options.marketDataApiBaseUrl,
@@ -88,16 +131,27 @@ export class MpoFaeSelectedPairStream {
           if (generation === this.generation) this.options.onError?.(error);
         },
         onClose: () => {
-          if (generation !== this.generation) return;
-          this.connection = null;
-          this.removeBackgroundObserver?.();
-          this.removeBackgroundObserver = null;
+          if (generation === this.generation) this.connection = null;
         },
       });
       this.connection = connection;
       return true;
     } catch (error) {
-      if (generation !== this.generation) return false;
+      if (generation !== this.generation) {
+        if (token && enabledProviders.length) {
+          try { await disableProviders(this.options.httpApiBaseUrl, token); } catch {}
+          this.enabledProviders = [];
+        }
+        return false;
+      }
+      if (token && enabledProviders.length) {
+        try {
+          await disableProviders(this.options.httpApiBaseUrl, token);
+          this.enabledProviders = [];
+        } catch (shutdownError) {
+          this.options.onError?.(shutdownError instanceof Error ? shutdownError : new Error("MPOFAE cleanup OFF was not confirmed."));
+        }
+      }
       this.removeBackgroundObserver?.();
       this.removeBackgroundObserver = null;
       throw error;
@@ -106,7 +160,17 @@ export class MpoFaeSelectedPairStream {
 
   async stop(): Promise<void> {
     this.generation += 1;
-    await this.closeCurrentConnection();
+    const previous = this.connection;
+    const closePromise = previous ? previous.closeAndWait(2_500) : Promise.resolve(true);
+    if (this.enabledProviders.length > 0) {
+      const token = await this.options.getIdToken();
+      const disableProviders = this.options.disableProviders ?? disableMpoFaeProviderFeeds;
+      await disableProviders(this.options.httpApiBaseUrl, token);
+      this.enabledProviders = [];
+    }
+    const closeConfirmed = await closePromise;
+    if (!closeConfirmed) throw new Error("MPOFAE local WebSocket shutdown was not confirmed.");
+    if (this.connection === previous) this.connection = null;
     this.removeBackgroundObserver?.();
     this.removeBackgroundObserver = null;
     this.options.onStatus?.("closed");
