@@ -263,7 +263,7 @@ function makeDb(
           return { results: [] };
         },
         async first() {
-          if (sql.includes("d1_migrations")) return { appliedCount: 15, latestId: 15 };
+          if (sql.includes("d1_migrations")) return { appliedCount: 17, latestId: 17 };
           if (sql.includes("websocket_server_control") || sql.includes("ohlcv_server_control")) return { enabled: 1 };
           return null;
         },
@@ -363,6 +363,7 @@ test("authenticated account batch OFF turns off only that Firebase subject witho
           return null;
         },
         async all() { return { results: [] }; },
+        async run() { return { success: true, meta: { changes: 1 } }; },
         async run() { return { success: true, meta: { changes: 1 } }; },
       };
     },
@@ -572,7 +573,7 @@ test("ready exposes the persisted global WebSocket server control state", async 
   const body = await response.json();
   assert.equal(body.websocket, "durable-object");
   assert.equal(body.websocketServerEnabled, false);
-  assert.deepEqual(body.d1Migrations, { appliedCount: 15, latestId: 15 });
+  assert.deepEqual(body.d1Migrations, { appliedCount: 17, latestId: 17 });
 });
 
 test("ready fails closed when the active quote-hub lease migration is missing", async () => {
