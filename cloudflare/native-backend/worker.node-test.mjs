@@ -379,6 +379,7 @@ test("authenticated account batch OFF turns off only that Firebase subject witho
             subjectDisconnected: path.endsWith("/disconnect-subject"),
             shutdownConfirmed: true,
             enabled: false,
+            retired: true,
             upstreamCloseConfirmed: true,
           }), { status: 200, headers: { "content-type": "application/json" } });
         },

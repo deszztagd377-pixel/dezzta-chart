@@ -1,5 +1,7 @@
 export interface MarketFeedShutdownResult {
   spotOffConfirmed: boolean;
+  biquoteOffConfirmed: boolean;
+  mpoFaeOffConfirmed: boolean;
   legacySessionOffConfirmed: boolean;
 }
 
@@ -10,7 +12,7 @@ interface MarketFeedShutdownPayload {
   providers?: Array<{ provider?: string; confirmed?: boolean }>;
 }
 
-const REQUIRED_PROVIDERS = ["binanceSpot", "ctrader"] as const;
+const REQUIRED_PROVIDERS = ["binanceSpot", "biquote", "mpofae", "ctrader"] as const;
 // The server's bounded replica drain is 12 seconds; leave 6 seconds for transport/response.
 export const GLOBAL_FEED_SHUTDOWN_TIMEOUT_MS = 18_000;
 
@@ -92,6 +94,8 @@ export async function disableAllMarketFeeds(
 
   return {
     spotOffConfirmed: confirmed.get("binanceSpot") === true,
+    biquoteOffConfirmed: confirmed.get("biquote") === true,
+    mpoFaeOffConfirmed: confirmed.get("mpofae") === true,
     legacySessionOffConfirmed: confirmed.get("ctrader") === true,
   };
 }

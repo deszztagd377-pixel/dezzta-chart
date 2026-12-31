@@ -61,7 +61,7 @@ export function installMarketFeedLifecycleShutdown({
   const runShutdown = async (token: string) => {
     try {
       const result = await shutdown(apiBaseUrl, token);
-      const fullyConfirmed = result.spotOffConfirmed && result.legacySessionOffConfirmed;
+      const fullyConfirmed = Object.values(result).every(Boolean);
       if (!disposed) onShutdownResult?.(result);
       if (fullyConfirmed) {
         shutdownRetryCount = 0;

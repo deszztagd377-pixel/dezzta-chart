@@ -135,10 +135,10 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
 
   it("retries a partial account OFF confirmation while the page remains hidden", async () => {
     const partial = {
-      spotOffConfirmed: true, legacySessionOffConfirmed: false,
+      spotOffConfirmed: true, biquoteOffConfirmed: true, mpoFaeOffConfirmed: true, legacySessionOffConfirmed: false,
     };
     const complete = {
-      spotOffConfirmed: true, legacySessionOffConfirmed: true,
+      spotOffConfirmed: true, biquoteOffConfirmed: true, mpoFaeOffConfirmed: true, legacySessionOffConfirmed: true,
     };
     const shutdown = vi.fn().mockResolvedValueOnce(partial).mockResolvedValueOnce(complete);
     const cleanup = installMarketFeedLifecycleShutdown({
