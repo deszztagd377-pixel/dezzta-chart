@@ -291,7 +291,7 @@ jobs:
           db = sqlite3.connect(":memory:")
           db.execute("PRAGMA foreign_keys = ON")
           migrations = sorted(root.glob("*.sql"))
-          assert len(migrations) == 16, f"Expected sixteen ordered D1 migrations, found {len(migrations)}"
+          assert len(migrations) == 17, f"Expected seventeen ordered D1 migrations, found {len(migrations)}"
           for migration in migrations:
               db.executescript(migration.read_text(encoding="utf-8"))
           tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -312,7 +312,7 @@ jobs:
           assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
           account_controls = db.execute("SELECT COUNT(*) FROM account_market_feed_controls WHERE enabled=1").fetchone()[0]
           assert account_controls == 0, f"New account feed controls must all default OFF: {account_controls}"
-          print(f"D1 migration chain PASS: {len(migrations)} migrations; OHLCV OFF, Binance Spot availability ON, cTrader retired/OFF, account feeds OFF")
+          print(f"D1 migration chain PASS: {len(migrations)} migrations; OHLCV OFF, Binance Spot ON, cTrader retired/OFF, MPOFAE global OFF, account feeds OFF")
           PY
           python cloudflare/native-backend/d1-gate10-contract-test.py
           python -m unittest scripts.test_cek_selesai_status
