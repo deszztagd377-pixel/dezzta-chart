@@ -2,6 +2,7 @@ import { QuoteSubscriptionRegistry } from "./quote-subscription-registry.mjs";
 const SIGNALR_RECORD_SEPARATOR = "\u001e";
 const HUB_URL = "https://biquote.io/hubs/tick";
 const AUTH_TIMEOUT_MS = 8_000;
+const CONTROL_STOP_TIMEOUT_MS = 5_000;
 
 export function parseSignalRFrames(payload) {
   if (typeof payload !== "string") throw new TypeError("SignalR frame must be text");
@@ -114,6 +115,7 @@ export class BiquoteQuoteHub {
     this.nextInvocationId = 1;
     this.subscribedSymbols = new Set();
     this.subscriptionUncertain = false;
+    this.pendingControlStops = new Map();
 
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS latest_quotes (" +
@@ -229,6 +231,8 @@ export class BiquoteQuoteHub {
       if (mode === "mpofae") return attachment.role === "mpofae-control";
       return true;
     });
+    const controlSockets = matches.filter(socket => socket.deserializeAttachment()?.role === "mpofae-control");
+    const controlResults = await Promise.all(controlSockets.map(socket => this.requestControlStop(socket, "account_off")));
     let releaseFailures = 0;
     for (const socket of matches) {
       const attachment = socket.deserializeAttachment();
@@ -246,10 +250,11 @@ export class BiquoteQuoteHub {
       if (mode === "mpofae") return attachment.role === "mpofae-control";
       return true;
     });
-    const shutdownConfirmed = releaseFailures === 0 && closeResults.every(Boolean) && remaining.length === 0;
+    const shutdownConfirmed = releaseFailures === 0 && controlResults.every(Boolean) && closeResults.every(Boolean) && remaining.length === 0;
     return {
       subjectId, mode, shutdownConfirmed, disconnectedSessions: matches.length,
       closeFailures: closeResults.filter(result => !result).length,
+      controlStopFailures: controlResults.filter(result => !result).length,
       releaseFailures, remainingSessions: remaining.length,
     };
   }
@@ -312,6 +317,7 @@ export class BiquoteQuoteHub {
   async webSocketMessage(socket, message) {
     const attachment = socket.deserializeAttachment();
     if (attachment?.role === "mpofae-control") {
+      if (this.resolveControlStop(socket, message)) return;
       if (message === "ping") { try { socket.send("pong"); } catch {} return; }
       socket.close(4400, "Invalid MPOFAE control message");
       return;
@@ -770,14 +776,56 @@ export class BiquoteQuoteHub {
     }
   }
 
+  async requestControlStop(socket, reason) {
+    const attachment = socket.deserializeAttachment();
+    if (attachment?.role !== "mpofae-control") return true;
+    if (socket.readyState !== 1) return false;
+    const requestId = crypto.randomUUID();
+    return new Promise(resolve => {
+      const timer = setTimeout(() => {
+        this.pendingControlStops.delete(requestId);
+        resolve(false);
+      }, CONTROL_STOP_TIMEOUT_MS);
+      this.pendingControlStops.set(requestId, {
+        sessionId: attachment.sessionId,
+        timer,
+        resolve,
+      });
+      try {
+        socket.send(JSON.stringify({ type: "stop", requestId, reason }));
+      } catch {
+        clearTimeout(timer);
+        this.pendingControlStops.delete(requestId);
+        resolve(false);
+      }
+    });
+  }
+
+  resolveControlStop(socket, message) {
+    const attachment = socket.deserializeAttachment();
+    if (attachment?.role !== "mpofae-control" || typeof message !== "string") return false;
+    let payload;
+    try { payload = JSON.parse(message); } catch { return false; }
+    if (payload?.type !== "stopped" || typeof payload.requestId !== "string") return false;
+    const pending = this.pendingControlStops.get(payload.requestId);
+    if (!pending || pending.sessionId !== attachment.sessionId) return false;
+    clearTimeout(pending.timer);
+    this.pendingControlStops.delete(payload.requestId);
+    pending.resolve(payload.confirmed === true);
+    return true;
+  }
+
   async closeAllSockets(code, reason) {
     const sockets = this.ctx.getWebSockets().filter(socket => socket.readyState !== 3);
+    const controlSockets = sockets.filter(socket => socket.deserializeAttachment()?.role === "mpofae-control");
+    const controlResults = await Promise.all(controlSockets.map(socket => this.requestControlStop(socket, reason)));
     const results = await Promise.all(sockets.map(socket =>
       closeWebSocketAndConfirm(socket, code, reason),
     ));
     return {
       requested: sockets.length,
-      failed: results.filter(confirmed => !confirmed).length,
+      failed: results.filter(confirmed => !confirmed).length + controlResults.filter(confirmed => !confirmed).length,
+      controlStopFailures: controlResults.filter(confirmed => !confirmed).length,
     };
   }
 
@@ -902,6 +950,15 @@ export class BiquoteQuoteHub {
       try { socket.close(); } catch {}
     }
     const attachment = socket.deserializeAttachment();
+    if (attachment?.role === "mpofae-control") {
+      for (const [requestId, pending] of this.pendingControlStops) {
+        if (pending.sessionId === attachment.sessionId) {
+          clearTimeout(pending.timer);
+          this.pendingControlStops.delete(requestId);
+          pending.resolve(false);
+        }
+      }
+    }
     if (attachment?.authorized === true && attachment.consumerId) {
       try { await this.releaseConsumer(attachment.consumerId); } catch {}
     }
@@ -911,6 +968,15 @@ export class BiquoteQuoteHub {
   async webSocketError(socket) {
     try { socket.close(1011, "Quote socket error"); } catch {}
     const attachment = socket.deserializeAttachment();
+    if (attachment?.role === "mpofae-control") {
+      for (const [requestId, pending] of this.pendingControlStops) {
+        if (pending.sessionId === attachment.sessionId) {
+          clearTimeout(pending.timer);
+          this.pendingControlStops.delete(requestId);
+          pending.resolve(false);
+        }
+      }
+    }
     if (attachment?.authorized === true && attachment.consumerId) {
       try { await this.releaseConsumer(attachment.consumerId); } catch {}
     }
