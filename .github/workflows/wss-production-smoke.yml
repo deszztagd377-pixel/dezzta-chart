@@ -1,17 +1,6 @@
 name: DEZZTA CHART - Production WSS Smoke
 
 on:
-  pull_request:
-    branches:
-      - work/cloudflare-native-backend
-    paths:
-      - .github/workflows/wss-production-smoke.yml
-      - cloudflare/native-backend/**
-      - cloudflare/public-wss/**
-      - cloudflare/production-ingress/**
-  push:
-    branches:
-      - work/cloudflare-native-backend
   workflow_dispatch:
     inputs:
       public_wss_base_url:

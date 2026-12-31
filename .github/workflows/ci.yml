@@ -341,6 +341,15 @@ jobs:
           node --check cloudflare/public-wss/worker.mjs
           node --test cloudflare/public-wss/worker.node-test.mjs
           node --test cloudflare/public-wss/wrangler.node-test.mjs
+      - name: Test production WSS smoke policy and event validators
+        if: ${{ always() && !cancelled() }}
+        run: |
+          node --check cloudflare/native-backend/public-wss-provider-state.mjs
+          node --test cloudflare/native-backend/public-wss-provider-state.node-test.mjs
+          node --check cloudflare/native-backend/public-wss-smoke-policy.mjs
+          node --test cloudflare/native-backend/public-wss-smoke-policy.node-test.mjs
+          node --check cloudflare/native-backend/public-wss-live-validators.mjs
+          node --test cloudflare/native-backend/public-wss-live-validators.node-test.mjs
       - name: Test isolated synthetic Cloudflare Worker proof
         if: ${{ always() && !cancelled() }}
         run: |
