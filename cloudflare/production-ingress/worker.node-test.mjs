@@ -44,6 +44,10 @@ test("only explicitly exposed API routes and methods are accepted", () => {
   assert.equal(validateIngressRequest(request("/v1/instruments?root=ES"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/instruments?unexpected=1"), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/v1/auth/spot-websocket-ticket", { method: "POST" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/auth/mpofae-websocket-ticket", { method: "POST" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/auth/mpofae-websocket-ticket", { method: "GET" }), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/ws/mpofae-market-data", { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.mpofae.v1, dezzta.mpofae-ticket." + "a".repeat(64) } }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/ws/mpofae-market-data?ticket=secret", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/ws/spot-market-data", { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dezzta.spot.v1, dezzta.spot-ticket." + "a".repeat(64) } }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/ws/spot-market-data?ticket=secret", { headers: { Upgrade: "websocket" } }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/ws/market-data", { headers: { Upgrade: "websocket" } }), ENV).ok, true);
@@ -329,6 +333,24 @@ test("BIQUOTE instrument catalog is forwarded with bearer auth through the produ
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("MPOFAE WebSocket route forwards ticket subprotocol and preserves the actual 101 handshake", async () => {
+  const originalFetch = globalThis.fetch;
+  const socket = {};
+  let captured;
+  globalThis.fetch = async upstream => { captured = upstream; return { status: 101, webSocket: socket }; };
+  try {
+    const response = await worker.fetch(request("/ws/mpofae-market-data", {
+      headers: { Upgrade: "websocket", Origin: "https://localhost", "Sec-WebSocket-Protocol": "dezzta.mpofae.v1, dezzta.mpofae-ticket." + "a".repeat(64) },
+    }), ENV);
+    assert.equal(response.status, 101);
+    assert.equal(response.webSocket, socket);
+    assert.equal(captured.url, "https://api-origin.example.net/ws/mpofae-market-data");
+    assert.equal(captured.headers.get("Upgrade"), "websocket");
+    assert.equal(captured.headers.get("Origin"), "https://localhost");
+    assert.equal(captured.headers.get("Sec-WebSocket-Protocol"), "dezzta.mpofae.v1, dezzta.mpofae-ticket." + "a".repeat(64));
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 test("BIQUOTE quote WebSocket route forwards and preserves the actual 101 handshake", async () => {

@@ -11,6 +11,7 @@ const ROUTES = new Map([
   ["/v1/instruments", new Set(["GET", "OPTIONS"])],
   ["/v1/spot/instruments", new Set(["GET", "OPTIONS"])],
   ["/v1/auth/spot-websocket-ticket", new Set(["OPTIONS", "POST"])],
+  ["/v1/auth/mpofae-websocket-ticket", new Set(["OPTIONS", "POST"])],
   ["/v1/owner/websocket/server", new Set(["GET", "OPTIONS", "POST"])],
   ["/v1/owner/ohlcv/server", new Set(["GET", "OPTIONS", "POST"])],
   ["/v1/owner/spot/upstream", new Set(["GET", "OPTIONS", "POST"])],
@@ -21,6 +22,7 @@ const ROUTES = new Map([
   ["/ws/market-data", new Set(["GET"])],
   ["/ws/biquote-quotes", new Set(["GET"])],
   ["/ws/spot-market-data", new Set(["GET"])],
+  ["/ws/mpofae-market-data", new Set(["GET"])],
   ["/ws/ctrader-market-data", new Set(["GET"])],
 ]);
 const ROUTE_QUERY_KEYS = new Map([
@@ -32,6 +34,7 @@ const ROUTE_QUERY_KEYS = new Map([
   ["/v1/instruments", new Set(["root"])],
   ["/v1/spot/instruments", new Set()],
   ["/v1/auth/spot-websocket-ticket", new Set()],
+  ["/v1/auth/mpofae-websocket-ticket", new Set()],
   ["/v1/owner/websocket/server", new Set()],
   ["/v1/owner/ohlcv/server", new Set()],
   ["/v1/owner/spot/upstream", new Set()],
@@ -42,6 +45,7 @@ const ROUTE_QUERY_KEYS = new Map([
   ["/ws/market-data", new Set(["seriesKey"])],
   ["/ws/biquote-quotes", new Set(["canonicalInstrumentId"])],
   ["/ws/spot-market-data", new Set()],
+  ["/ws/mpofae-market-data", new Set()],
   ["/ws/ctrader-market-data", new Set()],
 ]);
 const CREDENTIAL_QUERY_KEYS = new Set([
@@ -235,7 +239,7 @@ export function validateIngressRequest(request, env) {
   }
   const websocketRoute = incoming.pathname === "/ws/market-data" ||
     incoming.pathname === "/ws/biquote-quotes" || incoming.pathname === "/ws/spot-market-data" ||
-    incoming.pathname === "/ws/ctrader-market-data";
+    incoming.pathname === "/ws/mpofae-market-data" || incoming.pathname === "/ws/ctrader-market-data";
   if (websocketRoute && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return { ok: false, response: json({ error: "websocket_upgrade_required" }, 426) };
   }

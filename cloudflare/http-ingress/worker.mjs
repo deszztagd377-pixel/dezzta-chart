@@ -12,6 +12,7 @@ const ROUTES = new Map([
   ["/v1/spot/instruments", new Set(["GET", "OPTIONS"])],
   ["/v1/public/spot/instruments", new Set(["GET", "OPTIONS"])],
   ["/v1/auth/spot-websocket-ticket", new Set(["POST", "OPTIONS"])],
+  ["/v1/auth/mpofae-websocket-ticket", new Set(["POST", "OPTIONS"])],
   ["/v1/owner/websocket/server", new Set(["GET", "POST", "OPTIONS"])],
   ["/v1/owner/ohlcv/server", new Set(["GET", "POST", "OPTIONS"])],
   ["/v1/owner/spot/upstream", new Set(["GET", "POST", "OPTIONS"])],
@@ -32,6 +33,7 @@ const ROUTE_QUERY_KEYS = new Map([
   ["/v1/spot/instruments", new Set()],
   ["/v1/public/spot/instruments", new Set()],
   ["/v1/auth/spot-websocket-ticket", new Set()],
+  ["/v1/auth/mpofae-websocket-ticket", new Set()],
   ["/v1/owner/websocket/server", new Set()],
   ["/v1/owner/ohlcv/server", new Set()],
   ["/v1/owner/spot/upstream", new Set()],
@@ -295,7 +297,7 @@ const worker = {
       // to this validated browser/Capacitor origin and the WSS handshake must
       // present the same value. All other HTTP routes keep Origin internal.
       const requestPath = new URL(request.url).pathname;
-      if (requestPath !== "/v1/auth/spot-websocket-ticket") {
+      if (requestPath !== "/v1/auth/spot-websocket-ticket" && requestPath !== "/v1/auth/mpofae-websocket-ticket") {
         upstreamRequest.headers.delete("Origin");
       }
       // The public catalogue is read-only; do not forward caller credentials upstream.

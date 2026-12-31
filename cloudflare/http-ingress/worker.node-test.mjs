@@ -11,6 +11,9 @@ test("HTTP ingress exposes HTTP routes and rejects all WebSocket paths/upgrades"
   assert.equal(validateIngressRequest(request("/health"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/instruments?root=ES"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/public/spot/instruments"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/auth/mpofae-websocket-ticket", { method: "POST" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/auth/mpofae-websocket-ticket", { method: "GET" }), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/v1/auth/mpofae-websocket-ticket?token=secret", { method: "POST" }), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/v1/admin/market-feeds/global", { method: "POST" }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/admin/market-feeds/global", { method: "GET" }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/admin/market-feeds/global", { method: "DELETE" }), ENV).response.status, 405);
@@ -193,6 +196,24 @@ test("HTTP E2E: ingress -> origin -> native backend serves health and explicit e
   assert.equal(biquote.status,401);
   assert.equal(biquote.headers.get("access-control-allow-origin"),origin);
   assert.equal((await biquote.json()).error,"authentication_required");
+});
+
+test("HTTP E2E: validated MPOFAE ticket Origin is preserved through ingress and origin", async () => {
+  const seen = [];
+  const env = { PRODUCTION_ORIGIN: { fetch: req => originWorker.fetch(req, {
+    FASTAPI_BACKEND: { fetch: async req => {
+      seen.push({ path: new URL(req.url).pathname, origin: req.headers.get("Origin"), authorization: req.headers.get("Authorization"), body: await req.json() });
+      return Response.json({ error: "probe_reached_backend" }, { status: 409 });
+    } },
+  }) } };
+  const body = { canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000", providers: ["lighter", "alcor_exchange"] };
+  const response = await worker.fetch(request("/v1/auth/mpofae-websocket-ticket", {
+    method: "POST", headers: { Origin: "https://localhost", Authorization: "Bearer firebase-id-token", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }), env);
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), { error: "probe_reached_backend" });
+  assert.deepEqual(seen, [{ path: "/v1/auth/mpofae-websocket-ticket", origin: "https://localhost", authorization: "Bearer firebase-id-token", body }]);
 });
 
 test("HTTP E2E: validated Spot ticket Origin is preserved through ingress and origin", async () => {

@@ -196,6 +196,17 @@ test("Spot catalogue and one-time ticket endpoints forward through origin", asyn
   assert.equal(ticket.status, 200);
   assert.deepEqual(seen[2], { url: base + "/v1/auth/spot-websocket-ticket", method: "POST",
     body: { symbol: "BTCUSDT", canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000" } });
+  const mpofaeBody = { canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000", providers: ["lighter"] };
+  const mpofaeTicket = await worker.fetch(new Request(base + "/v1/auth/mpofae-websocket-ticket", {
+    method: "POST", headers: { authorization: "Bearer firebase-id-token", origin: "https://localhost", "content-type": "application/json" },
+    body: JSON.stringify(mpofaeBody),
+  }), binding(async request => {
+    seen.push({ url: request.url, method: request.method, body: await request.json(), origin: request.headers.get("origin"), auth: request.headers.get("authorization") });
+    return Response.json({ purpose: "mpofae-market-data", expiresIn: 90 });
+  }));
+  assert.equal(mpofaeTicket.status, 200);
+  assert.deepEqual(seen[3], { url: base + "/v1/auth/mpofae-websocket-ticket", method: "POST", body: mpofaeBody,
+    origin: "https://localhost", auth: "Bearer firebase-id-token" });
 });
 
 
@@ -584,6 +595,21 @@ test("cTrader owner control and one-time ticket routes are forwarded through the
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { forwarded: true });
   }
+});
+
+test("MPOFAE market-data route forwards only a real WebSocket upgrade and ticket subprotocol", async () => {
+  const socket = {};
+  const response = await worker.fetch(new Request(base + "/ws/mpofae-market-data", {
+    headers: { Upgrade: "websocket", Origin: "https://localhost", "sec-websocket-protocol": "dezzta.mpofae.v1, dezzta.mpofae-ticket." + "a".repeat(64) },
+  }), binding(async request => {
+    assert.equal(new URL(request.url).pathname, "/ws/mpofae-market-data");
+    assert.equal(request.headers.get("Upgrade"), "websocket");
+    assert.equal(request.headers.get("Origin"), "https://localhost");
+    assert.equal(request.headers.get("sec-websocket-protocol"), "dezzta.mpofae.v1, dezzta.mpofae-ticket." + "a".repeat(64));
+    return { status: 101, webSocket: socket };
+  }));
+  assert.equal(response.status, 101);
+  assert.equal(response.webSocket, socket);
 });
 
 test("cTrader market-data route forwards only a real WebSocket upgrade", async () => {
