@@ -86,6 +86,53 @@ describe("native BIQUOTE Durable Object runtime", () => {
     });
   });
 
+  it("registers an isolated MPOFAE control socket and disconnects only the requested subject", async () => {
+    const id = env.QUOTE_HUB.idFromName("biquote:indicative:global");
+    const stub = env.QUOTE_HUB.get(id);
+    const response = await stub.fetch("https://quote-hub.internal/internal/mpofae-control", {
+      method: "GET",
+      headers: {
+        Upgrade: "websocket",
+        "X-Session-Subject": "runtime_user_a",
+        "X-Session-Id": "11111111-1111-4111-8111-111111111111",
+        "X-Session-Providers": JSON.stringify(["lighter", "hibachi"]),
+      },
+    });
+    expect(response.status).toBe(101);
+    const client = response.webSocket;
+    expect(client).toBeDefined();
+    client.accept();
+
+    const otherResponse = await stub.fetch("https://quote-hub.internal/internal/mpofae-control", {
+      method: "GET",
+      headers: {
+        Upgrade: "websocket",
+        "X-Session-Subject": "runtime_user_b",
+        "X-Session-Id": "22222222-2222-4222-8222-222222222222",
+        "X-Session-Providers": JSON.stringify(["alcor_exchange"]),
+      },
+    });
+    expect(otherResponse.status).toBe(101);
+    const otherClient = otherResponse.webSocket;
+    otherClient.accept();
+
+    const stopped = await stub.fetch("https://quote-hub.internal/internal/disconnect-subject", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ subject: "runtime_user_a", mode: "mpofae" }),
+    });
+    expect(stopped.status).toBe(200);
+    await expect(stopped.json()).resolves.toMatchObject({
+      subjectId: "runtime_user_a",
+      mode: "mpofae",
+      shutdownConfirmed: true,
+      disconnectedSessions: 1,
+      remainingSessions: 0,
+    });
+    expect(otherClient.readyState).toBe(1);
+    otherClient.close();
+  });
+
   it("keeps the shared Server Master default OFF in the real local D1 binding", async () => {
     const row = await env.DB.prepare(
       "SELECT enabled, revision, updated_by FROM websocket_server_control WHERE id = 1",
