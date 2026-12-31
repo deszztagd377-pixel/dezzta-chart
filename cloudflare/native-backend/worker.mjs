@@ -1738,17 +1738,29 @@ async function stopBiquoteForSubject(env, subject) {
   return disconnectQuoteHubSubject(env, subject, "quotes");
 }
 
+async function disableMpoFaeAccountFeed(env, subject, providers) {
+  const controlResults = await Promise.all(providers.map(async provider => {
+    try {
+      const control = await writeAccountFeedControl(env.DB, subject, provider, false);
+      return Boolean(control && control.enabled === 0);
+    } catch { return false; }
+  }));
+  const controlPersistenceConfirmed = controlResults.every(Boolean);
+  // A failed D1 write must never prevent a best-effort close of the live sockets.
+  const shutdownResponse = await disconnectQuoteHubSubject(env, subject, "mpofae");
+  const shutdownPayload = await shutdownResponse.json().catch(() => null);
+  const transportShutdownConfirmed = shutdownResponse.ok && shutdownPayload?.shutdownConfirmed === true;
+  const confirmed = controlPersistenceConfirmed && transportShutdownConfirmed;
+  return json({
+    enabled: false,
+    shutdownConfirmed: confirmed,
+    controlPersistenceConfirmed,
+    transportShutdownConfirmed,
+  }, confirmed ? 200 : 503);
+}
+
 async function stopMpoFaeForSubject(env, subject) {
-  const providers = ["lighter", "strike_finance", "alcor_exchange", "hibachi"];
-  try {
-    const controls = await Promise.all(providers.map(provider =>
-      writeAccountFeedControl(env.DB, subject, provider, false),
-    ));
-    if (controls.some(control => !control || control.enabled !== 0)) {
-      return json({ enabled: false, shutdownConfirmed: false }, 503);
-    }
-  } catch { return json({ enabled: false, shutdownConfirmed: false }, 503); }
-  return disconnectQuoteHubSubject(env, subject, "mpofae");
+  return disableMpoFaeAccountFeed(env, subject, ["lighter", "strike_finance", "alcor_exchange", "hibachi"]);
 }
 
 function providerRightsApproved(env, provider) {
@@ -1786,11 +1798,7 @@ async function ownerMarketFeedControl(request, env) {
     }
     if (provider === "biquote") return stopBiquoteForSubject(env, subject);
     if (["lighter", "strike_finance", "alcor_exchange", "hibachi"].includes(provider)) {
-      try {
-        const control = await writeAccountFeedControl(env.DB, subject, provider, false);
-        if (!control || control.enabled !== 0) return json({ enabled: false, shutdownConfirmed: false }, 503);
-      } catch { return json({ enabled: false, shutdownConfirmed: false }, 503); }
-      return disconnectQuoteHubSubject(env, subject, "mpofae");
+      return disableMpoFaeAccountFeed(env, subject, [provider]);
     }
     return json({ enabled: false, shutdownConfirmed: false, error: "provider_adapter_unavailable" }, 409);
   }
@@ -1825,7 +1833,7 @@ async function ownerMarketFeedControl(request, env) {
 }
 
 async function ownerMarketFeedsOff(request, env) {
-  if (!validDbBinding(env?.DB)) return json({ error: "market_feed_shutdown_unavailable" }, 503);
+  if (!validDurableObjectNamespace(env?.QUOTE_HUB)) return json({ error: "market_feed_shutdown_unavailable" }, 503);
   const authentication = await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
   const internalRequest = () => new Request(request.url, {

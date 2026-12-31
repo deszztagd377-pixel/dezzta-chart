@@ -2887,6 +2887,48 @@ test("MPOFAE account provider ON remains blocked until provider rights and zero-
   }
 });
 
+test("MPOFAE account OFF closes the live session even when D1 persistence fails", async () => {
+  const originalFetch = globalThis.fetch;
+  let disconnectCalls = 0;
+  const db = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async first() {
+          if (sql.includes("account_market_feed_controls")) throw new Error("D1 write unavailable");
+          return null;
+        },
+      };
+    },
+  };
+  const namespace = {
+    idFromName: value => value,
+    get: () => ({ fetch: async () => {
+      disconnectCalls += 1;
+      return Response.json({ shutdownConfirmed: true });
+    } }),
+  };
+  try {
+    globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false });
+    const token = makeSignedFirebaseToken();
+    const response = await worker.fetch(request("/v1/owner/market-feeds/control", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "lighter", enabled: false }),
+    }), { DB: db, QUOTE_HUB: namespace, ...firebaseVerifierEnv });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), {
+      enabled: false,
+      shutdownConfirmed: false,
+      controlPersistenceConfirmed: false,
+      transportShutdownConfirmed: true,
+    });
+    assert.equal(disconnectCalls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("MPOFAE WebSocket rejects a handshake without a one-time ticket", async () => {
   const namespace = {
     idFromName: value => value,
