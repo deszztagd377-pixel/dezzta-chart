@@ -21,7 +21,7 @@ test("Lighter order-book subscription snapshot and nonce-based delta are disting
 test("Lighter trades preserve 64-bit trade IDs and maker-side aggressor semantics", () => {
   const events = parseLighterMarketFrame({
     type: "update/trade", channel: "trade:1", trades: [{
-      market_id: 0, market_symbol: "BTC-USD", market_kind: "perps",
+      market_id: 1, market_symbol: "BTC-USD", market_kind: "perps",
       trade_id_str: "9007199254740993", type: "trade", size: "0.1", price: "100",
       is_maker_ask: true, timestamp: 1797076850000, block_height: 10,
     }],
