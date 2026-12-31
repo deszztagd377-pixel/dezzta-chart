@@ -21,7 +21,7 @@ describe("per-account app-exit feed shutdown", () => {
     await expect(disableAllMarketFeeds("https://market.example.test/", "firebase-token"))
       .resolves.toEqual({
         spotOffConfirmed: true,
-        ctraderOffConfirmed: true,
+        legacySessionOffConfirmed: true,
       });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -52,7 +52,7 @@ describe("per-account app-exit feed shutdown", () => {
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
         spotOffConfirmed: true,
-        ctraderOffConfirmed: false,
+        legacySessionOffConfirmed: false,
       });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -89,7 +89,7 @@ describe("per-account app-exit feed shutdown", () => {
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
         spotOffConfirmed: false,
-        ctraderOffConfirmed: false,
+        legacySessionOffConfirmed: false,
       });
   });
 
@@ -101,7 +101,7 @@ describe("per-account app-exit feed shutdown", () => {
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
         spotOffConfirmed: false,
-        ctraderOffConfirmed: false,
+        legacySessionOffConfirmed: false,
       });
   });
   it("fails closed when a provider entry is malformed", async () => {
@@ -115,7 +115,7 @@ describe("per-account app-exit feed shutdown", () => {
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
         spotOffConfirmed: false,
-        ctraderOffConfirmed: false,
+        legacySessionOffConfirmed: false,
       });
   });
 
@@ -131,7 +131,7 @@ describe("per-account app-exit feed shutdown", () => {
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
         spotOffConfirmed: false,
-        ctraderOffConfirmed: false,
+        legacySessionOffConfirmed: false,
       });
   });
 
@@ -146,7 +146,7 @@ describe("per-account app-exit feed shutdown", () => {
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
         spotOffConfirmed: false,
-        ctraderOffConfirmed: false,
+        legacySessionOffConfirmed: false,
       });
   });
 

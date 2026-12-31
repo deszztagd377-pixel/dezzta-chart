@@ -1,4 +1,5 @@
 import React from 'react';
+import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SettingsPanel from './SettingsPanel';
@@ -78,6 +79,10 @@ describe('SettingsPanel', () => {
     expect(markup).toContain('THIS ACCOUNT');
     expect(markup).toContain('disabled=""');
     expect(markup).toContain('Akun lain tetap berjalan');
+    expect(markup).not.toContain('cTrader');
+    const source = readFileSync(new URL('./SettingsPanel.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('Legacy session cleanup');
+    expect(source).not.toContain('CtraderServerControl');
   });
 
   it('renders a guarded local SQLite cache cleanup without implying database deletion', () => {

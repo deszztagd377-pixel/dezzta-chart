@@ -4,7 +4,6 @@ import { disableAllMarketFeeds, type MarketFeedShutdownResult } from '../service
 import AuthPanel from './AuthPanel';
 import WebSocketServerControl from './WebSocketServerControl';
 import OhlcvServerControl from './OhlcvServerControl';
-import CtraderServerControl from './CtraderServerControl';
 import { sqliteOhlcvRepository } from '../services/sqliteOhlcvRepository';
 import './SettingsPanel.css';
 
@@ -19,7 +18,7 @@ interface SettingsPanelProps {
 
 const PROVIDER_LABELS: Array<[keyof MarketFeedShutdownResult, string]> = [
   ['spotOffConfirmed', 'Binance Spot'],
-  ['ctraderOffConfirmed', 'cTrader'],
+  ['legacySessionOffConfirmed', 'Legacy session cleanup'],
 ];
 
 const SettingsPanel: React.FC<SettingsPanelProps> = ({
@@ -128,7 +127,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
           <span>THIS ACCOUNT</span>
         </div>
         <p className="settings-panel__note">
-          Matikan Binance Spot dan cTrader hanya untuk akun yang sedang masuk. Akun lain tetap berjalan; membuka ulang aplikasi tidak menyalakan feed akun ini secara otomatis.
+          Matikan Binance Spot dan bersihkan sesi legacy yang masih tersisa hanya untuk akun yang sedang masuk. Akun lain tetap berjalan; membuka ulang aplikasi tidak menyalakan feed akun ini secara otomatis.
         </p>
         <button
           className="settings-panel__global-off"
@@ -155,7 +154,6 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
       <AuthPanel />
       <WebSocketServerControl apiBaseUrl={apiBaseUrl} />
       <OhlcvServerControl apiBaseUrl={apiBaseUrl} />
-      <CtraderServerControl apiBaseUrl={apiBaseUrl} />
 
       <section className="settings-panel__section" aria-labelledby="storage-title">
         <div className="settings-panel__section-heading">

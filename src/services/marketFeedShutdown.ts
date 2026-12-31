@@ -1,6 +1,6 @@
 export interface MarketFeedShutdownResult {
   spotOffConfirmed: boolean;
-  ctraderOffConfirmed: boolean;
+  legacySessionOffConfirmed: boolean;
 }
 
 interface MarketFeedShutdownPayload {
@@ -17,7 +17,7 @@ export const GLOBAL_FEED_SHUTDOWN_TIMEOUT_MS = 18_000;
 function unconfirmedShutdown(): MarketFeedShutdownResult {
   return {
     spotOffConfirmed: false,
-    ctraderOffConfirmed: false,
+    legacySessionOffConfirmed: false,
   };
 }
 
@@ -92,6 +92,6 @@ export async function disableAllMarketFeeds(
 
   return {
     spotOffConfirmed: confirmed.get("binanceSpot") === true,
-    ctraderOffConfirmed: confirmed.get("ctrader") === true,
+    legacySessionOffConfirmed: confirmed.get("ctrader") === true,
   };
 }

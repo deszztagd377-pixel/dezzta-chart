@@ -6,6 +6,7 @@ describe('hybrid mobile workspace layout',()=>{
   const css=readFileSync(new URL('./App.css',import.meta.url),'utf8');
   expect(app).toContain("activeItem === 'markets'");
   expect(app).toContain('Market Feeds');
+  expect(app).not.toContain('CtraderMarketDataPanel');
   expect(app).toContain('MarketDetailPanel');
   expect(app).toContain('Market Detail in This Pair');
   const nav = readFileSync(new URL('./components/BottomNav.tsx', import.meta.url), 'utf8');

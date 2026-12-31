@@ -7,7 +7,6 @@ import BottomNav, { type NavItem } from './components/BottomNav';
 import CandlestickChart from './components/CandlestickChart';
 import BiquoteQuotePanel from './components/BiquoteQuotePanel';
 import SpotMarketDataPanel from './components/SpotMarketDataPanel';
-import CtraderMarketDataPanel from './components/CtraderMarketDataPanel';
 import { canBiquoteStream } from './services/marketStreamEligibility';
 import SpotCandlestickChart from './components/SpotCandlestickChart';
 import ChartTerminalPlaceholder from './components/ChartTerminalPlaceholder';
@@ -208,13 +207,7 @@ const App: React.FC = () => {
                   setSelectedSpotChart(instrument);
                   setActiveItem('chart');
                 }}
-              />
-              <CtraderMarketDataPanel
-                apiBaseUrl={httpApiBaseUrl}
-                marketDataApiBaseUrl={marketDataApiBaseUrl}
-                isActive={isMarketsActive}
-              />
-            </div>
+              /></div>
           </section>
         )}
 

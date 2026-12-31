@@ -12,7 +12,7 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
   it("sends one authenticated account OFF on pagehide using the cached token", async () => {
     const shutdown = vi.fn().mockResolvedValue({
       spotOffConfirmed: true,
-      ctraderOffConfirmed: true,
+      legacySessionOffConfirmed: true,
     });
     const getIdToken = vi.fn().mockResolvedValue("cached-owner-token");
     const onCachedTokenChange = vi.fn();
@@ -39,7 +39,7 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
   it("sends OFF when hidden, resets only the OFF request guard when visible, and never sends ON", async () => {
     const shutdown = vi.fn().mockResolvedValue({
       spotOffConfirmed: true,
-      ctraderOffConfirmed: true,
+      legacySessionOffConfirmed: true,
     });
     const getIdToken = vi.fn().mockResolvedValue("owner-token");
     const cleanup = installMarketFeedLifecycleShutdown({
@@ -74,7 +74,7 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
     const result = {
       websocketOffConfirmed: true,
       spotOffConfirmed: true,
-      ctraderOffConfirmed: false,
+      legacySessionOffConfirmed: false,
     };
     const shutdown = vi.fn().mockResolvedValue(result);
     const onShutdownResult = vi.fn();
@@ -99,7 +99,7 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
   it("sends account OFF during lifecycle cleanup when the owner leaves without a pagehide event", async () => {
     const shutdown = vi.fn().mockResolvedValue({
       spotOffConfirmed: true,
-      ctraderOffConfirmed: true,
+      legacySessionOffConfirmed: true,
     });
     const cleanup = installMarketFeedLifecycleShutdown({
       apiBaseUrl: "https://http.example.test",
@@ -135,10 +135,10 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
 
   it("retries a partial account OFF confirmation while the page remains hidden", async () => {
     const partial = {
-      spotOffConfirmed: true, ctraderOffConfirmed: false,
+      spotOffConfirmed: true, legacySessionOffConfirmed: false,
     };
     const complete = {
-      spotOffConfirmed: true, ctraderOffConfirmed: true,
+      spotOffConfirmed: true, legacySessionOffConfirmed: true,
     };
     const shutdown = vi.fn().mockResolvedValueOnce(partial).mockResolvedValueOnce(complete);
     const cleanup = installMarketFeedLifecycleShutdown({
@@ -158,10 +158,10 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
 
   it("keeps retrying an unconfirmed account OFF after the app returns to foreground", async () => {
     const partial = {
-      spotOffConfirmed: true, ctraderOffConfirmed: false,
+      spotOffConfirmed: true, legacySessionOffConfirmed: false,
     };
     const complete = {
-      spotOffConfirmed: true, ctraderOffConfirmed: true,
+      spotOffConfirmed: true, legacySessionOffConfirmed: true,
     };
     const shutdown = vi.fn().mockResolvedValueOnce(partial).mockResolvedValueOnce(complete);
     const cleanup = installMarketFeedLifecycleShutdown({
@@ -182,7 +182,7 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
 
   it("retries one transient account OFF transport failure without enabling any feed", async () => {
     const complete = {
-      spotOffConfirmed: true, ctraderOffConfirmed: true,
+      spotOffConfirmed: true, legacySessionOffConfirmed: true,
     };
     const shutdown = vi.fn().mockRejectedValueOnce(new Error("temporary network failure"))
       .mockResolvedValueOnce(complete);
@@ -207,7 +207,7 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
       .mockRejectedValueOnce(failure)
       .mockResolvedValueOnce({
         websocketOffConfirmed: true, ohlcvOffConfirmed: true,
-        spotOffConfirmed: true, ctraderOffConfirmed: true,
+        spotOffConfirmed: true, legacySessionOffConfirmed: true,
       });
     const getIdToken = vi.fn().mockResolvedValue("owner-token");
     const cleanup = installMarketFeedLifecycleShutdown({
@@ -227,7 +227,7 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
   it("uses a one-time token fallback if pagehide occurs before token caching completes", async () => {
     const shutdown = vi.fn().mockResolvedValue({
       spotOffConfirmed: true,
-      ctraderOffConfirmed: true,
+      legacySessionOffConfirmed: true,
     });
     const pendingResolvers: Array<(value: string) => void> = [];
     const getIdToken = vi.fn(() => new Promise<string>(resolve => { pendingResolvers.push(resolve); }));
@@ -252,7 +252,7 @@ describe("Android/WebView market-feed lifecycle OFF", () => {
   it("re-arms OFF after a back-forward-cache restore without sending ON", async () => {
     const shutdown = vi.fn().mockResolvedValue({
       spotOffConfirmed: true,
-      ctraderOffConfirmed: true,
+      legacySessionOffConfirmed: true,
     });
     const getIdToken = vi.fn().mockResolvedValue("owner-token");
     const cleanup = installMarketFeedLifecycleShutdown({
