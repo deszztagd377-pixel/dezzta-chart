@@ -21,12 +21,16 @@
   },
   {
     "id": "S1-c",
-    "tugas": "cTrader authenticated live market-depth event",
-    "status": "blocked",
+    "tugas": "MPOFAE: integrasi Lighter, Strike Finance, Alcor, Hibachi + live WSS event",
+    "status": "merah",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/ff7cebda49b283b8590f1244496830b13c2e50f0"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/00b2e3e964ef05c0ef239ab5c63ce984f5be266c",
+      "https://docs.lighter.xyz/api/websocket",
+      "https://docs.strikefinance.org/api/l3/websocket",
+      "https://docs.alcor.exchange/developers-api/order-book/sdk",
+      "https://api-doc.hibachi.xyz/v2/websocket"
     ],
-    "catatan": "🔴 Adapter and central OAuth Durable Object path exist, but production provider authorization/configuration is absent. Latest read-back: ctraderConfigurationReady=false; route returns 503 ctrader_feed_not_configured; no authenticated depth event. Requires provider-owner authorization/configuration; no code-only workaround."
+    "catatan": "cTrader gate retired by owner decision 31 Dec 2026. Replacement acceptance: four fixed providers must be connected to MPOFAE and receive genuine WSS events with sequence/snapshot recovery. Commit 00b2e3e adds strict parsers and tests only; first CI attempt failed in the new parser step; decimal-regex correction is in 3daadc5 and exact-HEAD CI rerun is pending. No provider WSS handshake/event, DO/D1 integration, deployment or APK delivery is proven yet."
   },
   {
     "id": "S1-d",
@@ -61,13 +65,11 @@
     "tugas": "Exact-HEAD CI, production deployment and Stage 1 closure",
     "status": "kuning",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/ff7cebda49b283b8590f1244496830b13c2e50f0",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52738067070",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52738067074",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52738067077",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52738067106",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52738067081"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/3daadc5f2a988d37b07bdde750a14254e4280254",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52973314049",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52973313996",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52973313972"
     ],
-    "catatan": "🟢 Exact code/workflow HEAD ff7cebda: Android APK Build #52738067070, Automated Tests #52738067074, Production WSS Smoke #52738067077, Full Git History Secret Audit #52738067106 and cek-selesai #52738067081 all completed successfully. WSS smoke is upstream public benchmark only; authenticated Worker→APK, cTrader depth, Gate 10 runtime and physical device E2E remain open. 🔴 Stage 1 remains OPEN; Stages 2–6 remain LOCKED. No green/blue closure claim."
+    "catatan": "Latest code HEAD 3daadc5 contains the first MPOFAE parser slice and decimal-validation fix. Exact-HEAD Automated Tests and Android APK Build are queued/pending; Production WSS Smoke is in progress; secret audit and cek-selesai completed successfully. Previous exact HEAD e54b997 had five successful workflows. No new production deployment or APK E2E claim."
   }
 ]

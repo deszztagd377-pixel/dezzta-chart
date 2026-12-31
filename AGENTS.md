@@ -469,3 +469,16 @@ FORMAT TIAP BALASAN:
 =====================================================================
 AKHIR PROMPT. KODE BUKTI BACA: DZT-LURUS-1-6
 =====================================================================
+
+
+# OTORITAS TERBARU — 31 DESEMBER 2026 (MENGATASI REFERENSI LAMA YANG BERTENTANGAN)
+
+Keputusan pemilik proyek yang berlaku:
+- cTrader RESMI DIKELUARKAN dari DEZZTA CHART. Jangan membuat adapter baru, meminta akun/cTID/OAuth/API credentials, atau menjadikan cTrader dependency Stage 1–6. Kode/migrasi cTrader lama adalah legacy; jangan hapus massal sebelum audit dampak dan migrasi terkontrol.
+- Roster tepat enam provider MPOFAE: Binance, Lighter, Strike Finance, biquote, Alcor Exchange, Hibachi. Binance dan biquote dipertahankan; empat adapter yang harus dibangun adalah Lighter, Strike, Alcor, Hibachi.
+- MPOFAE = Complementary Multi-Provider Coverage. Jangan mencampur order book lintas venue. Venue identity wajib melekat pada setiap event.
+- Target 25 indikator mengikuti master prompt pemilik tanggal 31 Desember 2026. Jangan mengklaim aktif tanpa input data dan tes relevan; unavailable tetap unavailable.
+- ZERO COST permanen: tidak ada layanan berbayar, trial, paid fallback, billing, VPS, atau payment method. Rights/redistribution yang belum terbukti = BLOCKED — RIGHTS VERIFICATION.
+- S1-c yang lama berjudul cTrader authenticated depth sudah tidak berlaku. Ganti acceptance gate S1-c menjadi integrasi empat provider baru dan bukti event WSS aktual dari provider yang sesuai; jangan menandai hijau dari parser/unit tests saja. Pertahankan ID S1-a sampai S1-g dan urutan Stage 1–6.
+- Status teknis, WSS handshake, event live, adapter integration, deployment, dan Android E2E adalah bukti yang berbeda. Tidak boleh digabung menjadi satu klaim.
+- Ikuti Master Engineering Continuation Prompt MPOFAE yang diterima 31 Desember 2026; instruksi terbaru ini mengesampingkan setiap baris cTrader lama di dokumen ini.

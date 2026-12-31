@@ -1,3 +1,37 @@
+# LATEST CHECKPOINT — 31 DEC 2026 — MPOFAE PROVIDER ADAPTER FOUNDATION
+
+**Branch:** `work/cloudflare-native-backend`  
+**Current code HEAD:** `3daadc5f2a988d37b07bdde750a14254e4280254`  
+**Architecture:** MPOFAE — Complementary Multi-Provider Coverage.  
+**Fixed roster:** Binance, Lighter, Strike Finance, biquote, Alcor Exchange, Hibachi. cTrader retired by owner decision; legacy code remains under controlled review.
+
+## Actual work in this cycle
+1. Read current AGENTS.md, status.json, STATUS.md, native Worker source, Durable Object bindings, CI workflow, migrations and provider catalog.
+2. Confirmed current Worker has Binance Spot + biquote implementations but no dedicated Lighter/Strike/Alcor/Hibachi adapter modules.
+3. Retrieved official WebSocket contracts for Lighter, Strike L3, Alcor order-book events and Hibachi V2.
+4. Added shared strict decimal/sequence/timestamp parsing primitives and provider-specific Lighter, Strike L3, Alcor MBO and Hibachi V2 parser modules.
+5. Added four provider-specific Node regression test files and wired them into Automated Tests CI.
+6. First CI attempt at commit `00b2e3e` failed in the new parser test step; root cause found in over-escaped decimal regex. Fixed in `3daadc5`.
+7. Exact-HEAD CI rerun for `3daadc5` is pending; do not count tests as passed yet.
+
+## Verification boundary
+- The parser slice is code in the repository, not an upstream WSS connector.
+- No live WSS handshake/event has been proven for these four providers in this cycle.
+- No MPOFAE Durable Object, D1 mapping, per-user provider ticket/control, Worker route, production deployment, or Android event delivery has been added by these commits.
+- No provider is production-approved for redistribution solely because a public API works. Rights and recurring-zero-cost gates remain separate.
+- Stage 1 remains OPEN/RED; Stages 2–6 remain locked.
+
+## CI for exact HEAD 3daadc5
+- Automated Tests: pending/queued at checkpoint capture.
+- Android APK Build: pending/queued at checkpoint capture.
+- Production WSS Smoke: in progress at checkpoint capture.
+- Full Git History Secret Audit: success.
+- cek-selesai: success (status consistency only; not Stage 1 closure).
+
+**Next engineering action:** wait for exact-HEAD CI; fix any parser failures; then add provider snapshot/delta sequence engines and wire upstream WSS lifecycle into a user-scoped MPOFAE Durable Object without touching the existing Binance/biquote paths.
+
+---
+
 # LATEST EXECUTION CHECKPOINT — 30 DEC 2026 — PUBLIC BINANCE WSS PATH
 
 **Branch:** `work/cloudflare-native-backend`  
