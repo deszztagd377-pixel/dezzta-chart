@@ -218,11 +218,14 @@ async function checkSchema(db) {
     "provider_catalog_sync_state",
     "account_market_data_daily_quota",
     "account_market_feed_controls",
+    "mpofae_market_data_control",
+    "provider_instrument_mappings",
+    "mpofae_websocket_tickets",
   ];
   const rows = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' " +
     "AND name IN ('instruments', 'provider_symbol_mappings', " +
-    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control', 'spot_provider_mappings', 'spot_market_data_control', 'spot_websocket_tickets', 'spot_instrument_shards', 'provider_catalog_sync_state', 'account_market_data_daily_quota', 'account_market_feed_controls') ORDER BY name",
+    "'instrument_entitlements', 'websocket_tickets', 'websocket_server_control', 'active_quote_hubs', 'provider_hub_leases', 'ohlcv_provider_mappings', 'ohlcv_websocket_tickets', 'ohlcv_server_control', 'spot_provider_mappings', 'spot_market_data_control', 'spot_websocket_tickets', 'spot_instrument_shards', 'provider_catalog_sync_state', 'account_market_data_daily_quota', 'account_market_feed_controls', 'mpofae_market_data_control', 'provider_instrument_mappings', 'mpofae_websocket_tickets') ORDER BY name",
   ).all();
   const names = new Set((rows.results || []).map(row => row.name));
   const missingTables = requiredTables.filter(name => !names.has(name));
@@ -253,6 +256,18 @@ async function checkSchema(db) {
     ["account_market_feed_controls", "enabled"],
     ["account_market_feed_controls", "revision"],
     ["account_market_feed_controls", "updated_at_ms"],
+    ["mpofae_market_data_control", "enabled"],
+    ["mpofae_market_data_control", "revision"],
+    ["mpofae_market_data_control", "updated_at_ms"],
+    ["mpofae_market_data_control", "updated_by"],
+    ["provider_instrument_mappings", "provider_market_id"],
+    ["provider_instrument_mappings", "provider_symbol"],
+    ["provider_instrument_mappings", "sequence_mode"],
+    ["provider_instrument_mappings", "status"],
+    ["mpofae_websocket_tickets", "ticket_hash"],
+    ["mpofae_websocket_tickets", "providers_json"],
+    ["mpofae_websocket_tickets", "expires_at_ms"],
+    ["mpofae_websocket_tickets", "consumed_at_ms"],
   ];
   const missingColumns = [];
   for (const [table, column] of requiredColumns) {

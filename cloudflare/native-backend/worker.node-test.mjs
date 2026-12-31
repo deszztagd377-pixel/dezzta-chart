@@ -245,7 +245,7 @@ test("internal Binance catalogue ingestion rejects unauthenticated callers", asy
 });
 
 function makeDb(
-  tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "provider_catalog_sync_state", "account_market_data_daily_quota", "account_market_feed_controls"],
+  tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "provider_catalog_sync_state", "account_market_data_daily_quota", "account_market_feed_controls", "mpofae_market_data_control", "provider_instrument_mappings", "mpofae_websocket_tickets"],
   missingColumns = [],
 ) {
   return {
@@ -831,7 +831,8 @@ test("schema readiness fails closed when per-account feed controls are absent", 
   const tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets",
     "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings",
     "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control",
-    "spot_websocket_tickets", "spot_instrument_shards",     "provider_catalog_sync_state", "account_market_data_daily_quota"];
+    "spot_websocket_tickets", "spot_instrument_shards", "provider_catalog_sync_state", "account_market_data_daily_quota",
+    "mpofae_market_data_control", "provider_instrument_mappings", "mpofae_websocket_tickets"];
   const schema = await checkSchema(makeDb(tables));
   assert.equal(schema.ready, false);
   assert.deepEqual(schema.missingTables, ["account_market_feed_controls"]);
@@ -842,7 +843,8 @@ test("schema readiness fails closed when the daily market-data quota migration i
   const tables = ["instruments", "provider_symbol_mappings", "instrument_entitlements", "websocket_tickets",
     "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings",
     "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control",
-    "spot_websocket_tickets", "spot_instrument_shards", "provider_catalog_sync_state", "account_market_feed_controls"];
+    "spot_websocket_tickets", "spot_instrument_shards", "provider_catalog_sync_state", "account_market_feed_controls",
+    "mpofae_market_data_control", "provider_instrument_mappings", "mpofae_websocket_tickets"];
   const schema = await checkSchema(makeDb(tables));
   assert.equal(schema.ready, false);
   assert.deepEqual(schema.missingTables, ["account_market_data_daily_quota"]);
