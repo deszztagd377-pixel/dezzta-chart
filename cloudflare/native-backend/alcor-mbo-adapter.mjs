@@ -42,6 +42,7 @@ export function parseAlcorMboSnapshot(input, { marketId, symbol, nowSeconds = Ma
       orderId: providerUint(order.id, "Alcor order id"),
       owner: typeof order.owner === "string" ? order.owner : null,
       providerSideCode: String(order.side),
+      side: order.side === 0 || order.side === "0" ? "buy" : order.side === 1 || order.side === "1" ? "sell" : (() => { throw new TypeError("Invalid Alcor order side"); })(),
       price: providerDecimal(order.price, "Alcor order price", { positive: true }),
       originalQuantity: providerDecimal(order.qty, "Alcor original quantity", { positive: true }),
       remainingQuantity: providerDecimal(order.qty_rem, "Alcor remaining quantity", { positive: true }),
@@ -59,11 +60,17 @@ export function parseAlcorMboSnapshot(input, { marketId, symbol, nowSeconds = Ma
 
 export function parseAlcorMboFrame(input, { marketId, symbol }) {
   const frame = decodeProviderFrame(input, "Alcor MBO");
+  const actualSymbol = providerSymbol(symbol, "expected Alcor symbol");
+  if (frame.op === "resync") return [freezeProviderEvent({
+    type: "book_reset", provider: "alcor_exchange", venue: "alcor:telos",
+    marketType: "dex_spot", marketId: String(marketId), symbol: actualSymbol,
+    sequence: null, blockNumber: frame.block === undefined ? null : providerUint(frame.block, "Alcor resync block"),
+    reason: "chain_resync",
+  })];
   if (frame.ok === true && frame.channel === "market:" + marketId) return [];
   if (frame.channel !== "market:" + marketId || !Array.isArray(frame.events)) {
     throw new TypeError("Invalid Alcor market event envelope");
   }
-  const actualSymbol = providerSymbol(symbol, "expected Alcor symbol");
   return frame.events.map(raw => {
     requireRecord(raw, "Alcor market event");
     if (raw.market_id !== undefined && String(raw.market_id) !== String(marketId)) {
@@ -77,7 +84,7 @@ export function parseAlcorMboFrame(input, { marketId, symbol }) {
       marketType: "dex_spot",
       marketId: String(marketId),
       symbol: actualSymbol,
-      eventSequence: providerUint(raw.seq, "Alcor event sequence"),
+      sequence: providerUint(raw.seq, "Alcor event sequence"),
       blockNumber: raw.block_num === undefined ? null : providerUint(raw.block_num, "Alcor block number"),
       eventTimeMs: raw.time === undefined ? null : (BigInt(providerUint(raw.time, "Alcor block time")) * 1000n).toString(),
       transactionId: typeof raw.trx_id === "string" ? raw.trx_id : null,
@@ -93,7 +100,7 @@ export function parseAlcorMboFrame(input, { marketId, symbol }) {
       price: providerDecimal(raw.price, "Alcor trade price", { positive: true }),
       quantity: providerDecimal(raw.qty, "Alcor trade quantity", { positive: true }),
       remainingQuantity: providerDecimal(raw.qty_rem, "Alcor trade remaining quantity"),
-      aggressorSide: raw.side === 0 || raw.side === "0" ? "buy" : raw.side === 1 || raw.side === "1" ? "sell" : null,
+      aggressorSide: raw.side === 0 || raw.side === "0" ? "buy" : raw.side === 1 || raw.side === "1" ? "sell" : (() => { throw new TypeError("Invalid Alcor trade side"); })(),
     });
     if (eventName === "order_open" || eventName === "order_cancel" ||
         eventName === "order_truncated" || eventName === "order_reduced") {
@@ -104,6 +111,7 @@ export function parseAlcorMboFrame(input, { marketId, symbol }) {
         orderId: raw.id === undefined ? null : providerUint(raw.id, "Alcor order id"),
         owner: raw.owner ?? null,
         providerSideCode: raw.side === undefined ? null : String(raw.side),
+        side: raw.side === 0 || raw.side === "0" ? "buy" : raw.side === 1 || raw.side === "1" ? "sell" : (() => { throw new TypeError("Invalid Alcor order side"); })(),
         price: raw.price === undefined ? null : providerDecimal(raw.price, "Alcor order price", { positive: true }),
         quantity: raw.qty === undefined ? null : providerDecimal(raw.qty, "Alcor order quantity"),
         remainingQuantity: raw.qty_rem === undefined ? null : providerDecimal(raw.qty_rem, "Alcor remaining quantity"),

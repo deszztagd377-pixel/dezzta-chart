@@ -25,11 +25,16 @@ test("Strike L3 lifecycle preserves order, taker and trade linkage", () => {
   assert.equal(event.lastInEvent, true);
 });
 
-test("Strike clear invalidates book and malformed updates are rejected", () => {
+test("Strike clear invalidates book, modify is not a documented action, and malformed updates are rejected", () => {
   assert.equal(parseStrikeL3Frame({
     type: "l3_update", symbol: "BTC-USD", action: "clear", sequence: 11,
     timestamp: 1797076850000, last_in_event: true,
   }, { symbol: "BTC-USD" })[0].type, "book_reset");
+  assert.throws(() => parseStrikeL3Frame({
+    type: "l3_update", symbol: "BTC-USD", action: "modify", order_id: "x",
+    side: "buy", price: "100", delta_size: "0.1", remaining_size: "1",
+    sequence: 12, timestamp: 1797076850000,
+  }, { symbol: "BTC-USD" }), /action/);
   assert.throws(() => parseStrikeL3Frame({
     type: "l3_update", symbol: "BTC-USD", action: "cancel", order_id: "x",
     side: "none", price: "100", delta_size: "-1", remaining_size: "0",

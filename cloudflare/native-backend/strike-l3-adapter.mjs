@@ -67,7 +67,7 @@ export function parseStrikeL3Frame(input, { symbol, marketType = "unknown" }) {
   const actual = providerSymbol(frame.symbol, "Strike update symbol");
   assertExpectedSymbol(actual, symbol, "Strike");
   const action = frame.action;
-  if (!["open", "modify", "cancel", "partial_fill", "full_fill", "clear"].includes(action)) {
+  if (!["open", "cancel", "partial_fill", "full_fill", "clear"].includes(action)) {
     throw new TypeError("Invalid Strike L3 action");
   }
   const sequence = providerUint(frame.sequence, "Strike L3 sequence");
@@ -89,7 +89,6 @@ export function parseStrikeL3Frame(input, { symbol, marketType = "unknown" }) {
     symbol: actual,
     action,
     orderId: frame.order_id,
-    replacesOrderId: frame.replaces_order_id ?? null,
     takerOrderId: frame.taker_order_id ?? null,
     side: frame.side,
     price: providerDecimal(frame.price, "Strike L3 price", { positive: true }),

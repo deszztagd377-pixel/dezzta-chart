@@ -21,9 +21,20 @@ test("Alcor market stream normalizes order open, cancel and trade events without
     ],
   }, { marketId: 2, symbol: "TLOS-USDT" });
   assert.equal(events[0].action, "order_open");
+  assert.equal(events[0].sequence, "81");
+  assert.equal(events[0].side, "buy");
   assert.equal(events[1].action, "order_cancel");
   assert.equal(events[2].type, "trade");
   assert.equal(events[2].aggressorSide, "sell");
+});
+
+test("Alcor chain resync explicitly invalidates the local book", () => {
+  const event = parseAlcorMboFrame({ op: "resync", block: 495707171 }, {
+    marketId: 2, symbol: "TLOS-USDT",
+  })[0];
+  assert.equal(event.type, "book_reset");
+  assert.equal(event.reason, "chain_resync");
+  assert.equal(event.blockNumber, "495707171");
 });
 
 test("Alcor rejects wrong market and unknown event types", () => {
