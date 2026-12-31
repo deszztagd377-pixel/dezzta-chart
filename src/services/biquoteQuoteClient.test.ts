@@ -3,6 +3,7 @@ import {
   connectBiquoteQuoteStream,
   fetchBiquoteInstruments,
   requestBiquoteQuoteTicket,
+  setBiquoteAccountFeedEnabled,
   type BiquoteQuoteIdentity,
 } from './biquoteQuoteClient';
 

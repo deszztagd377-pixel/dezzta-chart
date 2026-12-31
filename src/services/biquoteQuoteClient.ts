@@ -141,6 +141,46 @@ export async function fetchBiquoteInstruments(options: RequestOptions): Promise<
   });
 }
 
+export async function setBiquoteAccountFeedEnabled(
+  options: RequestOptions,
+  enabled: boolean,
+): Promise<void> {
+  if (!options.idToken.trim()) throw new Error("Firebase identity token is required.");
+  const response = await (options.fetchImpl ?? fetch)(apiUrl(options.baseUrl, "/v1/owner/market-feeds/control").toString(), {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${options.idToken}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({ provider: "biquote", enabled }),
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+    signal: options.signal,
+  });
+  const payload: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const code = typeof payload === "object" && payload !== null && !Array.isArray(payload)
+      ? (payload as Record<string, unknown>).error
+      : undefined;
+    throw new Error(typeof code === "string" ? code : "BIQUOTE account feed control failed.");
+  }
+  if (enabled) {
+    if (typeof payload !== "object" || payload === null || Array.isArray(payload) ||
+        (payload as Record<string, unknown>).provider !== "biquote" ||
+        (payload as Record<string, unknown>).enabled !== true) {
+      throw new Error("BIQUOTE account feed ON was not confirmed.");
+    }
+  } else if (
+    typeof payload !== "object" || payload === null || Array.isArray(payload) ||
+    (payload as Record<string, unknown>).enabled !== false ||
+    (payload as Record<string, unknown>).shutdownConfirmed !== true
+  ) {
+    throw new Error("BIQUOTE account feed OFF was not confirmed.");
+  }
+}
+
 export async function requestBiquoteQuoteTicket(
   options: RequestOptions,
   identity: BiquoteQuoteIdentity,

@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import {
   connectBiquoteQuoteStream,
   fetchBiquoteInstruments,
   requestBiquoteQuoteTicket,
+  setBiquoteAccountFeedEnabled,
   type BiquoteInstrument,
   type BiquoteQuoteEvent,
   type BiquoteQuoteIdentity,
@@ -35,6 +36,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
   const [midHistory, setMidHistory] = useState<number[]>([]);
   const [status, setStatus] = useState<BiquoteQuoteStatus | 'loading' | 'unavailable'>('unavailable');
   const [error, setError] = useState<string | null>(null);
+  const previousPairEnabled = useRef(false);
 
   const selectedInstrument = useMemo(
     () => instruments.find((item) => item.canonicalInstrumentId === selectedId) ?? null,
@@ -105,6 +107,17 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
   }, [selectedInstrument]);
 
   useEffect(() => {
+    if (!pairEnabled && previousPairEnabled.current && user && apiBaseUrl.trim()) {
+      void getIdToken()
+        .then((token) => setBiquoteAccountFeedEnabled({ baseUrl: apiBaseUrl, idToken: token }, false))
+        .catch((reason: unknown) => {
+          setError(reason instanceof Error ? reason.message : "BIQUOTE account feed OFF belum terkonfirmasi.");
+        });
+    }
+    previousPairEnabled.current = pairEnabled;
+  }, [apiBaseUrl, getIdToken, pairEnabled, user]);
+
+  useEffect(() => {
     if (!pairEnabled || !isActive || !user || !identity || !apiBaseUrl.trim()) {
       setQuote(null);
       if (!pairEnabled) {
@@ -133,7 +146,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
     };
 
     const scheduleRetry = (reason: string) => {
-      if (!active || retryTimer || /instrument access denied|origin not allowed/i.test(reason)) {
+      if (!active || retryTimer || /instrument access denied|origin not allowed|provider.*gate.*blocked|account_feed_disabled|global.*off/i.test(reason)) {
         return;
       }
       const delay = /server is disabled/i.test(reason)
@@ -152,6 +165,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
       connecting = true;
       try {
         const token = await getIdToken();
+        await setBiquoteAccountFeedEnabled({ baseUrl: apiBaseUrl, idToken: token }, true);
         const ticket = await requestBiquoteQuoteTicket(
           { baseUrl: apiBaseUrl, idToken: token },
           identity,
