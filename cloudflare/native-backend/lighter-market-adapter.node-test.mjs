@@ -32,7 +32,7 @@ test("Lighter trades preserve 64-bit trade IDs and maker-side aggressor semantic
 
 test("Lighter rejects wrong channel, malformed decimals and symbol mismatch", () => {
   assert.throws(() => parseLighterMarketFrame({
-    type: "update/order_book", channel: "order_book:1",
+    type: "update/order_book", channel: "order_book:2",
     order_book: { nonce: 1, bids: [], asks: [] },
   }, { marketId: 1, symbol: "BTC-USD" }), /channel mismatch/);
   assert.throws(() => parseLighterMarketFrame({

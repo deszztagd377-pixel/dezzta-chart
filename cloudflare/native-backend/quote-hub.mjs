@@ -124,7 +124,7 @@ export class BiquoteQuoteHub {
     );
     const restored = [];
     for (const socket of this.ctx.getWebSockets()) {
-      const attachment = socket.deserializeAttachment();
+      const attachment = typeof socket.deserializeAttachment === "function" ? socket.deserializeAttachment() : null;
       if (attachment?.authorized === true) {
         const consumerId = typeof attachment.consumerId === "string"
           ? attachment.consumerId
@@ -215,7 +215,7 @@ export class BiquoteQuoteHub {
       return json({ error: "invalid_control_session" }, 400);
     }
     const activeSession = this.ctx.getWebSockets().some(socket => {
-      const attachment = socket.deserializeAttachment();
+      const attachment = typeof socket.deserializeAttachment === "function" ? socket.deserializeAttachment() : null;
       return attachment?.role === "mpofae-control" && attachment.subjectId === subjectId;
     });
     if (activeSession) return json({ error: "mpofae_session_already_active" }, 409);
@@ -836,7 +836,8 @@ export class BiquoteQuoteHub {
 
   async closeAllSockets(code, reason) {
     const sockets = this.ctx.getWebSockets().filter(socket => socket.readyState !== 3);
-    const controlSockets = sockets.filter(socket => socket.deserializeAttachment()?.role === "mpofae-control");
+    const controlSockets = sockets.filter(socket =>
+      typeof socket.deserializeAttachment === "function" && socket.deserializeAttachment()?.role === "mpofae-control");
     const controlResults = await Promise.all(controlSockets.map(socket => this.requestControlStop(socket, reason)));
     const results = await Promise.all(sockets.map(socket =>
       closeWebSocketAndConfirm(socket, code, reason),

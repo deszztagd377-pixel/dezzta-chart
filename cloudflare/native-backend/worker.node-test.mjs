@@ -2,7 +2,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign as signBytes } from "node:crypto";
-import worker, { checkSchema, connectSpotWebSocket, confirmProviderShutdowns, ctraderConfigReady, hasActiveOhlcvCatalogue, issueSpotWebSocketTicket, issueCtraderWebSocketTicket, connectCtraderWebSocket, ohlcvControlPayload, ownerSpotUpstreamControl, ownerCtraderControl, syncBinanceSpotCatalog, listAuthorizedSpotInstruments, verifyFirebaseIdToken, verifyGitHubActionsOidcToken } from "./worker.mjs";
+import worker, { checkSchema, connectSpotWebSocket, confirmProviderShutdowns, ctraderConfigReady, hasActiveOhlcvCatalogue, issueSpotWebSocketTicket, issueMpoFaeWebSocketTicket, connectMpoFaeWebSocket, issueCtraderWebSocketTicket, connectCtraderWebSocket, ohlcvControlPayload, ownerSpotUpstreamControl, ownerCtraderControl, syncBinanceSpotCatalog, listAuthorizedSpotInstruments, verifyFirebaseIdToken, verifyGitHubActionsOidcToken } from "./worker.mjs";
 import { parseBinanceSpotAllowlist } from "./binance-spot-allowlist.mjs";
 import { buildBinanceSpotCatalogSnapshot } from "../../scripts/binance-catalog-sync.mjs";
 
@@ -497,7 +497,7 @@ test("provider health exposes partial existing integrations and blocks unapprove
   assert.equal(body.providers[0].status, "partial");
   assert.equal(body.providers[1].status, "partial");
   assert.ok(body.providers.slice(2).every(provider => provider.status === "blocked"));
-  assert.ok(body.providers.slice(2).every(provider => provider.workerIntegrated === false));
+  assert.ok(body.providers.slice(2).every(provider => provider.workerIntegrated === true));
   assert.equal(body.legacyProviders.ctrader, "retired");
 });
 
@@ -545,7 +545,7 @@ test("ready fails closed without D1 or a complete schema", async () => {
     status: "not_ready",
     reason: "d1_schema_incomplete",
     tables: ["instruments"],
-    missingTables: ["provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "provider_catalog_sync_state", "account_market_data_daily_quota", "account_market_feed_controls"],
+    missingTables: ["provider_symbol_mappings", "instrument_entitlements", "websocket_tickets", "websocket_server_control", "active_quote_hubs", "provider_hub_leases", "ohlcv_provider_mappings", "ohlcv_websocket_tickets", "ohlcv_server_control", "spot_provider_mappings", "spot_market_data_control", "spot_websocket_tickets", "spot_instrument_shards", "provider_catalog_sync_state", "account_market_data_daily_quota", "account_market_feed_controls", "mpofae_market_data_control", "provider_instrument_mappings", "mpofae_websocket_tickets"],
     missingColumns: [],
   });
 });
@@ -870,7 +870,7 @@ test("unknown routes and methods are rejected", async () => {
 test("schema readiness checks exact required table set", async () => {
   assert.deepEqual(await checkSchema(makeDb()), {
     ready: true,
-    tables: ["account_market_data_daily_quota", "account_market_feed_controls", "active_quote_hubs", "instrument_entitlements", "instruments", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_catalog_sync_state", "provider_hub_leases", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
+    tables: ["account_market_data_daily_quota", "account_market_feed_controls", "active_quote_hubs", "instrument_entitlements", "instruments", "mpofae_market_data_control", "mpofae_websocket_tickets", "ohlcv_provider_mappings", "ohlcv_server_control", "ohlcv_websocket_tickets", "provider_catalog_sync_state", "provider_hub_leases", "provider_instrument_mappings", "provider_symbol_mappings", "spot_instrument_shards", "spot_market_data_control", "spot_provider_mappings", "spot_websocket_tickets", "websocket_server_control", "websocket_tickets"],
     missingTables: [],
     missingColumns: [],
   });
@@ -2088,7 +2088,7 @@ test("production Binance Spot approval manifest matches verified production conf
   }
   assert.equal(production.vars.OHLCV_SOURCE_APPROVED, "false");
   assert.equal(production.vars.OHLCV_PROVIDER_TERMS_VERIFIED, "false");
-  assert.equal(production.vars.CTRADER_SOURCE_APPROVED, "false");
+  assert.equal(Object.hasOwn(production.vars, "CTRADER_SOURCE_APPROVED"), false, "retired cTrader approval flags must not be present in production config");
 });
 
 
