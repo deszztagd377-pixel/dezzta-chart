@@ -377,6 +377,8 @@ test("authenticated account batch OFF turns off only that Firebase subject witho
           return new Response(JSON.stringify({
             confirmed: true,
             subjectDisconnected: path.endsWith("/disconnect-subject"),
+            shutdownConfirmed: true,
+            enabled: false,
             upstreamCloseConfirmed: true,
           }), { status: 200, headers: { "content-type": "application/json" } });
         },
@@ -398,6 +400,7 @@ test("authenticated account batch OFF turns off only that Firebase subject witho
       DB: db,
       SPOT_HUB: namespace,
       CTRADER_HUB: namespace,
+      QUOTE_HUB: namespace,
       // Deliberately no WEBSOCKET_OWNER_UID: account OFF is not administrator Global OFF.
     });
     assert.equal(response.status, 200);
@@ -406,15 +409,21 @@ test("authenticated account batch OFF turns off only that Firebase subject witho
     assert.equal(payload.scope, "authenticated-user-only");
     assert.deepEqual(payload.providers, [
       { provider: "binanceSpot", confirmed: true, status: 200, error: null },
+      { provider: "biquote", confirmed: true, status: 200, error: null },
+      { provider: "mpofae", confirmed: true, status: 200, error: null },
       { provider: "ctrader", confirmed: true, status: 200, error: null },
     ]);
     assert.equal(accountStates.get("firebase-account-a:binance_spot").enabled, 0);
     assert.equal(accountStates.get("firebase-account-a:binance_spot").revision, 4);
     assert.equal(accountStates.get("firebase-account-a:ctrader_open_api").enabled, 0);
     assert.equal(accountStates.get("firebase-account-a:ctrader_open_api").revision, 1);
+    for (const provider of ["biquote", "lighter", "strike_finance", "alcor_exchange", "hibachi"]) {
+      assert.equal(accountStates.get("firebase-account-a:" + provider).enabled, 0, provider);
+    }
     assert.equal(accountStates.get("firebase-account-b:binance_spot").enabled, 1);
     assert.deepEqual(providerMasterReads.sort(), ["binance_spot"]);
     assert.ok(doCalls.some(call => call.id === "binance-spot:market-data:v1" && call.path.endsWith("/disconnect-subject")));
+    assert.ok(doCalls.some(call => call.id === "biquote:indicative:global" && call.path.endsWith("/internal/disconnect-subject")));
     assert.ok(doCalls.some(call => call.id === "ctrader:user:firebase-account-a" && call.path.endsWith("/internal/stop")));
   } finally {
     globalThis.fetch = originalFetch;

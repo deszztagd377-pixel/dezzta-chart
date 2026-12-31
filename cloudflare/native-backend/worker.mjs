@@ -1481,6 +1481,46 @@ async function stopLegacyCtraderForSubject(env, subject) {
   }
 }
 
+async function disconnectQuoteHubSubject(env, subject, mode) {
+  if (!validDurableObjectNamespace(env?.QUOTE_HUB)) {
+    return json({ enabled: false, shutdownConfirmed: false, error: "quote_hub_binding_missing" }, 503);
+  }
+  try {
+    const stub = env.QUOTE_HUB.get(env.QUOTE_HUB.idFromName("biquote:indicative:global"));
+    const response = await stub.fetch("https://quote-hub.internal/internal/disconnect-subject", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ subject, mode }),
+    });
+    const result = await response.json().catch(() => null);
+    const confirmed = response.ok && result?.shutdownConfirmed === true;
+    return json({ enabled: false, shutdownConfirmed: confirmed }, confirmed ? 200 : 503);
+  } catch {
+    return json({ enabled: false, shutdownConfirmed: false, error: "quote_hub_disconnect_unconfirmed" }, 503);
+  }
+}
+
+async function stopBiquoteForSubject(env, subject) {
+  try {
+    const control = await writeAccountFeedControl(env.DB, subject, "biquote", false);
+    if (!control || control.enabled !== 0) return json({ enabled: false, shutdownConfirmed: false }, 503);
+  } catch { return json({ enabled: false, shutdownConfirmed: false }, 503); }
+  return disconnectQuoteHubSubject(env, subject, "quotes");
+}
+
+async function stopMpoFaeForSubject(env, subject) {
+  const providers = ["lighter", "strike_finance", "alcor_exchange", "hibachi"];
+  try {
+    const controls = await Promise.all(providers.map(provider =>
+      writeAccountFeedControl(env.DB, subject, provider, false),
+    ));
+    if (controls.some(control => !control || control.enabled !== 0)) {
+      return json({ enabled: false, shutdownConfirmed: false }, 503);
+    }
+  } catch { return json({ enabled: false, shutdownConfirmed: false }, 503); }
+  return disconnectQuoteHubSubject(env, subject, "mpofae");
+}
+
 async function ownerMarketFeedsOff(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "market_feed_shutdown_unavailable" }, 503);
   const authentication = await authenticateRequest(request, env);
@@ -1492,6 +1532,8 @@ async function ownerMarketFeedsOff(request, env) {
   const subject = authentication.principal.subject;
   const handlers = [
     ["binanceSpot", () => ownerSpotUpstreamControl(internalRequest(), env, authentication.principal)],
+    ["biquote", () => stopBiquoteForSubject(env, subject)],
+    ["mpofae", () => stopMpoFaeForSubject(env, subject)],
     ["ctrader", () => stopLegacyCtraderForSubject(env, subject)],
   ];
   const shutdown = await confirmProviderShutdowns(handlers);
