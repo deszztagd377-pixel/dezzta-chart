@@ -127,7 +127,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
           <span>THIS ACCOUNT</span>
         </div>
         <p className="settings-panel__note">
-          Matikan Binance Spot, biquote, empat provider MPOFAE, dan bersihkan sesi legacy hanya untuk akun yang sedang masuk. Akun lain tetap berjalan; membuka ulang aplikasi tidak menyalakan feed akun ini secara otomatis.
+          Matikan Binance Spot, BiQuote, empat provider MPOFAE, dan bersihkan sesi legacy hanya untuk akun yang sedang masuk. Akun lain tetap berjalan; membuka ulang aplikasi tidak menyalakan feed akun ini secara otomatis.
         </p>
         <button
           className="settings-panel__global-off"

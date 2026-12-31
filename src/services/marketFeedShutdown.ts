@@ -19,6 +19,8 @@ export const GLOBAL_FEED_SHUTDOWN_TIMEOUT_MS = 18_000;
 function unconfirmedShutdown(): MarketFeedShutdownResult {
   return {
     spotOffConfirmed: false,
+    biquoteOffConfirmed: false,
+    mpoFaeOffConfirmed: false,
     legacySessionOffConfirmed: false,
   };
 }

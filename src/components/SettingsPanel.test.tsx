@@ -80,7 +80,7 @@ describe('SettingsPanel', () => {
     expect(markup).toContain('disabled=""');
     expect(markup).toContain('Akun lain tetap berjalan');
     expect(markup).toContain('MPOFAE providers');
-    expect(markup).toContain('biquote');
+    expect(markup).toContain('BiQuote');
     expect(markup).not.toContain('cTrader');
     const source = readFileSync(new URL('./SettingsPanel.tsx', import.meta.url), 'utf8');
     expect(source).toContain('Legacy session cleanup');

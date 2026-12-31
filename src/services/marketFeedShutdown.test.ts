@@ -9,6 +9,8 @@ const allOff = {
   confirmed: true,
   providers: [
     { provider: "binanceSpot", confirmed: true },
+    { provider: "biquote", confirmed: true },
+    { provider: "mpofae", confirmed: true },
     { provider: "ctrader", confirmed: true },
   ],
 };
@@ -21,6 +23,8 @@ describe("per-account app-exit feed shutdown", () => {
     await expect(disableAllMarketFeeds("https://market.example.test/", "firebase-token"))
       .resolves.toEqual({
         spotOffConfirmed: true,
+        biquoteOffConfirmed: true,
+        mpoFaeOffConfirmed: true,
         legacySessionOffConfirmed: true,
       });
 
@@ -43,6 +47,8 @@ describe("per-account app-exit feed shutdown", () => {
       confirmed: false,
       providers: [
         { provider: "binanceSpot", confirmed: true },
+        { provider: "biquote", confirmed: true },
+        { provider: "mpofae", confirmed: true },
         { provider: "ctrader", confirmed: false },
       ],
     };
@@ -52,6 +58,8 @@ describe("per-account app-exit feed shutdown", () => {
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
         spotOffConfirmed: true,
+        biquoteOffConfirmed: true,
+        mpoFaeOffConfirmed: true,
         legacySessionOffConfirmed: false,
       });
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -89,6 +97,8 @@ describe("per-account app-exit feed shutdown", () => {
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
         spotOffConfirmed: false,
+        biquoteOffConfirmed: false,
+        mpoFaeOffConfirmed: false,
         legacySessionOffConfirmed: false,
       });
   });
@@ -101,6 +111,8 @@ describe("per-account app-exit feed shutdown", () => {
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
         spotOffConfirmed: false,
+        biquoteOffConfirmed: false,
+        mpoFaeOffConfirmed: false,
         legacySessionOffConfirmed: false,
       });
   });
@@ -115,6 +127,8 @@ describe("per-account app-exit feed shutdown", () => {
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
         spotOffConfirmed: false,
+        biquoteOffConfirmed: false,
+        mpoFaeOffConfirmed: false,
         legacySessionOffConfirmed: false,
       });
   });
@@ -131,6 +145,8 @@ describe("per-account app-exit feed shutdown", () => {
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
         spotOffConfirmed: false,
+        biquoteOffConfirmed: false,
+        mpoFaeOffConfirmed: false,
         legacySessionOffConfirmed: false,
       });
   });
@@ -146,6 +162,8 @@ describe("per-account app-exit feed shutdown", () => {
     await expect(disableAllMarketFeeds("https://market.example.test", "firebase-token"))
       .resolves.toEqual({
         spotOffConfirmed: false,
+        biquoteOffConfirmed: false,
+        mpoFaeOffConfirmed: false,
         legacySessionOffConfirmed: false,
       });
   });
