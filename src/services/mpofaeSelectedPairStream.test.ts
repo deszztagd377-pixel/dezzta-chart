@@ -73,6 +73,7 @@ describe("MpoFaeSelectedPairStream", () => {
       observeBackground: () => () => {}, onMessage: vi.fn(),
     });
     const starting = stream.start(instrument);
+    await vi.waitFor(() => expect(getIdToken).toHaveBeenCalledOnce());
     await stream.stop();
     resolveToken("token");
     await expect(starting).resolves.toBe(false);
