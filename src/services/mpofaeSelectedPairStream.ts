@@ -52,6 +52,7 @@ export class MpoFaeSelectedPairStream {
   }
 
   async start(instrument: MpoFaeSelectedInstrument): Promise<boolean> {
+    if (this.stopPromise) await this.stopPromise;
     if (!instrument || typeof instrument.canonicalInstrumentId !== "string" ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(instrument.canonicalInstrumentId)) {
       throw new Error("MPOFAE selected stream requires a validated canonical instrument ID.");

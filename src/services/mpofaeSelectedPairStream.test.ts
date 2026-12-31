@@ -109,6 +109,29 @@ describe("MpoFaeSelectedPairStream", () => {
     expect(stream.state).toBe("closed");
   });
 
+  it("waits for a pending account OFF before a new explicit ON", async () => {
+    let releaseOff!: () => void;
+    const disableProviders = vi.fn(() => new Promise<void>(resolve => { releaseOff = resolve; }));
+    const requestTicket = vi.fn().mockResolvedValue(successfulTicket());
+    const connect = vi.fn().mockReturnValue(fakeConnection());
+    const stream = new MpoFaeSelectedPairStream({
+      httpApiBaseUrl: "https://api.example.test", marketDataApiBaseUrl: "https://wss.example.test",
+      providers: ["lighter"], getIdToken: async () => "token",
+      requestTicket, connect, setProviderEnabled: vi.fn().mockResolvedValue(undefined), disableProviders,
+      observeBackground: () => () => {}, onMessage: vi.fn(),
+    });
+    await stream.start(instrument);
+    const stopping = stream.stop();
+    await vi.waitFor(() => expect(disableProviders).toHaveBeenCalledOnce());
+    const starting = stream.start(instrument);
+    await Promise.resolve();
+    expect(requestTicket).toHaveBeenCalledOnce();
+    releaseOff();
+    await stopping;
+    await expect(starting).resolves.toBe(true);
+    expect(requestTicket).toHaveBeenCalledTimes(2);
+  });
+
   it("does not connect after OFF supersedes a pending authentication request", async () => {
     let resolveToken!: (value: string) => void;
     const getIdToken = vi.fn(() => new Promise<string>(resolve => { resolveToken = resolve; }));
