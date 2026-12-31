@@ -2828,7 +2828,7 @@ test("MPOFAE ticket issuance fails closed while the global provider gate is OFF"
     async batch() { return []; },
   };
   try {
-    globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false });
+    globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false, validSince: String(Math.floor(Date.now() / 1000) - 60) });
     const token = makeSignedFirebaseToken();
     const response = await issueMpoFaeWebSocketTicket(request("/v1/auth/mpofae-websocket-ticket", {
       method: "POST",
@@ -2863,7 +2863,7 @@ test("MPOFAE account provider ON remains blocked until provider rights and zero-
     async batch() { return []; },
   };
   try {
-    globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false });
+    globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false, validSince: String(Math.floor(Date.now() / 1000) - 60) });
     const token = makeSignedFirebaseToken();
     const response = await worker.fetch(request("/v1/owner/market-feeds/control", {
       method: "POST",
@@ -2910,7 +2910,7 @@ test("MPOFAE account OFF closes the live session even when D1 persistence fails"
     } }),
   };
   try {
-    globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false });
+    globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false, validSince: String(Math.floor(Date.now() / 1000) - 60) });
     const token = makeSignedFirebaseToken();
     const response = await worker.fetch(request("/v1/owner/market-feeds/control", {
       method: "POST",
@@ -2957,7 +2957,7 @@ test("MPOFAE group OFF persists every provider and drains one subject session", 
     } }),
   };
   try {
-    globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false });
+    globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false, validSince: String(Math.floor(Date.now() / 1000) - 60) });
     const token = makeSignedFirebaseToken();
     const response = await worker.fetch(request("/v1/owner/market-feeds/control", {
       method: "POST",
@@ -2987,7 +2987,7 @@ test("MPOFAE group OFF still drains the transport when D1 binding is unavailable
     } }),
   };
   try {
-    globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false });
+    globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false, validSince: String(Math.floor(Date.now() / 1000) - 60) });
     const token = makeSignedFirebaseToken();
     const response = await worker.fetch(request("/v1/owner/market-feeds/control", {
       method: "POST",
@@ -3013,7 +3013,7 @@ test("MPOFAE group ON is rejected; each provider needs an individual deliberate 
     async batch() { return []; },
   };
   try {
-    globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false });
+    globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false, validSince: String(Math.floor(Date.now() / 1000) - 60) });
     const token = makeSignedFirebaseToken();
     const response = await worker.fetch(request("/v1/owner/market-feeds/control", {
       method: "POST",

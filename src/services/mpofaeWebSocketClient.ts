@@ -109,7 +109,7 @@ export function parseMpoFaeServerMessage(raw: unknown, maxMessageBytes = DEFAULT
         value.providers.length < 1 || value.providers.some(provider => !isProvider(provider)) ||
         value.scope !== "one_selected_instrument" || value.venueBooksRemainSeparate !== true ||
         !isTimestamp(value.timestampMs)) throw new Error("MPOFAE feed status failed validation.");
-    return value as MpoFaeFeedStatus;
+    return value as unknown as MpoFaeFeedStatus;
   }
   if (value.type === "provider_status") {
     if (value.schemaVersion !== 1 || typeof value.canonicalInstrumentId !== "string" ||
@@ -121,7 +121,7 @@ export function parseMpoFaeServerMessage(raw: unknown, maxMessageBytes = DEFAULT
         !isTimestamp(value.timestampMs) || typeof value.sequenceAvailable !== "boolean") {
       throw new Error("MPOFAE provider status failed validation.");
     }
-    return value as MpoFaeProviderStatus;
+    return value as unknown as MpoFaeProviderStatus;
   }
   if (value.type === "book_reset") {
     if (value.schemaVersion !== 1 || typeof value.canonicalInstrumentId !== "string" ||
@@ -129,7 +129,7 @@ export function parseMpoFaeServerMessage(raw: unknown, maxMessageBytes = DEFAULT
         typeof value.venue !== "string" || typeof value.reason !== "string" || !isTimestamp(value.timestampMs)) {
       throw new Error("MPOFAE book reset failed validation.");
     }
-    return value as MpoFaeBookReset;
+    return value as unknown as MpoFaeBookReset;
   }
   if (value.type === "market_data") {
     if (value.schemaVersion !== 1 || typeof value.canonicalInstrumentId !== "string" ||
@@ -141,7 +141,7 @@ export function parseMpoFaeServerMessage(raw: unknown, maxMessageBytes = DEFAULT
         typeof value.event.type !== "string") {
       throw new Error("MPOFAE market-data event failed validation.");
     }
-    return value as MpoFaeMarketDataMessage;
+    return value as unknown as MpoFaeMarketDataMessage;
   }
   throw new Error("Unsupported MPOFAE WebSocket message type.");
 }

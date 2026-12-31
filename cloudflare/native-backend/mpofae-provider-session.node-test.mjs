@@ -119,7 +119,7 @@ test("MPOFAE Lighter sequence gap emits reset and schedules reconnect", () => {
   });
   upstream.message({
     type: "update/order_book", channel: "order_book:1", timestamp: 1797076851000,
-    order_book: { nonce: 102, begin_nonce: 101, last_updated_at: 1797076851000, bids: [], asks: [] },
+    order_book: { nonce: 102, begin_nonce: 102, last_updated_at: 1797076851000, bids: [], asks: [] },
   });
   const messages = downstreamSocket.sent.map(value => JSON.parse(value));
   assert.ok(messages.some(value => value.type === "book_reset" && value.reason === "begin_sequence_mismatch"));

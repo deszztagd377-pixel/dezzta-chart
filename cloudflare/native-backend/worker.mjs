@@ -1842,9 +1842,9 @@ async function ownerMarketFeedControl(request, env) {
 }
 
 async function ownerMarketFeedsOff(request, env) {
-  if (!validDurableObjectNamespace(env?.QUOTE_HUB)) return json({ error: "market_feed_shutdown_unavailable" }, 503);
   const authentication = await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
+  if (!validDurableObjectNamespace(env?.QUOTE_HUB)) return json({ error: "market_feed_shutdown_unavailable" }, 503);
   const internalRequest = () => new Request(request.url, {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ enabled: false }),

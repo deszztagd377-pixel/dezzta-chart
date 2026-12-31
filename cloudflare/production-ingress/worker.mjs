@@ -291,7 +291,7 @@ const worker = {
         : await fetch(upstreamRequest, { redirect: "manual" });
       const websocketRequest = validation.target.pathname === "/ws/market-data" ||
         validation.target.pathname === "/ws/biquote-quotes" || validation.target.pathname === "/ws/spot-market-data" ||
-        validation.target.pathname === "/ws/ctrader-market-data";
+        validation.target.pathname === "/ws/mpofae-market-data" || validation.target.pathname === "/ws/ctrader-market-data";
       // Never report a live socket unless the upstream completed RFC 6455 (101 + WebSocket).
 
       // A WebSocket route is successful only when the origin completes RFC 6455
