@@ -67,7 +67,7 @@ test("GitHub Actions summary consumes provider gate states emitted by the real s
   assert.match(workflow, /Test provider gate state keeps intentional OFF green/);
   assert.match(workflow, /steps\.authenticated_ingress\.outputs\.spot_gate_state/);
   assert.match(workflow, /steps\.public_readiness\.outputs\.spot_gate_state/);
-  assert.match(workflow, /steps\.authenticated_ingress\.outputs\.ctrader_gate_state/);
-  assert.match(workflow, /steps\.public_readiness\.outputs\.ctrader_gate_state/);
+  assert.doesNotMatch(workflow, /ctrader_gate_state/);
+  assert.match(workflow, /cTrader provider: RETIRED/);
   assert.match(workflow, /ready_off is an intentional, healthy OFF state/);
 });
