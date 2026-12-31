@@ -122,7 +122,7 @@ test("MPOFAE Lighter sequence gap emits reset and schedules reconnect", () => {
     order_book: { nonce: 102, begin_nonce: 101, last_updated_at: 1797076851000, bids: [], asks: [] },
   });
   const messages = downstreamSocket.sent.map(value => JSON.parse(value));
-  assert.ok(messages.some(value => value.type === "book_reset" && value.reason === "sequence_gap"));
+  assert.ok(messages.some(value => value.type === "book_reset" && value.reason === "begin_sequence_mismatch"));
   assert.ok(session.states.get("lighter").reconnectTimer !== null);
 });
 
@@ -234,10 +234,10 @@ test("MPOFAE rejects unsupported providers and inconsistent sequence contracts",
   controlSocket.readyState = 1;
   assert.throws(() => new MpoFaeProviderSession({
     downstreamSocket, controlSocket, canonicalInstrumentId: "BTC-USD",
-    providers: [{ ...lighterConfig, provider: "ctrader" }],
+    providers: [{ ...lighterConfig, provider: "ctrader" }], WebSocketImpl: FakeUpstreamSocket,
   }), /Unsupported MPOFAE provider/);
   assert.throws(() => new MpoFaeProviderSession({
     downstreamSocket, controlSocket, canonicalInstrumentId: "BTC-USD",
-    providers: [{ ...lighterConfig, sequenceMode: "consecutive" }],
+    providers: [{ ...lighterConfig, sequenceMode: "consecutive" }], WebSocketImpl: FakeUpstreamSocket,
   }), /sequence mode/);
 });
