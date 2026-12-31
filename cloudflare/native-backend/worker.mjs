@@ -2,6 +2,7 @@ import { BiquoteQuoteHub } from "./quote-hub.mjs";
 import { OhlcvHub } from "./ohlcv-hub.mjs";
 import { SpotMarketHub } from "./spot-market-hub.mjs";
 import { BinanceSpotUpstream } from "./binance-spot-upstream.mjs";
+import { MpoFaeProviderSession } from "./mpofae-provider-session.mjs";
 import { CtraderMarketHub } from "./ctrader-market-hub.mjs";
 import { normalizeOhlcvSeriesIdentity } from "./ohlcv-contract.mjs";
 import { parseBinanceSpotAllowlist } from "./binance-spot-allowlist.mjs";
@@ -1162,6 +1163,202 @@ function spotInstrumentHub(env, canonicalId) {
   ));
 }
 
+const MPOFAE_PROVIDER_DATASETS = Object.freeze({
+  lighter: "L2_AND_TRADES",
+  strike_finance: "MBO_L3",
+  alcor_exchange: "MBO_L3",
+  hibachi: "L2_AND_TRADES",
+});
+const MPOFAE_PROVIDER_NAMES = Object.freeze(Object.keys(MPOFAE_PROVIDER_DATASETS));
+
+async function getMpoFaeProviderMapping(env, provider, canonicalId, nowNs) {
+  const dataset = MPOFAE_PROVIDER_DATASETS[provider];
+  if (!dataset || !providerRightsApproved(env, provider)) return { blocked: "rights_verification_required" };
+  const catalog = await env.DB.prepare(
+    "SELECT sync_state,item_count,last_error_code FROM provider_catalog_sync_state WHERE provider=? AND dataset=? LIMIT 1",
+  ).bind(provider, dataset).first();
+  if (catalog?.sync_state !== "ready" || Number(catalog.item_count) < 1) {
+    return { blocked: catalog?.last_error_code || "provider_catalog_not_ready" };
+  }
+  const mapping = await env.DB.prepare(
+    "SELECT provider,provider_market_id,provider_symbol,market_type,venue,sequence_mode " +
+    "FROM provider_instrument_mappings WHERE provider=? AND canonical_id=? AND status='active' " +
+    "AND valid_from_ns<=? AND (valid_to_ns IS NULL OR valid_to_ns>?) " +
+    "ORDER BY valid_from_ns DESC LIMIT 1",
+  ).bind(provider, canonicalId, nowNs, nowNs).first();
+  return mapping ? { mapping } : { blocked: "provider_instrument_mapping_unavailable" };
+}
+
+async function issueMpoFaeWebSocketTicket(request, env) {
+  if (!validDbBinding(env?.DB)) return json({ error: "mpofae_ticket_store_unavailable" }, 503);
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  const body = await readSmallJson(request, 2048);
+  const keys = body && typeof body === "object" && !Array.isArray(body)
+    ? Object.keys(body).sort().join(",") : "";
+  if (keys !== "canonicalInstrumentId,providers" ||
+      typeof body.canonicalInstrumentId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.canonicalInstrumentId) ||
+      !Array.isArray(body.providers) || body.providers.length < 1 || body.providers.length > 4 ||
+      body.providers.some(provider => !MPOFAE_PROVIDER_NAMES.includes(provider)) ||
+      new Set(body.providers).size !== body.providers.length) {
+    return json({ error: "invalid_mpofae_ticket_request" }, 400);
+  }
+  const origin = request.headers.get("Origin") || "native";
+  if (origin !== "native" && !allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
+  let globalControl;
+  try { globalControl = await env.DB.prepare("SELECT enabled FROM mpofae_market_data_control WHERE id=1").first(); }
+  catch { return json({ error: "mpofae_global_control_unavailable" }, 503); }
+  if (globalControl?.enabled !== 1) return json({ error: "mpofae_global_control_off" }, 409);
+
+  const subject = authentication.principal.subject;
+  const nowMs = Date.now();
+  const nowNs = (BigInt(nowMs) * 1_000_000n).toString();
+  let instrument;
+  try {
+    instrument = await env.DB.prepare(
+      "SELECT i.canonical_id AS canonicalInstrumentId FROM instruments i " +
+      "JOIN instrument_entitlements e ON e.canonical_id=i.canonical_id " +
+      "WHERE i.canonical_id=? AND i.is_active=1 AND e.subject_id=? AND e.status='active' LIMIT 1",
+    ).bind(body.canonicalInstrumentId, subject).first();
+  } catch { return json({ error: "mpofae_entitlement_store_unavailable" }, 503); }
+  if (!instrument) return json({ error: "instrument_not_entitled" }, 403);
+
+  const available = [];
+  const blocked = [];
+  for (const provider of body.providers) {
+    let accountControl;
+    try { accountControl = await readAccountFeedControl(env.DB, subject, provider); }
+    catch { return json({ error: "account_feed_control_unavailable", provider }, 503); }
+    if (accountControl?.enabled !== 1) {
+      blocked.push({ provider, reason: "account_feed_disabled" });
+      continue;
+    }
+    const result = await getMpoFaeProviderMapping(env, provider, body.canonicalInstrumentId, nowNs);
+    if (result.blocked) blocked.push({ provider, reason: result.blocked });
+    else available.push(provider);
+  }
+  if (available.length === 0) {
+    return json({ error: "no_provider_feed_available", canonicalInstrumentId: body.canonicalInstrumentId, blockedProviders: blocked }, 409);
+  }
+
+  const ticket = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket));
+  const ticketHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const expiresAtMs = nowMs + TICKET_TTL_MS;
+  try {
+    await env.DB.prepare(
+      "INSERT INTO mpofae_websocket_tickets(ticket_hash,subject_id,canonical_id,providers_json,origin,issued_at_ms,expires_at_ms,consumed_at_ms) " +
+      "VALUES(?,?,?,?,?,?,?,NULL)",
+    ).bind(ticketHash, subject, body.canonicalInstrumentId, JSON.stringify(available), origin, nowMs, expiresAtMs).run();
+  } catch { return json({ error: "mpofae_ticket_store_unavailable" }, 503); }
+  return json({
+    ticket, expiresIn: Math.floor(TICKET_TTL_MS / 1000),
+    purpose: "mpofae-market-data",
+    canonicalInstrumentId: body.canonicalInstrumentId,
+    providers: available,
+    blockedProviders: blocked,
+  });
+}
+
+async function connectMpoFaeWebSocket(request, env) {
+  if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+    return json({ error: "websocket_upgrade_required" }, 426);
+  }
+  if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.QUOTE_HUB)) {
+    return json({ error: "mpofae_data_plane_unavailable" }, 503);
+  }
+  const origin = request.headers.get("Origin") || "native";
+  if (origin !== "native" && !allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
+  const protocols = (request.headers.get("Sec-WebSocket-Protocol") || "").split(",").map(value => value.trim()).filter(Boolean);
+  const ticketProtocol = protocols.find(value => value.startsWith("dezzta.mpofae-ticket."));
+  if (!protocols.includes("dezzta.mpofae.v1") || !ticketProtocol) {
+    return json({ error: "mpofae_websocket_ticket_required" }, 401);
+  }
+  const ticket = ticketProtocol.slice("dezzta.mpofae-ticket.".length);
+  if (!/^[0-9a-f]{64}$/i.test(ticket)) return json({ error: "invalid_mpofae_websocket_ticket" }, 401);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ticket));
+  const ticketHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const nowMs = Date.now();
+  let ticketRow;
+  try {
+    ticketRow = await env.DB.prepare(
+      "UPDATE mpofae_websocket_tickets SET consumed_at_ms=? " +
+      "WHERE ticket_hash=? AND consumed_at_ms IS NULL AND expires_at_ms>? AND origin=? " +
+      "RETURNING subject_id,canonical_id,providers_json",
+    ).bind(nowMs, ticketHash, nowMs, origin).first();
+  } catch { return json({ error: "mpofae_ticket_store_unavailable" }, 503); }
+  if (!ticketRow) return json({ error: "invalid_or_expired_mpofae_ticket" }, 401);
+
+  let providerNames;
+  try { providerNames = JSON.parse(ticketRow.providers_json); } catch { return json({ error: "invalid_mpofae_ticket_payload" }, 401); }
+  if (!Array.isArray(providerNames) || providerNames.length < 1 || providerNames.length > 4 ||
+      providerNames.some(provider => !MPOFAE_PROVIDER_NAMES.includes(provider)) ||
+      new Set(providerNames).size !== providerNames.length) {
+    return json({ error: "invalid_mpofae_ticket_payload" }, 401);
+  }
+  const globalControl = await env.DB.prepare("SELECT enabled FROM mpofae_market_data_control WHERE id=1").first();
+  if (globalControl?.enabled !== 1) return json({ error: "mpofae_global_control_off" }, 503);
+
+  const nowNs = (BigInt(nowMs) * 1_000_000n).toString();
+  const providerConfigs = [];
+  for (const provider of providerNames) {
+    const accountControl = await readAccountFeedControl(env.DB, ticketRow.subject_id, provider);
+    if (accountControl?.enabled !== 1) return json({ error: "account_feed_disabled", provider }, 409);
+    const result = await getMpoFaeProviderMapping(env, provider, ticketRow.canonical_id, nowNs);
+    if (result.blocked) return json({ error: result.blocked, provider }, 409);
+    providerConfigs.push({
+      provider,
+      marketId: result.mapping.provider_market_id,
+      symbol: result.mapping.provider_symbol,
+      marketType: result.mapping.market_type,
+      venue: result.mapping.venue,
+      sequenceMode: result.mapping.sequence_mode,
+    });
+  }
+
+  const sessionId = crypto.randomUUID();
+  const controlStub = env.QUOTE_HUB.get(env.QUOTE_HUB.idFromName("biquote:indicative:global"));
+  let controlResponse;
+  try {
+    controlResponse = await controlStub.fetch("https://quote-hub.internal/internal/mpofae-control", {
+      method: "GET",
+      headers: {
+        Upgrade: "websocket",
+        "X-Session-Subject": ticketRow.subject_id,
+        "X-Session-Id": sessionId,
+        "X-Session-Providers": JSON.stringify(providerNames),
+      },
+    });
+  } catch { return json({ error: "mpofae_control_channel_unavailable" }, 503); }
+  if (controlResponse.status !== 101 || !controlResponse.webSocket) {
+    return json({ error: "mpofae_control_channel_unavailable" }, 503);
+  }
+
+  const pair = new WebSocketPair();
+  const [client, server] = Object.values(pair);
+  server.accept();
+  const controlSocket = controlResponse.webSocket;
+  controlSocket.accept();
+  try {
+    new MpoFaeProviderSession({
+      downstreamSocket: server,
+      controlSocket,
+      canonicalInstrumentId: ticketRow.canonical_id,
+      providers: providerConfigs,
+    }).start();
+  } catch {
+    try { controlSocket.close(1011, "MPOFAE session setup failed"); } catch {}
+    try { server.close(1011, "MPOFAE session setup failed"); } catch {}
+    return json({ error: "mpofae_session_setup_failed" }, 503);
+  }
+  return new Response(null, {
+    status: 101,
+    webSocket: client,
+    headers: { "Sec-WebSocket-Protocol": "dezzta.mpofae.v1" },
+  });
+}
+
 async function issueSpotWebSocketTicket(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "spot_ticket_store_unavailable" }, 503);
   if (env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ||
@@ -1999,6 +2196,8 @@ async function handleRequest(request, env) {
     return syncBinanceSpotCatalog(request, env);
   }
   if (url.pathname === "/v1/auth/spot-websocket-ticket" && request.method === "POST") return issueSpotWebSocketTicket(request, env);
+  if (url.pathname === "/v1/auth/mpofae-websocket-ticket" && request.method === "POST") return issueMpoFaeWebSocketTicket(request, env);
+  if (url.pathname === "/ws/mpofae-market-data") return connectMpoFaeWebSocket(request, env);
   if (url.pathname === "/v1/auth/websocket-ticket" && request.method === "POST") {
     const body = await readSmallJson(request.clone(), 4096);
     if (body?.purpose === "biquote-quote") return issueBiquoteTicket(request, env);
@@ -2161,4 +2360,4 @@ export default {
   },
 };
 
-export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, listAuthorizedSpotInstruments, listPublicSpotInstruments, syncBinanceSpotCatalog, issueBiquoteTicket, issueOhlcvTicket, issueSpotWebSocketTicket, connectSpotWebSocket, ownerSpotUpstreamControl, ownerCtraderControl, issueCtraderWebSocketTicket, connectCtraderWebSocket, ctraderConfigReady, confirmProviderShutdowns, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub, SpotMarketHub, CtraderMarketHub, BinanceSpotUpstream };
+export { checkSchema, verifyFirebaseIdToken, listAuthorizedBiquoteInstruments, listAuthorizedSpotInstruments, listPublicSpotInstruments, syncBinanceSpotCatalog, issueBiquoteTicket, issueOhlcvTicket, issueSpotWebSocketTicket, connectSpotWebSocket, issueMpoFaeWebSocketTicket, connectMpoFaeWebSocket, MpoFaeProviderSession, ownerSpotUpstreamControl, ownerCtraderControl, issueCtraderWebSocketTicket, connectCtraderWebSocket, ctraderConfigReady, confirmProviderShutdowns, ohlcvControlPayload, hasActiveOhlcvCatalogue, OhlcvHub, BiquoteQuoteHub, SpotMarketHub, CtraderMarketHub, BinanceSpotUpstream };
