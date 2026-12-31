@@ -12,6 +12,13 @@ const base = new URL(
 );
 assert.equal(base.protocol, "https:");
 assert.ok(base.hostname.endsWith(".workers.dev"), "probe must target the deployed workers.dev ingress");
+const globalOffBase = new URL(process.env.GLOBAL_OFF_BASE_URL || "https://dezzta-chart-http-ingress.deszztagd377.workers.dev");
+assert.equal(globalOffBase.protocol, "https:");
+assert.ok(globalOffBase.hostname.endsWith(".workers.dev"), "Global OFF must use the dedicated HTTP ingress");
+assert.equal(globalOffBase.username, "");
+assert.equal(globalOffBase.password, "");
+assert.equal(globalOffBase.search, "");
+assert.equal(globalOffBase.hash, "");
 assert.equal(base.username, "");
 assert.equal(base.password, "");
 assert.equal(base.search, "");
@@ -129,7 +136,7 @@ function request(path, headers = {}, method = "GET", body = null) {
 function requestGlobalOffProbe(idToken = "") {
   const payload = Buffer.from(JSON.stringify({ enabled: false }));
   return new Promise((resolve, reject) => {
-    const req = https.request(new URL("/v1/admin/market-feeds/global", base), {
+    const req = https.request(new URL("/v1/admin/market-feeds/global", globalOffBase), {
       method: "POST",
       headers: {
         accept: "application/json",
@@ -284,7 +291,7 @@ assert.equal(
 
 const shutdownRoute = await requestGlobalOffProbe();
 console.log(JSON.stringify({ probeStep: "owner_global_off_route", ...diagnostic(shutdownRoute) }));
-assert.equal(shutdownRoute.status, 401, "public ingress must expose the authenticated global OFF route without executing it unauthenticated");
+assert.equal(shutdownRoute.status, 401, "HTTP ingress must expose the authenticated global OFF route without executing it unauthenticated");
 
 const spot = readiness.body.spot || {};
 assert.equal(spot.sourceApproved, true, "Binance public Spot source approval must be present in production");
@@ -377,9 +384,7 @@ if (spotSmokeInputs.some(Boolean)) {
     if (!deferGlobalOffCleanup) {
       // Keep the default standalone smoke fail-safe: shut down all feeds even
       // when ticket issuance or the authenticated handshake fails.
-      const shutdown = await request("/v1/admin/market-feeds/global", {
-        authorization: `Bearer ${process.env.SPOT_SMOKE_ID_TOKEN}`,
-      }, "POST", { enabled: false });
+      const shutdown = await requestGlobalOffProbe(process.env.SPOT_SMOKE_ID_TOKEN);
       console.log(JSON.stringify({
         probeStep: "owner_global_off_after_authenticated_smoke",
         status: shutdown.status,

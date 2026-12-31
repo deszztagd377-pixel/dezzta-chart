@@ -73,6 +73,7 @@ jobs:
             ['/v1/ohlcv?provider=databento', 'GET'],
             ['/v1/auth/websocket-ticket', 'POST'],
             ['/v1/auth/spot-websocket-ticket', 'POST'],
+            ['/v1/admin/market-feeds/global', 'POST'],
             ['/v1/owner/websocket/server', 'GET'],
             ['/v1/owner/websocket/server', 'POST'],
             ['/v1/owner/ohlcv/server', 'GET'],

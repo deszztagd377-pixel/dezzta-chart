@@ -230,6 +230,7 @@ jobs:
       - name: Verify deployed WSS readiness and selected provider mode
         env:
           PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url || 'https://dezzta-chart-public-wss.deszztagd377.workers.dev' }}
+          GLOBAL_OFF_BASE_URL: https://dezzta-chart-http-ingress.deszztagd377.workers.dev
           REQUIRE_AUTHENTICATED_SPOT_LIVE: ${{ inputs.probe_binance_live }}
           SPOT_SMOKE_ID_TOKEN: ${{ inputs.probe_binance_live && secrets.SPOT_SMOKE_ID_TOKEN || '' }}
           SPOT_SMOKE_SYMBOL: ${{ inputs.probe_binance_live && vars.SPOT_SMOKE_SYMBOL || '' }}
@@ -243,12 +244,12 @@ jobs:
       - name: Enforce persisted Global OFF even if an authenticated live probe fails
         if: ${{ always() && inputs.probe_binance_live }}
         env:
-          PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url || 'https://dezzta-chart-public-wss.deszztagd377.workers.dev' }}
+          HTTP_INGRESS_BASE_URL: https://dezzta-chart-http-ingress.deszztagd377.workers.dev
           GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ secrets.GLOBAL_OFF_SMOKE_ID_TOKEN }}
         run: |
           node --input-type=module <<'NODE'
           import assert from "node:assert/strict";
-          const base = new URL(process.env.PUBLIC_WSS_BASE_URL);
+          const base = new URL(process.env.HTTP_INGRESS_BASE_URL);
           const token = process.env.GLOBAL_OFF_SMOKE_ID_TOKEN || "";
           assert.equal(base.protocol, "https:");
           assert.ok(base.hostname.endsWith(".workers.dev"));

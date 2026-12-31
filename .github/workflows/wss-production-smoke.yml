@@ -108,6 +108,7 @@ jobs:
         timeout-minutes: 2
         env:
           PUBLIC_WSS_BASE_URL: https://dezzta-chart-public-wss.deszztagd377.workers.dev
+          GLOBAL_OFF_BASE_URL: https://dezzta-chart-http-ingress.deszztagd377.workers.dev
           REQUIRE_AUTHENTICATED_SPOT_LIVE: "false"
           REQUIRE_AUTHENTICATED_GLOBAL_OFF: "false"
           DEFER_GLOBAL_OFF_CLEANUP: "false"
@@ -119,6 +120,7 @@ jobs:
         timeout-minutes: 2
         env:
           PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url }}
+          GLOBAL_OFF_BASE_URL: https://dezzta-chart-http-ingress.deszztagd377.workers.dev
           REQUIRE_AUTHENTICATED_SPOT_LIVE: ${{ inputs.require_authenticated_spot_live }}
           SPOT_SMOKE_ID_TOKEN: ${{ inputs.require_authenticated_spot_live && secrets.SPOT_SMOKE_ID_TOKEN || '' }}
           SPOT_SMOKE_SYMBOL: ${{ inputs.require_authenticated_spot_live && vars.SPOT_SMOKE_SYMBOL || '' }}
@@ -133,12 +135,12 @@ jobs:
         id: global_off_closeout
         if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.require_authenticated_global_off }}
         env:
-          PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url }}
+          HTTP_INGRESS_BASE_URL: https://dezzta-chart-http-ingress.deszztagd377.workers.dev
           GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ secrets.GLOBAL_OFF_SMOKE_ID_TOKEN }}
         run: |
           node --input-type=module <<'NODE'
           import assert from "node:assert/strict";
-          const base = new URL(process.env.PUBLIC_WSS_BASE_URL);
+          const base = new URL(process.env.HTTP_INGRESS_BASE_URL);
           const token = process.env.GLOBAL_OFF_SMOKE_ID_TOKEN || "";
           assert.equal(base.protocol, "https:");
           assert.ok(base.hostname.endsWith(".workers.dev"));

@@ -58,8 +58,9 @@ test("production smoke distinguishes provider availability gates from account-sc
   assert.match(source, /function requestGlobalOffProbe\(idToken = ""\)/);
   assert.match(source, /const shutdownRoute = await requestGlobalOffProbe\(\)/);
   assert.match(source, /requestGlobalOffProbe\(globalOffSmokeToken\)/);
-  assert.match(source, /new URL\("\/v1\/admin\/market-feeds\/global", base\)/);
+  assert.match(source, /new URL\("\/v1\/admin\/market-feeds\/global", globalOffBase\)/);
   assert.match(source, /account-scoped ON action/);
+  assert.match(source, /GLOBAL_OFF_BASE_URL/);
 });
 
 test("GitHub Actions summary consumes provider gate states emitted by the real smoke", async () => {
