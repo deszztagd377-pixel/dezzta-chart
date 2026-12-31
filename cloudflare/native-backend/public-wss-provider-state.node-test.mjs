@@ -50,11 +50,15 @@ test("missing enabled state fails closed instead of being assumed OFF", () => {
 test("production smoke distinguishes provider availability gates from account-scoped ON state", async () => {
   const source = await readFile(new URL("./public-wss-live-smoke.mjs", import.meta.url), "utf8");
   assert.match(source, /spotGateState: providerGateState\(\{ configurationReady: spotConfiguredReady, enabled: spotProviderEnabled \}\)/);
-  assert.match(source, /ctraderGateState: providerGateState\(\{ configurationReady: ctraderReady, enabled: ctraderProviderEnabled \}\)/);
+  assert.match(source, /ctraderGateState: "RETIRED"/);
   assert.match(source, /spotProviderAvailabilityMode: spotProviderEnabled \? "AVAILABLE" : "BLOCKED"/);
-  assert.match(source, /ctraderProviderAvailabilityMode: ctraderProviderEnabled \? "AVAILABLE" : "BLOCKED"/);
+  assert.doesNotMatch(source, /ctraderProviderAvailabilityMode/);
   assert.match(source, /spotAccountFeedExpectedOn: expectSpotAccountFeedOn/);
-  assert.match(source, /ctraderAccountFeedExpectedOn: expectCtraderAccountFeedOn/);
+  assert.doesNotMatch(source, /ctraderAccountFeedExpectedOn/);
+  assert.match(source, /function requestGlobalOffProbe\(idToken = ""\)/);
+  assert.match(source, /const shutdownRoute = await requestGlobalOffProbe\(\)/);
+  assert.match(source, /requestGlobalOffProbe\(globalOffSmokeToken\)/);
+  assert.match(source, /new URL\("\/v1\/admin\/market-feeds\/global", base\)/);
   assert.match(source, /account-scoped ON action/);
 });
 

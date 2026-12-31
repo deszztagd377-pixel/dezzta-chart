@@ -282,7 +282,7 @@ assert.equal(
   "production readiness must expose the persisted OHLCV control state as a boolean",
 );
 
-const shutdownRoute = await requestOwnerShutdownProbe();
+const shutdownRoute = await requestGlobalOffProbe();
 console.log(JSON.stringify({ probeStep: "owner_global_off_route", ...diagnostic(shutdownRoute) }));
 assert.equal(shutdownRoute.status, 401, "public ingress must expose the authenticated global OFF route without executing it unauthenticated");
 
@@ -421,7 +421,7 @@ if (requireAuthenticatedSpotLive) {
 }
 let globalOffProof = null;
 if (requireAuthenticatedGlobalOff) {
-  const shutdown = await requestOwnerShutdownProbe(globalOffSmokeToken);
+  const shutdown = await requestGlobalOffProbe(globalOffSmokeToken);
   assert.equal(shutdown.status, 200, "authenticated production Global OFF must return HTTP 200");
   assert.equal(shutdown.body?.enabled, false, "Global OFF must persist the disabled state");
   assert.equal(shutdown.body?.scope, "administrator-global-override");
