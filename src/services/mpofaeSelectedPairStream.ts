@@ -34,6 +34,7 @@ export class MpoFaeSelectedPairStream {
   private removeBackgroundObserver: (() => void) | null = null;
   private generation = 0;
   private enabledProviders: MpoFaeProvider[] = [];
+  private stopPromise: Promise<void> | null = null;
 
   constructor(private readonly options: MpoFaeSelectedPairStreamOptions) {
     if (!Array.isArray(options.providers) || options.providers.length < 1 || options.providers.length > 4 ||
@@ -159,7 +160,16 @@ export class MpoFaeSelectedPairStream {
     }
   }
 
-  async stop(): Promise<void> {
+  stop(): Promise<void> {
+    if (this.stopPromise) return this.stopPromise;
+    const stopping = this.stopInternal().finally(() => {
+      if (this.stopPromise === stopping) this.stopPromise = null;
+    });
+    this.stopPromise = stopping;
+    return stopping;
+  }
+
+  private async stopInternal(): Promise<void> {
     this.generation += 1;
     const previous = this.connection;
     const closePromise = previous ? previous.closeAndWait(2_500) : Promise.resolve(true);
@@ -179,5 +189,9 @@ export class MpoFaeSelectedPairStream {
 
   get state(): MpoFaeStreamState {
     return this.connection?.state ?? "closed";
+  }
+
+  get requiresOffConfirmation(): boolean {
+    return this.enabledProviders.length > 0;
   }
 }

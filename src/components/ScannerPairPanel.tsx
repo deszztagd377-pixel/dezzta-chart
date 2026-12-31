@@ -322,7 +322,10 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
 
   useEffect(() => {
     if (!isActive) {
-      void mpofaeSelectedPairStream.stop().then(() => setMpoFaeRequested(false)).catch(reason => {
+      void mpofaeSelectedPairStream.stop().then(() => {
+        setMpoFaeRequested(false);
+        setMpoFaeLiveStatus("closed");
+      }).catch(reason => {
         setMpoFaeLiveError(reason instanceof Error ? reason.message : "MPOFAE OFF was not confirmed.");
         setMpoFaeLiveStatus("error");
       });
@@ -648,10 +651,12 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
                 setBaseId(nextId);
                 if (mpofaeRequested) {
                   setMpoFaeEventCount(0);
+                  setMpoFaeLiveError("");
+                  setMpoFaeLiveStatus("connecting");
                   void mpofaeSelectedPairStream.start({ canonicalInstrumentId: nextInstrument.canonicalInstrumentId })
-                    .then(started => { if (!started) setMpoFaeRequested(false); })
+                    .then(started => { if (!started) setMpoFaeRequested(mpofaeSelectedPairStream.requiresOffConfirmation); })
                     .catch(reason => {
-                      setMpoFaeRequested(false);
+                      setMpoFaeRequested(mpofaeSelectedPairStream.requiresOffConfirmation);
                       setMpoFaeLiveError(reason instanceof Error ? reason.message : "MPOFAE pair switch failed.");
                       setMpoFaeLiveStatus("error");
                     });
@@ -701,9 +706,9 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
           setMpoFaeProviderStatuses({});
           setMpoFaeLiveStatus("connecting");
           void mpofaeSelectedPairStream.start({ canonicalInstrumentId: baseInstrument.canonicalInstrumentId })
-            .then(started => { if (!started) setMpoFaeRequested(false); })
+            .then(started => { if (!started) setMpoFaeRequested(mpofaeSelectedPairStream.requiresOffConfirmation); })
             .catch(reason => {
-              setMpoFaeRequested(false);
+              setMpoFaeRequested(mpofaeSelectedPairStream.requiresOffConfirmation);
               setMpoFaeLiveError(reason instanceof Error ? reason.message : "MPOFAE provider connection failed.");
               setMpoFaeLiveStatus("error");
             });
