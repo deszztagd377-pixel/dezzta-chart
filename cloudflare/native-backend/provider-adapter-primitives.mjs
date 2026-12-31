@@ -1,6 +1,6 @@
 // Shared strict parsing primitives for read-only MPOFAE provider adapters.
-const DECIMAL = /^(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$/;
-const SIGNED_DECIMAL = /^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$/;
+const DECIMAL = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
+const SIGNED_DECIMAL = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
 const UINT = /^(0|[1-9][0-9]*)$/;
 const MAX_UINT64 = 18_446_744_073_709_551_615n;
 
@@ -23,7 +23,7 @@ export function requireRecord(value, label) {
 export function providerDecimal(value, label, { positive = false, signed = false } = {}) {
   const pattern = signed ? SIGNED_DECIMAL : DECIMAL;
   if (typeof value !== "string" || value.length > 80 || !pattern.test(value) ||
-      (positive && /^-?0(?:\\.0+)?$/.test(value))) throw new TypeError("Invalid " + label);
+      (positive && /^-?0(?:\.0+)?$/.test(value))) throw new TypeError("Invalid " + label);
   return value;
 }
 
