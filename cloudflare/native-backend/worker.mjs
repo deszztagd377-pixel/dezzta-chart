@@ -1174,19 +1174,23 @@ const MPOFAE_PROVIDER_NAMES = Object.freeze(Object.keys(MPOFAE_PROVIDER_DATASETS
 async function getMpoFaeProviderMapping(env, provider, canonicalId, nowNs) {
   const dataset = MPOFAE_PROVIDER_DATASETS[provider];
   if (!dataset || !providerRightsApproved(env, provider)) return { blocked: "rights_verification_required" };
-  const catalog = await env.DB.prepare(
-    "SELECT sync_state,item_count,last_error_code FROM provider_catalog_sync_state WHERE provider=? AND dataset=? LIMIT 1",
-  ).bind(provider, dataset).first();
-  if (catalog?.sync_state !== "ready" || Number(catalog.item_count) < 1) {
-    return { blocked: catalog?.last_error_code || "provider_catalog_not_ready" };
+  try {
+    const catalog = await env.DB.prepare(
+      "SELECT sync_state,item_count,last_error_code FROM provider_catalog_sync_state WHERE provider=? AND dataset=? LIMIT 1",
+    ).bind(provider, dataset).first();
+    if (catalog?.sync_state !== "ready" || Number(catalog.item_count) < 1) {
+      return { blocked: catalog?.last_error_code || "provider_catalog_not_ready" };
+    }
+    const mapping = await env.DB.prepare(
+      "SELECT provider,provider_market_id,provider_symbol,market_type,venue,sequence_mode " +
+      "FROM provider_instrument_mappings WHERE provider=? AND canonical_id=? AND status='active' " +
+      "AND valid_from_ns<=? AND (valid_to_ns IS NULL OR valid_to_ns>?) " +
+      "ORDER BY valid_from_ns DESC LIMIT 1",
+    ).bind(provider, canonicalId, nowNs, nowNs).first();
+    return mapping ? { mapping } : { blocked: "provider_instrument_mapping_unavailable" };
+  } catch {
+    return { error: "provider_mapping_store_unavailable" };
   }
-  const mapping = await env.DB.prepare(
-    "SELECT provider,provider_market_id,provider_symbol,market_type,venue,sequence_mode " +
-    "FROM provider_instrument_mappings WHERE provider=? AND canonical_id=? AND status='active' " +
-    "AND valid_from_ns<=? AND (valid_to_ns IS NULL OR valid_to_ns>?) " +
-    "ORDER BY valid_from_ns DESC LIMIT 1",
-  ).bind(provider, canonicalId, nowNs, nowNs).first();
-  return mapping ? { mapping } : { blocked: "provider_instrument_mapping_unavailable" };
 }
 
 async function issueMpoFaeWebSocketTicket(request, env) {
@@ -1235,6 +1239,7 @@ async function issueMpoFaeWebSocketTicket(request, env) {
       continue;
     }
     const result = await getMpoFaeProviderMapping(env, provider, body.canonicalInstrumentId, nowNs);
+    if (result.error) return json({ error: result.error, provider }, 503);
     if (result.blocked) blocked.push({ provider, reason: result.blocked });
     else available.push(provider);
   }
@@ -1297,15 +1302,20 @@ async function connectMpoFaeWebSocket(request, env) {
       new Set(providerNames).size !== providerNames.length) {
     return json({ error: "invalid_mpofae_ticket_payload" }, 401);
   }
-  const globalControl = await env.DB.prepare("SELECT enabled FROM mpofae_market_data_control WHERE id=1").first();
+  let globalControl;
+  try { globalControl = await env.DB.prepare("SELECT enabled FROM mpofae_market_data_control WHERE id=1").first(); }
+  catch { return json({ error: "mpofae_global_control_unavailable" }, 503); }
   if (globalControl?.enabled !== 1) return json({ error: "mpofae_global_control_off" }, 503);
 
   const nowNs = (BigInt(nowMs) * 1_000_000n).toString();
   const providerConfigs = [];
   for (const provider of providerNames) {
-    const accountControl = await readAccountFeedControl(env.DB, ticketRow.subject_id, provider);
+    let accountControl;
+    try { accountControl = await readAccountFeedControl(env.DB, ticketRow.subject_id, provider); }
+    catch { return json({ error: "account_feed_control_unavailable", provider }, 503); }
     if (accountControl?.enabled !== 1) return json({ error: "account_feed_disabled", provider }, 409);
     const result = await getMpoFaeProviderMapping(env, provider, ticketRow.canonical_id, nowNs);
+    if (result.error) return json({ error: result.error, provider }, 503);
     if (result.blocked) return json({ error: result.blocked, provider }, 409);
     providerConfigs.push({
       provider,
@@ -1335,12 +1345,15 @@ async function connectMpoFaeWebSocket(request, env) {
     return json({ error: "mpofae_control_channel_unavailable" }, 503);
   }
 
-  const pair = new WebSocketPair();
-  const [client, server] = Object.values(pair);
-  server.accept();
   const controlSocket = controlResponse.webSocket;
-  controlSocket.accept();
+  let pair;
+  let client;
+  let server;
   try {
+    controlSocket.accept();
+    pair = new WebSocketPair();
+    [client, server] = Object.values(pair);
+    server.accept();
     new MpoFaeProviderSession({
       downstreamSocket: server,
       controlSocket,
@@ -1349,7 +1362,7 @@ async function connectMpoFaeWebSocket(request, env) {
     }).start();
   } catch {
     try { controlSocket.close(1011, "MPOFAE session setup failed"); } catch {}
-    try { server.close(1011, "MPOFAE session setup failed"); } catch {}
+    try { server?.close(1011, "MPOFAE session setup failed"); } catch {}
     return json({ error: "mpofae_session_setup_failed" }, 503);
   }
   return new Response(null, {
