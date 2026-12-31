@@ -11,6 +11,9 @@ test("HTTP ingress exposes HTTP routes and rejects all WebSocket paths/upgrades"
   assert.equal(validateIngressRequest(request("/health"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/instruments?root=ES"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/public/spot/instruments"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/admin/market-feeds/global", { method: "POST" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/admin/market-feeds/global", { method: "GET" }), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/admin/market-feeds/global", { method: "DELETE" }), ENV).response.status, 405);
   assert.equal(validateIngressRequest(request("/v1/public/spot/instruments", { method: "POST" }), ENV).response.status, 405);
   for (const path of ["/ws/market-data", "/ws/biquote-quotes", "/ws/spot-market-data", "/ws/ctrader-market-data"]) {
     assert.equal(validateIngressRequest(request(path, {headers:{Upgrade:"websocket"}}), ENV).response.status, 404);
@@ -60,6 +63,30 @@ test("HTTP ingress forwards authenticated global market-feed OFF to the native b
   assert.equal(forwarded.headers.get("authorization"), "Bearer test-owner-token");
   assert.equal(forwarded.headers.has("origin"), false);
   assert.equal((await response.json()).confirmed, true);
+});
+
+test("HTTP ingress forwards administrator Global OFF through the origin binding", async () => {
+  let forwarded = null;
+  const env = { PRODUCTION_ORIGIN: { async fetch(request) {
+    forwarded = request;
+    return Response.json({
+      enabled: false, scope: "administrator-global-override", confirmed: true,
+      shutdowns: { websocket: true, ohlcv: true, binanceSpot: true, legacyCtrader: true },
+    });
+  } } };
+  const response = await worker.fetch(request("/v1/admin/market-feeds/global", {
+    method: "POST",
+    headers: { Origin: "https://localhost", Authorization: "Bearer admin-owner-token", "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled: false }),
+  }), env);
+  assert.equal(response.status, 200);
+  assert.equal(new URL(forwarded.url).pathname, "/v1/admin/market-feeds/global");
+  assert.equal(forwarded.method, "POST");
+  assert.equal(forwarded.headers.get("authorization"), "Bearer admin-owner-token");
+  assert.equal(forwarded.headers.has("origin"), false);
+  assert.deepEqual((await response.json()).shutdowns, {
+    websocket: true, ohlcv: true, binanceSpot: true, legacyCtrader: true,
+  });
 });
 
 test("HTTP ingress terminates valid CORS preflight locally and rejects invalid origins/headers", async () => {

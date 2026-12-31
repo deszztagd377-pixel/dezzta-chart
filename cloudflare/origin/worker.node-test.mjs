@@ -233,6 +233,20 @@ test("owner global market-feed OFF route forwards authenticated POST to backend"
   assert.deepEqual(await response.json(), { status: "stopped", enabled: false, confirmed: true });
 });
 
+test("administrator Global OFF route is exposed through origin and preserves backend authentication", async () => {
+  const response = await worker.fetch(new Request(base + "/v1/admin/market-feeds/global", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ enabled: false }),
+  }), binding(async request => {
+    assert.equal(request.url, base + "/v1/admin/market-feeds/global");
+    assert.equal(request.method, "POST");
+    assert.equal(request.headers.has("authorization"), false);
+    return Response.json({ error: "authentication_required" }, { status: 401 });
+  }));
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: "authentication_required" });
+});
+
 test("Spot downstream WSS forwards only the negotiated non-secret protocol to backend", async () => {
   const socket = {};
   const response = await worker.fetch(new Request(base + "/ws/spot-market-data", {
