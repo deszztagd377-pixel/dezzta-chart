@@ -489,3 +489,12 @@ Keputusan pemilik proyek yang berlaku:
 - Production /health and /ready returned HTTP 200. /ready correctly reports legacyProviders.ctrader="retired"; the cTrader WSS route returns HTTP 410 provider_retired.
 - public-wss-live-smoke.mjs is updated to assert the retired contract and not run cTrader credentials/depth probes. Do not restore cTrader smoke secrets or credentials.
 - CI sequence-guard commands must be inside the run: block; the first attempt placed them in the step name, so the dedicated sequence guard tests have not yet run.
+
+
+## Global OFF contract and cTrader retirement — 31 Dec 2026
+- cTrader is retired from the six-provider roster. No cTrader credentials, tickets, live probes or provider activation are allowed. Its legacy Durable Object and D1 control state are retained only for shutdown/migration compatibility.
+- The user-scoped endpoint /v1/owner/market-feeds/off is not server-wide Global OFF. Never use it as proof of Global OFF.
+- Server-wide Global OFF is POST /v1/admin/market-feeds/global with JSON { "enabled": false }. Its response must confirm shutdowns.websocket, shutdowns.ohlcv, shutdowns.binanceSpot and shutdowns.legacyCtrader, plus a fresh /ready read showing the active feeds OFF and legacyProviders.ctrader="retired".
+- Keep legacy cTrader shutdown confirmation separate from active provider status. cTrader is not an active feed.
+- Production smoke and deploy workflows must use the server-wide admin endpoint, not the user-scoped OFF endpoint.
+- Sequence guard tests passed on commit e75b73e. Four direct REST checks (Lighter catalogue, Strike L3 snapshot, Alcor book snapshot, Hibachi inventory) returned valid source data; these do not prove WSS or redistribution rights.

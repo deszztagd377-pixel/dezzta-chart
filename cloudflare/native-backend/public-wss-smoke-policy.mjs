@@ -1,7 +1,7 @@
-export function shouldDeferGlobalOffCleanup({ requireGlobalOff, requireSpotLive, requireCtraderLive }) {
-  return requireGlobalOff === true && requireSpotLive === true && requireCtraderLive === true;
+export function shouldDeferGlobalOffCleanup({ requireGlobalOff, requireSpotLive }) {
+  return requireGlobalOff === true && requireSpotLive === true;
 }
 
-export function shouldAssertAllFeedsRemainOff({ requireGlobalOff, hasSpotSmokeInputs, hasCtraderSmokeInputs }) {
-  return requireGlobalOff !== true && hasSpotSmokeInputs !== true && hasCtraderSmokeInputs !== true;
+export function shouldAssertAllFeedsRemainOff({ requireGlobalOff, hasSpotSmokeInputs }) {
+  return requireGlobalOff !== true && hasSpotSmokeInputs !== true;
 }

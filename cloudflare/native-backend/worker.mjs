@@ -1617,8 +1617,16 @@ async function adminGlobalMarketFeedControl(request, env) {
       } catch { return false; }
     })(),
   ]);
-  const confirmed = websocketResponse.ok && ohlcvResponse.ok && outcomes.every(Boolean) && legacyStops.every(Boolean);
-  return json({ enabled: false, scope: "administrator-global-override", confirmed,
+  const spotShardOutcomes = outcomes.slice(0, shardRows.length);
+  const legacyCtraderAccountOutcomes = outcomes.slice(shardRows.length);
+  const shutdowns = {
+    websocket: websocketResponse.ok,
+    ohlcv: ohlcvResponse.ok,
+    binanceSpot: legacyStops[0] === true && spotShardOutcomes.every(Boolean),
+    legacyCtrader: legacyStops[1] === true && legacyCtraderAccountOutcomes.every(Boolean),
+  };
+  const confirmed = Object.values(shutdowns).every(Boolean);
+  return json({ enabled: false, scope: "administrator-global-override", confirmed, shutdowns,
     stoppedSpotShards: shardRows.length, stoppedCtraderAccounts: userRows.length,
     websocketOffConfirmed: websocketResponse.ok, ohlcvOffConfirmed: ohlcvResponse.ok }, confirmed ? 200 : 503);
 }

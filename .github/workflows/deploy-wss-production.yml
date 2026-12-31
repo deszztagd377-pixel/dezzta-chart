@@ -27,11 +27,6 @@ on:
         required: true
         default: false
         type: boolean
-      probe_ctrader_live:
-        description: Probe real cTrader market-depth events through DEZZTA WSS; owner-approved credentials and deliberate feed ON are required
-        required: true
-        default: false
-        type: boolean
       apply_d1_migrations:
         description: Run Wrangler remote D1 migrations; requires D1 Edit on CLOUDFLARE_API_TOKEN. Leave false when migrations are already applied through the Cloudflare D1 control plane.
         required: true
@@ -105,41 +100,24 @@ jobs:
           echo "CLOUDFLARE_ACCOUNT_ID=$account_id" >> "$GITHUB_ENV"
           echo "Cloudflare account ID exact-match validation passed."
       - name: Require owner inputs only for selected provider live probes
-        if: ${{ inputs.probe_binance_live || inputs.probe_ctrader_live }}
+        if: ${{ inputs.probe_binance_live }}
         env:
           PROBE_BINANCE_LIVE: ${{ inputs.probe_binance_live }}
-          PROBE_CTRADER_LIVE: ${{ inputs.probe_ctrader_live }}
           SPOT_SMOKE_ID_TOKEN: ${{ secrets.SPOT_SMOKE_ID_TOKEN }}
           SPOT_SMOKE_SYMBOL: ${{ vars.SPOT_SMOKE_SYMBOL }}
           SPOT_SMOKE_CANONICAL_ID: ${{ vars.SPOT_SMOKE_CANONICAL_ID }}
           SPOT_SMOKE_EXPECT_ENABLED: ${{ vars.SPOT_SMOKE_EXPECT_ENABLED }}
-          CTRADER_SMOKE_ID_TOKEN: ${{ secrets.CTRADER_SMOKE_ID_TOKEN }}
-          CTRADER_SMOKE_SYMBOL: ${{ vars.CTRADER_SMOKE_SYMBOL }}
-          CTRADER_SMOKE_EXPECT_ENABLED: ${{ vars.CTRADER_SMOKE_EXPECT_ENABLED }}
           GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ secrets.GLOBAL_OFF_SMOKE_ID_TOKEN }}
         run: |
           set -euo pipefail
-          if [ "$PROBE_BINANCE_LIVE" = "true" ]; then
-            test -n "$SPOT_SMOKE_ID_TOKEN" || { echo "::error::Missing DEZZTA owner-authorized SPOT_SMOKE_ID_TOKEN; Binance itself requires no API key"; exit 1; }
-            test -n "$SPOT_SMOKE_SYMBOL" || { echo "::error::Missing SPOT_SMOKE_SYMBOL repository variable"; exit 1; }
-            test -n "$SPOT_SMOKE_CANONICAL_ID" || { echo "::error::Missing SPOT_SMOKE_CANONICAL_ID"; exit 1; }
-            test "$SPOT_SMOKE_EXPECT_ENABLED" = "true" || { echo "::error::Binance Spot must be deliberately ON before the live probe"; exit 1; }
-            if [ "$PROBE_CTRADER_LIVE" != "true" ]; then
-              test "$CTRADER_SMOKE_EXPECT_ENABLED" != "true" || { echo "::error::Keep cTrader OFF during a Binance-only live probe"; exit 1; }
-            fi
-          fi
-          if [ "$PROBE_CTRADER_LIVE" = "true" ]; then
-            test -n "$CTRADER_SMOKE_ID_TOKEN" || { echo "::error::Missing DEZZTA owner-authorized CTRADER_SMOKE_ID_TOKEN"; exit 1; }
-            test -n "$CTRADER_SMOKE_SYMBOL" || { echo "::error::Missing CTRADER_SMOKE_SYMBOL"; exit 1; }
-            test "$CTRADER_SMOKE_EXPECT_ENABLED" = "true" || { echo "::error::cTrader must be deliberately ON before the live depth probe"; exit 1; }
-            if [ "$PROBE_BINANCE_LIVE" != "true" ]; then
-              test "$SPOT_SMOKE_EXPECT_ENABLED" != "true" || { echo "::error::Keep Binance OFF during a cTrader-only live probe"; exit 1; }
-            fi
-          fi
+          test -n "$SPOT_SMOKE_ID_TOKEN" || { echo "::error::Missing DEZZTA owner-authorized SPOT_SMOKE_ID_TOKEN; Binance itself requires no API key"; exit 1; }
+          test -n "$SPOT_SMOKE_SYMBOL" || { echo "::error::Missing SPOT_SMOKE_SYMBOL repository variable"; exit 1; }
+          test -n "$SPOT_SMOKE_CANONICAL_ID" || { echo "::error::Missing SPOT_SMOKE_CANONICAL_ID"; exit 1; }
+          test "$SPOT_SMOKE_EXPECT_ENABLED" = "true" || { echo "::error::Binance Spot must be deliberately ON before the live probe"; exit 1; }
           test -n "$GLOBAL_OFF_SMOKE_ID_TOKEN" || { echo "::error::Missing owner-authorized GLOBAL_OFF_SMOKE_ID_TOKEN for fail-safe closeout"; exit 1; }
 
       - name: Keep provider feeds OFF during default deployment
-        if: ${{ !inputs.probe_binance_live && !inputs.probe_ctrader_live }}
+        if: ${{ !inputs.probe_binance_live }}
         run: echo "OFF-only deployment selected; authenticated provider probes are not requested."
 
       - name: Validate all three Worker deployments without publishing
@@ -257,17 +235,13 @@ jobs:
           SPOT_SMOKE_SYMBOL: ${{ inputs.probe_binance_live && vars.SPOT_SMOKE_SYMBOL || '' }}
           SPOT_SMOKE_CANONICAL_ID: ${{ inputs.probe_binance_live && vars.SPOT_SMOKE_CANONICAL_ID || '' }}
           SPOT_SMOKE_EXPECT_ENABLED: ${{ inputs.probe_binance_live && vars.SPOT_SMOKE_EXPECT_ENABLED || 'false' }}
-          REQUIRE_AUTHENTICATED_CTRADER_LIVE: ${{ inputs.probe_ctrader_live }}
-          CTRADER_SMOKE_ID_TOKEN: ${{ inputs.probe_ctrader_live && secrets.CTRADER_SMOKE_ID_TOKEN || '' }}
-          CTRADER_SMOKE_SYMBOL: ${{ inputs.probe_ctrader_live && vars.CTRADER_SMOKE_SYMBOL || '' }}
-          CTRADER_SMOKE_EXPECT_ENABLED: ${{ inputs.probe_ctrader_live && vars.CTRADER_SMOKE_EXPECT_ENABLED || 'false' }}
-          REQUIRE_AUTHENTICATED_GLOBAL_OFF: ${{ inputs.probe_binance_live || inputs.probe_ctrader_live }}
-          DEFER_GLOBAL_OFF_CLEANUP: ${{ inputs.probe_binance_live && inputs.probe_ctrader_live }}
-          GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ (inputs.probe_binance_live || inputs.probe_ctrader_live) && secrets.GLOBAL_OFF_SMOKE_ID_TOKEN || '' }}
+          REQUIRE_AUTHENTICATED_GLOBAL_OFF: ${{ inputs.probe_binance_live }}
+          DEFER_GLOBAL_OFF_CLEANUP: ${{ inputs.probe_binance_live }}
+          GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ inputs.probe_binance_live && secrets.GLOBAL_OFF_SMOKE_ID_TOKEN || '' }}
         run: node cloudflare/native-backend/public-wss-live-smoke.mjs
 
       - name: Enforce persisted Global OFF even if an authenticated live probe fails
-        if: ${{ always() && (inputs.probe_binance_live || inputs.probe_ctrader_live) }}
+        if: ${{ always() && inputs.probe_binance_live }}
         env:
           PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url || 'https://dezzta-chart-public-wss.deszztagd377.workers.dev' }}
           GLOBAL_OFF_SMOKE_ID_TOKEN: ${{ secrets.GLOBAL_OFF_SMOKE_ID_TOKEN }}
@@ -279,25 +253,25 @@ jobs:
           assert.equal(base.protocol, "https:");
           assert.ok(base.hostname.endsWith(".workers.dev"));
           assert.ok(token.trim(), "Global OFF owner token is required for cleanup");
-          const off = await fetch(new URL("/v1/owner/market-feeds/off", base), {
+          const off = await fetch(new URL("/v1/admin/market-feeds/global", base), {
             method: "POST",
             headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-            body: "{}",
+            body: JSON.stringify({ enabled: false }),
           });
           const result = await off.json();
           assert.equal(off.status, 200, "owner Global OFF cleanup must succeed");
           assert.equal(result.enabled, false);
           assert.equal(result.confirmed, true);
-          for (const name of ["websocket", "ohlcv", "binanceSpot", "ctrader"]) {
-            assert.equal(result.providers?.find(item => item.provider === name)?.confirmed, true,
-              `Global OFF must confirm ${name}`);
-          }
+          assert.equal(result.scope, "administrator-global-override");
+          assert.deepEqual(result.shutdowns, {
+            websocket: true, ohlcv: true, binanceSpot: true, legacyCtrader: true,
+          });
           const ready = await fetch(new URL("/ready", base));
           const state = await ready.json();
           assert.equal(ready.status, 200);
           assert.equal(state.websocketServerEnabled, false);
           assert.equal(state.ohlcv?.serverEnabled, false);
           assert.equal(state.spot?.ingestEnabled, false);
-          assert.equal(state.ctrader?.enabled, false);
+          assert.equal(state.legacyProviders?.ctrader, "retired");
           console.log("Global OFF confirmed and persisted after fresh readiness read.");
           NODE

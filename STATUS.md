@@ -1,3 +1,53 @@
+# PREVIOUS CHECKPOINT — 31 DEC 2026 — e75b73e
+
+**Branch:** work/cloudflare-native-backend  
+**Code HEAD at previous checkpoint:** e75b73e8f24966d59519a9b45e36e4758d523c15
+
+This follow-up commit removes the stale cTrader smoke-policy requirements and corrects the Global OFF endpoint to the server-wide admin route. Exact-HEAD rerun is pending.  
+**Architecture:** MPOFAE — Complementary Multi-Provider Coverage.  
+**Fixed roster:** Binance, Lighter, Strike Finance, biquote, Alcor Exchange, Hibachi. cTrader is retired.
+
+## Actual progress
+1. Repository/Worker/D1/DO/CI audit and cTrader readiness retirement.
+2. Added parser and subscription-contract modules for Lighter, Strike L3, Alcor MBO and Hibachi V1.
+3. Added provider sequence guard and dedicated tests; the corrected CI step now actually runs them.
+4. Added the four provider candidates to provider_catalog.py.
+5. Added the 25-indicator mapping in docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md, including venue scope, input families, calculation outlines, limitations and rights gates.
+6. Retired cTrader owner control/ticket/WSS handlers with HTTP 410; /ready no longer requires cTrader binding or readiness.
+7. Corrected production smoke script to assert cTrader retired/410, not an active provider.
+8. Identified and corrected Global OFF semantics: /v1/owner/market-feeds/off is user-scoped; server-wide Global OFF is POST /v1/admin/market-feeds/global with {enabled:false}. The response now exposes per-domain shutdown confirmation, including legacy cTrader shutdown only.
+
+## Exact-HEAD evidence — e75b73e
+- Automated Tests #52979718584: success, including ProviderSequenceGuard tests and syntax check for public-wss-live-smoke.mjs.
+- Android APK Build #52979718603: success.
+- Full Git History Secret Audit #52979718559: success.
+- cek-selesai #52979718624: success.
+- Deploy Production WSS Chain #52979718657: success, including deployed readiness verification.
+- Production WSS Smoke #52979718607: failed at the policy-test step because that test file still expected cTrader live-probe inputs. This follow-up commit removes those live-probe requirements, switches Global OFF to the server-wide admin endpoint and exposes per-domain shutdown confirmation; exact-HEAD rerun is pending.
+- Default deployment verification does not prove authenticated Binance live event acceptance or any new-provider WSS event.
+
+## Four direct REST checks outside CI
+- Lighter public catalogue returned active BTC market_id 1 with market_type perp.
+- Strike BTC-USD L3 snapshot returned last_sequence and individual order IDs/sizes.
+- Alcor Telos market 2 snapshot returned sequence and individual order ID/side/price/remaining quantity/expiry fields.
+- Hibachi inventory returned live SOL/USDT-P contract metadata.
+These are REST reachability/schema checks only, not WSS handshake/event proof.
+
+## Hard blockers / unproven items
+- No WSS handshake or actual market event from Lighter, Strike, Alcor or Hibachi has yet been proven through the production Worker/Durable Object and Android APK.
+- Strike WSS is not probed because reviewed terms describe closed-beta eligibility and third-party use requiring agreement.
+- Lighter, Alcor and Hibachi redistribution rights remain unverified; public REST/WSS availability is not a redistribution licence.
+- No MPOFAE Worker/Durable Object/D1 provider feed integration or Android delivery for the four new providers.
+- Stage 1 remains OPEN/RED: S1-b same-event APK proof, S1-c new-provider WSS integration, Gate 10 acceptance and physical Android E2E remain incomplete. Stages 2–6 remain locked.
+
+## Next work
+1. Rerun Production WSS Smoke on the correction commit and verify the server-wide Global OFF response contract.
+2. Add bounded read-only upstream WSS smoke for Lighter, Alcor and Hibachi; keep Strike blocked pending written access/rights.
+3. Build and test the MPOFAE per-user provider feed path, with rights gates enforced before any production activation.
+4. Continue Android event delivery and physical ON/OFF E2E only after the upstream path is real.
+
+---
+
 # LATEST CHECKPOINT — 31 DEC 2026 — CTRADER SMOKE CONTRACT FIX
 
 - Code HEAD at checkpoint: 9a9702ec55852cbaa073af0fa4899c6732180dd1.

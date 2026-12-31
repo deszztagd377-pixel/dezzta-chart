@@ -29,9 +29,20 @@
       "https://docs.strikefinance.org/api/l3/websocket",
       "https://docs.alcor.exchange/developers-api/order-book/sdk",
       "https://api-doc.hibachi.xyz/v2/websocket",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/blob/work/cloudflare-native-backend/docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/blob/work/cloudflare-native-backend/docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e75b73e8f24966d59519a9b45e36e4758d523c15",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718584",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718603",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718559",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718624",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718657",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718607",
+      "https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails",
+      "https://api.strikefinance.org/v2/l3/snapshot?symbol=BTC-USD",
+      "https://api.alcor.exchange/telos/book/markets/2/book",
+      "https://data-api.hibachi.xyz/market/inventory"
     ],
-    "catatan": "cTrader gate retired by owner decision 31 Dec 2026. Replacement acceptance: four fixed providers must be connected to MPOFAE and receive genuine WSS events with sequence/snapshot recovery. Commit 00b2e3e adds strict parsers and tests only; first CI attempt failed in the new parser step; decimal-regex correction is in 3daadc5 and exact-HEAD CI rerun is pending. No provider WSS handshake/event, DO/D1 integration, deployment or APK delivery is proven yet."
+    "catatan": "Commit e75b73e: Lighter/Strike/Alcor/Hibachi parser and subscription contracts exist; ProviderSequenceGuard tests actually passed in CI. Four direct REST checks outside CI returned valid catalogue/snapshot/inventory schemas. Still no live WSS handshake/event, no Worker/Durable Object/D1 feed integration, no Android delivery. Strike WSS remains blocked by closed-beta terms; redistribution rights for all four remain unverified. cTrader is retired."
   },
   {
     "id": "S1-d",
@@ -69,8 +80,20 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/3daadc5f2a988d37b07bdde750a14254e4280254",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52973314049",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52973313996",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52973313972"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52973313972",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e75b73e8f24966d59519a9b45e36e4758d523c15",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718584",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718603",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718559",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718624",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718657",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718607",
+      "https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails",
+      "https://api.strikefinance.org/v2/l3/snapshot?symbol=BTC-USD",
+      "https://api.alcor.exchange/telos/book/markets/2/book",
+      "https://data-api.hibachi.xyz/market/inventory",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/blob/work/cloudflare-native-backend/docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md"
     ],
-    "catatan": "Exact HEAD 9a9702e: Automated Tests, APK Build, existing Production WSS Smoke, secret-history audit and cek-selesai passed. Native backend, service-binding origin, HTTP ingress and public WSS ingress deployment stages succeeded. Final deployed verification failed because public-wss-live-smoke.mjs still expected active cTrader readiness booleans; production /health and /ready returned HTTP 200 and /ready correctly reports legacyProviders.ctrader=retired. Smoke-script correction and CI YAML correction are prepared; both require exact-HEAD rerun. Stage 1 remains OPEN/RED."
+    "catatan": "Previous exact HEAD e75b73e: Automated Tests, APK Build, secret audit, cek-selesai and Deploy Production WSS Chain passed. Production WSS Smoke failed at stale cTrader policy tests. This follow-up commit removes cTrader live-probe inputs, changes smoke/deploy closeout to POST /v1/admin/market-feeds/global, and requires explicit shutdown confirmation for websocket, ohlcv, Binance Spot and legacy cTrader. Exact-HEAD rerun pending. No authenticated Binance live event or new-provider WSS event claimed."
   }
 ]

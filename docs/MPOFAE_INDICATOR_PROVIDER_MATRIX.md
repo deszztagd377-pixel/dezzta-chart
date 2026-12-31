@@ -51,3 +51,16 @@ Cross-asset rule: Lighter/Hibachi FX-like perpetuals are not OTC FX spot. biquot
 2. Cost and redistribution rights are separate gates. Lighter, Strike, Alcor and Hibachi remain unapproved for third-party redistribution until written permission/terms are evidenced. Strike also has closed-beta eligibility restrictions.
 3. Missing inputs produce UNAVAILABLE, never fabricated values.
 4. Existing CI/production WSS smoke does not prove new-provider WSS events, MPOFAE Worker/Durable Object integration or Android event delivery.
+
+
+## Rights / terms register
+
+| Provider | Official terms / evidence | Current rights gate |
+|---|---|---|
+| Lighter | https://lighter.xyz/terms and https://docs.lighter.xyz/api/websocket | Public market-data access does not itself prove third-party redistribution rights. BLOCKED — RIGHTS VERIFICATION. |
+| Strike Finance | https://strikelabs.app/terms and https://docs.strikefinance.org/api/l3/websocket | Reviewed terms describe closed-beta eligibility and third-party use requiring agreement. BLOCKED — ACCESS / WRITTEN AGREEMENT; do not open WSS smoke until permission. |
+| Alcor Exchange | https://docs.alcor.exchange/api/order-book | Public read-only API documentation does not establish app redistribution rights. BLOCKED — RIGHTS VERIFICATION. |
+| Hibachi | https://hibachi.xyz/terms and https://hibachi-docs.redocly.app/wsapi/market | Public V1 market WebSocket access does not itself prove third-party redistribution rights. BLOCKED — RIGHTS VERIFICATION. |
+| biquote | Existing provider source inventory and attribution requirements | L1 only; retain attribution and the approved direct-to-client display topology. No trade prints or MBO. |
+| Binance | https://www.binance.com/en/terms | Public market-data endpoints are not a blanket grant of redistribution rights; keep the existing product/data-use review. |
+

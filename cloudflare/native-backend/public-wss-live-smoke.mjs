@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import https from "node:https";
 import { appendFile } from "node:fs/promises";
-import { isValidBinanceSpotKline, isValidCtraderDepthMessage } from "./public-wss-live-validators.mjs";
+import { isValidBinanceSpotKline } from "./public-wss-live-validators.mjs";
 import { randomBytes } from "node:crypto";
 import { shouldAssertAllFeedsRemainOff, shouldDeferGlobalOffCleanup } from "./public-wss-smoke-policy.mjs";
 import { providerGateState } from "./public-wss-provider-state.mjs";
@@ -24,13 +24,6 @@ assert.ok(
   "REQUIRE_AUTHENTICATED_SPOT_LIVE must be a boolean string",
 );
 const requireAuthenticatedSpotLive = requireSpotLiveValue === "true";
-const requireCtraderLiveValue = process.env.REQUIRE_AUTHENTICATED_CTRADER_LIVE;
-assert.ok(
-  requireCtraderLiveValue === undefined || requireCtraderLiveValue === "" ||
-    requireCtraderLiveValue === "true" || requireCtraderLiveValue === "false",
-  "REQUIRE_AUTHENTICATED_CTRADER_LIVE must be a boolean string",
-);
-const requireAuthenticatedCtraderLive = requireCtraderLiveValue === "true";
 const requireGlobalOffValue = process.env.REQUIRE_AUTHENTICATED_GLOBAL_OFF;
 assert.ok(
   requireGlobalOffValue === undefined || requireGlobalOffValue === "" ||
@@ -48,12 +41,11 @@ const deferGlobalOffCleanup = deferGlobalOffCleanupValue === "true";
 const expectedDeferredCleanup = shouldDeferGlobalOffCleanup({
   requireGlobalOff: requireAuthenticatedGlobalOff,
   requireSpotLive: requireAuthenticatedSpotLive,
-  requireCtraderLive: false,
 });
 assert.equal(
   deferGlobalOffCleanup,
   expectedDeferredCleanup,
-  "deferred cleanup is valid only for a combined authenticated Spot+cTrader live run with final Global OFF",
+  "deferred cleanup is valid only for an authenticated Binance Spot live run with final Global OFF",
 );
 if (deferGlobalOffCleanup) {
   assert.equal(
@@ -63,10 +55,6 @@ if (deferGlobalOffCleanup) {
   );
 }
 const globalOffSmokeToken = process.env.GLOBAL_OFF_SMOKE_ID_TOKEN || "";
-const ctraderSmokeInputs = [
-  process.env.CTRADER_SMOKE_ID_TOKEN,
-  process.env.CTRADER_SMOKE_SYMBOL,
-];
 const spotSmokeInputs = [
   process.env.SPOT_SMOKE_ID_TOKEN,
   process.env.SPOT_SMOKE_SYMBOL,
@@ -83,17 +71,6 @@ if (requireAuthenticatedSpotLive) {
     "strict production smoke requires an intentional owner ON action before the probe",
   );
 }
-if (requireAuthenticatedCtraderLive) {
-  assert.ok(
-    ctraderSmokeInputs.every(value => typeof value === "string" && value.trim()),
-    "strict production cTrader smoke requires CTRADER_SMOKE_ID_TOKEN and CTRADER_SMOKE_SYMBOL",
-  );
-  assert.equal(
-    process.env.CTRADER_SMOKE_EXPECT_ENABLED,
-    "true",
-    "strict cTrader smoke requires an intentional owner ON action before the probe",
-  );
-}
 if (requireAuthenticatedGlobalOff) {
   assert.equal(
     requireAuthenticatedSpotLive,
@@ -107,9 +84,9 @@ if (requireAuthenticatedGlobalOff) {
   );
   if (deferGlobalOffCleanup) {
     assert.equal(
-      requireAuthenticatedSpotLive && requireAuthenticatedCtraderLive,
+      requireAuthenticatedSpotLive,
       true,
-      "deferred cleanup requires both authenticated provider live proofs before the final Global OFF operation",
+      "deferred cleanup requires the authenticated Binance Spot proof before final Global OFF",
     );
   }
 }
@@ -149,10 +126,10 @@ function request(path, headers = {}, method = "GET", body = null) {
   });
 }
 
-function requestOwnerShutdownProbe(idToken = "") {
-  const payload = Buffer.from("{}");
+function requestGlobalOffProbe(idToken = "") {
+  const payload = Buffer.from(JSON.stringify({ enabled: false }));
   return new Promise((resolve, reject) => {
-    const req = https.request(new URL("/v1/owner/market-feeds/off", base), {
+    const req = https.request(new URL("/v1/admin/market-feeds/global", base), {
       method: "POST",
       headers: {
         accept: "application/json",
@@ -266,74 +243,6 @@ async function connectAuthorizedSpotFeed(ticket, symbol) {
     });
   });
 }
-async function connectAuthorizedCtraderFeed(ticket, symbol, { requireDepth = false } = {}) {
-  const Socket = globalThis.WebSocket;
-  assert.equal(typeof Socket, "function", "Node.js 22 WebSocket support is required for the authenticated cTrader live probe");
-  const endpoint = new URL("/ws/ctrader-market-data", base);
-  endpoint.protocol = "wss:";
-
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    let opened = false;
-    const socket = new Socket(endpoint, [
-      "dezzta.ctrader.v1",
-      `dezzta.ctrader-ticket.${ticket}`,
-    ]);
-    const timeout = setTimeout(() => finish(new Error("authenticated_ctrader_wss_live_event_timeout")), 30_000);
-
-    function finish(error, proof) {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      try { socket.close(1000, "production-smoke-complete"); } catch {}
-      if (error) reject(error);
-      else resolve(proof);
-    }
-
-    socket.addEventListener("open", () => { opened = true; });
-    socket.addEventListener("message", messageEvent => {
-      let message;
-      try { message = JSON.parse(String(messageEvent.data)); }
-      catch { return finish(new Error("authenticated_ctrader_wss_invalid_json")); }
-      // Ignore the initial "subscribed" acknowledgement and status frames;
-      // only a real cTrader Spot/Depth payload can satisfy this probe.
-      if (message?.provider !== "ctrader_open_api" || message.symbol !== symbol ||
-          message.type !== "market_data") return;
-      if (!["SPOT", "DEPTH"].includes(message.dataset) ||
-          message.marketType !== "broker-cfd" ||
-          !message.event || typeof message.event !== "object" || Array.isArray(message.event)) {
-        return finish(new Error("authenticated_ctrader_wss_invalid_market_data_envelope"));
-      }
-      const event = message.event;
-      if (event.provider !== "ctrader_open_api" || event.symbol !== symbol ||
-          !(requireDepth ? event.type === "depth_delta" : ["spot_quote", "depth_delta"].includes(event.type)) ||
-          !Number.isSafeInteger(event.receivedAtMs) ||
-          message.sequenceAvailable !== false) {
-        return finish(new Error("authenticated_ctrader_wss_invalid_live_event_identity"));
-      }
-      const eventAgeMs = Date.now() - event.receivedAtMs;
-      if (eventAgeMs < -5_000 || eventAgeMs > 15_000) return;
-      if (event.type === "depth_delta" &&
-          !isValidCtraderDepthMessage(message, symbol, Date.now())) {
-        return finish(new Error("ctrader_depth_delta_integrity_invalid"));
-      }
-      finish(null, {
-        upgradeStatus: opened ? 101 : null,
-        provider: message.provider,
-        symbol: message.symbol,
-        eventType: event.type,
-        dataset: message.dataset,
-        eventAgeMs,
-        sequenceAvailable: false,
-      });
-    });
-    socket.addEventListener("error", () => finish(new Error("authenticated_ctrader_wss_connection_error")));
-    socket.addEventListener("close", event => {
-      if (!settled) finish(new Error(`authenticated_ctrader_wss_closed_before_live_event_${event.code}`));
-    });
-  });
-}
-
 function diagnostic(response) {
   return {
     status: response.status,
@@ -349,18 +258,6 @@ function diagnostic(response) {
       spotSourceApproved: response.body?.spot?.sourceApproved ?? null,
       spotProviderTermsVerified: response.body?.spot?.providerTermsVerified ?? null,
       spotZeroCostBillingVerified: response.body?.spot?.zeroCostBillingVerified ?? null,
-      ctraderStatus: response.body?.ctrader?.status ?? null,
-      ctraderReason: response.body?.ctrader?.reason ?? null,
-      ctraderBindingConfigured: response.body?.ctrader?.bindingConfigured ?? null,
-      ctraderEnabled: response.body?.ctrader?.enabled ?? null,
-      websocketServerEnabled: response.body?.websocketServerEnabled ?? null,
-      ohlcvServerEnabled: response.body?.ohlcv?.serverEnabled ?? null,
-      ctraderReady: response.body?.ctrader?.ready ?? null,
-      ctraderCredentialsConfigured: response.body?.ctrader?.credentialsConfigured ?? null,
-      ctraderSourceApproved: response.body?.ctrader?.sourceApproved ?? null,
-      ctraderProviderTermsVerified: response.body?.ctrader?.providerTermsVerified ?? null,
-      ctraderZeroCostBillingVerified: response.body?.ctrader?.zeroCostBillingVerified ?? null,
-      ctraderSymbolsConfigured: response.body?.ctrader?.symbolsConfigured ?? null,
     },
   };
 }
@@ -410,17 +307,11 @@ if (requireAuthenticatedSpotLive) {
   assert.equal(expectSpotAccountFeedOn, false,
     "SPOT_SMOKE_EXPECT_ENABLED=true requires an authenticated live probe selection");
 }
-const ctrader = { retired: readiness.body.legacyProviders?.ctrader === "retired", enabled: false };
-const ctraderReady = false;
-const ctraderProviderEnabled = false;
-const expectCtraderAccountFeedOn = false;
-assert.equal(ctrader.retired, true, "production readiness must identify cTrader as retired");
-assert.equal(requireAuthenticatedCtraderLive, false, "cTrader live probes are forbidden because the provider is retired");
-assert.ok(ctraderSmokeInputs.every(value => !value), "no cTrader smoke credentials or symbols may be configured");
+assert.equal(readiness.body.legacyProviders?.ctrader, "retired",
+  "production readiness must identify cTrader as retired");
 if (shouldAssertAllFeedsRemainOff({
   requireGlobalOff: requireAuthenticatedGlobalOff,
   hasSpotSmokeInputs: spotSmokeInputs.some(Boolean),
-  hasCtraderSmokeInputs: ctraderSmokeInputs.some(Boolean),
 })) {
   assert.equal(readiness.body.websocketServerEnabled, false,
     "unauthenticated production readiness smoke must prove the global WebSocket server remains OFF");
@@ -428,8 +319,6 @@ if (shouldAssertAllFeedsRemainOff({
     "unauthenticated production readiness smoke must prove OHLCV remains OFF");
   assert.equal(typeof spot.ingestEnabled, "boolean",
     "readiness must expose the provider availability gate separately from account feed state");
-  assert.equal(readiness.body.legacyProviders?.ctrader, "retired",
-    "readiness must expose cTrader as retired, not as an active provider gate");
 }
 
 const fakeTicket = Buffer.alloc(32, 0x61).toString("hex");
@@ -452,18 +341,7 @@ if (spotReady) {
 }
 
 let authorizedSpotProof = null;
-let authorizedCtraderProof = null;
-// By default, each provider smoke is followed by Global OFF in its finally
-// block. A strict combined production run may defer that cleanup until both
-// provider proofs have been observed; the final authenticated Global OFF below
-// must then confirm every upstream shutdown and persisted disabled state.
-if (spotSmokeInputs.some(Boolean) && ctraderSmokeInputs.some(Boolean)) {
-  assert.equal(
-    deferGlobalOffCleanup,
-    true,
-    "combined Binance and cTrader live probes require deferred cleanup and a final authenticated Global OFF proof",
-  );
-}
+// A selected Binance Spot live probe is followed by authenticated Global OFF.
 if (spotSmokeInputs.some(Boolean)) {
   assert.ok(spotSmokeInputs.every(value => typeof value === "string" && value.trim()),
     "SPOT_SMOKE_ID_TOKEN, SPOT_SMOKE_SYMBOL and SPOT_SMOKE_CANONICAL_ID must be configured together");
@@ -499,17 +377,22 @@ if (spotSmokeInputs.some(Boolean)) {
     if (!deferGlobalOffCleanup) {
       // Keep the default standalone smoke fail-safe: shut down all feeds even
       // when ticket issuance or the authenticated handshake fails.
-      const shutdown = await request("/v1/owner/market-feeds/off", {
+      const shutdown = await request("/v1/admin/market-feeds/global", {
         authorization: `Bearer ${process.env.SPOT_SMOKE_ID_TOKEN}`,
-      }, "POST", {});
+      }, "POST", { enabled: false });
       console.log(JSON.stringify({
         probeStep: "owner_global_off_after_authenticated_smoke",
         status: shutdown.status,
         confirmed: shutdown.body?.confirmed === true,
-        providers: shutdown.body?.providers ?? null,
+        shutdowns: shutdown.body?.shutdowns ?? null,
       }));
       assert.equal(shutdown.status, 200, "owner global OFF must succeed after authenticated smoke");
-      assert.equal(shutdown.body?.confirmed, true, "all provider upstream shutdowns must be confirmed after smoke");
+      assert.equal(shutdown.body?.scope, "administrator-global-override");
+      assert.equal(shutdown.body?.confirmed, true, "server-wide Global OFF must confirm every shutdown");
+      assert.equal(shutdown.body?.shutdowns?.websocket, true);
+      assert.equal(shutdown.body?.shutdowns?.ohlcv, true);
+      assert.equal(shutdown.body?.shutdowns?.binanceSpot, true);
+      assert.equal(shutdown.body?.shutdowns?.legacyCtrader, true);
     }
   }
 } else {
@@ -525,63 +408,10 @@ const ctraderHandshake = await request("/ws/ctrader-market-data", {
   upgrade: "websocket",
   "sec-websocket-version": "13",
   "sec-websocket-key": randomBytes(16).toString("base64"),
-  "sec-websocket-protocol": `dezzta.ctrader.v1, dezzta.ctrader-ticket.${fakeTicket}`,
 });
-console.log(JSON.stringify({ probeStep: "ctrader_websocket_gate", ...diagnostic(ctraderHandshake) }));
+console.log(JSON.stringify({ probeStep: "retired_ctrader_websocket_gate", ...diagnostic(ctraderHandshake) }));
 assert.equal(ctraderHandshake.status, 410, "retired cTrader WSS route must return HTTP 410");
 assert.equal(ctraderHandshake.body.error, "provider_retired");
-
-
-if (ctraderSmokeInputs.some(Boolean)) {
-  assert.ok(ctraderSmokeInputs.every(value => typeof value === "string" && value.trim()),
-    "CTRADER_SMOKE_ID_TOKEN and CTRADER_SMOKE_SYMBOL must be configured together");
-  assert.equal(expectCtraderAccountFeedOn, true,
-    "cTrader owner credentials alone must never activate a feed; set CTRADER_SMOKE_EXPECT_ENABLED=true only after an intentional owner ON action");
-  assert.equal(ctraderReady, true, "authenticated cTrader smoke requires live credentials and all provider gates");
-  try {
-    const symbol = process.env.CTRADER_SMOKE_SYMBOL.trim();
-    assert.match(symbol, /^[A-Za-z0-9._-]{1,32}$/);
-    const ticketResponse = await request("/v1/auth/ctrader-websocket-ticket", {
-      authorization: `Bearer ${process.env.CTRADER_SMOKE_ID_TOKEN}`,
-    }, "POST", { symbol });
-    console.log(JSON.stringify({
-      probeStep: "authenticated_ctrader_ticket",
-      status: ticketResponse.status,
-      ticketIssued: ticketResponse.status === 200 && typeof ticketResponse.body?.ticket === "string",
-    }));
-    assert.equal(ticketResponse.status, 200, "owner-authorized cTrader ticket issuance must succeed");
-    assert.equal(ticketResponse.body?.provider, "ctrader_open_api");
-    assert.equal(ticketResponse.body?.symbol, symbol);
-    assert.match(ticketResponse.body.ticket, /^[a-f0-9]{64}$/);
-    authorizedCtraderProof = await connectAuthorizedCtraderFeed(ticketResponse.body.ticket, symbol, {
-      requireDepth: requireAuthenticatedCtraderLive,
-    });
-    assert.equal(authorizedCtraderProof.upgradeStatus, 101);
-    console.log(JSON.stringify({ probeStep: "authenticated_ctrader_live_wss", ...authorizedCtraderProof }));
-  } finally {
-    if (!deferGlobalOffCleanup) {
-      const shutdown = await request("/v1/owner/market-feeds/off", {
-        authorization: `Bearer ${process.env.CTRADER_SMOKE_ID_TOKEN}`,
-      }, "POST", {});
-      console.log(JSON.stringify({
-        probeStep: "owner_global_off_after_ctrader_smoke",
-        status: shutdown.status,
-        confirmed: shutdown.body?.confirmed === true,
-        providers: shutdown.body?.providers ?? null,
-      }));
-      assert.equal(shutdown.status, 200, "authenticated cTrader smoke Global OFF must succeed");
-      assert.equal(shutdown.body?.confirmed, true, "all provider upstream shutdowns must be confirmed after cTrader smoke");
-    }
-  }
-} else {
-  assert.equal(expectCtraderAccountFeedOn, false,
-    "CTRADER_SMOKE_EXPECT_ENABLED=true requires both cTrader owner smoke inputs");
-  console.log(JSON.stringify({
-    probeStep: "authenticated_ctrader_live_wss",
-    status: "not_attempted",
-    reason: "ctrader_owner_authorized_smoke_environment_not_configured",
-  }));
-}
 
 if (requireAuthenticatedSpotLive) {
   assert.ok(
@@ -589,26 +419,16 @@ if (requireAuthenticatedSpotLive) {
     "strict production smoke requires an authenticated Binance Spot WebSocket upgrade and a real provider event",
   );
 }
-if (requireAuthenticatedCtraderLive) {
-  assert.ok(
-    authorizedCtraderProof !== null && authorizedCtraderProof.upgradeStatus === 101 &&
-      authorizedCtraderProof.eventType === "depth_delta" && authorizedCtraderProof.dataset === "DEPTH",
-    "strict production cTrader smoke requires an authenticated WSS upgrade and a real cTrader market-depth delta",
-  );
-}
-
 let globalOffProof = null;
 if (requireAuthenticatedGlobalOff) {
   const shutdown = await requestOwnerShutdownProbe(globalOffSmokeToken);
   assert.equal(shutdown.status, 200, "authenticated production Global OFF must return HTTP 200");
   assert.equal(shutdown.body?.enabled, false, "Global OFF must persist the disabled state");
-  assert.equal(shutdown.body?.confirmed, true, "Global OFF must confirm every provider shutdown");
-  assert.ok(Array.isArray(shutdown.body?.providers), "Global OFF must return per-provider shutdown evidence");
-  const expectedProviders = ["websocket", "ohlcv", "binanceSpot", "ctrader"];
-  for (const provider of expectedProviders) {
-    const proof = shutdown.body.providers.find(item => item.provider === provider);
-    assert.equal(proof?.confirmed, true, `Global OFF must confirm ${provider} shutdown`);
-  }
+  assert.equal(shutdown.body?.scope, "administrator-global-override");
+  assert.equal(shutdown.body?.confirmed, true, "Global OFF must confirm every shutdown");
+  assert.deepEqual(shutdown.body?.shutdowns, {
+    websocket: true, ohlcv: true, binanceSpot: true, legacyCtrader: true,
+  });
   const afterOff = await request("/ready");
   assert.equal(afterOff.status, 200, "readiness must remain available after Global OFF");
   assert.equal(afterOff.body?.spot?.ingestEnabled, false, "Binance Spot must remain OFF after a fresh readiness read");
@@ -618,7 +438,7 @@ if (requireAuthenticatedGlobalOff) {
   globalOffProof = {
     status: shutdown.status,
     confirmed: shutdown.body.confirmed,
-    providers: shutdown.body.providers,
+    shutdowns: shutdown.body.shutdowns,
     persistedOffAfterFreshRead: true,
   };
   console.log(JSON.stringify({ probeStep: "authenticated_global_off_persisted", ...globalOffProof }));
@@ -636,9 +456,6 @@ const report = {
   spotRouteStatus: handshake.status,
   spotRouteError: handshake.body.error,
   ctraderGateState: "RETIRED",
-  ctraderConfigurationReady: ctraderReady,
-  ctraderProviderAvailabilityMode: "RETIRED",
-  ctraderAccountFeedExpectedOn: expectCtraderAccountFeedOn,
   ctraderRouteStatus: ctraderHandshake.status,
   ctraderRouteError: ctraderHandshake.body.error,
   websocketUpgradeEstablished: authorizedSpotProof?.upgradeStatus === 101,
@@ -649,13 +466,6 @@ const report = {
       provider: authorizedSpotProof.provider,
       symbol: authorizedSpotProof.symbol,
       eventType: authorizedSpotProof.eventType,
-    } : null,
-    ctrader: authorizedCtraderProof ? {
-      provider: authorizedCtraderProof.provider,
-      symbol: authorizedCtraderProof.symbol,
-      dataset: authorizedCtraderProof.dataset,
-      eventType: authorizedCtraderProof.eventType,
-      sequenceAvailable: false,
     } : null,
   },
   note: authorizedSpotProof
