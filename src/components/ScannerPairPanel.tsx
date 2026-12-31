@@ -23,6 +23,9 @@ import { isScannerTradeFlowFresh, ScannerPairTradeFlowAccumulator, type ScannerT
 import { ScannerTradeActivityAccumulator, type ScannerTradeActivitySnapshot } from "../services/scannerPairTradeActivity";
 import { ScannerLiquidityChangeAccumulator, type ScannerLiquidityChangeSnapshot, type ScannerRemovedLargeLevel } from "../services/scannerPairLiquidityChange";
 import { ScannerSelectedPairStream } from "../services/scannerSelectedPairStream";
+import { MpoFaeSelectedPairStream } from "../services/mpofaeSelectedPairStream";
+import { MPOFAE_PROVIDERS, type MpoFaeProvider } from "../services/mpofaeWebSocketTicket";
+import type { MpoFaeStreamState } from "../services/mpofaeWebSocketClient";
 import "./ScannerPairPanel.css";
 
 const MAX_BAR_AGE_MS = 180_000;
@@ -191,6 +194,12 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
   const [scannerLiveStatus, setScannerLiveStatus] = useState<"closed" | "connecting" | "subscribed" | "error">("closed");
   const [scannerLiveError, setScannerLiveError] = useState("");
   const [scannerLiveEventCount, setScannerLiveEventCount] = useState(0);
+  const [mpofaeLiveStatus, setMpoFaeLiveStatus] = useState<MpoFaeStreamState>("closed");
+  const [mpofaeLiveError, setMpoFaeLiveError] = useState("");
+  const [mpofaeEventCount, setMpoFaeEventCount] = useState(0);
+  const [mpofaeLastSource, setMpoFaeLastSource] = useState("");
+  const [mpofaeProviderStatuses, setMpoFaeProviderStatuses] = useState<Partial<Record<MpoFaeProvider, string>>>({});
+  const [mpofaeRequested, setMpoFaeRequested] = useState(false);
   const isMounted = useRef(false);
   const pairSwitchGeneration = useRef(0);
   const tradeFlowAccumulator = useRef(new ScannerPairTradeFlowAccumulator());
@@ -291,6 +300,39 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       setScannerLiveStatus("error");
     },
   }), [apiBaseUrl, marketDataApiBaseUrl, getIdToken, instruments]);
+  const mpofaeSelectedPairStream = useMemo(() => new MpoFaeSelectedPairStream({
+    httpApiBaseUrl: apiBaseUrl,
+    marketDataApiBaseUrl,
+    providers: MPOFAE_PROVIDERS,
+    getIdToken,
+    onMessage: message => {
+      if (message.type === "provider_status") {
+        setMpoFaeProviderStatuses(current => ({ ...current, [message.provider]: message.status }));
+      } else if (message.type === "market_data") {
+        setMpoFaeEventCount(count => count + 1);
+        setMpoFaeLastSource(message.provider + " · " + message.venue);
+      }
+    },
+    onStatus: setMpoFaeLiveStatus,
+    onError: reason => {
+      setMpoFaeLiveError(reason.message);
+      setMpoFaeLiveStatus("error");
+    },
+  }), [apiBaseUrl, marketDataApiBaseUrl, getIdToken]);
+
+  useEffect(() => {
+    if (!isActive) {
+      void mpofaeSelectedPairStream.stop().then(() => setMpoFaeRequested(false)).catch(reason => {
+        setMpoFaeLiveError(reason instanceof Error ? reason.message : "MPOFAE OFF was not confirmed.");
+        setMpoFaeLiveStatus("error");
+      });
+    }
+    return () => {
+      void mpofaeSelectedPairStream.stop().catch(reason => {
+        console.error("MPOFAE stream shutdown was not confirmed after unmount.", reason);
+      });
+    };
+  }, [mpofaeSelectedPairStream, isActive]);
 
   useEffect(() => {
     isMounted.current = true;
@@ -604,6 +646,16 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
                 // Reset pair-scoped metrics synchronously before the next socket can emit.
                 resetSelectedPairAccumulators(nextInstrument);
                 setBaseId(nextId);
+                if (mpofaeRequested) {
+                  setMpoFaeEventCount(0);
+                  void mpofaeSelectedPairStream.start({ canonicalInstrumentId: nextInstrument.canonicalInstrumentId })
+                    .then(started => { if (!started) setMpoFaeRequested(false); })
+                    .catch(reason => {
+                      setMpoFaeRequested(false);
+                      setMpoFaeLiveError(reason instanceof Error ? reason.message : "MPOFAE pair switch failed.");
+                      setMpoFaeLiveStatus("error");
+                    });
+                }
               },
               onStatus: setScannerLiveStatus,
               onError: reason => {
@@ -640,6 +692,35 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
           });
         }} disabled={!isActive || !user || !baseInstrument || scannerLiveStatus === "connecting" || scannerLiveStatus === "subscribed"}>
           {scannerLiveStatus === "connecting" ? "Connecting…" : scannerLiveStatus === "subscribed" ? "Pair stream live" : "Connect selected pair"}
+        </button>
+        <button type="button" aria-label="Connect MPOFAE selected pair providers" onClick={() => {
+          if (!baseInstrument || !isActive || !user || mpofaeRequested) return;
+          setMpoFaeRequested(true);
+          setMpoFaeLiveError("");
+          setMpoFaeEventCount(0);
+          setMpoFaeProviderStatuses({});
+          setMpoFaeLiveStatus("connecting");
+          void mpofaeSelectedPairStream.start({ canonicalInstrumentId: baseInstrument.canonicalInstrumentId })
+            .then(started => { if (!started) setMpoFaeRequested(false); })
+            .catch(reason => {
+              setMpoFaeRequested(false);
+              setMpoFaeLiveError(reason instanceof Error ? reason.message : "MPOFAE provider connection failed.");
+              setMpoFaeLiveStatus("error");
+            });
+        }} disabled={!isActive || !user || !baseInstrument || mpofaeRequested}>
+          {mpofaeRequested ? "MPOFAE requested" : "Connect MPOFAE providers"}
+        </button>
+        <button type="button" aria-label="Stop MPOFAE providers" onClick={() => {
+          void mpofaeSelectedPairStream.stop().then(() => {
+            setMpoFaeRequested(false);
+            setMpoFaeLiveError("");
+            setMpoFaeLiveStatus("closed");
+          }).catch(reason => {
+            setMpoFaeLiveError(reason instanceof Error ? reason.message : "MPOFAE account OFF was not confirmed.");
+            setMpoFaeLiveStatus("error");
+          });
+        }} disabled={!mpofaeRequested}>
+          Stop MPOFAE
         </button>
         <button type="button" aria-label="Stop selected pair live stream" onClick={() => {
           pairSwitchGeneration.current += 1;
@@ -683,6 +764,12 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       <section className="scanner-pair__live-control" aria-label="Selected pair WebSocket status">
         <p role="status">Selected pair WSS: <strong>{scannerLiveStatus.toUpperCase()}</strong> · {baseInstrument?.rawSymbol ?? "No pair selected"} · {scannerLiveEventCount} provider events</p>
         {scannerLiveError && <p className="scanner-pair__message scanner-pair__message--error" role="alert">{scannerLiveError}</p>}
+        <div className="scanner-pair__mpofae-status" aria-label="MPOFAE provider feed status">
+          <p role="status">MPOFAE WSS: <strong>{mpofaeLiveStatus.toUpperCase()}</strong> · {mpofaeEventCount} market-data events · {mpofaeLastSource || "No provider event received"}</p>
+          <p>Venue books stay separate. ON is explicit through Connect; Stop persists account-wide MPOFAE OFF. Provider rights and global gate are enforced by the backend.</p>
+          <p>{MPOFAE_PROVIDERS.map(provider => provider + ": " + (mpofaeProviderStatuses[provider] ?? "NOT CONNECTED")).join(" · ")}</p>
+          {mpofaeLiveError && <p className="scanner-pair__message scanner-pair__message--error" role="alert">{mpofaeLiveError}</p>}
+        </div>
         <p>Hanya pair terpilih yang berlangganan. Pair lain tidak membuka stream. Global server harus sudah ON secara manual di kontrol Spot.</p>
         <div className="scanner-pair__trade-flow" aria-live="polite" aria-label="Selected pair live trade flow">
           <strong>{hasTradeFlowObservation && scannerLiveStatus === "subscribed" ? "LIVE AGG-TRADE FLOW" : hasTradeFlowObservation ? "LAST SESSION AGG-TRADE FLOW" : (tradeFlowSnapshot?.canonicalInstrumentId === baseId.toLowerCase() && tradeFlowSnapshot?.rawSymbol === baseInstrument?.rawSymbol && (tradeFlowSnapshot?.tradeCount ?? 0) > 0) ? "STALE AGG-TRADE FLOW" : "WAITING FOR LIVE AGG-TRADE FLOW"} · {tradeFlowSnapshot?.canonicalInstrumentId === baseId.toLowerCase() && tradeFlowSnapshot?.rawSymbol === baseInstrument?.rawSymbol ? tradeFlowSnapshot.rawSymbol : baseInstrument?.rawSymbol ?? "—"}</strong>

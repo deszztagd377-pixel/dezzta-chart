@@ -72,12 +72,14 @@ export class MpoFaeSelectedPairStream {
 
     let token: string | null = null;
     let enabledProviders: MpoFaeProvider[] = [];
+    let controlEnableAttempted = false;
     const setProviderEnabled = this.options.setProviderEnabled ?? setMpoFaeProviderFeedEnabled;
     const disableProviders = this.options.disableProviders ?? disableMpoFaeProviderFeeds;
     try {
       token = await this.options.getIdToken();
       if (generation !== this.generation) return false;
 
+      controlEnableAttempted = true;
       const enableResults = await Promise.allSettled(this.options.providers.map(provider =>
         setProviderEnabled(this.options.httpApiBaseUrl, token as string, provider, true),
       ));
@@ -94,13 +96,11 @@ export class MpoFaeSelectedPairStream {
       });
 
       if (generation !== this.generation) {
-        if (enabledProviders.length) await disableProviders(this.options.httpApiBaseUrl, token);
+        try { await disableProviders(this.options.httpApiBaseUrl, token); this.enabledProviders = []; }
+        catch (shutdownError) { this.enabledProviders = [...this.options.providers]; this.options.onError?.(shutdownError instanceof Error ? shutdownError : new Error("MPOFAE OFF after superseded ON was not confirmed.")); }
         return false;
       }
-      if (fatal.length) {
-        if (enabledProviders.length) await disableProviders(this.options.httpApiBaseUrl, token);
-        throw fatal[0];
-      }
+      if (fatal.length) throw fatal[0];
       if (enabledProviders.length === 0) {
         throw new Error("No MPOFAE provider passed its rights, global-control and account-ON gates: " + blocked.join("; "));
       }
@@ -138,17 +138,18 @@ export class MpoFaeSelectedPairStream {
       return true;
     } catch (error) {
       if (generation !== this.generation) {
-        if (token && enabledProviders.length) {
-          try { await disableProviders(this.options.httpApiBaseUrl, token); } catch {}
-          this.enabledProviders = [];
+        if (token && controlEnableAttempted) {
+          try { await disableProviders(this.options.httpApiBaseUrl, token); this.enabledProviders = []; }
+          catch (shutdownError) { this.enabledProviders = [...this.options.providers]; this.options.onError?.(shutdownError instanceof Error ? shutdownError : new Error("MPOFAE OFF after superseded ON was not confirmed.")); }
         }
         return false;
       }
-      if (token && enabledProviders.length) {
+      if (token && controlEnableAttempted) {
         try {
           await disableProviders(this.options.httpApiBaseUrl, token);
           this.enabledProviders = [];
         } catch (shutdownError) {
+          this.enabledProviders = [...this.options.providers];
           this.options.onError?.(shutdownError instanceof Error ? shutdownError : new Error("MPOFAE cleanup OFF was not confirmed."));
         }
       }
