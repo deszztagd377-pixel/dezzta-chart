@@ -452,6 +452,55 @@ test("Worker strict fetch redirects are supported by the configured compatibilit
   );
 });
 
+test("provider health exposes partial existing integrations and blocks unapproved MPOFAE providers", async () => {
+  const db = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async all() {
+          if (sql.includes("FROM provider_catalog_sync_state")) return { results: [
+            { provider: "lighter", dataset: "L2_AND_TRADES", sync_state: "blocked", item_count: 0, last_error_code: "rights_verification_required" },
+            { provider: "strike_finance", dataset: "MBO_L3", sync_state: "blocked", item_count: 0, last_error_code: "rights_verification_required" },
+            { provider: "alcor_exchange", dataset: "MBO_L3", sync_state: "blocked", item_count: 0, last_error_code: "rights_verification_required" },
+            { provider: "hibachi", dataset: "L2_AND_TRADES", sync_state: "blocked", item_count: 0, last_error_code: "rights_verification_required" },
+          ] };
+          return { results: [] };
+        },
+        async first() {
+          if (sql.includes("mpofae_market_data_control")) return { enabled: 0 };
+          if (sql.includes("websocket_server_control")) return { enabled: 1 };
+          if (sql.includes("spot_market_data_control")) return { enabled: 1 };
+          if (sql.includes("provider_symbol_mappings")) return { mapping_count: 1 };
+          if (sql.includes("spot_provider_mappings")) return { mapping_count: 1 };
+          return null;
+        },
+      };
+    },
+  };
+  const response = await worker.fetch(request("/v1/providers/health"), {
+    DB: db,
+    BIQUOTE_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
+    LIGHTER_SOURCE_APPROVED: "false",
+    STRIKE_SOURCE_APPROVED: "false",
+    ALCOR_SOURCE_APPROVED: "false",
+    HIBACHI_SOURCE_APPROVED: "false",
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.globalControls.mpofaeEnabled, false);
+  assert.deepEqual(body.providers.map(provider => provider.id), [
+    "binance", "biquote", "lighter", "strike_finance", "alcor_exchange", "hibachi",
+  ]);
+  assert.equal(body.providers[0].status, "partial");
+  assert.equal(body.providers[1].status, "partial");
+  assert.ok(body.providers.slice(2).every(provider => provider.status === "blocked"));
+  assert.ok(body.providers.slice(2).every(provider => provider.workerIntegrated === false));
+  assert.equal(body.legacyProviders.ctrader, "retired");
+});
+
 test("health reports liveness separately from the /ready data-plane contract", async () => {
   const response = await worker.fetch(request("/health"), {});
   assert.equal(response.status, 200);

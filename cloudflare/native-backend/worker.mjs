@@ -1842,7 +1842,8 @@ async function getProviderHealth(env) {
         {
           id: "binance",
           label: "Binance",
-          status: binanceSpotReady ? "ready" : "pending",
+          status: binanceSpotReady ? "partial" : "blocked",
+          reason: binanceSpotReady ? null : "source_terms_or_mapping_not_ready",
           datasets: {
             spot: {
               status: binanceSpotReady ? "ready" : "pending",
@@ -1867,7 +1868,8 @@ async function getProviderHealth(env) {
         {
           id: "biquote",
           label: "BiQuote",
-          status: biquoteReady ? "ready" : "pending",
+          status: biquoteReady ? "partial" : "blocked",
+          reason: biquoteReady ? null : "source_approval_or_mapping_not_ready",
           marketScope: "FX/metals/energy/indices/equities reference quotes per catalogue",
           dataTypes: ["L1_bid_ask", "spread", "mid_reference"],
           activeMappingCount: biquoteCount,
