@@ -89,6 +89,8 @@ function validQuoteIdentity(value, canonicalId) {
     /^[a-z0-9][a-z0-9_-]{0,63}$/.test(value.venue);
 }
 
+const validFirebaseSubject = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+
 export class BiquoteQuoteHub {
   constructor(ctx, env) {
     this.ctx = ctx;
@@ -141,6 +143,18 @@ export class BiquoteQuoteHub {
 
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/internal/mpofae-control" && request.method === "GET") {
+      return this.openMpoFaeControlSession(request);
+    }
+    if (url.pathname === "/internal/disconnect-subject" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+      if (!validFirebaseSubject(body?.subject)) return json({ error: "invalid_subject" }, 400);
+      const mode = body.mode || "all";
+      if (!["quotes", "mpofae", "all"].includes(mode)) return json({ error: "invalid_disconnect_mode" }, 400);
+      const result = await this.disconnectSubject(body.subject, mode);
+      return json(result, result.shutdownConfirmed ? 200 : 503);
+    }
     if (url.pathname === "/internal/stop" && request.method === "POST") {
       const downstream = await this.closeAllSockets(1012, "WebSocket server is disabled");
       const upstream = await this.stopUpstream("server_master_off", 1012);
@@ -179,6 +193,65 @@ export class BiquoteQuoteHub {
     });
     await this.ctx.storage.setAlarm(Date.now() + AUTH_TIMEOUT_MS);
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  openMpoFaeControlSession(request) {
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      return json({ error: "websocket_upgrade_required" }, 426);
+    }
+    const subjectId = request.headers.get("X-Session-Subject");
+    const sessionId = request.headers.get("X-Session-Id");
+    let providers;
+    try { providers = JSON.parse(request.headers.get("X-Session-Providers") || "[]"); } catch {
+      return json({ error: "invalid_provider_list" }, 400);
+    }
+    if (!validFirebaseSubject(subjectId) ||
+        typeof sessionId !== "string" || !/^[0-9a-f-]{36}$/i.test(sessionId) ||
+        !Array.isArray(providers) || providers.length < 1 || providers.length > 4 ||
+        providers.some(provider => !["lighter", "strike_finance", "alcor_exchange", "hibachi"].includes(provider)) ||
+        new Set(providers).size !== providers.length) {
+      return json({ error: "invalid_control_session" }, 400);
+    }
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({
+      role: "mpofae-control", subjectId, sessionId, providers, connectedAtMs: Date.now(),
+    });
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async disconnectSubject(subjectId, mode = "all") {
+    const matches = this.ctx.getWebSockets().filter(socket => {
+      const attachment = socket.deserializeAttachment();
+      if (attachment?.subjectId !== subjectId) return false;
+      if (mode === "quotes") return attachment.role !== "mpofae-control";
+      if (mode === "mpofae") return attachment.role === "mpofae-control";
+      return true;
+    });
+    let releaseFailures = 0;
+    for (const socket of matches) {
+      const attachment = socket.deserializeAttachment();
+      if (attachment?.authorized === true && attachment.consumerId) {
+        try { await this.releaseConsumer(attachment.consumerId); } catch { releaseFailures += 1; }
+      }
+    }
+    const closeResults = await Promise.all(matches.map(socket =>
+      closeWebSocketAndConfirm(socket, 1012, "Account market feed disabled"),
+    ));
+    const remaining = this.ctx.getWebSockets().filter(socket => {
+      const attachment = socket.deserializeAttachment();
+      if (attachment?.subjectId !== subjectId) return false;
+      if (mode === "quotes") return attachment.role !== "mpofae-control";
+      if (mode === "mpofae") return attachment.role === "mpofae-control";
+      return true;
+    });
+    const shutdownConfirmed = releaseFailures === 0 && closeResults.every(Boolean) && remaining.length === 0;
+    return {
+      subjectId, mode, shutdownConfirmed, disconnectedSessions: matches.length,
+      closeFailures: closeResults.filter(result => !result).length,
+      releaseFailures, remainingSessions: remaining.length,
+    };
   }
 
   async consumeTicket(ticket, canonicalId, venue, origin) {
@@ -238,6 +311,11 @@ export class BiquoteQuoteHub {
 
   async webSocketMessage(socket, message) {
     const attachment = socket.deserializeAttachment();
+    if (attachment?.role === "mpofae-control") {
+      if (message === "ping") { try { socket.send("pong"); } catch {} return; }
+      socket.close(4400, "Invalid MPOFAE control message");
+      return;
+    }
     if (!attachment || typeof attachment.canonicalId !== "string") {
       socket.close(4401, "Quote authentication required");
       return;
@@ -791,9 +869,10 @@ export class BiquoteQuoteHub {
   }
 
   async refreshAuthAlarm() {
-    const pending = this.ctx.getWebSockets().filter(socket =>
-      socket.deserializeAttachment()?.authorized !== true
-    );
+    const pending = this.ctx.getWebSockets().filter(socket => {
+      const attachment = socket.deserializeAttachment();
+      return attachment?.role !== "mpofae-control" && attachment?.authorized !== true;
+    });
     if (!pending.length) {
       await this.ctx.storage.deleteAlarm();
       return;
@@ -808,7 +887,7 @@ export class BiquoteQuoteHub {
     const now = Date.now();
     for (const socket of this.ctx.getWebSockets()) {
       const attachment = socket.deserializeAttachment();
-      if (attachment?.authorized !== true &&
+      if (attachment?.role !== "mpofae-control" && attachment?.authorized !== true &&
           now - (attachment?.connectedAtMs || now) >= AUTH_TIMEOUT_MS) {
         try { socket.close(4401, "Quote authentication timeout"); } catch {}
       }
