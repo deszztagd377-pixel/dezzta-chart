@@ -15,6 +15,51 @@ function parseLevels(value, label) {
   });
 }
 
+export const HIBACHI_V1_MARKET_WS_URL = "wss://data-api.hibachi.xyz/ws/market";
+
+// Production V1 orderbook has no provider sequence field; never synthesize one.
+function parseV1BookSide(value, label) {
+  if (value === null) return null;
+  requireRecord(value, "Hibachi V1 " + label);
+  if (!Array.isArray(value.levels) || value.levels.length > 1000) throw new TypeError("Invalid Hibachi V1 " + label + " levels");
+  return Object.freeze({
+    startPrice: providerDecimal(value.startPrice, "Hibachi V1 start price", { positive: true }),
+    endPrice: providerDecimal(value.endPrice, "Hibachi V1 end price", { positive: true }),
+    levels: Object.freeze(value.levels.map(level => {
+      requireRecord(level, "Hibachi V1 " + label + " level");
+      return Object.freeze({ price: providerDecimal(level.price, "Hibachi V1 level price", { positive: true }), quantity: providerDecimal(level.quantity, "Hibachi V1 level quantity") });
+    })),
+  });
+}
+
+export function createHibachiV1SubscribeRequest(symbol) {
+  const safeSymbol = providerSymbol(symbol, "Hibachi V1 symbol");
+  return Object.freeze({ method: "subscribe", parameters: Object.freeze({ subscriptions: Object.freeze([
+    Object.freeze({ symbol: safeSymbol, topic: "orderbook" }),
+    Object.freeze({ symbol: safeSymbol, topic: "trades" }),
+  ]) }) });
+}
+
+export function parseHibachiV1MarketFrame(input, { symbol, marketType = "unknown" }) {
+  const frame = decodeProviderFrame(input, "Hibachi V1");
+  if (frame.subscriptions || frame.status === 200) return [];
+  const actualSymbol = providerSymbol(frame.symbol, "Hibachi V1 event symbol");
+  assertExpectedSymbol(actualSymbol, symbol, "Hibachi V1");
+  const data = frame.data === undefined ? null : requireRecord(frame.data, "Hibachi V1 event data");
+  if (frame.topic === "orderbook") {
+    if (!["Snapshot", "Update"].includes(frame.messageType)) throw new TypeError("Invalid Hibachi V1 orderbook message type");
+    if (!Object.prototype.hasOwnProperty.call(frame, "bid") || !Object.prototype.hasOwnProperty.call(frame, "ask")) throw new TypeError("Hibachi V1 orderbook sides are missing");
+    return [freezeProviderEvent({ type: frame.messageType === "Snapshot" ? "book_snapshot" : "book_delta", provider: "hibachi", venue: "hibachi", marketType, symbol: actualSymbol, sequence: null, sequenceAvailable: false, integrity: "provider_sequence_unavailable", eventTimeMs: null, bids: parseV1BookSide(frame.bid, "bid"), asks: parseV1BookSide(frame.ask, "ask"), depth: frame.depth === undefined ? null : providerUint(frame.depth, "Hibachi V1 depth"), granularity: frame.granularity === undefined ? null : providerDecimal(frame.granularity, "Hibachi V1 granularity", { positive: true }), messageType: frame.messageType })];
+  }
+  if (frame.topic === "trades") {
+    const trade = requireRecord(data?.trade, "Hibachi V1 trade");
+    const seconds = providerUint(trade.timestamp, "Hibachi V1 trade timestamp");
+    if (BigInt(seconds) < 1000000000n || BigInt(seconds) > 9999999999n) throw new TypeError("Invalid Hibachi V1 trade timestamp seconds");
+    const takerSide = trade.takerSide === "Buy" || trade.takerSide === "buy" ? "buy" : trade.takerSide === "Sell" || trade.takerSide === "sell" ? "sell" : null;
+    return [freezeProviderEvent({ type: "trade", provider: "hibachi", venue: "hibachi", marketType, symbol: actualSymbol, sequence: null, tradeId: null, price: providerDecimal(trade.price, "Hibachi V1 trade price", { positive: true }), quantity: providerDecimal(trade.quantity, "Hibachi V1 trade quantity", { positive: true }), takerSide, eventTimeMs: providerTimestampMs((BigInt(seconds) * 1000n).toString(), "Hibachi V1 trade timestamp"), integrity: "provider_trade_sequence_unavailable" })];
+  }
+  throw new TypeError("Unsupported Hibachi V1 market topic");
+}
 export function createHibachiSubscribeRequest(symbol, topic, reqId = "dezzta-market-1", granularity) {
   const safeSymbol = providerSymbol(symbol, "Hibachi symbol");
   if (!["levelbook", "trades", "price", "kline", "live_book"].includes(topic)) {

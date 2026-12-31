@@ -46,3 +46,27 @@ test("Hibachi rejects symbol mismatch, invalid sequences and unknown events", ()
     data: { bids: [], asks: [] },
   }, { symbol: "EUR/USDT-P" }), /sequence/);
 });
+
+test("Hibachi V1 production parser preserves orderbook update semantics and exposes missing sequence", async () => {
+  const { parseHibachiV1MarketFrame, createHibachiV1SubscribeRequest, HIBACHI_V1_MARKET_WS_URL } = await import("./hibachi-market-adapter.mjs");
+  assert.equal(HIBACHI_V1_MARKET_WS_URL, "wss://data-api.hibachi.xyz/ws/market");
+  assert.deepEqual(createHibachiV1SubscribeRequest("ETH/USDT-P"), { method: "subscribe", parameters: { subscriptions: [{ symbol: "ETH/USDT-P", topic: "orderbook" }, { symbol: "ETH/USDT-P", topic: "trades" }] } });
+  const snapshot = parseHibachiV1MarketFrame({ symbol: "ETH/USDT-P", topic: "orderbook", messageType: "Snapshot", depth: 10, granularity: "0.01", bid: { startPrice: "3510", endPrice: "3515", levels: [{ price: "3514", quantity: "2" }] }, ask: { startPrice: "3515", endPrice: "3520", levels: [{ price: "3516", quantity: "3" }] } }, { symbol: "ETH/USDT-P", marketType: "perpetual" })[0];
+  assert.equal(snapshot.sequenceAvailable, false);
+  assert.equal(snapshot.integrity, "provider_sequence_unavailable");
+  assert.equal(snapshot.bids.levels[0].quantity, "2");
+  const delta = parseHibachiV1MarketFrame({ symbol: "ETH/USDT-P", topic: "orderbook", messageType: "Update", bid: { startPrice: "3510", endPrice: "3515", levels: [{ price: "3514", quantity: "0.000000000" }] }, ask: null }, { symbol: "ETH/USDT-P" })[0];
+  assert.equal(delta.bids.levels[0].quantity, "0.000000000");
+  assert.equal(delta.asks, null);
+});
+
+test("Hibachi V1 production trade parser converts documented seconds to milliseconds without inventing IDs", async () => {
+  const { parseHibachiV1MarketFrame } = await import("./hibachi-market-adapter.mjs");
+  const event = parseHibachiV1MarketFrame({ symbol: "ETH/USDT-P", topic: "trades", data: { trade: { price: "3514.370559", quantity: "0.284517521", takerSide: "Sell", timestamp: 1712782611 } } }, { symbol: "ETH/USDT-P" })[0];
+  assert.equal(event.price, "3514.370559");
+  assert.equal(event.quantity, "0.284517521");
+  assert.equal(event.takerSide, "sell");
+  assert.equal(event.eventTimeMs, "1712782611000");
+  assert.equal(event.tradeId, null);
+  assert.equal(event.sequence, null);
+});

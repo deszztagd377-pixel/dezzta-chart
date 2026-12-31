@@ -20,11 +20,13 @@ function parseTrade(value, expectedMarketId, expectedSymbol) {
   const symbol = providerSymbol(value.market_symbol || expectedSymbol, "Lighter trade symbol");
   assertExpectedSymbol(symbol, expectedSymbol, "Lighter");
   if (typeof value.is_maker_ask !== "boolean") throw new TypeError("Invalid Lighter maker-side flag");
+  const marketTypes = { spot: "spot", perps: "perpetual", bo: "binary_option" };
+  if (!Object.prototype.hasOwnProperty.call(marketTypes, value.market_kind)) throw new TypeError("Invalid Lighter market kind");
   return freezeProviderEvent({
     type: "trade",
     provider: "lighter",
     venue: "lighter",
-    marketType: value.market_kind === "spot" ? "spot" : value.market_kind === "perps" ? "perpetual" : "binary_option",
+    marketType: marketTypes[value.market_kind],
     marketId: String(expectedMarketId),
     symbol,
     tradeId: providerUint(value.trade_id_str ?? value.trade_id, "Lighter trade id"),
@@ -37,7 +39,7 @@ function parseTrade(value, expectedMarketId, expectedSymbol) {
   });
 }
 
-export function parseLighterMarketFrame(input, { marketId, symbol }) {
+export function parseLighterMarketFrame(input, { marketId, symbol, marketType = "unknown" }) {
   if (marketId === undefined || marketId === null || !String(marketId).match(/^(0|[1-9][0-9]*)$/)) {
     throw new TypeError("A valid Lighter market id is required");
   }
@@ -53,7 +55,7 @@ export function parseLighterMarketFrame(input, { marketId, symbol }) {
       type: snapshot ? "book_snapshot" : "book_delta",
       provider: "lighter",
       venue: "lighter",
-      marketType: "perpetual",
+      marketType,
       marketId: String(marketId),
       symbol,
       sequence: providerUint(book.nonce, "Lighter book nonce"),

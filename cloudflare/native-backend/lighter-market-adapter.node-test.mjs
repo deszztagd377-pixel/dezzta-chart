@@ -36,7 +36,7 @@ test("Lighter rejects wrong channel, malformed decimals and symbol mismatch", ()
     order_book: { nonce: 1, bids: [], asks: [] },
   }, { marketId: 0, symbol: "BTC-USD" }), /channel mismatch/);
   assert.throws(() => parseLighterMarketFrame({
-    type: "subscribed/order_book", channel: "order_book:0",
-    order_book: { nonce: 1, bids: [{ price: "NaN", size: "1" }], asks: [] },
+    type: "subscribed/order_book", channel: "order_book:0", timestamp: 1797076850000,
+    order_book: { nonce: 1, last_updated_at: 1797076850000, bids: [{ price: "NaN", size: "1" }], asks: [] },
   }, { marketId: 0, symbol: "BTC-USD" }), /Invalid bids price/);
 });
