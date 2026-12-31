@@ -418,6 +418,8 @@ async function issueBiquoteTicket(request, env) {
   const authentication = await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
 
+  const accountControl = await readAccountFeedControl(env.DB, authentication.principal.subject, "biquote");
+  if (accountControl?.enabled !== 1) return json({ error: "account_feed_disabled" }, 409);
   const body = await readSmallJson(request);
   const quote = body?.quote;
   const identityKeys = quote && typeof quote === "object" && !Array.isArray(quote)
@@ -1504,6 +1506,9 @@ async function stopBiquoteForSubject(env, subject) {
   try {
     const control = await writeAccountFeedControl(env.DB, subject, "biquote", false);
     if (!control || control.enabled !== 0) return json({ enabled: false, shutdownConfirmed: false }, 503);
+    await env.DB.prepare(
+      "DELETE FROM websocket_tickets WHERE subject_id = ? AND purpose = 'biquote-quote' AND consumed_at_ms IS NULL",
+    ).bind(subject).run();
   } catch { return json({ enabled: false, shutdownConfirmed: false }, 503); }
   return disconnectQuoteHubSubject(env, subject, "quotes");
 }
@@ -1519,6 +1524,79 @@ async function stopMpoFaeForSubject(env, subject) {
     }
   } catch { return json({ enabled: false, shutdownConfirmed: false }, 503); }
   return disconnectQuoteHubSubject(env, subject, "mpofae");
+}
+
+function providerRightsApproved(env, provider) {
+  if (provider === "lighter") return env.LIGHTER_SOURCE_APPROVED === "true" &&
+    env.LIGHTER_PROVIDER_TERMS_VERIFIED === "true" && env.LIGHTER_ZERO_COST_BILLING_VERIFIED === "true";
+  if (provider === "strike_finance") return env.STRIKE_SOURCE_APPROVED === "true" &&
+    env.STRIKE_PROVIDER_TERMS_VERIFIED === "true" && env.STRIKE_ZERO_COST_BILLING_VERIFIED === "true";
+  if (provider === "alcor_exchange") return env.ALCOR_SOURCE_APPROVED === "true" &&
+    env.ALCOR_PROVIDER_TERMS_VERIFIED === "true" && env.ALCOR_ZERO_COST_BILLING_VERIFIED === "true";
+  if (provider === "hibachi") return env.HIBACHI_SOURCE_APPROVED === "true" &&
+    env.HIBACHI_PROVIDER_TERMS_VERIFIED === "true" && env.HIBACHI_ZERO_COST_BILLING_VERIFIED === "true";
+  return false;
+}
+
+async function ownerMarketFeedControl(request, env) {
+  if (!validDbBinding(env?.DB)) return json({ error: "market_feed_control_unavailable" }, 503);
+  const authentication = await authenticateRequest(request, env);
+  if (authentication.response) return authentication.response;
+  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  const body = await readSmallJson(request, 1024);
+  const allowed = ["binance_spot", "binance_perpetual", "biquote", "lighter", "strike_finance", "alcor_exchange", "hibachi"];
+  if (!body || Object.keys(body).sort().join(",") !== "enabled,provider" ||
+      typeof body.provider !== "string" || !allowed.includes(body.provider) ||
+      typeof body.enabled !== "boolean") {
+    return json({ error: "invalid_market_feed_control_request" }, 400);
+  }
+  const subject = authentication.principal.subject;
+  const provider = body.provider;
+  if (!body.enabled) {
+    if (provider === "binance_spot") {
+      return ownerSpotUpstreamControl(new Request(request.url, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: false }),
+      }), env, authentication.principal);
+    }
+    if (provider === "biquote") return stopBiquoteForSubject(env, subject);
+    if (["lighter", "strike_finance", "alcor_exchange", "hibachi"].includes(provider)) {
+      try {
+        const control = await writeAccountFeedControl(env.DB, subject, provider, false);
+        if (!control || control.enabled !== 0) return json({ enabled: false, shutdownConfirmed: false }, 503);
+      } catch { return json({ enabled: false, shutdownConfirmed: false }, 503); }
+      return disconnectQuoteHubSubject(env, subject, "mpofae");
+    }
+    return json({ enabled: false, shutdownConfirmed: false, error: "provider_adapter_unavailable" }, 409);
+  }
+
+  if (provider === "binance_spot") {
+    return ownerSpotUpstreamControl(new Request(request.url, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ enabled: true }),
+    }), env, authentication.principal);
+  }
+  if (provider === "binance_perpetual") {
+    return json({ enabled: false, error: "provider_adapter_unavailable" }, 409);
+  }
+  if (provider === "biquote") {
+    if (env.BIQUOTE_SOURCE_APPROVED !== "true") return json({ enabled: false, error: "provider_gate_blocked" }, 409);
+    const server = await env.DB.prepare("SELECT enabled FROM websocket_server_control WHERE id=1").first();
+    if (server?.enabled !== 1) return json({ enabled: false, error: "global_websocket_server_off" }, 409);
+  } else {
+    const global = await env.DB.prepare("SELECT enabled FROM mpofae_market_data_control WHERE id=1").first();
+    if (global?.enabled !== 1) return json({ enabled: false, error: "mpofae_global_control_off" }, 409);
+    if (!providerRightsApproved(env, provider)) {
+      return json({ enabled: false, provider, error: "provider_rights_or_zero_cost_gate_blocked" }, 409);
+    }
+  }
+  try {
+    const control = await writeAccountFeedControl(env.DB, subject, provider, true);
+    if (!control || control.enabled !== 1) return json({ enabled: false, error: "account_feed_enable_unconfirmed" }, 503);
+    return json({ provider, enabled: true, scope: "authenticated-user-only", accountFeedEnabled: true });
+  } catch {
+    return json({ enabled: false, error: "account_feed_enable_unconfirmed" }, 503);
+  }
 }
 
 async function ownerMarketFeedsOff(request, env) {
@@ -1589,15 +1667,16 @@ async function adminGlobalMarketFeedControl(request, env) {
     return json({ error: "admin_owner_required" }, 403);
   }
   if (request.method === "GET") {
-    const [websocket, ohlcv, spot] = await Promise.all([
+    const [websocket, ohlcv, spot, mpofae] = await Promise.all([
       env.DB.prepare("SELECT enabled FROM websocket_server_control WHERE id=1").first(),
       env.DB.prepare("SELECT enabled FROM ohlcv_server_control WHERE id=1").first(),
       env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(),
+      env.DB.prepare("SELECT enabled FROM mpofae_market_data_control WHERE id=1").first(),
     ]);
     const providers = { websocket: websocket?.enabled === 1, ohlcv: ohlcv?.enabled === 1,
-      binanceSpot: spot?.enabled === 1, ctrader: false };
+      binanceSpot: spot?.enabled === 1, mpofae: mpofae?.enabled === 1, ctrader: false };
     return json({ scope: "administrator-global-override",
-      enabled: providers.websocket && providers.ohlcv && providers.binanceSpot,
+      enabled: providers.websocket && providers.ohlcv && providers.binanceSpot && providers.mpofae,
       providers, retiredProviders: ["ctrader"] });
   }
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -1621,6 +1700,7 @@ async function adminGlobalMarketFeedControl(request, env) {
     try {
       await env.DB.batch([
         env.DB.prepare("UPDATE spot_market_data_control SET enabled=1,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1").bind(now, auth.principal.subject),
+        env.DB.prepare("UPDATE mpofae_market_data_control SET enabled=1,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1").bind(now, auth.principal.subject),
       ]);
     } catch { return json({ error: "admin_global_feed_state_persistence_failed" }, 503); }
     return json({ enabled: true, scope: "administrator-global-override", accountFeedsRemainOff: true });
@@ -1629,6 +1709,7 @@ async function adminGlobalMarketFeedControl(request, env) {
   try {
     await env.DB.batch([
       env.DB.prepare("UPDATE spot_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1").bind(now, auth.principal.subject),
+      env.DB.prepare("UPDATE mpofae_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1").bind(now, auth.principal.subject),
       env.DB.prepare("UPDATE ctrader_market_data_control SET enabled=0,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1").bind(now, auth.principal.subject),
       env.DB.prepare("UPDATE account_market_feed_controls SET enabled=0,revision=revision+1,updated_at_ms=? WHERE enabled=1").bind(now),
     ]);
@@ -1811,6 +1892,9 @@ async function handleRequest(request, env) {
   }
   if (url.pathname === "/v1/owner/market-feeds/off" && request.method === "POST") {
     return ownerMarketFeedsOff(request, env);
+  }
+  if (url.pathname === "/v1/owner/market-feeds/control" && request.method === "POST") {
+    return ownerMarketFeedControl(request, env);
   }
   if (url.pathname === "/v1/admin/market-feeds/global" &&
       (request.method === "GET" || request.method === "POST")) {
