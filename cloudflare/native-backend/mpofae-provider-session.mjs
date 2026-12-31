@@ -280,6 +280,7 @@ export class MpoFaeProviderSession {
         lastMessageAtMs: this.now(),
         retryAttempt: 0,
         reconnectTimer: null,
+        connectTimer: null,
         pingTimer: null,
         staleReported: false,
         seenTradeIds: new Set(),
@@ -304,6 +305,13 @@ export class MpoFaeProviderSession {
         HIBACHI_V1_MARKET_WS_URL;
       socket = new this.WebSocketImpl(url);
       state.socket = socket;
+      state.connectTimer = this.setTimeout(() => {
+        state.connectTimer = null;
+        if (!this.stopped && state.socket === socket && socket.readyState === 0) {
+          this.scheduleReconnect(state, "provider_connect_timeout");
+          try { socket.close(1011, "Provider connection timed out"); } catch {}
+        }
+      }, 15_000);
     } catch (error) {
       this.scheduleReconnect(state, error instanceof Error ? error.message : "websocket_constructor_failed");
       return;
@@ -311,6 +319,8 @@ export class MpoFaeProviderSession {
 
     socket.addEventListener("open", () => {
       if (this.stopped || state.socket !== socket) return;
+      if (state.connectTimer) this.clearTimeout(state.connectTimer);
+      state.connectTimer = null;
       state.lastMessageAtMs = this.now();
       try {
         for (const message of subscribeMessages(config)) socket.send(JSON.stringify(message));
@@ -362,11 +372,15 @@ export class MpoFaeProviderSession {
 
     socket.addEventListener("error", () => {
       if (this.stopped || state.socket !== socket) return;
+      if (state.connectTimer) this.clearTimeout(state.connectTimer);
+      state.connectTimer = null;
       this.scheduleReconnect(state, "provider_websocket_error");
       try { socket.close(1011, "Provider WebSocket error"); } catch {}
     });
 
     socket.addEventListener("close", event => {
+      if (state.connectTimer) this.clearTimeout(state.connectTimer);
+      state.connectTimer = null;
       if (state.pingTimer) this.clearInterval(state.pingTimer);
       state.pingTimer = null;
       if (this.stopped || state.socket !== socket) return;
@@ -376,6 +390,8 @@ export class MpoFaeProviderSession {
 
   async fetchAndApplySnapshot(state, socket) {
     if (this.stopped || state.socket !== socket) return;
+    const controller = new AbortController();
+    const timeout = this.setTimeout(() => controller.abort(), 8_000);
     try {
       const url = snapshotUrl(state);
       const response = await this.fetchImpl(url, {
@@ -384,6 +400,7 @@ export class MpoFaeProviderSession {
         cache: "no-store",
         credentials: "omit",
         redirect: "error",
+        signal: controller.signal,
       });
       if (!response.ok) throw new Error("provider_snapshot_http_" + response.status);
       const snapshot = providerSnapshot(state, await response.json());
@@ -401,6 +418,8 @@ export class MpoFaeProviderSession {
       this.sendStatus(state, "error", error instanceof Error ? error.message : "provider_snapshot_failed");
       this.scheduleReconnect(state, "provider_snapshot_failed");
       try { socket.close(1011, "Snapshot resynchronization failed"); } catch {}
+    } finally {
+      this.clearTimeout(timeout);
     }
   }
 
@@ -488,6 +507,8 @@ export class MpoFaeProviderSession {
 
   scheduleReconnect(state, reason) {
     if (this.stopped || state.reconnectTimer) return;
+    if (state.connectTimer) this.clearTimeout(state.connectTimer);
+    state.connectTimer = null;
     if (state.pingTimer) this.clearInterval(state.pingTimer);
     state.pingTimer = null;
     const delay = Math.min(30_000, 1_000 * (2 ** Math.min(state.retryAttempt, 5)));
@@ -523,8 +544,10 @@ export class MpoFaeProviderSession {
     const pending = [];
     for (const state of this.states.values()) {
       if (state.reconnectTimer) this.clearTimeout(state.reconnectTimer);
+      if (state.connectTimer) this.clearTimeout(state.connectTimer);
       if (state.pingTimer) this.clearInterval(state.pingTimer);
       state.reconnectTimer = null;
+      state.connectTimer = null;
       state.pingTimer = null;
       if (state.socket && state.socket.readyState !== 3) {
         pending.push(this.closeAndConfirm(state.socket));
