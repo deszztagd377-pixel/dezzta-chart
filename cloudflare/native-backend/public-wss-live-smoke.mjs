@@ -48,7 +48,7 @@ const deferGlobalOffCleanup = deferGlobalOffCleanupValue === "true";
 const expectedDeferredCleanup = shouldDeferGlobalOffCleanup({
   requireGlobalOff: requireAuthenticatedGlobalOff,
   requireSpotLive: requireAuthenticatedSpotLive,
-  requireCtraderLive: requireAuthenticatedCtraderLive,
+  requireCtraderLive: false,
 });
 assert.equal(
   deferGlobalOffCleanup,
@@ -96,7 +96,7 @@ if (requireAuthenticatedCtraderLive) {
 }
 if (requireAuthenticatedGlobalOff) {
   assert.equal(
-    requireAuthenticatedSpotLive || requireAuthenticatedCtraderLive,
+    requireAuthenticatedSpotLive,
     true,
     "strict production Global OFF closeout requires at least one authenticated provider live proof",
   );
@@ -410,24 +410,13 @@ if (requireAuthenticatedSpotLive) {
   assert.equal(expectSpotAccountFeedOn, false,
     "SPOT_SMOKE_EXPECT_ENABLED=true requires an authenticated live probe selection");
 }
-const ctrader = readiness.body.ctrader || {};
-const ctraderReady = ctrader.ready === true &&
-  ctrader.credentialsConfigured === true &&
-  ctrader.sourceApproved === true &&
-  ctrader.providerTermsVerified === true &&
-  ctrader.zeroCostBillingVerified === true &&
-  ctrader.symbolsConfigured === true;
-const ctraderProviderEnabled = ctrader.enabled === true;
-const expectCtraderAccountFeedOn = process.env.CTRADER_SMOKE_EXPECT_ENABLED === "true";
-if (requireAuthenticatedCtraderLive) {
-  assert.equal(expectCtraderAccountFeedOn, true,
-    "authenticated cTrader smoke requires a deliberate account-scoped ON action");
-  assert.equal(ctraderProviderEnabled, true,
-    "cTrader provider availability must be enabled before an account-scoped depth probe");
-} else {
-  assert.equal(expectCtraderAccountFeedOn, false,
-    "CTRADER_SMOKE_EXPECT_ENABLED=true requires an authenticated live probe selection");
-}
+const ctrader = { retired: readiness.body.legacyProviders?.ctrader === "retired", enabled: false };
+const ctraderReady = false;
+const ctraderProviderEnabled = false;
+const expectCtraderAccountFeedOn = false;
+assert.equal(ctrader.retired, true, "production readiness must identify cTrader as retired");
+assert.equal(requireAuthenticatedCtraderLive, false, "cTrader live probes are forbidden because the provider is retired");
+assert.ok(ctraderSmokeInputs.every(value => !value), "no cTrader smoke credentials or symbols may be configured");
 if (shouldAssertAllFeedsRemainOff({
   requireGlobalOff: requireAuthenticatedGlobalOff,
   hasSpotSmokeInputs: spotSmokeInputs.some(Boolean),
@@ -439,8 +428,8 @@ if (shouldAssertAllFeedsRemainOff({
     "unauthenticated production readiness smoke must prove OHLCV remains OFF");
   assert.equal(typeof spot.ingestEnabled, "boolean",
     "readiness must expose the provider availability gate separately from account feed state");
-  assert.equal(typeof ctrader.enabled, "boolean",
-    "readiness must expose the cTrader provider availability gate separately from account feed state");
+  assert.equal(readiness.body.legacyProviders?.ctrader, "retired",
+    "readiness must expose cTrader as retired, not as an active provider gate");
 }
 
 const fakeTicket = Buffer.alloc(32, 0x61).toString("hex");
@@ -539,19 +528,8 @@ const ctraderHandshake = await request("/ws/ctrader-market-data", {
   "sec-websocket-protocol": `dezzta.ctrader.v1, dezzta.ctrader-ticket.${fakeTicket}`,
 });
 console.log(JSON.stringify({ probeStep: "ctrader_websocket_gate", ...diagnostic(ctraderHandshake) }));
-if (ctrader.bindingConfigured !== true) {
-  assert.equal(ctraderHandshake.status, 503, "cTrader must remain fail-closed when its Durable Object binding is unavailable");
-  assert.equal(ctraderHandshake.body.error, "ctrader_data_plane_unavailable");
-} else if (!ctraderReady) {
-  assert.equal(ctraderHandshake.status, 503, "cTrader must remain fail-closed until its live credentials, provider terms and zero-cost gates are verified");
-  assert.equal(ctraderHandshake.body.error, "ctrader_feed_not_configured");
-} else if (!ctraderProviderEnabled) {
-  assert.equal(ctraderHandshake.status, 503, "cTrader must remain OFF until explicit owner ON");
-  assert.equal(ctraderHandshake.body.error, "ctrader_market_data_disabled");
-} else {
-  assert.equal(ctraderHandshake.status, 401, "a fake single-use cTrader ticket must still be rejected");
-  assert.equal(ctraderHandshake.body.error, "ctrader_ticket_invalid_expired_or_consumed");
-}
+assert.equal(ctraderHandshake.status, 410, "retired cTrader WSS route must return HTTP 410");
+assert.equal(ctraderHandshake.body.error, "provider_retired");
 
 
 if (ctraderSmokeInputs.some(Boolean)) {
@@ -635,7 +613,7 @@ if (requireAuthenticatedGlobalOff) {
   assert.equal(afterOff.status, 200, "readiness must remain available after Global OFF");
   assert.equal(afterOff.body?.spot?.ingestEnabled, false, "Binance Spot must remain OFF after a fresh readiness read");
   assert.equal(afterOff.body?.websocketServerEnabled, false, "the global WebSocket server must remain OFF after a fresh readiness read");
-  assert.equal(afterOff.body?.ctrader?.enabled, false, "cTrader must remain OFF after a fresh readiness read");
+  assert.equal(afterOff.body?.legacyProviders?.ctrader, "retired", "cTrader must remain retired after a fresh readiness read");
   assert.equal(afterOff.body?.ohlcv?.serverEnabled, false, "OHLCV must remain OFF after a fresh readiness read");
   globalOffProof = {
     status: shutdown.status,
@@ -657,14 +635,14 @@ const report = {
   spotAccountFeedExpectedOn: expectSpotAccountFeedOn,
   spotRouteStatus: handshake.status,
   spotRouteError: handshake.body.error,
-  ctraderGateState: providerGateState({ configurationReady: ctraderReady, enabled: ctraderProviderEnabled }),
+  ctraderGateState: "RETIRED",
   ctraderConfigurationReady: ctraderReady,
-  ctraderProviderAvailabilityMode: ctraderProviderEnabled ? "AVAILABLE" : "BLOCKED",
+  ctraderProviderAvailabilityMode: "RETIRED",
   ctraderAccountFeedExpectedOn: expectCtraderAccountFeedOn,
   ctraderRouteStatus: ctraderHandshake.status,
   ctraderRouteError: ctraderHandshake.body.error,
-  websocketUpgradeEstablished: authorizedSpotProof?.upgradeStatus === 101 || authorizedCtraderProof?.upgradeStatus === 101,
-  websocketUpgradeAttempted: authorizedSpotProof !== null || authorizedCtraderProof !== null,
+  websocketUpgradeEstablished: authorizedSpotProof?.upgradeStatus === 101,
+  websocketUpgradeAttempted: authorizedSpotProof !== null,
   globalOff: globalOffProof,
   authenticatedLiveEvents: {
     binanceSpot: authorizedSpotProof ? {
@@ -680,15 +658,15 @@ const report = {
       sequenceAvailable: false,
     } : null,
   },
-  note: authorizedSpotProof || authorizedCtraderProof
-    ? "An authenticated RFC 6455 upgrade and real provider event were observed through the deployed public ingress."
-    : "Unauthenticated fail-closed probes only; authenticated live upgrades were not attempted without owner-authorized smoke inputs.",
+  note: authorizedSpotProof
+    ? "An authenticated Binance Spot RFC 6455 upgrade and real provider event were observed through the deployed public ingress."
+    : "Unauthenticated fail-closed probes only; no authenticated live upgrade was attempted without owner-authorized smoke inputs. cTrader is retired.",
 };
 console.log(JSON.stringify(report, null, 2));
 if (process.env.GITHUB_OUTPUT) {
   await appendFile(
     process.env.GITHUB_OUTPUT,
-    `spot_gate_state=${report.spotGateState}\nctrader_gate_state=${report.ctraderGateState}\n`,
+    `spot_gate_state=${report.spotGateState}\nctrader_gate_state=RETIRED\n`,
     "utf8",
   );
 }

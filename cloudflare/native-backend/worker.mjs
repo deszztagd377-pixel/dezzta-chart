@@ -1522,15 +1522,16 @@ async function adminGlobalMarketFeedControl(request, env) {
     return json({ error: "admin_owner_required" }, 403);
   }
   if (request.method === "GET") {
-    const [websocket, ohlcv, spot, ctrader] = await Promise.all([
+    const [websocket, ohlcv, spot] = await Promise.all([
       env.DB.prepare("SELECT enabled FROM websocket_server_control WHERE id=1").first(),
       env.DB.prepare("SELECT enabled FROM ohlcv_server_control WHERE id=1").first(),
       env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(),
-      env.DB.prepare("SELECT enabled FROM ctrader_market_data_control WHERE id=1").first(),
     ]);
     const providers = { websocket: websocket?.enabled === 1, ohlcv: ohlcv?.enabled === 1,
-      binanceSpot: spot?.enabled === 1, ctrader: ctrader?.enabled === 1 };
-    return json({ scope: "administrator-global-override", enabled: Object.values(providers).every(Boolean), providers });
+      binanceSpot: spot?.enabled === 1, ctrader: false };
+    return json({ scope: "administrator-global-override",
+      enabled: providers.websocket && providers.ohlcv && providers.binanceSpot,
+      providers, retiredProviders: ["ctrader"] });
   }
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const body = await readSmallJson(request, 1024);

@@ -482,3 +482,10 @@ Keputusan pemilik proyek yang berlaku:
 - S1-c yang lama berjudul cTrader authenticated depth sudah tidak berlaku. Ganti acceptance gate S1-c menjadi integrasi empat provider baru dan bukti event WSS aktual dari provider yang sesuai; jangan menandai hijau dari parser/unit tests saja. Pertahankan ID S1-a sampai S1-g dan urutan Stage 1–6.
 - Status teknis, WSS handshake, event live, adapter integration, deployment, dan Android E2E adalah bukti yang berbeda. Tidak boleh digabung menjadi satu klaim.
 - Ikuti Master Engineering Continuation Prompt MPOFAE yang diterima 31 Desember 2026; instruksi terbaru ini mengesampingkan setiap baris cTrader lama di dokumen ini.
+
+
+## Production smoke correction — 31 Dec 2026
+- Commit 9a9702e deployed native backend, service-binding origin, HTTP ingress and public WSS ingress successfully. Its final production verification failed because public-wss-live-smoke.mjs still expected an active cTrader readiness boolean.
+- Production /health and /ready returned HTTP 200. /ready correctly reports legacyProviders.ctrader="retired"; the cTrader WSS route returns HTTP 410 provider_retired.
+- public-wss-live-smoke.mjs is updated to assert the retired contract and not run cTrader credentials/depth probes. Do not restore cTrader smoke secrets or credentials.
+- CI sequence-guard commands must be inside the run: block; the first attempt placed them in the step name, so the dedicated sequence guard tests have not yet run.

@@ -28,7 +28,8 @@
       "https://docs.lighter.xyz/api/websocket",
       "https://docs.strikefinance.org/api/l3/websocket",
       "https://docs.alcor.exchange/developers-api/order-book/sdk",
-      "https://api-doc.hibachi.xyz/v2/websocket"
+      "https://api-doc.hibachi.xyz/v2/websocket",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/blob/work/cloudflare-native-backend/docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md"
     ],
     "catatan": "cTrader gate retired by owner decision 31 Dec 2026. Replacement acceptance: four fixed providers must be connected to MPOFAE and receive genuine WSS events with sequence/snapshot recovery. Commit 00b2e3e adds strict parsers and tests only; first CI attempt failed in the new parser step; decimal-regex correction is in 3daadc5 and exact-HEAD CI rerun is pending. No provider WSS handshake/event, DO/D1 integration, deployment or APK delivery is proven yet."
   },
@@ -70,6 +71,6 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52973313996",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52973313972"
     ],
-    "catatan": "Latest code HEAD 3daadc5 contains the first MPOFAE parser slice and decimal-validation fix. Exact-HEAD Automated Tests and Android APK Build are queued/pending; Production WSS Smoke is in progress; secret audit and cek-selesai completed successfully. Previous exact HEAD e54b997 had five successful workflows. No new production deployment or APK E2E claim."
+    "catatan": "Exact HEAD 9a9702e: Automated Tests, APK Build, existing Production WSS Smoke, secret-history audit and cek-selesai passed. Native backend, service-binding origin, HTTP ingress and public WSS ingress deployment stages succeeded. Final deployed verification failed because public-wss-live-smoke.mjs still expected active cTrader readiness booleans; production /health and /ready returned HTTP 200 and /ready correctly reports legacyProviders.ctrader=retired. Smoke-script correction and CI YAML correction are prepared; both require exact-HEAD rerun. Stage 1 remains OPEN/RED."
   }
 ]

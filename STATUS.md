@@ -1,3 +1,17 @@
+# LATEST CHECKPOINT — 31 DEC 2026 — CTRADER SMOKE CONTRACT FIX
+
+- Code HEAD at checkpoint: 9a9702ec55852cbaa073af0fa4899c6732180dd1.
+- Exact-HEAD Automated Tests, Android APK Build, existing Production WSS Smoke, Full Git History Secret Audit and cek-selesai succeeded.
+- Production deployment stages for native backend, service-binding origin, HTTP ingress and public WSS ingress succeeded.
+- Final deployed verification failed because public-wss-live-smoke.mjs still asserted that /ready expose a boolean cTrader availability field. Actual deployed /health and /ready returned HTTP 200; /ready correctly reports legacyProviders.ctrader="retired". The cTrader WSS route correctly returns HTTP 410 provider_retired.
+- The smoke script correction is prepared: assert cTrader retired/410 and do not attempt cTrader credentials or depth probes. The corrected script still needs exact-HEAD CI/deploy verification.
+- ProviderSequenceGuard exists, but its dedicated tests have not run because the commands were misplaced in the CI step name. Corrected YAML is prepared and must run.
+- Four new provider parser/subscription modules and provider catalogue entries exist; 25-indicator matrix is included in docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md. These do not prove live provider WSS events or Worker/Durable Object/Android integration.
+- Rights/redistribution for Lighter, Strike, Alcor and Hibachi remain blocked/unverified; Strike terms additionally describe closed-beta eligibility restrictions.
+- Stage 1 remains OPEN/RED. S1-b same-event APK proof, S1-c four-provider live WSS integration, Gate 10 acceptance and physical Android E2E remain incomplete.
+
+---
+
 # LATEST CHECKPOINT — 31 DEC 2026 — MPOFAE PROVIDER ADAPTER FOUNDATION
 
 **Branch:** `work/cloudflare-native-backend`  
