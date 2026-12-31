@@ -1794,6 +1794,102 @@ async function adminGlobalMarketFeedControl(request, env) {
     websocketOffConfirmed: websocketResponse.ok, ohlcvOffConfirmed: ohlcvResponse.ok }, confirmed ? 200 : 503);
 }
 
+async function getProviderHealth(env) {
+  if (!validDbBinding(env?.DB)) return json({ error: "provider_health_unavailable" }, 503);
+  try {
+    const [catalogs, mappings, mpofaeGlobal, websocketControl, spotControl, biquoteMappings, spotMappings] = await Promise.all([
+      env.DB.prepare("SELECT provider,dataset,sync_state,item_count,last_error_code FROM provider_catalog_sync_state WHERE provider IN ('lighter','strike_finance','alcor_exchange','hibachi') ORDER BY provider").all(),
+      env.DB.prepare("SELECT provider,COUNT(*) AS mapping_count FROM provider_instrument_mappings WHERE status='active' AND (valid_to_ns IS NULL OR valid_to_ns > ?) GROUP BY provider").bind(String(Date.now() * 1_000_000)).all(),
+      env.DB.prepare("SELECT enabled FROM mpofae_market_data_control WHERE id=1").first(),
+      env.DB.prepare("SELECT enabled FROM websocket_server_control WHERE id=1").first(),
+      env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(),
+      env.DB.prepare("SELECT COUNT(*) AS mapping_count FROM provider_symbol_mappings WHERE provider='biquote' AND dataset='INDICATIVE'").first(),
+      env.DB.prepare("SELECT COUNT(*) AS mapping_count FROM spot_provider_mappings WHERE market_type='spot'").first(),
+    ]);
+    const catalogByProvider = new Map((catalogs.results || []).map(row => [row.provider, row]));
+    const mappingByProvider = new Map((mappings.results || []).map(row => [row.provider, row.mapping_count]));
+    const newProvider = (provider, label, marketScope, dataTypes) => {
+      const catalog = catalogByProvider.get(provider);
+      const mappingCount = Number(mappingByProvider.get(provider) || 0);
+      const rightsApproved = providerRightsApproved(env, provider);
+      const ready = rightsApproved && catalog?.sync_state === "ready" &&
+        Number(catalog.item_count) > 0 && mappingCount > 0;
+      const reason = !rightsApproved ? "rights_verification_required" :
+        !catalog || catalog.sync_state !== "ready" ? (catalog?.last_error_code || "catalogue_not_ready") :
+        mappingCount < 1 ? "instrument_mapping_unavailable" : null;
+      return {
+        id: provider, label, status: ready ? "ready" : rightsApproved ? "pending" : "blocked",
+        reason, marketScope, dataTypes, venueIdentityPreserved: true,
+        rightsApproved, catalogState: catalog?.sync_state || "missing",
+        catalogItemCount: Number(catalog?.item_count || 0), activeMappingCount: mappingCount,
+        wssEventVerified: false, workerIntegrated: false, androidE2EVerified: false,
+      };
+    };
+    const biquoteCount = Number(biquoteMappings?.mapping_count || 0);
+    const spotCount = Number(spotMappings?.mapping_count || 0);
+    const binanceSpotReady = env.BINANCE_SPOT_SOURCE_APPROVED === "true" &&
+      env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED === "true" &&
+      env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED === "true" && spotCount > 0;
+    const biquoteReady = env.BIQUOTE_SOURCE_APPROVED === "true" && biquoteCount > 0;
+    return json({
+      schemaVersion: 1,
+      globalControls: {
+        mpofaeEnabled: mpofaeGlobal?.enabled === 1,
+        biquoteWebSocketServerEnabled: websocketControl?.enabled === 1,
+        binanceSpotEnabled: spotControl?.enabled === 1,
+      },
+      providers: [
+        {
+          id: "binance",
+          label: "Binance",
+          status: binanceSpotReady ? "ready" : "pending",
+          datasets: {
+            spot: {
+              status: binanceSpotReady ? "ready" : "pending",
+              marketScope: "crypto_spot",
+              dataTypes: ["L2", "executed_trades"],
+              activeMappingCount: spotCount,
+              workerIntegrated: true,
+              wssEventVerified: false,
+              androidE2EVerified: false,
+            },
+            perpetual: {
+              status: "not_integrated",
+              marketScope: "crypto_perpetual",
+              dataTypes: [],
+              workerIntegrated: false,
+              wssEventVerified: false,
+              androidE2EVerified: false,
+            },
+          },
+          venueIdentityPreserved: true,
+        },
+        {
+          id: "biquote",
+          label: "BiQuote",
+          status: biquoteReady ? "ready" : "pending",
+          marketScope: "FX/metals/energy/indices/equities reference quotes per catalogue",
+          dataTypes: ["L1_bid_ask", "spread", "mid_reference"],
+          activeMappingCount: biquoteCount,
+          executedTrades: false,
+          mbo: false,
+          workerIntegrated: true,
+          wssEventVerified: false,
+          androidE2EVerified: false,
+          venueIdentityPreserved: true,
+        },
+        newProvider("lighter", "Lighter", "perpetual_contracts", ["L2", "trades"]),
+        newProvider("strike_finance", "Strike Finance", "perpetual_contracts", ["MBO/L3"]),
+        newProvider("alcor_exchange", "Alcor Exchange", "Telos DEX spot", ["MBO/L3"]),
+        newProvider("hibachi", "Hibachi", "perpetual_contracts", ["L2", "trades"]),
+      ],
+      legacyProviders: { ctrader: "retired" },
+    });
+  } catch {
+    return json({ error: "provider_health_read_failed" }, 503);
+  }
+}
+
 async function handleRequest(request, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
   const url = new URL(request.url);
@@ -1879,6 +1975,7 @@ async function handleRequest(request, env) {
       return json({ status: "not_ready", reason: "d1_unavailable" }, 503);
     }
   }
+  if (url.pathname === "/v1/providers/health" && request.method === "GET") return getProviderHealth(env);
   if (url.pathname === "/v1/instruments" && request.method === "GET") return getInstrumentDefinitionsStatus(request);
   if (url.pathname === "/v1/ohlcv" && request.method === "GET") return getOhlcvSnapshot(request, env);
   if (url.pathname === "/v1/biquote/instruments" && request.method === "GET") {
