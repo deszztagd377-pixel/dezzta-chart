@@ -2805,3 +2805,94 @@ test("owner catalogue sync accepts the pinned GitHub OIDC workflow principal wit
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("MPOFAE ticket issuance fails closed while the global provider gate is OFF", async () => {
+  const originalFetch = globalThis.fetch;
+  const queries = [];
+  const db = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async first() {
+          queries.push(sql);
+          if (sql.includes("mpofae_market_data_control")) return { enabled: 0 };
+          return null;
+        },
+        async run() { return { success: true, meta: { changes: 1 } }; },
+      };
+    },
+  };
+  try {
+    globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false });
+    const token = makeSignedFirebaseToken();
+    const response = await issueMpoFaeWebSocketTicket(request("/v1/auth/mpofae-websocket-ticket", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        canonicalInstrumentId: "11111111-1111-4111-8111-111111111111",
+        providers: ["lighter", "strike_finance"],
+      }),
+    }), { DB: db, ...firebaseVerifierEnv });
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), { error: "mpofae_global_control_off" });
+    assert.ok(queries.some(sql => sql.includes("mpofae_market_data_control")));
+    assert.ok(!queries.some(sql => sql.includes("instrument_entitlements")));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("MPOFAE account provider ON remains blocked until provider rights and zero-cost gates are approved", async () => {
+  const originalFetch = globalThis.fetch;
+  const db = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async first() {
+          if (sql.includes("mpofae_market_data_control")) return { enabled: 1 };
+          return null;
+        },
+        async run() { throw new Error("Blocked provider must not write account ON"); },
+      };
+    },
+  };
+  try {
+    globalThis.fetch = makeFirebaseLookupFetch({ localId: "firebase-user-123", disabled: false });
+    const token = makeSignedFirebaseToken();
+    const response = await worker.fetch(request("/v1/owner/market-feeds/control", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "lighter", enabled: true }),
+    }), {
+      DB: db,
+      ...firebaseVerifierEnv,
+      LIGHTER_SOURCE_APPROVED: "false",
+      LIGHTER_PROVIDER_TERMS_VERIFIED: "false",
+      LIGHTER_ZERO_COST_BILLING_VERIFIED: "false",
+    });
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), {
+      enabled: false,
+      provider: "lighter",
+      error: "provider_rights_or_zero_cost_gate_blocked",
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("MPOFAE WebSocket rejects a handshake without a one-time ticket", async () => {
+  const namespace = {
+    idFromName: value => value,
+    get: () => ({ fetch: async () => { throw new Error("Control channel must not open without a ticket"); } }),
+  };
+  const response = await connectMpoFaeWebSocket(request("/ws/mpofae-market-data", {
+    headers: {
+      Upgrade: "websocket",
+      "Sec-WebSocket-Protocol": "dezzta.mpofae.v1",
+    },
+  }), { DB: makeDb(), QUOTE_HUB: namespace });
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: "mpofae_websocket_ticket_required" });
+});
