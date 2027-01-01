@@ -5,6 +5,11 @@ export class MpoFaeProviderControlError extends Error {
     message: string,
     readonly status: number | null = null,
     readonly code: string = "mpofae_provider_control_failed",
+    readonly details: {
+      category?: string;
+      missingFlags?: string[];
+      providerRejected?: boolean;
+    } = {},
   ) {
     super(message);
     this.name = "MpoFaeProviderControlError";
@@ -61,15 +66,25 @@ async function postControl(
       const code = typeof value.error === "string" ? value.error : "mpofae_provider_control_failed";
       const message = value.controlPersistenceConfirmed === false && value.transportShutdownConfirmed === true
         ? "MPOFAE sockets were closed, but OFF was not persisted in D1. Retry OFF before reconnecting."
-        : code === "provider_rights_or_zero_cost_gate_blocked"
-          ? "Provider is blocked until source, terms and zero-cost rights are verified."
-          : code === "mpofae_global_control_off"
-            ? "MPOFAE global control is OFF."
-            : "MPOFAE provider control was rejected: " + code;
+        : code === "internal_provider_gate_not_configured"
+          ? "DEZZTA's internal provider approval gate is not configured. This is not a provider rejection; verify source, terms, redistribution rights and zero-cost approval before enabling."
+          : code === "provider_rights_or_zero_cost_gate_blocked"
+            ? "Provider approval remains pending in DEZZTA; this does not establish provider rejection."
+            : code === "mpofae_global_control_off"
+              ? "MPOFAE global control is OFF."
+              : "MPOFAE provider control was rejected: " + code;
+      const details = {
+        category: typeof value.category === "string" ? value.category : undefined,
+        missingFlags: Array.isArray(value.missingFlags)
+          ? value.missingFlags.filter((flag): flag is string => typeof flag === "string")
+          : undefined,
+        providerRejected: value.providerRejected === true,
+      };
       throw new MpoFaeProviderControlError(
         message,
         response.status,
         code,
+        details,
       );
     }
     return value;
