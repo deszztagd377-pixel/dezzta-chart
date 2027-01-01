@@ -60,11 +60,11 @@ function recordEvent(report, event) {
   }
 }
 
-async function readSnapshot(url, parser) {
+async function readSnapshot(url, parser, { rawText = false } = {}) {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const body = await response.json();
+    const body = rawText ? await response.text() : await response.json();
     const snapshot = parser(body);
     return {
       status: "REST_SNAPSHOT_OK",
@@ -201,6 +201,7 @@ const providers = [
     snapshot: () => readSnapshot(
       createStrikeDepthSnapshotUrl("BTC-USD"),
       body => parseStrikeDepthSnapshot(body, { symbol: "BTC-USD", marketType: "perpetual" }),
+      { rawText: true },
     ),
   },
   {
