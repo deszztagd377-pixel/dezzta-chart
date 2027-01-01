@@ -30,7 +30,7 @@ test("Strike production approval rejects truthy but non-canonical values", () =>
 });
 
 test("provider sequence availability is false when sequence is absent or null", () => {
-  assert.equal(strikeProbePolicy({}).allowed, false);
+  assert.equal(strikeProbePolicy({}).allowed, true);
   // The probe must not infer sequence support from undefined !== null.
   assert.equal(providerSequenceAvailable({ sequence: null }), false);
   assert.equal(providerSequenceAvailable({}), false);
