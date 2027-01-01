@@ -6,12 +6,12 @@ import {
   parseLighterMarketFrame,
 } from "./lighter-market-adapter.mjs";
 import {
-  STRIKE_L3_WS_URL,
-  createStrikeL3SubscribeMessage,
-  createStrikeL3SnapshotUrl,
-  parseStrikeL3Snapshot,
-  parseStrikeL3Frame,
-} from "./strike-l3-adapter.mjs";
+  STRIKE_MARKET_WS_URL,
+  createStrikeSubscribeMessages,
+  createStrikeDepthSnapshotUrl,
+  parseStrikeDepthSnapshot,
+  parseStrikeMarketFrame,
+} from "./strike-market-adapter.mjs";
 import {
   ALCOR_TELOS_BOOK_WS_URL,
   createAlcorSubscribeMessage,
@@ -178,14 +178,13 @@ const providers = [
     symbol: "BTC-USD",
     marketType: "perpetual",
     venue: "strike_finance:mainnet-perpetual",
-    url: STRIKE_L3_WS_URL,
-    subscriptions: [createStrikeL3SubscribeMessage("BTC-USD")],
-    isAck: frame => frame.type === "subscribed" || frame.type === "subscription_ack" ||
-      (frame.id === 1 && frame.error === undefined),
-    parse: raw => parseStrikeL3Frame(raw, { symbol: "BTC-USD", marketType: "perpetual" }),
+    url: STRIKE_MARKET_WS_URL,
+    subscriptions: createStrikeSubscribeMessages("BTC-USD"),
+    isAck: frame => frame.result === null && Number.isSafeInteger(frame.id),
+    parse: raw => parseStrikeMarketFrame(raw, { symbol: "BTC-USD", marketType: "perpetual" }),
     snapshot: () => readSnapshot(
-      createStrikeL3SnapshotUrl("BTC-USD"),
-      body => parseStrikeL3Snapshot(body, { symbol: "BTC-USD", marketType: "perpetual" }),
+      createStrikeDepthSnapshotUrl("BTC-USD"),
+      body => parseStrikeDepthSnapshot(body, { symbol: "BTC-USD", marketType: "perpetual" }),
     ),
   },
   {
