@@ -462,8 +462,7 @@ test("provider health exposes partial existing integrations and blocks unapprove
         async all() {
           if (sql.includes("FROM provider_catalog_sync_state")) return { results: [
             { provider: "lighter", dataset: "L2_AND_TRADES", sync_state: "blocked", item_count: 0, last_error_code: "internal_provider_gate_not_configured" },
-            { provider: "strike_finance", dataset: "L2_AND_TRADES", sync_state: "pending", item_count: 0, last_error_code: "internal_provider_gate_not_configured" },
-            { provider: "strike_finance", dataset: "MBO_L3", sync_state: "blocked", item_count: 0, last_error_code: "mbo_endpoint_not_documented" },
+            { provider: "strike_finance", dataset: "MBO_L3", sync_state: "pending", item_count: 0, last_error_code: "internal_provider_gate_not_configured" },
             { provider: "alcor_exchange", dataset: "MBO_L3", sync_state: "blocked", item_count: 0, last_error_code: "internal_provider_gate_not_configured" },
             { provider: "hibachi", dataset: "L2_AND_TRADES", sync_state: "blocked", item_count: 0, last_error_code: "internal_provider_gate_not_configured" },
           ] };
