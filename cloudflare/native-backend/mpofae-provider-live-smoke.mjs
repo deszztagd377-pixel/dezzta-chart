@@ -30,7 +30,7 @@ const FETCH_TIMEOUT_MS = 10_000;
 
 function parseFrames(raw) {
   const text = typeof raw === "string" ? raw : String(raw);
-  return text.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean).map(line => JSON.parse(line));
+  return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => JSON.parse(line));
 }
 
 function recordEvent(report, event) {
