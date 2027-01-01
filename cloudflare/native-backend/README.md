@@ -5,7 +5,7 @@
 - Code checkpoint: `6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6` (documentation reconciliation commit follows).
 - Fixed provider roster: Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader is retired.
 - MPOFAE provider-session route is present in `worker.mjs`: authenticated ticket issuance at `/v1/auth/mpofae-websocket-ticket` and downstream WSS at `/ws/mpofae-market-data`.
-- Lighter, Strike, Alcor and Hibachi adapters are connected to `MpoFaeProviderSession`. Their catalogue/mapping/rights/zero-cost gates remain closed; no production provider feed is approved by this implementation status.
+- Lighter, Strike, Alcor and Hibachi adapters are connected to `MpoFaeProviderSession`. Strike's current official L3 docs describe public unauthenticated access and no closed-beta restriction; its ToS §13 leaves raw-feed redistribution versus derived analytics insufficiently specific, so do not conflate public access, raw rebroadcast rights, and derived analytical use. Strike zero-cost/catalogue/mapping/runtime gates remain separate. Lighter, Alcor and Hibachi retain their own source-rights/zero-cost gates. No production provider feed is approved by this implementation status.
 - Binance Spot is the implemented Binance market-data scope. Binance perpetual is not integrated. BiQuote provides indicative L1 quotes only; it does not provide executed trade prints or MBO in this contract.
 - cTrader classes/bindings and legacy shutdown hooks may remain for migration compatibility, but cTrader is not an active provider, readiness requirement, or roster member.
 - The 25-indicator matrix is in `docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md`. Most indicators are not implemented; parser presence is not indicator availability.
