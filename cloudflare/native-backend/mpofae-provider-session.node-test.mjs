@@ -145,10 +145,12 @@ test("MPOFAE Strike session seeds official L2 snapshot, validates pu continuity,
     e: "depthUpdate", E: 1797076851000, T: 1797076850900, s: "BTC-USD",
     U: "10", u: "10", pu: "9", b: [["100", "0.8"]], a: null,
   });
-  upstream.message({
+  const trade = {
     e: "trade", E: 1797076851100, T: 1797076851050, s: "BTC-USD",
     t: "44", seq: "7", p: "100", q: "0.2", m: true, order_type: "fill",
-  });
+  };
+  upstream.message(trade);
+  upstream.message(trade);
   const events = downstreamSocket.sent.map(value => JSON.parse(value)).filter(value => value.type === "market_data");
   assert.deepEqual(events.map(value => value.event.type), ["book_snapshot", "book_delta", "trade"]);
   assert.equal(events[1].sequenceIntegrity, "sequence_validated");
