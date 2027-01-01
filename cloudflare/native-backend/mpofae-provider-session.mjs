@@ -461,7 +461,10 @@ export class MpoFaeProviderSession {
         signal: controller.signal,
       });
       if (!response.ok) throw new Error("provider_snapshot_http_" + response.status);
-      const snapshot = providerSnapshot(state, await response.json());
+      const snapshotPayload = state.config.provider === "strike_finance"
+        ? await response.text()
+        : await response.json();
+      const snapshot = providerSnapshot(state, snapshotPayload);
       state.guard.seedSnapshot(snapshot.sequence);
       state.snapshotReady = true;
       state.retryAttempt = 0;
