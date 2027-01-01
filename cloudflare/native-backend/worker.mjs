@@ -1946,7 +1946,9 @@ async function adminGlobalMarketFeedControl(request, env) {
       binanceSpot: spot?.enabled === 1, mpofae: mpofae?.enabled === 1, ctrader: false };
     return json({ scope: "administrator-global-override",
       enabled: providers.websocket && providers.ohlcv && providers.binanceSpot && providers.mpofae,
-      providers, retiredProviders: ["ctrader"] });
+      providers,
+      providerGates: { binanceSpotAvailabilityEnabled: providers.binanceSpot },
+      retiredProviders: ["ctrader"] });
   }
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const body = await readSmallJson(request, 1024);
@@ -2093,7 +2095,11 @@ async function getProviderHealth(env) {
       globalControls: {
         mpofaeEnabled: mpofaeGlobal?.enabled === 1,
         biquoteWebSocketServerEnabled: websocketControl?.enabled === 1,
+        // Legacy alias; this is a provider-availability gate, not a streaming master.
         binanceSpotEnabled: spotControl?.enabled === 1,
+      },
+      providerGates: {
+        binanceSpotAvailabilityEnabled: spotControl?.enabled === 1,
       },
       providers: [
         {
