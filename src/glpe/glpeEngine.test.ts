@@ -42,12 +42,19 @@ function source(
           asks: [{ price: "101", quantity: String(options.askSize ?? 20) }],
         },
       },
-      ...(buy + sell > 0 ? [{
+      ...(buy > 0 ? [{
         type: "trade",
         receivedAtMs,
         providerTimestampMs: receivedAtMs - 5,
         sequenceIntegrity: options.sequenceIntegrity ?? "sequence_validated",
-        event: { type: "trade", takerSide: buy >= sell ? "buy" : "sell", quantity: String(Math.max(buy, sell)) },
+        event: { type: "trade", takerSide: "buy", quantity: String(buy) },
+      }] : []),
+      ...(sell > 0 ? [{
+        type: "trade",
+        receivedAtMs,
+        providerTimestampMs: receivedAtMs - 4,
+        sequenceIntegrity: options.sequenceIntegrity ?? "sequence_validated",
+        event: { type: "trade", takerSide: "sell", quantity: String(sell) },
       }] : []),
     ],
   };
@@ -162,6 +169,22 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.D.spreads.map(item => item.venue)).toEqual([
       "lighter:perpetual", "hibachi:perpetual", "indodax:spot",
     ]);
+  });
+
+  it("does not route Indonesian crypto venues into precision mode for non-crypto targets", () => {
+    const result = evaluateGlpe({
+      mode: "PRECISION_MODE_ENTRY_FOR_INDONESIA",
+      target: { ...target, assetClass: "fx", symbol: "EURUSD", selectedVenue: "indodax:spot" },
+      sources: [
+        source("lighter", "lighter:perpetual", "global", 9, 1),
+        source("hibachi", "hibachi:perpetual", "global", 8, 1),
+        source("indodax", "indodax:spot", "indonesia_local", 9, 1),
+      ],
+      nowMs: now,
+    });
+    expect(result.decision.bias).toBe("WAIT");
+    expect(result.components.C.sourceCount).toBe(0);
+    expect(result.components.F.invalidators).toContain("selected_venue_has_no_directional_confirmation");
   });
 
   it("does not infer aggressor side from Alcor maker-side data", () => {
