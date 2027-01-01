@@ -17,6 +17,15 @@ export function createLighterSubscribeMessages(marketId) {
 export function createLighterPingMessage() {
   return Object.freeze({ type: "ping" });
 }
+function lighterSequencerTimestampMs(value, label) {
+  if (value === undefined || value === null || value === 0) return null;
+  const microseconds = BigInt(providerUint(value, label));
+  if (microseconds < 1_000_000_000_000_000n || microseconds > 9_999_999_999_999_999n) {
+    throw new TypeError("Invalid " + label + " microsecond timestamp");
+  }
+  return providerTimestampMs((microseconds / 1000n).toString(), label + " converted to milliseconds");
+}
+
 function parseBookLevels(value, label, allowZero) {
   if (!Array.isArray(value) || value.length > 5000) throw new TypeError("Invalid Lighter " + label);
   return value.map((level, index) => {
@@ -75,7 +84,9 @@ export function parseLighterMarketFrame(input, { marketId, symbol, marketType = 
       sequence: providerUint(book.nonce, "Lighter book nonce"),
       beginSequence: book.begin_nonce === undefined ? null : providerUint(book.begin_nonce, "Lighter begin nonce"),
       offset: book.offset === undefined ? null : providerUint(book.offset, "Lighter book offset"),
-      eventTimeMs: providerTimestampMs(book.last_updated_at ?? frame.timestamp, "Lighter book timestamp"),
+      // last_updated_at is sequencer-derived microseconds; envelope.timestamp is API-server publish time in ms.
+      eventTimeMs: lighterSequencerTimestampMs(book.last_updated_at ?? frame.last_updated_at, "Lighter book timestamp"),
+      providerPublishedAtMs: frame.timestamp === undefined ? null : providerTimestampMs(frame.timestamp, "Lighter frame timestamp"),
       bids: parseBookLevels(book.bids, "bids", !snapshot),
       asks: parseBookLevels(book.asks, "asks", !snapshot),
     };
