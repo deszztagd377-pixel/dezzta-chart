@@ -1,10 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react";
-import type {
-  MpoFaeBookReset,
-  MpoFaeMarketDataMessage,
-  MpoFaeProvider,
-  MpoFaeServerMessage,
-} from "./mpofaeWebSocketClient";
+import type { MpoFaeProvider, MpoFaeServerMessage } from "./mpofaeWebSocketClient";
 
 export interface MpoFaeSourceIdentity {
   canonicalInstrumentId: string;
