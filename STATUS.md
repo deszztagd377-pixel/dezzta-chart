@@ -2076,3 +2076,68 @@ These are actual public upstream frames parsed by the adapter modules, not synth
 On HEAD `495f3fe`, Secret Audit #53096631446 and `cek-selesai` #53096631458 are SUCCESS; the upstream WSS diagnostic #53096631452 is SUCCESS. Automated Tests #53096631394 and Android APK Build #53096631471 were pending runner capacity at the time of this checkpoint. Deploy Production WSS Chain #53096631485 is waiting for successful CI on this exact commit. Parent HEAD `b8ad08b` previously passed all CI/APK/deployment checks and the production fail-closed smoke.
 
 **Stage 1 remains OPEN/RED. Stages 2–6 remain locked.** The next proof is provider event relay through production Worker/DO under approved rights, followed by authenticated same-event delivery and physical Android E2E.
+
+
+---
+
+# CURRENT CHECKPOINT — 1 JAN 2027 07:02 UTC — 6e6d23bae40e
+
+**Branch:** `work/cloudflare-native-backend`  
+**Code HEAD:** `6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6`  
+**Architecture:** MPOFAE — Complementary Multi-Provider Coverage.  
+**Fixed roster:** Binance, Lighter, Strike Finance, biquote, Alcor Exchange, Hibachi. cTrader is retired and is retained only as legacy shutdown compatibility.
+
+## Verified engineering work — 10 measured items
+
+1. Corrected the frontend store retention test: the implementation retains 32 recent events per provider/venue source, while the stale assertion expected 100. The bounded memory policy was preserved; only the test expectation was corrected.
+2. Verified source-attributed event storage by canonical instrument, provider, venue and market type; order books remain venue-isolated.
+3. Verified bounded retention and payload controls: maximum four instruments, six sources per instrument, 32 recent events per source, and 16 KiB per stored event payload.
+4. Wired Scanner Pair to publish MPOFAE `market_data` and `book_reset` events into the venue-isolated store and render provider/venue event state.
+5. Verified Lighter, Strike, Alcor and Hibachi adapters are integrated through `MpoFaeProviderSession`; parser, session and sequence-guard test suites passed exact-commit CI.
+6. Verified the selected-pair stream control path: explicit provider ON, ticket issuance, WSS connection, confirmed close and account feed OFF cleanup. This is code/test evidence, not physical-device lifecycle proof.
+7. Automated Tests #53103226641 passed all 76 steps, including frontend unit tests, type-check, frontend build, Cloudflare Durable Object runtime, workerd ASGI/WebSocket contracts, backend tests, dependency audit and container build/security checks.
+8. Android APK Build #53103226655 passed: frontend tests, web build, Capacitor wrapper, Gradle assemble, package identity, signature, checksum and exact-source provenance.
+9. Full Git History Secret Audit #53103226636 and `cek-selesai` #53103226709 both passed.
+10. Production WSS deploy and verification #53103226661 passed. Native backend, WSS origin, HTTP ingress and public WSS ingress deployed; health, Capacitor CORS preflight, Binance catalogue readback and WSS readiness checks passed.
+
+## APK preview
+
+- Release: [android-preview-6e6d23bae40e](https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-6e6d23bae40e)
+- APK: [dezzta-chart.apk](https://github.com/deszztagd377-pixel/dezzta-chart/releases/download/android-preview-6e6d23bae40e/dezzta-chart.apk)
+- SHA-256: `fc0445fe0337c83142cba29c3e6c91916d00fac90d67242b93207d61a83bb16f`
+- This is a frontend-only debug preview, not a final production release and not proof of live exchange data rendering. Physical Android E2E remains outstanding.
+
+## Production deployment and D1 state
+
+- Exact-commit CI and deployment chain are GREEN.
+- All four Workers were redeployed from this code commit; each current deployment version receives 100% traffic.
+- Post-deployment verification passed HTTP ingress health, Capacitor preflight, public Binance Spot catalogue readback and WSS readiness.
+- D1 migration ledger is at `0017_mpofae_provider_controls.sql`; no pending migration remained.
+- Post-deploy read-only D1 check: `websocket_server_control=0`, `mpofae_market_data_control=0`; enabled account feed rows=0, active provider instrument mappings=0, valid unconsumed MPOFAE tickets=0.
+- `spot_market_data_control=1` is the provider master flag; the server-wide OFF override remains 0 and prevents feed activation.
+- No paid plan, billing, payment method, VPS or paid provider was added or activated.
+
+## Provider readiness and live-event evidence
+
+- Binance Spot catalogue: ready, 1,389 instruments.
+- Lighter, Strike Finance, Alcor Exchange and Hibachi production catalogue states remain BLOCKED — RIGHTS VERIFICATION; each has zero production instruments and no active mappings.
+- biquote remains BLOCKED pending display/attribution rights and zero-cost review.
+- Direct upstream WSS smoke #53101774183 observed actual Lighter and Hibachi events. Alcor had an event in an earlier diagnostic window but did not produce an event in subsequent short windows despite handshake/subscription acknowledgement; treat as intermittent. Strike was not probed because closed-beta access and terms are not verified.
+- Direct upstream adapter events are not Worker/DO→APK same-event proof.
+- cTrader routes return retired/410 behavior. The legacy Durable Object binding/tables remain only to close old sessions during Global OFF; do not treat them as an active provider.
+
+## 25-indicator coverage
+
+All 25 indicators are mapped in `docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md`, but none is verified as fully active. Indicator 10 (Liquidation Maps) is YELLOW at source-field identification only, with no live event test. Indicator 11 (MBO Data) is YELLOW at parser-level only. Indicator 12 (TRADERMAP PRO) is BLOCKED pending an owner-approved specification. The remaining 22 indicators are NOT IMPLEMENTED. No quote volume is treated as executed volume, no venue books are merged, and no liquidation estimate is labelled as an actual liquidation event.
+
+## Stage 1 gate status
+
+- **S1-a:** YELLOW — Binance public catalogue/WSS evidence exists; authenticated same-event Android proof is missing.
+- **S1-b:** BLOCKED — no authenticated Binance Worker→physical APK same-event evidence.
+- **S1-c:** RED — adapter/session tests and direct upstream events exist, but provider rights/mappings block production and no Worker→APK proof exists.
+- **S1-d:** YELLOW — Scanner Pair and catalogue are present; Gate 10 remains 0/10.
+- **S1-e:** YELLOW — APK build is green; physical Android E2E remains outstanding.
+- **S1-f:** YELLOW — lifecycle code/tests and Global OFF readback are green; physical-device lifecycle proof is outstanding.
+- **S1-g:** YELLOW — exact CI, secret audit, closure check, production deploy and post-deploy verification are green; Stage 1 closure still depends on the remaining gates above.
+
+**Stage 1 overall remains RED / OPEN. Do not advance to Stage 2 until the required Stage 1 gates are proven.**

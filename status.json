@@ -16,9 +16,13 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631452",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631394",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631471",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631485"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631485",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226641",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226661",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53101774183"
     ],
-    "catatan": "🟢 Exact HEAD b8ad08b: production /health and /ready return HTTP 200; public Binance Spot catalogue readback is fresh, contains 1,389 real instruments and has no duplicate symbols. 🔴 Authenticated Binance event has not been observed end-to-end through Worker→physical APK. Global WebSocket OFF remains 0."
+    "catatan": "🟢 Binance Spot public catalogue remains fresh at 1,389 real instruments; exact-commit CI and post-deploy HTTP/WSS readiness checks passed. 🟡 Public WSS evidence does not prove an authenticated same-event path from Binance through Worker to a physical Android APK. 🔴 Same-event phone E2E remains unverified; Global WebSocket OFF remains 0."
   },
   {
     "id": "S1-b",
@@ -37,9 +41,13 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631452",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631394",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631471",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631485"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631485",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226655",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-6e6d23bae40e",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226661"
     ],
-    "catatan": "🔴 No authenticated real Binance event with matching source identity/timestamp has been observed on a physical Android APK. Production smoke intentionally did not attempt an authenticated upgrade because owner-authorized smoke inputs were not configured. Public WSS ingress readiness is not same-event APK proof."
+    "catatan": "🔴 BLOCKED: no authenticated real Binance event with matching source identity/timestamp has been observed on a physical Android APK. Owner-authorized live smoke inputs are not configured; Global OFF and account feed controls remain OFF. APK build success and WSS readiness are not same-event APK proof."
   },
   {
     "id": "S1-c",
@@ -76,9 +84,13 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631452",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631394",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631471",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631485"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631485",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226641",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53101774183",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226661"
     ],
-    "catatan": "🟢 Direct upstream WSS diagnostic #53096631452 on exact HEAD 495f3fe parsed actual events from all four adapters with zero parser errors: Lighter 370 (BTC perpetual, readonly=true, begin_nonce sequence, last_updated_at microseconds normalized); Strike 194 MBO events plus REST snapshot 56 bid/52 ask; Alcor 10 MBO events plus REST snapshot 5 orders; Hibachi 58 events including order-book snapshot after fixing official nested V1 data envelope. 🟡 These are direct provider→adapter parser proofs only, not Worker/DO→APK same-event proof. 🔴 Production provider catalog states remain rights_verification_required, item_count=0 and active mappings=0. All four providers remain installed; none removed or replaced."
+    "catatan": "🟢 Lighter, Strike, Alcor and Hibachi adapters are wired through MpoFaeProviderSession; parser/session and sequence tests pass exact-commit CI. Direct upstream smoke repeatedly observed Lighter and Hibachi events; Alcor event was observed once in an earlier window but is intermittent (later short windows had handshake/ack without event); Strike was intentionally skipped because closed-beta access/terms are unverified. 🔴 Production provider rights remain BLOCKED, item_count=0 for the four new providers, active mappings=0, and no Worker/DO→APK same-event proof exists. cTrader remains retired."
   },
   {
     "id": "S1-d",
@@ -97,9 +109,12 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631452",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631394",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631471",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631485"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631485",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226641",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226709"
     ],
-    "catatan": "🟢 Production Binance catalogue readback is fresh and duplicate-free with 1,389 real instruments. 🟡 Pair scanner implementation and CI remain green. 🔴 Gate 10 runtime acceptance remains 0/10; identity/revocation, A/B isolation, restore/key-custody and recovery drills are not evidenced."
+    "catatan": "🟢 Binance Spot catalogue contains 1,389 real instruments; Scanner Pair has selected-pair stream and venue-isolated MPOFAE event store wiring; exact-commit frontend/backend CI passed. 🔴 Gate 10 runtime acceptance remains 0/10; identity/revocation, A/B isolation, restore/key-custody and recovery drills are not evidenced."
   },
   {
     "id": "S1-e",
@@ -119,9 +134,12 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631452",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631394",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631471",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631485"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631485",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226655",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-6e6d23bae40e"
     ],
-    "catatan": "🟢 Exact HEAD b8ad08b Android debug APK build, package identity, signature, checksum, provenance and immutable preview release all passed (APK preview tag android-preview-b8ad08b30101). 🔵 Physical-device E2E remains unverified: authenticated feed rendering, pair switch, manual OFF persistence, app exit/reopen and reconnect must still be exercised on device."
+    "catatan": "🟢 Exact commit 6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6 produced a debug APK; unit tests, frontend build, Capacitor wrapper, Gradle assemble, package ID, signature, SHA-256 and provenance all passed. Immutable preview release: android-preview-6e6d23bae40e. This is a frontend-only preview, not a production live-feed APK. 🔵 Physical-device install, launch, authenticated feed rendering and lifecycle E2E remain unverified."
   },
   {
     "id": "S1-f",
@@ -139,9 +157,12 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631452",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631394",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631471",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631485"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631485",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226641",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226661"
     ],
-    "catatan": "🟢 Production read-only D1 confirms websocket_server_control=0, mpofae_market_data_control=0, ohlcv_server_control=0, enabled account feed rows=0, valid unconsumed MPOFAE tickets=0. Public WSS smoke returns HTTP 503 for Spot handshake while Global OFF is persisted. Legacy spot_market_data_control=1 is a provider master flag only; the server-wide OFF gate prevents new WSS acceptance. 🔴 Physical Android lifecycle and account-isolation E2E remain outstanding."
+    "catatan": "🟢 Selected-pair MPOFAE stream lifecycle, explicit ON/Stop, provider control cleanup, venue isolation and bounded event store pass relevant tests. Post-deploy D1 readback confirms websocket_server_control=0 and mpofae_market_data_control=0; enabled account feed rows=0, active provider mappings=0, valid unconsumed MPOFAE tickets=0. 🔴 Physical Android pair-switch, app-exit/reopen, reconnect and manual-OFF persistence E2E remains unverified."
   },
   {
     "id": "S1-g",
@@ -180,8 +201,15 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631452",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631394",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631471",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631485"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631485",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226641",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226655",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226636",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226709",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226661",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-6e6d23bae40e"
     ],
-    "catatan": "🟢 Exact HEAD 495f3fe: Full Git History Secret Audit #53096631446 SUCCESS; cek-selesai #53096631458 SUCCESS; direct upstream WSS diagnostic #53096631452 SUCCESS and artifact captured. 🟡 Automated Tests #53096631394 and Android APK Build #53096631471 are pending runner capacity; Deploy Production WSS Chain #53096631485 is waiting for successful CI on this exact commit. Previous parent HEAD b8ad08b had all tests, APK, audit, cek-selesai and production deploy/smoke green. Stage 1 remains OPEN/RED."
+    "catatan": "🟢 Exact HEAD 6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6: Automated Tests #53103226641 SUCCESS (76 steps); Android APK Build #53103226655 SUCCESS; Full Git History Secret Audit #53103226636 SUCCESS; cek-selesai #53103226709 SUCCESS; Production WSS deploy + post-deploy verification #53103226661 SUCCESS. Four Worker deployments are live at 100% traffic and health/CORS/catalogue/WSS readiness checks passed. 🔴 Stage 1 remains OPEN/RED because S1-b same-event phone proof, provider redistribution rights/mappings, Gate 10, and physical lifecycle E2E are incomplete."
   }
 ]
