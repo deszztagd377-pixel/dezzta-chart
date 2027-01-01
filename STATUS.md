@@ -1,3 +1,52 @@
+# CURRENT ENGINEERING CHECKPOINT — 1 JAN 2027 — STRIKE CONTRACT + PROVIDER GATE REPAIR
+
+**Working branch:** `fix/mpofae-strike-market-contract-and-gate-diagnostics`  
+**Base branch:** `work/cloudflare-native-backend`  
+**Code HEAD:** `1333b62e7b0211e218e1b1a4fa97a19f534b2399`  
+**Production Worker deployment:** NOT DEPLOYED from this branch  
+**Architecture:** MPOFAE — Complementary Multi-Provider Coverage  
+**Fixed provider roster:** Binance, Lighter, Strike Finance, biquote, Alcor Exchange, Hibachi. cTrader remains retired.
+
+## Work completed in this branch (CI and deployment still pending)
+
+1. Replaced the unsupported Strike L3 adapter with a new official public market adapter using `wss://api.strikefinance.org/ws/price`, `depth` + `trade` subscriptions, and `/price/v2/depth` snapshot.
+2. Implemented Strike L2 snapshot parsing, uint64-safe sequence parsing, `pu` previous-update continuity, zero-quantity level removal, trade IDs, per-symbol trade sequence, aggressor-side derivation and liquidation/ADL classification.
+3. Wired Strike's official L2/trade contract into `MpoFaeProviderSession`. Strike uses previous-sequence continuity; Alcor's shared order/trade sequence path remains sequence-validated.
+4. Removed the old `/ws/l3` and `/v2/l3/snapshot` adapter and its tests. No unsupported Strike MBO/L3 claim remains in the adapter.
+5. Added dedicated Strike adapter tests and updated session tests for snapshot → depth delta → executed trade flow.
+6. Updated the bounded upstream smoke to test Strike's documented public channels. Read-only diagnostics do not grant production redistribution approval.
+7. Separated provider gate diagnostics: missing approval flags now return `internal_provider_gate_not_configured`, category `internal_configuration`, and `providerRejected=false`. This prevents internal DEZZTA gate state being represented as provider rejection.
+8. Added migration `0018_provider_gate_and_strike_l2_reconcile.sql` to distinguish Strike's undocumented MBO capability from its L2/trade dataset and to clarify internal gate diagnostics for Lighter, Alcor and Hibachi. Migration has NOT yet been deployed/applied.
+9. Corrected the 25-indicator provider matrix and WSS contract docs: Strike supports L2/trades and explicit liquidation events; Strike MBO is UNAVAILABLE unless an official individual-order API is documented. Alcor remains the documented MBO source in this roster.
+10. Corrected `status.json` references to the official Strike endpoints and recorded the actual integration limitation. cTrader remains retired.
+
+## Cloudflare safety and configuration read-back
+
+- Live Worker variable names match the canonical code names for Lighter, Strike, Alcor and Hibachi. The twelve source/terms/zero-cost flags are present and currently `false`.
+- Those flags remain false intentionally until source approval, terms/redistribution rights and zero-cost review have evidence. They must not be set true merely to clear a status.
+- Prior production D1 correction changed BiQuote's stale `blocked` state to `pending`; Binance Spot master control was returned to `OFF` (revision 3).
+- Latest read-back after that correction showed server-level MPOFAE, BIQUOTE WebSocket, Binance Spot, OHLCV and legacy cTrader master controls OFF; account feed controls and provider leases were empty.
+- No feed activation was performed. This branch has not been deployed to the production Worker.
+
+## Verification status
+
+- New adapter/session/gate tests: added; exact-HEAD CI has NOT run yet.
+- Upstream Strike REST snapshot: not yet probed by the new adapter in this branch.
+- Strike WSS handshake / subscription ACK / actual event: not yet verified.
+- Worker/DO production integration: not yet verified.
+- Android same-event delivery and physical ON/OFF E2E: NOT TESTED.
+- Stage 1 remains RED/OPEN. Stages 2–6 remain locked; no stage names or order changed.
+
+## Next required checks
+
+1. Run exact-HEAD CI and fix every failing test.
+2. Run bounded read-only Strike REST/WSS smoke and record snapshot, handshake, acknowledgement and actual events separately.
+3. Review full diff, migration safety, Worker contract, Durable Object impact and Android impact.
+4. Merge/deploy only after checks pass; apply migration while all global feed controls remain OFF.
+5. Read back D1, Worker settings, /health and /ready after deployment. Do not enable any production provider until rights/zero-cost approvals and mappings are evidenced.
+
+---
+
 # PREVIOUS CHECKPOINT — 31 DEC 2026 — e75b73e
 
 **Branch:** work/cloudflare-native-backend  
