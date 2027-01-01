@@ -8,6 +8,7 @@ import {
   STRIKE_L3_WS_URL,
   createStrikeL3SubscribeMessage,
   createStrikeL3SnapshotUrl,
+  isStrikeL3SubscriptionAck,
   parseStrikeL3Snapshot,
   parseStrikeL3Frame,
 } from "./strike-l3-adapter.mjs";
@@ -15,6 +16,7 @@ import {
   ALCOR_TELOS_BOOK_WS_URL,
   createAlcorSubscribeMessage,
   createAlcorSnapshotUrl,
+  isAlcorSubscriptionAck,
   parseAlcorMboSnapshot,
   parseAlcorMboFrame,
 } from "./alcor-mbo-adapter.mjs";
@@ -283,6 +285,7 @@ export class MpoFaeProviderSession {
         socket: null,
         guard: config.sequenceMode === "none" ? null : new ProviderSequenceGuard({ mode: config.sequenceMode }),
         snapshotReady: false,
+        snapshotLoading: false,
         buffered: [],
         hibachiBook: null,
         lastMessageAtMs: this.now(),
@@ -297,6 +300,7 @@ export class MpoFaeProviderSession {
       this.states.set(config.provider, state);
     } else {
       state.snapshotReady = false;
+      state.snapshotLoading = false;
       state.buffered = [];
       state.hibachiBook = null;
       state.guard?.reset();
@@ -344,9 +348,6 @@ export class MpoFaeProviderSession {
           }
         }, 20_000);
       }
-      if (config.provider === "strike_finance" || config.provider === "alcor_exchange") {
-        void this.enqueueSnapshot(() => this.fetchAndApplySnapshot(state, socket));
-      }
     });
 
     socket.addEventListener("message", event => {
@@ -354,6 +355,20 @@ export class MpoFaeProviderSession {
       state.lastMessageAtMs = this.now();
       state.staleReported = false;
       try {
+        if (config.provider === "alcor_exchange" && isAlcorSubscriptionAck(event.data, config.marketId)) {
+          if (!state.snapshotReady && !state.snapshotLoading) {
+            state.snapshotLoading = true;
+            void this.enqueueSnapshot(() => this.fetchAndApplySnapshot(state, socket));
+          }
+          return;
+        }
+        if (config.provider === "strike_finance" && isStrikeL3SubscriptionAck(event.data)) {
+          if (!state.snapshotReady && !state.snapshotLoading) {
+            state.snapshotLoading = true;
+            void this.enqueueSnapshot(() => this.fetchAndApplySnapshot(state, socket));
+          }
+          return;
+        }
         const events = parseProviderEvents(state, event.data);
         for (const item of events) {
           if (config.provider === "strike_finance" || config.provider === "alcor_exchange") {
@@ -428,6 +443,7 @@ export class MpoFaeProviderSession {
       try { socket.close(1011, "Snapshot resynchronization failed"); } catch {}
     } finally {
       this.clearTimeout(timeout);
+      state.snapshotLoading = false;
     }
   }
 
@@ -557,7 +573,12 @@ export class MpoFaeProviderSession {
   }
 
   async stop(reason, { closeDownstream = true, closeControl = true } = {}) {
-    if (this.stopped) return { confirmed: true, reason };
+    if (this.stopped) {
+      const confirmed = [...this.states.values()].every(state =>
+        !state.socket || state.socket.readyState === 3,
+      );
+      return { confirmed, reason };
+    }
     this.stopped = true;
     if (this.staleTimer) this.clearInterval(this.staleTimer);
     this.staleTimer = null;
