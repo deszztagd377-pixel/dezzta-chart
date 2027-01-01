@@ -376,7 +376,12 @@ export class MpoFaeProviderSession {
       state.connectTimer = null;
       state.lastMessageAtMs = this.now();
       try {
-        for (const message of subscribeMessages(config)) socket.send(JSON.stringify(message));
+        const subscriptions = subscribeMessages(config);
+      if (config.provider === "strike_finance") {
+        socket.send(subscriptions.map(message => JSON.stringify(message)).join("\n"));
+      } else {
+        for (const message of subscriptions) socket.send(JSON.stringify(message));
+      }
       } catch {
         this.scheduleReconnect(state, "subscription_send_failed");
         try { socket.close(1011, "Subscription send failed"); } catch {}
