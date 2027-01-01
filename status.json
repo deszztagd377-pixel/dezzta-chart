@@ -40,9 +40,12 @@
       "https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails",
       "https://api.strikefinance.org/v2/l3/snapshot?symbol=BTC-USD",
       "https://api.alcor.exchange/telos/book/markets/2/book",
-      "https://data-api.hibachi.xyz/market/inventory"
+      "https://data-api.hibachi.xyz/market/inventory",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/7b899ef82fbc10f8b6046bcc618220e2cd41dccc",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53084816192",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53084816199"
     ],
-    "catatan": "Commit e75b73e: Lighter/Strike/Alcor/Hibachi parser and subscription contracts exist; ProviderSequenceGuard tests actually passed in CI. Four direct REST checks outside CI returned valid catalogue/snapshot/inventory schemas. Still no live WSS handshake/event, no Worker/Durable Object/D1 feed integration, no Android delivery. Strike WSS remains blocked by closed-beta terms; redistribution rights for all four remain unverified. cTrader is retired."
+    "catatan": "Exact HEAD 7b899ef: Lighter (4), Strike L3 (5), Alcor MBO (6), Hibachi (8) parser tests passed; MPOFAE provider-session tests for all four passed; Worker route, ticket, per-user OFF, account isolation and Strike 8-session cap/429 propagation tests passed in CI. The 17-migration D1 chain and rights-gate defaults passed locally in CI. Production WSS handshakes/events are still NOT proven. Lighter/Alcor/Hibachi redistribution rights remain unverified; Strike access/terms remain blocked. Production D1 is still at migration 0015 and lacks the three MPOFAE tables because the deployment migration call failed with Cloudflare error 7403. Keep RED."
   },
   {
     "id": "S1-d",
@@ -59,9 +62,11 @@
     "tugas": "Android APK build + physical-device E2E",
     "status": "kuning",
     "bukti": [
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52738067070"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52738067070",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/7b899ef82fbc10f8b6046bcc618220e2cd41dccc",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53084816195"
     ],
-    "catatan": "🟢 Android APK Build #52738067070 passed on exact code/workflow HEAD. 🔴 Physical phone E2E remains unproven: real candle/event rendering, account A/B isolation, pair switch, per-user OFF, app exit and reopen have not been observed on-device. Build success is not device acceptance."
+    "catatan": "🟢 Exact HEAD 7b899ef: Android debug APK build, package identity, signature, checksum, provenance manifest and immutable preview publication all passed. 🔵 Physical phone E2E remains unproven: authenticated provider event rendering, pair switch, per-user OFF, app exit/reopen and network lifecycle still require device verification."
   },
   {
     "id": "S1-f",
@@ -92,8 +97,14 @@
       "https://api.strikefinance.org/v2/l3/snapshot?symbol=BTC-USD",
       "https://api.alcor.exchange/telos/book/markets/2/book",
       "https://data-api.hibachi.xyz/market/inventory",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/blob/work/cloudflare-native-backend/docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/blob/work/cloudflare-native-backend/docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/7b899ef82fbc10f8b6046bcc618220e2cd41dccc",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53084816192",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53084816195",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53084816200",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53084816186",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53084816199"
     ],
-    "catatan": "Previous exact HEAD e75b73e: Automated Tests, APK Build, secret audit, cek-selesai and Deploy Production WSS Chain passed. Production WSS Smoke failed at stale cTrader policy tests. This follow-up commit removes cTrader live-probe inputs, changes smoke/deploy closeout to POST /v1/admin/market-feeds/global, and requires explicit shutdown confirmation for websocket, ohlcv, Binance Spot and legacy cTrader. Exact-HEAD rerun pending. No authenticated Binance live event or new-provider WSS event claimed."
+    "catatan": "Exact HEAD 7b899ef: Automated Tests SUCCESS; Android APK Build + immutable preview SUCCESS; Full Git History Secret Audit SUCCESS; cek-selesai --ci SUCCESS. Production deployment validated four Worker dry-runs, then failed at remote D1 migration with Cloudflare error 7403 (account invalid or unauthorized for D1 service); all later production verification/deploy steps were skipped. Read-only production D1 check confirms ledger ends at 0015, MPOFAE tables are absent, and server-wide WebSocket control remains OFF. Do not mark Stage 1 closed."
   }
 ]

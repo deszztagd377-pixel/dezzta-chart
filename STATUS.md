@@ -1949,3 +1949,36 @@ The most recent live production `/ready` read was before deployment of these cha
 - Do not activate production feeds, invoke Global OFF, run D1 export/restore, or claim runtime acceptance without the required owner authorization.
 - Rp0 remains mandatory. No paid plan, VPS, Logpush or billing-risk service is enabled.
 - 🔴 Stage 1 remains open; Stages 2–6 remain locked. No blue status or Stage 1 closure is claimed.
+
+
+---
+
+# LATEST EXECUTION CHECKPOINT — 1 JAN 2027 — MPOFAE SESSION HARDENING + D1 DEPLOY BLOCKER
+
+**Branch:** `work/cloudflare-native-backend`  
+**Code HEAD tested:** `7b899ef82fbc10f8b6046bcc618220e2cd41dccc`  
+**Architecture / roster unchanged:** MPOFAE; Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired. ZERO COST remains mandatory.
+
+## Actual work and exact-HEAD evidence
+1. Read root `AGENTS.md` through its final code `DZT-LURUS-1-6`; audited `STATUS.md`, `status.json`, commit and open PR state (no open PR).
+2. Audited all four existing provider adapters and their session wiring. They were already implemented; no duplicate adapters were created.
+3. Exact-HEAD Automated Tests #53084816192: SUCCESS. Lighter parser (4 tests), Strike L3 parser (5), Alcor MBO parser (6), Hibachi parser (8), and four-provider session tests (7) passed. Worker/DO tests include single-use ticket, per-user OFF, account isolation and provider rights gates.
+4. Added global Strike L3 connection cap of 8 (below documented 10/IP ceiling) and propagated DO capacity rejection as HTTP 429 through the Worker. The dedicated DO cap test and Worker 429 propagation test passed in the exact-HEAD CI run.
+5. CI verified the complete 17-migration D1 chain and default-off/unapproved-provider state in its isolated test database.
+6. Android APK Build #53084816195: SUCCESS, including package/signature/checksum/provenance and immutable preview publication. Physical-device E2E remains unverified.
+7. Full Git History Secret Audit #53084816200: SUCCESS. cek-selesai --ci #53084816186: SUCCESS (status consistency only, not Stage 1 closure).
+
+## Production deployment result — BLOCKED
+- Deploy chain #53084816199 passed exact-commit CI gate, Cloudflare credential presence/account-ID normalization, provider-feeds-OFF guard and all four Worker dry-runs.
+- Remote D1 migration failed with Cloudflare API error **7403**: account invalid or not authorized to access D1 service. Production verification and all Worker deployment stages were skipped.
+- Read-only production D1 verification: migration ledger ends at **0015**; `mpofae_market_data_control`, `provider_instrument_mappings`, and `mpofae_websocket_tickets` are absent; `websocket_server_control.enabled=0` (OFF).
+- Most likely unresolved owner-side credential issue: the GitHub Actions Cloudflare API token lacks the required D1 Write/account access. Error 7403 is not specific enough to prove the exact token scope; do not claim certainty.
+
+## Stage status
+- S1-c remains RED: parser/session CI is green, but provider live WSS and redistribution rights are not proven.
+- S1-e remains YELLOW: APK build/preview is green; physical Android E2E is outstanding.
+- S1-g remains YELLOW: exact-HEAD CI/security/status checks pass; production deployment is blocked at D1 migration.
+- S1-b remains BLOCKED; S1-d/S1-f remain YELLOW; Stage 1 remains OPEN/RED. Stages 2–6 remain locked.
+
+## Next action
+Owner must correct the existing GitHub Actions Cloudflare API token's D1 account permission (D1 Write) or replace it with a least-privilege token that includes D1 Write, updating the repository secret without exposing the token. Then rerun the normal deployment pipeline; do not mutate production D1 manually or bypass the pipeline. Once migration/deployment is confirmed, continue with live provider rights/WSS gates and Android physical E2E.
