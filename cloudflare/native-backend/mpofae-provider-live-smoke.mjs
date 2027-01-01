@@ -73,6 +73,8 @@ function probeWebSocket({ provider, url, subscriptions, parse, isAck, timeoutMs 
       firstEvent: null,
       parseErrorCount: 0,
       firstParseError: null,
+      firstParseErrorFrame: null,
+      transportError: null,
       closeCode: null,
       closeReason: null,
       status: "NOT_TESTED",
@@ -126,12 +128,16 @@ function probeWebSocket({ provider, url, subscriptions, parse, isAck, timeoutMs 
         if (report.actualEventCount > 0) report.subscriptionAck = true;
       } catch (error) {
         report.parseErrorCount += 1;
-        if (!report.firstParseError) report.firstParseError = String(error?.message ?? error).slice(0, 240);
+        if (!report.firstParseError) {
+          report.firstParseError = String(error?.message ?? error).slice(0, 240);
+          report.firstParseErrorFrame = String(message.data ?? "").slice(0, 1600);
+        }
       }
     });
 
-    socket.addEventListener("error", () => {
-      if (!report.firstParseError) report.firstParseError = "WebSocket transport error";
+    socket.addEventListener("error", event => {
+      report.transportError = String(event?.message ?? event?.error?.message ?? "WebSocket transport error").slice(0, 240);
+      if (!report.firstParseError) report.firstParseError = report.transportError;
     });
 
     socket.addEventListener("close", event => {
