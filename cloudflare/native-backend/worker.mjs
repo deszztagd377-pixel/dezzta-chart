@@ -1341,6 +1341,9 @@ async function connectMpoFaeWebSocket(request, env) {
       },
     });
   } catch { return json({ error: "mpofae_control_channel_unavailable" }, 503); }
+  if (controlResponse.status === 429) {
+    return json({ error: "provider_connection_capacity_reached" }, 429);
+  }
   if (controlResponse.status !== 101 || !controlResponse.webSocket) {
     return json({ error: "mpofae_control_channel_unavailable" }, 503);
   }
