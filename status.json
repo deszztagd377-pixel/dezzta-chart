@@ -90,7 +90,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53101774183",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226661"
     ],
-    "catatan": "🟢 Lighter, Strike, Alcor and Hibachi adapters are wired through MpoFaeProviderSession; parser/session and sequence tests pass exact-commit CI. Direct upstream smoke repeatedly observed Lighter and Hibachi events; Alcor event was observed once in an earlier window but is intermittent (later short windows had handshake/ack without event); Strike was intentionally skipped because closed-beta access/terms are unverified. 🔴 Production provider rights remain BLOCKED, item_count=0 for the four new providers, active mappings=0, and no Worker/DO→APK same-event proof exists. cTrader remains retired."
+    "catatan": "🟢 Lighter, Strike, Alcor and Hibachi adapters are wired through MpoFaeProviderSession; parser/session and sequence tests pass exact-commit CI. Strike's current official L3 docs state public unauthenticated access and no closed-beta requirement; prior conversation records L3 endpoint/order-ID checks. Current ToS §13 does not expressly resolve raw factual market-data redistribution versus derived analytics, so the previous blanket closed-beta/rights wording was inaccurate. 🟡 Strike REST/WSS must have a reproducible current smoke artifact; raw-feed redistribution scope, zero-cost verification, catalogue/mappings and production activation remain independently unverified. 🔴 S1-c remains RED: no all-provider Worker/DO→APK same-event proof; other provider rights gates and active mappings remain unresolved. cTrader remains retired."
   },
   {
     "id": "S1-d",
