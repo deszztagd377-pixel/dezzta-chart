@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { strikeProbePolicy, strikeRedistributionPolicy, providerSequenceAvailable } from "./mpoftest("Strike public WSS diagnostic is allowed without closed-beta approval", () => {
+import {
+  strikeProbePolicy,
+  strikeRedistributionPolicy,
+  providerSequenceAvailable,
+} from "./mpofae-live-smoke-policy.mjs";
+
+test("Strike public WSS diagnostic is allowed without closed-beta approval", () => {
   assert.deepEqual(strikeProbePolicy({}), {
     allowed: true,
     reason: null,
@@ -25,13 +31,7 @@ test("Strike raw-feed redistribution remains a separate explicit rights gate", (
   }).allowed, false);
 });
 
-
-  }).allowed, false);
-});
-
 test("provider sequence availability is false when sequence is absent or null", () => {
-  assert.equal(strikeProbePolicy({}).allowed, false);
-  // The probe must not infer sequence support from undefined !== null.
   assert.equal(providerSequenceAvailable({ sequence: null }), false);
   assert.equal(providerSequenceAvailable({}), false);
   assert.equal(providerSequenceAvailable({ sequence: "0" }), true);
