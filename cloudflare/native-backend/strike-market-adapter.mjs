@@ -131,7 +131,7 @@ function decodeStrikeMarketFrames(input) {
     if (new TextEncoder().encode(raw).byteLength > 262_144) {
       throw new TypeError("Strike market frame exceeds byte limit");
     }
-    const lines = raw.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean);
+    const lines = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
     if (lines.length === 0) throw new TypeError("Empty Strike market frame");
     return lines.map(line => decodeProviderFrame(line, "Strike market WebSocket"));
   }
