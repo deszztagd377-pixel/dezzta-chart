@@ -135,6 +135,8 @@ export class MpoFaeProviderSession {
     this.states = new Map();
     this.snapshotQueue = Promise.resolve();
     this.stopped = false;
+    this.closeDownstreamOnStop = false;
+    this.closeControlOnStop = false;
     this.staleTimer = null;
   }
 
@@ -573,40 +575,42 @@ export class MpoFaeProviderSession {
   }
 
   async stop(reason, { closeDownstream = true, closeControl = true } = {}) {
-    if (this.stopped) {
-      const confirmed = [...this.states.values()].every(state =>
-        !state.socket || state.socket.readyState === 3,
-      );
-      return { confirmed, reason };
-    }
+    const firstStop = !this.stopped;
     this.stopped = true;
-    if (this.staleTimer) this.clearInterval(this.staleTimer);
-    this.staleTimer = null;
-    const pending = [];
+    this.closeDownstreamOnStop = this.closeDownstreamOnStop || closeDownstream;
+    this.closeControlOnStop = this.closeControlOnStop || closeControl;
+    if (firstStop) {
+      if (this.staleTimer) this.clearInterval(this.staleTimer);
+      this.staleTimer = null;
+    }
+
+    const requiredSockets = new Set();
     for (const state of this.states.values()) {
-      if (state.reconnectTimer) this.clearTimeout(state.reconnectTimer);
-      if (state.connectTimer) this.clearTimeout(state.connectTimer);
-      if (state.pingTimer) this.clearInterval(state.pingTimer);
-      state.reconnectTimer = null;
-      state.connectTimer = null;
-      state.pingTimer = null;
-      if (state.socket && state.socket.readyState !== 3) {
-        pending.push(this.closeAndConfirm(state.socket));
+      if (firstStop) {
+        if (state.reconnectTimer) this.clearTimeout(state.reconnectTimer);
+        if (state.connectTimer) this.clearTimeout(state.connectTimer);
+        if (state.pingTimer) this.clearInterval(state.pingTimer);
+        state.reconnectTimer = null;
+        state.connectTimer = null;
+        state.pingTimer = null;
       }
+      if (state.socket) requiredSockets.add(state.socket);
       state.status = "stopped";
     }
-    const results = await Promise.all(pending);
-    const confirmed = results.every(Boolean);
-    if (closeDownstream && this.downstreamSocket.readyState !== 3) {
-      try { this.downstreamSocket.close(1012, reason.slice(0, 120)); } catch {}
-    }
-    if (closeControl && this.controlSocket.readyState !== 3) {
-      try { this.controlSocket.close(1000, "MPOFAE session ended"); } catch {}
-    }
+    if (this.closeDownstreamOnStop) requiredSockets.add(this.downstreamSocket);
+    if (this.closeControlOnStop) requiredSockets.add(this.controlSocket);
+
+    const sockets = [...requiredSockets];
+    const results = await Promise.all(sockets.map(socket =>
+      this.closeAndConfirm(socket, socket === this.downstreamSocket
+        ? [1012, reason.slice(0, 120)]
+        : socket === this.controlSocket ? [1000, "MPOFAE session ended"] : [1000, "MPOFAE feed stopped"]),
+    ));
+    const confirmed = results.every(Boolean) && sockets.every(socket => socket.readyState === 3);
     return { confirmed, reason };
   }
 
-  closeAndConfirm(socket) {
+  closeAndConfirm(socket, [code, reason] = [1000, "MPOFAE feed stopped"]) {
     if (!socket || socket.readyState === 3) return Promise.resolve(true);
     return new Promise(resolve => {
       let settled = false;
@@ -618,7 +622,7 @@ export class MpoFaeProviderSession {
       };
       const timer = this.setTimeout(() => finish(socket.readyState === 3), CLOSE_TIMEOUT_MS);
       socket.addEventListener("close", () => finish(true), { once: true });
-      try { socket.close(1000, "MPOFAE feed stopped"); } catch { finish(socket.readyState === 3); }
+      try { socket.close(code, reason); } catch { finish(socket.readyState === 3); }
     });
   }
 }
