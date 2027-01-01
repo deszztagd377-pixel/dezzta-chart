@@ -1,0 +1,244 @@
+import { useCallback, useSyncExternalStore } from "react";
+import type {
+  MpoFaeBookReset,
+  MpoFaeMarketDataMessage,
+  MpoFaeProvider,
+  MpoFaeServerMessage,
+} from "./mpofaeWebSocketClient";
+
+export interface MpoFaeSourceIdentity {
+  canonicalInstrumentId: string;
+  provider: MpoFaeProvider;
+  venue: string;
+  marketType: string;
+}
+export type MpoFaeBookObservationState =
+  | "not_observed"
+  | "snapshot_observed"
+  | "snapshot_plus_deltas"
+  | "delta_without_snapshot"
+  | "resync_required"
+  | "mbo_event_without_snapshot";
+export interface MpoFaeEventObservation {
+  type: string;
+  providerTimestampMs: string | number | null;
+  receivedAtMs: number;
+  sequenceIntegrity: string;
+  event: Readonly<Record<string, unknown>>;
+}
+export interface MpoFaeSourceSnapshot extends MpoFaeSourceIdentity {
+  eventCount: number;
+  eventCounts: Readonly<Record<string, number>>;
+  lastEventType: string | null;
+  lastEvent: MpoFaeEventObservation | null;
+  recentEvents: readonly MpoFaeEventObservation[];
+  lastReceivedAtMs: number | null;
+  lastProviderTimestampMs: string | number | null;
+  sequenceIntegrity: string | null;
+  bookState: MpoFaeBookObservationState;
+  revision: number;
+}
+export interface MpoFaeInstrumentSnapshot {
+  canonicalInstrumentId: string | null;
+  sources: readonly MpoFaeSourceSnapshot[];
+  totalEventCount: number;
+  revision: number;
+}
+interface SourceEntry {
+  snapshot: MpoFaeSourceSnapshot;
+}
+interface InstrumentEntry {
+  sources: Map<string, SourceEntry>;
+  snapshot: MpoFaeInstrumentSnapshot;
+  listeners: Set<() => void>;
+}
+const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const PROVIDERS = new Set<MpoFaeProvider>(["lighter", "strike_finance", "alcor_exchange", "hibachi"]);
+const MAX_INSTRUMENTS = 32;
+const MAX_SOURCES_PER_INSTRUMENT = 8;
+const MAX_RECENT_EVENTS_PER_SOURCE = 100;
+const EMPTY_SNAPSHOT: MpoFaeInstrumentSnapshot = Object.freeze({
+  canonicalInstrumentId: null,
+  sources: Object.freeze([]),
+  totalEventCount: 0,
+  revision: 0,
+});
+function sourceKey(identity: MpoFaeSourceIdentity): string {
+  return JSON.stringify([identity.provider, identity.venue, identity.marketType]);
+}
+function validIdentity(identity: MpoFaeSourceIdentity): boolean {
+  return CANONICAL_UUID.test(identity.canonicalInstrumentId) &&
+    PROVIDERS.has(identity.provider) &&
+    typeof identity.venue === "string" && identity.venue.trim().length > 0 && identity.venue.length <= 96 &&
+    typeof identity.marketType === "string" && identity.marketType.trim().length > 0 && identity.marketType.length <= 48;
+}
+function validReceivedAt(value: unknown): value is number {
+  return Number.isSafeInteger(value) && Number(value) > 0;
+}
+function makeEmptySource(identity: MpoFaeSourceIdentity): MpoFaeSourceSnapshot {
+  return Object.freeze({
+    ...identity,
+    eventCount: 0,
+    eventCounts: Object.freeze({}),
+    lastEventType: null,
+    lastEvent: null,
+    recentEvents: Object.freeze([]),
+    lastReceivedAtMs: null,
+    lastProviderTimestampMs: null,
+    sequenceIntegrity: null,
+    bookState: "not_observed",
+    revision: 0,
+  });
+}
+export class MpoFaeMarketDataStore {
+  private readonly instruments = new Map<string, InstrumentEntry>();
+
+  private entry(canonicalInstrumentId: string): InstrumentEntry {
+    const key = canonicalInstrumentId.toLowerCase();
+    let entry = this.instruments.get(key);
+    if (!entry) {
+      if (this.instruments.size >= MAX_INSTRUMENTS) {
+        const oldest = this.instruments.keys().next().value;
+        if (oldest) this.instruments.delete(oldest);
+      }
+      entry = {
+        sources: new Map(),
+        snapshot: Object.freeze({
+          canonicalInstrumentId: key,
+          sources: Object.freeze([]),
+          totalEventCount: 0,
+          revision: 0,
+        }),
+        listeners: new Set(),
+      };
+      this.instruments.set(key, entry);
+    }
+    return entry;
+  }
+
+  getSnapshot = (canonicalInstrumentId: string): MpoFaeInstrumentSnapshot => {
+    if (!CANONICAL_UUID.test(canonicalInstrumentId)) return EMPTY_SNAPSHOT;
+    return this.instruments.get(canonicalInstrumentId.toLowerCase())?.snapshot ?? EMPTY_SNAPSHOT;
+  };
+
+  subscribe = (canonicalInstrumentId: string, listener: () => void): (() => void) => {
+    if (!CANONICAL_UUID.test(canonicalInstrumentId)) return () => {};
+    const entry = this.entry(canonicalInstrumentId);
+    entry.listeners.add(listener);
+    return () => { entry.listeners.delete(listener); };
+  };
+
+  publish(message: MpoFaeServerMessage): boolean {
+    let identity: MpoFaeSourceIdentity;
+    let observation: MpoFaeEventObservation;
+    if (message.type === "market_data") {
+      const event = message.event;
+      if (!event || typeof event !== "object" ||
+          event.provider !== message.provider || event.venue !== message.venue ||
+          typeof event.type !== "string" || !event.type ||
+          typeof message.sequenceIntegrity !== "string" ||
+          !validReceivedAt(message.receivedAtMs)) return false;
+      identity = {
+        canonicalInstrumentId: message.canonicalInstrumentId,
+        provider: message.provider,
+        venue: message.venue,
+        marketType: typeof event.marketType === "string" && event.marketType.trim()
+          ? event.marketType : "unknown",
+      };
+      observation = Object.freeze({
+        type: event.type,
+        providerTimestampMs: message.providerTimestampMs,
+        receivedAtMs: message.receivedAtMs,
+        sequenceIntegrity: message.sequenceIntegrity,
+        event: Object.freeze({ ...event }),
+      });
+    } else if (message.type === "book_reset") {
+      if (typeof message.reason !== "string" || !validReceivedAt(message.timestampMs)) return false;
+      identity = {
+        canonicalInstrumentId: message.canonicalInstrumentId,
+        provider: message.provider,
+        venue: message.venue,
+        marketType: "unknown",
+      };
+      observation = Object.freeze({
+        type: "book_reset",
+        providerTimestampMs: null,
+        receivedAtMs: message.timestampMs,
+        sequenceIntegrity: "resync_required",
+        event: Object.freeze({ type: "book_reset", provider: message.provider, venue: message.venue, reason: message.reason }),
+      });
+    } else {
+      return false;
+    }
+    if (!validIdentity(identity)) return false;
+
+    const instrument = this.entry(identity.canonicalInstrumentId);
+    const key = sourceKey(identity);
+    let source = instrument.sources.get(key);
+    if (!source) {
+      if (instrument.sources.size >= MAX_SOURCES_PER_INSTRUMENT) return false;
+      source = { snapshot: makeEmptySource(identity) };
+      instrument.sources.set(key, source);
+    }
+
+    const previous = source.snapshot;
+    const eventCounts = { ...previous.eventCounts, [observation.type]: (previous.eventCounts[observation.type] ?? 0) + 1 };
+    let bookState = previous.bookState;
+    if (observation.type === "book_reset") bookState = "resync_required";
+    else if (observation.type === "book_snapshot") bookState = "snapshot_observed";
+    else if (observation.type === "book_delta") {
+      bookState = previous.bookState === "snapshot_observed" || previous.bookState === "snapshot_plus_deltas"
+        ? "snapshot_plus_deltas" : "delta_without_snapshot";
+    } else if (observation.type === "mbo_order_event" && previous.bookState === "not_observed") {
+      bookState = "mbo_event_without_snapshot";
+    }
+
+    const recentEvents = [...previous.recentEvents, observation].slice(-MAX_RECENT_EVENTS_PER_SOURCE);
+    source.snapshot = Object.freeze({
+      ...previous,
+      eventCount: previous.eventCount + 1,
+      eventCounts: Object.freeze(eventCounts),
+      lastEventType: observation.type,
+      lastEvent: observation,
+      recentEvents: Object.freeze(recentEvents),
+      lastReceivedAtMs: observation.receivedAtMs,
+      lastProviderTimestampMs: observation.providerTimestampMs,
+      sequenceIntegrity: observation.sequenceIntegrity,
+      bookState,
+      revision: previous.revision + 1,
+    });
+    instrument.snapshot = Object.freeze({
+      canonicalInstrumentId: instrument.snapshot.canonicalInstrumentId,
+      sources: Object.freeze([...instrument.sources.values()].map(value => value.snapshot)),
+      totalEventCount: instrument.snapshot.totalEventCount + 1,
+      revision: instrument.snapshot.revision + 1,
+    });
+    for (const listener of instrument.listeners) listener();
+    return true;
+  }
+
+  clearInstrument(canonicalInstrumentId: string): boolean {
+    if (!CANONICAL_UUID.test(canonicalInstrumentId)) return false;
+    const entry = this.instruments.get(canonicalInstrumentId.toLowerCase());
+    if (!entry) return true;
+    entry.sources.clear();
+    entry.snapshot = Object.freeze({
+      canonicalInstrumentId: canonicalInstrumentId.toLowerCase(),
+      sources: Object.freeze([]),
+      totalEventCount: 0,
+      revision: entry.snapshot.revision + 1,
+    });
+    for (const listener of entry.listeners) listener();
+    return true;
+  }
+}
+export const mpofaeMarketDataStore = new MpoFaeMarketDataStore();
+export function useMpoFaeMarketDataSnapshot(canonicalInstrumentId: string | null) {
+  const subscribe = useCallback((listener: () => void) =>
+    canonicalInstrumentId ? mpofaeMarketDataStore.subscribe(canonicalInstrumentId, listener) : () => {},
+  [canonicalInstrumentId]);
+  const getSnapshot = useCallback(() =>
+    canonicalInstrumentId ? mpofaeMarketDataStore.getSnapshot(canonicalInstrumentId) : EMPTY_SNAPSHOT,
+  [canonicalInstrumentId]);
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
