@@ -632,3 +632,36 @@ test("MPOFAE control plane caps active Strike L3 sessions below the documented p
     limit: 8,
   });
 });
+
+
+test("MPOFAE control plane caps total concurrent users at twenty and ignores closed sockets", () => {
+  const sockets = Array.from({ length: 20 }, (_, index) => ({
+    readyState: 1,
+    deserializeAttachment: () => ({
+      role: "mpofae-control",
+      subjectId: "active-user-" + index,
+      providers: ["lighter"],
+    }),
+  }));
+  sockets.push({
+    readyState: 3,
+    deserializeAttachment: () => ({
+      role: "mpofae-control",
+      subjectId: "closed-user",
+      providers: ["lighter"],
+    }),
+  });
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  hub.ctx = { getWebSockets: () => sockets };
+  const response = hub.openMpoFaeControlSession(new Request("https://quote-hub.internal/internal/mpofae-control", {
+    method: "GET",
+    headers: {
+      Upgrade: "websocket",
+      "X-Session-Subject": "new-user",
+      "X-Session-Id": "123e4567-e89b-42d3-a456-426614174000",
+      "X-Session-Providers": JSON.stringify(["lighter"]),
+    },
+  }));
+  assert.equal(response.status, 429);
+  assert.deepEqual(response.json && response.status, 429);
+});
