@@ -1,4 +1,5 @@
 import { writeFile } from "node:fs/promises";
+import { strikeProbePolicy } from "./mpofae-live-smoke-policy.mjs";
 import {
   LIGHTER_MARKET_WS_URL,
   createLighterSubscribeMessages,
@@ -201,7 +202,12 @@ const providers = [
   },
 ];
 
-const results = await Promise.all(providers.map(async provider => {
+const strikePolicy = strikeProbePolicy(process.env);
+const eligibleProviders = providers.filter(provider =>
+  provider.provider !== "strike_finance" || strikePolicy.allowed
+);
+
+const results = await Promise.all(eligibleProviders.map(async provider => {
   const [websocket, restSnapshot] = await Promise.all([
     probeWebSocket(provider),
     provider.snapshot ? provider.snapshot() : Promise.resolve({ status: "WSS_SNAPSHOT_EXPECTED" }),
@@ -215,6 +221,17 @@ const results = await Promise.all(providers.map(async provider => {
     websocket,
   };
 }));
+
+if (!strikePolicy.allowed) {
+  results.push({
+    provider: "strike_finance",
+    symbol: "BTC-USD",
+    marketType: "perpetual",
+    venue: "strike_finance:mainnet-perpetual",
+    restSnapshot: { status: "BLOCKED_NOT_PROBED", reason: strikePolicy.reason },
+    websocket: { status: "BLOCKED_NOT_PROBED", reason: strikePolicy.reason },
+  });
+}
 
 const report = {
   schemaVersion: 1,
