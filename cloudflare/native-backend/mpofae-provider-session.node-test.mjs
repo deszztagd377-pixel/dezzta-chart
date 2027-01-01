@@ -251,6 +251,33 @@ test("MPOFAE control-plane OFF waits for upstream socket closure and returns an 
   assert.equal(session.stopped, true);
 });
 
+test("MPOFAE repeated OFF does not confirm shutdown while an upstream socket is still closing", async () => {
+  const { session, upstream } = makeSession(lighterConfig);
+  upstream.open();
+  upstream.close = function (code = 1000, reason = "") {
+    this.closed = { code, reason };
+    this.readyState = 2;
+  };
+  session.setTimeout = callback => {
+    queueMicrotask(callback);
+    return 999;
+  };
+
+  const first = await session.stop("account_off", {
+    closeDownstream: false,
+    closeControl: false,
+  });
+  assert.equal(first.confirmed, false);
+  assert.equal(upstream.readyState, 2);
+
+  const second = await session.stop("account_off", {
+    closeDownstream: false,
+    closeControl: false,
+  });
+  assert.equal(second.confirmed, false);
+  assert.equal(upstream.readyState, 2);
+});
+
 test("MPOFAE rejects unsupported providers and inconsistent sequence contracts", () => {
   const downstreamSocket = new FakeSocket();
   downstreamSocket.readyState = 1;
