@@ -209,10 +209,10 @@ export class MpoFaeProviderSession {
   start() {
     this.downstreamSocket.addEventListener("message", event => this.handleDownstreamMessage(event.data));
     this.downstreamSocket.addEventListener("close", () => {
-      void this.stop("client_disconnect", { closeDownstream: false, closeControl: true });
+      if (!this.stopped) void this.stop("client_disconnect", { closeDownstream: false, closeControl: true });
     });
     this.downstreamSocket.addEventListener("error", () => {
-      void this.stop("downstream_error", { closeDownstream: false, closeControl: true });
+      if (!this.stopped) void this.stop("downstream_error", { closeDownstream: false, closeControl: true });
     });
     this.controlSocket.addEventListener("message", event => {
       void this.handleControlMessage(event.data);
