@@ -198,6 +198,8 @@ jobs:
           node --test cloudflare/native-backend/hibachi-market-adapter.node-test.mjs
           node --check cloudflare/native-backend/mpofae-provider-session.mjs
           node --test cloudflare/native-backend/mpofae-provider-session.node-test.mjs
+          node --check cloudflare/native-backend/mpofae-live-smoke-policy.mjs
+          node --test cloudflare/native-backend/mpofae-live-smoke-policy.node-test.mjs
 
       - name: Test Binance live benchmark path selection
         if: ${{ always() && !cancelled() }}
