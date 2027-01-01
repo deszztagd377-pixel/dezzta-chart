@@ -135,6 +135,11 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx --yes wrangler@4 d1 migrations apply dezzta-chart-native --remote --config cloudflare/native-backend/wrangler.jsonc
 
+      - name: Sync real Binance Spot catalogue through GitHub OIDC
+        env:
+          CATALOG_SYNC_URL: https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/owner/spot/catalog/sync
+        run: node scripts/binance-catalog-sync.mjs
+
       - name: Verify production D1 migration ledger, public catalogue and server-wide OFF state
         env:
           PUBLIC_WSS_BASE_URL: ${{ inputs.public_wss_base_url || 'https://dezzta-chart-public-wss.deszztagd377.workers.dev' }}
@@ -162,10 +167,6 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx --yes wrangler@4 deploy --config cloudflare/public-wss/wrangler.jsonc
 
-      - name: Sync real Binance Spot catalogue through GitHub OIDC
-        env:
-          CATALOG_SYNC_URL: https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/owner/spot/catalog/sync
-        run: node scripts/binance-catalog-sync.mjs
 
   verify:
     name: Verify deployed public WSS and authenticated live gates
