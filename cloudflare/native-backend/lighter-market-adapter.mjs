@@ -3,7 +3,8 @@ import {
   providerTimestampMs, providerSymbol, freezeProviderEvent, assertExpectedSymbol,
 } from "./provider-adapter-primitives.mjs";
 
-export const LIGHTER_MARKET_WS_URL = "wss://mainnet.zklighter.elliot.ai/stream";
+// DEZZTA consumes market data only; Lighter documents readonly=true for read-only stream access.
+export const LIGHTER_MARKET_WS_URL = "wss://mainnet.zklighter.elliot.ai/stream?readonly=true";
 
 export function createLighterSubscribeMessages(marketId) {
   const id = providerUint(marketId, "Lighter market id");
