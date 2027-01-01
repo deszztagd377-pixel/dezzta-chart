@@ -253,6 +253,8 @@ const report = {
   noAuthentication: true,
   noDatabaseWrites: true,
   noProviderFeedActivation: true,
+  strikeProbeScope: strikePolicy.scope,
+  strikeProductionApproval: strikePolicy.productionApproved,
   results,
   interpretation: "LIVE_EVENT_RECEIVED proves at least one provider frame parsed. SUBSCRIBED_NO_EVENT_WITHIN_WINDOW proves only handshake/subscription acknowledgement; it is not live-event proof. REST snapshot success is separate from WSS event proof.",
 };
