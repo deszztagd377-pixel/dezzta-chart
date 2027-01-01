@@ -498,3 +498,17 @@ Keputusan pemilik proyek yang berlaku:
 - Keep legacy cTrader shutdown confirmation separate from active provider status. cTrader is not an active feed.
 - Production smoke and deploy workflows must use the server-wide admin endpoint, not the user-scoped OFF endpoint.
 - Sequence guard tests passed on commit e75b73e. Four direct REST checks (Lighter catalogue, Strike L3 snapshot, Alcor book snapshot, Hibachi inventory) returned valid source data; these do not prove WSS or redistribution rights.
+
+---
+
+## PEMUTAKHIRAN PEMILIK PROYEK — 1 JANUARI 2027
+
+Ketentuan ini merupakan koreksi terbaru yang disetujui pemilik proyek dan mengesampingkan bagian lama yang bertentangan di atas. Jangan menghapus sejarah instruksi lama; gunakan aturan terbaru ini untuk eksekusi aktif.
+
+- Roster tetap tepat enam provider: Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader resmi dikeluarkan dan tidak boleh diaktifkan kembali.
+- Fokus adapter tambahan adalah Lighter, Strike Finance, Alcor Exchange, dan Hibachi. Binance serta BiQuote dipertahankan.
+- Strike Finance hanya boleh diklaim memiliki kapabilitas yang benar-benar dibuktikan kontrak resminya. Implementasi terkini mendukung aggregated L2 depth dan executed trades; MBO/L3 individual-order lifecycle tidak terdokumentasi pada kontrak publik yang telah diverifikasi. Jangan membuat data atau klaim MBO palsu.
+- Stage tetap Stage 1–6; tidak boleh menambah, mengganti nama, atau mengubah urutannya. Stage 1 aktif sampai acceptance evidence terpenuhi. Prioritas aktif mencakup integrasi MPOFAE empat adapter tambahan, aliran event provider→Worker/DO→APK, Scanner Pair/Gate 10, candle real-time, Global OFF/lifecycle, CI/deployment, dan E2E perangkat.
+- Streaming tetap satu pair aktif per pengguna. Pair switch harus menutup stream lama sebelum membuka stream baru. App exit menghentikan upstream. Manual OFF harus persisten setelah reopen sampai ON disengaja. Jangan mengaktifkan feed produksi sebagai bagian dari smoke test.
+- Target biaya tetap Rp0; jangan aktifkan billing, layanan berbayar, atau trial berbayar.
+- Status dokumentasi harus mencerminkan bukti pada HEAD yang dicatat. Bedakan CI, upstream WSS event, Worker deployment, D1 migration, APK build, dan E2E perangkat. Jangan menandai Stage 1 selesai hanya dari CI.
