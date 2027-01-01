@@ -634,7 +634,7 @@ test("MPOFAE control plane caps active Strike L3 sessions below the documented p
 });
 
 
-test("MPOFAE control plane caps total concurrent users at twenty and ignores closed sockets", () => {
+test("MPOFAE control plane caps total concurrent users at twenty and ignores closed sockets", async () => {
   const sockets = Array.from({ length: 20 }, (_, index) => ({
     readyState: 1,
     deserializeAttachment: () => ({
@@ -663,5 +663,8 @@ test("MPOFAE control plane caps total concurrent users at twenty and ignores clo
     },
   }));
   assert.equal(response.status, 429);
-  assert.deepEqual(response.json && response.status, 429);
+  assert.deepEqual(await response.json(), {
+    error: "mpofae_concurrent_user_capacity_reached",
+    limit: 20,
+  });
 });
