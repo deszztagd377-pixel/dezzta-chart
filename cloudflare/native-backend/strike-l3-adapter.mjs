@@ -5,7 +5,7 @@ import {
 
 export const STRIKE_L3_WS_URL = "wss://api.strikefinance.org/ws/l3";
 export const STRIKE_L3_SNAPSHOT_URL = "https://api.strikefinance.org/v2/l3/snapshot";
-const STRIKE_UINT_FIELDS = /("(?:last_sequence|sequence|trade_id)"\\s*:\\s*)(\\d+)(?=\\s*[,}])/g;
+const STRIKE_UINT_FIELDS = /("(?:last_sequence|sequence|trade_id)"\s*:\s*)(\d+)(?=\s*[,}])/g;
 const ORDER_ID = /^[A-Za-z0-9_-]{22}$/;
 
 function decodeStrikeL3Frame(input, label) {
@@ -129,8 +129,8 @@ export function parseStrikeL3Frame(input, { symbol, marketType = "unknown" }) {
   const deltaSize = providerDecimal(frame.delta_size, "Strike L3 delta size", { signed: true });
   const remainingSize = providerDecimal(frame.remaining_size, "Strike L3 remaining size");
   const isNegative = deltaSize.startsWith("-");
-  const isZero = /^-?0(?:\\.0+)?$/.test(deltaSize);
-  const isRemainingZero = /^0(?:\\.0+)?$/.test(remainingSize);
+  const isZero = /^-?0(?:\.0+)?$/.test(deltaSize);
+  const isRemainingZero = /^0(?:\.0+)?$/.test(remainingSize);
 
   if (isZero) throw new TypeError("Strike L3 delta size cannot be zero");
   if (action === "open" && (isNegative || isRemainingZero || deltaSize !== remainingSize)) {
