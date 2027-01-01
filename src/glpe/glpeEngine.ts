@@ -439,7 +439,8 @@ export function glpeSourceFromBinanceSpotEvents(
   const seenTradeIds = new Set<string>();
   const normalized: GlpeSourceEvent[] = [];
   for (const event of events) {
-    if (!event || event.provider !== "binance_spot" || !Number.isSafeInteger(event.receivedAtMs) ||
+    if (!event || event.provider !== "binance_spot" ||
+        typeof event.receivedAtMs !== "number" || !Number.isSafeInteger(event.receivedAtMs) ||
         event.receivedAtMs <= 0) continue;
     if (event.type === "trade") {
       const tradeId = String(event.tradeId ?? "");
