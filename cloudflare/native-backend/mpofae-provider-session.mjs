@@ -437,7 +437,7 @@ export class MpoFaeProviderSession {
       this.resnapshotOrReconnect(state, "provider_requested_resync");
       return;
     }
-    if (event.type === "trade") {
+    if (event.type === "trade" && state.config.provider === "strike_finance") {
       this.sendTradeEvent(state, event, "trade_sequence_deduplicated");
       return;
     }
