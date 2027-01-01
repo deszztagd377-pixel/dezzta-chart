@@ -99,8 +99,8 @@ test("Hibachi V1 orderbook delta cannot apply before a snapshot", async () => {
   assert.throws(() => applyHibachiV1BookEvent(null, delta), /requires a matching snapshot/);
 });
 
-test("Hibachi V1 parses the documented nested orderbook data envelope", () => {
-  const { parseHibachiV1MarketFrame } = require("./hibachi-market-adapter.mjs");
+test("Hibachi V1 parses the documented nested orderbook data envelope", async () => {
+  const { parseHibachiV1MarketFrame } = await import("./hibachi-market-adapter.mjs");
   const snapshot = parseHibachiV1MarketFrame({
     symbol: "ETH/USDT-P",
     topic: "orderbook",
