@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseBinanceSpotAllowlist } from "./binance-spot-allowlist.mjs";
-import { ctraderConfigReady, providerApprovalGateStatus } from "./worker.mjs";
+import { ctraderConfigReady, providerApprovalGateStatus, selectMpoFaeProviderCatalog } from "./worker.mjs";
 
 test("Binance Spot allowlist accepts only a bounded, complete, unique uppercase symbol list", () => {
   assert.deepEqual(parseBinanceSpotAllowlist("BTCUSDT"), {
@@ -83,4 +83,15 @@ test("MPOFAE provider approval gate opens only when all three explicit flags are
   assert.equal(result.category, "approved");
   assert.deepEqual(result.missingFlags, []);
   assert.equal(result.providerRejected, false);
+});
+
+test("MPOFAE health selects Strike L2/trades catalogue and never collapses it into the MBO row", () => {
+  const rows = [
+    { provider: "strike_finance", dataset: "MBO_L3", sync_state: "blocked", item_count: 0 },
+    { provider: "strike_finance", dataset: "L2_AND_TRADES", sync_state: "pending", item_count: 0 },
+  ];
+  const selected = selectMpoFaeProviderCatalog(rows, "strike_finance");
+  assert.equal(selected.dataset, "L2_AND_TRADES");
+  assert.equal(selected.sync_state, "pending");
+  assert.equal(selectMpoFaeProviderCatalog(rows, "unknown"), null);
 });
