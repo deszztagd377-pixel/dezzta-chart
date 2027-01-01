@@ -1,27 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { strikeProbePolicy, providerSequenceAvailable } from "./mpofae-live-smoke-policy.mjs";
-
-test("Strike WSS diagnostic is blocked by default", () => {
+import { strikeProbePolicy, strikeRedistributionPolicy, providerSequenceAvailable } from "./mpoftest("Strike public WSS diagnostic is allowed without closed-beta approval", () => {
   assert.deepEqual(strikeProbePolicy({}), {
-    allowed: false,
-    reason: "closed_beta_access_not_approved",
+    allowed: true,
+    reason: null,
+    basis: "public_documented_unauthenticated_l3",
   });
-});
-
-test("Strike WSS diagnostic requires both beta access and terms approval", () => {
-  assert.equal(strikeProbePolicy({ STRIKE_BETA_ACCESS_APPROVED: "true" }).allowed, false);
-  assert.equal(strikeProbePolicy({ STRIKE_PROVIDER_TERMS_VERIFIED: "true" }).allowed, false);
-  assert.deepEqual(strikeProbePolicy({
-    STRIKE_BETA_ACCESS_APPROVED: "true",
-    STRIKE_PROVIDER_TERMS_VERIFIED: "true",
-  }), { allowed: true, reason: null });
-});
-
-test("Strike WSS diagnostic rejects truthy but non-canonical approval values", () => {
   assert.equal(strikeProbePolicy({
-    STRIKE_BETA_ACCESS_APPROVED: "1",
-    STRIKE_PROVIDER_TERMS_VERIFIED: "yes",
+    STRIKE_BETA_ACCESS_APPROVED: "false",
+    STRIKE_PROVIDER_TERMS_VERIFIED: "false",
+  }).allowed, true);
+});
+
+test("Strike raw-feed redistribution remains a separate explicit rights gate", () => {
+  assert.deepEqual(strikeRedistributionPolicy({}), {
+    allowed: false,
+    reason: "raw_feed_redistribution_not_verified",
+  });
+  assert.equal(strikeRedistributionPolicy({
+    STRIKE_RAW_FEED_REDISTRIBUTION_APPROVED: "true",
+  }).allowed, true);
+  assert.equal(strikeRedistributionPolicy({
+    STRIKE_RAW_FEED_REDISTRIBUTION_APPROVED: "yes",
+  }).allowed, false);
+});
+
+
   }).allowed, false);
 });
 
