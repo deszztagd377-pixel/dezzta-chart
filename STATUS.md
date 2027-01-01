@@ -3,35 +3,38 @@
 **Repository:** deszztagd377-pixel/dezzta-chart  
 **Working branch:** fix/mpofae-strike-market-contract-and-gate-diagnostics  
 **Target branch:** work/cloudflare-native-backend  
-**Branch HEAD before this status-document commit:** e5fc3581ceedea0aea91152aa8687bad6b88804b  
-**Last implementation/reporting commit:** fed8addf96b0e9f34a3798df1448faf6c39193f8  
-**PR:** [#570](https://github.com/deszztagd377-pixel/dezzta-chart/pull/570) — OPEN, mergeable=true; 25 changed files, 101 commits; no submitted reviews/review threads.  
+**Branch HEAD before this status-document commit:** 078b789093b0b871e527d5bf91d8bf7145a473d2  
+**Latest cap implementation:** 44a00d09a815834ab10809ba6f5cd21e06aabc9  
+**Latest cap regression test:** a6ff4160a3360c0ead6826510ca42e623803eb04  
+**PR:** [#570](https://github.com/deszztagd377-pixel/dezzta-chart/pull/570) — OPEN, mergeable=true; 25 changed files, 103 commits; no submitted reviews/review threads.  
 **Architecture:** MPOFAE — Complementary Multi-Provider Coverage.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader is retired.  
 **Cost target:** Rp0. Global feeds remain OFF; no production feed was activated by bounded probes.
 
 ## Verified evidence
 
-1. **Full Automated Tests:** [Run #53114568715](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53114568715) — SUCCESS, complete Test and Build job. Backend tests, Worker/DO runtime, container smoke/security and all remaining steps passed on code-equivalent commit aa669e0baec0d03b7dc1f45051934956a3843a0b. Latest exact-head run [#53115335421](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115335421) is pending.
-2. **Four-provider upstream WSS:** [Run #53115117384](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115117384) — SUCCESS, 60-second bounded public read-only probe on implementation/reporting commit fed8addf96b0e9f34a3798df1448faf6c39193f8. All four additional providers had OPEN handshakes, actual events and zero parser errors.
+1. **Full Automated Tests:** [Run #53114568715](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53114568715) — SUCCESS, complete Test and Build job on pre-cap code-equivalent commit aa669e0baec0d03b7dc1f45051934956a3843a0b. The later global 20-session cap and its regression test were added after this run; the fresh full run is still required.
+2. **Four-provider upstream WSS:** [Run #53115117384](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115117384) — SUCCESS, 60-second bounded public read-only probe. All four additional providers had OPEN handshakes, actual events and zero parser errors.
    - Lighter: 1,380 events (222 trades, 1 snapshot, 1,157 depth deltas).
    - Strike Finance: public L3 REST snapshot 67 bid levels, 62 ask levels, 141 individual orders; L3 WSS ACK id 1; 2,761 actual MBO lifecycle events.
    - Alcor: REST snapshot 5 individual orders via orders[]; 18 actual MBO events.
    - Hibachi: 200 events (1 snapshot, 195 depth deltas, 4 trades).
    - No D1 writes, no provider feed activation, no Worker/DO→APK same-event proof.
 3. **Android debug APK:** [Run #53114875630](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53114875630) — SUCCESS. Package com.dezzta.chart; size 25,613,039 bytes; SHA-256 f4cccc13166f70e8ee056429fe9edc280bc11eaae75bf55e94c28ef718dc12c5. Build provenance source SHA 14a56f36d0754cf7ec90c752c46eda29beebda39 (PR merge ref). Debug preview only; physical-device E2E not proven.
-4. **Exact-head security/HTTP/checklist checks:** [secret audit #53115335427](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115335427), [HTTP-only #53115335435](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115335435), and [cek #53115335448](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115335448) — SUCCESS on commit e5fc358.
-5. **PR review:** 25 changed files, 101 commits ahead of target; zero submitted reviews and zero inline review threads. Full diff and contract/deployment review remain a merge gate.
+4. **Security/HTTP/checklist:** exact-head secret audit, HTTP-only and cek checks succeeded on the preceding docs/code checkpoint. The current cap change requires a fresh full Automated Tests run.
+5. **PR review:** 25 changed files, 103 commits ahead of target; zero submitted reviews and zero inline review threads. Full diff and contract/deployment review remain a merge gate.
 
 ## Implementation and repair work
 
-- Restored Strike Finance public L3 MBO capability from the provider-maintained integration contract; the earlier L2-only conclusion was incorrect.
+- Restored Strike Finance public L3 MBO capability from the provider-maintained integration contract.
 - Added strict Strike L3 parser validation for opaque 22-character order IDs, FIFO snapshot order, open/cancel/partial_fill/full_fill/clear, fill linkage, and exact uint64 sequence/trade_id preservation.
 - Wired Strike L3 into MPOFAE session: uppercase subscription, wait for ACK before REST snapshot, buffer events, seed from snapshot sequence, enforce consecutive per-symbol sequence, and reconnect/re-snapshot on gaps.
 - Retained a separate Strike L2/depth + trade parser; dual-feed concurrent session wiring is not claimed complete.
-- Changed Worker dataset selection to MBO_L3; migration 0018 leaves Strike MBO pending behind DEZZTA's internal approval gate rather than marking it undocumented. No approval flags were enabled.
-- Updated provider-gate tests, L3 session tests, migration contracts and 25-indicator/WSS documentation.
-- Corrected the Alcor smoke snapshot order-count calculation; final report now records 5 individual orders from orders[].
+- Changed Worker dataset selection to MBO_L3; migration 0018 leaves Strike MBO pending behind DEZZTA's internal approval gate. No approval flags were enabled.
+- Enforced the requested 20 concurrent MPOFAE user ceiling in the global control Durable Object: one active control socket per authenticated subject, maximum 20 active sessions globally.
+- Retained the stricter Strike L3 sub-cap of 8 active sessions globally (two slots below its documented 10 connections per IP) and the Binance Spot hub's 20 total downstream clients / 5 per symbol.
+- Added a regression test for the 20-session cap and retained the existing Strike 8-session capacity test.
+- Updated the 25-indicator provider matrix and WSS/capacity documentation; corrected Alcor smoke snapshot order-count reporting.
 
 ## Current production safety read-back (last known; recheck after deployment)
 
@@ -50,14 +53,14 @@
 - **S1-c — YELLOW:** four additional provider upstream WSS event streams are verified. Strike Finance is a verified public L3 MBO source; Alcor also supplies MBO. Production Worker/DO→APK integration remains unverified.
 - **S1-d — YELLOW:** Scanner Pair/catalogue wiring exists; Gate 10 runtime acceptance remains 0/10.
 - **S1-e — YELLOW:** latest debug APK build succeeded; physical-device install and E2E remain outstanding.
-- **S1-f — YELLOW:** lifecycle implementation/tests exist; physical Android pair-switch, app-exit/reopen, reconnect and persistent manual-OFF E2E remain unverified.
-- **S1-g — YELLOW:** full code-equivalent CI, WSS, APK, security, HTTP and checklist checks passed; latest exact-head Automated Tests remain pending; PR #570 remains open; current branch Worker/migration deployment and post-deploy verification remain outstanding.
+- **S1-f — YELLOW:** global 20-session MPOFAE cap and provider-specific caps are implemented; new cap test awaits current-head CI. Physical Android lifecycle E2E remains unverified.
+- **S1-g — YELLOW:** full code-equivalent CI, WSS and APK passed before the final cap change; fresh exact-head CI is required; PR #570 remains open; production Worker/migration deployment remains outstanding.
 
 **Stage 1 overall: RED / OPEN. Stages 2–6 remain locked. No stage was renamed, added, or reordered.**
 
 ## Next engineering actions
 
-1. Complete latest exact-head Automated Tests #53115335421 and APK build #53115335458.
+1. Trigger and complete full Automated Tests on the cap implementation, including quote-hub.node-test.
 2. Finish full PR #570 diff review; do not merge while any required check is pending/red.
 3. Merge only after review and exact-head checks are green.
 4. Deploy Worker/migration 0018 through the existing zero-cost workflow with global feeds still OFF; verify D1 ledger, /health, /ready and provider status.
@@ -66,11 +69,12 @@
 
 ## Work quota evidence for this cycle
 
-- Audited 10 areas: engineering skills, AGENTS, status.json, STATUS.md, PR metadata, changed-file inventory, review state, 101-commit diff stats, CI/check runs, and four-provider WSS evidence.
+- Audited 10 areas: engineering skills, AGENTS, status.json, STATUS.md, PR metadata, changed-file inventory, review state, 103-commit diff stats, CI/check runs, and four-provider WSS evidence.
 - Parallel read-only audit across independent repository, workflow and documentation endpoints; shared-file code changes were sequenced to avoid write conflicts.
 - Non-CI verified outcomes: actual four-provider WSS event receipt and a successful Android debug APK artifact.
 - Repair cycle 1: corrected Strike's mistaken L2-only classification, restored public L3 MBO parser/session, updated dataset mapping and lifecycle tests; parser tests passed and live L3 events were observed.
 - Repair cycle 2: corrected stale provider-catalog test expectations and Alcor snapshot order-count reporting; full code-equivalent CI passed and corrected WSS report verified 5 Alcor orders.
+- Additional implementation: global 20-user session cap and test added; awaiting fresh full CI verification.
 - Not claimed: production deployment, same-event APK proof, physical-device E2E, Gate 10 completion, or merge.
 
 
