@@ -106,6 +106,7 @@ interface SourceAnalysis {
   quality: GlpeSourceQuality;
   spread: GlpeNormalizedSpread | null;
   weight: number;
+  crossedBook: boolean;
 }
 
 interface Vote {
@@ -207,14 +208,21 @@ function latestBookSnapshot(source: GlpeSourceInput): Record<string, unknown> | 
   return record(latestBookEvent.event);
 }
 
-function normalizedSpread(source: GlpeSourceInput): GlpeNormalizedSpread | null {
+function bestPrices(source: GlpeSourceInput): { bid: number; ask: number } | null {
   const snapshot = latestBookSnapshot(source);
   if (!snapshot) return null;
   const levels = levelsFromSnapshot(snapshot);
   if (!levels || levels.bids.length === 0 || levels.asks.length === 0) return null;
-  const bestBid = levels.bids.reduce((best, level) => level.price > best ? level.price : best, 0);
-  const bestAsk = levels.asks.reduce((best, level) => level.price < best ? level.price : best, Number.POSITIVE_INFINITY);
-  if (!Number.isFinite(bestAsk) || bestBid <= 0 || bestAsk < bestBid) return null;
+  const bid = levels.bids.reduce((best, level) => level.price > best ? level.price : best, 0);
+  const ask = levels.asks.reduce((best, level) => level.price < best ? level.price : best, Number.POSITIVE_INFINITY);
+  return Number.isFinite(ask) && bid > 0 ? { bid, ask } : null;
+}
+
+function normalizedSpread(source: GlpeSourceInput): GlpeNormalizedSpread | null {
+  const quote = bestPrices(source);
+  if (!quote || quote.ask < quote.bid) return null;
+  const bestBid = quote.bid;
+  const bestAsk = quote.ask;
   const mid = (bestBid + bestAsk) / 2;
   if (!Number.isFinite(mid) || mid <= 0) return null;
   const spread = bestAsk - bestBid;
@@ -297,6 +305,7 @@ function sourceAnalysis(source: GlpeSourceInput, nowMs: number, maxAgeMs: number
     input: source,
     weight: qualityScore / 100,
     spread,
+    crossedBook: bestPrices(source) !== null && bestPrices(source)!.ask < bestPrices(source)!.bid,
     quality: Object.freeze({
       provider: source.provider,
       venue: source.venue,
@@ -398,16 +407,23 @@ export function evaluateGlpe(input: GlpeEvaluationInput): GlpeEvaluation {
   const matching = input.sources.filter(source =>
     source.canonicalInstrumentId.toLowerCase() === input.target.canonicalInstrumentId.toLowerCase());
   const analyses = matching.map(source => sourceAnalysis(source, nowMs, maxAgeMs));
-  const globalAnalyses = analyses.filter(source => source.input.scope === "global" && source.quality.state !== "stale" && source.quality.state !== "invalid");
-  const localAnalyses = analyses.filter(source => {
-    if (source.quality.state === "stale" || source.quality.state === "invalid") return false;
+  const globalCandidates = analyses.filter(source => source.input.scope === "global");
+  const localCandidates = analyses.filter(source => {
     if (input.mode === "INDONESIA_MODE") return source.input.scope === "indonesia_local";
     if (input.mode === "PRECISION_MODE_ENTRY_FOR_INDONESIA") {
-      return (source.input.scope === "instrument_local" || source.input.scope === "indonesia_local") &&
-        Boolean(input.target.selectedVenue) && source.input.venue === input.target.selectedVenue;
+      const localScope = source.input.scope === "instrument_local" ||
+        (input.target.assetClass === "crypto" && source.input.scope === "indonesia_local");
+      return localScope && Boolean(input.target.selectedVenue) &&
+        source.input.venue === input.target.selectedVenue;
     }
     return false;
   });
+  const globalAnalyses = globalCandidates.filter(source =>
+    source.quality.state !== "stale" && source.quality.state !== "invalid");
+  const localAnalyses = localCandidates.filter(source =>
+    source.quality.state !== "stale" && source.quality.state !== "invalid");
+  const relevantCandidates = input.mode === "GLOBAL_MODE" ? globalCandidates :
+    input.mode === "INDONESIA_MODE" ? localCandidates : [...globalCandidates, ...localCandidates];
 
   const references = referenceVotes(input.globalReferences ?? [], input.target, nowMs, maxAgeMs);
   const globalVotes: Vote[] = [
@@ -425,16 +441,18 @@ export function evaluateGlpe(input: GlpeEvaluationInput): GlpeEvaluation {
   }));
   const global = consensus(globalVotes, minimumSources);
   const local = consensus(localVotes, input.mode === "INDONESIA_MODE" ? minimumSources : 1);
-  const allSpreads = analyses.flatMap(source => source.spread ? [source.spread] : []);
-  const selectedSpread = input.target.selectedVenue
-    ? allSpreads.find(spread => spread.venue === input.target.selectedVenue) ?? null : null;
+  const spreadAnalyses = input.mode === "GLOBAL_MODE" ? globalAnalyses :
+    input.mode === "INDONESIA_MODE" ? localAnalyses : [...globalAnalyses, ...localAnalyses];
+  const allSpreads = spreadAnalyses.flatMap(source => source.spread ? [source.spread] : []);
+  const selectedSpread = localAnalyses.find(source =>
+    source.input.venue === input.target.selectedVenue && source.spread !== null)?.spread ?? null;
   const invalidators: string[] = [];
   const evidence: string[] = [];
 
   if (matching.length === 0) invalidators.push("no_mpoFae_or_external_source_for_target");
-  if (analyses.some(source => source.quality.state === "stale")) invalidators.push("one_or_more_sources_stale");
-  if (analyses.some(source => source.quality.state === "invalid")) invalidators.push("invalid_provider_timestamp_or_identity");
-  if (allSpreads.some(spread => spread.ask < spread.bid)) invalidators.push("crossed_or_invalid_book");
+  if (relevantCandidates.some(source => source.quality.state === "stale")) invalidators.push("one_or_more_sources_stale");
+  if (relevantCandidates.some(source => source.quality.state === "invalid")) invalidators.push("invalid_provider_timestamp_or_identity");
+  if (relevantCandidates.some(source => source.crossedBook)) invalidators.push("crossed_or_invalid_book");
   if (input.mode === "INDONESIA_MODE" && input.target.assetClass !== "crypto") {
     invalidators.push("indonesia_mode_is_crypto_only");
   }
