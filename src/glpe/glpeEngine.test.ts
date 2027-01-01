@@ -26,6 +26,8 @@ function source(
   options: { receivedAtMs?: number; bidSize?: number; askSize?: number; sequenceIntegrity?: string } = {},
 ): GlpeSourceInput {
   const receivedAtMs = options.receivedAtMs ?? now - 100;
+  const defaultBidSize = buy > sell ? 80 : sell > buy ? 20 : 50;
+  const defaultAskSize = buy > sell ? 20 : sell > buy ? 80 : 50;
   return {
     canonicalInstrumentId: target.canonicalInstrumentId,
     provider,
@@ -42,8 +44,8 @@ function source(
         sequenceIntegrity: "snapshot_seeded",
         event: {
           type: "book_snapshot",
-          bids: [{ price: "99", quantity: String(options.bidSize ?? 80) }],
-          asks: [{ price: "101", quantity: String(options.askSize ?? 20) }],
+          bids: [{ price: "99", quantity: String(options.bidSize ?? defaultBidSize) }],
+          asks: [{ price: "101", quantity: String(options.askSize ?? defaultAskSize) }],
         },
       },
       ...(buy > 0 ? [{
