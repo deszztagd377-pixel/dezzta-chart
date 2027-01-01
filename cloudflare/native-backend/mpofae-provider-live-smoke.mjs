@@ -6,12 +6,13 @@ import {
   parseLighterMarketFrame,
 } from "./lighter-market-adapter.mjs";
 import {
-  STRIKE_MARKET_WS_URL,
-  createStrikeSubscribeMessages,
-  createStrikeDepthSnapshotUrl,
-  parseStrikeDepthSnapshot,
-  parseStrikeMarketFrame,
-} from "./strike-market-adapter.mjs";
+  STRIKE_L3_WS_URL,
+  createStrikeL3SubscribeMessage,
+  createStrikeL3SnapshotUrl,
+  isStrikeL3SubscriptionAck,
+  parseStrikeL3Snapshot,
+  parseStrikeL3Frame,
+} from "./strike-l3-adapter.mjs";
 import {
   ALCOR_TELOS_BOOK_WS_URL,
   createAlcorSubscribeMessage,
@@ -71,7 +72,9 @@ async function readSnapshot(url, parser, { rawText = false } = {}) {
       sequence: snapshot.sequence ?? null,
       bidLevels: Array.isArray(snapshot.bids) ? snapshot.bids.length : null,
       askLevels: Array.isArray(snapshot.asks) ? snapshot.asks.length : null,
-      orderCount: Array.isArray(snapshot.orders) ? snapshot.orders.length : null,
+      orderCount: Number.isSafeInteger(snapshot.orderCount) ? snapshot.orderCount :
+        (Array.isArray(snapshot.bids) ? snapshot.bids.reduce((sum, level) => sum + (level.orders?.length || 0), 0) : 0) +
+        (Array.isArray(snapshot.asks) ? snapshot.asks.reduce((sum, level) => sum + (level.orders?.length || 0), 0) : 0),
     };
   } catch (error) {
     return { status: "REST_SNAPSHOT_FAILED", error: String(error?.message ?? error).slice(0, 240) };
@@ -194,13 +197,13 @@ const providers = [
     symbol: "BTC-USD",
     marketType: "perpetual",
     venue: "strike_finance:mainnet-perpetual",
-    url: STRIKE_MARKET_WS_URL,
-    subscriptions: createStrikeSubscribeMessages("BTC-USD"),
-    isAck: frame => frame.result === null && Number.isSafeInteger(frame.id),
-    parse: raw => parseStrikeMarketFrame(raw, { symbol: "BTC-USD", marketType: "perpetual" }),
+    url: STRIKE_L3_WS_URL,
+    subscriptions: [createStrikeL3SubscribeMessage("BTC-USD")],
+    isAck: frame => frame.id === 1 && frame.result === null && frame.error === undefined,
+    parse: raw => parseStrikeL3Frame(raw, { symbol: "BTC-USD", marketType: "perpetual" }),
     snapshot: () => readSnapshot(
-      createStrikeDepthSnapshotUrl("BTC-USD"),
-      body => parseStrikeDepthSnapshot(body, { symbol: "BTC-USD", marketType: "perpetual" }),
+      createStrikeL3SnapshotUrl("BTC-USD"),
+      body => parseStrikeL3Snapshot(body, { symbol: "BTC-USD", marketType: "perpetual" }),
       { rawText: true },
     ),
   },
