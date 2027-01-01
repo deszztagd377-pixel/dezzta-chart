@@ -85,13 +85,13 @@ test("MPOFAE provider approval gate opens only when all three explicit flags are
   assert.equal(result.providerRejected, false);
 });
 
-test("MPOFAE health selects Strike L2/trades catalogue and never collapses it into the MBO row", () => {
+test("MPOFAE health selects Strike MBO catalogue and does not collapse it into L2/trades", () => {
   const rows = [
-    { provider: "strike_finance", dataset: "MBO_L3", sync_state: "blocked", item_count: 0 },
-    { provider: "strike_finance", dataset: "L2_AND_TRADES", sync_state: "pending", item_count: 0 },
+    { provider: "strike_finance", dataset: "MBO_L3", sync_state: "pending", item_count: 0 },
+    { provider: "strike_finance", dataset: "L2_AND_TRADES", sync_state: "ready", item_count: 2 },
   ];
   const selected = selectMpoFaeProviderCatalog(rows, "strike_finance");
-  assert.equal(selected.dataset, "L2_AND_TRADES");
+  assert.equal(selected.dataset, "MBO_L3");
   assert.equal(selected.sync_state, "pending");
   assert.equal(selectMpoFaeProviderCatalog(rows, "unknown"), null);
 });
