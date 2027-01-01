@@ -1,3 +1,20 @@
+# Current architecture and status — 1 January 2027
+
+> **This section is authoritative for the current branch.** Older sections below contain historical BIQUOTE/cTrader deployment notes and must not be treated as current MPOFAE provider status.
+
+- Code checkpoint: `6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6` (documentation reconciliation commit follows).
+- Fixed provider roster: Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader is retired.
+- MPOFAE provider-session route is present in `worker.mjs`: authenticated ticket issuance at `/v1/auth/mpofae-websocket-ticket` and downstream WSS at `/ws/mpofae-market-data`.
+- Lighter, Strike, Alcor and Hibachi adapters are connected to `MpoFaeProviderSession`. Their catalogue/mapping/rights/zero-cost gates remain closed; no production provider feed is approved by this implementation status.
+- Binance Spot is the implemented Binance market-data scope. Binance perpetual is not integrated. BiQuote provides indicative L1 quotes only; it does not provide executed trade prints or MBO in this contract.
+- cTrader classes/bindings and legacy shutdown hooks may remain for migration compatibility, but cTrader is not an active provider, readiness requirement, or roster member.
+- The 25-indicator matrix is in `docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md`. Most indicators are not implemented; parser presence is not indicator availability.
+- Stage 1 remains OPEN/RED. Successful CI, APK build, deployment, health checks, or upstream smoke do not prove Worker-to-Android same-event delivery or physical-device E2E.
+
+Current production activation requires all applicable source-rights, zero-cost, catalogue, mapping, account-control, WSS integrity, and Android acceptance gates. Keep feeds OFF until those gates are independently verified.
+
+---
+
 # Cloudflare-native backend
 
 This is a deployed, isolated backend target. It does not replace the existing
