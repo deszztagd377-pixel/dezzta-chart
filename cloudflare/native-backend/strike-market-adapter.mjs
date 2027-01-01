@@ -121,14 +121,41 @@ function parseTrade(frame, { symbol, marketType }) {
   });
 }
 
-export function parseStrikeMarketFrame(input, { symbol, marketType = "unknown" }) {
-  const frame = decodeProviderFrame(input, "Strike market WebSocket");
-  if (frame.result === null && Number.isSafeInteger(frame.id)) return [];
-  if (frame.e === "error" || frame.error) {
-    throw new Error("Strike market subscription error");
+function decodeStrikeMarketFrames(input) {
+  let raw = input;
+  if (raw instanceof Uint8Array) {
+    if (raw.byteLength > 262_144) throw new TypeError("Strike market frame exceeds byte limit");
+    raw = new TextDecoder().decode(raw);
   }
-  if (frame.e === "depthUpdate") return [parseDepthUpdate(frame, { symbol, marketType })];
-  if (frame.e === "trade") return [parseTrade(frame, { symbol, marketType })];
-  if (frame.method === "pong" || frame.method === "ping") return [];
-  throw new TypeError("Unsupported Strike market frame");
+  if (typeof raw === "string") {
+    if (new TextEncoder().encode(raw).byteLength > 262_144) {
+      throw new TypeError("Strike market frame exceeds byte limit");
+    }
+    const lines = raw.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean);
+    if (lines.length === 0) throw new TypeError("Empty Strike market frame");
+    return lines.map(line => decodeProviderFrame(line, "Strike market WebSocket"));
+  }
+  return [decodeProviderFrame(raw, "Strike market WebSocket")];
+}
+
+export function parseStrikeMarketFrame(input, { symbol, marketType = "unknown" }) {
+  const frames = decodeStrikeMarketFrames(input);
+  const events = [];
+  for (const frame of frames) {
+    if (frame.result === null && Number.isSafeInteger(frame.id)) continue;
+    if (frame.e === "error" || frame.error) {
+      throw new Error("Strike market subscription error");
+    }
+    if (frame.e === "depthUpdate") {
+      events.push(parseDepthUpdate(frame, { symbol, marketType }));
+      continue;
+    }
+    if (frame.e === "trade") {
+      events.push(parseTrade(frame, { symbol, marketType }));
+      continue;
+    }
+    if (frame.method === "pong" || frame.method === "ping") continue;
+    throw new TypeError("Unsupported Strike market frame");
+  }
+  return events;
 }
