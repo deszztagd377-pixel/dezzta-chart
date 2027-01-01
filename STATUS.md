@@ -2035,3 +2035,44 @@ Owner must correct the existing GitHub Actions Cloudflare API token's D1 account
 2. Keep the production provider-rights gates closed until each provider's terms or written response supports the intended public analytics display/relay.
 3. Verify provider catalogue/instrument mappings and the 25-indicator source matrix without merging books across venues.
 4. Continue authenticated Binance→Worker→Android same-event proof and physical ON/OFF lifecycle tests; do not enable any production feed without owner-authorized opt-in.
+
+
+---
+
+# LIVE PROVIDER WSS EVIDENCE UPDATE — 1 JAN 2027 — FOUR ADAPTERS RECEIVING REAL EVENTS
+
+**Code commit tested by diagnostic:** `495f3fe259da930a3ce9fb258cb8cc9905b6eb73`  
+**Diagnostic workflow:** https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631452  
+**Artifact:** `mpofae-provider-live-smoke` (read-only upstream probes, 18-second bounded window)
+
+## Actual upstream results
+
+| Provider | Market / venue | REST snapshot | WSS actual events | Parser errors | Sequence |
+|---|---|---:|---:|---:|---|
+| Lighter | BTC perpetual, provider-native symbol `BTC` | WSS snapshot | 370 | 0 | Available; begin_nonce continuity |
+| Strike Finance | BTC-USD perpetual | 56 bid / 52 ask | 194 MBO | 0 | Available; sequence increments |
+| Alcor Exchange | TLOS-USDT, Telos DEX | 5 individual orders | 10 MBO | 0 | Available; per-market sequence |
+| Hibachi | ETH/USDT-P perpetual | WSS snapshot | 58 | 0 | Not provided by V1; explicitly unavailable |
+
+These are actual public upstream frames parsed by the adapter modules, not synthetic fixtures. The probe made no authenticated requests, performed no D1 writes and did not activate any production feed.
+
+## Corrections made from live evidence
+
+1. Lighter public read-only WSS handshake initially failed. Official Lighter documentation provides `?readonly=true` for read-only market-data access. The adapter now uses `wss://mainnet.zklighter.elliot.ai/stream?readonly=true`; live handshake and snapshot succeeded.
+2. Lighter `order_book.last_updated_at` is in microseconds, while the outer frame `timestamp` is publication milliseconds. The adapter now converts sequencer microseconds to milliseconds with integer arithmetic and retains `providerPublishedAtMs` separately. It no longer treats the two clocks as interchangeable.
+3. Lighter market ID 1 is provider-native symbol `BTC` and market type `perp`. The live probe and provider mapping use provider-native `BTC`; canonical instrument identity remains separate in MPOFAE.
+4. Hibachi V1 order-book sides are nested under `data.bid` and `data.ask`. The adapter now parses the documented nested envelope and retains a compatibility fallback for older recorded fixtures. The next live probe produced 58 parsed events and zero parser errors.
+
+## Exact proof boundary
+
+- GREEN: direct upstream handshake, subscription and actual provider-frame parsing for all four adapters in this bounded probe.
+- GREEN: Strike and Alcor REST snapshots parsed; Lighter and Hibachi WSS snapshots parsed.
+- YELLOW: these probes do not prove the production Worker/DO relay, user-scoped ticket, Android rendering, same-event identity across all hops, app lifecycle, or physical-device E2E.
+- RED: production catalog/mapping rows for these four providers remain behind `rights_verification_required`; no production MPOFAE feed was activated. All four adapter modules remain installed.
+- Hibachi V1 provides no sequence counter and its order-book snapshot currently has no provider event timestamp; the MPOFAE session attaches `receivedAtMs` separately, while source `providerTimestampMs` remains null. Do not invent a source timestamp or sequence.
+
+## Latest exact-HEAD CI state
+
+On HEAD `495f3fe`, Secret Audit #53096631446 and `cek-selesai` #53096631458 are SUCCESS; the upstream WSS diagnostic #53096631452 is SUCCESS. Automated Tests #53096631394 and Android APK Build #53096631471 were pending runner capacity at the time of this checkpoint. Deploy Production WSS Chain #53096631485 is waiting for successful CI on this exact commit. Parent HEAD `b8ad08b` previously passed all CI/APK/deployment checks and the production fail-closed smoke.
+
+**Stage 1 remains OPEN/RED. Stages 2–6 remain locked.** The next proof is provider event relay through production Worker/DO under approved rights, followed by authenticated same-event delivery and physical Android E2E.
