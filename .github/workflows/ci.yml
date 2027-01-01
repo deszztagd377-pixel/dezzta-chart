@@ -190,8 +190,8 @@ jobs:
           node --check cloudflare/native-backend/provider-adapter-primitives.mjs
           node --check cloudflare/native-backend/lighter-market-adapter.mjs
           node --test cloudflare/native-backend/lighter-market-adapter.node-test.mjs
-          node --check cloudflare/native-backend/strike-l3-adapter.mjs
-          node --test cloudflare/native-backend/strike-l3-adapter.node-test.mjs
+          node --check cloudflare/native-backend/strike-market-adapter.mjs
+          node --test cloudflare/native-backend/strike-market-adapter.node-test.mjs
           node --check cloudflare/native-backend/alcor-mbo-adapter.mjs
           node --test cloudflare/native-backend/alcor-mbo-adapter.node-test.mjs
           node --check cloudflare/native-backend/hibachi-market-adapter.mjs
