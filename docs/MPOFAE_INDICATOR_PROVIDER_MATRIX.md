@@ -1,6 +1,6 @@
 # MPOFAE — Provider / Venue / 25-Indicator Coverage Matrix
 
-Review date: 31 December 2026. This is a technical source map, not a claim that an indicator is active or a provider has redistribution approval. Complementary Multi-Provider Coverage is mandatory: venue books stay separate; cross-provider correlation never merges queues.
+Review date: 1 January 2027. This is a technical source map, not a claim that an indicator is active or a provider has redistribution approval. Complementary Multi-Provider Coverage is mandatory: venue books stay separate; cross-provider correlation never merges queues.
 
 ## Fixed provider scope
 
@@ -14,6 +14,32 @@ Review date: 31 December 2026. This is a technical source map, not a claim that 
 | Hibachi | Production V1 market inventory; crypto and FX-like perpetual symbols where catalogue confirms | L2 orderbook; executed trades; quotes/klines topics | V1 production; V2 staging-only. V1 book has no sequence; documented trade event has no trade ID/sequence. Rights unverified. |
 
 Cross-asset rule: Lighter/Hibachi FX-like perpetuals are not OTC FX spot. biquote contributes L1 reference quotes only. This roster has no global consolidated FX MBO.
+
+## GLPE engine implementation checkpoint — 1 January 2027
+
+Status: **YELLOW — engine foundation implemented; not production-complete.** This is an implementation checkpoint, not a new project stage.
+
+- Code: `src/glpe/glpeEngine.ts`, `src/glpe/useGlpeAnalysis.ts`, and `src/glpe/glpeEngine.test.ts` (15 tests).
+- Modes: `GLOBAL_MODE`, `INDONESIA_MODE`, `PRECISION_MODE_ENTRY_FOR_INDONESIA`.
+- Components: A Global Market Intelligence; B Global Signal Confirmation; C Local/Instrument Confirmation; D Spread/Market Normalization; E Market/Venue Quality; F Precision Entry Analysis.
+- Outputs: BUY BIAS / SELL BIAS / WAIT, source evidence, source quality, invalidators, conflicts, venue-attributed spreads and heuristic confidence. Confidence is not a probability and is not a trade guarantee.
+- Inputs: MPOFAE provider snapshots for Lighter, Strike, Alcor and Hibachi; Binance Spot trades plus L1 bookTicker; BiQuote indicative bid/ask quotes.
+- Binance trade IDs are deduplicated and the expected symbol is checked against the canonical instrument mapping. BiQuote contributes indicative spread/reference data only; it is not treated as executed volume or MBO.
+- Stale trade/quote observations are excluded; crossed books invalidate spread/imbalance use. Each provider/venue remains an independent source. Cross-provider correlation does not merge order books.
+- The freshness hook re-evaluates while feeds are idle so a stopped stream can become stale without requiring another event.
+
+### Live diagnostic evidence
+
+Exact upstream read-only diagnostic: [workflow #53164301632](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53164301632), commit `f88d00a`. Lighter: 543 events; Strike: 2,321 MBO events; Alcor: 18 MBO events; Hibachi: 60 events; zero parse errors. Sequence was available for Lighter, Strike and Alcor, but unavailable for Hibachi. The diagnostic used no authentication, made no database writes and did not activate provider feeds. This is upstream evidence only, not Worker-to-Android proof.
+
+### Remaining GLPE limitations
+
+- The 25 indicators below remain individually NOT IMPLEMENTED unless a row is explicitly updated with its own implementation and verification evidence. A GLPE directional-bias engine does not mean all 25 indicators are implemented.
+- Full provider-specific L2/MBO book reconstruction after incremental deltas is incomplete. The current engine refuses stale snapshot-only books after a mutation instead of reusing them.
+- Indodax, FLOQ and Pluang adapters are not yet implemented. Binance Spot is the only current Indonesia-listed source with an existing adapter.
+- GLPE UI mode selector and chart integration are not complete.
+- No authenticated same-event proof from Worker/Durable Object to Android, and no physical-device E2E, is claimed.
+- Production Worker configuration still has `*_PROVIDER_TERMS_VERIFIED=false` for Lighter, Strike, Alcor and Hibachi. Public WSS access does not grant raw-feed redistribution rights; provider rights/zero-cost gates remain separate.
 
 ## 25 indicators
 

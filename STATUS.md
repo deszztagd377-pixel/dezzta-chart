@@ -1,51 +1,84 @@
-# AUTHORITATIVE LIVE CHECKPOINT — 1 JAN 2027 — HEAD 6e6d23b
+# AUTHORITATIVE LIVE CHECKPOINT — 1 JAN 2027 — CODE HEAD f88d00a
 
 **Branch:** `work/cloudflare-native-backend`  
-**Verified code HEAD:** `6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6`  
-**Architecture:** MPOFAE complementary multi-provider coverage + GLPE analysis layer.  
-**Fixed provider roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader is retired; legacy code/bindings are retained only where required for controlled shutdown or migration compatibility.  
-**Stage boundary:** Stage 1 remains OPEN/RED. Stages 2–6 remain locked.
+**Verified code HEAD:** `f88d00ae9fd90dfa74cdbc24b45ba94a789db89b`  
+**Architecture:** MPOFAE multi-provider market-data layer + GLPE Global-to-Local Precision Entry analysis layer.  
+**Fixed provider roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader is retired.  
+**Stage boundary:** Stage 1 remains OPEN/RED. Stages 2–6 remain locked.  
+**PR #570:** OPEN, unmerged, mergeable=false. No merge was performed.
 
 ## Exact-HEAD evidence
 
-- Automated Tests #53103226641 — SUCCESS (76 steps).
-- Android APK Build #53103226655 — SUCCESS; immutable preview release `android-preview-6e6d23bae40e`. Build success is not physical-device acceptance or proof of a live provider feed.
-- Full Git History Secret Audit #53103226636 — SUCCESS.
-- cek-selesai #53103226709 — SUCCESS; status consistency only.
-- Production WSS deploy + post-deploy verification #53103226661 — SUCCESS; four Worker deployments reported live at 100% traffic, with health/CORS/catalogue/WSS-readiness checks passing.
-- Combined commit status endpoint returned no separate status entries; the five workflow runs above are the evidence recorded for this HEAD.
+- Automated Tests [#53164301594](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53164301594) — SUCCESS, 78/78 workflow steps.
+- Android APK Build [#53164301637](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53164301637) — SUCCESS. 84 test files passed, 1 skipped; 862 tests passed, 1 skipped; GLPE suite 15/15; Gradle assemble, apksigner verification, checksum and provenance passed.
+- APK artifact: [dezzta-chart-android-debug-apk.zip](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53164301637/artifacts/18411052840), artifact SHA-256 `12c4ca6d47c65b1929a1ca99071edd44de27ae9657fe0dc72922e5209c178cee`. Debug artifact only; physical-device acceptance is not implied.
+- Full Git History Secret Audit [#53164301642](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53164301642) — SUCCESS.
+- `cek-selesai` [#53164301587](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53164301587) — SUCCESS; status consistency only.
+- Production WSS deployment and post-deploy verification [#53164301555](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53164301555) — SUCCESS. Exact CI gate, four Worker deployments and verify job all passed.
+- Upstream MPOFAE WSS diagnostic [#53164301632](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53164301632) — SUCCESS; read-only provider probes, no auth, no database writes, no feed activation.
 
-## MPOFAE implementation boundary
+## Actual engineering work in this cycle
 
-- Worker imports and routes `MpoFaeProviderSession` through `POST /v1/auth/mpofae-websocket-ticket` and `/ws/mpofae-market-data`.
-- Lighter, Strike Finance, Alcor and Hibachi adapters are present and connected to the provider-session layer; provider mappings and account/global controls are checked before ticket issuance and WSS connection.
-- The provider session preserves provider/venue identity, market type, provider timestamp, receive timestamp and sequence-integrity status. Venue order books remain separate.
-- Direct upstream smoke evidence: Lighter and Hibachi events observed; Alcor event observed intermittently. Strike's current official L3 docs explicitly describe public unauthenticated market data and do not state closed-beta access; an earlier closed-beta rationale is stale. Prior conversation records Strike L3 endpoint/order-ID checks, but this checkpoint still requires a reproducible current upstream REST/WSS smoke artifact.
-- Strike access is PUBLIC/DOCUMENTED (no API wallet, signature, JWT, or session.logon). Current Terms of Service (October 2026) §13 broadly restricts copying/distribution of Platform content and IP but does not expressly classify raw factual market events versus derived third-party analytics. Do not conflate public endpoint access with a blanket raw-feed redistribution licence, and do not treat the terms as a proven blanket prohibition on DEZZTA's derived analytics. Strike raw-feed redistribution scope requires precise legal interpretation; zero-cost, runtime, catalogue, and mapping gates remain independently unverified. Lighter, Alcor and Hibachi retain their separate source/terms/zero-cost gates.
-- Binance Spot remains the only Binance adapter proven in the current Worker path; Binance perpetual is explicitly not integrated. BiQuote is L1 indicative bid/ask/reference quotes, not trades or MBO.
-- The 25-indicator matrix exists at `docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md`; most indicators remain NOT IMPLEMENTED, with MBO parser-level and liquidation mapping at source-field identification only. TRADERMAP PRO remains blocked pending a precise product/data specification.
+1. **Strike/Alcor subscription lifecycle:** REST snapshots are requested only after subscription ACK; duplicate snapshot requests are suppressed while a snapshot is loading.
+2. **Global OFF integrity:** shutdown waits for every requested upstream/downstream/control socket; repeated OFF retains prior close requirements and can add new ones. Reentrant downstream close events no longer pre-empt the control-plane `stopped` ACK.
+3. **MPOFAE book-state integrity:** MBO events after a snapshot transition the source state to `snapshot_plus_deltas`; a snapshot-only book is no longer presented as current after a mutation.
+4. **GLPE engine + hook:** `src/glpe/glpeEngine.ts` and `src/glpe/useGlpeAnalysis.ts` implement GLOBAL_MODE, INDONESIA_MODE and PRECISION_MODE_ENTRY_FOR_INDONESIA with components A–F, freshness/sequence/quality checks, crossed-book invalidation, source attribution, venue spreads, conflict evidence and BUY/SELL/WAIT bias. Confidence is explicitly heuristic, not probability.
+5. **Source adapters into GLPE:** Binance Spot trade + L1 bookTicker adapter (stable trade-ID dedupe and expected-symbol check); BiQuote indicative quote adapter (spread/reference only, not executed trades); MPOFAE snapshot adapter for the four provider-session feeds.
+6. **Strike diagnostic policy:** removed the stale closed-beta block from public read-only WSS diagnostics. Raw-feed redistribution remains a separate rights question; a successful probe is not a redistribution licence.
+
+## Direct upstream WSS evidence — run #53164301632
+
+| Provider | Actual WSS events | Sequence | Result |
+|---|---:|---|---|
+| Lighter BTC perpetual | 543 | Available | Live events, no parse errors |
+| Strike BTC-USD | 2,321 MBO | Available | Live events, no parse errors |
+| Alcor Telos TLOS-USDT | 18 MBO | Available | Live events, no parse errors |
+| Hibachi ETH/USDT-P | 60 | Unavailable | Live events, no parse errors |
+
+These are direct upstream diagnostic events, not proof of Worker → Android delivery. Hibachi sequence remains unavailable and must not be described as sequence-validated.
+
+## Production deployment and fail-closed state
+
+- Native backend, service-binding origin, HTTP ingress and public WSS ingress deployed successfully.
+- D1 migration ledger: 17 applied, latest ID 17; no pending migrations.
+- Binance Spot catalogue: 1,389 instruments; duplicate-free public readback; sync hash `04b5c2426e5c7ae4662503959fef72783fd53c55a22ce2c26136bf32617a138b`.
+- Catalogue sync reported `marketDataControlChanged=false` and `providerActivationChanged=false`.
+- Preflight confirmed `globalWebSocketOff=true` and `globalOhlcvOff=true`.
+- HTTP health 200; Capacitor CORS preflight 204; public catalogue fresh; public WSS health/readiness 200.
+- Unauthenticated Spot route returned 503 because the account feed was not enabled; no authenticated live probe was attempted. cTrader returns 410 `provider_retired`.
+- Worker deploy logs showed `*_PROVIDER_TERMS_VERIFIED=false` for Lighter, Strike, Alcor and Hibachi; Binance Spot was true. Those provider rights flags were not changed. Provider feeds remain OFF. Strike public WSS access is technically verified; raw-feed redistribution and provider terms remain separate gates.
+
+## GLPE / 25-indicator implementation boundary
+
+- GLPE engine foundation and 15 tests are implemented; the 25-indicator suite is **not** implemented by this engine alone.
+- The current Binance adapter handles Spot trades and L1 bookTicker; BiQuote contributes indicative bid/ask and spread only.
+- The four MPOFAE session sources retain provider/venue identity; order books are never merged across venues.
+- Full provider-specific L2/MBO book reconstruction after incremental deltas is still incomplete. The engine fails closed rather than reusing a stale snapshot.
+- Indodax, FLOQ and Pluang adapters are not yet implemented. Binance is the only Indonesia-listed source with an existing Spot adapter.
+- GLPE mode selector/UI integration is not yet complete. No all-25-indicator production mapping is claimed.
 
 ## Stage acceptance
 
 | Item | Current status | Remaining proof |
 |---|---|---|
-| S1-a Binance Spot catalogue/public WSS benchmark | 🟡 | Authenticated Worker-to-physical-APK same-event proof |
-| S1-b Binance → Worker → APK same event | ⛔ BLOCKED | Owner-authorized live probe and matching source event identity/timestamp on device |
-| S1-c Four new MPOFAE providers | 🔴 | Rights, catalogues/mappings, production WSS/Worker event and Android delivery |
+| S1-a Binance Spot catalogue/public WSS | 🟡 | Authenticated same-event path to a physical Android APK |
+| S1-b Binance → Worker → APK same event | ⛔ BLOCKED | Owner-authorized live probe and matching source identity/timestamp on device |
+| S1-c Lighter, Strike, Alcor, Hibachi | 🟡 | Rights/zero-cost flags, catalogues/mappings and Worker/Android same-event delivery |
 | S1-d Scanner Pair + Gate 10 | 🟡 | Gate 10 runtime acceptance remains 0/10 |
 | S1-e Android APK | 🟡 | Physical install, live feed rendering and lifecycle E2E |
-| S1-f User-scoped ON/OFF | 🟡 | Physical pair-switch, exit/reopen, reconnect and manual-OFF persistence E2E |
-| S1-g CI/deployment/closure | 🟡 | Stage 1 acceptance gates above; CI/deployment success alone is insufficient |
+| S1-f Per-user ON/OFF lifecycle | 🟡 | Physical pair-switch, app-exit/reopen, reconnect and manual-OFF persistence E2E |
+| S1-g CI/deployment/closure | 🟡 | CI and deployment are GREEN; Stage 1 closure still depends on S1-b through S1-f |
 
-## Immediate engineering priorities
+## Next engineering priorities
 
-1. Keep all provider gates OFF until source rights, zero-cost conditions, catalogue and instrument mappings are evidenced.
-2. Complete the Binance Spot Worker-to-Android same-event path and physical ON/OFF lifecycle proof.
-3. Complete provider rights and catalogue/mapping gates without changing the fixed six-provider roster.
-4. Verify the production Durable Object control-channel design and account isolation under real runtime conditions.
-5. Reconcile this file with `status.json` whenever a new exact-HEAD checkpoint is recorded.
+1. Preserve provider feeds OFF until each source's rights, zero-cost, catalogue and mapping gates are verified.
+2. Complete the Worker/DO → Android same-event proof without enabling a feed by default.
+3. Reconstruct provider-specific L2/MBO state safely after deltas; keep each venue book isolated.
+4. Continue the 25-indicator capability implementation using only verified inputs; no synthetic data.
+5. Add the remaining Indonesia crypto adapters (Indodax, FLOQ, Pluang) without changing the fixed six-provider roster.
+6. Complete physical-device ON/OFF and app lifecycle E2E.
 
-**Safety:** No provider feed was enabled by this documentation checkpoint. No production data or account control was mutated. No paid service or billing change was initiated.
+**No stage was added. Stage 1 remains OPEN/RED; no physical-device E2E is claimed.**
 
 ---
 
