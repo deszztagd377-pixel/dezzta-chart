@@ -10,6 +10,14 @@ on:
       - 'cloudflare/native-backend/mpofae-provider-session.mjs'
       - 'cloudflare/native-backend/mpofae-provider-live-smoke.mjs'
       - '.github/workflows/mpofae-provider-live-smoke.yml'
+  pull_request:
+    branches:
+      - work/cloudflare-native-backend
+    paths:
+      - 'cloudflare/native-backend/*-adapter.mjs'
+      - 'cloudflare/native-backend/mpofae-provider-session.mjs'
+      - 'cloudflare/native-backend/mpofae-provider-live-smoke.mjs'
+      - '.github/workflows/mpofae-provider-live-smoke.yml'
   workflow_dispatch:
 
 permissions:
