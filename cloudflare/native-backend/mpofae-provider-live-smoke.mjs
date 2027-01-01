@@ -151,13 +151,13 @@ function probeWebSocket({ provider, url, subscriptions, parse, isAck, timeoutMs 
 const providers = [
   {
     provider: "lighter",
-    symbol: "BTC-USD",
+    symbol: "BTC",
     marketType: "perpetual",
     venue: "lighter:mainnet-perpetual",
     url: LIGHTER_MARKET_WS_URL,
     subscriptions: createLighterSubscribeMessages(1),
     isAck: frame => typeof frame.type === "string" && frame.type.startsWith("subscribed/"),
-    parse: raw => parseLighterMarketFrame(raw, { marketId: 1, symbol: "BTC-USD", marketType: "perpetual" }),
+    parse: raw => parseLighterMarketFrame(raw, { marketId: 1, symbol: "BTC", marketType: "perpetual" }),
   },
   {
     provider: "strike_finance",
