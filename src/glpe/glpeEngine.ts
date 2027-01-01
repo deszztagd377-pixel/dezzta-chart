@@ -461,17 +461,21 @@ export function glpeSourcesFromMpoFae(
 export function glpeSourceFromBinanceSpotEvents(
   canonicalInstrumentId: string,
   venue: string,
+  expectedSymbol: string,
   events: readonly SpotMarketEvent[],
   scope: GlpeSourceScope = "global",
 ): GlpeSourceInput {
-  if (!canonicalInstrumentId || !venue || !Array.isArray(events)) {
+  if (!canonicalInstrumentId || !venue || !/^[A-Z0-9]{5,24}$/.test(expectedSymbol) || !Array.isArray(events)) {
     throw new TypeError("Binance Spot GLPE source identity is incomplete");
   }
   const seenTradeIds = new Set<string>();
   const normalized: GlpeSourceEvent[] = [];
   for (const event of events) {
-    if (!event || event.provider !== "binance_spot" ||
-        typeof event.receivedAtMs !== "number" || !Number.isSafeInteger(event.receivedAtMs) ||
+    if (!event || event.provider !== "binance_spot") continue;
+    if (event.symbol !== expectedSymbol) {
+      throw new TypeError("Binance Spot GLPE source received a mismatched instrument symbol");
+    }
+    if (typeof event.receivedAtMs !== "number" || !Number.isSafeInteger(event.receivedAtMs) ||
         event.receivedAtMs <= 0) continue;
     if (event.type === "trade") {
       const tradeId = String(event.tradeId ?? "");
