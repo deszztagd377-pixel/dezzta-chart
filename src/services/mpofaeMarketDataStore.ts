@@ -144,9 +144,10 @@ export class MpoFaeMarketDataStore {
         marketType: typeof event.marketType === "string" && event.marketType.trim()
           ? event.marketType : "unknown",
       };
-      let serializedEvent: string;
+      let serializedEvent: string | undefined;
       try { serializedEvent = JSON.stringify(event); }
       catch { return false; }
+      if (typeof serializedEvent !== "string") return false;
       const payloadStored = new TextEncoder().encode(serializedEvent).byteLength <= MAX_EVENT_PAYLOAD_BYTES;
       observation = Object.freeze({
         type: event.type,
