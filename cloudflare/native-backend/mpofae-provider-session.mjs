@@ -179,11 +179,19 @@ export class MpoFaeProviderSession {
   }
 
   sendTradeEvent(state, event, integrity) {
-    const key = event.tradeId == null || event.tradeId === ""
-      ? [event.eventTimeMs ?? "", event.price ?? "", event.quantity ?? "", event.takerSide ?? ""].join("|")
-      : String(event.tradeId);
-    if (state.seenTradeIds.has(key)) return false;
-    state.seenTradeIds.add(key);
+    // Only deduplicate when the provider supplies a stable trade identity or
+    // event sequence. A timestamp/price/size fingerprint can collapse two
+    // legitimate trades when the provider has millisecond timestamps only.
+    const stableIdentity = event.tradeId != null && event.tradeId !== ""
+      ? "trade:" + String(event.tradeId)
+      : event.sequence != null && event.sequence !== ""
+        ? "sequence:" + String(event.sequence)
+        : null;
+    if (stableIdentity === null) {
+      return this.sendEvent(state, event, "trade_deduplication_unavailable");
+    }
+    if (state.seenTradeIds.has(stableIdentity)) return false;
+    state.seenTradeIds.add(stableIdentity);
     if (state.seenTradeIds.size > 4096) state.seenTradeIds.delete(state.seenTradeIds.values().next().value);
     return this.sendEvent(state, event, integrity);
   }
