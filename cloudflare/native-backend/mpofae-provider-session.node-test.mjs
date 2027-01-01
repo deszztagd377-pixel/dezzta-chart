@@ -170,6 +170,7 @@ test("MPOFAE Alcor session seeds the Telos DEX book and preserves venue sequence
   const controlSocket = new FakeSocket("control");
   controlSocket.readyState = 1;
   FakeUpstreamSocket.instances = [];
+  let snapshotFetches = 0;
   const session = new MpoFaeProviderSession({
     downstreamSocket, controlSocket, canonicalInstrumentId: "TLOS-USDT",
     providers: [{
@@ -177,12 +178,19 @@ test("MPOFAE Alcor session seeds the Telos DEX book and preserves venue sequence
       venue: "alcor:telos", sequenceMode: "consecutive",
     }],
     WebSocketImpl: FakeUpstreamSocket,
-    fetchImpl: async () => ({ ok: true, json: async () => snapshot }),
+    fetchImpl: async () => {
+      snapshotFetches += 1;
+      return { ok: true, json: async () => snapshot };
+    },
     now: () => 1797076850000, ...timers(),
   }).start();
   const upstream = FakeUpstreamSocket.instances[0];
   upstream.open();
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(snapshotFetches, 0, "Alcor snapshot must wait for subscription ACK");
+  upstream.message({ ok: true, channel: "market:2" });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(snapshotFetches, 1);
   upstream.message({
     channel: "market:2", block: 100,
     events: [{ type: 2, market_id: "2", seq: "81", time: 1797076851, id: "9002", owner: "maker", side: 0, price: "1.25", qty: "5", qty_rem: "5" }],
