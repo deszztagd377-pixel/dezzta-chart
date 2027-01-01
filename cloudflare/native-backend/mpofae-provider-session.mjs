@@ -579,7 +579,14 @@ export class MpoFaeProviderSession {
   }
 
   async stop(reason, { closeDownstream = true, closeControl = true } = {}) {
-    if (this.stopped) return { confirmed: true, reason };
+    if (this.stopped) {
+      // Idempotence must not turn a previous timeout into a false shutdown ACK.
+      // Re-check the actual upstream socket states on every repeated OFF.
+      const confirmed = [...this.states.values()].every(state =>
+        !state.socket || state.socket.readyState === 3,
+      );
+      return { confirmed, reason };
+    }
     this.stopped = true;
     if (this.staleTimer) this.clearInterval(this.staleTimer);
     this.staleTimer = null;
