@@ -288,6 +288,7 @@ function sourceAnalysis(source: GlpeSourceInput, nowMs: number, maxAgeMs: number
   const signalParts = [tradeScore, imbalance].filter((value): value is number => value !== null);
   const score = signalParts.length === 0 ? 0 :
     signalParts.reduce((sum, value) => sum + value, 0) / signalParts.length;
+  const bookQuote = bestPrices(source);
   const spread = normalizedSpread(source);
   const sequence = latestEvent?.sequenceIntegrity ?? null;
   const sequenceGood = sequence === "sequence_validated" ||
@@ -305,7 +306,7 @@ function sourceAnalysis(source: GlpeSourceInput, nowMs: number, maxAgeMs: number
     input: source,
     weight: qualityScore / 100,
     spread,
-    crossedBook: bestPrices(source) !== null && bestPrices(source)!.ask < bestPrices(source)!.bid,
+    crossedBook: bookQuote !== null && bookQuote.ask < bookQuote.bid,
     quality: Object.freeze({
       provider: source.provider,
       venue: source.venue,
@@ -354,9 +355,9 @@ function referenceVotes(
   maxAgeMs: number,
 ): Vote[] {
   return references.filter(reference =>
-    reference.id.trim().length > 0 &&
-    reference.provider.trim().length > 0 &&
-    reference.venue.trim().length > 0 &&
+    typeof reference.id === "string" && reference.id.trim().length > 0 &&
+    typeof reference.provider === "string" && reference.provider.trim().length > 0 &&
+    typeof reference.venue === "string" && reference.venue.trim().length > 0 &&
     Number.isFinite(reference.strength) && reference.strength > 0 && reference.strength <= 1 &&
     Number.isFinite(reference.quality) && reference.quality > 0 && reference.quality <= 100 &&
     Number.isSafeInteger(reference.observedAtMs) &&
@@ -365,7 +366,9 @@ function referenceVotes(
     (reference.relationship === "macro_context" || reference.relationship === "correlated_market") &&
     (reference.assetClass === target.assetClass || reference.relationship === "macro_context")
   ).map(reference => ({
-    id: reference.id,
+    // One provider/venue is one independent vote even if it emits multiple
+    // reference records or appears in both the source and reference inputs.
+    id: reference.provider + "|" + reference.venue,
     score: (reference.bias === "BUY BIAS" ? 1 : -1) * reference.strength,
     weight: reference.quality / 100,
   }));
