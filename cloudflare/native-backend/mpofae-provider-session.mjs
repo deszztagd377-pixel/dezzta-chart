@@ -18,6 +18,7 @@ import {
   createAlcorSnapshotUrl,
   parseAlcorMboSnapshot,
   parseAlcorMboFrame,
+  isAlcorSubscriptionAck,
 } from "./alcor-mbo-adapter.mjs";
 import {
   HIBACHI_V1_MARKET_WS_URL,
@@ -348,10 +349,6 @@ export class MpoFaeProviderSession {
           }
         }, 20_000);
       }
-      if (config.provider === "alcor_exchange") {
-        state.snapshotLoading = true;
-        void this.enqueueSnapshot(() => this.fetchAndApplySnapshot(state, socket));
-      }
     });
 
     socket.addEventListener("message", event => {
@@ -359,6 +356,13 @@ export class MpoFaeProviderSession {
       state.lastMessageAtMs = this.now();
       state.staleReported = false;
       try {
+        if (config.provider === "alcor_exchange" && isAlcorSubscriptionAck(event.data, config.marketId)) {
+          if (!state.snapshotReady && !state.snapshotLoading) {
+            state.snapshotLoading = true;
+            void this.enqueueSnapshot(() => this.fetchAndApplySnapshot(state, socket));
+          }
+          return;
+        }
         if (config.provider === "strike_finance" && isStrikeL3SubscriptionAck(event.data)) {
           if (!state.snapshotReady && !state.snapshotLoading) {
             state.snapshotLoading = true;
