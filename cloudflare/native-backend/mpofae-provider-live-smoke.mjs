@@ -85,6 +85,7 @@ function probeWebSocket({ provider, url, subscriptions, parse, isAck, timeoutMs 
       websocketUrl: url,
       handshake: "NOT_STARTED",
       subscriptionAck: false,
+      subscriptionAckIds: [],
       actualEventCount: 0,
       eventCounts: {},
       firstEvent: null,
@@ -144,7 +145,14 @@ function probeWebSocket({ provider, url, subscriptions, parse, isAck, timeoutMs 
       let frame;
       try {
         const frames = parseFrames(message.data);
-        if (frames.some(isAck)) report.subscriptionAck = true;
+        for (const frame of frames) {
+          if (isAck(frame)) {
+            report.subscriptionAck = true;
+            if (Number.isSafeInteger(frame.id) && !report.subscriptionAckIds.includes(frame.id)) {
+              report.subscriptionAckIds.push(frame.id);
+            }
+          }
+        }
         const events = parse(message.data);
         for (const event of events) recordEvent(report, event);
         if (report.actualEventCount > 0) report.subscriptionAck = true;
