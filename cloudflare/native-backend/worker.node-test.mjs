@@ -1461,9 +1461,13 @@ test("Spot ticket issuance requires explicit zero-cost billing verification", as
   assert.deepEqual(await response.json(), { error: "spot_source_terms_or_zero_cost_billing_not_verified" });
 });
 
-test("Spot downstream handshake reports global OFF before inspecting ticket material", async () => {
+test("Spot downstream handshake enforces the server-wide Global OFF gate before inspecting ticket material", async () => {
+  const statements = [];
   const db = {
-    prepare() { return { async first() { return { enabled: 0 }; }, bind() { return this; } }; },
+    prepare(sql) {
+      statements.push(sql);
+      return { async first() { return { enabled: 0 }; }, bind() { return this; } };
+    },
     async batch() { return []; },
   };
   const namespace = { idFromName() { return "spot"; }, get() {
@@ -1477,6 +1481,8 @@ test("Spot downstream handshake reports global OFF before inspecting ticket mate
     error: "spot_market_data_disabled_or_zero_cost_gate_missing",
     reason: "market_data_disabled",
   });
+  assert.equal(statements.length, 1);
+  assert.match(statements[0], /EXISTS \(SELECT 1 FROM websocket_server_control WHERE id=1 AND enabled=1\)/);
 });
 
 test("Spot downstream handshake requires explicit zero-cost billing verification", async () => {
