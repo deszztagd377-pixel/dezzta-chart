@@ -56,7 +56,7 @@
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/00b2e3e964ef05c0ef239ab5c63ce984f5be266c",
       "https://docs.lighter.xyz/api/websocket",
-      "https://docs.strikefinance.org/api/l3/websocket",
+      "https://docs.strikefinance.org/api/market/websocket",
       "https://docs.alcor.exchange/developers-api/order-book/sdk",
       "https://api-doc.hibachi.xyz/v2/websocket",
       "https://github.com/deszztagd377-pixel/dezzta-chart/blob/work/cloudflare-native-backend/docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md",
@@ -68,7 +68,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718657",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718607",
       "https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails",
-      "https://api.strikefinance.org/v2/l3/snapshot?symbol=BTC-USD",
+      "https://api.strikefinance.org/price/v2/depth?symbol=BTC-USD&limit=1000",
       "https://api.alcor.exchange/telos/book/markets/2/book",
       "https://data-api.hibachi.xyz/market/inventory",
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/7b899ef82fbc10f8b6046bcc618220e2cd41dccc",
@@ -90,7 +90,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53101774183",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226661"
     ],
-    "catatan": "🟢 Lighter, Strike, Alcor and Hibachi adapters are wired through MpoFaeProviderSession; parser/session and sequence tests pass exact-commit CI. Direct upstream smoke repeatedly observed Lighter and Hibachi events; Alcor event was observed once in an earlier window but is intermittent (later short windows had handshake/ack without event); Strike was intentionally skipped because closed-beta access/terms are unverified. 🔴 Production provider rights remain BLOCKED, item_count=0 for the four new providers, active mappings=0, and no Worker/DO→APK same-event proof exists. cTrader remains retired."
+    "catatan": "🔴 Existing Strike L3 adapter was invalid: it used undocumented /ws/l3 and /v2/l3 endpoints. A replacement adapter now targets the official public /ws/price depth + trade channels and /price/v2/depth snapshot; tests and CI are pending. Official docs describe aggregated L2 and executed trades, not MBO/L3, so Strike MBO is UNAVAILABLE. The new smoke policy permits bounded unauthenticated read-only diagnostics while production redistribution approval remains false. Lighter, Alcor and Hibachi adapters remain wired but production rights gates are not approved; D1 mappings remain empty and no Worker/DO→APK same-event proof exists. Internal gate status is not provider rejection. cTrader remains retired."
   },
   {
     "id": "S1-d",
@@ -181,7 +181,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718657",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718607",
       "https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails",
-      "https://api.strikefinance.org/v2/l3/snapshot?symbol=BTC-USD",
+      "https://api.strikefinance.org/price/v2/depth?symbol=BTC-USD&limit=1000",
       "https://api.alcor.exchange/telos/book/markets/2/book",
       "https://data-api.hibachi.xyz/market/inventory",
       "https://github.com/deszztagd377-pixel/dezzta-chart/blob/work/cloudflare-native-backend/docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md",
