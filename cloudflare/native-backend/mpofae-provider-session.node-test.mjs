@@ -126,29 +126,38 @@ test("MPOFAE Lighter sequence gap emits reset and schedules reconnect", () => {
   assert.ok(session.states.get("lighter").reconnectTimer !== null);
 });
 
-test("MPOFAE Strike session seeds from REST snapshot before applying sequenced L3 events", async () => {
+test("MPOFAE Strike session seeds official L2 snapshot, validates pu continuity, and preserves executed trades", async () => {
   const snapshot = {
-    type: "l3_snapshot", symbol: "BTC-USD", last_sequence: 9, timestamp: 1797076850000,
-    bids: [{ price: "100", orders: [{ order_id: "maker-1", size: "1" }] }], asks: [],
+    lastUpdateId: "9", T: 1797076850000,
+    bids: [["100", "1"]], asks: [["101", "2"]],
   };
   const { downstreamSocket, upstream } = makeSession({
     provider: "strike_finance", marketId: null, symbol: "BTC-USD", marketType: "perpetual",
-    venue: "strike_finance:perpetual", sequenceMode: "consecutive",
+    venue: "strike_finance:perpetual", sequenceMode: "begin_sequence",
   }, { fetchImpl: async () => ({ ok: true, json: async () => snapshot }) });
   upstream.open();
+  assert.deepEqual(upstream.sent.map(value => JSON.parse(value)), [
+    { method: "subscribe", channel: "depth", symbol: "BTC-USD", id: 1 },
+    { method: "subscribe", channel: "trade", symbol: "BTC-USD", id: 2 },
+  ]);
   await new Promise(resolve => setImmediate(resolve));
   upstream.message({
-    type: "l3_update", symbol: "BTC-USD", action: "partial_fill", order_id: "maker-1",
-    taker_order_id: "taker-1", side: "sell", price: "100", delta_size: "-0.2",
-    remaining_size: "0.8", sequence: 10, trade_id: 44, order_type: "fill",
-    timestamp: 1797076851000, last_in_event: true,
+    e: "depthUpdate", E: 1797076851000, T: 1797076850900, s: "BTC-USD",
+    U: "10", u: "10", pu: "9", b: [["100", "0.8"]], a: null,
   });
-  const marketEvents = downstreamSocket.sent.map(value => JSON.parse(value)).filter(value => value.type === "market_data");
-  assert.deepEqual(marketEvents.map(value => value.event.type), ["book_snapshot", "mbo_order_event"]);
-  assert.equal(marketEvents[1].sequenceIntegrity, "sequence_validated");
-  assert.equal(marketEvents[1].event.sequence, "10");
+  upstream.message({
+    e: "trade", E: 1797076851100, T: 1797076851050, s: "BTC-USD",
+    t: "44", seq: "7", p: "100", q: "0.2", m: true, order_type: "fill",
+  });
+  const events = downstreamSocket.sent.map(value => JSON.parse(value)).filter(value => value.type === "market_data");
+  assert.deepEqual(events.map(value => value.event.type), ["book_snapshot", "book_delta", "trade"]);
+  assert.equal(events[1].sequenceIntegrity, "sequence_validated");
+  assert.equal(events[1].event.previousSequence, "9");
+  assert.equal(events[1].event.sequence, "10");
+  assert.equal(events[2].sequenceIntegrity, "trade_sequence_deduplicated");
+  assert.equal(events[2].event.aggressorSide, "sell");
+  assert.equal(events[2].event.tradeId, "44");
 });
-
 test("MPOFAE Alcor session seeds the Telos DEX book and preserves venue sequence", async () => {
   const snapshot = {
     market_id: "2", symbol: "TLOS-USDT", seq: "80",
