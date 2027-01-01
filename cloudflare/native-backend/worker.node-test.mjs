@@ -3042,3 +3042,66 @@ test("MPOFAE WebSocket rejects a handshake without a one-time ticket", async () 
   assert.equal(response.status, 401);
   assert.deepEqual(await response.json(), { error: "mpofae_websocket_ticket_required" });
 });
+
+test("MPOFAE Worker preserves provider connection-capacity rejection from the control Durable Object", async () => {
+  const canonicalId = "11111111-1111-4111-8111-111111111111";
+  const db = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async first() {
+          if (sql.includes("UPDATE mpofae_websocket_tickets")) {
+            return {
+              subject_id: "firebase-user-123",
+              canonical_id: canonicalId,
+              providers_json: '["strike_finance"]',
+            };
+          }
+          if (sql.includes("mpofae_market_data_control")) return { enabled: 1 };
+          if (sql.includes("account_market_feed_controls")) return { enabled: 1 };
+          if (sql.includes("provider_catalog_sync_state")) {
+            return { sync_state: "ready", item_count: 1, last_error_code: null };
+          }
+          if (sql.includes("provider_instrument_mappings")) {
+            return {
+              provider: "strike_finance",
+              provider_market_id: null,
+              provider_symbol: "BTC-USD",
+              market_type: "perpetual",
+              venue: "strike_finance",
+              sequence_mode: "consecutive",
+            };
+          }
+          return null;
+        },
+        async run() { return { success: true, meta: { changes: 1 } }; },
+      };
+    },
+    async batch() { return []; },
+  };
+  const namespace = {
+    idFromName: value => value,
+    get: () => ({
+      fetch: async () => Response.json({
+        error: "provider_connection_capacity_reached",
+        provider: "strike_finance",
+        limit: 8,
+      }, { status: 429 }),
+    }),
+  };
+  const ticket = "a".repeat(64);
+  const response = await connectMpoFaeWebSocket(request("/ws/mpofae-market-data", {
+    headers: {
+      Upgrade: "websocket",
+      "Sec-WebSocket-Protocol": "dezzta.mpofae.v1, dezzta.mpofae-ticket." + ticket,
+    },
+  }), {
+    DB: db,
+    QUOTE_HUB: namespace,
+    STRIKE_SOURCE_APPROVED: "true",
+    STRIKE_PROVIDER_TERMS_VERIFIED: "true",
+    STRIKE_ZERO_COST_BILLING_VERIFIED: "true",
+  });
+  assert.equal(response.status, 429);
+  assert.deepEqual(await response.json(), { error: "provider_connection_capacity_reached" });
+});
