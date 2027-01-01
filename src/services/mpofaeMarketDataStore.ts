@@ -210,7 +210,8 @@ export class MpoFaeMarketDataStore {
         bookState = "snapshot_plus_deltas";
       } else if (previous.bookState === "not_observed") {
         bookState = "mbo_event_without_snapshot";
-      }    }
+      }
+    }
 
     const recentEvents = [...previous.recentEvents, observation].slice(-MAX_RECENT_EVENTS_PER_SOURCE);
     source.snapshot = Object.freeze({
