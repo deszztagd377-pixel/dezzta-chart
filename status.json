@@ -22,7 +22,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226661",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53101774183"
     ],
-    "catatan": "🟢 Binance Spot public catalogue remains fresh at 1,389 real instruments; exact-commit CI and post-deploy HTTP/WSS readiness checks passed. 🟡 Public WSS evidence does not prove an authenticated same-event path from Binance through Worker to a physical Android APK. 🔴 Same-event phone E2E remains unverified; Global WebSocket OFF remains 0."
+    "catatan": "🟢 Binance Spot public catalogue remains fresh at 1,389 real instruments. Binance Spot provider-availability gate is ON (revision 4), but this is not a live stream: global WebSocket server OFF, account opt-ins=0, Spot shards=0 and unused tickets=0. 🟡 Public WSS evidence does not prove an authenticated same-event path from Binance through Worker to a physical Android APK. 🔴 Same-event phone E2E remains unverified."
   },
   {
     "id": "S1-b",
