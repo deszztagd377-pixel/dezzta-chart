@@ -87,3 +87,26 @@ test("Strike ignores subscription acknowledgements and rejects malformed or mism
     t: "1", seq: "1", p: "100", q: "1", m: "false", order_type: "fill",
   }, { symbol: "BTC-USD" }), /maker-side flag/);
 });
+
+test("Strike raw REST and WebSocket JSON preserve uint64 numeric tokens above Number.MAX_SAFE_INTEGER", () => {
+  const snapshot = parseStrikeDepthSnapshot(
+    '{"lastUpdateId":9007199254740993,"T":1797076850000,"bids":[],"asks":[]}',
+    { symbol: "BTC-USD", marketType: "perpetual" },
+  );
+  assert.equal(snapshot.sequence, "9007199254740993");
+
+  const event = parseStrikeMarketFrame(
+    '{"e":"depthUpdate","E":1797076851100,"T":1797076851050,"s":"BTC-USD","U":9007199254740994,"u":9007199254740996,"pu":9007199254740993,"b":[],"a":[]}',
+    { symbol: "BTC-USD", marketType: "perpetual" },
+  )[0];
+  assert.equal(event.firstSequence, "9007199254740994");
+  assert.equal(event.sequence, "9007199254740996");
+  assert.equal(event.previousSequence, "9007199254740993");
+
+  const trade = parseStrikeMarketFrame(
+    '{"e":"trade","E":1797076851200,"T":1797076851150,"s":"BTC-USD","t":9007199254740993,"seq":9007199254740995,"p":"100","q":"1","m":false,"order_type":"fill"}',
+    { symbol: "BTC-USD", marketType: "perpetual" },
+  )[0];
+  assert.equal(trade.tradeId, "9007199254740993");
+  assert.equal(trade.sequence, "9007199254740995");
+});
