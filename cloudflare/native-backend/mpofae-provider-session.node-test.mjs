@@ -60,6 +60,7 @@ function makeSession(provider, options = {}) {
   const controlSocket = new FakeSocket("control");
   controlSocket.readyState = 1;
   FakeUpstreamSocket.instances = [];
+  let snapshotFetches = 0;
   const session = new MpoFaeProviderSession({
     downstreamSocket,
     controlSocket,
@@ -126,17 +127,24 @@ test("MPOFAE Lighter sequence gap emits reset and schedules reconnect", () => {
   assert.ok(session.states.get("lighter").reconnectTimer !== null);
 });
 
-test("MPOFAE Strike session seeds from REST snapshot before applying sequenced L3 events", async () => {
+test("MPOFAE Strike waits for L3 subscription ACK before snapshot and applies sequenced MBO events", async () => {
   const snapshot = {
     type: "l3_snapshot", symbol: "BTC-USD", last_sequence: 9, timestamp: 1797076850000,
     bids: [{ price: "100", orders: [{ order_id: "maker-1", size: "1" }] }], asks: [],
   };
+  let snapshotFetches = 0;
   const { downstreamSocket, upstream } = makeSession({
     provider: "strike_finance", marketId: null, symbol: "BTC-USD", marketType: "perpetual",
     venue: "strike_finance:perpetual", sequenceMode: "consecutive",
-  }, { fetchImpl: async () => ({ ok: true, json: async () => snapshot }) });
+  }, { fetchImpl: async () => {
+    snapshotFetches += 1;
+    return { ok: true, json: async () => snapshot };
+  } });
   upstream.open();
+  assert.equal(snapshotFetches, 0, "snapshot must wait for the subscription ACK");
+  upstream.message({ id: 1, result: null });
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(snapshotFetches, 1);
   upstream.message({
     type: "l3_update", symbol: "BTC-USD", action: "partial_fill", order_id: "maker-1",
     taker_order_id: "taker-1", side: "sell", price: "100", delta_size: "-0.2",
@@ -166,12 +174,19 @@ test("MPOFAE Alcor session seeds the Telos DEX book and preserves venue sequence
       venue: "alcor:telos", sequenceMode: "consecutive",
     }],
     WebSocketImpl: FakeUpstreamSocket,
-    fetchImpl: async () => ({ ok: true, json: async () => snapshot }),
+    fetchImpl: async () => {
+      snapshotFetches += 1;
+      return { ok: true, json: async () => snapshot };
+    },
     now: () => 1797076850000, ...timers(),
   }).start();
   const upstream = FakeUpstreamSocket.instances[0];
   upstream.open();
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(snapshotFetches, 0, "Alcor snapshot must wait for subscription ACK");
+  upstream.message({ ok: true, channel: "market:2" });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(snapshotFetches, 1);
   upstream.message({
     channel: "market:2", block: 100,
     events: [{ type: 2, market_id: "2", seq: "81", time: 1797076851, id: "9002", owner: "maker", side: 0, price: "1.25", qty: "5", qty_rem: "5" }],
@@ -227,6 +242,27 @@ test("MPOFAE control-plane OFF waits for upstream socket closure and returns an 
   assert.equal(upstream.readyState, 3);
   assert.equal(downstreamSocket.readyState, 3);
   assert.equal(session.stopped, true);
+});
+
+test("MPOFAE repeated OFF does not confirm shutdown while an upstream socket is still closing", async () => {
+  const { session, upstream } = makeSession(lighterConfig);
+  upstream.open();
+  upstream.close = function (code = 1000, reason = "") {
+    this.closed = { code, reason };
+    this.readyState = 2;
+  };
+  session.setTimeout = callback => {
+    queueMicrotask(callback);
+    return 999;
+  };
+
+  const first = await session.stop("account_off", { closeDownstream: false, closeControl: false });
+  assert.equal(first.confirmed, false);
+  assert.equal(upstream.readyState, 2);
+
+  const second = await session.stop("account_off", { closeDownstream: false, closeControl: false });
+  assert.equal(second.confirmed, false);
+  assert.equal(upstream.readyState, 2);
 });
 
 test("MPOFAE rejects unsupported providers and inconsistent sequence contracts", () => {
