@@ -266,6 +266,50 @@ test("MPOFAE repeated OFF does not confirm shutdown while an upstream socket is 
   assert.equal(upstream.readyState, 2);
 });
 
+test("MPOFAE repeated OFF retains downstream closure confirmation requirements", async () => {
+  const { session, downstreamSocket, upstream } = makeSession(lighterConfig);
+  upstream.open();
+  downstreamSocket.close = function (code = 1000, reason = "") {
+    this.closed = { code, reason };
+    this.readyState = 2;
+  };
+  session.setTimeout = callback => {
+    queueMicrotask(callback);
+    return 999;
+  };
+
+  const first = await session.stop("manual_off", { closeDownstream: true, closeControl: false });
+  assert.equal(first.confirmed, false);
+  assert.equal(downstreamSocket.readyState, 2);
+
+  downstreamSocket.readyState = 3;
+  const second = await session.stop("repeat_off", { closeDownstream: false, closeControl: false });
+  assert.equal(second.confirmed, true);
+});
+
+test("MPOFAE repeated OFF can add control-socket closure and waits for it", async () => {
+  const { session, controlSocket, upstream } = makeSession(lighterConfig);
+  upstream.open();
+  const first = await session.stop("upstream_only", { closeDownstream: false, closeControl: false });
+  assert.equal(first.confirmed, true);
+
+  controlSocket.close = function (code = 1000, reason = "") {
+    this.closed = { code, reason };
+    this.readyState = 2;
+  };
+  session.setTimeout = callback => {
+    queueMicrotask(callback);
+    return 999;
+  };
+  const second = await session.stop("include_control", { closeDownstream: false, closeControl: true });
+  assert.equal(second.confirmed, false);
+  assert.equal(controlSocket.readyState, 2);
+
+  controlSocket.readyState = 3;
+  const third = await session.stop("confirm_control", { closeDownstream: false, closeControl: false });
+  assert.equal(third.confirmed, true);
+});
+
 test("MPOFAE rejects unsupported providers and inconsistent sequence contracts", () => {
   const downstreamSocket = new FakeSocket();
   downstreamSocket.readyState = 1;
