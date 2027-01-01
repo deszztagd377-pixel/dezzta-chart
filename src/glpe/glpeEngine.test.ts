@@ -273,6 +273,32 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.D.spreads[0].venue).toBe("binance:spot");
   });
 
+  it("does not let stale Binance trades bias a fresh neutral quote", () => {
+    const staleTrade = {
+      type: "trade", provider: "binance_spot", symbol: "BTCUSDT",
+      tradeId: "9002", price: "100", quantity: "20", takerSide: "buy",
+      eventTimeMs: now - 60_000, receivedAtMs: now - 60_000,
+    } as SpotMarketEvent;
+    const freshTicker = {
+      type: "book_ticker", provider: "binance_spot", symbol: "BTCUSDT",
+      updateId: 78, bidPrice: "99", bidQuantity: "5",
+      askPrice: "101", askQuantity: "5", eventTimeMs: now - 10, receivedAtMs: now - 5,
+    } as SpotMarketEvent;
+    const adapted = glpeSourceFromBinanceSpotEvents(
+      target.canonicalInstrumentId, "binance:spot", [staleTrade, freshTicker],
+    );
+    const result = evaluateGlpe({
+      mode: "GLOBAL_MODE",
+      target,
+      sources: [adapted],
+      nowMs: now,
+      minIndependentSources: 1,
+      maxAgeMs: 10_000,
+    });
+    expect(result.decision.bias).toBe("WAIT");
+    expect(result.components.E.sources[0].signalScore).toBe(0);
+  });
+
   it("adapts BIQUOTE indicative quotes for spread normalization but not fake traded flow", () => {
     const quote: BiquoteQuoteEvent = {
       type: "market_data.quote.tick",
