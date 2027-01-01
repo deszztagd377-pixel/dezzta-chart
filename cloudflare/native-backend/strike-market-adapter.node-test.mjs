@@ -67,7 +67,7 @@ test("Strike trade prints preserve execution ID, per-symbol sequence, aggressor 
 
 test("Strike ignores newline-batched subscription acknowledgements", () => {
   assert.deepEqual(
-    parseStrikeMarketFrame('{"id":1,"result":null}\\n{"id":2,"result":null}', { symbol: "BTC-USD" }),
+    parseStrikeMarketFrame('{"id":1,"result":null}\n{"id":2,"result":null}', { symbol: "BTC-USD" }),
     [],
   );
 });
