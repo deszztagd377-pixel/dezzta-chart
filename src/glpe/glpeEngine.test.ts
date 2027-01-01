@@ -292,8 +292,8 @@ describe("GLPE six-component decision engine", () => {
       mode: "PRECISION_MODE_ENTRY_FOR_INDONESIA",
       target: { ...target, assetClass: "fx", symbol: "EURUSD", selectedVenue: "biquote:fx:indicative" },
       sources: [
-        source("lighter", "lighter:perpetual", "global", 9, 1),
-        source("hibachi", "hibachi:perpetual", "global", 8, 1),
+        source("global_fx_a", "fx-venue:a", "global", 9, 1),
+        source("global_fx_b", "fx-venue:b", "global", 8, 1),
         adapted,
       ],
       nowMs: now,
