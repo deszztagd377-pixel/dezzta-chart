@@ -14,13 +14,15 @@ export type MpoFaeBookObservationState =
   | "snapshot_plus_deltas"
   | "delta_without_snapshot"
   | "resync_required"
-  | "mbo_event_without_snapshot";
+  | "mbo_event_without_snapshot"
+  | "book_payload_unavailable";
 export interface MpoFaeEventObservation {
   type: string;
   providerTimestampMs: string | number | null;
   receivedAtMs: number;
   sequenceIntegrity: string;
   event: Readonly<Record<string, unknown>>;
+  payloadStored: boolean;
 }
 export interface MpoFaeSourceSnapshot extends MpoFaeSourceIdentity {
   eventCount: number;
@@ -50,9 +52,10 @@ interface InstrumentEntry {
 }
 const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PROVIDERS = new Set<MpoFaeProvider>(["lighter", "strike_finance", "alcor_exchange", "hibachi"]);
-const MAX_INSTRUMENTS = 32;
-const MAX_SOURCES_PER_INSTRUMENT = 8;
-const MAX_RECENT_EVENTS_PER_SOURCE = 100;
+const MAX_INSTRUMENTS = 4;
+const MAX_SOURCES_PER_INSTRUMENT = 6;
+const MAX_RECENT_EVENTS_PER_SOURCE = 32;
+const MAX_EVENT_PAYLOAD_BYTES = 16 * 1024;
 const EMPTY_SNAPSHOT: MpoFaeInstrumentSnapshot = Object.freeze({
   canonicalInstrumentId: null,
   sources: Object.freeze([]),
@@ -141,12 +144,19 @@ export class MpoFaeMarketDataStore {
         marketType: typeof event.marketType === "string" && event.marketType.trim()
           ? event.marketType : "unknown",
       };
+      let serializedEvent: string;
+      try { serializedEvent = JSON.stringify(event); }
+      catch { return false; }
+      const payloadStored = new TextEncoder().encode(serializedEvent).byteLength <= MAX_EVENT_PAYLOAD_BYTES;
       observation = Object.freeze({
         type: event.type,
         providerTimestampMs: message.providerTimestampMs,
         receivedAtMs: message.receivedAtMs,
-        sequenceIntegrity: message.sequenceIntegrity,
-        event: Object.freeze({ ...event }),
+        sequenceIntegrity: payloadStored ? message.sequenceIntegrity : "event_payload_omitted_size_limit",
+        event: Object.freeze(payloadStored
+          ? { ...event }
+          : { type: event.type, payloadOmitted: "event_size_limit" }),
+        payloadStored,
       });
     } else if (message.type === "book_reset") {
       if (typeof message.reason !== "string" || !validReceivedAt(message.timestampMs)) return false;
@@ -168,6 +178,7 @@ export class MpoFaeMarketDataStore {
         receivedAtMs: message.timestampMs,
         sequenceIntegrity: "resync_required",
         event: Object.freeze({ type: "book_reset", provider: message.provider, venue: message.venue, reason: message.reason }),
+        payloadStored: true,
       });
     } else {
       return false;
@@ -187,7 +198,9 @@ export class MpoFaeMarketDataStore {
     const eventCounts = { ...previous.eventCounts, [observation.type]: (previous.eventCounts[observation.type] ?? 0) + 1 };
     let bookState = previous.bookState;
     if (observation.type === "book_reset") bookState = "resync_required";
-    else if (observation.type === "book_snapshot") bookState = "snapshot_observed";
+    else if (!observation.payloadStored && ["book_snapshot", "book_delta", "mbo_order_event"].includes(observation.type)) {
+      bookState = "book_payload_unavailable";
+    } else if (observation.type === "book_snapshot") bookState = "snapshot_observed";
     else if (observation.type === "book_delta") {
       bookState = previous.bookState === "snapshot_observed" || previous.bookState === "snapshot_plus_deltas"
         ? "snapshot_plus_deltas" : "delta_without_snapshot";
