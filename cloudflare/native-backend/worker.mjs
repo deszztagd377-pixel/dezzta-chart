@@ -1173,7 +1173,9 @@ const MPOFAE_PROVIDER_NAMES = Object.freeze(Object.keys(MPOFAE_PROVIDER_DATASETS
 
 async function getMpoFaeProviderMapping(env, provider, canonicalId, nowNs) {
   const dataset = MPOFAE_PROVIDER_DATASETS[provider];
-  if (!dataset) return { blocked: "unsupported_provider_dataset", category: "internal_configuration" };\n  const approvalGate = providerApprovalGateStatus(env, provider);\n  if (!approvalGate.ready) return { blocked: "internal_provider_gate_not_configured", category: "internal_configuration", missingFlags: approvalGate.missingFlags, providerRejected: false };
+  if (!dataset) return { blocked: "unsupported_provider_dataset", category: "internal_configuration" };
+  const approvalGate = providerApprovalGateStatus(env, provider);
+  if (!approvalGate.ready) return { blocked: "internal_provider_gate_not_configured", category: "internal_configuration", missingFlags: approvalGate.missingFlags, providerRejected: false };
   try {
     const catalog = await env.DB.prepare(
       "SELECT sync_state,item_count,last_error_code FROM provider_catalog_sync_state WHERE provider=? AND dataset=? LIMIT 1",
