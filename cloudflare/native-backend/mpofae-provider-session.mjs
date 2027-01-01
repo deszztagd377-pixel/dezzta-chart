@@ -179,49 +179,6 @@ export class MpoFaeProviderSession {
     });
   }
 
-  applyStrikeTradeEvent(state, event) {
-    const stableIdentity = event.tradeId != null && event.tradeId !== ""
-      ? "trade:" + String(event.tradeId)
-      : event.sequence != null && event.sequence !== ""
-        ? "sequence:" + String(event.sequence)
-        : null;
-    if (stableIdentity !== null && state.seenTradeIds.has(stableIdentity)) return false;
-
-    const sequence = BigInt(event.sequence);
-    let integrity = "trade_sequence_seeded";
-    if (state.lastTradeSequence !== null) {
-      const last = BigInt(state.lastTradeSequence);
-      if (sequence === last + 1n) {
-        integrity = state.tradeSequenceGap ? "trade_sequence_gap_unresolved" : "trade_sequence_validated";
-      } else if (sequence > last + 1n) {
-        state.tradeSequenceGap ||= {
-          expected: (last + 1n).toString(),
-          received: sequence.toString(),
-          reason: "trade_sequence_gap",
-        };
-        integrity = "trade_sequence_gap_detected";
-        this.sendStatus(state, "stale", "strike_trade_sequence_gap_requires_rest_backfill");
-      } else {
-        state.tradeSequenceGap ||= {
-          expected: (last + 1n).toString(),
-          received: sequence.toString(),
-          reason: "trade_sequence_out_of_order",
-        };
-        integrity = "trade_sequence_out_of_order";
-        this.sendStatus(state, "stale", "strike_trade_sequence_out_of_order");
-      }
-    }
-    if (state.lastTradeSequence === null || sequence > BigInt(state.lastTradeSequence)) {
-      state.lastTradeSequence = sequence.toString();
-    }
-    // A sequence gap is sticky until a REST backfill/reconciliation is implemented.
-    // Do not silently restore a "live" trade-integrity state after reconnect.
-    if (state.tradeSequenceGap && integrity === "trade_sequence_validated") {
-      integrity = "trade_sequence_gap_unresolved";
-    }
-    return this.sendTradeEvent(state, event, integrity);
-  }
-
   sendTradeEvent(state, event, integrity) {
     // Only deduplicate when the provider supplies a stable trade identity or
     // event sequence. A timestamp/price/size fingerprint can collapse two
