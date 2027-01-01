@@ -304,7 +304,9 @@ const spotConfiguredReady = spot.sourceApproved === true &&
   spot.providerTermsVerified === true &&
   spot.zeroCostBillingVerified === true;
 const spotProviderEnabled = spot.ingestEnabled === true;
-const spotReady = spotConfiguredReady && spotProviderEnabled;
+// A provider can be configured and its master gate enabled while the server-wide Global OFF gate is closed.
+// Treat the handshake as ready only when all three gates are open; otherwise the expected response is 503.
+const spotReady = spotConfiguredReady && spotProviderEnabled && readiness.body.websocketServerEnabled === true;
 if (requireAuthenticatedSpotLive) {
   assert.equal(expectSpotAccountFeedOn, true,
     "authenticated Spot smoke requires a deliberate account-scoped ON action");
