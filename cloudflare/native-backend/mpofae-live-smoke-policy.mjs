@@ -10,3 +10,7 @@ export function strikeProbePolicy(env = {}) {
       : "closed_beta_access_not_approved",
   });
 }
+
+export function providerSequenceAvailable(event) {
+  return event?.sequenceAvailable ?? (event?.sequence !== undefined && event?.sequence !== null);
+}
