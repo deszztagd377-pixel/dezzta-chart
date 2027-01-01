@@ -65,6 +65,13 @@ test("Strike trade prints preserve execution ID, per-symbol sequence, aggressor 
   assert.equal(event.executionClassification, "on_book_liquidation");
 });
 
+test("Strike ignores newline-batched subscription acknowledgements", () => {
+  assert.deepEqual(
+    parseStrikeMarketFrame('{"id":1,"result":null}\\n{"id":2,"result":null}', { symbol: "BTC-USD" }),
+    [],
+  );
+});
+
 test("Strike ignores subscription acknowledgements and rejects malformed or mismatched events", () => {
   assert.deepEqual(parseStrikeMarketFrame({ result: null, id: 1 }, { symbol: "BTC-USD" }), []);
   assert.throws(() => parseStrikeMarketFrame({
