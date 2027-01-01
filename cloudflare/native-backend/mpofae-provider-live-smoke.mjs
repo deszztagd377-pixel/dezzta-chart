@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { strikeProbePolicy } from "./mpofae-live-smoke-policy.mjs";
+import { strikeProbePolicy, providerSequenceAvailable } from "./mpofae-live-smoke-policy.mjs";
 import {
   LIGHTER_MARKET_WS_URL,
   createLighterSubscribeMessages,
@@ -34,12 +34,23 @@ function parseFrame(raw) {
 
 function recordEvent(report, event) {
   report.actualEventCount += 1;
+  const eventType = String(event.type ?? "unknown");
+  report.eventCounts[eventType] = (report.eventCounts[eventType] || 0) + 1;
+  if (!report.firstBookEvent && ["book_snapshot", "book_delta", "mbo_order_event"].includes(eventType)) {
+    report.firstBookEvent = {
+      type: eventType,
+      eventTimeMs: event.eventTimeMs ?? null,
+      sequence: event.sequence ?? null,
+      sequenceAvailable: providerSequenceAvailable(event),
+      venue: event.venue ?? null,
+    };
+  }
   if (!report.firstEvent) {
     report.firstEvent = {
       type: event.type ?? null,
       eventTimeMs: event.eventTimeMs ?? null,
       sequence: event.sequence ?? null,
-      sequenceAvailable: event.sequenceAvailable ?? event.sequence !== null,
+      sequenceAvailable: providerSequenceAvailable(event),
       venue: event.venue ?? null,
     };
   }
@@ -71,7 +82,9 @@ function probeWebSocket({ provider, url, subscriptions, parse, isAck, timeoutMs 
       handshake: "NOT_STARTED",
       subscriptionAck: false,
       actualEventCount: 0,
+      eventCounts: {},
       firstEvent: null,
+      firstBookEvent: null,
       parseErrorCount: 0,
       firstParseError: null,
       firstParseErrorFrame: null,
