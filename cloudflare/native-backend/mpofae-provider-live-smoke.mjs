@@ -72,6 +72,8 @@ async function readSnapshot(url, parser, { rawText = false, headers = {} } = {})
       sequence: snapshot.sequence ?? null,
       bidLevels: Array.isArray(snapshot.bids) ? snapshot.bids.length : null,
       askLevels: Array.isArray(snapshot.asks) ? snapshot.asks.length : null,
+      orderCountSource: Array.isArray(snapshot.orders) ? "orders[]" :
+        Number.isSafeInteger(snapshot.orderCount) ? "snapshot.orderCount" : "fifo_orders_in_bid_ask_levels",
       orderCount: Array.isArray(snapshot.orders) ? snapshot.orders.length :
         Number.isSafeInteger(snapshot.orderCount) ? snapshot.orderCount :
         (Array.isArray(snapshot.bids) ? snapshot.bids.reduce((sum, level) => sum + (level.orders?.length || 0), 0) : 0) +
