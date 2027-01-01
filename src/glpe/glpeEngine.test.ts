@@ -187,6 +187,40 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.F.invalidators).toContain("selected_venue_has_no_directional_confirmation");
   });
 
+  it("invalidates precision entry when the selected venue book is crossed", () => {
+    const local = source("indodax", "indodax:spot", "indonesia_local", 9, 1);
+    local.events = [{
+      type: "book_snapshot",
+      receivedAtMs: now - 100,
+      providerTimestampMs: now - 100,
+      sequenceIntegrity: "snapshot_seeded",
+      event: {
+        type: "book_snapshot",
+        bids: [{ price: "102", quantity: "80" }],
+        asks: [{ price: "101", quantity: "20" }],
+      },
+    }, {
+      type: "trade",
+      receivedAtMs: now - 90,
+      providerTimestampMs: now - 90,
+      sequenceIntegrity: "sequence_validated",
+      event: { type: "trade", takerSide: "buy", quantity: "9" },
+    }];
+    const result = evaluateGlpe({
+      mode: "PRECISION_MODE_ENTRY_FOR_INDONESIA",
+      target: { ...target, selectedVenue: "indodax:spot" },
+      sources: [
+        source("lighter", "lighter:perpetual", "global", 9, 1),
+        source("hibachi", "hibachi:perpetual", "global", 8, 1),
+        local,
+      ],
+      nowMs: now,
+    });
+    expect(result.decision.bias).toBe("WAIT");
+    expect(result.components.F.invalidators).toContain("crossed_or_invalid_book");
+    expect(result.components.F.invalidators).toContain("selected_venue_spread_unavailable");
+  });
+
   it("does not infer aggressor side from Alcor maker-side data", () => {
     const alcor = source("alcor_exchange", "alcor:telos", "global", 0, 0);
     alcor.events = [{
