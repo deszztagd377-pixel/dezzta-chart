@@ -5,12 +5,13 @@ import {
   parseLighterMarketFrame,
 } from "./lighter-market-adapter.mjs";
 import {
-  STRIKE_MARKET_WS_URL,
-  createStrikeSubscribeMessages,
-  createStrikeDepthSnapshotUrl,
-  parseStrikeDepthSnapshot,
-  parseStrikeMarketFrame,
-} from "./strike-market-adapter.mjs";
+  STRIKE_L3_WS_URL,
+  createStrikeL3SubscribeMessage,
+  createStrikeL3SnapshotUrl,
+  parseStrikeL3Snapshot,
+  parseStrikeL3Frame,
+  isStrikeL3SubscriptionAck,
+} from "./strike-l3-adapter.mjs";
 import {
   ALCOR_TELOS_BOOK_WS_URL,
   createAlcorSubscribeMessage,
@@ -46,7 +47,7 @@ function validateProviderConfig(config) {
   if (config.provider === "lighter" || config.provider === "alcor_exchange") {
     if (!/^(0|[1-9][0-9]*)$/.test(String(config.marketId))) throw new TypeError("Provider market id is required");
   }
-  const expectedMode = config.provider === "lighter" || config.provider === "strike_finance" ? "begin_sequence" :
+  const expectedMode = config.provider === "lighter" ? "begin_sequence" :
     config.provider === "hibachi" ? "none" : "consecutive";
   if (config.sequenceMode !== expectedMode) throw new TypeError("Provider sequence mode does not match its contract");
   return Object.freeze({ ...config, marketId: config.marketId == null ? null : String(config.marketId) });
@@ -60,7 +61,7 @@ function parseProviderEvents(state, input) {
     });
   }
   if (config.provider === "strike_finance") {
-    return parseStrikeMarketFrame(input, { symbol: config.symbol, marketType: config.marketType });
+    return parseStrikeL3Frame(input, { symbol: config.symbol, marketType: config.marketType });
   }
   if (config.provider === "alcor_exchange") {
     return parseAlcorMboFrame(input, { marketId: config.marketId, symbol: config.symbol });
@@ -71,7 +72,7 @@ function parseProviderEvents(state, input) {
 function providerSnapshot(state, input) {
   const config = state.config;
   if (config.provider === "strike_finance") {
-    return parseStrikeDepthSnapshot(input, { symbol: config.symbol, marketType: config.marketType });
+    return parseStrikeL3Snapshot(input, { symbol: config.symbol, marketType: config.marketType });
   }
   if (config.provider === "alcor_exchange") {
     return parseAlcorMboSnapshot(input, { marketId: config.marketId, symbol: config.symbol });
@@ -80,14 +81,14 @@ function providerSnapshot(state, input) {
 }
 
 function snapshotUrl(state) {
-  if (state.config.provider === "strike_finance") return createStrikeDepthSnapshotUrl(state.config.symbol);
+  if (state.config.provider === "strike_finance") return createStrikeL3SnapshotUrl(state.config.symbol);
   if (state.config.provider === "alcor_exchange") return createAlcorSnapshotUrl(state.config.marketId);
   return null;
 }
 
 function subscribeMessages(config) {
   if (config.provider === "lighter") return createLighterSubscribeMessages(config.marketId);
-  if (config.provider === "strike_finance") return createStrikeSubscribeMessages(config.symbol);
+  if (config.provider === "strike_finance") return [createStrikeL3SubscribeMessage(config.symbol)];
   if (config.provider === "alcor_exchange") return [createAlcorSubscribeMessage(config.marketId)];
   return [createHibachiV1SubscribeRequest(config.symbol)];
 }
@@ -335,8 +336,7 @@ export class MpoFaeProviderSession {
         pingTimer: null,
         staleReported: false,
         seenTradeIds: new Set(),
-        lastTradeSequence: null,
-        tradeSequenceGap: null,
+        snapshotLoading: false,
         status: "connecting",
       };
       this.states.set(config.provider, state);
@@ -344,6 +344,7 @@ export class MpoFaeProviderSession {
       state.snapshotReady = false;
       state.buffered = [];
       state.hibachiBook = null;
+      state.snapshotLoading = false;
       state.guard?.reset();
       state.lastMessageAtMs = this.now();
       state.staleReported = false;
@@ -353,7 +354,7 @@ export class MpoFaeProviderSession {
     let socket;
     try {
       const url = config.provider === "lighter" ? LIGHTER_MARKET_WS_URL :
-        config.provider === "strike_finance" ? STRIKE_MARKET_WS_URL :
+        config.provider === "strike_finance" ? STRIKE_L3_WS_URL :
         config.provider === "alcor_exchange" ? ALCOR_TELOS_BOOK_WS_URL :
         HIBACHI_V1_MARKET_WS_URL;
       socket = new this.WebSocketImpl(url);
@@ -377,11 +378,7 @@ export class MpoFaeProviderSession {
       state.lastMessageAtMs = this.now();
       try {
         const subscriptions = subscribeMessages(config);
-      if (config.provider === "strike_finance") {
-        socket.send(subscriptions.map(message => JSON.stringify(message)).join("\n"));
-      } else {
         for (const message of subscriptions) socket.send(JSON.stringify(message));
-      }
       } catch {
         this.scheduleReconnect(state, "subscription_send_failed");
         try { socket.close(1011, "Subscription send failed"); } catch {}
@@ -394,7 +391,8 @@ export class MpoFaeProviderSession {
           }
         }, 20_000);
       }
-      if (config.provider === "strike_finance" || config.provider === "alcor_exchange") {
+      if (config.provider === "alcor_exchange") {
+        state.snapshotLoading = true;
         void this.enqueueSnapshot(() => this.fetchAndApplySnapshot(state, socket));
       }
     });
@@ -404,6 +402,13 @@ export class MpoFaeProviderSession {
       state.lastMessageAtMs = this.now();
       state.staleReported = false;
       try {
+        if (config.provider === "strike_finance" && isStrikeL3SubscriptionAck(event.data)) {
+          if (!state.snapshotReady && !state.snapshotLoading) {
+            state.snapshotLoading = true;
+            void this.enqueueSnapshot(() => this.fetchAndApplySnapshot(state, socket));
+          }
+          return;
+        }
         const events = parseProviderEvents(state, event.data);
         for (const item of events) {
           if (config.provider === "strike_finance" || config.provider === "alcor_exchange") {
@@ -474,12 +479,13 @@ export class MpoFaeProviderSession {
         if (this.stopped || state.socket !== socket) return;
         this.applySequencedEvent(state, event);
       }
-      this.sendStatus(state, state.tradeSequenceGap ? "stale" : "live", state.tradeSequenceGap ? "strike_trade_sequence_gap_requires_rest_backfill" : null);
+      this.sendStatus(state, "live");
     } catch (error) {
       this.sendStatus(state, "error", error instanceof Error ? error.message : "provider_snapshot_failed");
       this.scheduleReconnect(state, "provider_snapshot_failed");
       try { socket.close(1011, "Snapshot resynchronization failed"); } catch {}
     } finally {
+      state.snapshotLoading = false;
       this.clearTimeout(timeout);
     }
   }
@@ -490,13 +496,7 @@ export class MpoFaeProviderSession {
       this.resnapshotOrReconnect(state, "provider_requested_resync");
       return;
     }
-    if (event.type === "trade" && state.config.provider === "strike_finance") {
-      this.applyStrikeTradeEvent(state, event);
-      return;
-    }
-    const result = state.guard.acceptUpdate(event.sequence, {
-      beginSequence: state.config.provider === "strike_finance" ? event.previousSequence : null,
-    });
+    const result = state.guard.acceptUpdate(event.sequence);
     if (result.status === "applied") {
       this.sendEvent(state, event, "sequence_validated");
       return;
