@@ -53,7 +53,7 @@ test("production D1 preflight rejects stale, empty, missing-BTC or duplicate cat
     fetchImpl: fakeFetch({ symbols: { ...catalogue, instruments: [] } }),
   }), /at least one instrument/);
   await assert.rejects(() => verifyProductionD1Preflight({
-    fetchImpl: fakeFetch({ symbols: [{ rawSymbol: "ETHUSDT" }] }),
+    fetchImpl: fakeFetch({ symbols: { ...catalogue, instruments: [{ rawSymbol: "ETHUSDT" }] } }),
   }), /include BTCUSDT/);
   await assert.rejects(() => verifyProductionD1Preflight({
     fetchImpl: fakeFetch({ symbols: { ...catalogue, instruments: [{ rawSymbol: "BTCUSDT" }, { rawSymbol: "BTCUSDT" }] } }),
