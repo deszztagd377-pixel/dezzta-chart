@@ -97,8 +97,11 @@ export function parseHibachiV1MarketFrame(input, { symbol, marketType = "unknown
   const data = frame.data === undefined ? null : requireRecord(frame.data, "Hibachi V1 event data");
   if (frame.topic === "orderbook") {
     if (!["Snapshot", "Update"].includes(frame.messageType)) throw new TypeError("Invalid Hibachi V1 orderbook message type");
-    if (!Object.prototype.hasOwnProperty.call(frame, "bid") || !Object.prototype.hasOwnProperty.call(frame, "ask")) throw new TypeError("Hibachi V1 orderbook sides are missing");
-    return [freezeProviderEvent({ type: frame.messageType === "Snapshot" ? "book_snapshot" : "book_delta", provider: "hibachi", venue: "hibachi", marketType, symbol: actualSymbol, sequence: null, sequenceAvailable: false, integrity: "provider_sequence_unavailable", eventTimeMs: null, bids: parseV1BookSide(frame.bid, "bid"), asks: parseV1BookSide(frame.ask, "ask"), depth: frame.depth === undefined ? null : providerUint(frame.depth, "Hibachi V1 depth"), granularity: frame.granularity === undefined ? null : providerDecimal(frame.granularity, "Hibachi V1 granularity", { positive: true }), messageType: frame.messageType })];
+    // The official V1 WebSocket envelope nests orderbook sides and metadata under data.
+    // Retain top-level fallback for older recorded fixtures, but prefer the documented payload.
+    const bookData = data ?? frame;
+    if (!Object.prototype.hasOwnProperty.call(bookData, "bid") || !Object.prototype.hasOwnProperty.call(bookData, "ask")) throw new TypeError("Hibachi V1 orderbook sides are missing");
+    return [freezeProviderEvent({ type: frame.messageType === "Snapshot" ? "book_snapshot" : "book_delta", provider: "hibachi", venue: "hibachi", marketType, symbol: actualSymbol, sequence: null, sequenceAvailable: false, integrity: "provider_sequence_unavailable", eventTimeMs: null, bids: parseV1BookSide(bookData.bid, "bid"), asks: parseV1BookSide(bookData.ask, "ask"), depth: bookData.depth === undefined ? null : providerUint(bookData.depth, "Hibachi V1 depth"), granularity: bookData.granularity === undefined ? null : providerDecimal(bookData.granularity, "Hibachi V1 granularity", { positive: true }), messageType: frame.messageType })];
   }
   if (frame.topic === "trades") {
     const trade = requireRecord(data?.trade, "Hibachi V1 trade");
