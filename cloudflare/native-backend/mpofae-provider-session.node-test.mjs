@@ -156,7 +156,7 @@ test("MPOFAE Strike session seeds official L2 snapshot, validates pu continuity,
   assert.equal(events[1].sequenceIntegrity, "sequence_validated");
   assert.equal(events[1].event.previousSequence, "9");
   assert.equal(events[1].event.sequence, "10");
-  assert.equal(events[2].sequenceIntegrity, "trade_sequence_deduplicated");
+  assert.equal(events[2].sequenceIntegrity, "trade_sequence_seeded");
   assert.equal(events[2].event.aggressorSide, "sell");
   assert.equal(events[2].event.tradeId, "44");
 });
@@ -276,4 +276,40 @@ test("MPOFAE deduplicates trades only when a stable trade ID or event sequence e
   const events = downstreamSocket.sent.map(value => JSON.parse(value)).filter(value => value.type === "market_data" && value.event.type === "trade");
   assert.equal(events.length, 1);
   assert.equal(events[0].sequenceIntegrity, "provider_trade_id_deduplicated");
+});
+
+test("MPOFAE Strike trade sequence gaps mark the trade feed stale and stay unresolved", async () => {
+  const snapshot = {
+    lastUpdateId: "9", T: 1797076850000,
+    bids: [["100", "1"]], asks: [["101", "2"]],
+  };
+  const { downstreamSocket, upstream } = makeSession({
+    provider: "strike_finance", marketId: null, symbol: "BTC-USD", marketType: "perpetual",
+    venue: "strike_finance:perpetual", sequenceMode: "begin_sequence",
+  }, { fetchImpl: async () => ({ ok: true, json: async () => snapshot }) });
+  upstream.open();
+  await new Promise(resolve => setImmediate(resolve));
+  upstream.message({
+    e: "depthUpdate", E: 1797076851000, T: 1797076850900, s: "BTC-USD",
+    U: "10", u: "10", pu: "9", b: [], a: null,
+  });
+  const makeTrade = (tradeId, sequence) => ({
+    e: "trade", E: 1797076851100, T: 1797076851050, s: "BTC-USD",
+    t: String(tradeId), seq: String(sequence), p: "100", q: "0.2", m: true, order_type: "fill",
+  });
+  upstream.message(makeTrade(44, 7));
+  upstream.message(makeTrade(45, 9));
+  upstream.message(makeTrade(46, 10));
+  const messages = downstreamSocket.sent.map(value => JSON.parse(value));
+  const trades = messages.filter(value => value.type === "market_data" && value.event.type === "trade");
+  assert.deepEqual(trades.map(value => value.sequenceIntegrity), [
+    "trade_sequence_seeded",
+    "trade_sequence_gap_detected",
+    "trade_sequence_gap_unresolved",
+  ]);
+  assert.ok(messages.some(value =>
+    value.type === "provider_status" &&
+    value.status === "stale" &&
+    value.reason === "strike_trade_sequence_gap_requires_rest_backfill"
+  ));
 });
