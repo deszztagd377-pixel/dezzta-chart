@@ -1851,8 +1851,16 @@ async function ownerMarketFeedControl(request, env) {
   } else {
     const global = await env.DB.prepare("SELECT enabled FROM mpofae_market_data_control WHERE id=1").first();
     if (global?.enabled !== 1) return json({ enabled: false, error: "mpofae_global_control_off" }, 409);
-    if (!providerRightsApproved(env, provider)) {
-      return json({ enabled: false, provider, error: "provider_rights_or_zero_cost_gate_blocked" }, 409);
+    const approvalGate = providerApprovalGateStatus(env, provider);
+    if (!approvalGate.ready) {
+      return json({
+        enabled: false,
+        provider,
+        error: "internal_provider_gate_not_configured",
+        category: "internal_configuration",
+        missingFlags: approvalGate.missingFlags,
+        providerRejected: false,
+      }, 409);
     }
   }
   try {
@@ -2061,15 +2069,18 @@ async function getProviderHealth(env) {
     const newProvider = (provider, label, marketScope, dataTypes) => {
       const catalog = catalogByProvider.get(provider);
       const mappingCount = Number(mappingByProvider.get(provider) || 0);
-      const rightsApproved = providerRightsApproved(env, provider);
+      const approvalGate = providerApprovalGateStatus(env, provider);
+      const rightsApproved = approvalGate.ready;
       const ready = rightsApproved && catalog?.sync_state === "ready" &&
         Number(catalog.item_count) > 0 && mappingCount > 0;
-      const reason = !rightsApproved ? "rights_verification_required" :
+      const reason = !rightsApproved ? "internal_provider_gate_not_configured" :
         !catalog || catalog.sync_state !== "ready" ? (catalog?.last_error_code || "catalogue_not_ready") :
         mappingCount < 1 ? "instrument_mapping_unavailable" : null;
       return {
         id: provider, label, status: ready ? "ready" : rightsApproved ? "pending" : "blocked",
-        reason, marketScope, dataTypes, venueIdentityPreserved: true,
+        reason, category: !rightsApproved ? "internal_configuration" : null,
+        missingApprovalFlags: approvalGate.missingFlags, providerRejected: false,
+        marketScope, dataTypes, venueIdentityPreserved: true,
         rightsApproved, catalogState: catalog?.sync_state || "missing",
         catalogItemCount: Number(catalog?.item_count || 0), activeMappingCount: mappingCount,
         wssEventVerified: false, workerIntegrated: true, androidE2EVerified: false,
