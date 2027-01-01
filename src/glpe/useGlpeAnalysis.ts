@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMpoFaeMarketDataSnapshot } from "../services/mpofaeMarketDataStore";
 import {
   evaluateGlpe,
@@ -24,6 +24,13 @@ export function useGlpeAnalysis(
   options: UseGlpeAnalysisOptions,
 ): { analysis: GlpeEvaluation | null; sourceRevision: number } {
   const snapshot = useMpoFaeMarketDataSnapshot(canonicalInstrumentId);
+  const [clockNow, setClockNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (options.nowMs !== undefined) return undefined;
+    const timer = window.setInterval(() => setClockNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [options.nowMs]);
+  const analysisNowMs = options.nowMs ?? clockNow;
   const analysis = useMemo(() => {
     if (!options.target || !canonicalInstrumentId) return null;
     return evaluateGlpe({
@@ -34,10 +41,10 @@ export function useGlpeAnalysis(
         ...(options.additionalSources ?? []),
       ],
       globalReferences: options.globalReferences,
-      nowMs: options.nowMs,
+      nowMs: analysisNowMs,
       maxAgeMs: options.maxAgeMs,
     });
   }, [snapshot, canonicalInstrumentId, options.mode, options.target,
-    options.additionalSources, options.globalReferences, options.nowMs, options.maxAgeMs]);
+    options.additionalSources, options.globalReferences, analysisNowMs, options.maxAgeMs]);
   return { analysis, sourceRevision: snapshot.revision };
 }
