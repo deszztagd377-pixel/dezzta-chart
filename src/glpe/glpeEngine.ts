@@ -255,7 +255,11 @@ function tradeFlowScore(source: GlpeSourceInput): number | null {
   return Number.isFinite(total) && total > 0 ? (buy - sell) / total : null;
 }
 
-function bookImbalance(source: GlpeSourceInput): number | null {
+function bookImbalance(
+  source: GlpeSourceInput,
+  quote: { bid: number; ask: number } | null = bestPrices(source),
+): number | null {
+  if (!quote || quote.ask < quote.bid) return null;
   const snapshot = latestBookSnapshot(source);
   if (!snapshot) return null;
   const levels = levelsFromSnapshot(snapshot);
@@ -283,12 +287,12 @@ function sourceAnalysis(source: GlpeSourceInput, nowMs: number, maxAgeMs: number
     providerTime > receivedAt + MAX_FUTURE_SKEW_MS;
   const fresh = ageMs !== null && ageMs >= 0 && ageMs <= maxAgeMs;
   const stale = !fresh;
+  const bookQuote = bestPrices(source);
   const tradeScore = tradeFlowScore(source);
-  const imbalance = bookImbalance(source);
+  const imbalance = bookImbalance(source, bookQuote);
   const signalParts = [tradeScore, imbalance].filter((value): value is number => value !== null);
   const score = signalParts.length === 0 ? 0 :
     signalParts.reduce((sum, value) => sum + value, 0) / signalParts.length;
-  const bookQuote = bestPrices(source);
   const spread = normalizedSpread(source);
   const sequence = latestEvent?.sequenceIntegrity ?? null;
   const sequenceGood = sequence === "sequence_validated" ||
@@ -296,9 +300,10 @@ function sourceAnalysis(source: GlpeSourceInput, nowMs: number, maxAgeMs: number
   const sequenceDegraded = sequence === "provider_sequence_unavailable" ||
     sequence === "trade_deduplication_unavailable";
   const hasUsableInput = signalParts.length > 0;
-  const qualityScore = invalidFutureTime ? 0 :
+  const crossedBook = bookQuote !== null && bookQuote.ask < bookQuote.bid;
+  const qualityScore = invalidFutureTime ? 0 : Math.max(0,
     (fresh ? 40 : 0) + (sequenceGood ? 30 : sequenceDegraded ? 10 : 0) +
-    (hasUsableInput ? 30 : 0);
+    (hasUsableInput ? 30 : 0) - (crossedBook ? 30 : 0));
   const state = invalidFutureTime || !source.provider || !source.venue
     ? "invalid" : stale ? "stale" : qualityScore >= 80 ? "good" : "degraded";
   const signal = state === "invalid" || state === "stale" ? "WAIT" : biasFromScore(score);
@@ -306,7 +311,7 @@ function sourceAnalysis(source: GlpeSourceInput, nowMs: number, maxAgeMs: number
     input: source,
     weight: qualityScore / 100,
     spread,
-    crossedBook: bookQuote !== null && bookQuote.ask < bookQuote.bid,
+    crossedBook,
     quality: Object.freeze({
       provider: source.provider,
       venue: source.venue,
