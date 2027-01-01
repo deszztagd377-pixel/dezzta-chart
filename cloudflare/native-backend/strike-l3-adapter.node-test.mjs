@@ -1,3 +1,5 @@
+// Keep the new Strike adapter test suite reachable from the base branch CI path.
+import "./strike-market-adapter.node-test.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
