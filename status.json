@@ -23,7 +23,8 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53101774183",
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/5059490df6a416a8fd945702e471d08711a91fb2",
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/0205c147a026b5ab0f0062d68adacab940146a43",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e5fc3581ceedea0aea91152aa8687bad6b88804b"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e5fc3581ceedea0aea91152aa8687bad6b88804b",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/078b789093b0b871e527d5bf91d8bf7145a473d2"
     ],
     "catatan": "🟢 Binance Spot public catalogue remains fresh at 1,389 real instruments. Binance Spot provider-availability gate is ON (revision 4), but this is not a live stream: global WebSocket server OFF, account opt-ins=0, Spot shards=0 and unused tickets=0. 🟡 Public WSS evidence does not prove an authenticated same-event path from Binance through Worker to a physical Android APK. 🔴 Same-event phone E2E remains unverified."
   },
@@ -51,7 +52,8 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226661",
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/5059490df6a416a8fd945702e471d08711a91fb2",
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/0205c147a026b5ab0f0062d68adacab940146a43",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e5fc3581ceedea0aea91152aa8687bad6b88804b"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e5fc3581ceedea0aea91152aa8687bad6b88804b",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/078b789093b0b871e527d5bf91d8bf7145a473d2"
     ],
     "catatan": "🔴 BLOCKED: no authenticated real Binance event with matching source identity/timestamp has been observed on a physical Android APK. Owner-authorized live smoke inputs are not configured; Global OFF and account feed controls remain OFF. APK build success and WSS readiness are not same-event APK proof."
   },
@@ -101,7 +103,8 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53114693389",
       "https://github.com/strike-finance/strike-finance-skills/tree/main/skills/strike-orderbook",
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e5fc3581ceedea0aea91152aa8687bad6b88804b",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115117384"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115117384",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/078b789093b0b871e527d5bf91d8bf7145a473d2"
     ],
     "catatan": "🟢 Bounded 60-second public read-only WSS probe #53115117384 on implementation/reporting HEAD fed8: all four additional provider sockets OPEN, actual events received, zero parser errors. Lighter 1,380 events (222 trades, 1 snapshot, 1,157 depth deltas). Strike Finance L3: REST snapshot 67 bid levels/62 ask levels/141 individual orders; WSS ACK id 1 and 2,761 actual MBO lifecycle events. Alcor: REST snapshot 5 individual orders via orders[] and 18 actual MBO events. Hibachi: 200 events (1 snapshot, 195 depth deltas, 4 trades). 🟡 Upstream event proof only; Worker/DO→APK delivery, production deployment and phone E2E remain unverified. Rights/zero-cost gates remain closed; no D1 writes or provider feed activation."
   },
@@ -128,7 +131,8 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226709",
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/5059490df6a416a8fd945702e471d08711a91fb2",
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/0205c147a026b5ab0f0062d68adacab940146a43",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e5fc3581ceedea0aea91152aa8687bad6b88804b"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e5fc3581ceedea0aea91152aa8687bad6b88804b",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/078b789093b0b871e527d5bf91d8bf7145a473d2"
     ],
     "catatan": "🟢 Binance Spot catalogue contains 1,389 real instruments; Scanner Pair has selected-pair stream and venue-isolated MPOFAE event store wiring; exact-commit frontend/backend CI passed. 🔴 Gate 10 runtime acceptance remains 0/10; identity/revocation, A/B isolation, restore/key-custody and recovery drills are not evidenced."
   },
@@ -158,7 +162,8 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53110836093",
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/0205c147a026b5ab0f0062d68adacab940146a43",
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e5fc3581ceedea0aea91152aa8687bad6b88804b",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53114875630"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53114875630",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/078b789093b0b871e527d5bf91d8bf7145a473d2"
     ],
     "catatan": "🟢 Latest debug APK workflow #53114875630 SUCCESS. Package com.dezzta.chart; APK size 25,613,039 bytes; SHA-256 f4cccc13166f70e8ee056429fe9edc280bc11eaae75bf55e94c28ef718dc12c5. Provenance source SHA 14a56f36d0754cf7ec90c752c46eda29beebda39 (PR merge ref). 🟡 Debug APK only; no live production feed proof. 🔵 Physical-device install, launch, authenticated event rendering and lifecycle E2E remain unverified."
   },
@@ -184,9 +189,12 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226661",
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/5059490df6a416a8fd945702e471d08711a91fb2",
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/0205c147a026b5ab0f0062d68adacab940146a43",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e5fc3581ceedea0aea91152aa8687bad6b88804b"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e5fc3581ceedea0aea91152aa8687bad6b88804b",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/078b789093b0b871e527d5bf91d8bf7145a473d2",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/44a00d09a815834ab10809ba6f5cd21e06aabc9c",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/a6ff4160a3360c0ead6826510ca42e623803eb04"
     ],
-    "catatan": "🟢 Selected-pair MPOFAE stream lifecycle, explicit ON/Stop, provider control cleanup, venue isolation and bounded event store pass relevant tests. Post-deploy D1 readback confirms websocket_server_control=0 and mpofae_market_data_control=0; enabled account feed rows=0, active provider mappings=0, valid unconsumed MPOFAE tickets=0. 🔴 Physical Android pair-switch, app-exit/reopen, reconnect and manual-OFF persistence E2E remains unverified."
+    "catatan": "🟢 Global MPOFAE control DO now enforces a maximum of 20 active authenticated user sessions (one session per subject); Strike L3 remains capped at 8 active sessions to retain headroom under the provider's documented 10/IP limit. Binance Spot hub separately caps 20 downstream clients total and 5 per symbol. 🟡 New 20-session cap and regression test are committed but current exact-head CI verification is pending. 🔴 Physical Android pair-switch, app-exit/reopen, reconnect and persistent manual-OFF E2E remains unverified."
   },
   {
     "id": "S1-g",
@@ -247,8 +255,11 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115117384",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115335427",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115335435",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115335448"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115335448",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/078b789093b0b871e527d5bf91d8bf7145a473d2",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/44a00d09a815834ab10809ba6f5cd21e06aabc9c",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/a6ff4160a3360c0ead6826510ca42e623803eb04"
     ],
-    "catatan": "🟢 Full Automated Tests #53114568715 SUCCESS (entire Test and Build job, including backend tests, Worker/DO runtime, container smoke/security and all remaining steps) on code-equivalent commit aa669e0baec0d03b7dc1f45051934956a3843a0b. 🟢 WSS #53115117384 SUCCESS; APK #53114875630 SUCCESS. Exact-head secret audit #53115335427, HTTP-only #53115335435 and cek #53115335448 SUCCESS on e5fc358. 🟡 Latest exact-head Automated Tests #53115335421 is pending. PR #570 remains OPEN/mergeable, 25 files, 101 commits, no submitted reviews/review threads. Worker changes and migration 0018 NOT deployed/applied to production. 🔴 Stage 1 remains OPEN: no authenticated Binance same-event APK proof, no production Worker/DO→APK event proof, Gate 10 runtime acceptance 0/10, and physical-device lifecycle E2E unverified."
+    "catatan": "🟢 Full Automated Tests #53114568715 SUCCESS (complete Test and Build job) on pre-cap code-equivalent commit aa669e0baec0d03b7dc1f45051934956a3843a0b. 🟢 WSS #53115117384 SUCCESS; APK #53114875630 SUCCESS. Exact-head secret audit, HTTP-only and cek passed on e5fc/3a520. 🟡 The new global 20-session cap and its regression test were added after that full CI run; latest exact-head CI #53115335421 was cancelled by later docs commits and needs a fresh run. PR #570 OPEN/mergeable, 25 files, 103 commits, no submitted reviews. Worker changes and migration 0018 NOT deployed/applied. 🔴 Stage 1 remains OPEN: no authenticated Binance same-event APK proof, no production Worker/DO→APK proof, Gate 10 runtime acceptance 0/10, physical-device E2E unverified."
   }
 ]
