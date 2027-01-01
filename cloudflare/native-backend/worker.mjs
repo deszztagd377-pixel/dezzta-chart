@@ -1165,7 +1165,7 @@ function spotInstrumentHub(env, canonicalId) {
 
 const MPOFAE_PROVIDER_DATASETS = Object.freeze({
   lighter: "L2_AND_TRADES",
-  strike_finance: "L2_AND_TRADES",
+  strike_finance: "MBO_L3",
   alcor_exchange: "MBO_L3",
   hibachi: "L2_AND_TRADES",
 });
