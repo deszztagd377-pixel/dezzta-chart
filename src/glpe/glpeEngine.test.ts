@@ -1,0 +1,227 @@
+import { describe, expect, it } from "vitest";
+import {
+  evaluateGlpe,
+  glpeSourcesFromMpoFae,
+  type GlpeSourceInput,
+} from "./glpeEngine";
+
+const now = 1_800_000_000_000;
+const target = {
+  canonicalInstrumentId: "123e4567-e89b-42d3-a456-426614174000",
+  symbol: "BTCUSDT",
+  assetClass: "crypto" as const,
+  marketType: "spot",
+};
+
+function source(
+  provider: string,
+  venue: string,
+  scope: GlpeSourceInput["scope"],
+  buy: number,
+  sell: number,
+  options: { receivedAtMs?: number; bidSize?: number; askSize?: number; sequenceIntegrity?: string } = {},
+): GlpeSourceInput {
+  const receivedAtMs = options.receivedAtMs ?? now - 100;
+  return {
+    canonicalInstrumentId: target.canonicalInstrumentId,
+    provider,
+    venue,
+    marketType: "spot",
+    scope,
+    bookState: "snapshot_observed",
+    lastReceivedAtMs: receivedAtMs,
+    events: [
+      {
+        type: "book_snapshot",
+        receivedAtMs,
+        providerTimestampMs: receivedAtMs - 10,
+        sequenceIntegrity: "snapshot_seeded",
+        event: {
+          type: "book_snapshot",
+          bids: [{ price: "99", quantity: String(options.bidSize ?? 80) }],
+          asks: [{ price: "101", quantity: String(options.askSize ?? 20) }],
+        },
+      },
+      ...(buy + sell > 0 ? [{
+        type: "trade",
+        receivedAtMs,
+        providerTimestampMs: receivedAtMs - 5,
+        sequenceIntegrity: options.sequenceIntegrity ?? "sequence_validated",
+        event: { type: "trade", takerSide: buy >= sell ? "buy" : "sell", quantity: String(Math.max(buy, sell)) },
+      }] : []),
+    ],
+  };
+}
+
+describe("GLPE six-component decision engine", () => {
+  it("requires independent global sources and returns a sourced heuristic bias", () => {
+    const result = evaluateGlpe({
+      mode: "GLOBAL_MODE",
+      target,
+      sources: [
+        source("lighter", "lighter:perpetual", "global", 9, 1),
+        source("hibachi", "hibachi:perpetual", "global", 8, 1),
+      ],
+      nowMs: now,
+    });
+    expect(result.decision.bias).toBe("BUY BIAS");
+    expect(result.decision.confidenceKind).toBe("heuristic_not_probability");
+    expect(result.components.A.sourceCount).toBe(2);
+    expect(result.components.B.confirmed).toBe(true);
+    expect(result.components.D.spreads).toHaveLength(2);
+    expect(result.components.E.sources.every(item => item.state === "good")).toBe(true);
+  });
+
+  it("returns WAIT when global providers contradict one another", () => {
+    const result = evaluateGlpe({
+      mode: "GLOBAL_MODE",
+      target,
+      sources: [
+        source("lighter", "lighter:perpetual", "global", 9, 1),
+        source("hibachi", "hibachi:perpetual", "global", 1, 9),
+      ],
+      nowMs: now,
+    });
+    expect(result.decision.bias).toBe("WAIT");
+    expect(result.components.B.conflictingSources).toBe(1);
+    expect(result.components.F.invalidators).toContain("decision_threshold_not_met");
+  });
+
+  it("does not let stale sources contribute to global confirmation", () => {
+    const result = evaluateGlpe({
+      mode: "GLOBAL_MODE",
+      target,
+      sources: [
+        source("lighter", "lighter:perpetual", "global", 9, 1),
+        source("hibachi", "hibachi:perpetual", "global", 8, 1, { receivedAtMs: now - 60_000 }),
+      ],
+      nowMs: now,
+      maxAgeMs: 10_000,
+    });
+    expect(result.decision.bias).toBe("WAIT");
+    expect(result.components.E.sources.find(item => item.provider === "hibachi")?.state).toBe("stale");
+    expect(result.components.F.invalidators).toContain("insufficient_independent_global_sources");
+  });
+
+  it("restricts INDONESIA_MODE to crypto and local Indonesian venue sources", () => {
+    const cryptoResult = evaluateGlpe({
+      mode: "INDONESIA_MODE",
+      target,
+      sources: [
+        source("indodax", "indodax:spot", "indonesia_local", 9, 1),
+        source("pluang", "pluang:spot", "indonesia_local", 8, 1),
+        source("lighter", "lighter:perpetual", "global", 1, 9),
+      ],
+      nowMs: now,
+    });
+    expect(cryptoResult.decision.bias).toBe("BUY BIAS");
+    expect(cryptoResult.components.C.sourceCount).toBe(2);
+
+    const fxResult = evaluateGlpe({
+      mode: "INDONESIA_MODE",
+      target: { ...target, assetClass: "fx", symbol: "EURUSD" },
+      sources: [
+        source("indodax", "indodax:spot", "indonesia_local", 9, 1),
+        source("pluang", "pluang:spot", "indonesia_local", 8, 1),
+      ],
+      nowMs: now,
+    });
+    expect(fxResult.decision.bias).toBe("WAIT");
+    expect(fxResult.components.F.invalidators).toContain("indonesia_mode_is_crypto_only");
+  });
+
+  it("requires global and selected local venue agreement in precision mode", () => {
+    const result = evaluateGlpe({
+      mode: "PRECISION_MODE_ENTRY_FOR_INDONESIA",
+      target: { ...target, selectedVenue: "indodax:spot" },
+      sources: [
+        source("lighter", "lighter:perpetual", "global", 9, 1),
+        source("hibachi", "hibachi:perpetual", "global", 8, 1),
+        source("indodax", "indodax:spot", "indonesia_local", 9, 1),
+      ],
+      nowMs: now,
+    });
+    expect(result.decision.bias).toBe("BUY BIAS");
+    expect(result.decision.reason).toBe("global_and_selected_venue_confirmation_aligned");
+    expect(result.components.C.selectedVenue).toBe("indodax:spot");
+  });
+
+  it("returns WAIT on global/local disagreement and does not merge venue books", () => {
+    const result = evaluateGlpe({
+      mode: "PRECISION_MODE_ENTRY_FOR_INDONESIA",
+      target: { ...target, selectedVenue: "indodax:spot" },
+      sources: [
+        source("lighter", "lighter:perpetual", "global", 9, 1),
+        source("hibachi", "hibachi:perpetual", "global", 8, 1),
+        source("indodax", "indodax:spot", "indonesia_local", 1, 9),
+      ],
+      nowMs: now,
+    });
+    expect(result.decision.bias).toBe("WAIT");
+    expect(result.components.F.invalidators).toContain("global_local_signal_conflict");
+    expect(result.components.D.spreads.map(item => item.venue)).toEqual([
+      "lighter:perpetual", "hibachi:perpetual", "indodax:spot",
+    ]);
+  });
+
+  it("does not infer aggressor side from Alcor maker-side data", () => {
+    const alcor = source("alcor_exchange", "alcor:telos", "global", 0, 0);
+    alcor.events = [{
+      type: "trade",
+      receivedAtMs: now - 100,
+      providerTimestampMs: now - 100,
+      sequenceIntegrity: "sequence_validated",
+      event: { type: "trade", aggressorSide: "buy", providerSideCode: "0", quantity: "100" },
+    }];
+    const result = evaluateGlpe({
+      mode: "GLOBAL_MODE",
+      target,
+      sources: [alcor],
+      nowMs: now,
+      minIndependentSources: 1,
+    });
+    expect(result.decision.bias).toBe("WAIT");
+  });
+
+  it("converts the MPOFAE store snapshot without combining venue identities", () => {
+    const sources = glpeSourcesFromMpoFae({
+      canonicalInstrumentId: target.canonicalInstrumentId,
+      totalEventCount: 2,
+      revision: 2,
+      sources: [{
+        canonicalInstrumentId: target.canonicalInstrumentId,
+        provider: "lighter",
+        venue: "lighter:mainnet:perpetual",
+        marketType: "perpetual",
+        eventCount: 2,
+        eventCounts: { book_snapshot: 1, trade: 1 },
+        lastEventType: "trade",
+        lastEvent: null,
+        recentEvents: [{
+          type: "trade",
+          providerTimestampMs: now - 1,
+          receivedAtMs: now,
+          sequenceIntegrity: "sequence_validated",
+          event: { type: "trade", takerSide: "buy", quantity: "2" },
+          payloadStored: true,
+        }],
+        lastReceivedAtMs: now,
+        lastProviderTimestampMs: now - 1,
+        sequenceIntegrity: "sequence_validated",
+        bookState: "not_observed",
+        revision: 2,
+      }],
+    });
+    expect(sources).toHaveLength(1);
+    expect(sources[0].venue).toBe("lighter:mainnet:perpetual");
+    expect(sources[0].events[0].event.takerSide).toBe("buy");
+  });
+
+  it("rejects invalid time and does not claim a probability", () => {
+    expect(() => evaluateGlpe({ mode: "GLOBAL_MODE", target, sources: [], nowMs: 0 })).toThrow();
+    const result = evaluateGlpe({ mode: "GLOBAL_MODE", target, sources: [], nowMs: now });
+    expect(result.decision.bias).toBe("WAIT");
+    expect(result.decision.confidenceScore).toBe(0);
+    expect(result.decision.confidenceKind).toBe("heuristic_not_probability");
+  });
+});
