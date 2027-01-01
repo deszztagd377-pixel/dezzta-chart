@@ -98,3 +98,24 @@ test("Hibachi V1 orderbook delta cannot apply before a snapshot", async () => {
   }, { symbol: "ETH/USDT-P" })[0];
   assert.throws(() => applyHibachiV1BookEvent(null, delta), /requires a matching snapshot/);
 });
+
+test("Hibachi V1 parses the documented nested orderbook data envelope", () => {
+  const { parseHibachiV1MarketFrame } = require("./hibachi-market-adapter.mjs");
+  const snapshot = parseHibachiV1MarketFrame({
+    symbol: "ETH/USDT-P",
+    topic: "orderbook",
+    messageType: "Snapshot",
+    data: {
+      ask: { startPrice: "3500", endPrice: "3520", levels: [{ price: "3510", quantity: "3" }] },
+      bid: { startPrice: "3480", endPrice: "3500", levels: [{ price: "3490", quantity: "2" }] },
+      depth: 10,
+      granularity: "0.01"
+    }
+  }, { symbol: "ETH/USDT-P", marketType: "perpetual" })[0];
+  assert.equal(snapshot.type, "book_snapshot");
+  assert.equal(snapshot.asks[0].price, "3510");
+  assert.equal(snapshot.bids[0].price, "3490");
+  assert.equal(snapshot.depth, 10);
+  assert.equal(snapshot.granularity, "0.01");
+  assert.equal(snapshot.sequenceAvailable, false);
+});
