@@ -1,0 +1,50 @@
+name: DEZZTA CHART - MPOFAE upstream WSS diagnostic
+
+on:
+  push:
+    branches:
+      - work/cloudflare-native-backend
+    paths:
+      - 'cloudflare/native-backend/*-adapter.mjs'
+      - 'cloudflare/native-backend/mpofae-provider-session.mjs'
+      - 'cloudflare/native-backend/mpofae-provider-live-smoke.mjs'
+      - '.github/workflows/mpofae-provider-live-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mpofae-upstream-wss-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  diagnostic:
+    name: Bounded read-only upstream WSS probes
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Checkout exact source commit
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check diagnostic script syntax
+        run: node --check cloudflare/native-backend/mpofae-provider-live-smoke.mjs
+
+      - name: Run bounded read-only upstream WSS diagnostic
+        run: node cloudflare/native-backend/mpofae-provider-live-smoke.mjs
+        env:
+          MPOFAE_LIVE_SMOKE_REPORT: mpofae-provider-live-smoke.json
+
+      - name: Upload provider diagnostic report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mpofae-provider-live-smoke
+          path: mpofae-provider-live-smoke.json
+          if-no-files-found: warn
+          retention-days: 7
