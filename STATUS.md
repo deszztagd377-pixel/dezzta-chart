@@ -4,7 +4,7 @@
 **Working branch:** fix/mpofae-strike-market-contract-and-gate-diagnostics  
 **Target branch:** work/cloudflare-native-backend  
 **Verified implementation HEAD:** 4f07b3426359e6ac8bcb7342549a59ccffcdf2f7  
-**PR:** [#570](https://github.com/deszztagd377-pixel/dezzta-chart/pull/570) — OPEN, mergeable=true; 27 changed files, 113 commits; no submitted reviews/review threads.  
+**PR:** [#570](https://github.com/deszztagd377-pixel/dezzta-chart/pull/570) — OPEN, mergeable=true; 27 changed files; no submitted reviews/review threads.  
 **Architecture:** MPOFAE — Complementary Multi-Provider Coverage.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader is retired.  
 **Cost target:** Rp0. Global feeds remain OFF; no production feed was activated by bounded probes.
@@ -66,7 +66,7 @@
 
 ## Work quota evidence for this cycle
 
-- Audited 10 areas: engineering skills, AGENTS, status.json, STATUS.md, PR metadata, changed-file inventory, review state, 113-commit diff stats, CI/check runs and four-provider WSS evidence.
+- Audited 10 areas: engineering skills, AGENTS, status.json, STATUS.md, PR metadata, changed-file inventory, review state, PR diff statistics, CI/check runs and four-provider WSS evidence.
 - Parallel read-only audit across independent repository, workflow and documentation endpoints; shared-file code changes were sequenced to avoid write conflicts.
 - Non-CI verified outcomes: actual four-provider WSS event receipt and a successful Android debug APK artifact.
 - Repair cycle 1: corrected Strike's mistaken L2-only classification, restored public L3 MBO parser/session, updated dataset mapping and lifecycle tests; parser tests passed and live L3 events were observed.
