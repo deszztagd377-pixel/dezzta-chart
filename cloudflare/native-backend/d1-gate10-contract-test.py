@@ -102,8 +102,7 @@ assert catalog_states == [
     ("ctrader_open_api", "SPOT_AND_DEPTH", "blocked", 0),
     ("hibachi", "L2_AND_TRADES", "blocked", 0),
     ("lighter", "L2_AND_TRADES", "blocked", 0),
-    ("strike_finance", "L2_AND_TRADES", "pending", 0),
-    ("strike_finance", "MBO_L3", "blocked", 0),
+    ("strike_finance", "MBO_L3", "pending", 0),
 ], catalog_states
 
 # Account/provider controls are OFF by default, isolated per subject and per provider.
