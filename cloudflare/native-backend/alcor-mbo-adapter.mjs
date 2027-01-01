@@ -58,6 +58,12 @@ export function parseAlcorMboSnapshot(input, { marketId, symbol, nowSeconds = Ma
   });
 }
 
+export function isAlcorSubscriptionAck(input, marketId) {
+  const frame = decodeProviderFrame(input, "Alcor subscription response");
+  const id = providerUint(marketId, "Alcor market id");
+  return frame.ok === true && frame.channel === "market:" + id;
+}
+
 export function parseAlcorMboFrame(input, { marketId, symbol }) {
   const frame = decodeProviderFrame(input, "Alcor MBO");
   const actualSymbol = providerSymbol(symbol, "expected Alcor symbol");

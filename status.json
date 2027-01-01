@@ -20,9 +20,14 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226641",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226661",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53101774183"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53101774183",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/5059490df6a416a8fd945702e471d08711a91fb2",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/0205c147a026b5ab0f0062d68adacab940146a43",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e5fc3581ceedea0aea91152aa8687bad6b88804b",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/078b789093b0b871e527d5bf91d8bf7145a473d2",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/4f07b3426359e6ac8bcb7342549a59ccffcdf2f7"
     ],
-    "catatan": "🟢 Binance Spot public catalogue remains fresh at 1,389 real instruments; exact-commit CI and post-deploy HTTP/WSS readiness checks passed. 🟡 Public WSS evidence does not prove an authenticated same-event path from Binance through Worker to a physical Android APK. 🔴 Same-event phone E2E remains unverified; Global WebSocket OFF remains 0."
+    "catatan": "🟢 Binance Spot public catalogue remains fresh at 1,389 real instruments. Binance Spot provider-availability gate is ON (revision 4), but this is not a live stream: global WebSocket server OFF, account opt-ins=0, Spot shards=0 and unused tickets=0. 🟡 Public WSS evidence does not prove an authenticated same-event path from Binance through Worker to a physical Android APK. 🔴 Same-event phone E2E remains unverified."
   },
   {
     "id": "S1-b",
@@ -45,18 +50,23 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226655",
       "https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-6e6d23bae40e",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226661"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226661",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/5059490df6a416a8fd945702e471d08711a91fb2",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/0205c147a026b5ab0f0062d68adacab940146a43",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e5fc3581ceedea0aea91152aa8687bad6b88804b",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/078b789093b0b871e527d5bf91d8bf7145a473d2",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/4f07b3426359e6ac8bcb7342549a59ccffcdf2f7"
     ],
     "catatan": "🔴 BLOCKED: no authenticated real Binance event with matching source identity/timestamp has been observed on a physical Android APK. Owner-authorized live smoke inputs are not configured; Global OFF and account feed controls remain OFF. APK build success and WSS readiness are not same-event APK proof."
   },
   {
     "id": "S1-c",
     "tugas": "MPOFAE: integrasi Lighter, Strike Finance, Alcor, Hibachi + live WSS event",
-    "status": "merah",
+    "status": "kuning",
     "bukti": [
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/00b2e3e964ef05c0ef239ab5c63ce984f5be266c",
       "https://docs.lighter.xyz/api/websocket",
-      "https://docs.strikefinance.org/api/l3/websocket",
+      "https://docs.strikefinance.org/api/market/websocket",
       "https://docs.alcor.exchange/developers-api/order-book/sdk",
       "https://api-doc.hibachi.xyz/v2/websocket",
       "https://github.com/deszztagd377-pixel/dezzta-chart/blob/work/cloudflare-native-backend/docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md",
@@ -68,7 +78,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718657",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718607",
       "https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails",
-      "https://api.strikefinance.org/v2/l3/snapshot?symbol=BTC-USD",
+      "https://api.strikefinance.org/price/v2/depth?symbol=BTC-USD&limit=1000",
       "https://api.alcor.exchange/telos/book/markets/2/book",
       "https://data-api.hibachi.xyz/market/inventory",
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/7b899ef82fbc10f8b6046bcc618220e2cd41dccc",
@@ -88,9 +98,26 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226641",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53101774183",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226661"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226661",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/5059490df6a416a8fd945702e471d08711a91fb2",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53110836135",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/0205c147a026b5ab0f0062d68adacab940146a43",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53114693389",
+      "https://github.com/strike-finance/strike-finance-skills/tree/main/skills/strike-orderbook",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e5fc3581ceedea0aea91152aa8687bad6b88804b",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115117384",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/078b789093b0b871e527d5bf91d8bf7145a473d2",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/4f07b3426359e6ac8bcb7342549a59ccffcdf2f7",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115820055",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/dc24f904bb9bb7897a9169e3484970fee946e1e9",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485603",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485630",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485605",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485617",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485612",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485720"
     ],
-    "catatan": "🟢 Lighter, Strike, Alcor and Hibachi adapters are wired through MpoFaeProviderSession; parser/session and sequence tests pass exact-commit CI. Direct upstream smoke repeatedly observed Lighter and Hibachi events; Alcor event was observed once in an earlier window but is intermittent (later short windows had handshake/ack without event); Strike was intentionally skipped because closed-beta access/terms are unverified. 🔴 Production provider rights remain BLOCKED, item_count=0 for the four new providers, active mappings=0, and no Worker/DO→APK same-event proof exists. cTrader remains retired."
+    "catatan": "🟢 Exact-head PR #570 run #53118485630 SUCCESS: Lighter 1,738 actual events (565 trades, 1 snapshot, 1,172 depth deltas); Strike L3 snapshot 67 bid/62 ask levels, 137 orders, 3,922 MBO events; Alcor snapshot 5 individual orders and 20 MBO events; Hibachi 197 events (1 snapshot, 194 depth deltas, 2 trades). All handshakes/subscriptions succeeded; zero parser errors. Adapter session now waits for Alcor subscription ACK before REST snapshot; race regression test buffers deltas while snapshot is pending. Automated Tests #53118485603 passed. 🟡 Upstream proof and session tests only; Worker/DO→APK production delivery and redistribution rights remain unverified; provider gates remain closed."
   },
   {
     "id": "S1-d",
@@ -112,7 +139,12 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631485",
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226641",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226709"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226709",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/5059490df6a416a8fd945702e471d08711a91fb2",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/0205c147a026b5ab0f0062d68adacab940146a43",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e5fc3581ceedea0aea91152aa8687bad6b88804b",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/078b789093b0b871e527d5bf91d8bf7145a473d2",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/4f07b3426359e6ac8bcb7342549a59ccffcdf2f7"
     ],
     "catatan": "🟢 Binance Spot catalogue contains 1,389 real instruments; Scanner Pair has selected-pair stream and venue-isolated MPOFAE event store wiring; exact-commit frontend/backend CI passed. 🔴 Gate 10 runtime acceptance remains 0/10; identity/revocation, A/B isolation, restore/key-custody and recovery drills are not evidenced."
   },
@@ -137,9 +169,17 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631485",
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226655",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-6e6d23bae40e"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-6e6d23bae40e",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/5059490df6a416a8fd945702e471d08711a91fb2",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53110836093",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/0205c147a026b5ab0f0062d68adacab940146a43",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e5fc3581ceedea0aea91152aa8687bad6b88804b",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53114875630",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/078b789093b0b871e527d5bf91d8bf7145a473d2",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/4f07b3426359e6ac8bcb7342549a59ccffcdf2f7",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115819918"
     ],
-    "catatan": "🟢 Exact commit 6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6 produced a debug APK; unit tests, frontend build, Capacitor wrapper, Gradle assemble, package ID, signature, SHA-256 and provenance all passed. Immutable preview release: android-preview-6e6d23bae40e. This is a frontend-only preview, not a production live-feed APK. 🔵 Physical-device install, launch, authenticated feed rendering and lifecycle E2E remain unverified."
+    "catatan": "🟢 Exact-head Android debug APK build #53115819918 SUCCESS. Package com.dezzta.chart; size 25,613,039 bytes; SHA-256 f4cccc13166f70e8ee056429fe9edc280bc11eaae75bf55e94c28ef718dc12c5. Provenance source SHA 14a56f36d0754cf7ec90c752c46eda29beebda39 (PR merge ref). 🟡 Debug APK only; no production feed proof. 🔵 Physical-device install, launch, authenticated event rendering and lifecycle E2E remain unverified."
   },
   {
     "id": "S1-f",
@@ -160,9 +200,17 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53096631485",
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226641",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226661"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226661",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/5059490df6a416a8fd945702e471d08711a91fb2",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/0205c147a026b5ab0f0062d68adacab940146a43",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e5fc3581ceedea0aea91152aa8687bad6b88804b",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/078b789093b0b871e527d5bf91d8bf7145a473d2",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/44a00d09a815834ab10809ba6f5cd21e06aabc9c",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/a6ff4160a3360c0ead6826510ca42e623803eb04",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/4f07b3426359e6ac8bcb7342549a59ccffcdf2f7",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115819842"
     ],
-    "catatan": "🟢 Selected-pair MPOFAE stream lifecycle, explicit ON/Stop, provider control cleanup, venue isolation and bounded event store pass relevant tests. Post-deploy D1 readback confirms websocket_server_control=0 and mpofae_market_data_control=0; enabled account feed rows=0, active provider mappings=0, valid unconsumed MPOFAE tickets=0. 🔴 Physical Android pair-switch, app-exit/reopen, reconnect and manual-OFF persistence E2E remains unverified."
+    "catatan": "🟢 Global MPOFAE control DO enforces maximum 20 active authenticated user sessions (one active session per subject); exact-head Durable Object contract tests passed in CI #53115819842. Strike L3 has a stricter cap of 8 active sessions to retain two slots below the provider's documented 10/IP limit. Binance Spot hub separately caps 20 downstream clients total and 5 per symbol. 🟡 These are feed-session capacity limits, not a count of logged-in app sessions. 🔴 Physical Android pair-switch, app-exit/reopen, reconnect and persistent manual-OFF E2E remains unverified."
   },
   {
     "id": "S1-g",
@@ -181,7 +229,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718657",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/52979718607",
       "https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails",
-      "https://api.strikefinance.org/v2/l3/snapshot?symbol=BTC-USD",
+      "https://api.strikefinance.org/price/v2/depth?symbol=BTC-USD&limit=1000",
       "https://api.alcor.exchange/telos/book/markets/2/book",
       "https://data-api.hibachi.xyz/market/inventory",
       "https://github.com/deszztagd377-pixel/dezzta-chart/blob/work/cloudflare-native-backend/docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md",
@@ -208,8 +256,40 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226636",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226709",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53103226661",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-6e6d23bae40e"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-6e6d23bae40e",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/5059490df6a416a8fd945702e471d08711a91fb2",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53110836126",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53110836135",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53110836093",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/0205c147a026b5ab0f0062d68adacab940146a43",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53114568715",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53114875621",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53114875632",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53114875630",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/e5fc3581ceedea0aea91152aa8687bad6b88804b",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115335421",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115117384",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115335427",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115335435",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115335448",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/078b789093b0b871e527d5bf91d8bf7145a473d2",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/44a00d09a815834ab10809ba6f5cd21e06aabc9c",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/a6ff4160a3360c0ead6826510ca42e623803eb04",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/4f07b3426359e6ac8bcb7342549a59ccffcdf2f7",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115819842",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115820055",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115819918",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115819877",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115819889",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115819895",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/dc24f904bb9bb7897a9169e3484970fee946e1e9",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485603",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485630",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485605",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485617",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485612",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485720"
     ],
-    "catatan": "🟢 Exact HEAD 6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6: Automated Tests #53103226641 SUCCESS (76 steps); Android APK Build #53103226655 SUCCESS; Full Git History Secret Audit #53103226636 SUCCESS; cek-selesai #53103226709 SUCCESS; Production WSS deploy + post-deploy verification #53103226661 SUCCESS. Four Worker deployments are live at 100% traffic and health/CORS/catalogue/WSS readiness checks passed. 🔴 Stage 1 remains OPEN/RED because S1-b same-event phone proof, provider redistribution rights/mappings, Gate 10, and physical lifecycle E2E are incomplete."
+    "catatan": "🟢 PR #570 exact commit dc24f904bb9bb7897a9169e3484970fee946e1e9: Automated Tests #53118485603 SUCCESS; upstream WSS #53118485630 SUCCESS; Android debug APK #53118485605 SUCCESS; HTTP-only #53118485617 SUCCESS; full reachable Git history secret audit #53118485612 SUCCESS; cek-selesai #53118485720 SUCCESS. APK package com.dezzta.chart, 25,613,040 bytes, SHA-256 83d35dc2acdb2424cf3879e51323144eedd7b31ce4b4a45cfa180ae3ebe9a5cb. 🟡 PR #570 remains OPEN, no independent review; production deployment/migration, authenticated same-event Worker/DO→APK and physical-device E2E are not proven. Stage 1 remains RED/OPEN."
   }
 ]

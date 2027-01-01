@@ -181,6 +181,7 @@ jobs:
           node --check cloudflare/native-backend/ctrader-market-hub.mjs
           node --test cloudflare/native-backend/ctrader-market-hub.node-test.mjs
 
+      # Covers Strike L3 MBO/L2 parsers and quote-hub tests for the global 20-user cap plus Strike's 8-session sub-cap.
       - name: Test MPOFAE public market-data adapter parsers
         if: ${{ always() && !cancelled() }}
         run: |
@@ -190,8 +191,8 @@ jobs:
           node --check cloudflare/native-backend/provider-adapter-primitives.mjs
           node --check cloudflare/native-backend/lighter-market-adapter.mjs
           node --test cloudflare/native-backend/lighter-market-adapter.node-test.mjs
-          node --check cloudflare/native-backend/strike-l3-adapter.mjs
-          node --test cloudflare/native-backend/strike-l3-adapter.node-test.mjs
+          node --check cloudflare/native-backend/strike-market-adapter.mjs
+          node --test cloudflare/native-backend/strike-market-adapter.node-test.mjs
           node --check cloudflare/native-backend/alcor-mbo-adapter.mjs
           node --test cloudflare/native-backend/alcor-mbo-adapter.node-test.mjs
           node --check cloudflare/native-backend/hibachi-market-adapter.mjs
@@ -295,7 +296,7 @@ jobs:
           db = sqlite3.connect(":memory:")
           db.execute("PRAGMA foreign_keys = ON")
           migrations = sorted(root.glob("*.sql"))
-          assert len(migrations) == 17, f"Expected seventeen ordered D1 migrations, found {len(migrations)}"
+          assert len(migrations) == 18, f"Expected eighteen ordered D1 migrations, found {len(migrations)}"
           for migration in migrations:
               db.executescript(migration.read_text(encoding="utf-8"))
           tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -308,7 +309,7 @@ jobs:
           spot_control = db.execute("SELECT enabled, revision, updated_by FROM spot_market_data_control WHERE id=1").fetchone()
           assert spot_control == (1, 2, "account_scoped_feed_rollout"), f"Binance Spot provider availability must be ON while account opt-ins remain OFF: {spot_control}"
           catalog_states = db.execute("SELECT provider,dataset,sync_state,item_count FROM provider_catalog_sync_state ORDER BY provider,dataset").fetchall()
-          assert catalog_states == [("alcor_exchange", "MBO_L3", "blocked", 0), ("binance_spot", "SPOT", "pending", 0), ("biquote", "INDICATIVE", "pending", 0), ("ctrader_open_api", "SPOT_AND_DEPTH", "blocked", 0), ("hibachi", "L2_AND_TRADES", "blocked", 0), ("lighter", "L2_AND_TRADES", "blocked", 0), ("strike_finance", "MBO_L3", "blocked", 0)], f"Provider catalogues must migrate honestly with unapproved providers blocked: {catalog_states}"
+          assert catalog_states == [("alcor_exchange", "MBO_L3", "blocked", 0), ("binance_spot", "SPOT", "pending", 0), ("biquote", "INDICATIVE", "pending", 0), ("ctrader_open_api", "SPOT_AND_DEPTH", "blocked", 0), ("hibachi", "L2_AND_TRADES", "blocked", 0), ("lighter", "L2_AND_TRADES", "blocked", 0), ("strike_finance", "MBO_L3", "pending", 0)], f"Provider catalogues must keep Strike MBO documented but pending behind the internal approval gate: {catalog_states}"
           mpo_fae_control = db.execute("SELECT enabled, revision FROM mpofae_market_data_control WHERE id=1").fetchone()
           assert mpo_fae_control == (0, 1), f"MPOFAE global control must migrate OFF by default: {mpo_fae_control}"
           ctrader_control = db.execute("SELECT enabled, revision FROM ctrader_market_data_control WHERE id=1").fetchone()
@@ -321,7 +322,7 @@ jobs:
           db.execute("DELETE FROM account_market_feed_controls WHERE subject_id = ?", ("ci-account",))
           account_controls = db.execute("SELECT COUNT(*) FROM account_market_feed_controls WHERE enabled=1").fetchone()[0]
           assert account_controls == 0, f"New account feed controls must all default OFF: {account_controls}"
-          print(f"D1 migration chain PASS: {len(migrations)} migrations; OHLCV OFF, Binance Spot ON, cTrader retired/OFF, MPOFAE global OFF, account feeds OFF")
+          print(f"D1 migration chain PASS: {len(migrations)} migrations; OHLCV OFF, Binance Spot provider gate ON, global WebSocket OFF, cTrader retired/OFF, MPOFAE global OFF, account feeds OFF")
           PY
           python cloudflare/native-backend/d1-gate10-contract-test.py
           python -m unittest scripts.test_cek_selesai_status

@@ -461,10 +461,10 @@ test("provider health exposes partial existing integrations and blocks unapprove
         bind() { return this; },
         async all() {
           if (sql.includes("FROM provider_catalog_sync_state")) return { results: [
-            { provider: "lighter", dataset: "L2_AND_TRADES", sync_state: "blocked", item_count: 0, last_error_code: "rights_verification_required" },
-            { provider: "strike_finance", dataset: "MBO_L3", sync_state: "blocked", item_count: 0, last_error_code: "rights_verification_required" },
-            { provider: "alcor_exchange", dataset: "MBO_L3", sync_state: "blocked", item_count: 0, last_error_code: "rights_verification_required" },
-            { provider: "hibachi", dataset: "L2_AND_TRADES", sync_state: "blocked", item_count: 0, last_error_code: "rights_verification_required" },
+            { provider: "lighter", dataset: "L2_AND_TRADES", sync_state: "blocked", item_count: 0, last_error_code: "internal_provider_gate_not_configured" },
+            { provider: "strike_finance", dataset: "MBO_L3", sync_state: "pending", item_count: 0, last_error_code: "internal_provider_gate_not_configured" },
+            { provider: "alcor_exchange", dataset: "MBO_L3", sync_state: "blocked", item_count: 0, last_error_code: "internal_provider_gate_not_configured" },
+            { provider: "hibachi", dataset: "L2_AND_TRADES", sync_state: "blocked", item_count: 0, last_error_code: "internal_provider_gate_not_configured" },
           ] };
           return { results: [] };
         },
@@ -500,7 +500,11 @@ test("provider health exposes partial existing integrations and blocks unapprove
   assert.equal(body.providers[0].status, "partial");
   assert.equal(body.providers[1].status, "partial");
   assert.ok(body.providers.slice(2).every(provider => provider.status === "blocked"));
+  assert.ok(body.providers.slice(2).every(provider => provider.category === "internal_configuration"));
+  assert.ok(body.providers.slice(2).every(provider => provider.providerRejected === false));
+  assert.equal(body.providers.find(provider => provider.id === "strike_finance").catalogState, "pending");
   assert.ok(body.providers.slice(2).every(provider => provider.workerIntegrated === true));
+  assert.equal(body.providerGates.binanceSpotAvailabilityEnabled, true);
   assert.equal(body.legacyProviders.ctrader, "retired");
 });
 
@@ -2853,7 +2857,7 @@ test("MPOFAE ticket issuance fails closed while the global provider gate is OFF"
   }
 });
 
-test("MPOFAE account provider ON remains blocked until provider rights and zero-cost gates are approved", async () => {
+test("MPOFAE account provider ON reports internal approval gate and remains fail-closed", async () => {
   const originalFetch = globalThis.fetch;
   const db = {
     prepare(sql) {
@@ -2886,7 +2890,14 @@ test("MPOFAE account provider ON remains blocked until provider rights and zero-
     assert.deepEqual(await response.json(), {
       enabled: false,
       provider: "lighter",
-      error: "provider_rights_or_zero_cost_gate_blocked",
+      error: "internal_provider_gate_not_configured",
+      category: "internal_configuration",
+      missingFlags: [
+        "LIGHTER_SOURCE_APPROVED",
+        "LIGHTER_PROVIDER_TERMS_VERIFIED",
+        "LIGHTER_ZERO_COST_BILLING_VERIFIED",
+      ],
+      providerRejected: false,
     });
   } finally {
     globalThis.fetch = originalFetch;

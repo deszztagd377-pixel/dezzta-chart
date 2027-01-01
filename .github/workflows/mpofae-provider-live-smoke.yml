@@ -4,6 +4,15 @@ on:
   push:
     branches:
       - work/cloudflare-native-backend
+      - fix/mpofae-strike-market-contract-and-gate-diagnostics
+    paths:
+      - 'cloudflare/native-backend/*-adapter.mjs'
+      - 'cloudflare/native-backend/mpofae-provider-session.mjs'
+      - 'cloudflare/native-backend/mpofae-provider-live-smoke.mjs'
+      - '.github/workflows/mpofae-provider-live-smoke.yml'
+  pull_request:
+    branches:
+      - work/cloudflare-native-backend
     paths:
       - 'cloudflare/native-backend/*-adapter.mjs'
       - 'cloudflare/native-backend/mpofae-provider-session.mjs'
@@ -39,8 +48,10 @@ jobs:
         run: node cloudflare/native-backend/mpofae-provider-live-smoke.mjs
         env:
           MPOFAE_LIVE_SMOKE_REPORT: mpofae-provider-live-smoke.json
-          STRIKE_BETA_ACCESS_APPROVED: ${{ vars.STRIKE_BETA_ACCESS_APPROVED }}
+          MPOFAE_SMOKE_WINDOW_MS: 60000
+          STRIKE_SOURCE_APPROVED: ${{ vars.STRIKE_SOURCE_APPROVED }}
           STRIKE_PROVIDER_TERMS_VERIFIED: ${{ vars.STRIKE_PROVIDER_TERMS_VERIFIED }}
+          STRIKE_ZERO_COST_BILLING_VERIFIED: ${{ vars.STRIKE_ZERO_COST_BILLING_VERIFIED }}
 
       - name: Upload provider diagnostic report
         if: always()

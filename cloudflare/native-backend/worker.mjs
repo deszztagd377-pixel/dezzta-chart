@@ -1171,15 +1171,23 @@ const MPOFAE_PROVIDER_DATASETS = Object.freeze({
 });
 const MPOFAE_PROVIDER_NAMES = Object.freeze(Object.keys(MPOFAE_PROVIDER_DATASETS));
 
+export function selectMpoFaeProviderCatalog(rows, provider) {
+  const dataset = MPOFAE_PROVIDER_DATASETS[provider];
+  if (!dataset || !Array.isArray(rows)) return null;
+  return rows.find(row => row?.provider === provider && row?.dataset === dataset) || null;
+}
+
 async function getMpoFaeProviderMapping(env, provider, canonicalId, nowNs) {
   const dataset = MPOFAE_PROVIDER_DATASETS[provider];
-  if (!dataset || !providerRightsApproved(env, provider)) return { blocked: "rights_verification_required" };
+  if (!dataset) return { blocked: "unsupported_provider_dataset", category: "internal_configuration" };
+  const approvalGate = providerApprovalGateStatus(env, provider);
+  if (!approvalGate.ready) return { blocked: "internal_provider_gate_not_configured", category: "internal_configuration", missingFlags: approvalGate.missingFlags, providerRejected: false };
   try {
     const catalog = await env.DB.prepare(
       "SELECT sync_state,item_count,last_error_code FROM provider_catalog_sync_state WHERE provider=? AND dataset=? LIMIT 1",
     ).bind(provider, dataset).first();
     if (catalog?.sync_state !== "ready" || Number(catalog.item_count) < 1) {
-      return { blocked: catalog?.last_error_code || "provider_catalog_not_ready" };
+      return { blocked: catalog?.last_error_code || "provider_catalog_not_ready", category: "catalogue_state", catalogueState: catalog?.sync_state || "missing", itemCount: Number(catalog?.item_count || 0) };
     }
     const mapping = await env.DB.prepare(
       "SELECT provider,provider_market_id,provider_symbol,market_type,venue,sequence_mode " +
@@ -1240,7 +1248,7 @@ async function issueMpoFaeWebSocketTicket(request, env) {
     }
     const result = await getMpoFaeProviderMapping(env, provider, body.canonicalInstrumentId, nowNs);
     if (result.error) return json({ error: result.error, provider }, 503);
-    if (result.blocked) blocked.push({ provider, reason: result.blocked });
+    if (result.blocked) blocked.push({ provider, reason: result.blocked, category: result.category || "provider_mapping", missingFlags: result.missingFlags || [], providerRejected: result.providerRejected === true, catalogueState: result.catalogueState || null, itemCount: result.itemCount ?? null });
     else available.push(provider);
   }
   if (available.length === 0) {
@@ -1776,16 +1784,25 @@ async function stopMpoFaeForSubject(env, subject) {
   return disableMpoFaeAccountFeed(env, subject, ["lighter", "strike_finance", "alcor_exchange", "hibachi"]);
 }
 
-function providerRightsApproved(env, provider) {
-  if (provider === "lighter") return env.LIGHTER_SOURCE_APPROVED === "true" &&
-    env.LIGHTER_PROVIDER_TERMS_VERIFIED === "true" && env.LIGHTER_ZERO_COST_BILLING_VERIFIED === "true";
-  if (provider === "strike_finance") return env.STRIKE_SOURCE_APPROVED === "true" &&
-    env.STRIKE_PROVIDER_TERMS_VERIFIED === "true" && env.STRIKE_ZERO_COST_BILLING_VERIFIED === "true";
-  if (provider === "alcor_exchange") return env.ALCOR_SOURCE_APPROVED === "true" &&
-    env.ALCOR_PROVIDER_TERMS_VERIFIED === "true" && env.ALCOR_ZERO_COST_BILLING_VERIFIED === "true";
-  if (provider === "hibachi") return env.HIBACHI_SOURCE_APPROVED === "true" &&
-    env.HIBACHI_PROVIDER_TERMS_VERIFIED === "true" && env.HIBACHI_ZERO_COST_BILLING_VERIFIED === "true";
-  return false;
+export function providerApprovalGateStatus(env, provider) {
+  const requiredFlagsByProvider = {
+    lighter: ["LIGHTER_SOURCE_APPROVED", "LIGHTER_PROVIDER_TERMS_VERIFIED", "LIGHTER_ZERO_COST_BILLING_VERIFIED"],
+    strike_finance: ["STRIKE_SOURCE_APPROVED", "STRIKE_PROVIDER_TERMS_VERIFIED", "STRIKE_ZERO_COST_BILLING_VERIFIED"],
+    alcor_exchange: ["ALCOR_SOURCE_APPROVED", "ALCOR_PROVIDER_TERMS_VERIFIED", "ALCOR_ZERO_COST_BILLING_VERIFIED"],
+    hibachi: ["HIBACHI_SOURCE_APPROVED", "HIBACHI_PROVIDER_TERMS_VERIFIED", "HIBACHI_ZERO_COST_BILLING_VERIFIED"],
+  };
+  const requiredFlags = requiredFlagsByProvider[provider];
+  if (!requiredFlags) return Object.freeze({
+    ready: false, category: "internal_configuration", missingFlags: Object.freeze(["unsupported_provider"]),
+    providerRejected: false,
+  });
+  const missingFlags = requiredFlags.filter(name => env?.[name] !== "true");
+  return Object.freeze({
+    ready: missingFlags.length === 0,
+    category: missingFlags.length === 0 ? "approved" : "internal_configuration",
+    missingFlags: Object.freeze(missingFlags),
+    providerRejected: false,
+  });
 }
 
 async function ownerMarketFeedControl(request, env) {
@@ -1836,8 +1853,16 @@ async function ownerMarketFeedControl(request, env) {
   } else {
     const global = await env.DB.prepare("SELECT enabled FROM mpofae_market_data_control WHERE id=1").first();
     if (global?.enabled !== 1) return json({ enabled: false, error: "mpofae_global_control_off" }, 409);
-    if (!providerRightsApproved(env, provider)) {
-      return json({ enabled: false, provider, error: "provider_rights_or_zero_cost_gate_blocked" }, 409);
+    const approvalGate = providerApprovalGateStatus(env, provider);
+    if (!approvalGate.ready) {
+      return json({
+        enabled: false,
+        provider,
+        error: "internal_provider_gate_not_configured",
+        category: "internal_configuration",
+        missingFlags: approvalGate.missingFlags,
+        providerRejected: false,
+      }, 409);
     }
   }
   try {
@@ -1927,7 +1952,9 @@ async function adminGlobalMarketFeedControl(request, env) {
       binanceSpot: spot?.enabled === 1, mpofae: mpofae?.enabled === 1, ctrader: false };
     return json({ scope: "administrator-global-override",
       enabled: providers.websocket && providers.ohlcv && providers.binanceSpot && providers.mpofae,
-      providers, retiredProviders: ["ctrader"] });
+      providers,
+      providerGates: { binanceSpotAvailabilityEnabled: providers.binanceSpot },
+      retiredProviders: ["ctrader"] });
   }
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const body = await readSmallJson(request, 1024);
@@ -2041,20 +2068,22 @@ async function getProviderHealth(env) {
       env.DB.prepare("SELECT COUNT(*) AS mapping_count FROM provider_symbol_mappings WHERE provider='biquote' AND dataset='INDICATIVE'").first(),
       env.DB.prepare("SELECT COUNT(*) AS mapping_count FROM spot_provider_mappings WHERE market_type='spot'").first(),
     ]);
-    const catalogByProvider = new Map((catalogs.results || []).map(row => [row.provider, row]));
     const mappingByProvider = new Map((mappings.results || []).map(row => [row.provider, row.mapping_count]));
     const newProvider = (provider, label, marketScope, dataTypes) => {
-      const catalog = catalogByProvider.get(provider);
+      const catalog = selectMpoFaeProviderCatalog(catalogs.results || [], provider);
       const mappingCount = Number(mappingByProvider.get(provider) || 0);
-      const rightsApproved = providerRightsApproved(env, provider);
+      const approvalGate = providerApprovalGateStatus(env, provider);
+      const rightsApproved = approvalGate.ready;
       const ready = rightsApproved && catalog?.sync_state === "ready" &&
         Number(catalog.item_count) > 0 && mappingCount > 0;
-      const reason = !rightsApproved ? "rights_verification_required" :
+      const reason = !rightsApproved ? "internal_provider_gate_not_configured" :
         !catalog || catalog.sync_state !== "ready" ? (catalog?.last_error_code || "catalogue_not_ready") :
         mappingCount < 1 ? "instrument_mapping_unavailable" : null;
       return {
         id: provider, label, status: ready ? "ready" : rightsApproved ? "pending" : "blocked",
-        reason, marketScope, dataTypes, venueIdentityPreserved: true,
+        reason, category: !rightsApproved ? "internal_configuration" : null,
+        missingApprovalFlags: approvalGate.missingFlags, providerRejected: false,
+        marketScope, dataTypes, venueIdentityPreserved: true,
         rightsApproved, catalogState: catalog?.sync_state || "missing",
         catalogItemCount: Number(catalog?.item_count || 0), activeMappingCount: mappingCount,
         wssEventVerified: false, workerIntegrated: true, androidE2EVerified: false,
@@ -2071,7 +2100,11 @@ async function getProviderHealth(env) {
       globalControls: {
         mpofaeEnabled: mpofaeGlobal?.enabled === 1,
         biquoteWebSocketServerEnabled: websocketControl?.enabled === 1,
+        // Legacy alias; this is a provider-availability gate, not a streaming master.
         binanceSpotEnabled: spotControl?.enabled === 1,
+      },
+      providerGates: {
+        binanceSpotAvailabilityEnabled: spotControl?.enabled === 1,
       },
       providers: [
         {

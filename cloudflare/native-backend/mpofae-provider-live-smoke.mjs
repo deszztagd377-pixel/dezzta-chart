@@ -9,6 +9,7 @@ import {
   STRIKE_L3_WS_URL,
   createStrikeL3SubscribeMessage,
   createStrikeL3SnapshotUrl,
+  isStrikeL3SubscriptionAck,
   parseStrikeL3Snapshot,
   parseStrikeL3Frame,
 } from "./strike-l3-adapter.mjs";
@@ -25,11 +26,15 @@ import {
   parseHibachiV1MarketFrame,
 } from "./hibachi-market-adapter.mjs";
 
-const WINDOW_MS = 18_000;
+const WINDOW_MS = Number(process.env.MPOFAE_SMOKE_WINDOW_MS || 18_000);
+if (!Number.isSafeInteger(WINDOW_MS) || WINDOW_MS < 5_000 || WINDOW_MS > 120_000) {
+  throw new TypeError("MPOFAE_SMOKE_WINDOW_MS must be between 5000 and 120000");
+}
 const FETCH_TIMEOUT_MS = 10_000;
 
-function parseFrame(raw) {
-  return JSON.parse(typeof raw === "string" ? raw : String(raw));
+function parseFrames(raw) {
+  const text = typeof raw === "string" ? raw : String(raw);
+  return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => JSON.parse(line));
 }
 
 function recordEvent(report, event) {
@@ -56,18 +61,23 @@ function recordEvent(report, event) {
   }
 }
 
-async function readSnapshot(url, parser) {
+async function readSnapshot(url, parser, { rawText = false, headers = {} } = {}) {
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    const response = await fetch(url, { headers: { Accept: "application/json", ...headers }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const body = await response.json();
+    const body = rawText ? await response.text() : await response.json();
     const snapshot = parser(body);
     return {
       status: "REST_SNAPSHOT_OK",
       sequence: snapshot.sequence ?? null,
       bidLevels: Array.isArray(snapshot.bids) ? snapshot.bids.length : null,
       askLevels: Array.isArray(snapshot.asks) ? snapshot.asks.length : null,
-      orderCount: Array.isArray(snapshot.orders) ? snapshot.orders.length : null,
+      orderCountSource: Array.isArray(snapshot.orders) ? "orders[]" :
+        Number.isSafeInteger(snapshot.orderCount) ? "snapshot.orderCount" : "fifo_orders_in_bid_ask_levels",
+      orderCount: Array.isArray(snapshot.orders) ? snapshot.orders.length :
+        Number.isSafeInteger(snapshot.orderCount) ? snapshot.orderCount :
+        (Array.isArray(snapshot.bids) ? snapshot.bids.reduce((sum, level) => sum + (level.orders?.length || 0), 0) : 0) +
+        (Array.isArray(snapshot.asks) ? snapshot.asks.reduce((sum, level) => sum + (level.orders?.length || 0), 0) : 0),
     };
   } catch (error) {
     return { status: "REST_SNAPSHOT_FAILED", error: String(error?.message ?? error).slice(0, 240) };
@@ -81,6 +91,7 @@ function probeWebSocket({ provider, url, subscriptions, parse, isAck, timeoutMs 
       websocketUrl: url,
       handshake: "NOT_STARTED",
       subscriptionAck: false,
+      subscriptionAckIds: [],
       actualEventCount: 0,
       eventCounts: {},
       firstEvent: null,
@@ -125,7 +136,11 @@ function probeWebSocket({ provider, url, subscriptions, parse, isAck, timeoutMs 
     socket.addEventListener("open", () => {
       report.handshake = "OPEN";
       try {
-        for (const message of subscriptions) socket.send(JSON.stringify(message));
+        if (provider.provider === "strike_finance") {
+          socket.send(subscriptions.map(message => JSON.stringify(message)).join("\n"));
+        } else {
+          for (const message of subscriptions) socket.send(JSON.stringify(message));
+        }
       } catch (error) {
         report.firstParseError = String(error?.message ?? error).slice(0, 240);
       }
@@ -135,8 +150,15 @@ function probeWebSocket({ provider, url, subscriptions, parse, isAck, timeoutMs 
       if (settled) return;
       let frame;
       try {
-        frame = parseFrame(message.data);
-        if (isAck(frame)) report.subscriptionAck = true;
+        const frames = parseFrames(message.data);
+        for (const frame of frames) {
+          if (isAck(frame)) {
+            report.subscriptionAck = true;
+            if (Number.isSafeInteger(frame.id) && !report.subscriptionAckIds.includes(frame.id)) {
+              report.subscriptionAckIds.push(frame.id);
+            }
+          }
+        }
         const events = parse(message.data);
         for (const event of events) recordEvent(report, event);
         if (report.actualEventCount > 0) report.subscriptionAck = true;
@@ -180,12 +202,12 @@ const providers = [
     venue: "strike_finance:mainnet-perpetual",
     url: STRIKE_L3_WS_URL,
     subscriptions: [createStrikeL3SubscribeMessage("BTC-USD")],
-    isAck: frame => frame.type === "subscribed" || frame.type === "subscription_ack" ||
-      (frame.id === 1 && frame.error === undefined),
+    isAck: frame => frame.id === 1 && frame.result === null && frame.error === undefined,
     parse: raw => parseStrikeL3Frame(raw, { symbol: "BTC-USD", marketType: "perpetual" }),
     snapshot: () => readSnapshot(
       createStrikeL3SnapshotUrl("BTC-USD"),
       body => parseStrikeL3Snapshot(body, { symbol: "BTC-USD", marketType: "perpetual" }),
+      { rawText: true, headers: { "User-Agent": "DEZZTA-CHART-read-only-market-data/1.0" } },
     ),
   },
   {
@@ -248,14 +270,16 @@ if (!strikePolicy.allowed) {
 
 const report = {
   schemaVersion: 1,
-  probe: "bounded_read_only_mpo_fae_upstream_wss_diagnostic",
+  probe: "bounded_read_only_mpo_fae_upstream_wss_and_strike_l3_mbo_diagnostic",
   generatedAt: new Date().toISOString(),
   durationWindowMs: WINDOW_MS,
   noAuthentication: true,
   noDatabaseWrites: true,
   noProviderFeedActivation: true,
+  strikeProbeScope: strikePolicy.scope,
+  strikeProductionApproval: strikePolicy.productionApproved,
   results,
-  interpretation: "LIVE_EVENT_RECEIVED proves at least one provider frame parsed. SUBSCRIBED_NO_EVENT_WITHIN_WINDOW proves only handshake/subscription acknowledgement; it is not live-event proof. REST snapshot success is separate from WSS event proof.",
+  interpretation: "LIVE_EVENT_RECEIVED proves at least one provider frame parsed. For Strike Finance, the probe targets the separate public L3 MBO service and records individual-order lifecycle events; a REST snapshot success is independent of WSS event proof. SUBSCRIBED_NO_EVENT_WITHIN_WINDOW proves only handshake/subscription acknowledgement; it is not live-event proof. This diagnostic is read-only and does not approve production redistribution or activate a DEZZTA feed.",
 };
 
 const reportPath = process.env.MPOFAE_LIVE_SMOKE_REPORT || "mpofae-provider-live-smoke.json";

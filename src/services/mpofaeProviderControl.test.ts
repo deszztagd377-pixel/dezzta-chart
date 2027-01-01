@@ -34,16 +34,30 @@ describe("MPOFAE provider account controls", () => {
     expect(JSON.parse(String(init?.body))).toEqual({ provider: "mpofae", enabled: false });
   });
 
-  it("preserves provider rights gate errors for the Scanner UI", async () => {
+  it("surfaces DEZZTA internal approval-gate diagnostics without blaming the provider", async () => {
     const fetchImpl = vi.fn(async () => Response.json({
-      enabled: false, provider: "lighter", error: "provider_rights_or_zero_cost_gate_blocked",
+      enabled: false,
+      provider: "lighter",
+      error: "internal_provider_gate_not_configured",
+      category: "internal_configuration",
+      missingFlags: ["LIGHTER_SOURCE_APPROVED", "LIGHTER_PROVIDER_TERMS_VERIFIED"],
+      providerRejected: false,
     }, { status: 409 }));
     await expect(setMpoFaeProviderFeedEnabled(
       "https://api.example.test", "firebase-token", "lighter", true, fetchImpl as typeof fetch,
     )).rejects.toBeInstanceOf(MpoFaeProviderControlError);
     await expect(setMpoFaeProviderFeedEnabled(
       "https://api.example.test", "firebase-token", "lighter", true, fetchImpl as typeof fetch,
-    )).rejects.toMatchObject({ status: 409, code: "provider_rights_or_zero_cost_gate_blocked" });
+    )).rejects.toMatchObject({
+      status: 409,
+      code: "internal_provider_gate_not_configured",
+      message: expect.stringContaining("not a provider rejection"),
+      details: {
+        category: "internal_configuration",
+        missingFlags: ["LIGHTER_SOURCE_APPROVED", "LIGHTER_PROVIDER_TERMS_VERIFIED"],
+        providerRejected: false,
+      },
+    });
   });
 
   it("explains when sockets are closed but the OFF state was not persisted", async () => {

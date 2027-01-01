@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseBinanceSpotAllowlist } from "./binance-spot-allowlist.mjs";
-import { ctraderConfigReady } from "./worker.mjs";
+import { ctraderConfigReady, providerApprovalGateStatus, selectMpoFaeProviderCatalog } from "./worker.mjs";
 
 test("Binance Spot allowlist accepts only a bounded, complete, unique uppercase symbol list", () => {
   assert.deepEqual(parseBinanceSpotAllowlist("BTCUSDT"), {
@@ -55,4 +55,43 @@ test("cTrader provider readiness is retired regardless of legacy credentials", (
   assert.equal(result.retired, true);
   assert.equal(result.provider, "ctrader_open_api");
   assert.equal(result.reason, "provider_retired");
+});
+
+test("MPOFAE missing approval flags are reported as internal configuration, not provider rejection", () => {
+  const result = providerApprovalGateStatus({
+    LIGHTER_SOURCE_APPROVED: "false",
+    LIGHTER_PROVIDER_TERMS_VERIFIED: "false",
+    LIGHTER_ZERO_COST_BILLING_VERIFIED: "false",
+  }, "lighter");
+  assert.equal(result.ready, false);
+  assert.equal(result.category, "internal_configuration");
+  assert.equal(result.providerRejected, false);
+  assert.deepEqual(result.missingFlags, [
+    "LIGHTER_SOURCE_APPROVED",
+    "LIGHTER_PROVIDER_TERMS_VERIFIED",
+    "LIGHTER_ZERO_COST_BILLING_VERIFIED",
+  ]);
+});
+
+test("MPOFAE provider approval gate opens only when all three explicit flags are true", () => {
+  const result = providerApprovalGateStatus({
+    STRIKE_SOURCE_APPROVED: "true",
+    STRIKE_PROVIDER_TERMS_VERIFIED: "true",
+    STRIKE_ZERO_COST_BILLING_VERIFIED: "true",
+  }, "strike_finance");
+  assert.equal(result.ready, true);
+  assert.equal(result.category, "approved");
+  assert.deepEqual(result.missingFlags, []);
+  assert.equal(result.providerRejected, false);
+});
+
+test("MPOFAE health selects Strike MBO catalogue and does not collapse it into L2/trades", () => {
+  const rows = [
+    { provider: "strike_finance", dataset: "MBO_L3", sync_state: "pending", item_count: 0 },
+    { provider: "strike_finance", dataset: "L2_AND_TRADES", sync_state: "ready", item_count: 2 },
+  ];
+  const selected = selectMpoFaeProviderCatalog(rows, "strike_finance");
+  assert.equal(selected.dataset, "MBO_L3");
+  assert.equal(selected.sync_state, "pending");
+  assert.equal(selectMpoFaeProviderCatalog(rows, "unknown"), null);
 });

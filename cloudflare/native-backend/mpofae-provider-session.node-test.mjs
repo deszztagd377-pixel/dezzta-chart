@@ -126,27 +126,38 @@ test("MPOFAE Lighter sequence gap emits reset and schedules reconnect", () => {
   assert.ok(session.states.get("lighter").reconnectTimer !== null);
 });
 
-test("MPOFAE Strike session seeds from REST snapshot before applying sequenced L3 events", async () => {
+test("MPOFAE Strike waits for L3 subscription ACK before snapshot and applies sequenced MBO events", async () => {
   const snapshot = {
     type: "l3_snapshot", symbol: "BTC-USD", last_sequence: 9, timestamp: 1797076850000,
-    bids: [{ price: "100", orders: [{ order_id: "maker-1", size: "1" }] }], asks: [],
+    bids: [{ price: "100", orders: [{ order_id: "9Ix5zep5IpZafACmP1p_3Q", size: "1" }] }], asks: [],
   };
+  let snapshotFetches = 0;
   const { downstreamSocket, upstream } = makeSession({
     provider: "strike_finance", marketId: null, symbol: "BTC-USD", marketType: "perpetual",
-    venue: "strike_finance:perpetual", sequenceMode: "consecutive",
-  }, { fetchImpl: async () => ({ ok: true, json: async () => snapshot }) });
+    venue: "strike_finance:mainnet-perpetual", sequenceMode: "consecutive",
+  }, { fetchImpl: async () => {
+    snapshotFetches += 1;
+    return { ok: true, text: async () => JSON.stringify(snapshot) };
+  } });
   upstream.open();
+  assert.deepEqual(upstream.sent.map(value => JSON.parse(value)), [
+    { method: "SUBSCRIBE", params: ["btc-usd@l3"], id: 1 },
+  ]);
+  assert.equal(snapshotFetches, 0, "snapshot must wait for the subscription ACK");
+  upstream.message({ id: 1, result: null });
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(snapshotFetches, 1);
   upstream.message({
-    type: "l3_update", symbol: "BTC-USD", action: "partial_fill", order_id: "maker-1",
-    taker_order_id: "taker-1", side: "sell", price: "100", delta_size: "-0.2",
-    remaining_size: "0.8", sequence: 10, trade_id: 44, order_type: "fill",
-    timestamp: 1797076851000, last_in_event: true,
+    type: "l3_update", symbol: "BTC-USD", action: "partial_fill",
+    order_id: "9Ix5zep5IpZafACmP1p_3Q", taker_order_id: "Qm3x0bJr2dW8cT1uVf5yHg",
+    side: "sell", price: "100", delta_size: "-0.2", remaining_size: "0.8",
+    sequence: 10, trade_id: 44, order_type: "fill", timestamp: 1797076851000,
   });
   const marketEvents = downstreamSocket.sent.map(value => JSON.parse(value)).filter(value => value.type === "market_data");
   assert.deepEqual(marketEvents.map(value => value.event.type), ["book_snapshot", "mbo_order_event"]);
   assert.equal(marketEvents[1].sequenceIntegrity, "sequence_validated");
   assert.equal(marketEvents[1].event.sequence, "10");
+  assert.equal(marketEvents[1].event.orderId, "9Ix5zep5IpZafACmP1p_3Q");
 });
 
 test("MPOFAE Alcor session seeds the Telos DEX book and preserves venue sequence", async () => {
@@ -159,6 +170,8 @@ test("MPOFAE Alcor session seeds the Telos DEX book and preserves venue sequence
   const controlSocket = new FakeSocket("control");
   controlSocket.readyState = 1;
   FakeUpstreamSocket.instances = [];
+  let snapshotFetches = 0;
+  let resolveSnapshot;
   const session = new MpoFaeProviderSession({
     downstreamSocket, controlSocket, canonicalInstrumentId: "TLOS-USDT",
     providers: [{
@@ -166,16 +179,25 @@ test("MPOFAE Alcor session seeds the Telos DEX book and preserves venue sequence
       venue: "alcor:telos", sequenceMode: "consecutive",
     }],
     WebSocketImpl: FakeUpstreamSocket,
-    fetchImpl: async () => ({ ok: true, json: async () => snapshot }),
+    fetchImpl: () => {
+      snapshotFetches += 1;
+      return new Promise(resolve => { resolveSnapshot = resolve; });
+    },
     now: () => 1797076850000, ...timers(),
   }).start();
   const upstream = FakeUpstreamSocket.instances[0];
   upstream.open();
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(snapshotFetches, 0, "Alcor snapshot must wait for subscription ACK");
+  upstream.message({ ok: true, channel: "market:2" });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(snapshotFetches, 1);
   upstream.message({
     channel: "market:2", block: 100,
     events: [{ type: 2, market_id: "2", seq: "81", time: 1797076851, id: "9002", owner: "maker", side: 0, price: "1.25", qty: "5", qty_rem: "5" }],
   });
+  resolveSnapshot({ ok: true, json: async () => snapshot });
+  await new Promise(resolve => setImmediate(resolve));
   const events = downstreamSocket.sent.map(value => JSON.parse(value)).filter(value => value.type === "market_data");
   assert.deepEqual(events.map(value => value.event.type), ["book_snapshot", "mbo_order_event"]);
   assert.equal(events[1].venue, "alcor:telos");
@@ -229,6 +251,33 @@ test("MPOFAE control-plane OFF waits for upstream socket closure and returns an 
   assert.equal(session.stopped, true);
 });
 
+test("MPOFAE repeated OFF does not confirm shutdown while an upstream socket is still closing", async () => {
+  const { session, upstream } = makeSession(lighterConfig);
+  upstream.open();
+  upstream.close = function (code = 1000, reason = "") {
+    this.closed = { code, reason };
+    this.readyState = 2;
+  };
+  session.setTimeout = callback => {
+    queueMicrotask(callback);
+    return 999;
+  };
+
+  const first = await session.stop("account_off", {
+    closeDownstream: false,
+    closeControl: false,
+  });
+  assert.equal(first.confirmed, false);
+  assert.equal(upstream.readyState, 2);
+
+  const second = await session.stop("account_off", {
+    closeDownstream: false,
+    closeControl: false,
+  });
+  assert.equal(second.confirmed, false);
+  assert.equal(upstream.readyState, 2);
+});
+
 test("MPOFAE rejects unsupported providers and inconsistent sequence contracts", () => {
   const downstreamSocket = new FakeSocket();
   downstreamSocket.readyState = 1;
@@ -265,4 +314,28 @@ test("MPOFAE deduplicates trades only when a stable trade ID or event sequence e
   const events = downstreamSocket.sent.map(value => JSON.parse(value)).filter(value => value.type === "market_data" && value.event.type === "trade");
   assert.equal(events.length, 1);
   assert.equal(events[0].sequenceIntegrity, "provider_trade_id_deduplicated");
+});
+
+
+test("MPOFAE Strike L3 sequence gaps and clear events invalidate the book and reconnect", async () => {
+  const snapshot = {
+    type: "l3_snapshot", symbol: "BTC-USD", last_sequence: 9, timestamp: 1797076850000,
+    bids: [], asks: [],
+  };
+  const { downstreamSocket, upstream, session } = makeSession({
+    provider: "strike_finance", marketId: null, symbol: "BTC-USD", marketType: "perpetual",
+    venue: "strike_finance:mainnet-perpetual", sequenceMode: "consecutive",
+  }, { fetchImpl: async () => ({ ok: true, text: async () => JSON.stringify(snapshot) }) });
+  upstream.open();
+  upstream.message({ id: 1, result: null });
+  await new Promise(resolve => setImmediate(resolve));
+  upstream.message({
+    type: "l3_update", symbol: "BTC-USD", action: "open",
+    order_id: "9Ix5zep5IpZafACmP1p_3Q", side: "buy", price: "100",
+    delta_size: "1", remaining_size: "1", sequence: 11, timestamp: 1797076851000,
+  });
+  const messages = downstreamSocket.sent.map(value => JSON.parse(value));
+  assert.ok(messages.some(value => value.type === "book_reset" && value.reason === "sequence_gap"));
+  assert.ok(session.states.get("strike_finance").reconnectTimer !== null);
+  assert.equal(upstream.readyState, 3);
 });

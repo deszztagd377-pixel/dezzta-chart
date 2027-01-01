@@ -5,6 +5,8 @@ const AUTH_TIMEOUT_MS = 8_000;
 const CONTROL_STOP_TIMEOUT_MS = 5_000;
 // Strike documents at most 10 concurrent L3 WSS connections per IP.
 // Keep two slots of headroom; the global control DO enforces this across sessions.
+// One active MPOFAE control socket per subject; enforce the product's 20-user concurrent ceiling globally.
+const MAX_ACTIVE_MPOFAE_SESSIONS = 20;
 const MAX_ACTIVE_STRIKE_L3_SESSIONS = 8;
 
 export function parseSignalRFrames(payload) {
@@ -222,6 +224,16 @@ export class BiquoteQuoteHub {
       return attachment?.role === "mpofae-control" && attachment.subjectId === subjectId;
     });
     if (activeSession) return json({ error: "mpofae_session_already_active" }, 409);
+    const activeMpoFaeSessions = this.ctx.getWebSockets().filter(socket => {
+      if (socket.readyState === 3 || typeof socket.deserializeAttachment !== "function") return false;
+      return socket.deserializeAttachment()?.role === "mpofae-control";
+    }).length;
+    if (activeMpoFaeSessions >= MAX_ACTIVE_MPOFAE_SESSIONS) {
+      return json({
+        error: "mpofae_concurrent_user_capacity_reached",
+        limit: MAX_ACTIVE_MPOFAE_SESSIONS,
+      }, 429);
+    }
     if (providers.includes("strike_finance")) {
       const activeStrikeSessions = this.ctx.getWebSockets().filter(socket => {
         if (socket.readyState === 3 || typeof socket.deserializeAttachment !== "function") return false;

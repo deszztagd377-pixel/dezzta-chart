@@ -1,3 +1,82 @@
+# CURRENT ENGINEERING CHECKPOINT — 1 JANUARI 2027 (AIRTIME)
+
+**Repository:** deszztagd377-pixel/dezzta-chart  
+**Working branch:** fix/mpofae-strike-market-contract-and-gate-diagnostics  
+**Target branch:** work/cloudflare-native-backend  
+**Latest code/test commit:** 5136235e099d58d1ad21213e60a9a6ae9fca39d4  
+**Regression-test commit:** fee0a92ccbc4a1b8c9134dd8c65437b52e7f6a55  
+**PR:** [#570](https://github.com/deszztagd377-pixel/dezzta-chart/pull/570) — OPEN, mergeable; 28 changed files; no submitted reviews/review threads.  
+**PR merge ref used by CI:** 6acf9a6ec698d8a179c26cf5488c2cb1aaac27f8 (head 5136235 into base 459f322).  
+**Architecture:** MPOFAE — Complementary Multi-Provider Coverage.  
+**Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader retired (legacy OFF cleanup only).  
+**Cost target:** Rp0. Global feeds remain OFF; no production feed was activated by probes.
+
+## Master constraints revalidated
+
+1. Deadline context remains before 5 January 2027; Stage 1 is the active closure target.
+2. Preserve the existing Stage 1–6 order and names; Stage 2–6 remain locked until Stage 1 is closed with evidence.
+3. No roster changes, no MPOFAE redesign, no synthetic production data, no paid service/VPS/Cloudflare Paid/trial, and no provider activation without rights/zero-cost approval.
+4. One selected pair at a time; close the previous upstream session before the next; app exit and Global OFF must drain feeds; manual OFF persists until explicit ON.
+5. Project protocol: DZT-LURUS-1-6 / Prompt Induk; implement, test, fix, retest, and record evidence rather than narrating progress.
+
+## Exact-head verification — PR #570 merge ref 6acf9a6
+
+1. **Automated Tests:** [Run #53127913205](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53127913205) — SUCCESS. Backend: 1,863 passed. Frontend: 845 passed, 1 skipped. MPOFAE adapter/session tests: sequence guard 4, Lighter 5, Strike 7, Alcor 6, Hibachi 9, provider session 10, live-smoke policy 5; all passed. Cloudflare runtime/DO suites, D1 contract, Gate 10 policy tests and container checks passed.
+2. **Binance live public WSS/depth benchmark:** part of run #53127913205 — SUCCESS, 65.53-second direct CI-runner probe: 843 frames; 223 trades; 29 klines; 591 depth updates; 342 derived top-of-book events. Depth sync READY from one REST snapshot; 585 updates applied; zero sequence gaps, duplicate/replayed events or out-of-order events; 1,077 bid and 994 ask levels; no connection error. This measures direct Binance public endpoints only, not Cloudflare or Android delivery.
+3. **Binance live Scanner Pair catalogue:** same run #53127913205 — 1,314 eligible catalogue instruments; 3,779 bookTicker rows; 1,314 accepted; zero missing; two public REST requests.
+4. **Four-provider upstream WSS:** [Run #53127913217](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53127913217) — SUCCESS, bounded 60-second read-only diagnostic; all four subscriptions produced actual events, zero parser errors:
+   - Lighter: 1,371 events (1 snapshot, 1,140 depth deltas, 230 trades).
+   - Strike Finance L3: 2,200 MBO events; REST snapshot 138 individual orders.
+   - Alcor Telos: 20 MBO events; REST snapshot 5 individual orders.
+   - Hibachi V1: 196 events (1 snapshot, 194 depth deltas, 1 trade); provider sequence is unavailable and is not synthesized.
+   - Probe does not prove production redistribution rights or Worker/DO→APK delivery.
+5. **Android debug APK:** [Run #53127913218](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53127913218) — SUCCESS. Package `com.dezzta.chart`; v2 signature verified; SHA-256 `4ddafab1aa48013bed7bce04c3b7404299ef1a8252a7fb7991c8ffb99007e7de`. Provenance checkout used PR merge ref 6acf9a6. Debug artifact only; physical-device E2E not proven.
+6. **HTTP-only validation:** [Run #53127913188](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53127913188) — SUCCESS.
+7. **Full reachable Git history secret audit:** [Run #53127913192](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53127913192) — SUCCESS.
+8. **cek-selesai:** [Run #53127913184](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53127913184) — SUCCESS. It explicitly reports S1-a yellow, S1-b blocked, S1-c through S1-g yellow, and says this is not Stage 1 closure.
+9. **Security/dependency checks:** frontend npm audit found 0 vulnerabilities; backend dependency audit found no known vulnerabilities; fresh Trivy report found no HIGH/CRITICAL OS/library vulnerabilities.
+
+## Actual engineering work in this cycle
+
+- Audited PR #570, current branch head, changed files, exact-head Actions, provider-session/Worker/DO wiring, Android client services, Global OFF, D1 approval gates and current Stage 1 evidence.
+- Confirmed the four supplemental adapters already exist and are wired through the MPOFAE provider session. No duplicate adapter rewrite was made. Binance and BiQuote paths were left intact.
+- Found a shutdown idempotency defect: a repeated OFF call returned `confirmed: true` solely because `this.stopped` was already true, even if an upstream socket remained CLOSING.
+- Added a regression test in commit `fee0a92`; the exact test failed on the prior code in Automated Tests run #53127684145, reproducing the false confirmation.
+- Fixed `MpoFaeProviderSession.stop()` in commit `5136235`: repeated OFF now rechecks actual upstream socket `readyState` values and cannot turn a prior timeout into a false shutdown ACK.
+- The regression test and full Automated Tests run #53127913205 now pass. The change is limited to the provider-session shutdown confirmation path and its test.
+- Checked Lighter's official WebSocket contract: `begin_nonce` must continue from the previously accepted nonce; the existing sequence guard follows that rule.
+- Preserved the existing MPOFAE capacity controls: 20 active authenticated sessions overall and Strike L3 sub-cap 8. No cap change was made.
+- Provider approval/terms/zero-cost flags remain closed. No production deployment or migration is claimed.
+
+## Stage 1 status
+
+- **S1-a — YELLOW:** Binance public catalogue, live WSS and depth synchronization are proven from direct CI-runner endpoints. Authenticated same-event Android proof is missing.
+- **S1-b — BLOCKED:** no authenticated Binance event with matching source identity/timestamp has been observed through Worker to a physical APK.
+- **S1-c — YELLOW:** four-provider upstream WSS events and adapter/session tests are proven. Production rights gates and Worker/DO→APK integration remain unverified.
+- **S1-d — YELLOW:** Scanner Pair wiring and live catalogue scan are proven; Gate 10 runtime acceptance remains 0/10.
+- **S1-e — YELLOW:** exact-source debug APK build succeeded; physical-device install, launch and E2E remain outstanding.
+- **S1-f — YELLOW:** per-user ON/OFF code/tests pass, including the new repeated-OFF regression; physical Android pair-switch/app-exit/reopen/manual-OFF E2E remains outstanding.
+- **S1-g — YELLOW:** exact-head Automated Tests, upstream WSS, APK build, HTTP-only, secret audit and checklist pass; PR remains open and production deployment/migration verification remains outstanding.
+
+**Stage 1 overall: RED / OPEN. Stages 2–6 remain locked.** No stage was renamed, added or reordered.
+
+## Merge and production boundary
+
+PR #570 has no independent review or inline review threads. Do not merge until the complete diff and production/deployment impact have been independently reviewed. Worker code and migration 0018 remain undeployed/unapplied at the last verified production read-back. Keep all global feeds OFF and provider approval gates closed. Before deployment, re-read production D1/Worker state; after an approved deployment, verify migration ledger, /health, /ready, provider status, no active feed leases and OFF controls.
+
+## Next closure sequence
+
+1. Complete independent full-diff review of PR #570.
+2. Merge only after review gate passes.
+3. Deploy Worker/migration 0018 using existing zero-cost workflow with feeds OFF.
+4. Verify D1 and Worker readiness/OFF state.
+5. Prove authenticated same-event Worker/DO→APK delivery.
+6. Finish Gate 10 acceptance, then physical Android lifecycle E2E.
+7. Close Stage 1 only when all its acceptance gates pass; then proceed Stage 2–6 in order.
+
+
+---
+
 # PREVIOUS CHECKPOINT — 31 DEC 2026 — e75b73e
 
 **Branch:** work/cloudflare-native-backend  
