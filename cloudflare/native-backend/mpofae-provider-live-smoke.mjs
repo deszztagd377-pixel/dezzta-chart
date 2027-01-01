@@ -267,7 +267,7 @@ if (!strikePolicy.allowed) {
 
 const report = {
   schemaVersion: 1,
-  probe: "bounded_read_only_mpo_fae_upstream_wss_diagnostic",
+  probe: "bounded_read_only_mpo_fae_upstream_wss_and_strike_l3_mbo_diagnostic",
   generatedAt: new Date().toISOString(),
   durationWindowMs: WINDOW_MS,
   noAuthentication: true,
@@ -276,7 +276,7 @@ const report = {
   strikeProbeScope: strikePolicy.scope,
   strikeProductionApproval: strikePolicy.productionApproved,
   results,
-  interpretation: "LIVE_EVENT_RECEIVED proves at least one provider frame parsed. SUBSCRIBED_NO_EVENT_WITHIN_WINDOW proves only handshake/subscription acknowledgement; it is not live-event proof. REST snapshot success is separate from WSS event proof.",
+  interpretation: "LIVE_EVENT_RECEIVED proves at least one provider frame parsed. For Strike Finance, the probe targets the separate public L3 MBO service and records individual-order lifecycle events; a REST snapshot success is independent of WSS event proof. SUBSCRIBED_NO_EVENT_WITHIN_WINDOW proves only handshake/subscription acknowledgement; it is not live-event proof. This diagnostic is read-only and does not approve production redistribution or activate a DEZZTA feed.",
 };
 
 const reportPath = process.env.MPOFAE_LIVE_SMOKE_REPORT || "mpofae-provider-live-smoke.json";
