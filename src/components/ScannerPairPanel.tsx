@@ -26,6 +26,7 @@ import { ScannerSelectedPairStream } from "../services/scannerSelectedPairStream
 import { MpoFaeSelectedPairStream } from "../services/mpofaeSelectedPairStream";
 import { MPOFAE_PROVIDERS, type MpoFaeProvider } from "../services/mpofaeWebSocketTicket";
 import type { MpoFaeStreamState } from "../services/mpofaeWebSocketClient";
+import { mpofaeMarketDataStore, useMpoFaeMarketDataSnapshot } from "../services/mpofaeMarketDataStore";
 import "./ScannerPairPanel.css";
 
 const MAX_BAR_AGE_MS = 180_000;
@@ -309,8 +310,12 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       if (message.type === "provider_status") {
         setMpoFaeProviderStatuses(current => ({ ...current, [message.provider]: message.status }));
       } else if (message.type === "market_data") {
-        setMpoFaeEventCount(count => count + 1);
-        setMpoFaeLastSource(message.provider + " · " + message.venue);
+        if (mpofaeMarketDataStore.publish(message)) {
+          setMpoFaeEventCount(count => count + 1);
+          setMpoFaeLastSource(message.provider + " · " + message.venue);
+        }
+      } else if (message.type === "book_reset") {
+        mpofaeMarketDataStore.publish(message);
       }
     },
     onStatus: setMpoFaeLiveStatus,
@@ -565,6 +570,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
       ? "absolute imbalance terbesar"
       : "quote notional terbesar";
   const baseInstrument = instruments.find(item => item.canonicalInstrumentId === baseId);
+  const mpofaeDataSnapshot = useMpoFaeMarketDataSnapshot(baseInstrument?.canonicalInstrumentId ?? null);
   const excludedCount = result?.excluded.length ?? 0;
   useEffect(() => {
     const selected = instruments.find(item => item.canonicalInstrumentId === baseId);
@@ -773,6 +779,7 @@ const ScannerPairPanel: React.FC<{ apiBaseUrl: string; marketDataApiBaseUrl: str
           <p role="status">MPOFAE WSS: <strong>{mpofaeLiveStatus.toUpperCase()}</strong> · {mpofaeEventCount} market-data events · {mpofaeLastSource || "No provider event received"}</p>
           <p>Venue books stay separate. ON is explicit through Connect; Stop persists account-wide MPOFAE OFF. Provider rights and global gate are enforced by the backend.</p>
           <p>{MPOFAE_PROVIDERS.map(provider => provider + ": " + (mpofaeProviderStatuses[provider] ?? "NOT CONNECTED")).join(" · ")}</p>
+          <p>Venue-isolated event store: {mpofaeDataSnapshot.sources.length > 0 ? mpofaeDataSnapshot.sources.map(source => `${source.provider} · ${source.venue} · ${source.eventCount} events · ${source.lastEventType ?? "no event"} · ${source.bookState}`).join(" | ") : "No MPOFAE event stored for this pair."}</p>
           {mpofaeLiveError && <p className="scanner-pair__message scanner-pair__message--error" role="alert">{mpofaeLiveError}</p>}
         </div>
         <p>Hanya pair terpilih yang berlangganan. Pair lain tidak membuka stream. Global server harus sudah ON secara manual di kontrol Spot.</p>
