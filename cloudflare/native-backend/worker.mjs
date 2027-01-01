@@ -1438,11 +1438,16 @@ async function connectSpotWebSocket(request, env) {
   if (!validDbBinding(env?.DB) || !validDurableObjectNamespace(env?.SPOT_HUB)) return json({ error: "spot_data_plane_unavailable" }, 503);
   const origin = request.headers.get("Origin") || "native";
   if (origin !== "native" && !allowedOrigins(env).includes(origin)) return json({ error: "origin_not_allowed" }, 403);
-  // Evaluate global/provider/billing gates before inspecting one-time ticket
-  // material. When Spot is OFF, every handshake must fail closed with 503.
+  // Evaluate the provider gate and the server-wide Global OFF gate in one
+  // read before inspecting or consuming one-time ticket material. The EXISTS
+  // predicate prevents legacy Spot master state from bypassing Global OFF.
   let control;
-  try { control = await env.DB.prepare("SELECT enabled FROM spot_market_data_control WHERE id=1").first(); }
-  catch { return json({ error: "spot_control_unavailable" }, 503); }
+  try {
+    control = await env.DB.prepare(
+      "SELECT enabled FROM spot_market_data_control WHERE id=1 " +
+      "AND EXISTS (SELECT 1 FROM websocket_server_control WHERE id=1 AND enabled=1)",
+    ).first();
+  } catch { return json({ error: "spot_control_unavailable" }, 503); }
   const spotBlockReason = control?.enabled !== 1 ? "market_data_disabled" :
     env.BINANCE_SPOT_SOURCE_APPROVED !== "true" ? "source_not_approved" :
     env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED !== "true" ? "provider_terms_not_verified" :
@@ -1451,23 +1456,6 @@ async function connectSpotWebSocket(request, env) {
     return json({
       error: "spot_market_data_disabled_or_zero_cost_gate_missing",
       reason: spotBlockReason,
-    }, 503);
-  }
-  // The legacy Spot provider master gate may remain enabled during the
-  // account-scoped rollout. The server-wide WebSocket gate is authoritative:
-  // no new Spot socket may be accepted while Global OFF is set.
-  let globalWebSocketControl;
-  try {
-    globalWebSocketControl = await env.DB.prepare(
-      "SELECT enabled FROM websocket_server_control WHERE id=1",
-    ).first();
-  } catch {
-    return json({ error: "websocket_server_control_unavailable" }, 503);
-  }
-  if (globalWebSocketControl?.enabled !== 1) {
-    return json({
-      error: "spot_market_data_disabled_or_zero_cost_gate_missing",
-      reason: "global_websocket_off",
     }, 503);
   }
   const queryKeys = [...new URL(request.url).searchParams.keys()];
