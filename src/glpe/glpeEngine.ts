@@ -278,11 +278,11 @@ function normalizedSpread(
   });
 }
 
-function tradeFlowScore(source: GlpeSourceInput): number | null {
+function tradeFlowScore(source: GlpeSourceInput, nowMs: number, maxAgeMs: number): number | null {
   let buy = 0;
   let sell = 0;
   for (const observation of source.events) {
-    if (observation.type !== "trade") continue;
+    if (observation.type !== "trade" || !eventIsFresh(observation, nowMs, maxAgeMs)) continue;
     const event = observation.event;
     // Only provider-normalized takerSide is accepted. Maker-side fields and
     // venue order-side fields are not silently reinterpreted as aggressor flow.
@@ -342,7 +342,7 @@ function sourceAnalysis(source: GlpeSourceInput, nowMs: number, maxAgeMs: number
   const fresh = ageMs !== null && ageMs >= 0 && ageMs <= maxAgeMs;
   const stale = !fresh;
   const bookQuote = bestPrices(source, nowMs, maxAgeMs);
-  const tradeScore = tradeFlowScore(source);
+  const tradeScore = tradeFlowScore(source, nowMs, maxAgeMs);
   const imbalance = bookImbalance(source, bookQuote, nowMs, maxAgeMs);
   const topOfBookImbalance = quoteImbalance(source, nowMs, maxAgeMs);
   const signalParts = [tradeScore, imbalance, topOfBookImbalance]
