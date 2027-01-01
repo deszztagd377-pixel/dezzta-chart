@@ -104,3 +104,36 @@ describe("MPOFAE market-data store", () => {
     expect(source.lastEvent?.sequenceIntegrity).toBe("event_payload_omitted_size_limit");
     expect(source.lastEvent?.event).toEqual({ type: "book_snapshot", payloadOmitted: "event_size_limit" });
   });
+
+
+it("marks an MBO lifecycle event as a book mutation after a snapshot", () => {
+  const store = new MpoFaeMarketDataStore();
+  expect(store.publish(event())).toBe(true);
+  expect(store.getSnapshot(instrumentA).sources[0].bookState).toBe("snapshot_observed");
+  expect(store.publish(event({
+    event: {
+      type: "mbo_order_event",
+      provider: "lighter",
+      venue: "lighter:mainnet:perpetual",
+      marketType: "perpetual",
+      action: "cancel",
+      sequence: "33698277636",
+    },
+  }))).toBe(true);
+  expect(store.getSnapshot(instrumentA).sources[0].bookState).toBe("snapshot_plus_deltas");
+});
+
+it("marks MBO events without a prior snapshot as unsynchronized", () => {
+  const store = new MpoFaeMarketDataStore();
+  expect(store.publish(event({
+    event: {
+      type: "mbo_order_event",
+      provider: "lighter",
+      venue: "lighter:mainnet:perpetual",
+      marketType: "perpetual",
+      action: "open",
+      sequence: "33698277636",
+    },
+  }))).toBe(true);
+  expect(store.getSnapshot(instrumentA).sources[0].bookState).toBe("mbo_event_without_snapshot");
+});
