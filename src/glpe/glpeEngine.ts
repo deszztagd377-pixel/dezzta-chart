@@ -198,32 +198,55 @@ function levelsFromSnapshot(event: Record<string, unknown>): {
   return bids && asks ? { bids, asks } : null;
 }
 
-function latestBookSnapshot(source: GlpeSourceInput): Record<string, unknown> | null {
+function latestBookSnapshotEvent(source: GlpeSourceInput): GlpeSourceEvent | null {
   let latestBookEvent: GlpeSourceEvent | null = null;
   for (const item of source.events) {
     if (["book_snapshot", "book_delta", "mbo_order_event", "book_reset"].includes(item.type)) {
       latestBookEvent = item;
     }
   }
-  if (!latestBookEvent || latestBookEvent.type !== "book_snapshot" ||
-      source.bookState !== "snapshot_observed") return null;
-  return record(latestBookEvent.event);
+  return latestBookEvent?.type === "book_snapshot" && source.bookState === "snapshot_observed"
+    ? latestBookEvent : null;
 }
 
-function latestQuote(source: GlpeSourceInput): Record<string, unknown> | null {
+function latestQuoteEvent(source: GlpeSourceInput): GlpeSourceEvent | null {
   let quote: GlpeSourceEvent | null = null;
   for (const item of source.events) if (item.type === "quote") quote = item;
-  return quote ? record(quote.event) : null;
+  return quote;
 }
 
-function bestPrices(source: GlpeSourceInput): { bid: number; ask: number } | null {
-  const quote = latestQuote(source);
-  if (quote) {
-    const bid = positiveNumber(quote.bid);
-    const ask = positiveNumber(quote.ask);
+function eventIsFresh(event: GlpeSourceEvent | null, nowMs: number, maxAgeMs: number): boolean {
+  return event !== null && Number.isSafeInteger(event.receivedAtMs) &&
+    nowMs >= event.receivedAtMs && nowMs - event.receivedAtMs <= maxAgeMs;
+}
+
+function latestBookSnapshot(
+  source: GlpeSourceInput,
+  nowMs: number,
+  maxAgeMs: number,
+): Record<string, unknown> | null {
+  const event = latestBookSnapshotEvent(source);
+  return eventIsFresh(event, nowMs, maxAgeMs) ? record(event?.event) : null;
+}
+
+function bestPrices(
+  source: GlpeSourceInput,
+  nowMs: number,
+  maxAgeMs: number,
+): { bid: number; ask: number } | null {
+  const quoteEvent = latestQuoteEvent(source);
+  const bookEvent = latestBookSnapshotEvent(source);
+  const selected = quoteEvent && bookEvent
+    ? (quoteEvent.receivedAtMs >= bookEvent.receivedAtMs ? quoteEvent : bookEvent)
+    : quoteEvent ?? bookEvent;
+  if (!eventIsFresh(selected, nowMs, maxAgeMs)) return null;
+  if (selected === quoteEvent && quoteEvent) {
+    const quote = record(quoteEvent.event);
+    const bid = positiveNumber(quote?.bid);
+    const ask = positiveNumber(quote?.ask);
     return bid !== null && ask !== null ? { bid, ask } : null;
   }
-  const snapshot = latestBookSnapshot(source);
+  const snapshot = record(bookEvent?.event);
   if (!snapshot) return null;
   const levels = levelsFromSnapshot(snapshot);
   if (!levels || levels.bids.length === 0 || levels.asks.length === 0) return null;
@@ -232,8 +255,12 @@ function bestPrices(source: GlpeSourceInput): { bid: number; ask: number } | nul
   return Number.isFinite(ask) && bid > 0 ? { bid, ask } : null;
 }
 
-function normalizedSpread(source: GlpeSourceInput): GlpeNormalizedSpread | null {
-  const quote = bestPrices(source);
+function normalizedSpread(
+  source: GlpeSourceInput,
+  nowMs: number,
+  maxAgeMs: number,
+): GlpeNormalizedSpread | null {
+  const quote = bestPrices(source, nowMs, maxAgeMs);
   if (!quote || quote.ask < quote.bid) return null;
   const bestBid = quote.bid;
   const bestAsk = quote.ask;
@@ -269,8 +296,10 @@ function tradeFlowScore(source: GlpeSourceInput): number | null {
   return Number.isFinite(total) && total > 0 ? (buy - sell) / total : null;
 }
 
-function quoteImbalance(source: GlpeSourceInput): number | null {
-  const quote = latestQuote(source);
+function quoteImbalance(source: GlpeSourceInput, nowMs: number, maxAgeMs: number): number | null {
+  const event = latestQuoteEvent(source);
+  if (!eventIsFresh(event, nowMs, maxAgeMs)) return null;
+  const quote = record(event?.event);
   if (!quote) return null;
   const bidSize = nonNegativeNumber(quote.bidQuantity);
   const askSize = nonNegativeNumber(quote.askQuantity);
@@ -280,10 +309,12 @@ function quoteImbalance(source: GlpeSourceInput): number | null {
 
 function bookImbalance(
   source: GlpeSourceInput,
-  quote: { bid: number; ask: number } | null = bestPrices(source),
+  quote: { bid: number; ask: number } | null,
+  nowMs: number,
+  maxAgeMs: number,
 ): number | null {
   if (!quote || quote.ask < quote.bid) return null;
-  const snapshot = latestBookSnapshot(source);
+  const snapshot = latestBookSnapshot(source, nowMs, maxAgeMs);
   if (!snapshot) return null;
   const levels = levelsFromSnapshot(snapshot);
   if (!levels) return null;
@@ -310,15 +341,15 @@ function sourceAnalysis(source: GlpeSourceInput, nowMs: number, maxAgeMs: number
     providerTime > receivedAt + MAX_FUTURE_SKEW_MS;
   const fresh = ageMs !== null && ageMs >= 0 && ageMs <= maxAgeMs;
   const stale = !fresh;
-  const bookQuote = bestPrices(source);
+  const bookQuote = bestPrices(source, nowMs, maxAgeMs);
   const tradeScore = tradeFlowScore(source);
-  const imbalance = bookImbalance(source, bookQuote);
-  const topOfBookImbalance = quoteImbalance(source);
+  const imbalance = bookImbalance(source, bookQuote, nowMs, maxAgeMs);
+  const topOfBookImbalance = quoteImbalance(source, nowMs, maxAgeMs);
   const signalParts = [tradeScore, imbalance, topOfBookImbalance]
     .filter((value): value is number => value !== null);
   const score = signalParts.length === 0 ? 0 :
     signalParts.reduce((sum, value) => sum + value, 0) / signalParts.length;
-  const spread = normalizedSpread(source);
+  const spread = normalizedSpread(source, nowMs, maxAgeMs);
   const sequence = latestEvent?.sequenceIntegrity ?? null;
   const sequenceGood = sequence === "sequence_validated" ||
     sequence === "snapshot_seeded" || sequence === "provider_trade_id_deduplicated" ||
