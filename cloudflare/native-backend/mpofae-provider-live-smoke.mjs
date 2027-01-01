@@ -129,7 +129,11 @@ function probeWebSocket({ provider, url, subscriptions, parse, isAck, timeoutMs 
     socket.addEventListener("open", () => {
       report.handshake = "OPEN";
       try {
-        for (const message of subscriptions) socket.send(JSON.stringify(message));
+        if (provider.provider === "strike_finance") {
+          socket.send(subscriptions.map(message => JSON.stringify(message)).join("\n"));
+        } else {
+          for (const message of subscriptions) socket.send(JSON.stringify(message));
+        }
       } catch (error) {
         report.firstParseError = String(error?.message ?? error).slice(0, 240);
       }
