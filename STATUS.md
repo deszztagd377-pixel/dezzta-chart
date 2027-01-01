@@ -1,3 +1,54 @@
+# AUTHORITATIVE LIVE CHECKPOINT — 1 JAN 2027 — HEAD 6e6d23b
+
+**Branch:** `work/cloudflare-native-backend`  
+**Verified code HEAD:** `6e6d23bae40ea4ab3e7f9d53370e8d6e560d15b6`  
+**Architecture:** MPOFAE complementary multi-provider coverage + GLPE analysis layer.  
+**Fixed provider roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader is retired; legacy code/bindings are retained only where required for controlled shutdown or migration compatibility.  
+**Stage boundary:** Stage 1 remains OPEN/RED. Stages 2–6 remain locked.
+
+## Exact-HEAD evidence
+
+- Automated Tests #53103226641 — SUCCESS (76 steps).
+- Android APK Build #53103226655 — SUCCESS; immutable preview release `android-preview-6e6d23bae40e`. Build success is not physical-device acceptance or proof of a live provider feed.
+- Full Git History Secret Audit #53103226636 — SUCCESS.
+- cek-selesai #53103226709 — SUCCESS; status consistency only.
+- Production WSS deploy + post-deploy verification #53103226661 — SUCCESS; four Worker deployments reported live at 100% traffic, with health/CORS/catalogue/WSS-readiness checks passing.
+- Combined commit status endpoint returned no separate status entries; the five workflow runs above are the evidence recorded for this HEAD.
+
+## MPOFAE implementation boundary
+
+- Worker imports and routes `MpoFaeProviderSession` through `POST /v1/auth/mpofae-websocket-ticket` and `/ws/mpofae-market-data`.
+- Lighter, Strike Finance, Alcor and Hibachi adapters are present and connected to the provider-session layer; provider mappings and account/global controls are checked before ticket issuance and WSS connection.
+- The provider session preserves provider/venue identity, market type, provider timestamp, receive timestamp and sequence-integrity status. Venue order books remain separate.
+- Direct upstream smoke evidence: Lighter and Hibachi events observed; Alcor event observed intermittently; Strike deliberately not probed because closed-beta/access/terms approval is unverified.
+- Lighter, Strike, Alcor and Hibachi production source/terms/zero-cost gates remain false; catalogue item counts and active mappings remain zero. Their production activation and redistribution are therefore BLOCKED.
+- Binance Spot remains the only Binance adapter proven in the current Worker path; Binance perpetual is explicitly not integrated. BiQuote is L1 indicative bid/ask/reference quotes, not trades or MBO.
+- The 25-indicator matrix exists at `docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md`; most indicators remain NOT IMPLEMENTED, with MBO parser-level and liquidation mapping at source-field identification only. TRADERMAP PRO remains blocked pending a precise product/data specification.
+
+## Stage acceptance
+
+| Item | Current status | Remaining proof |
+|---|---|---|
+| S1-a Binance Spot catalogue/public WSS benchmark | 🟡 | Authenticated Worker-to-physical-APK same-event proof |
+| S1-b Binance → Worker → APK same event | ⛔ BLOCKED | Owner-authorized live probe and matching source event identity/timestamp on device |
+| S1-c Four new MPOFAE providers | 🔴 | Rights, catalogues/mappings, production WSS/Worker event and Android delivery |
+| S1-d Scanner Pair + Gate 10 | 🟡 | Gate 10 runtime acceptance remains 0/10 |
+| S1-e Android APK | 🟡 | Physical install, live feed rendering and lifecycle E2E |
+| S1-f User-scoped ON/OFF | 🟡 | Physical pair-switch, exit/reopen, reconnect and manual-OFF persistence E2E |
+| S1-g CI/deployment/closure | 🟡 | Stage 1 acceptance gates above; CI/deployment success alone is insufficient |
+
+## Immediate engineering priorities
+
+1. Keep all provider gates OFF until source rights, zero-cost conditions, catalogue and instrument mappings are evidenced.
+2. Complete the Binance Spot Worker-to-Android same-event path and physical ON/OFF lifecycle proof.
+3. Complete provider rights and catalogue/mapping gates without changing the fixed six-provider roster.
+4. Verify the production Durable Object control-channel design and account isolation under real runtime conditions.
+5. Reconcile this file with `status.json` whenever a new exact-HEAD checkpoint is recorded.
+
+**Safety:** No provider feed was enabled by this documentation checkpoint. No production data or account control was mutated. No paid service or billing change was initiated.
+
+---
+
 # PREVIOUS CHECKPOINT — 31 DEC 2026 — e75b73e
 
 **Branch:** work/cloudflare-native-backend  
