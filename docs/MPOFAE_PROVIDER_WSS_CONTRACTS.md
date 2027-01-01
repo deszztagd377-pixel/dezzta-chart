@@ -17,6 +17,13 @@ This document records the current protocol contracts used by the DEZZTA CHART pr
 
 Public endpoints and anonymous access do not grant commercial redistribution rights. The four additional providers remain fail-closed until terms explicitly permit the intended in-app use and redistribution.
 
+## Global connection capacity
+
+- MPOFAE control plane: maximum 20 active user sessions globally (one active control session per authenticated subject).
+- Strike Finance L3: maximum 8 concurrent L3 sessions globally, retaining two slots of headroom under the provider-documented limit of 10 connections per IP.
+- Binance Spot hub: maximum 20 downstream WebSocket clients total and 5 per symbol.
+- These are independent capacity limits. A 20-user app ceiling does not mean 20 simultaneous Strike L3 connections are allowed; only 8 sessions can select Strike concurrently under the current conservative provider cap.
+
 ## Lighter
 
 - Public market-data WebSocket: `wss://mainnet.zklighter.elliot.ai/stream`.
