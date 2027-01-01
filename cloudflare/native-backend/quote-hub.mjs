@@ -5,6 +5,7 @@ const AUTH_TIMEOUT_MS = 8_000;
 const CONTROL_STOP_TIMEOUT_MS = 5_000;
 // Strike documents at most 10 concurrent L3 WSS connections per IP.
 // Keep two slots of headroom; the global control DO enforces this across sessions.
+// One active MPOFAE control socket per subject; enforce the product's 20-user concurrent ceiling globally.
 const MAX_ACTIVE_MPOFAE_SESSIONS = 20;
 const MAX_ACTIVE_STRIKE_L3_SESSIONS = 8;
 
