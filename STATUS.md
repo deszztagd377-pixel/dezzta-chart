@@ -24,8 +24,8 @@
 
 - Live Worker variable names match the canonical code names for Lighter, Strike, Alcor and Hibachi. The twelve source/terms/zero-cost flags are present and currently `false`.
 - Those flags remain false intentionally until source approval, terms/redistribution rights and zero-cost review have evidence. They must not be set true merely to clear a status.
-- Prior production D1 correction changed BiQuote's stale `blocked` state to `pending`; Binance Spot master control was returned to `OFF` (revision 3).
-- Latest read-back after that correction showed server-level MPOFAE, BIQUOTE WebSocket, Binance Spot, OHLCV and legacy cTrader master controls OFF; account feed controls and provider leases were empty.
+- Prior production D1 correction changed BiQuote's stale `blocked` state to `pending`. Binance Spot provider-availability gate was temporarily set OFF by a mistaken classification, then restored to ON (revision 4, actor `provider_availability_reconciled`).
+- Correct production safety read-back: `websocket_server_control=OFF`, `mpofae_market_data_control=OFF`, `ohlcv_server_control=OFF`; Binance Spot provider-availability gate `ON`; cTrader retired/OFF. Account feed opt-ins=0 rows, Spot shards=0, unused Spot tickets=0. The global WebSocket gate prevents actual streaming.
 - No feed activation was performed. This branch has not been deployed to the production Worker.
 
 ## Verification status
