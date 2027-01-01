@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   evaluateGlpe,
   glpeSourcesFromMpoFae,
+  glpeSourceFromBinanceSpotEvents,
+  glpeSourceFromBiquoteQuote,
   type GlpeSourceInput,
 } from "./glpeEngine";
+import type { SpotMarketEvent } from "../services/spotWebSocketClient";
+import type { BiquoteQuoteEvent } from "../services/biquoteQuoteClient";
 
 const now = 1_800_000_000_000;
 const target = {
@@ -237,6 +241,66 @@ describe("GLPE six-component decision engine", () => {
       nowMs: now,
       minIndependentSources: 1,
     });
+    expect(result.decision.bias).toBe("WAIT");
+  });
+
+  it("adapts Binance Spot trades and L1 quotes without duplicating stable trade IDs", () => {
+    const trade = {
+      type: "trade", provider: "binance_spot", symbol: "BTCUSDT",
+      tradeId: "9001", price: "100", quantity: "2", takerSide: "buy",
+      eventTimeMs: now - 20, receivedAtMs: now - 10,
+    } as SpotMarketEvent;
+    const ticker = {
+      type: "book_ticker", provider: "binance_spot", symbol: "BTCUSDT",
+      updateId: 77, bidPrice: "99", bidQuantity: "8",
+      askPrice: "101", askQuantity: "2", eventTimeMs: now - 5, receivedAtMs: now - 1,
+    } as SpotMarketEvent;
+    const adapted = glpeSourceFromBinanceSpotEvents(
+      target.canonicalInstrumentId, "binance:spot", [trade, trade, ticker], "indonesia_local",
+    );
+    expect(adapted.events).toHaveLength(2);
+    expect(adapted.provider).toBe("binance_spot");
+    expect(adapted.scope).toBe("indonesia_local");
+    const result = evaluateGlpe({
+      mode: "INDONESIA_MODE",
+      target,
+      sources: [adapted, source("indodax", "indodax:spot", "indonesia_local", 8, 1)],
+      nowMs: now,
+    });
+    expect(result.decision.bias).toBe("BUY BIAS");
+    expect(result.components.D.spreads[0].venue).toBe("binance:spot");
+  });
+
+  it("adapts BIQUOTE indicative quotes for spread normalization but not fake traded flow", () => {
+    const quote: BiquoteQuoteEvent = {
+      type: "market_data.quote.tick",
+      version: 1,
+      provider: "biquote",
+      dataset: "INDICATIVE",
+      venue: "biquote:fx:indicative",
+      canonicalInstrumentId: target.canonicalInstrumentId,
+      quoteType: "indicative",
+      bid: "1.08000",
+      ask: "1.08020",
+      mid: "1.08010",
+      providerTimestampSeconds: Math.floor((now - 1_000) / 1_000),
+      receivedAtNs: (BigInt(now - 500) * 1_000_000n).toString(),
+      deliveryMode: "live",
+    };
+    const adapted = glpeSourceFromBiquoteQuote(quote, "instrument_local");
+    const result = evaluateGlpe({
+      mode: "PRECISION_MODE_ENTRY_FOR_INDONESIA",
+      target: { ...target, assetClass: "fx", symbol: "EURUSD", selectedVenue: "biquote:fx:indicative" },
+      sources: [
+        source("lighter", "lighter:perpetual", "global", 9, 1),
+        source("hibachi", "hibachi:perpetual", "global", 8, 1),
+        adapted,
+      ],
+      nowMs: now,
+    });
+    expect(result.components.D.spreads).toHaveLength(3);
+    expect(result.components.D.spreads.find(item => item.venue === "biquote:fx:indicative")?.spreadBps).toBeCloseTo(1.8517, 3);
+    expect(result.components.C.bias).toBe("WAIT");
     expect(result.decision.bias).toBe("WAIT");
   });
 
