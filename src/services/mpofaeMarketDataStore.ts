@@ -154,11 +154,17 @@ export class MpoFaeMarketDataStore {
       });
     } else if (message.type === "book_reset") {
       if (typeof message.reason !== "string" || !validReceivedAt(message.timestampMs)) return false;
+      const existingInstrument = CANONICAL_UUID.test(message.canonicalInstrumentId)
+        ? this.instruments.get(message.canonicalInstrumentId.toLowerCase()) : undefined;
+      const existingSource = existingInstrument
+        ? [...existingInstrument.sources.values()].find(value =>
+            value.snapshot.provider === message.provider && value.snapshot.venue === message.venue)
+        : undefined;
       identity = {
         canonicalInstrumentId: message.canonicalInstrumentId,
         provider: message.provider,
         venue: message.venue,
-        marketType: "unknown",
+        marketType: existingSource?.snapshot.marketType ?? "unknown",
       };
       observation = Object.freeze({
         type: "book_reset",
