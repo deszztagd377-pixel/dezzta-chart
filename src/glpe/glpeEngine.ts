@@ -2,6 +2,8 @@ import type {
   MpoFaeInstrumentSnapshot,
   MpoFaeSourceSnapshot,
 } from "../services/mpofaeMarketDataStore";
+import type { SpotMarketEvent } from "../services/spotWebSocketClient";
+import type { BiquoteQuoteEvent } from "../services/biquoteQuoteClient";
 
 export type GlpeMode =
   | "GLOBAL_MODE"
@@ -208,7 +210,19 @@ function latestBookSnapshot(source: GlpeSourceInput): Record<string, unknown> | 
   return record(latestBookEvent.event);
 }
 
+function latestQuote(source: GlpeSourceInput): Record<string, unknown> | null {
+  let quote: GlpeSourceEvent | null = null;
+  for (const item of source.events) if (item.type === "quote") quote = item;
+  return quote ? record(quote.event) : null;
+}
+
 function bestPrices(source: GlpeSourceInput): { bid: number; ask: number } | null {
+  const quote = latestQuote(source);
+  if (quote) {
+    const bid = positiveNumber(quote.bid);
+    const ask = positiveNumber(quote.ask);
+    return bid !== null && ask !== null ? { bid, ask } : null;
+  }
   const snapshot = latestBookSnapshot(source);
   if (!snapshot) return null;
   const levels = levelsFromSnapshot(snapshot);
@@ -255,6 +269,15 @@ function tradeFlowScore(source: GlpeSourceInput): number | null {
   return Number.isFinite(total) && total > 0 ? (buy - sell) / total : null;
 }
 
+function quoteImbalance(source: GlpeSourceInput): number | null {
+  const quote = latestQuote(source);
+  if (!quote) return null;
+  const bidSize = nonNegativeNumber(quote.bidQuantity);
+  const askSize = nonNegativeNumber(quote.askQuantity);
+  if (bidSize === null || askSize === null || bidSize + askSize <= 0) return null;
+  return (bidSize - askSize) / (bidSize + askSize);
+}
+
 function bookImbalance(
   source: GlpeSourceInput,
   quote: { bid: number; ask: number } | null = bestPrices(source),
@@ -290,16 +313,19 @@ function sourceAnalysis(source: GlpeSourceInput, nowMs: number, maxAgeMs: number
   const bookQuote = bestPrices(source);
   const tradeScore = tradeFlowScore(source);
   const imbalance = bookImbalance(source, bookQuote);
-  const signalParts = [tradeScore, imbalance].filter((value): value is number => value !== null);
+  const topOfBookImbalance = quoteImbalance(source);
+  const signalParts = [tradeScore, imbalance, topOfBookImbalance]
+    .filter((value): value is number => value !== null);
   const score = signalParts.length === 0 ? 0 :
     signalParts.reduce((sum, value) => sum + value, 0) / signalParts.length;
   const spread = normalizedSpread(source);
   const sequence = latestEvent?.sequenceIntegrity ?? null;
   const sequenceGood = sequence === "sequence_validated" ||
-    sequence === "snapshot_seeded" || sequence === "provider_trade_id_deduplicated";
+    sequence === "snapshot_seeded" || sequence === "provider_trade_id_deduplicated" ||
+    sequence === "quote_timestamp_validated" || sequence === "quote_update_id_validated";
   const sequenceDegraded = sequence === "provider_sequence_unavailable" ||
     sequence === "trade_deduplication_unavailable";
-  const hasUsableInput = signalParts.length > 0;
+  const hasUsableInput = signalParts.length > 0 || bookQuote !== null;
   const crossedBook = bookQuote !== null && bookQuote.ask < bookQuote.bid;
   const qualityScore = invalidFutureTime ? 0 : Math.max(0,
     (fresh ? 40 : 0) + (sequenceGood ? 30 : sequenceDegraded ? 10 : 0) +
@@ -399,6 +425,103 @@ export function glpeSourcesFromMpoFae(
       sequenceIntegrity: event.sequenceIntegrity,
     })),
   }));
+}
+
+export function glpeSourceFromBinanceSpotEvents(
+  canonicalInstrumentId: string,
+  venue: string,
+  events: readonly SpotMarketEvent[],
+  scope: GlpeSourceScope = "global",
+): GlpeSourceInput {
+  if (!canonicalInstrumentId || !venue || !Array.isArray(events)) {
+    throw new TypeError("Binance Spot GLPE source identity is incomplete");
+  }
+  const seenTradeIds = new Set<string>();
+  const normalized: GlpeSourceEvent[] = [];
+  for (const event of events) {
+    if (!event || event.provider !== "binance_spot" || !Number.isSafeInteger(event.receivedAtMs) ||
+        event.receivedAtMs <= 0) continue;
+    if (event.type === "trade") {
+      const tradeId = String(event.tradeId ?? "");
+      if (!tradeId || seenTradeIds.has(tradeId) ||
+          (event.takerSide !== "buy" && event.takerSide !== "sell") ||
+          positiveNumber(event.quantity) === null) continue;
+      seenTradeIds.add(tradeId);
+      normalized.push({
+        type: "trade",
+        event: Object.freeze({
+          type: "trade", provider: "binance_spot", symbol: event.symbol,
+          tradeId, price: event.price, quantity: event.quantity, takerSide: event.takerSide,
+        }),
+        receivedAtMs: event.receivedAtMs,
+        providerTimestampMs: typeof event.eventTimeMs === "number" ? event.eventTimeMs : null,
+        sequenceIntegrity: "provider_trade_id_deduplicated",
+      });
+    } else if (event.type === "book_ticker") {
+      normalized.push({
+        type: "quote",
+        event: Object.freeze({
+          type: "quote", provider: "binance_spot", symbol: event.symbol,
+          bid: event.bidPrice, ask: event.askPrice,
+          bidQuantity: event.bidQuantity, askQuantity: event.askQuantity,
+          updateId: event.updateId,
+        }),
+        receivedAtMs: event.receivedAtMs,
+        providerTimestampMs: typeof event.eventTimeMs === "number" ? event.eventTimeMs : null,
+        sequenceIntegrity: "quote_update_id_validated",
+      });
+    }
+  }
+  normalized.sort((a, b) => a.receivedAtMs - b.receivedAtMs);
+  return {
+    canonicalInstrumentId,
+    provider: "binance_spot",
+    venue,
+    marketType: "spot",
+    scope,
+    bookState: "not_observed",
+    lastReceivedAtMs: normalized.reduce((latest, event) => Math.max(latest, event.receivedAtMs), 0) || null,
+    events: Object.freeze(normalized),
+  };
+}
+
+export function glpeSourceFromBiquoteQuote(
+  quote: BiquoteQuoteEvent,
+  scope: GlpeSourceScope = "global",
+): GlpeSourceInput {
+  if (!quote || quote.type !== "market_data.quote.tick" || quote.provider !== "biquote" ||
+      quote.dataset !== "INDICATIVE" || quote.quoteType !== "indicative" ||
+      !quote.canonicalInstrumentId || !quote.venue ||
+      positiveNumber(quote.bid) === null || positiveNumber(quote.ask) === null ||
+      !Number.isSafeInteger(quote.providerTimestampSeconds) || quote.providerTimestampSeconds <= 0 ||
+      typeof quote.receivedAtNs !== "string" || !/^\d{1,24}$/.test(quote.receivedAtNs)) {
+    throw new TypeError("BIQUOTE indicative quote failed GLPE source validation");
+  }
+  const receivedAtMs = Number(BigInt(quote.receivedAtNs) / 1_000_000n);
+  const providerTimestampMs = quote.providerTimestampSeconds * 1_000;
+  if (!Number.isSafeInteger(receivedAtMs) || receivedAtMs <= 0 ||
+      !Number.isSafeInteger(providerTimestampMs) || providerTimestampMs > receivedAtMs + MAX_FUTURE_SKEW_MS) {
+    throw new TypeError("BIQUOTE quote timestamps failed GLPE validation");
+  }
+  return {
+    canonicalInstrumentId: quote.canonicalInstrumentId,
+    provider: "biquote",
+    venue: quote.venue,
+    marketType: "indicative",
+    scope,
+    bookState: "not_observed",
+    lastReceivedAtMs: receivedAtMs,
+    events: Object.freeze([{
+      type: "quote",
+      event: Object.freeze({
+        type: "quote", provider: "biquote", venue: quote.venue,
+        quoteType: "indicative", bid: quote.bid, ask: quote.ask, mid: quote.mid,
+      }),
+      receivedAtMs,
+      providerTimestampMs,
+      sequenceIntegrity: "quote_timestamp_validated",
+    }]),
+  };
 }
 
 export function evaluateGlpe(input: GlpeEvaluationInput): GlpeEvaluation {
