@@ -4,7 +4,7 @@ import { verifyProductionD1Preflight } from "./verify-production-d1-preflight.mj
 const ready = {
   status: "ready", websocketServerEnabled: false, ohlcv: { serverEnabled: false },
   spot: { ingestEnabled: true }, ctrader: { enabled: true },
-  d1Migrations: { appliedCount: 15, latestId: 15 },
+  d1Migrations: { appliedCount: 17, latestId: 17 },
 };
 const catalogue = {
   access: "public-read-only", catalogueStatus: "fresh", lastSuccessAtMs: 1798610458917,
@@ -20,7 +20,7 @@ function fakeFetch({ readiness = ready, symbols = catalogue, readyStatus = 200, 
 }
 test("production D1 preflight accepts exact migration ledger, fresh catalogue and server-wide OFF", async () => {
   const result = await verifyProductionD1Preflight({ fetchImpl: fakeFetch() });
-  assert.equal(result.migrationState.appliedCount, 15);
+  assert.equal(result.migrationState.appliedCount, 17);
   assert.equal(result.instrumentCount, 2);
   assert.equal(result.globalWebSocketOff, true);
   assert.equal(result.globalOhlcvOff, true);
@@ -28,7 +28,7 @@ test("production D1 preflight accepts exact migration ledger, fresh catalogue an
 test("production D1 preflight rejects missing or stale migration ledger", async () => {
   await assert.rejects(() => verifyProductionD1Preflight({
     fetchImpl: fakeFetch({ readiness: { ...ready, d1Migrations: { appliedCount: 12, latestId: 12 } } }),
-  }), /all 15 ordered migrations/);
+  }), /all 17 ordered migrations/);
   await assert.rejects(() => verifyProductionD1Preflight({
     fetchImpl: fakeFetch({ readiness: { ...ready, d1Migrations: undefined } }),
   }), /one-time preflight bootstrap commit/);
@@ -53,7 +53,7 @@ test("production D1 preflight rejects stale, empty, missing-BTC or duplicate cat
     fetchImpl: fakeFetch({ symbols: { ...catalogue, instruments: [] } }),
   }), /at least one instrument/);
   await assert.rejects(() => verifyProductionD1Preflight({
-    fetchImpl: fakeFetch({ symbols: { ...catalogue, instruments: [{ rawSymbol: "ETHUSDT" }] } }),
+    fetchImpl: fakeFetch({ symbols: [{ rawSymbol: "ETHUSDT" }] }),
   }), /include BTCUSDT/);
   await assert.rejects(() => verifyProductionD1Preflight({
     fetchImpl: fakeFetch({ symbols: { ...catalogue, instruments: [{ rawSymbol: "BTCUSDT" }, { rawSymbol: "BTCUSDT" }] } }),
