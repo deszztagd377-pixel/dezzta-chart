@@ -8,6 +8,20 @@ import {
 export const STRIKE_MARKET_WS_URL = "wss://api.strikefinance.org/ws/price";
 export const STRIKE_DEPTH_SNAPSHOT_URL = "https://api.strikefinance.org/price/v2/depth";
 
+const STRIKE_UINT64_FIELDS = /("(?:U|u|pu|lastUpdateId|t|seq)"\s*:\s*)(\d+)(?=\s*[,}])/g;
+
+function decodeStrikeJsonFrame(input, label) {
+  let raw = input;
+  if (raw instanceof Uint8Array) raw = new TextDecoder().decode(raw);
+  else if (raw instanceof ArrayBuffer) raw = new TextDecoder().decode(new Uint8Array(raw));
+  if (typeof raw === "string") {
+    // JSON.parse would round uint64 JSON numbers above Number.MAX_SAFE_INTEGER.
+    // Quote only documented integer identity/sequence fields before parsing.
+    raw = raw.replace(STRIKE_UINT64_FIELDS, (_match, prefix, digits) => prefix + '"' + digits + '"');
+  }
+  return decodeProviderFrame(raw, label);
+}
+
 export function createStrikeSubscribeMessages(symbol) {
   const safeSymbol = providerSymbol(symbol, "Strike subscription symbol");
   return Object.freeze([
@@ -44,7 +58,7 @@ function parseLevels(value, label, { nullable = false } = {}) {
 }
 
 export function parseStrikeDepthSnapshot(input, { symbol, marketType = "unknown" }) {
-  const snapshot = decodeProviderFrame(input, "Strike depth snapshot");
+  const snapshot = decodeStrikeJsonFrame(input, "Strike depth snapshot");
   if (snapshot.symbol !== undefined) {
     const actual = providerSymbol(snapshot.symbol, "Strike snapshot symbol");
     assertExpectedSymbol(actual, symbol, "Strike");
@@ -126,6 +140,9 @@ function decodeStrikeMarketFrames(input) {
   if (raw instanceof Uint8Array) {
     if (raw.byteLength > 262_144) throw new TypeError("Strike market frame exceeds byte limit");
     raw = new TextDecoder().decode(raw);
+  } else if (raw instanceof ArrayBuffer) {
+    if (raw.byteLength > 262_144) throw new TypeError("Strike market frame exceeds byte limit");
+    raw = new TextDecoder().decode(new Uint8Array(raw));
   }
   if (typeof raw === "string") {
     if (new TextEncoder().encode(raw).byteLength > 262_144) {
@@ -133,9 +150,9 @@ function decodeStrikeMarketFrames(input) {
     }
     const lines = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
     if (lines.length === 0) throw new TypeError("Empty Strike market frame");
-    return lines.map(line => decodeProviderFrame(line, "Strike market WebSocket"));
+    return lines.map(line => decodeStrikeJsonFrame(line, "Strike market WebSocket"));
   }
-  return [decodeProviderFrame(raw, "Strike market WebSocket")];
+  return [decodeStrikeJsonFrame(raw, "Strike market WebSocket")];
 }
 
 export function parseStrikeMarketFrame(input, { symbol, marketType = "unknown" }) {
