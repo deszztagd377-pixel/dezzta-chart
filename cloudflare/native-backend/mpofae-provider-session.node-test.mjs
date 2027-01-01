@@ -183,7 +183,7 @@ test("MPOFAE Alcor session seeds the Telos DEX book and preserves venue sequence
   await session.stop("test_complete");
 });
 
-test("MPOFAE Hibachi V1 buffers book deltas until snapshot and deduplicates repeated trades", () => {
+test("MPOFAE Hibachi V1 buffers book deltas and preserves trades without stable IDs", () => {
   const { downstreamSocket, upstream } = makeSession({
     provider: "hibachi", marketId: null, symbol: "ETH/USDT-P", marketType: "perpetual",
     venue: "hibachi:perpetual", sequenceMode: "none",
@@ -209,9 +209,11 @@ test("MPOFAE Hibachi V1 buffers book deltas until snapshot and deduplicates repe
   upstream.message(trade);
   upstream.message(trade);
   const events = downstreamSocket.sent.map(value => JSON.parse(value)).filter(value => value.type === "market_data");
-  assert.deepEqual(events.map(value => value.event.type), ["book_snapshot", "book_delta", "trade"]);
+  assert.deepEqual(events.map(value => value.event.type), ["book_snapshot", "book_delta", "trade", "trade"]);
   assert.equal(events[1].sequenceIntegrity, "provider_sequence_unavailable");
+  assert.equal(events[2].sequenceIntegrity, "trade_deduplication_unavailable");
   assert.equal(events[2].event.eventTimeMs, "1712782611000");
+  assert.equal(events[3].event.eventTimeMs, "1712782611000");
 });
 
 test("MPOFAE control-plane OFF waits for upstream socket closure and returns an acknowledgement", async () => {
@@ -240,4 +242,27 @@ test("MPOFAE rejects unsupported providers and inconsistent sequence contracts",
     downstreamSocket, controlSocket, canonicalInstrumentId: "BTC-USD",
     providers: [{ ...lighterConfig, sequenceMode: "consecutive" }], WebSocketImpl: FakeUpstreamSocket,
   }), /sequence mode/);
+});
+
+test("MPOFAE deduplicates trades only when a stable trade ID or event sequence exists", () => {
+  const { downstreamSocket, upstream } = makeSession({
+    provider: "hibachi", marketId: null, symbol: "ETH/USDT-P", marketType: "perpetual",
+    venue: "hibachi:perpetual", sequenceMode: "none",
+  });
+  upstream.open();
+  const snapshot = {
+    symbol: "ETH/USDT-P", topic: "orderbook", messageType: "Snapshot",
+    bid: { startPrice: "100", endPrice: "102", levels: [] },
+    ask: { startPrice: "103", endPrice: "105", levels: [] },
+  };
+  upstream.message(snapshot);
+  const trade = {
+    symbol: "ETH/USDT-P", topic: "trades",
+    data: { trade: { tradeId: "trade-42", price: "101", quantity: "1", takerSide: "Buy", timestamp: 1712782611 } },
+  };
+  upstream.message(trade);
+  upstream.message(trade);
+  const events = downstreamSocket.sent.map(value => JSON.parse(value)).filter(value => value.type === "market_data" && value.event.type === "trade");
+  assert.equal(events.length, 1);
+  assert.equal(events[0].sequenceIntegrity, "provider_trade_id_deduplicated");
 });
