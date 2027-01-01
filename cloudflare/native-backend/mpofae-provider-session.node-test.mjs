@@ -75,7 +75,7 @@ function makeSession(provider, options = {}) {
 }
 
 const lighterConfig = {
-  provider: "lighter", marketId: "1", symbol: "BTC-USD", marketType: "perpetual",
+  provider: "lighter", marketId: "1", symbol: "BTC", marketType: "perpetual",
   venue: "lighter:mainnet:perpetual", sequenceMode: "begin_sequence",
 };
 
