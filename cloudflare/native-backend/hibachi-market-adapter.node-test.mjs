@@ -115,7 +115,7 @@ test("Hibachi V1 parses the documented nested orderbook data envelope", async ()
   assert.equal(snapshot.type, "book_snapshot");
   assert.equal(snapshot.asks.levels[0].price, "3510");
   assert.equal(snapshot.bids.levels[0].price, "3490");
-  assert.equal(snapshot.depth, 10);
+  assert.equal(snapshot.depth, "10");
   assert.equal(snapshot.granularity, "0.01");
   assert.equal(snapshot.sequenceAvailable, false);
 });
