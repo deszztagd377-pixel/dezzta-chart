@@ -92,3 +92,15 @@ describe("MPOFAE market-data store", () => {
     expect(store.publish(event({ provider: "ctrader" as never }))).toBe(false);
   });
 });
+
+  it("omits oversized raw payloads while preserving source and integrity metadata", () => {
+    const store = new MpoFaeMarketDataStore();
+    const oversized = event({ event: { ...event().event, payload: "x".repeat(20_000) } });
+    expect(store.publish(oversized)).toBe(true);
+    const source = store.getSnapshot(instrumentA).sources[0];
+    expect(source.eventCount).toBe(1);
+    expect(source.bookState).toBe("book_payload_unavailable");
+    expect(source.lastEvent?.payloadStored).toBe(false);
+    expect(source.lastEvent?.sequenceIntegrity).toBe("event_payload_omitted_size_limit");
+    expect(source.lastEvent?.event).toEqual({ type: "book_snapshot", payloadOmitted: "event_size_limit" });
+  });
