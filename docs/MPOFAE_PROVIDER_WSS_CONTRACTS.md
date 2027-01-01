@@ -36,8 +36,8 @@ Public endpoints and anonymous access do not grant commercial redistribution rig
 - Apply `b` and `a` price-level changes. A quantity of `0` removes that level; a null side means no change for that side. After a disconnect or sequence mismatch, discard the local book and fetch a new snapshot.
 - Trade events provide execution ID `t`, per-symbol sequence `seq`, price `p`, quantity `q`, matching-engine time `T` and maker-side flag `m`. `m=true` means sell aggressor; `m=false` means buy aggressor. Deduplicate by stable trade identity/sequence. `t` is exchange-wide and may skip for a single symbol; use `seq` for per-symbol continuity and require each next `seq` to equal the previous `seq + 1`.
 - `order_type=liquidation` identifies an actual on-book liquidation trade. `order_type=adl` is off-book auto-deleveraging and must not be counted as a market-price trade or ordinary volume. On a `seq` gap, the official docs require REST refill from `GET /price/v2/trades?symbol={symbol}&fromSeq={lastSeq+1}`; until that response contract is validated and backfill is implemented, the adapter marks trade integrity stale rather than silently claiming continuity.
-- The published market API documents aggregated L2 and executed trades, not individual order IDs or order lifecycle events. Strike therefore does not provide a verified MBO/L3 contract; MBO indicators must not use Strike data.
-- Official reference: https://docs.strikefinance.org/api/market/websocket
+- The L2 depth/trade socket is separate from the public L3 service. L3 is documented in the provider-maintained integration contract at https://github.com/strike-finance/strike-finance-skills/tree/main/skills/strike-orderbook; it provides individual order IDs, FIFO snapshot queues, and sequenced lifecycle events. Current MPOFAE session wiring uses this L3 service.
+- Official references: https://docs.strikefinance.org/api/market/websocket and https://github.com/strike-finance/strike-finance-skills/tree/main/skills/strike-orderbook
 
 ## Strike Finance L3 MBO
 
