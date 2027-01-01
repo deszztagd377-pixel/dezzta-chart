@@ -61,9 +61,9 @@ function recordEvent(report, event) {
   }
 }
 
-async function readSnapshot(url, parser, { rawText = false } = {}) {
+async function readSnapshot(url, parser, { rawText = false, headers = {} } = {}) {
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    const response = await fetch(url, { headers: { Accept: "application/json", ...headers }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const body = rawText ? await response.text() : await response.json();
     const snapshot = parser(body);
@@ -204,7 +204,7 @@ const providers = [
     snapshot: () => readSnapshot(
       createStrikeL3SnapshotUrl("BTC-USD"),
       body => parseStrikeL3Snapshot(body, { symbol: "BTC-USD", marketType: "perpetual" }),
-      { rawText: true },
+      { rawText: true, headers: { "User-Agent": "DEZZTA-CHART-read-only-market-data/1.0" } },
     ),
   },
   {
