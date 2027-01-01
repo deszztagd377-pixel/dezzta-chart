@@ -181,7 +181,7 @@ jobs:
           node --check cloudflare/native-backend/ctrader-market-hub.mjs
           node --test cloudflare/native-backend/ctrader-market-hub.node-test.mjs
 
-      # Covers provider parsers, including Strike's public L3 MBO and separate L2/trade contracts.
+      # Covers Strike L3 MBO/L2 parsers and quote-hub tests for the global 20-user cap plus Strike's 8-session sub-cap.
       - name: Test MPOFAE public market-data adapter parsers
         if: ${{ always() && !cancelled() }}
         run: |
