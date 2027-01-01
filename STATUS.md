@@ -1982,3 +1982,56 @@ The most recent live production `/ready` read was before deployment of these cha
 
 ## Next action
 Owner must correct the existing GitHub Actions Cloudflare API token's D1 account permission (D1 Write) or replace it with a least-privilege token that includes D1 Write, updating the repository secret without exposing the token. Then rerun the normal deployment pipeline; do not mutate production D1 manually or bypass the pipeline. Once migration/deployment is confirmed, continue with live provider rights/WSS gates and Android physical E2E.
+
+
+---
+
+# LATEST EXECUTION CHECKPOINT — 1 JAN 2027 — GLOBAL OFF SMOKE FIX + PRODUCTION REDEPLOY
+
+**Branch:** `work/cloudflare-native-backend`  
+**Exact code HEAD:** `b8ad08b3010104840f15afbcd7bc113e0e1602da`  
+**Architecture and fixed roster unchanged:** MPOFAE — Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired. No provider was removed or replaced. ZERO COST remains mandatory.
+
+## Work completed with evidence
+
+1. Audited the actual branch HEAD, repository state, provider adapter files, Worker routes, MPOFAE session implementation, CI workflows, D1 migrations, and production controls.
+2. Confirmed the four adapter modules remain present and imported by `mpofae-provider-session.mjs`: `lighter-market-adapter.mjs`, `strike-l3-adapter.mjs`, `alcor-mbo-adapter.mjs`, and `hibachi-market-adapter.mjs`. The Worker/DO session path retains provider-specific snapshots, subscriptions, sequence handling, reconnect/stale detection, and stop lifecycle.
+3. Confirmed official provider protocol contracts:
+   - Lighter: public order-book snapshots and incremental updates with `begin_nonce` continuity.
+   - Strike Finance: public L3 market feed and REST snapshot; no API key required; documented limit is 10 concurrent WSS connections per source IP. DEZZTA caps this provider at 8.
+   - Alcor: public read-only API and order-book events with per-market sequence and resynchronization behavior. Current adapter scope remains the Telos order-book venue.
+   - Hibachi: public market WebSocket and immediate order-book snapshot/update flow; V1 does not expose a sequence counter, so DEZZTA reports sequence unavailable rather than inventing one.
+4. Found the production WSS smoke failure on parent HEAD `4040fffe`: the provider-level Spot availability state was READY while server-wide Global OFF was persisted. The handshake correctly returned HTTP 503 before ticket validation, but the smoke script incorrectly expected HTTP 401 for a fake ticket. Corrected `public-wss-live-smoke.mjs` so the expected fake-ticket result depends on provider readiness AND the server-wide WebSocket gate. This preserves fail-closed behavior; it does not weaken or bypass Global OFF.
+5. Committed the correction as `b8ad08b3010104840f15afbcd7bc113e0e1602da`.
+6. Exact-HEAD Automated Tests #53095019406: SUCCESS, including MPOFAE parser/session, Worker/DO, local workerd, frontend, backend, container, dependency and policy suites.
+7. Exact-HEAD Android APK Build #53095019443: SUCCESS, including package identity, signature, checksum and provenance. Preview release: https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-b8ad08b30101
+8. Exact-HEAD Full Git History Secret Audit #53095019457: SUCCESS. cek-selesai #53095019428: SUCCESS.
+9. Exact-HEAD Deploy Production WSS Chain #53095019501: SUCCESS. All four Worker deployment steps, D1 migration/preflight and Binance catalogue synchronization passed. Post-deploy verification passed HTTP ingress health/CORS, Binance catalogue readback, WSS readiness, and fail-closed gate checks.
+10. Production WSS smoke evidence: `/health=200`, `/ready=200`, public Binance catalogue=1,389 unique instruments, unauthenticated Global OFF route=401, Spot WSS handshake=503 with `spot_market_data_disabled_or_zero_cost_gate_missing`, and retired cTrader WSS route=410 `provider_retired`. No authenticated live WSS upgrade was attempted because owner-authorized live-probe inputs were not configured.
+11. Read-only production D1 verification after deployment: 17/17 migrations through `0017_mpofae_provider_controls.sql`; `websocket_server_control.enabled=0`; `mpofae_market_data_control.enabled=0`; `ohlcv_server_control.enabled=0`; enabled account-feed rows=0; valid unconsumed MPOFAE tickets=0. Legacy `spot_market_data_control.enabled=1` remains a provider master gate only; the server-wide Global OFF check rejects new WSS handshakes. The D1 verification queries reported zero writes.
+12. All four new-provider catalog records remain present but have `sync_state=blocked`, `item_count=0`, `last_error_code=rights_verification_required`; active provider instrument mappings=0. This is a production activation/rights gate, not adapter removal.
+
+## Provider rights — do not conflate access with redistribution
+
+- Lighter, Strike Finance and Alcor expose documented public market-data interfaces, but public/no-auth access does not itself grant DEZZTA permission to relay or redistribute the data in a public APK.
+- Hibachi's official Terms of Service (dated 2024-10-10) include restrictions on automated extraction and on sharing/distributing/allowing third parties to use the Services (Sections 5 and 7.1). Because its market-data API is documented as public, the precise scope for a separate read-only analytics app needs written clarification from Hibachi before public relay/display is enabled.
+- Keep all four adapters installed and their code/tests intact. Do not set provider rights-approval flags to true without a documented basis. Do not bypass provider access controls or terms.
+
+## Stage status
+
+- S1-a: YELLOW — public Binance catalogue/readiness verified; authenticated same-event APK proof outstanding.
+- S1-b: BLOCKED — no authenticated real Binance event observed end-to-end on a physical APK.
+- S1-c: RED — four provider adapters and MPOFAE session/Worker integration tests pass; production upstream WSS events and provider rights for redistribution are not yet proven.
+- S1-d: YELLOW — Binance catalogue is 1,389 instruments; Gate 10 runtime acceptance remains 0/10.
+- S1-e: YELLOW — APK build and preview release pass; physical Android E2E remains untested.
+- S1-f: YELLOW — production Global OFF and account feed controls are verified OFF; physical pair-switch/app-exit/reopen/account-isolation E2E remains untested.
+- S1-g: YELLOW — exact-HEAD CI, APK, secret audit, cek-selesai, production deployment and post-deploy fail-closed smoke all pass.
+
+**Stage 1 remains OPEN/RED. Stages 2–6 remain locked.** CI/deployment success does not substitute for provider WSS event proof, authenticated Binance→Worker→APK same-event proof, Gate 10 runtime acceptance, provider redistribution approval, or physical-device E2E.
+
+## Next engineering work
+
+1. Add bounded, read-only upstream WSS live-event probes for each of Lighter, Strike L3, Alcor and Hibachi; record handshake, subscription acknowledgement, actual event, timestamp, venue, sequence behavior and resynchronization result separately.
+2. Keep the production provider-rights gates closed until each provider's terms or written response supports the intended public analytics display/relay.
+3. Verify provider catalogue/instrument mappings and the 25-indicator source matrix without merging books across venues.
+4. Continue authenticated Binance→Worker→Android same-event proof and physical ON/OFF lifecycle tests; do not enable any production feed without owner-authorized opt-in.
