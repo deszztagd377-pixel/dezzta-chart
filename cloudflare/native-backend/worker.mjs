@@ -2062,10 +2062,13 @@ async function getProviderHealth(env) {
       env.DB.prepare("SELECT COUNT(*) AS mapping_count FROM provider_symbol_mappings WHERE provider='biquote' AND dataset='INDICATIVE'").first(),
       env.DB.prepare("SELECT COUNT(*) AS mapping_count FROM spot_provider_mappings WHERE market_type='spot'").first(),
     ]);
-    const catalogByProvider = new Map((catalogs.results || []).map(row => [row.provider, row]));
+    const catalogByProviderDataset = new Map((catalogs.results || []).map(row => [
+      provider + ":" + row.dataset, row,
+    ]));
     const mappingByProvider = new Map((mappings.results || []).map(row => [row.provider, row.mapping_count]));
     const newProvider = (provider, label, marketScope, dataTypes) => {
-      const catalog = catalogByProvider.get(provider);
+      const dataset = MPOFAE_PROVIDER_DATASETS[provider];
+      const catalog = catalogByProviderDataset.get(provider + ":" + dataset);
       const mappingCount = Number(mappingByProvider.get(provider) || 0);
       const approvalGate = providerApprovalGateStatus(env, provider);
       const rightsApproved = approvalGate.ready;
