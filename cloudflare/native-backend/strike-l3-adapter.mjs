@@ -6,6 +6,11 @@ import {
 export const STRIKE_L3_WS_URL = "wss://api.strikefinance.org/ws/l3";
 export const STRIKE_L3_SNAPSHOT_URL = "https://api.strikefinance.org/v2/l3/snapshot";
 
+export function isStrikeL3SubscriptionAck(input) {
+  const frame = decodeProviderFrame(input, "Strike L3 subscription response");
+  return frame.id === 1 && frame.result === null && frame.error === undefined;
+}
+
 export function createStrikeL3SubscribeMessage(symbol, id = 1) {
   const safeSymbol = providerSymbol(symbol, "Strike subscription symbol").toLowerCase();
   if (!Number.isSafeInteger(id) || id < 0) throw new TypeError("Invalid Strike subscription id");
