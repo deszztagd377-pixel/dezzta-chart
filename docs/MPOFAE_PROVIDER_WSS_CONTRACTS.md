@@ -1,6 +1,6 @@
 # MPOFAE Provider WSS Contracts
 
-Review date: 2026-12-31
+Review date: 2027-01-01
 
 This document records the current protocol contracts used by the DEZZTA CHART provider adapters. The Worker-side ticketed proxy and per-user control channel are implemented in the branch, but production WSS events and Android E2E remain unverified.
 
@@ -11,7 +11,7 @@ This document records the current protocol contracts used by the DEZZTA CHART pr
 | Binance | Existing implementation | Existing | Existing smoke path; APK E2E still separate | Existing | Existing approval flags; re-check provider terms |
 | biquote | Existing SignalR implementation | Existing | Existing | Existing | Attribution and redistribution approval gate |
 | Lighter | Implemented; unit-tested | Prior read-only catalog/snapshot checks | NOT TESTED in this repository checkpoint | Worker proxy code integrated; production deployment pending | BLOCKED — RIGHTS VERIFICATION |
-| Strike Finance | Implemented; unit-tested | Prior public L3 snapshot check | NOT TESTED in this repository checkpoint | Worker proxy code integrated; production deployment pending | BLOCKED — RIGHTS VERIFICATION |
+| Strike Finance | Official L2 + trades adapter implemented; tests added (CI pending) | Official depth snapshot contract documented | Bounded public WSS probe pending | MPOFAE session wired; deployment pending | Production relay not approved — rights review pending |
 | Alcor Exchange | Implemented; unit-tested | Prior Telos order-book snapshot check | NOT TESTED in this repository checkpoint | Worker proxy code integrated; production deployment pending | BLOCKED — RIGHTS VERIFICATION |
 | Hibachi | Implemented; unit-tested | Prior public market inventory check | NOT TESTED in this repository checkpoint | Worker proxy code integrated; production deployment pending | BLOCKED — RIGHTS VERIFICATION |
 
@@ -29,15 +29,15 @@ Public endpoints and anonymous access do not grant commercial redistribution rig
 
 ## Strike Finance
 
-- Public L3 snapshot: `GET https://api.strikefinance.org/v2/l3/snapshot?symbol={symbol}`.
-- Public L3 WebSocket: `wss://api.strikefinance.org/ws/l3`.
-- Subscribe with the documented channel form, for example `btc-usd@l3`.
-- The REST snapshot supplies the initial order book. Apply buffered WSS updates only after the snapshot sequence is known.
-- Sequence must advance by exactly one. A gap, duplicate, out-of-order update, or `clear` invalidates the local book and requires a fresh snapshot.
-- Documented order actions are `open`, `cancel`, `partial_fill`, `full_fill`, and `clear`. There is no standalone `modify` action in the current contract; a replacement must be represented by the provider's actual cancel/open lifecycle.
-- L3 order IDs identify venue orders, not institutions. A cancellation is not proof of spoofing.
-- Published provider limits include 10 REST requests/second per IP, 10 concurrent L3 WebSocket connections per IP, and up to 10 subscriptions per connection. The eventual backend must multiplex subscriptions and enforce conservative connection limits.
-- Official reference: https://github.com/strike-finance/strike-finance-skills/blob/main/skills/strike-orderbook/SKILL.md
+- Official public market WebSocket: `wss://api.strikefinance.org/ws/price`; no authentication is required for documented market streams.
+- Subscribe to `depth` and `trade` with JSON requests containing `method: "subscribe"`, `channel`, `symbol` and a request `id`.
+- Depth snapshot: `GET https://api.strikefinance.org/price/v2/depth?symbol={symbol}&limit=1000`. Seed the local aggregated L2 book from `lastUpdateId`, `bids` and `asks`.
+- Depth updates provide `U`, `u` and `pu`. Continuity is validated by requiring `pu` to equal the last accepted update ID; do not require `u = lastUpdateId + 1`. IDs are uint64 and must be parsed without JavaScript Number precision loss.
+- Apply `b` and `a` price-level changes. A quantity of `0` removes that level; a null side means no change for that side. After a disconnect or sequence mismatch, discard the local book and fetch a new snapshot.
+- Trade events provide execution ID `t`, per-symbol sequence `seq`, price `p`, quantity `q`, matching-engine time `T` and maker-side flag `m`. `m=true` means sell aggressor; `m=false` means buy aggressor. Deduplicate by stable trade identity/sequence.
+- `order_type=liquidation` identifies an actual on-book liquidation trade. `order_type=adl` is off-book auto-deleveraging and must not be counted as a market-price trade or ordinary volume.
+- The published market API documents aggregated L2 and executed trades, not individual order IDs or order lifecycle events. Strike therefore does not provide a verified MBO/L3 contract; MBO indicators must not use Strike data.
+- Official reference: https://docs.strikefinance.org/api/market/websocket
 
 ## Alcor Exchange
 
@@ -62,8 +62,8 @@ Public endpoints and anonymous access do not grant commercial redistribution rig
 
 ## Indicator input boundaries
 
-- MBO/L3: Strike Finance and Alcor Exchange only, each with its own venue identity and sequence domain.
-- L2 plus trades: Lighter and Hibachi, subject to the actual market and topic available.
+- MBO/L3: Alcor Exchange Telos DEX only in the currently documented provider contracts; retain its venue and sequence domain.
+- L2 plus trades: Lighter, Strike Finance and Hibachi, subject to the actual market and topic available.
 - L1 indicative quotes: biquote. Do not derive executed volume, footprint, CVD, or aggressor flow from indicative quotes.
 - Binance Spot: existing venue-specific L2 and trade stream. Spot and perpetual markets remain distinct.
 - Liquidation Maps require actual liquidation events. An inferred price/volume level must be labelled an estimate, never an actual liquidation.
