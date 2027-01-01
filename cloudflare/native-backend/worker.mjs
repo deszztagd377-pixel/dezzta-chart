@@ -1799,10 +1799,6 @@ export function providerApprovalGateStatus(env, provider) {
   });
 }
 
-function providerRightsApproved(env, provider) {
-  return providerApprovalGateStatus(env, provider).ready;
-}
-
 async function ownerMarketFeedControl(request, env) {
   const authentication = await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
