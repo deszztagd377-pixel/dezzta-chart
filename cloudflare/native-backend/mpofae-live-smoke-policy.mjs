@@ -1,13 +1,21 @@
-// Fail closed: Strike Finance documents closed-beta access and requires explicit
-// confirmation of both beta eligibility and third-party terms before any WSS probe.
-export function strikeProbePolicy(env = {}) {
-  const betaAccessApproved = env.STRIKE_BETA_ACCESS_APPROVED === "true";
-  const termsVerified = env.STRIKE_PROVIDER_TERMS_VERIFIED === "true";
+// Strike's current public L3 documentation describes unauthenticated market-data
+// access and does not require closed-beta approval. This policy authorizes only a
+// bounded, read-only technical probe; it does not grant raw-feed redistribution rights.
+export function strikeProbePolicy() {
   return Object.freeze({
-    allowed: betaAccessApproved && termsVerified,
-    reason: betaAccessApproved
-      ? termsVerified ? null : "provider_terms_not_verified"
-      : "closed_beta_access_not_approved",
+    allowed: true,
+    reason: null,
+    basis: "public_documented_unauthenticated_l3",
+  });
+}
+
+// Keep raw-feed redistribution as a separate rights gate. A successful public WSS
+// probe must never be interpreted as a redistribution licence.
+export function strikeRedistributionPolicy(env = {}) {
+  const approved = env.STRIKE_RAW_FEED_REDISTRIBUTION_APPROVED === "true";
+  return Object.freeze({
+    allowed: approved,
+    reason: approved ? null : "raw_feed_redistribution_not_verified",
   });
 }
 
