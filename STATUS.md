@@ -1,38 +1,39 @@
-# CURRENT ENGINEERING CHECKPOINT — 1 JANUARI 2027 — EXACT HEAD 5059490
+# CURRENT ENGINEERING CHECKPOINT — 1 JANUARI 2027
 
-**Repository:** `deszztagd377-pixel/dezzta-chart`  
-**Working branch:** `fix/mpofae-strike-market-contract-and-gate-diagnostics`  
-**Target branch:** `work/cloudflare-native-backend`  
-**Current code HEAD at checkpoint:** `5059490df6a416a8fd945702e471d08711a91fb2`  
+**Repository:** deszztagd377-pixel/dezzta-chart  
+**Working branch:** fix/mpofae-strike-market-contract-and-gate-diagnostics  
+**Target branch:** work/cloudflare-native-backend  
+**Branch HEAD before this status-document commit:** bcfbc665ed61ca613d6387bbd240ee6c178004fc  
+**Last implementation/reporting commit:** 0205c147a026b5ab0f0062d68adacab940146a43  
 **PR:** [#570](https://github.com/deszztagd377-pixel/dezzta-chart/pull/570) — OPEN, mergeable=true; no submitted reviews/review threads.  
 **Architecture:** MPOFAE — Complementary Multi-Provider Coverage.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader is retired.  
-**Cost target:** Rp0. Global feeds remain OFF; no production feed was activated by these probes.
+**Cost target:** Rp0. Global feeds remain OFF; no production feed was activated by bounded probes.
 
-## Evidence on exact HEAD
+## Verified evidence
 
-1. **Automated Tests:** [Run #53110836126](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53110836126) — SUCCESS, 143 steps.
-2. **Bounded public upstream WSS:** [Run #53110836135](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53110836135) — SUCCESS; all four additional adapter handshakes OPEN, actual events observed, zero parser errors.
-   - Lighter: 1,420 events (288 trades, 1 snapshot, 1,131 depth deltas).
-   - Strike: 29 depth deltas, both subscription IDs acknowledged, no trade event in this 60-second window. Trade events were observed in one earlier bounded window but absent in the next three windows; sustained trade availability remains YELLOW.
-   - Alcor: 18 MBO order events.
-   - Hibachi: 197 events (1 snapshot, 195 depth deltas, 1 trade).
-   - These are upstream diagnostics only: no D1 writes, no provider feed activation, and no Worker/DO→APK same-event proof.
-3. **Android debug APK:** [Run #53110836093](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53110836093) — SUCCESS. Package `com.dezzta.chart`; size 25,613,035 bytes; SHA-256 `58155b904073a4b1eaba8153eea2a1977475666a67ceb4f598c234573652c575`. Build provenance source SHA `805e47d4a0005f1d4fafe5e2f95802ca7ba7140c`. Debug preview only; physical-device E2E not proven.
-4. **Other exact-head checks:** http-only, full reachable Git history secret audit, and cek checks all SUCCESS.
-5. **PR review:** 24 changed files; 64 commits ahead of target; zero submitted reviews and zero inline review threads. Full diff and contract/deployment review remain a merge gate.
+1. **Automated Tests:** [Run #53110836126](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53110836126) — SUCCESS, 143 steps, on earlier implementation checkpoint. The current code-path parser suite also passed in [run #53114568715](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53114568715); the full run was still in progress at this checkpoint. Latest exact-head run [#53114875621](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53114875621) is pending.
+2. **Four-provider upstream WSS:** [Run #53114693389](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53114693389) — SUCCESS, 60-second bounded public read-only probe, all four additional providers OPEN, actual events, zero parser errors.
+   - Lighter: 1,383 events (229 trades, 1 snapshot, 1,153 depth deltas).
+   - Strike Finance: public L3 REST snapshot succeeded with 67 bid levels, 62 ask levels and 141 individual orders; L3 WSS ACK id 1; 1,888 actual MBO lifecycle events.
+   - Alcor: 10 actual MBO events. The initial shared smoke report incorrectly displayed zero snapshot orders because it counted only bid/ask arrays; this reporting bug is corrected in commit 0205c147a026b5ab0f0062d68adacab940146a43. Corrected-report rerun [#53114875632](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53114875632) was cancelled after another documentation commit and must be rerun on the final branch head.
+   - Hibachi: 198 events (1 snapshot, 196 depth deltas, 1 trade).
+   - No D1 writes, no provider feed activation, and no Worker/DO→APK same-event proof.
+3. **Android debug APK:** [Run #53110836093](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53110836093) — SUCCESS. Package com.dezzta.chart; size 25,613,035 bytes; SHA-256 58155b904073a4b1eaba8153eea2a1977475666a67ceb4f598c234573652c575. Build provenance source SHA 805e47d4a0005f1d4fafe5e2f95802ca7ba7140c. Latest exact-head APK build [#53114875630](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53114875630) is pending. Physical-device E2E is not proven.
+4. **Security/HTTP checks:** exact-head HTTP-only validation and reachable Git history secret audit succeeded on preceding code commits; latest rerun is in progress.
+5. **PR review:** PR #570 currently contains 25 changed files and 92 commits ahead of target; zero submitted reviews and zero inline review threads. Full diff and contract/deployment review remain a merge gate.
 
-## Work completed / verified
+## Implementation and repair work
 
-- Corrected Strike adapter from unsupported claimed L3 endpoints to documented public aggregated L2 depth + executed trades.
-- Added uint64-safe sequence parsing, Strike depth previous-update continuity, trade sequence gap detection and stale-state handling.
-- Kept Alcor's MBO event sequence path separate.
-- Corrected internal provider gate diagnostics so missing DEZZTA configuration is not misrepresented as provider rejection.
-- Added migration 0018 and updated migration-count/preflight expectations to 18.
-- Updated 25-indicator provider mapping to avoid claiming Strike MBO.
-- Reconciled obsolete cTrader instructions in AGENTS.md with the current six-provider roster and owner-approved scope.
+- Restored Strike Finance public L3 MBO capability from the provider-maintained integration contract; earlier conclusion that Strike had no public MBO was incorrect.
+- Added strict Strike L3 parser validation for 22-character opaque order IDs, FIFO snapshot order, open/cancel/partial_fill/full_fill/clear, fill linkage, and exact uint64 sequence/trade_id preservation.
+- Wired Strike L3 into MPOFAE session: uppercase subscription, wait for ACK before snapshot, buffer events, seed from snapshot sequence, enforce consecutive per-symbol sequence, and reconnect/re-snapshot on gaps.
+- Kept Strike's separate L2/depth + trade parser; dual-feed concurrent session wiring is not yet claimed.
+- Changed Worker dataset selection to MBO_L3; migration 0018 now leaves Strike MBO pending behind DEZZTA's internal gate rather than marking MBO undocumented. No approval flags were enabled.
+- Updated provider-gate tests, L3 session tests, migration contracts and indicator/WSS documentation.
+- Corrected the Alcor smoke snapshot order-count calculation after review found that its snapshot shape uses orders[], not bids[]/asks[].
 
-## Current safety read-back (last known production state; recheck after deployment)
+## Current production safety read-back (last known; recheck after deployment)
 
 - Global WebSocket server: OFF.
 - MPOFAE global control: OFF.
@@ -46,30 +47,32 @@
 
 - **S1-a — YELLOW:** Binance public catalogue/WSS evidence exists; authenticated same-event Android proof is missing.
 - **S1-b — BLOCKED:** no authenticated Binance event with matching identity/timestamp has been observed through Worker to a physical APK; owner-authorized credentials/configuration and device test are not evidenced.
-- **S1-c — YELLOW:** all four additional providers produced real upstream WSS events in bounded probes; production Worker/DO→APK integration and provider deployment remain unverified. Strike MBO is unavailable in the documented public contract; Alcor is the MBO source.
+- **S1-c — YELLOW:** four additional provider upstream WSS events are verified. Strike Finance is now a verified public L3 MBO source; Alcor also supplies MBO. Production Worker/DO→APK integration remains unverified.
 - **S1-d — YELLOW:** Scanner Pair/catalogue wiring exists; Gate 10 runtime acceptance remains 0/10.
-- **S1-e — YELLOW:** latest-head debug APK build passed; physical-device install and E2E remain outstanding.
+- **S1-e — YELLOW:** debug APK build succeeded previously; latest-head build pending; physical-device install and E2E remain outstanding.
 - **S1-f — YELLOW:** lifecycle implementation/tests exist; physical Android pair-switch, app-exit/reopen, reconnect and persistent manual-OFF E2E remain unverified.
-- **S1-g — YELLOW:** exact-head CI and upstream smoke passed; PR #570 remains open; current branch Worker/migration deployment and post-deploy verification remain outstanding.
+- **S1-g — YELLOW:** prior exact-head CI and upstream smoke passed; latest CI/APK/WSS checks are pending or need rerun; PR #570 remains open; current branch Worker/migration deployment and post-deploy verification remain outstanding.
 
 **Stage 1 overall: RED / OPEN. Stages 2–6 remain locked. No stage was renamed, added, or reordered.**
 
 ## Next engineering actions
 
-1. Complete the full PR #570 diff review, including Worker, D1 migration 0018, provider session, Android control contract and CI workflow effects.
-2. Resolve any review findings and rerun exact-head CI.
-3. Merge only when the diff and dependencies are safe.
-4. Deploy the Worker/migration through the existing zero-cost workflow with global feeds still OFF; verify D1 ledger, /health, /ready and provider status.
-5. Continue Worker/DO→Android same-event integration; do not enable new-provider feeds until gates are genuinely approved.
-6. Complete Gate 10 non-device checks and prepare the physical-device test for owner execution.
+1. Complete current exact-head Automated Tests, APK build, secret audit and HTTP-only checks.
+2. Re-trigger bounded WSS diagnostic on final HEAD and inspect the corrected Alcor snapshot count.
+3. Finish full PR #570 diff review; do not merge while any required check is pending/red.
+4. Merge only after the review and exact-head checks are green.
+5. Deploy Worker/migration 0018 through the existing zero-cost workflow with global feeds still OFF; verify D1 ledger, /health, /ready and provider status.
+6. Continue Worker/DO→Android same-event integration; keep rights gates closed until approved.
+7. Complete Gate 10 non-device checks and prepare physical-device lifecycle E2E.
 
 ## Work quota evidence for this cycle
 
-- Audited 10 distinct areas: skills, AGENTS, status.json, STATUS.md, PR metadata, changed-file inventory, review state, 64-commit diff stats, exact-head CI checks, and four-provider WSS evidence.
-- Parallel execution: read-only audit across 6 independent GitHub endpoints and 9 project files.
-- Non-CI verified outcomes: upstream WSS actual-event probe and APK build artifact.
-- Repair completed: AGENTS.md scope correction and this checkpoint/status reconciliation.
-- Not claimed: 5 parallel code workstreams, 2 repair/verification cycles, production deployment, or phone E2E. These remain outstanding rather than being fabricated.
+- Audited 10 areas: engineering skills, AGENTS, status.json, STATUS.md, PR metadata, changed-file inventory, review state, 92-commit diff stats, CI/check runs, and four-provider WSS evidence.
+- Parallel read-only audit across independent repository, workflow and documentation endpoints; shared-file code changes were sequenced to avoid write conflicts.
+- Non-CI verified outcomes: actual four-provider WSS event receipt and a successful Android debug APK artifact.
+- Repair cycle 1: corrected Strike's mistaken L2-only classification, restored public L3 MBO parser/session, updated dataset mapping and lifecycle tests; parser tests passed and live L3 events were observed.
+- Repair cycle 2: found and corrected stale provider-catalog test expectations and Alcor snapshot order-count reporting; exact-head re-verification is pending.
+- Not claimed: production deployment, same-event APK proof, physical-device E2E, Gate 10 completion, or merge.
 
 
 ---
