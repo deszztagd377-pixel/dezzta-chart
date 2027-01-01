@@ -205,9 +205,12 @@ export class MpoFaeMarketDataStore {
     else if (observation.type === "book_delta") {
       bookState = previous.bookState === "snapshot_observed" || previous.bookState === "snapshot_plus_deltas"
         ? "snapshot_plus_deltas" : "delta_without_snapshot";
-    } else if (observation.type === "mbo_order_event" && previous.bookState === "not_observed") {
-      bookState = "mbo_event_without_snapshot";
-    }
+    } else if (observation.type === "mbo_order_event") {
+      if (previous.bookState === "snapshot_observed" || previous.bookState === "snapshot_plus_deltas") {
+        bookState = "snapshot_plus_deltas";
+      } else if (previous.bookState === "not_observed") {
+        bookState = "mbo_event_without_snapshot";
+      }    }
 
     const recentEvents = [...previous.recentEvents, observation].slice(-MAX_RECENT_EVENTS_PER_SOURCE);
     source.snapshot = Object.freeze({
