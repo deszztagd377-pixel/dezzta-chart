@@ -44,7 +44,7 @@ test("Lighter rejects wrong channel, malformed decimals and symbol mismatch", ()
 test("Lighter public WSS subscription messages use market-specific book and trade channels", async () => {
   const { LIGHTER_MARKET_WS_URL, createLighterSubscribeMessages, createLighterPingMessage } =
     await import("./lighter-market-adapter.mjs");
-  assert.equal(LIGHTER_MARKET_WS_URL, "wss://mainnet.zklighter.elliot.ai/stream");
+  assert.equal(LIGHTER_MARKET_WS_URL, "wss://mainnet.zklighter.elliot.ai/stream?readonly=true");
   assert.deepEqual(createLighterSubscribeMessages(1), [
     { type: "subscribe", channel: "order_book/1" },
     { type: "subscribe", channel: "trade/1" },
