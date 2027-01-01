@@ -596,3 +596,39 @@ test("Server Master shutdown fails closed when in-memory and persisted lease tok
   const result = await hub.clearActiveHub();
   assert.deepEqual(result, { confirmed: false, reason: "lease_token_mismatch" });
 });
+
+test("MPOFAE control plane caps active Strike L3 sessions below the documented provider limit", async () => {
+  const sockets = Array.from({ length: 8 }, (_, index) => ({
+    readyState: 1,
+    deserializeAttachment: () => ({
+      role: "mpofae-control",
+      subjectId: "strike-user-" + index,
+      providers: ["lighter", "strike_finance"],
+    }),
+  }));
+  sockets.push({
+    readyState: 3,
+    deserializeAttachment: () => ({
+      role: "mpofae-control",
+      subjectId: "closed-strike-user",
+      providers: ["strike_finance"],
+    }),
+  });
+  const hub = Object.create(BiquoteQuoteHub.prototype);
+  hub.ctx = { getWebSockets: () => sockets };
+  const response = hub.openMpoFaeControlSession(new Request("https://quote-hub.internal/internal/mpofae-control", {
+    method: "GET",
+    headers: {
+      Upgrade: "websocket",
+      "X-Session-Subject": "new-strike-user",
+      "X-Session-Id": "123e4567-e89b-42d3-a456-426614174000",
+      "X-Session-Providers": JSON.stringify(["strike_finance"]),
+    },
+  }));
+  assert.equal(response.status, 429);
+  assert.deepEqual(await response.json(), {
+    error: "provider_connection_capacity_reached",
+    provider: "strike_finance",
+    limit: 8,
+  });
+});
