@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
-import type { MpoFaeProvider, MpoFaeServerMessage } from "./mpofaeWebSocketClient";
+import type { MpoFaeServerMessage } from "./mpofaeWebSocketClient";
+import type { MpoFaeProvider } from "./mpofaeWebSocketTicket";
 
 export interface MpoFaeSourceIdentity {
   canonicalInstrumentId: string;
