@@ -4,7 +4,7 @@
 **Working branch:** fix/mpofae-strike-market-contract-and-gate-diagnostics  
 **Target branch:** work/cloudflare-native-backend  
 **Latest code/test commit:** dc24f904bb9bb7897a9169e3484970fee946e1e9  
-**PR:** [#570](https://github.com/deszztagd377-pixel/dezzta-chart/pull/570) — OPEN, mergeable; 27 changed files; no submitted reviews/review threads.  
+**PR:** [#570](https://github.com/deszztagd377-pixel/dezzta-chart/pull/570) — OPEN, mergeable; 28 changed files; no submitted reviews/review threads.  
 **Architecture:** MPOFAE — Complementary Multi-Provider Coverage.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader retired.  
 **Cost target:** Rp0. Global feeds remain OFF; no production feed was activated by probes.
