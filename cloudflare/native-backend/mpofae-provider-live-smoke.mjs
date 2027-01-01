@@ -25,7 +25,10 @@ import {
   parseHibachiV1MarketFrame,
 } from "./hibachi-market-adapter.mjs";
 
-const WINDOW_MS = 18_000;
+const WINDOW_MS = Number(process.env.MPOFAE_SMOKE_WINDOW_MS || 18_000);
+if (!Number.isSafeInteger(WINDOW_MS) || WINDOW_MS < 5_000 || WINDOW_MS > 120_000) {
+  throw new TypeError("MPOFAE_SMOKE_WINDOW_MS must be between 5000 and 120000");
+}
 const FETCH_TIMEOUT_MS = 10_000;
 
 function parseFrames(raw) {
