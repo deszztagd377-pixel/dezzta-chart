@@ -134,7 +134,7 @@ test("MPOFAE Strike session seeds official L2 snapshot, validates pu continuity,
   const { downstreamSocket, upstream } = makeSession({
     provider: "strike_finance", marketId: null, symbol: "BTC-USD", marketType: "perpetual",
     venue: "strike_finance:perpetual", sequenceMode: "begin_sequence",
-  }, { fetchImpl: async () => ({ ok: true, json: async () => snapshot }) });
+  }, { fetchImpl: async () => ({ ok: true, text: async () => JSON.stringify(snapshot), json: async () => snapshot }) });
   upstream.open();
   assert.equal(upstream.sent.length, 1);
   assert.deepEqual(upstream.sent[0].split("\n").map(value => JSON.parse(value)), [
@@ -178,7 +178,7 @@ test("MPOFAE Alcor session seeds the Telos DEX book and preserves venue sequence
       venue: "alcor:telos", sequenceMode: "consecutive",
     }],
     WebSocketImpl: FakeUpstreamSocket,
-    fetchImpl: async () => ({ ok: true, json: async () => snapshot }),
+    fetchImpl: async () => ({ ok: true, text: async () => JSON.stringify(snapshot), json: async () => snapshot }),
     now: () => 1797076850000, ...timers(),
   }).start();
   const upstream = FakeUpstreamSocket.instances[0];
@@ -287,7 +287,7 @@ test("MPOFAE Strike trade sequence gaps mark the trade feed stale and stay unres
   const { downstreamSocket, upstream } = makeSession({
     provider: "strike_finance", marketId: null, symbol: "BTC-USD", marketType: "perpetual",
     venue: "strike_finance:perpetual", sequenceMode: "begin_sequence",
-  }, { fetchImpl: async () => ({ ok: true, json: async () => snapshot }) });
+  }, { fetchImpl: async () => ({ ok: true, text: async () => JSON.stringify(snapshot), json: async () => snapshot }) });
   upstream.open();
   await new Promise(resolve => setImmediate(resolve));
   upstream.message({
