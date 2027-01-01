@@ -167,6 +167,7 @@ test("MPOFAE Alcor session seeds the Telos DEX book and preserves venue sequence
   const controlSocket = new FakeSocket("control");
   controlSocket.readyState = 1;
   FakeUpstreamSocket.instances = [];
+  let snapshotFetches = 0;
   const session = new MpoFaeProviderSession({
     downstreamSocket, controlSocket, canonicalInstrumentId: "TLOS-USDT",
     providers: [{
