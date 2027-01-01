@@ -1453,6 +1453,23 @@ async function connectSpotWebSocket(request, env) {
       reason: spotBlockReason,
     }, 503);
   }
+  // The legacy Spot provider master gate may remain enabled during the
+  // account-scoped rollout. The server-wide WebSocket gate is authoritative:
+  // no new Spot socket may be accepted while Global OFF is set.
+  let globalWebSocketControl;
+  try {
+    globalWebSocketControl = await env.DB.prepare(
+      "SELECT enabled FROM websocket_server_control WHERE id=1",
+    ).first();
+  } catch {
+    return json({ error: "websocket_server_control_unavailable" }, 503);
+  }
+  if (globalWebSocketControl?.enabled !== 1) {
+    return json({
+      error: "spot_market_data_disabled_or_zero_cost_gate_missing",
+      reason: "global_websocket_off",
+    }, 503);
+  }
   const queryKeys = [...new URL(request.url).searchParams.keys()];
   const offeredProtocols = (request.headers.get("sec-websocket-protocol") || "")
     .split(",").map(value => value.trim()).filter(Boolean);
