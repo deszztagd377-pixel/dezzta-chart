@@ -295,7 +295,7 @@ jobs:
           db = sqlite3.connect(":memory:")
           db.execute("PRAGMA foreign_keys = ON")
           migrations = sorted(root.glob("*.sql"))
-          assert len(migrations) == 17, f"Expected seventeen ordered D1 migrations, found {len(migrations)}"
+          assert len(migrations) == 18, f"Expected eighteen ordered D1 migrations, found {len(migrations)}"
           for migration in migrations:
               db.executescript(migration.read_text(encoding="utf-8"))
           tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -308,7 +308,7 @@ jobs:
           spot_control = db.execute("SELECT enabled, revision, updated_by FROM spot_market_data_control WHERE id=1").fetchone()
           assert spot_control == (1, 2, "account_scoped_feed_rollout"), f"Binance Spot provider availability must be ON while account opt-ins remain OFF: {spot_control}"
           catalog_states = db.execute("SELECT provider,dataset,sync_state,item_count FROM provider_catalog_sync_state ORDER BY provider,dataset").fetchall()
-          assert catalog_states == [("alcor_exchange", "MBO_L3", "blocked", 0), ("binance_spot", "SPOT", "pending", 0), ("biquote", "INDICATIVE", "pending", 0), ("ctrader_open_api", "SPOT_AND_DEPTH", "blocked", 0), ("hibachi", "L2_AND_TRADES", "blocked", 0), ("lighter", "L2_AND_TRADES", "blocked", 0), ("strike_finance", "MBO_L3", "blocked", 0)], f"Provider catalogues must migrate honestly with unapproved providers blocked: {catalog_states}"
+          assert catalog_states == [("alcor_exchange", "MBO_L3", "blocked", 0), ("binance_spot", "SPOT", "pending", 0), ("biquote", "INDICATIVE", "pending", 0), ("ctrader_open_api", "SPOT_AND_DEPTH", "blocked", 0), ("hibachi", "L2_AND_TRADES", "blocked", 0), ("lighter", "L2_AND_TRADES", "blocked", 0), ("strike_finance", "L2_AND_TRADES", "pending", 0), ("strike_finance", "MBO_L3", "blocked", 0)], f"Provider catalogues must migrate honestly with unapproved providers blocked and Strike MBO unavailable: {catalog_states}"
           mpo_fae_control = db.execute("SELECT enabled, revision FROM mpofae_market_data_control WHERE id=1").fetchone()
           assert mpo_fae_control == (0, 1), f"MPOFAE global control must migrate OFF by default: {mpo_fae_control}"
           ctrader_control = db.execute("SELECT enabled, revision FROM ctrader_market_data_control WHERE id=1").fetchone()
@@ -321,7 +321,7 @@ jobs:
           db.execute("DELETE FROM account_market_feed_controls WHERE subject_id = ?", ("ci-account",))
           account_controls = db.execute("SELECT COUNT(*) FROM account_market_feed_controls WHERE enabled=1").fetchone()[0]
           assert account_controls == 0, f"New account feed controls must all default OFF: {account_controls}"
-          print(f"D1 migration chain PASS: {len(migrations)} migrations; OHLCV OFF, Binance Spot ON, cTrader retired/OFF, MPOFAE global OFF, account feeds OFF")
+          print(f"D1 migration chain PASS: {len(migrations)} migrations; OHLCV OFF, Binance Spot provider gate ON, global WebSocket OFF, cTrader retired/OFF, MPOFAE global OFF, account feeds OFF")
           PY
           python cloudflare/native-backend/d1-gate10-contract-test.py
           python -m unittest scripts.test_cek_selesai_status
