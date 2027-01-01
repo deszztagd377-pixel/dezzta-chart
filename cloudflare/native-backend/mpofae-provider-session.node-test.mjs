@@ -585,38 +585,25 @@ test("MPOFAE deduplicates trades only when a stable trade ID or event sequence e
   assert.equal(events[0].sequenceIntegrity, "provider_trade_id_deduplicated");
 });
 
-test("MPOFAE Strike trade sequence gaps mark the trade feed stale and stay unresolved", async () => {
+test("MPOFAE Strike L3 clear and sequence gaps invalidate the book and reconnect", async () => {
   const snapshot = {
-    lastUpdateId: "9", T: 1797076850000,
-    bids: [["100", "1"]], asks: [["101", "2"]],
+    type: "l3_snapshot", symbol: "BTC-USD", last_sequence: 9, timestamp: 1797076850000,
+    bids: [], asks: [],
   };
-  const { downstreamSocket, upstream } = makeSession({
+  const { downstreamSocket, upstream, session } = makeSession({
     provider: "strike_finance", marketId: null, symbol: "BTC-USD", marketType: "perpetual",
-    venue: "strike_finance:perpetual", sequenceMode: "begin_sequence",
-  }, { fetchImpl: async () => ({ ok: true, text: async () => JSON.stringify(snapshot), json: async () => snapshot }) });
+    venue: "strike_finance:mainnet-perpetual", sequenceMode: "consecutive",
+  }, { fetchImpl: async () => ({ ok: true, text: async () => JSON.stringify(snapshot) }) });
   upstream.open();
+  upstream.message({ id: 1, result: null });
   await new Promise(resolve => setImmediate(resolve));
   upstream.message({
-    e: "depthUpdate", E: 1797076851000, T: 1797076850900, s: "BTC-USD",
-    U: "10", u: "10", pu: "9", b: [], a: null,
+    type: "l3_update", symbol: "BTC-USD", action: "open",
+    order_id: "9Ix5zep5IpZafACmP1p_3Q", side: "buy", price: "100",
+    delta_size: "1", remaining_size: "1", sequence: 11, timestamp: 1797076851000,
   });
-  const makeTrade = (tradeId, sequence) => ({
-    e: "trade", E: 1797076851100, T: 1797076851050, s: "BTC-USD",
-    t: String(tradeId), seq: String(sequence), p: "100", q: "0.2", m: true, order_type: "fill",
-  });
-  upstream.message(makeTrade(44, 7));
-  upstream.message(makeTrade(45, 9));
-  upstream.message(makeTrade(46, 10));
   const messages = downstreamSocket.sent.map(value => JSON.parse(value));
-  const trades = messages.filter(value => value.type === "market_data" && value.event.type === "trade");
-  assert.deepEqual(trades.map(value => value.sequenceIntegrity), [
-    "trade_sequence_seeded",
-    "trade_sequence_gap_detected",
-    "trade_sequence_gap_unresolved",
-  ]);
-  assert.ok(messages.some(value =>
-    value.type === "provider_status" &&
-    value.status === "stale" &&
-    value.reason === "strike_trade_sequence_gap_requires_rest_backfill"
-  ));
+  assert.ok(messages.some(value => value.type === "book_reset" && value.reason === "sequence_gap"));
+  assert.ok(session.states.get("strike_finance").reconnectTimer !== null);
+  assert.equal(upstream.readyState, 3);
 });
