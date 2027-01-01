@@ -465,8 +465,20 @@ export class MpoFaeProviderSession {
         return;
       }
       const result = state.guard.acceptUpdate(event.sequence, { beginSequence: event.beginSequence });
-      if (result.status === "applied") this.sendEvent(state, event, "sequence_validated");
-      else if (result.status === "resync_required") this.resnapshotOrReconnect(state, result.reason);
+      if (result.status === "applied") {
+        this.sendEvent(state, event, "sequence_validated");
+      } else if (result.status === "resync_required") {
+        this.send({
+          type: "book_reset",
+          schemaVersion: 1,
+          canonicalInstrumentId: this.canonicalInstrumentId,
+          provider: state.config.provider,
+          venue: state.config.venue,
+          reason: result.reason,
+          timestampMs: this.now(),
+        });
+        this.resnapshotOrReconnect(state, result.reason);
+      }
       return;
     }
     if (event.type === "trade") this.sendTradeEvent(state, event, "trade_id_deduplicated");
