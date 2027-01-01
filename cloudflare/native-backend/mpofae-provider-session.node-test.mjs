@@ -90,14 +90,14 @@ test("MPOFAE Lighter session validates snapshot/delta sequence and ignores dupli
   upstream.message({
     type: "subscribed/order_book", channel: "order_book:1", timestamp: 1797076850000,
     order_book: {
-      nonce: 100, last_updated_at: 1797076850000,
+      nonce: 100, last_updated_at: 1797076850000000,
       bids: [{ price: "99", size: "2" }], asks: [{ price: "101", size: "3" }],
     },
   });
   const delta = {
     type: "update/order_book", channel: "order_book:1", timestamp: 1797076851000,
     order_book: {
-      nonce: 101, begin_nonce: 100, last_updated_at: 1797076851000,
+      nonce: 101, begin_nonce: 100, last_updated_at: 1797076851000000,
       bids: [{ price: "99", size: "0" }], asks: [],
     },
   };
@@ -115,11 +115,11 @@ test("MPOFAE Lighter sequence gap emits reset and schedules reconnect", () => {
   upstream.open();
   upstream.message({
     type: "subscribed/order_book", channel: "order_book:1", timestamp: 1797076850000,
-    order_book: { nonce: 100, last_updated_at: 1797076850000, bids: [], asks: [] },
+    order_book: { nonce: 100, last_updated_at: 1797076850000000, bids: [], asks: [] },
   });
   upstream.message({
     type: "update/order_book", channel: "order_book:1", timestamp: 1797076851000,
-    order_book: { nonce: 102, begin_nonce: 102, last_updated_at: 1797076851000, bids: [], asks: [] },
+    order_book: { nonce: 102, begin_nonce: 102, last_updated_at: 1797076851000000, bids: [], asks: [] },
   });
   const messages = downstreamSocket.sent.map(value => JSON.parse(value));
   assert.ok(messages.some(value => value.type === "book_reset" && value.reason === "begin_sequence_mismatch"));
