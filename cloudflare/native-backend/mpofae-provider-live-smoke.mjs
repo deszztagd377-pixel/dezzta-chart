@@ -215,12 +215,8 @@ const providers = [
   },
 ];
 
-const strikePolicy = strikeProbePolicy(process.env);
-const eligibleProviders = providers.filter(provider =>
-  provider.provider !== "strike_finance" || strikePolicy.allowed
-);
-
-const results = await Promise.all(eligibleProviders.map(async provider => {
+const strikePolicy = strikeProbePolicy();
+const results = await Promise.all(providers.map(async provider => {
   const [websocket, restSnapshot] = await Promise.all([
     probeWebSocket(provider),
     provider.snapshot ? provider.snapshot() : Promise.resolve({ status: "WSS_SNAPSHOT_EXPECTED" }),
@@ -235,17 +231,6 @@ const results = await Promise.all(eligibleProviders.map(async provider => {
   };
 }));
 
-if (!strikePolicy.allowed) {
-  results.push({
-    provider: "strike_finance",
-    symbol: "BTC-USD",
-    marketType: "perpetual",
-    venue: "strike_finance:mainnet-perpetual",
-    restSnapshot: { status: "BLOCKED_NOT_PROBED", reason: strikePolicy.reason },
-    websocket: { status: "BLOCKED_NOT_PROBED", reason: strikePolicy.reason },
-  });
-}
-
 const report = {
   schemaVersion: 1,
   probe: "bounded_read_only_mpo_fae_upstream_wss_diagnostic",
@@ -254,6 +239,10 @@ const report = {
   noAuthentication: true,
   noDatabaseWrites: true,
   noProviderFeedActivation: true,
+  strikeRightsBoundary: {
+    publicWssDiagnostic: strikePolicy.basis,
+    rawFeedRedistribution: "NOT_VERIFIED_BY_READ_ONLY_DIAGNOSTIC",
+  },
   results,
   interpretation: "LIVE_EVENT_RECEIVED proves at least one provider frame parsed. SUBSCRIBED_NO_EVENT_WITHIN_WINDOW proves only handshake/subscription acknowledgement; it is not live-event proof. REST snapshot success is separate from WSS event proof.",
 };
