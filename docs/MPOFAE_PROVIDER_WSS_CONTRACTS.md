@@ -10,10 +10,10 @@ This document records the current protocol contracts used by the DEZZTA CHART pr
 |---|---|---|---|---|---|
 | Binance | Existing implementation | Existing | Existing smoke path; APK E2E still separate | Existing | Existing approval flags; re-check provider terms |
 | biquote | Existing SignalR implementation | Existing | Existing | Existing | Attribution and redistribution approval gate |
-| Lighter | Implemented; unit-tested | Prior read-only catalog/snapshot checks | NOT TESTED in this repository checkpoint | Worker proxy code integrated; production deployment pending | BLOCKED — RIGHTS VERIFICATION |
-| Strike Finance | Public L3 MBO adapter + session implemented; separate L2/trade parser retained | Official L3 snapshot contract documented; L2 depth snapshot also documented | Bounded L3 public WSS probe pending | MPOFAE session wired; deployment pending | Production relay not approved — internal rights/terms gate remains closed |
-| Alcor Exchange | Implemented; unit-tested | Prior Telos order-book snapshot check | NOT TESTED in this repository checkpoint | Worker proxy code integrated; production deployment pending | BLOCKED — RIGHTS VERIFICATION |
-| Hibachi | Implemented; unit-tested | Prior public market inventory check | NOT TESTED in this repository checkpoint | Worker proxy code integrated; production deployment pending | BLOCKED — RIGHTS VERIFICATION |
+| Lighter | Implemented; unit-tested | Public snapshot path available | 🟢 WSS OPEN; 1,383 actual events (229 trades, 1 snapshot, 1,153 depth deltas), 0 parser errors in run #53114693389 | Worker proxy code integrated; production deployment pending | BLOCKED — RIGHTS VERIFICATION |
+| Strike Finance | Public L3 MBO adapter + session implemented; separate L2/trade parser retained | 🟢 L3 REST snapshot OK: 67 bid levels, 62 ask levels, 141 individual orders | 🟢 WSS OPEN; ACK id 1; 1,888 actual MBO lifecycle events; 0 parser errors in run #53114693389 | MPOFAE session wired; production deployment pending | Production relay not approved — internal rights/terms gate remains closed |
+| Alcor Exchange | Implemented; unit-tested | REST snapshot endpoint returned successfully; order-count field measurement is being corrected in smoke reporting | 🟢 WSS OPEN; 10 actual MBO events; 0 parser errors in run #53114693389 | Worker proxy code integrated; production deployment pending | BLOCKED — RIGHTS VERIFICATION |
+| Hibachi | Implemented; unit-tested | Public inventory/snapshot path available | 🟢 WSS OPEN; 198 actual events (1 snapshot, 196 depth deltas, 1 trade), 0 parser errors in run #53114693389 | Worker proxy code integrated; production deployment pending | BLOCKED — RIGHTS VERIFICATION |
 
 Public endpoints and anonymous access do not grant commercial redistribution rights. The four additional providers remain fail-closed until terms explicitly permit the intended in-app use and redistribution.
 
