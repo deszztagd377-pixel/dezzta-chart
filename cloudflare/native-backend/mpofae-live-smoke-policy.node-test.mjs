@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { strikeProbePolicy } from "./mpofae-live-smoke-policy.mjs";
+import { strikeProbePolicy, providerSequenceAvailable } from "./mpofae-live-smoke-policy.mjs";
 
 test("Strike WSS diagnostic is blocked by default", () => {
   assert.deepEqual(strikeProbePolicy({}), {
@@ -23,4 +23,14 @@ test("Strike WSS diagnostic rejects truthy but non-canonical approval values", (
     STRIKE_BETA_ACCESS_APPROVED: "1",
     STRIKE_PROVIDER_TERMS_VERIFIED: "yes",
   }).allowed, false);
+});
+
+test("provider sequence availability is false when sequence is absent or null", () => {
+  assert.equal(strikeProbePolicy({}).allowed, false);
+  // The probe must not infer sequence support from undefined !== null.
+  assert.equal(providerSequenceAvailable({ sequence: null }), false);
+  assert.equal(providerSequenceAvailable({}), false);
+  assert.equal(providerSequenceAvailable({ sequence: "0" }), true);
+  assert.equal(providerSequenceAvailable({ sequenceAvailable: false, sequence: "1" }), false);
+  assert.equal(providerSequenceAvailable({ sequenceAvailable: true, sequence: null }), true);
 });
