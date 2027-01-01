@@ -1,0 +1,530 @@
+import type {
+  MpoFaeInstrumentSnapshot,
+  MpoFaeSourceSnapshot,
+} from "../services/mpofaeMarketDataStore";
+
+export type GlpeMode =
+  | "GLOBAL_MODE"
+  | "INDONESIA_MODE"
+  | "PRECISION_MODE_ENTRY_FOR_INDONESIA";
+export type GlpeBias = "BUY BIAS" | "SELL BIAS" | "WAIT";
+export type GlpeAssetClass = "crypto" | "fx" | "precious_metal" | "index_cfd" | "other";
+export type GlpeSourceScope = "global" | "indonesia_local" | "instrument_local";
+
+export interface GlpeTarget {
+  canonicalInstrumentId: string;
+  symbol: string;
+  assetClass: GlpeAssetClass;
+  marketType: string;
+  selectedVenue?: string | null;
+}
+
+export interface GlpeSourceEvent {
+  type: string;
+  event: Readonly<Record<string, unknown>>;
+  receivedAtMs: number;
+  providerTimestampMs: string | number | null;
+  sequenceIntegrity: string;
+}
+
+export interface GlpeSourceInput {
+  canonicalInstrumentId: string;
+  provider: string;
+  venue: string;
+  marketType: string;
+  scope: GlpeSourceScope;
+  bookState: string;
+  lastReceivedAtMs: number | null;
+  events: readonly GlpeSourceEvent[];
+}
+
+export interface GlpeGlobalReference {
+  id: string;
+  provider: string;
+  venue: string;
+  symbol: string;
+  assetClass: GlpeAssetClass;
+  relationship: "macro_context" | "correlated_market";
+  bias: Exclude<GlpeBias, "WAIT">;
+  strength: number;
+  quality: number;
+  observedAtMs: number;
+}
+
+export interface GlpeEvaluationInput {
+  mode: GlpeMode;
+  target: GlpeTarget;
+  sources: readonly GlpeSourceInput[];
+  globalReferences?: readonly GlpeGlobalReference[];
+  nowMs?: number;
+  maxAgeMs?: number;
+  minIndependentSources?: number;
+}
+
+export interface GlpeNormalizedSpread {
+  provider: string;
+  venue: string;
+  bid: number;
+  ask: number;
+  mid: number;
+  spread: number;
+  spreadBps: number;
+}
+
+export interface GlpeSourceQuality {
+  provider: string;
+  venue: string;
+  ageMs: number | null;
+  qualityScore: number;
+  state: "good" | "degraded" | "stale" | "invalid";
+  sequenceIntegrity: string | null;
+  signal: GlpeBias;
+  signalScore: number;
+}
+
+export interface GlpeEvaluation {
+  mode: GlpeMode;
+  target: GlpeTarget;
+  decision: {
+    bias: GlpeBias;
+    confidenceScore: number;
+    confidenceKind: "heuristic_not_probability";
+    reason: string;
+  };
+  components: {
+    A: { name: "Global Market Intelligence"; bias: GlpeBias; sourceCount: number; referenceCount: number };
+    B: { name: "Global Signal Confirmation"; confirmed: boolean; agreeingSources: number; conflictingSources: number; minimumSources: number };
+    C: { name: "Local/Instrument-Specific Confirmation"; bias: GlpeBias; sourceCount: number; selectedVenue: string | null };
+    D: { name: "Spread and Market Data Normalization"; spreads: readonly GlpeNormalizedSpread[] };
+    E: { name: "Market Quality and Venue Analysis"; sources: readonly GlpeSourceQuality[] };
+    F: { name: "Precision Entry Analysis"; bias: GlpeBias; confidenceScore: number; invalidators: readonly string[]; evidence: readonly string[] };
+  };
+}
+
+interface SourceAnalysis {
+  input: GlpeSourceInput;
+  quality: GlpeSourceQuality;
+  spread: GlpeNormalizedSpread | null;
+  weight: number;
+}
+
+interface Vote {
+  id: string;
+  score: number;
+  weight: number;
+}
+
+const DEFAULT_MAX_AGE_MS = 30_000;
+const DEFAULT_MIN_SOURCES = 2;
+const DIRECTION_THRESHOLD = 0.15;
+const CONSENSUS_THRESHOLD = 0.2;
+const MAX_FUTURE_SKEW_MS = 5_000;
+
+function record(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown> : null;
+}
+
+function positiveNumber(value: unknown): number | null {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  if (typeof value === "string" && !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function nonNegativeNumber(value: unknown): number | null {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  if (typeof value === "string" && !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+function timestamp(value: unknown): number | null {
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  if (typeof value === "string" && !/^\d{1,16}$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+function sumOrderSizes(level: Record<string, unknown>): number | null {
+  if (!Array.isArray(level.orders)) return null;
+  let total = 0;
+  for (const raw of level.orders) {
+    const order = record(raw);
+    const size = order ? positiveNumber(order.size) : null;
+    if (size === null) return null;
+    total += size;
+  }
+  return Number.isFinite(total) && total > 0 ? total : null;
+}
+
+function levelsFromSnapshot(event: Record<string, unknown>): {
+  bids: Array<{ price: number; size: number }>;
+  asks: Array<{ price: number; size: number }>;
+} | null {
+  if (Array.isArray(event.orders)) {
+    const bids: Array<{ price: number; size: number }> = [];
+    const asks: Array<{ price: number; size: number }> = [];
+    for (const raw of event.orders) {
+      const order = record(raw);
+      if (!order) return null;
+      const price = positiveNumber(order.price);
+      const size = positiveNumber(order.remainingQuantity ?? order.remaining_quantity ?? order.qty_rem);
+      const side = order.side;
+      if (price === null || size === null || (side !== "buy" && side !== "sell")) return null;
+      (side === "buy" ? bids : asks).push({ price, size });
+    }
+    return { bids, asks };
+  }
+
+  const readSide = (value: unknown): Array<{ price: number; size: number }> | null => {
+    if (!Array.isArray(value)) return null;
+    const output: Array<{ price: number; size: number }> = [];
+    for (const raw of value) {
+      const level = record(raw);
+      if (!level) return null;
+      const price = positiveNumber(level.price);
+      const size = nonNegativeNumber(level.quantity ?? level.size) ?? sumOrderSizes(level);
+      if (price === null || size === null) return null;
+      if (size > 0) output.push({ price, size });
+    }
+    return output;
+  };
+  const bids = readSide(event.bids);
+  const asks = readSide(event.asks);
+  return bids && asks ? { bids, asks } : null;
+}
+
+function latestBookSnapshot(source: GlpeSourceInput): Record<string, unknown> | null {
+  let latestBookEvent: GlpeSourceEvent | null = null;
+  for (const item of source.events) {
+    if (["book_snapshot", "book_delta", "mbo_order_event", "book_reset"].includes(item.type)) {
+      latestBookEvent = item;
+    }
+  }
+  if (!latestBookEvent || latestBookEvent.type !== "book_snapshot" ||
+      source.bookState !== "snapshot_observed") return null;
+  return record(latestBookEvent.event);
+}
+
+function normalizedSpread(source: GlpeSourceInput): GlpeNormalizedSpread | null {
+  const snapshot = latestBookSnapshot(source);
+  if (!snapshot) return null;
+  const levels = levelsFromSnapshot(snapshot);
+  if (!levels || levels.bids.length === 0 || levels.asks.length === 0) return null;
+  const bestBid = levels.bids.reduce((best, level) => level.price > best ? level.price : best, 0);
+  const bestAsk = levels.asks.reduce((best, level) => level.price < best ? level.price : best, Number.POSITIVE_INFINITY);
+  if (!Number.isFinite(bestAsk) || bestBid <= 0 || bestAsk < bestBid) return null;
+  const mid = (bestBid + bestAsk) / 2;
+  if (!Number.isFinite(mid) || mid <= 0) return null;
+  const spread = bestAsk - bestBid;
+  return Object.freeze({
+    provider: source.provider,
+    venue: source.venue,
+    bid: bestBid,
+    ask: bestAsk,
+    mid,
+    spread,
+    spreadBps: spread / mid * 10_000,
+  });
+}
+
+function tradeFlowScore(source: GlpeSourceInput): number | null {
+  let buy = 0;
+  let sell = 0;
+  for (const observation of source.events) {
+    if (observation.type !== "trade") continue;
+    const event = observation.event;
+    // Only provider-normalized takerSide is accepted. Maker-side fields and
+    // venue order-side fields are not silently reinterpreted as aggressor flow.
+    if (event.takerSide !== "buy" && event.takerSide !== "sell") continue;
+    const quantity = positiveNumber(event.quantity ?? event.size);
+    if (quantity === null) continue;
+    if (event.takerSide === "buy") buy += quantity;
+    else sell += quantity;
+  }
+  const total = buy + sell;
+  return Number.isFinite(total) && total > 0 ? (buy - sell) / total : null;
+}
+
+function bookImbalance(source: GlpeSourceInput): number | null {
+  const snapshot = latestBookSnapshot(source);
+  if (!snapshot) return null;
+  const levels = levelsFromSnapshot(snapshot);
+  if (!levels) return null;
+  const bids = [...levels.bids].sort((a, b) => b.price - a.price).slice(0, 5);
+  const asks = [...levels.asks].sort((a, b) => a.price - b.price).slice(0, 5);
+  const bidSize = bids.reduce((sum, level) => sum + level.size, 0);
+  const askSize = asks.reduce((sum, level) => sum + level.size, 0);
+  const total = bidSize + askSize;
+  return Number.isFinite(total) && total > 0 ? (bidSize - askSize) / total : null;
+}
+
+function biasFromScore(score: number): GlpeBias {
+  if (score >= CONSENSUS_THRESHOLD) return "BUY BIAS";
+  if (score <= -CONSENSUS_THRESHOLD) return "SELL BIAS";
+  return "WAIT";
+}
+
+function sourceAnalysis(source: GlpeSourceInput, nowMs: number, maxAgeMs: number): SourceAnalysis {
+  const receivedAt = source.lastReceivedAtMs;
+  const ageMs = receivedAt === null ? null : nowMs - receivedAt;
+  const latestEvent = source.events[source.events.length - 1] ?? null;
+  const providerTime = latestEvent ? timestamp(latestEvent.providerTimestampMs) : null;
+  const invalidFutureTime = providerTime !== null && receivedAt !== null &&
+    providerTime > receivedAt + MAX_FUTURE_SKEW_MS;
+  const fresh = ageMs !== null && ageMs >= 0 && ageMs <= maxAgeMs;
+  const stale = !fresh;
+  const tradeScore = tradeFlowScore(source);
+  const imbalance = bookImbalance(source);
+  const signalParts = [tradeScore, imbalance].filter((value): value is number => value !== null);
+  const score = signalParts.length === 0 ? 0 :
+    signalParts.reduce((sum, value) => sum + value, 0) / signalParts.length;
+  const spread = normalizedSpread(source);
+  const sequence = latestEvent?.sequenceIntegrity ?? null;
+  const sequenceGood = sequence === "sequence_validated" ||
+    sequence === "snapshot_seeded" || sequence === "provider_trade_id_deduplicated";
+  const sequenceDegraded = sequence === "provider_sequence_unavailable" ||
+    sequence === "trade_deduplication_unavailable";
+  const hasUsableInput = signalParts.length > 0;
+  const qualityScore = invalidFutureTime ? 0 :
+    (fresh ? 40 : 0) + (sequenceGood ? 30 : sequenceDegraded ? 10 : 0) +
+    (hasUsableInput ? 30 : 0);
+  const state = invalidFutureTime || !source.provider || !source.venue
+    ? "invalid" : stale ? "stale" : qualityScore >= 80 ? "good" : "degraded";
+  const signal = state === "invalid" || state === "stale" ? "WAIT" : biasFromScore(score);
+  return {
+    input: source,
+    weight: qualityScore / 100,
+    spread,
+    quality: Object.freeze({
+      provider: source.provider,
+      venue: source.venue,
+      ageMs,
+      qualityScore,
+      state,
+      sequenceIntegrity: sequence,
+      signal,
+      signalScore: score,
+    }),
+  };
+}
+
+function consensus(votes: readonly Vote[], minimumSources: number) {
+  const unique = new Map<string, Vote>();
+  for (const vote of votes) {
+    if (!Number.isFinite(vote.score) || !Number.isFinite(vote.weight) ||
+        vote.weight <= 0 || unique.has(vote.id)) continue;
+    unique.set(vote.id, vote);
+  }
+  const valid = [...unique.values()];
+  const totalWeight = valid.reduce((sum, vote) => sum + vote.weight, 0);
+  const score = totalWeight > 0
+    ? valid.reduce((sum, vote) => sum + vote.score * vote.weight, 0) / totalWeight : 0;
+  const directional = valid.filter(vote => Math.abs(vote.score) >= DIRECTION_THRESHOLD);
+  const positive = directional.filter(vote => vote.score > 0).length;
+  const negative = directional.filter(vote => vote.score < 0).length;
+  const bias = directional.length >= minimumSources ? biasFromScore(score) : "WAIT";
+  const corroboration = Math.min(1, directional.length / Math.max(1, minimumSources + 1));
+  const confidenceScore = bias === "WAIT" ? 0 :
+    Math.round(Math.min(1, Math.abs(score)) * corroboration * 100);
+  return {
+    bias,
+    score,
+    confidenceScore,
+    sourceCount: directional.length,
+    agreeingSources: Math.max(positive, negative),
+    conflictingSources: Math.min(positive, negative),
+  };
+}
+
+function referenceVotes(
+  references: readonly GlpeGlobalReference[],
+  target: GlpeTarget,
+  nowMs: number,
+  maxAgeMs: number,
+): Vote[] {
+  return references.filter(reference =>
+    reference.id.trim().length > 0 &&
+    reference.provider.trim().length > 0 &&
+    reference.venue.trim().length > 0 &&
+    Number.isFinite(reference.strength) && reference.strength > 0 && reference.strength <= 1 &&
+    Number.isFinite(reference.quality) && reference.quality > 0 && reference.quality <= 100 &&
+    Number.isSafeInteger(reference.observedAtMs) &&
+    nowMs >= reference.observedAtMs &&
+    nowMs - reference.observedAtMs <= maxAgeMs &&
+    (reference.relationship === "macro_context" || reference.relationship === "correlated_market") &&
+    (reference.assetClass === target.assetClass || reference.relationship === "macro_context")
+  ).map(reference => ({
+    id: reference.id,
+    score: (reference.bias === "BUY BIAS" ? 1 : -1) * reference.strength,
+    weight: reference.quality / 100,
+  }));
+}
+
+export function glpeSourcesFromMpoFae(
+  snapshot: MpoFaeInstrumentSnapshot,
+  scope: GlpeSourceScope = "global",
+): GlpeSourceInput[] {
+  return snapshot.sources.map((source: MpoFaeSourceSnapshot) => ({
+    canonicalInstrumentId: source.canonicalInstrumentId,
+    provider: source.provider,
+    venue: source.venue,
+    marketType: source.marketType,
+    scope,
+    bookState: source.bookState,
+    lastReceivedAtMs: source.lastReceivedAtMs,
+    events: source.recentEvents.map(event => ({
+      type: event.type,
+      event: event.event,
+      receivedAtMs: event.receivedAtMs,
+      providerTimestampMs: event.providerTimestampMs,
+      sequenceIntegrity: event.sequenceIntegrity,
+    })),
+  }));
+}
+
+export function evaluateGlpe(input: GlpeEvaluationInput): GlpeEvaluation {
+  const nowMs = input.nowMs ?? Date.now();
+  const maxAgeMs = input.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
+  const minimumSources = input.minIndependentSources ?? DEFAULT_MIN_SOURCES;
+  if (!Number.isSafeInteger(nowMs) || nowMs <= 0) throw new TypeError("GLPE nowMs must be a positive safe integer");
+  if (!Number.isSafeInteger(maxAgeMs) || maxAgeMs < 1 || maxAgeMs > 86_400_000) throw new TypeError("GLPE maxAgeMs is invalid");
+  if (!Number.isSafeInteger(minimumSources) || minimumSources < 1 || minimumSources > 10) throw new TypeError("GLPE minimum source count is invalid");
+  if (!input.target.canonicalInstrumentId || !input.target.symbol || !input.target.marketType) {
+    throw new TypeError("GLPE target instrument identity is incomplete");
+  }
+
+  const matching = input.sources.filter(source =>
+    source.canonicalInstrumentId.toLowerCase() === input.target.canonicalInstrumentId.toLowerCase());
+  const analyses = matching.map(source => sourceAnalysis(source, nowMs, maxAgeMs));
+  const globalAnalyses = analyses.filter(source => source.input.scope === "global" && source.quality.state !== "stale" && source.quality.state !== "invalid");
+  const localAnalyses = analyses.filter(source => {
+    if (source.quality.state === "stale" || source.quality.state === "invalid") return false;
+    if (input.mode === "INDONESIA_MODE") return source.input.scope === "indonesia_local";
+    if (input.mode === "PRECISION_MODE_ENTRY_FOR_INDONESIA") {
+      return (source.input.scope === "instrument_local" || source.input.scope === "indonesia_local") &&
+        Boolean(input.target.selectedVenue) && source.input.venue === input.target.selectedVenue;
+    }
+    return false;
+  });
+
+  const references = referenceVotes(input.globalReferences ?? [], input.target, nowMs, maxAgeMs);
+  const globalVotes: Vote[] = [
+    ...globalAnalyses.map(source => ({
+      id: source.input.provider + "|" + source.input.venue,
+      score: source.quality.signalScore,
+      weight: source.weight,
+    })),
+    ...references,
+  ];
+  const localVotes: Vote[] = localAnalyses.map(source => ({
+    id: source.input.provider + "|" + source.input.venue,
+    score: source.quality.signalScore,
+    weight: source.weight,
+  }));
+  const global = consensus(globalVotes, minimumSources);
+  const local = consensus(localVotes, input.mode === "INDONESIA_MODE" ? minimumSources : 1);
+  const allSpreads = analyses.flatMap(source => source.spread ? [source.spread] : []);
+  const selectedSpread = input.target.selectedVenue
+    ? allSpreads.find(spread => spread.venue === input.target.selectedVenue) ?? null : null;
+  const invalidators: string[] = [];
+  const evidence: string[] = [];
+
+  if (matching.length === 0) invalidators.push("no_mpoFae_or_external_source_for_target");
+  if (analyses.some(source => source.quality.state === "stale")) invalidators.push("one_or_more_sources_stale");
+  if (analyses.some(source => source.quality.state === "invalid")) invalidators.push("invalid_provider_timestamp_or_identity");
+  if (allSpreads.some(spread => spread.ask < spread.bid)) invalidators.push("crossed_or_invalid_book");
+  if (input.mode === "INDONESIA_MODE" && input.target.assetClass !== "crypto") {
+    invalidators.push("indonesia_mode_is_crypto_only");
+  }
+  if (input.mode === "PRECISION_MODE_ENTRY_FOR_INDONESIA" && !input.target.selectedVenue) {
+    invalidators.push("selected_local_venue_required");
+  }
+  if (input.mode === "PRECISION_MODE_ENTRY_FOR_INDONESIA" && !selectedSpread) {
+    invalidators.push("selected_venue_spread_unavailable");
+  }
+
+  let bias: GlpeBias = "WAIT";
+  let confidenceScore = 0;
+  let reason = "insufficient_fresh_independent_market_evidence";
+  if (input.mode === "GLOBAL_MODE") {
+    bias = global.bias;
+    confidenceScore = global.confidenceScore;
+    reason = bias === "WAIT" ? "global_confirmation_not_met" : "global_sources_confirmed_directional_bias";
+    if (global.sourceCount < minimumSources) invalidators.push("insufficient_independent_global_sources");
+  } else if (input.mode === "INDONESIA_MODE") {
+    if (input.target.assetClass === "crypto") {
+      bias = local.bias;
+      confidenceScore = local.confidenceScore;
+      reason = bias === "WAIT" ? "indonesia_local_confirmation_not_met" : "indonesia_local_sources_confirmed_bias";
+      if (local.sourceCount < minimumSources) invalidators.push("insufficient_independent_indonesia_sources");
+    } else {
+      reason = "indonesia_mode_does_not_apply_to_non_crypto_instruments";
+    }
+  } else {
+    if (global.bias !== "WAIT" && local.bias !== "WAIT" && global.bias === local.bias && selectedSpread) {
+      bias = global.bias;
+      confidenceScore = Math.min(global.confidenceScore, local.confidenceScore);
+      reason = "global_and_selected_venue_confirmation_aligned";
+    } else {
+      reason = global.bias !== "WAIT" && local.bias !== "WAIT" && global.bias !== local.bias
+        ? "global_local_signal_conflict" : "global_or_selected_venue_confirmation_missing";
+      if (global.bias !== "WAIT" && local.bias !== "WAIT" && global.bias !== local.bias) {
+        invalidators.push("global_local_signal_conflict");
+      }
+    }
+    if (global.sourceCount < minimumSources) invalidators.push("insufficient_independent_global_sources");
+    if (local.sourceCount < 1) invalidators.push("selected_venue_has_no_directional_confirmation");
+  }
+
+  if (bias === "WAIT" && invalidators.length === 0) invalidators.push("decision_threshold_not_met");
+  if (global.bias !== "WAIT") evidence.push("global:" + global.bias + ":" + global.sourceCount + "_independent_sources");
+  if (local.bias !== "WAIT") evidence.push("local:" + local.bias + ":" + local.sourceCount + "_independent_sources");
+  for (const spread of allSpreads) {
+    evidence.push("spread:" + spread.venue + ":" + spread.spreadBps.toFixed(2) + "_bps");
+  }
+  if (references.length > 0) evidence.push("global_macro_or_correlation_references:" + references.length);
+
+  const qualityRows = analyses.map(source => source.quality);
+  return Object.freeze({
+    mode: input.mode,
+    target: Object.freeze({ ...input.target }),
+    decision: Object.freeze({
+      bias,
+      confidenceScore,
+      confidenceKind: "heuristic_not_probability",
+      reason,
+    }),
+    components: Object.freeze({
+      A: Object.freeze({
+        name: "Global Market Intelligence",
+        bias: global.bias,
+        sourceCount: global.sourceCount,
+        referenceCount: references.length,
+      }),
+      B: Object.freeze({
+        name: "Global Signal Confirmation",
+        confirmed: global.bias !== "WAIT",
+        agreeingSources: global.agreeingSources,
+        conflictingSources: global.conflictingSources,
+        minimumSources,
+      }),
+      C: Object.freeze({
+        name: "Local/Instrument-Specific Confirmation",
+        bias: local.bias,
+        sourceCount: local.sourceCount,
+        selectedVenue: input.target.selectedVenue ?? null,
+      }),
+      D: Object.freeze({ name: "Spread and Market Data Normalization", spreads: Object.freeze(allSpreads) }),
+      E: Object.freeze({ name: "Market Quality and Venue Analysis", sources: Object.freeze(qualityRows) }),
+      F: Object.freeze({
+        name: "Precision Entry Analysis",
+        bias,
+        confidenceScore,
+        invalidators: Object.freeze([...new Set(invalidators)]),
+        evidence: Object.freeze(evidence),
+      }),
+    }),
+  });
+}
