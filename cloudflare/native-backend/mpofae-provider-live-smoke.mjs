@@ -28,8 +28,9 @@ import {
 const WINDOW_MS = 18_000;
 const FETCH_TIMEOUT_MS = 10_000;
 
-function parseFrame(raw) {
-  return JSON.parse(typeof raw === "string" ? raw : String(raw));
+function parseFrames(raw) {
+  const text = typeof raw === "string" ? raw : String(raw);
+  return text.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean).map(line => JSON.parse(line));
 }
 
 function recordEvent(report, event) {
@@ -135,8 +136,8 @@ function probeWebSocket({ provider, url, subscriptions, parse, isAck, timeoutMs 
       if (settled) return;
       let frame;
       try {
-        frame = parseFrame(message.data);
-        if (isAck(frame)) report.subscriptionAck = true;
+        const frames = parseFrames(message.data);
+        if (frames.some(isAck)) report.subscriptionAck = true;
         const events = parse(message.data);
         for (const event of events) recordEvent(report, event);
         if (report.actualEventCount > 0) report.subscriptionAck = true;
