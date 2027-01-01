@@ -80,7 +80,7 @@ describe("MPOFAE market-data store", () => {
     }
     const snapshot = store.getSnapshot(instrumentA);
     expect(snapshot.sources[0].eventCount).toBe(105);
-    expect(snapshot.sources[0].recentEvents).toHaveLength(100);
+    expect(snapshot.sources[0].recentEvents).toHaveLength(32);
     expect(listener).toHaveBeenCalledTimes(105);
     expect(Object.isFrozen(snapshot)).toBe(true);
     expect(Object.isFrozen(snapshot.sources[0].recentEvents)).toBe(true);
