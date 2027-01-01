@@ -3,6 +3,9 @@ const SIGNALR_RECORD_SEPARATOR = "\u001e";
 const HUB_URL = "https://biquote.io/hubs/tick";
 const AUTH_TIMEOUT_MS = 8_000;
 const CONTROL_STOP_TIMEOUT_MS = 5_000;
+// Strike documents at most 10 concurrent L3 WSS connections per IP.
+// Keep two slots of headroom; the global control DO enforces this across sessions.
+const MAX_ACTIVE_STRIKE_L3_SESSIONS = 8;
 
 export function parseSignalRFrames(payload) {
   if (typeof payload !== "string") throw new TypeError("SignalR frame must be text");
@@ -219,6 +222,21 @@ export class BiquoteQuoteHub {
       return attachment?.role === "mpofae-control" && attachment.subjectId === subjectId;
     });
     if (activeSession) return json({ error: "mpofae_session_already_active" }, 409);
+    if (providers.includes("strike_finance")) {
+      const activeStrikeSessions = this.ctx.getWebSockets().filter(socket => {
+        if (socket.readyState === 3 || typeof socket.deserializeAttachment !== "function") return false;
+        const attachment = socket.deserializeAttachment();
+        return attachment?.role === "mpofae-control" &&
+          Array.isArray(attachment.providers) && attachment.providers.includes("strike_finance");
+      }).length;
+      if (activeStrikeSessions >= MAX_ACTIVE_STRIKE_L3_SESSIONS) {
+        return json({
+          error: "provider_connection_capacity_reached",
+          provider: "strike_finance",
+          limit: MAX_ACTIVE_STRIKE_L3_SESSIONS,
+        }, 429);
+      }
+    }
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
