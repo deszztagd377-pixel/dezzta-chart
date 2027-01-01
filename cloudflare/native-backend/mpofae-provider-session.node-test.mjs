@@ -136,7 +136,8 @@ test("MPOFAE Strike session seeds official L2 snapshot, validates pu continuity,
     venue: "strike_finance:perpetual", sequenceMode: "begin_sequence",
   }, { fetchImpl: async () => ({ ok: true, json: async () => snapshot }) });
   upstream.open();
-  assert.deepEqual(upstream.sent.map(value => JSON.parse(value)), [
+  assert.equal(upstream.sent.length, 1);
+  assert.deepEqual(upstream.sent[0].split("\n").map(value => JSON.parse(value)), [
     { method: "subscribe", channel: "depth", symbol: "BTC-USD", id: 1 },
     { method: "subscribe", channel: "trade", symbol: "BTC-USD", id: 2 },
   ]);
