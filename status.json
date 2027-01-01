@@ -108,9 +108,16 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115117384",
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/078b789093b0b871e527d5bf91d8bf7145a473d2",
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/4f07b3426359e6ac8bcb7342549a59ccffcdf2f7",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115820055"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115820055",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/dc24f904bb9bb7897a9169e3484970fee946e1e9",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485603",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485630",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485605",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485617",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485612",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485720"
     ],
-    "catatan": "🟢 Exact-head bounded 60-second public read-only WSS run #53115820055 SUCCESS: all four additional provider sockets OPEN, actual events received, zero parser errors. Lighter 1,380 events (222 trades, 1 snapshot, 1,157 depth deltas). Strike Finance L3: REST snapshot 67 bid levels/62 ask levels/141 individual orders; WSS ACK id 1 and 2,761 actual MBO lifecycle events. Alcor: REST snapshot 5 individual orders via orders[] and 18 actual MBO events. Hibachi: 200 events (1 snapshot, 195 depth deltas, 4 trades). 🟡 Upstream proof only; Worker/DO→APK delivery, production deployment and phone E2E remain unverified. No D1 writes or provider feed activation."
+    "catatan": "🟢 Exact-head PR #570 run #53118485630 SUCCESS: Lighter 1,738 actual events (565 trades, 1 snapshot, 1,172 depth deltas); Strike L3 snapshot 67 bid/62 ask levels, 137 orders, 3,922 MBO events; Alcor snapshot 5 individual orders and 20 MBO events; Hibachi 197 events (1 snapshot, 194 depth deltas, 2 trades). All handshakes/subscriptions succeeded; zero parser errors. Adapter session now waits for Alcor subscription ACK before REST snapshot; race regression test buffers deltas while snapshot is pending. Automated Tests #53118485603 passed. 🟡 Upstream proof and session tests only; Worker/DO→APK production delivery and redistribution rights remain unverified; provider gates remain closed."
   },
   {
     "id": "S1-d",
@@ -274,8 +281,15 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115819918",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115819877",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115819889",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115819895"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53115819895",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/dc24f904bb9bb7897a9169e3484970fee946e1e9",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485603",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485630",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485605",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485617",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485612",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53118485720"
     ],
-    "catatan": "🟢 Exact-head Automated Tests #53115819842 SUCCESS; includes adapter/parser tests, quote-hub Durable Object tests for 20-user cap and Strike 8-session sub-cap, backend tests, workerd, Redis TLS, container build/smoke/vulnerability scan. 🟢 Exact-head WSS #53115820055 SUCCESS; APK build #53115819918 SUCCESS; HTTP-only, reachable Git history secret audit and cek checks SUCCESS. PR #570 remains OPEN/mergeable, 27 changed files, no submitted reviews. Worker changes and migration 0018 NOT deployed/applied to production. 🔴 Stage 1 remains OPEN: no authenticated Binance same-event APK proof, no production Worker/DO→APK event proof, Gate 10 runtime acceptance 0/10, and physical-device lifecycle E2E unverified."
+    "catatan": "🟢 PR #570 exact commit dc24f904bb9bb7897a9169e3484970fee946e1e9: Automated Tests #53118485603 SUCCESS; upstream WSS #53118485630 SUCCESS; Android debug APK #53118485605 SUCCESS; HTTP-only #53118485617 SUCCESS; full reachable Git history secret audit #53118485612 SUCCESS; cek-selesai #53118485720 SUCCESS. APK package com.dezzta.chart, 25,613,040 bytes, SHA-256 83d35dc2acdb2424cf3879e51323144eedd7b31ce4b4a45cfa180ae3ebe9a5cb. 🟡 PR #570 remains OPEN, no independent review; production deployment/migration, authenticated same-event Worker/DO→APK and physical-device E2E are not proven. Stage 1 remains RED/OPEN."
   }
 ]
