@@ -258,7 +258,7 @@ describe("GLPE six-component decision engine", () => {
       askPrice: "101", askQuantity: "2", eventTimeMs: now - 5, receivedAtMs: now - 1,
     } as SpotMarketEvent;
     const adapted = glpeSourceFromBinanceSpotEvents(
-      target.canonicalInstrumentId, "binance:spot", [trade, trade, ticker], "indonesia_local",
+      target.canonicalInstrumentId, "binance:spot", target.symbol, [trade, trade, ticker], "indonesia_local",
     );
     expect(adapted.events).toHaveLength(2);
     expect(adapted.provider).toBe("binance_spot");
@@ -273,6 +273,17 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.D.spreads[0].venue).toBe("binance:spot");
   });
 
+  it("rejects a Binance stream containing another instrument symbol", () => {
+    const mismatched = {
+      type: "trade", provider: "binance_spot", symbol: "ETHUSDT",
+      tradeId: "9003", price: "100", quantity: "2", takerSide: "buy",
+      eventTimeMs: now - 20, receivedAtMs: now - 10,
+    } as SpotMarketEvent;
+    expect(() => glpeSourceFromBinanceSpotEvents(
+      target.canonicalInstrumentId, "binance:spot", target.symbol, [mismatched],
+    )).toThrow(/mismatched instrument symbol/);
+  });
+
   it("does not let stale Binance trades bias a fresh neutral quote", () => {
     const staleTrade = {
       type: "trade", provider: "binance_spot", symbol: "BTCUSDT",
@@ -285,7 +296,7 @@ describe("GLPE six-component decision engine", () => {
       askPrice: "101", askQuantity: "5", eventTimeMs: now - 10, receivedAtMs: now - 5,
     } as SpotMarketEvent;
     const adapted = glpeSourceFromBinanceSpotEvents(
-      target.canonicalInstrumentId, "binance:spot", [staleTrade, freshTicker],
+      target.canonicalInstrumentId, "binance:spot", target.symbol, [staleTrade, freshTicker],
     );
     const result = evaluateGlpe({
       mode: "GLOBAL_MODE",
