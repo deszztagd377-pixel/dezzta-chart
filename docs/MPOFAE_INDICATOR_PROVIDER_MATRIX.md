@@ -48,7 +48,7 @@ Cross-asset rule: Lighter/Hibachi FX-like perpetuals are not OTC FX spot. biquot
 ## Mandatory validation gates
 
 1. Parser/unit tests are not WSS handshake/event proof. Each provider still needs live handshake, subscription acknowledgement, actual market event, snapshot, sequence/gap handling, reconnect/resnapshot and stale-feed tests.
-2. Cost and redistribution rights are separate gates. Lighter, Strike, Alcor and Hibachi remain unapproved for third-party redistribution until terms are evidenced. Strike's public market WebSocket is documented as unauthenticated; this does not grant redistribution rights. Strike MBO/L3 is not documented.
+2. Cost and redistribution rights are separate gates. Lighter, Strike, Alcor and Hibachi remain unapproved for third-party redistribution until terms are evidenced. Strike's public L2/trade and separate L3 MBO services are documented as unauthenticated; this does not grant redistribution rights. Strike L3 parser/session wiring is implemented, while production relay and Android delivery remain unverified.
 3. Missing inputs produce UNAVAILABLE, never fabricated values.
 4. Existing CI/production WSS smoke does not prove new-provider WSS events, MPOFAE Worker/Durable Object integration or Android event delivery.
 
