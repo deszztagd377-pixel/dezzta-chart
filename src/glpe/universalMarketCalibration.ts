@@ -8,6 +8,9 @@ export type MarketDepthSemantics = "L1" | "L2" | "MBO_L3" | "none" | "unknown";
 export interface MarketCalibrationProfile {
   pricePrecision?: number;
   quantityPrecision?: number;
+  /** Order-entry precision is kept separate from market-data quote precision. */
+  orderPricePrecision?: number;
+  orderQuantityPrecision?: number;
   quantityIncrement?: string;
   tickSize?: string;
   lotSize?: string;
@@ -140,6 +143,27 @@ export function buildSourceInstrumentCalibrationRegistry(
     const sourceKey = marketCalibrationSourceKey(entry.identity);
     if (Object.prototype.hasOwnProperty.call(sourceInstruments, sourceKey)) {
       throw new RangeError("Duplicate source instrument calibration identity");
+    }
+    const decimalFields: Array<keyof MarketCalibrationProfile> = [
+      "tickSize", "quantityIncrement", "lotSize", "contractSize", "contractMultiplier", "tickValue",
+      "minPrice", "maxPrice", "minQuantity", "maxQuantity", "minNotional",
+      "marketQuantityIncrement", "marketMinQuantity", "marketMaxQuantity",
+    ];
+    for (const field of decimalFields) {
+      const value = entry.profile[field];
+      if (value !== undefined && (typeof value !== "string" || decimalParts(value) === null || finitePositive(value) === null)) {
+        throw new RangeError("Invalid exact decimal calibration field: " + field);
+      }
+    }
+    const scaleFields: Array<keyof MarketCalibrationProfile> = [
+      "pricePrecision", "quantityPrecision", "orderPricePrecision", "orderQuantityPrecision",
+      "priceDecimals", "sizeDecimals", "baseDecimals", "quoteDecimals",
+    ];
+    for (const field of scaleFields) {
+      const value = entry.profile[field];
+      if (value !== undefined && !validScale(value as number)) {
+        throw new RangeError("Invalid calibration precision field: " + field);
+      }
     }
     sourceInstruments[sourceKey] = Object.freeze({ ...entry.profile });
   }
@@ -570,11 +594,10 @@ export function marketCalibrationProfileFromBinanceSpotSymbol(symbol: unknown): 
   const marketLotFilter = metadataFilter(filters, "MARKET_LOT_SIZE");
   const notionalFilter = metadataFilter(filters, "NOTIONAL") ?? metadataFilter(filters, "MIN_NOTIONAL");
   if (!priceFilter || !lotFilter) throw new RangeError("Binance Spot PRICE_FILTER and LOT_SIZE are required");
-  const tickSize = requiredMetadataDecimal(priceFilter.tickSize, "Binance tickSize");
+  const tickSize = optionalMetadataDecimal(priceFilter.tickSize, "Binance tickSize");
   const quantityIncrement = requiredMetadataDecimal(lotFilter.stepSize, "Binance LOT_SIZE stepSize");
   const profile: MarketCalibrationProfile = {
-    tickSize,
-    pricePrecision: decimalPrecision(tickSize) ?? undefined,
+    ...(tickSize ? { tickSize, pricePrecision: decimalPrecision(tickSize) ?? undefined } : {}),
     quantityIncrement,
     quantityPrecision: decimalPrecision(quantityIncrement) ?? undefined,
     minPrice: optionalMetadataDecimal(priceFilter.minPrice, "Binance minPrice"),
@@ -599,11 +622,11 @@ export function marketCalibrationProfileFromBinanceSpotSymbol(symbol: unknown): 
  */
 export function marketCalibrationProfileFromLighterMarket(detail: unknown): MarketCalibrationProfile {
   const row = metadataRecord(detail, "Lighter market detail");
-  const pricePrecision = optionalMetadataScale(row.supported_price_decimals, "Lighter supported_price_decimals");
-  const quantityPrecision = optionalMetadataScale(row.supported_size_decimals, "Lighter supported_size_decimals");
+  const orderPricePrecision = optionalMetadataScale(row.supported_price_decimals, "Lighter supported_price_decimals");
+  const orderQuantityPrecision = optionalMetadataScale(row.supported_size_decimals, "Lighter supported_size_decimals");
   return Object.freeze({
-    ...(pricePrecision === undefined ? {} : { pricePrecision }),
-    ...(quantityPrecision === undefined ? {} : { quantityPrecision }),
+    ...(orderPricePrecision === undefined ? {} : { orderPricePrecision }),
+    ...(orderQuantityPrecision === undefined ? {} : { orderQuantityPrecision }),
     ...(typeof row.status === "string" ? { marketStatus: row.status } : {}),
     depthSemantics: "L2",
   });
