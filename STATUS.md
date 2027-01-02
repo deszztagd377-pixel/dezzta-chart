@@ -19,8 +19,8 @@
 
 - `cek-selesai` run [#53232723719](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723719) — SUCCESS at this HEAD.
 - Full Git History Secret Audit [#53232723718](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723718) — SUCCESS at this HEAD.
-- Automated Tests [#53232723722](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723722) — PENDING at checkpoint capture; no test-pass claim.
-- Android APK Build [#53232723709](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723709) — PENDING at checkpoint capture; the earlier build at parent code HEAD `d25d893` succeeded, but does not prove this HEAD builds.
+- Automated Tests [#53232723722](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723722) — CANCELLED after checkpoint capture; no test-pass claim.
+- Android APK Build [#53232723709](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723709) — CANCELLED after checkpoint capture; the earlier build at parent code HEAD `d25d893` succeeded, but does not prove this HEAD builds.
 - No production deployment, provider live-event, Android E2E, or physical-device E2E is inferred from these CI jobs.
 
 ## Remaining technical limits
