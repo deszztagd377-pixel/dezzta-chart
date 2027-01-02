@@ -2623,3 +2623,14 @@ This section supersedes the earlier pre-deploy notes in this file. The code/test
 
 ## Next engineering priority
 Continue closing the lowest-numbered unaccepted Stage 1 gates with real evidence, while preserving OFF-by-default controls and separating owner/device-only acceptance from work executable in CI. Reconcile PR #570 drift before any merge. No production feed activation, redistribution approval, Android physical E2E or stage closure is claimed by this checkpoint.
+
+
+## 2 Jan 2027 — owner master specification synchronized
+
+- Appended an owner-authorized addendum to `AGENTS.md` in commit `01c48fd88a8bfac58d9180e62ae6d79170b5d204`; previous repository rules were preserved rather than overwritten.
+- The addendum resolves instruction drift: cTrader remains retired; the six-provider roster, MPOFAE + universal GLPE, 25 indicators, three modes, Rp0 constraint, user-scoped streaming lifecycle and the 5 Jan / 7 Jan stage deadlines are explicit.
+- Binance status wording is now directed toward precise operational descriptions rather than repeatedly repeating the same label; evidence and actual dependencies must still be reported honestly.
+- No application source code, production Worker, provider feed control, D1 data, or Android artifact was changed by this documentation synchronization.
+- Branch tip after the instruction commit: `01c48fd88a8bfac58d9180e62ae6d79170b5d204`; application code/test HEAD remains `a5f8f99d7bc7e2bd832ca758f618886bf8e544f3` until a source-code commit is made.
+- GitHub Actions query for the new documentation commit returned no run records at the time of this checkpoint. The preceding docs commit `190315c7b60bda0eb49ba0858b52a5bdcbba9ed0` still had Automated Tests pending and Android APK Build in progress; those results must not be transferred to the new commit.
+- Stage 1 remains OPEN/RED. This instruction synchronization does not satisfy any Stage acceptance gate.
