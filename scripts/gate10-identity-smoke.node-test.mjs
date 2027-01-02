@@ -51,6 +51,21 @@ test("Gate 10 identity smoke validates authenticated session and owner-control J
   assert.ok(workflow.includes(String.raw`printf '%s %s\n'`), "HTTP status output must end with a newline");
 });
 
+test("Gate 10 identity smoke reports the exact missing secret names", () => {
+  for (const mapping of [
+    "TOKEN_OWNER) secret_name=GATE10_AUTH_OWNER_TOKEN ;;",
+    "TOKEN_OTHER) secret_name=GATE10_AUTH_OTHER_TOKEN ;;",
+    "TOKEN_REVOKED) secret_name=GATE10_AUTH_REVOKED_TOKEN ;;",
+    "TOKEN_EXPIRED) secret_name=GATE10_AUTH_EXPIRED_TOKEN ;;",
+  ]) assert.ok(workflow.includes(mapping), `missing explicit secret mapping: ${mapping}`);
+  assert.doesNotMatch(workflow, /GATE10_AUTH_\\$\\{name#TOKEN_\\}/);
+});
+
+test("Gate 10 identity smoke labels its runtime result with the correct gate number", () => {
+  assert.match(workflow, /Gate 10 runtime identity\\/revocation smoke passed/);
+  assert.doesNotMatch(workflow, /Gate #20 runtime identity/);
+});
+
 test("Gate 10 identity base URL rejects userinfo, query, fragment and invalid ports", () => {
   assert.match(workflow, /urlsplit\(sys\.argv\[1\]\)/);
   assert.match(workflow, /parsed\.username is not None or parsed\.password is not None/);

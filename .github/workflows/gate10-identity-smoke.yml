@@ -40,7 +40,17 @@ jobs:
               raise SystemExit("GATE10_AUTH_BASE_URL must be HTTPS without userinfo, query, or fragment.")
           PY
           for name in TOKEN_OWNER TOKEN_OTHER TOKEN_REVOKED TOKEN_EXPIRED; do
-            if [ -z "${!name:-}" ]; then echo "::error::Missing required repository secret: GATE10_AUTH_${name#TOKEN_}"; exit 1; fi
+            case "$name" in
+              TOKEN_OWNER) secret_name=GATE10_AUTH_OWNER_TOKEN ;;
+              TOKEN_OTHER) secret_name=GATE10_AUTH_OTHER_TOKEN ;;
+              TOKEN_REVOKED) secret_name=GATE10_AUTH_REVOKED_TOKEN ;;
+              TOKEN_EXPIRED) secret_name=GATE10_AUTH_EXPIRED_TOKEN ;;
+              *) echo "::error::Unexpected token variable"; exit 1 ;;
+            esac
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing required repository secret: $secret_name"
+              exit 1
+            fi
           done
           base="${BASE_URL%/}"
           request_status() {
@@ -100,4 +110,4 @@ jobs:
           expect "malformed token rejected" "/v1/auth/session" "not.a.valid.firebase.token" 401
           expect "revoked token rejected" "/v1/auth/session" "$TOKEN_REVOKED" 401
           expect "expired token rejected" "/v1/auth/session" "$TOKEN_EXPIRED" 401
-          echo "Gate #20 runtime identity/revocation smoke passed. No feed control was changed."
+          echo "Gate 10 runtime identity/revocation smoke passed. No feed control was changed."
