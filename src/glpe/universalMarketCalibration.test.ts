@@ -8,6 +8,8 @@ import {
   marketCalibrationProfileFromStrikeMarket,
   marketCalibrationProfileFromAlcorMarket,
   marketCalibrationProfileFromHibachiContract,
+  normalizeMarketPrice,
+  normalizeMarketQuantity,
   marketCalibrationProfileFromBiQuoteSymbol,
   calibrateMarketQuote,
   compareInstrumentEquivalence,
@@ -385,6 +387,18 @@ describe("provider-published instrument calibration metadata", () => {
     expect(profile.tickSize).toBeUndefined();
     expect(profile.priceEncoding).toBeUndefined();
     expect(profile.quantityEncoding).toBeUndefined();
+  });
+
+  it("applies Lighter display price and size multipliers exactly without integer-scaling market frames", () => {
+    const profile = marketCalibrationProfileFromLighterMarket({
+      supported_price_decimals: 2, supported_size_decimals: 4,
+      multiplier: "10.000000000000000000",
+    });
+    expect(profile.priceDisplayDivisor).toBe("10.000000000000000000");
+    expect(profile.quantityDisplayMultiplier).toBe("10.000000000000000000");
+    expect(normalizeMarketPrice("1234.5", profile)).toBe("123.45");
+    expect(normalizeMarketQuantity("0.025", profile)).toBe("0.25");
+    expect(normalizeMarketPrice("1", { priceDisplayDivisor: "3" })).toBeNull();
   });
 
   it("maps Strike price tick, limit and market size rules from its public market metadata", () => {
