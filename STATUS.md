@@ -208,3 +208,13 @@
 - Earlier Automated Tests #53296627569 ended CANCELLED; it is not treated as a pass. The later exact branch-tip run #53296802078 is the passing evidence.
 - PR #570 remains OPEN and mergeable=false; current comparison is DIVERGED (130 ahead / 218 behind). Do not merge wholesale; preserve target-branch implementation until individual diffs are reconciled and retested.
 - Stage 1 remains OPEN/RED. Gate 10 runtime acceptance remains 0/10; authenticated same-event Worker→APK, provider rights/zero-cost approvals, authenticated user ON/OFF persistence, and physical-device lifecycle E2E remain outstanding. No production feed was activated by this verification.
+
+
+## 2 Jan 2027 — live Cloudflare MCP read-only reconciliation
+
+- Read-only Cloudflare API inspection at 2027-01-02 13:00 UTC confirmed the connected account contains the existing DEZZTA Worker set. The native backend deployment is at 100% on one version; the architecture read-back confirms its D1 binding and existing Durable Object bindings. No binding, deployment, secret, or Worker setting was changed by this inspection.
+- Read-only production D1 query against `dezzta-chart-native`: **17 applied migrations**, **1,389 canonical instruments**, **0 MPOFAE provider instrument mappings**, **7 provider catalogue rows**, **0 enabled per-user feed controls**, and MPOFAE/global WebSocket/OHLCV controls all **OFF**. The query reported **0 rows written**.
+- This confirms the documented state that Binance has canonical catalogue coverage while additional MPOFAE provider mappings and approved live feeds are not yet present in production D1. It does not prove provider-to-Worker or Worker-to-Android delivery.
+- Existing legacy runner-relay and WSS-lifetime-probe Worker scripts were observed in the account inventory; neither was changed or used as a new execution path.
+- No Stage status changed. Stage 1 remains OPEN/RED; S1-b remains BLOCKED; Gate 10 runtime acceptance remains 0/10; physical-device E2E remains NOT TESTED. No provider rights or production feed approval flags were changed.
+- Evidence: Cloudflare read-only Workers API, native-backend architecture read-back, and D1 read-only query (0 rows written). Branch: `work/cloudflare-native-backend`. Documentation-only commit follows the AGENTS.md authoritative directive addendum.
