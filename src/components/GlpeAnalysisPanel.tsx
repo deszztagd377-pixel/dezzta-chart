@@ -2,10 +2,14 @@ import React, { useMemo, useState } from "react";
 import { useGlpeAnalysis } from "../glpe/useGlpeAnalysis";
 import type { GlpeMode, GlpeTarget } from "../glpe/glpeEngine";
 import type { SpotInstrument } from "../services/spotMarketDataClient";
+import type { BiquoteInstrument, BiquoteQuoteEvent } from "../services/biquoteQuoteClient";
+import { glpeSourceFromBiquoteQuote } from "../glpe/glpeEngine";
 import "./GlpeAnalysisPanel.css";
 
 interface Props {
   instrument: SpotInstrument | null;
+  biquoteInstrument?: BiquoteInstrument | null;
+  biquoteQuote?: BiquoteQuoteEvent | null;
 }
 
 const MODES: ReadonlyArray<{ value: GlpeMode; label: string; description: string }> = [
@@ -25,20 +29,33 @@ function readableReason(reason: string): string {
   return reason.replace(/_/g, " ");
 }
 
-export default function GlpeAnalysisPanel({ instrument }: Props) {
+export default function GlpeAnalysisPanel({ instrument, biquoteInstrument = null, biquoteQuote = null }: Props) {
   const [mode, setMode] = useState<GlpeMode>("GLOBAL_MODE");
   const [selectedVenue, setSelectedVenue] = useState<string>("binance");
-  const target = useMemo<GlpeTarget | null>(() => instrument ? ({
+  const target = useMemo<GlpeTarget | null>(() => biquoteInstrument ? ({
+    canonicalInstrumentId: biquoteInstrument.canonicalInstrumentId,
+    symbol: biquoteInstrument.symbol,
+    assetClass: "fx",
+    marketType: "spot",
+    selectedVenue: `biquote:${biquoteInstrument.venue}:indicative`,
+  }) : instrument ? ({
     canonicalInstrumentId: instrument.canonicalInstrumentId,
     symbol: instrument.rawSymbol,
     assetClass: "crypto",
     marketType: "spot",
     selectedVenue,
-  }) : null, [instrument, selectedVenue]);
+  }) : null, [biquoteInstrument, instrument, selectedVenue]);
 
   const { analysis, sourceRevision, indicatorCapabilities } = useGlpeAnalysis(
     instrument?.canonicalInstrumentId ?? null,
-    { mode, target },
+    {
+      mode,
+      target,
+      additionalSources: biquoteQuote && biquoteInstrument &&
+        biquoteQuote.canonicalInstrumentId === biquoteInstrument.canonicalInstrumentId
+        ? [glpeSourceFromBiquoteQuote(biquoteQuote, "global")]
+        : [],
+    },
   );
 
   const sourceRows = analysis?.components.E.sources ?? [];
@@ -73,7 +90,7 @@ export default function GlpeAnalysisPanel({ instrument }: Props) {
         ))}
       </div>
 
-      {mode === "PRECISION_MODE_ENTRY_FOR_INDONESIA" && (
+      {mode === "PRECISION_MODE_ENTRY_FOR_INDONESIA" && !biquoteInstrument && (
         <label className="glpe-panel__venue">
           <span>Venue lokal target</span>
           <select value={selectedVenue} onChange={event => setSelectedVenue(event.target.value)}>
@@ -90,7 +107,7 @@ export default function GlpeAnalysisPanel({ instrument }: Props) {
           <strong className={analysis?.decision.bias === "WAIT" || !analysis ? "is-wait" : "is-directional"}>
             {analysis?.decision.bias ?? "WAIT"}
           </strong>
-          <small>{instrument ? instrument.rawSymbol : "Pilih instrumen crypto Spot untuk memulai analisis."}</small>
+          <small>{biquoteInstrument ? `${biquoteInstrument.symbol} · FX · BIQUOTE indicative` : instrument ? instrument.rawSymbol : "Pilih instrumen crypto Spot atau aktifkan pasangan FX BIQUOTE."}</small>
         </div>
         <div className="glpe-panel__decision-meta">
           <span>HEURISTIC SCORE</span>
@@ -109,7 +126,9 @@ export default function GlpeAnalysisPanel({ instrument }: Props) {
       <div className="glpe-panel__reason">
         <strong>{analysis ? readableReason(analysis.decision.reason) : "no target instrument selected"}</strong>
         <p>
-          {mode === "INDONESIA_MODE"
+          {biquoteInstrument
+            ? "BIQUOTE hanya memasok indicative bid/ask untuk normalisasi spread. Quote ini bukan transaksi, bukan depth, dan tidak dihitung sebagai directional confirmation."
+            : mode === "INDONESIA_MODE"
             ? "Mode Indonesia hanya menerima scope indonesia_local. Adapter venue lokal belum memasok event ke MPOFAE; hasil tetap WAIT sampai data aktual tersedia."
             : mode === "PRECISION_MODE_ENTRY_FOR_INDONESIA"
               ? "Precision Entry memerlukan sumber global dan event dari venue lokal terpilih. Pemilihan venue tidak mengaktifkan feed dan tidak membuat data."
