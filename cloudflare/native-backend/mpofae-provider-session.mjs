@@ -540,7 +540,7 @@ export class MpoFaeProviderSession {
     let recovered = 0;
     try {
       while (state.marketTradeBuffer.length > 0) {
-        if (this.stopped || state.marketSocket !== socket || controller.signal.aborted) return;
+        if (this.stopped || state.marketTradeGap || state.marketSocket !== socket || controller.signal.aborted) return;
         const fromSeq = (BigInt(state.marketLastTradeSequence) + 1n).toString();
         const url = createStrikeTradesUrl(state.config.symbol, fromSeq, 1000);
         const response = await this.fetchImpl(url, {
