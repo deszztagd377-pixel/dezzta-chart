@@ -16,6 +16,7 @@ import {
   type GlpeSourceInput,
   type GlpeSourceScope,
 } from "./glpeEngine";
+import type { MarketCalibrationRegistry } from "./universalMarketCalibration";
 
 export interface UseGlpeAnalysisOptions {
   mode: GlpeMode;
@@ -24,6 +25,7 @@ export interface UseGlpeAnalysisOptions {
   globalReferences?: readonly GlpeGlobalReference[];
   nowMs?: number;
   maxAgeMs?: number;
+  calibrationRegistry?: MarketCalibrationRegistry;
 }
 
 export interface UseGlpeAnalysisResult {
@@ -75,8 +77,9 @@ export function useGlpeAnalysis(
       globalReferences: options.globalReferences,
       nowMs: analysisNowMs,
       maxAgeMs: options.maxAgeMs,
+      calibrationRegistry: options.calibrationRegistry,
     });
   }, [snapshot, binanceSpotSnapshot, canonicalInstrumentId, options.mode, options.target,
-    options.additionalSources, options.globalReferences, analysisNowMs, options.maxAgeMs]);
+    options.additionalSources, options.globalReferences, analysisNowMs, options.maxAgeMs, options.calibrationRegistry]);
   return { analysis, sourceRevision: snapshot.revision + binanceSpotSnapshot.revision, indicatorCapabilities };
 }
