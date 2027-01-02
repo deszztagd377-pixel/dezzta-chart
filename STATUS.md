@@ -2420,3 +2420,14 @@ This section supersedes the earlier pre-deploy notes in this file. The code/test
 - CI for exact head `3249333`: deploy chain #53241933700 QUEUED; cek-selesai #53241933748 QUEUED; secret audit #53241933705 PENDING; APK build #53241933712 PENDING; exact-head Automated Tests run not yet visible at checkpoint.
 - Earlier exact-head typecheck failure: #53241030206 failed because `replaceAll` is outside ES2020 library. Fixed in `4bddc01`; the rerun on this later head is still pending.
 - Stage 1 remains OPEN/RED. No claim of production deploy, same-event Android delivery or physical-device E2E.
+
+
+## 2 Jan continuation cycle — GLPE market-type isolation
+
+- Found an instrument-integrity defect: `evaluateGlpe` matched only `canonicalInstrumentId`, allowing a Spot target to consider Perpetual source rows if they shared a canonical ID.
+- Fixed matching to require both canonical instrument ID **and exact `marketType`**. This preserves Spot/Perpetual/CFD separation; a Spot target now returns WAIT if it lacks the required independent Spot sources rather than borrowing Perpetual data.
+- Added regression test with one Spot and one Perpetual source: only the Spot source remains; independent-source threshold is not met; result is WAIT.
+- Commits: `cdf8faf`, `19839ee`.
+- Exact-head CI on `19839ee`: Automated Tests #53242042568 PENDING; Android APK #53242042572 PENDING; cek-selesai #53242042578 IN PROGRESS; Full Git History Secret Audit #53242042585 IN PROGRESS.
+- Deploy chain #53241933700 failed only because its exact-commit prerequisite run #53241933785 was CANCELLED by a subsequent push; deploy and public WSS verification jobs were skipped. This is not a reported source test failure.
+- Stage 1 remains OPEN/RED. Global GLPE for the currently mounted Binance Spot target will correctly remain WAIT until matching Spot sources exist; the UI still needs instrument selection across FX, Metals and Indices CFD.
