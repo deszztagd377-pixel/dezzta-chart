@@ -628,3 +628,15 @@ Bagian ini merupakan arahan pemilik proyek yang lebih baru. Jika ada konflik den
 - Stage tidak boleh dinyatakan selesai sebelum acceptance criteria aslinya dipenuhi dan regression diperiksa. Pertahankan STATUS.md dan status.json sesuai bukti aktual.
 - Jangan mengubah scripts/cek_selesai.py atau workflow guard untuk meloloskan status.
 - Laporkan blocker spesifik, lanjutkan pekerjaan independen, dan jangan membuat klaim progres/hasil yang tidak didukung bukti.
+
+
+## OWNER ADDENDUM — UNIVERSAL CONFIGURATION, DATA CALIBRATION & PRECISION ENTRY — 2 JANUARY 2027
+
+- Build hierarchical configuration profiles by asset class, provider, exchange, broker and canonical instrument. Only verified source specifications may populate price/quantity precision, tick size, lot size, contract size/multiplier, quote currency, timestamp units, session, freshness and latency limits.
+- Preserve every raw provider event and its provider, venue, exchange/broker, instrument, market type, data type, timestamp and sequence attribution. Calibration output must retain a traceable link to raw data and the exact profile/version used.
+- Normalize only explicitly declared encodings and units. Never silently round source prices, invent tick/contract specifications, convert tick/quote volume into executed volume, or collapse distinct spot/perpetual/futures/CFD/underlying instruments.
+- Cross-source equivalence requires matching canonical instrument identity and compatible base/quote currency, settlement, market type and contract specification. Report natural venue basis and uncertainty; never synthesize a cross-venue order book.
+- Validate crossed quotes, tick alignment, precision, future timestamps, stale/missing/duplicate/out-of-order events, sequence gaps, feed latency and drift. Preserve raw values when an observation is degraded or invalid.
+- Use robust statistics (rolling median/MAD), volatility normalization and drift detection only on comparable observations. Confidence calibration must be based on labelled historical outcomes, out-of-sample and walk-forward validation; absent adequate evidence, confidence remains heuristic/not-probability. The 98% precision figure is a research target only, never a promise or forced threshold.
+- Precision Entry must adapt to available data semantics and return BUY BIAS, SELL BIAS or WAIT. Missing, stale, non-comparable or conflicting evidence must force WAIT rather than fabricated confirmation.
+- This addendum does not create a new engineering Stage, alter Stage 1–6 acceptance criteria, change the fixed six-provider roster, or authorize production feed activation, provider redistribution or paid services.
