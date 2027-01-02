@@ -1,13 +1,13 @@
 # CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD 7cf7e8fe
 
 **Branch:** `work/cloudflare-native-backend`  
-**Latest application code/test HEAD:** `7cf7e8fe99a9f5ff7f5bddc05a80c0c909bd49be`  
+**Latest application code/test HEAD:** `819f1e12be5407a1ff6f7365eb60de5dc86971b4`  
 **Latest provider/backend code head:** `e1e62ee6beabf554697e6aa5d9936976be2b3ab6`  
 **Latest production deployment:** GitHub Actions #53260494423 — SUCCESS on earlier code/test HEAD `04cdc7788247b93e986b812edcedbcd1f3136c3d`; commit `7cf7e8fe` has not been deployed to production.  
 **Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.  
 **Stage boundary:** Stage 1 remains OPEN/RED; successful CI, APK build, and Worker deployment do not close S1-b, Gate 10, or physical Android E2E.  
-**Current exact-HEAD CI:** Automated Tests #53295357216 — SUCCESS (backend 1,863 passed; frontend 890 passed, 1 skipped; live Binance WSS benchmark skipped); Android APK Build #53295357161 — SUCCESS; Full Git History Secret Audit #53295357167 — SUCCESS; `cek-selesai` #53295357202 — SUCCESS.
+**Previous exact-head verification:** Automated Tests #53295357216 — SUCCESS on code HEAD `7cf7e8fe` (backend 1,863 passed; frontend 890 passed, 1 skipped; live Binance WSS benchmark skipped). **Latest code HEAD:** `819f1e12`; Automated Tests #53296627569 and Android APK Build #53296627632 were PENDING at documentation update time. Android APK Build #53295357161 — SUCCESS; Full Git History Secret Audit #53295357167 — SUCCESS; `cek-selesai` #53295357202 — SUCCESS.
 **Preview:** [android-preview-7cf7e8fe99a9](https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-7cf7e8fe99a9), APK SHA-256 `6b64d44133f2ae4c13d25e681bcae694be1bf326178505c5d805dd245196b6bb`. Preview/debug only; no physical-device E2E.
 **PR #570:** OPEN and unmerged; do not merge without reconciling its divergent history.
 
@@ -185,3 +185,14 @@
 - No production deployment of `7cf7e8fe`, authenticated real Binance WSS event, same-event Worker→APK delivery, Gate 10 runtime acceptance or physical-device E2E is claimed.
 
 **Stage 1 remains OPEN/RED.** Passing CI and preview APK packaging do not close its outstanding live-feed, Gate 10, provider-rights and device acceptance gates.
+
+
+## 2 Jan 2027 — second GLPE source-identity hardening
+
+- Added regression coverage proving whitespace-only provider and venue identities must not be accepted as valid feed attribution.
+- Updated `src/glpe/glpeEngine.ts`: blank provider/venue identities now force source quality to zero and state to `invalid`; they cannot count toward independent confirmation.
+- Commit: `819f1e12be5407a1ff6f7365eb60de5dc86971b4`.
+- Exact-head Automated Tests #53296627569 and Android APK Build #53296627632 were pending at the time of this checkpoint. This second fix is **not yet claimed verified**.
+- The previous code head `7cf7e8fe` remains fully verified by Automated Tests #53295357216, Android APK Build #53295357161, Full Git History Secret Audit #53295357167 and `cek-selesai` #53295357202.
+
+**Stage status:** Stage 1 remains OPEN/RED. No authenticated real Binance WSS event, same-event Worker→APK proof, Gate 10 runtime acceptance or physical-device lifecycle E2E is claimed.
