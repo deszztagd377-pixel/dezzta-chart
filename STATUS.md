@@ -2376,3 +2376,24 @@ This section supersedes the earlier pre-deploy notes in this file. The code/test
 - The GLPE panel currently receives a Binance Spot instrument from the existing Market Detail route; FX, metals and index CFD UI target selection is not yet wired.
 - No provider rights/redistribution approval, production feed activation, Worker→APK same-event proof, Gate 10 runtime acceptance or Android physical-device E2E is claimed.
 - Stage 1 remains OPEN/RED overall.
+
+
+## 2 Jan continuation cycle — Strike trade sequence recovery
+
+**Code head:** `2d682ef175ecfe2ebe29b7490befd0ce470fa7a6`.
+
+- Verified the current official Strike market WebSocket contract: public mainnet `wss://api.strikefinance.org/ws/price`; trade event includes exchange-wide `t`, per-symbol `seq`, price/quantity, time, maker-side flag and `order_type`. The earlier suspicion that the host or those fields were wrong is withdrawn.
+- Verified the live public REST `/price/v2/trades?symbol=BTC-USD&limit=5` response shape: `id`, `seq`, `price`, `qty`, `quoteQty`, `time`, `isBuyerMaker`, `order_type`. The response is newest-first, so backfill code sorts by BigInt sequence before replay.
+- Added `createStrikeTradesUrl` and `parseStrikeRestTrades` with uint64-safe trade ID/sequence handling and documented maker-side normalization.
+- Strike trade session now tracks per-symbol `seq`; forwards only consecutive prints; buffers later prints during a gap; fetches REST from the missing `fromSeq`; replays ordered REST trades then buffered WSS trades. If REST cannot repair the gap or limits are exceeded, it fails closed, marks provider status error and stops reconnecting the incomplete trade channel.
+- Added adapter parser tests and session regression test for a missing sequence (100 → 103) that must recover 101 and 102 before forwarding 103.
+- Source references: [official Strike WebSocket contract](https://docs.strikefinance.org/api/market/websocket), [public REST trades endpoint](https://api.strikefinance.org/price/v2/trades?symbol=BTC-USD&limit=5).
+
+### Verification checkpoint
+- Automated Tests #53241713424: PENDING.
+- Android APK Build #53241713419: PENDING.
+- Full Git History Secret Audit #53241713459: IN PROGRESS.
+- cek-selesai #53241713413: IN PROGRESS.
+- Upstream WSS diagnostic #53241690084: IN PROGRESS on source-equivalent code head `2d87aec`; no result claimed yet.
+- The L2 depth channel is still not forwarded into MPOFAE; Strike L3 remains the order-book feed. Trade backfill is implemented but not GREEN until exact-head tests pass.
+- No production feed activation, redistribution approval, same-event Worker→APK proof, or physical-device E2E is claimed. Stage 1 remains OPEN/RED.
