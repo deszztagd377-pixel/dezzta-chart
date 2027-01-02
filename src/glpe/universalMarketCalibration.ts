@@ -125,10 +125,13 @@ function key(value: string | null | undefined): string {
  * lot and contract specifications on different providers, exchanges or brokers.
  */
 export function marketCalibrationSourceKey(identity: MarketCalibrationIdentity): string {
+  const assetClass = key(identity.assetClass);
   const provider = key(identity.provider);
   const instrument = key(identity.instrumentId);
-  if (!provider || !instrument) throw new TypeError("Calibration source identity requires provider and instrumentId");
-  return JSON.stringify([provider, key(identity.exchange), key(identity.broker), instrument]);
+  if (!assetClass || !provider || !instrument) {
+    throw new TypeError("Calibration source identity requires assetClass, provider and instrumentId");
+  }
+  return JSON.stringify([assetClass, provider, key(identity.exchange), key(identity.broker), instrument]);
 }
 
 export interface SourceInstrumentCalibrationEntry {
