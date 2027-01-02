@@ -552,20 +552,18 @@ function metadataRecord(value: unknown, label: string): ProviderMetadataRecord {
 }
 
 function requiredMetadataDecimal(value: unknown, label: string): string {
-  const text = typeof value === "number" && Number.isFinite(value) ? String(value) : value;
-  if (typeof text !== "string" || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(text) || finitePositive(text) === null) {
+  if (typeof value !== "string" || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) || finitePositive(value) === null) {
     throw new RangeError(label + " must be a positive exact decimal string");
   }
-  return text;
+  return value;
 }
 
 function optionalMetadataDecimal(value: unknown, label: string): string | undefined {
   if (value === undefined || value === null || value === "") return undefined;
-  const text = typeof value === "number" && Number.isFinite(value) ? String(value) : value;
-  if (typeof text !== "string" || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(text)) {
+  if (typeof value !== "string" || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) {
     throw new RangeError(label + " must be an exact decimal string");
   }
-  return finitePositive(text) === null ? undefined : text;
+  return finitePositive(value) === null ? undefined : value;
 }
 
 function optionalMetadataScale(value: unknown, label: string): number | undefined {
