@@ -580,6 +580,7 @@ function referenceVotes(
   maxAgeMs: number,
 ): Vote[] {
   return references.filter(reference =>
+    (reference.bias === "BUY BIAS" || reference.bias === "SELL BIAS") &&
     typeof reference.id === "string" && reference.id.trim().length > 0 &&
     typeof reference.provider === "string" && reference.provider.trim().length > 0 &&
     typeof reference.venue === "string" && reference.venue.trim().length > 0 &&
