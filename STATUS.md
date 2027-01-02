@@ -50,3 +50,14 @@
 - Alcor's official docs confirm public read-only/no-key API access and IP rate limiting, but the reviewed docs do not grant redistribution rights: [API reference](https://docs.alcor.exchange/api), [order-book reference](https://docs.alcor.exchange/api/order-book).
 - Hibachi's Terms include APIs within the Services and §7.1 prohibits sharing/distributing the Services or permitting third-party use. Its market WSS requiring no auth is only an access fact, not permission to redistribute: [Terms](https://hibachi.xyz/terms), [Market WebSocket docs](https://hibachi-docs.redocly.app/wsapi/market).
 - Result: Lighter, Strike, Alcor and Hibachi remain `BLOCKED — RIGHTS VERIFICATION` for DEZZTA downstream feed use. Approval flags remain false and production mappings remain empty pending written permission and separate zero-cost/rate-limit verification. Adapter code and tests are retained. This is an engineering compliance gate, not a legal opinion.
+
+
+## 2 Jan 2027 — exact documentation/test HEAD CI and feed-control code-path review
+
+- Exact commit: `f4e0bc749aed38348c749048d110cefefeb6a7fb` on `work/cloudflare-native-backend`.
+- Automated Tests #53263352892 SUCCESS; Android APK Build #53263352813 SUCCESS; Full Git History Secret Audit #53263352776 SUCCESS; `cek-selesai` #53263352778 SUCCESS.
+- Automated backend test log: **1,863 passed in 95.50s**. Container smoke verified backend health, Redis ACL/AOF persistence across restart, fail-closed Redis outage response and recovery, non-root runtime identity, mounted-volume ownership, SQLite integrity/restart persistence, and HTTP rate-limit rejection.
+- Fresh Trivy container-image report: **no HIGH/CRITICAL OS or library vulnerabilities**. This is the report for the CI-built backend container, not a blanket security guarantee for the full APK or production environment.
+- Source-level feed-control review: per-user controls are keyed by Firebase subject and provider. User OFF persists the subject/provider control before confirming provider-specific disconnect; MPOFAE OFF targets Lighter, Strike Finance, Alcor and Hibachi through the shared subject-scoped shutdown path. Admin Global OFF persists all enabled account controls OFF and invokes quote-hub and Binance Spot shard shutdown. This is code-path evidence, not authenticated runtime E2E.
+- No production feed control was changed. No provider feed was activated. No source code or acceptance criteria were changed in this cycle.
+- Stage 1 remains OPEN/RED. S1-f remains YELLOW pending authenticated ON/OFF persistence, provider disconnect confirmation in production, Android reopen/pair-switch/app-exit E2E and physical-device evidence. S1-b remains BLOCKED pending owner-authorized token inputs and same-event APK proof; Gate 10 remains 0/10.
