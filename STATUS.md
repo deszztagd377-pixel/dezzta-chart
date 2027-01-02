@@ -114,3 +114,17 @@
 - `src/glpe/glpeIndicatorCapabilities.ts` contains all 25 fixed indicator identities and a test preserving their order. Current calculation statuses are 23 UNAVAILABLE and 2 UNVERIFIED; zero are NATIVE/DERIVED. The GLPE engine foundation and three modes exist, but the 25 order-flow indicator algorithms are not complete. This remains a downstream Stage 4 implementation gap, not a reason to skip the active Stage 1 gate.
 - PR #570 remains OPEN and `mergeable=false`; comparison against the current target is DIVERGED, 130 commits ahead / 211 behind. Do not merge or deploy it as-is; preserve the target branch's separate Strike trade/backfill path and port only independently reviewed changes.
 - Stage 1 remains OPEN/RED; Gate 10 is 0/10; same-event Worker→APK proof, authenticated owner lifecycle E2E, provider redistribution approvals and physical-device E2E remain unproven. All production feeds remain OFF. Fixed provider roster and acceptance criteria are unchanged.
+
+
+## 2 JANUARI 2027 — EXACT-HEAD VERIFICATION CLOSED (CODE HEAD BA57E309)
+
+- Branch tip dokumentasi sebelum checkpoint ini: `a93cc443ceb10bb433713f5cf1c511da23ac4997`; application/workflow code head: `ba57e309f4e9e9c6af8ace0ecb0faee6137ca28e`. Perubahan a93cc hanya menyinkronkan `STATUS.md` dan `status.json`.
+- Automated Tests #53282641056: **SUCCESS** pada exact branch/documentation head a93cc. Backend suite: **1,863 passed in 81.83s**. Gate 10 identity policy regression: **7/7 passed**, termasuk canonical ingress default, exact token-secret mapping, dan label Gate 10 yang benar. Tidak ada failed steps.
+- Android APK Build #53282641066: **SUCCESS**. Artifact `dezzta-chart-android-debug-apk`, ID `18458454430`, 14,980,733 bytes, expires 9 Jan 2027. Ini debug APK build artifact; belum ada physical-device E2E.
+- Full Git History Secret Audit #53282641162: **SUCCESS**.
+- `cek-selesai` #53282641061: **SUCCESS**.
+- Fresh Trivy report: no HIGH/CRITICAL OS or library vulnerabilities.
+- Gate 10 runtime acceptance tetap **0/10**: static regression tests tidak menjalankan authenticated owner/other/revoked/expired-token smoke. Token inputs tetap diperlukan.
+- Production probe terakhir: `/health` 200, `/ready` 200, `/v1/providers/health` 200, `/v1/public/auth/config` 503 (`firebase_client_config_not_configured`). Read-only Cloudflare inventory menunjukkan `FIREBASE_PROJECT_ID` dan `FIREBASE_WEB_API_KEY` ada, tetapi `FIREBASE_APP_ID` binding tidak ada. Jangan mengklaim autentikasi APK pulih hanya karena build berhasil.
+- Provider health: Binance Spot partial (1,389 mapping; WSS event dan Android E2E belum verified); BiQuote blocked (source approval false, mapping 0); Lighter, Strike, Alcor, Hibachi rights-verification-blocked (mapping 0); cTrader retired. MPOFAE/WebSocket/OHLCV production controls OFF; tidak ada feed diaktifkan.
+- Stage 1 tetap RED/OPEN. S1-b BLOCKED; S1-d YELLOW/Gate 10 0/10; S1-e dan S1-f YELLOW karena physical-device E2E belum dilakukan. Tidak ada acceptance criterion yang ditutup oleh CI saja.
