@@ -2471,3 +2471,18 @@ This section supersedes the earlier pre-deploy notes in this file. The code/test
 - Binance Spot stream is published to candle/trade/depth stores but is not yet passed as an additional source into `useGlpeAnalysis`; current GLPE panel therefore cannot use that stream as a Binance Spot source.
 - Strike L2 depth messages are parsed by the adapter but the provider session currently forwards only trades from that socket; Strike L3 remains the MBO book source.
 - Stage 1 remains OPEN/RED. No physical-device E2E or same-event Worker→APK proof claimed.
+
+
+## 2 Jan 2027 — Binance Spot → GLPE event bridge (verification pending)
+
+**Code HEAD:** `2f8e8e618fbf768243db842619e499ac5dd97c49` (`work/cloudflare-native-backend`).
+
+- Root cause: `glpeSourceFromBinanceSpotEvents()` already existed, but `SpotMarketDataPanel` did not publish its live trade/bookTicker events to a shared store and `useGlpeAnalysis` did not subscribe to that adapter output. Binance Spot could therefore be visible in the market panel without being an actual GLPE source.
+- Added `src/services/binanceSpotGlpeEventStore.ts`: bounded 64-event per-instrument ring, canonical UUID isolation, fixed Binance venue and symbol checks, provider/type/timestamp validation, immutable snapshots, subscription notifications, and clear-to-stale behavior.
+- Added `src/services/binanceSpotGlpeEventStore.test.ts`: canonical isolation, venue/provider/symbol/type rejection, immutable publication, bounded ring, listener notification and OFF clear tests.
+- Wired `SpotMarketDataPanel` to publish only live `trade` and `book_ticker` events. It clears the bridge on account OFF, stream OFF, pair/component lifecycle cleanup, background transition, transport error and disconnect; it does not synthesize events or start a feed.
+- Wired `useGlpeAnalysis` to adapt the stored events with the existing Binance Spot GLPE adapter. Scope follows the selected mode: GLOBAL → `global`; INDONESIA → `indonesia_local`; PRECISION → Binance is local only when Binance is the selected venue, otherwise it remains global.
+- Commits: `05afa6f` store, `10609e1` tests, `f63beae` GLPE hook, `192fc5b` Spot panel lifecycle, `2f8e8e6` test syntax correction.
+- Verification on exact code HEAD `2f8e8e6`: Full Git History Secret Audit [#53244247228](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53244247228) SUCCESS; `cek-selesai` [#53244247179](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53244247179) SUCCESS; Automated Tests [#53244247142](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53244247142) PENDING; Android APK Build [#53244247177](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53244247177) PENDING; Production WSS chain [#53244247286](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53244247286) waiting for exact-commit CI.
+- Previous source HEAD `fc98b93` has Automated Tests [#53243111680](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53243111680) SUCCESS and Android APK Build [#53243111759](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53243111759) SUCCESS; these do not verify the new bridge code.
+- This is app-side adapter-to-GLPE integration, not proof of Worker-to-APK same-event delivery, provider redistribution rights, production activation, Android E2E or physical-device E2E. Provider approval flags remain closed; zero-cost policy unchanged. Stage 1 remains OPEN/RED.
