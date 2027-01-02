@@ -4,10 +4,10 @@ import { verifyProductionD1Preflight } from "./verify-production-d1-preflight.mj
 const ready = {
   status: "ready", websocketServerEnabled: false, ohlcv: { serverEnabled: false },
   spot: { ingestEnabled: true }, ctrader: { enabled: true },
-  d1Migrations: { appliedCount: 17, latestId: 17 },
+  d1Migrations: { appliedCount: 18, latestId: 18 },
 };
 const catalogue = {
-  access: "public-read-only", catalogueStatus: "fresh", lastSuccessAtMs: 1798610458917,
+  access: "public-read-only", catalogueStatus: "fresh", lastSuccessAtMs: 1898610458918,
   instruments: [{ rawSymbol: "BTCUSDT" }, { rawSymbol: "ETHUSDT" }],
 };
 function fakeFetch({ readiness = ready, symbols = catalogue, readyStatus = 200, catalogueStatus = 200 } = {}) {
@@ -20,7 +20,7 @@ function fakeFetch({ readiness = ready, symbols = catalogue, readyStatus = 200, 
 }
 test("production D1 preflight accepts exact migration ledger, fresh catalogue and server-wide OFF", async () => {
   const result = await verifyProductionD1Preflight({ fetchImpl: fakeFetch() });
-  assert.equal(result.migrationState.appliedCount, 17);
+  assert.equal(result.migrationState.appliedCount, 18);
   assert.equal(result.instrumentCount, 2);
   assert.equal(result.globalWebSocketOff, true);
   assert.equal(result.globalOhlcvOff, true);
@@ -28,7 +28,7 @@ test("production D1 preflight accepts exact migration ledger, fresh catalogue an
 test("production D1 preflight rejects missing or stale migration ledger", async () => {
   await assert.rejects(() => verifyProductionD1Preflight({
     fetchImpl: fakeFetch({ readiness: { ...ready, d1Migrations: { appliedCount: 12, latestId: 12 } } }),
-  }), /all 17 ordered migrations/);
+  }), /all 18 ordered migrations/);
   await assert.rejects(() => verifyProductionD1Preflight({
     fetchImpl: fakeFetch({ readiness: { ...ready, d1Migrations: undefined } }),
   }), /one-time preflight bootstrap commit/);
