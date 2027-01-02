@@ -87,6 +87,31 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.E.sources.every(item => item.calibrationStatus === "unverified")).toBe(true);
   });
 
+  it("calibrates L2 best bid/ask from the freshest book snapshot using exact source instrument metadata", () => {
+    const result = evaluateGlpe({
+      mode: "GLOBAL_MODE",
+      target,
+      sources: [
+        source("lighter", "lighter:perpetual", "global", 9, 1),
+        source("hibachi", "hibachi:perpetual", "global", 8, 1),
+      ],
+      nowMs: now,
+      calibrationRegistry: {
+        instruments: {
+          [target.canonicalInstrumentId]: {
+            tickSize: "1",
+            pricePrecision: 0,
+          },
+        },
+      },
+    });
+
+    expect(result.components.D.spreads).toHaveLength(2);
+    expect(result.components.D.spreads.every(item => item.calibrationStatus === "valid")).toBe(true);
+    expect(result.components.D.spreads.map(item => [item.bid, item.ask])).toEqual([[99, 101], [99, 101]]);
+    expect(result.components.E.sources.every(item => item.calibrationStatus === "valid")).toBe(true);
+  });
+
   it("does not count multiple venues from one provider as independent global confirmation", () => {
     const result = evaluateGlpe({
       mode: "GLOBAL_MODE",

@@ -428,6 +428,39 @@ function bestPrices(
   return Number.isFinite(ask) && bid > 0 ? { bid, ask } : null;
 }
 
+function rawBestPricesFromSnapshot(event: Record<string, unknown>): { bid: string; ask: string } | null {
+  if (!levelsFromSnapshot(event)) return null;
+  const readPrices = (side: "buy" | "sell"): string[] | null => {
+    const candidates: unknown[] = Array.isArray(event.orders)
+      ? event.orders
+      : Array.isArray(event[side === "buy" ? "bids" : "asks"])
+        ? event[side === "buy" ? "bids" : "asks"] as unknown[]
+        : [];
+    const prices: string[] = [];
+    for (const raw of candidates) {
+      const level = record(raw);
+      if (!level || typeof level.price !== "string" ||
+          !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(level.price) ||
+          positiveNumber(level.price) === null) return null;
+      if (Array.isArray(event.orders)) {
+        if (level.side !== side) continue;
+        if (positiveNumber(level.remainingQuantity ?? level.remaining_quantity ?? level.qty_rem) === null) return null;
+      } else if (positiveNumber(level.quantity ?? level.size) === null &&
+                 sumOrderSizes(level) === null) {
+        return null;
+      }
+      prices.push(level.price);
+    }
+    return prices;
+  };
+  const bids = readPrices("buy");
+  const asks = readPrices("sell");
+  if (!bids || !asks || bids.length === 0 || asks.length === 0) return null;
+  const bid = bids.reduce((best, price) => compareDecimalText(price, best) > 0 ? price : best);
+  const ask = asks.reduce((best, price) => compareDecimalText(price, best) < 0 ? price : best);
+  return compareDecimalText(bid, ask) <= 0 ? { bid, ask } : null;
+}
+
 function normalizedSpread(
   source: GlpeSourceInput,
   nowMs: number,
@@ -436,67 +469,60 @@ function normalizedSpread(
   registry: MarketCalibrationRegistry,
 ): GlpeNormalizedSpread | null {
   const quoteEvent = latestQuoteEvent(source);
-  if (quoteEvent) {
-    if (!eventIsFresh(quoteEvent, nowMs, maxAgeMs)) return null;
-    const event = record(quoteEvent.event);
-    const providerTimestampMs = timestamp(quoteEvent.providerTimestampMs);
-    if (!event || providerTimestampMs === null) return null;
-    const calibrationIdentity = {
-      assetClass: target.assetClass,
-      provider: source.provider,
-      exchange: source.exchange ?? undefined,
-      broker: source.broker ?? undefined,
-      instrumentId: source.canonicalInstrumentId,
-    };
-    const profile = resolveMarketCalibration(calibrationIdentity, registry);
-    const calibrated = calibrateMarketQuote({
-      ...calibrationIdentity,
-      venue: source.venue,
-      canonicalInstrumentId: source.canonicalInstrumentId,
-      symbol: typeof event.symbol === "string" ? event.symbol : target.symbol,
-      marketType: source.marketType,
-      bid: String(event.bid),
-      ask: String(event.ask),
-      providerTimestampMs,
-      receivedAtMs: quoteEvent.receivedAtMs,
-    }, { ...profile, maxQuoteAgeMs: profile.maxQuoteAgeMs ?? maxAgeMs }, nowMs);
-    if (calibrated.status === "invalid" || calibrated.status === "stale" ||
-        calibrated.normalized.bid === null || calibrated.normalized.ask === null ||
-        !Number.isFinite(Number(calibrated.normalized.bid)) || !Number.isFinite(Number(calibrated.normalized.ask)) ||
-        calibrated.metrics.mid === null || calibrated.metrics.spread === null || calibrated.metrics.spreadBps === null) return null;
-    const missingCoreSpecification = profile.tickSize === undefined || profile.pricePrecision === undefined;
-    const calibrationStatus = calibrated.status === "valid" && missingCoreSpecification
-      ? "unverified" : calibrated.status;
-    return Object.freeze({
-      provider: source.provider,
-      venue: source.venue,
-      bid: Number(calibrated.normalized.bid),
-      ask: Number(calibrated.normalized.ask),
-      mid: calibrated.metrics.mid!,
-      spread: calibrated.metrics.spread!,
-      spreadBps: calibrated.metrics.spreadBps!,
-      calibrationStatus,
-      calibrationLimitations: calibrated.limitations,
-    });
-  }
-  const quote = bestPrices(source, nowMs, maxAgeMs);
-  if (!quote || quote.ask < quote.bid) return null;
-  const mid = (quote.bid + quote.ask) / 2;
-  if (!Number.isFinite(mid) || mid <= 0) return null;
-  const spread = quote.ask - quote.bid;
+  const bookEvent = latestBookSnapshotEvent(source);
+  const selectedEvent = quoteEvent && bookEvent
+    ? (quoteEvent.receivedAtMs >= bookEvent.receivedAtMs ? quoteEvent : bookEvent)
+    : quoteEvent ?? bookEvent;
+  if (!eventIsFresh(selectedEvent, nowMs, maxAgeMs)) return null;
+  const event = record(selectedEvent?.event);
+  const providerTimestampMs = timestamp(selectedEvent?.providerTimestampMs);
+  if (!selectedEvent || !event || providerTimestampMs === null) return null;
+
+  const prices = selectedEvent === quoteEvent
+    ? (positiveNumber(event.bid) !== null && positiveNumber(event.ask) !== null
+      ? { bid: String(event.bid), ask: String(event.ask) }
+      : null)
+    : rawBestPricesFromSnapshot(event);
+  if (!prices) return null;
+
+  const calibrationIdentity = {
+    assetClass: target.assetClass,
+    provider: source.provider,
+    exchange: source.exchange ?? undefined,
+    broker: source.broker ?? undefined,
+    instrumentId: source.canonicalInstrumentId,
+  };
+  const profile = resolveMarketCalibration(calibrationIdentity, registry);
+  const calibrated = calibrateMarketQuote({
+    ...calibrationIdentity,
+    venue: source.venue,
+    canonicalInstrumentId: source.canonicalInstrumentId,
+    symbol: typeof event.symbol === "string" ? event.symbol : target.symbol,
+    marketType: source.marketType,
+    bid: prices.bid,
+    ask: prices.ask,
+    providerTimestampMs,
+    receivedAtMs: selectedEvent.receivedAtMs,
+  }, { ...profile, maxQuoteAgeMs: profile.maxQuoteAgeMs ?? maxAgeMs }, nowMs);
+  if (calibrated.status === "invalid" || calibrated.status === "stale" ||
+      calibrated.normalized.bid === null || calibrated.normalized.ask === null ||
+      !Number.isFinite(Number(calibrated.normalized.bid)) || !Number.isFinite(Number(calibrated.normalized.ask)) ||
+      calibrated.metrics.mid === null || calibrated.metrics.spread === null || calibrated.metrics.spreadBps === null) return null;
+  const missingCoreSpecification = profile.tickSize === undefined || profile.pricePrecision === undefined;
+  const calibrationStatus = calibrated.status === "valid" && missingCoreSpecification
+    ? "unverified" : calibrated.status;
   return Object.freeze({
     provider: source.provider,
     venue: source.venue,
-    bid: quote.bid,
-    ask: quote.ask,
-    mid,
-    spread,
-    spreadBps: spread / mid * 10_000,
-    calibrationStatus: "unverified",
-    calibrationLimitations: Object.freeze(["book_instrument_spec_not_registered"]),
+    bid: Number(calibrated.normalized.bid),
+    ask: Number(calibrated.normalized.ask),
+    mid: calibrated.metrics.mid!,
+    spread: calibrated.metrics.spread!,
+    spreadBps: calibrated.metrics.spreadBps!,
+    calibrationStatus,
+    calibrationLimitations: calibrated.limitations,
   });
 }
-
 function tradeFlowScore(source: GlpeSourceInput, nowMs: number, maxAgeMs: number): number | null {
   let buy = 0;
   let sell = 0;
