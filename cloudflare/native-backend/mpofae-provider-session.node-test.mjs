@@ -228,6 +228,44 @@ test("MPOFAE Strike trade sequence gap is backfilled from REST before forwarding
   await session.stop("test_complete");
 });
 
+test("MPOFAE Strike OFF aborts an in-flight trade backfill before any post-OFF event is emitted", async () => {
+  let resolveBackfill;
+  const { session, downstreamSocket, upstream } = makeSession({
+    provider: "strike_finance", marketId: null, symbol: "BTC-USD", marketType: "perpetual",
+    venue: "strike_finance:perpetual", sequenceMode: "consecutive",
+  }, { fetchImpl: () => new Promise(resolve => { resolveBackfill = resolve; }) });
+  const marketSocket = FakeUpstreamSocket.instances[1];
+  upstream.open();
+  marketSocket.open();
+  marketSocket.message({
+    e: "trade", E: 1797076851100, T: 1797076851090, s: "BTC-USD",
+    t: "3000", seq: "100", p: "100", q: "1", m: false, order_type: "fill",
+  });
+  marketSocket.message({
+    e: "trade", E: 1797076851300, T: 1797076851290, s: "BTC-USD",
+    t: "3003", seq: "103", p: "103", q: "1", m: false, order_type: "fill",
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(typeof resolveBackfill, "function");
+
+  const stopped = await session.stop("user_off");
+  assert.equal(stopped.confirmed, true);
+  resolveBackfill({
+    ok: true,
+    json: async () => [
+      { id: "3001", seq: "101", price: "101", qty: "1", time: 1797076851201, isBuyerMaker: false, order_type: "fill" },
+      { id: "3002", seq: "102", price: "102", qty: "1", time: 1797076851202, isBuyerMaker: false, order_type: "fill" },
+    ],
+  });
+  await new Promise(resolve => setImmediate(resolve));
+
+  const trades = downstreamSocket.sent.map(value => JSON.parse(value))
+    .filter(value => value.type === "market_data" && value.event.type === "trade");
+  assert.deepEqual(trades.map(value => value.event.sequence), ["100"]);
+  assert.equal(upstream.readyState, 3);
+  assert.equal(marketSocket.readyState, 3);
+});
+
 test("MPOFAE Alcor session seeds the Telos DEX book and preserves venue sequence", async () => {
   const snapshot = {
     market_id: "2", symbol: "TLOS-USDT", seq: "80",
