@@ -8,6 +8,7 @@ import {
 } from "./glpeEngine";
 import type { SpotMarketEvent } from "../services/spotWebSocketClient";
 import type { BiquoteQuoteEvent } from "../services/biquoteQuoteClient";
+import { MpoFaeMarketDataStore } from "../services/mpofaeMarketDataStore";
 
 const now = 1_800_000_000_000;
 const target = {
@@ -377,6 +378,46 @@ describe("GLPE six-component decision engine", () => {
     expect(sources).toHaveLength(1);
     expect(sources[0].venue).toBe("lighter:mainnet:perpetual");
     expect(sources[0].events[0].event.takerSide).toBe("buy");
+  });
+
+
+  it("keeps GLPE spread available after the MPOFAE recent-event ring rolls past its L2 snapshot", () => {
+    const store = new MpoFaeMarketDataStore();
+    const venue = "lighter:mainnet:perpetual";
+    expect(store.publish({
+      type: "market_data", schemaVersion: 1,
+      canonicalInstrumentId: target.canonicalInstrumentId,
+      provider: "lighter", venue,
+      providerTimestampMs: String(now - 200), receivedAtMs: now - 200,
+      sequenceIntegrity: "sequence_validated",
+      event: {
+        type: "book_snapshot", provider: "lighter", venue, marketType: "perpetual",
+        sequence: "100", bids: [{ price: "99", quantity: "80" }],
+        asks: [{ price: "101", quantity: "20" }],
+      },
+    })).toBe(true);
+    for (let index = 1; index <= 40; index += 1) {
+      expect(store.publish({
+        type: "market_data", schemaVersion: 1,
+        canonicalInstrumentId: target.canonicalInstrumentId,
+        provider: "lighter", venue,
+        providerTimestampMs: String(now - 200 + index),
+        receivedAtMs: now - 200 + index,
+        sequenceIntegrity: "sequence_validated",
+        event: {
+          type: "trade", provider: "lighter", venue, marketType: "perpetual",
+          tradeId: String(index), price: "100", quantity: "1", takerSide: "buy",
+        },
+      })).toBe(true);
+    }
+    const sourceSnapshot = store.getSnapshot(target.canonicalInstrumentId);
+    expect(sourceSnapshot.sources[0].recentEvents.some(item => item.type === "book_snapshot")).toBe(false);
+    const result = evaluateGlpe({
+      mode: "GLOBAL_MODE", target,
+      sources: glpeSourcesFromMpoFae(sourceSnapshot),
+      nowMs: now, minIndependentSources: 1,
+    });
+    expect(result.components.D.spreads[0]).toMatchObject({ venue, bid: 99, ask: 101, spread: 2 });
   });
 
   it("rejects invalid time and does not claim a probability", () => {
