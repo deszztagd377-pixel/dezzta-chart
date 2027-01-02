@@ -25,6 +25,7 @@
     }
   },
   "vars": {
+    "FIREBASE_APP_ID": "1:658470367154:web:f24c89cde6ffc806103eab",
     "BIQUOTE_SOURCE_APPROVED": "false",
     "BIQUOTE_SOURCE_APPROVAL_REASON": "upstream_rights_unverified",
     "BIQUOTE_PROVIDER_TERMS_VERIFIED": "true",
