@@ -312,6 +312,22 @@ describe("source-specific calibration registry", () => {
       .toBe(marketCalibrationSourceKey(identityA));
   });
 
+  it("keeps identical source symbols isolated across asset classes", () => {
+    const fxIdentity = {
+      assetClass: "fx" as const, provider: "shared-provider", exchange: "shared-venue",
+      broker: "shared-broker", instrumentId: "XAUUSD",
+    };
+    const metalsIdentity = { ...fxIdentity, assetClass: "precious_metal" as const };
+    const registry = buildSourceInstrumentCalibrationRegistry([
+      { identity: fxIdentity, profile: { tickSize: "0.00001" } },
+      { identity: metalsIdentity, profile: { tickSize: "0.01" } },
+    ]);
+
+    expect(marketCalibrationSourceKey(fxIdentity)).not.toBe(marketCalibrationSourceKey(metalsIdentity));
+    expect(resolveMarketCalibration(fxIdentity, registry).tickSize).toBe("0.00001");
+    expect(resolveMarketCalibration(metalsIdentity, registry).tickSize).toBe("0.01");
+  });
+
   it("rejects duplicate identities and invalid exact decimal specifications", () => {
     const identity = {
       assetClass: "crypto" as const, provider: "binance", instrumentId: "BTCUSDT",
