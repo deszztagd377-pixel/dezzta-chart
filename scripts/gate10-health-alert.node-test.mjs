@@ -118,5 +118,5 @@ test("Gate 10 readiness probe is read-only and does not activate any provider", 
 
 test("Gate 10 acknowledgement and escalation scan every paginated incident comment", () => {
   assert.match(workflow, /gh api --paginate --slurp "repos\/\$GH_REPO\/issues\/\$N\/comments\?per_page=100"/);
-  assert.equal((workflow.match(/\.\\[\\]\\[\\] \| select\(/g) || []).length, 2);
+  assert.equal((workflow.match(/\[\.\[\]\[\]\s*\|\s*select\(/g) || []).length, 2);
 });
