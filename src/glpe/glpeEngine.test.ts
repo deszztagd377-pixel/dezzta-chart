@@ -361,6 +361,7 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.D.spreads).toHaveLength(3);
     expect(result.components.D.spreads.find(item => item.venue === "biquote:fx:indicative")?.spreadBps).toBeCloseTo(1.8517, 3);
     expect(result.components.C.bias).toBe("WAIT");
+    expect(result.components.C.sourceCount).toBe(0);
     expect(result.decision.bias).toBe("WAIT");
   });
 
@@ -433,7 +434,7 @@ describe("GLPE six-component decision engine", () => {
     const sourceSnapshot = store.getSnapshot(target.canonicalInstrumentId);
     expect(sourceSnapshot.sources[0].recentEvents.some(item => item.type === "book_snapshot")).toBe(false);
     const result = evaluateGlpe({
-      mode: "GLOBAL_MODE", target,
+      mode: "GLOBAL_MODE", target: { ...target, marketType: "perpetual" },
       sources: glpeSourcesFromMpoFae(sourceSnapshot),
       nowMs: now, minIndependentSources: 1,
     });
