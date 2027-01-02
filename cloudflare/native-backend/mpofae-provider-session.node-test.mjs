@@ -152,6 +152,41 @@ test("MPOFAE Strike waits for L3 ACK and preserves uint64 snapshot/event identit
   assert.equal(marketEvents[1].event.sequence, "9007199254740994");
   assert.equal(marketEvents[1].event.tradeId, "9007199254740995");
 });
+test("MPOFAE Strike trade channel forwards validated taker-side prints and closes with L3", async () => {
+  const { session, downstreamSocket, upstream } = makeSession({
+    provider: "strike_finance", marketId: null, symbol: "BTC-USD", marketType: "perpetual",
+    venue: "strike_finance:perpetual", sequenceMode: "consecutive",
+  });
+  const marketSocket = FakeUpstreamSocket.instances[1];
+  assert.ok(marketSocket, "Strike L2/trade socket must be isolated from the L3 MBO socket");
+
+  upstream.open();
+  marketSocket.open();
+  const subscription = JSON.parse(marketSocket.sent[0]);
+  assert.deepEqual(subscription, { method: "subscribe", channel: "trade", symbol: "BTC-USD", id: 2 });
+
+  marketSocket.message({
+    e: "trade", E: 1797076851200, T: 1797076851150, s: "BTC-USD",
+    t: "3050186", seq: "150458", p: "58888", q: "0.01328",
+    m: false, order_type: "fill",
+  });
+
+  const trades = downstreamSocket.sent.map(value => JSON.parse(value))
+    .filter(value => value.type === "market_data" && value.event.type === "trade");
+  assert.equal(trades.length, 1);
+  assert.equal(trades[0].provider, "strike_finance");
+  assert.equal(trades[0].venue, "strike_finance:perpetual");
+  assert.equal(trades[0].event.tradeId, "3050186");
+  assert.equal(trades[0].event.sequence, "150458");
+  assert.equal(trades[0].event.takerSide, "buy");
+  assert.equal(trades[0].sequenceIntegrity, "trade_id_deduplicated");
+
+  const result = await session.stop("test_complete");
+  assert.equal(result.confirmed, true);
+  assert.equal(upstream.readyState, 3);
+  assert.equal(marketSocket.readyState, 3);
+});
+
 test("MPOFAE Alcor session seeds the Telos DEX book and preserves venue sequence", async () => {
   const snapshot = {
     market_id: "2", symbol: "TLOS-USDT", seq: "80",
