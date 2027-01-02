@@ -154,6 +154,7 @@ jobs:
         run: npx --yes wrangler@4 deploy --keep-vars --config cloudflare/native-backend/wrangler.jsonc
 
       - name: Refresh Binance Spot calibration metadata after schema-aware Worker deployment
+        if: ${{ vars.BINANCE_SPOT_CALIBRATION_METADATA_APPROVED == 'true' }}
         env:
           CATALOG_SYNC_URL: https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/owner/spot/catalog/sync
           BINANCE_SPOT_CALIBRATION_METADATA_APPROVED: ${{ vars.BINANCE_SPOT_CALIBRATION_METADATA_APPROVED }}
