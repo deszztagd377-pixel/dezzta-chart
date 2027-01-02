@@ -3,10 +3,11 @@
 **Repository:** deszztagd377-pixel/dezzta-chart  
 **Working branch:** fix/mpofae-strike-market-contract-and-gate-diagnostics  
 **Target branch:** work/cloudflare-native-backend  
-**Latest code/test commit:** 5136235e099d58d1ad21213e60a9a6ae9fca39d4  
+**PR head commit:** 018530d42ae73a8327b7fd86a0684f1407e96b43  
+**Latest exact-PR CI merge commit:** 5136235e099d58d1ad21213e60a9a6ae9fca39d4  
 **Regression-test commit:** fee0a92ccbc4a1b8c9134dd8c65437b52e7f6a55  
-**PR:** [#570](https://github.com/deszztagd377-pixel/dezzta-chart/pull/570) — OPEN, mergeable; 28 changed files; no submitted reviews/review threads.  
-**PR merge ref used by CI:** 6acf9a6ec698d8a179c26cf5488c2cb1aaac27f8 (head 5136235 into base 459f322).  
+**PR:** [#570](https://github.com/deszztagd377-pixel/dezzta-chart/pull/570) — OPEN, NOT MERGEABLE on current GitHub read-back; 28 changed files.  
+**PR merge ref used by CI:** 6acf9a6ec698d8a179c26cf5488c2cb1aaac27f8 (CI tested synthetic merge of PR head into base 459f322).  
 **Architecture:** MPOFAE — Complementary Multi-Provider Coverage.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader retired (legacy OFF cleanup only).  
 **Cost target:** Rp0. Global feeds remain OFF; no production feed was activated by probes.
@@ -48,6 +49,13 @@
 - Preserved the existing MPOFAE capacity controls: 20 active authenticated sessions overall and Strike L3 sub-cap 8. No cap change was made.
 - Provider approval/terms/zero-cost flags remain closed. No production deployment or migration is claimed.
 
+## PR integration blocker — current GitHub read-back
+
+- Current PR metadata reports `mergeable=false`; compare status is `diverged`, with PR head 128 commits ahead and 52 commits behind `work/cloudflare-native-backend`.
+- The successful Actions listed above ran against the earlier synthetic merge ref `6acf9a6` / CI head `5136235`; they do not prove that the current diverged PR can merge cleanly with the latest target branch.
+- Do not merge or deploy from this PR until the 52-commit target-branch drift is reconciled, conflicts are reviewed, and the complete CI/security/WSS/APK checks are rerun on the reconciled exact head.
+- Local checkout/test execution was unavailable in this session because the runtime could not resolve github.com. No local test pass is claimed.
+
 ## Stage 1 status
 
 - **S1-a — YELLOW:** Binance public catalogue, live WSS and depth synchronization are proven from direct CI-runner endpoints. Authenticated same-event Android proof is missing.
@@ -66,8 +74,8 @@ PR #570 has no independent review or inline review threads. Do not merge until t
 
 ## Next closure sequence
 
-1. Complete independent full-diff review of PR #570.
-2. Merge only after review gate passes.
+1. Reconcile PR #570 against the target branch (128 ahead / 52 behind; current GitHub mergeable=false); resolve and review conflicts.
+2. Rerun full exact-head CI/security/WSS/APK checks, then complete independent full-diff review.
 3. Deploy Worker/migration 0018 using existing zero-cost workflow with feeds OFF.
 4. Verify D1 and Worker readiness/OFF state.
 5. Prove authenticated same-event Worker/DO→APK delivery.
