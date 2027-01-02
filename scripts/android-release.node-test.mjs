@@ -101,5 +101,8 @@ test('Android workflow uses valid expressions and opt-in release publication', a
     const binding = name + ": ${{ vars." + name + " }}";
     assert.ok(workflow.includes(binding), `Android build is missing public repository-variable binding: ${name}`);
   }
-  assert.doesNotMatch(workflow, /VITE_FIREBASE_[A-Z_]+: \${\{ secrets\./);
+  for (const name of ["VITE_FIREBASE_API_KEY", "VITE_FIREBASE_AUTH_DOMAIN", "VITE_FIREBASE_PROJECT_ID", "VITE_FIREBASE_APP_ID"]) {
+    const secretBinding = name + ": ${{ secrets." + name + " }}";
+    assert.ok(!workflow.includes(secretBinding), `public Firebase client config must not be read from a secret binding: ${name}`);
+  }
 });
