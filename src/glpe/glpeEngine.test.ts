@@ -83,7 +83,8 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.A.sourceCount).toBe(2);
     expect(result.components.B.confirmed).toBe(true);
     expect(result.components.D.spreads).toHaveLength(2);
-    expect(result.components.E.sources.every(item => item.state === "good")).toBe(true);
+    expect(result.components.E.sources.every(item => item.state === "degraded")).toBe(true);
+    expect(result.components.E.sources.every(item => item.calibrationStatus === "unverified")).toBe(true);
   });
 
   it("does not count multiple venues from one provider as independent global confirmation", () => {
@@ -518,7 +519,7 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.D.spreads).toHaveLength(3);
     const biquoteSpread = result.components.D.spreads.find(item => item.provider === "biquote" && item.venue === "fx");
     expect(biquoteSpread?.spreadBps).toBeCloseTo(1.8517, 3);
-    expect(biquoteSpread?.calibrationStatus).toBe("valid");
+    expect(biquoteSpread?.calibrationStatus).toBe("unverified");
     expect(biquoteSpread?.calibrationLimitations).toContain("tick_size_unverified");
     expect(result.components.C.bias).toBe("WAIT");
     expect(result.components.C.sourceCount).toBe(0);
@@ -587,7 +588,7 @@ describe("GLPE six-component decision engine", () => {
     const spread = result.components.D.spreads.find(item => item.provider === "biquote");
     expect(spread?.calibrationStatus).toBe("degraded");
     expect(result.components.E.sources[0].calibrationStatus).toBe("degraded");
-    expect(result.components.E.sources[0].calibrationLimitations).toContain("tick_size_unverified");
+    expect(result.components.E.sources[0].calibrationLimitations).not.toContain("tick_size_unverified");
   });
 
   it("converts the MPOFAE store snapshot without combining venue identities", () => {
