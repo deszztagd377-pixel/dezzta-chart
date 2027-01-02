@@ -179,7 +179,7 @@ test("MPOFAE Strike trade channel forwards validated taker-side prints and close
   assert.equal(trades[0].event.tradeId, "3050186");
   assert.equal(trades[0].event.sequence, "150458");
   assert.equal(trades[0].event.takerSide, "buy");
-  assert.equal(trades[0].sequenceIntegrity, "trade_id_deduplicated");
+  assert.equal(trades[0].sequenceIntegrity, "trade_sequence_baseline");
 
   const result = await session.stop("test_complete");
   assert.equal(result.confirmed, true);
