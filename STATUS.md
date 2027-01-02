@@ -2,7 +2,7 @@
 
 **Branch:** `work/cloudflare-native-backend`  
 **Current code/test HEAD:** `c43e251d48cf76d59c7bd2ee224ac767fbdd2560`  
-**Latest branch tip:** documentation-only status commit `5f9eb4c4962161a57857803c8c4bb7182dbe9351`; application code/test HEAD remains `c43e251`.  
+**Latest branch tip:** subsequent commits only reconcile status documentation; application code/test HEAD remains `c43e251`.  
 **Latest production deployment:** GitHub Actions #53287587325 on code HEAD `24a2d78`. This deployment predates PR #574 and PR #575; neither merged PR is claimed as production-deployed.  
 **Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.
