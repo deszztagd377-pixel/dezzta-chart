@@ -529,7 +529,7 @@ function metadataRecord(value: unknown, label: string): ProviderMetadataRecord {
 
 function requiredMetadataDecimal(value: unknown, label: string): string {
   const text = typeof value === "number" && Number.isFinite(value) ? String(value) : value;
-  if (typeof text !== "string" || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(text) || finitePositive(text) === null) {
+  if (typeof text !== "string" || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(text) || finitePositive(text) === null) {
     throw new RangeError(label + " must be a positive exact decimal string");
   }
   return text;
@@ -538,7 +538,7 @@ function requiredMetadataDecimal(value: unknown, label: string): string {
 function optionalMetadataDecimal(value: unknown, label: string): string | undefined {
   if (value === undefined || value === null || value === "") return undefined;
   const text = typeof value === "number" && Number.isFinite(value) ? String(value) : value;
-  if (typeof text !== "string" || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(text)) {
+  if (typeof text !== "string" || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(text)) {
     throw new RangeError(label + " must be an exact decimal string");
   }
   return finitePositive(text) === null ? undefined : text;
