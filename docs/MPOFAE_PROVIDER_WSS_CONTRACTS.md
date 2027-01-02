@@ -94,3 +94,18 @@ Public access is not equivalent to redistribution permission. Lighter, Strike, A
 8. Android E2E proves ON/OFF and stale-feed behavior.
 
 Until all relevant gates pass, the provider status is not GREEN and the corresponding indicators remain UNAVAILABLE or LIMITED.
+
+
+## Provider rights review — 2 January 2027
+
+This is a source-evidence review for the production approval gate, not a legal opinion. Public REST/WSS access, no API key, or a successful diagnostic does not grant permission to redistribute data through DEZZTA CHART.
+
+| Provider | Official source evidence | Compliance conclusion |
+|---|---|---|
+| Lighter | [Terms of Service, updated 21 Dec 2026](https://lighter.xyz/terms), §5 describes API-use restrictions but contains no express market-data redistribution grant in the reviewed text. | `BLOCKED — RIGHTS VERIFICATION`. No express downstream-feed permission found; obtain written confirmation for the intended in-app display and any derived analytics. |
+| Strike Finance | [Terms of Service, updated Oct 2026](https://www.strikefinance.org/terms), §13 restricts copying, reproducing, distributing or creating derivative works of platform IP without prior written consent. Public L3/API documentation does not itself grant redistribution rights. | `BLOCKED — RIGHTS VERIFICATION`. Written permission or a clearly applicable data licence is required before downstream feed activation. |
+| Alcor Exchange | [Official API reference](https://docs.alcor.exchange/api) describes a public, read-only, no-key API; [order-book reference](https://docs.alcor.exchange/api/order-book) documents public REST/WSS and IP-based rate limiting. The reviewed API documentation does not grant data redistribution rights. | `BLOCKED — RIGHTS VERIFICATION`. Public access is verified; downstream redistribution and permanent zero-cost terms are not. |
+| Hibachi | [Terms of Service](https://hibachi.xyz/terms), §1 includes APIs within the Services; §7.1 prohibits reselling, sharing or distributing the Services or permitting third-party use. [V1 Market WebSocket docs](https://hibachi-docs.redocly.app/wsapi/market) confirm no auth header is needed for the market feed, but do not grant redistribution rights. | `BLOCKED — RIGHTS VERIFICATION`. The broad third-party sharing restriction requires explicit written permission before DEZZTA exposes feed-derived data to its users. |
+
+Operational consequence: keep all four provider approval/terms/zero-cost flags false; keep production catalogue mappings empty; do not issue tickets or activate sessions for these providers. Retain their adapters and tests. Reassess only after written provider permission and a separate zero-cost/rate-limit review are recorded. The Lighter Terms contain no express redistribution permission in the reviewed text; absence of a prohibition is not affirmative authorization. Hibachi's no-auth market endpoint is an access fact, not a licence.
+
