@@ -384,4 +384,80 @@ describe("GLPE six-component decision engine", () => {
     expect(result.decision.confidenceScore).toBe(0);
     expect(result.decision.confidenceKind).toBe("heuristic_not_probability");
   });
+
+  it("replays Lighter L2 deltas over the seeded snapshot for current spread and imbalance", () => {
+    const lighter = source("lighter", "lighter:mainnet:perpetual", "global", 0, 0);
+    lighter.bookState = "snapshot_plus_deltas";
+    lighter.events = [
+      {
+        type: "book_snapshot", receivedAtMs: now - 300, providerTimestampMs: now - 300,
+        sequenceIntegrity: "snapshot_seeded",
+        event: { type: "book_snapshot", bids: [{ price: "99", quantity: "80" }], asks: [{ price: "101", quantity: "20" }] },
+      },
+      {
+        type: "book_delta", receivedAtMs: now - 100, providerTimestampMs: now - 100,
+        sequenceIntegrity: "sequence_validated",
+        event: { type: "book_delta", bids: [{ price: "99", quantity: "0" }, { price: "100", quantity: "10" }], asks: [] },
+      },
+    ];
+    const result = evaluateGlpe({
+      mode: "GLOBAL_MODE", target, sources: [lighter], nowMs: now, minIndependentSources: 1,
+    });
+    expect(result.components.D.spreads[0]).toMatchObject({
+      venue: "lighter:mainnet:perpetual", bid: 100, ask: 101, spread: 1,
+    });
+    expect(result.components.E.sources[0].state).toBe("good");
+  });
+
+  it("replays Hibachi V1 range updates using the provider's range-replacement semantics", () => {
+    const hibachi = source("hibachi", "hibachi:perpetual", "global", 0, 0);
+    hibachi.bookState = "snapshot_plus_deltas";
+    hibachi.events = [
+      {
+        type: "book_snapshot", receivedAtMs: now - 300, providerTimestampMs: now - 300,
+        sequenceIntegrity: "provider_sequence_unavailable",
+        event: {
+          type: "book_snapshot",
+          bids: { startPrice: "99", endPrice: "99", levels: [{ price: "99", quantity: "80" }] },
+          asks: { startPrice: "101", endPrice: "101", levels: [{ price: "101", quantity: "20" }] },
+        },
+      },
+      {
+        type: "book_delta", receivedAtMs: now - 100, providerTimestampMs: now - 100,
+        sequenceIntegrity: "provider_sequence_unavailable",
+        event: {
+          type: "book_delta",
+          bids: { startPrice: "99", endPrice: "100", levels: [{ price: "100", quantity: "10" }] },
+          asks: { startPrice: "101", endPrice: "102", levels: [{ price: "101", quantity: "20" }] },
+        },
+      },
+    ];
+    const result = evaluateGlpe({
+      mode: "GLOBAL_MODE", target, sources: [hibachi], nowMs: now, minIndependentSources: 1,
+    });
+    expect(result.components.D.spreads[0]).toMatchObject({
+      venue: "hibachi:perpetual", bid: 100, ask: 101, spread: 1,
+    });
+  });
+
+  it("fails closed when an L2 reset invalidates the replayed snapshot", () => {
+    const lighter = source("lighter", "lighter:mainnet:perpetual", "global", 0, 0);
+    lighter.bookState = "resync_required";
+    lighter.events = [
+      {
+        type: "book_snapshot", receivedAtMs: now - 300, providerTimestampMs: now - 300,
+        sequenceIntegrity: "snapshot_seeded",
+        event: { type: "book_snapshot", bids: [{ price: "99", quantity: "80" }], asks: [{ price: "101", quantity: "20" }] },
+      },
+      {
+        type: "book_reset", receivedAtMs: now - 100, providerTimestampMs: null,
+        sequenceIntegrity: "resync_required", event: { type: "book_reset" },
+      },
+    ];
+    const result = evaluateGlpe({
+      mode: "GLOBAL_MODE", target, sources: [lighter], nowMs: now, minIndependentSources: 1,
+    });
+    expect(result.components.D.spreads).toHaveLength(0);
+    expect(result.decision.bias).toBe("WAIT");
+  });
 });
