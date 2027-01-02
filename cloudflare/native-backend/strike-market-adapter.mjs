@@ -9,8 +9,8 @@ export const STRIKE_MARKET_WS_URL = "wss://api.strikefinance.org/ws/price";
 export const STRIKE_DEPTH_SNAPSHOT_URL = "https://api.strikefinance.org/price/v2/depth";
 export const STRIKE_TRADES_REST_URL = "https://api.strikefinance.org/price/v2/trades";
 
-const STRIKE_UINT64_FIELDS = /("(?:U|u|pu|lastUpdateId|t|seq)"\\s*:\\s*)(\\d+)(?=\\s*[,}])/g;
-const STRIKE_REST_UINT64_FIELDS = /("(?:id|seq)"\\s*:\\s*)(\\d+)(?=\\s*[,}])/g;
+const STRIKE_UINT64_FIELDS = /("(?:U|u|pu|lastUpdateId|t|seq)"\s*:\s*)(\d+)(?=\s*[,}])/g;
+const STRIKE_REST_UINT64_FIELDS = /("(?:id|seq)"\s*:\s*)(\d+)(?=\s*[,}])/g;
 
 function decodeStrikeRestTrades(input) {
   let raw = input;
