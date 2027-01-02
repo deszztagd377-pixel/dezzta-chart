@@ -263,6 +263,22 @@ export function compareInstrumentEquivalence(
     ["lot_size", left.lotSize ?? null, right.lotSize ?? null],
   ];
   const differences = fields.filter(([, a, b]) => a !== b).map(([name]) => name);
+  if (!key(left.canonicalInstrumentId) || !key(right.canonicalInstrumentId)) {
+    differences.push("canonical_instrument_unverified");
+  }
+  if (!key(left.baseCurrency) || !key(right.baseCurrency)) {
+    differences.push("base_currency_unverified");
+  }
+  if (!key(left.quoteCurrency) || !key(right.quoteCurrency)) {
+    differences.push("quote_currency_unverified");
+  }
+  const derivativeMarket = /perpetual|future|futures|cfd|option/i.test(left.marketType) ||
+    /perpetual|future|futures|cfd|option/i.test(right.marketType);
+  if (derivativeMarket &&
+      (!left.contractSize || !right.contractSize ||
+       !left.contractMultiplier || !right.contractMultiplier)) {
+    differences.push("contract_spec_unverified");
+  }
   return Object.freeze({ comparable: differences.length === 0, differences: Object.freeze(differences) });
 }
 
