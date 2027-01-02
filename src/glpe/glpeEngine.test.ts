@@ -516,10 +516,46 @@ describe("GLPE six-component decision engine", () => {
       nowMs: now,
     });
     expect(result.components.D.spreads).toHaveLength(3);
-    expect(result.components.D.spreads.find(item => item.provider === "biquote" && item.venue === "fx")?.spreadBps).toBeCloseTo(1.8517, 3);
+    const biquoteSpread = result.components.D.spreads.find(item => item.provider === "biquote" && item.venue === "fx");
+    expect(biquoteSpread?.spreadBps).toBeCloseTo(1.8517, 3);
+    expect(biquoteSpread?.calibrationStatus).toBe("valid");
+    expect(biquoteSpread?.calibrationLimitations).toContain("tick_size_unverified");
     expect(result.components.C.bias).toBe("WAIT");
     expect(result.components.C.sourceCount).toBe(0);
     expect(result.decision.bias).toBe("WAIT");
+  });
+
+
+  it("applies a configured instrument tick grid without rounding raw indicative quotes", () => {
+    const quote: BiquoteQuoteEvent = {
+      type: "market_data.quote.tick",
+      version: 1,
+      provider: "biquote",
+      dataset: "INDICATIVE",
+      venue: "fx",
+      canonicalInstrumentId: target.canonicalInstrumentId,
+      quoteType: "indicative",
+      bid: "1.08000",
+      ask: "1.08020",
+      mid: "1.08010",
+      providerTimestampSeconds: Math.floor((now - 1_000) / 1_000),
+      receivedAtNs: (BigInt(now - 500) * 1_000_000n).toString(),
+      deliveryMode: "live",
+    };
+    const result = evaluateGlpe({
+      mode: "PRECISION_MODE_ENTRY_FOR_INDONESIA",
+      target: { ...target, assetClass: "fx", symbol: "EURUSD", selectedVenue: "fx" },
+      sources: [glpeSourceFromBiquoteQuote(quote, "instrument_local")],
+      nowMs: now,
+      minIndependentSources: 1,
+      calibrationRegistry: {
+        instruments: { [target.canonicalInstrumentId]: { tickSize: "0.0003" } },
+      },
+    });
+    const spread = result.components.D.spreads.find(item => item.provider === "biquote");
+    expect(spread?.calibrationStatus).toBe("degraded");
+    expect(spread?.bid).toBe(1.08);
+    expect(spread?.ask).toBe(1.0802);
   });
 
   it("converts the MPOFAE store snapshot without combining venue identities", () => {
