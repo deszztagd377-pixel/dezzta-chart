@@ -53,13 +53,25 @@ function validateProviderConfig(config) {
   if (typeof config.venue !== "string" || !config.venue || config.venue.length > 96) {
     throw new TypeError("Invalid MPOFAE venue identity");
   }
+  for (const field of ["exchange", "broker"]) {
+    const value = config[field];
+    if (value !== undefined && value !== null &&
+        (typeof value !== "string" || !value.trim() || value.length > 96)) {
+      throw new TypeError("Invalid MPOFAE " + field + " identity");
+    }
+  }
   if (config.provider === "lighter" || config.provider === "alcor_exchange") {
     if (!/^(0|[1-9][0-9]*)$/.test(String(config.marketId))) throw new TypeError("Provider market id is required");
   }
   const expectedMode = config.provider === "lighter" ? "begin_sequence" :
     config.provider === "hibachi" ? "none" : "consecutive";
   if (config.sequenceMode !== expectedMode) throw new TypeError("Provider sequence mode does not match its contract");
-  const normalized = { ...config, marketId: config.marketId == null ? null : String(config.marketId) };
+  const normalized = {
+    ...config,
+    marketId: config.marketId == null ? null : String(config.marketId),
+    exchange: config.exchange ?? null,
+    broker: config.broker ?? null,
+  };
   if (config.provider === "alcor_exchange") normalized.chain = alcorChainFromVenue(config.venue);
   return Object.freeze(normalized);
 }
@@ -169,6 +181,8 @@ export class MpoFaeProviderSession {
       canonicalInstrumentId: this.canonicalInstrumentId,
       provider: state.config.provider,
       venue: state.config.venue,
+      exchange: state.config.exchange,
+      broker: state.config.broker,
       marketType: state.config.marketType,
       status,
       reason,
@@ -178,13 +192,20 @@ export class MpoFaeProviderSession {
   }
 
   sendEvent(state, event, sequenceIntegrity) {
-    const normalizedEvent = Object.freeze({ ...event, venue: state.config.venue });
+    const normalizedEvent = Object.freeze({
+      ...event,
+      venue: state.config.venue,
+      exchange: state.config.exchange,
+      broker: state.config.broker,
+    });
     return this.send({
       type: "market_data",
       schemaVersion: 1,
       canonicalInstrumentId: this.canonicalInstrumentId,
       provider: state.config.provider,
       venue: state.config.venue,
+      exchange: state.config.exchange,
+      broker: state.config.broker,
       providerTimestampMs: event.eventTimeMs ?? null,
       receivedAtMs: this.now(),
       sequenceIntegrity,
@@ -687,6 +708,8 @@ export class MpoFaeProviderSession {
       canonicalInstrumentId: this.canonicalInstrumentId,
       provider: state.config.provider,
       venue: state.config.venue,
+      exchange: state.config.exchange,
+      broker: state.config.broker,
       reason: result.reason,
       timestampMs: this.now(),
     });
