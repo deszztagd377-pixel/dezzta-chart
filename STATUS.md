@@ -1,11 +1,24 @@
-# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD 5f1f15a
+# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — BRANCH HEAD dde7995
 
 **Branch:** `work/cloudflare-native-backend`  
-**Code HEAD:** `5f1f15a8e81230ffa14fd0d98e0b133f11d08139`  
+**Branch HEAD:** `dde7995a4efd986e80a078b18152c6b4d776b57d`  
+**Last provider/backend code head:** `34901527b7874713570754a27030cbafa585a0de`  
 **Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.  
 **Stage boundary:** Stage 1 remains OPEN/RED; this change does not close any Stage acceptance gate.  
 **PR #570:** OPEN and unmerged.
+
+
+## 2 Jan continuation execution — GLPE capability registry
+
+- Added `src/glpe/glpeIndicatorCapabilities.ts`: machine-readable mapping for all 25 fixed indicators, required source inputs, provider/asset-class source capabilities, calculation status and explicit limitations.
+- Added `src/glpe/glpeIndicatorCapabilities.test.ts`: tests for the exact 25 IDs, asset-class mapping, no BiQuote-as-trade-volume assumption, and unavailable liquidation/MBO coverage outside mapped Crypto venues.
+- Integrated the registry into `src/glpe/useGlpeAnalysis.ts`; the hook now exposes capabilities for the selected target asset class. This is metadata/UI integration, not implementation of the 25 indicator algorithms.
+- Commits: `9071dfc7c71c4719d1c10b75b95b5db72a116686` (registry), `2a94c61bbe06d3f577816fde9101565fa9c571b4` (tests), `dde7995a4efd986e80a078b18152c6b4d776b57d` (hook integration).
+- Exact current-head checks: Full Git History Secret Audit [#53239397197](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53239397197) SUCCESS; `cek-selesai` [#53239396969](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53239396969) SUCCESS; Automated Tests [#53239396961](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53239396961) QUEUED; Android APK Build [#53239397004](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53239397004) QUEUED. No pass claim is made for the queued jobs.
+- The preceding full test run on registry commit `9071dfc` and APK build are still running; exact-head completion for `dde7995` remains pending.
+- The registry keeps source capability distinct from calculation implementation. Indicators marked UNAVAILABLE/UNVERIFIED are not represented as active or NATIVE calculations. The 25 algorithms are not complete.
+- Stage 1 remains OPEN/RED. No production feed was activated. No production deployment, provider-to-Android same-event proof, or physical-device E2E is inferred from these commits.
 
 ## 2 Jan engineering delta — bounded MPOFAE L2 replay
 
