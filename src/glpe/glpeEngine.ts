@@ -591,7 +591,12 @@ export function glpeSourcesFromMpoFae(
     scope,
     bookState: source.bookState,
     lastReceivedAtMs: source.lastReceivedAtMs,
-    events: source.recentEvents.map(event => ({
+    events: [
+      ...source.recentEvents.filter(event =>
+        !["book_snapshot", "book_delta", "mbo_order_event", "book_reset"].includes(event.type)),
+      ...(source.bookSnapshot ? [source.bookSnapshot] : []),
+      ...source.bookEventsSinceSnapshot,
+    ].sort((left, right) => left.receivedAtMs - right.receivedAtMs).map(event => ({
       type: event.type,
       event: event.event,
       receivedAtMs: event.receivedAtMs,
