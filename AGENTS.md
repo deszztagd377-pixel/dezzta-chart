@@ -529,3 +529,21 @@ This addendum records the latest owner-provided Master Engineering & AI Continua
 - User-scoped feed lifecycle remains mandatory: one selected pair, stop old stream before new, exit closes streaming, manual OFF persists and no silent restart.
 
 This 2 January 2027 owner directive supersedes earlier deadline dates in historical prompt copies. The explicit cTrader retirement and six-provider roster above supersede any historical cTrader acceptance text. Historical records remain preserved for auditability.
+
+
+---
+
+## OWNER MASTER SPECIFICATION ADDENDUM — 2 JANUARY 2027
+
+This addendum is the latest owner-authorized continuation directive and supersedes older conflicting instructions in this file. Preserve all compatible repository rules and original Stage 1–6 acceptance criteria.
+
+- Fixed provider roster: Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader is retired and must not be reactivated or scheduled for implementation.
+- Architecture: MPOFAE complementary multi-provider aggregation with strict provider/venue/instrument/data-type attribution and venue-isolated books; one universal GLPE analysis engine integrated with MPOFAE.
+- Preserve all 25 indicators and their honest NATIVE / DERIVED / ESTIMATED / UNAVAILABLE / UNVERIFIED capability labels. Do not imply algorithms or inputs exist merely because a capability row exists.
+- User modes remain GLOBAL, INDONESIA, and PRECISION MODE ENTRY FOR INDONESIA. Local crypto sources remain Indodax, FLOQ, Pluang, and Binance.
+- Permanent zero-cost requirement: Rp0; no paid service, paid tier, billing activation, payment method, or risky trial. Public API access is not redistribution permission.
+- Stage deadlines: Stage 1–3 by 5 January 2027; Stage 4–6 by 7 January 2027. No unilateral date change, stage addition, scope reduction, stage skipping, or acceptance-criteria weakening.
+- Streaming invariant: only the selected pair streams; stop the old pair before starting the new one; app exit means OFF; manual OFF persists across reopen until deliberate ON.
+- Binance reporting must be concise and action-oriented. Do not repeatedly label Binance as BLOCKED; describe the precise unfinished operation or evidence instead. Never hide a real dependency or claim success without evidence.
+- Continue from the current repository state. Preserve GREEN work, inspect history/contracts before edits, parallelize only independent work, run focused tests and regression tests, and update STATUS.md/status.json with evidence after changes.
+- Never claim physical-device E2E, same-event Worker-to-APK delivery, live provider activation, rights approval, or Stage completion without direct evidence. Do not change production feed controls merely to create a test result.
