@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Activity, ArrowUpRight, BarChart3, BookOpen, ChevronDown, ChevronRight, CircleHelp, Droplets, Gauge, Layers, PlayCircle, RadioTower, ShieldCheck, Waves, Wrench } from 'lucide-react';
 import type { SpotInstrument } from '../services/spotMarketDataClient';
+import GlpeAnalysisPanel from "./GlpeAnalysisPanel";
 import { useSpotMarketDataSeriesSnapshot } from '../services/spotMarketDataSeriesStore';
 import './MarketDetailPanel.css';
 
@@ -77,6 +78,7 @@ const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenW
         <button type="button" onClick={onOpenWatchlist}>Open Watchlist <ArrowUpRight size={14}/></button>
       </div>}
       {spotInstrument && <SpotCandleSnapshot instrument={spotInstrument}/>}
+      <GlpeAnalysisPanel instrument={spotInstrument} />
 
       <div className={`pair-detail__feature-grid ${tab === "analysis" ? "pair-detail__feature-grid--shortcuts" : ""}`}>
         {displayedModules.map(({ title, detail, icon: Icon }) => (
