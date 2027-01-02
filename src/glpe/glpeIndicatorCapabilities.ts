@@ -85,9 +85,11 @@ export function getGlpeIndicatorCapability(id: number): GlpeIndicatorCapability 
 export function getGlpeIndicatorCapabilitiesForAssetClass(
   assetClass: GlpeCapabilityAssetClass,
 ): readonly GlpeIndicatorCapability[] {
-  return GLPE_INDICATOR_CAPABILITIES.filter(item =>
-    (item.nativeProviders[assetClass]?.length ?? 0) > 0,
-  );
+  // Keep all 25 indicators visible for every asset class. An empty provider list
+  // is an explicit UNAVAILABLE capability, not a reason to hide the indicator.
+  // Consumers must inspect nativeProviders[assetClass] and calculationStatus
+  // independently before enabling a calculation or rendering a value.
+  return GLPE_INDICATOR_CAPABILITIES;
 }
 
 export function hasNativeGlpeIndicatorInputs(
