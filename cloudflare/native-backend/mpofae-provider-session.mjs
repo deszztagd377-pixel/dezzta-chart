@@ -536,6 +536,7 @@ export class MpoFaeProviderSession {
     state.marketBackfillInProgress = true;
     const controller = new AbortController();
     state.marketBackfillController = controller;
+    const timeout = this.setTimeout(() => controller.abort(), 8_000);
     let recovered = 0;
     try {
       while (state.marketTradeBuffer.length > 0) {
@@ -551,7 +552,9 @@ export class MpoFaeProviderSession {
           signal: controller.signal,
         });
         if (!response.ok) throw new Error("strike_trade_backfill_http_" + response.status);
-        const rows = parseStrikeRestTrades(await response.json(), {
+        const payload = await response.json();
+        if (this.stopped || state.marketSocket !== socket || controller.signal.aborted) return;
+        const rows = parseStrikeRestTrades(payload, {
           symbol: state.config.symbol,
           marketType: state.config.marketType,
         }).slice().sort((left, right) =>
@@ -559,6 +562,7 @@ export class MpoFaeProviderSession {
             BigInt(left.sequence) > BigInt(right.sequence) ? 1 : 0);
         let progressed = false;
         for (const row of rows) {
+          if (this.stopped || state.marketSocket !== socket || controller.signal.aborted) return;
           const sequence = BigInt(row.sequence);
           const last = BigInt(state.marketLastTradeSequence);
           if (sequence <= last) continue;
@@ -602,6 +606,7 @@ export class MpoFaeProviderSession {
         }
       }
     } finally {
+      this.clearTimeout(timeout);
       state.marketBackfillController = null;
       state.marketBackfillInProgress = false;
     }
