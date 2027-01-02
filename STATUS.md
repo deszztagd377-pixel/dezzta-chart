@@ -236,3 +236,14 @@
 - Feed safety read-back: MPOFAE global OFF, global WebSocket OFF, OHLCV OFF, enabled per-user feed rows 0. D1 query metadata reports zero rows written; no control or provider approval was changed.
 - PR #570 remains OPEN and diverged 130 commits ahead / 232 behind; no merge or force-push performed.
 - Stage 1 remains OPEN/RED. Gate 10 remains 0/10. Binance authenticated live WSS and Worker→APK same-event proof remain outstanding; physical-device E2E remains NOT TESTED. S1-b remains BLOCKED. No stage status is promoted by this audit.
+
+
+## 2 Jan 2027 — Universal Configuration & Calibration repair
+
+- Branch: `work/cloudflare-native-backend`; application code HEAD: `96417661ea9993bb4e76f91ef0cfdf26992d87cf`.
+- Root cause at `329c155`: the BiQuote symbol calibration mapper was imported by a regression test but not implemented; the canonical instrument contract and registry builder omitted optional contract size, tick value, lot size and explicit precision metadata. The exact failing CI run was #53313227641 (2 failed, 909 passed, 1 skipped).
+- Fix commits: `4bf024fb76122030133fc6740c8f3c86a773f2a3` (canonical optional metadata), `841d962ebde4d6e5dfef7cbfc65b2a56806540fa` (BiQuote mapper + registry propagation), `96417661ea9993bb4e76f91ef0cfdf26992d87cf` (safe precision guards and decimal parsing).
+- Exact-head Android APK Build #53313542633 SUCCESS: frontend tests, typecheck, web build, Android wrapper generation and APK assembly succeeded. CI artifact #18472725289: 14,983,095 bytes; artifact ZIP SHA-256 `cff9004a093016d8c39196fd1891a801d867d9bf0c779e0bfab0d0826b34cc37`; expires 9 Jan 2027. [Artifact](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53313542633/artifacts/18472725289).
+- Full Git History Secret Audit #53313542567 SUCCESS; `cek-selesai` #53313542783 SUCCESS. Automated Tests #53313542727 was still IN_PROGRESS when this note was written; no full-suite pass is claimed until terminal success.
+- BiQuote official catalogue schema documents name/description/type/exchange/source, not digits/tickSize/tickValue/contractSize. Mapper therefore consumes only explicit optional values; it does not manufacture specifications. BiQuote remains indicative L1, not depth, MBO or executed trade volume. No live provider mapping, source-rights approval, production feed activation, or Worker→APK delivery was changed.
+- No Binance live benchmark was triggered by this GLPE-only change. Stage 1 remains OPEN/RED; S1-a remains YELLOW, S1-b BLOCKED, S1-c YELLOW, and S1-d/e/f/g remain YELLOW. No Stage was marked complete.
