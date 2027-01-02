@@ -1,7 +1,7 @@
 # DEZZTA CHART: aturan kerja agen
 
 APK analisis order flow, BUKAN eksekusi transaksi. Branch: work/cloudflare-native-backend.
-Tenggat Stage 1-6: sebelum 5 Januari 2027. Sekarang Stage 1. Dilarang menambah stage.
+Tenggat aktif (arahan pemilik 2 Jan 2027): Stage 1-3 paling lambat 5 Jan 2027; Stage 4-6 paling lambat 7 Jan 2027. Sekarang Stage 1. Dilarang menambah stage.
 
 ## Lingkaran kerja (wajib)
 1. Baca status.json, commit, PR, dan CI. Jangan mengulang yang sudah hijau.
