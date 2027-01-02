@@ -3,7 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 MIGRATIONS = sorted((ROOT / "migrations").glob("*.sql"))
-assert len(MIGRATIONS) == 17, f"Expected 17 ordered D1 migrations, got {len(MIGRATIONS)}"
+assert len(MIGRATIONS) == 18, f"Expected 18 ordered D1 migrations, got {len(MIGRATIONS)}"
 
 db = sqlite3.connect(":memory:")
 db.execute("PRAGMA foreign_keys = ON")
@@ -17,7 +17,7 @@ required_columns = {
     "provider_hub_leases": {"hub_key", "lease_token", "updated_at_ms"},
     "ohlcv_provider_mappings": {"publisher_id", "instrument_id", "bucket_policy"},
     "ohlcv_websocket_tickets": {"series_identity_json"},
-    "spot_provider_mappings": {"market_type"},
+    "spot_provider_mappings": {"market_type", "calibration_metadata_json"},
     "spot_market_data_control": {"updated_by"},
     "spot_websocket_tickets": {"raw_symbol", "origin", "consumed_at_ms"},
     "spot_instrument_shards": {"last_seen_at_ms"},
