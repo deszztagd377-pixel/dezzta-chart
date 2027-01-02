@@ -19,6 +19,7 @@ export interface MarketCalibrationProfile {
   quoteDecimals?: number;
   contractSize?: string;
   contractMultiplier?: string;
+  tickValue?: string;
   timestampUnit?: ProviderTimestampUnit;
   maxQuoteAgeMs?: number;
   maxFutureSkewMs?: number;
@@ -429,6 +430,49 @@ export function detectCalibrationDrift(
  * registry. Missing broker/provider semantics remain absent and therefore
  * UNVERIFIED; this mapper never guesses contract size, timezone or volume type.
  */
+export interface BiQuoteSymbolMetadata {
+  name?: string | null;
+  type?: string | null;
+  digits?: number | null;
+  tickSize?: number | string | null;
+  tickValue?: number | string | null;
+  contractSize?: number | string | null;
+}
+
+/**
+ * Maps only explicit BiQuote symbol specification fields. Indicative quotes
+ * are L1 bid/ask data: this mapping deliberately does not infer trades,
+ * volume semantics, market depth, or session calendars.
+ */
+export function marketCalibrationProfileFromBiQuoteSymbol(
+  symbol: BiQuoteSymbolMetadata,
+): MarketCalibrationProfile {
+  const profile: MarketCalibrationProfile = { depthSemantics: "none" };
+  const digits = symbol.digits;
+  if (typeof digits === "number" && Number.isSafeInteger(digits) && digits >= 0 && digits <= 24) {
+    profile.pricePrecision = digits;
+  }
+  const decimalText = (value: number | string | null | undefined): string | null => {
+    if (typeof value === "number") {
+      if (!Number.isFinite(value) || value <= 0) return null;
+      const text = String(value);
+      return /^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(text) ? text : null;
+    }
+    return typeof value === "string" && /^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(value) &&
+      finitePositive(value) !== null ? value : null;
+  };
+  const tickSize = decimalText(symbol.tickSize);
+  const tickValue = decimalText(symbol.tickValue);
+  const contractSize = decimalText(symbol.contractSize);
+  if (tickSize) {
+    profile.tickSize = tickSize;
+    if (profile.pricePrecision === undefined) profile.pricePrecision = decimalPrecision(tickSize) ?? undefined;
+  }
+  if (tickValue) profile.tickValue = tickValue;
+  if (contractSize) profile.contractSize = contractSize;
+  return Object.freeze(profile);
+}
+
 export function buildMarketCalibrationRegistry(
   instruments: readonly CanonicalInstrument[],
 ): MarketCalibrationRegistry {
@@ -440,14 +484,25 @@ export function buildMarketCalibrationRegistry(
       profile.tickSize = instrument.tickSize;
       profile.pricePrecision = decimalPrecision(instrument.tickSize) ?? undefined;
     }
+    if (validScale(instrument.pricePrecision)) profile.pricePrecision = instrument.pricePrecision;
     if (typeof instrument.quantityIncrement === "string" &&
         finitePositive(instrument.quantityIncrement) !== null) {
       profile.quantityIncrement = instrument.quantityIncrement;
       profile.quantityPrecision = decimalPrecision(instrument.quantityIncrement) ?? undefined;
     }
+    if (validScale(instrument.quantityPrecision)) profile.quantityPrecision = instrument.quantityPrecision;
     if (typeof instrument.contractMultiplier === "string" &&
         finitePositive(instrument.contractMultiplier) !== null) {
       profile.contractMultiplier = instrument.contractMultiplier;
+    }
+    if (typeof instrument.contractSize === "string" && finitePositive(instrument.contractSize) !== null) {
+      profile.contractSize = instrument.contractSize;
+    }
+    if (typeof instrument.tickValue === "string" && finitePositive(instrument.tickValue) !== null) {
+      profile.tickValue = instrument.tickValue;
+    }
+    if (typeof instrument.lotSize === "string" && finitePositive(instrument.lotSize) !== null) {
+      profile.lotSize = instrument.lotSize;
     }
     if (typeof instrument.sessionCalendarId === "string" && instrument.sessionCalendarId.trim()) {
       profile.marketSession = instrument.sessionCalendarId;
