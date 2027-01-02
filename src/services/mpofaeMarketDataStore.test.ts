@@ -47,6 +47,24 @@ describe("MPOFAE market-data store", () => {
     expect(snapshot.sources[1].eventCounts.book_snapshot).toBe(1);
   });
 
+  it("keeps same provider and venue isolated when broker identity differs", () => {
+    const store = new MpoFaeMarketDataStore();
+    const first = event({
+      exchange: "lighter", broker: "broker-a",
+      event: { ...event().event, exchange: "lighter", broker: "broker-a" },
+    });
+    const second = event({
+      exchange: "lighter", broker: "broker-b",
+      event: { ...event().event, exchange: "lighter", broker: "broker-b" },
+    });
+    expect(store.publish(first)).toBe(true);
+    expect(store.publish(second)).toBe(true);
+    const snapshot = store.getSnapshot(instrumentA);
+    expect(snapshot.sources).toHaveLength(2);
+    expect(snapshot.sources.map(source => source.broker)).toEqual(["broker-a", "broker-b"]);
+    expect(snapshot.sources.every(source => source.exchange === "lighter")).toBe(true);
+  });
+
   it("keeps canonical instruments isolated and rejects mismatched source identity", () => {
     const store = new MpoFaeMarketDataStore();
     expect(store.publish(event({ canonicalInstrumentId: instrumentB }))).toBe(true);
