@@ -5,6 +5,7 @@ import { requestSpotWebSocketTicket } from '../services/spotWebSocketTicket';
 import { fetchSpotInstruments, selectPreferredSpotInstrument, syncSpotCatalog, type SpotInstrument } from '../services/spotMarketDataClient';
 import { fetchBinanceSpotPublicCatalog } from '../services/binanceSpotBookTicker';
 import { spotMarketDataSeriesStore } from '../services/spotMarketDataSeriesStore';
+import { binanceSpotGlpeEventStore } from '../services/binanceSpotGlpeEventStore';
 import { scannerDepthSnapshotStore } from '../services/scannerPairDepthStore';
 import { observeSpotStreamBackground, shouldRetrySpotStreamAfterControlCheck, waitForPreviousSpotStreamShutdown } from '../services/spotStreamLifecycle';
 import { canSpotStream } from '../services/marketStreamEligibility';
@@ -141,6 +142,7 @@ const SpotMarketDataPanel: React.FC<{
     setEnabled(false);
     if (selected) spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
     setEvents([]);
+    if (selected) binanceSpotGlpeEventStore.clear(selected.canonicalInstrumentId);
     setStatus(instruments.length ? 'closed' : 'unavailable');
     try {
       const idToken = await user.getIdToken();
@@ -238,7 +240,10 @@ const SpotMarketDataPanel: React.FC<{
     }
     const selectedPairIsOpenInMainChart = canSpotStream(chartInstrumentId, selected?.canonicalInstrumentId);
     if (!enabled || !isActive || !user || !httpApiBaseUrl.trim() || !marketDataApiBaseUrl.trim() || !selected || !selectedPairIsOpenInMainChart || globalControl?.enabled === false) {
-      if (selected) spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
+      if (selected) {
+        spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
+        binanceSpotGlpeEventStore.clear(selected.canonicalInstrumentId);
+      }
       setEvents([]);
       if (!enabled || !selectedPairIsOpenInMainChart || globalControl?.enabled === false) {
         setStatus(instruments.length ? 'closed' : 'unavailable');
@@ -271,6 +276,7 @@ const SpotMarketDataPanel: React.FC<{
         canonicalInstrumentId: selected.canonicalInstrumentId,
         rawSymbol: selected.rawSymbol,
       });
+      binanceSpotGlpeEventStore.clear(selected.canonicalInstrumentId);
       setEvents([]);
       setEnabled(false);
       setStatus('closed');
@@ -309,6 +315,7 @@ const SpotMarketDataPanel: React.FC<{
         retryControlCheckInFlight = false;
       }
     };
+    binanceSpotGlpeEventStore.clear(selected.canonicalInstrumentId);
     const connect = async () => {
       if (!active || connecting) return;
       connecting = true;
@@ -350,6 +357,9 @@ const SpotMarketDataPanel: React.FC<{
                 rawSymbol: selected.rawSymbol,
               }, event);
             }
+            if (event.type === 'trade' || event.type === 'book_ticker') {
+              binanceSpotGlpeEventStore.publish(selected.canonicalInstrumentId, selected.venue, selected.rawSymbol, event);
+            }
             if (event.type === 'depth_update') {
               scannerDepthSnapshotStore.publish(event, {
                 canonicalInstrumentId: selected.canonicalInstrumentId,
@@ -367,11 +377,13 @@ const SpotMarketDataPanel: React.FC<{
           onError: (reason) => {
             if (!active) return;
             spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
+            binanceSpotGlpeEventStore.clear(selected.canonicalInstrumentId);
             setError(reason.message);
           },
           onClose: () => {
             if (!active) return;
             spotMarketDataSeriesStore.markStale({ canonicalInstrumentId: selected.canonicalInstrumentId, rawSymbol: selected.rawSymbol });
+            binanceSpotGlpeEventStore.clear(selected.canonicalInstrumentId);
             void verifyServerBeforeRetry();
           },
         });
@@ -390,6 +402,7 @@ const SpotMarketDataPanel: React.FC<{
     void connect();
     return () => {
       active = false;
+      binanceSpotGlpeEventStore.clear(selected.canonicalInstrumentId);
       removeBackgroundObserver();
       if (retryTimer) clearTimeout(retryTimer);
       if (connection) {
