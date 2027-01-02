@@ -242,6 +242,7 @@ async function checkSchema(db) {
     ["ohlcv_provider_mappings", "bucket_policy"],
     ["ohlcv_websocket_tickets", "series_identity_json"],
     ["spot_provider_mappings", "market_type"],
+    ["spot_provider_mappings", "calibration_metadata_json"],
     ["spot_market_data_control", "updated_by"],
     ["spot_websocket_tickets", "raw_symbol"],
     ["spot_instrument_shards", "last_seen_at_ms"],
@@ -782,6 +783,38 @@ async function readBoundedBinanceExchangeInfo(response) {
   }
 }
 
+function normalizeBinanceSpotCalibrationMetadata(value, expectedSymbol) {
+  const row = value && typeof value === "object" && !Array.isArray(value) &&
+    value.calibrationMetadata && typeof value.calibrationMetadata === "object"
+    ? value.calibrationMetadata : value;
+  if (!row || typeof row !== "object" || Array.isArray(row) ||
+      row.symbol !== expectedSymbol || row.status !== "TRADING" || !Array.isArray(row.filters)) return "{}";
+  const allowedFields = {
+    PRICE_FILTER: ["minPrice", "maxPrice", "tickSize"],
+    LOT_SIZE: ["minQty", "maxQty", "stepSize"],
+    MARKET_LOT_SIZE: ["minQty", "maxQty", "stepSize"],
+    MIN_NOTIONAL: ["minNotional", "notional"],
+    NOTIONAL: ["minNotional", "notional", "maxNotional"],
+  };
+  const filters = [];
+  for (const raw of row.filters) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return "{}";
+    const fields = allowedFields[raw.filterType];
+    if (!fields) continue;
+    const normalized = { filterType: raw.filterType };
+    for (const field of fields) {
+      if (raw[field] === undefined) continue;
+      if (typeof raw[field] !== "string" || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(raw[field])) return "{}";
+      normalized[field] = raw[field];
+    }
+    filters.push(normalized);
+  }
+  if (!filters.some(item => item.filterType === "PRICE_FILTER") ||
+      !filters.some(item => item.filterType === "LOT_SIZE" && typeof item.stepSize === "string")) return "{}";
+  const serialized = JSON.stringify({ symbol: expectedSymbol, status: "TRADING", filters });
+  return serialized.length <= 8_192 ? serialized : "{}";
+}
+
 async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = Date.now(), trustedPrincipal = null) {
   if (!validDbBinding(env?.DB)) return json({ error: "spot_catalogue_store_unavailable" }, 503);
   if (typeof env.WEBSOCKET_OWNER_UID !== "string" || !env.WEBSOCKET_OWNER_UID.trim()) {
@@ -853,6 +886,7 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
         baseAsset: item.baseAsset,
         quoteAsset: item.quoteAsset,
         isSpotTradingAllowed: true,
+        ...(item.calibrationMetadata ? { calibrationMetadata: item.calibrationMetadata } : {}),
       });
     }
     payload = { symbols };
@@ -950,11 +984,21 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
   }
   const selected = allowlist.allTradingSpot
     ? [...sourceBySymbol.values()]
-      .map(row => ({ symbol: row.symbol, baseAsset: row.baseAsset, quoteAsset: row.quoteAsset }))
+      .map(row => ({
+        symbol: row.symbol,
+        baseAsset: row.baseAsset,
+        quoteAsset: row.quoteAsset,
+        calibrationMetadataJson: normalizeBinanceSpotCalibrationMetadata(row, row.symbol),
+      }))
       .sort((left, right) => left.symbol.localeCompare(right.symbol))
     : allowedSymbols.map(symbol => {
       const row = sourceBySymbol.get(symbol);
-      return row ? { symbol, baseAsset: row.baseAsset, quoteAsset: row.quoteAsset } : null;
+      return row ? {
+        symbol,
+        baseAsset: row.baseAsset,
+        quoteAsset: row.quoteAsset,
+        calibrationMetadataJson: normalizeBinanceSpotCalibrationMetadata(row, symbol),
+      } : null;
     });
   if (selected.some(row => row === null)) {
     return json({
@@ -998,11 +1042,12 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
         "is_active=1,updated_at_ms=excluded.updated_at_ms",
       ).bind(canonicalId, item.symbol, name, item.baseAsset, item.quoteAsset, nowMs, nowMs));
       statements.push(env.DB.prepare(
-        "INSERT INTO spot_provider_mappings(provider,dataset,market_type,raw_symbol,base_asset,quote_asset,canonical_id,valid_from_ns,valid_to_ns,created_at_ms) " +
-        "VALUES('binance_spot','SPOT','spot',?,?,?,?, '0',NULL,?) " +
+        "INSERT INTO spot_provider_mappings(provider,dataset,market_type,raw_symbol,base_asset,quote_asset,canonical_id,valid_from_ns,valid_to_ns,created_at_ms,calibration_metadata_json) " +
+        "VALUES('binance_spot','SPOT','spot',?,?,?,?, '0',NULL,?,?) " +
         "ON CONFLICT(provider,dataset,raw_symbol,valid_from_ns) DO UPDATE SET base_asset=excluded.base_asset," +
-        "quote_asset=excluded.quote_asset,canonical_id=excluded.canonical_id,valid_to_ns=NULL,created_at_ms=excluded.created_at_ms",
-      ).bind(item.symbol, item.baseAsset, item.quoteAsset, canonicalId, nowMs));
+        "quote_asset=excluded.quote_asset,canonical_id=excluded.canonical_id,valid_to_ns=NULL,created_at_ms=excluded.created_at_ms," +
+        "calibration_metadata_json=excluded.calibration_metadata_json",
+      ).bind(item.symbol, item.baseAsset, item.quoteAsset, canonicalId, nowMs, item.calibrationMetadataJson));
       statements.push(env.DB.prepare(
         "INSERT INTO instrument_entitlements(subject_id,canonical_id,status,granted_at_ms,revoked_at_ms) " +
         "VALUES('__public__',?,'active',?,NULL) ON CONFLICT(subject_id,canonical_id) DO UPDATE SET " +
@@ -1104,13 +1149,26 @@ async function listPublicSpotInstruments(env) {
     }
     const result = await env.DB.prepare(
       "SELECT i.canonical_id AS canonicalInstrumentId, i.symbol, m.raw_symbol AS rawSymbol, " +
-      "m.base_asset AS baseAsset, m.quote_asset AS quoteAsset, lower(i.venue) AS venue " +
+      "m.base_asset AS baseAsset, m.quote_asset AS quoteAsset, lower(i.venue) AS venue, " +
+      "m.calibration_metadata_json AS calibrationMetadataJson " +
       "FROM spot_provider_mappings m JOIN instruments i ON i.canonical_id=m.canonical_id " +
       "WHERE m.provider='binance_spot' AND m.dataset='SPOT' AND m.market_type='spot' " +
       "AND m.valid_from_ns<=? AND (m.valid_to_ns IS NULL OR m.valid_to_ns>?) " +
       "AND i.is_active=1 ORDER BY m.raw_symbol,m.canonical_id LIMIT ?",
     ).bind(nowNs, nowNs, SPOT_CATALOG_LIMIT).all();
-    const instruments = Array.isArray(result.results) ? result.results : [];
+    const instruments = (Array.isArray(result.results) ? result.results : []).map(row => {
+      let calibrationMetadata = null;
+      try {
+        const parsed = typeof row.calibrationMetadataJson === "string"
+          ? JSON.parse(row.calibrationMetadataJson) : null;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed) &&
+            parsed.symbol === row.rawSymbol && parsed.status === "TRADING" && Array.isArray(parsed.filters)) {
+          calibrationMetadata = parsed;
+        }
+      } catch {}
+      const { calibrationMetadataJson, ...identity } = row;
+      return calibrationMetadata ? { ...identity, calibrationMetadata } : identity;
+    });
     if (instruments.length !== state.item_count) {
       return json({ error: "spot_catalogue_readback_mismatch", expected: state.item_count,
         actual: instruments.length }, 503);
@@ -1140,7 +1198,8 @@ async function listAuthorizedSpotInstruments(request, env, fetchImpl = fetch) {
   try {
     const result = await env.DB.prepare(
       "SELECT i.canonical_id AS canonicalInstrumentId, i.symbol, m.raw_symbol AS rawSymbol, " +
-      "m.base_asset AS baseAsset, m.quote_asset AS quoteAsset, lower(i.venue) AS venue " +
+      "m.base_asset AS baseAsset, m.quote_asset AS quoteAsset, lower(i.venue) AS venue, " +
+      "m.calibration_metadata_json AS calibrationMetadataJson " +
       "FROM spot_provider_mappings m JOIN instruments i ON i.canonical_id=m.canonical_id " +
       "JOIN instrument_entitlements e ON e.canonical_id=i.canonical_id " +
       "WHERE m.provider='binance_spot' AND m.dataset='SPOT' AND m.market_type='spot' " +
@@ -1150,7 +1209,20 @@ async function listAuthorizedSpotInstruments(request, env, fetchImpl = fetch) {
       "WHERE s.provider='binance_spot' AND s.dataset='SPOT' AND s.sync_state='ready') " +
       "ORDER BY m.raw_symbol,m.canonical_id LIMIT ?",
     ).bind(nowNs, nowNs, SPOT_CATALOG_LIMIT).all();
-    return json({ provider: "binance_spot", dataset: "SPOT", marketType: "spot", instruments: result.results || [] });
+    const instruments = (result.results || []).map(row => {
+      let calibrationMetadata = null;
+      try {
+        const parsed = typeof row.calibrationMetadataJson === "string"
+          ? JSON.parse(row.calibrationMetadataJson) : null;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed) &&
+            parsed.symbol === row.rawSymbol && parsed.status === "TRADING" && Array.isArray(parsed.filters)) {
+          calibrationMetadata = parsed;
+        }
+      } catch {}
+      const { calibrationMetadataJson, ...identity } = row;
+      return calibrationMetadata ? { ...identity, calibrationMetadata } : identity;
+    });
+    return json({ provider: "binance_spot", dataset: "SPOT", marketType: "spot", instruments });
   } catch { return json({ error: "spot_catalogue_unavailable" }, 503); }
 }
 
