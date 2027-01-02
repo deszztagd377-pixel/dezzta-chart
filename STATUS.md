@@ -2,6 +2,7 @@
 
 **Branch:** `work/cloudflare-native-backend`  
 **Current code/test HEAD:** `c43e251d48cf76d59c7bd2ee224ac767fbdd2560`  
+**Latest branch tip:** documentation-only status commit `5f9eb4c4962161a57857803c8c4bb7182dbe9351`; application code/test HEAD remains `c43e251`.  
 **Latest production deployment:** GitHub Actions #53287587325 on code HEAD `24a2d78`. This deployment predates PR #574 and PR #575; neither merged PR is claimed as production-deployed.  
 **Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.
@@ -10,7 +11,7 @@
 
 - **PR #574 — merged** at `20891c33197284e1521ea1d5818db13b7d416eb4`. Added source-specific calibration identity, provider metadata mappers and regression tests. Exact-head Automated Tests #53321797380, Android APK Build #53321797392, Full Git History Secret Audit #53321797442 and `cek-selesai` #53321797360 succeeded. The PR established calibration primitives; it did not wire provider metadata into the live APK data path.
 - **PR #575 — merged** at `c43e251d48cf76d59c7bd2ee224ac767fbdd2560`. GLPE now applies the calibration registry to the freshest available L1 quote or L2 best-book snapshot instead of bypassing calibration for L2-derived spread. Added exact-decimal best bid/ask extraction and a regression test. Exact-head Automated Tests #53323945290, Android APK Build #53323945311, Full Git History Secret Audit #53323945310 and `cek-selesai` #53323945297 succeeded.
-- **PR #576 — OPEN / DRAFT** at head `16f6ffce9510e8cadc3d30373edcaee60e34f298`. It adds a Binance Spot metadata ingestion path (PRICE_FILTER, LOT_SIZE, MARKET_LOT_SIZE, NOTIONAL), D1 migration 0018, readback, client parsing and GLPE runtime registry wiring. CI is running. It is deliberately not merged or deployed: public API access does not establish redistribution rights. Keep it `BLOCKED — RIGHTS VERIFICATION` until written permission for the intended DEZZTA use is established.
+- **PR #576 — OPEN / DRAFT** at latest head `2758b7bdc9f515e8853e970519c4ec26b1f51613` (D1 migration count checks updated to 18 after CI caught stale hard-coded 17-migration assertions). It adds a Binance Spot metadata ingestion path (PRICE_FILTER, LOT_SIZE, MARKET_LOT_SIZE, NOTIONAL), D1 migration 0018, readback, client parsing and GLPE runtime registry wiring. CI is running. It is deliberately not merged or deployed: public API access does not establish redistribution rights. Keep it `BLOCKED — RIGHTS VERIFICATION` until written permission for the intended DEZZTA use is established.
 
 ## Calibration truth boundary
 
