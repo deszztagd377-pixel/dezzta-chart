@@ -151,7 +151,7 @@ const App: React.FC = () => {
       <div hidden={!isMarketsActive} aria-hidden={!isMarketsActive}>
         <BiquoteQuotePanel
           apiBaseUrl={biquoteApiBaseUrl}
-          isActive={isMarketsActive || isPairDetailActive}
+          isActive={(isMarketsActive || isPairDetailActive) && canBiquoteStream(true, Boolean(selectedSpotChart), selectedContractEnabled)}
           onInstrumentChange={handleBiquoteInstrumentChange}
           onQuoteChange={handleBiquoteQuoteChange}
         />
@@ -229,7 +229,7 @@ const App: React.FC = () => {
         {isPairDetailActive && (
           <section className="content-panel is-active" aria-label="Market Detail in This Pair">
             <MarketDetailPanel
-              pairLabel={selectedSpotChart?.rawSymbol ?? selectedContract?.raw_symbol ?? null}
+              pairLabel={selectedBiquoteInstrument?.symbol ?? selectedSpotChart?.rawSymbol ?? selectedContract?.raw_symbol ?? null}
               spotInstrument={selectedSpotChart}
               biquoteInstrument={selectedBiquoteInstrument}
               biquoteQuote={selectedBiquoteQuote}
