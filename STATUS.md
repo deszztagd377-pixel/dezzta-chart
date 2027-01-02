@@ -1,7 +1,7 @@
-# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD dde7995
+# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD 37c64ae
 
 **Branch:** `work/cloudflare-native-backend`  
-**Latest code/test HEAD:** `dde7995a4efd986e80a078b18152c6b4d776b57d`  
+**Latest code/test HEAD:** `37c64aec9644b35de9ff4c34acd558b0e5074658`  
 **Last provider/backend code head:** `34901527b7874713570754a27030cbafa585a0de`  
 **Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.  
@@ -20,6 +20,18 @@
 - The preceding full test run on registry commit `9071dfc` and APK build are still running; exact-head completion for `dde7995` remains pending.
 - The registry keeps source capability distinct from calculation implementation. Indicators marked UNAVAILABLE/UNVERIFIED are not represented as active or NATIVE calculations. The 25 algorithms are not complete.
 - Stage 1 remains OPEN/RED. No production feed was activated. No production deployment, provider-to-Android same-event proof, or physical-device E2E is inferred from these commits.
+
+
+## 2 Jan continuation — asset-class visibility and explicit capability flags
+
+- Root cause: `getGlpeIndicatorCapabilitiesForAssetClass()` filtered out indicators with no mapped provider. FX, precious metals and index CFD therefore returned only indicator 25, hiding the other 24 fixed indicators rather than representing them as unavailable.
+- Fix cycle 1: registry now returns all 25 identities for every supported asset class. Missing provider mappings remain empty and are not promoted to NATIVE/available.
+- Fix cycle 2: introduced `GlpeAssetClassIndicatorCapability` with explicit `assetClass`, `availableProviders`, and `hasNativeInputs`; `useGlpeAnalysis` now returns this typed asset-class view. Algorithm `calculationStatus` remains independent from source-input availability.
+- Regression tests assert all 25 IDs for Crypto, FX, Metals and Indices CFD; BiQuote is only mapped to indicative reference context for FX/Metals/Indices, and unsupported trade/depth/MBO/liquidation inputs remain unavailable.
+- Commits: `262a515477daad9c86a03b9d0e55a0ff854a0a3d` (all 25 visible), `8b8d04c83b4adc1480d8e2a810c9ede681c260b0` (tests), `553bbb8fa2453b7a8e4f3669f2b65cd84a64be64` (typed capability result), `f99016a834a240935146e0fc54348f563d6f0465` (typed flags tests), `37c64aec9644b35de9ff4c34acd558b0e5074658` (hook type integration).
+- Exact-head workflows for `37c64ae`: `cek-selesai` [#53240062568](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53240062568) SUCCESS; Automated Tests [#53240062512](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53240062512) PENDING; Full Git History Secret Audit [#53240062553](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53240062553) IN PROGRESS; Android APK Build [#53240062583](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53240062583) PENDING. No test/build success is claimed for this exact HEAD yet.
+- Earlier intermediate runs were cancelled by newer commits; they are not treated as failed tests or passed verification. Preserve only exact-head results above.
+- Scope remains capability metadata and hook typing. It does not implement indicator algorithms, add provider feeds, change the fixed roster, enable data, or establish redistribution rights. Stage 1 remains OPEN/RED.
 
 ## 2 Jan engineering delta — bounded MPOFAE L2 replay
 
