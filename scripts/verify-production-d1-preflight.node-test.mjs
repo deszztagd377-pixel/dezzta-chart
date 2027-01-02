@@ -7,7 +7,7 @@ const ready = {
   d1Migrations: { appliedCount: 18, latestId: 18 },
 };
 const catalogue = {
-  access: "public-read-only", catalogueStatus: "fresh", lastSuccessAtMs: 1898610458918,
+  access: "public-read-only", catalogueStatus: "fresh", lastSuccessAtMs: 1798610458917,
   instruments: [{ rawSymbol: "BTCUSDT" }, { rawSymbol: "ETHUSDT" }],
 };
 function fakeFetch({ readiness = ready, symbols = catalogue, readyStatus = 200, catalogueStatus = 200 } = {}) {
