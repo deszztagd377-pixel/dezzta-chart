@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMpoFaeMarketDataSnapshot } from "../services/mpofaeMarketDataStore";
 import {
   getGlpeIndicatorCapabilitiesForAssetClass,
-  type GlpeIndicatorCapability,
+  type GlpeAssetClassIndicatorCapability,
 } from "./glpeIndicatorCapabilities";
 import {
   evaluateGlpe,
@@ -27,7 +27,7 @@ export interface UseGlpeAnalysisResult {
   analysis: GlpeEvaluation | null;
   sourceRevision: number;
   /** Input-source map for this target asset class; not a claim that calculations are implemented. */
-  indicatorCapabilities: readonly GlpeIndicatorCapability[];
+  indicatorCapabilities: readonly GlpeAssetClassIndicatorCapability[];
 }
 
 export function useGlpeAnalysis(
