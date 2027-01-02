@@ -86,6 +86,52 @@ describe("MPOFAE market-data store", () => {
     expect(Object.isFrozen(snapshot.sources[0].recentEvents)).toBe(true);
   });
 
+
+  it("retains the L2 snapshot anchor after the recent-event ring rolls over", () => {
+    const store = new MpoFaeMarketDataStore();
+    expect(store.publish(event())).toBe(true);
+    for (let i = 1; i <= 40; i++) {
+      expect(store.publish(event({
+        receivedAtMs: 1798785428400 + i,
+        event: {
+          type: "trade", provider: "lighter", venue: "lighter:mainnet:perpetual",
+          marketType: "perpetual", price: "100", quantity: "1", takerSide: "buy",
+        },
+      }))).toBe(true);
+    }
+    const source = store.getSnapshot(instrumentA).sources[0];
+    expect(source.recentEvents).toHaveLength(32);
+    expect(source.recentEvents.some(item => item.type === "book_snapshot")).toBe(false);
+    expect(source.bookSnapshot?.type).toBe("book_snapshot");
+    expect(source.bookEventsSinceSnapshot).toHaveLength(0);
+    expect(source.bookState).toBe("snapshot_observed");
+  });
+
+  it("fails closed rather than replaying a truncated L2 delta window", () => {
+    const store = new MpoFaeMarketDataStore();
+    expect(store.publish(event())).toBe(true);
+    for (let i = 1; i <= 32; i++) {
+      expect(store.publish(event({
+        receivedAtMs: 1798785428400 + i,
+        event: {
+          type: "book_delta", provider: "lighter", venue: "lighter:mainnet:perpetual",
+          marketType: "perpetual", sequence: String(33698277635 + i),
+          bids: [{ price: "100", quantity: String(i + 1) }], asks: [],
+        },
+      }))).toBe(true);
+    }
+    let source = store.getSnapshot(instrumentA).sources[0];
+    expect(source.bookState).toBe("resync_required");
+    expect(source.bookSnapshot).toBeNull();
+    expect(source.bookEventsSinceSnapshot).toHaveLength(0);
+
+    expect(store.publish(event({ receivedAtMs: 1798785428500 }))).toBe(true);
+    source = store.getSnapshot(instrumentA).sources[0];
+    expect(source.bookState).toBe("snapshot_observed");
+    expect(source.bookSnapshot?.type).toBe("book_snapshot");
+    expect(source.bookEventsSinceSnapshot).toHaveLength(0);
+  });
+
   it("rejects malformed timestamps and unregistered providers", () => {
     const store = new MpoFaeMarketDataStore();
     expect(store.publish(event({ receivedAtMs: -1 }))).toBe(false);
