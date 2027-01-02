@@ -198,15 +198,158 @@ function levelsFromSnapshot(event: Record<string, unknown>): {
   return bids && asks ? { bids, asks } : null;
 }
 
-function latestBookSnapshotEvent(source: GlpeSourceInput): GlpeSourceEvent | null {
+function compareDecimalText(left: string, right: string): number {
+  const split = (value: string) => {
+    const [whole, fraction = ""] = value.split(".");
+    return [whole.replace(/^0+(?=\\d)/, ""), fraction] as const;
+  };
+  const [leftWhole, leftFraction] = split(left);
+  const [rightWhole, rightFraction] = split(right);
+  if (leftWhole.length !== rightWhole.length) return leftWhole.length < rightWhole.length ? -1 : 1;
+  if (leftWhole !== rightWhole) return leftWhole < rightWhole ? -1 : 1;
+  const width = Math.max(leftFraction.length, rightFraction.length);
+  const a = leftFraction.padEnd(width, "0");
+  const b = rightFraction.padEnd(width, "0");
+  return a === b ? 0 : a < b ? -1 : 1;
+}
+
+function readHibachiSide(value: unknown): Array<{ price: string; quantity: string }> | null {
+  if (value === null) return [];
+  const side = record(value);
+  if (!side || !Array.isArray(side.levels) ||
+      positiveNumber(side.startPrice) === null || positiveNumber(side.endPrice) === null) return null;
+  const start = String(side.startPrice);
+  const end = String(side.endPrice);
+  if (compareDecimalText(start, end) > 0) return null;
+  const levels: Array<{ price: string; quantity: string }> = [];
+  for (const raw of side.levels) {
+    const level = record(raw);
+    const price = level ? positiveNumber(level.price) : null;
+    const quantity = level ? nonNegativeNumber(level.quantity) : null;
+    if (price === null || quantity === null ||
+        compareDecimalText(String(level?.price), start) < 0 ||
+        compareDecimalText(String(level?.price), end) > 0) return null;
+    if (quantity > 0) levels.push({ price: String(level?.price), quantity: String(level?.quantity) });
+  }
+  return levels;
+}
+
+function applyLighterSide(
+  previous: Array<{ price: number; size: number }>,
+  update: unknown,
+): Array<{ price: number; size: number }> | null {
+  if (!Array.isArray(update)) return null;
+  const levels = new Map(previous.map(level => [String(level.price), level.size]));
+  for (const raw of update) {
+    const level = record(raw);
+    const price = level ? positiveNumber(level.price) : null;
+    const quantity = level ? nonNegativeNumber(level.quantity ?? level.size) : null;
+    if (price === null || quantity === null) return null;
+    if (quantity === 0) levels.delete(String(level?.price));
+    else levels.set(String(level?.price), quantity);
+  }
+  return [...levels].map(([price, size]) => ({ price: Number(price), size }))
+    .sort((a, b) => b.price - a.price);
+}
+
+function applyHibachiSide(
+  previous: Array<{ price: number; size: number }>,
+  update: unknown,
+): Array<{ price: number; size: number }> | null {
+  const side = record(update);
+  if (update === null) return [];
+  if (!side || !Array.isArray(side.levels) ||
+      positiveNumber(side.startPrice) === null || positiveNumber(side.endPrice) === null) return null;
+  const start = String(side.startPrice);
+  const end = String(side.endPrice);
+  if (compareDecimalText(start, end) > 0) return null;
+  const levels = new Map(previous.map(level => [String(level.price), level.size]));
+  for (const price of [...levels.keys()]) {
+    if (compareDecimalText(price, start) < 0 || compareDecimalText(price, end) > 0) levels.delete(price);
+  }
+  for (const raw of side.levels) {
+    const level = record(raw);
+    const price = level ? positiveNumber(level.price) : null;
+    const quantity = level ? nonNegativeNumber(level.quantity) : null;
+    if (price === null || quantity === null ||
+        compareDecimalText(String(level?.price), start) < 0 ||
+        compareDecimalText(String(level?.price), end) > 0) return null;
+    if (quantity === 0) levels.delete(String(level?.price));
+    else levels.set(String(level?.price), quantity);
+  }
+  return [...levels].map(([price, size]) => ({ price: Number(price), size }));
+}
+
+function materializedBookSnapshot(source: GlpeSourceInput): GlpeSourceEvent | null {
+  if (source.bookState !== "snapshot_observed" && source.bookState !== "snapshot_plus_deltas") return null;
+  if (source.provider !== "lighter" && source.provider !== "hibachi") return null;
+  let book: { bids: Array<{ price: number; size: number }>; asks: Array<{ price: number; size: number }> } | null = null;
   let latestBookEvent: GlpeSourceEvent | null = null;
   for (const item of source.events) {
-    if (["book_snapshot", "book_delta", "mbo_order_event", "book_reset"].includes(item.type)) {
+    if (item.type === "book_reset" || item.type === "mbo_order_event") {
+      book = null;
       latestBookEvent = item;
+      continue;
+    }
+    if (item.type === "book_snapshot") {
+      const event = record(item.event);
+      if (!event) return null;
+      if (source.provider === "lighter") {
+        book = levelsFromSnapshot(event);
+      } else {
+        const bids = readHibachiSide(event.bids);
+        const asks = readHibachiSide(event.asks);
+        book = bids && asks ? {
+          bids: bids.map(level => ({ price: Number(level.price), size: Number(level.quantity) })),
+          asks: asks.map(level => ({ price: Number(level.price), size: Number(level.quantity) })),
+        } : null;
+      }
+      if (!book) return null;
+      latestBookEvent = item;
+      continue;
+    }
+    if (item.type !== "book_delta") continue;
+    if (!book) return null;
+    const event = record(item.event);
+    if (!event) return null;
+    if (source.provider === "lighter") {
+      if (item.sequenceIntegrity !== "sequence_validated") return null;
+      const bids = applyLighterSide(book.bids, event.bids);
+      const asks = applyLighterSide(book.asks, event.asks);
+      if (!bids || !asks) return null;
+      book = { bids, asks };
+    } else {
+      const bids = applyHibachiSide(book.bids, event.bids);
+      const asks = applyHibachiSide(book.asks, event.asks);
+      if (!bids || !asks) return null;
+      book = { bids, asks };
+    }
+    latestBookEvent = item;
+  }
+  if (!book || !latestBookEvent || !["book_snapshot", "book_delta"].includes(latestBookEvent.type)) return null;
+  return {
+    type: "book_snapshot",
+    event: Object.freeze({
+      type: "book_snapshot",
+      bids: Object.freeze(book.bids.map(level => Object.freeze({ price: String(level.price), quantity: String(level.size) }))),
+      asks: Object.freeze(book.asks.map(level => Object.freeze({ price: String(level.price), quantity: String(level.size) }))),
+    }),
+    receivedAtMs: latestBookEvent.receivedAtMs,
+    providerTimestampMs: latestBookEvent.providerTimestampMs,
+    sequenceIntegrity: latestBookEvent.sequenceIntegrity,
+  };
+}
+
+function latestBookSnapshotEvent(source: GlpeSourceInput): GlpeSourceEvent | null {
+  if (source.bookState === "snapshot_observed") {
+    for (let index = source.events.length - 1; index >= 0; index -= 1) {
+      const item = source.events[index];
+      if (["book_snapshot", "book_delta", "mbo_order_event", "book_reset"].includes(item.type)) {
+        return item.type === "book_snapshot" ? item : null;
+      }
     }
   }
-  return latestBookEvent?.type === "book_snapshot" && source.bookState === "snapshot_observed"
-    ? latestBookEvent : null;
+  return materializedBookSnapshot(source);
 }
 
 function latestQuoteEvent(source: GlpeSourceInput): GlpeSourceEvent | null {
