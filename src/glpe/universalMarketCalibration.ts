@@ -292,7 +292,7 @@ export function robustNormalize(
     mad,
     modifiedZScore,
     normalizedValue: modifiedZScore,
-    outlier: modifiedZScore !== null && Math.abs(modifiedZScore) > threshold,
+    outlier: mad === 0 ? value !== center : modifiedZScore !== null && Math.abs(modifiedZScore) > threshold,
     sampleCount: finite.length,
   });
 }
@@ -316,7 +316,7 @@ export function detectCalibrationDrift(
     ? (recentMedian === baselineMedian ? 0 : null)
     : 0.67448975 * (recentMedian - baselineMedian) / mad;
   return Object.freeze({
-    drift: score !== null && Math.abs(score) > threshold,
+    drift: mad === 0 ? recentMedian !== baselineMedian : score !== null && Math.abs(score) > threshold,
     baselineMedian,
     recentMedian,
     score,
