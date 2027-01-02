@@ -29,11 +29,22 @@ describe("GLPE 25-indicator capability registry", () => {
     }
   });
 
-  it("limits currently mapped FX, metals and index CFD source capability to BiQuote L1 context", () => {
+  it("preserves all 25 indicators for FX, metals and index CFD, marking unsupported inputs explicitly", () => {
     for (const assetClass of ["fx", "precious_metal", "index_cfd"] as const) {
       const mapped = getGlpeIndicatorCapabilitiesForAssetClass(assetClass);
-      expect(mapped.map(item => item.id)).toEqual([25]);
-      expect(mapped[0].nativeProviders[assetClass]).toEqual(["biquote"]);
+      expect(mapped.map(item => item.id)).toEqual(
+        Array.from({ length: 25 }, (_, index) => index + 1),
+      );
+      expect(mapped.find(item => item.id === 25)?.nativeProviders[assetClass]).toEqual(["biquote"]);
+      for (const id of Array.from({ length: 24 }, (_, index) => index + 1)) {
+        expect(mapped.find(item => item.id === id)?.nativeProviders[assetClass] ?? []).toEqual([]);
+      }
+    }
+  });
+
+  it("returns the complete 25-indicator registry for every supported asset class", () => {
+    for (const assetClass of ["crypto", "fx", "precious_metal", "index_cfd"] as const) {
+      expect(getGlpeIndicatorCapabilitiesForAssetClass(assetClass)).toHaveLength(25);
     }
   });
 
