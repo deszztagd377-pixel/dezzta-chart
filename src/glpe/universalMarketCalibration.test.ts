@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildMarketCalibrationRegistry,
+  marketCalibrationProfileFromBiQuoteSymbol,
   calibrateMarketQuote,
   compareInstrumentEquivalence,
   detectCalibrationDrift,
@@ -135,6 +136,29 @@ describe("provider timestamp normalization", () => {
   });
 });
 
+
+describe("BiQuote instrument metadata mapping", () => {
+  it("maps live symbol digits, tick size, tick value and contract size without inventing depth or volume", () => {
+    const profile = marketCalibrationProfileFromBiQuoteSymbol({
+      name: "EURUSD",
+      type: "Forex",
+      digits: 5,
+      tickSize: 0.00001,
+      tickValue: 10,
+      contractSize: 100000,
+    });
+    expect(profile).toMatchObject({
+      pricePrecision: 5,
+      tickSize: "0.00001",
+      tickValue: "10",
+      contractSize: "100000",
+      depthSemantics: "none",
+    });
+    expect(profile.volumeSemantics).toBeUndefined();
+    expect(profile.marketSession).toBeUndefined();
+  });
+});
+
 describe("canonical instrument specification mapping", () => {
   it("uses only verified canonical tick, quantity increment and contract multiplier metadata", () => {
     const registry = buildMarketCalibrationRegistry([{
@@ -149,6 +173,11 @@ describe("canonical instrument specification mapping", () => {
       settlementCurrency: "USD",
       expirationDate: null,
       contractMultiplier: "100000",
+      contractSize: "100000",
+      tickValue: "10",
+      pricePrecision: 5,
+      quantityPrecision: 2,
+      lotSize: "1000",
       tickSize: "0.00001",
       quantityIncrement: "0.01",
       optionRight: null,
@@ -163,6 +192,11 @@ describe("canonical instrument specification mapping", () => {
       quantityIncrement: "0.01",
       quantityPrecision: 2,
       contractMultiplier: "100000",
+      contractSize: "100000",
+      tickValue: "10",
+      pricePrecision: 5,
+      quantityPrecision: 2,
+      lotSize: "1000",
       marketSession: "FX_24_5",
     });
     expect(registry.instruments?.["EURUSD.FX"]?.volumeSemantics).toBeUndefined();
