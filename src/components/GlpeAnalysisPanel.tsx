@@ -3,6 +3,7 @@ import { useGlpeAnalysis } from "../glpe/useGlpeAnalysis";
 import type { GlpeMode, GlpeTarget } from "../glpe/glpeEngine";
 import type { SpotInstrument } from "../services/spotMarketDataClient";
 import type { BiquoteInstrument, BiquoteQuoteEvent } from "../services/biquoteQuoteClient";
+import type { MarketCalibrationRegistry } from "../glpe/universalMarketCalibration";
 import { glpeSourceFromBiquoteQuote } from "../glpe/glpeEngine";
 import "./GlpeAnalysisPanel.css";
 
@@ -10,6 +11,7 @@ interface Props {
   instrument: SpotInstrument | null;
   biquoteInstrument?: BiquoteInstrument | null;
   biquoteQuote?: BiquoteQuoteEvent | null;
+  calibrationRegistry?: MarketCalibrationRegistry;
 }
 
 const MODES: ReadonlyArray<{ value: GlpeMode; label: string; description: string }> = [
@@ -29,7 +31,7 @@ function readableReason(reason: string): string {
   return reason.replace(/_/g, " ");
 }
 
-export default function GlpeAnalysisPanel({ instrument, biquoteInstrument = null, biquoteQuote = null }: Props) {
+export default function GlpeAnalysisPanel({ instrument, biquoteInstrument = null, biquoteQuote = null, calibrationRegistry }: Props) {
   const [mode, setMode] = useState<GlpeMode>("GLOBAL_MODE");
   const [selectedVenue, setSelectedVenue] = useState<string>("binance");
   const target = useMemo<GlpeTarget | null>(() => biquoteInstrument ? ({
@@ -56,6 +58,7 @@ export default function GlpeAnalysisPanel({ instrument, biquoteInstrument = null
         biquoteQuote.venue === biquoteInstrument.venue
         ? [glpeSourceFromBiquoteQuote(biquoteQuote, "global")]
         : [],
+      calibrationRegistry,
     },
   );
 
@@ -163,7 +166,7 @@ export default function GlpeAnalysisPanel({ instrument, biquoteInstrument = null
             {spreadRows.map((spread, index) => (
               <li key={spread.provider + "|" + spread.venue + "|" + index}>
                 <span>{spread.provider} · {spread.venue}{spread.provider === "biquote" ? " · INDICATIVE ONLY" : ""}</span>
-                <span>{spread.spreadBps.toFixed(2)} bps</span>
+                <span>{spread.spreadBps.toFixed(2)} bps · {(spread.calibrationStatus ?? "unverified").toUpperCase()}</span>
               </li>
             ))}
           </ul>
