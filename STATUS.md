@@ -1,14 +1,14 @@
-# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD 819f1e12 / BRANCH DOCS HEAD 70673a46
+# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD 819f1e12 / BRANCH DOCS HEAD 23663d95
 
 **Branch:** `work/cloudflare-native-backend`  
 **Latest application code/test HEAD:** `819f1e12be5407a1ff6f7365eb60de5dc86971b4`  
 **Latest provider/backend code head:** `e1e62ee6beabf554697e6aa5d9936976be2b3ab6`  
-**Latest production deployment:** GitHub Actions #53260494423 — SUCCESS on earlier code/test HEAD `04cdc7788247b93e986b812edcedbcd1f3136c3d`; commit `7cf7e8fe` has not been deployed to production.  
+**Latest recorded production deployment:** GitHub Actions #53287587325 — SUCCESS on code HEAD `24a2d78`; this does not deploy or prove the later GLPE hardening commit `819f1e12` in production.  
 **Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.  
 **Stage boundary:** Stage 1 remains OPEN/RED; successful CI, APK build, and Worker deployment do not close S1-b, Gate 10, or physical Android E2E.  
 **Latest branch-tip verification:** documentation-only branch tip `70673a46f12fc6d6eacee0380dee68046ffa8163` contains application code/test HEAD `819f1e12be5407a1ff6f7365eb60de5dc86971b4`. Automated Tests #53296802078 — SUCCESS (backend 1,863 passed; live Binance benchmark skipped by change-selection policy); Android APK Build #53296802104 — SUCCESS; Full Git History Secret Audit #53296802086 — SUCCESS; `cek-selesai` #53296802176 — SUCCESS. The previous Automated Tests #53296627569 was cancelled; it is superseded by the successful branch-tip run. Physical-device E2E remains NOT TESTED.
-**Preview:** [android-preview-7cf7e8fe99a9](https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-7cf7e8fe99a9), APK SHA-256 `6b64d44133f2ae4c13d25e681bcae694be1bf326178505c5d805dd245196b6bb`. Preview/debug only; no physical-device E2E.
+**Latest CI preview:** [android-preview-70673a46f12f](https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-70673a46f12f), APK SHA-256 `d4cc26ae173cd3951e2c49162b2acc3051ad2335c303ee0fb213f7aef69e42c2`. Debug/preview only; no physical-device E2E.
 **PR #570:** OPEN and unmerged; do not merge without reconciling its divergent history.
 
 ## 2 Jan 2027 — exact-head engineering, compliance gate and production verification
