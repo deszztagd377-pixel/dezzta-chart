@@ -440,7 +440,7 @@ function rawBestPricesFromSnapshot(event: Record<string, unknown>): { bid: strin
     for (const raw of candidates) {
       const level = record(raw);
       if (!level || typeof level.price !== "string" ||
-          !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(level.price) ||
+          !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(level.price) ||
           positiveNumber(level.price) === null) return null;
       if (Array.isArray(event.orders)) {
         if (level.side !== side) continue;
