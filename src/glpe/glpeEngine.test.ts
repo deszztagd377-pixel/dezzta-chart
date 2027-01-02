@@ -83,7 +83,8 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.A.sourceCount).toBe(2);
     expect(result.components.B.confirmed).toBe(true);
     expect(result.components.D.spreads).toHaveLength(2);
-    expect(result.components.E.sources.every(item => item.state === "good")).toBe(true);
+    expect(result.components.E.sources.every(item => item.state === "degraded")).toBe(true);
+    expect(result.components.E.sources.every(item => item.calibrationStatus === "unverified")).toBe(true);
   });
 
   it("does not count multiple venues from one provider as independent global confirmation", () => {
@@ -518,7 +519,7 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.D.spreads).toHaveLength(3);
     const biquoteSpread = result.components.D.spreads.find(item => item.provider === "biquote" && item.venue === "fx");
     expect(biquoteSpread?.spreadBps).toBeCloseTo(1.8517, 3);
-    expect(biquoteSpread?.calibrationStatus).toBe("valid");
+    expect(biquoteSpread?.calibrationStatus).toBe("unverified");
     expect(biquoteSpread?.calibrationLimitations).toContain("tick_size_unverified");
     expect(result.components.C.bias).toBe("WAIT");
     expect(result.components.C.sourceCount).toBe(0);
@@ -556,6 +557,38 @@ describe("GLPE six-component decision engine", () => {
     expect(spread?.calibrationStatus).toBe("degraded");
     expect(spread?.bid).toBe(1.08);
     expect(spread?.ask).toBe(1.0802);
+  });
+
+  it("resolves explicit exchange and broker calibration before instrument scoring", () => {
+    const quoteSource: GlpeSourceInput = {
+      ...source("biquote", "broker-feed", "instrument_local", 0, 0),
+      exchange: "exchange_a",
+      broker: "broker_a",
+      marketType: "spot",
+      events: [{
+        type: "quote",
+        receivedAtMs: now - 500,
+        providerTimestampMs: now - 1_000,
+        sequenceIntegrity: "quote_timestamp_validated",
+        event: { type: "quote", bid: "1.08000", ask: "1.08020", symbol: "EURUSD" },
+      }],
+    };
+    const result = evaluateGlpe({
+      mode: "PRECISION_MODE_ENTRY_FOR_INDONESIA",
+      target: { ...target, assetClass: "fx", symbol: "EURUSD", selectedVenue: "broker-feed" },
+      sources: [quoteSource],
+      nowMs: now,
+      minIndependentSources: 1,
+      calibrationRegistry: {
+        providers: { biquote: { tickSize: "0.00001", pricePrecision: 5 } },
+        exchanges: { exchange_a: { pricePrecision: 5 } },
+        brokers: { broker_a: { tickSize: "0.0003" } },
+      },
+    });
+    const spread = result.components.D.spreads.find(item => item.provider === "biquote");
+    expect(spread?.calibrationStatus).toBe("degraded");
+    expect(result.components.E.sources[0].calibrationStatus).toBe("degraded");
+    expect(result.components.E.sources[0].calibrationLimitations).not.toContain("tick_size_unverified");
   });
 
   it("converts the MPOFAE store snapshot without combining venue identities", () => {
@@ -663,7 +696,8 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.D.spreads[0]).toMatchObject({
       venue: "lighter:mainnet:perpetual", bid: 100, ask: 101, spread: 1,
     });
-    expect(result.components.E.sources[0].state).toBe("good");
+    expect(result.components.E.sources[0].state).toBe("degraded");
+    expect(result.components.E.sources[0].calibrationStatus).toBe("unverified");
   });
 
   it("replays Hibachi V1 range updates using the provider's range-replacement semantics", () => {
