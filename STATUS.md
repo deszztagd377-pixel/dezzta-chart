@@ -2397,3 +2397,12 @@ This section supersedes the earlier pre-deploy notes in this file. The code/test
 - Upstream WSS diagnostic #53241690084: IN PROGRESS on source-equivalent code head `2d87aec`; no result claimed yet.
 - The L2 depth channel is still not forwarded into MPOFAE; Strike L3 remains the order-book feed. Trade backfill is implemented but not GREEN until exact-head tests pass.
 - No production feed activation, redistribution approval, same-event Worker→APK proof, or physical-device E2E is claimed. Stage 1 remains OPEN/RED.
+
+
+## 2 Jan continuation cycle — CI root-cause correction
+
+- Failed run `53241030206` isolated the frontend type-check failure to `String.replaceAll` in `GlpeAnalysisPanel.tsx`; project target library is ES2020. No other TypeScript error was reported in that step.
+- Corrected to `reason.replace(/_/g, " ")` without raising the compiler target or changing project-wide compatibility. Commit: `4bddc01d68b2b15155358272f576818ec9a8de8a`.
+- Exact-head rerun on `4bddc01`: Automated Tests #53241814700 PENDING; Android APK #53241814924 PENDING; Full Git History Secret Audit #53241814720 IN PROGRESS; cek-selesai #53241814750 IN PROGRESS.
+- Earlier WSS diagnostic #53241690084 succeeded on source-equivalent code head `2d87aec`; secret audit #53241713459 and cek-selesai #53241713413 succeeded on `2d682ef`. Neither replaces exact-head tests.
+- Stage 1 remains OPEN/RED overall until exact-head tests, deployment, same-event Worker→APK proof, Gate 10, and physical-device E2E pass.
