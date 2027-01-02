@@ -7,6 +7,37 @@ const EXPECTED_REPOSITORY = "deszztagd377-pixel/dezzta-chart";
 const EXPECTED_REF = "refs/heads/work/cloudflare-native-backend";
 const MAX_CATALOGUE_SYMBOLS = 2_000;
 
+function calibrationMetadataFromBinanceRow(row) {
+  if (!Array.isArray(row?.filters)) return undefined;
+  const allowedFields = {
+    PRICE_FILTER: ["minPrice", "maxPrice", "tickSize"],
+    LOT_SIZE: ["minQty", "maxQty", "stepSize"],
+    MARKET_LOT_SIZE: ["minQty", "maxQty", "stepSize"],
+    MIN_NOTIONAL: ["minNotional", "notional"],
+    NOTIONAL: ["minNotional", "notional", "maxNotional"],
+  };
+  const filters = [];
+  for (const raw of row.filters) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+    const fields = allowedFields[raw.filterType];
+    if (!fields) continue;
+    const normalized = { filterType: raw.filterType };
+    for (const field of fields) {
+      if (raw[field] === undefined) continue;
+      if (typeof raw[field] !== "string" || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(raw[field])) {
+        return undefined;
+      }
+      normalized[field] = raw[field];
+    }
+    filters.push(normalized);
+  }
+  if (!filters.some(item => item.filterType === "PRICE_FILTER") ||
+      !filters.some(item => item.filterType === "LOT_SIZE" && typeof item.stepSize === "string")) {
+    return undefined;
+  }
+  return { symbol: row.symbol, status: row.status, filters };
+}
+
 export function buildBinanceSpotCatalogSnapshot(exchangeInfo, receivedAtMs = Date.now()) {
   if (!exchangeInfo || typeof exchangeInfo !== "object" ||
       !Array.isArray(exchangeInfo.symbols) ||
@@ -48,10 +79,12 @@ export function buildBinanceSpotCatalogSnapshot(exchangeInfo, receivedAtMs = Dat
     }
     if (seen.has(row.symbol)) throw new Error("Binance exchangeInfo contains a duplicate Spot symbol.");
     seen.add(row.symbol);
+    const calibrationMetadata = calibrationMetadataFromBinanceRow(row);
     instruments.push({
       rawSymbol: row.symbol,
       baseAsset: row.baseAsset,
       quoteAsset: row.quoteAsset,
+      ...(calibrationMetadata ? { calibrationMetadata } : {}),
     });
   }
   instruments.sort((left, right) => left.rawSymbol.localeCompare(right.rawSymbol));
