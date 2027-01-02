@@ -1,7 +1,7 @@
-# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD 6e4de86
+# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD f007b00
 
 **Branch:** `work/cloudflare-native-backend`  
-**Latest code/test HEAD:** `6e4de868c5c1ba7ac04aa2c84d00aa866857eed7`  
+**Latest code/test HEAD:** `f007b001c0abcc2421600daae7c675ed9a2de4c9`  
 **Last provider/backend code head:** `34901527b7874713570754a27030cbafa585a0de`  
 **Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.  
@@ -2525,3 +2525,17 @@ This section supersedes the earlier pre-deploy notes in this file. The code/test
 - Exact-head evidence for `6e4de86`: Full Git History Secret Audit [#53247190076](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247190076) SUCCESS; `cek-selesai` [#53247190067](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247190067) SUCCESS; Automated Tests [#53247190075](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247190075) PENDING; Android APK Build [#53247190115](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247190115) IN_PROGRESS. No exact-head production deployment or APK success is claimed yet.
 - Previous code HEAD `ba575a1` has exact-head Automated Tests, Android APK Build, Production WSS chain, secret audit and `cek-selesai` all SUCCESS: #53245264295, #53245264262, #53245264225, #53245264214 and #53245264237 respectively.
 - Provider rights gate remains unchanged; BIQUOTE access/quote data remains subject to server-side source approval and rights checks. No synthetic values, new provider, billing or paid service added. Stage 1 remains OPEN/RED; same-event Worker→APK proof and physical-device E2E are still absent.
+
+## 2 Jan 2027 — BIQUOTE scope correction and FX-only capability proof
+
+**Latest source-code HEAD:** `f007b001c0abcc2421600daae7c675ed9a2de4c9`; **branch tip:** `65703f765f7c732a526712e87710da9b044c066d` (documentation after code).
+
+- Root cause: GLPE capability registry and provider matrix claimed BIQUOTE indicative inputs for precious metals and index CFD, but backend authorization in `backend/app/providers/biquote_quote_access.py` explicitly requires `asset_class=fx` and `instrument_type=fx_pair`. This was a false capability claim.
+- Corrected `src/glpe/glpeIndicatorCapabilities.ts`: indicator 25 maps BIQUOTE only for FX; precious metals (including XAUUSD) and index CFD now have empty provider mappings. All 25 indicator rows remain visible for all four asset classes.
+- Updated `src/glpe/glpeIndicatorCapabilities.test.ts`: asserts FX maps BIQUOTE, while precious_metal and index_cfd do not. Added explicit test that indicator 25 has no native input mapping for XAUUSD/metals or index CFD.
+- Updated `docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md`: BiQuote scope is FX pairs only; XAUUSD and index CFD remain unavailable until a fixed-roster provider has a validated mapping and live quote contract.
+- Commits: `480f47b` capability correction; `f007b00` regression tests; `65703f7` provider matrix documentation correction.
+- Exact branch-head CI on documentation tip `65703f7`: Full Git History Secret Audit [#53247547671](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247547671) SUCCESS; `cek-selesai` [#53247547807](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247547807) SUCCESS; Automated Tests [#53247547613](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247547613) PENDING; Android APK Build [#53247547711](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247547711) IN_PROGRESS. The APK job has completed dependency install and is running frontend unit tests before packaging.
+- Intermediate APK run #53247509179 on code commit `480f47b` failed before packaging because its frontend test run used the previous test file and expected BIQUOTE mappings for metals/index; the correction test was committed immediately after as `f007b00`. This is a test/code synchronization failure on the intermediate commit, not an APK packaging failure. Exact current branch-head rerun #53247547711 is in progress.
+- Earlier BIQUOTE FX UI integration code head `6e4de86` has Android APK Build [#53247190115](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247190115) SUCCESS; Automated Tests [#53247190075](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247190075) remains IN_PROGRESS on backend tests. That result predates the latest capability correction.
+- XAUUSD remains mandatory in the product scope but is not marked available through BIQUOTE. No provider was added, no provider was removed, and no synthetic market data or paid service was introduced. Stage 1 remains OPEN/RED.
