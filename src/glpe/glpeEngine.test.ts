@@ -564,7 +564,7 @@ describe("GLPE six-component decision engine", () => {
       ...source("biquote", "broker-feed", "instrument_local", 0, 0),
       exchange: "exchange_a",
       broker: "broker_a",
-      marketType: "indicative",
+      marketType: "spot",
       events: [{
         type: "quote",
         receivedAtMs: now - 500,
