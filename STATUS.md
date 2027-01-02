@@ -8,6 +8,17 @@
 **Stage boundary:** Stage 1 remains OPEN/RED; this change does not close any Stage acceptance gate.  
 **PR #570:** OPEN and unmerged.
 
+## 2 Jan 2027 — live public Worker health/readiness probe (read-only)
+
+- Direct HTTPS GET `/health`: HTTP 200; payload reports `status=ok`, service `dezzta-chart-native-backend`, backend `cloudflare-workers`.
+- Direct HTTPS GET `/ready`: HTTP 200; payload reports `status=ready`, storage `d1`, schema `native-v2`, WebSocket implementation `durable-object`, and D1 migration ledger `appliedCount=17/latestId=17`.
+- Readiness reports `websocketServerEnabled=false`; OHLCV `serverEnabled=false`, `sourceApproved=false`, `providerTermsVerified=false`. No feed was enabled or mutated by this probe.
+- Readiness reports Binance Spot `status=ready` with `ingestEnabled/sourceApproved/providerTermsVerified/zeroCostBillingVerified=true`. This is configuration/readiness evidence only; it does not prove a live Binance event, Worker-to-APK same-event delivery, or physical-device E2E while the WebSocket server remains OFF.
+- `legacyProviders.ctrader=retired` is confirmed in the live payload; cTrader remains outside the fixed provider roster.
+- This is one live read-only HTTP observation, not a sustained availability test. Gate 10 runtime acceptance remains 0/10; Stage 1 remains OPEN/RED.
+- Exact endpoints: `https://dezzta-chart-public-wss.deszztagd377.workers.dev/health` and `https://dezzta-chart-public-wss.deszztagd377.workers.dev/ready`.
+
+
 
 
 ## 2 Jan continuation — Gate 10 readiness contract alignment
