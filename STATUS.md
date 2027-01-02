@@ -2552,3 +2552,17 @@ This section supersedes the earlier pre-deploy notes in this file. The code/test
 - Exact earlier UI integration code head `6e4de86`: Automated Tests [#53247190075](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247190075) SUCCESS and Android APK Build [#53247190115](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247190115) SUCCESS. Capability-correction branch tip `65703f7`: Android APK Build [#53247547711](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247547711) SUCCESS; Automated Tests were cancelled by subsequent code changes before completing.
 - Intermediate Production WSS gate runs for `8d050e9` and `1aaf7b9` did not deploy because their exact-commit test runs were cancelled by subsequent commits; these are exact-commit CI gate failures, not backend deployment failures. No production deployment is claimed for the current frontend-only changes.
 - Stage 1 remains OPEN/RED. The new OFF warning is code-level behavior; account OFF failure injection, Worker→APK same-event proof and physical-device E2E remain unverified.
+
+
+## 2 Jan 2027 — exact-head CI reconciliation after BIQUOTE OFF warning isolation
+
+**Latest code/test HEAD:** `be36dff7069c3c741ae1fa5304328dcce2851523`  
+**Branch tip before this status reconciliation:** `09fc299eb902ba1c7831aca992900043419bbc6d`.
+
+- Automated Tests [#53248021158](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53248021158) — SUCCESS on exact code HEAD `be36dff`.
+- Android APK Build [#53248021113](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53248021113) — SUCCESS on exact code HEAD `be36dff`; this is build/package evidence only, not physical-device E2E.
+- Full Git History Secret Audit [#53248021120](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53248021120) — SUCCESS on exact code HEAD `be36dff`.
+- `cek-selesai` [#53248021189](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53248021189) — SUCCESS on exact code HEAD `be36dff`.
+- Production WSS run [#53248016418](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53248016418) was tied to older commit `1aaf7b9`, not `be36dff`. Its exact-commit gate failed because the Automated Tests run for `1aaf7b9` was cancelled by subsequent commits. Deployment and authenticated live probes were skipped. This is fail-closed behavior, not proof of a production deployment failure on current code and not evidence that secrets are missing.
+- No production deployment or Worker→APK same-event proof is claimed. An exact-head production dispatch has not been performed.
+- Stage 1 remains OPEN/RED. S1-e remains YELLOW because physical-device E2E is absent; S1-f remains YELLOW because live OFF failure injection and physical-device lifecycle evidence are absent; S1-g remains YELLOW because exact-head production deployment and the other acceptance gates are incomplete.
