@@ -113,6 +113,11 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
   }, [selectedInstrument]);
 
   useEffect(() => {
+    if (isActive || !pairEnabled) return;
+    setPairEnabled(false);
+  }, [isActive, pairEnabled]);
+
+  useEffect(() => {
     if (!pairEnabled && previousPairEnabled.current && user && apiBaseUrl.trim()) {
       void getIdToken()
         .then((token) => setBiquoteAccountFeedEnabled({ baseUrl: apiBaseUrl, idToken: token }, false))
