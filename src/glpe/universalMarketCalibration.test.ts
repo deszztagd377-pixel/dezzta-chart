@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildMarketCalibrationRegistry,
   calibrateMarketQuote,
   compareInstrumentEquivalence,
   normalizeProviderTimestamp,
@@ -119,5 +120,40 @@ describe("provider timestamp normalization", () => {
     ["nanoseconds", "1700000000000000000", 1_700_000_000_000],
   ] as const)("normalizes %s to milliseconds", (unit, input, expected) => {
     expect(normalizeProviderTimestamp(input, unit)).toBe(expected);
+  });
+});
+
+describe("canonical instrument specification mapping", () => {
+  it("uses only verified canonical tick, quantity increment and contract multiplier metadata", () => {
+    const registry = buildMarketCalibrationRegistry([{
+      canonicalId: "EURUSD.FX",
+      assetClass: "fx",
+      instrumentType: "fx_pair",
+      symbol: "EURUSD",
+      venue: "broker-a",
+      name: null,
+      baseCurrency: "EUR",
+      quoteCurrency: "USD",
+      settlementCurrency: "USD",
+      expirationDate: null,
+      contractMultiplier: "100000",
+      tickSize: "0.00001",
+      quantityIncrement: "0.01",
+      optionRight: null,
+      strikePrice: null,
+      underlyingCanonicalId: null,
+      sessionCalendarId: "FX_24_5",
+      isActive: true,
+    }]);
+    expect(registry.instruments?.["EURUSD.FX"]).toMatchObject({
+      tickSize: "0.00001",
+      pricePrecision: 5,
+      quantityIncrement: "0.01",
+      quantityPrecision: 2,
+      contractMultiplier: "100000",
+      marketSession: "FX_24_5",
+    });
+    expect(registry.instruments?.["EURUSD.FX"]?.volumeSemantics).toBeUndefined();
+    expect(registry.instruments?.["EURUSD.FX"]?.timezone).toBeUndefined();
   });
 });
