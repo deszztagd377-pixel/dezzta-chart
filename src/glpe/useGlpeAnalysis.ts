@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMpoFaeMarketDataSnapshot } from "../services/mpofaeMarketDataStore";
+import { useBinanceSpotGlpeSnapshot } from "../services/binanceSpotGlpeEventStore";
 import {
   getGlpeIndicatorCapabilitiesForAssetClass,
   type GlpeAssetClassIndicatorCapability,
@@ -7,11 +8,13 @@ import {
 import {
   evaluateGlpe,
   glpeSourcesFromMpoFae,
+  glpeSourceFromBinanceSpotEvents,
   type GlpeEvaluation,
   type GlpeMode,
   type GlpeTarget,
   type GlpeGlobalReference,
   type GlpeSourceInput,
+  type GlpeSourceScope,
 } from "./glpeEngine";
 
 export interface UseGlpeAnalysisOptions {
@@ -35,6 +38,7 @@ export function useGlpeAnalysis(
   options: UseGlpeAnalysisOptions,
 ): UseGlpeAnalysisResult {
   const snapshot = useMpoFaeMarketDataSnapshot(canonicalInstrumentId);
+  const binanceSpotSnapshot = useBinanceSpotGlpeSnapshot(canonicalInstrumentId);
   const [clockNow, setClockNow] = useState(() => Date.now());
   useEffect(() => {
     if (options.nowMs !== undefined) return undefined;
@@ -54,13 +58,25 @@ export function useGlpeAnalysis(
       target: options.target,
       sources: [
         ...glpeSourcesFromMpoFae(snapshot),
+        ...(options.target.assetClass === "crypto" && options.target.marketType === "spot" &&
+            binanceSpotSnapshot.events.length > 0 && binanceSpotSnapshot.symbol === options.target.symbol
+          ? [glpeSourceFromBinanceSpotEvents(
+              canonicalInstrumentId,
+              binanceSpotSnapshot.venue ?? "binance",
+              options.target.symbol,
+              binanceSpotSnapshot.events,
+              (options.mode === "INDONESIA_MODE" ||
+                (options.mode === "PRECISION_MODE_ENTRY_FOR_INDONESIA" && options.target.selectedVenue === "binance")
+                ? "indonesia_local" : "global") as GlpeSourceScope,
+            )]
+          : []),
         ...(options.additionalSources ?? []),
       ],
       globalReferences: options.globalReferences,
       nowMs: analysisNowMs,
       maxAgeMs: options.maxAgeMs,
     });
-  }, [snapshot, canonicalInstrumentId, options.mode, options.target,
+  }, [snapshot, binanceSpotSnapshot, canonicalInstrumentId, options.mode, options.target,
     options.additionalSources, options.globalReferences, analysisNowMs, options.maxAgeMs]);
-  return { analysis, sourceRevision: snapshot.revision, indicatorCapabilities };
+  return { analysis, sourceRevision: snapshot.revision + binanceSpotSnapshot.revision, indicatorCapabilities };
 }
