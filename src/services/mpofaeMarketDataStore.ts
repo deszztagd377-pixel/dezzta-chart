@@ -30,6 +30,10 @@ export interface MpoFaeSourceSnapshot extends MpoFaeSourceIdentity {
   lastEventType: string | null;
   lastEvent: MpoFaeEventObservation | null;
   recentEvents: readonly MpoFaeEventObservation[];
+  /** Latest full L2 snapshot retained independently of the bounded event ring. */
+  bookSnapshot: MpoFaeEventObservation | null;
+  /** Ordered book mutations since bookSnapshot; bounded to prevent silent replay gaps. */
+  bookEventsSinceSnapshot: readonly MpoFaeEventObservation[];
   lastReceivedAtMs: number | null;
   lastProviderTimestampMs: string | number | null;
   sequenceIntegrity: string | null;
@@ -82,6 +86,8 @@ function makeEmptySource(identity: MpoFaeSourceIdentity): MpoFaeSourceSnapshot {
     lastEventType: null,
     lastEvent: null,
     recentEvents: Object.freeze([]),
+    bookSnapshot: null,
+    bookEventsSinceSnapshot: Object.freeze([]),
     lastReceivedAtMs: null,
     lastProviderTimestampMs: null,
     sequenceIntegrity: null,
@@ -198,18 +204,36 @@ export class MpoFaeMarketDataStore {
     const previous = source.snapshot;
     const eventCounts = { ...previous.eventCounts, [observation.type]: (previous.eventCounts[observation.type] ?? 0) + 1 };
     let bookState = previous.bookState;
-    if (observation.type === "book_reset") bookState = "resync_required";
-    else if (!observation.payloadStored && ["book_snapshot", "book_delta", "mbo_order_event"].includes(observation.type)) {
+    let bookSnapshot = previous.bookSnapshot;
+    let bookEventsSinceSnapshot = [...previous.bookEventsSinceSnapshot];
+    if (observation.type === "book_reset") {
+      bookState = "resync_required";
+      bookSnapshot = null;
+      bookEventsSinceSnapshot = [];
+    } else if (!observation.payloadStored && ["book_snapshot", "book_delta", "mbo_order_event"].includes(observation.type)) {
       bookState = "book_payload_unavailable";
-    } else if (observation.type === "book_snapshot") bookState = "snapshot_observed";
-    else if (observation.type === "book_delta") {
-      bookState = previous.bookState === "snapshot_observed" || previous.bookState === "snapshot_plus_deltas"
-        ? "snapshot_plus_deltas" : "delta_without_snapshot";
-    } else if (observation.type === "mbo_order_event") {
-      if (previous.bookState === "snapshot_observed" || previous.bookState === "snapshot_plus_deltas") {
+      bookSnapshot = null;
+      bookEventsSinceSnapshot = [];
+    } else if (observation.type === "book_snapshot") {
+      bookState = "snapshot_observed";
+      bookSnapshot = observation;
+      bookEventsSinceSnapshot = [];
+    } else if (observation.type === "book_delta" || observation.type === "mbo_order_event") {
+      const hasUsableSnapshot = bookSnapshot !== null &&
+        (previous.bookState === "snapshot_observed" || previous.bookState === "snapshot_plus_deltas");
+      if (hasUsableSnapshot && bookEventsSinceSnapshot.length < MAX_RECENT_EVENTS_PER_SOURCE - 1) {
+        bookEventsSinceSnapshot.push(observation);
         bookState = "snapshot_plus_deltas";
-      } else if (previous.bookState === "not_observed") {
-        bookState = "mbo_event_without_snapshot";
+      } else if (hasUsableSnapshot) {
+        // Do not silently replay an incomplete delta window. Wait for a fresh provider snapshot.
+        bookState = "resync_required";
+        bookSnapshot = null;
+        bookEventsSinceSnapshot = [];
+      } else if (previous.bookState === "resync_required") {
+        bookState = "resync_required";
+      } else {
+        bookState = observation.type === "mbo_order_event" && previous.bookState === "not_observed"
+          ? "mbo_event_without_snapshot" : "delta_without_snapshot";
       }
     }
 
@@ -221,6 +245,8 @@ export class MpoFaeMarketDataStore {
       lastEventType: observation.type,
       lastEvent: observation,
       recentEvents: Object.freeze(recentEvents),
+      bookSnapshot,
+      bookEventsSinceSnapshot: Object.freeze(bookEventsSinceSnapshot),
       lastReceivedAtMs: observation.receivedAtMs,
       lastProviderTimestampMs: observation.providerTimestampMs,
       sequenceIntegrity: observation.sequenceIntegrity,
