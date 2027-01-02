@@ -21,6 +21,7 @@ test("BiQuote production manifest keeps upstream source approval disabled", () =
     BIQUOTE_SOURCE_APPROVED: "false",
     BIQUOTE_PROVIDER_TERMS_VERIFIED: "true",
     BIQUOTE_ZERO_COST_BILLING_VERIFIED: "true",
+    BIQUOTE_SOURCE_APPROVAL_REASON: "upstream_rights_unverified",
   }), {
     approved: false,
     sourceApproved: false,
