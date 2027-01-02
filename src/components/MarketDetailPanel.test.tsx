@@ -4,6 +4,31 @@ import { describe, expect, it, vi } from 'vitest';
 import MarketDetailPanel from './MarketDetailPanel';
 
 describe('MarketDetailPanel', () => {
+  it("routes the selected BIQUOTE FX canonical instrument into GLPE without fabricated flow", () => {
+    const html = renderToStaticMarkup(
+      <MarketDetailPanel
+        pairLabel="EURUSD"
+        spotInstrument={null}
+        biquoteInstrument={{
+          canonicalInstrumentId: "b1b3c0d2-6f5d-4f4e-a4b8-2e6f0c3b2a11",
+          symbol: "EURUSD",
+          name: "Euro / US Dollar",
+          venue: "fx",
+          baseCurrency: "EUR",
+          quoteCurrency: "USD",
+        }}
+        biquoteQuote={null}
+        onOpenWatchlist={vi.fn()}
+      />,
+    );
+    expect(html).toContain("EURUSD · FX · BIQUOTE indicative");
+    expect(html).toContain("Canonical identity valid");
+    expect(html).toContain("pemetaan input native untuk FX");
+    expect(html).toContain("BIQUOTE hanya memasok indicative bid/ask");
+    expect(html).toContain("WAIT");
+  });
+
+
   it('renders interactive analysis tabs without fabricating market metrics', () => {
     const html = renderToStaticMarkup(
       <MarketDetailPanel pairLabel="BTCUSDT" spotInstrument={null} onOpenWatchlist={vi.fn()} />,
