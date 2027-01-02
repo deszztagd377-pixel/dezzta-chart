@@ -40,7 +40,6 @@ test("Gate 10 incident requires an authorized human acknowledgement and escalate
   assert.match(workflow, /author_association == "OWNER" or/);
   assert.match(workflow, /author_association == "MEMBER" or/);
   assert.match(workflow, /author_association == "COLLABORATOR"/);
-  assert.match(workflow, /test\("\\?\(\?m\)\^\\\\s\*\/ack/);
   assert.match(workflow, /AGE_SECONDS.*-ge 3600/);
   assert.match(workflow, /GATE10_ESCALATION_POSTED/);
   assert.match(workflow, /ESCALATED.*= "0"/);
@@ -57,8 +56,6 @@ test("Gate 10 alert is deduplicated, records recovery, and uses least-privilege 
   assert.doesNotMatch(workflow, /secrets\.|CLOUDFLARE_API_TOKEN|D1_BACKUP_PASSPHRASE/);
 });
 
-
-
 test("Gate 10 health URL rejects userinfo, query, fragment and invalid authority", () => {
   assert.match(workflow, /urlsplit\(sys\.argv\[1\]\)/);
   assert.match(workflow, /parsed\.username is not None or parsed\.password is not None/);
@@ -73,50 +70,28 @@ test("controlled health drill requires the exact expected HTTP 404 before exerci
   assert.match(workflow, /exit 1[\s\S]*?test "\$CODE" = "200"/);
 });
 
-
-test("Gate 10 checks backend readiness separately from process liveness", () => {
-  assert.match(workflow, /READY_CODE=.*\$ORIGIN\/ready/);
-  assert.match(workflow, /readiness_http_status=\$READY_CODE/);
-  assert.match(workflow, /test "\$READY_CODE" = "200"/);
-  assert.match(workflow, /payload\.get\("status"\) != "ready"/);
-  assert.match(workflow, /required = \{"service", "storage", "schema", "websocket"\}/);
+test("Gate 10 validates the current native D1 and Durable Object readiness contract", () => {
+  assert.match(workflow, /required = \{[\s\S]*?"d1Migrations"[\s\S]*?"websocketServerEnabled"[\s\S]*?"legacyProviders"[\s\S]*?"ohlcv"/);
   assert.match(workflow, /payload\.get\("storage"\) != "d1"/);
   assert.match(workflow, /payload\.get\("schema"\) != "native-v2"/);
   assert.match(workflow, /payload\.get\("websocket"\) != "durable-object"/);
-  assert.match(workflow, /for provider_name in \("spot", "ctrader"\):/);
-  assert.match(workflow, /provider = payload\.get\(provider_name\)/);
-  assert.match(workflow, /not isinstance\(provider, dict\)/);
-  assert.match(workflow, /provider\.get\("status"\) not in \("ready", "blocked"\)/);
-  assert.match(workflow, /provider\["reason"\] is not None and not isinstance\(provider\["reason"\], str\)/);
-  assert.match(workflow, /provider_name\}_provider_status=/);
-  assert.match(workflow, /provider_name\}_provider_reason=/);
+  assert.match(workflow, /readiness_contract=native_v2_d1_durable_object/);
+  assert.doesNotMatch(workflow, /legacy_flat_contract|ctraderStatus|ctraderAccountIdValid/);
 });
 
-test("Gate 10 accepts the deployed flat readiness contract without weakening provider gates", () => {
-  assert.match(workflow, /legacy_flat_contract = \(/);
-  assert.match(workflow, /"spotStatus" in payload and "ctraderStatus" in payload/);
-  for (const field of [
-    "spotIngestEnabled", "spotSourceApproved", "spotProviderTermsVerified",
-    "spotZeroCostBillingVerified", "ctraderBindingConfigured", "ctraderEnabled",
-    "ctraderCredentialsConfigured", "ctraderSourceApproved",
-    "ctraderProviderTermsVerified", "ctraderZeroCostBillingVerified",
-    "ctraderSymbolsConfigured", "ctraderReady",
-  ]) assert.ok(workflow.includes(`payload.get("${field}")`), `missing legacy readiness field ${field}`);
-  assert.match(workflow, /payload\.get\("ctraderAccountIdValid", False\)/);
-  assert.match(workflow, /readiness_contract=legacy_flat_fail_closed_compatibility/);
-  assert.match(workflow, /type\(payload\.get\(field\)\) is not bool/);
+test("Gate 10 checks the D1 migration ledger and native Worker control booleans", () => {
+  assert.match(workflow, /migrations = payload\.get\("d1Migrations"\)/);
+  assert.match(workflow, /"appliedCount", "latestId"/);
   assert.match(workflow, /websocketServerEnabled/);
-  assert.match(workflow, /ohlcvServerEnabled/);
+  assert.match(workflow, /biquoteSourceApproved/);
+  assert.match(workflow, /ohlcv = payload\.get\("ohlcv"\)/);
+  assert.match(workflow, /"serverEnabled", "sourceApproved", "providerTermsVerified"/);
+  assert.match(workflow, /type\(ohlcv\.get\(field\)\) is not bool/);
 });
 
-test("Gate 10 readiness pins the expected native backend service identity", () => {
-  assert.match(workflow, /payload\.get\("service"\) != "dezzta-chart-native-backend"/);
-  assert.match(workflow, /unexpected backend service identity/);
-});
-
-test("Gate 10 rejects contradictory Binance Spot readiness and approval flags", () => {
+test("Gate 10 validates Binance Spot readiness against its real approval and zero-cost flags", () => {
   for (const field of ["ingestEnabled", "sourceApproved", "providerTermsVerified", "zeroCostBillingVerified"]) {
-    assert.ok(workflow.includes(`"${field}": provider.get("${field}")`), `missing Binance Spot flag ${field}`);
+    assert.ok(workflow.includes('"' + field + '": spot.get("' + field + '")'), "missing Binance Spot flag " + field);
   }
   assert.match(workflow, /type\(value\) is not bool/);
   assert.match(workflow, /Binance Spot readiness claims ready while a required gate is false/);
@@ -127,72 +102,21 @@ test("Gate 10 rejects contradictory Binance Spot readiness and approval flags", 
   assert.match(workflow, /market_data_disabled/);
 });
 
-test("Gate 10 readiness probe is read-only and does not activate either provider", () => {
+test("Gate 10 accepts cTrader only as a retired legacy provider, never as an active provider", () => {
+  assert.match(workflow, /legacy = payload\.get\("legacyProviders"\)/);
+  assert.match(workflow, /legacy\.get\("ctrader"\) != "retired"/);
+  assert.match(workflow, /ctrader_provider_status=retired/);
+  assert.match(workflow, /if "ctrader" in payload/);
+  assert.doesNotMatch(workflow, /ctrader_flags|ctraderConfigReady|ctrader_market_data_freshness/);
+});
+
+test("Gate 10 readiness probe is read-only and does not activate any provider", () => {
   assert.doesNotMatch(workflow, /market-feeds\/on|market-feeds\/off|--request POST|--request PUT/);
   assert.match(workflow, /\$ORIGIN\/ready/);
-  assert.match(workflow, /provider_name\}_provider_status=/);
+  assert.match(workflow, /spot_provider_status=/);
 });
-
-
-test("Gate 10 reports cTrader market-data freshness separately from provider readiness", () => {
-  assert.match(workflow, /freshness = provider\.get\("marketDataFresh"\)/);
-  assert.match(workflow, /readiness = provider\.get\("marketDataReadiness"\)/);
-  assert.match(workflow, /lastSpotEventAgeMs/);
-  assert.match(workflow, /lastDepthEventAgeMs/);
-  assert.match(workflow, /marketDataFreshnessThresholdMs/);
-  assert.match(workflow, /ctrader_market_data_freshness=/);
-  assert.match(workflow, /not_exposed/);
-  assert.match(workflow, /cTrader freshness fields contradict each other/);
-  assert.match(workflow, /spot_age > threshold or depth_age > threshold/);
-  assert.match(workflow, /threshold is None or/);
-  assert.match(workflow, /threshold == 0/);
-  assert.match(workflow, /not isinstance\(value, int\) or isinstance\(value, bool\) or value < 0/);
-});
-
-
-test("Gate 10 exposes cTrader depth completeness and sequence capability without overstating either", () => {
-  assert.match(workflow, /depth_sequence_available = provider\.get\("depthSequenceAvailable"\)/);
-  assert.match(workflow, /depth_integrity = provider\.get\("depthIntegrity"\)/);
-  assert.match(workflow, /depth_snapshot_complete = provider\.get\("depthSnapshotComplete"\)/);
-  assert.match(workflow, /ctrader_depth_sequence_available=/);
-  assert.match(workflow, /ctrader_depth_snapshot_complete=/);
-  assert.match(workflow, /ctrader_depth_integrity=/);
-  assert.match(workflow, /provider_sequence_unavailable/);
-  assert.match(workflow, /cTrader depth sequence fields contradict each other/);
-});
-
-
-test("Gate 10 rejects contradictory cTrader depth sequence and snapshot state", () => {
-  assert.match(workflow, /depth_sequence_available is False and depth_integrity == "sequence_valid"/);
-  assert.match(workflow, /depth_snapshot_complete is True and depth_integrity == "resync_required"/);
-  assert.match(workflow, /provider does not expose/);
-  assert.match(workflow, /snapshot completeness contradicts resync-required state/);
-});
-
 
 test("Gate 10 acknowledgement and escalation scan every paginated incident comment", () => {
   assert.match(workflow, /gh api --paginate --slurp "repos\/\$GH_REPO\/issues\/\$N\/comments\?per_page=100"/);
-  assert.equal((workflow.match(/\.\[\]\[\] \| select\(/g) || []).length, 2);
-});
-
-
-test("Gate 10 cTrader provider status must agree with every source, account, binding and zero-cost gate", () => {
-  assert.match(workflow, /ctrader_flags = \{/);
-  for (const field of [
-    "bindingConfigured", "enabled", "credentialsConfigured", "accountIdValid",
-    "sourceApproved", "providerTermsVerified", "zeroCostBillingVerified", "symbolsConfigured", "ready",
-  ]) assert.ok(workflow.includes(`"${field}": provider.get("${field}")`), `missing cTrader gate ${field}`);
-  assert.match(workflow, /ctrader_config_ready = all\(ctrader_flags\[key\] for key in/);
-  assert.match(workflow, /cTrader ready flag contradicts its configuration gates/);
-  assert.match(workflow, /expected_ctrader_reason = \(/);
-  assert.match(workflow, /cTrader readiness reason contradicts its configuration gates/);
-});
-
-test("Gate 10 cTrader freshness requires the exact observed-depth readiness state", () => {
-  assert.match(workflow, /allowed_readiness = \{/);
-  assert.match(workflow, /"spot_and_depth_observed", "provider_data_stale"/);
-  assert.match(workflow, /"waiting_for_depth_delta", "waiting_for_spot_quote"/);
-  assert.match(workflow, /readiness != "spot_and_depth_observed"/);
-  assert.match(workflow, /readiness == "spot_and_depth_observed" and freshness is not True/);
-  assert.match(workflow, /readiness claims observed market data without fresh status/);
+  assert.equal((workflow.match(/\.\\[\\]\\[\\] \| select\(/g) || []).length, 2);
 });

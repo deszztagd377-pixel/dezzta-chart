@@ -99,184 +99,81 @@ jobs:
               reason = payload.get("reason") if isinstance(payload, dict) else "invalid_payload"
               raise SystemExit(f"backend readiness is not ready: {reason}")
 
-          # The deployed Worker may still expose its original flattened /ready
-          # contract until the next backend deployment. Normalize only the
-          # documented legacy fields; missing cTrader account validity fails closed.
-          legacy_flat_contract = (
-              "spot" not in payload and "ctrader" not in payload and
-              "spotStatus" in payload and "ctraderStatus" in payload
-          )
-          if legacy_flat_contract:
-              payload = {
-                  **payload,
-                  "spot": {
-                      "status": payload.get("spotStatus"),
-                      "reason": payload.get("spotReason"),
-                      "ingestEnabled": payload.get("spotIngestEnabled"),
-                      "sourceApproved": payload.get("spotSourceApproved"),
-                      "providerTermsVerified": payload.get("spotProviderTermsVerified"),
-                      "zeroCostBillingVerified": payload.get("spotZeroCostBillingVerified"),
-                  },
-                  "ctrader": {
-                      "status": payload.get("ctraderStatus"),
-                      "reason": payload.get("ctraderReason"),
-                      "bindingConfigured": payload.get("ctraderBindingConfigured"),
-                      "enabled": payload.get("ctraderEnabled"),
-                      "credentialsConfigured": payload.get("ctraderCredentialsConfigured"),
-                      "accountIdValid": payload.get("ctraderAccountIdValid", False),
-                      "sourceApproved": payload.get("ctraderSourceApproved"),
-                      "providerTermsVerified": payload.get("ctraderProviderTermsVerified"),
-                      "zeroCostBillingVerified": payload.get("ctraderZeroCostBillingVerified"),
-                      "symbolsConfigured": payload.get("ctraderSymbolsConfigured"),
-                      "ready": payload.get("ctraderReady"),
-                      "marketDataFresh": payload.get("ctraderMarketDataFresh"),
-                      "marketDataReadiness": payload.get("ctraderMarketDataReadiness"),
-                      "lastSpotEventAgeMs": payload.get("ctraderLastSpotEventAgeMs"),
-                      "lastDepthEventAgeMs": payload.get("ctraderLastDepthEventAgeMs"),
-                      "marketDataFreshnessThresholdMs": payload.get("ctraderMarketDataFreshnessThresholdMs"),
-                      "depthSequenceAvailable": payload.get("ctraderDepthSequenceAvailable"),
-                      "depthSnapshotComplete": payload.get("ctraderDepthSnapshotComplete"),
-                      "depthIntegrity": payload.get("ctraderDepthIntegrity"),
-                  },
-              }
-              for field in ("websocketServerEnabled", "ohlcvServerEnabled"):
-                  if type(payload.get(field)) is not bool:
-                      raise SystemExit(f"legacy readiness omitted or mistyped {field}")
-                  print(f"{field}=" + str(payload[field]).lower())
-              print("readiness_contract=legacy_flat_fail_closed_compatibility")
-          else:
-              required = {"service", "storage", "schema", "websocket"}
-              if not required.issubset(payload):
-                  raise SystemExit("readiness endpoint omitted required backend contract fields")
-              if payload.get("storage") != "d1" or payload.get("schema") != "native-v2" or payload.get("websocket") != "durable-object":
-                  raise SystemExit("readiness endpoint reported an unexpected backend contract")
-              print("readiness_contract=native_v2_structured")
-
+          # Validate the deployed native Worker contract. cTrader is retired and must
+          # appear only in legacyProviders, never as an active readiness provider.
+          required = {
+              "service", "storage", "schema", "websocket", "d1Migrations",
+              "websocketServerEnabled", "biquoteSourceApproved", "spot",
+              "legacyProviders", "ohlcv",
+          }
+          if not required.issubset(payload):
+              raise SystemExit("readiness endpoint omitted required native Worker contract fields")
           if payload.get("service") != "dezzta-chart-native-backend":
               raise SystemExit("readiness endpoint reported an unexpected backend service identity")
-          print("readiness_payload_status=ready")
-          for provider_name in ("spot", "ctrader"):
-              provider = payload.get(provider_name)
-              if not isinstance(provider, dict):
-                  raise SystemExit(f"readiness endpoint omitted the {provider_name} provider-state object")
-              if provider.get("status") not in ("ready", "blocked"):
-                  raise SystemExit(f"readiness endpoint reported an invalid {provider_name} provider status")
-              if "reason" not in provider or (provider["reason"] is not None and not isinstance(provider["reason"], str)):
-                  raise SystemExit(f"readiness endpoint reported an invalid {provider_name} provider reason")
-              print(f"{provider_name}_provider_status=" + provider["status"])
-              print(f"{provider_name}_provider_reason=" + str(provider["reason"] or "none"))
-              if provider_name == "spot":
-                  spot_flags = {
-                      "ingestEnabled": provider.get("ingestEnabled"),
-                      "sourceApproved": provider.get("sourceApproved"),
-                      "providerTermsVerified": provider.get("providerTermsVerified"),
-                      "zeroCostBillingVerified": provider.get("zeroCostBillingVerified"),
-                  }
-                  if any(type(value) is not bool for value in spot_flags.values()):
-                      raise SystemExit("readiness endpoint omitted or mistyped a Binance Spot readiness flag")
-                  expected_spot_reason = (
-                      "source_not_approved" if not spot_flags["sourceApproved"] else
-                      "provider_terms_not_verified" if not spot_flags["providerTermsVerified"] else
-                      "zero_cost_billing_not_verified" if not spot_flags["zeroCostBillingVerified"] else
-                      "market_data_disabled" if not spot_flags["ingestEnabled"] else None
-                  )
-                  if provider["status"] == "ready" and expected_spot_reason is not None:
-                      raise SystemExit("Binance Spot readiness claims ready while a required gate is false")
-                  if provider["status"] == "blocked" and provider["reason"] != expected_spot_reason:
-                      raise SystemExit("Binance Spot readiness reason contradicts its configuration gates")
-                  print("spot_ingest_enabled=" + str(spot_flags["ingestEnabled"]).lower())
-                  print("spot_source_approved=" + str(spot_flags["sourceApproved"]).lower())
-                  print("spot_provider_terms_verified=" + str(spot_flags["providerTermsVerified"]).lower())
-                  print("spot_zero_cost_billing_verified=" + str(spot_flags["zeroCostBillingVerified"]).lower())
-              if provider_name == "ctrader":
-                  ctrader_flags = {
-                      "bindingConfigured": provider.get("bindingConfigured"),
-                      "enabled": provider.get("enabled"),
-                      "credentialsConfigured": provider.get("credentialsConfigured"),
-                      "accountIdValid": provider.get("accountIdValid"),
-                      "sourceApproved": provider.get("sourceApproved"),
-                      "providerTermsVerified": provider.get("providerTermsVerified"),
-                      "zeroCostBillingVerified": provider.get("zeroCostBillingVerified"),
-                      "symbolsConfigured": provider.get("symbolsConfigured"),
-                      "ready": provider.get("ready"),
-                  }
-                  if any(type(value) is not bool for value in ctrader_flags.values()):
-                      raise SystemExit("readiness endpoint omitted or mistyped a cTrader configuration gate")
-                  ctrader_config_ready = all(ctrader_flags[key] for key in (
-                      "credentialsConfigured", "accountIdValid", "sourceApproved",
-                      "providerTermsVerified", "zeroCostBillingVerified", "symbolsConfigured",
-                  ))
-                  if ctrader_flags["ready"] is not ctrader_config_ready:
-                      raise SystemExit("cTrader ready flag contradicts its configuration gates")
-                  expected_ctrader_reason = (
-                      "durable_object_binding_missing" if not ctrader_flags["bindingConfigured"] else
-                      "market_data_disabled" if not ctrader_flags["enabled"] else
-                      "credentials_or_provider_gates_missing" if not ctrader_config_ready else None
-                  )
-                  if provider["status"] == "ready" and expected_ctrader_reason is not None:
-                      raise SystemExit("cTrader readiness claims ready while a required gate is false")
-                  if provider["status"] == "blocked" and provider["reason"] != expected_ctrader_reason:
-                      raise SystemExit("cTrader readiness reason contradicts its configuration gates")
-                  print("ctrader_configuration_ready=" + str(ctrader_flags["ready"]).lower())
-                  print("ctrader_source_approved=" + str(ctrader_flags["sourceApproved"]).lower())
-                  print("ctrader_provider_terms_verified=" + str(ctrader_flags["providerTermsVerified"]).lower())
-                  print("ctrader_zero_cost_billing_verified=" + str(ctrader_flags["zeroCostBillingVerified"]).lower())
-                  freshness = provider.get("marketDataFresh")
-                  readiness = provider.get("marketDataReadiness")
-                  spot_age = provider.get("lastSpotEventAgeMs")
-                  depth_age = provider.get("lastDepthEventAgeMs")
-                  threshold = provider.get("marketDataFreshnessThresholdMs")
-                  depth_sequence_available = provider.get("depthSequenceAvailable")
-                  depth_integrity = provider.get("depthIntegrity")
-                  depth_snapshot_complete = provider.get("depthSnapshotComplete")
-                  if freshness is not None and not isinstance(freshness, bool):
-                      raise SystemExit("readiness endpoint reported an invalid cTrader marketDataFresh value")
-                  for field, value in (("lastSpotEventAgeMs", spot_age),
-                                       ("lastDepthEventAgeMs", depth_age),
-                                       ("marketDataFreshnessThresholdMs", threshold)):
-                      if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value < 0):
-                          raise SystemExit(f"readiness endpoint reported invalid cTrader {field}")
-                  if threshold == 0:
-                      raise SystemExit("readiness endpoint reported a zero cTrader freshness threshold")
-                  if depth_sequence_available is not None and not isinstance(depth_sequence_available, bool):
-                      raise SystemExit("readiness endpoint reported an invalid cTrader depthSequenceAvailable value")
-                  if depth_snapshot_complete is not None and not isinstance(depth_snapshot_complete, bool):
-                      raise SystemExit("readiness endpoint reported an invalid cTrader depthSnapshotComplete value")
-                  if depth_integrity is not None and depth_integrity not in ("provider_sequence_unavailable", "resync_required", "sequence_valid"):
-                      raise SystemExit("readiness endpoint reported an invalid cTrader depthIntegrity value")
-                  if depth_sequence_available is True and depth_integrity == "provider_sequence_unavailable":
-                      raise SystemExit("cTrader depth sequence fields contradict each other")
-                  if depth_sequence_available is False and depth_integrity == "sequence_valid":
-                      raise SystemExit("cTrader depth integrity claims a sequence that the provider does not expose")
-                  if depth_snapshot_complete is True and depth_integrity == "resync_required":
-                      raise SystemExit("cTrader depth snapshot completeness contradicts resync-required state")
-                  allowed_readiness = {
-                      "spot_and_depth_observed", "provider_data_stale",
-                      "waiting_for_depth_delta", "waiting_for_spot_quote",
-                      "waiting_for_provider_events", "depth_resync_required", "not_connected",
-                  }
-                  if readiness is not None and (
-                      not isinstance(readiness, str) or readiness not in allowed_readiness
-                  ):
-                      raise SystemExit("readiness endpoint reported an invalid cTrader marketDataReadiness value")
-                  if freshness is True and (
-                      readiness != "spot_and_depth_observed" or threshold is None or
-                      spot_age is None or depth_age is None or
-                      spot_age > threshold or depth_age > threshold
-                  ):
-                      raise SystemExit("cTrader freshness fields contradict each other")
-                  if readiness == "spot_and_depth_observed" and freshness is not True:
-                      raise SystemExit("cTrader readiness claims observed market data without fresh status")
-                  print("ctrader_market_data_freshness=" + (
-                      "fresh" if freshness is True else "stale" if freshness is False
-                      else "not_exposed"))
-                  print("ctrader_market_data_readiness=" + str(readiness or "not_exposed"))
-                  print("ctrader_last_spot_event_age_ms=" + str(spot_age if spot_age is not None else "unknown"))
-                  print("ctrader_last_depth_event_age_ms=" + str(depth_age if depth_age is not None else "unknown"))
-                  print("ctrader_freshness_threshold_ms=" + str(threshold if threshold is not None else "unknown"))
-                  print("ctrader_depth_sequence_available=" + str(depth_sequence_available if depth_sequence_available is not None else "not_exposed"))
-                  print("ctrader_depth_snapshot_complete=" + str(depth_snapshot_complete if depth_snapshot_complete is not None else "not_exposed"))
-                  print("ctrader_depth_integrity=" + str(depth_integrity or "not_exposed"))
+          if payload.get("storage") != "d1" or payload.get("schema") != "native-v2" or payload.get("websocket") != "durable-object":
+              raise SystemExit("readiness endpoint reported an unexpected backend contract")
+          print("readiness_contract=native_v2_d1_durable_object")
+
+          for field in ("websocketServerEnabled", "biquoteSourceApproved"):
+              if type(payload.get(field)) is not bool:
+                  raise SystemExit(f"readiness endpoint omitted or mistyped {field}")
+              print(f"{field}=" + str(payload[field]).lower())
+
+          migrations = payload.get("d1Migrations")
+          if not isinstance(migrations, dict):
+              raise SystemExit("readiness endpoint omitted the D1 migration ledger")
+          for field in ("appliedCount", "latestId"):
+              value = migrations.get(field)
+              if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                  raise SystemExit(f"readiness endpoint reported invalid D1 migration {field}")
+              print(f"d1_migrations_{field}={value}")
+
+          spot = payload.get("spot")
+          if not isinstance(spot, dict):
+              raise SystemExit("readiness endpoint omitted the Binance Spot provider-state object")
+          if spot.get("status") not in ("ready", "blocked"):
+              raise SystemExit("readiness endpoint reported an invalid Binance Spot provider status")
+          if "reason" not in spot or (spot["reason"] is not None and not isinstance(spot["reason"], str)):
+              raise SystemExit("readiness endpoint reported an invalid Binance Spot provider reason")
+          spot_flags = {
+              "ingestEnabled": spot.get("ingestEnabled"),
+              "sourceApproved": spot.get("sourceApproved"),
+              "providerTermsVerified": spot.get("providerTermsVerified"),
+              "zeroCostBillingVerified": spot.get("zeroCostBillingVerified"),
+          }
+          if any(type(value) is not bool for value in spot_flags.values()):
+              raise SystemExit("readiness endpoint omitted or mistyped a Binance Spot readiness flag")
+          expected_spot_reason = (
+              "source_not_approved" if not spot_flags["sourceApproved"] else
+              "provider_terms_not_verified" if not spot_flags["providerTermsVerified"] else
+              "zero_cost_billing_not_verified" if not spot_flags["zeroCostBillingVerified"] else
+              "market_data_disabled" if not spot_flags["ingestEnabled"] else None
+          )
+          if spot["reason"] != expected_spot_reason:
+              raise SystemExit("Binance Spot readiness reason contradicts its configuration gates")
+          if spot["status"] == "ready" and expected_spot_reason is not None:
+              raise SystemExit("Binance Spot readiness claims ready while a required gate is false")
+          if spot["status"] == "blocked" and expected_spot_reason is None:
+              raise SystemExit("Binance Spot readiness is blocked although all configuration gates are true")
+          print("spot_provider_status=" + spot["status"])
+          print("spot_provider_reason=" + str(spot["reason"] or "none"))
+          for field, value in spot_flags.items():
+              print(f"spot_{field}=" + str(value).lower())
+
+          legacy = payload.get("legacyProviders")
+          if not isinstance(legacy, dict) or legacy.get("ctrader") != "retired":
+              raise SystemExit("readiness endpoint must identify cTrader as retired")
+          if "ctrader" in payload:
+              raise SystemExit("readiness endpoint must not expose cTrader as an active provider")
+          print("ctrader_provider_status=retired")
+
+          ohlcv = payload.get("ohlcv")
+          if not isinstance(ohlcv, dict):
+              raise SystemExit("readiness endpoint omitted the OHLCV control-state object")
+          for field in ("serverEnabled", "sourceApproved", "providerTermsVerified"):
+              if type(ohlcv.get(field)) is not bool:
+                  raise SystemExit(f"readiness endpoint omitted or mistyped OHLCV {field}")
+              print(f"ohlcv_{field}=" + str(ohlcv[field]).lower())
           PY
 
       - name: Open or update deduplicated health incident
