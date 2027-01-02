@@ -138,6 +138,7 @@ jobs:
       - name: Sync real Binance Spot catalogue through GitHub OIDC
         env:
           CATALOG_SYNC_URL: https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/owner/spot/catalog/sync
+          BINANCE_SPOT_CALIBRATION_METADATA_APPROVED: ${{ vars.BINANCE_SPOT_CALIBRATION_METADATA_APPROVED }}
         run: node scripts/binance-catalog-sync.mjs
 
       - name: Verify production D1 migration ledger, public catalogue and server-wide OFF state
@@ -155,6 +156,7 @@ jobs:
       - name: Refresh Binance Spot calibration metadata after schema-aware Worker deployment
         env:
           CATALOG_SYNC_URL: https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/owner/spot/catalog/sync
+          BINANCE_SPOT_CALIBRATION_METADATA_APPROVED: ${{ vars.BINANCE_SPOT_CALIBRATION_METADATA_APPROVED }}
         run: node scripts/binance-catalog-sync.mjs
 
       - name: Deploy service-binding origin second
