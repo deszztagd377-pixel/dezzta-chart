@@ -7,7 +7,7 @@
 **Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.  
 **Stage boundary:** Stage 1 remains OPEN/RED; successful CI, APK build, and Worker deployment do not close S1-b, Gate 10, or physical Android E2E.  
-**Current exact-HEAD CI:** Automated Tests #53295357216 — IN PROGRESS at documentation update time; Android APK Build #53295357161 — SUCCESS; Full Git History Secret Audit #53295357167 — SUCCESS; `cek-selesai` #53295357202 — SUCCESS.
+**Current exact-HEAD CI:** Automated Tests #53295357216 — SUCCESS (backend 1,863 passed; frontend 890 passed, 1 skipped; live Binance WSS benchmark skipped); Android APK Build #53295357161 — SUCCESS; Full Git History Secret Audit #53295357167 — SUCCESS; `cek-selesai` #53295357202 — SUCCESS.
 **Preview:** [android-preview-7cf7e8fe99a9](https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-7cf7e8fe99a9), APK SHA-256 `6b64d44133f2ae4c13d25e681bcae694be1bf326178505c5d805dd245196b6bb`. Preview/debug only; no physical-device E2E.
 **PR #570:** OPEN and unmerged; do not merge without reconciling its divergent history.
 
@@ -172,3 +172,16 @@
 7. Gate 10 workflow files remain absent from the repository default branch `main`; no changes to `main` were made. Gate 10 runtime acceptance remains 0/10.
 
 **Stage status:** Stage 1 remains OPEN/RED. No authenticated real Binance WSS event, same-event Worker→APK proof, Gate 10 runtime acceptance or physical-device lifecycle E2E is claimed. Stages 2–6 are not marked complete or bypassed.
+
+
+## 2 Jan 2027 — exact-head automated verification completed
+
+- Automated Tests #53295357216 SUCCESS on application code/test HEAD `7cf7e8fe99a9f5ff7f5bddc05a80c0c909bd49be`: backend **1,863 passed**; frontend **890 passed, 1 skipped**; frontend test files **87 passed, 1 skipped**. The real Binance public WSS live benchmark was skipped by the workflow's change-selection policy, so this run does not prove a real WSS event.
+- Android APK Build #53295357161 SUCCESS; frontend unit tests, typecheck, web build, APK assembly, package identity, signature, checksum and provenance steps passed.
+- Full Git History Secret Audit #53295357167 SUCCESS.
+- `cek-selesai` #53295357202 SUCCESS.
+- The regression test that failed on test-only commit `4539419c` passes after runtime validation fix `7cf7e8fe`.
+- The preview APK release is `android-preview-7cf7e8fe99a9`, SHA-256 `6b64d44133f2ae4c13d25e681bcae694be1bf326178505c5d805dd245196b6bb`.
+- No production deployment of `7cf7e8fe`, authenticated real Binance WSS event, same-event Worker→APK delivery, Gate 10 runtime acceptance or physical-device E2E is claimed.
+
+**Stage 1 remains OPEN/RED.** Passing CI and preview APK packaging do not close its outstanding live-feed, Gate 10, provider-rights and device acceptance gates.
