@@ -42,7 +42,7 @@ function calibrationMetadataFromBinanceRow(row) {
   return { symbol: row.symbol, status: row.status, filters };
 }
 
-export function buildBinanceSpotCatalogSnapshot(exchangeInfo, receivedAtMs = Date.now()) {
+export function buildBinanceSpotCatalogSnapshot(exchangeInfo, receivedAtMs = Date.now(), includeCalibrationMetadata = process.env.BINANCE_SPOT_CALIBRATION_METADATA_APPROVED === "true") {
   if (!exchangeInfo || typeof exchangeInfo !== "object" ||
       !Array.isArray(exchangeInfo.symbols) ||
       !Number.isSafeInteger(receivedAtMs) || receivedAtMs < 0) {
@@ -83,7 +83,7 @@ export function buildBinanceSpotCatalogSnapshot(exchangeInfo, receivedAtMs = Dat
     }
     if (seen.has(row.symbol)) throw new Error("Binance exchangeInfo contains a duplicate Spot symbol.");
     seen.add(row.symbol);
-    const calibrationMetadata = calibrationMetadataFromBinanceRow(row);
+    const calibrationMetadata = includeCalibrationMetadata ? calibrationMetadataFromBinanceRow(row) : undefined;
     instruments.push({
       rawSymbol: row.symbol,
       baseAsset: row.baseAsset,
