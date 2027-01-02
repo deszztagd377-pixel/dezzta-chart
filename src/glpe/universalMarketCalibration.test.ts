@@ -92,6 +92,14 @@ describe("market equivalence", () => {
     expect(compareInstrumentEquivalence(quote, { ...quote, marketType: "perpetual" }).comparable).toBe(false);
     expect(compareInstrumentEquivalence(quote, { ...quote, quoteCurrency: "USDT" }).comparable).toBe(false);
     expect(compareInstrumentEquivalence(quote, { ...quote, contractMultiplier: "10" }).comparable).toBe(false);
+    expect(compareInstrumentEquivalence(
+      { ...quote, marketType: "perpetual", contractSize: null, contractMultiplier: null },
+      { ...quote, marketType: "perpetual", contractSize: null, contractMultiplier: null },
+    ).comparable).toBe(false);
+    expect(compareInstrumentEquivalence(
+      { ...quote, baseCurrency: null },
+      { ...quote, baseCurrency: null },
+    ).comparable).toBe(false);
   });
 });
 
