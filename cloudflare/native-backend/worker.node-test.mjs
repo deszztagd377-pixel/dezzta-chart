@@ -2029,6 +2029,57 @@ test("owner catalogue sync persists a fresh browser-fetched Binance catalogue wi
   assert.ok(!statements.some(item => /spot_market_data_control|UPDATE.*enabled/i.test(item.sql)));
 });
 
+test("Worker does not persist Binance calibration filters without explicit rights approval", async () => {
+  const nowMs = Date.parse("2026-12-29T12:00:00.000Z");
+  const statements = [];
+  const db = {
+    prepare(sql) {
+      let bindings = [];
+      return {
+        sql,
+        get bindings() { return bindings; },
+        bind(...values) { bindings = values; return this; },
+        async run() { return { success: true, meta: { changes: 1 } }; },
+      };
+    },
+    async batch(items) {
+      statements.push(...items);
+      return items.map(() => ({ success: true }));
+    },
+  };
+  const snapshot = {
+    source: "binance_public_exchange_info",
+    receivedAtMs: nowMs,
+    instruments: [{
+      rawSymbol: "BTCUSDT",
+      baseAsset: "BTC",
+      quoteAsset: "USDT",
+      calibrationMetadata: {
+        symbol: "BTCUSDT",
+        status: "TRADING",
+        filters: [
+          { filterType: "PRICE_FILTER", tickSize: "0.01", minPrice: "0.01", maxPrice: "1000000" },
+          { filterType: "LOT_SIZE", stepSize: "0.0001", minQty: "0.0001", maxQty: "9000" },
+        ],
+      },
+    }],
+  };
+  const response = await syncBinanceSpotCatalog(request("/v1/owner/spot/catalog/sync", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(snapshot),
+  }), {
+    DB: db,
+    WEBSOCKET_OWNER_UID: "firebase-user-123",
+    BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT",
+  }, async () => {
+    throw new Error("Worker outbound egress must not be used for a browser-fetched catalogue");
+  }, nowMs, { subject: "firebase-user-123" });
+  assert.equal(response.status, 200);
+  const persisted = statements.find(item => item.sql.includes("INSERT INTO spot_provider_mappings"));
+  assert.equal(persisted.bindings[5], "{}");
+});
+
 test("owner catalogue sync reaches documented Binance REST fallback hosts after primary endpoints fail", async () => {
   const db = {
     prepare() {
