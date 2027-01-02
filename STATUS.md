@@ -247,3 +247,17 @@
 - Full Git History Secret Audit #53313542567 SUCCESS; `cek-selesai` #53313542783 SUCCESS. Automated Tests #53313542727 was still IN_PROGRESS when this note was written; no full-suite pass is claimed until terminal success.
 - BiQuote official catalogue schema documents name/description/type/exchange/source, not digits/tickSize/tickValue/contractSize. Mapper therefore consumes only explicit optional values; it does not manufacture specifications. BiQuote remains indicative L1, not depth, MBO or executed trade volume. No live provider mapping, source-rights approval, production feed activation, or Worker→APK delivery was changed.
 - No Binance live benchmark was triggered by this GLPE-only change. Stage 1 remains OPEN/RED; S1-a remains YELLOW, S1-b BLOCKED, S1-c YELLOW, and S1-d/e/f/g remain YELLOW. No Stage was marked complete.
+
+
+## 2 Jan 2027 — GLPE rolling calibration statistics and confidence mapping
+
+- Work branch: `work/cloudflare-native-backend`. Code head: `e1f28fdd87e9901d1b548501316a4caf797cffde`.
+- Test-first cycle: added `src/glpe/marketCalibrationStatistics.test.ts`; CI on the test-only commit `8ce88f4` failed for the expected missing-module reason (911 passed, 1 skipped, 1 failed suite). The implementation was then added in `src/glpe/marketCalibrationStatistics.ts`.
+- Implemented trailing `rollingMedian` and `rollingMad`; incomplete or non-finite windows return `null` instead of bridging missing observations.
+- Implemented `normalizeByRollingVolatility`: log returns are normalized against the preceding rolling median/MAD; warm-up and effectively-zero robust volatility return `null`, not an infinite score.
+- Implemented `calibrateConfidence`: empirical probability bins are fitted only from labelled training observations and applied to a separate evaluation sample; under-populated bins emit `null`; Brier score, ECE and coverage are reported.
+- Corrected the confidence test's expected status after CI showed the implementation returned `calibrated` rather than the test's incorrect `validated` expectation. The functions are now re-exported from `universalMarketCalibration.ts`, and the tests import through that public engine module.
+- Exact code-head Android APK Build #53315826872: SUCCESS; Full Git History Secret Audit #53315826885: SUCCESS; `cek-selesai` #53315826882: SUCCESS. APK artifact #18472367509, 14,983,088 bytes, expires 9 Jan 2027. Exact-head Automated Tests #53315826869 were PENDING at this documentation checkpoint; no full-suite pass is claimed.
+- Scope boundary: these statistics are now available through the universal calibration API, but they are not yet wired into live per-source GLPE scoring or a production-labelled historical dataset. `GlpeEvaluation.confidenceKind` remains `heuristic_not_probability`; walk-forward validation, empirical confidence acceptance and the 98% research target are NOT claimed complete.
+- No provider feed, production mapping, rights/zero-cost approval, Worker-to-APK same-event path, or Android device lifecycle was activated or changed. No physical-device E2E is claimed.
+- Stage status is unchanged: Stage 1 remains OPEN/RED; S1-g remains YELLOW. Stages 2–3 remain locked behind Stage 1 acceptance. The 5 Jan and 7 Jan owner deadlines are unchanged.
