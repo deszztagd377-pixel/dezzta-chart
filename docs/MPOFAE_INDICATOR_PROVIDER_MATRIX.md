@@ -9,11 +9,11 @@ Review date: 2 January 2027. This is a technical source map, not a claim that an
 | Binance | Spot in current native Worker path; perpetual requires a separate adapter | L2 depth snapshots/updates; executed aggregate trades | Spot side can be derived from buyer-maker flag. Spot has no liquidation stream. |
 | Lighter | Venue markets; crypto and cross-asset perpetuals where catalogue confirms | L2 snapshot/delta; trades; trade type can identify liquidation/deleverage | Perpetual is not underlying FX/metal spot. Market ID and market kind must come from live catalogue. |
 | Strike Finance | Strike venue perpetual contracts only; exact symbols and contract metadata require live catalogue validation | Public L3 individual visible orders, opaque public order IDs, FIFO, per-symbol sequence, open/cancel/partial/full-fill, liquidation-tagged fills | Official L3 docs state public access with no API wallet/JWT/session logon; no closed-beta requirement appears in current L3 docs. Current ToS §13 broadly restricts copying/distribution of Platform content/IP without prior written consent, but does not expressly classify raw factual market events or derived analytics. Do not treat public access as an explicit raw-feed redistribution licence; distinguish internal ingestion/derived analytics from rebroadcasting raw L3. Legal scope requires a narrow interpretation/confirmation, not a blanket closed-beta block. |
-| biquote | FX, metals, energy, indices and equities as catalogue permits | L1 bid/ask, spread, quote timestamp/reference price | Not MBO/L3 or executed trade prints. Quote volume is not traded volume. Attribution/display restrictions apply. |
+| BiQuote | FX pair instruments only in the current authorized registry/API path | Indicative L1 bid/ask, spread, provider timestamp/reference price | Current backend authorization explicitly requires `asset_class=fx` and `instrument_type=fx_pair`. No verified precious-metal, energy, index-CFD or equity mapping is implemented. Not MBO/L3 or executed trade prints. |
 | Alcor Exchange | Telos DEX spot venue | Individual order snapshot; lifecycle events; trade events; market sequence | Venue identity alcor:telos retained. Public API does not prove redistribution rights: BLOCKED — RIGHTS VERIFICATION. |
 | Hibachi | Production V1 market inventory; crypto and FX-like perpetual symbols where catalogue confirms | L2 orderbook; executed trades; quotes/klines topics | V1 production; V2 staging-only. V1 book has no sequence; documented trade event has no trade ID/sequence. Rights unverified. |
 
-Cross-asset rule: Lighter/Hibachi FX-like perpetuals are not OTC FX spot. biquote contributes L1 reference quotes only. This roster has no global consolidated FX MBO.
+Cross-asset rule: Lighter/Hibachi FX-like perpetuals are not OTC FX spot. BiQuote contributes indicative L1 reference quotes for authorized FX pairs only. Precious metals (including XAUUSD) and index CFDs have no verified BiQuote instrument mapping in the current backend. This roster has no global consolidated FX MBO.
 
 ## GLPE engine implementation checkpoint — 1 January 2027
 
@@ -23,7 +23,7 @@ Status: **YELLOW — engine foundation implemented; not production-complete.** T
 - Modes: `GLOBAL_MODE`, `INDONESIA_MODE`, `PRECISION_MODE_ENTRY_FOR_INDONESIA`.
 - Components: A Global Market Intelligence; B Global Signal Confirmation; C Local/Instrument Confirmation; D Spread/Market Normalization; E Market/Venue Quality; F Precision Entry Analysis.
 - Outputs: BUY BIAS / SELL BIAS / WAIT, source evidence, source quality, invalidators, conflicts, venue-attributed spreads and heuristic confidence. Confidence is not a probability and is not a trade guarantee.
-- Inputs: MPOFAE provider snapshots for Lighter, Strike, Alcor and Hibachi; Binance Spot trades plus L1 bookTicker; BiQuote indicative bid/ask quotes.
+- Inputs: MPOFAE provider snapshots for Lighter, Strike, Alcor and Hibachi; Binance Spot trades plus L1 bookTicker; BiQuote indicative bid/ask quotes for authorized FX-pair targets.
 - Binance trade IDs are deduplicated and the expected symbol is checked against the canonical instrument mapping. BiQuote contributes indicative spread/reference data only; it is not treated as executed volume or MBO.
 - Stale trade/quote observations are excluded; crossed books invalidate spread/imbalance use. Each provider/venue remains an independent source. Cross-provider correlation does not merge order books.
 - The freshness hook re-evaluates while feeds are idle so a stopped stream can become stale without requiring another event.
@@ -135,7 +135,7 @@ Do not merge the L2 and L3 feeds into one book. Strike L3 uses a per-symbol cons
 - Tests: `src/glpe/glpeIndicatorCapabilities.test.ts`.
 - Hook integration: `src/glpe/useGlpeAnalysis.ts` exposes all 25 rows with an explicit `assetClass`, `availableProviders`, and `hasNativeInputs` view for the selected target asset class. Unsupported indicators remain visible with an empty provider list.
 - The registry records the fixed 25 indicator identities, required inputs, provider/source mapping, calculation status and limitations. `nativeProviders` describes source-input capability only; `calculationStatus` describes whether the indicator algorithm itself is implemented/verified. These are deliberately separate.
-- The current FX, precious-metals and index-CFD mapping lists BiQuote indicative L1 only for potential quote/reference comparison. It does not provide executed trades, traded volume, MBO or depth, and one provider alone is not independent multi-provider confirmation.
+- The current capability registry maps BiQuote indicative L1 only to FX pairs, matching the backend authorization contract (`asset_class=fx`, `instrument_type=fx_pair`). Precious metals (including XAUUSD) and index CFDs currently have no verified provider mapping in this registry. BiQuote does not provide executed trades, traded volume, MBO or depth, and one provider alone is not independent multi-provider confirmation.
 - Crypto mappings are limited to the actual source contracts: Binance/Lighter/Hibachi/Alcor trades where side semantics qualify; Binance/Lighter/Hibachi/Strike/Alcor book inputs where their depth contracts qualify; Strike/Alcor L3 order lifecycle; Lighter explicit liquidation/deleverage flags.
 - The registry is not proof of live production availability, redistribution rights, Worker-to-Android delivery, or completion of any indicator algorithm. All 25 indicator calculations remain individually gated; TRADERMAP PRO remains unavailable pending an owner-approved feature definition.
 
@@ -143,3 +143,11 @@ Do not merge the L2 and L3 feeds into one book. Strike L3 uses a per-symbol cons
 ### Asset-class completeness correction — 2 January 2027
 
 The asset-class lookup returns all 25 fixed indicators for Crypto, FX, precious metals and index CFD. It no longer filters unsupported indicators out of the result. Each returned row carries `assetClass`, `availableProviders`, and `hasNativeInputs`; these describe source inputs only. The separate `calculationStatus` still determines whether the indicator algorithm is implemented/verified. This prevents an unsupported indicator from disappearing and prevents a source mapping from being mistaken for an implemented calculation. Exact-head CI for code commit `37c64ae` is pending at checkpoint; see `STATUS.md`.
+
+### BIQUOTE FX scope correction — 2 January 2027
+
+The server-side `list_authorized_biquote_instruments()` and `resolve_biquote_quote_access()` implementation in `backend/app/providers/biquote_quote_access.py` restricts BIQUOTE quote access to active canonical instruments whose `asset_class` is `fx` and `instrument_type` is `fx_pair`. The authorized catalog returns the registry venue (for example `fx`). Accordingly, the GLPE capability registry now maps BIQUOTE only to FX, and not to precious metals, XAUUSD, energy, indices or equities. No substitute provider has been added. XAUUSD and index-CFD coverage remain unavailable until a fixed-roster provider has a validated catalog/mapping and live quote contract for those exact instrument classes.
+
+### BIQUOTE → GLPE app integration — 2 January 2027
+
+BIQUOTE panel selection and authenticated quote events are now passed into the Pair Detail GLPE target. The hook subscribes using the BIQUOTE canonical instrument ID (not the nullable Spot instrument ID), and accepts the quote only when canonical ID and registry venue both match. Indicative bid/ask is shown as normalized spread evidence only; it does not count as executed trades, depth, directional vote or independent source. Exact-head CI is recorded in `STATUS.md` and remains subject to the latest run results.
