@@ -1,6 +1,6 @@
 # MPOFAE — Provider / Venue / 25-Indicator Coverage Matrix
 
-Review date: 1 January 2027. This is a technical source map, not a claim that an indicator is active or a provider has redistribution approval. Complementary Multi-Provider Coverage is mandatory: venue books stay separate; cross-provider correlation never merges queues.
+Review date: 2 January 2027. This is a technical source map, not a claim that an indicator is active or a provider has redistribution approval. Complementary Multi-Provider Coverage is mandatory: venue books stay separate; cross-provider correlation never merges queues.
 
 ## Fixed provider scope
 
@@ -84,7 +84,7 @@ Exact upstream read-only diagnostic: [workflow #53164301632](https://github.com/
 | Provider | Official terms / evidence | Current rights gate |
 |---|---|---|
 | Lighter | https://lighter.xyz/terms and https://docs.lighter.xyz/api/websocket | Public market-data access does not itself prove third-party redistribution rights. BLOCKED — RIGHTS VERIFICATION. |
-| Strike Finance | https://strikelabs.app/terms and https://docs.strikefinance.org/api/l3/websocket | Reviewed terms describe closed-beta eligibility and third-party use requiring agreement. BLOCKED — ACCESS / WRITTEN AGREEMENT; do not open WSS smoke until permission. |
+| Strike Finance | https://www.strikefinance.org/terms (last updated October 2026); https://docs.strikefinance.org/api/l3/websocket; https://docs.strikefinance.org/api/l3 | Public REST/WSS L3 market-data endpoints are documented as unauthenticated; current L3 documentation does not state a closed-beta prerequisite. Strike remains an approved technical integration target for DEZZTA's read-only market-data ingestion, internal processing and derived analytics; do not require trading credentials or stop technical work on the stale closed-beta rationale. ToS §13 broadly restricts copying/distribution of Platform content and IP without prior written consent but does not specifically classify raw factual market events versus derived analytics. Do not claim blanket raw-feed rebroadcast/resale rights; keep that activity distinct from API access and internal/derived analytics. |
 | Alcor Exchange | https://docs.alcor.exchange/api/order-book | Public read-only API documentation does not establish app redistribution rights. BLOCKED — RIGHTS VERIFICATION. |
 | Hibachi | https://hibachi.xyz/terms and https://hibachi-docs.redocly.app/wsapi/market | Public V1 market WebSocket access does not itself prove third-party redistribution rights. BLOCKED — RIGHTS VERIFICATION. |
 | biquote | Existing provider source inventory and attribution requirements | L1 only; retain attribution and the approved direct-to-client display topology. No trade prints or MBO. |
