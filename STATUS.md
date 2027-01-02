@@ -41,3 +41,12 @@
 - Provider catalogue read-back: Binance Spot ready (1,389); BiQuote pending (0); Lighter, Strike Finance, Alcor Exchange and Hibachi rights-verification-required (0); cTrader retired.
 - Stage 1 remains OPEN/RED. S1-a, S1-c, S1-d, S1-e, S1-f and S1-g remain YELLOW; S1-b remains BLOCKED. Gate 10 remains 0/10. Authenticated Binance Worker-to-APK same-event proof, provider rights/zero-cost approvals, authenticated ON/OFF persistence and physical-device lifecycle E2E remain outstanding.
 - Next engineering focus: resolve owner-authorized smoke credentials and physical-device proof without enabling feeds by default; independently continue provider rights evidence and GLPE/indicator implementation work while preserving all fail-closed production controls.
+
+
+## 2 Jan 2027 — official provider-rights review
+
+- Lighter Terms of Service (updated 21 Dec 2026) §5 contains API-use restrictions but no express downstream market-data redistribution grant in the reviewed text: [official terms](https://lighter.xyz/terms).
+- Strike Finance Terms of Service (Oct 2026) §13 restricts copying, reproducing, distributing or creating derivative works of platform IP without prior written consent: [official terms](https://www.strikefinance.org/terms). Public L3 access is not a redistribution licence.
+- Alcor's official docs confirm public read-only/no-key API access and IP rate limiting, but the reviewed docs do not grant redistribution rights: [API reference](https://docs.alcor.exchange/api), [order-book reference](https://docs.alcor.exchange/api/order-book).
+- Hibachi's Terms include APIs within the Services and §7.1 prohibits sharing/distributing the Services or permitting third-party use. Its market WSS requiring no auth is only an access fact, not permission to redistribute: [Terms](https://hibachi.xyz/terms), [Market WebSocket docs](https://hibachi-docs.redocly.app/wsapi/market).
+- Result: Lighter, Strike, Alcor and Hibachi remain `BLOCKED — RIGHTS VERIFICATION` for DEZZTA downstream feed use. Approval flags remain false and production mappings remain empty pending written permission and separate zero-cost/rate-limit verification. Adapter code and tests are retained. This is an engineering compliance gate, not a legal opinion.
