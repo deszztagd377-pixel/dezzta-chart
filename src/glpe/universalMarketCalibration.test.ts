@@ -4,6 +4,9 @@ import {
   calibrateMarketQuote,
   compareInstrumentEquivalence,
   detectCalibrationDrift,
+  normalizeMarketPrice,
+  normalizeMarketQuantity,
+  createAlcorCalibrationProfile,
   normalizeProviderTimestamp,
   resolveMarketCalibration,
   robustNormalize,
@@ -174,5 +177,67 @@ describe("adaptive drift detection", () => {
     expect(result.recentMedian).toBe(5);
     expect(result.score).toBeNull();
     expect(result.drift).toBe(true);
+  });
+});
+
+describe("provider-specific unit normalization", () => {
+  it("converts explicitly encoded integer price scales without floating-point rounding", () => {
+    expect(normalizeMarketPrice("310000", {
+      priceEncoding: "integer_scaled",
+      priceDecimals: 2,
+    })).toBe("3100");
+    expect(normalizeMarketQuantity("100", {
+      quantityEncoding: "integer_scaled",
+      sizeDecimals: 4,
+    })).toBe("0.01");
+  });
+
+  it("converts Alcor raw quote-per-lot prices and lot quantities using market metadata", () => {
+    const profile = createAlcorCalibrationProfile({
+      lotSize: "100000",
+      tickSize: "100",
+      baseDecimals: 8,
+      quoteDecimals: 6,
+    });
+    expect(profile.tickSize).toBe("0.1");
+    expect(normalizeMarketPrice("739100", profile)).toBe("739.1");
+    expect(normalizeMarketQuantity("33", profile)).toBe("0.033");
+  });
+
+  it("fails closed when provider unit metadata is incomplete", () => {
+    expect(normalizeMarketPrice("739100", {
+      priceEncoding: "alcor_quote_units_per_lot",
+      baseDecimals: 8,
+      quoteDecimals: 6,
+    })).toBeNull();
+    expect(normalizeMarketQuantity("33", {
+      quantityEncoding: "alcor_lots",
+      baseDecimals: 8,
+    })).toBeNull();
+  });
+
+  it("calibrates Alcor bid/ask to comparable base-quoted prices while preserving raw event values", () => {
+    const profile = createAlcorCalibrationProfile({
+      lotSize: "100000",
+      tickSize: "100",
+      baseDecimals: 8,
+      quoteDecimals: 6,
+      maxQuoteAgeMs: 2_000,
+    });
+    const raw = {
+      ...quote,
+      provider: "alcor_exchange",
+      venue: "alcor:wax",
+      marketType: "dex_spot",
+      bid: "739100",
+      ask: "739900",
+    };
+    const result = calibrateMarketQuote(raw, profile, 10_100);
+    expect(result.raw.bid).toBe("739100");
+    expect(result.normalized.bid).toBe("739.1");
+    expect(result.normalized.ask).toBe("739.9");
+    expect(result.metrics.spread).toBeCloseTo(0.8, 10);
+    expect(result.validation.tickAligned).toBe(true);
+    expect(result.status).toBe("valid");
   });
 });
