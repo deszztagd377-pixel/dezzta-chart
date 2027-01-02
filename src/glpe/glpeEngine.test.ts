@@ -158,6 +158,30 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.B.confirmed).toBe(false);
   });
 
+  it("does not reuse one provider across global and local precision confirmation when liquidity ids differ", () => {
+    const globalLighter = Object.assign(
+      source("lighter", "lighter:global", "global", 9, 1),
+      { liquiditySourceId: "lighter-global-pool" },
+    );
+    const localLighter = Object.assign(
+      source("lighter", "lighter:local", "indonesia_local", 9, 1),
+      { liquiditySourceId: "lighter-local-pool" },
+    );
+    const result = evaluateGlpe({
+      mode: "PRECISION_MODE_ENTRY_FOR_INDONESIA",
+      target: { ...target, selectedVenue: "lighter:local" },
+      sources: [
+        globalLighter,
+        source("hibachi", "hibachi:global", "global", 8, 1),
+        localLighter,
+      ],
+      nowMs: now,
+    });
+    expect(result.decision.bias).toBe("WAIT");
+    expect(result.components.C.sourceCount).toBe(0);
+    expect(result.components.F.invalidators).toContain("selected_venue_has_no_directional_confirmation");
+  });
+
   it("does not mix perpetual feeds into a Spot target", () => {
     const perpetualSource = {
       ...source("lighter", "lighter:perpetual", "global", 9, 1),
