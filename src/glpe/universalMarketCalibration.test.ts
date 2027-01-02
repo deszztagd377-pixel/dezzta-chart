@@ -346,6 +346,15 @@ describe("provider-published instrument calibration metadata", () => {
     });
   });
 
+  it("rejects floating-point provider metadata instead of silently re-stringifying lossy values", () => {
+    expect(() => marketCalibrationProfileFromBinanceSpotSymbol({
+      filters: [
+        { filterType: "PRICE_FILTER", tickSize: 0.01 },
+        { filterType: "LOT_SIZE", stepSize: "0.001" },
+      ],
+    })).toThrow("Binance tickSize must be a positive exact decimal string");
+  });
+
   it("keeps Lighter order integer scaling separate from decimal market-data values", () => {
     const profile = marketCalibrationProfileFromLighterMarket({
       market_id: 7, market_type: "perp", status: "active",
