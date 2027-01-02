@@ -1,3 +1,5 @@
+import type { CanonicalInstrument } from "../types/canonicalInstrument";
+
 export type MarketAssetClass = "crypto" | "fx" | "precious_metal" | "index_cfd" | "other";
 export type ProviderTimestampUnit = "seconds" | "milliseconds" | "microseconds" | "nanoseconds";
 export type MarketVolumeSemantics = "executed" | "tick" | "quote" | "unknown";
@@ -6,6 +8,7 @@ export type MarketDepthSemantics = "L1" | "L2" | "MBO_L3" | "none" | "unknown";
 export interface MarketCalibrationProfile {
   pricePrecision?: number;
   quantityPrecision?: number;
+  quantityIncrement?: string;
   tickSize?: string;
   lotSize?: string;
   contractSize?: string;
@@ -318,4 +321,38 @@ export function detectCalibrationDrift(
     recentMedian,
     score,
   });
+}
+
+
+/**
+ * Build instrument-level profiles only from fields present in the canonical
+ * registry. Missing broker/provider semantics remain absent and therefore
+ * UNVERIFIED; this mapper never guesses contract size, timezone or volume type.
+ */
+export function buildMarketCalibrationRegistry(
+  instruments: readonly CanonicalInstrument[],
+): MarketCalibrationRegistry {
+  const profiles: Record<string, MarketCalibrationProfile> = {};
+  for (const instrument of instruments) {
+    if (!instrument.isActive || !instrument.canonicalId.trim()) continue;
+    const profile: MarketCalibrationProfile = {};
+    if (typeof instrument.tickSize === "string" && finitePositive(instrument.tickSize) !== null) {
+      profile.tickSize = instrument.tickSize;
+      profile.pricePrecision = decimalPrecision(instrument.tickSize) ?? undefined;
+    }
+    if (typeof instrument.quantityIncrement === "string" &&
+        finitePositive(instrument.quantityIncrement) !== null) {
+      profile.quantityIncrement = instrument.quantityIncrement;
+      profile.quantityPrecision = decimalPrecision(instrument.quantityIncrement) ?? undefined;
+    }
+    if (typeof instrument.contractMultiplier === "string" &&
+        finitePositive(instrument.contractMultiplier) !== null) {
+      profile.contractMultiplier = instrument.contractMultiplier;
+    }
+    if (typeof instrument.sessionCalendarId === "string" && instrument.sessionCalendarId.trim()) {
+      profile.marketSession = instrument.sessionCalendarId;
+    }
+    profiles[instrument.canonicalId] = Object.freeze(profile);
+  }
+  return Object.freeze({ instruments: Object.freeze(profiles) });
 }
