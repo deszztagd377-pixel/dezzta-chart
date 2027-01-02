@@ -1,7 +1,7 @@
-# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD 37c64ae
+# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD d0333a3
 
 **Branch:** `work/cloudflare-native-backend`  
-**Latest code/test HEAD:** `37c64aec9644b35de9ff4c34acd558b0e5074658`  
+**Latest code/test HEAD:** `d0333a3b5aa24acfa627004cd10db23d4227de35`  
 **Last provider/backend code head:** `34901527b7874713570754a27030cbafa585a0de`  
 **Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.  
@@ -2486,3 +2486,15 @@ This section supersedes the earlier pre-deploy notes in this file. The code/test
 - Verification on exact code HEAD `2f8e8e6`: Full Git History Secret Audit [#53244247228](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53244247228) SUCCESS; `cek-selesai` [#53244247179](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53244247179) SUCCESS; Automated Tests [#53244247142](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53244247142) PENDING; Android APK Build [#53244247177](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53244247177) PENDING; Production WSS chain [#53244247286](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53244247286) waiting for exact-commit CI.
 - Previous source HEAD `fc98b93` has Automated Tests [#53243111680](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53243111680) SUCCESS and Android APK Build [#53243111759](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53243111759) SUCCESS; these do not verify the new bridge code.
 - This is app-side adapter-to-GLPE integration, not proof of Worker-to-APK same-event delivery, provider redistribution rights, production activation, Android E2E or physical-device E2E. Provider approval flags remain closed; zero-cost policy unchanged. Stage 1 remains OPEN/RED.
+
+## 2 Jan 2027 — Binance Spot GLPE event-store subscriber safety (cycle 2)
+
+**Code HEAD:** `d0333a3b5aa24acfa627004cd10db23d4227de35`.
+
+- Root cause: the bounded cache evicted the oldest instrument entry without checking whether an active React `useSyncExternalStore` subscriber was attached. A subsequent publish for that instrument could update a replacement entry while the existing subscriber remained attached to the evicted object.
+- Fix in `src/services/binanceSpotGlpeEventStore.ts`: cache eviction now selects only entries with zero listeners. If all four slots have active subscribers, publication for a fifth instrument fails closed instead of silently detaching a live GLPE subscriber.
+- Regression test in `src/services/binanceSpotGlpeEventStore.test.ts`: active subscription remains notified after cache reaches four instruments; fifth instrument is rejected without mutating the subscribed instrument.
+- Commits: `ea5862e` lifecycle fix; `0d157ac` regression test; `d0333a3` test-source newline correction.
+- Verification context: on previous code HEAD `2f8e8e6`, Android APK Build #53244247177 SUCCESS; frontend unit tests, type-check, frontend build and secret scanning steps of Automated Tests #53244247142 SUCCESS, while backend tests were still running and the overall workflow remained IN_PROGRESS. The new lifecycle fix at `d0333a3` has fresh exact-HEAD CI queued/in progress: Automated Tests #53245154059, Android APK Build #53245153975, Full Git History Secret Audit #53245153992, `cek-selesai` #53245153981 and Production WSS gate #53245153978. Intermediate run #53245139984/#53245139986/#53245139987 on `0d157ac` was cancelled by the following correction commit; it is not a failure and not a pass.
+- Adapter inspection reconfirmed Lighter, Strike L3/trades, Alcor MBO and Hibachi V1 have distinct provider parsers and session wiring. Strike L2 depth parser exists, but the current Strike market socket intentionally subscribes only to trades while L3 remains the individual-order book. Do not merge aggregated L2 into the L3 MBO book: they are separate data products and require separate source attribution/state if L2 is integrated later.
+- PR #570 remains OPEN/unmerged; no merge was attempted. Provider roster, Rp0 policy and provider rights gates unchanged. Stage 1 remains OPEN/RED; no production WSS or physical Android E2E proof is inferred from parser tests or APK packaging.
