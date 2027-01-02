@@ -7,11 +7,17 @@ const SYMBOL = /^[A-Z0-9]{5,24}$/; const MAX_INSTRUMENTS = 4; const MAX_EVENTS =
 const EMPTY: BinanceSpotGlpeSnapshot = Object.freeze({ canonicalInstrumentId: null, symbol: null, venue: null, events: Object.freeze([]), revision: 0, stale: true });
 export class BinanceSpotGlpeEventStore {
  private readonly entries = new Map<string, Entry>();
- private entry(id: string): Entry { const key = id.toLowerCase(); let value = this.entries.get(key); if (!value) { if (this.entries.size >= MAX_INSTRUMENTS) { const oldest = this.entries.keys().next().value; if (oldest) this.entries.delete(oldest); } value = { snapshot: Object.freeze({ ...EMPTY, canonicalInstrumentId: key }), listeners: new Set() }; this.entries.set(key, value); } return value; }
+ private entry(id: string): Entry { const key = id.toLowerCase(); let value = this.entries.get(key); if (!value) { value = { snapshot: Object.freeze({ ...EMPTY, canonicalInstrumentId: key }), listeners: new Set() }; this.entries.set(key, value); } return value; }
  getSnapshot = (id: string | null): BinanceSpotGlpeSnapshot => !id || !UUID.test(id) ? EMPTY : this.entries.get(id.toLowerCase())?.snapshot ?? EMPTY;
  subscribe = (id: string | null, listener: () => void): (() => void) => { if (!id || !UUID.test(id)) return () => {}; const entry = this.entry(id); entry.listeners.add(listener); return () => { entry.listeners.delete(listener); }; };
  publish(id: string, venue: string, symbol: string, event: SpotMarketEvent): boolean {
   if (!UUID.test(id) || venue !== "binance" || !SYMBOL.test(symbol) || !event || event.provider !== "binance_spot" || event.symbol !== symbol || (event.type !== "trade" && event.type !== "book_ticker") || !Number.isSafeInteger(event.receivedAtMs) || Number(event.receivedAtMs) <= 0 || !Number.isSafeInteger(event.eventTimeMs) || Number(event.eventTimeMs) <= 0 || Number(event.eventTimeMs) > Number(event.receivedAtMs) + 5_000) return false;
+  const key = id.toLowerCase();
+  if (!this.entries.has(key) && this.entries.size >= MAX_INSTRUMENTS) {
+   const evictable = [...this.entries.entries()].find(([, candidate]) => candidate.listeners.size === 0);
+   if (!evictable) return false;
+   this.entries.delete(evictable[0]);
+  }
   const entry = this.entry(id); const previous = entry.snapshot; const events = [...previous.events, Object.freeze({ ...event })].slice(-MAX_EVENTS);
   entry.snapshot = Object.freeze({ canonicalInstrumentId: id.toLowerCase(), symbol, venue, events: Object.freeze(events), revision: previous.revision + 1, stale: false }); for (const listener of entry.listeners) listener(); return true;
  }
