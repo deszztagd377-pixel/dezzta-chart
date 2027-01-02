@@ -804,7 +804,7 @@ function normalizeBinanceSpotCalibrationMetadata(value, expectedSymbol) {
     const normalized = { filterType: raw.filterType };
     for (const field of fields) {
       if (raw[field] === undefined) continue;
-      if (typeof raw[field] !== "string" || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(raw[field])) return "{}";
+      if (typeof raw[field] !== "string" || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(raw[field])) return "{}";
       normalized[field] = raw[field];
     }
     filters.push(normalized);
