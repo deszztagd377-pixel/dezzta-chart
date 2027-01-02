@@ -1,7 +1,7 @@
-# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD f007b00
+# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD be36dff
 
 **Branch:** `work/cloudflare-native-backend`  
-**Latest code/test HEAD:** `f007b001c0abcc2421600daae7c675ed9a2de4c9`  
+**Latest code/test HEAD:** `be36dff7069c3c741ae1fa5304328dcce2851523`  
 **Last provider/backend code head:** `34901527b7874713570754a27030cbafa585a0de`  
 **Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.  
@@ -2539,3 +2539,16 @@ This section supersedes the earlier pre-deploy notes in this file. The code/test
 - Intermediate APK run #53247509179 on code commit `480f47b` failed before packaging because its frontend test run used the previous test file and expected BIQUOTE mappings for metals/index; the correction test was committed immediately after as `f007b00`. This is a test/code synchronization failure on the intermediate commit, not an APK packaging failure. Exact current branch-head rerun #53247547711 is in progress.
 - Earlier BIQUOTE FX UI integration code head `6e4de86` has Android APK Build [#53247190115](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247190115) SUCCESS; Automated Tests [#53247190075](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247190075) remains IN_PROGRESS on backend tests. That result predates the latest capability correction.
 - XAUUSD remains mandatory in the product scope but is not marked available through BIQUOTE. No provider was added, no provider was removed, and no synthetic market data or paid service was introduced. Stage 1 remains OPEN/RED.
+
+## 2 Jan 2027 — BIQUOTE OFF failure visibility and isolated warning state
+
+**Code HEAD:** `be36dff7069c3c741ae1fa5304328dcce2851523`.
+
+- Root cause: the hidden BIQUOTE panel could report an account OFF failure only in its local error state. When navigating away from Markets, the panel is hidden, so a failed server-side OFF confirmation could be invisible to the user.
+- Added `onAccountOffStatusChange` from `BiquoteQuotePanel` to App. On successful OFF confirmation it clears the BIQUOTE-specific warning; on failure it surfaces the error in the app shell.
+- Follow-up review prevented BIQUOTE success from clearing an unrelated warning produced by the global market-feed shutdown handler. App now uses a separate `biquoteOffWarning` state and renders its own alert.
+- Files: `src/components/BiquoteQuotePanel.tsx`, `src/App.tsx`, `src/App.layout.test.ts`. Commits: `fc4fe03`, `8d050e9`, `1aaf7b9`, `be36dff`.
+- Exact-head CI for `be36dff`: Full Git History Secret Audit [#53248021120](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53248021120) SUCCESS; `cek-selesai` [#53248021189](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53248021189) SUCCESS; Automated Tests [#53248021158](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53248021158) PENDING; Android APK Build [#53248021113](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53248021113) PENDING.
+- Exact earlier UI integration code head `6e4de86`: Automated Tests [#53247190075](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247190075) SUCCESS and Android APK Build [#53247190115](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247190115) SUCCESS. Capability-correction branch tip `65703f7`: Android APK Build [#53247547711](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247547711) SUCCESS; Automated Tests were cancelled by subsequent code changes before completing.
+- Intermediate Production WSS gate runs for `8d050e9` and `1aaf7b9` did not deploy because their exact-commit test runs were cancelled by subsequent commits; these are exact-commit CI gate failures, not backend deployment failures. No production deployment is claimed for the current frontend-only changes.
+- Stage 1 remains OPEN/RED. The new OFF warning is code-level behavior; account OFF failure injection, Worker→APK same-event proof and physical-device E2E remain unverified.
