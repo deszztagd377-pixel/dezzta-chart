@@ -53,7 +53,7 @@ describe("out-of-sample confidence calibration", () => {
       { confidence: 0.85, outcome: true },
     ];
     const result = calibrateConfidence(training, evaluation, { binCount: 2, minSamplesPerBin: 2 });
-    expect(result.status).toBe("validated");
+    expect(result.status).toBe("calibrated");
     expect(result.coverage).toBe(1);
     expect(result.brierScore).toBe(0);
     expect(result.expectedCalibrationError).toBe(0);
