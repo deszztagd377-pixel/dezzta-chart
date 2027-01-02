@@ -2347,3 +2347,32 @@ This section supersedes the earlier pre-deploy notes in this file. The code/test
 - Stage 1 remains RED/OPEN: no authenticated same-event Binance → Worker/DO → physical Android proof; Gate 10 runtime acceptance remains 0/10; no physical pair-switch/app-exit/reopen/manual-OFF E2E; no physical APK installation.
 - Strike public API access is unauthenticated and is not blocked by trading-account credentials. Raw-feed redistribution/resale rights remain a separate ToS question; no blanket redistribution permission is claimed.
 - PR #570 remains OPEN and NOT MERGEABLE. Fresh compare at code head `3490152`: diverged, PR 130 commits ahead / 57 behind. Its branch contains an internal Strike approval-gate change and an additional D1 migration 0018; do not merge it wholesale or reinstate the stale closed-beta block. The compare count will move as target-branch commits advance.
+
+
+## 2 Jan continuation cycle — GLPE UI + Strike trade feed
+
+**Current code HEAD:** `fefd337dafeffe6701205a7be4503f3980d2c03b` (branch `work/cloudflare-native-backend`).
+
+### Implemented — not yet GREEN
+- `src/components/GlpeAnalysisPanel.tsx` and `GlpeAnalysisPanel.css`: read-only GLPE panel mounted from `MarketDetailPanel`; three explicit modes, local venue selector for Precision Entry, decision/reason, source evidence and all 25 indicator capability rows. Missing local sources remain WAIT; selection does not activate a feed.
+- `cloudflare/native-backend/strike-market-adapter.mjs`: ported the separately reviewed public Strike price-channel parser and tests into the target branch. Trade events preserve uint64 identity/sequence and expose `takerSide` derived from the provider's documented maker flag.
+- `cloudflare/native-backend/mpofae-provider-session.mjs`: isolated Strike trade WebSocket beside the existing L3/MBO socket. L3 remains the book source; the second socket forwards executed trades only, avoiding collision between L2 and L3 snapshots in the existing per-venue book store. OFF closes and confirms both upstream sockets.
+- `cloudflare/native-backend/mpofae-provider-session.node-test.mjs`: regression coverage for trade normalization, provider/venue attribution, stable trade identity and dual-socket shutdown.
+
+### Commits
+- GLPE component: `6a636ab`, `8b4b195`, `076febe`.
+- Strike adapter/session: `b15c1ba`, `767692e`, `2a38a0a`, `fefd337`.
+
+### Exact-head CI — fefd337
+- Automated Tests #53241332365: PENDING at checkpoint.
+- Android APK Build #53241332436: PENDING at checkpoint.
+- Full Git History Secret Audit #53241332334: PENDING at checkpoint.
+- cek-selesai #53241332329: IN PROGRESS at checkpoint.
+- Earlier APK Build #53240143841 succeeded on source-equivalent docs commit `16ed980`, but predates this cycle's UI/backend changes and is not exact-head evidence.
+
+### Limits / blockers
+- Strike L2 depth deltas are parsed by the adapter but are not forwarded by the second socket; Strike L3 remains the active book feed. No duplicate/competing book snapshots are merged.
+- Indonesia local adapters are not yet feeding the GLPE local scopes. INDONESIA and PRECISION modes correctly remain WAIT without local evidence.
+- The GLPE panel currently receives a Binance Spot instrument from the existing Market Detail route; FX, metals and index CFD UI target selection is not yet wired.
+- No provider rights/redistribution approval, production feed activation, Worker→APK same-event proof, Gate 10 runtime acceptance or Android physical-device E2E is claimed.
+- Stage 1 remains OPEN/RED overall.
