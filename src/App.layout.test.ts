@@ -6,6 +6,9 @@ describe('hybrid mobile workspace layout',()=>{
   const css=readFileSync(new URL('./App.css',import.meta.url),'utf8');
   expect(app).toContain("activeItem === 'markets'");
   expect(app).toContain('Market Feeds');
+  expect(app).toContain('hidden={!isMarketsActive}');
+  expect(app).toContain('isActive={(isMarketsActive || isPairDetailActive) && canBiquoteStream(true, Boolean(selectedSpotChart), selectedContractEnabled)}');
+  expect(app).toContain('onQuoteChange={handleBiquoteQuoteChange}');
   expect(app).not.toContain('CtraderMarketDataPanel');
   expect(app).toContain('MarketDetailPanel');
   expect(app).toContain('Market Detail in This Pair');
