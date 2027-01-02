@@ -720,7 +720,8 @@ export function evaluateGlpe(input: GlpeEvaluationInput): GlpeEvaluation {
   }
 
   const matching = input.sources.filter(source =>
-    source.canonicalInstrumentId.toLowerCase() === input.target.canonicalInstrumentId.toLowerCase());
+    source.canonicalInstrumentId.toLowerCase() === input.target.canonicalInstrumentId.toLowerCase() &&
+    source.marketType === input.target.marketType);
   const analyses = matching.map(source => sourceAnalysis(source, nowMs, maxAgeMs));
   const globalCandidates = analyses.filter(source => source.input.scope === "global");
   const localCandidates = analyses.filter(source => {
