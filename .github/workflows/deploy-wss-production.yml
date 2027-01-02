@@ -152,6 +152,11 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx --yes wrangler@4 deploy --keep-vars --config cloudflare/native-backend/wrangler.jsonc
 
+      - name: Refresh Binance Spot calibration metadata after schema-aware Worker deployment
+        env:
+          CATALOG_SYNC_URL: https://dezzta-chart-http-ingress.deszztagd377.workers.dev/v1/owner/spot/catalog/sync
+        run: node scripts/binance-catalog-sync.mjs
+
       - name: Deploy service-binding origin second
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
