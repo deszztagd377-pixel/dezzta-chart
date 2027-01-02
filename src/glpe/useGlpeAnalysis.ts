@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMpoFaeMarketDataSnapshot } from "../services/mpofaeMarketDataStore";
 import {
+  getGlpeIndicatorCapabilitiesForAssetClass,
+  type GlpeIndicatorCapability,
+} from "./glpeIndicatorCapabilities";
+import {
   evaluateGlpe,
   glpeSourcesFromMpoFae,
   type GlpeEvaluation,
@@ -19,10 +23,17 @@ export interface UseGlpeAnalysisOptions {
   maxAgeMs?: number;
 }
 
+export interface UseGlpeAnalysisResult {
+  analysis: GlpeEvaluation | null;
+  sourceRevision: number;
+  /** Input-source map for this target asset class; not a claim that calculations are implemented. */
+  indicatorCapabilities: readonly GlpeIndicatorCapability[];
+}
+
 export function useGlpeAnalysis(
   canonicalInstrumentId: string | null,
   options: UseGlpeAnalysisOptions,
-): { analysis: GlpeEvaluation | null; sourceRevision: number } {
+): UseGlpeAnalysisResult {
   const snapshot = useMpoFaeMarketDataSnapshot(canonicalInstrumentId);
   const [clockNow, setClockNow] = useState(() => Date.now());
   useEffect(() => {
@@ -31,6 +42,11 @@ export function useGlpeAnalysis(
     return () => window.clearInterval(timer);
   }, [options.nowMs]);
   const analysisNowMs = options.nowMs ?? clockNow;
+  const assetClass = options.target?.assetClass;
+  const indicatorCapabilities = useMemo(() => {
+    if (!assetClass || assetClass === "other") return [];
+    return getGlpeIndicatorCapabilitiesForAssetClass(assetClass);
+  }, [assetClass]);
   const analysis = useMemo(() => {
     if (!options.target || !canonicalInstrumentId) return null;
     return evaluateGlpe({
@@ -46,5 +62,5 @@ export function useGlpeAnalysis(
     });
   }, [snapshot, canonicalInstrumentId, options.mode, options.target,
     options.additionalSources, options.globalReferences, analysisNowMs, options.maxAgeMs]);
-  return { analysis, sourceRevision: snapshot.revision };
+  return { analysis, sourceRevision: snapshot.revision, indicatorCapabilities };
 }
