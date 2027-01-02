@@ -7,6 +7,7 @@ import {
 // deliberately L2 + executed trades; the documented API does not expose MBO.
 export const STRIKE_MARKET_WS_URL = "wss://api.strikefinance.org/ws/price";
 export const STRIKE_DEPTH_SNAPSHOT_URL = "https://api.strikefinance.org/price/v2/depth";
+export const STRIKE_TRADES_REST_URL = "https://api.strikefinance.org/price/v2/trades";
 
 const STRIKE_UINT64_FIELDS = /("(?:U|u|pu|lastUpdateId|t|seq)"\s*:\s*)(\d+)(?=\s*[,}])/g;
 
@@ -39,6 +40,61 @@ export function createStrikeDepthSnapshotUrl(symbol, limit = 1000) {
   url.searchParams.set("symbol", safeSymbol);
   url.searchParams.set("limit", String(limit));
   return url.toString();
+}
+
+export function createStrikeTradesUrl(symbol, fromSeq, limit = 1000) {
+  const safeSymbol = providerSymbol(symbol, "Strike trades symbol");
+  const safeSequence = providerUint(fromSeq, "Strike trades fromSeq");
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) {
+    throw new TypeError("Invalid Strike trades backfill limit");
+  }
+  const url = new URL(STRIKE_TRADES_REST_URL);
+  url.searchParams.set("symbol", safeSymbol);
+  url.searchParams.set("fromSeq", safeSequence);
+  url.searchParams.set("limit", String(limit));
+  return url.toString();
+}
+
+export function parseStrikeRestTrades(input, { symbol, marketType = "unknown" }) {
+  if (!Array.isArray(input) || input.length > 1000) {
+    throw new TypeError("Invalid Strike REST trades response");
+  }
+  const expected = providerSymbol(symbol, "expected Strike trades symbol");
+  const events = input.map(row => {
+    if (!row || typeof row !== "object" || Array.isArray(row)) {
+      throw new TypeError("Invalid Strike REST trade row");
+    }
+    if (row.isBuyerMaker !== true && row.isBuyerMaker !== false) {
+      throw new TypeError("Invalid Strike REST trade maker-side flag");
+    }
+    const orderType = row.order_type;
+    if (!["fill", "liquidation", "adl"].includes(orderType)) {
+      throw new TypeError("Invalid Strike REST trade order type");
+    }
+    const takerSide = row.isBuyerMaker ? "sell" : "buy";
+    return freezeProviderEvent({
+      type: "trade",
+      provider: "strike_finance",
+      venue: "strike_finance",
+      marketType,
+      symbol: expected,
+      tradeId: providerUint(row.id, "Strike REST trade id"),
+      sequence: providerUint(row.seq, "Strike REST trade sequence"),
+      price: providerDecimal(row.price, "Strike REST trade price", { positive: true }),
+      quantity: providerDecimal(row.qty, "Strike REST trade quantity", { positive: true }),
+      takerSide,
+      aggressorSide: takerSide,
+      buyerIsMaker: row.isBuyerMaker,
+      orderType,
+      eventTimeMs: providerTimestampMs(row.time, "Strike REST trade time"),
+      publishedAtMs: null,
+      executionClassification: orderType === "adl" ? "off_book_adl" :
+        orderType === "liquidation" ? "on_book_liquidation" : "ordinary_fill",
+    });
+  });
+  const sequences = new Set(events.map(event => event.sequence));
+  if (sequences.size !== events.length) throw new TypeError("Duplicate Strike REST trade sequence");
+  return Object.freeze(events);
 }
 
 function parseLevels(value, label, { nullable = false } = {}) {
