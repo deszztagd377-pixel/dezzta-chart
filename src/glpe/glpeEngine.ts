@@ -46,6 +46,8 @@ export interface GlpeGlobalReference {
   id: string;
   provider: string;
   venue: string;
+  /** Optional normalized upstream liquidity-source identity for independence checks. */
+  liquiditySourceId?: string | null;
   symbol: string;
   assetClass: GlpeAssetClass;
   relationship: "macro_context" | "correlated_market";
@@ -115,13 +117,20 @@ interface SourceAnalysis {
 
 interface Vote {
   id: string;
+  independenceKeys: readonly string[];
   score: number;
   weight: number;
 }
 
-function independentSourceKey(source: Pick<GlpeSourceInput, "provider" | "liquiditySourceId">): string {
-  const liquiditySourceId = source.liquiditySourceId?.trim().toLowerCase();
-  return liquiditySourceId ? "liquidity:" + liquiditySourceId : "provider:" + source.provider.trim().toLowerCase();
+function independentSourceKeys(source: Pick<GlpeSourceInput, "provider" | "liquiditySourceId">): string[] {
+  const provider = source.provider.trim().toLowerCase();
+  const liquiditySourceId = typeof source.liquiditySourceId === "string"
+    ? source.liquiditySourceId.trim().toLowerCase()
+    : "";
+  return [
+    "provider:" + provider,
+    ...(liquiditySourceId ? ["liquidity:" + liquiditySourceId] : []),
+  ];
 }
 
 const DEFAULT_MAX_AGE_MS = 30_000;
@@ -533,13 +542,17 @@ function sourceAnalysis(source: GlpeSourceInput, nowMs: number, maxAgeMs: number
 }
 
 function consensus(votes: readonly Vote[], minimumSources: number) {
-  const unique = new Map<string, Vote>();
-  for (const vote of votes) {
-    if (!Number.isFinite(vote.score) || !Number.isFinite(vote.weight) ||
-        vote.weight <= 0 || unique.has(vote.id)) continue;
-    unique.set(vote.id, vote);
+  const ordered = votes
+    .filter(vote => Number.isFinite(vote.score) && Number.isFinite(vote.weight) && vote.weight > 0)
+    .sort((left, right) => right.weight - left.weight || left.id.localeCompare(right.id));
+  const seenIndependenceKeys = new Set<string>();
+  const valid: Vote[] = [];
+  for (const vote of ordered) {
+    const keys = vote.independenceKeys.length > 0 ? vote.independenceKeys : [vote.id];
+    if (keys.some(key => seenIndependenceKeys.has(key))) continue;
+    keys.forEach(key => seenIndependenceKeys.add(key));
+    valid.push(vote);
   }
-  const valid = [...unique.values()];
   const totalWeight = valid.reduce((sum, vote) => sum + vote.weight, 0);
   const score = totalWeight > 0
     ? valid.reduce((sum, vote) => sum + vote.score * vote.weight, 0) / totalWeight : 0;
@@ -578,9 +591,8 @@ function referenceVotes(
     (reference.relationship === "macro_context" || reference.relationship === "correlated_market") &&
     (reference.assetClass === target.assetClass || reference.relationship === "macro_context")
   ).map(reference => ({
-    // Reference records from different venues of the same provider are not
-    // independent confirmations.
-    id: "provider:" + reference.provider.trim().toLowerCase(),
+    id: reference.provider.trim().toLowerCase() + "|" + reference.venue.trim().toLowerCase(),
+    independenceKeys: independentSourceKeys(reference),
     score: (reference.bias === "BUY BIAS" ? 1 : -1) * reference.strength,
     weight: reference.quality / 100,
   }));
@@ -755,25 +767,30 @@ export function evaluateGlpe(input: GlpeEvaluationInput): GlpeEvaluation {
   });
   const globalAnalyses = globalCandidates.filter(source =>
     source.quality.state !== "stale" && source.quality.state !== "invalid");
-  const globalIndependenceKeys = new Set(globalAnalyses.map(source => independentSourceKey(source.input)));
+  const references = referenceVotes(input.globalReferences ?? [], input.target, nowMs, maxAgeMs);
+  const globalIndependenceKeys = new Set([
+    ...globalAnalyses.flatMap(source => independentSourceKeys(source.input)),
+    ...references.flatMap(reference => reference.independenceKeys),
+  ]);
   const localAnalyses = localCandidates.filter(source =>
     source.quality.state !== "stale" && source.quality.state !== "invalid" &&
     (input.mode !== "PRECISION_MODE_ENTRY_FOR_INDONESIA" ||
-      !globalIndependenceKeys.has(independentSourceKey(source.input))));
+      !independentSourceKeys(source.input).some(key => globalIndependenceKeys.has(key))));
   const relevantCandidates = input.mode === "GLOBAL_MODE" ? globalCandidates :
-    input.mode === "INDONESIA_MODE" ? localCandidates : [...globalCandidates, ...localCandidates];
+    input.mode === "INDONESIA_MODE" ? localCandidates : [...globalCandidates, ...localAnalyses];
 
-  const references = referenceVotes(input.globalReferences ?? [], input.target, nowMs, maxAgeMs);
   const globalVotes: Vote[] = [
     ...globalAnalyses.map(source => ({
-      id: independentSourceKey(source.input),
+      id: source.input.provider + "|" + source.input.venue,
+      independenceKeys: independentSourceKeys(source.input),
       score: source.quality.signalScore,
       weight: source.weight,
     })),
     ...references,
   ];
   const localVotes: Vote[] = localAnalyses.map(source => ({
-    id: independentSourceKey(source.input),
+    id: source.input.provider + "|" + source.input.venue,
+    independenceKeys: independentSourceKeys(source.input),
     score: source.quality.signalScore,
     weight: source.weight,
   }));
