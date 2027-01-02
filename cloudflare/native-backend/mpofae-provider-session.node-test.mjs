@@ -196,10 +196,7 @@ test("MPOFAE Strike trade sequence gap is backfilled from REST before forwarding
     backfillUrl = String(url);
     return {
       ok: true,
-      json: async () => [
-        { id: "2002", seq: "102", price: "102", qty: "1", quoteQty: "102", time: 1797076851202, isBuyerMaker: true, order_type: "fill" },
-        { id: "2001", seq: "101", price: "101", qty: "1", quoteQty: "101", time: 1797076851201, isBuyerMaker: false, order_type: "fill" },
-      ],
+      text: async () => '[{"id":9007199254741002,"seq":9007199254740994,"price":"102","qty":"1","quoteQty":"102","time":1797076851202,"isBuyerMaker":true,"order_type":"fill"},{"id":9007199254741001,"seq":9007199254740993,"price":"101","qty":"1","quoteQty":"101","time":1797076851201,"isBuyerMaker":false,"order_type":"fill"}]',
     };
   } });
   const marketSocket = FakeUpstreamSocket.instances[1];
@@ -208,23 +205,25 @@ test("MPOFAE Strike trade sequence gap is backfilled from REST before forwarding
 
   marketSocket.message({
     e: "trade", E: 1797076851100, T: 1797076851090, s: "BTC-USD",
-    t: "2000", seq: "100", p: "100", q: "1", m: false, order_type: "fill",
+    t: "9007199254741000", seq: "9007199254740992", p: "100", q: "1", m: false, order_type: "fill",
   });
   marketSocket.message({
     e: "trade", E: 1797076851300, T: 1797076851290, s: "BTC-USD",
-    t: "2003", seq: "103", p: "103", q: "1", m: false, order_type: "fill",
+    t: "9007199254741003", seq: "9007199254740995", p: "103", q: "1", m: false, order_type: "fill",
   });
   await new Promise(resolve => setImmediate(resolve));
   await new Promise(resolve => setImmediate(resolve));
 
-  assert.ok(backfillUrl.includes("fromSeq=101"));
+  assert.ok(backfillUrl.includes("fromSeq=9007199254740993"));
   const trades = downstreamSocket.sent.map(value => JSON.parse(value))
     .filter(value => value.type === "market_data" && value.event.type === "trade");
-  assert.deepEqual(trades.map(value => value.event.sequence), ["100", "101", "102", "103"]);
+  assert.deepEqual(trades.map(value => value.event.sequence), ["9007199254740992", "9007199254740993", "9007199254740994", "9007199254740995"]);
   assert.equal(trades[1].sequenceIntegrity, "trade_backfill_sequence_validated");
   assert.equal(trades[2].sequenceIntegrity, "trade_backfill_sequence_validated");
   assert.equal(session.states.get("strike_finance").marketTradeGap, false);
-  assert.equal(session.states.get("strike_finance").marketLastTradeSequence, "103");
+  assert.equal(session.states.get("strike_finance").marketLastTradeSequence, "9007199254740995");
+  assert.equal(trades[1].event.tradeId, "9007199254741001");
+  assert.equal(trades[2].event.tradeId, "9007199254741002");
   await session.stop("test_complete");
 });
 

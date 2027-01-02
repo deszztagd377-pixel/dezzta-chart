@@ -113,6 +113,19 @@ test("Strike raw REST and WebSocket JSON preserve uint64 numeric tokens above Nu
   assert.equal(trade.sequence, "9007199254740995");
 });
 
+test("Strike raw REST trade JSON preserves uint64 IDs and sequences above Number.MAX_SAFE_INTEGER", () => {
+  const trades = parseStrikeRestTrades(
+    '[{"id":9007199254740993,"seq":9007199254740995,"price":"100.25","qty":"0.5","quoteQty":"50.125","time":1797076851200,"isBuyerMaker":false,"order_type":"fill"}]',
+    { symbol: "BTC-USD", marketType: "perpetual" },
+  );
+  assert.equal(trades[0].tradeId, "9007199254740993");
+  assert.equal(trades[0].sequence, "9007199254740995");
+  assert.throws(() => parseStrikeRestTrades([{
+    id: 9007199254740993, seq: "9007199254740995", price: "100.25", qty: "0.5",
+    time: 1797076851200, isBuyerMaker: false, order_type: "fill",
+  }], { symbol: "BTC-USD" }), /Invalid Strike REST trade id/);
+});
+
 test("Strike REST trade backfill uses fromSeq and normalizes documented response fields", () => {
   const url = new URL(createStrikeTradesUrl("BTC-USD", "9007199254740994", 1000));
   assert.equal(url.pathname, "/price/v2/trades");

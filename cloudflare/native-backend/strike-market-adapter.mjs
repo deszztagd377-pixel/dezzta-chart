@@ -9,7 +9,26 @@ export const STRIKE_MARKET_WS_URL = "wss://api.strikefinance.org/ws/price";
 export const STRIKE_DEPTH_SNAPSHOT_URL = "https://api.strikefinance.org/price/v2/depth";
 export const STRIKE_TRADES_REST_URL = "https://api.strikefinance.org/price/v2/trades";
 
-const STRIKE_UINT64_FIELDS = /("(?:U|u|pu|lastUpdateId|t|seq)"\s*:\s*)(\d+)(?=\s*[,}])/g;
+const STRIKE_UINT64_FIELDS = /("(?:U|u|pu|lastUpdateId|t|seq)"\\s*:\\s*)(\\d+)(?=\\s*[,}])/g;
+const STRIKE_REST_UINT64_FIELDS = /("(?:id|seq)"\\s*:\\s*)(\\d+)(?=\\s*[,}])/g;
+
+function decodeStrikeRestTrades(input) {
+  let raw = input;
+  if (raw instanceof Uint8Array) raw = new TextDecoder().decode(raw);
+  else if (raw instanceof ArrayBuffer) raw = new TextDecoder().decode(new Uint8Array(raw));
+  if (typeof raw === "string") {
+    if (new TextEncoder().encode(raw).byteLength > 1_048_576) {
+      throw new TypeError("Strike REST trades response exceeds byte limit");
+    }
+    try {
+      raw = JSON.parse(raw.replace(STRIKE_REST_UINT64_FIELDS,
+        (_match, prefix, digits) => prefix + '"' + digits + '"'));
+    } catch {
+      throw new TypeError("Invalid Strike REST trades JSON");
+    }
+  }
+  return raw;
+}
 
 function decodeStrikeJsonFrame(input, label) {
   let raw = input;
@@ -56,11 +75,12 @@ export function createStrikeTradesUrl(symbol, fromSeq, limit = 1000) {
 }
 
 export function parseStrikeRestTrades(input, { symbol, marketType = "unknown" }) {
-  if (!Array.isArray(input) || input.length > 1000) {
+  const rows = decodeStrikeRestTrades(input);
+  if (!Array.isArray(rows) || rows.length > 1000) {
     throw new TypeError("Invalid Strike REST trades response");
   }
   const expected = providerSymbol(symbol, "expected Strike trades symbol");
-  const events = input.map(row => {
+  const events = rows.map(row => {
     if (!row || typeof row !== "object" || Array.isArray(row)) {
       throw new TypeError("Invalid Strike REST trade row");
     }
