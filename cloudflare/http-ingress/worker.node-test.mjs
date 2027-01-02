@@ -10,6 +10,10 @@ const request = (path, init={}) => new Request("https://dezzta-chart-http-ingres
 test("HTTP ingress exposes HTTP routes and rejects all WebSocket paths/upgrades", () => {
   assert.equal(validateIngressRequest(request("/health"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/instruments?root=ES"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/public/auth/config"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/providers/health"), ENV).ok, true);
+  assert.equal(validateIngressRequest(request("/v1/providers/health", { method: "POST" }), ENV).response.status, 405);
+  assert.equal(validateIngressRequest(request("/v1/public/auth/config?token=secret"), ENV).response.status, 400);
   assert.equal(validateIngressRequest(request("/v1/public/spot/instruments"), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/auth/mpofae-websocket-ticket", { method: "POST" }), ENV).ok, true);
   assert.equal(validateIngressRequest(request("/v1/auth/mpofae-websocket-ticket", { method: "GET" }), ENV).response.status, 405);
@@ -294,6 +298,95 @@ test("HTTP ingress manifest exposes only the dedicated HTTP Worker", () => {
   assert.deepEqual(config.services,[{binding:"PRODUCTION_ORIGIN",service:"dezzta-chart-wss-origin"}]);
 });
 
+
+test("HTTP E2E: ingress -> origin -> native backend exposes public Firebase config and provider health", async () => {
+  const DB = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        all: async () => ({ results: [] }),
+        first: async () => {
+          if (sql.includes("mpofae_market_data_control")) return { enabled: 0 };
+          if (sql.includes("websocket_server_control")) return { enabled: 0 };
+          if (sql.includes("spot_market_data_control")) return { enabled: 1 };
+          if (sql.includes("provider_symbol_mappings")) return { mapping_count: 0 };
+          if (sql.includes("spot_provider_mappings")) return { mapping_count: 1389 };
+          return null;
+        },
+      };
+    },
+    batch: async () => [],
+  };
+  const backendEnv = {
+    DB,
+    FIREBASE_PROJECT_ID: "dezzta-test-project",
+    FIREBASE_WEB_API_KEY: "test-api-key-value-1234567890",
+    FIREBASE_APP_ID: "1:123456789:web:test-app",
+    BINANCE_SPOT_SOURCE_APPROVED: "true",
+    BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
+    BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
+    BIQUOTE_SOURCE_APPROVED: "false",
+    BIQUOTE_PROVIDER_TERMS_VERIFIED: "true",
+    BIQUOTE_ZERO_COST_BILLING_VERIFIED: "true",
+    LIGHTER_SOURCE_APPROVED: "false",
+    LIGHTER_PROVIDER_TERMS_VERIFIED: "false",
+    LIGHTER_ZERO_COST_BILLING_VERIFIED: "false",
+    STRIKE_SOURCE_APPROVED: "false",
+    STRIKE_PROVIDER_TERMS_VERIFIED: "false",
+    STRIKE_ZERO_COST_BILLING_VERIFIED: "false",
+    ALCOR_SOURCE_APPROVED: "false",
+    ALCOR_PROVIDER_TERMS_VERIFIED: "false",
+    ALCOR_ZERO_COST_BILLING_VERIFIED: "false",
+    HIBACHI_SOURCE_APPROVED: "false",
+    HIBACHI_PROVIDER_TERMS_VERIFIED: "false",
+    HIBACHI_ZERO_COST_BILLING_VERIFIED: "false",
+  };
+  const env = {
+    PRODUCTION_ORIGIN: {
+      fetch: request => originWorker.fetch(request, {
+        FASTAPI_BACKEND: { fetch: request => nativeBackendWorker.fetch(request, backendEnv) },
+      }),
+    },
+  };
+
+  const config = await worker.fetch(request("/v1/public/auth/config"), env);
+  assert.equal(config.status, 200);
+  assert.deepEqual(await config.json(), {
+    apiKey: "test-api-key-value-1234567890",
+    authDomain: "dezzta-test-project.firebaseapp.com",
+    projectId: "dezzta-test-project",
+    appId: "1:123456789:web:test-app",
+  });
+
+  const providerHealth = await worker.fetch(request("/v1/providers/health"), env);
+  assert.equal(providerHealth.status, 200);
+  const health = await providerHealth.json();
+  assert.deepEqual(health.providers.map(provider => provider.id),
+    ["binance", "biquote", "lighter", "strike_finance", "alcor_exchange", "hibachi"]);
+  assert.equal(health.providers.find(provider => provider.id === "biquote").status, "blocked");
+  for (const provider of health.providers.filter(item =>
+    ["lighter", "strike_finance", "alcor_exchange", "hibachi"].includes(item.id))) {
+    assert.equal(provider.status, "blocked");
+    assert.equal(provider.reason, "rights_verification_required");
+  }
+  assert.equal(health.globalControls.mpofaeEnabled, false);
+  assert.equal(health.legacyProviders.ctrader, "retired");
+
+  const rejectedCredentialQuery = await worker.fetch(request("/v1/providers/health?token=secret"), env);
+  assert.equal(rejectedCredentialQuery.status, 400);
+  assert.deepEqual(await rejectedCredentialQuery.json(), { error: "credentials_in_query_not_allowed" });
+
+  const preflight = await worker.fetch(request("/v1/providers/health", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://localhost",
+      "Access-Control-Request-Method": "GET",
+      "Access-Control-Request-Headers": "accept",
+    },
+  }), env);
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), "https://localhost");
+});
 
 test("HTTP ingress rejects unexposed routes, invalid methods, credentials and ambiguous query parameters", async () => {
   assert.equal(validateIngressRequest(request("/admin"), ENV).response.status, 404);
