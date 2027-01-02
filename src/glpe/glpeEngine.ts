@@ -454,7 +454,7 @@ function normalizedSpread(
       receivedAtMs: quoteEvent.receivedAtMs,
     }, { ...profile, maxQuoteAgeMs: profile.maxQuoteAgeMs ?? maxAgeMs }, nowMs);
     if (calibrated.status === "invalid" || calibrated.status === "stale" ||
-        calibrated.metrics.bid === null || calibrated.metrics.ask === null) return null;
+        !Number.isFinite(Number(calibrated.normalized.bid)) || !Number.isFinite(Number(calibrated.normalized.ask))) return null;
     return Object.freeze({
       provider: source.provider,
       venue: source.venue,
