@@ -7,7 +7,42 @@ const EXPECTED_REPOSITORY = "deszztagd377-pixel/dezzta-chart";
 const EXPECTED_REF = "refs/heads/work/cloudflare-native-backend";
 const MAX_CATALOGUE_SYMBOLS = 2_000;
 
-export function buildBinanceSpotCatalogSnapshot(exchangeInfo, receivedAtMs = Date.now()) {
+function calibrationMetadataFromBinanceRow(row) {
+  if (!Array.isArray(row?.filters)) return undefined;
+  const allowedFields = {
+    PRICE_FILTER: ["minPrice", "maxPrice", "tickSize"],
+    LOT_SIZE: ["minQty", "maxQty", "stepSize"],
+    MARKET_LOT_SIZE: ["minQty", "maxQty", "stepSize"],
+    MIN_NOTIONAL: ["minNotional", "notional"],
+    NOTIONAL: ["minNotional", "notional", "maxNotional"],
+  };
+  if (row.filters.length > 32) return undefined;
+  const filters = [];
+  const seenFilterTypes = new Set();
+  for (const raw of row.filters) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+    if (typeof raw.filterType !== "string" || !Object.prototype.hasOwnProperty.call(allowedFields, raw.filterType)) continue;
+    if (seenFilterTypes.has(raw.filterType)) return undefined;
+    seenFilterTypes.add(raw.filterType);
+    const fields = allowedFields[raw.filterType];
+    const normalized = { filterType: raw.filterType };
+    for (const field of fields) {
+      if (raw[field] === undefined) continue;
+      if (typeof raw[field] !== "string" || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(raw[field])) {
+        return undefined;
+      }
+      normalized[field] = raw[field];
+    }
+    filters.push(normalized);
+  }
+  if (!filters.some(item => item.filterType === "PRICE_FILTER") ||
+      !filters.some(item => item.filterType === "LOT_SIZE" && typeof item.stepSize === "string")) {
+    return undefined;
+  }
+  return { symbol: row.symbol, status: row.status, filters };
+}
+
+export function buildBinanceSpotCatalogSnapshot(exchangeInfo, receivedAtMs = Date.now(), includeCalibrationMetadata = process.env.BINANCE_SPOT_CALIBRATION_METADATA_APPROVED === "true") {
   if (!exchangeInfo || typeof exchangeInfo !== "object" ||
       !Array.isArray(exchangeInfo.symbols) ||
       !Number.isSafeInteger(receivedAtMs) || receivedAtMs < 0) {
@@ -48,10 +83,12 @@ export function buildBinanceSpotCatalogSnapshot(exchangeInfo, receivedAtMs = Dat
     }
     if (seen.has(row.symbol)) throw new Error("Binance exchangeInfo contains a duplicate Spot symbol.");
     seen.add(row.symbol);
+    const calibrationMetadata = includeCalibrationMetadata ? calibrationMetadataFromBinanceRow(row) : undefined;
     instruments.push({
       rawSymbol: row.symbol,
       baseAsset: row.baseAsset,
       quoteAsset: row.quoteAsset,
+      ...(calibrationMetadata ? { calibrationMetadata } : {}),
     });
   }
   instruments.sort((left, right) => left.rawSymbol.localeCompare(right.rawSymbol));

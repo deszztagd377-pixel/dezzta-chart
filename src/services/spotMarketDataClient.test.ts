@@ -9,7 +9,19 @@ const browserCatalogSnapshot = () => ({
   eligibleSymbols: 2,
   rejectedRows: 0,
   instruments: [
-    { rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT" },
+    {
+      rawSymbol: "BTCUSDT",
+      baseAsset: "BTC",
+      quoteAsset: "USDT",
+      calibrationMetadata: {
+        symbol: "BTCUSDT",
+        status: "TRADING",
+        filters: [
+          { filterType: "PRICE_FILTER", tickSize: "0.01", minPrice: "0.01", maxPrice: "1000000" },
+          { filterType: "LOT_SIZE", stepSize: "0.0001", minQty: "0.0001", maxQty: "9000" },
+        ],
+      },
+    },
     { rawSymbol: "ETHUSDT", baseAsset: "ETH", quoteAsset: "USDT" },
   ],
 });
@@ -49,6 +61,34 @@ describe('fetchSpotInstruments HTTP transport', () => {
     expect(fetchImpl).toHaveBeenCalledWith("https://market.example.test/v1/public/spot/instruments",
       expect.objectContaining({ credentials: "omit", redirect: "error" }));
     expect(fetchImpl.mock.calls[0]?.[1]?.headers).toEqual({ Accept: "application/json" });
+  });
+
+  it("parses exact Binance Spot tick and quantity metadata into the runtime calibration profile", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      provider: "binance_spot", dataset: "SPOT", marketType: "spot", access: "public-read-only",
+      instruments: [{
+        canonicalInstrumentId: "11111111-1111-4111-8111-111111111111",
+        symbol: "BTCUSDT", rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT", venue: "binance",
+        calibrationMetadata: {
+          symbol: "BTCUSDT",
+          status: "TRADING",
+          filters: [
+            { filterType: "PRICE_FILTER", minPrice: "0.01", maxPrice: "1000000", tickSize: "0.01" },
+            { filterType: "LOT_SIZE", minQty: "0.0001", maxQty: "9000", stepSize: "0.0001" },
+          ],
+        },
+      }],
+    }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchImpl);
+
+    const instruments = await fetchSpotInstruments({ baseUrl: "https://market.example.test" });
+    expect(instruments[0]?.calibrationProfile).toMatchObject({
+      tickSize: "0.01",
+      pricePrecision: 2,
+      quantityIncrement: "0.0001",
+      quantityPrecision: 4,
+      depthSemantics: "L1",
+    });
   });
 
   it('aborts a stalled instrument catalogue request at the bounded timeout', async () => {
@@ -178,7 +218,19 @@ describe("syncSpotCatalog owner metadata bootstrap", () => {
       source: "binance_public_exchange_info",
       sourceEndpoint: "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
       instruments: [
-        { rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT" },
+        {
+          rawSymbol: "BTCUSDT",
+          baseAsset: "BTC",
+          quoteAsset: "USDT",
+          calibrationMetadata: {
+            symbol: "BTCUSDT",
+            status: "TRADING",
+            filters: [
+              { filterType: "PRICE_FILTER", tickSize: "0.01", minPrice: "0.01", maxPrice: "1000000" },
+              { filterType: "LOT_SIZE", stepSize: "0.0001", minQty: "0.0001", maxQty: "9000" },
+            ],
+          },
+        },
         { rawSymbol: "ETHUSDT", baseAsset: "ETH", quoteAsset: "USDT" },
       ],
     });

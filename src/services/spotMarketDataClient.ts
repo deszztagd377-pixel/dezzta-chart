@@ -1,3 +1,5 @@
+import { marketCalibrationProfileFromBinanceSpotSymbol, type MarketCalibrationProfile } from "../glpe/universalMarketCalibration";
+
 const MAX_SPOT_CATALOGUE_INSTRUMENTS = 2_000;
 const MAX_SPOT_CATALOGUE_RESPONSE_BYTES = 2 * 1024 * 1024;
 export const SPOT_CATALOGUE_REQUEST_TIMEOUT_MS = 12_000;
@@ -84,6 +86,8 @@ export interface SpotInstrument {
   baseAsset: string;
   quoteAsset: string;
   venue: string;
+  /** Provider-published tick, precision and quantity rules; absent means unverified. */
+  calibrationProfile?: MarketCalibrationProfile;
 }
 
 export async function fetchSpotInstruments(options: {
@@ -140,6 +144,19 @@ export async function fetchSpotInstruments(options: {
         rawSymbols.has(row.rawSymbol)) throw new Error("Spot instrument failed canonical identity validation.");
     canonicalIds.add(row.canonicalInstrumentId.toLowerCase());
     rawSymbols.add(row.rawSymbol);
+    let calibrationProfile: MarketCalibrationProfile | undefined;
+    const metadata = row.calibrationMetadata;
+    if (typeof metadata === "object" && metadata !== null && !Array.isArray(metadata)) {
+      const sourceMetadata = metadata as Record<string, unknown>;
+      if (sourceMetadata.symbol === row.rawSymbol && sourceMetadata.status === "TRADING") {
+        try {
+          calibrationProfile = marketCalibrationProfileFromBinanceSpotSymbol(sourceMetadata);
+        } catch {
+          // Invalid or incomplete provider metadata remains uncalibrated; it must not
+          // prevent the identity-only instrument catalogue from loading.
+        }
+      }
+    }
     return {
       canonicalInstrumentId: row.canonicalInstrumentId,
       symbol: typeof row.symbol === "string" ? row.symbol : row.rawSymbol,
@@ -147,6 +164,7 @@ export async function fetchSpotInstruments(options: {
       baseAsset: row.baseAsset,
       quoteAsset: row.quoteAsset,
       venue: row.venue,
+      ...(calibrationProfile ? { calibrationProfile } : {}),
     };
   });
 }
@@ -187,6 +205,11 @@ export interface OwnerBrowserSpotCatalogSnapshot {
     rawSymbol: string;
     baseAsset: string;
     quoteAsset: string;
+    calibrationMetadata?: {
+      symbol: string;
+      status: "TRADING";
+      filters: readonly Readonly<Record<string, unknown>>[];
+    };
   }[];
 }
 
@@ -217,6 +240,9 @@ export async function syncSpotCatalog(options: {
         typeof item.baseAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(item.baseAsset) ||
         typeof item.quoteAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(item.quoteAsset) ||
         item.rawSymbol !== item.baseAsset + item.quoteAsset || item.baseAsset === item.quoteAsset ||
+        (item.calibrationMetadata !== undefined &&
+          (!item.calibrationMetadata || item.calibrationMetadata.symbol !== item.rawSymbol ||
+            item.calibrationMetadata.status !== "TRADING" || !Array.isArray(item.calibrationMetadata.filters))) ||
         seen.has(item.rawSymbol)) {
       throw new Error("Binance public exchangeInfo catalogue failed client-side validation.");
     }

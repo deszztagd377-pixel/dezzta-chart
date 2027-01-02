@@ -5,6 +5,7 @@ root = Path(__file__).resolve().parent
 migration = (root / "migrations" / "0007_spot_market_data_foundation.sql").read_text()
 ticket_migration = (root / "migrations" / "0008_spot_websocket_tickets.sql").read_text()
 shard_registry_migration = (root / "migrations" / "0009_spot_instrument_shard_registry.sql").read_text()
+calibration_migration = (root / "migrations" / "0018_spot_instrument_calibration_metadata.sql").read_text()
 schema = sqlite3.connect(":memory:")
 schema.execute("PRAGMA foreign_keys = ON")
 schema.execute("""
@@ -25,6 +26,12 @@ CREATE TABLE instruments (
 schema.executescript(migration)
 schema.executescript(ticket_migration)
 schema.executescript(shard_registry_migration)
+schema.executescript(calibration_migration)
+
+calibration_columns = {
+    row[1] for row in schema.execute("PRAGMA table_info(spot_provider_mappings)").fetchall()
+}
+assert "calibration_metadata_json" in calibration_columns, calibration_columns
 
 control = schema.execute(
     "SELECT enabled, revision, updated_by FROM spot_market_data_control WHERE id=1"
@@ -48,6 +55,16 @@ schema.execute(
     (canonical_id,),
 )
 assert schema.execute("SELECT COUNT(*) FROM spot_provider_mappings").fetchone()[0] == 1
+assert schema.execute(
+    "SELECT calibration_metadata_json FROM spot_provider_mappings WHERE raw_symbol='BTCUSDT'"
+).fetchone() == ("{}",)
+try:
+    schema.execute(
+        "UPDATE spot_provider_mappings SET calibration_metadata_json='{invalid json}' WHERE raw_symbol='BTCUSDT'"
+    )
+    raise AssertionError("invalid calibration metadata JSON must be rejected")
+except sqlite3.IntegrityError:
+    pass
 
 
 schema.execute(

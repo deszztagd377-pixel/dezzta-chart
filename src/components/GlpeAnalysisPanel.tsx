@@ -3,7 +3,7 @@ import { useGlpeAnalysis } from "../glpe/useGlpeAnalysis";
 import type { GlpeMode, GlpeTarget } from "../glpe/glpeEngine";
 import type { SpotInstrument } from "../services/spotMarketDataClient";
 import type { BiquoteInstrument, BiquoteQuoteEvent } from "../services/biquoteQuoteClient";
-import type { MarketCalibrationRegistry } from "../glpe/universalMarketCalibration";
+import { buildSourceInstrumentCalibrationRegistry, type MarketCalibrationRegistry } from "../glpe/universalMarketCalibration";
 import { glpeSourceFromBiquoteQuote } from "../glpe/glpeEngine";
 import "./GlpeAnalysisPanel.css";
 
@@ -34,6 +34,25 @@ function readableReason(reason: string): string {
 export default function GlpeAnalysisPanel({ instrument, biquoteInstrument = null, biquoteQuote = null, calibrationRegistry }: Props) {
   const [mode, setMode] = useState<GlpeMode>("GLOBAL_MODE");
   const [selectedVenue, setSelectedVenue] = useState<string>("binance");
+  const instrumentCalibrationRegistry = useMemo<MarketCalibrationRegistry>(() => {
+    if (!instrument?.calibrationProfile) return {};
+    return buildSourceInstrumentCalibrationRegistry([{
+      identity: {
+        assetClass: "crypto",
+        provider: "binance_spot",
+        instrumentId: instrument.canonicalInstrumentId,
+      },
+      profile: instrument.calibrationProfile,
+    }]);
+  }, [instrument?.canonicalInstrumentId, instrument?.calibrationProfile]);
+  const effectiveCalibrationRegistry = useMemo<MarketCalibrationRegistry>(() => ({
+    assetClasses: { ...instrumentCalibrationRegistry.assetClasses, ...calibrationRegistry?.assetClasses },
+    providers: { ...instrumentCalibrationRegistry.providers, ...calibrationRegistry?.providers },
+    exchanges: { ...instrumentCalibrationRegistry.exchanges, ...calibrationRegistry?.exchanges },
+    brokers: { ...instrumentCalibrationRegistry.brokers, ...calibrationRegistry?.brokers },
+    instruments: { ...instrumentCalibrationRegistry.instruments, ...calibrationRegistry?.instruments },
+    sourceInstruments: { ...instrumentCalibrationRegistry.sourceInstruments, ...calibrationRegistry?.sourceInstruments },
+  }), [instrumentCalibrationRegistry, calibrationRegistry]);
   const target = useMemo<GlpeTarget | null>(() => biquoteInstrument ? ({
     canonicalInstrumentId: biquoteInstrument.canonicalInstrumentId,
     symbol: biquoteInstrument.symbol,
@@ -58,7 +77,7 @@ export default function GlpeAnalysisPanel({ instrument, biquoteInstrument = null
         biquoteQuote.venue === biquoteInstrument.venue
         ? [glpeSourceFromBiquoteQuote(biquoteQuote, "global")]
         : [],
-      calibrationRegistry,
+      calibrationRegistry: effectiveCalibrationRegistry,
     },
   );
 

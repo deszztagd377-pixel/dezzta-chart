@@ -3,8 +3,8 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 const DEFAULT_PUBLIC_WSS_BASE_URL = "https://dezzta-chart-public-wss.deszztagd377.workers.dev";
 const DEFAULT_HTTP_INGRESS_BASE_URL = "https://dezzta-chart-http-ingress.deszztagd377.workers.dev";
-const EXPECTED_D1_MIGRATION_COUNT = 17;
-const EXPECTED_D1_LATEST_MIGRATION_ID = 17;
+const EXPECTED_D1_MIGRATION_COUNT = 18;
+const EXPECTED_D1_LATEST_MIGRATION_ID = 18;
 export async function verifyProductionD1Preflight({
   fetchImpl = fetch,
   publicWssBaseUrl = process.env.PUBLIC_WSS_BASE_URL || DEFAULT_PUBLIC_WSS_BASE_URL,
@@ -29,9 +29,9 @@ export async function verifyProductionD1Preflight({
       "legacy /ready response is accepted only for the one-time preflight bootstrap commit");
   } else {
     assert.equal(migrationState.appliedCount, EXPECTED_D1_MIGRATION_COUNT,
-      "production D1 must have all 17 ordered migrations recorded");
+      "production D1 must have all 18 ordered migrations recorded");
     assert.equal(migrationState.latestId, EXPECTED_D1_LATEST_MIGRATION_ID,
-      "production D1 latest migration ID must be 17");
+      "production D1 latest migration ID must be 18");
   }
   const catalogueResponse = await fetchImpl(new URL("/v1/public/spot/instruments", httpBase), { headers: { accept: "application/json" } });
   assert.equal(catalogueResponse.status, 200, "public read-only Binance Spot catalogue must be reachable");
