@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   buildMarketCalibrationRegistry,
+  buildSourceInstrumentCalibrationRegistry,
+  marketCalibrationSourceKey,
+  marketCalibrationProfileFromBinanceSpotSymbol,
+  marketCalibrationProfileFromLighterMarket,
+  marketCalibrationProfileFromStrikeMarket,
+  marketCalibrationProfileFromAlcorMarket,
+  marketCalibrationProfileFromHibachiContract,
+  normalizeMarketPrice,
+  normalizeMarketQuantity,
   marketCalibrationProfileFromBiQuoteSymbol,
   calibrateMarketQuote,
   compareInstrumentEquivalence,
@@ -273,5 +282,180 @@ describe("provider-specific unit normalization", () => {
     expect(result.metrics.spread).toBeCloseTo(0.8, 10);
     expect(result.validation.tickAligned).toBe(true);
     expect(result.status).toBe("valid");
+  });
+});
+
+
+describe("source-specific calibration registry", () => {
+  it("keeps different provider, exchange and broker specifications separate for one canonical instrument", () => {
+    const identityA = {
+      assetClass: "fx" as const, provider: "biquote", exchange: "venue-a",
+      broker: "broker-a", instrumentId: "EURUSD.FX",
+    };
+    const identityB = { ...identityA, broker: "broker-b" };
+    const sourceRegistry = buildSourceInstrumentCalibrationRegistry([
+      { identity: identityA, profile: { tickSize: "0.0001" } },
+      { identity: identityB, profile: { tickSize: "0.00025" } },
+    ]);
+    const registry: MarketCalibrationRegistry = {
+      ...sourceRegistry,
+      providers: { biquote: { tickSize: "0.001" } },
+      instruments: { "EURUSD.FX": { quantityPrecision: 2 } },
+    };
+    const a = resolveMarketCalibration(identityA, registry);
+    const b = resolveMarketCalibration(identityB, registry);
+    expect(a.tickSize).toBe("0.0001");
+    expect(b.tickSize).toBe("0.00025");
+    expect(a.quantityPrecision).toBe(2);
+    expect(a.resolution).toContain("source_instrument");
+    expect(marketCalibrationSourceKey({ ...identityA, provider: "BIQUOTE", exchange: "VENUE-A" }))
+      .toBe(marketCalibrationSourceKey(identityA));
+  });
+
+  it("rejects duplicate identities and invalid exact decimal specifications", () => {
+    const identity = {
+      assetClass: "crypto" as const, provider: "binance", instrumentId: "BTCUSDT",
+    };
+    expect(() => buildSourceInstrumentCalibrationRegistry([
+      { identity, profile: { tickSize: "0.01" } },
+      { identity, profile: { tickSize: "0.1" } },
+    ])).toThrow("Duplicate source instrument calibration identity");
+    expect(() => buildSourceInstrumentCalibrationRegistry([
+      { identity, profile: { tickSize: "NaN" } },
+    ])).toThrow("Invalid exact decimal calibration field");
+  });
+});
+
+describe("provider-published instrument calibration metadata", () => {
+  it("maps Binance Spot symbol filters without losing exact decimal steps", () => {
+    const profile = marketCalibrationProfileFromBinanceSpotSymbol({
+      symbol: "BTCUSDT",
+      status: "TRADING",
+      filters: [
+        { filterType: "PRICE_FILTER", minPrice: "0.01", maxPrice: "1000000", tickSize: "0.01" },
+        { filterType: "LOT_SIZE", minQty: "0.0001", maxQty: "9000", stepSize: "0.0001" },
+        { filterType: "MARKET_LOT_SIZE", minQty: "0.000001", maxQty: "500", stepSize: "0.000001" },
+        { filterType: "NOTIONAL", minNotional: "5" },
+      ],
+    });
+    expect(profile).toMatchObject({
+      tickSize: "0.01", pricePrecision: 2,
+      quantityIncrement: "0.0001", quantityPrecision: 4,
+      minPrice: "0.01", maxPrice: "1000000",
+      minQuantity: "0.0001", maxQuantity: "9000",
+      minNotional: "5", marketQuantityIncrement: "0.000001",
+      marketStatus: "TRADING", depthSemantics: "L2",
+    });
+  });
+
+  it("rejects floating-point provider metadata instead of silently re-stringifying lossy values", () => {
+    expect(() => marketCalibrationProfileFromBinanceSpotSymbol({
+      filters: [
+        { filterType: "PRICE_FILTER", tickSize: 0.01 },
+        { filterType: "LOT_SIZE", stepSize: "0.001" },
+      ],
+    })).toThrow("Binance tickSize must be an exact decimal string");
+  });
+
+  it("treats Binance zero MARKET_LOT_SIZE fields as disabled rather than as valid increments", () => {
+    const profile = marketCalibrationProfileFromBinanceSpotSymbol({
+      status: "TRADING",
+      filters: [
+        { filterType: "PRICE_FILTER", minPrice: "0.01", maxPrice: "1000000", tickSize: "0.01" },
+        { filterType: "LOT_SIZE", minQty: "0.00001", maxQty: "9000", stepSize: "0.00001" },
+        { filterType: "MARKET_LOT_SIZE", minQty: "0", maxQty: "191.80805958", stepSize: "0" },
+        { filterType: "NOTIONAL", minNotional: "5" },
+      ],
+    });
+    expect(profile.marketQuantityIncrement).toBeUndefined();
+    expect(profile.marketMinQuantity).toBeUndefined();
+    expect(profile.marketMaxQuantity).toBe("191.80805958");
+  });
+
+  it("keeps Lighter order integer scaling separate from decimal market-data values", () => {
+    const profile = marketCalibrationProfileFromLighterMarket({
+      market_id: 7, market_type: "perp", status: "active",
+      supported_price_decimals: 4, supported_size_decimals: 3,
+      price_decimals: 4, size_decimals: 3, multiplier: "1.000000000000000000",
+    });
+    expect(profile).toMatchObject({
+      orderPricePrecision: 4, orderQuantityPrecision: 3,
+      marketStatus: "active", depthSemantics: "L2",
+    });
+    expect(profile.pricePrecision).toBeUndefined();
+    expect(profile.quantityPrecision).toBeUndefined();
+    expect(profile.tickSize).toBeUndefined();
+    expect(profile.priceEncoding).toBeUndefined();
+    expect(profile.quantityEncoding).toBeUndefined();
+  });
+
+  it("applies Lighter display price and size multipliers exactly without integer-scaling market frames", () => {
+    const profile = marketCalibrationProfileFromLighterMarket({
+      supported_price_decimals: 2, supported_size_decimals: 4,
+      multiplier: "10.000000000000000000",
+    });
+    expect(profile.priceDisplayDivisor).toBe("10.000000000000000000");
+    expect(profile.quantityDisplayMultiplier).toBe("10.000000000000000000");
+    expect(normalizeMarketPrice("1234.5", profile)).toBe("123.45");
+    expect(normalizeMarketQuantity("0.025", profile)).toBe("0.25");
+    expect(normalizeMarketPrice("1", { priceDisplayDivisor: "3" })).toBeNull();
+  });
+
+  it("maps Strike price tick, limit and market size rules from its public market metadata", () => {
+    const profile = marketCalibrationProfileFromStrikeMarket({
+      symbol: "BTC-USD", status: "trading",
+      order_tick_price: "0.5",
+      order_limit_step_size: "0.001",
+      order_limit_min_size: "0.001",
+      order_limit_max_size: "100",
+      order_market_step_size: "0.01",
+      order_market_min_size: "0.01",
+      order_market_max_size: "10",
+      order_min_notional: "10",
+    }, {
+      pricePrecision: 1, quantityPrecision: 3,
+      filters: [
+        { filterType: "PRICE_FILTER", minPrice: "1", maxPrice: "100000", tickSize: "0.5" },
+        { filterType: "LOT_SIZE", minQty: "0.001", maxQty: "100", stepSize: "0.001" },
+        { filterType: "MARKET_LOT_SIZE", minQty: "0.01", maxQty: "10", stepSize: "0.01" },
+      ],
+    });
+    expect(profile).toMatchObject({
+      tickSize: "0.5", pricePrecision: 1,
+      quantityIncrement: "0.001", quantityPrecision: 3,
+      minQuantity: "0.001", maxQuantity: "100",
+      minNotional: "10", marketQuantityIncrement: "0.01",
+      marketMinQuantity: "0.01", marketMaxQuantity: "10",
+      marketStatus: "trading",
+    });
+  });
+
+  it("converts Alcor quote-unit-per-lot metadata into normalized price and notional units", () => {
+    const profile = marketCalibrationProfileFromAlcorMarket({
+      lot_size: "2500", tick_size: "1", min_notional: "5000000", paused: 0,
+      base: { symbol: "BNB", precision: 8 },
+      quote: { symbol: "USDC", precision: 6 },
+    });
+    expect(profile).toMatchObject({
+      priceEncoding: "alcor_quote_units_per_lot",
+      quantityEncoding: "alcor_lots",
+      lotSize: "2500", baseDecimals: 8, quoteDecimals: 6,
+      tickSize: "0.04", minNotional: "5",
+      marketStatus: "active", depthSemantics: "MBO_L3",
+    });
+  });
+
+  it("maps Hibachi contract tick, step, notional and underlying decimal metadata", () => {
+    const profile = marketCalibrationProfileFromHibachiContract({
+      symbol: "BTC/USDT-P", tick_size: "0.1", step_size: "0.001",
+      min_order_size: "0.001", min_notional: "10",
+      underlying_decimals: 10, status: "live",
+    });
+    expect(profile).toMatchObject({
+      tickSize: "0.1", pricePrecision: 1,
+      quantityIncrement: "0.001", quantityPrecision: 10,
+      minQuantity: "0.001", minNotional: "10",
+      marketStatus: "live", depthSemantics: "L2",
+    });
   });
 });
