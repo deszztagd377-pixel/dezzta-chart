@@ -2406,3 +2406,17 @@ This section supersedes the earlier pre-deploy notes in this file. The code/test
 - Exact-head rerun on `4bddc01`: Automated Tests #53241814700 PENDING; Android APK #53241814924 PENDING; Full Git History Secret Audit #53241814720 IN PROGRESS; cek-selesai #53241814750 IN PROGRESS.
 - Earlier WSS diagnostic #53241690084 succeeded on source-equivalent code head `2d87aec`; secret audit #53241713459 and cek-selesai #53241713413 succeeded on `2d682ef`. Neither replaces exact-head tests.
 - Stage 1 remains OPEN/RED overall until exact-head tests, deployment, same-event Worker→APK proof, Gate 10, and physical-device E2E pass.
+
+
+## 2 Jan continuation cycle — OFF/backfill lifecycle hardening
+
+**Latest code HEAD:** `32493337b9c6ca44b6167aca2dea7279d48f6aa8`.
+
+- Strike trade backfill now has an 8-second abort bound. It checks session state, socket identity and abort state after awaited REST responses and before replay.
+- OFF aborts the in-flight controller, closes the L3 socket and trade socket, and must not emit a buffered/backfilled event after stop.
+- Unrecoverable trade-sequence gaps fail closed; the trade channel is not reconnected into an incomplete sequence.
+- Added a regression test that leaves REST backfill unresolved, issues OFF, then resolves the REST request and asserts only the pre-OFF baseline trade was emitted.
+- Commits: `4bddc01` (ES2020 typecheck fix), `b21a7ae` (abort/backfill timeout), `693033a` (do not replay after gap failure), `3249333` (OFF regression test).
+- CI for exact head `3249333`: deploy chain #53241933700 QUEUED; cek-selesai #53241933748 QUEUED; secret audit #53241933705 PENDING; APK build #53241933712 PENDING; exact-head Automated Tests run not yet visible at checkpoint.
+- Earlier exact-head typecheck failure: #53241030206 failed because `replaceAll` is outside ES2020 library. Fixed in `4bddc01`; the rerun on this later head is still pending.
+- Stage 1 remains OPEN/RED. No claim of production deploy, same-event Android delivery or physical-device E2E.
