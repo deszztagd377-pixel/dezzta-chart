@@ -16,6 +16,7 @@ interface BiquoteQuotePanelProps {
   isActive: boolean;
   onInstrumentChange?: (instrument: BiquoteInstrument | null) => void;
   onQuoteChange?: (quote: BiquoteQuoteEvent | null) => void;
+  onAccountOffStatusChange?: (message: string | null) => void;
 }
 
 const STATUS_LABELS: Record<BiquoteQuoteStatus | 'loading' | 'unavailable', string> = {
@@ -29,7 +30,7 @@ const STATUS_LABELS: Record<BiquoteQuoteStatus | 'loading' | 'unavailable', stri
   unavailable: 'TIDAK TERSEDIA',
 };
 
-const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isActive, onInstrumentChange, onQuoteChange }) => {
+const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isActive, onInstrumentChange, onQuoteChange, onAccountOffStatusChange }) => {
   const { user, getIdToken } = useAuth();
   const [instruments, setInstruments] = useState<BiquoteInstrument[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -121,12 +122,15 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
     if (!pairEnabled && previousPairEnabled.current && user && apiBaseUrl.trim()) {
       void getIdToken()
         .then((token) => setBiquoteAccountFeedEnabled({ baseUrl: apiBaseUrl, idToken: token }, false))
+        .then(() => onAccountOffStatusChange?.(null))
         .catch((reason: unknown) => {
-          setError(reason instanceof Error ? reason.message : "BIQUOTE account feed OFF belum terkonfirmasi.");
+          const message = reason instanceof Error ? reason.message : "BIQUOTE account feed OFF belum terkonfirmasi.";
+          setError(message);
+          onAccountOffStatusChange?.(message);
         });
     }
     previousPairEnabled.current = pairEnabled;
-  }, [apiBaseUrl, getIdToken, pairEnabled, user]);
+  }, [apiBaseUrl, getIdToken, onAccountOffStatusChange, pairEnabled, user]);
 
   useEffect(() => {
     if (!pairEnabled || !isActive || !user || !identity || !apiBaseUrl.trim()) {
