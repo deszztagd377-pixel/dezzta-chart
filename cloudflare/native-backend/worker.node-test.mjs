@@ -214,7 +214,7 @@ test("Binance catalogue snapshot preserves exact provider-published precision an
         { filterType: "NOTIONAL", minNotional: "5", maxNotional: "100000000" },
       ],
     }],
-  }, 1_800_000_000_000);
+  }, 1_800_000_000_000, true);
   assert.deepEqual(snapshot.instruments[0].calibrationMetadata, {
     symbol: "BTCUSDT",
     status: "TRADING",
@@ -225,6 +225,17 @@ test("Binance catalogue snapshot preserves exact provider-published precision an
       { filterType: "NOTIONAL", minNotional: "5", maxNotional: "100000000" },
     ],
   });
+  const disabledSnapshot = buildBinanceSpotCatalogSnapshot({
+    symbols: [{
+      symbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT", status: "TRADING",
+      isSpotTradingAllowed: true,
+      filters: [
+        { filterType: "PRICE_FILTER", minPrice: "0.01", maxPrice: "1000000", tickSize: "0.01" },
+        { filterType: "LOT_SIZE", minQty: "0.0001", maxQty: "9000", stepSize: "0.0001" },
+      ],
+    }],
+  }, 1_800_000_000_000, false);
+  assert.equal(disabledSnapshot.instruments[0].calibrationMetadata, undefined);
 });
 
 test("Binance catalogue snapshot builder accepts valid one-character base assets", () => {
@@ -328,7 +339,7 @@ test("public Spot catalogue is readable without Firebase login and fails closed 
     },
     async batch() { return []; },
   };
-  const response = await worker.fetch(request("/v1/public/spot/instruments"), { DB: db });
+  const response = await worker.fetch(request("/v1/public/spot/instruments"), { DB: db, BINANCE_SPOT_CALIBRATION_METADATA_APPROVED: "true" });
   assert.equal(response.status, 200);
   const payload = await response.json();
   assert.equal(payload.access, "public-read-only");
@@ -340,6 +351,9 @@ test("public Spot catalogue is readable without Firebase login and fails closed 
   assert.equal(calls.length, 2);
   assert.ok(calls[1].includes("spot_provider_mappings"));
   assert.ok(!calls[1].includes("instrument_entitlements"));
+  const rightsDisabled = await worker.fetch(request("/v1/public/spot/instruments"), { DB: db });
+  const rightsDisabledPayload = await rightsDisabled.json();
+  assert.equal(rightsDisabledPayload.instruments[0].calibrationMetadata, undefined);
   const notReadyDb = {
     prepare() { return { bind() { return this; }, async first() {
       return { sync_state: "pending", item_count: 0 };
@@ -1957,6 +1971,7 @@ test("owner catalogue sync persists a fresh browser-fetched Binance catalogue wi
       let bindings = [];
       return {
         sql,
+        get bindings() { return bindings; },
         bind(...values) { bindings = values; return this; },
         async run() {
           stateUpdates.push({ sql, bindings });
@@ -1994,6 +2009,7 @@ test("owner catalogue sync persists a fresh browser-fetched Binance catalogue wi
     DB: db,
     WEBSOCKET_OWNER_UID: "firebase-user-123",
     BINANCE_SPOT_ALLOWED_SYMBOLS: "ALL_TRADING_SPOT",
+    BINANCE_SPOT_CALIBRATION_METADATA_APPROVED: "true",
   }, async () => {
     throw new Error("Worker outbound egress must not be used for a browser-fetched catalogue");
   }, nowMs, { subject: "firebase-user-123" });
