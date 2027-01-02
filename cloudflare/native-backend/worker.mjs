@@ -1325,6 +1325,8 @@ async function connectMpoFaeWebSocket(request, env) {
       symbol: result.mapping.provider_symbol,
       marketType: result.mapping.market_type,
       venue: result.mapping.venue,
+      exchange: provider,
+      broker: result.mapping.broker ?? null,
       sequenceMode: result.mapping.sequence_mode,
     });
   }
