@@ -226,3 +226,13 @@
 - Fresh GitHub compare for PR #570 at 2027-01-02 13:00 UTC: `fix/mpofae-strike-market-contract-and-gate-diagnostics` is **130 commits ahead / 232 behind** `work/cloudflare-native-backend`, status **DIVERGED**. This supersedes the earlier 218-behind note. The PR remains OPEN and unmergeable; do not merge wholesale.
 - Owner's 2 Jan master directive explicitly retires cTrader, while the legacy Stage 1 checklist still contains an S1-c cTrader WSS acceptance item. Do not reactivate cTrader or silently rewrite the acceptance criterion. Keep S1-c unclosed and record the conflict as requiring owner resolution; Stage 1 remains RED.
 - The latest D1 read-only check still reports 17 migrations, 1,389 canonical instruments, zero MPOFAE provider mappings, zero enabled per-user feed controls, and all global feed controls OFF. No production state changed.
+
+
+## 2 Jan 2027 13:16 UTC — independent live Cloudflare + GitHub reconciliation
+
+- Branch tip read directly from GitHub: `ab7e3484be620ca67eb7578dd61151f5254c8fd9`. Exact branch-tip Actions runs on this documentation commit: Automated Tests #53300970251 SUCCESS; Android APK Build #53300970226 SUCCESS; Full Git History Secret Audit #53300970230 SUCCESS; cek-selesai #53300970256 SUCCESS. The live Binance WSS benchmark step was SKIPPED by change-selection policy; these CI results do not close S1-a/S1-b or physical-device E2E.
+- Cloudflare Workers API read-back confirms the native backend, WSS origin, HTTP ingress and public WSS Workers each have one production version at 100%. This is deployment/configuration evidence, not proof of a live market event delivered to Android.
+- Production D1 read-only audit: 26 tables; 17 applied migrations; 1,389 canonical instruments; 1,389 Binance Spot mappings; zero rows in `provider_instrument_mappings`; provider catalogue Binance Spot ready/1,389, BiQuote pending/0, Lighter/Strike/Alcor/Hibachi blocked/0, cTrader retired/0.
+- Feed safety read-back: MPOFAE global OFF, global WebSocket OFF, OHLCV OFF, enabled per-user feed rows 0. D1 query metadata reports zero rows written; no control or provider approval was changed.
+- PR #570 remains OPEN and diverged 130 commits ahead / 232 behind; no merge or force-push performed.
+- Stage 1 remains OPEN/RED. Gate 10 remains 0/10. Binance authenticated live WSS and Worker→APK same-event proof remain outstanding; physical-device E2E remains NOT TESTED. S1-b remains BLOCKED. No stage status is promoted by this audit.
