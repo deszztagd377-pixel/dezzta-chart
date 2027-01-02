@@ -2278,3 +2278,46 @@ All 25 indicators are mapped in `docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md`, but 
 - Changed only the Strike snapshot fetch path to read raw text and send a non-secret custom User-Agent; other provider snapshot paths continue using JSON parsing.
 - Added a session regression that feeds raw JSON uint64 values above `Number.MAX_SAFE_INTEGER` through REST snapshot → sequence guard → WSS event output, and asserts the User-Agent.
 - Code commit and exact-head CI results are pending. This is parser/session correctness hardening, not a live production WSS proof, not a production rights approval, and not Android same-event E2E. Stage 1 remains RED/OPEN.
+
+
+## 2 Jan 2027 — exact-head verification, live upstream data and production deployment
+
+This section supersedes the earlier pre-deploy notes in this file. The code/test head is `34901527b7874713570754a27030cbafa585a0de`; the current branch tip is this evidence-only documentation commit.
+
+### Strike L3 parser/session hardening
+
+- Root cause fixed: the prior L3 snapshot path used `response.json()`, which could round uint64 `last_sequence`, `sequence`, or `trade_id` values above JavaScript's safe integer range before sequence validation.
+- The parser now preserves raw uint64 JSON tokens, validates documented 22-character base64url order IDs, lifecycle quantity semantics, fill metadata and bounded payload size. Strike REST snapshot fetching now reads raw text and sends a non-secret User-Agent; other provider paths retain their existing parsing.
+- Regression test covers a raw REST snapshot sequence of `9007199254740993` followed by WSS sequence `9007199254740994` and trade ID `9007199254740995`, verifying exact values survive the session path.
+- Code commit: [34901527](https://github.com/deszztagd377-pixel/dezzta-chart/commit/34901527b7874713570754a27030cbafa585a0de).
+
+### Exact-head automated verification
+
+- Automated Tests [#53235624980](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53235624980): SUCCESS. Adapter parser tests, Cloudflare Durable Object runtime suites and backend tests all passed. The logs explicitly show the uint64 parser regression and the snapshot-to-WSS session regression passed.
+- Upstream WSS diagnostic [#53235624979](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53235624979): SUCCESS. Read-only 18-second diagnostic; all four providers produced actual events, zero parser errors, no authentication, no D1 writes and no provider-feed activation:
+  - Lighter: 877 events (1 book snapshot, 347 depth deltas, 529 trades).
+  - Strike Finance L3: 3,986 MBO events; REST L3 snapshot separately verified at 119 individual orders, 53 bid levels, 55 ask levels and 22-character order IDs.
+  - Alcor: 20 MBO events; REST snapshot sequence 2,739,853 with 5 individual orders.
+  - Hibachi: 59 events (1 book snapshot, 56 depth deltas, 2 trades); its missing sequence/timestamp semantics are not synthesized.
+- Strike public REST checks, unauthenticated:
+  - L2 depth `/price/v2/depth?symbol=BTC-USD&limit=1000`: live snapshot with `lastUpdateId`, exchange/publication timestamps, 53 bid levels and 55 ask levels.
+  - L3 `/v2/l3/snapshot?symbol=BTC-USD`: 119 individual orders, 53 bid levels, 55 ask levels; sampled order IDs all matched the documented 22-character base64url form.
+  - Trades `/price/v2/trades?symbol=BTC-USD&limit=5`: five actual trade records with exchange trade ID, per-market sequence, price, quantity, `isBuyerMaker` and `order_type`.
+  - Provider-maintained contracts: [market data](https://github.com/strike-finance/strike-finance-skills/tree/main/skills/strike-market-data), [order book/L3](https://github.com/strike-finance/strike-finance-skills/tree/main/skills/strike-orderbook), [trades](https://github.com/strike-finance/strike-finance-skills/tree/main/skills/strike-trades).
+- Android debug APK [#53235624981](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53235624981): SUCCESS; package `com.dezzta.chart`; SHA-256 `9060431bfd003d14b04982f51049c4e7186b7086abc783369b019d10a5e6c53b`; [preview release](https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-34901527b787). Physical-device installation/E2E is not claimed.
+- Full Git History Secret Audit [#53235624992](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53235624992): SUCCESS. `cek-selesai` [#53235624960](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53235624960): SUCCESS and explicitly confirms Stage 1 is not closed (S1-a yellow, S1-b blocked, S1-c through S1-g yellow).
+
+### Production deployment and post-deploy verification
+
+- Production WSS chain deployment [#53235624995](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53235624995): SUCCESS on code head `3490152`.
+- No D1 migrations were pending; production ledger verified at 17/17 (latest ID 17). Public Binance Spot catalogue readback: 1,389 real instruments, fresh and duplicate-free. Preflight verified server-wide WebSocket OFF and OHLCV OFF.
+- Native backend Worker deployed (version `ee656460-7814-4470-a6b6-9601008dba4f`); service-binding origin (version `ce8da340-ac83-47a2-ae4b-3d0dbbfa49ac`); HTTP ingress (version `0d7f465e-a78f-4833-b760-317fc3e60236`); public WSS ingress (version `50138e49-6a56-4b0b-8d0b-e08a07959d3c`).
+- Post-deploy verification passed: HTTP health 200, Capacitor CORS preflight 204, public catalogue 200 with 1,389 instruments, public WSS health 200 and readiness 200.
+- Safety boundary: no authenticated live feed was attempted because owner-authorized smoke inputs were not configured; account feed expected ON=false, spot route remained fail-closed with HTTP 503, and no WebSocket upgrade was attempted. cTrader route returned 410 `provider_retired`. This is production infrastructure/readiness verification, not same-event Worker/DO→APK proof.
+
+### Remaining engineering gates
+
+- Strike L2 REST and trade REST are verified; Strike L2 depth/trade WSS is not yet runtime-verified or wired into the current MPOFAE session. The official contract uses `pu` continuity for depth, per-market `seq` for trades and REST `fromSeq` gap refill. The current session sequence guard is provider-level, while Strike L3 requires consecutive sequence and L2 depth requires previous-sequence matching. The source store key is currently provider + venue + market type, so adding L2 and L3 without a stream/book-granularity identity would risk one snapshot overwriting the other. Implement per-stream sequence guards and book identity before dual-feed integration; do not copy the parser alone and call it integrated.
+- Stage 1 remains RED/OPEN: no authenticated same-event Binance → Worker/DO → physical Android proof; Gate 10 runtime acceptance remains 0/10; no physical pair-switch/app-exit/reopen/manual-OFF E2E; no physical APK installation.
+- Strike public API access is unauthenticated and is not blocked by trading-account credentials. Raw-feed redistribution/resale rights remain a separate ToS question; no blanket redistribution permission is claimed.
+- PR #570 remains OPEN and NOT MERGEABLE. Fresh compare at code head `3490152`: diverged, PR 130 commits ahead / 57 behind. Its branch contains an internal Strike approval-gate change and an additional D1 migration 0018; do not merge it wholesale or reinstate the stale closed-beta block. The compare count will move as target-branch commits advance.

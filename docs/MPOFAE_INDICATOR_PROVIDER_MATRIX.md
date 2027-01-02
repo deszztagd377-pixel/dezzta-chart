@@ -90,3 +90,40 @@ Exact upstream read-only diagnostic: [workflow #53164301632](https://github.com/
 | biquote | Existing provider source inventory and attribution requirements | L1 only; retain attribution and the approved direct-to-client display topology. No trade prints or MBO. |
 | Binance | https://www.binance.com/en/terms | Public market-data endpoints are not a blanket grant of redistribution rights; keep the existing product/data-use review. |
 
+
+
+## 2 Jan 2027 — exact target-branch evidence (code head 3490152)
+
+### Read-only upstream WSS diagnostic
+
+[Run #53235624979](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53235624979) completed SUCCESS in an 18-second window. All four provider subscriptions produced actual events; parser errors = 0; no authentication, D1 writes, or provider-feed activation.
+
+| Provider | Actual upstream events | Evidence / limits |
+|---|---:|---|
+| Lighter | 877 | 1 book snapshot, 347 depth deltas, 529 trades. |
+| Strike Finance L3 | 3,986 | MBO order events. Separate REST L3 snapshot below. |
+| Alcor Exchange | 20 | MBO events; REST snapshot sequence 2,739,853 with 5 individual orders. |
+| Hibachi | 59 | 1 book snapshot, 56 depth deltas, 2 trades; sequence/timestamp not invented where absent. |
+
+### Strike public REST evidence — no trading credentials
+
+Direct live reads on 2 Jan 2027:
+
+- **L2 depth:** `GET https://api.strikefinance.org/price/v2/depth?symbol=BTC-USD&limit=1000`. Returned `lastUpdateId`, exchange/publication timestamps, 53 bid levels and 55 ask levels. This proves public REST snapshot access only.
+- **L3/MBO:** `GET https://api.strikefinance.org/v2/l3/snapshot?symbol=BTC-USD`. Returned 119 individual orders across 53 bid and 55 ask levels; sampled IDs all matched the documented 22-character base64url form. The L3 payload is order-by-order, not an L2 aggregate.
+- **Trades:** `GET https://api.strikefinance.org/price/v2/trades?symbol=BTC-USD&limit=5`. Returned five actual prints with exchange trade ID, per-market `seq`, price, quantity, `isBuyerMaker`, and `order_type`.
+- Provider-maintained schemas: [Strike market data](https://github.com/strike-finance/strike-finance-skills/tree/main/skills/strike-market-data), [Strike order book/L3](https://github.com/strike-finance/strike-finance-skills/tree/main/skills/strike-orderbook), [Strike trades](https://github.com/strike-finance/strike-finance-skills/tree/main/skills/strike-trades). These contracts state public endpoints do not require trading authentication.
+
+### Strike L2/L3 session integration constraint
+
+Do not merge the L2 and L3 feeds into one book. Strike L3 uses a per-symbol consecutive sequence; Strike L2 depth diffs chain through `pu == lastUpdateId`/previous update ID; trades use per-market `seq` (+1 per trade) and REST `fromSeq` gap refill. The current `ProviderSequenceGuard` has one mode per provider session, and `MpoFaeMarketDataStore.sourceKey` currently keys by provider + venue + market type only. A dual-feed implementation therefore needs per-stream sequence guards and explicit book-stream/granularity identity so L2 snapshots cannot overwrite L3 snapshots. The L2/trade parser present on the divergent PR branch is not yet wired into the target branch's session; do not call it integrated.
+
+### Parser/session hardening and exact CI
+
+- Code commit: [34901527](https://github.com/deszztagd377-pixel/dezzta-chart/commit/34901527b7874713570754a27030cbafa585a0de).
+- Automated Tests [#53235624980](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53235624980): SUCCESS. Strike L3 parser tests and MPOFAE session regression preserve uint64 values above `Number.MAX_SAFE_INTEGER`; parser validates order IDs and lifecycle quantities.
+- The Strike L3 session now parses raw REST response text before numeric coercion and sends a non-secret User-Agent. Other provider parsing paths are unchanged.
+
+### Production Worker deployment (not provider-feed activation)
+
+[Deployment and post-deploy verification #53235624995](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53235624995): SUCCESS. D1 migration ledger 17/17; no pending migrations; public Binance catalogue 1,389 fresh and duplicate-free; Global WebSocket OFF; OHLCV OFF. HTTP health 200, Capacitor CORS preflight 204, public catalogue readback 200, public WSS health/readiness 200. Authenticated live probe was not attempted without owner-authorized smoke inputs; spot account feed expected ON=false and route failed closed with 503; cTrader returned 410 retired. This does not prove provider WSS through Worker/DO into Android.
