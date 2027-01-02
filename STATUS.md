@@ -2578,10 +2578,10 @@ This section supersedes the earlier pre-deploy notes in this file. The code/test
 
 ## Repository state read-back
 - Branch: `work/cloudflare-native-backend`
-- Documentation/status HEAD: `8b9e4e45789d5414dae8b86e0b8df72932d88453`
-- Latest preceding application code/test HEAD: `be36dff7069c3c741ae1fa5304328dcce2851523`
-- Current branch-head push workflows: Automated Tests #53249194916 — SUCCESS; Android APK Build #53249194904 — SUCCESS; Full Git History Secret Audit #53249194921 — SUCCESS; cek-selesai #53249194918 — SUCCESS.
-- The above are exact branch-head CI results. They do not prove production provider-to-APK same-event delivery or physical-device E2E.
+- Application code/test HEAD remains `be36dff7069c3c741ae1fa5304328dcce2851523`; the later commits only update project instructions/status documentation.
+- CI was verified on documentation parent HEAD `8b9e4e45789d5414dae8b86e0b8df72932d88453`: Automated Tests #53249194916 — SUCCESS; Android APK Build #53249194904 — SUCCESS; Full Git History Secret Audit #53249194921 — SUCCESS; cek-selesai #53249194918 — SUCCESS.
+- Documentation commits after that CI checkpoint: `59479496f55e52ca7941b72cac187044e788256e` and `55b7f293ef496e0bc72e297d856008247225d89a`. No exact-head CI run has yet been observed for these documentation-only commits.
+- The successful CI runs do not prove production provider-to-APK same-event delivery or physical-device E2E.
 - PR #570 remains OPEN and GitHub reports `mergeable=false`; its branch is divergent from the current target. Do not merge or force-update it until drift, conflicts, complete diff and exact-head checks are reconciled.
 
 ## Stage 1 gate status
