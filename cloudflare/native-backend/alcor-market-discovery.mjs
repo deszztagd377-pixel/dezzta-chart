@@ -27,9 +27,9 @@ export function selectAlcorDiagnosticMarket(markets) {
     if (trades === null || trades === 0n) continue;
     candidates.push({ marketId, symbol: base + "-" + quote, trades, quoteVolume });
   }
+  // Compare trade counts only. Raw quote-volume units are not comparable across quote currencies.
   candidates.sort((a, b) => {
     if (a.trades !== b.trades) return a.trades > b.trades ? -1 : 1;
-    if (a.quoteVolume !== b.quoteVolume) return a.quoteVolume > b.quoteVolume ? -1 : 1;
     return BigInt(a.marketId) < BigInt(b.marketId) ? -1 : 1;
   });
   const selected = candidates[0];
