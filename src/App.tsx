@@ -58,6 +58,7 @@ const App: React.FC = () => {
   }, []);
 
   const [marketFeedShutdownWarning, setMarketFeedShutdownWarning] = useState<string | null>(null);
+  const [biquoteOffWarning, setBiquoteOffWarning] = useState<string | null>(null);
   const [catalogBootstrapWarning, setCatalogBootstrapWarning] = useState<string | null>(null);
 
   const httpApiBaseUrl = getHttpApiBaseUrl();
@@ -136,6 +137,9 @@ const App: React.FC = () => {
       {marketFeedShutdownWarning && (
         <p role="alert" className="market-feed-shutdown-warning">{marketFeedShutdownWarning}</p>
       )}
+      {biquoteOffWarning && (
+        <p role="alert" className="market-feed-shutdown-warning">BIQUOTE: {biquoteOffWarning}</p>
+      )}
 
       <div
         className={`timeframe-selector-slot ${isChartActive && !selectedSpotChart && selectedContract ? '' : 'is-hidden'}`}
@@ -154,7 +158,7 @@ const App: React.FC = () => {
           isActive={(isMarketsActive || isPairDetailActive) && canBiquoteStream(true, Boolean(selectedSpotChart), selectedContractEnabled)}
           onInstrumentChange={handleBiquoteInstrumentChange}
           onQuoteChange={handleBiquoteQuoteChange}
-          onAccountOffStatusChange={setMarketFeedShutdownWarning}
+          onAccountOffStatusChange={setBiquoteOffWarning}
         />
       </div>
 
