@@ -1,7 +1,7 @@
-# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD ba575a1
+# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD 6e4de86
 
 **Branch:** `work/cloudflare-native-backend`  
-**Latest code/test HEAD:** `ba575a120c006b160ea66e913d6c8d9fd91dd427`  
+**Latest code/test HEAD:** `6e4de868c5c1ba7ac04aa2c84d00aa866857eed7`  
 **Last provider/backend code head:** `34901527b7874713570754a27030cbafa585a0de`  
 **Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.  
@@ -2509,3 +2509,19 @@ This section supersedes the earlier pre-deploy notes in this file. The code/test
 - Commits: `2fd482d` shared capacity enforcement; `ba575a1` capacity regression test.
 - Exact-head CI for `ba575a1`: Full Git History Secret Audit [#53245264214](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53245264214) SUCCESS; `cek-selesai` [#53245264237](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53245264237) SUCCESS; Automated Tests [#53245264295](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53245264295) PENDING; Android APK Build [#53245264262](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53245264262) PENDING; Production WSS gate [#53245264225](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53245264225) IN_PROGRESS awaiting exact-head tests. Intermediate code-head runs were cancelled by newer commits; they are not test failures and not pass evidence.
 - Stage 1 remains OPEN/RED. Rights verification, live provider event integration, Worker→APK same-event evidence and physical Android E2E remain separate acceptance gates.
+
+## 2 Jan 2027 — BIQUOTE FX indicative quote → GLPE integration
+
+**Code HEAD:** `6e4de868c5c1ba7ac04aa2c84d00aa866857eed7` (`work/cloudflare-native-backend`).
+
+- Root cause 1: `GlpeAnalysisPanel` always passed `instrument?.canonicalInstrumentId` to `useGlpeAnalysis`; for a BIQUOTE-only FX target the Spot instrument is null, so the GLPE hook received a null identity and returned no analysis even though a BIQUOTE target existed. Fixed to subscribe using `target?.canonicalInstrumentId`.
+- Root cause 2: BIQUOTE quote panel owned its instrument and quote state locally; neither was propagated to `MarketDetailPanel`/GLPE. Added selected-instrument and quote callbacks, App-level state, and passed the FX target/quote into the detail/GLPE panel.
+- The BIQUOTE panel now remains mounted while navigating from Markets to Pair Detail (hidden visually on Pair Detail), so an explicitly enabled FX quote can continue feeding GLPE. The existing `canBiquoteStream` eligibility gate is retained. When the feed panel becomes inactive, pair state is set OFF and the existing account OFF confirmation path runs.
+- GLPE now builds an FX target from the backend-authorized BIQUOTE canonical instrument and includes an indicative source only if both canonical instrument ID and venue match. The actual API returns the registry venue (`fx`), not a synthetic compound venue label; the GLPE target and engine regression fixture now use that exact identity.
+- BIQUOTE remains quote-only: the source contributes only eligible bid/ask spread evidence, is labeled INDICATIVE ONLY in the spread panel, and is never counted as trades, depth, directional votes, or an independent venue. Indonesia directional confirmation remains WAIT until genuine local directional sources exist.
+- Added normalized spread evidence rendering and FX-aware capability summary. Files changed: `src/App.tsx`, `src/components/BiquoteQuotePanel.tsx`, `src/components/MarketDetailPanel.tsx`, `src/components/GlpeAnalysisPanel.tsx`, `src/components/GlpeAnalysisPanel.css`, `src/App.layout.test.ts`, `src/components/MarketDetailPanel.test.tsx`, new `src/components/GlpeAnalysisPanel.test.tsx`, and `src/glpe/glpeEngine.test.ts`.
+- Commits in this cycle: `cc0c5e5`, `08a95ca`, `090c686`, `276c90b`, `43fbba1`, `b6a001c`, `22b9c5d`, `793ae4d`, `0845471`, `e1fb6a3`, `aef8988`, `63b11a0`, `a8a1122`, `6e4de86`.
+- Intermediate exact-head CI on `e1fb6a3` found a malformed conditional and stale test expectation after venue normalization; Automated Tests and APK pre-package frontend tests failed. Root cause was isolated from logs, syntax was corrected in `63b11a0`, and the engine test assertion was aligned with the actual API venue in `6e4de86`. Production WSS gate for `63b11a0` did not deploy because exact-commit tests were cancelled by the follow-up commit; it is not a production deployment failure.
+- Exact-head evidence for `6e4de86`: Full Git History Secret Audit [#53247190076](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247190076) SUCCESS; `cek-selesai` [#53247190067](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247190067) SUCCESS; Automated Tests [#53247190075](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247190075) PENDING; Android APK Build [#53247190115](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53247190115) IN_PROGRESS. No exact-head production deployment or APK success is claimed yet.
+- Previous code HEAD `ba575a1` has exact-head Automated Tests, Android APK Build, Production WSS chain, secret audit and `cek-selesai` all SUCCESS: #53245264295, #53245264262, #53245264225, #53245264214 and #53245264237 respectively.
+- Provider rights gate remains unchanged; BIQUOTE access/quote data remains subject to server-side source approval and rights checks. No synthetic values, new provider, billing or paid service added. Stage 1 remains OPEN/RED; same-event Worker→APK proof and physical-device E2E are still absent.
