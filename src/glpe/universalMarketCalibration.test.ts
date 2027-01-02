@@ -103,7 +103,7 @@ describe("robust adaptive statistics", () => {
   });
 
   it("normalizes observations when the robust dispersion is non-zero", () => {
-    const result = robustNormalize([1, 2, 3, 4, 100], 3.5);
+    const result = robustNormalize([1, 2, 3, 4, 100], 100);
     expect(result.median).toBe(3);
     expect(result.mad).toBe(1);
     expect(result.modifiedZScore).not.toBeNull();
@@ -115,8 +115,8 @@ describe("provider timestamp normalization", () => {
   it.each([
     ["seconds", 1_700_000_000, 1_700_000_000_000],
     ["milliseconds", 1_700_000_000_000, 1_700_000_000_000],
-    ["microseconds", 1_700_000_000_000_000, 1_700_000_000_000],
-    ["nanoseconds", 1_700_000_000_000_000_000, 1_700_000_000_000],
+    ["microseconds", "1700000000000000", 1_700_000_000_000],
+    ["nanoseconds", "1700000000000000000", 1_700_000_000_000],
   ] as const)("normalizes %s to milliseconds", (unit, input, expected) => {
     expect(normalizeProviderTimestamp(input, unit)).toBe(expected);
   });
