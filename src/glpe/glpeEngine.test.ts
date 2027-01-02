@@ -226,6 +226,23 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.B.confirmed).toBe(false);
   });
 
+  it("rejects provider and venue identities that are blank after trimming", () => {
+    const malformed = source("  ", "  ", "global", 9, 1);
+    const result = evaluateGlpe({
+      mode: "GLOBAL_MODE",
+      target,
+      sources: [
+        malformed,
+        source("hibachi", "hibachi:perpetual", "global", 8, 1),
+      ],
+      nowMs: now,
+    });
+    expect(result.decision.bias).toBe("WAIT");
+    expect(result.components.E.sources.find(item => item.provider === "  ")?.state).toBe("invalid");
+    expect(result.components.E.sources.find(item => item.provider === "  ")?.qualityScore).toBe(0);
+    expect(result.components.A.sourceCount).toBe(1);
+  });
+
   it("does not mix perpetual feeds into a Spot target", () => {
     const perpetualSource = {
       ...source("lighter", "lighter:perpetual", "global", 9, 1),

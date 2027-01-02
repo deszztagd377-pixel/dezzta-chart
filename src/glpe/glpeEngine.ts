@@ -517,10 +517,12 @@ function sourceAnalysis(source: GlpeSourceInput, nowMs: number, maxAgeMs: number
     sequence === "trade_deduplication_unavailable";
   const hasUsableInput = signalParts.length > 0 || bookQuote !== null;
   const crossedBook = bookQuote !== null && bookQuote.ask < bookQuote.bid;
-  const qualityScore = invalidFutureTime ? 0 : Math.max(0,
+  const invalidSourceIdentity = typeof source.provider !== "string" || !source.provider.trim() ||
+    typeof source.venue !== "string" || !source.venue.trim();
+  const qualityScore = invalidFutureTime || invalidSourceIdentity ? 0 : Math.max(0,
     (fresh ? 40 : 0) + (sequenceGood ? 30 : sequenceDegraded ? 10 : 0) +
     (hasUsableInput ? 30 : 0) - (crossedBook ? 30 : 0));
-  const state = invalidFutureTime || !source.provider || !source.venue
+  const state = invalidFutureTime || invalidSourceIdentity
     ? "invalid" : stale ? "stale" : qualityScore >= 80 ? "good" : "degraded";
   const signal = state === "invalid" || state === "stale" ? "WAIT" : biasFromScore(score);
   return {
