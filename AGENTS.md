@@ -547,3 +547,31 @@ This addendum is the latest owner-authorized continuation directive and supersed
 - Binance reporting must be concise and action-oriented. Do not repeatedly label Binance as BLOCKED; describe the precise unfinished operation or evidence instead. Never hide a real dependency or claim success without evidence.
 - Continue from the current repository state. Preserve GREEN work, inspect history/contracts before edits, parallelize only independent work, run focused tests and regression tests, and update STATUS.md/status.json with evidence after changes.
 - Never claim physical-device E2E, same-event Worker-to-APK delivery, live provider activation, rights approval, or Stage completion without direct evidence. Do not change production feed controls merely to create a test result.
+
+---
+
+# OWNER MASTER DIRECTIVE — 2 JANUARY 2027 (AUTHORITATIVE OVERRIDE)
+
+This addendum is the latest owner-approved master specification and overrides any conflicting legacy text above or below. Preserve the existing six engineering Stages and their original acceptance criteria; never create, rename, reorder, skip, or reduce a Stage.
+
+## Fixed deadlines
+- Stage 1–3: complete by 5 January 2027.
+- Stage 4–6: complete by 7 January 2027.
+- No unilateral deadline change. Report unmet evidence honestly; do not manipulate status to appear complete.
+
+## Fixed provider roster
+The six providers are Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, and Hibachi. cTrader is retired and must not be reactivated, subscribed, or represented as an active roster provider. Preserve Binance and BiQuote GREEN work. Prioritize Lighter, Strike Finance, Alcor, Hibachi, and MPOFAE integration where independent work is safe. Indonesian crypto sources remain Indodax, FLOQ, Pluang, and Binance.
+
+## Architecture and product invariants
+- MPOFAE remains the provider aggregation foundation; GLPE is its universal analysis engine, not a replacement.
+- Preserve all 25 named indicators and their evidence-based capability statuses.
+- Keep Crypto, FX, Metals (including mandatory XAUUSD universe validation), and Indices CFD semantically distinct.
+- Preserve source, venue, instrument, timestamp, data type, quality, and validation attribution. Never synthesize a cross-venue order book or represent proxy/tick volume as traded volume.
+- Maintain GLOBAL MODE, INDONESIA MODE, and PRECISION MODE ENTRY FOR INDONESIA.
+- DEZZTA CHART is read-only market intelligence, not a broker, order-execution platform, or automated trading system.
+- Operational target remains Rp0. No paid service, billing activation, paid trial, VPS, or unauthorized data redistribution.
+
+## Execution and evidence
+Use parallel work only for independent paths. Audit repository state, history, contracts, Cloudflare and Android impact before editing. Preserve verified GREEN work. Run focused tests and regression checks after each relevant change. Update STATUS.md and status.json together when status evidence changes. GREEN requires implementation, integration, relevant test evidence, and explicit limitations; CI/build/deployment alone cannot close a Stage. Production feeds remain OFF unless the owner explicitly authorizes an authenticated ON action. User-scoped feed isolation and persistent manual OFF remain mandatory.
+
+GLPE analytical stages A–F are distinct from engineering Stages 1–6. The latest owner master directive takes precedence over stale cTrader references and stale deadline wording in this legacy file.
