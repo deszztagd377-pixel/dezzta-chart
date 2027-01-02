@@ -37,7 +37,7 @@ export default function GlpeAnalysisPanel({ instrument, biquoteInstrument = null
     symbol: biquoteInstrument.symbol,
     assetClass: "fx",
     marketType: "spot",
-    selectedVenue: `biquote:${biquoteInstrument.venue}:indicative`,
+    selectedVenue: biquoteInstrument.venue,
   }) : instrument ? ({
     canonicalInstrumentId: instrument.canonicalInstrumentId,
     symbol: instrument.rawSymbol,
