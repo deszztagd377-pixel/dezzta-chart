@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { getHttpApiBaseUrl } from './services/httpApiBaseUrl';
 import { useAuth } from './auth/AuthProvider';
 import { installMarketFeedLifecycleShutdown } from './services/marketFeedLifecycle';
@@ -6,6 +6,7 @@ import Header from './components/Header';
 import BottomNav, { type NavItem } from './components/BottomNav';
 import CandlestickChart from './components/CandlestickChart';
 import BiquoteQuotePanel from './components/BiquoteQuotePanel';
+import type { BiquoteInstrument, BiquoteQuoteEvent } from './services/biquoteQuoteClient';
 import SpotMarketDataPanel from './components/SpotMarketDataPanel';
 import { canBiquoteStream } from './services/marketStreamEligibility';
 import SpotCandlestickChart from './components/SpotCandlestickChart';
@@ -46,6 +47,15 @@ const App: React.FC = () => {
   const [selectedContract, setSelectedContract] = useState<FuturesContractDto | null>(null);
   const [selectedContractEnabled, setSelectedContractEnabled] = useState(false);
   const [selectedSpotChart, setSelectedSpotChart] = useState<SpotInstrument | null>(null);
+  const [selectedBiquoteInstrument, setSelectedBiquoteInstrument] = useState<BiquoteInstrument | null>(null);
+  const [selectedBiquoteQuote, setSelectedBiquoteQuote] = useState<BiquoteQuoteEvent | null>(null);
+  const handleBiquoteInstrumentChange = useCallback((instrument: BiquoteInstrument | null) => {
+    setSelectedBiquoteInstrument(instrument);
+    setSelectedBiquoteQuote(null);
+  }, []);
+  const handleBiquoteQuoteChange = useCallback((quote: BiquoteQuoteEvent | null) => {
+    setSelectedBiquoteQuote(quote);
+  }, []);
 
   const [marketFeedShutdownWarning, setMarketFeedShutdownWarning] = useState<string | null>(null);
   const [catalogBootstrapWarning, setCatalogBootstrapWarning] = useState<string | null>(null);
@@ -138,6 +148,15 @@ const App: React.FC = () => {
         />
       </div>
 
+      <div hidden={!isMarketsActive} aria-hidden={!isMarketsActive}>
+        <BiquoteQuotePanel
+          apiBaseUrl={biquoteApiBaseUrl}
+          isActive={isMarketsActive || isPairDetailActive}
+          onInstrumentChange={handleBiquoteInstrumentChange}
+          onQuoteChange={handleBiquoteQuoteChange}
+        />
+      </div>
+
       <main className="main-content">
         <section
           className={`content-panel ${isChartActive ? 'is-active' : 'is-inactive'}`}
@@ -194,10 +213,6 @@ const App: React.FC = () => {
                 <h2>Market Feeds</h2>
                 <p>Kontrol sumber data dan status koneksi. Feed tetap OFF sampai diaktifkan secara eksplisit.</p>
               </div>
-              <BiquoteQuotePanel
-                apiBaseUrl={biquoteApiBaseUrl}
-                isActive={isMarketsActive && canBiquoteStream(true, Boolean(selectedSpotChart), selectedContractEnabled)}
-              />
               <SpotMarketDataPanel
                 httpApiBaseUrl={httpApiBaseUrl}
                 marketDataApiBaseUrl={marketDataApiBaseUrl}
@@ -216,6 +231,8 @@ const App: React.FC = () => {
             <MarketDetailPanel
               pairLabel={selectedSpotChart?.rawSymbol ?? selectedContract?.raw_symbol ?? null}
               spotInstrument={selectedSpotChart}
+              biquoteInstrument={selectedBiquoteInstrument}
+              biquoteQuote={selectedBiquoteQuote}
               onOpenWatchlist={() => setActiveItem('watchlist')}
               onBackToChart={() => setActiveItem('chart')}
             />
