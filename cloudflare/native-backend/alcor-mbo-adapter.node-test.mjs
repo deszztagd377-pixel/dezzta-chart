@@ -28,6 +28,31 @@ test("Alcor market stream normalizes order open, cancel and trade events without
   assert.equal(events[2].aggressorSide, "sell");
 });
 
+test("Alcor order_truncated is a venue event, not an order-book mutation", () => {
+  const [event] = parseAlcorMboFrame({
+    channel: "market:2", block: 100, events: [
+      { type: 4, market_id: "2", seq: "84", time: 1797076853, owner: "taker", side: 1, price: "1.3", qty: "2", qty_rem: "0.5" },
+    ],
+  }, { marketId: 2, symbol: "TLOS-USDT" });
+  assert.equal(event.type, "venue_event");
+  assert.equal(event.action, "order_truncated");
+  assert.equal(event.owner, "taker");
+  assert.equal(event.side, "sell");
+  assert.equal(event.quantity, "2");
+  assert.equal(event.remainingQuantity, "0.5");
+  assert.equal(Object.hasOwn(event, "orderId"), false);
+});
+
+test("Alcor order lifecycle and trade events require their documented order identity", () => {
+  for (const type of [1, 2, 3, 8]) {
+    assert.throws(() => parseAlcorMboFrame({
+      channel: "market:2", events: [
+        { type, market_id: "2", seq: "85", time: 1797076854, owner: "maker", side: 0, price: "1.25", qty: "1", qty_rem: "1" },
+      ],
+    }, { marketId: 2, symbol: "TLOS-USDT" }), /order id missing/);
+  }
+});
+
 test("Alcor chain resync explicitly invalidates the local book", () => {
   const event = parseAlcorMboFrame({ op: "resync", block: 495707171 }, {
     marketId: 2, symbol: "TLOS-USDT",
