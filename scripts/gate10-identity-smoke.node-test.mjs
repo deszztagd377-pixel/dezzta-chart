@@ -58,7 +58,7 @@ test("Gate 10 identity smoke reports the exact missing secret names", () => {
     "TOKEN_REVOKED) secret_name=GATE10_AUTH_REVOKED_TOKEN ;;",
     "TOKEN_EXPIRED) secret_name=GATE10_AUTH_EXPIRED_TOKEN ;;",
   ]) assert.ok(workflow.includes(mapping), `missing explicit secret mapping: ${mapping}`);
-  assert.doesNotMatch(workflow, /GATE10_AUTH_\\$\\{name#TOKEN_\\}/);
+  assert.ok(!workflow.includes("GATE10_AUTH_${name#TOKEN_}"), "obsolete computed secret label must not return");
 });
 
 test("Gate 10 identity smoke labels its runtime result with the correct gate number", () => {
