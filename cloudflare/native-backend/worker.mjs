@@ -783,7 +783,8 @@ async function readBoundedBinanceExchangeInfo(response) {
   }
 }
 
-function normalizeBinanceSpotCalibrationMetadata(value, expectedSymbol) {
+function normalizeBinanceSpotCalibrationMetadata(value, expectedSymbol, allowMetadata = false) {
+  if (!allowMetadata) return "{}";
   const row = value && typeof value === "object" && !Array.isArray(value) &&
     value.calibrationMetadata && typeof value.calibrationMetadata === "object"
     ? value.calibrationMetadata : value;
@@ -992,7 +993,7 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
         symbol: row.symbol,
         baseAsset: row.baseAsset,
         quoteAsset: row.quoteAsset,
-        calibrationMetadataJson: normalizeBinanceSpotCalibrationMetadata(row, row.symbol),
+        calibrationMetadataJson: normalizeBinanceSpotCalibrationMetadata(row, row.symbol, env.BINANCE_SPOT_CALIBRATION_METADATA_APPROVED === "true"),
       }))
       .sort((left, right) => left.symbol.localeCompare(right.symbol))
     : allowedSymbols.map(symbol => {
@@ -1001,7 +1002,7 @@ async function syncBinanceSpotCatalog(request, env, fetchImpl = fetch, nowMs = D
         symbol,
         baseAsset: row.baseAsset,
         quoteAsset: row.quoteAsset,
-        calibrationMetadataJson: normalizeBinanceSpotCalibrationMetadata(row, symbol),
+        calibrationMetadataJson: normalizeBinanceSpotCalibrationMetadata(row, symbol, env.BINANCE_SPOT_CALIBRATION_METADATA_APPROVED === "true"),
       } : null;
     });
   if (selected.some(row => row === null)) {
@@ -1162,14 +1163,16 @@ async function listPublicSpotInstruments(env) {
     ).bind(nowNs, nowNs, SPOT_CATALOG_LIMIT).all();
     const instruments = (Array.isArray(result.results) ? result.results : []).map(row => {
       let calibrationMetadata = null;
-      try {
-        const parsed = typeof row.calibrationMetadataJson === "string"
-          ? JSON.parse(row.calibrationMetadataJson) : null;
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed) &&
-            parsed.symbol === row.rawSymbol && parsed.status === "TRADING" && Array.isArray(parsed.filters)) {
-          calibrationMetadata = parsed;
-        }
-      } catch {}
+      if (env.BINANCE_SPOT_CALIBRATION_METADATA_APPROVED === "true") {
+        try {
+          const parsed = typeof row.calibrationMetadataJson === "string"
+            ? JSON.parse(row.calibrationMetadataJson) : null;
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed) &&
+              parsed.symbol === row.rawSymbol && parsed.status === "TRADING" && Array.isArray(parsed.filters)) {
+            calibrationMetadata = parsed;
+          }
+        } catch {}
+      }
       const { calibrationMetadataJson, ...identity } = row;
       return calibrationMetadata ? { ...identity, calibrationMetadata } : identity;
     });
@@ -1215,14 +1218,16 @@ async function listAuthorizedSpotInstruments(request, env, fetchImpl = fetch) {
     ).bind(nowNs, nowNs, SPOT_CATALOG_LIMIT).all();
     const instruments = (result.results || []).map(row => {
       let calibrationMetadata = null;
-      try {
-        const parsed = typeof row.calibrationMetadataJson === "string"
-          ? JSON.parse(row.calibrationMetadataJson) : null;
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed) &&
-            parsed.symbol === row.rawSymbol && parsed.status === "TRADING" && Array.isArray(parsed.filters)) {
-          calibrationMetadata = parsed;
-        }
-      } catch {}
+      if (env.BINANCE_SPOT_CALIBRATION_METADATA_APPROVED === "true") {
+        try {
+          const parsed = typeof row.calibrationMetadataJson === "string"
+            ? JSON.parse(row.calibrationMetadataJson) : null;
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed) &&
+              parsed.symbol === row.rawSymbol && parsed.status === "TRADING" && Array.isArray(parsed.filters)) {
+            calibrationMetadata = parsed;
+          }
+        } catch {}
+      }
       const { calibrationMetadataJson, ...identity } = row;
       return calibrationMetadata ? { ...identity, calibrationMetadata } : identity;
     });
