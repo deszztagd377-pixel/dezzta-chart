@@ -9,7 +9,19 @@ const browserCatalogSnapshot = () => ({
   eligibleSymbols: 2,
   rejectedRows: 0,
   instruments: [
-    { rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT" },
+    {
+      rawSymbol: "BTCUSDT",
+      baseAsset: "BTC",
+      quoteAsset: "USDT",
+      calibrationMetadata: {
+        symbol: "BTCUSDT",
+        status: "TRADING",
+        filters: [
+          { filterType: "PRICE_FILTER", tickSize: "0.01", minPrice: "0.01", maxPrice: "1000000" },
+          { filterType: "LOT_SIZE", stepSize: "0.0001", minQty: "0.0001", maxQty: "9000" },
+        ],
+      },
+    },
     { rawSymbol: "ETHUSDT", baseAsset: "ETH", quoteAsset: "USDT" },
   ],
 });
@@ -206,7 +218,19 @@ describe("syncSpotCatalog owner metadata bootstrap", () => {
       source: "binance_public_exchange_info",
       sourceEndpoint: "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
       instruments: [
-        { rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT" },
+        {
+          rawSymbol: "BTCUSDT",
+          baseAsset: "BTC",
+          quoteAsset: "USDT",
+          calibrationMetadata: {
+            symbol: "BTCUSDT",
+            status: "TRADING",
+            filters: [
+              { filterType: "PRICE_FILTER", tickSize: "0.01", minPrice: "0.01", maxPrice: "1000000" },
+              { filterType: "LOT_SIZE", stepSize: "0.0001", minQty: "0.0001", maxQty: "9000" },
+            ],
+          },
+        },
         { rawSymbol: "ETHUSDT", baseAsset: "ETH", quoteAsset: "USDT" },
       ],
     });
