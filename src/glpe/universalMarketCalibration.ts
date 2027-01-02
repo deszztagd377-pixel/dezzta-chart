@@ -11,6 +11,12 @@ export interface MarketCalibrationProfile {
   quantityIncrement?: string;
   tickSize?: string;
   lotSize?: string;
+  priceEncoding?: "decimal" | "integer_scaled" | "alcor_quote_units_per_lot";
+  quantityEncoding?: "decimal" | "integer_scaled" | "alcor_lots";
+  priceDecimals?: number;
+  sizeDecimals?: number;
+  baseDecimals?: number;
+  quoteDecimals?: number;
   contractSize?: string;
   contractMultiplier?: string;
   timestampUnit?: ProviderTimestampUnit;
@@ -63,7 +69,7 @@ export interface MarketQuoteCalibration {
   raw: MarketQuoteInput;
   source: Readonly<{ provider: string; venue: string; exchange: string | null; broker: string | null }>;
   status: "valid" | "degraded" | "stale" | "invalid";
-  normalized: Readonly<{ bid: string; ask: string }>;
+  normalized: Readonly<{ bid: string | null; ask: string | null }>;
   metrics: Readonly<{
     mid: number | null;
     spread: number | null;
@@ -155,6 +161,80 @@ function decimalPrecision(value: string): number | null {
   return parsed?.scale ?? null;
 }
 
+function formatScaledInteger(value: bigint, scale: number): string {
+  const negative = value < 0n;
+  const digits = (negative ? -value : value).toString().padStart(scale + 1, "0");
+  const whole = scale === 0 ? digits : digits.slice(0, -scale);
+  const fraction = scale === 0 ? "" : digits.slice(-scale).replace(/0+$/, "");
+  return (negative ? "-" : "") + whole + (fraction ? "." + fraction : "");
+}
+
+function validScale(value: number | undefined): value is number {
+  return value !== undefined && Number.isSafeInteger(value) && value >= 0 && value <= 24;
+}
+
+function normalizeAlcorPrice(raw: string, profile: Pick<MarketCalibrationProfile, "lotSize" | "baseDecimals" | "quoteDecimals">): string | null {
+  if (!/^(?:0|[1-9]\\d*)$/.test(raw) ||
+      !profile.lotSize || !/^[1-9]\\d*$/.test(profile.lotSize) ||
+      !validScale(profile.baseDecimals) || !validScale(profile.quoteDecimals)) return null;
+  const denominator = BigInt(profile.lotSize) * 10n ** BigInt(profile.quoteDecimals);
+  const numerator = BigInt(raw) * 10n ** BigInt(profile.baseDecimals) * 10n ** 24n;
+  return formatScaledInteger((numerator + denominator / 2n) / denominator, 24);
+}
+
+export function normalizeMarketPrice(raw: string, profile: MarketCalibrationProfile): string | null {
+  if (typeof raw !== "string" || finitePositive(raw) === null) return null;
+  const encoding = profile.priceEncoding ?? "decimal";
+  if (encoding === "decimal") return raw;
+  if (encoding === "integer_scaled") {
+    if (!/^[1-9]\\d*$/.test(raw) || !validScale(profile.priceDecimals)) return null;
+    return formatScaledInteger(BigInt(raw), profile.priceDecimals);
+  }
+  return normalizeAlcorPrice(raw, profile);
+}
+
+export function normalizeMarketQuantity(raw: string, profile: MarketCalibrationProfile): string | null {
+  if (typeof raw !== "string" || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(raw)) return null;
+  const encoding = profile.quantityEncoding ?? "decimal";
+  if (encoding === "decimal") return raw;
+  if (encoding === "integer_scaled") {
+    if (!/^[1-9]\\d*$/.test(raw) || !validScale(profile.sizeDecimals)) return null;
+    return formatScaledInteger(BigInt(raw), profile.sizeDecimals);
+  }
+  const quantity = decimalParts(raw);
+  if (!quantity || !profile.lotSize || !/^[1-9]\\d*$/.test(profile.lotSize) ||
+      !validScale(profile.baseDecimals)) return null;
+  const numerator = quantity.integer * BigInt(profile.lotSize);
+  const scale = quantity.scale + profile.baseDecimals;
+  return formatScaledInteger(numerator, scale);
+}
+
+export function createAlcorCalibrationProfile(spec: {
+  lotSize: string;
+  tickSize: string;
+  baseDecimals: number;
+  quoteDecimals: number;
+  maxQuoteAgeMs?: number;
+}): MarketCalibrationProfile {
+  const normalizedTick = normalizeAlcorPrice(spec.tickSize, spec);
+  if (!normalizedTick || finitePositive(normalizedTick) === null ||
+      !Number.isSafeInteger(spec.baseDecimals) || spec.baseDecimals < 0 || spec.baseDecimals > 24 ||
+      !Number.isSafeInteger(spec.quoteDecimals) || spec.quoteDecimals < 0 || spec.quoteDecimals > 24) {
+    throw new RangeError("Alcor market metadata is incomplete or invalid");
+  }
+  return Object.freeze({
+    priceEncoding: "alcor_quote_units_per_lot",
+    quantityEncoding: "alcor_lots",
+    lotSize: spec.lotSize,
+    baseDecimals: spec.baseDecimals,
+    quoteDecimals: spec.quoteDecimals,
+    tickSize: normalizedTick,
+    pricePrecision: decimalPrecision(normalizedTick) ?? undefined,
+    quantityPrecision: spec.baseDecimals,
+    ...(spec.maxQuoteAgeMs === undefined ? {} : { maxQuoteAgeMs: spec.maxQuoteAgeMs }),
+  });
+}
+
 function finitePositive(value: string): number | null {
   const parsed = decimalParts(value);
   if (!parsed || parsed.integer <= 0n) return null;
@@ -179,23 +259,27 @@ export function normalizeProviderTimestamp(
   return Number(milliseconds);
 }
 
+
 export function calibrateMarketQuote(
   raw: MarketQuoteInput,
   profile: MarketCalibrationProfile,
   nowMs: number,
 ): MarketQuoteCalibration {
-  const bid = finitePositive(raw.bid);
-  const ask = finitePositive(raw.ask);
+  const normalizedBid = normalizeMarketPrice(raw.bid, profile);
+  const normalizedAsk = normalizeMarketPrice(raw.ask, profile);
+  const bid = normalizedBid === null ? null : finitePositive(normalizedBid);
+  const ask = normalizedAsk === null ? null : finitePositive(normalizedAsk);
   const crossedBook = bid !== null && ask !== null && bid > ask;
   const precisionValid = profile.pricePrecision === undefined
     ? null
-    : decimalPrecision(raw.bid) !== null && decimalPrecision(raw.ask) !== null &&
-      decimalPrecision(raw.bid)! <= profile.pricePrecision &&
-      decimalPrecision(raw.ask)! <= profile.pricePrecision;
-  const tickAligned = profile.tickSize === undefined
+    : normalizedBid !== null && normalizedAsk !== null &&
+      decimalPrecision(normalizedBid) !== null && decimalPrecision(normalizedAsk) !== null &&
+      decimalPrecision(normalizedBid)! <= profile.pricePrecision &&
+      decimalPrecision(normalizedAsk)! <= profile.pricePrecision;
+  const tickAligned = profile.tickSize === undefined || normalizedBid === null || normalizedAsk === null
     ? null
-    : isTickAligned(raw.bid, profile.tickSize) === true &&
-      isTickAligned(raw.ask, profile.tickSize) === true;
+    : isTickAligned(normalizedBid, profile.tickSize) === true &&
+      isTickAligned(normalizedAsk, profile.tickSize) === true;
   const ageMs = Number.isSafeInteger(raw.providerTimestampMs)
     ? nowMs - raw.providerTimestampMs : null;
   const transportLatencyMs = Number.isSafeInteger(raw.receivedAtMs) &&
@@ -237,7 +321,7 @@ export function calibrateMarketQuote(
       broker: raw.broker ?? null,
     }),
     status: invalid ? "invalid" : stale ? "stale" : degraded ? "degraded" : "valid",
-    normalized: Object.freeze({ bid: raw.bid, ask: raw.ask }),
+    normalized: Object.freeze({ bid: normalizedBid, ask: normalizedAsk }),
     metrics: Object.freeze({
       mid, spread, spreadPercent, spreadBps, ageMs, transportLatencyMs,
     }),
