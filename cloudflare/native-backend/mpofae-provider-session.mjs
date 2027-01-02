@@ -421,14 +421,19 @@ export class MpoFaeProviderSession {
       const url = snapshotUrl(state);
       const response = await this.fetchImpl(url, {
         method: "GET",
-        headers: { Accept: "application/json" },
+        headers: state.config.provider === "strike_finance"
+          ? { Accept: "application/json", "User-Agent": "DEZZTA-CHART-read-only-market-data/1.0" }
+          : { Accept: "application/json" },
         cache: "no-store",
         credentials: "omit",
         redirect: "error",
         signal: controller.signal,
       });
       if (!response.ok) throw new Error("provider_snapshot_http_" + response.status);
-      const snapshot = providerSnapshot(state, await response.json());
+      const snapshotPayload = state.config.provider === "strike_finance"
+        ? await response.text()
+        : await response.json();
+      const snapshot = providerSnapshot(state, snapshotPayload);
       state.guard.seedSnapshot(snapshot.sequence);
       state.snapshotReady = true;
       state.retryAttempt = 0;

@@ -2269,3 +2269,12 @@ All 25 indicators are mapped in `docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md`, but 
 - Exact code HEAD `5f1f15a`: Automated Tests run [#53232723722](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723722) = **CANCELLED**; Android APK Build [#53232723709](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723709) = **CANCELLED**. Both runs exposed no jobs to rerun. Full Git History Secret Audit [#53232723718](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723718) = SUCCESS; `cek-selesai` [#53232723719](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723719) = SUCCESS.
 - The 2 Jan MPOFAE bounded snapshot/replay change and GLPE regression are present in code HEAD `5f1f15a`; these CI cancellations do not establish pass or fail of the changed code.
 - This note records repository state only. No production provider feed was activated; no same-event Worker/Android or physical-device E2E is claimed. Stage 1 remains RED/OPEN.
+
+
+## 2 Jan continuation — Strike L3 uint64 and lifecycle hardening
+
+- Root cause: the Strike L3 snapshot path used `response.json()`, and the old parser accepted already-parsed JSON objects. JSON numeric uint64 values above JavaScript's safe integer limit could therefore be rounded before `ProviderSequenceGuard` saw them.
+- Changed the Strike L3 parser to preserve raw numeric tokens for `last_sequence`, `sequence`, and `trade_id`; validate the documented 22-character base64url order IDs, per-order lifecycle quantity semantics, fill metadata, and bounded frame/snapshot sizes.
+- Changed only the Strike snapshot fetch path to read raw text and send a non-secret custom User-Agent; other provider snapshot paths continue using JSON parsing.
+- Added a session regression that feeds raw JSON uint64 values above `Number.MAX_SAFE_INTEGER` through REST snapshot → sequence guard → WSS event output, and asserts the User-Agent.
+- Code commit and exact-head CI results are pending. This is parser/session correctness hardening, not a live production WSS proof, not a production rights approval, and not Android same-event E2E. Stage 1 remains RED/OPEN.
