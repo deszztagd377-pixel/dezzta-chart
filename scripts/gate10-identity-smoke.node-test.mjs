@@ -62,7 +62,7 @@ test("Gate 10 identity smoke reports the exact missing secret names", () => {
 });
 
 test("Gate 10 identity smoke labels its runtime result with the correct gate number", () => {
-  assert.match(workflow, /Gate 10 runtime identity\\/revocation smoke passed/);
+  assert.ok(workflow.includes("Gate 10 runtime identity/revocation smoke passed."));
   assert.doesNotMatch(workflow, /Gate #20 runtime identity/);
 });
 
