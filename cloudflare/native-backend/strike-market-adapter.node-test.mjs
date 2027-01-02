@@ -4,6 +4,8 @@ import {
   STRIKE_MARKET_WS_URL,
   createStrikeSubscribeMessages,
   createStrikeDepthSnapshotUrl,
+  createStrikeTradesUrl,
+  parseStrikeRestTrades,
   parseStrikeDepthSnapshot,
   parseStrikeMarketFrame,
 } from "./strike-market-adapter.mjs";
@@ -109,4 +111,22 @@ test("Strike raw REST and WebSocket JSON preserve uint64 numeric tokens above Nu
   )[0];
   assert.equal(trade.tradeId, "9007199254740993");
   assert.equal(trade.sequence, "9007199254740995");
+});
+
+test("Strike REST trade backfill uses fromSeq and normalizes documented response fields", () => {
+  const url = new URL(createStrikeTradesUrl("BTC-USD", "9007199254740994", 1000));
+  assert.equal(url.pathname, "/price/v2/trades");
+  assert.equal(url.searchParams.get("symbol"), "BTC-USD");
+  assert.equal(url.searchParams.get("fromSeq"), "9007199254740994");
+  assert.equal(url.searchParams.get("limit"), "1000");
+
+  const trades = parseStrikeRestTrades([
+    { id: "9007199254740998", seq: "9007199254740995", price: "100.25", qty: "0.5", quoteQty: "50.125", time: 1797076851200, isBuyerMaker: false, order_type: "fill" },
+    { id: "9007199254740997", seq: "9007199254740994", price: "100", qty: "0.25", quoteQty: "25", time: 1797076851100, isBuyerMaker: true, order_type: "liquidation" },
+  ], { symbol: "BTC-USD", marketType: "perpetual" });
+  assert.deepEqual(trades.map(item => item.sequence), ["9007199254740995", "9007199254740994"]);
+  assert.equal(trades[0].tradeId, "9007199254740998");
+  assert.equal(trades[0].takerSide, "buy");
+  assert.equal(trades[1].takerSide, "sell");
+  assert.equal(trades[1].executionClassification, "on_book_liquidation");
 });
