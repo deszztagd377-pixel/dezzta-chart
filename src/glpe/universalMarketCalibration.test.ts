@@ -310,7 +310,7 @@ describe("source-specific calibration registry", () => {
       .toBe(marketCalibrationSourceKey(identityA));
   });
 
-  it("rejects duplicate source-instrument identities instead of silently overwriting specifications", () => {
+  it("rejects duplicate identities and invalid exact decimal specifications", () => {
     const identity = {
       assetClass: "crypto" as const, provider: "binance", instrumentId: "BTCUSDT",
     };
@@ -318,6 +318,9 @@ describe("source-specific calibration registry", () => {
       { identity, profile: { tickSize: "0.01" } },
       { identity, profile: { tickSize: "0.1" } },
     ])).toThrow("Duplicate source instrument calibration identity");
+    expect(() => buildSourceInstrumentCalibrationRegistry([
+      { identity, profile: { tickSize: "NaN" } },
+    ])).toThrow("Invalid exact decimal calibration field");
   });
 });
 
@@ -350,9 +353,11 @@ describe("provider-published instrument calibration metadata", () => {
       price_decimals: 4, size_decimals: 3, multiplier: "1.000000000000000000",
     });
     expect(profile).toMatchObject({
-      pricePrecision: 4, quantityPrecision: 3,
+      orderPricePrecision: 4, orderQuantityPrecision: 3,
       marketStatus: "active", depthSemantics: "L2",
     });
+    expect(profile.pricePrecision).toBeUndefined();
+    expect(profile.quantityPrecision).toBeUndefined();
     expect(profile.tickSize).toBeUndefined();
     expect(profile.priceEncoding).toBeUndefined();
     expect(profile.quantityEncoding).toBeUndefined();
