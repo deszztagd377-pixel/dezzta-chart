@@ -15,6 +15,8 @@ import {
 import {
   STRIKE_MARKET_WS_URL,
   createStrikeSubscribeMessages,
+  createStrikeTradesUrl,
+  parseStrikeRestTrades,
   parseStrikeMarketFrame,
 } from "./strike-market-adapter.mjs";
 import {
@@ -307,6 +309,11 @@ export class MpoFaeProviderSession {
         marketReconnectTimer: null,
         marketRetryAttempt: 0,
         marketStarted: false,
+        marketLastTradeSequence: null,
+        marketTradeBuffer: [],
+        marketBackfillInProgress: false,
+        marketBackfillController: null,
+        marketTradeGap: false,
         status: "connecting",
       };
       this.states.set(config.provider, state);
@@ -450,6 +457,7 @@ export class MpoFaeProviderSession {
       if (state.marketConnectTimer) this.clearTimeout(state.marketConnectTimer);
       state.marketConnectTimer = null;
       try {
+        state.marketRetryAttempt = 0;
         // L3 remains the individual-order book. This socket supplies executed
         // trades for footprint/CVD without mixing a second book snapshot into it.
         const tradeSubscription = createStrikeSubscribeMessages(state.config.symbol)[1];
@@ -468,12 +476,18 @@ export class MpoFaeProviderSession {
           marketType: state.config.marketType,
         });
         for (const item of events) {
-          if (item.type !== "trade") continue;
-          const normalizedTrade = Object.freeze({
-            ...item,
-            takerSide: item.takerSide ?? item.aggressorSide,
-          });
-          this.sendTradeEvent(state, normalizedTrade, "trade_id_deduplicated");
+          if (item.type !== "trade" || state.marketTradeGap) continue;
+          if (state.marketBackfillInProgress) {
+            state.marketTradeBuffer.push(item);
+            if (state.marketTradeBuffer.length > 4096) {
+              state.marketTradeGap = true;
+              state.marketTradeBuffer = [];
+              this.sendStatus(state, "error", "strike_trade_sequence_gap_buffer_limit");
+              try { socket.close(1011, "Strike trade sequence buffer exceeded"); } catch {}
+            }
+            continue;
+          }
+          this.acceptStrikeTrade(state, socket, item);
         }
       } catch (error) {
         this.scheduleStrikeTradeReconnect(state,
@@ -498,8 +512,103 @@ export class MpoFaeProviderSession {
     });
   }
 
+  acceptStrikeTrade(state, socket, event) {
+    const sequence = String(event.sequence);
+    const next = BigInt(sequence);
+    if (state.marketLastTradeSequence === null) {
+      state.marketLastTradeSequence = sequence;
+      this.sendTradeEvent(state, event, "trade_sequence_baseline");
+      return;
+    }
+    const last = BigInt(state.marketLastTradeSequence);
+    if (next <= last) return;
+    if (next === last + 1n) {
+      state.marketLastTradeSequence = sequence;
+      this.sendTradeEvent(state, event, "trade_sequence_validated");
+      return;
+    }
+    state.marketTradeBuffer.push(event);
+    void this.backfillStrikeTrades(state, socket);
+  }
+
+  async backfillStrikeTrades(state, socket) {
+    if (this.stopped || state.marketTradeGap || state.marketBackfillInProgress) return;
+    state.marketBackfillInProgress = true;
+    const controller = new AbortController();
+    state.marketBackfillController = controller;
+    let recovered = 0;
+    try {
+      while (state.marketTradeBuffer.length > 0) {
+        if (this.stopped || state.marketSocket !== socket || controller.signal.aborted) return;
+        const fromSeq = (BigInt(state.marketLastTradeSequence) + 1n).toString();
+        const url = createStrikeTradesUrl(state.config.symbol, fromSeq, 1000);
+        const response = await this.fetchImpl(url, {
+          method: "GET",
+          headers: { Accept: "application/json", "User-Agent": "DEZZTA-CHART-read-only-market-data/1.0" },
+          cache: "no-store",
+          credentials: "omit",
+          redirect: "error",
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("strike_trade_backfill_http_" + response.status);
+        const rows = parseStrikeRestTrades(await response.json(), {
+          symbol: state.config.symbol,
+          marketType: state.config.marketType,
+        }).slice().sort((left, right) =>
+          BigInt(left.sequence) < BigInt(right.sequence) ? -1 :
+            BigInt(left.sequence) > BigInt(right.sequence) ? 1 : 0);
+        let progressed = false;
+        for (const row of rows) {
+          const sequence = BigInt(row.sequence);
+          const last = BigInt(state.marketLastTradeSequence);
+          if (sequence <= last) continue;
+          if (sequence !== last + 1n) throw new Error("strike_trade_backfill_sequence_gap");
+          state.marketLastTradeSequence = row.sequence;
+          this.sendTradeEvent(state, row, "trade_backfill_sequence_validated");
+          recovered += 1;
+          progressed = true;
+          if (recovered > 1000) throw new Error("strike_trade_backfill_limit_exceeded");
+        }
+
+        const pending = state.marketTradeBuffer.splice(0).sort((left, right) =>
+          BigInt(left.sequence) < BigInt(right.sequence) ? -1 :
+            BigInt(left.sequence) > BigInt(right.sequence) ? 1 : 0);
+        for (let index = 0; index < pending.length; index += 1) {
+          const event = pending[index];
+          const sequence = BigInt(event.sequence);
+          const last = BigInt(state.marketLastTradeSequence);
+          if (sequence <= last) continue;
+          if (sequence !== last + 1n) {
+            state.marketTradeBuffer.push(...pending.slice(index));
+            break;
+          }
+          state.marketLastTradeSequence = String(event.sequence);
+          this.sendTradeEvent(state, event, "trade_sequence_validated");
+          recovered += 1;
+          progressed = true;
+          if (recovered > 1000) throw new Error("strike_trade_backfill_limit_exceeded");
+        }
+        if (state.marketTradeBuffer.length === 0) break;
+        if (!progressed) throw new Error("strike_trade_backfill_unresolved_gap");
+      }
+      state.marketRetryAttempt = 0;
+    } catch {
+      if (!this.stopped) {
+        state.marketTradeGap = true;
+        state.marketTradeBuffer = [];
+        this.sendStatus(state, "error", "strike_trade_sequence_gap_unrecovered");
+        if (state.marketSocket === socket && socket.readyState !== 3) {
+          try { socket.close(1011, "Strike trade sequence gap could not be repaired"); } catch {}
+        }
+      }
+    } finally {
+      state.marketBackfillController = null;
+      state.marketBackfillInProgress = false;
+    }
+  }
+
   scheduleStrikeTradeReconnect(state, reason) {
-    if (this.stopped || state.marketReconnectTimer) return;
+    if (this.stopped || state.marketTradeGap || state.marketReconnectTimer) return;
     if (state.marketConnectTimer) this.clearTimeout(state.marketConnectTimer);
     state.marketConnectTimer = null;
     const delay = Math.min(30_000, 1_000 * (2 ** Math.min(state.marketRetryAttempt, 5)));
@@ -694,6 +803,7 @@ export class MpoFaeProviderSession {
         if (state.pingTimer) this.clearInterval(state.pingTimer);
         if (state.marketReconnectTimer) this.clearTimeout(state.marketReconnectTimer);
         if (state.marketConnectTimer) this.clearTimeout(state.marketConnectTimer);
+        if (state.marketBackfillController) state.marketBackfillController.abort();
         state.reconnectTimer = null;
         state.connectTimer = null;
         state.pingTimer = null;
