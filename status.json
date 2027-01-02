@@ -100,9 +100,18 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/commit/f88d00ae9fd90dfa74cdbc24b45ba94a789db89b",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53164301594",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53164301555",
-      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53164301632"
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53164301632",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/bec4590b7acb62de008eed110914da6cbb37d36d",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/3abc9ed9a016d0e6b1771d83501f61c5ede8d84f",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/1e4eec97b7479f0a1d27d62c80ae57b647afa716",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/2c81c4f31bbc6203c9e908c230561512892f16bb",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/commit/5f1f15a8e81230ffa14fd0d98e0b133f11d08139",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723719",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723718",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723722",
+      "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723709"
     ],
-    "catatan": "🟢 Direct read-only upstream WSS diagnostic #53164301632 observed real events from all four MPOFAE providers in one 18s window: Lighter 543, Strike 2,321 MBO, Alcor 18 MBO, Hibachi 60; zero parse errors. Sequence available for Lighter/Strike/Alcor; unavailable for Hibachi. Parser/session tests, ACK-gated snapshot logic and OFF lifecycle passed exact-HEAD CI; four Workers deployed and public WSS readiness passed. 🟡 Production Worker configuration still shows PROVIDER_TERMS_VERIFIED=false for Lighter, Strike, Alcor and Hibachi; no provider rights flags were changed and no provider feed was activated. Raw-feed redistribution, zero-cost gates, catalogues/mappings and Worker/Android same-event delivery remain incomplete. cTrader remains retired."
+    "catatan": "🟢 Direct read-only upstream WSS diagnostic #53164301632 observed real events from all four MPOFAE providers in one 18s window: Lighter 543, Strike 2,321 MBO, Alcor 18 MBO, Hibachi 60; zero parse errors. Sequence available for Lighter/Strike/Alcor; unavailable for Hibachi. Parser/session tests, ACK-gated snapshot logic and OFF lifecycle passed exact-HEAD CI; four Workers deployed and public WSS readiness passed. 🟡 Production Worker configuration still shows PROVIDER_TERMS_VERIFIED=false for Lighter, Strike, Alcor and Hibachi; no provider rights flags were changed and no provider feed was activated. Raw-feed redistribution, zero-cost gates, catalogues/mappings and Worker/Android same-event delivery remain incomplete. cTrader remains retired. 🟡 2 Jan 2027: MPOFAE store now retains the latest L2 snapshot separately from the 32-event ring and a bounded ordered book-mutation buffer. More than 31 mutations without a fresh snapshot causes resync_required (fail closed), and provider book_reset/oversized payload clears the anchor. GLPE consumes this retained replay window while keeping recent non-book events and provider/venue attribution. Added store and GLPE regression tests. Exact HEAD 5f1f15a8e81230ffa14fd0d98e0b133f11d08139: cek-selesai and full-history secret audit succeeded; automated tests and APK build were pending at checkpoint capture. Stage 1 remains open; no Android physical-device E2E or same-event proof is implied."
   },
   {
     "id": "S1-d",
