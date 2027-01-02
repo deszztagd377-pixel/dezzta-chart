@@ -456,9 +456,9 @@ export function marketCalibrationProfileFromBiQuoteSymbol(
     if (typeof value === "number") {
       if (!Number.isFinite(value) || value <= 0) return null;
       const text = String(value);
-      return /^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(text) ? text : null;
+      return /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(text) ? text : null;
     }
-    return typeof value === "string" && /^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(value) &&
+    return typeof value === "string" && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) &&
       finitePositive(value) !== null ? value : null;
   };
   const tickSize = decimalText(symbol.tickSize);
@@ -484,13 +484,13 @@ export function buildMarketCalibrationRegistry(
       profile.tickSize = instrument.tickSize;
       profile.pricePrecision = decimalPrecision(instrument.tickSize) ?? undefined;
     }
-    if (validScale(instrument.pricePrecision)) profile.pricePrecision = instrument.pricePrecision;
+    if (typeof instrument.pricePrecision === "number" && validScale(instrument.pricePrecision)) profile.pricePrecision = instrument.pricePrecision;
     if (typeof instrument.quantityIncrement === "string" &&
         finitePositive(instrument.quantityIncrement) !== null) {
       profile.quantityIncrement = instrument.quantityIncrement;
       profile.quantityPrecision = decimalPrecision(instrument.quantityIncrement) ?? undefined;
     }
-    if (validScale(instrument.quantityPrecision)) profile.quantityPrecision = instrument.quantityPrecision;
+    if (typeof instrument.quantityPrecision === "number" && validScale(instrument.quantityPrecision)) profile.quantityPrecision = instrument.quantityPrecision;
     if (typeof instrument.contractMultiplier === "string" &&
         finitePositive(instrument.contractMultiplier) !== null) {
       profile.contractMultiplier = instrument.contractMultiplier;
