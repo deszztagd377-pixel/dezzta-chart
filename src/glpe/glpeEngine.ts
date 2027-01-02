@@ -755,8 +755,6 @@ export function evaluateGlpe(input: GlpeEvaluationInput): GlpeEvaluation {
   });
   const globalAnalyses = globalCandidates.filter(source =>
     source.quality.state !== "stale" && source.quality.state !== "invalid");
-  const globalAnalyses = globalCandidates.filter(source =>
-    source.quality.state !== "stale" && source.quality.state !== "invalid");
   const globalIndependenceKeys = new Set(globalAnalyses.map(source => independentSourceKey(source.input)));
   const localAnalyses = localCandidates.filter(source =>
     source.quality.state !== "stale" && source.quality.state !== "invalid" &&
