@@ -13,6 +13,7 @@ import {
   parseStrikeL3Frame,
 } from "./strike-l3-adapter.mjs";
 import {
+  ALCOR_TELOS_BOOK_REST_BASE_URL,
   ALCOR_TELOS_BOOK_WS_URL,
   createAlcorSubscribeMessage,
   createAlcorSnapshotUrl,
@@ -24,6 +25,7 @@ import {
   createHibachiV1SubscribeRequest,
   parseHibachiV1MarketFrame,
 } from "./hibachi-market-adapter.mjs";
+import { selectAlcorDiagnosticMarket } from "./alcor-market-discovery.mjs";
 
 const WINDOW_MS = 18_000;
 const FETCH_TIMEOUT_MS = 10_000;
@@ -189,20 +191,6 @@ const providers = [
     ),
   },
   {
-    provider: "alcor_exchange",
-    symbol: "TLOS-USDT",
-    marketType: "dex_spot",
-    venue: "alcor:telos",
-    url: ALCOR_TELOS_BOOK_WS_URL,
-    subscriptions: [createAlcorSubscribeMessage(2)],
-    isAck: frame => frame.ok === true && frame.channel === "market:2",
-    parse: raw => parseAlcorMboFrame(raw, { marketId: 2, symbol: "TLOS-USDT" }),
-    snapshot: () => readSnapshot(
-      createAlcorSnapshotUrl(2),
-      body => parseAlcorMboSnapshot(body, { marketId: 2, symbol: "TLOS-USDT" }),
-    ),
-  },
-  {
     provider: "hibachi",
     symbol: "ETH/USDT-P",
     marketType: "perpetual",
@@ -216,7 +204,7 @@ const providers = [
 ];
 
 const strikePolicy = strikeProbePolicy();
-const results = await Promise.all(providers.map(async provider => {
+async function probeProvider(provider) {
   const [websocket, restSnapshot] = await Promise.all([
     probeWebSocket(provider),
     provider.snapshot ? provider.snapshot() : Promise.resolve({ status: "WSS_SNAPSHOT_EXPECTED" }),
@@ -226,10 +214,77 @@ const results = await Promise.all(providers.map(async provider => {
     symbol: provider.symbol,
     marketType: provider.marketType,
     venue: provider.venue,
+    marketId: provider.marketId ?? null,
     restSnapshot,
     websocket,
   };
-}));
+}
+
+async function probeAlcorProvider() {
+  try {
+    const response = await fetch(ALCOR_TELOS_BOOK_REST_BASE_URL + "/markets", {
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error("Alcor market catalogue HTTP " + response.status);
+    const market = selectAlcorDiagnosticMarket(await response.json());
+    const provider = {
+      provider: "alcor_exchange",
+      symbol: market.symbol,
+      marketType: "dex_spot",
+      venue: "alcor:telos",
+      marketId: market.marketId,
+      url: ALCOR_TELOS_BOOK_WS_URL,
+      subscriptions: [createAlcorSubscribeMessage(market.marketId)],
+      isAck: frame => frame.ok === true && frame.channel === "market:" + market.marketId,
+      parse: raw => parseAlcorMboFrame(raw, { marketId: market.marketId, symbol: market.symbol }),
+      snapshot: () => readSnapshot(
+        createAlcorSnapshotUrl(market.marketId),
+        body => parseAlcorMboSnapshot(body, { marketId: market.marketId, symbol: market.symbol }),
+      ),
+    };
+    const result = await probeProvider(provider);
+    return {
+      ...result,
+      marketDiscovery: {
+        status: "MARKET_SELECTED_FROM_LIVE_CATALOGUE",
+        dayTrades: market.dayTrades,
+        dayQuoteVolumeRaw: market.dayQuoteVolumeRaw,
+      },
+    };
+  } catch (error) {
+    const reason = String(error?.message ?? error).slice(0, 240);
+    return {
+      provider: "alcor_exchange",
+      symbol: null,
+      marketType: "dex_spot",
+      venue: "alcor:telos",
+      marketId: null,
+      marketDiscovery: { status: "MARKET_DISCOVERY_FAILED", error: reason },
+      restSnapshot: { status: "MARKET_DISCOVERY_FAILED", error: reason },
+      websocket: {
+        provider: "alcor_exchange",
+        websocketUrl: ALCOR_TELOS_BOOK_WS_URL,
+        handshake: "NOT_STARTED",
+        subscriptionAck: false,
+        actualEventCount: 0,
+        eventCounts: {},
+        firstEvent: null,
+        firstBookEvent: null,
+        parseErrorCount: 0,
+        firstParseError: null,
+        transportError: reason,
+        closeCode: null,
+        closeReason: null,
+        status: "MARKET_DISCOVERY_FAILED",
+      },
+    };
+  }
+}
+
+const results = await Promise.all([
+  ...providers.map(probeProvider),
+  probeAlcorProvider(),
+]);
 
 const report = {
   schemaVersion: 1,
