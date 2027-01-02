@@ -52,10 +52,9 @@ export default function GlpeAnalysisPanel({ instrument, biquoteInstrument = null
       mode,
       target,
       additionalSources: biquoteQuote && biquoteInstrument &&
-        biquoteQuote.canonicalInstrumentId === biquoteInstrument.canonicalInstrumentId
+        biquoteQuote.canonicalInstrumentId === biquoteInstrument.canonicalInstrumentId &&
         biquoteQuote.venue === biquoteInstrument.venue
         ? [glpeSourceFromBiquoteQuote(biquoteQuote, "global")]
-        : []
         : [],
     },
   );
