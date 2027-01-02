@@ -182,6 +182,25 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.F.invalidators).toContain("selected_venue_has_no_directional_confirmation");
   });
 
+  it("retains stale selected-local-source invalidation in precision mode", () => {
+    const staleLocal = source("indodax", "indodax:spot", "indonesia_local", 9, 1, {
+      receivedAtMs: now - 60_000,
+    });
+    const result = evaluateGlpe({
+      mode: "PRECISION_MODE_ENTRY_FOR_INDONESIA",
+      target: { ...target, selectedVenue: "indodax:spot" },
+      sources: [
+        source("lighter", "lighter:global", "global", 9, 1),
+        source("hibachi", "hibachi:global", "global", 8, 1),
+        staleLocal,
+      ],
+      nowMs: now,
+      maxAgeMs: 10_000,
+    });
+    expect(result.decision.bias).toBe("WAIT");
+    expect(result.components.F.invalidators).toContain("one_or_more_sources_stale");
+  });
+
   it("does not mix perpetual feeds into a Spot target", () => {
     const perpetualSource = {
       ...source("lighter", "lighter:perpetual", "global", 9, 1),
