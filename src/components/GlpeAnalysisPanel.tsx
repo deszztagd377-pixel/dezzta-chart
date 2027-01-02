@@ -22,7 +22,7 @@ const INDONESIAN_VENUES = [
 ] as const;
 
 function readableReason(reason: string): string {
-  return reason.replaceAll("_", " ");
+  return reason.replace(/_/g, " ");
 }
 
 export default function GlpeAnalysisPanel({ instrument }: Props) {
