@@ -14,6 +14,8 @@ import {
 interface BiquoteQuotePanelProps {
   apiBaseUrl: string;
   isActive: boolean;
+  onInstrumentChange?: (instrument: BiquoteInstrument | null) => void;
+  onQuoteChange?: (quote: BiquoteQuoteEvent | null) => void;
 }
 
 const STATUS_LABELS: Record<BiquoteQuoteStatus | 'loading' | 'unavailable', string> = {
@@ -27,7 +29,7 @@ const STATUS_LABELS: Record<BiquoteQuoteStatus | 'loading' | 'unavailable', stri
   unavailable: 'TIDAK TERSEDIA',
 };
 
-const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isActive }) => {
+const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isActive, onInstrumentChange, onQuoteChange }) => {
   const { user, getIdToken } = useAuth();
   const [instruments, setInstruments] = useState<BiquoteInstrument[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -42,6 +44,10 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
     () => instruments.find((item) => item.canonicalInstrumentId === selectedId) ?? null,
     [instruments, selectedId],
   );
+
+  useEffect(() => {
+    onInstrumentChange?.(selectedInstrument);
+  }, [onInstrumentChange, selectedInstrument]);
 
   useEffect(() => {
     if (!isActive || !user || !apiBaseUrl.trim()) {
@@ -120,6 +126,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
   useEffect(() => {
     if (!pairEnabled || !isActive || !user || !identity || !apiBaseUrl.trim()) {
       setQuote(null);
+      onQuoteChange?.(null);
       if (!pairEnabled) {
         setMidHistory([]);
         setStatus(instruments.length ? 'closed' : 'unavailable');
@@ -180,6 +187,7 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
             if (active) {
               retryAttempt = 0;
               setQuote(event);
+              onQuoteChange?.(event);
               setMidHistory((current) => [...current, Number(event.mid)].slice(-80));
             }
           },
@@ -214,11 +222,12 @@ const BiquoteQuotePanel: React.FC<BiquoteQuotePanelProps> = ({ apiBaseUrl, isAct
       if (retryTimer) clearTimeout(retryTimer);
       connection?.close();
     };
-  }, [apiBaseUrl, getIdToken, identity, instruments.length, isActive, pairEnabled, user]);
+  }, [apiBaseUrl, getIdToken, identity, instruments.length, isActive, onQuoteChange, pairEnabled, user]);
 
   const handleInstrumentChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
     setPairEnabled(false);
     setQuote(null);
+    onQuoteChange?.(null);
     setMidHistory([]);
     setError(null);
     setSelectedId(event.target.value);
