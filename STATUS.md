@@ -1,13 +1,24 @@
-# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD be36dff
+# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD a5f8f99
 
 **Branch:** `work/cloudflare-native-backend`  
-**Latest code/test HEAD:** `be36dff7069c3c741ae1fa5304328dcce2851523`  
-**Last provider/backend code head:** `34901527b7874713570754a27030cbafa585a0de`  
+**Latest code/test HEAD:** `a5f8f99d7bc7e2bd832ca758f618886bf8e544f3`  
+**Last provider/backend code head:** `be36dff7069c3c741ae1fa5304328dcce2851523`  
 **Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.  
 **Stage boundary:** Stage 1 remains OPEN/RED; this change does not close any Stage acceptance gate.  
 **PR #570:** OPEN and unmerged.
 
+
+
+## 2 Jan continuation — Gate 10 readiness contract alignment
+
+- Root cause: \`.github/workflows/gate10-health-alert.yml\` still required an active \`ctrader\` readiness object and validated obsolete cTrader account/depth/freshness fields. The current Cloudflare Worker \`/ready\` contract intentionally returns \`legacyProviders: { ctrader: "retired" }\` and no active cTrader object. The monitor therefore had a stale contract and could report a false readiness incident.
+- Corrected the health monitor to validate the current native Worker contract: D1 + Durable Objects, D1 migration ledger, Binance Spot approval/zero-cost flags and reason consistency, WebSocket control state, BIQUOTE approval flag, OHLCV control state, and cTrader retirement marker. The probe remains read-only and does not enable or disable feeds.
+- Updated \`scripts/gate10-health-alert.node-test.mjs\` to test the current contract and reject active cTrader readiness assumptions.
+- Commits: \`c98852a073f1ceb4538f14d022f351dd017f0462\` (workflow implementation); \`a5f8f99d7bc7e2bd832ca758f618886bf8e544f3\` (correct jq selector-count regression assertion).
+- Independent source-contract parity check: 12/12 checks passed against \`cloudflare/native-backend/worker.mjs\`, the updated workflow, and its regression test. This is source-level verification, not a live production \`/ready\` probe.
+- First exact-head CI on \`c98852a\` exposed one test-only regex mismatch in the jq selector-count assertion. No production-code failure was reported by that assertion. The selector was corrected in \`a5f8f99\`; exact-head CI rerun is pending. No CI success is claimed for \`a5f8f99\` yet.
+- Gate 10 remains **0/10 formally accepted**. This monitor correction does not close any Gate 10 criterion, does not activate provider feeds, and does not prove authenticated WSS, Android E2E, or physical-device E2E. Stage 1 remains OPEN/RED.
 
 ## 2 Jan continuation execution — GLPE capability registry
 
