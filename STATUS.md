@@ -30,3 +30,14 @@
 - Official Alcor documentation describes public read-only endpoints without an API key and rate limiting by IP/HTTP 429, but does not provide an explicit raw-data redistribution licence or a clear permanent zero-cost guarantee. Alcor remains `BLOCKED — RIGHTS VERIFICATION` for in-app redistribution.
 - BiQuote's Terms allow display/storage inside a product but prohibit raw-feed redistribution and bulk download. Third-party source rights remain a separate caveat. BiQuote remains an indicative L1 source only; it cannot provide executed volume, MBO or depth.
 - Current BiQuote backend authorization is still FX-only. XAUUSD appears in the catalogue as OTC/Commodity with source `arwenprime.com`, but the last quote at this checkpoint is stale because the market is closed. Do not use stale quotes as live or map XAUUSD into `fx_pair`.
+
+
+## 2 Jan 2027 — live D1 and branch-head reconciliation
+
+- Latest branch tip before this status update: `307d551641c750db1513f2d8337aa50574ff2ec5` (status-only correction). Latest application code/test HEAD remains `04cdc7788247b93e986b812edcedbcd1f3136c3d`; latest provider/backend code head is `e1e62ee6beabf554697e6aa5d9936976be2b3ab6`.
+- Exact branch-tip CI completed: Automated Tests #53261988009 SUCCESS; Android APK Build #53261987949 SUCCESS; Full Git History Secret Audit #53261988018 SUCCESS; `cek-selesai` CI guard #53261987973 SUCCESS. The CI guard does not close Stage 1.
+- Direct read-only Cloudflare D1 verification: migration ledger 17; canonical instruments 1,389; Binance Spot provider mappings 1,389; MPOFAE provider instrument mappings 0; entitlements 2,778.
+- Live control read-back: MPOFAE global control OFF; global WebSocket OFF; OHLCV OFF; legacy Spot control bit ON; no rows in `account_market_feed_controls`. The legacy Spot bit alone does not open streaming: public Spot WSS remains fail-closed and no authenticated per-user account feed is enabled.
+- Provider catalogue read-back: Binance Spot ready (1,389); BiQuote pending (0); Lighter, Strike Finance, Alcor Exchange and Hibachi rights-verification-required (0); cTrader retired.
+- Stage 1 remains OPEN/RED. S1-a, S1-c, S1-d, S1-e, S1-f and S1-g remain YELLOW; S1-b remains BLOCKED. Gate 10 remains 0/10. Authenticated Binance Worker-to-APK same-event proof, provider rights/zero-cost approvals, authenticated ON/OFF persistence and physical-device lifecycle E2E remain outstanding.
+- Next engineering focus: resolve owner-authorized smoke credentials and physical-device proof without enabling feeds by default; independently continue provider rights evidence and GLPE/indicator implementation work while preserving all fail-closed production controls.
