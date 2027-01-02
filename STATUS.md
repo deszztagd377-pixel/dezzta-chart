@@ -1,7 +1,7 @@
-# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD d0333a3
+# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD ba575a1
 
 **Branch:** `work/cloudflare-native-backend`  
-**Latest code/test HEAD:** `d0333a3b5aa24acfa627004cd10db23d4227de35`  
+**Latest code/test HEAD:** `ba575a120c006b160ea66e913d6c8d9fd91dd427`  
 **Last provider/backend code head:** `34901527b7874713570754a27030cbafa585a0de`  
 **Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.  
@@ -2498,3 +2498,14 @@ This section supersedes the earlier pre-deploy notes in this file. The code/test
 - Verification context: on previous code HEAD `2f8e8e6`, Android APK Build #53244247177 SUCCESS; frontend unit tests, type-check, frontend build and secret scanning steps of Automated Tests #53244247142 SUCCESS, while backend tests were still running and the overall workflow remained IN_PROGRESS. The new lifecycle fix at `d0333a3` has fresh exact-HEAD CI queued/in progress: Automated Tests #53245154059, Android APK Build #53245153975, Full Git History Secret Audit #53245153992, `cek-selesai` #53245153981 and Production WSS gate #53245153978. Intermediate run #53245139984/#53245139986/#53245139987 on `0d157ac` was cancelled by the following correction commit; it is not a failure and not a pass.
 - Adapter inspection reconfirmed Lighter, Strike L3/trades, Alcor MBO and Hibachi V1 have distinct provider parsers and session wiring. Strike L2 depth parser exists, but the current Strike market socket intentionally subscribes only to trades while L3 remains the individual-order book. Do not merge aggregated L2 into the L3 MBO book: they are separate data products and require separate source attribution/state if L2 is integrated later.
 - PR #570 remains OPEN/unmerged; no merge was attempted. Provider roster, Rp0 policy and provider rights gates unchanged. Stage 1 remains OPEN/RED; no production WSS or physical Android E2E proof is inferred from parser tests or APK packaging.
+
+## 2 Jan 2027 — Cache bound also enforced at subscription time
+
+**Code HEAD:** `ba575a120c006b160ea66e913d6c8d9fd91dd427`.
+
+- Follow-up review found that the first lifecycle fix bounded cache eviction during publish, but `subscribe()` could still create entries beyond the four-instrument limit. This left a second path around the intended memory bound.
+- Added shared `makeRoom()` enforcement for both `subscribe()` and `publish()`. It evicts only entries with zero listeners; if all four entries are active, a new subscription becomes a no-op and new publication returns false (fail closed).
+- Expanded regression coverage so all four slots have active listeners; a fifth instrument cannot displace an active entry, and the original subscriber continues receiving updates.
+- Commits: `2fd482d` shared capacity enforcement; `ba575a1` capacity regression test.
+- Exact-head CI for `ba575a1` has not appeared in Actions at this documentation checkpoint. The preceding `d0333a3` secret audit and `cek-selesai` passed, but its Automated Tests and Android build were cancelled by subsequent commits. Do not infer tests for the current head from those runs.
+- Stage 1 remains OPEN/RED. Rights verification, live provider event integration, Worker→APK same-event evidence and physical Android E2E remain separate acceptance gates.
