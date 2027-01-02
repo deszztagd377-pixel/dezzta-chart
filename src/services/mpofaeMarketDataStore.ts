@@ -6,6 +6,8 @@ export interface MpoFaeSourceIdentity {
   canonicalInstrumentId: string;
   provider: MpoFaeProvider;
   venue: string;
+  exchange?: string | null;
+  broker?: string | null;
   marketType: string;
 }
 export type MpoFaeBookObservationState =
@@ -67,12 +69,19 @@ const EMPTY_SNAPSHOT: MpoFaeInstrumentSnapshot = Object.freeze({
   revision: 0,
 });
 function sourceKey(identity: MpoFaeSourceIdentity): string {
-  return JSON.stringify([identity.provider, identity.venue, identity.marketType]);
+  return JSON.stringify([
+    identity.provider, identity.venue, identity.marketType,
+    identity.exchange ?? null, identity.broker ?? null,
+  ]);
 }
 function validIdentity(identity: MpoFaeSourceIdentity): boolean {
   return CANONICAL_UUID.test(identity.canonicalInstrumentId) &&
     PROVIDERS.has(identity.provider) &&
     typeof identity.venue === "string" && identity.venue.trim().length > 0 && identity.venue.length <= 96 &&
+    (identity.exchange === undefined || identity.exchange === null ||
+      (typeof identity.exchange === "string" && identity.exchange.trim().length > 0 && identity.exchange.length <= 96)) &&
+    (identity.broker === undefined || identity.broker === null ||
+      (typeof identity.broker === "string" && identity.broker.trim().length > 0 && identity.broker.length <= 96)) &&
     typeof identity.marketType === "string" && identity.marketType.trim().length > 0 && identity.marketType.length <= 48;
 }
 function validReceivedAt(value: unknown): value is number {
@@ -140,6 +149,8 @@ export class MpoFaeMarketDataStore {
       const event = message.event;
       if (!event || typeof event !== "object" ||
           event.provider !== message.provider || event.venue !== message.venue ||
+          (event.exchange ?? null) !== (message.exchange ?? null) ||
+          (event.broker ?? null) !== (message.broker ?? null) ||
           typeof event.type !== "string" || !event.type ||
           typeof message.sequenceIntegrity !== "string" ||
           !validReceivedAt(message.receivedAtMs)) return false;
@@ -147,6 +158,8 @@ export class MpoFaeMarketDataStore {
         canonicalInstrumentId: message.canonicalInstrumentId,
         provider: message.provider,
         venue: message.venue,
+        exchange: message.exchange ?? null,
+        broker: message.broker ?? null,
         marketType: typeof event.marketType === "string" && event.marketType.trim()
           ? event.marketType : "unknown",
       };
@@ -171,12 +184,16 @@ export class MpoFaeMarketDataStore {
         ? this.instruments.get(message.canonicalInstrumentId.toLowerCase()) : undefined;
       const existingSource = existingInstrument
         ? [...existingInstrument.sources.values()].find(value =>
-            value.snapshot.provider === message.provider && value.snapshot.venue === message.venue)
+            value.snapshot.provider === message.provider && value.snapshot.venue === message.venue &&
+            (message.exchange == null || value.snapshot.exchange === message.exchange) &&
+            (message.broker == null || value.snapshot.broker === message.broker))
         : undefined;
       identity = {
         canonicalInstrumentId: message.canonicalInstrumentId,
         provider: message.provider,
         venue: message.venue,
+        exchange: message.exchange ?? existingSource?.snapshot.exchange ?? null,
+        broker: message.broker ?? existingSource?.snapshot.broker ?? null,
         marketType: existingSource?.snapshot.marketType ?? "unknown",
       };
       observation = Object.freeze({
