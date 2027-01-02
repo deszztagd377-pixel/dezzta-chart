@@ -61,3 +61,16 @@
 - Source-level feed-control review: per-user controls are keyed by Firebase subject and provider. User OFF persists the subject/provider control before confirming provider-specific disconnect; MPOFAE OFF targets Lighter, Strike Finance, Alcor and Hibachi through the shared subject-scoped shutdown path. Admin Global OFF persists all enabled account controls OFF and invokes quote-hub and Binance Spot shard shutdown. This is code-path evidence, not authenticated runtime E2E.
 - No production feed control was changed. No provider feed was activated. No source code or acceptance criteria were changed in this cycle.
 - Stage 1 remains OPEN/RED. S1-f remains YELLOW pending authenticated ON/OFF persistence, provider disconnect confirmation in production, Android reopen/pair-switch/app-exit E2E and physical-device evidence. S1-b remains BLOCKED pending owner-authorized token inputs and same-event APK proof; Gate 10 remains 0/10.
+
+
+## 2 Jan 2027 — live Cloudflare D1 read-only audit at branch HEAD c7a98c63931edba1db6c528a4152e24243f68b0b
+
+- Repository branch tip: `c7a98c63931edba1db6c528a4152e24243f68b0b` (documentation-only commit after the latest application/provider code; no source-code change in this commit).
+- Live production D1 `dezzta-chart-native` was queried read-only through the Cloudflare API. Schema inventory returned 26 tables; migration ledger is **17 applied**, latest `0017_mpofae_provider_controls.sql`.
+- Live canonical instruments: **1,389**; Binance Spot mappings: **1,389**; MPOFAE provider instrument mappings: **0**.
+- Live provider catalogue: Binance Spot `ready/1,389`; BiQuote `pending/0`; Lighter, Strike Finance, Alcor Exchange and Hibachi `blocked/0 — rights_verification_required`; cTrader `blocked/0 — provider_retired`.
+- Live controls: MPOFAE global OFF; WebSocket server OFF; OHLCV OFF; Binance Spot provider-availability switch ON; enabled per-user account feed rows **0**. The Spot provider-availability bit does not bypass the global WebSocket or per-user gates. No production control was changed and no feed was activated.
+- Exact-HEAD CI at audit time: secret-history audit #53264596352 SUCCESS; APK build #53264596336 SUCCESS; `cek-selesai` #53264596363 SUCCESS; automated tests #53264596335 still IN_PROGRESS (backend tests running). This record does not mark Stage 1 complete.
+- PR #570 remains OPEN and `mergeable=false`; current comparison is diverged (130 commits ahead / 196 behind). Its 18th migration and Strike/Alcor changes are not present in production D1; do not merge or deploy until history is reconciled and exact-target CI is rerun.
+- Stage 1 remains OPEN/RED. S1-a remains YELLOW (catalogue only; no authenticated real event); S1-b remains BLOCKED (no same-event Worker→APK proof); S1-c remains YELLOW with four provider rights gates closed; S1-d remains YELLOW (Gate 10 0/10); S1-e remains YELLOW (physical device NOT TESTED); S1-f remains YELLOW (source-level lifecycle only, runtime E2E NOT TESTED); S1-g remains YELLOW (exact-head automated tests still running at audit time).
+- No production feeds were enabled, no database writes were performed, and no provider roster or acceptance criteria were changed.
