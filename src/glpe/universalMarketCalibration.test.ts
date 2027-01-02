@@ -3,6 +3,7 @@ import {
   buildMarketCalibrationRegistry,
   calibrateMarketQuote,
   compareInstrumentEquivalence,
+  detectCalibrationDrift,
   normalizeProviderTimestamp,
   resolveMarketCalibration,
   robustNormalize,
@@ -100,7 +101,7 @@ describe("robust adaptive statistics", () => {
     expect(result.median).toBe(10);
     expect(result.mad).toBe(0);
     expect(result.modifiedZScore).toBeNull();
-    expect(result.outlier).toBe(false);
+    expect(result.outlier).toBe(true);
   });
 
   it("normalizes observations when the robust dispersion is non-zero", () => {
@@ -155,5 +156,15 @@ describe("canonical instrument specification mapping", () => {
     });
     expect(registry.instruments?.["EURUSD.FX"]?.volumeSemantics).toBeUndefined();
     expect(registry.instruments?.["EURUSD.FX"]?.timezone).toBeUndefined();
+  });
+});
+
+describe("adaptive drift detection", () => {
+  it("detects a baseline shift even when the baseline MAD is zero", () => {
+    const result = detectCalibrationDrift([1, 1, 1, 1, 1, 1, 1, 1, 5, 5, 5, 5], 3);
+    expect(result.baselineMedian).toBe(1);
+    expect(result.recentMedian).toBe(5);
+    expect(result.score).toBeNull();
+    expect(result.drift).toBe(true);
   });
 });
