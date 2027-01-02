@@ -27,7 +27,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53235624960",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53235624995"
     ],
-    "catatan": "🟢 Production Binance Spot catalogue is fresh at 1,389 real instruments; HTTP health/CORS and public WSS readiness passed. 🟡 Public WSS readiness and upstream events do not prove an authenticated same-event path to a physical Android APK. 🔴 Owner-authorized Binance live probe was not requested; account feed remains OFF. Production preflight verifies 1,389 real Binance Spot catalogue instruments and public readback; it does not include a live Binance depth/WSS event probe, so S1-a remains yellow."
+    "catatan": "🟢 Production Binance Spot catalogue is fresh at 1,389 real instruments; HTTP health/CORS and public WSS readiness passed. 🟡 Public WSS readiness and upstream events do not prove an authenticated same-event path to a physical Android APK. 🔴 Owner-authorized Binance live probe was not requested; account feed remains OFF. Production preflight verifies 1,389 real Binance Spot catalogue instruments and public readback; it does not include a live Binance depth/WSS event probe, so S1-a remains yellow. 2 Jan 2027 Binance Spot→GLPE bridge implemented at code HEAD 2f8e8e6: bounded canonical-instrument event store, trade/bookTicker publication from Spot panel, mode-aware GLPE source scope, and clear-to-stale on OFF/pair switch/background/disconnect/unmount. Exact-head secret audit #53244247228 and cek-selesai #53244247179 SUCCESS; Automated Tests #53244247142 and Android APK #53244247177 PENDING. This is not Worker→APK same-event or physical-device proof; S1-a remains YELLOW and Stage 1 remains RED."
   },
   {
     "id": "S1-b",
@@ -58,7 +58,7 @@
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53164301637/artifacts/18411052840",
       "https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53235624995"
     ],
-    "catatan": "⛔ BLOCKED: no authenticated real Binance event with matching source identity/timestamp has been observed on a physical Android APK. The production deployment intentionally used OFF-only mode; owner-authorized live probe inputs were not supplied to the workflow. APK build success and WSS readiness are not same-event APK proof. Post-deploy smoke did not attempt authenticated Binance live WSS because owner-authorized smoke inputs were not configured; no same-event physical APK proof. Remains BLOCKED."
+    "catatan": "⛔ BLOCKED: no authenticated real Binance event with matching source identity/timestamp has been observed on a physical Android APK. The production deployment intentionally used OFF-only mode; owner-authorized live probe inputs were not supplied to the workflow. APK build success and WSS readiness are not same-event APK proof. Post-deploy smoke did not attempt authenticated Binance live WSS because owner-authorized smoke inputs were not configured; no same-event physical APK proof. Remains BLOCKED. Binance Spot→GLPE app-side event bridge is now implemented (code HEAD 2f8e8e6), but it does not satisfy the authenticated Worker→APK same-event requirement. Physical-device evidence remains absent; S1-b stays BLOCKED."
   },
   {
     "id": "S1-c",
