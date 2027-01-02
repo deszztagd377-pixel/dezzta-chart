@@ -532,6 +532,11 @@ test("public Firebase client config endpoint returns browser-safe config only", 
   });
 });
 
+test("production Wrangler config provisions the public Firebase App ID", () => {
+  const config = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
+  assert.equal(config.vars.FIREBASE_APP_ID, "1:658470367154:web:f24c89cde6ffc806103eab");
+});
+
 test("public Firebase client config fails closed when app ID is not provisioned", async () => {
   const response = await worker.fetch(request("/v1/public/auth/config"), {
     FIREBASE_PROJECT_ID: "dezzta-test-project",
