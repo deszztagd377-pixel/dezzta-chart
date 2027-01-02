@@ -32,35 +32,6 @@ calibration_columns = {
     row[1] for row in schema.execute("PRAGMA table_info(spot_provider_mappings)").fetchall()
 }
 assert "calibration_metadata_json" in calibration_columns, calibration_columns
-schema.execute("""
-INSERT INTO instruments(
-  canonical_id, asset_class, instrument_type, symbol, name, venue,
-  base_currency, quote_currency, is_active, created_at_ms, updated_at_ms
-) VALUES(
-  '11111111-1111-4111-8111-111111111111', 'crypto', 'spot', 'BTCUSDT',
-  'BTC/USDT', 'binance', 'BTC', 'USDT', 1, 1, 1
-)
-""")
-schema.execute("""
-INSERT INTO spot_provider_mappings(
-  provider, dataset, market_type, raw_symbol, base_asset, quote_asset,
-  canonical_id, valid_from_ns, valid_to_ns, created_at_ms
-) VALUES(
-  'binance_spot', 'SPOT', 'spot', 'BTCUSDT', 'BTC', 'USDT',
-  '11111111-1111-4111-8111-111111111111', '0', NULL, 1
-)
-""")
-assert schema.execute(
-    "SELECT calibration_metadata_json FROM spot_provider_mappings WHERE raw_symbol='BTCUSDT'"
-).fetchone() == ("{}",)
-try:
-    schema.execute("""
-    UPDATE spot_provider_mappings SET calibration_metadata_json='{invalid json}'
-    WHERE raw_symbol='BTCUSDT'
-    """)
-    raise AssertionError("invalid calibration metadata JSON must be rejected")
-except sqlite3.IntegrityError:
-    pass
 
 control = schema.execute(
     "SELECT enabled, revision, updated_by FROM spot_market_data_control WHERE id=1"
@@ -84,6 +55,16 @@ schema.execute(
     (canonical_id,),
 )
 assert schema.execute("SELECT COUNT(*) FROM spot_provider_mappings").fetchone()[0] == 1
+assert schema.execute(
+    "SELECT calibration_metadata_json FROM spot_provider_mappings WHERE raw_symbol='BTCUSDT'"
+).fetchone() == ("{}",)
+try:
+    schema.execute(
+        "UPDATE spot_provider_mappings SET calibration_metadata_json='{invalid json}' WHERE raw_symbol='BTCUSDT'"
+    )
+    raise AssertionError("invalid calibration metadata JSON must be rejected")
+except sqlite3.IntegrityError:
+    pass
 
 
 schema.execute(
