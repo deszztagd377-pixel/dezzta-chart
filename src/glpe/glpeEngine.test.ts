@@ -86,6 +86,58 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.E.sources.every(item => item.state === "good")).toBe(true);
   });
 
+  it("does not count multiple venues from one provider as independent global confirmation", () => {
+    const result = evaluateGlpe({
+      mode: "GLOBAL_MODE",
+      target,
+      sources: [
+        source("lighter", "lighter:venue-a", "global", 9, 1),
+        source("lighter", "lighter:venue-b", "global", 8, 1),
+      ],
+      nowMs: now,
+    });
+    expect(result.decision.bias).toBe("WAIT");
+    expect(result.components.A.sourceCount).toBe(1);
+    expect(result.components.B.confirmed).toBe(false);
+    expect(result.components.F.invalidators).toContain("insufficient_independent_global_sources");
+  });
+
+  it("does not count different providers sharing one liquidity source as independent", () => {
+    const lighter = Object.assign(
+      source("lighter", "lighter:perpetual", "global", 9, 1),
+      { liquiditySourceId: "shared-liquidity-source" },
+    );
+    const hibachi = Object.assign(
+      source("hibachi", "hibachi:perpetual", "global", 8, 1),
+      { liquiditySourceId: "shared-liquidity-source" },
+    );
+    const result = evaluateGlpe({
+      mode: "GLOBAL_MODE",
+      target,
+      sources: [lighter, hibachi],
+      nowMs: now,
+    });
+    expect(result.decision.bias).toBe("WAIT");
+    expect(result.components.A.sourceCount).toBe(1);
+    expect(result.components.B.confirmed).toBe(false);
+  });
+
+  it("does not reuse a provider counted globally as independent local confirmation in precision mode", () => {
+    const result = evaluateGlpe({
+      mode: "PRECISION_MODE_ENTRY_FOR_INDONESIA",
+      target: { ...target, selectedVenue: "lighter:local" },
+      sources: [
+        source("lighter", "lighter:global", "global", 9, 1),
+        source("hibachi", "hibachi:global", "global", 8, 1),
+        source("lighter", "lighter:local", "indonesia_local", 9, 1),
+      ],
+      nowMs: now,
+    });
+    expect(result.decision.bias).toBe("WAIT");
+    expect(result.components.C.sourceCount).toBe(0);
+    expect(result.components.F.invalidators).toContain("selected_venue_has_no_directional_confirmation");
+  });
+
   it("does not mix perpetual feeds into a Spot target", () => {
     const perpetualSource = {
       ...source("lighter", "lighter:perpetual", "global", 9, 1),
