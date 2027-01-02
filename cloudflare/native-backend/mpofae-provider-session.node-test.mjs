@@ -187,6 +187,47 @@ test("MPOFAE Strike trade channel forwards validated taker-side prints and close
   assert.equal(marketSocket.readyState, 3);
 });
 
+test("MPOFAE Strike trade sequence gap is backfilled from REST before forwarding buffered prints", async () => {
+  let backfillUrl = null;
+  const { session, downstreamSocket, upstream } = makeSession({
+    provider: "strike_finance", marketId: null, symbol: "BTC-USD", marketType: "perpetual",
+    venue: "strike_finance:perpetual", sequenceMode: "consecutive",
+  }, { fetchImpl: async url => {
+    backfillUrl = String(url);
+    return {
+      ok: true,
+      json: async () => [
+        { id: "2002", seq: "102", price: "102", qty: "1", quoteQty: "102", time: 1797076851202, isBuyerMaker: true, order_type: "fill" },
+        { id: "2001", seq: "101", price: "101", qty: "1", quoteQty: "101", time: 1797076851201, isBuyerMaker: false, order_type: "fill" },
+      ],
+    };
+  } });
+  const marketSocket = FakeUpstreamSocket.instances[1];
+  upstream.open();
+  marketSocket.open();
+
+  marketSocket.message({
+    e: "trade", E: 1797076851100, T: 1797076851090, s: "BTC-USD",
+    t: "2000", seq: "100", p: "100", q: "1", m: false, order_type: "fill",
+  });
+  marketSocket.message({
+    e: "trade", E: 1797076851300, T: 1797076851290, s: "BTC-USD",
+    t: "2003", seq: "103", p: "103", q: "1", m: false, order_type: "fill",
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.ok(backfillUrl.includes("fromSeq=101"));
+  const trades = downstreamSocket.sent.map(value => JSON.parse(value))
+    .filter(value => value.type === "market_data" && value.event.type === "trade");
+  assert.deepEqual(trades.map(value => value.event.sequence), ["100", "101", "102", "103"]);
+  assert.equal(trades[1].sequenceIntegrity, "trade_backfill_sequence_validated");
+  assert.equal(trades[2].sequenceIntegrity, "trade_backfill_sequence_validated");
+  assert.equal(session.states.get("strike_finance").marketTradeGap, false);
+  assert.equal(session.states.get("strike_finance").marketLastTradeSequence, "103");
+  await session.stop("test_complete");
+});
+
 test("MPOFAE Alcor session seeds the Telos DEX book and preserves venue sequence", async () => {
   const snapshot = {
     market_id: "2", symbol: "TLOS-USDT", seq: "80",
