@@ -74,3 +74,15 @@
 - PR #570 remains OPEN and `mergeable=false`; current comparison is diverged (130 commits ahead / 196 behind). Its 18th migration and Strike/Alcor changes are not present in production D1; do not merge or deploy until history is reconciled and exact-target CI is rerun.
 - Stage 1 remains OPEN/RED. S1-a remains YELLOW (catalogue only; no authenticated real event); S1-b remains BLOCKED (no same-event Worker→APK proof); S1-c remains YELLOW with four provider rights gates closed; S1-d remains YELLOW (Gate 10 0/10); S1-e remains YELLOW (physical device NOT TESTED); S1-f remains YELLOW (source-level lifecycle only, runtime E2E NOT TESTED); S1-g remains YELLOW (exact-head automated tests still running at audit time).
 - No production feeds were enabled, no database writes were performed, and no provider roster or acceptance criteria were changed.
+
+
+## 2 Jan 2027 — exact branch-tip CI and APK verification (31d672f)
+
+- Branch tip `31d672f2b82ccb330859ec53c157b979ab9f1f62` is documentation-only; application/test HEAD remains `04cdc7788247b93e986b812edcedbcd1f3136c3d`; provider/backend code HEAD remains `e1e62ee6beabf554697e6aa5d9936976be2b3ab6`.
+- Automated Tests [#53265524522](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53265524522) — SUCCESS. Backend suite: **1,863 passed in 96.00s**. Frontend: **87 test files passed, 1 skipped**. Backend dependency audit: no known vulnerabilities. Fresh Trivy report: no HIGH/CRITICAL OS or library vulnerabilities.
+- Android APK Build [#53265524525](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53265524525) — SUCCESS. Package identity, signature, checksum and exact-source provenance steps passed; preview release publishing passed. CI artifact `18452513441`, 14,980,676 bytes, expires 9 January 2027. Debug APK only; physical-device E2E remains NOT TESTED.
+- Full Git History Secret Audit [#53265524518](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53265524518) — SUCCESS. `cek-selesai` [#53265524539](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53265524539) — SUCCESS.
+- Binance live public WSS benchmark was skipped by the workflow's changed-path gate because this commit changed only `status.json`. No fresh Binance event or Worker→APK delivery is inferred from this CI run.
+- Stage 1 remains OPEN/RED; Gate 10 remains 0/10. S1-b remains BLOCKED. S1-a/S1-c/S1-d/S1-e/S1-f/S1-g remain YELLOW. CI does not close authenticated same-event delivery, rights approval, owner ON/OFF, or physical Android E2E.
+- PR #570 remains OPEN and not mergeable. GitHub comparison against current target is diverged (130 commits ahead / 198 behind). Do not merge as-is: its provider-session version omits the target branch's separate Strike executed-trade socket, trade sequence/backfill path, and dual-socket shutdown checks. Preserve the current target implementation; only port individually reviewed fixes if still needed.
+- Production controls remain OFF; no provider feed was activated and no acceptance criteria or roster changed.
