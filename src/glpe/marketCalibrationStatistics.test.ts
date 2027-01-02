@@ -30,7 +30,7 @@ describe("rolling volatility normalization", () => {
   });
 
   it("fails closed when prior volatility is zero", () => {
-    const result = normalizeByRollingVolatility([100, 101, 102, 103, 104], 3);
+    const result = normalizeByRollingVolatility([100, 110, 121, 133.1, 146.41], 3);
     expect(result[4]).toBeNull();
   });
 
