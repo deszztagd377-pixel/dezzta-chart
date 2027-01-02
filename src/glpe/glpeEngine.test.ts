@@ -138,6 +138,26 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.F.invalidators).toContain("selected_venue_has_no_directional_confirmation");
   });
 
+  it("never treats one provider as independent across venues, even when liquidity-source metadata differs", () => {
+    const venueA = Object.assign(
+      source("lighter", "lighter:venue-a", "global", 9, 1),
+      { liquiditySourceId: "liquidity-source-a" },
+    );
+    const venueB = Object.assign(
+      source("lighter", "lighter:venue-b", "global", 8, 1),
+      { liquiditySourceId: "liquidity-source-b" },
+    );
+    const result = evaluateGlpe({
+      mode: "GLOBAL_MODE",
+      target,
+      sources: [venueA, venueB],
+      nowMs: now,
+    });
+    expect(result.decision.bias).toBe("WAIT");
+    expect(result.components.A.sourceCount).toBe(1);
+    expect(result.components.B.confirmed).toBe(false);
+  });
+
   it("does not mix perpetual feeds into a Spot target", () => {
     const perpetualSource = {
       ...source("lighter", "lighter:perpetual", "global", 9, 1),
