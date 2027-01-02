@@ -1,21 +1,30 @@
 # MPOFAE Provider WSS Contracts
 
-Review date: 2026-12-31
+Review date: 2027-01-02
 
 This document records the current protocol contracts used by the DEZZTA CHART provider adapters. The Worker-side ticketed proxy and per-user control channel are implemented in the branch, but production WSS events and Android E2E remain unverified.
 
 ## Evidence levels
 
-| Provider | Adapter/parser | REST/schema evidence | WSS handshake/event | Worker integration | Redistribution rights |
+| Provider | Adapter/parser | REST/schema evidence | Upstream WSS evidence | Worker/production state | Rights / limitation |
 |---|---|---|---|---|---|
-| Binance | Existing implementation | Existing | Existing smoke path; APK E2E still separate | Existing | Existing approval flags; re-check provider terms |
-| biquote | Existing SignalR implementation | Existing | Existing | Existing | Attribution and redistribution approval gate |
-| Lighter | Implemented; unit-tested | Prior read-only catalog/snapshot checks | NOT TESTED in this repository checkpoint | Worker proxy code integrated; production deployment pending | BLOCKED — RIGHTS VERIFICATION |
-| Strike Finance | Implemented; unit-tested | Prior public L3 snapshot check | NOT TESTED in this repository checkpoint | Worker proxy code integrated; production deployment pending | BLOCKED — RIGHTS VERIFICATION |
-| Alcor Exchange | Implemented; unit-tested | Prior Telos order-book snapshot check | NOT TESTED in this repository checkpoint | Worker proxy code integrated; production deployment pending | BLOCKED — RIGHTS VERIFICATION |
-| Hibachi | Implemented; unit-tested | Prior public market inventory check | NOT TESTED in this repository checkpoint | Worker proxy code integrated; production deployment pending | BLOCKED — RIGHTS VERIFICATION |
+| Binance | Existing implementation | Public Spot catalogue readback: 1,389 instruments | Existing public smoke path; authenticated same-event APK E2E not attempted | Four Workers deployed; public health/readiness pass; Spot WSS route fails closed while global server gate is OFF | Production approval flags ready; raw live event → APK proof remains outstanding |
+| BiQuote | Existing SignalR implementation | Public symbol/quote API and current Terms reviewed | SignalR contract documented; live quote freshness is per-symbol | Backend authorization remains FX-only; catalogue sync pending | In-product quote display/storage permitted by current ToU; raw-feed redistribution/bulk download prohibited; upstream source terms may apply |
+| Lighter | Implemented; unit-tested | Public market catalog/snapshot contracts | Diagnostic #53257530257: 464 real events, zero parse errors; book sequence available, trade sequence absent in observed events | Adapter/session code deployed; provider catalogue remains fail-closed | BLOCKED — RIGHTS VERIFICATION |
+| Strike Finance | Implemented; unit-tested | Public L3 snapshot verified | Diagnostic #53257530257: 756 real MBO events, zero parse errors | Adapter/session code deployed; provider catalogue remains fail-closed | BLOCKED — RIGHTS VERIFICATION |
+| Alcor Exchange | Chain-scoped Telos/WAX/XPR adapter; unit-tested | Live market catalogue and chain-specific MBO snapshot verified | Diagnostic #53257530257: 8 real WAX MBO events, zero parse errors | Adapter/session code deployed; provider catalogue remains fail-closed | BLOCKED — RIGHTS VERIFICATION |
+| Hibachi | Implemented; unit-tested | Public V1 market inventory/snapshot contract | Diagnostic #53257530257: 58 events, zero parse errors; no sequence field; connection closed with 1006 after events | Adapter/session code deployed; provider catalogue remains fail-closed | UNVERIFIED — RIGHTS / SEQUENCE LIMITATIONS |
 
-Public endpoints and anonymous access do not grant commercial redistribution rights. The four additional providers remain fail-closed until terms explicitly permit the intended in-app use and redistribution.
+Public access is not equivalent to redistribution permission. Lighter, Strike, Alcor and Hibachi remain fail-closed in the production catalogue until the intended in-app use and any redistribution rights are verified. BiQuote's current ToU permits in-product display/storage within its limits, but forbids raw-feed redistribution and preserves upstream-source restrictions.
+
+## BiQuote
+
+- Public REST base: `https://biquote.io/api`; SignalR tick hub: `/hubs/tick`. Current API documentation describes no signup/API key requirement, 15,000 REST requests/minute/IP and SignalR streaming without the REST request meter.
+- Data contract: indicative L1 bid/ask, spread, provider timestamp and reference price. It is not MBO/L3, market depth or executed trade prints. FX/CFD `volume` is not traded volume; do not use it for footprint, CVD or aggressor-flow calculations.
+- Current Terms of Use permit displaying and storing quotes/OHLC inside a product, including commercial products, but prohibit raw-feed redistribution, bulk download and repackaging as a competing data service. Attribution is appreciated. Third-party source terms can impose additional limits.
+- The current backend access gate still authorizes only `asset_class=fx` and `instrument_type=fx_pair`; this documentation review does not change that implementation.
+- The public catalogue lists XAUUSD and US500, but on 2 Jan 2027 their `allowStale=true` responses were marked `marketState=closed` and stale, with last observations from 31 Dec 2026. `allowStale=false` returned no fresh quote. Do not treat those last prices as live. XAUUSD is OTC/Commodity and the observed source was `arwenprime.com`; upstream source rights and the canonical `precious_metal` schema/mapping remain unresolved.
+- Official references: https://api.biquote.io/docs/ and https://api.biquote.io/terms.html.
 
 ## Lighter
 
@@ -41,14 +50,16 @@ Public endpoints and anonymous access do not grant commercial redistribution rig
 
 ## Alcor Exchange
 
-- Current Telos book snapshot: `GET https://api.alcor.exchange/telos/book/markets/{market_id}/book`.
-- Market book WebSocket: `wss://api.alcor.exchange/telos/book/ws`.
-- Subscribe to `market:{market_id}`. Wait for the subscription acknowledgement and snapshot before accepting incremental events.
-- Snapshot and events contain individual order information. Preserve order IDs, side, price, remaining quantity, expiry, block and sequence.
-- The market event sequence is per market and must be contiguous. A `resync` notification indicates a chain reorganization; invalidate the local book and fetch a new snapshot. Do not continue applying the previous sequence.
+- Supported order-book chain venues: Telos, WAX and XPR. Preserve the venue as `alcor:<chain>`; do not merge books across chains.
+- Chain-scoped REST base: `https://api.alcor.exchange/{chain}/book`; market catalogue: `GET /markets`; order-book snapshot: `GET /markets/{market_id}/book`.
+- Chain-scoped market WebSocket: `wss://api.alcor.exchange/{chain}/book/ws`. Subscribe to `market:{market_id}`; wait for subscription acknowledgement and snapshot before applying incremental events.
+- Resolve market ID and symbol from the live chain catalogue. The symbol is `base.symbol-quote.symbol`; never infer it from a hardcoded market ID. The 2 Jan live catalogue disproved the old diagnostic mapping: Telos market ID 2 is BNB-USDC, not TLOS-USDT. The current diagnostic selected WAX market ID 7, POL-USDT.
+- Snapshot and events contain individual order information. Preserve order IDs, side, price, remaining quantity, expiry, block and per-market sequence.
+- The event sequence is per market and must be contiguous. A `resync` notification indicates a chain reorganization; invalidate the local book and fetch a new snapshot.
+- `order_truncated` carries owner/side/price/filled quantity/returned remainder but no order ID. It is a venue event, not an individual resting-order mutation. The parser must not invent an order ID. Trade, order-open, order-cancel and order-reduced events require the provider order ID.
 - Expired orders must not be treated as executable resting liquidity.
-- This adapter currently describes the Telos DEX venue. It must not be relabelled as a centralized-exchange book or merged with another venue's book.
-- Official reference: https://docs.alcor.exchange/
+- The API is public/read-only and does not require an API key, but the documentation only describes IP-based rate limiting/HTTP 429 and does not grant raw-data redistribution rights or guarantee permanent zero cost. Rights status remains `BLOCKED — RIGHTS VERIFICATION`.
+- Official references: https://docs.alcor.exchange/api/order-book and https://docs.alcor.exchange/developers-api/order-book/tables-and-events.
 
 ## Hibachi
 
@@ -62,7 +73,7 @@ Public endpoints and anonymous access do not grant commercial redistribution rig
 
 ## Indicator input boundaries
 
-- MBO/L3: Strike Finance and Alcor Exchange only, each with its own venue identity and sequence domain.
+- MBO/L3: Strike Finance and Alcor Exchange only, each with its own venue identity and sequence domain. Alcor venue identity includes the chain (Telos/WAX/XPR).
 - L2 plus trades: Lighter and Hibachi, subject to the actual market and topic available.
 - L1 indicative quotes: biquote. Do not derive executed volume, footprint, CVD, or aggressor flow from indicative quotes.
 - Binance Spot: existing venue-specific L2 and trade stream. Spot and perpetual markets remain distinct.
@@ -77,7 +88,7 @@ Public endpoints and anonymous access do not grant commercial redistribution rig
 3. WSS handshake succeeds.
 4. A real WSS event is received and validated.
 5. Snapshot/delta sequence and reconnect behavior pass.
-6. Provider terms explicitly permit the intended redistribution and attribution.
+6. Provider terms explicitly permit the intended in-app display and any redistribution actually performed. A provider that prohibits raw-feed redistribution may still be usable only within its permitted in-product display model.
 7. Worker deployment is verified.
 8. Android E2E proves ON/OFF and stale-feed behavior.
 

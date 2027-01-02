@@ -1,12 +1,27 @@
-# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD a5f8f99
+# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD ea47f16
 
 **Branch:** `work/cloudflare-native-backend`  
-**Latest code/test HEAD:** `a5f8f99d7bc7e2bd832ca758f618886bf8e544f3`  
-**Last provider/backend code head:** `be36dff7069c3c741ae1fa5304328dcce2851523`  
+**Latest application code/test HEAD:** `ea47f167ca220a080e4a6bd777f21c68e2992450`  
+**Latest provider/backend code head:** `64c00e7f0a1958f5c1bad297d67dbe05bdf6037b`  
+**Latest production deployment:** GitHub Actions #53257600005 — SUCCESS on the exact code/test HEAD above.  
 **Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.  
-**Stage boundary:** Stage 1 remains OPEN/RED; this change does not close any Stage acceptance gate.  
-**PR #570:** OPEN and unmerged.
+**Stage boundary:** Stage 1 remains OPEN/RED; successful CI, APK build, and Worker deployment do not close S1-b, Gate 10, or physical Android E2E.  
+**PR #570:** OPEN and unmerged; do not merge without reconciling its divergent history.
+
+## 2 Jan 2027 — exact-head engineering and production verification
+
+- Exact code/test HEAD `ea47f167ca220a080e4a6bd777f21c68e2992450`: Automated Tests #53257600046 SUCCESS; Android APK Build + preview publish #53257600027 SUCCESS; Full Git History Secret Audit #53257599995 SUCCESS; `cek-selesai` #53257600010 SUCCESS.
+- Preview release: [`android-preview-ea47f167ca22`](https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-ea47f167ca22). It is a debug/preview APK, not a production-signing or physical-device E2E result.
+- Production deployment and post-deploy verification #53257600005 SUCCESS. Cloudflare API independently shows the four application Workers deployed at 100%: native backend, WSS origin, HTTP ingress and public WSS ingress. D1 migration ledger is 17/17.
+- Production probes: `/health` HTTP 200; `/ready` HTTP 200; Binance Spot catalogue 1,389 real instruments, duplicate-free. Public Spot WSS route returned 503 fail-closed; cTrader route returned 410 `provider_retired`. No authenticated live WSS upgrade was attempted because owner-authorized smoke inputs were absent.
+- D1 effective feed state: `mpofae_market_data_control=0`, `websocket_server_control=0`, `ohlcv_server_control=0`, no per-user account-feed rows, and cTrader control disabled. The separate legacy Spot control bit is 1, but it is insufficient to open the stream: the server WSS gate is OFF and the public route fails closed. The authenticated owner Global OFF route returned 401 without an ID token; authenticated OFF persistence remains NOT TESTED.
+- Direct upstream WSS diagnostic #53257530257 SUCCESS on provider/backend code head `64c00e7`: Lighter 464 events, Strike 756 MBO events, Alcor 8 MBO events, Hibachi 58 events; zero parse errors. This is upstream-provider evidence, not Worker-to-APK same-event evidence.
+- Provider catalogue state in production remains fail-closed: Binance Spot `ready` (1,389); Lighter, Strike, Alcor and Hibachi remain `rights_verification_required`; BiQuote catalogue remains `pending/catalogue_not_bootstrapped`; cTrader remains `provider_retired`.
+- Alcor adapter/session now supports chain-scoped Telos, WAX and XPR venues. The diagnostic resolves market ID and symbol from the live catalogue. The previous diagnostic label `TLOS-USDT` for Telos market ID 2 was wrong: the live catalogue identifies market ID 2 as BNB-USDC. Current smoke selected WAX market ID 7, POL-USDT. `order_truncated` has no order ID and is emitted as a venue event, not an MBO order mutation; trade/open/cancel/reduced events require provider order identity.
+- BiQuote Terms permit in-product display/storage of quotes, including commercial products, but prohibit raw-feed redistribution/bulk download and preserve upstream-source terms. XAUUSD and US500 are listed, but their last observed quotes were stale with market closed; backend authorization remains FX-only and the canonical registry has no `precious_metal` class. XAUUSD is not a live feed at this checkpoint.
+- Gate 10 runtime acceptance remains 0/10. S1-b same-event proof, authenticated owner OFF verification, per-user lifecycle E2E and physical Android E2E remain outstanding. Stage 1 remains OPEN/RED.
+
 
 ## 2 Jan 2027 — live public Worker health/readiness probe (read-only)
 
@@ -2634,3 +2649,12 @@ Continue closing the lowest-numbered unaccepted Stage 1 gates with real evidence
 - Branch tip after the instruction commit: `01c48fd88a8bfac58d9180e62ae6d79170b5d204`; application code/test HEAD remains `a5f8f99d7bc7e2bd832ca758f618886bf8e544f3` until a source-code commit is made.
 - GitHub Actions query for the new documentation commit returned no run records at the time of this checkpoint. The preceding docs commit `190315c7b60bda0eb49ba0858b52a5bdcbba9ed0` still had Automated Tests pending and Android APK Build in progress; those results must not be transferred to the new commit.
 - Stage 1 remains OPEN/RED. This instruction synchronization does not satisfy any Stage acceptance gate.
+
+
+## 2 Jan 2027 — Alcor and BiQuote source-integrity corrections
+
+- Alcor public diagnostic now discovers active markets across the documented Telos/WAX/XPR order-book APIs and preserves `venue=alcor:<chain>`. It chooses by provider-reported 24-hour trade count only; raw quote-volume values are not compared across different quote currencies.
+- Alcor's order-book sequence is per market. Chain resync invalidates the local book and requires a new snapshot. `order_truncated` has no order ID and is not a resting-book order mutation; it is retained as a venue event. Order-level trade/open/cancel/reduced events fail closed when the required order ID is absent.
+- Official Alcor documentation describes public read-only endpoints without an API key and rate limiting by IP/HTTP 429, but does not provide an explicit raw-data redistribution licence or a clear permanent zero-cost guarantee. Alcor remains `BLOCKED — RIGHTS VERIFICATION` for in-app redistribution.
+- BiQuote's Terms allow display/storage inside a product but prohibit raw-feed redistribution and bulk download. Third-party source rights remain a separate caveat. BiQuote remains an indicative L1 source only; it cannot provide executed volume, MBO or depth.
+- Current BiQuote backend authorization is still FX-only. XAUUSD appears in the catalogue as OTC/Commodity with source `arwenprime.com`, but the last quote at this checkpoint is stale because the market is closed. Do not use stale quotes as live or map XAUUSD into `fx_pair`.
