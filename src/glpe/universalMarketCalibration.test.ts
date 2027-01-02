@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import {
+  calibrateMarketQuote,
+  compareInstrumentEquivalence,
+  normalizeProviderTimestamp,
+  resolveMarketCalibration,
+  robustNormalize,
+  type MarketCalibrationRegistry,
+  type MarketQuoteInput,
+} from "./universalMarketCalibration";
+
+const registry: MarketCalibrationRegistry = {
+  assetClasses: { fx: { maxQuoteAgeMs: 5_000, pricePrecision: 5 } },
+  providers: { biquote: { maxQuoteAgeMs: 2_000 } },
+  exchanges: { binance: { pricePrecision: 8 } },
+  brokers: { broker_a: { tickSize: "0.0001" } },
+  instruments: { "eurusd.fx": { tickSize: "0.00001", quantityPrecision: 2 } },
+};
+
+const quote: MarketQuoteInput = {
+  provider: "BiQuote",
+  venue: "broker-a",
+  exchange: "binance",
+  broker: "broker_a",
+  canonicalInstrumentId: "EURUSD.FX",
+  symbol: "EURUSD",
+  assetClass: "fx",
+  marketType: "spot_fx",
+  baseCurrency: "EUR",
+  quoteCurrency: "USD",
+  bid: "1.08451",
+  ask: "1.08461",
+  providerTimestampMs: 10_000,
+  receivedAtMs: 10_050,
+};
+
+describe("universal market configuration", () => {
+  it("resolves profiles from broad to instrument-specific precedence", () => {
+    const resolved = resolveMarketCalibration({
+      assetClass: "fx", provider: "BIQUOTE", exchange: "BINANCE",
+      broker: "Broker_A", instrumentId: "EURUSD.FX",
+    }, registry);
+    expect(resolved.maxQuoteAgeMs).toBe(2_000);
+    expect(resolved.pricePrecision).toBe(8);
+    expect(resolved.tickSize).toBe("0.00001");
+    expect(resolved.quantityPrecision).toBe(2);
+  });
+});
+
+describe("universal quote calibration", () => {
+  it("preserves raw quote values and computes venue-attributed spread metrics", () => {
+    const result = calibrateMarketQuote(quote, resolveMarketCalibration({
+      assetClass: "fx", provider: "biquote", exchange: "binance",
+      broker: "broker_a", instrumentId: "eurusd.fx",
+    }, registry), 10_100);
+    expect(result.raw).toBe(quote);
+    expect(result.source.provider).toBe("BiQuote");
+    expect(result.metrics.spread).toBeCloseTo(0.0001, 10);
+    expect(result.metrics.spreadBps).toBeGreaterThan(0);
+    expect(result.status).toBe("valid");
+    expect(result.validation.tickAligned).toBe(true);
+  });
+
+  it("marks stale and future-dated quotes without rewriting their timestamps", () => {
+    const stale = calibrateMarketQuote(quote, { maxQuoteAgeMs: 25 }, 10_100);
+    expect(stale.status).toBe("stale");
+    const future = calibrateMarketQuote({ ...quote, providerTimestampMs: 20_000 }, {}, 10_100);
+    expect(future.status).toBe("invalid");
+    expect(future.raw.providerTimestampMs).toBe(20_000);
+  });
+
+  it("rejects crossed books and precision violations", () => {
+    expect(calibrateMarketQuote({ ...quote, bid: "1.08500" }, {}, 10_100).status).toBe("invalid");
+    expect(calibrateMarketQuote({ ...quote, bid: "1.084511" }, { pricePrecision: 5 }, 10_100).status).toBe("invalid");
+  });
+
+  it("reports tick misalignment as degraded rather than silently rounding prices", () => {
+    const raw = { ...quote, bid: "1.08453" };
+    const result = calibrateMarketQuote(raw, { tickSize: "0.0001" }, 10_100);
+    expect(result.status).toBe("degraded");
+    expect(result.validation.tickAligned).toBe(false);
+    expect(result.raw.bid).toBe("1.08453");
+    expect(result.normalized.bid).toBe("1.08453");
+  });
+});
+
+describe("market equivalence", () => {
+  it("compares only matching canonical instrument and contract semantics", () => {
+    expect(compareInstrumentEquivalence(quote, { ...quote, provider: "other", venue: "other-venue" }).comparable).toBe(true);
+    expect(compareInstrumentEquivalence(quote, { ...quote, marketType: "perpetual" }).comparable).toBe(false);
+    expect(compareInstrumentEquivalence(quote, { ...quote, quoteCurrency: "USDT" }).comparable).toBe(false);
+    expect(compareInstrumentEquivalence(quote, { ...quote, contractMultiplier: "10" }).comparable).toBe(false);
+  });
+});
+
+describe("robust adaptive statistics", () => {
+  it("uses median and MAD so one outlier does not dominate the baseline", () => {
+    const result = robustNormalize([10, 10, 11, 10, 1000]);
+    expect(result.median).toBe(10);
+    expect(result.mad).toBe(0);
+    expect(result.modifiedZScore).toBeNull();
+    expect(result.outlier).toBe(false);
+  });
+
+  it("normalizes observations when the robust dispersion is non-zero", () => {
+    const result = robustNormalize([1, 2, 3, 4, 100], 3.5);
+    expect(result.median).toBe(3);
+    expect(result.mad).toBe(1);
+    expect(result.modifiedZScore).not.toBeNull();
+    expect(result.outlier).toBe(true);
+  });
+});
+
+describe("provider timestamp normalization", () => {
+  it.each([
+    ["seconds", 1_700_000_000, 1_700_000_000_000],
+    ["milliseconds", 1_700_000_000_000, 1_700_000_000_000],
+    ["microseconds", 1_700_000_000_000_000, 1_700_000_000_000],
+    ["nanoseconds", 1_700_000_000_000_000_000, 1_700_000_000_000],
+  ] as const)("normalizes %s to milliseconds", (unit, input, expected) => {
+    expect(normalizeProviderTimestamp(input, unit)).toBe(expected);
+  });
+});
