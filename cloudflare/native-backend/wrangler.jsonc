@@ -26,6 +26,7 @@
   },
   "vars": {
     "BIQUOTE_SOURCE_APPROVED": "false",
+    "BIQUOTE_SOURCE_APPROVAL_REASON": "upstream_rights_unverified",
     "BIQUOTE_PROVIDER_TERMS_VERIFIED": "true",
     "BIQUOTE_ZERO_COST_BILLING_VERIFIED": "true",
     "OHLCV_SOURCE_APPROVED": "false",

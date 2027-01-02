@@ -7,5 +7,6 @@ export function getBiquoteProviderGate(env) {
     sourceApproved,
     providerTermsVerified,
     zeroCostBillingVerified,
+    sourceApprovalReason: sourceApproved ? null : (env?.BIQUOTE_SOURCE_APPROVAL_REASON || "source_rights_unverified"),
   });
 }

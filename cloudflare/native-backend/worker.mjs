@@ -2117,6 +2117,7 @@ async function getProviderHealth(env) {
           wssEventVerified: false,
           androidE2EVerified: false,
           sourceApproved: biquoteGate.sourceApproved,
+          sourceApprovalReason: biquoteGate.sourceApprovalReason,
           providerTermsVerified: biquoteGate.providerTermsVerified,
           zeroCostBillingVerified: biquoteGate.zeroCostBillingVerified,
           venueIdentityPreserved: true,
