@@ -359,7 +359,7 @@ describe("GLPE six-component decision engine", () => {
       nowMs: now,
     });
     expect(result.components.D.spreads).toHaveLength(3);
-    expect(result.components.D.spreads.find(item => item.venue === "biquote:fx:indicative")?.spreadBps).toBeCloseTo(1.8517, 3);
+    expect(result.components.D.spreads.find(item => item.provider === "biquote" && item.venue === "fx")?.spreadBps).toBeCloseTo(1.8517, 3);
     expect(result.components.C.bias).toBe("WAIT");
     expect(result.components.C.sourceCount).toBe(0);
     expect(result.decision.bias).toBe("WAIT");
