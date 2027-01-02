@@ -1,12 +1,14 @@
-# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD 04cdc778
+# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD 7cf7e8fe
 
 **Branch:** `work/cloudflare-native-backend`  
-**Latest application code/test HEAD:** `04cdc7788247b93e986b812edcedbcd1f3136c3d`  
+**Latest application code/test HEAD:** `7cf7e8fe99a9f5ff7f5bddc05a80c0c909bd49be`  
 **Latest provider/backend code head:** `e1e62ee6beabf554697e6aa5d9936976be2b3ab6`  
-**Latest production deployment:** GitHub Actions #53260494423 — SUCCESS on the exact code/test HEAD above.  
+**Latest production deployment:** GitHub Actions #53260494423 — SUCCESS on earlier code/test HEAD `04cdc7788247b93e986b812edcedbcd1f3136c3d`; commit `7cf7e8fe` has not been deployed to production.  
 **Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.  
 **Stage boundary:** Stage 1 remains OPEN/RED; successful CI, APK build, and Worker deployment do not close S1-b, Gate 10, or physical Android E2E.  
+**Current exact-HEAD CI:** Automated Tests #53295357216 — IN PROGRESS at documentation update time; Android APK Build #53295357161 — SUCCESS; Full Git History Secret Audit #53295357167 — SUCCESS; `cek-selesai` #53295357202 — SUCCESS.
+**Preview:** [android-preview-7cf7e8fe99a9](https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-7cf7e8fe99a9), APK SHA-256 `6b64d44133f2ae4c13d25e681bcae694be1bf326178505c5d805dd245196b6bb`. Preview/debug only; no physical-device E2E.
 **PR #570:** OPEN and unmerged; do not merge without reconciling its divergent history.
 
 ## 2 Jan 2027 — exact-head engineering, compliance gate and production verification
@@ -157,3 +159,16 @@
 - Gate 10 workflow availability issue: repository default branch is `main`, but `.github/workflows/gate10-health-alert.yml` and `.github/workflows/gate10-identity-smoke.yml` exist only on `work/cloudflare-native-backend` and are absent from `main`. GitHub documents that scheduled and `workflow_dispatch` workflows only trigger when their workflow file exists on the default branch ([schedule requirements](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows), [manual dispatch requirements](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)). No Gate 10 health-alert or identity-smoke run is recorded. Do not modify `main` or merge the divergent PR without owner authorization.
 - PR #570 remains OPEN and not mergeable. Fresh compare against current branch: **130 commits ahead / 218 behind**, status `diverged`. Preserve target-branch Strike dual-socket trade/backfill and lifecycle behavior; do not merge the PR wholesale.
 - No Stage gate, provider roster, acceptance criterion, feed control, or approval flag was changed in this checkpoint.
+
+
+## 2 Jan 2027 — GLPE runtime reference validation fix
+
+1. Audited exact branch HEAD and current GLPE engine, capability registry, hook, panel and tests before editing.
+2. Added a regression test for a malformed global-reference bias value. Test-only commit `4539419c90df209913a13280886b3aaa898ff590` reproduced the defect in CI: frontend suite **1 failed, 889 passed, 1 skipped**; invalid `bias: "WAIT"` was incorrectly interpreted as **SELL BIAS**.
+3. Fixed runtime validation in `src/glpe/glpeEngine.ts` so only exact `BUY BIAS` or `SELL BIAS` reference values are admitted. Fix commit: `7cf7e8fe99a9f5ff7f5bddc05a80c0c909bd49be`.
+4. Exact-head Android APK Build #53295357161 passed, including frontend tests, web build, APK assembly, package/signature/checksum and provenance steps. Preview release was published; physical-device E2E remains untested.
+5. Exact-head Full Git History Secret Audit #53295357167 and `cek-selesai` #53295357202 passed. Exact-head Automated Tests #53295357216 was still running at the time this section was written.
+6. Read-only Cloudflare architecture inspection confirmed the deployed native backend, WSS origin and public WSS Worker versions were each at 100% on the prior production deployment. The native Worker retains a legacy cTrader Durable Object binding; it remains retired and was not activated. The deployed configuration graph is not proof of live event delivery.
+7. Gate 10 workflow files remain absent from the repository default branch `main`; no changes to `main` were made. Gate 10 runtime acceptance remains 0/10.
+
+**Stage status:** Stage 1 remains OPEN/RED. No authenticated real Binance WSS event, same-event Worker→APK proof, Gate 10 runtime acceptance or physical-device lifecycle E2E is claimed. Stages 2–6 are not marked complete or bypassed.

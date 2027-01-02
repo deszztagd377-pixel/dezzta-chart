@@ -575,3 +575,21 @@ The six providers are Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange,
 Use parallel work only for independent paths. Audit repository state, history, contracts, Cloudflare and Android impact before editing. Preserve verified GREEN work. Run focused tests and regression checks after each relevant change. Update STATUS.md and status.json together when status evidence changes. GREEN requires implementation, integration, relevant test evidence, and explicit limitations; CI/build/deployment alone cannot close a Stage. Production feeds remain OFF unless the owner explicitly authorizes an authenticated ON action. User-scoped feed isolation and persistent manual OFF remain mandatory.
 
 GLPE analytical stages A–F are distinct from engineering Stages 1–6. The latest owner master directive takes precedence over stale cTrader references and stale deadline wording in this legacy file.
+
+
+---
+
+## OWNER MASTER SPECIFICATION OVERRIDE — 2 JANUARY 2027
+
+This section records the owner's latest master engineering prompt and supersedes any contradictory legacy instruction above.
+
+- **Deadlines:** Stage 1–3 must meet their original acceptance criteria by 5 January 2027. Stage 4–6 must meet their original acceptance criteria by 7 January 2027. No date change without explicit owner approval.
+- **Architecture:** MPOFAE remains the provider-specific multi-source aggregation engine. GLPE remains the integrated universal analysis method; it does not replace MPOFAE.
+- **Fixed provider roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange and Hibachi. Do not add, remove or change provider roles without owner approval.
+- **cTrader:** retired from the provider roster. Do not reconnect, activate or implement new cTrader feed paths. Historical cTrader-related Stage 1 evidence remains unresolved; do not silently mark it green or rewrite the original acceptance record.
+- **Data integrity:** no synthetic market data presented as real, no cross-venue synthetic order books, and no conflation of spot, perpetual, futures, CFD or underlying instruments.
+- **GLPE:** preserve all three user modes, all 25 indicators, asset-class semantics and explicit NATIVE / DERIVED / ESTIMATED / UNAVAILABLE / UNVERIFIED capability states.
+- **Cost and lifecycle:** permanent Rp0 constraint; no paid service or billing activation. Keep user-scoped feed controls, single-active-pair streaming, manual OFF persistence and fail-closed defaults.
+- **Stage control:** preserve the original six engineering Stage names, order, scope and acceptance criteria. GLPE analysis Stages A–F are separate and must never be substituted for engineering Stages 1–6.
+- **Evidence:** CI, build, deployment, endpoint response or WebSocket handshake alone never proves end-to-end or physical-device acceptance.
+
