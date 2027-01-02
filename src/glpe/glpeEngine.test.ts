@@ -86,6 +86,26 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.E.sources.every(item => item.state === "good")).toBe(true);
   });
 
+  it("does not mix perpetual feeds into a Spot target", () => {
+    const perpetualSource = {
+      ...source("lighter", "lighter:perpetual", "global", 9, 1),
+      marketType: "perpetual",
+    };
+    const result = evaluateGlpe({
+      mode: "GLOBAL_MODE",
+      target,
+      sources: [
+        source("binance_spot", "binance:spot", "global", 9, 1),
+        perpetualSource,
+      ],
+      nowMs: now,
+    });
+    expect(result.components.A.sourceCount).toBe(1);
+    expect(result.components.E.sources).toHaveLength(1);
+    expect(result.decision.bias).toBe("WAIT");
+    expect(result.decision.invalidators).toContain("insufficient_independent_global_sources");
+  });
+
   it("returns WAIT when global providers contradict one another", () => {
     const result = evaluateGlpe({
       mode: "GLOBAL_MODE",
