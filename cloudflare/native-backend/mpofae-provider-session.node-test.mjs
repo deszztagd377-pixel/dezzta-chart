@@ -61,7 +61,6 @@ function makeSession(provider, options = {}) {
   controlSocket.readyState = 1;
   FakeUpstreamSocket.instances = [];
   let snapshotFetches = 0;
-  let snapshotUrl = null;
   const session = new MpoFaeProviderSession({
     downstreamSocket,
     controlSocket,
@@ -267,7 +266,7 @@ test("MPOFAE Strike OFF aborts an in-flight trade backfill before any post-OFF e
   assert.equal(marketSocket.readyState, 3);
 });
 
-test("MPOFAE Alcor session seeds the Telos DEX book and preserves venue sequence", async () => {
+test("MPOFAE Alcor session seeds the WAX DEX book and preserves venue sequence", async () => {
   const snapshot = {
     market_id: "7", symbol: "POL-USDT", seq: "80",
     orders: [{ id: "9001", owner: "maker", side: 0, price: "1.25", qty: "5", qty_rem: "3", created_at: 1797076850 }],
@@ -278,6 +277,7 @@ test("MPOFAE Alcor session seeds the Telos DEX book and preserves venue sequence
   controlSocket.readyState = 1;
   FakeUpstreamSocket.instances = [];
   let snapshotFetches = 0;
+  let snapshotUrl = null;
   const session = new MpoFaeProviderSession({
     downstreamSocket, controlSocket, canonicalInstrumentId: "POL-USDT",
     providers: [{
@@ -297,7 +297,7 @@ test("MPOFAE Alcor session seeds the Telos DEX book and preserves venue sequence
   upstream.open();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(snapshotFetches, 0, "Alcor snapshot must wait for subscription ACK");
-  upstream.message({ ok: true, channel: "market:2" });
+  upstream.message({ ok: true, channel: "market:7" });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(snapshotFetches, 1);
   assert.equal(snapshotUrl, "https://api.alcor.exchange/wax/book/markets/7/book");
