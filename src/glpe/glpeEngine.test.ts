@@ -337,7 +337,7 @@ describe("GLPE six-component decision engine", () => {
       version: 1,
       provider: "biquote",
       dataset: "INDICATIVE",
-      venue: "biquote:fx:indicative",
+      venue: "fx",
       canonicalInstrumentId: target.canonicalInstrumentId,
       quoteType: "indicative",
       bid: "1.08000",
@@ -350,7 +350,7 @@ describe("GLPE six-component decision engine", () => {
     const adapted = glpeSourceFromBiquoteQuote(quote, "instrument_local");
     const result = evaluateGlpe({
       mode: "PRECISION_MODE_ENTRY_FOR_INDONESIA",
-      target: { ...target, assetClass: "fx", symbol: "EURUSD", selectedVenue: "biquote:fx:indicative" },
+      target: { ...target, assetClass: "fx", symbol: "EURUSD", selectedVenue: "fx" },
       sources: [
         source("global_fx_a", "fx-venue:a", "global", 9, 1),
         source("global_fx_b", "fx-venue:b", "global", 8, 1),
